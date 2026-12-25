@@ -116,7 +116,7 @@ color alone.
 | `toast`, `ToastProvider`                                | Toasts and the notification history, see below                                                                                                                                                                                         |
 
 Every password and passphrase prompt uses `SecretField`: the unlock dialog, the connect password
-and key passphrase prompts, sudo, backup restore, vault and export imports, and the
+and key passphrase prompts, sudo, backup restore, older password export imports, and the
 change-password forms. Its label sits above the field and says what to type ("Backup
 passphrase"); there is no placeholder, which would repeat the label and vanish on the first
 keystroke. Explanations go in `hint`, mismatches in `error`. Only the editor fields that show a

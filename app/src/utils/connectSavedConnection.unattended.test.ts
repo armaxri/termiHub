@@ -132,7 +132,7 @@ describe("connectSavedConnection — unattended refusals (#3527)", () => {
       credentialStoreStatus: { mode: "master_password", status: "locked" },
     });
     const result = await connectSavedConnection(ssh("password"), unattended);
-    expect(result).toEqual({ status: "refused", reason: "credential store locked" });
+    expect(result).toEqual({ status: "refused", reason: "saved passwords locked" });
     expect(mockedResolveCredential).not.toHaveBeenCalled();
     expectNoPromptAndNoTab();
   });

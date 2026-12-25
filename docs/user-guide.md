@@ -78,7 +78,7 @@ The import lives under **Settings → Import & migration**. It always shows a pr
   - **Compose service** — name a Docker Compose service as `project/service` (pick it from the list or type it). At connect time termiHub finds the service's running container by its Compose labels, so `docker compose up --force-recreate` or a scale change that renames the container does not break the connection. If the service runs several replicas, the running one with the lowest replica number (`com.docker.compose.container-number`) is used. If none is running, the connection fails with a "not found" error. This works for local and agent-hosted connections.
 - **WSL** — Open a session in a Windows Subsystem for Linux distribution (Windows only).
 - **FTP / FTPS** — File-transfer connection with a managed transfer queue.
-- **Remote Desktop (RDP / VNC)** — Graphical remote-desktop session. Experimental; enable **Settings → General → Allow experimental features** to use it. VNC carries no audio (RFB has no standard audio channel); use RDP if you need the remote session's sound. Both can reach a server behind a bastion through their **SSH Tunnel** group (SSH host, port, username, and password, key file or ssh-agent authentication): termiHub opens an SSH local forward for the session, checks the SSH host key like any SSH connection's, keeps the SSH password in the credential store, and closes the tunnel with the session. The SSH connection can itself go through a SOCKS4, SOCKS5 or HTTP proxy (the group's Proxy rows); the proxy password is kept in the credential store too. Without the tunnel, a VNC or RDP connection can reach its server directly through a SOCKS4, SOCKS5 or HTTP proxy (its collapsed **Proxy** group, shown only with the tunnel off); the proxy password is kept in the credential store and asked for at connect time when a Proxy User is set. A proxy cannot be combined with connecting through an agent. For RDP, termiHub dials the tunnel or proxy itself and hands the RDP sidecar a local port: NLA and TLS still name the real server, and neither the SSH nor the proxy credentials ever reach the sidecar. An RDP server behind a connection broker or load balancer (a Windows RDS farm) works too: when the server redirects the connection, termiHub follows it to the server it names, up to three hops. The new server's certificate is checked before anything is sent to it, and you are asked about an unknown or changed one just as on a first connect. A redirect loop, a fourth redirect, or a redirect on a connection that runs through an SSH tunnel, proxy or agent ends the session with a message naming the server.
+- **Remote Desktop (RDP / VNC)** — Graphical remote-desktop session. Experimental; enable **Settings → General → Allow experimental features** to use it. VNC carries no audio (RFB has no standard audio channel); use RDP if you need the remote session's sound. Both can reach a server behind a bastion through their **SSH Tunnel** group (SSH host, port, username, and password, key file or ssh-agent authentication): termiHub opens an SSH local forward for the session, checks the SSH host key like any SSH connection's, keeps the SSH password with the saved passwords, and closes the tunnel with the session. The SSH connection can itself go through a SOCKS4, SOCKS5 or HTTP proxy (the group's Proxy rows); the proxy password is saved too. Without the tunnel, a VNC or RDP connection can reach its server directly through a SOCKS4, SOCKS5 or HTTP proxy (its collapsed **Proxy** group, shown only with the tunnel off); the proxy password is saved and asked for at connect time when a Proxy User is set. A proxy cannot be combined with connecting through an agent. For RDP, termiHub dials the tunnel or proxy itself and hands the RDP sidecar a local port: NLA and TLS still name the real server, and neither the SSH nor the proxy credentials ever reach the sidecar. An RDP server behind a connection broker or load balancer (a Windows RDS farm) works too: when the server redirects the connection, termiHub follows it to the server it names, up to three hops. The new server's certificate is checked before anything is sent to it, and you are asked about an unknown or changed one just as on a first connect. A redirect loop, a fourth redirect, or a redirect on a connection that runs through an SSH tunnel, proxy or agent ends the session with a message naming the server.
 - **Remote agent** — Attach to a `termihub-agent` for background sessions on a headless server. Experimental; enable **Settings → General → Allow experimental features** to use it. An agent is not a connection type: you add it in its own **Remote agents** section (see [Set up a remote agent](#set-up-a-remote-agent)), then create connections on it. The agent hosts a subset of the connection types; see [Connection Types on a Remote Agent](#connection-types-on-a-remote-agent).
 
 **FTP / FTPS details.** Choose the **TLS mode**: **None (plain FTP)**, **Explicit (STARTTLS)** or
@@ -143,7 +143,7 @@ A connection you create **on a remote agent** runs on the agent's host, not on y
 | Remote Desktop (RDP / VNC) | Yes (experimental) | Yes, via a tunnel         | —                                       |
 | Plugin connection types    | Yes                | **No**                    | —                                       |
 
-- **RDP / VNC via a tunnel:** the remote-desktop session still runs on your computer. Only its network connection goes through the agent, so the RDP / VNC server must be reachable **from the agent host** (enter its host and port as the agent sees them). The session ends with its tab and cannot outlive a restart. With Auto-Reconnect on, a session that loses the agent reconnects through the tunnel once the agent is back. The RDP / VNC SSH Tunnel option is not available under an agent. The RDP / VNC password is never stored on the agent host: it is kept in this computer's credential store (with **Save credentials** on in the connection editor) or asked for when you connect.
+- **RDP / VNC via a tunnel:** the remote-desktop session still runs on your computer. Only its network connection goes through the agent, so the RDP / VNC server must be reachable **from the agent host** (enter its host and port as the agent sees them). The session ends with its tab and cannot outlive a restart. With Auto-Reconnect on, a session that loses the agent reconnects through the tunnel once the agent is back. The RDP / VNC SSH Tunnel option is not available under an agent. The RDP / VNC password is never stored on the agent host: it is saved on this computer (with **Save credentials** on in the connection editor) or asked for when you connect.
 - **Why no plugin types on the agent:** the agent does not load plugins.
 - **Survives an agent restart:** most agent sessions run in a separate session process on the server, so they keep running if the agent itself restarts. Telnet and FTP sessions run inside the agent and end when it restarts.
 
@@ -765,7 +765,7 @@ with the reason and the next step when something failed.
 
 A row shows the service's name and state, and while it runs the address to paste (with
 **Copy address**). The states are **Stopped**, **Waiting** (it starts by itself once its agent or
-the credential store is ready), **Starting**, **Running**, **Reconnecting** (up to 10 tries),
+saved passwords are unlocked), **Starting**, **Running**, **Reconnecting** (up to 10 tries),
 **Stopping**, **Error**, **Unlinked** (its SSH connection was deleted) and **Offline** (its
 agent is not connected). At rest a row shows one icon or one word for its state ("Waiting",
 "Unlinked", "Offline"), and the counts above the list use the same words ("2 unlinked"); hover the
@@ -935,23 +935,23 @@ interrupts a session.
 When the activity bar is hidden, toggle the sidebar with `Cmd+B` / `Ctrl+Shift+B`. Right-click
 the activity bar to hide or show single views.
 
-## Passwords and Credential Storage
+## Saved Passwords
 
-**Settings → Passwords → Credential storage** decides where termiHub keeps saved passwords and key
+**Settings → Passwords → Saved passwords** decides where termiHub keeps saved passwords and key
 passphrases. The first time you tick a save box, termiHub asks.
 
 - **System store** — macOS Keychain, Windows Credential Manager or the Secret Service keyring on
   Linux (recommended on an installed copy). The status bar shows the store's name; when it cannot
   be reached, the indicator turns amber and opens Settings.
-- **Master password** — an encrypted termiHub vault locked with a password you set (at least 8
-  characters; recommended for a portable copy). It cannot be recovered if you forget it:
-  **Forgot master password?** in the unlock dialog resets the store and removes the saved
+- **Master password** — termiHub encrypts the saved passwords and locks them with a password you
+  set (at least 8 characters; recommended for a portable copy). It cannot be recovered if you
+  forget it: **Forgot master password?** in the **Unlock saved passwords** dialog removes the saved
   passwords from termiHub. The old encrypted file is kept next to it as
   `credentials.enc.reset-<date and time>`; if you remember the password later, quit termiHub,
   rename that file back to `credentials.enc` (replacing the new one) and unlock with the old
-  password. If the vault cannot be read (another program holds it open, or permissions are
+  password. If the file cannot be read (another program holds it open, or permissions are
   wrong), the dialog says so and offers **Try again**; nothing is reset. The status bar shows **Locked** / **Unlocked**; click it to unlock or to lock now.
-  **Auto-lock timeout** locks the vault after inactivity (Never, 5, 15 or 30 minutes, or 1 hour;
+  **Auto-lock timeout** locks saved passwords after inactivity (Never, 5, 15 or 30 minutes, or 1 hour;
   15 minutes by default). **Change master password** is under **Master password options**. You
   can also unlock with Touch ID or Windows Hello.
 - **Don't save passwords** — you are asked for passwords each time you connect.

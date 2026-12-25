@@ -58,7 +58,7 @@ IN_PLACE_PREFIXES = (
     "Disabled",
     "Paused",
     "Resumed",
-    "Credential store unlocked",
+    "Saved passwords unlocked",
 )
 #: The undo offer that must still toast when a tab closes.
 UNDO_PREFIX = "Closed"

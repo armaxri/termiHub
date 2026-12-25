@@ -313,7 +313,7 @@ const en = {
   "credentialReentry.saveFailed":
     "Couldn't save the credential — it is used for this connection attempt only",
   "credentialReentry.saveFailed.locked":
-    "The credential store stayed locked. Unlock it, or choose another store in Settings ▸ Passwords.",
+    "Saved passwords stayed locked. Unlock them, or choose another option in Settings ▸ Passwords.",
 
   // ── Credential store read / save failures (#6964) ─────────────────────
   // Shown as the password prompt's notice when the store could not be read,
@@ -323,7 +323,7 @@ const en = {
   "credentialRead.notice.unavailable":
     "termiHub couldn't reach {store}, so the saved {secret} couldn't be read. Enter the {secret} to connect, or choose Master password in Settings ▸ Passwords.",
   "credentialRead.notice.locked":
-    "The saved {secret} couldn't be read: {store} is locked. Enter the {secret} to connect, or unlock the store and connect again.",
+    "The saved {secret} couldn't be read: saved passwords are locked. Enter the {secret} to connect, or unlock them and connect again.",
   "credentialRead.notice.failed":
     "termiHub couldn't read the saved {secret} from {store}. Enter the {secret} to connect — ticking Save replaces the saved item.",
   // Settings ▸ Passwords, when the OS keychain cannot be reached. {store} is
@@ -379,7 +379,7 @@ const en = {
   "schedule.closed.skipHint": "Runs only where a terminal is already open.",
   "schedule.closed.error": "Choose what to do with a closed connection.",
   "schedule.connect.help":
-    "Connecting uses saved passwords, key files and the SSH agent, and only hosts whose key is already trusted. A connection that would need input (a password, a key passphrase, a one-time code, a new host key, or unlocking the credential store) is skipped, and the list says why. Tabs opened for the run close when it ends; tabs that were already open stay open.",
+    "Connecting uses saved passwords, key files and the SSH agent, and only hosts whose key is already trusted. A connection that would need input (a password, a key passphrase, a one-time code, a new host key, or unlocking saved passwords) is skipped, and the list says why. Tabs opened for the run close when it ends; tabs that were already open stay open.",
   "schedule.details.title": "How connecting works",
 
   // ── Schedules: what will run, when, where, and what happened (#6024) ────
@@ -503,7 +503,7 @@ const en = {
   // A host key revoked in known_hosts (#7818).
   "schedule.connect.skip.hostKeyRevoked": "host key revoked",
   "schedule.connect.skip.interactive": "needs interactive input (e.g. a one-time code)",
-  "schedule.connect.skip.storeLocked": "credential store locked",
+  "schedule.connect.skip.storeLocked": "saved passwords locked",
   "schedule.connect.skip.storeUnreadable":
     "the saved credential couldn't be read from {store}{reason}",
   "schedule.connect.skip.credentialRejected": "the saved credential was rejected",
@@ -648,8 +648,8 @@ const en = {
   "statusBar.local.unknownShell": "Local shell",
   "statusBar.lock.locked": "Locked",
   "statusBar.lock.unlocked": "Unlocked",
-  "statusBar.lock.lockNow": "Unlocked, lock the credential store now",
-  "statusBar.lock.unlock": "Locked, unlock the credential store",
+  "statusBar.lock.lockNow": "Unlocked, lock saved passwords now",
+  "statusBar.lock.unlock": "Locked, unlock saved passwords",
   // OS keychain indicator (#7074): working, and unreachable (needs attention, #6901).
   // {name} is the store's short name ("Keychain", "Credential Manager",
   // "Keyring") and {store} its name in a sentence (#7183).
@@ -658,6 +658,80 @@ const en = {
   "statusBar.keychain.unavailable": "{name} unavailable",
   "statusBar.keychain.unavailableTitle":
     "termiHub can't reach {store}, so saved passwords can't be read or saved. Click to open Settings ▸ Passwords.",
+
+  // ── Saved passwords: the one name for the store (#8647) ────────────────
+  // Every surface names the passwords and passphrases termiHub keeps
+  // "saved passwords", as Settings ▸ Passwords does; never "credential
+  // store" or "vault" (the guard in catalog.test.ts). A storage option is
+  // named by its card: "OS Keychain", "Master password".
+  "savedPasswords.unlock.title": "Unlock saved passwords",
+  "savedPasswords.unlock.corrupted":
+    "Your saved passwords are damaged and can't be unlocked. Remove them to start over — the old file is kept as a backup next to it.",
+  "savedPasswords.reset.action": "Remove saved passwords",
+  "savedPasswords.reset.pending": "Removing…",
+  "savedPasswords.reset.confirmTitle": "Remove all saved passwords?",
+  "savedPasswords.reset.done": "Saved passwords removed. Set a new master password to start over.",
+  "savedPasswords.reset.doneKept":
+    "Saved passwords removed. The old file was kept as {path}. Set a new master password to start over.",
+  "savedPasswords.reset.failed": "Couldn't remove saved passwords",
+  "savedPasswords.lock.command": "Lock saved passwords",
+  "savedPasswords.lock.failed": "Couldn't lock saved passwords",
+  "savedPasswords.autoLocked": "Saved passwords locked after inactivity",
+  "savedPasswords.statusBar.label": "Saved passwords",
+  "savedPasswords.locked": "Saved passwords are locked.",
+  "savedPasswords.locked.settings":
+    "Saved passwords are locked — you'll be asked to unlock them first.",
+  "savedPasswords.connect.stayedLocked": "Connect canceled — saved passwords stayed locked.",
+  "savedPasswords.duplicate.unreadable":
+    "Saved passwords were locked or unavailable. Enter the password on first connect, or in Edit.",
+  "savedPasswords.setupFailed": "Saving passwords couldn't be set up.",
+  "savedPasswords.autoLock.hint": "Lock saved passwords after a period of inactivity.",
+  "savedPasswords.section.title": "Saved passwords",
+  "savedPasswords.section.description":
+    "Choose where termiHub saves connection passwords, SSH key passphrases, and other secrets.",
+  "savedPasswords.changeLater":
+    "You can change this any time under Settings ▸ Passwords ▸ Saved passwords.",
+  "savedPasswords.masterPassword.place": "termiHub (Master password)",
+  "savedPasswords.masterPassword.description":
+    "Encrypted by termiHub and locked with a master password you set. Backup & restore moves them to another computer.",
+  "savedPasswords.masterPassword.status":
+    "Saved passwords are encrypted with your master password (AES-256-GCM). You're asked for the master password once per session to unlock them.",
+  "savedPasswords.masterPassword.chosen": "Passwords will be stored in termiHub (Master password).",
+  "savedPasswords.masterPassword.create": "Set master password",
+  "savedPasswords.masterPassword.backupLink": "Passwords saved with your master password",
+  "savedPasswords.list.locked": "Unlock saved passwords to see or delete them.",
+  "savedPasswords.connections.locked":
+    "Unlock saved passwords to see which connections have a saved password.",
+  "savedPasswords.connections.removeMessage":
+    "Their saved passwords and passphrases are deleted. The connection itself stays; its next connect asks for them again.",
+  "savedPasswords.shared.removeMessage": "The saved secret is deleted. This cannot be undone.",
+  "savedPasswords.saved.password": "Password saved",
+  "savedPasswords.saved.passphrase": "Key passphrase saved",
+  "savedPasswords.saved.secret": "Saved",
+  "savedPasswords.sudo.hintLocked":
+    "Saved once the file is saved. You unlock saved passwords first.",
+  "savedPasswords.saveAsConnection.label": "Save password",
+  "savedPasswords.saveAsConnection.storageOff":
+    "Turn on saving passwords in Settings ▸ Passwords to save it.",
+  "savedPasswords.agent.saveHelp":
+    "When enabled, the password is saved and used to connect. Turning this off removes the saved password when you save.",
+  "savedPasswords.editor.unlockToClearPassword":
+    "Save canceled — unlock saved passwords to remove the cleared password.",
+  "savedPasswords.editor.unlockToRemovePassword":
+    "Save canceled — unlock saved passwords to remove the saved password.",
+  "savedPasswords.editor.unlockToKeepSecrets":
+    "Save canceled — unlock saved passwords to keep this connection's secrets.",
+  "savedPasswords.editor.unlockToClearSecrets":
+    "Save canceled — unlock saved passwords to remove the cleared secrets.",
+  "savedPasswords.editor.unlockToSavePassphrase":
+    "Save canceled — unlock saved passwords to save the key's passphrase.",
+  // Names the menu item older termiHub versions had, so the user can find
+  // the file they exported with it (allowlisted in catalog.test.ts).
+  "savedPasswords.olderExport.hint":
+    "Have a file from Export vault in an older termiHub? Restore the passwords in it here.",
+  "savedPasswords.olderExport.searchDescription":
+    "Restore the passwords in a file from Export vault in an older termiHub",
+  "savedPasswords.olderExport.lead": "Have a file from Export vault in an older termiHub?",
 
   // ── Unlock dialog raised by a connect (UnlockDialog, #5684) ──────────────
   // Names the connection waiting on the unlock; several waiting connects
@@ -816,22 +890,22 @@ const en = {
 
   // ── Credential store switch (Settings ▸ Passwords, #2839 / #3323 / #5629 / #5837) ──
   // Plain words and the option cards' names, never the internal mode names:
-  // "saved passwords", "the macOS Keychain", "your master-password vault".
+  // "saved passwords", "the macOS Keychain", "termiHub (Master password)" (#8647).
   // {store} is this platform's store in a sentence ("Windows Credential
   // Manager", "the Secret Service keyring") and {storeLabel} its card name
   // (#7183).
   "credentialSwitch.passwords.one": "{count} saved password",
   "credentialSwitch.passwords.other": "{count} saved passwords",
-  "credentialSwitch.place.vault": "your master-password vault",
+  "credentialSwitch.place.vault": "termiHub (Master password)",
 
   // Result shown in place under the option cards. {passwords} is
   // "2 saved passwords"; {target} and {previous} are places ("the macOS Keychain").
   "credentialSwitch.result.moved.toKeychain":
-    "Moved {passwords} to {store}. Your master-password vault is kept.",
+    "Moved {passwords} to {store}. The copies under your master password are kept.",
   "credentialSwitch.result.moved.toVault":
-    "Moved {passwords} to your master-password vault. The copies in {store} are kept.",
+    "Moved {passwords} to termiHub (Master password). The copies in {store} are kept.",
   "credentialSwitch.result.using.keychain": "Passwords are now saved in {store}.",
-  "credentialSwitch.result.using.vault": "Passwords are now saved in your master-password vault.",
+  "credentialSwitch.result.using.vault": "Passwords are now saved in termiHub (Master password).",
   "credentialSwitch.result.moved.partial":
     "Moved {moved} of {total} saved passwords to {target}. {failed} could not be moved and stay in {previous}.",
   "credentialSwitch.result.moved.failed":
@@ -856,12 +930,12 @@ const en = {
 
   // Confirmation before a switch that moves or deletes saved passwords. A
   // counted variant names how many; the uncounted one is used when the count
-  // is unknown (a locked vault, or an OS keychain item older than termiHub's
+  // is unknown (locked saved passwords, or an OS keychain item older than termiHub's
   // key index). A switch with nothing saved needs no confirmation (#5837).
   "credentialSwitch.confirm.toKeychain.move.title": "Move {passwords} to {store}?",
   "credentialSwitch.confirm.toKeychain.moveUncounted.title": "Move saved passwords to {store}?",
   "credentialSwitch.confirm.toKeychain.move.text":
-    "termiHub copies them from your master-password vault into {store} and reads them from there. Your vault stays on this computer, locked and unchanged. Switching back to Master password opens it again with the same password.",
+    "termiHub copies them into {store} and reads them from there. The copies under your master password stay on this computer, locked and unchanged. Switching back to Master password opens them again with the same password.",
   "credentialSwitch.confirm.toKeychain.move.action": "Move to {storeLabel}",
   "credentialSwitch.confirm.toKeychain.fresh.title": "Use {storeLabel}?",
   "credentialSwitch.confirm.toKeychain.fresh.text":
@@ -871,13 +945,13 @@ const en = {
   "credentialSwitch.confirm.toNone.text":
     "This permanently deletes the {passwords} in {source} and cannot be undone. You'll be asked for passwords each time you connect.",
   "credentialSwitch.confirm.toNone.textUncounted":
-    "This permanently deletes every password termiHub saved in {source} and cannot be undone. You'll be asked for passwords each time you connect.",
+    "This permanently deletes every saved password in {source} and cannot be undone. You'll be asked for passwords each time you connect.",
   "credentialSwitch.confirm.toNone.action": "Delete saved passwords",
-  "credentialSwitch.confirm.toMaster.move.title": "Move {passwords} to a master-password vault",
+  "credentialSwitch.confirm.toMaster.move.title": "Move {passwords} to Master password",
   "credentialSwitch.confirm.toMaster.moveUncounted.title":
-    "Move saved passwords to a master-password vault",
+    "Move saved passwords to Master password",
   "credentialSwitch.confirm.toMaster.move.text":
-    "Choose a strong password. termiHub copies your saved passwords from {store} into a vault encrypted with it. The copies in {store} are left in place.",
+    "Choose a strong password. termiHub copies your saved passwords from {store} and encrypts them with it. The copies in {store} are left in place.",
   "credentialSwitch.confirm.toMaster.move.action": "Move to Master password",
   "credentialSwitch.confirm.toMaster.fresh.title": "Set master password",
   "credentialSwitch.confirm.toMaster.fresh.text":

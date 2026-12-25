@@ -48,7 +48,7 @@ from termihub_harness.product_run.storage_switch import (
 
 DELETE_TITLE = "Stop saving passwords?"
 DELETE_TEXT = (
-    "This permanently deletes the 1 saved password in your master-password vault and cannot "
+    "This permanently deletes the 1 saved password in termiHub (Master password) and cannot "
     "be undone. You'll be asked for passwords each time you connect."
 )
 
@@ -67,7 +67,7 @@ def test_no_confirmation_before_a_delete_is_named():
 def test_the_old_uncounted_confirmation_is_named():
     old_title = "Delete saved credentials?"
     old_text = (
-        "This permanently deletes every credential saved in your master-password vault and "
+        "This permanently deletes every credential saved in termiHub (Master password) and "
         "cannot be undone."
     )
     problems = confirm_problems("none", "master_password", 2, title=old_title, text=old_text)
@@ -77,10 +77,10 @@ def test_the_old_uncounted_confirmation_is_named():
 def test_a_move_confirmation_must_keep_the_vault():
     title = f"Move 1 saved password to {PLACE['os_keychain']}?"
     assert confirm_problems(
-        "os_keychain", "master_password", 1, title=title, text="Your vault stays on this computer."
+        "os_keychain", "master_password", 1, title=title, text="The copies under your master password stay on this computer."
     ) == []
     assert confirm_problems("os_keychain", "master_password", 1, title=title, text="Copies them.") == [
-        "the confirmation does not say the master-password vault is kept"
+        "the confirmation does not say the copies under the master password stay"
     ]
 
 
@@ -91,10 +91,10 @@ def test_the_plain_results_pass():
     ) == []
     assert result_problems("none", "master_password", 0, result="Stopped saving passwords.", toasts="") == []
     assert expected_result("os_keychain", "master_password", 2) == (
-        f"Moved 2 saved passwords to {PLACE['os_keychain']}. Your master-password vault is kept."
+        f"Moved 2 saved passwords to {PLACE['os_keychain']}. The copies under your master password are kept."
     )
     assert expected_result("master_password", "none", 0) == (
-        "Passwords are now saved in your master-password vault."
+        "Passwords are now saved in termiHub (Master password)."
     )
 
 

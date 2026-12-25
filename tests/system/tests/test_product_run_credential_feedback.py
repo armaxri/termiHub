@@ -68,8 +68,8 @@ class TestProductRunCredentialFeedback(
         with self.step(
             "cred-feedback.switch-once",
             "Switching to a master password confirms it once, inline, not also as a toast (#5629)",
-            expect="#5629/#5837: Settings ▸ Security with one 'Passwords are now saved in your "
-            "master-password vault.' line and no toast saying the same",
+            expect="#5629/#5837: Settings ▸ Security with one 'Passwords are now saved in "
+            "termiHub (Master password).' line and no toast saying the same",
         ):
             status = self.wait(self.credential_store_status, what="the credential store status")
             if status.get("mode") != "none":
@@ -89,7 +89,7 @@ class TestProductRunCredentialFeedback(
             banner = self.driver.get_text("migration-result")
             toasts = self.driver.get_text(TOAST_REGION) if self.driver.exists(TOAST_REGION) else ""
             self.evidence(f"banner {banner!r}; toasts {toasts!r}")
-            assert "now saved in your master-password vault" in banner, banner
+            assert "now saved in termiHub (Master password)" in banner, banner
             assert "now saved in" not in toasts, f"the switch is confirmed twice: {toasts!r}"
 
     def test_20_wrong_password_error_state(self):
@@ -123,9 +123,9 @@ class TestProductRunCredentialFeedback(
     def test_30_keychain_switch_confirmation(self):
         with self.step(
             "cred-feedback.keychain.confirm",
-            "The switch to the OS Keychain names the move and says what happens to the vault",
+            "The switch to the OS Keychain names the move and says what happens to the master-password copies",
             expect="#5629/#5837: 'Move 1 saved password to the OS Keychain?' with a 'Move to OS "
-            "Keychain' button and a line saying the master-password vault is kept",
+            "Keychain' button and a line saying the master-password copies are kept",
             # The step cancels the dialog, so its capture is taken while the
             # dialog shows, not at the step's end on the Settings page (#7622).
             expect_testid="confirm-switch-dialog",
@@ -157,7 +157,9 @@ class TestProductRunCredentialFeedback(
                 # Named for this platform's store (#7183).
                 want = f"Move to {credential_store_name().label}"
                 assert action == want, action
-                assert "vault" in text, "the confirmation does not say what happens to the vault"
+                assert "copies under your master password stay" in text, (
+                    "the confirmation does not say what happens to the master-password copies"
+                )
                 assert "credential store" not in text.lower(), "the target is named two ways"
             finally:
                 self.driver.click("confirm-switch-cancel-btn")

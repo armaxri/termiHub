@@ -670,9 +670,7 @@ describe("ConnectionSettingsForm", () => {
         />
       );
     });
-    expect(query("field-password-secret-saved")?.textContent).toBe(
-      "Password saved in credential store"
-    );
+    expect(query("field-password-secret-saved")?.textContent).toBe("Password saved");
     expect(query("field-keyPath-stored-secret")).toBeNull();
     act(() => (query("field-password-secret-clear") as HTMLButtonElement).click());
     expect(own.onClear).toHaveBeenCalledWith("password");
@@ -708,9 +706,7 @@ describe("ConnectionSettingsForm", () => {
         />
       );
     });
-    expect(query("field-keyPath-secret-saved")?.textContent).toBe(
-      "Key passphrase saved in credential store"
-    );
+    expect(query("field-keyPath-secret-saved")?.textContent).toBe("Key passphrase saved");
     expect(query("field-password-stored-secret")).toBeNull();
   });
 
@@ -726,10 +722,8 @@ describe("ConnectionSettingsForm", () => {
         />
       );
     });
-    expect(query("field-password-secret-saved")?.textContent).toBe(
-      "Password saved in credential store"
-    );
-    expect(query("field-sshPassword-secret-saved")?.textContent).toBe("Saved in credential store");
+    expect(query("field-password-secret-saved")?.textContent).toBe("Password saved");
+    expect(query("field-sshPassword-secret-saved")?.textContent).toBe("Saved");
   });
 
   it("hides the saved-password row once a new password is typed (#6965)", () => {

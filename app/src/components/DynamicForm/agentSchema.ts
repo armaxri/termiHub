@@ -5,6 +5,7 @@
  * transport layer. So we define their schema statically on the frontend.
  */
 
+import { t } from "@/i18n/catalog";
 import type { SettingsSchema } from "@/types/schema";
 
 export const AGENT_SCHEMA: SettingsSchema = {
@@ -81,8 +82,7 @@ export const AGENT_SCHEMA: SettingsSchema = {
           fieldType: { type: "boolean" },
           required: false,
           default: false,
-          description:
-            "When enabled, the password is stored in the credential store and used to connect. Turning this off removes the saved password when you save.",
+          description: t("savedPasswords.agent.saveHelp"),
           visibleWhen: { field: "authMethod", equals: "password" },
         },
       ],

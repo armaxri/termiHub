@@ -1,3 +1,4 @@
+import { t } from "@/i18n/catalog";
 import { useState, useEffect, useCallback } from "react";
 import { ShieldCheck } from "lucide-react";
 import { Modal, Button, Checkbox, SecretField } from "@/components/ui";
@@ -185,11 +186,7 @@ export function SudoPromptDialog({
         disabled={busy}
         secretNoun="password"
         label="Save password"
-        hint={
-          storeLocked
-            ? "Saved once the file is saved. You unlock the credential store first."
-            : "Saved once the file is saved."
-        }
+        hint={storeLocked ? t("savedPasswords.sudo.hintLocked") : "Saved once the file is saved."}
         onTurnOnSaving={() => {
           onCancel();
           openCredentialStorageSetup();

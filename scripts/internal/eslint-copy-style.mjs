@@ -19,7 +19,8 @@
  * - [cancel-left] "Cancel" is the first `<Button>` of its footer.
  * - [glossary] User-facing text uses the glossary's names and the one
  *   connection-state wording (#6159): "tunnel", not "port forwarding"; a
- *   "background session", not a "persistent session" (#6312); never
+ *   "background session", not a "persistent session" (#6312); "saved
+ *   passwords", not "credential store" or "vault" (#8647); never
  *   "Connection lost" or "Disconnected" as a state.
  * - [curly-quotes] User-facing text quotes a name with curly quotes
  *   (`quoteName` from app/src/utils/joinWords.ts), never straight `"…"` or
@@ -145,6 +146,9 @@ const GLOSSARY = [
   // Another app on the same agent, and bringing an old agent up to date (#7127, #7168).
   [/\banother desktops?\b/i, '"another termiHub"'],
   [/\bre-?deploy/i, '"Update agent"'],
+  // The store of saved secrets has one name (#8647).
+  [/\bcredential stor(e|es|age)\b/i, '"saved passwords"'],
+  [/\bvaults?\b/i, '"saved passwords"'],
 ];
 
 const ACKNOWLEDGEMENT_WORDS = new Set(["done", "dismiss", "ok", "okay", "got it"]);

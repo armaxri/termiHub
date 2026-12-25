@@ -378,7 +378,7 @@ describe("UnlockDialog", () => {
     expect(query("unlock-dialog-input")).toBeNull();
     expect(calls).toEqual([
       {
-        message: "Credential store reset. Set a new master password to start over.",
+        message: "Saved passwords removed. Set a new master password to start over.",
         inline: false,
       },
     ]);

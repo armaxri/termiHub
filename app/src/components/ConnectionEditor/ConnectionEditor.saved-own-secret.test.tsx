@@ -224,9 +224,7 @@ describe("ConnectionEditor — the connection's own saved secrets (#6965)", () =
       connectionId: PASSWORD_CONN.id,
       sourceFile: null,
     });
-    expect(query("field-password-secret-saved")?.textContent).toBe(
-      "Password saved in credential store"
-    );
+    expect(query("field-password-secret-saved")?.textContent).toBe("Password saved");
     expect(query("field-password-secret-clear")).toBeTruthy();
     expect(commandCalls("resolve_credential")).toHaveLength(0);
   });
@@ -236,9 +234,7 @@ describe("ConnectionEditor — the connection's own saved secrets (#6965)", () =
     render(KEY_CONN.id);
     await flush();
 
-    expect(query("field-keyPath-secret-saved")?.textContent).toBe(
-      "Key passphrase saved in credential store"
-    );
+    expect(query("field-keyPath-secret-saved")?.textContent).toBe("Key passphrase saved");
     expect(commandCalls("resolve_credential")).toHaveLength(0);
   });
 

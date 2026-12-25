@@ -78,7 +78,7 @@ describe("resetSettingsToDefaults", () => {
 describe("saved passwords copy", () => {
   it("names the count and the store, and keeps the master password", () => {
     expect(deleteAllPasswordsMessage("master_password", 5)).toBe(
-      "Delete all 5 saved passwords and passphrases from termiHub's vault (Master password)? Your connections " +
+      "Delete all 5 saved passwords and passphrases from termiHub (Master password)? Your connections " +
         "and the master password stay. You type each password again the next time you connect. " +
         "This cannot be undone."
     );
@@ -102,7 +102,7 @@ describe("saved passwords copy", () => {
       "Unlock"
     );
     expect(savedPasswordsHint({ mode: "master_password", status: "unlocked" }, 3)).toBe(
-      "3 passwords and passphrases in termiHub's vault (Master password)."
+      "3 passwords and passphrases in termiHub (Master password)."
     );
     // The keychain's index count can miss older items (#6820): no number.
     expect(savedPasswordsHint({ mode: "os_keychain", status: "unlocked" }, 3)).toBe(
