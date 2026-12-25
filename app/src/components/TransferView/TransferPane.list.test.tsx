@@ -184,7 +184,21 @@ describe("TransferPane list (#6643)", () => {
     expect(rowNames()).toEqual(["big.iso"]);
     expect(document.querySelectorAll("[aria-selected=true]")).toHaveLength(1);
     await type(q("transfer-pane-local-filter"), "nope");
-    expect(document.body.textContent).toContain("No files match the filter");
+    // The one sidebar no-results state (#8572): names the query, offers Clear search.
+    const block = q("transfer-pane-local-no-results");
+    expect(block?.textContent).toContain("No files match");
+    expect(block?.textContent).toContain("nope");
+    expect(q("transfer-pane-local-sort-name")).toBeNull();
+    await click(q("transfer-pane-local-no-results-clear"));
+    expect(q("transfer-pane-local-no-results")).toBeNull();
+    expect(rowNames()).toHaveLength(3);
+  });
+
+  it("uses the one sidebar search, Search files (#8572)", async () => {
+    await render(SMALL);
+    const field = q("transfer-pane-local-filter") as HTMLInputElement;
+    expect(field.placeholder).toBe("Search files");
+    expect(field.closest(".sidebar-search")).toBeTruthy();
   });
 
   it("shows dotfiles, dimmed, when the preference was never set (#7145)", async () => {
