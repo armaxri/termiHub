@@ -3,7 +3,8 @@
  * more than a Connections row. Every list built on the shared tree row
  * (automations, schedules, services, monitors, workspaces) is checked the same
  * way: one line, as tall as a tree row, at most one mark, and no control that
- * shows without the row being pointed at, focused or selected.
+ * shows without the row being pointed at, focused or selected. The one second
+ * line is a search's: the text it matched under the name (#8570).
  */
 
 /** The rows the guard checks: every list row built on the shared tree row. */
@@ -35,14 +36,41 @@ export function busyRestRows(selector?: string): string[] {
     const name = item.getAttribute("aria-label") ?? "";
     const box = item.getBoundingClientRect();
     if (box.height === 0) continue;
+    // A search that matched another of the row's texts shows that text under
+    // the name (#8570), as Connections does: the row button is `described`
+    // and grows to two lines. Only then: the name and that line are one line
+    // each, stacked, and the icons and marks stay centred on the row.
+    const hitLine = item.classList.contains("connection-tree__item--described")
+      ? item.querySelector<HTMLElement>(".connection-tree__text > .connection-tree__description")
+      : null;
+    const centred = hitLine
+      ? Array.from(
+          item.querySelectorAll<HTMLElement>(
+            "svg:not(.connection-tree__text svg), .connection-tree__text"
+          )
+        )
+      : Array.from(item.querySelectorAll<HTMLElement>("svg, .connection-tree__label"));
     const tops = new Set(
-      Array.from(item.querySelectorAll<HTMLElement>("svg, .connection-tree__label")).map((el) =>
+      centred.map((el) =>
         Math.round(el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2)
       )
     );
     if ([...tops].some((top) => Math.abs(top - (box.top + box.height / 2)) > 2))
       out.push(`${name}: more than one line`);
-    if (lineHeight !== undefined && Math.abs(box.height - lineHeight) > 0.5)
+    if (hitLine) {
+      const label = item.querySelector<HTMLElement>(".connection-tree__label");
+      // Two lines of text are at least twice its font size tall; one is less.
+      const oneLine = (el: HTMLElement) =>
+        el.getBoundingClientRect().height < 1.9 * parseFloat(getComputedStyle(el).fontSize);
+      if (!label || !oneLine(label)) out.push(`${name}: its name wraps`);
+      if (!oneLine(hitLine)) out.push(`${name}: its search line wraps`);
+      if (label && hitLine.getBoundingClientRect().top < label.getBoundingClientRect().bottom - 1)
+        out.push(`${name}: its search line is not under its name`);
+      if (lineHeight !== undefined && (box.height <= lineHeight || box.height > 2 * lineHeight))
+        out.push(
+          `${name}: ${box.height}px tall with a search line, a folder row is ${lineHeight}px`
+        );
+    } else if (lineHeight !== undefined && Math.abs(box.height - lineHeight) > 0.5)
       out.push(`${name}: ${box.height}px tall, a folder row is ${lineHeight}px`);
     if (item.querySelectorAll(".automation-item__mark, .tree-row-mark").length > 1)
       out.push(`${name}: more than one mark`);
