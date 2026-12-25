@@ -131,7 +131,8 @@ const SCROLL_TO: Record<TypeState, string> = {
  * The field a state fills in first, where it is not the first required one.
  * Docker's container lists come from the runtime, so in Existing and Compose
  * mode Runtime is picked before the container (#8757) and is the field the
- * first view must show (#7912).
+ * first view must show (#7912). The container picker below it still sits
+ * under the fold at 800x600, even in the compact layout (#8765).
  */
 const FIRST_FIELD: Partial<Record<TypeState, string>> = {
   "docker-existing": "runtime",
@@ -372,6 +373,39 @@ async function expectDockerExistingLayout(page: Page): Promise<void> {
   );
 }
 
+/**
+ * #8765: the editor drops its side nav while the form column beside it would
+ * be under a readable width, so at 800x600 with the sidebar open it shows the
+ * category row above a full-width form; at 1280x800 it keeps the side nav.
+ */
+async function expectReadableFormWidth(
+  page: Page,
+  win: { width: number; height: number }
+): Promise<void> {
+  const editor = page.locator(EDITOR);
+  const layout = await editor.locator(id("connection-editor-body")).evaluate((body) => {
+    const panel = body.querySelector('[data-testid="connection-editor-tabpanel"]')!;
+    const style = getComputedStyle(panel);
+    return {
+      editor: Math.round(body.clientWidth),
+      compact: body.classList.contains("connection-editor__body--compact"),
+      form: Math.round(
+        panel.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+      ),
+    };
+  });
+  const sidebar = page.locator('[data-testid="sidebar"]').first();
+  await expect(sidebar, "the sidebar is open").toBeVisible();
+  const detail = JSON.stringify(layout);
+  if (win.width <= 800) {
+    expect(layout.compact, `compact at ${win.width}x${win.height} (${detail})`).toBe(true);
+    await expect(editor.locator('[role="tablist"]').first()).toBeVisible();
+  } else {
+    expect(layout.compact, `side nav at ${win.width}x${win.height} (${detail})`).toBe(false);
+  }
+  expect(layout.form, `form column readable (${detail})`).toBeGreaterThanOrEqual(380);
+}
+
 /** Point the open Telnet editor at `host` and run its Test. */
 async function runTest(page: Page, host: string): Promise<void> {
   await openEditor(page, TEST_ROW.id);
@@ -388,6 +422,7 @@ for (const win of CAPTURE_WINDOWS) {
         await boot(page, SCENARIO, theme);
         for (const state of Object.keys(ROWS) as TypeState[]) {
           await openEditor(page, ROWS[state].id);
+          await expectReadableFormWidth(page, win);
           await expectFirstFieldInView(page, ROWS[state].config.type, FIRST_FIELD[state]);
           await expectChoiceHelpClosed(page);
           if (state === "vnc" || state === "rdp") await expectStorageOffSwitch(page);
