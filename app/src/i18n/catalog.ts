@@ -300,6 +300,11 @@ const en = {
   "terminal.leaveKeys.descriptionNext": "Press {next} to move to the next area.",
   "terminal.leaveKeys.descriptionPrev": "Press {prev} to move to the previous area.",
   "terminal.leaveKeys.hint": "{key} leaves the terminal",
+  // A program in the terminal turned mouse reporting on (#8831): the one-time
+  // chip naming the selection modifier and the menu. {select} is "Alt+drag" on
+  // macOS (the Option key; German Macs print "alt" on it), "Shift+drag" elsewhere.
+  "terminal.mouseMode.hint":
+    "This program uses the mouse. {select} selects text, Shift+right-click opens the menu.",
   // SSH agent forwarding on, but no local agent runs (#6966): the strip above
   // the terminal.
   "terminal.agentForwarding.heading": "Agent forwarding is on, but no SSH agent is running",
