@@ -11,8 +11,11 @@ import { ensureSessionSubscribed } from "@/store/sessionBridge";
 import type { TerminalTab } from "@/types/terminal";
 import { setupSettingsRegion, seedSettings } from "@/test/settingsRegionTestHarness";
 import {
+  connecting,
   disconnected,
   flushSessionRegion,
+  idleReconnect,
+  reconnecting,
   installSessionLifecycleHarness,
 } from "@/test/sessionLifecycleRegionTestHarness";
 import {
@@ -250,5 +253,73 @@ describe("'only when a program is running' (#6751)", () => {
     shellReports("idle", { state: "idle" });
     continueTabClose(terminal("idle"), PANEL, "pointer");
     expect(pending().session).toMatchObject({ tabId: "idle" });
+  });
+});
+
+describe("connecting and reconnecting tabs (#8643)", () => {
+  const unregister: Array<() => void> = [];
+  function shellRan(tabId: string, command: string) {
+    const tracker = {
+      commandActivity: () => ({ state: "running", command }),
+    } as unknown as CommandMarkTracker;
+    unregister.push(registerCommandMarkTracker(tabId, tracker));
+  }
+  afterEach(() => {
+    while (unregister.length > 0) unregister.pop()?.();
+  });
+  const agentTerminal = (id: string) =>
+    terminal(id, {
+      connectionType: "remote-session",
+      config: { type: "remote-session", config: { agentId: "a1", sessionType: "shell" } },
+    });
+
+  it.each(TRIGGERS)(
+    "a reconnecting SSH tab closes at once with Reopen, ignoring a program from before the drop (%s)",
+    async (trigger) => {
+      void ensureSessionSubscribed();
+      harness.transport.setSession(
+        "drop",
+        reconnecting({ phase: "waiting", attempt: 1, delayMs: 30_000 })
+      );
+      await flushSessionRegion();
+      shellRan("drop", "tail");
+      requestTabClose(terminal("drop"), PANEL, trigger);
+      expect(closeTab).toHaveBeenCalledWith("drop", PANEL);
+      expect(pending().session).toBeNull();
+      expect(lastToastAction()).toBe("Reopen");
+    }
+  );
+
+  it.each(TRIGGERS)("a tab still connecting closes at once (%s)", async (trigger) => {
+    void ensureSessionSubscribed();
+    harness.transport.setSession("dial", connecting());
+    await flushSessionRegion();
+    requestTabClose(terminal("dial"), PANEL, trigger);
+    expect(closeTab).toHaveBeenCalledWith("dial", PANEL);
+    expect(pending().session).toBeNull();
+  });
+
+  it.each(TRIGGERS)(
+    "a reconnecting agent tab asks with the agent wording, not the stale program (%s)",
+    async (trigger) => {
+      void ensureSessionSubscribed();
+      harness.transport.setSession("agent", reconnecting(idleReconnect(), "transport broke"));
+      await flushSessionRegion();
+      shellRan("agent", "tail");
+      requestTabClose(agentTerminal("agent"), PANEL, trigger);
+      expect(closeTab).not.toHaveBeenCalled();
+      const req = pending().session;
+      expect(req).toMatchObject({ kind: "tab", tabId: "agent", agentReconnecting: true });
+      expect(req).not.toHaveProperty("running");
+    }
+  );
+
+  it("a reconnecting agent tab asks even under 'only when a program is running'", async () => {
+    seedSettings({ closeLiveSessionConfirm: "running" });
+    void ensureSessionSubscribed();
+    harness.transport.setSession("agent", reconnecting(idleReconnect()));
+    await flushSessionRegion();
+    continueTabClose(agentTerminal("agent"), PANEL, "pointer");
+    expect(pending().session).toMatchObject({ tabId: "agent", agentReconnecting: true });
   });
 });

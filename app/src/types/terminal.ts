@@ -569,6 +569,12 @@ export type SessionCloseConfirmRequest =
        * running". Absent when the tab is idle or its activity is unknown.
        */
       running?: { program: string | null };
+      /**
+       * Set when the tab's session runs on a termiHub remote agent and its link
+       * is reconnecting (#8643): the shell may still run on the agent, so the
+       * dialog says closing ends it there.
+       */
+      agentReconnecting?: boolean;
     }
   | {
       kind: "panel";

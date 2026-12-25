@@ -143,7 +143,7 @@ function dialogCopy(request: SessionCloseConfirmRequest): {
     case "tab":
       return {
         title: "Close tab?",
-        message: tabMessage(request.label, request.running),
+        message: tabMessage(request.label, request.running, request.agentReconnecting),
         confirmLabel: "Close tab",
       };
     case "panel":
@@ -197,8 +197,18 @@ function dialogCopy(request: SessionCloseConfirmRequest): {
 /**
  * A single tab's body (#6751): names the running program when the shell
  * reported one, else says a program runs, else the plain live-session copy.
+ * An agent session that is reconnecting may still run there (#8643): the
+ * body says so instead of claiming a live session or a program the marks
+ * last saw before the drop.
  */
-function tabMessage(label: string, running?: { program: string | null }): string {
+function tabMessage(
+  label: string,
+  running?: { program: string | null },
+  agentReconnecting?: boolean
+): string {
+  if (agentReconnecting) {
+    return `The session in ${quoteName(label)} may still run on the agent. Closing the tab ends it there.`;
+  }
   if (!running) return `Closing ${quoteName(label)} will end its live session.`;
   const what = running.program ? quoteName(running.program) : "A program";
   return `${what} is still running in ${quoteName(label)}. Closing the tab ends it.`;

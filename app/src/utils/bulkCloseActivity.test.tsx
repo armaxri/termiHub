@@ -14,10 +14,19 @@ import {
   type CommandActivity,
   type CommandMarkTracker,
 } from "@/services/commandMarks";
+import { ensureSessionSubscribed } from "@/store/sessionBridge";
+import {
+  connecting,
+  flushSessionRegion,
+  idleReconnect,
+  installSessionLifecycleHarness,
+  reconnecting,
+} from "@/test/sessionLifecycleRegionTestHarness";
 import { getAllLeaves } from "./panelTree";
 import { assessBulkClose, closePanelGuarded } from "./tabGroupCloseGuard";
 
 setupSettingsRegion();
+const harness = installSessionLifecycleHarness();
 
 const unregister: Array<() => void> = [];
 function shellReports(tabId: string, activity: CommandActivity) {
@@ -100,6 +109,54 @@ describe("assessBulkClose — 'only when a program is running' (#6751)", () => {
       panelId,
       liveCount: 2,
       runningCount: 1,
+    });
+  });
+});
+
+describe("assessBulkClose — connecting and reconnecting tabs (#8643)", () => {
+  it("counts only the sessions a close ends, ignoring programs from before a drop", async () => {
+    seedSettings({ closeLiveSessionConfirm: "always" });
+    const running: CommandActivity = { state: "running", command: "tail" };
+    const { panelId, tabIds } = seedPanel([running, running, running]);
+    const [up, dropped, dialing] = tabIds;
+    void ensureSessionSubscribed();
+    harness.transport.setSession(
+      dropped,
+      reconnecting({ phase: "waiting", attempt: 1, delayMs: 30_000 })
+    );
+    harness.transport.setSession(dialing, connecting());
+    await flushSessionRegion();
+    expect(up).toBeDefined();
+    expect(assessBulkClose(panelTabs(panelId), "pointer")).toEqual({
+      liveCount: 1,
+      runningCount: 1,
+      dirtyCount: 0,
+      prompt: true,
+    });
+  });
+
+  it("counts a reconnecting agent session as live with an unknown activity", async () => {
+    const { panelId, tabIds } = seedPanel([{ state: "running", command: "tail" }]);
+    const agentTab = useAppStore.getState().addTab(
+      "agent",
+      "remote-session",
+      {
+        type: "remote-session",
+        config: { agentId: "a1", sessionType: "shell" },
+      },
+      { panelId }
+    );
+    shellReports(agentTab, { state: "running", command: "tail" });
+    void ensureSessionSubscribed();
+    harness.transport.setSession(tabIds[0], reconnecting(idleReconnect()));
+    harness.transport.setSession(agentTab, reconnecting(idleReconnect()));
+    await flushSessionRegion();
+    // The local shell's drop ends nothing; the agent's session may still run.
+    expect(assessBulkClose(panelTabs(panelId), "pointer")).toEqual({
+      liveCount: 1,
+      runningCount: 0,
+      dirtyCount: 0,
+      prompt: true,
     });
   });
 });

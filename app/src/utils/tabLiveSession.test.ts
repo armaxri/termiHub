@@ -1,11 +1,23 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, afterEach } from "vitest";
 import {
   tabHasLiveSession,
+  tabHoldsSession,
+  tabSessionLiveness,
+  tabSessionActivity,
   countLiveSessions,
   dirtyEditorTabs,
-  LiveSessionMaps,
+  type CloseSessionMaps,
+  type LiveSessionMaps,
 } from "./tabLiveSession";
 import { TerminalTab } from "@/types/terminal";
+import {
+  connected,
+  connecting,
+  disconnected,
+  reconnecting,
+  idleReconnect,
+} from "@/test/sessionLifecycleRegionTestHarness";
+import { registerCommandMarkTracker, type CommandMarkTracker } from "@/services/commandMarks";
 
 function makeTab(overrides: Partial<TerminalTab> = {}): TerminalTab {
   return {
@@ -21,7 +33,11 @@ function makeTab(overrides: Partial<TerminalTab> = {}): TerminalTab {
   };
 }
 
-const emptyMaps: LiveSessionMaps = { terminalExitedTabs: {}, terminalSpawnErrors: {} };
+const emptyMaps: CloseSessionMaps = {
+  terminalExitedTabs: {},
+  terminalSpawnErrors: {},
+  sessions: {},
+};
 
 describe("tabHasLiveSession", () => {
   it("returns true for a live terminal tab", () => {
@@ -58,12 +74,145 @@ describe("countLiveSessions", () => {
       makeTab({ id: "c", contentType: "editor" }),
       makeTab({ id: "d" }),
     ];
-    const maps: LiveSessionMaps = { terminalExitedTabs: { d: true }, terminalSpawnErrors: {} };
+    const maps: CloseSessionMaps = {
+      terminalExitedTabs: { d: true },
+      terminalSpawnErrors: {},
+      sessions: {},
+    };
     expect(countLiveSessions(tabs, maps)).toBe(2);
   });
 
   it("returns 0 for an empty list", () => {
     expect(countLiveSessions([], emptyMaps)).toBe(0);
+  });
+});
+
+const sshTab = (id: string) =>
+  makeTab({ id, connectionType: "ssh", config: { type: "ssh", config: { host: "box" } } });
+const agentTab = (id: string) =>
+  makeTab({
+    id,
+    connectionType: "remote-session",
+    config: { type: "remote-session", config: { agentId: "a1", sessionType: "shell" } },
+  });
+const waiting = { phase: "waiting" as const, attempt: 1, delayMs: 30_000 };
+const withSession = (id: string, life: CloseSessionMaps["sessions"][string]): CloseSessionMaps => ({
+  ...emptyMaps,
+  sessions: { [id]: life },
+});
+
+describe("tabSessionLiveness — the close rule (#8643)", () => {
+  it("a connected session is live", () => {
+    expect(tabSessionLiveness(sshTab("t"), withSession("t", connected()))).toBe("live");
+  });
+
+  it("a tab the region does not know yet is live (the safe default)", () => {
+    expect(tabSessionLiveness(sshTab("t"), emptyMaps)).toBe("live");
+  });
+
+  it("a first connect still running is connecting, and ends nothing", () => {
+    const maps = withSession("t", connecting());
+    expect(tabSessionLiveness(sshTab("t"), maps)).toBe("connecting");
+    expect(tabHasLiveSession(sshTab("t"), maps)).toBe(false);
+  });
+
+  it("an agent tab still connecting ends nothing either", () => {
+    expect(tabHasLiveSession(agentTab("t"), withSession("t", connecting()))).toBe(false);
+  });
+
+  it("a reconnecting SSH tab ends nothing", () => {
+    const maps = withSession("t", reconnecting(waiting));
+    expect(tabSessionLiveness(sshTab("t"), maps)).toBe("reconnecting");
+    expect(tabHasLiveSession(sshTab("t"), maps)).toBe(false);
+  });
+
+  it("a reconnecting local shell ends nothing", () => {
+    const maps = withSession("t", reconnecting({ phase: "connecting", attempt: 2, delayMs: 0 }));
+    expect(tabSessionLiveness(makeTab({ id: "t" }), maps)).toBe("reconnecting");
+  });
+
+  it("a backoff loop counts as reconnecting whatever the status says", () => {
+    const maps = withSession("t", { status: "connecting", reconnect: waiting });
+    expect(tabSessionLiveness(sshTab("t"), maps)).toBe("reconnecting");
+  });
+
+  it("a reconnecting agent tab still holds a session: the shell may run on the agent", () => {
+    const maps = withSession("t", reconnecting(idleReconnect(), "transport broke"));
+    expect(tabSessionLiveness(agentTab("t"), maps)).toBe("agentReconnecting");
+    expect(tabHasLiveSession(agentTab("t"), maps)).toBe(true);
+  });
+
+  it("an exited session ends nothing", () => {
+    expect(tabSessionLiveness(sshTab("t"), withSession("t", disconnected()))).toBe("none");
+    expect(tabSessionLiveness(sshTab("t"), { ...emptyMaps, terminalExitedTabs: { t: true } })).toBe(
+      "none"
+    );
+  });
+
+  it("a background session only detaches, even while reconnecting", () => {
+    const tab = { ...agentTab("t"), persistentConnectionId: "pc" };
+    expect(tabSessionLiveness(tab, withSession("t", reconnecting(waiting)))).toBe("none");
+  });
+
+  it("counts only the sessions a close would end", () => {
+    const maps: CloseSessionMaps = {
+      ...emptyMaps,
+      sessions: {
+        up: connected(),
+        dialing: connecting(),
+        ssh: reconnecting(waiting),
+        agent: reconnecting(idleReconnect()),
+        gone: disconnected(),
+      },
+    };
+    const tabs = [
+      sshTab("up"),
+      sshTab("dialing"),
+      sshTab("ssh"),
+      agentTab("agent"),
+      sshTab("gone"),
+    ];
+    expect(countLiveSessions(tabs, maps)).toBe(2);
+  });
+});
+
+describe("tabSessionActivity — no marks from before a drop (#8643)", () => {
+  let unregister: (() => void) | undefined;
+  afterEach(() => unregister?.());
+  function shellRan(tabId: string, command: string) {
+    const tracker = {
+      commandActivity: () => ({ state: "running", command }),
+    } as unknown as CommandMarkTracker;
+    unregister = registerCommandMarkTracker(tabId, tracker);
+  }
+
+  it("a live session reports what its marks say", () => {
+    shellRan("t", "tail");
+    expect(tabSessionActivity("t", "live")).toEqual({ state: "running", command: "tail" });
+  });
+
+  it("a reconnecting agent session ignores the marks: unknown", () => {
+    shellRan("t", "tail");
+    expect(tabSessionActivity("t", "agentReconnecting")).toEqual({ state: "unknown" });
+  });
+
+  it.each(["reconnecting", "connecting", "none"] as const)(
+    "a %s tab runs nothing, whatever the marks saw before",
+    (liveness) => {
+      shellRan("t", "tail");
+      expect(tabSessionActivity("t", liveness)).toEqual({ state: "idle" });
+    }
+  );
+});
+
+describe("tabHoldsSession — the menus' Disconnect", () => {
+  const maps: LiveSessionMaps = { terminalExitedTabs: { gone: true }, terminalSpawnErrors: {} };
+  it("holds a session while connecting or reconnecting, so Disconnect can cancel it", () => {
+    expect(tabHoldsSession(sshTab("t"), maps)).toBe(true);
+  });
+  it("holds none once exited or for a background session", () => {
+    expect(tabHoldsSession(sshTab("gone"), maps)).toBe(false);
+    expect(tabHoldsSession(makeTab({ persistentConnectionId: "pc" }), maps)).toBe(false);
   });
 });
 
