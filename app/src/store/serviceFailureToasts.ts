@@ -4,6 +4,7 @@ import type { LayoutConfig } from "@/types/connection";
 import { getAllLeaves } from "@/utils/panelTree";
 import type { ServiceKind } from "@/utils/serviceModel";
 import { getComposedLayout, type LayoutViewState } from "./layoutHelpers";
+import { sidebarShown, type UiChromeSlice } from "./slices/uiChromeSlice";
 
 /**
  * The red "Couldn't start …" toasts of the services (#6248), one per service.
@@ -17,11 +18,11 @@ import { getComposedLayout, type LayoutViewState } from "./layoutHelpers";
  */
 
 /** What decides whether a service's failure is on screen already. */
-export type ServiceScreen = LayoutViewState & {
-  sidebarView: string;
-  sidebarCollapsed: boolean;
-  layoutConfig: Pick<LayoutConfig, "sidebarVisible">;
-};
+export type ServiceScreen = LayoutViewState &
+  Pick<UiChromeSlice, "sidebarCollapsed" | "sidebarNarrow" | "sidebarDrawerOpen"> & {
+    sidebarView: string;
+    layoutConfig: Pick<LayoutConfig, "sidebarVisible">;
+  };
 
 /** The toast id of each service's failure toast, by `kind:id`. */
 const _failures = new Map<string, string | number>();
@@ -49,14 +50,13 @@ function activityShown(screen: ServiceScreen, kind: ServiceKind, id: string): bo
 
 /**
  * Whether the failure of service `kind`/`id` is on screen in place: the
- * Services sidebar (its row) or its Activity is showing.
+ * Services sidebar (its row) or its Activity is showing. In a narrow window
+ * the sidebar is a drawer, shown only while it is open (#8770, #8777).
  */
 export function failureShownInPlace(screen: ServiceScreen, kind: ServiceKind, id: string): boolean {
   if (windowHidden()) return false;
   const sidebar =
-    screen.layoutConfig.sidebarVisible &&
-    !screen.sidebarCollapsed &&
-    screen.sidebarView === "services";
+    screen.layoutConfig.sidebarVisible && sidebarShown(screen) && screen.sidebarView === "services";
   return sidebar || activityShown(screen, kind, id);
 }
 
