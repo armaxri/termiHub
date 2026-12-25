@@ -159,9 +159,15 @@ No mutating or async action resolves silently, but the changed screen is the fee
 | Result with no other on-screen state (a connection test)    | `InlineStatus` beside the button                         |
 | Success or info while a dialog is open                      | The dialog's own status line (`Modal`)                   |
 | A dialog that closes on success, opened from a visible page | `InlineStatus` on that page, under the opening button    |
+| Failure shown in place (a dialog, a settings panel)         | `InlineStatus kind="error"` with `role="alert"`          |
 | Field-level problem                                         | The `Field` error                                        |
 | Blocking connect                                            | `ConnectProgress` over the session                       |
 | Failure, background event, off-screen result or undo offer  | A toast                                                  |
+
+A failure line in place always draws the failure glyph, so it never differs from other text by
+colour alone: render it through `InlineStatus kind="error"` (pass `id` when a control points its
+`aria-describedby` at it) or a `Field` error, never a red `<p className="…__error">`
+(`app/src/test/inlineFailureLineGuard.test.ts`).
 
 `toast` (`app/src/components/ui/Toast/`) wraps `sonner` with `success`, `info`, `warning`, `error`,
 `failure`, `loading`, `promise` and `dismiss`. Errors and warnings persist until dismissed; success
