@@ -772,13 +772,11 @@ pub fn prepare(
             config_dir,
             opened.encrypted,
         )?;
-        // The trusted keys' display details (#6976): best-effort, never an error.
-        if spec.id == key_details::SECTION_ID {
-            if let Some(details) = key_details::prepare(section, &text, choice.mode, config_dir) {
-                prepared
-                    .files
-                    .push((key_details::FILE_NAME.to_string(), details));
-            }
+        // The trusted keys' display details (#6976, #8656): best-effort, never
+        // an error.
+        if let Some((file, details)) = key_details::prepare(section, &text, choice.mode, config_dir)
+        {
+            prepared.files.push((file.to_string(), details));
         }
         prepared.files.push((spec.file_name.to_string(), text));
         prepared.secrets.extend(secrets);
