@@ -2,7 +2,8 @@
  * The restore preview row (#6732), in the rendered app at the minimum window
  * and the usual one: each part's Merge/Replace select sits on the line of its
  * name, and the paragraphs that explain the part come below that line, not
- * between the name and the select.
+ * between the name and the select. The shared conflict choice (#8702) sits
+ * below that line too: radios, the differing names and the overwrite warning.
  *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts restoreRowPlacement`.
  */
@@ -67,7 +68,36 @@ const PREVIEW = {
   switchedOff: [],
 };
 
-async function openPreview(page: Page): Promise<void> {
+/** Connections and credentials that differ from what is saved here (#8702). */
+const CONFLICT_PREVIEW = {
+  ...PREVIEW,
+  sections: [
+    section("connections", "Connections", {
+      itemCount: 3,
+      currentCount: 2,
+      newCount: 1,
+      conflictCount: 2,
+      conflictNames: ["prod-db", "staging-web"],
+      unchangedCount: 0,
+    }),
+  ],
+  credentials: {
+    available: true,
+    unavailableReason: null,
+    preview: {
+      createdAt: STAMP,
+      targetMode: "os_keychain",
+      totalCount: 2,
+      newCount: 1,
+      unchangedCount: 0,
+      conflictCount: 1,
+      conflicts: [{ connectionId: "c1", credentialType: "password", ownerName: "prod-db" }],
+      unknownOwnerCount: 0,
+    },
+  },
+};
+
+async function openPreview(page: Page, preview: object = PREVIEW): Promise<void> {
   await page.addInitScript(
     (s) => {
       window.__VISUAL_SCENARIO__ = s;
@@ -82,7 +112,7 @@ async function openPreview(page: Page): Promise<void> {
           encrypted: false,
           needsPassphrase: false,
         },
-        preview_backup_restore: PREVIEW,
+        preview_backup_restore: preview,
       },
     }
   );
@@ -95,7 +125,7 @@ async function openPreview(page: Page): Promise<void> {
   await page.locator(id("backup-restore-btn")).click();
   await page.locator(id("backup-restore-choose-file")).click();
   await page.locator(id("backup-restore-preview")).click();
-  await page.locator(id("backup-restore-section-settings")).waitFor();
+  await page.locator(id("backup-restore-sections")).waitFor();
 }
 
 for (const viewport of [
@@ -133,6 +163,33 @@ for (const viewport of [
       await expect(page.getByText(/overwrites your current/)).toHaveCount(1);
       await page.screenshot({
         path: join(SCREENS, "restore-row-placement", `replace--${size}.png`),
+      });
+    });
+
+    test("the conflict choice sits below the name's line, with names and warning", async ({
+      page,
+    }) => {
+      await openPreview(page, CONFLICT_PREVIEW);
+      const row = page.locator(id("backup-restore-section-connections"));
+      const name = (await row.locator(".backup-restore__name").boundingBox())!;
+      const choice = row.locator(id("backup-restore-conflicts-connections"));
+      await expect(choice.getByRole("radio")).toHaveCount(2);
+      const box = (await choice.boundingBox())!;
+      expect(box.y).toBeGreaterThanOrEqual(name.y + name.height);
+      await row.locator(id("backup-restore-differ-connections")).locator("summary").click();
+      await expect(row.locator(id("backup-restore-differ-connections"))).toContainText(
+        "staging-web"
+      );
+      await page.locator(id("backup-restore-conflicts-connections-overwrite")).click();
+      await page.locator(id("backup-restore-conflicts-credentials-overwrite")).click();
+      await expect(page.locator(id("backup-restore-conflicts-connections-warning"))).toHaveText(
+        /The 2 that differ are replaced/
+      );
+      await expect(page.locator(id("backup-restore-conflicts-credentials-warning"))).toHaveText(
+        /The one that differs is replaced/
+      );
+      await page.screenshot({
+        path: join(SCREENS, "restore-row-placement", `conflicts--${size}.png`),
       });
     });
   });

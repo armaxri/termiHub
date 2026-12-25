@@ -218,6 +218,8 @@ const STATES = {
     "Restore the passwords of a file an older termiHub's Export vault made: pick it, type its passphrase.",
   "data--older-export-preview":
     "See what the old file would restore and what to do about a password that differs.",
+  "data--older-export-overwrite":
+    "Choose the file's version of a password that differs: see which one and what that replaces (#8702).",
   "advanced--portable": "Find portable mode, folded under Advanced.",
   "connections--x-server-link":
     "Find where termiHub's own X server is set up from the X11 forwarding default (#8077).",
@@ -529,6 +531,12 @@ for (const viewport of WINDOWS) {
         await expect(restore).toHaveClass(/ui-btn--primary/);
         await expect(restore).not.toHaveClass(/ui-btn--success/);
         await shot(page, "data--older-export-preview", "body");
+        // The shared conflict choice (#8702): the names and, on "Use the
+        // versions in the file", what that replaces.
+        await page.locator(id("vault-import-conflicts-names")).locator("summary").click();
+        await page.locator(id("vault-import-conflicts-overwrite")).click();
+        await expect(page.locator(id("vault-import-conflicts-warning"))).toBeVisible();
+        await shot(page, "data--older-export-overwrite", "body");
       });
 
       test("portable mode and the terminal font", async ({ page }) => {
