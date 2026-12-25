@@ -8,6 +8,7 @@ journeys that used to be verified only by hand:
   an empty one without any prompt;
 * move a live terminal tab into it and check the session keeps producing output
   (the #1900 re-parent — the backend PTY never restarts);
+* move a whole panel into it with "Move all to window" (#8685);
 * restart and check the windowed layout comes back (#1925);
 * close a window that owns a live tab and check the configured close policy —
   the detach-vs-terminate dialog, Cancel keeps the window, Move re-parents the
@@ -172,6 +173,24 @@ class TestMultiWindow(ProjectionHarness, WindowsUi, TerminalUi, SettingsUi, Syst
         # … and the same backend session keeps running in the new one.
         after = _marker("AFTER")
         self.echo_in_terminal(second, moved_tab, after)
+
+    def test_move_all_moves_every_tab_of_the_panel(self):
+        # "Move all to window" hands the whole panel over in one batch (#8685):
+        # every live session arrives in the other window and leaves this one.
+        second = self._second_window()
+        tabs = [self._open_terminal_in_main(), self._open_terminal_in_main()]
+        sessions = [self.live_session_id(self.driver, tab) for tab in tabs]
+
+        self.move_panel_to_window(self.driver, tabs[0], second.window_label)
+
+        for session_id in sessions:
+            self.wait_for_session_tab(second, session_id)
+        self.wait(
+            lambda: all(find_tab_by_session(self.driver, s) is None for s in sessions),
+            what="the moved tabs to leave the main window",
+        )
+        # The main window never closes, even when the move emptied it (#8682).
+        assert "main" in {w["label"] for w in self.driver.list_windows()}
 
     def test_windowed_layout_is_restored_after_restart(self):
         # Opt in to session saving before the layout change the wait below
