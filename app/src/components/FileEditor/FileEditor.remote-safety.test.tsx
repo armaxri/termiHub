@@ -489,7 +489,12 @@ describe("FileEditor — connection state (#7097)", () => {
     });
     await flush();
 
-    await click("unsaved-changes-save-and-close");
+    // The dialog renders in a portal, outside the container.
+    const saveAndClose = document.querySelector<HTMLButtonElement>(
+      '[data-testid="unsaved-changes-save-and-close"]'
+    );
+    await act(async () => saveAndClose!.click());
+    await flush();
 
     expect(writes()).toEqual([]);
     expect(closeTab).not.toHaveBeenCalled();

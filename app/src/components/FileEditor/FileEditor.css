@@ -204,13 +204,14 @@
 }
 
 /*
- * Dismissible notice shown when the file changed on disk while the buffer had
- * unsaved edits (#1620). Warning-toned like the read-only banner (informational,
- * not a failure); tokens only. The clean-buffer case reloads silently and shows
- * no banner.
+ * Notice shown when the file changed outside the editor while the buffer had
+ * unsaved edits (#1620), or was deleted or moved (#8663). Warning-toned like the
+ * read-only banner (informational, not a failure); tokens only. The clean-buffer
+ * case reloads silently and shows no banner. Its actions wrap under the text.
  */
 .file-editor__disk-changed-banner {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--spacing-xs);
   padding: var(--spacing-xs) var(--spacing-sm);
@@ -259,4 +260,26 @@
 .file-editor__large-file-text {
   max-width: 42ch;
   margin: 0;
+}
+
+/* Compare (#8663): the version outside the editor against your text, full window. */
+.file-editor__compare {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.file-editor__compare-labels {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: var(--spacing-xs) var(--spacing-sm);
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+  border-bottom: 1px solid var(--border-primary);
+}
+
+.file-editor__compare-diff {
+  flex: 1;
+  min-height: 0;
 }
