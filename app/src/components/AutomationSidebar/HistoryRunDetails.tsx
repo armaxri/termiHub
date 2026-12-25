@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from "react";
 import { Pencil } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { BreakableToken, Button, TruncatedText } from "@/components/ui";
@@ -11,6 +12,9 @@ import type { AutomationRun } from "@/types/generated/AutomationRun";
 import { formatDayTime } from "@/utils/formatters";
 import { showTerminal } from "@/utils/showTerminal";
 import type { RunSchedule } from "./historyEntries";
+import { showRunOutputInSidebar } from "./automationSections";
+import { RunOutputLines } from "@/components/WorkflowSidebar/WorkflowRunOutput";
+import { historyRunOutputHeld, onWorkflowOutputContent } from "@/store/workflowRunBridge";
 import {
   automationRunOriginDetail,
   automationRunOutcome,
@@ -68,6 +72,10 @@ export function HistoryRunDetails({ run, schedule, id, onShowRun }: HistoryRunDe
   const next = nextStepAfter(run);
   // A failed run's Edit opens the editor on the step that failed (#8295).
   const failedStep = failedStepOf(run, automation);
+  // Its program's whole output, while the output panel still holds it (#8584).
+  const outputHeld = useSyncExternalStore(onWorkflowOutputContent, () =>
+    historyRunOutputHeld(run.id)
+  );
 
   return (
     <div className="automation-history__details" id={id} data-testid={id}>
@@ -176,6 +184,15 @@ export function HistoryRunDetails({ run, schedule, id, onShowRun }: HistoryRunDe
           </>
         ) : null}
       </dl>
+      {run.output && run.output.length > 0 ? (
+        // What its program printed last (#8584), in the output panel's look.
+        <div className="automation-history__output" data-testid={`automation-run-output-${run.id}`}>
+          <span className="automation-history__output-label">Last output</span>
+          <div className="automation-history__output-lines" role="log">
+            <RunOutputLines lines={run.output} />
+          </div>
+        </div>
+      ) : null}
       <div className="automation-history__actions">
         {automation ? (
           <>
@@ -203,6 +220,17 @@ export function HistoryRunDetails({ run, schedule, id, onShowRun }: HistoryRunDe
         ) : (
           <span className="automation-history__via">{t("automationHistory.deleted")}</span>
         )}
+        {outputHeld ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={<MEANING_ICONS.commandLine size={ICON_SIZE.xs} />}
+            onClick={showRunOutputInSidebar}
+            data-testid={`automation-run-show-output-${run.id}`}
+          >
+            Show output
+          </Button>
+        ) : null}
         {terminalOpen && run.tabId !== undefined ? (
           <Button
             variant="ghost"

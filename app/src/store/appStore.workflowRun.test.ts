@@ -1155,6 +1155,49 @@ describe("appStore — workflow run slice (#1852)", () => {
       expect(currentWorkflowOutputContent()?.exitCode).toBe(2);
     });
 
+    it("names the step, keeps the last lines in History and offers Show output (#8584)", async () => {
+      seedConnectedTerminal();
+      enableLocalProcess(["make"]);
+      useAppStore.setState({
+        workflows: [workflow("w1", [cmd("echo before"), lp("make", ["release"])])],
+      });
+      const offered: unknown[] = [];
+      invokeRunLocalProcess.mockImplementationOnce(() => {
+        // While it runs, the progress toast offers the output.
+        offered.push(vi.mocked(toast.loading).mock.lastCall?.[1]?.link?.label ?? "no link");
+        for (let i = 0; i < 25; i += 1) {
+          localProcessOutputHandler?.({
+            runId: "r",
+            stream: i === 24 ? "stderr" : "stdout",
+            line: `line ${i}`,
+          });
+        }
+        return Promise.resolve({ exitCode: 2, timedOut: false, cancelled: false });
+      });
+
+      await useAppStore.getState().runWorkflow("w1");
+
+      expect(offered).toEqual(["Show output"]);
+      const content = currentWorkflowOutputContent();
+      expect(content?.step).toBe(2);
+      const record = recordedRuns[0];
+      expect(content?.historyRunId).toBe(record.id);
+      // The last 20 lines, oldest first, with their streams.
+      expect(record.output).toHaveLength(20);
+      expect(record.output?.[0]).toEqual({ stream: "stdout", text: "line 5" });
+      expect(record.output?.[19]).toEqual({ stream: "stderr", text: "line 24" });
+      // The failure toast offers the output too.
+      const failed = vi.mocked(toast.error).mock.lastCall?.[1];
+      expect(failed?.link?.label).toBe("Show output");
+    });
+
+    it("keeps no output in the History of a run that started no program (#8584)", async () => {
+      seedConnectedTerminal();
+      useAppStore.setState({ workflows: [workflow("w1", [cmd("echo hi")])] });
+      await useAppStore.getState().runWorkflow("w1");
+      expect(recordedRuns[0].output).toBeUndefined();
+    });
+
     it("does not open a run-output surface for a terminal-native workflow", async () => {
       seedConnectedTerminal();
       useAppStore.setState({ workflows: [workflow("w1", [cmd("echo hi")])] });

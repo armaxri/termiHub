@@ -100,6 +100,7 @@ export function useProjectedWorkflowRun(): ProjectedWorkflowRunSlice {
     const workflowRunOutput: WorkflowRunOutputState = {
       workflowId: output.workflowId,
       workflowName: output.workflowName,
+      ...(streamed?.step !== undefined ? { step: streamed.step } : {}),
       program: output.program,
       args: output.args,
       status: output.status,

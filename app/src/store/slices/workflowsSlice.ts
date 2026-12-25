@@ -86,6 +86,8 @@ export interface WorkflowRunOutputState {
   workflowId: string;
   /** The workflow's name, for the panel header. */
   workflowName: string;
+  /** The step that started the program, counted from 1, for the panel header (#8584). */
+  step?: number;
   /** The program the (most recent) `run-local-process` step spawned. */
   program: string;
   /** The discrete arguments it was spawned with. */
