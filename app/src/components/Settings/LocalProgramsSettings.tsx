@@ -5,6 +5,7 @@ import { AllowedPrograms } from "./AllowedPrograms";
 import { ConfirmedCommands } from "./ConfirmedCommands";
 import { LocalProgramsSwitch } from "./LocalProgramsSwitch";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
+import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
 
 interface LocalProgramsSettingsProps {
   visibleFields?: Set<string>;
@@ -54,7 +55,11 @@ export function LocalProgramsSettings({ visibleFields }: LocalProgramsSettingsPr
 
   return (
     <div className="settings-panel__category">
-      <div className="settings-panel__section" data-testid="settings-local-programs">
+      <div
+        {...settingAnchorProps(settingAnchor("workflowLocalProcess"))}
+        className="settings-panel__section"
+        data-testid="settings-local-programs"
+      >
         <SettingsSectionHeading>Local programs run by automations</SettingsSectionHeading>
         <p className="settings-panel__description">
           The “Run local process” step of an automation runs a program on this computer. When

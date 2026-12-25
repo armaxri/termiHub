@@ -14,6 +14,7 @@ import { handleEditorShortcut } from "@/services/editorCommands";
 import { FileEditor } from "./FileEditor";
 import type { EditorTabMeta } from "@/types/terminal";
 import { utf8Base64 } from "@/test/fileBytes";
+import { withTooltip } from "@/test/tooltip";
 
 let fileChangeCb: ((watchId: string, path: string) => void) | null = null;
 vi.mock("@/services/events", async () => ({
@@ -190,7 +191,7 @@ function installInvoke(): void {
 
 function render() {
   act(() => {
-    root.render(<FileEditor tabId={TAB_ID} meta={META} isVisible={true} />);
+    root.render(withTooltip(<FileEditor tabId={TAB_ID} meta={META} isVisible={true} />));
   });
 }
 

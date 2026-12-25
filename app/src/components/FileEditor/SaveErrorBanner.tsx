@@ -1,9 +1,10 @@
-import { MonitorDown, ShieldCheck, X } from "lucide-react";
+import { MonitorDown, ShieldCheck } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 
-import { Button } from "@/components/ui";
+import { Button, PANE_NOTICE_ICON_SIZE } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 
+import { EditorNotice } from "./EditorNotice";
 import { ReconnectAndRetryButton } from "./ReconnectAndRetryButton";
 import { reconnectActionFor, retryCanHelp, type EditorFailure } from "./remoteEditorSafety";
 
@@ -37,7 +38,8 @@ export interface SaveErrorBannerProps {
  * no session at all. The buffer is never touched. A lost connection offers
  * "Reconnect and retry" in place of Retry, as a failed open does (#8391); a
  * failure Retry cannot fix carries the shared "Retry won't help…" hint and
- * offers no Retry (#8664), by the same rule a failed open uses.
+ * offers no Retry (#8664), by the same rule a failed open uses. It is the
+ * shared pane notice in the error tone (#8665).
  */
 export function SaveErrorBanner({
   failure,
@@ -48,91 +50,80 @@ export function SaveErrorBanner({
   onDismiss,
 }: SaveErrorBannerProps) {
   const reconnect = reconnectActionFor(failure, onReconnect);
+  const retry = !reconnect && onRetry && retryCanHelp(failure) ? onRetry : undefined;
   return (
-    <div className="file-editor__save-error" role="alert" data-testid="file-editor-save-error">
-      <MEANING_ICONS.failure
-        size={ICON_SIZE.sm}
-        className={MEANING_TONE_CLASS.failure}
-        aria-hidden="true"
-        data-icon="failure"
-      />
-      <span className="file-editor__save-error-text">
-        <strong
-          className="file-editor__save-error-title"
-          data-testid="file-editor-save-error-title"
-        >
-          {failure.title}
-        </strong>
-        <span
-          className="file-editor__save-error-reason"
-          data-testid="file-editor-save-error-reason"
-        >
-          {failure.reason}
-        </span>
-        {failure.hint && (
-          <span
-            className="file-editor__save-error-reason"
-            data-testid="file-editor-save-error-hint"
-          >
-            {failure.hint}
-          </span>
-        )}
-      </span>
-      <span className="file-editor__banner-actions">
-        {reconnect && (
-          <ReconnectAndRetryButton
-            onClick={reconnect}
-            title="Reconnect the session, then save the file again"
-            testId="file-editor-save-error-reconnect"
-          />
-        )}
-        {!reconnect && onRetry && retryCanHelp(failure) && (
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<MEANING_ICONS.retry size={ICON_SIZE.sm} />}
-            onClick={onRetry}
-            title={`Try the ${failure.verb} again`}
-            data-testid="file-editor-save-error-retry"
-          >
-            Retry
-          </Button>
-        )}
-        {onRetryWithSudo && (
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<ShieldCheck size={ICON_SIZE.sm} />}
-            onClick={onRetryWithSudo}
-            title="Retry this save with sudo"
-            data-testid="file-editor-save-error-retry-sudo"
-          >
-            Retry with sudo
-          </Button>
-        )}
-        {onSaveLocalCopy && (
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<MonitorDown size={ICON_SIZE.sm} />}
-            onClick={onSaveLocalCopy}
-            title="Write your current text to a file on this computer"
-            data-testid="file-editor-save-error-save-local"
-          >
-            Save a copy on this computer…
-          </Button>
-        )}
-        <Button
-          variant="ghost"
-          size="sm"
-          iconOnly
-          icon={<X size={ICON_SIZE.sm} />}
-          onClick={onDismiss}
-          title="Dismiss"
-          aria-label="Dismiss save error"
-          data-testid="file-editor-save-error-dismiss"
+    <EditorNotice
+      tone="error"
+      variant="save-error"
+      data-testid="file-editor-save-error"
+      icon={
+        <MEANING_ICONS.failure
+          size={PANE_NOTICE_ICON_SIZE}
+          className={MEANING_TONE_CLASS.failure}
+          aria-hidden="true"
+          data-icon="failure"
         />
-      </span>
-    </div>
+      }
+      heading={<span data-testid="file-editor-save-error-title">{failure.title}</span>}
+      subheading={<span data-testid="file-editor-save-error-reason">{failure.reason}</span>}
+      announce="assertive"
+      announcement={[failure.title, failure.reason, failure.hint].filter(Boolean).join(". ")}
+      actions={
+        <>
+          {reconnect && (
+            <ReconnectAndRetryButton
+              onClick={reconnect}
+              title="Reconnect the session, then save the file again"
+              testId="file-editor-save-error-reconnect"
+            />
+          )}
+          {retry && (
+            <Button
+              variant="primary"
+              size="sm"
+              icon={<MEANING_ICONS.retry size={ICON_SIZE.sm} />}
+              onClick={retry}
+              title={`Try the ${failure.verb} again`}
+              data-testid="file-editor-save-error-retry"
+            >
+              Retry
+            </Button>
+          )}
+          {onRetryWithSudo && (
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<ShieldCheck size={ICON_SIZE.sm} />}
+              onClick={onRetryWithSudo}
+              title="Retry this save with sudo"
+              data-testid="file-editor-save-error-retry-sudo"
+            >
+              Retry with sudo
+            </Button>
+          )}
+          {onSaveLocalCopy && (
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<MonitorDown size={ICON_SIZE.sm} />}
+              onClick={onSaveLocalCopy}
+              title="Write your current text to a file on this computer"
+              data-testid="file-editor-save-error-save-local"
+            >
+              Save a copy on this computer…
+            </Button>
+          )}
+        </>
+      }
+      onDismiss={onDismiss}
+      dismissLabel="Dismiss save error"
+      dismissTestId="file-editor-save-error-dismiss"
+    >
+      {failure.hint && (
+        <p className="ui-pane-notice__subheading" data-testid="file-editor-save-error-hint">
+          {failure.hint}
+        </p>
+      )}
+    </EditorNotice>
   );
 }

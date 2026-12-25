@@ -14,7 +14,7 @@ import { StoredDataRow } from "./StoredDataRow";
  * the Unlock dialog's forgotten-password path. Goes through the credential
  * store's own commands; the store and its master password stay.
  */
-export function SavedPasswordsRow() {
+export function SavedPasswordsRow({ anchor }: { anchor?: string }) {
   const status = useAppStore((s) => s.credentialStoreStatus);
   const [count, setCount] = useState<number | null>(null);
   const reachable = status !== null && status.mode !== "none" && status.status === "unlocked";
@@ -47,6 +47,7 @@ export function SavedPasswordsRow() {
       successMessage="Deleted all saved passwords"
       onCleared={() => void load()}
       testId="stored-data-passwords"
+      anchor={anchor}
       renderDialog={(control) => (
         <DeleteAllPasswordsDialog {...control} mode={status?.mode ?? "none"} />
       )}

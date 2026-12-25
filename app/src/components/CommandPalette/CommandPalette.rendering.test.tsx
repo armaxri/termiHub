@@ -12,7 +12,7 @@ import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 import { useAppStore } from "@/store/appStore";
 import { getActionAccelerator } from "@/services/keybindings";
-import { activeLabel, setupCommandPalette, typeInto } from "@/test/commandPaletteHarness";
+import { activeLabel, keydown, setupCommandPalette, typeInto } from "@/test/commandPaletteHarness";
 
 vi.mock("@/hooks/useConnectSavedConnection", () => ({
   useConnectSavedConnection: () => ({ connect: vi.fn(() => Promise.resolve()) }),
@@ -54,9 +54,19 @@ describe("CommandPalette", () => {
   it("surfaces a context-bound command disabled when no target applies", () => {
     // The initial state has an empty active panel, so Close tab has no target.
     typeInto("close tab");
-    expect(activeLabel()).toBe("Close tab");
+    const top = document.querySelector('[role="option"]');
+    expect(top?.querySelector(".command-palette__label")?.textContent).toBe("Close tab");
+    expect(top?.getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("starts the highlight on the first hit that can run, not a disabled top hit (#8733)", () => {
+    typeInto("close tab");
     const active = document.querySelector('[role="option"][aria-selected="true"]');
-    expect(active?.getAttribute("aria-disabled")).toBe("true");
+    expect(active?.getAttribute("aria-disabled")).toBeNull();
+    expect(activeLabel()).not.toBe("Close tab");
+    // The disabled row stays listed first, and Home still reaches it.
+    keydown("Home");
+    expect(activeLabel()).toBe("Close tab");
   });
 
   describe("a disabled command says why (#6478)", () => {
@@ -72,6 +82,7 @@ describe("CommandPalette", () => {
 
     it("gives the reason to a screen reader on the option and when arrowed onto", () => {
       typeInto("close tab");
+      keydown("Home");
       const row = closeTab()!;
       const describedBy = row.getAttribute("aria-describedby");
       expect(describedBy).toBeTruthy();

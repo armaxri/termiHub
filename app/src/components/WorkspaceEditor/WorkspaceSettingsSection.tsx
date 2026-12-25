@@ -115,7 +115,7 @@ export function WorkspaceSettingsSection({
           </TooltipProvider>
         </Field>
         <Field
-          label="Terminal font family"
+          label="Terminal and editor font family"
           // The select already says what an empty field inherits (#8544): the
           // hint only warns about an override font.
           hint={fontWarning || undefined}
@@ -131,7 +131,7 @@ export function WorkspaceSettingsSection({
           />
         </Field>
         <Field
-          label="Terminal font size"
+          label="Terminal and editor font size"
           htmlFor="ws-font-size"
           hint={`${MIN_FONT_SIZE}–${MAX_FONT_SIZE} pixels`}
         >

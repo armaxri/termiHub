@@ -3,7 +3,7 @@
  * tab groups, moves through the bulk hand-off and the move ends like a single
  * tab's: the destination is focused, an emptied secondary window closes, the
  * main window never does, and a part-way failure keeps the rest with one Retry
- * toast.
+ * toast. It runs the shared move-many path (`tabWindowMoves`, #8685).
  */
 import { describe, it, expect, beforeEach, vi } from "vitest";
 
@@ -142,19 +142,34 @@ describe("moveAllTabsToWindow (#8698)", () => {
     expect(openWindow).toHaveBeenCalledTimes(1);
   });
 
-  it("moves nothing and says why while an unsaved editor cannot travel", async () => {
+  it("keeps an unsaved editor that cannot travel, moves the rest and says why", async () => {
     seedTwoGroups();
+    // A dirty file editor whose buffer is not readable cannot carry its edits.
+    useAppStore.getState().openEditorTab("/etc/notes", false);
+    const editor = collectWindowTabs(useAppStore.getState()).find(
+      (t) => t.editorMeta?.filePath === "/etc/notes"
+    );
+    useAppStore.getState().setEditorDirty(editor!.id, true);
     const failure = vi.spyOn(toast, "failure").mockReturnValue("t");
-    const blocked = new Error("Save or discard “notes” before moving tabs");
-    const slice = await import("./slices/windowManagementSlice");
-    const handOff = vi.spyOn(slice, "handOffWindowTabs").mockRejectedValueOnce(blocked);
 
     await useAppStore.getState().moveAllTabsToWindow(toMain);
 
-    expect(windowTabTitles()).toHaveLength(3);
+    expect(windowTabTitles()).toEqual([editor!.title]);
+    expect(closeWindow).not.toHaveBeenCalled();
+    expect(focusWindow).not.toHaveBeenCalled();
     expect(failure).toHaveBeenCalledWith(
-      expect.objectContaining({ title: "Couldn't move the tabs to Main window", reason: blocked })
+      expect.objectContaining({
+        title: "Couldn't move 1 of 4 tabs to Main window",
+        reason: new Error(`Save or discard “${editor!.title}” first`),
+      })
     );
-    handOff.mockRestore();
+  });
+
+  it("drops the tab groups it emptied and keeps the window's last one", async () => {
+    runAsWindow("main");
+    seedTwoGroups();
+    await useAppStore.getState().moveAllTabsToWindow({ kind: "new" });
+    expect(layoutState().tabGroups).toHaveLength(1);
+    expect(windowTabTitles()).toEqual([]);
   });
 });

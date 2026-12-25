@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SaveErrorBanner } from "./SaveErrorBanner";
 import { MEANING_TONE_CLASS } from "@/utils/meaningIcons";
+import { withTooltip } from "@/test/tooltip";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -32,17 +33,19 @@ describe("SaveErrorBanner tone (#8238)", () => {
   it("draws the failure octagon red while the banner text keeps --text-primary", () => {
     act(() => {
       root.render(
-        <SaveErrorBanner
-          failure={{
-            verb: "save",
-            title: "Couldn't save notes.txt",
-            reason: "Permission denied",
-            permission: true,
-            connectionLost: false,
-            hint: null,
-          }}
-          onDismiss={() => {}}
-        />
+        withTooltip(
+          <SaveErrorBanner
+            failure={{
+              verb: "save",
+              title: "Couldn't save notes.txt",
+              reason: "Permission denied",
+              permission: true,
+              connectionLost: false,
+              hint: null,
+            }}
+            onDismiss={() => {}}
+          />
+        )
       );
     });
     const banner = container.querySelector('[data-testid="file-editor-save-error"]')!;
@@ -60,13 +63,12 @@ describe("SaveErrorBanner tone (#8238)", () => {
     expect(ruleBody(uiCss, `svg.${MEANING_TONE_CLASS.warning}`)).toMatch(
       /color:\s*var\(--color-warning\)/
     );
-    const editorCss = readFileSync(
-      join(dirname(fileURLToPath(import.meta.url)), "FileEditor.css"),
+    // The shared pane notice (#8665) keeps the text --text-primary on its error tint.
+    const noticeCss = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), "..", "ui", "PaneNotice.css"),
       "utf8"
     );
-    expect(ruleBody(editorCss, ".file-editor__save-error")).toMatch(
-      /color:\s*var\(--text-primary\)/
-    );
+    expect(ruleBody(noticeCss, ".ui-pane-notice--error")).toMatch(/color:\s*var\(--text-primary\)/);
   });
 });
 
@@ -85,12 +87,14 @@ describe("SaveErrorBanner reconnect (#8391)", () => {
     const onRetry = vi.fn();
     act(() => {
       root.render(
-        <SaveErrorBanner
-          failure={lost}
-          onRetry={onRetry}
-          onReconnect={onReconnect}
-          onDismiss={() => {}}
-        />
+        withTooltip(
+          <SaveErrorBanner
+            failure={lost}
+            onRetry={onRetry}
+            onReconnect={onReconnect}
+            onDismiss={() => {}}
+          />
+        )
       );
     });
     expect(container.querySelector('[data-testid="file-editor-save-error-retry"]')).toBeNull();
@@ -105,7 +109,9 @@ describe("SaveErrorBanner reconnect (#8391)", () => {
 
   it("falls back to Retry when the session cannot be reconnected", () => {
     act(() => {
-      root.render(<SaveErrorBanner failure={lost} onRetry={() => {}} onDismiss={() => {}} />);
+      root.render(
+        withTooltip(<SaveErrorBanner failure={lost} onRetry={() => {}} onDismiss={() => {}} />)
+      );
     });
     expect(container.querySelector('[data-testid="file-editor-save-error-reconnect"]')).toBeNull();
     expect(container.querySelector('[data-testid="file-editor-save-error-retry"]')).not.toBeNull();
@@ -115,19 +121,21 @@ describe("SaveErrorBanner reconnect (#8391)", () => {
   it("hides Retry and shows the won't-help hint for a cause that is not the link", () => {
     act(() => {
       root.render(
-        <SaveErrorBanner
-          failure={{
-            ...lost,
-            reason: "Permission denied: you don't have write access to this file.",
-            permission: true,
-            connectionLost: false,
-            hint: "Retry won't help until the permissions allow it.",
-          }}
-          onRetry={() => {}}
-          onReconnect={() => {}}
-          onSaveLocalCopy={() => {}}
-          onDismiss={() => {}}
-        />
+        withTooltip(
+          <SaveErrorBanner
+            failure={{
+              ...lost,
+              reason: "Permission denied: you don't have write access to this file.",
+              permission: true,
+              connectionLost: false,
+              hint: "Retry won't help until the permissions allow it.",
+            }}
+            onRetry={() => {}}
+            onReconnect={() => {}}
+            onSaveLocalCopy={() => {}}
+            onDismiss={() => {}}
+          />
+        )
       );
     });
     expect(container.querySelector('[data-testid="file-editor-save-error-reconnect"]')).toBeNull();
@@ -147,18 +155,20 @@ describe("SaveErrorBanner for a failed reload (#8663)", () => {
     const onRetry = vi.fn();
     act(() => {
       root.render(
-        <SaveErrorBanner
-          failure={{
-            verb: "reload",
-            title: "Couldn't reload notes.txt",
-            reason: "Permission denied: you don't have read access to this file.",
-            permission: true,
-            connectionLost: false,
-            hint: null,
-          }}
-          onRetry={onRetry}
-          onDismiss={() => {}}
-        />
+        withTooltip(
+          <SaveErrorBanner
+            failure={{
+              verb: "reload",
+              title: "Couldn't reload notes.txt",
+              reason: "Permission denied: you don't have read access to this file.",
+              permission: true,
+              connectionLost: false,
+              hint: null,
+            }}
+            onRetry={onRetry}
+            onDismiss={() => {}}
+          />
+        )
       );
     });
     const retry = container.querySelector(

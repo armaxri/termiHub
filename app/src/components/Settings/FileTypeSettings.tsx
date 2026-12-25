@@ -25,6 +25,7 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./FileTypeSettings.css";
 import { quoteName } from "@/utils/joinWords";
 import { noResultsLabel, searchPlaceholder } from "@/utils/searchHighlight";
+import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
 
 const ALL_BUILT_IN_ROWS: BuiltInRow[] = [
   ...Object.entries(BUILT_IN_FILENAME_MAPPINGS).map(([pattern, language]) => ({
@@ -172,7 +173,10 @@ export function FileTypeSettings({ visibleFields }: FileTypeSettingsProps) {
               page, and an empty heading above this one read as a layout bug
               (#6561). */}
           {/* User overrides section */}
-          <div className="settings-panel__section">
+          <div
+            {...settingAnchorProps(settingAnchor("fileLanguageMappings"))}
+            className="settings-panel__section"
+          >
             <div className="settings-panel__section-header">
               <SettingsSectionHeading>Custom file type mappings</SettingsSectionHeading>
               {userEntries.length > 0 && (

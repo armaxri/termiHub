@@ -4,25 +4,14 @@ import Editor, { loader } from "@monaco-editor/react";
 // Before any editor exists: route Monaco workers to bundled files, not data: URLs (#3632).
 import "@/utils/monacoEnvironment";
 import * as monaco from "monaco-editor";
-import {
-  Save,
-  FileEdit,
-  Lock,
-  ShieldCheck,
-  Copy,
-  RotateCcw,
-  X,
-  FileWarning,
-  Info,
-} from "lucide-react";
-import { Button, ConfirmDialog, Spinner, UnsavedChangesDialog, toast } from "@/components/ui";
+import { Save, FileEdit, Lock, ShieldCheck, Copy, Info } from "lucide-react";
+import { Button, ConfirmDialog, UnsavedChangesDialog, toast } from "@/components/ui";
 import { save } from "@/services/nativeDialog";
 import { EditorTabMeta, EditorStatus } from "@/types/terminal";
 import { useAppStore, deriveEditorHostLabel } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { resolveLanguage } from "@/utils/languageMapping";
 import { useDebouncedCallback } from "@/hooks/useDebounce";
-import { formatBytes } from "@/utils/formatters";
 import { suggestedSaveCopyPath } from "@/utils/saveCopyPath";
 import { getAvailableLanguages } from "@/utils/monacoLanguages";
 import { getMonacoTheme } from "@/utils/monacoCustomLanguages";
@@ -54,11 +43,16 @@ import { SaveErrorBanner } from "./SaveErrorBanner";
 import { FileConflictBanner } from "./FileConflictBanner";
 import { FileGoneBanner } from "./FileGoneBanner";
 import { CompareDialog } from "./CompareDialog";
+import { useEditorFontOptions } from "./editorFont";
 import { SaveGuardDialog, type SaveGuardKind } from "./SaveGuardDialog";
 import { fileLocation, isFileGoneFailure } from "./externalChange";
-import { readOnlyBannerText, readOnlyRoute, saveWithSudoTitle } from "./readOnly";
+import { readOnlyRoute, saveWithSudoTitle } from "./readOnly";
 import { EditorLoadError } from "./EditorLoadError";
 import { EditorBinaryFile } from "./EditorBinaryFile";
+import { EditorAdvisoryNotice, FTP_EDIT_LIMITS, type EditorAdvisory } from "./EditorAdvisoryNotice";
+import { EditorLargeFileGuard } from "./EditorLargeFileGuard";
+import { EditorLoadingPane } from "./EditorLoadingPane";
+import { LargeReloadNotice } from "./LargeReloadNotice";
 import {
   detectLineEndings,
   dominantLineEnding,
@@ -101,7 +95,7 @@ import { showFileInFolder } from "@/utils/showFileInFolder";
 import { clock } from "@/utils/clock";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { quoteName } from "@/utils/joinWords";
 /** Maximum number of sudo-password attempts before falling back to the error banner. */
 const MAX_SUDO_ATTEMPTS = 3;
@@ -138,13 +132,8 @@ export const REMOTE_POLL_INTERVAL_MS = 4000;
  */
 export const LARGE_FILE_THRESHOLD_BYTES = 10 * 1024 * 1024;
 
-/**
- * FTP editing limits, shown as the FTP badge tooltip and — while the
- * server has not told us whether the file is writable — as a dismissible note.
- * Mirrored in the user docs (`docs/user-guide.md`, "Built-in Editor").
- */
-const FTP_EDIT_LIMITS =
-  "FTP saves re-upload the whole file and are not atomic — an interrupted save can leave a truncated file on the server. There is no elevated (sudo) save over FTP.";
+/** Why the open failed when the user cancelled the read (#8665). */
+const LOAD_CANCELLED_REASON = "You cancelled opening it.";
 
 // Use local monaco-editor package instead of CDN (important for Tauri/offline)
 loader.config({ monaco });
@@ -319,6 +308,8 @@ export function FileEditor({
   const supersededRef = useRef(supersededByZoom);
   supersededRef.current = supersededByZoom;
   const projectedSettings = useProjectedSettings();
+  // The Appearance font, the terminal's own resolution (#8719).
+  const editorFont = useEditorFontOptions();
   const fileLanguageMappings = projectedSettings.fileLanguageMappings;
   const pendingCloseRequest = useAppStore((s) => s.pendingCloseRequest);
   const setPendingCloseRequest = useAppStore((s) => s.setPendingCloseRequest);
@@ -378,6 +369,9 @@ export function FileEditor({
   // Bumped to re-run the file-load effect after the user chooses "Open anyway",
   // without changing the file identity that gates the guard.
   const [loadNonce, setLoadNonce] = useState(0);
+  // Cancels the read in flight (#8665): the loading pane's Cancel drops its
+  // result and shows the open as failed, with Retry. Null when no read runs.
+  const cancelLoadRef = useRef<(() => void) | null>(null);
   // "Reconnect and retry" on a load error for a lost link (#8314): reconnect
   // the session, then read the file again once the link is back up.
   const retryLoadOnLinkUpRef = useRef(false);
@@ -731,6 +725,12 @@ export function FileEditor({
     setBinaryFile(false);
     setPendingLargeFile(null);
     setLargeReloadSize(null);
+    cancelLoadRef.current = () => {
+      cancelled = true;
+      cancelLoadRef.current = null;
+      setError(LOAD_CANCELLED_REASON);
+      setLoading(false);
+    };
 
     // Re-arm the large-file guard whenever the tab points at a different file; a
     // bare `loadNonce` bump (the user's "Open anyway") keeps the same identity so
@@ -824,9 +824,12 @@ export function FileEditor({
       }
     };
 
-    loadContent();
+    void loadContent().finally(() => {
+      if (!cancelled) cancelLoadRef.current = null;
+    });
     return () => {
       cancelled = true;
+      cancelLoadRef.current = null;
     };
     // Deps are the curated file-identity signals that must trigger a reload
     // (path / remote flag / session identity / scratch content / nonce). Other
@@ -2211,14 +2214,15 @@ export function FileEditor({
     setEditorStatus,
   ]);
 
-  // Close this editor's tab from a full-pane state (load error, binary file).
+  // Close this editor's tab from a full-pane state (loading, load error, large
+  // file, binary file).
   const closeThisTab = useCallback(() => {
     const panelId = panelIdOfTab(tabId);
     if (panelId) closeTab(tabId, panelId);
   }, [tabId, closeTab]);
 
-  // Binary pane, remote file (#8661): download it to open it with another app,
-  // through the file browser's own download path.
+  // Binary pane and large-file guard, remote file (#8661, #8665): download it to
+  // open it with another app, through the file browser's own download path.
   const handleBinaryDownload = useCallback(async () => {
     const sessionId = meta.sessionBrowser?.sessionId;
     if (!sessionId) return;
@@ -2226,8 +2230,8 @@ export function FileEditor({
     await downloadSessionFile(remote, effectivePath, fileName);
   }, [meta.sessionBrowser?.sessionId, effectivePath, fileName]);
 
-  // Binary pane, local file (#8661): show its folder in the system file
-  // manager, as the file browser's double-click does.
+  // Binary pane and large-file guard, local file (#8661, #8665): show its folder
+  // in the system file manager, as the file browser's double-click does.
   const handleShowInFolder = useCallback(() => {
     void showFileInFolder(effectivePath, fileName);
   }, [effectivePath, fileName]);
@@ -2240,13 +2244,32 @@ export function FileEditor({
     };
   }, [setEditorStatus, setEditorActions]);
 
+  // The one advisory notice shown at a time (#8665), most important first.
+  const advisory: EditorAdvisory | null =
+    encodingReadonly && textFile
+      ? { kind: "encoding", encoding: textFile.encoding }
+      : readOnly && !readonlyBannerDismissed
+        ? { kind: "read-only", route: readOnly, remote: meta.isRemote, host: linkHost }
+        : isFtpTab && writable === "unknown" && !ftpNoteDismissed
+          ? { kind: "ftp" }
+          : textFile?.lineEndings === "mixed" && !encodingReadonly && !eolNoteDismissed
+            ? { kind: "line-endings", writesAs: dominantLineEnding(savedContent ?? "") }
+            : null;
+  const dismissAdvisory: Record<EditorAdvisory["kind"], () => void> = {
+    encoding: () => {},
+    "read-only": () => setReadonlyBannerDismissed(true),
+    ftp: () => setFtpNoteDismissed(true),
+    "line-endings": () => setEolNoteDismissed(true),
+  };
+
   if (loading) {
     return (
       <div className={`file-editor ${!isVisible ? "file-editor--hidden" : ""}`}>
-        <div className="file-editor__loading">
-          <Spinner size="md" label={null} />
-          <span>Loading {fileName}…</span>
-        </div>
+        <EditorLoadingPane
+          fileName={fileName}
+          onCancel={() => cancelLoadRef.current?.()}
+          onClose={closeThisTab}
+        />
       </div>
     );
   }
@@ -2284,25 +2307,17 @@ export function FileEditor({
   // its contents were NOT loaded. Warn the user and let them open it anyway —
   // nothing was read, so no buffer is at risk and closing the tab costs nothing.
   if (pendingLargeFile) {
+    const remote = meta.isRemote && !!meta.sessionBrowser;
     return (
       <div className={`file-editor ${!isVisible ? "file-editor--hidden" : ""}`}>
-        <div className="file-editor__large-file" data-testid="file-editor-large-file-guard">
-          <FileWarning size={ICON_SIZE.xl} className="file-editor__large-file-icon" />
-          <div className="file-editor__large-file-title">This file is large</div>
-          <p className="file-editor__large-file-text">
-            {fileName} is {formatBytes(pendingLargeFile.size)}. Opening it in the editor loads the
-            whole file into memory and may freeze or crash the app.
-          </p>
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<FileEdit size={ICON_SIZE.sm} />}
-            onClick={handleOpenLargeFile}
-            data-testid="file-editor-large-file-open"
-          >
-            Open anyway
-          </Button>
-        </div>
+        <EditorLargeFileGuard
+          fileName={fileName}
+          size={pendingLargeFile.size}
+          onOpen={handleOpenLargeFile}
+          onDownload={remote ? () => void handleBinaryDownload() : undefined}
+          onShowInFolder={remote ? undefined : handleShowInFolder}
+          onClose={closeThisTab}
+        />
       </div>
     );
   }
@@ -2428,6 +2443,14 @@ export function FileEditor({
           </Button>
         )}
       </div>
+      {/*
+        The notices above the buffer (#8665), all on the shared pane notice and
+        in one order, so they never stack into a wall: the connection first,
+        then the file's state outside the editor (deleted or moved, changed,
+        grown too large), then a failed save or reload, then at most one
+        advisory (encoding, read-only, FTP, line endings), the next showing
+        once that one is dismissed.
+      */}
       {meta.isRemote && (
         <EditorLinkBanner
           link={link}
@@ -2438,50 +2461,6 @@ export function FileEditor({
             await saveLocalCopy();
           }}
         />
-      )}
-      {readOnly && !readonlyBannerDismissed && (
-        <div
-          className="file-editor__readonly-banner"
-          role="status"
-          data-testid="file-editor-readonly-banner"
-        >
-          <Lock size={ICON_SIZE.sm} />
-          <span className="file-editor__readonly-banner-text">
-            {readOnlyBannerText(readOnly, { remote: meta.isRemote, host: linkHost })}
-          </span>
-          <Button
-            variant="ghost"
-            size="sm"
-            iconOnly
-            icon={<X size={ICON_SIZE.sm} />}
-            onClick={() => setReadonlyBannerDismissed(true)}
-            title="Dismiss"
-            aria-label="Dismiss read-only notice"
-            data-testid="file-editor-readonly-banner-dismiss"
-          />
-        </div>
-      )}
-      {isFtpTab && writable === "unknown" && !ftpNoteDismissed && (
-        <div
-          className="file-editor__readonly-banner file-editor__ftp-note"
-          role="status"
-          data-testid="file-editor-ftp-note"
-        >
-          <Info size={ICON_SIZE.sm} />
-          <span className="file-editor__readonly-banner-text">
-            {`The FTP server didn't report whether you can write to this file, so a save may be rejected. ${FTP_EDIT_LIMITS}`}
-          </span>
-          <Button
-            variant="ghost"
-            size="sm"
-            iconOnly
-            icon={<X size={ICON_SIZE.sm} />}
-            onClick={() => setFtpNoteDismissed(true)}
-            title="Dismiss"
-            aria-label="Dismiss FTP editing note"
-            data-testid="file-editor-ftp-note-dismiss"
-          />
-        </div>
       )}
       {fileGone && (
         <FileGoneBanner
@@ -2501,76 +2480,12 @@ export function FileEditor({
         />
       )}
       {largeReloadSize !== null && (
-        <div
-          className="file-editor__disk-changed-banner"
-          role="status"
-          data-testid="file-editor-large-reload-banner"
-        >
-          <FileWarning size={ICON_SIZE.sm} />
-          <span className="file-editor__disk-changed-banner-text">
-            This file grew to {formatBytes(largeReloadSize)} on disk and was not reloaded
-            automatically to avoid freezing the editor.
-          </span>
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<RotateCcw size={ICON_SIZE.sm} />}
-            onClick={handleReloadLargeFile}
-            title="Load the current on-disk contents despite the size"
-            data-testid="file-editor-large-reload-anyway"
-          >
-            Reload anyway
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            iconOnly
-            icon={<X size={ICON_SIZE.sm} />}
-            onClick={() => setLargeReloadSize(null)}
-            title="Dismiss"
-            aria-label="Dismiss large-file reload notice"
-            data-testid="file-editor-large-reload-dismiss"
-          />
-        </div>
-      )}
-      {encodingReadonly && textFile && (
-        <div
-          className="file-editor__readonly-banner"
-          role="status"
-          data-testid="file-editor-encoding-banner"
-        >
-          <Lock size={ICON_SIZE.sm} />
-          <span className="file-editor__readonly-banner-text">
-            {`This file isn't UTF-8 (it reads as ${textFile.encoding}). It's open read-only, so saving can't change its bytes.`}
-          </span>
-        </div>
-      )}
-      {textFile?.lineEndings === "mixed" && !encodingReadonly && !eolNoteDismissed && (
-        <div
-          className="file-editor__readonly-banner"
-          role="status"
-          data-testid="file-editor-eol-banner"
-        >
-          <MEANING_ICONS.warning
-            size={ICON_SIZE.sm}
-            className={MEANING_TONE_CLASS.warning}
-            aria-hidden="true"
-            data-icon="warning"
-          />
-          <span className="file-editor__readonly-banner-text">
-            {`This file mixes LF and CRLF line endings. Nothing changes until you edit it; once you do, saving writes every line ending as ${dominantLineEnding(savedContent ?? "")}.`}
-          </span>
-          <Button
-            variant="ghost"
-            size="sm"
-            iconOnly
-            icon={<X size={ICON_SIZE.sm} />}
-            onClick={() => setEolNoteDismissed(true)}
-            title="Dismiss"
-            aria-label="Dismiss line-ending notice"
-            data-testid="file-editor-eol-banner-dismiss"
-          />
-        </div>
+        <LargeReloadNotice
+          size={largeReloadSize}
+          location={location}
+          onReload={handleReloadLargeFile}
+          onDismiss={() => setLargeReloadSize(null)}
+        />
       )}
       {saveError && (
         <SaveErrorBanner
@@ -2600,6 +2515,9 @@ export function FileEditor({
             setSaveError(null);
           }}
         />
+      )}
+      {advisory && (
+        <EditorAdvisoryNotice advisory={advisory} onDismiss={dismissAdvisory[advisory.kind]} />
       )}
       <SaveGuardDialog
         kind={saveGuard}
@@ -2676,7 +2594,7 @@ export function FileEditor({
           options={{
             automaticLayout: true,
             minimap: { enabled: false },
-            fontSize: 13,
+            ...editorFont,
             wordWrap: "on",
             scrollBeyondLastLine: false,
             // The app's context menu replaces Monaco's, whose "Command Palette"

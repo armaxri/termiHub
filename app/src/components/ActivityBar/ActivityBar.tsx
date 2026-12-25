@@ -18,6 +18,7 @@ import {
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { openReportProblem } from "@/components/Help/reportProblemStore";
 import { useAppInfo } from "@/hooks/useAppInfo";
+import { useMoveToWindowPicker } from "@/hooks/useMoveToWindowPicker";
 import { openDocumentation, openReleaseNotes, runHelpAction } from "@/services/helpActions";
 import { releaseNotesLabel } from "@/services/helpLinks";
 import { openDiagnosticsExport } from "@/components/Diagnostics/diagnosticsDialogStore";
@@ -47,10 +48,6 @@ import { quitApp } from "@/services/quitApp";
 import { isMac } from "@/utils/platform";
 import { ActivityBarItem } from "./ActivityBarItem";
 import { MoveAllTabsSubmenu } from "./MoveAllTabsSubmenu";
-import { listWindows } from "@/services/api";
-import type { WindowInfo } from "@/types/window";
-import { errorMessage } from "@/utils/errorMessage";
-import { frontendLog } from "@/utils/frontendLog";
 import { downMonitorLabel, useDownMonitorCount } from "@/components/NetworkTools/monitorDownAlerts";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { OPTIONAL_ITEMS, REQUIRED_ITEMS, isViewOffBySetting } from "./activityBarItems";
@@ -118,15 +115,7 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
   const rovingKeys = [...visibleItems.map((item) => item.view), LOGS_KEY, SETTINGS_KEY];
   const [focusedKey, setFocusedKey] = useState<string | null>(null);
   // Open windows for "Move all tabs to window ▸" (#8698), read as the gear menu opens.
-  const [windows, setWindows] = useState<WindowInfo[]>([]);
-  const refreshWindowsOnOpen = (open: boolean) => {
-    if (!open) return;
-    listWindows()
-      .then(setWindows)
-      .catch((err: unknown) =>
-        frontendLog("multi_window", `listWindows failed: ${errorMessage(err)}`)
-      );
-  };
+  const { windows, refreshOnOpen: refreshWindowsOnOpen } = useMoveToWindowPicker();
   const activeKey = sidebarCollapsed
     ? undefined
     : visibleItems.find((i) => i.view === sidebarView)?.view;

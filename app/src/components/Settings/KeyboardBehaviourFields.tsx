@@ -7,6 +7,7 @@ import { isMac } from "@/utils/platform";
 import type { CommandKeyMode } from "@/components/RemoteDesktop/keyboardInput";
 import { SettingsField } from "./SettingsField";
 import { registeredDefaultState } from "./settingDefaultRules";
+import { settingAnchor } from "./settingsAnchors";
 
 /** What the ⌘ Command key sends to a remote desktop on macOS (#6930). */
 const COMMAND_KEY_OPTIONS: SelectOption[] = [
@@ -68,6 +69,7 @@ export function KeyboardBehaviourFields({ visibleFields }: KeyboardBehaviourFiel
     <div className="settings-form">
       {show("terminalKeyPassthrough") && (
         <SettingsField
+          anchor={settingAnchor("terminalKeyPassthrough")}
           label="Pass through shell keys when terminal is focused"
           hint={
             "Common shell, tmux, vim, and SSH keys (Ctrl+letter, Ctrl+\\, Alt+letter) are sent to the terminal instead of triggering an app shortcut while a terminal pane has focus."
@@ -85,6 +87,7 @@ export function KeyboardBehaviourFields({ visibleFields }: KeyboardBehaviourFiel
       )}
       {show("editorShortcutDelegation") && (
         <SettingsField
+          anchor={settingAnchor("editorShortcutDelegation")}
           label="Let editor tabs handle their own editing shortcuts"
           hint={`When on, shortcuts like Find (${modKeyAccelerator("F")}), Replace, and Select All go to the focused editor or input instead of the global app while an editor tab is active.`}
           defaultState={registeredDefaultState("editorShortcutDelegation", settings, () => {
@@ -100,6 +103,7 @@ export function KeyboardBehaviourFields({ visibleFields }: KeyboardBehaviourFiel
       )}
       {isMac() && show("remoteDesktopCommandKey") && (
         <SettingsField
+          anchor={settingAnchor("remoteDesktopCommandKey")}
           label="⌘ Command key in remote desktops sends"
           hint="Ctrl makes ⌘C, ⌘V, ⌘A and ⌘Z copy, paste, select all and undo on a Windows remote. With Ctrl, the remote desktop toolbar has a Send Windows key button."
           defaultState={registeredDefaultState(

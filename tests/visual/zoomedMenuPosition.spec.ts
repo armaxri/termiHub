@@ -8,6 +8,12 @@
  * dropdown (opens upward), a tab's context menu (opens at the pointer) and the
  * Interface size chip's tooltip (opens upward).
  *
+ * #8728: the surfaces the app places by hand from rects and pointer px follow
+ * too, at 125 % and 150 %: the sidebar's resize edge stays under the pointer,
+ * the dragged tab's chip stays under the pointer, and a full tab strip shows
+ * its active tab whole and steps back a whole tab on the wheel (its clip and
+ * scroll are measured in layout px).
+ *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts zoomedMenuPosition --workers=1`.
  */
 
@@ -169,4 +175,130 @@ for (const zoom of ZOOMS) {
       expectAbove(tipBox, await box(chip), "interface size tooltip", ANCHOR_SLACK * zoom);
     });
   }
+}
+
+/** The hand-placed surfaces of #8728, checked where the zoom made them drift. */
+const HAND_PLACED_ZOOMS = [1.25, 1.5] as const;
+const LOCAL = { type: "local", config: {} };
+
+/** Open `count` terminal tabs in the active panel; returns their ids in order. */
+async function addTabs(page: Page, count: number): Promise<string[]> {
+  return page.evaluate(
+    ({ local, n }) => {
+      const store = window.__visual.store;
+      const ids: string[] = [];
+      for (let i = 0; i < n; i++) {
+        ids.push(
+          store
+            .getState()
+            .addTab(`shell ${i + 1}`, "local", local, { contentType: "terminal" }) as string
+        );
+      }
+      return ids;
+    },
+    { local: LOCAL, n: count }
+  );
+}
+
+for (const zoom of HAND_PLACED_ZOOMS) {
+  const percent = Math.round(zoom * 100);
+
+  test(`the sidebar's resize edge follows the pointer at ${percent} %`, async ({ page }) => {
+    await boot(page, {}, "dark");
+    await setZoom(page, zoom);
+    const handle = page.locator(id("sidebar-resize-handle")).first();
+    const before = await box(handle);
+    const start = { x: before.x + before.width / 2, y: before.y + before.height / 2 };
+    const moved = 60;
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(start.x + moved, start.y, { steps: 6 });
+    await page.mouse.up();
+    await settle(page);
+
+    const after = await box(handle);
+    expect(
+      Math.abs(after.x - before.x - moved),
+      "the edge moved as far as the pointer"
+    ).toBeLessThan(3);
+  });
+
+  test(`a dragged tab's chip stays under the pointer at ${percent} %`, async ({ page }) => {
+    await boot(page, { terminal: true }, "dark");
+    const [first] = await addTabs(page, 2);
+    await setZoom(page, zoom);
+
+    const tab = await box(page.locator(id(`tab-${first}`)));
+    const grab = { x: tab.x + tab.width / 2, y: tab.y + tab.height / 2 };
+    const drop = { x: grab.x + 180, y: grab.y + 220 };
+    await page.mouse.move(grab.x, grab.y);
+    await page.mouse.down();
+    await page.mouse.move(grab.x + 12, grab.y + 6, { steps: 3 });
+    await page.mouse.move(drop.x, drop.y, { steps: 12 });
+    const chip = page.locator(".tab--drag-overlay");
+    await expect(chip).toBeVisible();
+    await settle(page);
+
+    // Grabbed at its centre, the chip keeps the pointer at its centre.
+    const chipBox = await box(chip);
+    const centre = { x: chipBox.x + chipBox.width / 2, y: chipBox.y + chipBox.height / 2 };
+    expect(Math.abs(centre.x - drop.x), "chip: centred on the pointer across").toBeLessThan(
+      ANCHOR_SLACK
+    );
+    expect(Math.abs(centre.y - drop.y), "chip: centred on the pointer down").toBeLessThan(
+      ANCHOR_SLACK
+    );
+    // The chip is a tab: as tall as the tab it came from.
+    expect(Math.abs(chipBox.height - tab.height), "chip: the tab's height").toBeLessThan(3);
+    await page.mouse.up();
+  });
+
+  test(`a full tab strip shows its active tab whole at ${percent} %`, async ({ page }) => {
+    await boot(page, { terminal: true }, "dark");
+    const ids = await addTabs(page, 24);
+    await setZoom(page, zoom);
+    const last = ids[ids.length - 1];
+    const tab = page.locator(id(`tab-${last}`));
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+    await settle(page);
+    await settle(page);
+
+    const scroller = await box(page.locator(id("tab-bar-scroller")).first());
+    const tabBox = await box(tab);
+    expect(tabBox.x, "active tab: starts inside the strip").toBeGreaterThanOrEqual(scroller.x - 1);
+    expect(tabBox.x + tabBox.width, "active tab: ends inside the strip").toBeLessThanOrEqual(
+      scroller.x + scroller.width + 1
+    );
+    // The strip's clip hides cut tabs; the active one must not be cut: both of
+    // its ends take the pointer.
+    const hits = await page.evaluate(
+      ({ b, tabId }) =>
+        [b.x + 3, b.x + b.width - 3].map((x) => {
+          const el = document.elementFromPoint(x, b.y + b.height / 2);
+          return el?.closest('[role="tab"]')?.getAttribute("data-testid") === `tab-${tabId}`;
+        }),
+      { b: tabBox, tabId: last }
+    );
+    expect(hits, "active tab: both ends visible").toEqual([true, true]);
+
+    // The wheel steps the strip back a whole tab (#6393): its extents and its
+    // scroll offset must be in the same px, or the step lands nowhere.
+    const strip = page.locator(id("tab-bar-scroller")).first();
+    const scrollLeft = () => strip.evaluate((el) => el.scrollLeft);
+    const before = await scrollLeft();
+    await page.mouse.move(scroller.x + 40, scroller.y + scroller.height / 2);
+    await page.mouse.wheel(0, -500);
+    await expect
+      .poll(scrollLeft, { message: "the wheel scrolled the strip back" })
+      .toBeLessThan(before - 1);
+    await settle(page);
+    const firstShown = await strip.evaluate((el) => {
+      const start = el.getBoundingClientRect().left;
+      const tabs = Array.from(el.querySelectorAll('[role="tab"]'), (t) =>
+        t.getBoundingClientRect()
+      );
+      return tabs.find((b) => b.right > start + 1)!.left - start;
+    });
+    expect(Math.abs(firstShown), "the strip stopped at a tab's start").toBeLessThan(1.5);
+  });
 }

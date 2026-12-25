@@ -11,6 +11,8 @@ interface PaletteSearchFieldProps {
   setQuery: (query: string) => void;
   /** Back to the root list, with a fresh query. */
   onBack: () => void;
+  /** Whether Esc goes back too (#8733); its key is shown on the back button. */
+  escapeGoesBack: boolean;
   inputProps: ComboboxListNav<PaletteEntry>["inputProps"];
   onKeyDown: (event: React.KeyboardEvent<HTMLInputElement>) => void;
   /** Some entry is listed. */
@@ -23,6 +25,7 @@ export function PaletteSearchField({
   query,
   setQuery,
   onBack,
+  escapeGoesBack,
   inputProps,
   onKeyDown,
   expanded,
@@ -34,11 +37,20 @@ export function PaletteSearchField({
           type="button"
           className="command-palette__picker"
           onClick={onBack}
-          title="Back to commands (Backspace)"
+          title={escapeGoesBack ? "Back to commands (Esc)" : "Back to commands (Backspace)"}
           data-testid="command-palette-picker"
         >
           <ChevronLeft size={ICON_SIZE.sm} aria-hidden="true" />
           {PICKERS[mode].title}
+          {escapeGoesBack && (
+            <span
+              className="command-palette__accelerator"
+              aria-hidden="true"
+              data-testid="command-palette-picker-key"
+            >
+              Esc
+            </span>
+          )}
         </button>
       )}
       <Input

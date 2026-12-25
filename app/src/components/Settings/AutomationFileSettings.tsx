@@ -14,7 +14,7 @@ import { ExportPickerDialog } from "@/components/ExportImport/ExportPickerDialog
 import type { PickItem } from "@/utils/exportPick";
 import { useAppStore } from "@/store/appStore";
 import { SettingsField } from "./SettingsField";
-import { IMPORT_AUTOMATIONS_ANCHOR } from "./settingsAnchors";
+import { IMPORT_AUTOMATIONS_ANCHOR, settingAnchorProps } from "./settingsAnchors";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 
@@ -84,7 +84,7 @@ export function AutomationFileSettings() {
     <section
       className="import-migration__group"
       data-testid="import-migration-automations"
-      data-settings-anchor={IMPORT_AUTOMATIONS_ANCHOR}
+      {...settingAnchorProps(IMPORT_AUTOMATIONS_ANCHOR)}
     >
       <SettingsField
         label="Import / export automations"

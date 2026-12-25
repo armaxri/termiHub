@@ -104,6 +104,7 @@ function makeActions(): StripTabActions {
     contextMenuOpenChange: fn(),
     moveToNewWindow: fn(),
     moveToWindow: fn(),
+    movePanelToWindow: fn(),
     moveBy: fn(),
     moveToNewPanel: fn(),
     moveToPanel: fn(),

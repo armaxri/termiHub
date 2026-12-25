@@ -56,7 +56,7 @@ directory. `--list-workspaces` prints the saved workspaces and exits.
 ## Per-workspace settings
 
 A saved workspace may override a curated subset of the global settings while it is
-active: the **theme**, the terminal **font family / size**, a **default working
+active: the **theme**, the terminal and editor **font family / size**, a **default working
 directory** and extra **environment variables** for new local shells. Precedence is
 `global < workspace < connection` — a connection's own starting directory, an env var of
 the same name, or a per-connection terminal font always wins.

@@ -1051,7 +1051,7 @@ const ROTATE_CCW_ALLOWED: string[] = [
   // Reload: the crashed window, a file changed on disk or too large to open.
   path.join("components", "CrashScreens", "RootCrashScreen.tsx"),
   path.join("components", "ui", "ErrorBoundary.tsx"),
-  path.join("components", "FileEditor", "FileEditor.tsx"),
+  path.join("components", "FileEditor", "LargeReloadNotice.tsx"),
   path.join("components", "FileEditor", "FileConflictBanner.tsx"),
   path.join("components", "FileEditor", "CompareDialog.tsx"),
   // Run again is MEANING_ICONS.runAgain (#8585), so the meaning map imports it.

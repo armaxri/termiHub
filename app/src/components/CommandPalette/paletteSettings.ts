@@ -2,7 +2,8 @@
  * The settings the command palette can find (#6675). Each entry comes from the
  * Settings search index ({@link SETTINGS_REGISTRY}), so the palette finds a
  * setting by the same label, description, keywords and page name that the
- * Settings search uses, and Enter opens Settings on that setting's page.
+ * Settings search uses, and Enter opens Settings on the setting itself: its
+ * page, scrolled to its field, the control focused (#8736).
  */
 import { matchSorter, matchSorterWithRankInfo, rankings } from "match-sorter";
 import {
@@ -11,6 +12,7 @@ import {
   searchWords,
   type SettingsCategory,
 } from "@/components/Settings/settingsRegistry";
+import { settingAnchor } from "@/components/Settings/settingsAnchors";
 
 /** One setting as the palette lists it. */
 export interface PaletteSetting {
@@ -22,6 +24,8 @@ export interface PaletteSetting {
   category: SettingsCategory;
   /** The page's name as the Settings navigation shows it. */
   page: string;
+  /** The field's `data-settings-anchor` on that page: where Enter lands (#8736). */
+  anchor: string;
   /** What else finds it: its description, keywords and page; never shown. */
   aliases: string[];
 }
@@ -42,6 +46,7 @@ export function paletteSettings(experimental: boolean): PaletteSetting[] {
       label: setting.label,
       category: setting.category,
       page,
+      anchor: settingAnchor(setting.id),
       aliases: [...setting.keywords, setting.description, page],
     };
   });

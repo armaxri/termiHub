@@ -410,8 +410,9 @@ changed.
 - **Per connection**, the connection editor's terminal settings set syntax highlighting to the
   global default, **Always on** or **Always off**, and can add rules that apply only to that
   connection.
-- For the active terminal, the status bar shows **Highlighting: ON/OFF**; click it to switch
-  highlighting for this session only.
+- For the active terminal, the status bar shows **Highlighting: On/Off**; click it for a menu
+  with **On** and **Off for this session** (the current one ticked) and **Highlighting
+  settings…**. The choice holds for this session only.
 
 ## Split Views
 
@@ -470,6 +471,12 @@ running: nothing reconnects, and the scrollback comes along.
   window or one of the other windows, listed the same way.
 - **Drag a tab out of the window**: released over another termiHub window, it moves into that
   window; released over the desktop, it opens in a new window at the pointer.
+- **Move several tabs at once**: right-click a tab group's chip and choose **Move group to
+  window**, or right-click a tab and choose **Move all to window** to move every tab of its panel.
+  Both offer **New window** and the other open windows. A group that moves out closes in the
+  window it left and opens in the other window as a group with the same name, color and split
+  panels, even when that window already has a group with that name. If some tabs cannot move, the
+  ones that did stay moved and one message says how many did not, with Retry for those.
 - After a move, the window the tab went to comes to the front with the tab shown. Moving the
   last tab out of an extra window, by menu or by dragging, closes that window; the main window
   stays open. If a move fails, for example because the other window just closed, the tab stays
@@ -504,10 +511,12 @@ keeps its own output.
 3. Click **Start broadcast**.
 
 While broadcast is on, every receiving tab shows a badge, the toolbar shows a **Broadcasting**
-chip, and the status bar shows **Broadcast (N terminals)**; click it to stop. `Cmd+Shift+B` /
+chip, and the status bar shows **Broadcast (N terminals)**; click it for a menu that lists the
+target terminals, connected or not, and offers **Stop broadcast**. `Cmd+Shift+B` /
 `Alt+Shift+B` starts broadcast with the last scope (after a custom selection it opens the scope
 dialog) and stops it again. In the command palette the entry says which: **Start broadcasting to
-all terminals**, **Start broadcasting input…** or **Stop broadcasting input**. Closing the terminal you type in also stops it.
+all terminals**, **Start broadcasting input…** or **Stop broadcasting input**. Closing the terminal
+you type in also stops it.
 
 - Only connected terminals in the current tab group receive input; tabs that are not terminals
   are never targets. Under All terminals, new terminals join automatically (under All in current
@@ -557,7 +566,7 @@ Open the **Workspaces** view in the Activity Bar.
 - **New workspace** opens the workspace editor: name and description, its tab groups (add,
   rename, remove), and a layout designer where you split panels right or down,
   set their sizes and add saved or inline connections to each panel. **Workspace settings**
-  override the theme, terminal font family and size, the default working directory and
+  override the theme, the terminal and editor font family and size, the default working directory and
   environment variables for new local shells while the workspace is active. A connection's own
   setting still wins, and Settings marks an overridden setting with a **Reset to global**
   option.
@@ -673,14 +682,20 @@ the folder shown; drag rows out of the window onto your file manager to copy the
 Double-click a file in the file browser (or right-click > Edit) to open it in a Monaco-powered editor tab:
 
 - Syntax highlighting with automatic language detection
+- The text uses the terminal's font: **Settings → Appearance → Font family**, **Font size** and
+  **Line height** (and a workspace's font overrides) apply to the editor and its compare view too,
+  and an open editor follows a change at once
 - Find (Cmd+F on macOS, Ctrl+F on Windows and Linux), replace (Cmd+Alt+F, that is Cmd+Option+F, on
   macOS; Ctrl+H on Windows and Linux) and go to line (Ctrl+G)
 - Save with Cmd+S on macOS, Ctrl+S on Windows and Linux; unsaved changes shown as a red dot
 - These commands are in the command palette while an editor tab is active and in the editor's
   right-click menu, and **Settings → Keyboard → File editor** rebinds them (see
   [File editor keys](keyboard-shortcuts.md#file-editor-keys))
-- Status bar shows cursor position, tab size, encoding, line endings and language. Each one but
-  the position opens a menu with the current value ticked:
+- Status bar shows cursor position, indentation, encoding, line endings and language. Clicking
+  the position (**Ln 12, Col 5**) opens **Go to line**; each of the others opens a menu with the
+  current value ticked:
+  - **Indentation** offers **Spaces: 1/2/4/8** and **Tab size: 1/2/4/8**, in the words the bar
+    shows.
   - **Encoding** shows how the file was read. The encoding comes from the file's bytes, so the
     menu offers no reopening in another one; a file that is not UTF-8 stays read-only.
   - **Line endings** offers **LF (Unix/macOS)** and **CRLF (Windows)** and says which one a save
@@ -702,6 +717,13 @@ banner says so and offers **Save to recreate it**, **Save a copy…** and **Clos
 before it re-creates the file. A reload that cannot read the file says why, with **Retry**. When
 the reason says Retry won't help (no permission, no free space, a missing path), **Retry** is not
 offered.
+
+While a file loads, **Cancel** stops the read (the tab then offers **Retry**) and **Close tab**
+closes it. A file over 10 MiB is not read until you choose: **Open anyway**, **Download** (remote)
+or **Show in folder** (local), or **Close tab**. A restored remote tab waits for its connection
+with **Connect** and **Close tab**; if that connection was deleted, it says the file can't reopen
+and offers **Close tab**. Notices above the text show one advisory at a time: dismiss it to see the
+next.
 
 A file you cannot write opens with a **Read-only** badge and a banner that names the way to save
 your changes. For a file on this computer Save is disabled and the banner points to

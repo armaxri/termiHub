@@ -1,6 +1,7 @@
 import { Bell, BellDot } from "lucide-react";
 import { openNotificationHistory, useToastHistory } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { StatusBarTip } from "./StatusBarTip";
 
 /**
  * The status bar's bell (#6904): opens "Recent notifications", this session's
@@ -20,23 +21,24 @@ export function NotificationBell() {
       : "Recent notifications — click to open";
   const Icon = missed > 0 ? BellDot : Bell;
   return (
-    <button
-      type="button"
-      className={`status-bar__item status-bar__item--interactive status-bar__item--with-icon${
-        missed > 0 ? tone : ""
-      }`}
-      aria-label={label}
-      title={label}
-      aria-haspopup="dialog"
-      data-testid="notification-bell"
-      data-missed={missed > 0 ? String(missed) : undefined}
-      data-missed-failures={missedFailures > 0 ? String(missedFailures) : undefined}
-      onClick={openNotificationHistory}
-    >
-      <Icon size={ICON_SIZE.xs} aria-hidden />
-      {missed > 0 && <span data-testid="notification-bell-count">{missed}</span>}
-      {/* In the "+N" popover the item says what it is (#6390). */}
-      <span className="status-bar__panel-text">Notifications</span>
-    </button>
+    <StatusBarTip content={label}>
+      <button
+        type="button"
+        className={`status-bar__item status-bar__item--interactive status-bar__item--with-icon${
+          missed > 0 ? tone : ""
+        }`}
+        aria-label={label}
+        aria-haspopup="dialog"
+        data-testid="notification-bell"
+        data-missed={missed > 0 ? String(missed) : undefined}
+        data-missed-failures={missedFailures > 0 ? String(missedFailures) : undefined}
+        onClick={openNotificationHistory}
+      >
+        <Icon size={ICON_SIZE.xs} aria-hidden />
+        {missed > 0 && <span data-testid="notification-bell-count">{missed}</span>}
+        {/* In the "+N" popover the item says what it is (#6390). */}
+        <span className="status-bar__panel-text">Notifications</span>
+      </button>
+    </StatusBarTip>
   );
 }

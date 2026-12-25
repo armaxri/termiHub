@@ -171,3 +171,12 @@
 .ui-pane-notice--inline.ui-pane-notice--error {
   border-color: color-mix(in srgb, var(--color-error) 30%, transparent);
 }
+
+/* The notice in a pane's column, under its toolbar (#8665): the file editor's
+   notices take their place in the flow and stack above the buffer, each with
+   the pinned strip's bottom edge, instead of covering the text. */
+.ui-pane-notice--stacked {
+  position: static;
+  z-index: auto;
+  flex-shrink: 0;
+}

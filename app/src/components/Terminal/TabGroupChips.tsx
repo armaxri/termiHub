@@ -31,6 +31,9 @@ import { cutNameMinWidth } from "@/utils/ellipsisGap";
 import { chipsInView } from "@/utils/chipOverflow";
 import { TabGroupOverflowMenu } from "./TabGroupOverflowMenu";
 import { MoveLeftRightItems, TabManagementColor } from "./TabManagementMenu";
+import { MoveToWindowSubmenu } from "./MoveToWindowSubmenu";
+import { useMoveToWindowPicker } from "@/hooks/useMoveToWindowPicker";
+import type { MoveWindowTarget, WindowInfo } from "@/types/window";
 import { TabMenuEntries, type TabMenuEntry } from "./terminalTabMenuItems";
 import { TabActivityMark } from "./TabActivityMark";
 import { tabGroupActivity, type TabGroupActivity } from "./tabGroupActivity";
@@ -66,6 +69,9 @@ export function TabGroupChips() {
   const setTabGroupColor = useAppStore((s) => s.setTabGroupColor);
   const reorderTabGroups = useAppStore((s) => s.reorderTabGroups);
   const draggingTabId = useAppStore((s) => s.draggingTabId);
+  const moveTabGroupToWindow = useAppStore((s) => s.moveTabGroupToWindow);
+  // "Move group to window ▸" lists the windows open as the menu opens (#8685).
+  const picker = useMoveToWindowPicker();
   // A bell or output in a group's tabs shows on its chip (#8436).
   const activityOf = useTabActivityOf();
   const activityByGroup = useMemo(
@@ -158,6 +164,12 @@ export function TabGroupChips() {
                   // Clearing the name restores the automatic "Group N".
                   rename={renaming.fieldFor(group.id, group.name, `Group ${index + 1}`)}
                   onSetColor={() => setColorGroupId(group.id)}
+                  moveToWindow={{
+                    windows: picker.windows,
+                    currentWindowLabel: picker.currentWindowLabel,
+                    onMove: (target) => void moveTabGroupToWindow(group.id, target),
+                  }}
+                  onContextMenuOpenChange={picker.refreshOnOpen}
                   onMoveLeft={index > 0 ? () => reorderTabGroups(index, index - 1) : undefined}
                   onMoveRight={
                     index < tabGroups.length - 1
@@ -310,6 +322,16 @@ function chipChrome(chip: HTMLElement, name: HTMLElement): number {
   return others.reduce((sum, c) => sum + c.getBoundingClientRect().width, box + gaps);
 }
 
+/** What a chip's "Move group to window ▸" needs (#8685). */
+export interface GroupMoveToWindow {
+  /** The open windows, read as the menu opened. */
+  windows: WindowInfo[];
+  /** The window the chip is in, listed as "current". */
+  currentWindowLabel: string | null;
+  /** Move the whole group to a new or existing window. */
+  onMove: (target: MoveWindowTarget) => void;
+}
+
 /** The actions a tab-group chip's menu is built from (#8362). */
 export interface TabGroupChipMenuInput {
   /** Rename the group in place (#7929). */
@@ -322,6 +344,8 @@ export interface TabGroupChipMenuInput {
   onMoveRight?: () => void;
   /** Pick the group's accent colour. */
   onSetColor: () => void;
+  /** "Move group to window ▸" (#8685): the windows it lists and the move. */
+  moveToWindow?: GroupMoveToWindow;
   /** Close the group through the guard; omitted while it is the only group. */
   onClose?: () => void;
   /**
@@ -359,12 +383,25 @@ export function tabGroupChipMenuItems(input: TabGroupChipMenuInput): TabMenuEntr
       kind: "node",
       key: "move",
       node: (
-        <MoveLeftRightItems
-          onMoveLeft={input.onMoveLeft}
-          onMoveRight={input.onMoveRight}
-          keys="tabGroupChip"
-          testIdPrefix="tab-group-ctx"
-        />
+        <>
+          <MoveLeftRightItems
+            onMoveLeft={input.onMoveLeft}
+            onMoveRight={input.onMoveRight}
+            keys="tabGroupChip"
+            testIdPrefix="tab-group-ctx"
+          />
+          {/* The tab menu's own submenu, for the whole group (#8685). */}
+          {input.moveToWindow && (
+            <MoveToWindowSubmenu
+              label="Move group to window"
+              testIdPrefix="tab-group-ctx-move-window"
+              windows={input.moveToWindow.windows}
+              currentWindowLabel={input.moveToWindow.currentWindowLabel}
+              onMoveToNewWindow={() => input.moveToWindow?.onMove({ kind: "new" })}
+              onMoveToWindow={(label) => input.moveToWindow?.onMove({ kind: "existing", label })}
+            />
+          )}
+        </>
       ),
     },
     { kind: "separator" },
@@ -427,6 +464,10 @@ interface TabGroupChipProps {
   onMoveLeft?: () => void;
   /** Move the group one place right (#4329). Omitted on the last group. */
   onMoveRight?: () => void;
+  /** "Move group to window ▸" (#8685). */
+  moveToWindow?: GroupMoveToWindow;
+  /** The chip's menu opened or closed: the window list is read again. */
+  onContextMenuOpenChange?: (open: boolean) => void;
 }
 
 function TabGroupChip({
@@ -445,6 +486,8 @@ function TabGroupChip({
   onSetColor,
   onMoveLeft,
   onMoveRight,
+  moveToWindow,
+  onContextMenuOpenChange,
 }: TabGroupChipProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: group.id,
@@ -542,7 +585,7 @@ function TabGroupChip({
 
   return (
     <MenuAfterCloseContext.Provider value={afterClose}>
-      <ContextMenuRoot>
+      <ContextMenuRoot onOpenChange={onContextMenuOpenChange}>
         <ContextMenuTrigger asChild>
           <button
             ref={setNodeRef}
@@ -600,6 +643,7 @@ function TabGroupChip({
               onMoveLeft,
               onMoveRight,
               onSetColor,
+              moveToWindow,
               onClose: canClose ? () => onClose() : undefined,
               onCloseOthers: canClose ? onCloseOthers : undefined,
             })}

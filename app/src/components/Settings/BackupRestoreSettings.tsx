@@ -16,6 +16,7 @@ import { SettingsPageLink } from "./SettingsPageLink";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { settingAnchor } from "./settingsAnchors";
 /** "2 restored entries that start by themselves are still off." */
 export function restoredOffText(count: number): string {
   return count === 1
@@ -55,6 +56,7 @@ export function BackupRestoreSettings({ visibleFields }: BackupRestoreSettingsPr
       {whole && (
         <>
           <SettingsField
+            anchor={settingAnchor("backupRestore")}
             label="Everything in one file"
             hint="Save your connections, settings and saved passwords to one passphrase-locked file, and restore it on any computer."
             hintTestId="backup-restore-description"

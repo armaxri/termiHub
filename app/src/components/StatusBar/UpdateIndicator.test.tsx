@@ -4,6 +4,7 @@
  * About), an "Update v<latest>" chip while an update is available, and the
  * "develop" badge on a develop-branch build.
  */
+import { tooltipOf, withTooltip } from "@/test/tooltip";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -45,7 +46,7 @@ async function render(info: AppInfo): Promise<void> {
     cmd === "get_app_info" ? Promise.resolve(info) : Promise.resolve(undefined)
   );
   await act(async () => {
-    root.render(<UpdateIndicator />);
+    root.render(withTooltip(<UpdateIndicator />));
   });
   await act(async () => {
     for (let i = 0; i < 5; i++) await Promise.resolve();
@@ -134,7 +135,7 @@ describe("UpdateIndicator — follows the update (#6899)", () => {
     });
     await render(RELEASE);
     expect(chip()?.textContent).toBe("Skipped v0.2.0");
-    expect(chip()?.getAttribute("title")).toBe("v0.2.0 skipped — click to review");
+    expect(tooltipOf(chip())).toBe("v0.2.0 skipped — click to review");
     expect(container.querySelector("[data-testid='update-indicator-dot']")).toBeNull();
     await act(async () => chip()!.click());
     expect(openSettingsTab).toHaveBeenCalledWith({ category: "updates" });
@@ -163,7 +164,7 @@ describe("UpdateIndicator — follows the update (#6899)", () => {
     await render(RELEASE);
     expect(chip()?.textContent).toBe("Restart to update");
     expect(chip()?.className).toContain("update-indicator--ready");
-    expect(chip()?.getAttribute("title")).toBe(
+    expect(tooltipOf(chip())).toBe(
       "termiHub v0.2.0 is downloaded and verified — click to review and restart"
     );
     await act(async () => chip()!.click());

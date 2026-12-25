@@ -47,6 +47,7 @@ import {
   DEFAULT_CREDENTIAL_AUTO_LOCK_MINUTES,
   registeredDefaultState,
 } from "./settingDefaultRules";
+import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
 
 interface SecuritySettingsProps {
   visibleFields?: Set<string>;
@@ -437,7 +438,10 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
   return (
     <div className="settings-panel__category">
       {show("credentialStorageMode") && (
-        <div className="settings-panel__section">
+        <div
+          {...settingAnchorProps(settingAnchor("credentialStorageMode"))}
+          className="settings-panel__section"
+        >
           <SettingsSectionHeading data-testid="security-credential-storage-title">
             {t("savedPasswords.section.title")}
           </SettingsSectionHeading>
@@ -604,6 +608,7 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
               />
 
               <SettingsField
+                anchor={settingAnchor("credentialAutoLockMinutes")}
                 label={AUTO_LOCK_LABEL}
                 hint={t("savedPasswords.autoLock.hint")}
                 defaultState={registeredDefaultState(

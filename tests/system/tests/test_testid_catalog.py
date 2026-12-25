@@ -156,6 +156,36 @@ def test_scan_set_attribute_imperative():
     assert mod.classify_testid(*found[0])[:2] == ("dynamic", "terminal-renderer-*")
 
 
+def test_stem_rendering_component_yields_its_stem_as_a_literal():
+    # A submenu that renders ``data-testid={testIdPrefix}`` as its trigger
+    # (#8709): the caller's stem is an id of its own, not only ``stem-*``.
+    submenu = (
+        "export function MoveToWindowSubmenu({ testIdPrefix }: P) {\n"
+        "  return <MenuSubTrigger data-testid={testIdPrefix}>x</MenuSubTrigger>;\n"
+        "}\n"
+    )
+    stems = mod.stem_rendering_components([submenu, "export function Other() {}"])
+    assert stems == frozenset({"MoveToWindowSubmenu"})
+
+    caller = '<MoveToWindowSubmenu label="Move" testIdPrefix="settings-menu-move-all-tabs" />'
+    found = mod.scan_testids(caller, stems)
+    assert ("prefix", "settings-menu-move-all-tabs") in found
+    assert ("quoted", "settings-menu-move-all-tabs") in found
+
+
+def test_prefix_on_other_components_stays_a_glob_only():
+    found = mod.scan_testids(
+        '<MoveLeftRightItems testIdPrefix="tab-group-ctx" />', frozenset({"MoveToWindowSubmenu"})
+    )
+    assert found == [("prefix", "tab-group-ctx")]
+
+
+def test_live_tree_catalogs_the_move_all_tabs_trigger():
+    literal = mod.collect()["literal"]
+    assert "settings-menu-move-all-tabs" in literal
+    assert "tab-group-ctx-move-window" in literal
+
+
 def test_scan_object_property_forms():
     snippet = """
       const opts = [

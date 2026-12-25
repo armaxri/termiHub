@@ -6,6 +6,7 @@ import {
   type TrustedIdentityListCopy,
   type TrustedIdentityListTestIds,
 } from "./TrustedIdentityList";
+import { settingAnchor } from "./settingsAnchors";
 
 interface SshTrustSettingsProps {
   visibleFields?: Set<string>;
@@ -79,6 +80,7 @@ export function SshTrustSettings({ visibleFields }: SshTrustSettingsProps) {
       keyDetail={keyDetail}
       copy={SSH_COPY}
       testIds={SSH_TEST_IDS}
+      anchor={settingAnchor("sshTrustedHostKeys")}
     />
   );
 }

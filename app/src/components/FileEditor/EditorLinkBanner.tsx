@@ -1,10 +1,11 @@
 import { MonitorDown } from "lucide-react";
 
-import { Button } from "@/components/ui";
+import { Button, PANE_NOTICE_ICON_SIZE } from "@/components/ui";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { SESSION_END_ICONS } from "@/components/Terminal/sessionEndIcons";
 
+import { EditorNotice } from "./EditorNotice";
 import { connectionLostReason, type RemoteLink } from "./remoteEditorSafety";
 
 /** The terminal's icon for a dropped link: the banner says the same. */
@@ -33,7 +34,7 @@ export interface EditorLinkBannerProps {
  * connection, and offers to keep a copy on this computer, which needs no
  * session. Once the link is down it offers Reconnect (#8314), the terminal's
  * session-end action, so Save works again in place. Renders nothing while the
- * link is up.
+ * link is up. It is the shared pane notice (#8665).
  */
 export function EditorLinkBanner({
   link,
@@ -50,39 +51,51 @@ export function EditorLinkBanner({
   const kept = dirty ? " Your changes are kept here." : "";
   const next =
     link === "reconnecting" ? " You can save once it is back." : " Reconnect the session to save.";
-  return (
-    <div
-      className={`file-editor__link-banner file-editor__link-banner--${link === "reconnecting" ? "reconnecting" : "down"}`}
-      role="status"
-      data-testid="file-editor-link-banner"
+  const saveCopy = dirty ? (
+    <Button
+      variant="secondary"
+      size="sm"
+      icon={<MonitorDown size={ICON_SIZE.sm} />}
+      onClick={() => void onSaveLocalCopy()}
+      title="Write your current text to a file on this computer"
+      data-testid="file-editor-link-save-local"
     >
-      {/* A lost link, as the terminal draws one: not Disconnect. */}
-      <LinkLostIcon size={ICON_SIZE.sm} data-testid="file-editor-link-banner-icon" />
-      <span className="file-editor__link-banner-text">{`${cause}${kept}${next}`}</span>
-      {link !== "reconnecting" && onReconnect && (
-        <Button
-          variant="primary"
-          size="sm"
-          icon={<MEANING_ICONS.retry size={ICON_SIZE.sm} />}
-          onClick={onReconnect}
-          title="Reconnect the session so you can save"
-          data-testid="file-editor-link-reconnect"
-        >
-          Reconnect
-        </Button>
-      )}
-      {dirty && (
-        <Button
-          variant="secondary"
-          size="sm"
-          icon={<MonitorDown size={ICON_SIZE.sm} />}
-          onClick={() => void onSaveLocalCopy()}
-          title="Write your current text to a file on this computer"
-          data-testid="file-editor-link-save-local"
-        >
-          Save a copy on this computer…
-        </Button>
-      )}
-    </div>
+      Save a copy on this computer…
+    </Button>
+  ) : null;
+  const reconnecting = link === "reconnecting";
+  return (
+    <EditorNotice
+      // A running reconnect is a warning; a lost link a failure (#7097).
+      tone={reconnecting ? "warning" : "error"}
+      variant={reconnecting ? "reconnecting" : "down"}
+      data-testid="file-editor-link-banner"
+      // A lost link, as the terminal draws one: not Disconnect.
+      icon={
+        <LinkLostIcon size={PANE_NOTICE_ICON_SIZE} data-testid="file-editor-link-banner-icon" />
+      }
+      heading={cause}
+      subheading={`${kept}${next}`.trim()}
+      announce="polite"
+      actions={
+        link !== "reconnecting" && onReconnect ? (
+          <>
+            <Button
+              variant="primary"
+              size="sm"
+              icon={<MEANING_ICONS.retry size={ICON_SIZE.sm} />}
+              onClick={onReconnect}
+              title="Reconnect the session so you can save"
+              data-testid="file-editor-link-reconnect"
+            >
+              Reconnect
+            </Button>
+            {saveCopy}
+          </>
+        ) : (
+          saveCopy
+        )
+      }
+    />
   );
 }

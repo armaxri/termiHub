@@ -16,6 +16,12 @@ vi.mock("@/store/useProjectedSettings", () => ({
   useProjectedSettings: () => settings,
 }));
 
+const editorCommands = vi.hoisted(() => ({ runOnActiveEditor: vi.fn() }));
+vi.mock("@/services/editorCommands", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/editorCommands")>()),
+  runOnActiveEditor: editorCommands.runOnActiveEditor,
+}));
+
 const toasts = vi.hoisted(() => ({ success: vi.fn() }));
 vi.mock("@/components/ui", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/components/ui")>();
@@ -25,7 +31,7 @@ vi.mock("@/components/ui", async (importOriginal) => {
 import { TooltipProvider } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import { flushAsync } from "@/test/flushAsync";
-import { EditorStatusItems, alwaysOpenPattern } from "./EditorStatusItems";
+import { EditorStatusItems, alwaysOpenPattern, indentLabel } from "./EditorStatusItems";
 
 function status(overrides: Partial<EditorStatus> = {}): EditorStatus {
   return {
@@ -60,6 +66,7 @@ describe("EditorStatusItems menus (#8667)", () => {
     root = createRoot(container);
     settings.fileLanguageMappings = undefined;
     toasts.success.mockClear();
+    editorCommands.runOnActiveEditor.mockClear();
     actions = {
       setIndent: vi.fn(),
       toggleEol: vi.fn(),
@@ -109,6 +116,55 @@ describe("EditorStatusItems menus (#8667)", () => {
       el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
     });
   }
+
+  describe("cursor position (#8718)", () => {
+    it("is a button that opens Go to line through the editor's one action", async () => {
+      await render(status({ line: 12, column: 5 }));
+      const position = q("status-bar-position")!;
+      expect(position.tagName).toBe("BUTTON");
+      expect(position.textContent).toBe("Ln 12, Col 5");
+      expect(position.className).toContain("status-bar__item--interactive");
+
+      click(position);
+      expect(editorCommands.runOnActiveEditor).toHaveBeenCalledWith("editor-go-to-line");
+    });
+  });
+
+  describe("indentation (#8718)", () => {
+    it("ticks the current indentation, in the words the bar shows", async () => {
+      await render(status({ tabSize: 4, insertSpaces: true }));
+      expect(q("status-bar-tab-size")!.textContent).toBe("Spaces: 4");
+      await open("status-bar-tab-size");
+
+      const current = q("indent-spaces-4")!;
+      expect(current.getAttribute("role")).toBe("menuitemradio");
+      expect(current.getAttribute("aria-checked")).toBe("true");
+      expect(current.textContent).toBe("Spaces: 4");
+      for (const id of ["indent-spaces-2", "indent-tabs-4", "indent-tabs-8"]) {
+        expect(q(id)!.getAttribute("aria-checked")).toBe("false");
+      }
+      expect(q("indent-tabs-2")!.textContent).toBe("Tab size: 2");
+
+      click(q("indent-tabs-2")!);
+      expect(actions.setIndent).toHaveBeenCalledWith(2, false);
+    });
+
+    it("ticks a tab size and leaves the current choice alone", async () => {
+      await render(status({ tabSize: 8, insertSpaces: false }));
+      expect(q("status-bar-tab-size")!.textContent).toBe("Tab size: 8");
+      await open("status-bar-tab-size");
+      expect(q("indent-tabs-8")!.getAttribute("aria-checked")).toBe("true");
+      expect(q("indent-spaces-8")!.getAttribute("aria-checked")).toBe("false");
+
+      click(q("indent-tabs-8")!);
+      expect(actions.setIndent).not.toHaveBeenCalled();
+    });
+
+    it("names an indentation the same way on the bar and the rows", () => {
+      expect(indentLabel(4, true)).toBe("Spaces: 4");
+      expect(indentLabel(2, false)).toBe("Tab size: 2");
+    });
+  });
 
   describe("encoding", () => {
     it("is a menu that ticks the detected encoding and says a save keeps it", async () => {

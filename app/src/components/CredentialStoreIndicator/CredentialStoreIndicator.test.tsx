@@ -1,3 +1,4 @@
+import { tooltipOf, withTooltip } from "@/test/tooltip";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { ToastFailure } from "@/components/ui/Toast/toast";
 import { failureTo } from "@/test/toastFailure";
@@ -69,7 +70,7 @@ describe("CredentialStoreIndicator", () => {
     useAppStore.setState({ credentialStoreStatus: null });
 
     act(() => {
-      root.render(<CredentialStoreIndicator />);
+      root.render(withTooltip(<CredentialStoreIndicator />));
     });
 
     expect(query("credential-store-indicator")).toBeNull();
@@ -83,7 +84,7 @@ describe("CredentialStoreIndicator", () => {
     useAppStore.setState({ credentialStoreStatus: status });
 
     act(() => {
-      root.render(<CredentialStoreIndicator />);
+      root.render(withTooltip(<CredentialStoreIndicator />));
     });
 
     expect(query("credential-store-indicator")).toBeNull();
@@ -97,7 +98,7 @@ describe("CredentialStoreIndicator", () => {
     useAppStore.setState({ credentialStoreStatus: status });
 
     act(() => {
-      root.render(<CredentialStoreIndicator />);
+      root.render(withTooltip(<CredentialStoreIndicator />));
     });
 
     const indicator = query("credential-store-indicator");
@@ -113,7 +114,7 @@ describe("CredentialStoreIndicator", () => {
     useAppStore.setState({ credentialStoreStatus: status });
 
     act(() => {
-      root.render(<CredentialStoreIndicator />);
+      root.render(withTooltip(<CredentialStoreIndicator />));
     });
 
     const indicator = query("credential-store-indicator");
@@ -129,7 +130,7 @@ describe("CredentialStoreIndicator", () => {
     useAppStore.setState({ credentialStoreStatus: status });
 
     act(() => {
-      root.render(<CredentialStoreIndicator />);
+      root.render(withTooltip(<CredentialStoreIndicator />));
     });
 
     const indicator = query("credential-store-indicator");
@@ -146,7 +147,7 @@ describe("CredentialStoreIndicator", () => {
     useAppStore.setState({ credentialStoreStatus: status, unlockDialogOpen: false });
 
     act(() => {
-      root.render(<CredentialStoreIndicator />);
+      root.render(withTooltip(<CredentialStoreIndicator />));
     });
 
     const indicator = query("credential-store-indicator") as HTMLButtonElement;
@@ -166,7 +167,7 @@ describe("CredentialStoreIndicator", () => {
     useAppStore.setState({ credentialStoreStatus: status, unlockDialogOpen: false });
 
     act(() => {
-      root.render(<CredentialStoreIndicator />);
+      root.render(withTooltip(<CredentialStoreIndicator />));
     });
 
     const indicator = query("credential-store-indicator") as HTMLButtonElement;
@@ -186,7 +187,7 @@ describe("CredentialStoreIndicator", () => {
     useAppStore.setState({ credentialStoreStatus: status });
 
     act(() => {
-      root.render(<CredentialStoreIndicator />);
+      root.render(withTooltip(<CredentialStoreIndicator />));
     });
 
     const indicator = query("credential-store-indicator") as HTMLButtonElement;
@@ -206,7 +207,7 @@ describe("CredentialStoreIndicator", () => {
     useAppStore.setState({ credentialStoreStatus: status });
 
     act(() => {
-      root.render(<CredentialStoreIndicator />);
+      root.render(withTooltip(<CredentialStoreIndicator />));
     });
 
     const indicator = query("credential-store-indicator") as HTMLButtonElement;
@@ -226,7 +227,7 @@ describe("CredentialStoreIndicator", () => {
     useAppStore.setState({ credentialStoreStatus: status });
 
     act(() => {
-      root.render(<CredentialStoreIndicator />);
+      root.render(withTooltip(<CredentialStoreIndicator />));
     });
 
     const indicator = query("credential-store-indicator") as HTMLButtonElement;
@@ -243,7 +244,7 @@ describe("CredentialStoreIndicator", () => {
       credentialStoreStatus: { mode: "master_password", status: "unlocked" },
     });
     act(() => {
-      root.render(<CredentialStoreIndicator />);
+      root.render(withTooltip(<CredentialStoreIndicator />));
     });
 
     const indicator = query("credential-store-indicator")!;
@@ -261,7 +262,7 @@ describe("CredentialStoreIndicator", () => {
       credentialStoreStatus: { mode: "master_password", status: "locked" },
     });
     act(() => {
-      root.render(<CredentialStoreIndicator />);
+      root.render(withTooltip(<CredentialStoreIndicator />));
     });
 
     const indicator = query("credential-store-indicator")!;
@@ -276,7 +277,7 @@ describe("CredentialStoreIndicator", () => {
       vi.spyOn(navigator, "userAgent", "get").mockReturnValue(ua);
       useAppStore.setState({ credentialStoreStatus: { mode: "os_keychain", status } });
       act(() => {
-        root.render(<CredentialStoreIndicator />);
+        root.render(withTooltip(<CredentialStoreIndicator />));
       });
       return query("credential-store-indicator")!;
     }
@@ -292,7 +293,7 @@ describe("CredentialStoreIndicator", () => {
     ])("with %s it says %s", (ua, chip, place) => {
       const working = renderOn(ua, "unlocked");
       expect(working.textContent).toBe(chip);
-      expect(working.getAttribute("title")).toBe(`Passwords are saved in ${place}`);
+      expect(tooltipOf(working)).toBe(`Passwords are saved in ${place}`);
       const down = renderOn(ua, "unavailable");
       expect(down.textContent).toBe(`${chip} unavailable`);
       expect(down.getAttribute("aria-label")).toContain(`can't reach ${place}`);
@@ -303,7 +304,7 @@ describe("CredentialStoreIndicator", () => {
     function render(status: CredentialStoreStatusInfo) {
       useAppStore.setState({ credentialStoreStatus: status, unlockDialogOpen: false });
       act(() => {
-        root.render(<CredentialStoreIndicator />);
+        root.render(withTooltip(<CredentialStoreIndicator />));
       });
       return query("credential-store-indicator")!;
     }
@@ -313,9 +314,7 @@ describe("CredentialStoreIndicator", () => {
 
       expect(indicator.tagName).toBe("SPAN");
       expect(indicator.textContent).toBe("Keyring");
-      expect(indicator.getAttribute("title")).toBe(
-        "Passwords are saved in the Secret Service keyring"
-      );
+      expect(tooltipOf(indicator)).toBe("Passwords are saved in the Secret Service keyring");
       expect(indicator.getAttribute("data-state")).toBe("available");
       expect(query("credential-store-indicator-dot")).toBeNull();
     });
@@ -330,7 +329,7 @@ describe("CredentialStoreIndicator", () => {
       expect(name).toContain("can't reach the Secret Service keyring");
       expect(name).toContain("saved passwords can't be read or saved");
       expect(name).toContain("Settings ▸ Passwords");
-      expect(indicator.getAttribute("title")).toBe(name);
+      expect(tooltipOf(indicator)).toBe(name);
       const dot = query("credential-store-indicator-dot")!;
       expect(dot.className).toContain("status-dot--notice");
       expect(dot.getAttribute("aria-hidden")).toBe("true");

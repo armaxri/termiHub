@@ -6,6 +6,7 @@
  * Those metrics must render as unavailable ("Disk n/a", a disabled processes
  * entry) — never as a real-looking zero — and the dropdown labels the source.
  */
+import { tooltipOf } from "@/test/tooltip";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
@@ -181,7 +182,7 @@ describe("StatusBar — Docker stats fallback (#3202)", () => {
     await renderWith(dockerStatsSample());
     const disk = container.querySelector('[data-testid="monitoring-disk"]');
     expect(disk!.textContent).toBe("Disk n/a");
-    expect(disk!.getAttribute("title")).toBe("Disk on sess-1: unavailable via Docker stats");
+    expect(tooltipOf(disk)).toBe("Disk on sess-1: unavailable via Docker stats");
     expect(container.querySelector('[data-testid="monitoring-swap"]')).toBeNull();
   });
 
@@ -237,7 +238,7 @@ describe("StatusBar — Docker stats fallback (#3202)", () => {
     // The text in the bar stays as it was.
     expect(metric("monitoring-disk").textContent).toBe("Disk 50%");
     expect(metric("monitoring-disk").getAttribute("aria-label")).toBe("Disk 50% on sess-1");
-    expect(metric("monitoring-disk").getAttribute("title")).toMatch(/^Disk 50% on sess-1 · /u);
+    expect(tooltipOf(metric("monitoring-disk"))).toMatch(/^Disk 50% on sess-1 · /u);
     expect(metric("monitoring-mem").getAttribute("aria-label")).toBe("Mem 50% on sess-1");
     expect(metric("monitoring-net").getAttribute("aria-label")).toBe(
       "Network 1 KB/s down, 512 B/s up on sess-1"

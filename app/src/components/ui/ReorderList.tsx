@@ -8,6 +8,7 @@ import {
 } from "@dnd-kit/core";
 import "./row.css";
 import { DND_KEYBOARD_ROUTE, useDndSetup, type DndItem, type DndSetup } from "./dndSetup";
+import { DRAG_OVERLAY_CLASS } from "./dragOverlay";
 import { announceReorder, dropReorderMove, type ReorderMove } from "@/hooks/useListReorder";
 import { DropFocusBridge, useDropFocus } from "@/hooks/useDropFocus";
 
@@ -111,7 +112,7 @@ export function ReorderList({
     >
       <DropFocusBridge dropFocus={dropFocus} />
       {children}
-      <DragOverlay>
+      <DragOverlay className={DRAG_OVERLAY_CLASS}>
         {draggingId !== null ? (
           <div className="ui-drag-preview" data-testid={`${type}-drag-preview`}>
             {iconOf?.(draggingId)}

@@ -171,6 +171,8 @@ export type PaletteEntry =
       category: SettingsCategory;
       /** That page's name, on the row ("Terminal font size · Appearance"). */
       page: string;
+      /** The field's `data-settings-anchor`: Enter lands on it (#8736). */
+      anchor: string;
       /** Its description, keywords and page name; never shown. */
       aliases: string[];
     };
@@ -240,6 +242,21 @@ export function isDisabled(entry: PaletteEntry): boolean {
   if (entry.kind === "automation") return entry.blocked !== null;
   if (entry.kind === "agent") return entry.action === null;
   return (entry.kind === "command" || entry.kind === "broadcast") && !entry.available;
+}
+
+/** Whether an entry is the tab the user is on: going there does nothing (#7930). */
+export function isCurrentTab(entry: PaletteEntry): boolean {
+  return entry.kind === "tab" && entry.place.current;
+}
+
+/**
+ * Where the highlight starts (#8733): on the top hit, unless Enter there would
+ * do nothing (a row that cannot run, or the current tab) and a later hit does
+ * something. The inert row stays listed, with its reason.
+ */
+export function startIndexOf(results: readonly PaletteEntry[]): number {
+  const first = results.findIndex((entry) => !isDisabled(entry) && !isCurrentTab(entry));
+  return first < 0 ? 0 : first;
 }
 
 /** Why an entry does nothing. */

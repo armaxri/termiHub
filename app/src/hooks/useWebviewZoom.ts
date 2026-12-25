@@ -1,10 +1,12 @@
 import { useEffect } from "react";
 import { useAppStore } from "@/store/appStore";
-import { floatingZoomCompensation } from "@/utils/interfaceZoom";
+import {
+  FLOATING_UNZOOM_VAR,
+  FLOATING_ZOOM_VAR,
+  floatingZoomCompensation,
+} from "@/utils/interfaceZoom";
 
-/** The CSS variables ui.css reads to undo the zoom on floating surfaces (#8722). */
-export const FLOATING_ZOOM_VAR = "--floating-zoom";
-export const FLOATING_UNZOOM_VAR = "--floating-unzoom";
+export { FLOATING_UNZOOM_VAR, FLOATING_ZOOM_VAR };
 
 /** Width of the probe used to read how the engine reports zoomed rects. */
 const PROBE_WIDTH = 100;
@@ -39,6 +41,8 @@ function clearFloatingCompensation(root: HTMLElement): void {
  * viewport position but writes it as a translate that the zoom scales again
  * (#8722). So the hook also measures that scale and publishes it, and ui.css
  * undoes it on every Radix popper wrapper and re-applies it to the content.
+ * Surfaces the app places by hand convert rect and pointer px with
+ * `toLayoutPx`, which reads the same published value (#8728).
  */
 export function useWebviewZoom() {
   const zoomLevel = useAppStore((s) => s.zoomLevel);

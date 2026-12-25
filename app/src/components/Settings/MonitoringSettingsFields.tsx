@@ -11,6 +11,7 @@ import {
 } from "@/components/StatusBar/statusBarMetrics";
 import { SettingsField } from "./SettingsField";
 import "./MonitoringSettingsFields.css";
+import { settingAnchor } from "./settingsAnchors";
 
 /**
  * Host-monitoring defaults (#5754): whether local shell tabs collect host
@@ -31,6 +32,7 @@ export function MonitoringSettingsFields() {
   return (
     <>
       <SettingsField
+        anchor={settingAnchor("monitorLocalShells")}
         label="Monitor local shells"
         hint="Show CPU, memory, disk and network for this computer in local shell tabs."
         help="Remote sessions are monitored with Host monitoring."
@@ -50,6 +52,7 @@ export function MonitoringSettingsFields() {
       </SettingsField>
 
       <SettingsField
+        anchor={settingAnchor("statusBarMetrics")}
         label="Status bar metrics"
         hint="The host metrics shown in the status bar. The host menu always lists every metric."
         hintTestId="settings-status-bar-metrics-hint"

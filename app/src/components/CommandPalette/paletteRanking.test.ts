@@ -39,12 +39,13 @@ function setting(id: string, label: string, aliases: string[] = []): PaletteEntr
     label,
     category: "general",
     page: "General",
+    anchor: `setting-${id}`,
     aliases,
   };
 }
 
-function tab(id: string, title: string): PaletteEntry {
-  const place = { tab: { id }, title, where: "", current: false } as unknown as OpenTabPlace;
+function tab(id: string, title: string, current = false): PaletteEntry {
+  const place = { tab: { id }, title, where: "", current } as unknown as OpenTabPlace;
   return { kind: "tab", key: `tab:${id}`, label: title, aliases: [], place };
 }
 
@@ -150,6 +151,27 @@ describe("searchSections (#6675, #7930)", () => {
     ];
     const [results] = searchSections(entries, "deploy");
     expect(keysOf(results.entries)).toEqual(["tab:t", "command:y", "command:x"]);
+  });
+
+  it("ranks the tab the user is on after other tabs of equal rank (#8733)", () => {
+    const entries = [tab("cur", "prod-db", true), tab("other", "staging-db")];
+    expect(keysOf(searchSections(entries, "db")[0].entries)).toEqual(["tab:other", "tab:cur"]);
+  });
+
+  it("finds an entry by an alias only when the alias contains the query (#8733)", () => {
+    const restore = command("command:restore-backup", "Restore from backup…", true, [
+      "Move to a new computer",
+    ]);
+    // n-e-w-e-r is in the alias only as scattered letters.
+    expect(searchSections([restore], "newer")).toEqual([]);
+    expect(keysOf(searchSections([restore], "new computer")[0].entries)).toEqual([
+      "command:restore-backup",
+    ]);
+  });
+
+  it("still finds a row's own text by scattered letters", () => {
+    const entries = [command("command:x", "Restore from backup…", true, ["x"])];
+    expect(keysOf(searchSections(entries, "rfb")[0].entries)).toEqual(["command:x"]);
   });
 
   it("finds a workspace by its verb phrase", () => {

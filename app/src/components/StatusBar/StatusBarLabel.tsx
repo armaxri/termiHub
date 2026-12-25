@@ -27,7 +27,7 @@ export interface StatusBarNameProps {
  * A session or host name in the status bar (#6390). When it does not fit it is
  * cut in its middle, the way tab titles are, so the end (the domain, the port)
  * stays visible; in the item's short form it is cut shorter rather than
- * hidden. The full name belongs in the item's title.
+ * hidden. The full name belongs in the item's tooltip.
  */
 export function StatusBarName({ text, className, host, hideCompact }: StatusBarNameProps) {
   // The tail starts right at the drawn "…", no stray space (#6405, #6415).

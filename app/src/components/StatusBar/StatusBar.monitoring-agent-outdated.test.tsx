@@ -4,6 +4,7 @@
  * and the status bar says to update the agent — no generic "Monitor error",
  * and no Retry that could only fail again.
  */
+import { tooltipOf } from "@/test/tooltip";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
@@ -127,7 +128,7 @@ describe("StatusBar — outdated agent (#3871)", () => {
     const notice = byTestId("monitoring-agent-outdated");
     expect(notice).not.toBeNull();
     expect(notice?.textContent).toContain("Update agent");
-    expect(notice?.getAttribute("title")).not.toContain("thub-code");
+    expect(tooltipOf(notice)).not.toContain("thub-code");
     expect(byTestId("monitoring-error")).toBeNull();
     expect(byTestId("monitoring-retry-btn")).toBeNull();
   });
