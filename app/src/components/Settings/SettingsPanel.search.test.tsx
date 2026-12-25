@@ -12,7 +12,8 @@ import { SettingsPanel } from "./SettingsPanel";
  * live outside the searchable index (Updates, External Files).
  */
 
-vi.mock("@/themes", () => ({
+vi.mock("@/themes", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/themes")>()),
   applyTheme: vi.fn(),
   onThemeChange: vi.fn(() => vi.fn()),
 }));
