@@ -43,11 +43,24 @@ test("the file editor renders at the Appearance font size, family and line heigh
   const line = page.locator(".monaco-editor .view-lines .view-line").first();
   await expect(line).toContainText("server");
 
-  const style = await line.evaluate((el) => {
-    const s = getComputedStyle(el);
-    const mac = navigator.userAgent.includes("Macintosh");
-    return { size: s.fontSize, family: s.fontFamily, height: parseFloat(s.height), mac };
-  });
+  // Monaco re-measures once the chosen face has loaded and then re-renders
+  // its lines, replacing the nodes; a node read across that swap is detached
+  // and has no computed style. Query the first line afresh on each poll until
+  // it renders at the set size.
+  const readStyle = () =>
+    page.evaluate(() => {
+      const el = document.querySelector(".monaco-editor .view-lines .view-line");
+      const s = el ? getComputedStyle(el) : null;
+      const mac = navigator.userAgent.includes("Macintosh");
+      return {
+        size: s?.fontSize ?? "",
+        family: s?.fontFamily ?? "",
+        height: s ? parseFloat(s.height) : NaN,
+        mac,
+      };
+    });
+  await expect.poll(async () => (await readStyle()).size).toBe("18px");
+  const style = await readStyle();
   expect(style.size).toBe("18px");
   expect(style.family).toMatch(/^"?Courier New"?,/);
   // Monaco's own spacing is 1.35x the size off macOS and 1.5x on it; the

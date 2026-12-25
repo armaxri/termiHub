@@ -7,7 +7,7 @@
  * "Merge panel into its neighbour").
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const ROOT = "app/src/components";
@@ -87,9 +87,10 @@ function scanRows(src: string): Omit<KeyedRow, "file">[] {
   return rows;
 }
 
-/** Every keyed row of a source file. */
+/** Every keyed row of a source file, named by its `/`-separated path under `ROOT`. */
 function keyedRows(path: string): KeyedRow[] {
-  const file = path.slice(ROOT.length + 1);
+  // `join` uses `\` on Windows; the file keys above are written with `/`.
+  const file = relative(ROOT, path).split(sep).join("/");
   return scanRows(code(path)).map((row) => ({ file, ...row }));
 }
 
