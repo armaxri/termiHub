@@ -291,6 +291,40 @@ describe("RunTargetsDialog (#5818 slice 5)", () => {
     expect(onRun).toHaveBeenLastCalledWith("m1", ["a"], { parallel: true });
   });
 
+  it("Run again… of a partial failure starts on Pick with only the failed terminals (#8583)", () => {
+    seedTabs([term("a", "s-a"), term("b", "s-b"), term("c", "s-c")]);
+    const onRun = render();
+    click("run-targets-target-all");
+    click("run-targets-run");
+    click("run-targets-run");
+    render(onRun, [deploy], false);
+
+    act(() => {
+      root.render(
+        <RunTargetsDialog
+          open
+          automations={[deploy]}
+          emptyText="No macros saved yet."
+          pickTabIds={["b", "c"]}
+          onOpenChange={() => {}}
+          onRun={onRun}
+        />
+      );
+    });
+    expect(q("run-targets-target-pick").getAttribute("aria-checked")).toBe("true");
+    expect(q("run-targets-terminal-a").getAttribute("aria-checked")).toBe("false");
+    expect(q("run-targets-terminal-b").getAttribute("aria-checked")).toBe("true");
+    expect(q("run-targets-terminal-c").getAttribute("aria-checked")).toBe("true");
+    click("run-targets-run");
+    click("run-targets-run");
+    expect(onRun).toHaveBeenLastCalledWith("m1", ["b", "c"], { parallel: true });
+
+    // The one-off pick is not remembered: the next open is on All terminals again.
+    render(onRun, [deploy], false);
+    render(onRun, [deploy], true);
+    expect(q("run-targets-target-all").getAttribute("aria-checked")).toBe("true");
+  });
+
   it("one Enter on Run opens the confirmation and never passes it", () => {
     seedTabs([term("a", "s-a"), term("b", "s-b")]);
     const onRun = render();
