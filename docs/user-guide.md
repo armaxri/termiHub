@@ -464,6 +464,10 @@ Split the terminal area into multiple panels:
   They work while a terminal has focus and resize the nearest split around the active panel in
   that direction
 - **Close panel** (X) removes a panel and moves its tabs to an adjacent one
+- When a panel closes (Close panel, closing its last tab, or dragging its last tab away), the
+  neighbouring panel it merges into takes all of its space: the panel before it (to its left or
+  above), or the one after it if it was first. The other panels keep their size. If the closed
+  panel had focus, focus moves to that neighbour.
 - Splits can be nested (horizontal within vertical and vice versa)
 - Drag tabs between panels or to panel edges to create new splits. While you drag, the highlighted
   area says what the drop does: **Split right**, **Split down** (and left/up), or **Move here**
