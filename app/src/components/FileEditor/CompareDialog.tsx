@@ -1,3 +1,4 @@
+import "@/utils/monacoEnvironment";
 import { DiffEditor } from "@monaco-editor/react";
 import { FileEdit, RotateCcw } from "lucide-react";
 import type { editor as MonacoEditor } from "monaco-editor";
