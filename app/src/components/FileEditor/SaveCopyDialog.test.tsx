@@ -55,6 +55,17 @@ describe("SaveCopyDialog", () => {
     container.remove();
   });
 
+  it("submits exactly once per Enter in the path field (#8651)", () => {
+    const h = render();
+    act(() => {
+      pathInput().dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })
+      );
+    });
+    expect(h.onSubmit).toHaveBeenCalledTimes(1);
+    expect(h.onSubmit).toHaveBeenCalledWith("/home/user/report.log.copy");
+  });
+
   it("renders nothing while closed", () => {
     render({ open: false });
     expect(queryDoc("save-copy-dialog")).toBeNull();

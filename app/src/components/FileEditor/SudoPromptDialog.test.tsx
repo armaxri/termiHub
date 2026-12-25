@@ -112,6 +112,19 @@ describe("SudoPromptDialog", () => {
     });
   });
 
+  it("submits exactly once per Enter in the password field (#8651)", () => {
+    const onSubmit = vi.fn();
+    render(<SudoPromptDialog {...BASE_PROPS} onSubmit={onSubmit} />);
+    const input = query("sudo-prompt-input") as HTMLInputElement;
+    typeInto(input, "s3cret");
+    act(() => {
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })
+      );
+    });
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
   it("fires onCancel from the Cancel button", () => {
     const onCancel = vi.fn();
     render(<SudoPromptDialog {...BASE_PROPS} onCancel={onCancel} />);
