@@ -55,6 +55,18 @@
 //!   shutdown proceeds without waiting on a dialog; the synchronous part of the
 //!   app teardown still runs from `RunEvent::Exit`.
 //!
+//! # Restarts the app starts (#8569)
+//!
+//! "Restart to update" and "Restore and restart" end the app just as a quit
+//! does, so they ask the same question first. `request_restart_consent` runs
+//! this handshake with a restart [`QuitReason`]: every window gets
+//! [`QUIT_REQUESTED_EVENT`], reads the reason (`quit_request_reason`) to word
+//! its dialog, and answers ready or cancel exactly as for a quit. When the
+//! last window agreed the app does **not** exit here: the consent resolves
+//! `true` ([`ReadyOutcome::RestartConsented`]), the phase goes back to
+//! [`QuitPhase::Idle`], and the caller installs the update or applies the
+//! restore and restarts. A cancel in any window resolves it `false`.
+//!
 //! # Other macOS quits (#4456)
 //!
 //! The Dock icon's Quit and AppleScript (`osascript -e 'quit app "termiHub"'`)
@@ -131,6 +143,23 @@ pub const QUIT_ACK_TIMEOUT: Duration = Duration::from_secs(5);
 /// still loading) has to register its listener and acknowledge, before it too
 /// stops blocking the quit (#5106). Measured from the start of the quit.
 pub const QUIT_LISTENER_TIMEOUT: Duration = Duration::from_secs(15);
+
+/// Why the windows are asked (#8569): an explicit quit, or a restart that
+/// termiHub starts. A restart is answered like a quit, but the app does not exit
+/// when every window agreed; the caller restarts it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum QuitReason {
+    /// Cmd+Q, the app menu's Quit, the in-app Quit termiHub.
+    #[default]
+    Quit,
+    /// "Restart to update": install the downloaded update and restart.
+    RestartToUpdate,
+    /// "Restore and restart": apply a backup restore and restart.
+    RestoreAndRestart,
+    /// "Undo and restart": undo the last restore and restart.
+    UndoRestoreAndRestart,
+}
 
 /// Where an explicit quit stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -257,7 +286,9 @@ pub enum BeginOutcome {
     Started { generation: u64 },
     /// A quit prompt is already open; do nothing.
     AlreadyPrompting,
-    /// Nothing to ask (no window open, or already confirmed); exit now.
+    /// Nothing to ask (no window open, or already confirmed); exit now. For a
+    /// restart ([`QuitCoordinator::begin_restart`]) the consent was given at
+    /// once instead.
     ExitNow,
 }
 
@@ -270,6 +301,9 @@ pub enum ReadyOutcome {
     Waiting,
     /// No quit is in progress; nothing to do.
     NotQuitting,
+    /// That was the last pending window of a restart (#8569): its consent
+    /// resolved `true` and the phase is idle again. The app does not exit here.
+    RestartConsented,
 }
 
 #[derive(Debug)]
@@ -290,6 +324,10 @@ struct QuitState {
     /// Bumped on every new quit attempt so a stale timeout cannot touch a
     /// later attempt.
     generation: u64,
+    /// Why the windows of the current attempt are asked (#8569).
+    reason: QuitReason,
+    /// The waiting `request_restart_consent` of a restart attempt (#8569).
+    consent: Option<tokio::sync::oneshot::Sender<bool>>,
 }
 
 impl QuitState {
@@ -298,9 +336,25 @@ impl QuitState {
         self.pending.clear();
         self.unacked.clear();
         self.late.clear();
+        self.reason = QuitReason::Quit;
+        // A restart that is not consented to is refused (#8569).
+        if let Some(consent) = self.consent.take() {
+            let _ = consent.send(false);
+        }
     }
 
     fn settle(&mut self) -> ReadyOutcome {
+        if self.pending.is_empty() && self.reason != QuitReason::Quit {
+            // Every window agreed to the restart (#8569): hand the go-ahead to
+            // the caller and leave the phase idle, so a restart that then fails
+            // does not leave a confirmed quit behind.
+            let consent = self.consent.take();
+            self.reset();
+            if let Some(consent) = consent {
+                let _ = consent.send(true);
+            }
+            return ReadyOutcome::RestartConsented;
+        }
         if self.pending.is_empty() {
             self.phase = QuitPhase::Confirmed;
             self.unacked.clear();
@@ -338,6 +392,8 @@ impl QuitCoordinator {
                 listening: HashSet::new(),
                 late: HashSet::new(),
                 generation: 0,
+                reason: QuitReason::Quit,
+                consent: None,
             }),
             teardown_done: AtomicBool::new(false),
             teardown_finished: (Mutex::new(false), Condvar::new()),
@@ -373,6 +429,49 @@ impl QuitCoordinator {
         BeginOutcome::Started {
             generation: state.generation,
         }
+    }
+
+    /// Start asking the windows labelled `windows` whether termiHub may restart
+    /// for `reason` (#8569). `consent` resolves `true` once every window agreed
+    /// and `false` when one cancels. With no window to ask it resolves `true` at
+    /// once ([`BeginOutcome::ExitNow`]). While another quit or restart is
+    /// waiting for an answer it is dropped, which refuses this restart
+    /// ([`BeginOutcome::AlreadyPrompting`]); the caller re-asks the windows.
+    pub fn begin_restart<I>(
+        &self,
+        windows: I,
+        reason: QuitReason,
+        consent: tokio::sync::oneshot::Sender<bool>,
+    ) -> BeginOutcome
+    where
+        I: IntoIterator<Item = String>,
+    {
+        let mut state = recover(self.state.lock());
+        if state.phase != QuitPhase::Idle {
+            return BeginOutcome::AlreadyPrompting;
+        }
+        let pending: HashSet<String> = windows.into_iter().collect();
+        if pending.is_empty() {
+            let _ = consent.send(true);
+            return BeginOutcome::ExitNow;
+        }
+        state.generation += 1;
+        state.phase = QuitPhase::Prompting;
+        state.reason = reason;
+        state.consent = Some(consent);
+        state.late = pending.difference(&state.listening).cloned().collect();
+        state.unacked = pending.clone();
+        state.pending = pending;
+        BeginOutcome::Started {
+            generation: state.generation,
+        }
+    }
+
+    /// Why the windows are asked right now (#8569): a window words its decision
+    /// dialog for a quit or for a restart. [`QuitReason::Quit`] when nothing
+    /// is pending.
+    pub fn reason(&self) -> QuitReason {
+        recover(self.state.lock()).reason
     }
 
     /// The window `label` has registered its [`QUIT_REQUESTED_EVENT`] listener
@@ -543,39 +642,80 @@ pub fn start_quit_flow(app: &tauri::AppHandle) {
         }
         BeginOutcome::Started { generation } => {
             tracing::info!("Quit requested; asking windows to confirm (#4296)");
+            ask_windows(app, generation);
+        }
+    }
+}
+
+/// Ask a restart's question (#8569): every open window answers it with the
+/// quit handshake; `consent` resolves `true` once all agreed, `false` when one
+/// cancels or when another quit or restart is already waiting for an answer.
+pub fn start_restart_flow(
+    app: &tauri::AppHandle,
+    reason: QuitReason,
+    consent: tokio::sync::oneshot::Sender<bool>,
+) {
+    use tauri::{Emitter, Manager};
+
+    let Some(coordinator) = app.try_state::<QuitCoordinator>() else {
+        tracing::warn!("Quit coordinator missing; restarting without asking (#8569)");
+        let _ = consent.send(true);
+        return;
+    };
+    let labels: Vec<String> = app.webview_windows().into_keys().collect();
+    match coordinator.begin_restart(labels, reason, consent) {
+        BeginOutcome::AlreadyPrompting => {
+            tracing::info!("A quit or restart already awaits a decision; re-asking (#8569)");
             let handle = app.clone();
             tauri::async_runtime::spawn(async move {
                 if let Err(e) = handle.emit(QUIT_REQUESTED_EVENT, ()) {
                     tracing::warn!("Failed to emit {QUIT_REQUESTED_EVENT}: {e}");
                 }
-                tokio::time::sleep(QUIT_ACK_TIMEOUT).await;
-                let outcome = handle
-                    .try_state::<QuitCoordinator>()
-                    .map(|c| c.ack_timeout(generation));
-                if outcome == Some(ReadyOutcome::ExitNow) {
-                    tracing::warn!(
-                        "Windows did not answer the quit request in time; exiting (#4296)"
-                    );
-                    handle.exit(0);
-                    return;
-                }
-                if outcome != Some(ReadyOutcome::Waiting) {
-                    return;
-                }
-                // A window still loading when the quit began gets longer (#5106).
-                tokio::time::sleep(QUIT_LISTENER_TIMEOUT.saturating_sub(QUIT_ACK_TIMEOUT)).await;
-                let outcome = handle
-                    .try_state::<QuitCoordinator>()
-                    .map(|c| c.listener_timeout(generation));
-                if outcome == Some(ReadyOutcome::ExitNow) {
-                    tracing::warn!(
-                        "A loading window never answered the quit request; exiting (#5106)"
-                    );
-                    handle.exit(0);
-                }
             });
         }
+        BeginOutcome::ExitNow => {
+            tracing::info!("Restart needs no decision ({reason:?}, #8569)");
+        }
+        BeginOutcome::Started { generation } => {
+            tracing::info!("Restart requested ({reason:?}); asking windows to confirm (#8569)");
+            ask_windows(app, generation);
+        }
     }
+}
+
+/// Send [`QUIT_REQUESTED_EVENT`] for quit attempt `generation` and arm its
+/// acknowledgement timeouts. A timeout that settles the attempt exits a quit,
+/// or gives a restart its consent (#8569).
+fn ask_windows(app: &tauri::AppHandle, generation: u64) {
+    use tauri::{Emitter, Manager};
+
+    let handle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        if let Err(e) = handle.emit(QUIT_REQUESTED_EVENT, ()) {
+            tracing::warn!("Failed to emit {QUIT_REQUESTED_EVENT}: {e}");
+        }
+        tokio::time::sleep(QUIT_ACK_TIMEOUT).await;
+        let outcome = handle
+            .try_state::<QuitCoordinator>()
+            .map(|c| c.ack_timeout(generation));
+        if outcome == Some(ReadyOutcome::ExitNow) {
+            tracing::warn!("Windows did not answer the quit request in time; exiting (#4296)");
+            handle.exit(0);
+            return;
+        }
+        if outcome != Some(ReadyOutcome::Waiting) {
+            return;
+        }
+        // A window still loading when the quit began gets longer (#5106).
+        tokio::time::sleep(QUIT_LISTENER_TIMEOUT.saturating_sub(QUIT_ACK_TIMEOUT)).await;
+        let outcome = handle
+            .try_state::<QuitCoordinator>()
+            .map(|c| c.listener_timeout(generation));
+        if outcome == Some(ReadyOutcome::ExitNow) {
+            tracing::warn!("A loading window never answered the quit request; exiting (#5106)");
+            handle.exit(0);
+        }
+    });
 }
 
 /// Act on a [`ReadyOutcome`]: exit once the last pending window agreed.
@@ -925,6 +1065,97 @@ mod tests {
         q.begin(labels(&["main"]));
         assert_eq!(q.ack_timeout(first), ReadyOutcome::NotQuitting);
         assert_eq!(q.phase(), QuitPhase::Prompting);
+    }
+
+    // ── a restart termiHub starts asks first (#8569) ─────────────────────
+
+    fn consent() -> (
+        tokio::sync::oneshot::Sender<bool>,
+        tokio::sync::oneshot::Receiver<bool>,
+    ) {
+        tokio::sync::oneshot::channel()
+    }
+
+    #[test]
+    fn restart_consents_once_every_window_agreed_and_never_exits() {
+        let q = QuitCoordinator::new();
+        let (tx, mut rx) = consent();
+        let outcome = q.begin_restart(labels(&["main", "win-1"]), QuitReason::RestartToUpdate, tx);
+        assert!(matches!(outcome, BeginOutcome::Started { .. }));
+        assert_eq!(q.reason(), QuitReason::RestartToUpdate);
+        assert_eq!(q.window_ready("main"), ReadyOutcome::Waiting);
+        assert!(rx.try_recv().is_err(), "no answer before the last window");
+        assert_eq!(q.window_ready("win-1"), ReadyOutcome::RestartConsented);
+        assert_eq!(rx.try_recv(), Ok(true));
+        // Idle again: a restart that then fails leaves no confirmed quit behind.
+        assert_eq!(q.phase(), QuitPhase::Idle);
+        assert_eq!(q.reason(), QuitReason::Quit);
+    }
+
+    #[test]
+    fn restart_cancelled_in_any_window_is_refused() {
+        let q = QuitCoordinator::new();
+        let (tx, mut rx) = consent();
+        q.begin_restart(labels(&["main"]), QuitReason::RestoreAndRestart, tx);
+        q.ack_prompting("main");
+        assert!(q.cancel());
+        assert_eq!(rx.try_recv(), Ok(false));
+        assert_eq!(q.phase(), QuitPhase::Idle);
+        assert_eq!(q.reason(), QuitReason::Quit);
+    }
+
+    #[test]
+    fn restart_with_no_window_consents_at_once() {
+        let q = QuitCoordinator::new();
+        let (tx, mut rx) = consent();
+        assert_eq!(
+            q.begin_restart(Vec::<String>::new(), QuitReason::RestartToUpdate, tx),
+            BeginOutcome::ExitNow
+        );
+        assert_eq!(rx.try_recv(), Ok(true));
+        assert_eq!(q.phase(), QuitPhase::Idle);
+    }
+
+    #[test]
+    fn restart_while_a_quit_waits_is_refused() {
+        let q = QuitCoordinator::new();
+        q.begin(labels(&["main"]));
+        let (tx, mut rx) = consent();
+        assert_eq!(
+            q.begin_restart(labels(&["main"]), QuitReason::RestartToUpdate, tx),
+            BeginOutcome::AlreadyPrompting
+        );
+        assert!(
+            rx.try_recv().is_err(),
+            "the dropped sender refuses the restart"
+        );
+        assert_eq!(q.reason(), QuitReason::Quit);
+    }
+
+    #[test]
+    fn restart_window_that_never_answers_stops_blocking_it() {
+        let q = QuitCoordinator::new();
+        q.window_listening("main");
+        let (tx, mut rx) = consent();
+        let BeginOutcome::Started { generation } =
+            q.begin_restart(labels(&["main"]), QuitReason::UndoRestoreAndRestart, tx)
+        else {
+            panic!("expected Started");
+        };
+        assert_eq!(q.ack_timeout(generation), ReadyOutcome::RestartConsented);
+        assert_eq!(rx.try_recv(), Ok(true));
+    }
+
+    #[test]
+    fn quit_reason_serializes_camel_case() {
+        assert_eq!(
+            serde_json::to_string(&QuitReason::RestartToUpdate).unwrap(),
+            "\"restartToUpdate\""
+        );
+        assert_eq!(
+            serde_json::from_str::<QuitReason>("\"undoRestoreAndRestart\"").unwrap(),
+            QuitReason::UndoRestoreAndRestart
+        );
     }
 
     // ── a window still loading when the quit begins (#5106) ──────────────

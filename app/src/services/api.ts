@@ -133,7 +133,9 @@ import type { NativeTrustAckError } from "@/types/generated/NativeTrustAckError"
 import type { NativeTrustSnapshot } from "@/types/generated/NativeTrustSnapshot";
 import type { ContainerRuntime, SpawnTarget } from "@/types/spawn";
 import type {
+  AppRestartReason,
   ClientPoint,
+  QuitReason,
   TabHandoffRecord,
   WindowInfo,
   WindowLayoutReport,
@@ -827,6 +829,24 @@ export async function setWindowAppearance(
 /** Set the calling window's title (#7187). */
 export async function setWindowTitle(title: string): Promise<void> {
   await invoke("set_window_title", { title });
+}
+
+/**
+ * Why every window is asked right now (#8569): an app quit, or a restart that
+ * termiHub starts. The window words its close decision dialog with it.
+ */
+export async function quitRequestReason(): Promise<QuitReason> {
+  return await invoke<QuitReason>("quit_request_reason");
+}
+
+/**
+ * Ask every window whether termiHub may restart for `reason` (#8569), with the
+ * question a quit asks. Resolves `true` once every window agreed (at once when
+ * nothing would be lost) and `false` when the user cancelled. It never
+ * restarts the app itself.
+ */
+export async function requestRestartConsent(reason: AppRestartReason): Promise<boolean> {
+  return await invoke<boolean>("request_restart_consent", { reason });
 }
 
 /** Cancel a pending app quit (#4296); every window drops its quit dialog. */

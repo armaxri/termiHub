@@ -14,6 +14,8 @@ vi.mock("@/services/api", async (importOriginal) => {
     deleteRestoreSafetyCopy: vi.fn(),
     undoBackupRestore: vi.fn(),
     restartAfterBackupRestore: vi.fn(),
+    // Every window agrees to the restart unless a test says otherwise (#8569).
+    requestRestartConsent: vi.fn(() => Promise.resolve(true)),
   };
 });
 
@@ -22,6 +24,7 @@ import {
   dismissRestoreSafetyNotice,
   getRestoreSafetyNotice,
   restartAfterBackupRestore,
+  requestRestartConsent,
   undoBackupRestore,
 } from "@/services/api";
 import type { RestoreSafetyNotice } from "@/types/backup";
@@ -169,6 +172,18 @@ describe("RestoreSafetyNoticeHost", () => {
     await click("undo-restore-cancel");
     expect(undoBackupRestore).not.toHaveBeenCalled();
     expect(query("undo-restore-dialog")).toBeNull();
+    expect(query("restore-safety-undo")).not.toBeNull();
+  });
+
+  it("asks every window before the undo, and a cancel there undoes nothing (#8569)", async () => {
+    vi.mocked(getRestoreSafetyNotice).mockResolvedValue(RESTORED);
+    vi.mocked(requestRestartConsent).mockResolvedValueOnce(false);
+    await render();
+    await click("restore-safety-undo");
+    await click("undo-restore-confirm");
+    expect(requestRestartConsent).toHaveBeenCalledWith("undoRestoreAndRestart");
+    expect(undoBackupRestore).not.toHaveBeenCalled();
+    expect(restartAfterBackupRestore).not.toHaveBeenCalled();
     expect(query("restore-safety-undo")).not.toBeNull();
   });
 
