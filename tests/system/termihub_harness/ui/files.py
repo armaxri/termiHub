@@ -422,7 +422,14 @@ class FilesUi(FileBrowserPathReads):
         self.driver.type(self.FILTER, query)
 
     def clear_entry_filter(self) -> None:
-        """Drop any active filter so the full listing shows again."""
+        """Drop any active filter so the full listing shows again.
+
+        The search field is not rendered over an empty folder (``SidebarSearch``
+        hides with no items, #6476/#8572) and it always shows while a query is
+        set, so a missing field means there is no filter to clear.
+        """
+        if not self.driver.exists(self.FILTER):
+            return
         self.filter_entries("")
 
     def refresh_file_browser(self) -> None:

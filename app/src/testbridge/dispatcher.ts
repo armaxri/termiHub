@@ -1757,6 +1757,8 @@ export async function dispatchCommand(
         target = doc?.activeElement ?? doc ?? null;
       }
       if (!target) return fail("pressKey", "no focused element to press a key on");
+      const keyDoc = target instanceof Node ? (target.ownerDocument ?? null) : null;
+      const focusedAtKeydown = keyDoc?.activeElement ?? null;
       const init: KeyboardEventInit = {
         key: command.key,
         code: domCodeFor(command.key),
@@ -1768,7 +1770,15 @@ export async function dispatchCommand(
         cancelable: true,
       };
       target.dispatchEvent(keyboardEvent("keydown", init, command.key));
-      target.dispatchEvent(keyboardEvent("keyup", init, command.key));
+      // A real keyup reaches the element focused after the keydown. When the
+      // keydown moved focus away (F6 region keys, #8780), send the keyup there:
+      // xterm refocuses itself on any keyup it gets, so a keyup sent back to the
+      // terminal would pull focus straight back in.
+      const focusedAtKeyup = keyDoc?.activeElement ?? null;
+      const movedFocus =
+        target === focusedAtKeydown && focusedAtKeyup !== null && focusedAtKeyup !== target;
+      const keyupTarget = movedFocus ? focusedAtKeyup : target;
+      keyupTarget.dispatchEvent(keyboardEvent("keyup", init, command.key));
       return ok("pressKey");
     }
 

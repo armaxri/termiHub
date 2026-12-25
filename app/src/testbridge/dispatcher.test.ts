@@ -1306,6 +1306,30 @@ describe("dispatchCommand", () => {
       expect(res).toEqual({ ok: true, action: "pressKey" });
       expect(keys).toEqual(["Escape"]);
     });
+
+    it("sends the keyup to where the keydown moved focus, as a real keystroke does", async () => {
+      // A real key's keyup reaches the element focused *after* the keydown. The
+      // terminal's xterm refocuses itself on any keyup it gets, so a keyup sent
+      // back to the terminal after Ctrl+F6 moved focus out pulled focus straight
+      // back in: the nightly red of #8780 (test_terminal_leave_keys).
+      const { deps, container } = setup(
+        `<textarea data-testid="term"></textarea><button data-testid="next">next</button>`
+      );
+      const term = container.querySelector("textarea")!;
+      const next = container.querySelector("button")!;
+      term.addEventListener("keydown", () => next.focus());
+      term.addEventListener("keyup", () => term.focus());
+      const upOn: string[] = [];
+      next.addEventListener("keyup", () => upOn.push("next"));
+      term.addEventListener("keyup", () => upOn.push("term"));
+      term.focus();
+
+      const res = await dispatchCommand({ action: "pressKey", key: "F6", ctrl: true }, deps);
+
+      expect(res).toEqual({ ok: true, action: "pressKey" });
+      expect(upOn).toEqual(["next"]);
+      expect(document.activeElement).toBe(next);
+    });
   });
 
   describe("editorCursor", () => {
