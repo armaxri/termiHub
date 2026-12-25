@@ -88,6 +88,8 @@ interface TerminalConnectionOverlayProps {
   containerName?: string;
   /** A Docker connection's runtime setting, named when it is unreachable (#6993). */
   containerRuntime?: string;
+  /** The image a new-container Docker connection pulls, named when it fails (#8754). */
+  containerImage?: string;
   /** The shell a local connection starts, named in its start-failure hint (#6749). */
   shellProgram?: string;
   /** The WSL distribution, named in a missing distribution's hint (#6991). */
@@ -139,6 +141,7 @@ export function TerminalConnectionOverlay({
   keyPath,
   containerName,
   containerRuntime,
+  containerImage,
   shellProgram,
   distribution,
   serialPort,
@@ -529,7 +532,7 @@ export function TerminalConnectionOverlay({
     (phase === "failed" || phase === "timeout") &&
     !startFailed &&
     error !== "" &&
-    (isHintLedErrorKind(errorKind, hint) || (authFailure && hint !== null));
+    (isHintLedErrorKind(errorKind, hint, backendFamily) || (authFailure && hint !== null));
   // A missing key file is fixed in the connection, never by retrying the same
   // path: Edit connection (which focuses Key path, #6589) is the primary,
   // focused action and Retry is secondary (#7900).
@@ -563,7 +566,8 @@ export function TerminalConnectionOverlay({
           startsAShell(sessionType, containerName !== undefined),
           containerRuntime,
           serialPort,
-          reentryTarget?.authMethod
+          reentryTarget?.authMethod,
+          containerImage
         ) ??
         connectionStateHeading("failed")),
     timeout: restingConnectHeading("timeout", errorKind),

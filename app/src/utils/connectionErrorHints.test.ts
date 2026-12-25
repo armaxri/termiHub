@@ -227,6 +227,8 @@ describe("connectionErrorHint — every kind for every family", () => {
     "tls-failed": FAMILIES,
     "helper-unavailable": FAMILIES,
     "security-unsupported": FAMILIES,
+    // A container image the runtime could not get (#8754); family-neutral.
+    "image-unavailable": FAMILIES,
     other: [],
   };
 
@@ -265,7 +267,8 @@ describe("connectionErrorHint — every kind for every family", () => {
       const hint = connectionErrorHint("serial", "permission", platform);
       expect(hint?.command).toBeUndefined();
       expect(hint?.text).not.toMatch(/dialout/);
-      expect(hint?.title).toBe("Permission denied");
+      // The heading names the permission problem (#8754): no panel title.
+      expect(hint?.title).toBeUndefined();
     }
   });
 
@@ -660,7 +663,7 @@ describe("local shell start failures (#6749)", () => {
     // A timeout keeps its own heading; other families are unchanged.
     expect(connectionErrorHeading("timeout", "local")).toBeNull();
     expect(connectionErrorHeading("other", "ssh")).toBeNull();
-    expect(connectionErrorHeading("permission", "serial")).toBeNull();
+    expect(connectionErrorHeading("permission", "ssh")).toBeNull();
   });
 
   it("points a saved connection's missing shell at its Shell setting", () => {
@@ -779,8 +782,9 @@ describe("missing WSL distribution (#6991)", () => {
     expect(editFieldsForFailure("not-found", "wsl")).toEqual(["distribution"]);
   });
 
-  it("a WSL timeout gets shell-start guidance, never a host hint", () => {
-    expect(hintText("wsl", "timeout")).toBe(hintText("local", "timeout"));
+  it("a WSL timeout gets its own guidance, never the local shell's (#8754)", () => {
+    expect(hintText("wsl", "timeout")).not.toBe(hintText("local", "timeout"));
+    expect(hintText("wsl", "timeout")).not.toMatch(/shell/);
   });
 });
 
@@ -868,5 +872,87 @@ describe("busy serial port (#7109)", () => {
     const copy = serialPortInTabCopy("Bench console");
     expect(copy.heading).toBe("Port already open in “Bench console”");
     expect(copy.hint.text).toMatch(/Switch to that tab/);
+  });
+});
+
+describe("failure copy for serial permission, image pull and timeouts (#8754)", () => {
+  it("heads a serial permission error with the port it could not open", () => {
+    expect(connectionErrorHeading("permission", "serial", false, undefined, "/dev/ttyUSB0")).toBe(
+      "No permission to open /dev/ttyUSB0"
+    );
+    expect(connectionErrorHeading("permission", "serial")).toBe(
+      "No permission to open the serial port"
+    );
+  });
+
+  it("leads a serial permission error with its hint, but not a local shell's", () => {
+    for (const platform of ["linux", "macos", "windows"] as const) {
+      const hint = connectionErrorHint("serial", "permission", platform);
+      expect(isHintLedErrorKind("permission", hint, "serial")).toBe(true);
+    }
+    const local = connectionErrorHint("local", "permission");
+    expect(isHintLedErrorKind("permission", local, "local")).toBe(false);
+    expect(isHintLedErrorKind("permission", null, "serial")).toBe(false);
+  });
+
+  it("never blames another application for a serial permission error on macOS", () => {
+    expect(connectionErrorHint("serial", "permission", "macos")?.text).not.toMatch(
+      /another application/i
+    );
+    expect(connectionErrorHint("serial", "permission", "macos")?.text).toMatch(/permission/);
+  });
+
+  it("maps image_unavailable to its kind, names the image and leads with the hint", () => {
+    expect(connectionErrorKindFromCode("image_unavailable")).toBe("image-unavailable");
+    expect(
+      connectionErrorHeading(
+        "image-unavailable",
+        "docker",
+        false,
+        "docker",
+        undefined,
+        undefined,
+        "ubuntuu:22.04"
+      )
+    ).toBe("Couldn't get image “ubuntuu:22.04”");
+    expect(connectionErrorHeading("image-unavailable", "docker")).toBe("Couldn't get the image");
+    const hint = connectionErrorHint("docker", "image-unavailable");
+    expect(isHintLedErrorKind("image-unavailable", hint, "docker")).toBe(true);
+    expect(isRetryableErrorKind("image-unavailable")).toBe(true);
+    expect(isEditableErrorKind("image-unavailable")).toBe(true);
+  });
+
+  it("tells the user to check the image and sign in with the connection's runtime", () => {
+    const text = (runtime: string) =>
+      connectionErrorHint("docker", "image-unavailable", "linux", { containerRuntime: runtime })
+        ?.text;
+    expect(text("docker")).toBe(
+      "Check the image name and tag. For a private registry, sign in first with docker login, then select “Retry”."
+    );
+    expect(text("podman")).toMatch(/podman login/);
+    expect(text("podman")).not.toMatch(/docker/);
+    expect(text("auto")).toMatch(/docker login or podman login/);
+  });
+
+  it("Edit connection opens a failed image pull on the Image field", () => {
+    expect(editFieldsForFailure("image-unavailable", "docker")).toEqual(["image"]);
+  });
+
+  it("gives a WSL timeout its own hint with the command that starts the distribution", () => {
+    const hint = connectionErrorHint("wsl", "timeout", "windows", { distribution: "Ubuntu" });
+    expect(hint?.text).toMatch(/did not start in time/);
+    expect(hint?.text).toMatch(/first start can take a minute/);
+    expect(hint?.command).toBe("wsl -d Ubuntu");
+    expect(connectionErrorHint("wsl", "timeout")?.command).toBe("wsl");
+  });
+
+  it("names the container runtime in a Docker timeout hint", () => {
+    const text = (runtime?: string) =>
+      connectionErrorHint("docker", "timeout", "linux", { containerRuntime: runtime })?.text;
+    expect(text("docker")).toMatch(/Check that Docker is running/);
+    expect(text("podman")).toMatch(/Check that Podman is running/);
+    expect(text("podman")).not.toMatch(/Docker/);
+    expect(text("auto")).toMatch(/Docker or Podman is running/);
+    expect(text(undefined)).toMatch(/Docker or Podman is running/);
   });
 });
