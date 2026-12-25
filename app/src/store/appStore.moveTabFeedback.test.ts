@@ -102,7 +102,7 @@ describe("moveTabToWindow feedback (#8682)", () => {
   it("keeps the tab and shows the failure toast with a Retry when the move fails", async () => {
     const { tabId, panelId } = seedTabs(2);
     const title = getAllLeaves(layoutState().rootPanel)[0].tabs[0].title;
-    const err = new Error('the window "win-2" is closed or closing');
+    const err = new Error("the window “win-2” is closed or closing");
     sendHandoffToWindow.mockRejectedValueOnce(err);
     const failure = vi.spyOn(toast, "failure").mockReturnValue("t");
 
