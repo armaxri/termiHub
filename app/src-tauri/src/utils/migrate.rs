@@ -43,7 +43,7 @@ use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::connection::recovery::{RecoveryResult, RecoveryWarning};
+use crate::connection::recovery::{RecoveryResult, RecoveryWarning, RecoveryWarningKind};
 use crate::utils::fs::write_atomic;
 
 // The primitives themselves live in the shared core layer (#4334), so the
@@ -240,6 +240,7 @@ where
                     .or_else(|| entry.get("title").and_then(Value::as_str))
                     .unwrap_or("unknown");
                 warnings.push(RecoveryWarning {
+                    kind: RecoveryWarningKind::Recovered,
                     file_name: file_name.to_string(),
                     message: format!(
                         "Removed corrupt entry at index {index} ({label}).",
@@ -417,6 +418,7 @@ fn keep_lossy_store_with<D>(
                 tracing::warn!("Could not rewrite {file_name} as valid text: {e:#}");
             }
             RecoveryWarning {
+                kind: RecoveryWarningKind::Recovered,
                 file_name: file_name.to_string(),
                 message: format!(
                     "{file_name} contained characters that could not be read. They were \
@@ -433,6 +435,7 @@ fn keep_lossy_store_with<D>(
             );
             protect_unbacked_corrupt(path);
             RecoveryWarning {
+                kind: RecoveryWarningKind::Recovered,
                 file_name: file_name.to_string(),
                 message: format!(
                     "{file_name} contains characters that could not be read and could not be \
@@ -480,16 +483,20 @@ pub fn read_store_text(path: &Path, file_name: &str) -> Result<(String, Option<S
 }
 
 /// The user-facing warning for a store file written by a newer schema version.
+///
+/// Its kind is [`RecoveryWarningKind::NewerVersion`], so the startup dialog says
+/// the data is safe and this build is too old, never that it was repaired (#8571).
 pub fn newer_version_warning(file_name: &str, err: &NewerVersionError) -> RecoveryWarning {
     RecoveryWarning {
         file_name: file_name.to_string(),
         message: format!(
-            "This file was written by a newer version of termiHub (schema v{}). \
-             It was left unchanged to avoid data loss; changes made now will not be \
-             saved over it. Update termiHub to use this data.",
-            err.found
+            "Saved by a newer termiHub (data format v{}; this version reads up to v{}). \
+             It was not changed. Until you update, its contents are not shown and nothing \
+             is saved over it.",
+            err.found, err.supported
         ),
         details: Some(err.to_string()),
+        kind: RecoveryWarningKind::NewerVersion,
     }
 }
 
@@ -594,6 +601,7 @@ where
                     format!("Failed to write default {file_name} after recovery")
                 })?;
                 warnings.push(RecoveryWarning {
+                    kind: RecoveryWarningKind::Recovered,
                     file_name: file_name.to_string(),
                     message: format!(
                         "{file_name} was corrupt and has been reset to defaults. \
@@ -619,6 +627,7 @@ where
             warnings.insert(
                 0,
                 RecoveryWarning {
+                    kind: RecoveryWarningKind::Recovered,
                     file_name: file_name.to_string(),
                     message: format!(
                         "{file_name} is corrupt and could not be backed up, so the original \
@@ -1123,6 +1132,15 @@ mod tests {
         let result = load_store_with_recovery::<V1Store>(&path, "v1-store.json").unwrap();
         assert_eq!(result.warnings.len(), 1);
         assert!(result.data.items.is_empty(), "runs on defaults in memory");
+        // The startup dialog words it as "too old", never as a repair (#8571).
+        let warning = &result.warnings[0];
+        assert_eq!(warning.kind, RecoveryWarningKind::NewerVersion);
+        assert!(!warning.message.contains("corrupt"), "{}", warning.message);
+        assert!(
+            warning.message.contains("It was not changed"),
+            "{}",
+            warning.message
+        );
 
         // The file must be byte-for-byte intact and NOT backed up.
         let after = fs::read_to_string(&path).unwrap();
@@ -1142,6 +1160,7 @@ mod tests {
         let result = load_store_with_recovery::<V1Store>(&path, "v1-store.json").unwrap();
         assert_eq!(result.warnings.len(), 1);
         assert!(result.warnings[0].message.contains("corrupt"));
+        assert_eq!(result.warnings[0].kind, RecoveryWarningKind::Recovered);
         assert!(result.data.items.is_empty());
         assert!(
             path.with_extension("json.bak").exists(),

@@ -7,7 +7,7 @@ use anyhow::{Context, Result};
 use super::config::EmbeddedServerStore;
 use super::secrets::ServerSecrets;
 use super::storage::EmbeddedServerStorage;
-use crate::connection::recovery::{RecoveryResult, RecoveryWarning};
+use crate::connection::recovery::{RecoveryResult, RecoveryWarning, RecoveryWarningKind};
 
 /// Load the store and migrate any legacy plaintext passwords (#3514).
 ///
@@ -38,6 +38,7 @@ pub(crate) fn load_and_migrate(
     }
     if outcome.moved_to_session > 0 {
         result.warnings.push(RecoveryWarning {
+            kind: RecoveryWarningKind::Recovered,
             file_name: "embedded_servers.json".to_string(),
             message: format!(
                 "{} embedded server password(s) were removed from embedded_servers.json. \
