@@ -18,7 +18,15 @@
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { boot, CAPTURE_THEMES, CAPTURE_WINDOWS, CaptureSet, id, restPointer } from "./captureKit";
+import {
+  boot,
+  CAPTURE_THEMES,
+  CAPTURE_WINDOWS,
+  CaptureSet,
+  id,
+  restPointer,
+  type CaptureWindow,
+} from "./captureKit";
 
 const STATES = {
   "reconnect-strip":
@@ -123,6 +131,36 @@ async function expectOneCausePresentation(page: Page, cause: string): Promise<vo
   await expect(page.locator(cause)).toHaveClass(/terminal-failure-cause/);
   await expect(page.locator(`${NOTICE} .terminal-disconnect-overlay__error-box`)).toHaveCount(0);
   await expect(page.locator(NOTICE)).not.toContainText("thub-code");
+}
+
+/**
+ * #8763: in a narrow pane (800x600 with the sidebar open) the actions move to
+ * a row under the text, starting at the text's left edge, so the text gets
+ * the full width and the strip stays short. At the default window they stay
+ * beside the text, as before.
+ */
+async function expectActionsFitThePane(page: Page, win: CaptureWindow, maxNarrowHeight: number) {
+  const box = await page.locator(NOTICE).evaluate((el) => {
+    const rect = (sel: string) => {
+      const r = el.querySelector(sel)!.getBoundingClientRect();
+      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width };
+    };
+    return {
+      height: el.getBoundingClientRect().height,
+      body: rect(".ui-pane-notice__body"),
+      actions: rect(".ui-pane-notice__actions"),
+    };
+  });
+  if (win.width >= 1280) {
+    expect(box.actions.left, "the actions sit beside the text").toBeGreaterThanOrEqual(
+      box.body.right
+    );
+    return;
+  }
+  expect(box.actions.top, "the actions sit under the text").toBeGreaterThanOrEqual(box.body.bottom);
+  expect(Math.abs(box.actions.left - box.body.left), "aligned to the text start").toBeLessThan(2);
+  expect(box.body.width, "the text takes the full width").toBeGreaterThan(300);
+  expect(box.height, "the strip stays short").toBeLessThanOrEqual(maxNarrowHeight);
 }
 
 /** The lucide glyph name an icon draws (`lucide-wifi-off`), from its classes. */
@@ -311,6 +349,9 @@ for (const win of CAPTURE_WINDOWS) {
           "Running programs are lost; typing waits until it reconnects."
         );
         await expectOnePaneNotice(page, NOTICE);
+        // Four text rows (the countdown, the cause, its Details, what is lost)
+        // and the action row; it was about 290 px tall with the actions beside.
+        await expectActionsFitThePane(page, win, 140);
         await restPointer(page);
         await CAPTURES.shoot(page, "reconnect-strip", win, theme, NOTICE);
       });
@@ -431,6 +472,7 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(notice).toContainText("Sign-in rejected");
         await expect(page.locator(id("terminal-credential-reentry-open-btn"))).toBeVisible();
         await expectOneCausePresentation(page, id("terminal-disconnect-error-box"));
+        await expectActionsFitThePane(page, win, 120);
         await restPointer(page);
         await CAPTURES.shoot(page, "auth-failed", win, theme, NOTICE);
       });
