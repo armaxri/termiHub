@@ -380,6 +380,7 @@ fn preview_section(
             current_count: 0,
             new_count: 0,
             conflict_count: 0,
+            conflict_names: Vec::new(),
             unchanged_count: 0,
             conflicts_keep_existing: false,
             notes: Vec::new(),
@@ -401,6 +402,7 @@ fn preview_section(
         current_count: 0,
         new_count: 0,
         conflict_count: 0,
+        conflict_names: Vec::new(),
         unchanged_count: 0,
         conflicts_keep_existing: spec.conflicts_keep_existing(),
         notes: Vec::new(),
@@ -447,6 +449,7 @@ fn preview_section(
             preview.current_count = cmp.current_count;
             preview.new_count = cmp.new_count;
             preview.conflict_count = cmp.conflict_count;
+            preview.conflict_names = cmp.conflict_names;
             preview.unchanged_count = cmp.unchanged_count;
             if spec.shape == sections::Shape::TrustMap {
                 let conflicts = sections::trust_conflicts(&backup_doc, &current_doc);

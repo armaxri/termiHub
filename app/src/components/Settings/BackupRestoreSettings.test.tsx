@@ -110,6 +110,7 @@ function sectionPreview(overrides: Partial<BackupSectionPreview>): BackupSection
     currentCount: 1,
     newCount: 1,
     conflictCount: 1,
+    conflictNames: ["Production"],
     unchangedCount: 0,
     conflictsKeepExisting: false,
     notes: [],

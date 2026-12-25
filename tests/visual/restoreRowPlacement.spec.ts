@@ -35,6 +35,7 @@ const section = (sectionId: string, label: string, extra: Record<string, unknown
   currentCount: 1,
   newCount: 0,
   conflictCount: 0,
+  conflictNames: [],
   unchangedCount: 1,
   conflictsKeepExisting: false,
   notes: [],

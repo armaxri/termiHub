@@ -53,6 +53,7 @@ function section(overrides: Partial<BackupSectionPreview>): BackupSectionPreview
     currentCount: 0,
     newCount: 2,
     conflictCount: 0,
+    conflictNames: [],
     unchangedCount: 0,
     conflictsKeepExisting: false,
     notes: [],
