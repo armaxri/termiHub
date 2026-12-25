@@ -1,11 +1,5 @@
 import { useRef, type CSSProperties, type HTMLAttributes, type ReactNode } from "react";
-import {
-  CalendarClock,
-  CheckCircle2,
-  ChevronRight,
-  CornerDownRight,
-  type LucideIcon,
-} from "lucide-react";
+import { CalendarClock, ChevronRight, CornerDownRight, type LucideIcon } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import {
   DeleteMenuItem,
@@ -22,6 +16,7 @@ import { formatAbsoluteTime } from "@/utils/formatters";
 import { useRevealWhenOpened } from "./useRevealWhenOpened";
 import { historyTagMin, historyTargetMin, useHistoryLineFit } from "./historyLineFit";
 import { HistoryRunDetails } from "./HistoryRunDetails";
+import { RUN_OUTCOME_ICON } from "./runStateGlyph";
 import {
   automationRunRowOutcome,
   automationRunRowTone,
@@ -88,13 +83,6 @@ const GIVE_WAY = ["tag", "target", "time", "outcome"];
  * still says how it ended, and the word is in the tooltip.
  */
 const TWIN_GIVE_WAY = ["tag", "time", "outcome", "target"];
-
-/** The icon beside a run's outcome word: its shape, not only its colour, differs (#6214). */
-const OUTCOME_ICON: Record<AutomationRun["status"], LucideIcon> = {
-  completed: CheckCircle2,
-  failed: MEANING_ICONS.failure,
-  cancelled: MEANING_ICONS.stop,
-};
 
 /** The mark of who started a run, beside its dot; `null` for you (#6183, macro-3). */
 function originMark(origin: AutomationRun["origin"]): {
@@ -168,7 +156,7 @@ export function HistoryRunRow({
   const OutcomeIcon =
     tone === "warning" && run.status === "completed"
       ? MEANING_ICONS.warning
-      : OUTCOME_ICON[run.status];
+      : RUN_OUTCOME_ICON[run.status];
   const outcome = automationRunRowOutcome(run);
   // The terminal it typed into (#7246); an older record without one has no part.
   const target = automationRunTargetParts(run);

@@ -1,7 +1,7 @@
 import { useCallback } from "react";
 import { Hand, Keyboard, ListOrdered, Play, ZapOff } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
-import { Button, Spinner, Tooltip, type InlineRenameInputProps, StopIcon } from "@/components/ui";
+import { Button, Tooltip, type InlineRenameInputProps, StopIcon } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import {
   ROW_ACTION_BUTTON_SIZE,
@@ -12,12 +12,7 @@ import { TREE_ROW_MARK_WORD_CLASS } from "@/components/Sidebar/TreeListRow";
 import { TreeItemRenameRow, TreeRowMenu } from "@/components/Sidebar/TreeRowMenu";
 import { TreeRowActions } from "@/components/Sidebar/TreeRowActions";
 import { TreeRowMark } from "@/components/Sidebar/TreeListRow";
-import {
-  BLOCKED_WORD,
-  blockedMark,
-  failureGlyph,
-  warningGlyph,
-} from "@/components/Sidebar/wordMark";
+import { BLOCKED_WORD, blockedMark, warningGlyph } from "@/components/Sidebar/wordMark";
 import {
   TreeItemRow,
   treeItemPaddingLeft,
@@ -43,6 +38,7 @@ import {
   type TriggerState,
 } from "./automationRowInfo";
 import { AutomationRowMenu, type AutomationRowActions } from "./AutomationRowMenu";
+import { runStateGlyph } from "./runStateGlyph";
 import { AUTOMATION_REORDER_TYPE } from "./useAutomationTree";
 
 /** One terminal an automation is running on. */
@@ -312,10 +308,8 @@ export function AutomationRow({
         >
           {mark === "waiting" ? (
             <Hand size={ICON_SIZE.xs} aria-hidden="true" />
-          ) : mark === "running" ? (
-            <Spinner size={ICON_SIZE.xs} label={null} />
-          ) : mark === "failed" ? (
-            failureGlyph()
+          ) : mark === "running" || mark === "failed" ? (
+            runStateGlyph(mark)
           ) : mark === "triggers-off" ? (
             <span aria-hidden="true">{t("automation.marker.triggersOff")}</span>
           ) : (
