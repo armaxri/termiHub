@@ -17,7 +17,6 @@ import { TunnelEditorMeta } from "@/types/terminal";
 import {
   BreakableToken,
   Button,
-  Checkbox,
   ConfirmDialog,
   Field,
   Input,
@@ -85,6 +84,7 @@ import { useConnectionIdChanges } from "@/hooks/useFollowConnectionIdChanges";
 import { errorMessage } from "@/utils/errorMessage";
 import { draftKey } from "@/utils/draftKey";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { StartCheck, StartGroup, StartHint } from "@/components/ServiceEditor/StartOptions";
 import "./TunnelEditor.css";
 
 interface TunnelEditorProps {
@@ -771,15 +771,12 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
     label: string,
     testId: { "data-testid": string }
   ) => (
-    <label className="service-editor__check">
-      <Checkbox
-        checked={form[name]}
-        onCheckedChange={(checked) => setValue(name, checked === true)}
-        aria-label={label}
-        {...testId}
-      />
-      <span>{label}</span>
-    </label>
+    <StartCheck
+      label={label}
+      checked={form[name]}
+      onChange={(checked) => setValue(name, checked)}
+      testId={testId["data-testid"]}
+    />
   );
 
   // Settings or Activity (#6028, slice 9).
@@ -1030,8 +1027,7 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
         />
       </Field>
 
-      <div className="service-editor__group">
-        <span className="service-editor__label">{t("tunnel.editor.start")}</span>
+      <StartGroup testId="tunnel-editor-start">
         {check("autoStart", t("tunnel.editor.autoStart"), {
           "data-testid": "tunnel-editor-auto-start",
         })}
@@ -1043,13 +1039,13 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
           { "data-testid": "tunnel-editor-start-with-connection" }
         )}
         {/* A session only starts it; closing it does not stop it (#6776). */}
-        <p className="service-editor__hint" data-testid="tunnel-editor-start-with-connection-hint">
+        <StartHint testId="tunnel-editor-start-with-connection-hint">
           {t("tunnel.editor.startWithConnection.hint")}
-        </p>
+        </StartHint>
         {check("reconnectOnDisconnect", t("tunnel.editor.reconnect"), {
           "data-testid": "tunnel-editor-reconnect",
         })}
-      </div>
+      </StartGroup>
 
       <div className="service-editor__group">
         <button
