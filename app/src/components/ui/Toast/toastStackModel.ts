@@ -17,6 +17,12 @@ import { useSyncExternalStore } from "react";
  * its lifetime runs out. An undo offer and a loading toast are not held back
  * (an offer is gone once its moment passes), so a failure behind three of them
  * stays out of view, counted by the "+N more" row.
+ *
+ * A toast with a button is never collapsed behind "+N more" while a toast
+ * without one of no higher rank is in view (#8878): {@link promoteCandidate}
+ * names it, and `toast.ts` shows it again in front. So the workspace import's
+ * "Review…" notice stays in view over the plain warning raised right after
+ * it, which goes behind "+N more" instead.
  */
 
 /** At most this many toasts show at once in the usual bottom-right stack. */
@@ -75,6 +81,11 @@ export interface StackEntry {
   /** The id the caller knows it by, as the notification history records it. */
   id: string | number;
   kind: StackKind;
+  /**
+   * It carries a button (an action or a cancel) that `toast.ts` can show again
+   * in front (#8878): an undo offer, or a failure or warning with a button.
+   */
+  actionable?: boolean;
 }
 
 /** What the toast hub needs to show a "+N more" row. */
@@ -113,6 +124,30 @@ export function holdBackCandidate(
   if (!hidden.some((e) => e.kind === "failure")) return null;
   for (let i = visible.length - 1; i >= 0; i--) {
     if (visible[i].kind === "plain") return visible[i];
+  }
+  return null;
+}
+
+/** Rank of a kind for {@link promoteCandidate}: failure, then loading or offer, then plain. */
+const KIND_RANK: Record<StackKind, number> = { failure: 2, loading: 1, offer: 1, plain: 0 };
+
+/**
+ * The toast with a button to show again in front (#8878), or null. It is the
+ * newest actionable toast out of view while a toast without a button, of no
+ * higher rank, is in view: a warning with Review… goes ahead of a warning
+ * without one, an undo offer ahead of a plain confirmation, but never an offer
+ * ahead of a failure. Each move brings one more actionable toast into view or
+ * moves the toasts without a button towards the end, so repeating it ends.
+ */
+export function promoteCandidate(
+  entries: readonly StackEntry[],
+  capacity: number
+): StackEntry | null {
+  const { visible, hidden } = splitStack(entries, capacity);
+  for (const entry of hidden) {
+    if (!entry.actionable) continue;
+    const rank = KIND_RANK[entry.kind];
+    if (visible.some((v) => !v.actionable && KIND_RANK[v.kind] <= rank)) return entry;
   }
   return null;
 }
