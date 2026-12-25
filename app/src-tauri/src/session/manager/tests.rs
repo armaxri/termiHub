@@ -3920,6 +3920,9 @@ mod held_initial_command;
 /// Files-only sessions on hosts that refuse the shell (#4078).
 mod files_only;
 
+/// A rejected or timed-out auto-login is reported to the tab (#8752).
+mod auto_login;
+
 /// The X11 forwarding mode on the listed session info (#5586).
 mod x11_forwarding;
 

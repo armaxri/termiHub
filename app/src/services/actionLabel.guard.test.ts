@@ -16,33 +16,13 @@ const ROOT = "app/src/components";
 const ROW_TAGS = ["MenuItem", "MenuCheckboxItem", "MenuRadioItem", "ContextMenuItem"];
 
 /**
- * Rows allowed to show a key under another name, as `file → actions`:
- * - submenu target rows, whose parent item names the action ("Move to panel ▸
- *   Left", "Move to window ▸ New window");
- * - menus not moved over yet, tracked by #8743.
+ * Rows allowed to show a key under another name, as `file → actions`: submenu
+ * target rows, whose parent item names the action ("Move to panel ▸ Left",
+ * "Move to window ▸ New window"). Every other menu is named by its action
+ * (#8743).
  */
 const EXEMPT: Readonly<Record<string, readonly string[]>> = {
   "Terminal/TabManagementMenu.tsx": ["`move-tab-to-panel-${target.direction}`"],
-  "ActivityBar/ActivityBar.tsx": [
-    "open-settings",
-    "command-palette",
-    "show-shortcuts",
-    "new-window",
-    "quit-app",
-  ],
-  "FileEditor/EditorContextMenu.tsx": [
-    "editor-find",
-    "editor-replace",
-    "editor-go-to-line",
-    "editor-save",
-  ],
-  "Terminal/SerialLineMenuItems.tsx": [
-    "serial-send-break",
-    "serial-toggle-dtr",
-    "serial-toggle-rts",
-    "serial-pulse-dtr",
-    "serial-toggle-local-echo",
-  ],
 };
 
 function sourceFiles(dir: string): string[] {
@@ -121,6 +101,9 @@ describe("a row that shows an action's key carries its name (#8735)", () => {
     expect(files).toContain("Terminal/TerminalToolbarMore.tsx");
     expect(files).toContain("SplitView/TerminalContextMenu.tsx");
     expect(files).toContain("Terminal/TabManagementMenu.tsx");
+    expect(files).toContain("ActivityBar/ActivityBar.tsx");
+    expect(files).toContain("FileEditor/EditorContextMenu.tsx");
+    expect(files).toContain("Terminal/SerialLineMenuItems.tsx");
   });
 
   it("names every keyed JSX row with actionLabel of the same action", () => {

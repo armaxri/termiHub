@@ -306,7 +306,7 @@ describe("serial section (#6753)", () => {
     expect(q("terminal-view-serial-break")).toBeNull();
   });
 
-  it("shows Send break, ticked DTR / RTS rows and Pulse DTR on a serial tab", async () => {
+  it("shows Send serial break, ticked Assert DTR / RTS rows and Pulse DTR on a serial tab", async () => {
     render(props({ serialTab: { id: "t1", sessionId: "s1" } }));
     await openMenu();
     await act(async () => {
@@ -314,8 +314,10 @@ describe("serial section (#6753)", () => {
     });
 
     expect(serialApi.getSerialLineState).toHaveBeenCalledWith("s1");
-    expect(q("terminal-view-serial-break")!.textContent).toContain("Send break");
-    expect(q("terminal-view-serial-pulse-dtr")!.textContent).toContain("Pulse DTR");
+    expect(q("terminal-view-serial-break")!.textContent).toContain("Send serial break");
+    expect(q("terminal-view-serial-pulse-dtr")!.textContent).toContain("Pulse DTR (reset board)");
+    expect(q("terminal-view-serial-dtr")!.textContent).toContain("Assert DTR");
+    expect(q("terminal-view-serial-rts")!.textContent).toContain("Assert RTS");
     expect(q("terminal-view-serial-dtr")!.getAttribute("aria-checked")).toBe("false");
     expect(q("terminal-view-serial-rts")!.getAttribute("aria-checked")).toBe("true");
   });
@@ -326,11 +328,11 @@ describe("serial local echo and line ending (#7110)", () => {
     useAppStore.setState({ tabLocalEcho: {}, tabTerminalOptions: {} });
   });
 
-  it("shows Local echo unticked by default and flips it for the tab", async () => {
+  it("shows Echo input locally unticked by default and flips it for the tab", async () => {
     render(props({ serialTab: { id: "t1", sessionId: "s1" } }));
     await openMenu();
     const row = q("terminal-view-serial-local-echo")!;
-    expect(row.textContent).toContain("Local echo");
+    expect(row.textContent).toContain("Echo input locally");
     expect(row.getAttribute("aria-checked")).toBe("false");
 
     act(() => row.click());

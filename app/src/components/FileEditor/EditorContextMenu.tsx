@@ -25,6 +25,7 @@ import {
 } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { getActionAccelerator, modKeyAccelerator } from "@/services/keybindings";
+import { actionLabel } from "@/services/actionLabel";
 import {
   runEditorCommand,
   type EditorCommandAction,
@@ -156,7 +157,7 @@ export function EditorContextMenu({
             onSelect={command("editor-find")}
             data-testid="editor-context-find"
           >
-            Find…
+            {actionLabel("editor-find")}
           </MenuItem>
           <MenuItem
             icon={<Replace size={ICON_SIZE.sm} />}
@@ -164,7 +165,7 @@ export function EditorContextMenu({
             onSelect={command("editor-replace")}
             data-testid="editor-context-replace"
           >
-            Replace…
+            {actionLabel("editor-replace")}
           </MenuItem>
           <MenuItem
             icon={<ListOrdered size={ICON_SIZE.sm} />}
@@ -172,7 +173,7 @@ export function EditorContextMenu({
             onSelect={command("editor-go-to-line")}
             data-testid="editor-context-go-to-line"
           >
-            Go to line…
+            {actionLabel("editor-go-to-line")}
           </MenuItem>
           <MenuSeparator />
           <MenuItem
@@ -181,7 +182,7 @@ export function EditorContextMenu({
             onSelect={command("editor-save")}
             data-testid="editor-context-save"
           >
-            Save
+            {actionLabel("editor-save")}
           </MenuItem>
         </ContextMenuContent>
       </ContextMenuRoot>

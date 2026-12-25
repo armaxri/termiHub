@@ -25,8 +25,8 @@ use tracing::{debug, info, warn};
 use crate::config::{expand_config_value, TelnetConfig};
 use crate::connection::connect_progress::{self, ConnectStage};
 use crate::connection::{
-    Capabilities, ConnectionType, EndCauseSlot, OutputReceiver, OutputSender, SessionEndCause,
-    SettingsSchema,
+    AutoLoginFailure, Capabilities, ConnectionType, EndCauseSlot, OutputReceiver, OutputSender,
+    SessionEndCause, SettingsSchema,
 };
 use crate::errors::SessionError;
 use crate::files::FileBrowser;
@@ -102,6 +102,10 @@ pub struct Telnet {
     /// Holds what the server sends between `connect` and the first
     /// `subscribe_output()` — e.g. a greeting written on accept (#4719).
     early_output: EarlyOutput,
+    /// The current connect's auto-login report (#8752); `None` while
+    /// disconnected and when auto-login is off. The reader thread holds the
+    /// sender, so the channel closes when the session ends.
+    auto_login_rx: Option<tokio::sync::watch::Receiver<Option<AutoLoginFailure>>>,
 }
 
 /// Internal state of an active telnet connection.
@@ -155,6 +159,7 @@ impl Telnet {
             state: None,
             output_tx: Arc::new(Mutex::new(None)),
             early_output: EarlyOutput::new(),
+            auto_login_rx: None,
         }
     }
 }
@@ -649,6 +654,8 @@ impl ConnectionType for Telnet {
 
         // Spawn reader thread: bridges sync TCP reads to async tokio channel,
         // answers option negotiation and drives the optional auto-login.
+        let (auto_login_report, auto_login_rx) = tokio::sync::watch::channel(None);
+        self.auto_login_rx = options.auto_login.is_some().then_some(auto_login_rx);
         reader::spawn(reader::ReaderContext {
             stream: reader_stream,
             writer: writer.clone(),
@@ -656,6 +663,7 @@ impl ConnectionType for Telnet {
             alive: alive.clone(),
             output_tx: self.output_tx.clone(),
             auto_login: options.auto_login,
+            auto_login_report,
         });
 
         self.state = Some(ConnectedState {
@@ -684,6 +692,7 @@ impl ConnectionType for Telnet {
                 *guard = None;
             }
             self.early_output.clear();
+            self.auto_login_rx = None;
             debug!("Telnet session disconnected");
         }
         Ok(())
@@ -774,7 +783,15 @@ impl ConnectionType for Telnet {
     fn file_browser(&self) -> Option<&dyn FileBrowser> {
         None
     }
+
+    fn auto_login_watch(&self) -> Option<tokio::sync::watch::Receiver<Option<AutoLoginFailure>>> {
+        self.auto_login_rx.clone()
+    }
 }
+
+#[cfg(test)]
+#[path = "auto_login_report_tests.rs"]
+mod auto_login_report_tests;
 
 #[cfg(test)]
 mod tests;

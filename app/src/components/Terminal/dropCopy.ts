@@ -16,6 +16,7 @@ import type { TerminalExitInfo } from "@/types/terminal";
 import type { GraphicalSessionState } from "@/types/remoteDesktop";
 import { serialDeviceName } from "@/utils/serialDeviceName";
 import { connectOverlayIdentity } from "@/utils/connectStages";
+import { isShellStartFailure } from "./shellStartFailure";
 
 /** What kind of link a dropped session ran over. */
 export type DropTransport = "serial" | "ssh" | "telnet" | "agent" | "other";
@@ -359,6 +360,11 @@ export interface SessionEndNotice {
   causeLine: string | undefined;
   /** The primary action: start the process again, or reconnect the link. */
   action: "restart" | "reconnect";
+  /**
+   * The shell exited right after it started (#8753): it never started, so
+   * the notice reads "Couldn't start the shell" and leads with Edit connection.
+   */
+  startFailed?: true;
 }
 
 /**
@@ -371,11 +377,35 @@ export interface SessionEndNotice {
  */
 export function sessionEndNoticeFor(
   cause: DisconnectCause | undefined,
-  details: { transport: DropTransport; code?: number | null; device?: string }
+  details: {
+    transport: DropTransport;
+    code?: number | null;
+    device?: string;
+    /** The session is a shell termiHub starts (local, WSL, Docker; #8753). */
+    startsShell?: boolean;
+    /** How long the session ran before it ended, when known (#8753). */
+    uptimeMs?: number;
+  }
 ): SessionEndNotice {
   const { transport, code, device } = details;
   const local = transport === "other";
   const line = disconnectCauseLine(cause ?? "lost", { code, device, transport });
+  // A shell that exited at once with "not found / not executable" never
+  // started (#8753): Restart would fail the same way.
+  if (
+    local &&
+    details.startsShell &&
+    cause === "exited" &&
+    isShellStartFailure({ code, uptimeMs: details.uptimeMs })
+  ) {
+    return {
+      kind: "exited",
+      heading: t("connection.heading.shellStart"),
+      causeLine: line,
+      action: "restart",
+      startFailed: true,
+    };
+  }
   // A local process that ended on its own reads one way whatever its code
   // (#5955): "Process exited (code 0)" like "Process exited (code 3)".
   if (local && (cause === "exited" || cause === "ended")) {

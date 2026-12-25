@@ -742,6 +742,21 @@ describe("TerminalConnectionOverlay — failed state", () => {
     ).toContain(raw);
   });
 
+  // #8755: the type chip names the runtime the connection runs on, as the
+  // heading does: never a Docker chip under "Podman is not running".
+  it("names Podman in the type chip of a Podman connection (#8755)", async () => {
+    const chip = () =>
+      [...container.querySelectorAll(".ui-connect-progress__meta .ui-chip__label")].map(
+        (el) => el.textContent
+      )[0];
+    const raw = "Selected runtime is Podman but the socket at unix:///x is unreachable: y";
+    const text = await renderFailure(raw, "runtime-unavailable", "docker", "web", "podman");
+    expect(text).toContain("Podman is not running");
+    expect(chip()).toBe("Podman");
+    await renderFailure(raw, "runtime-unavailable", "docker", "web", "docker");
+    expect(chip()).toBe("Docker");
+  });
+
   // #6993: the failure screen offers to start a stopped container it attaches to.
   describe("Start container and connect (#6993)", () => {
     const startBtn = () =>
