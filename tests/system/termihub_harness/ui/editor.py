@@ -62,7 +62,7 @@ class EditorUi(HarnessMixin):
     CONFLICT_SAVE_DIALOG = "file-editor-conflict-save-dialog"
     CONFLICT_SAVE_OVERWRITE = "file-editor-conflict-save-confirm"
     CONFLICT_SAVE_RELOAD = "file-editor-conflict-save-alternate"
-    DISK_CHANGED_COMPARE = "file-editor-disk-changed-compare"
+    CONFLICT_SAVE_COMPARE = "file-editor-conflict-save-compare"
     COMPARE_DIALOG = "file-editor-compare-dialog"
     COMPARE_KEEP = "file-editor-compare-keep"
     GONE_BANNER = "file-editor-gone-banner"
@@ -203,14 +203,9 @@ class EditorUi(HarnessMixin):
         """Answer the conflict question with **Reload from disk**."""
         self.driver.click(self.CONFLICT_SAVE_RELOAD)
 
-    def compare_from_banner(self) -> None:
-        """Click **Compare** in the changed-on-disk banner; wait for the diff.
-
-        The banner's button, not the Save question's: that one's id is built
-        from a ``testIdSuffix`` the static testid catalog cannot see, so the
-        harness could not bind it to the app.
-        """
-        self.driver.click(self.DISK_CHANGED_COMPARE)
+    def answer_compare(self) -> None:
+        """Answer the conflict question with **Compare**; wait for the diff."""
+        self.driver.click(self.CONFLICT_SAVE_COMPARE)
         self.wait(lambda: self.driver.exists(self.COMPARE_DIALOG), what="the compare dialog")
 
     def keep_changes_in_compare(self) -> None:
