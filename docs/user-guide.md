@@ -410,8 +410,9 @@ changed.
 - **Per connection**, the connection editor's terminal settings set syntax highlighting to the
   global default, **Always on** or **Always off**, and can add rules that apply only to that
   connection.
-- For the active terminal, the status bar shows **Highlighting: ON/OFF**; click it to switch
-  highlighting for this session only.
+- For the active terminal, the status bar shows **Highlighting: On/Off**; click it for a menu
+  with **On** and **Off for this session** (the current one ticked) and **Highlighting
+  settings…**. The choice holds for this session only.
 
 ## Split Views
 
@@ -500,7 +501,8 @@ keeps its own output.
 3. Click **Start broadcast**.
 
 While broadcast is on, every receiving tab shows a badge, the toolbar shows a **Broadcasting**
-chip, and the status bar shows **Broadcast (N terminals)**; click it to stop. `Cmd+Shift+B` /
+chip, and the status bar shows **Broadcast (N terminals)**; click it for a menu that lists the
+target terminals, connected or not, and offers **Stop broadcast**. `Cmd+Shift+B` /
 `Alt+Shift+B` starts broadcast with the last scope (a custom selection becomes All terminals) and
 stops it again. Closing the terminal you type in also stops it.
 
