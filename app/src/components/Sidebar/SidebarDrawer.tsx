@@ -52,8 +52,16 @@ export function SidebarDrawer({ side, width }: SidebarDrawerProps) {
       target?.focus({ preventScroll: true });
     };
 
+    // A tooltip takes Escape for itself and marks it handled (Radix), and one
+    // shows on the drawer's first control as focus moves in. Escape is still
+    // the drawer's when a tooltip was all that handled it: noted before any
+    // handler runs (window, capture phase).
+    let tooltipShown = false;
+    const onKeyDownFirst = (e: KeyboardEvent) => {
+      if (e.key === "Escape") tooltipShown = document.querySelector("[role='tooltip']") !== null;
+    };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (e.key !== "Escape" || (e.defaultPrevented && !tooltipShown)) return;
       // A dialog or a menu open over the drawer takes Escape for itself.
       if (modalIsOpen() || document.querySelector("[role='menu']")) return;
       const hadFocus = drawerRef.current?.contains(document.activeElement) ?? false;
@@ -69,9 +77,11 @@ export function SidebarDrawer({ side, width }: SidebarDrawerProps) {
       closeSidebarDrawer();
     };
 
+    window.addEventListener("keydown", onKeyDownFirst, true);
     document.addEventListener("keydown", onKeyDown);
     document.addEventListener("pointerdown", onPointerDown, true);
     return () => {
+      window.removeEventListener("keydown", onKeyDownFirst, true);
       document.removeEventListener("keydown", onKeyDown);
       document.removeEventListener("pointerdown", onPointerDown, true);
     };
