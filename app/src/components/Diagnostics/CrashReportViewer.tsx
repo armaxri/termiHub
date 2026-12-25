@@ -3,7 +3,7 @@ import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { Copy } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { crashReportBuild, crashReportLabel, crashReportMeta } from "@/utils/crashReportName";
-import { Modal, Button, toast } from "@/components/ui";
+import { Modal, Button, InlineStatus, toast } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { openReportProblem } from "@/components/Help/reportProblemStore";
 import { readAgentCrashReport, readCrashReport } from "@/services/api";
@@ -133,9 +133,12 @@ export function CrashReportViewer() {
       }
     >
       {error ? (
-        <p className="diagnostics__error" role="alert">
-          {error}
-        </p>
+        <InlineStatus
+          kind="error"
+          role="alert"
+          message={error}
+          testId="crash-report-viewer-error"
+        />
       ) : (
         <>
           {build && (

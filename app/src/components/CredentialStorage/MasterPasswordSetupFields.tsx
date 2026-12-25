@@ -1,7 +1,7 @@
 import { useId } from "react";
 import { Check, Circle } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
-import { SecretField } from "@/components/ui";
+import { InlineStatus, SecretField } from "@/components/ui";
 import {
   MASTER_PASSWORD_MISMATCH_TEXT,
   MIN_MASTER_PASSWORD_LENGTH,
@@ -21,8 +21,6 @@ interface MasterPasswordSetupFieldsProps {
   error?: string;
   /** Class applied to each input (the host's input style). */
   inputClassName: string;
-  /** Class applied to the error line. */
-  errorClassName: string;
   /** Prefix of the inputs' test ids: `<prefix>-input` / `<prefix>-confirm-input`. */
   testIdPrefix?: string;
   /**
@@ -54,7 +52,6 @@ export function MasterPasswordSetupFields({
   onConfirmChange,
   error,
   inputClassName,
-  errorClassName,
   testIdPrefix = "master-password",
   checklist = false,
 }: MasterPasswordSetupFieldsProps) {
@@ -135,9 +132,12 @@ export function MasterPasswordSetupFields({
         </ul>
       )}
       {submitError && (
-        <p className={errorClassName} role="alert" data-testid={`${testIdPrefix}-error`}>
-          {submitError}
-        </p>
+        <InlineStatus
+          kind="error"
+          role="alert"
+          message={submitError}
+          testId={`${testIdPrefix}-error`}
+        />
       )}
     </>
   );

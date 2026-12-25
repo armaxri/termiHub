@@ -180,9 +180,7 @@ export function GenerateSshKeyDialog({
         />
       </Field>
       {error && (
-        <p className="credential-vault__error" role="alert" data-testid="generate-ssh-key-error">
-          {error}
-        </p>
+        <InlineStatus kind="error" role="alert" message={error} testId="generate-ssh-key-error" />
       )}
     </form>
   );

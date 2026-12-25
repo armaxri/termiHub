@@ -3,7 +3,7 @@ import { ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { SerialPortScanPrefix } from "@/types/connection";
-import { Button, Input, Toggle, Tooltip } from "@/components/ui";
+import { Button, InlineStatus, Input, Toggle, Tooltip } from "@/components/ui";
 import { isImeComposing } from "@/utils/imeComposition";
 import { getPlatform, type Platform } from "@/utils/platform";
 import { t, tf } from "@/i18n/catalog";
@@ -218,7 +218,14 @@ export function SerialPortSettings({
               Add
             </Button>
           </div>
-          {addError && <p className="settings-panel__error">{addError}</p>}
+          {addError && (
+            <InlineStatus
+              kind="error"
+              role="alert"
+              message={addError}
+              testId="serial-port-add-error"
+            />
+          )}
         </div>
       )}
     </div>

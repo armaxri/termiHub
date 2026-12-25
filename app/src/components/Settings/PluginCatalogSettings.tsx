@@ -15,7 +15,7 @@ import type {
   PluginIndexResult,
   PluginIndexSignatureStatus,
 } from "@/types/plugin";
-import { Button, EmptyState, SearchInput, toast } from "@/components/ui";
+import { Button, EmptyState, InlineStatus, SearchInput, toast } from "@/components/ui";
 import { PluginInstallDialog } from "@/components/Plugins/PluginInstallDialog";
 import { reviewDownloadedPackage } from "@/components/Plugins/pluginDownloadReview";
 import { errorMessage } from "@/utils/errorMessage";
@@ -242,9 +242,12 @@ export function PluginCatalogSettings({
 
         {load.phase === "loading" && <EmptyState loading title="Loading plugin index…" />}
         {load.phase === "error" && (
-          <p className="plugin-catalog__error" role="alert" data-testid="plugin-catalog-error">
-            {load.error}
-          </p>
+          <InlineStatus
+            kind="error"
+            role="alert"
+            message={load.error}
+            testId="plugin-catalog-error"
+          />
         )}
         {load.phase === "loaded" && (
           <>

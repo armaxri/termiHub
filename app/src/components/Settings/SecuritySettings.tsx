@@ -11,7 +11,7 @@ import {
   changeMasterPassword,
   setAutoLockTimeout,
 } from "@/services/api";
-import { Button, RadioGroup, SecretField, Select, toast } from "@/components/ui";
+import { Button, InlineStatus, RadioGroup, SecretField, Select, toast } from "@/components/ui";
 import { SettingsField } from "./SettingsField";
 import { PasswordBackupLink } from "./PasswordBackupLink";
 import { SharedCredentialsSettings } from "./SharedCredentialsSettings";
@@ -444,7 +444,6 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
                 onConfirmChange={setConfirmPassword}
                 error={passwordError}
                 inputClassName="settings-panel__inline-dialog-input"
-                errorClassName="settings-panel__inline-dialog-error"
               />
               <div className="settings-panel__inline-dialog-actions">
                 <Button variant="secondary" size="sm" onClick={resetSwitchDialogs}>
@@ -470,9 +469,7 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
             <div className="settings-panel__inline-dialog" data-testid="confirm-switch-dialog">
               <h4 className="settings-panel__inline-dialog-title">{switchCopy?.title}</h4>
               <p className="settings-panel__inline-dialog-text">{switchCopy?.text}</p>
-              {passwordError && (
-                <p className="settings-panel__inline-dialog-error">{passwordError}</p>
-              )}
+              {passwordError && <InlineStatus kind="error" role="alert" message={passwordError} />}
               <div className="settings-panel__inline-dialog-actions">
                 <Button
                   variant="secondary"
@@ -508,13 +505,12 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
           )}
 
           {directSwitchError && (
-            <p
-              className="settings-panel__inline-dialog-error"
+            <InlineStatus
+              kind="error"
               role="alert"
-              data-testid="storage-switch-error"
-            >
-              {directSwitchError}
-            </p>
+              message={directSwitchError}
+              testId="storage-switch-error"
+            />
           )}
 
           {migrationResult && (
@@ -633,7 +629,7 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
                     data-testid="change-master-password-confirm"
                   />
                   {changePasswordError && (
-                    <p className="settings-panel__inline-dialog-error">{changePasswordError}</p>
+                    <InlineStatus kind="error" role="alert" message={changePasswordError} />
                   )}
                   <div className="settings-panel__inline-dialog-actions">
                     <Button variant="secondary" size="sm" onClick={resetChangePasswordDialog}>

@@ -2,7 +2,7 @@ import { useState, useCallback, useEffect } from "react";
 import { previewImport, importConnectionsWithCredentials, isImportError } from "@/services/api";
 import type { ConnectionImportResult, ImportPreview } from "@/services/api";
 import { useAppStore } from "@/store/appStore";
-import { Modal, Button, SecretField } from "@/components/ui";
+import { Modal, Button, InlineStatus, SecretField } from "@/components/ui";
 import "./ImportDialog.css";
 import { errorMessage } from "@/utils/errorMessage";
 import { isImeComposing } from "@/utils/imeComposition";
@@ -212,7 +212,9 @@ export function ImportDialog() {
       footer={footer}
       data-testid="import-dialog"
     >
-      {error && !success && <p className="import-dialog__error">{error}</p>}
+      {error && !success && (
+        <InlineStatus kind="error" role="alert" message={error} testId="import-dialog-error" />
+      )}
 
       {success ? (
         <>
