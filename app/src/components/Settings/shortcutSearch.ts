@@ -49,6 +49,7 @@ const ACTION_ALIASES: Record<string, string[]> = {
 export function shortcutSearchText(binding: KeyBinding): string {
   return [
     binding.label,
+    ...(binding.formerLabels ?? []),
     binding.action.replace(/-/g, " "),
     binding.category,
     SHORTCUT_CATEGORY_LABELS[binding.category],

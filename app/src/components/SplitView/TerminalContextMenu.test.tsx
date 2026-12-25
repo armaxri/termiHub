@@ -207,7 +207,7 @@ describe("TerminalContextMenu", () => {
     });
   };
 
-  it("groups the items as selection and Find…, Split, then the tab's item list (#6524, #7928)", () => {
+  it("groups the items as selection and Find in terminal, Split, then the tab's item list (#6524, #7928)", () => {
     registry.getTerminalSelection.mockReturnValue("picked");
     act(() => root.render(<Harness panelId="p1" />));
     rightClick(q("term")!);
@@ -224,7 +224,7 @@ describe("TerminalContextMenu", () => {
       "Copy selection",
       "Paste",
       "Select all",
-      "Find…",
+      "Find in terminal",
       "|",
       "Split right",
       "Split down",
@@ -280,7 +280,7 @@ describe("TerminalContextMenu", () => {
     expect(shortcut("terminal-context-split-right")).toBe("Ctrl+F7");
   });
 
-  it("Find… opens this tab's search bar", () => {
+  it("Find in terminal opens this tab's search bar", () => {
     act(() => root.render(<Harness />));
     rightClick(q("term")!);
     select("terminal-context-find");

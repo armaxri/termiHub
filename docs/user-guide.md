@@ -329,7 +329,7 @@ Open terminals appear as tabs with type-specific icons and optional colored bord
   **Rename** in its menu. <kbd>Enter</kbd> or clicking elsewhere saves, <kbd>Escape</kbd> cancels,
   and an empty name brings back the tab's own name (the connection's). A zoomed tab, which has no
   tab strip, renames in a small dialog.
-- **Right-click** a tab for its menu: Rename, Pin tab, Run automation…, End session (or
+- **Right-click** a tab for its menu: Rename, Pin tab (Unpin tab on a pinned one), Run automation…, End session (or
   Disconnect), the Move items, Save to file…, Open in editor, Copy all, Clear terminal, Horizontal
   scrolling, Set color… and the Close items.
 - **Pinned tabs** stay at the start of the strip with a pin instead of the close X. When the strip
@@ -347,7 +347,7 @@ Open terminals appear as tabs with type-specific icons and optional colored bord
   marks it too. Repeated bells flash at most once a second and mark the window at most once every
   30 seconds. **Settings ▸ Terminal ▸ Bell** chooses **Visual** (the default) or **Off**; Off
   stops the flash and the window mark, and a tab that is not shown still gets its bell mark.
-- **Right-click** inside a terminal for Copy selection, Paste, Select all, Find…, Split right and
+- **Right-click** inside a terminal for Copy selection, Paste, Select all, Find in terminal, Split right and
   Split down, then the same items as the tab menu, in the same order and words. Only the Move
   items and the bulk closes are left out.
 - When a session has ended, dropped or failed, both menus offer **Reconnect** (or **Restart** for a
@@ -438,7 +438,7 @@ sessions in a hidden group keep running, so switching groups never disconnects a
   previous group.
 - **Double-click** a chip or press <kbd>F2</kbd> on it to rename it in place, as a tab renames; an
   empty name brings back "Group N". **Right-click** it for Rename, Set color…, Move left,
-  Move right, Close group and Close other groups. Drag chips to reorder them; chips that do not
+  Move right, Close tab group and Close other groups. Drag chips to reorder them; chips that do not
   fit move into an "N more" menu.
 - **Drag a tab onto a chip** to move it into that group. Hold it over the chip for half a second
   and termiHub switches to the group, so you can drop the tab on a panel edge there.
@@ -463,7 +463,7 @@ running: nothing reconnects, and the scrollback comes along.
   title shows its name after the active tab ("build-server — Window 2 — termiHub"), so the macOS
   Window menu, Mission Control, Alt+Tab and the taskbar tell the windows apart. The status bar
   shows the name too.
-- **Right-click a tab → Move to new window** moves it into a new window. With more than one window
+- **Right-click a tab → Move tab to new window** moves it into a new window. With more than one window
   open, **Move to window** lists the other windows as destinations, each with its active tab and
   tab count.
 - **Merge a window into another**: **Move all tabs to window** in the gear menu, or
@@ -503,7 +503,7 @@ running: nothing reconnects, and the scrollback comes along.
 Broadcast input sends what you type in one terminal to several terminals at once. Each terminal
 keeps its own output.
 
-1. Focus a terminal and choose **Broadcast input…** from the toolbar's **More terminal actions**
+1. Focus a terminal and choose **Start broadcasting input…** from the toolbar's **More terminal actions**
    menu.
 2. Under **Broadcast to**, pick **All terminals**, **All in current panel**, **Custom
    selection…** (tick the terminals) or a saved group. Each choice shows how many terminals it
@@ -534,7 +534,7 @@ the tab closes. The file holds whatever the session showed, including passwords,
 that a command printed, so treat it like the session itself.
 
 - **Log one session** — choose **Log session output** from the toolbar's **More terminal actions**
-  menu (or bind a shortcut to **Toggle session logging**). While it runs, the toolbar shows a
+  menu (or bind a shortcut to **Log session output**). While it runs, the toolbar shows a
   **Logging** chip; click it to stop. The toolbar-started log prefixes each line with a timestamp.
 - **Log a connection every time** — turn on **Log session output** in the connection's terminal
   settings. Each connect then starts a new transcript; **Timestamp each line** adds the time to

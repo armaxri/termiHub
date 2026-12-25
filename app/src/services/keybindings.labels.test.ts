@@ -57,7 +57,7 @@ describe("bindings made before macros became automations (#5818)", () => {
   it("run what they ran, under the new names", () => {
     setOverrides(JSON.parse(OLD_FILE).bindings);
     const commands = new Map(buildCommands().map((c) => [c.id, c]));
-    expect(commands.get("toggle-macro-recording")?.label).toBe("Record automation (start/stop)");
+    expect(commands.get("toggle-macro-recording")?.label).toBe("Record automation");
     expect(commands.get("play-macro")?.label).toBe("Run automation…");
     expect(commands.get("play-macro")?.accelerator).toBeTruthy();
   });

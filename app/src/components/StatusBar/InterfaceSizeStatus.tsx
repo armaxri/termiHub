@@ -1,5 +1,6 @@
 import { useAppStore } from "@/store/appStore";
 import { getActionAccelerator } from "@/services/keybindings";
+import { actionLabel } from "@/services/actionLabel";
 import { commandIcon } from "@/services/commandIcons";
 import { percentToZoom, zoomToPercent } from "@/utils/interfaceZoom";
 import {
@@ -25,8 +26,8 @@ export const INTERFACE_SIZE_STEPS: readonly number[] = [75, 90, 100, 110, 125, 1
  * Status-bar chip for the interface size (#6754): "Interface 120 %" while the
  * whole window is resized away from 100 %, so "is it zoomed?" is answerable at
  * a glance and the level shows on every Cmd/Ctrl+Shift + = / - press. Clicking
- * it opens a menu (#8716) with the sizes, the current one ticked, Zoom in,
- * Zoom out and "Reset to 100 %", each with its shortcut; a click alone never
+ * it opens a menu (#8716) with the sizes, the current one ticked, and the
+ * increase, decrease and reset actions with their shortcuts; a click alone never
  * changes the size. Renders nothing at 100 %.
  */
 export function InterfaceSizeStatus() {
@@ -75,7 +76,7 @@ export function InterfaceSizeStatus() {
         onSelect={zoomIn}
         data-testid="interface-size-zoom-in"
       >
-        Zoom in
+        {actionLabel("zoom-in")}
       </MenuItem>
       <MenuItem
         icon={<ZoomOutIcon size={ICON_SIZE.sm} aria-hidden />}
@@ -83,7 +84,7 @@ export function InterfaceSizeStatus() {
         onSelect={zoomOut}
         data-testid="interface-size-zoom-out"
       >
-        Zoom out
+        {actionLabel("zoom-out")}
       </MenuItem>
       <MenuItem
         icon={<ZoomResetIcon size={ICON_SIZE.sm} aria-hidden />}
@@ -91,7 +92,7 @@ export function InterfaceSizeStatus() {
         onSelect={zoomReset}
         data-testid="interface-size-reset"
       >
-        Reset to 100 %
+        {actionLabel("zoom-reset")}
       </MenuItem>
     </StatusBarMenu>
   );

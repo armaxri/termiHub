@@ -44,13 +44,14 @@ import {
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendWarn } from "@/utils/frontendLog";
 import { withActionAccelerator } from "@/services/keybindings";
+import { actionTitle } from "@/services/actionLabel";
 import { splitActivePanel } from "@/services/panelFocus";
 import {
   OPEN_RUN_AUTOMATION_EVENT,
   type OpenRunPickerDetail,
   TOGGLE_SESSION_LOGGING_EVENT,
 } from "@/services/contextCommands";
-import { t, tf, type MessageId } from "@/i18n/catalog";
+import { tf, type MessageId } from "@/i18n/catalog";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./TerminalView.css";
 
@@ -145,41 +146,24 @@ export function TerminalView() {
     const tab = getActiveTab(s);
     return isSerialTerminalTab(tab, serialLineStates) ? tab.sessionId : null;
   });
-  // From the keybinding service so the hint shows the platform default and any
-  // user override (#4374) — never a hand-built, platform-sniffed string.
-  const sidebarToggleTitle = withActionAccelerator(
-    t("terminalToolbar.toggleSidebar"),
-    "toggle-sidebar"
-  );
+  // Named by the action (#8735) with its key from the keybinding service, so the
+  // hint shows the platform default and any user override (#4374).
+  const sidebarToggleTitle = actionTitle("toggle-sidebar");
   const allLeaves = getAllLeaves(rootPanel);
 
   // In a split, the layout icons name the panel they act on, "Close panel 2 of
-  // 3" (#7062); with one panel they stay as short as before.
+  // 3" (#7062); with one panel they carry the action's own name.
   const activeIndex = allLeaves.findIndex((leaf) => leaf.id === activePanelId);
   const activePane =
     allLeaves.length > 1 && activeIndex >= 0 ? `${activeIndex + 1} of ${allLeaves.length}` : null;
-  const layoutTitle = (base: MessageId, named: MessageId, action: string): string =>
-    withActionAccelerator(activePane ? tf(named, { pane: activePane }) : t(base), action);
-  const newTerminalTitle = layoutTitle(
-    "terminalToolbar.newTerminal",
-    "terminalToolbar.newTerminal.named",
-    "new-terminal"
-  );
-  const splitRightTitle = layoutTitle(
-    "terminalToolbar.splitRight",
-    "terminalToolbar.splitRight.named",
-    "split-right"
-  );
-  const splitDownTitle = layoutTitle(
-    "terminalToolbar.splitDown",
-    "terminalToolbar.splitDown.named",
-    "split-down"
-  );
-  const closePanelTitle = layoutTitle(
-    "terminalToolbar.closePanel",
-    "terminalToolbar.closePanel.named",
-    "close-panel"
-  );
+  const layoutTitle = (named: MessageId, action: string): string =>
+    activePane
+      ? withActionAccelerator(tf(named, { pane: activePane }), action)
+      : actionTitle(action);
+  const newTerminalTitle = layoutTitle("terminalToolbar.newTerminal.named", "new-terminal");
+  const splitRightTitle = layoutTitle("terminalToolbar.splitRight.named", "split-right");
+  const splitDownTitle = layoutTitle("terminalToolbar.splitDown.named", "split-down");
+  const closePanelTitle = layoutTitle("terminalToolbar.closePanel.named", "close-panel");
 
   // Keep the toggle's pressed state honest when the active terminal changes:
   // logging may have been started elsewhere (per-connection setting) or stopped

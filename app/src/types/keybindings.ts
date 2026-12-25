@@ -96,6 +96,12 @@ export interface KeyBinding {
    * (the shortcuts overlay, the command palette). Defaults to {@link label}.
    */
   displayLabel?: string;
+  /**
+   * Names the action had before it got one name everywhere (#8735). Never
+   * shown; the command palette and the Keyboard page's search still find the
+   * action by them.
+   */
+  formerLabels?: readonly string[];
 }
 
 /** A user override for a keybinding. */

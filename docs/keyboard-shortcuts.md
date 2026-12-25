@@ -89,7 +89,7 @@ terminal**; the same keys with <kbd>Shift</kbd> change the **interface size**
   setting, it also names the reset key ("Text 15 px · Ctrl+0 resets").
 - The interface size is saved as Settings → Accessibility → Interface size. While
   it is not 100 %, the status bar shows it ("Interface 120 %"); click it for a menu of sizes
-  with the current one ticked, **Zoom in**, **Zoom out** and **Reset to 100 %**.
+  with the current one ticked, **Increase interface size**, **Decrease interface size** and **Reset interface size**.
 - **German and other layouts**: <kbd>Ctrl</kbd>+<kbd>+</kbd> (the unshifted "+"
   key) increases the text size, and <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>0</kbd>
   resets the interface size even though it types "=". When two bindings differ
@@ -120,7 +120,10 @@ terminal**; the same keys with <kbd>Shift</kbd> change the **interface size**
 
 Every terminal toolbar control and "…" menu row runs a keybinding action, so
 its tooltip or menu row names the shortcut — the platform default or your own
-binding:
+binding. Each action has one name: the toolbar, its "…" menu, the terminal and
+tab menus, the command palette and **Settings → Keyboard** all use it. A toggle
+row says what a click does now ("Stop broadcasting input", "Unpin tab"); typing
+an action's old name in the palette still finds it.
 
 | Toolbar control          | macOS                   | Windows / Linux               |
 | ------------------------ | ----------------------- | ----------------------------- |
@@ -130,7 +133,7 @@ binding:
 | Merge panels             | unbound                 | unbound                       |
 | Even out panels          | unbound                 | unbound                       |
 | Toggle sidebar           | `Cmd+B`                 | `Ctrl+Shift+B`                |
-| Broadcast input…         | `Cmd+Shift+B`           | `Alt+Shift+B`                 |
+| Broadcast input          | `Cmd+Shift+B`           | `Alt+Shift+B`                 |
 | Log session output       | unbound                 | unbound                       |
 | Record automation        | unbound                 | unbound                       |
 | Run automation…          | unbound                 | unbound                       |
@@ -138,7 +141,7 @@ binding:
 Session logging, recording and running ship **unbound**: no free combo reads
 naturally for them without taking a key that shells, tmux or vim use, and they
 are occasional actions. Bind them in **Settings → Keyboard** (they
-are listed as "Toggle session logging", "Record automation (start/stop)" and
+are listed as "Log session output", "Record automation" and
 "Run automation…"); the "…" menu row and the running-action chip then show the
 binding. All three also run from the command palette. "Run automation…" opens the
 run picker, or stops the running automation the toolbar chip names: one that is

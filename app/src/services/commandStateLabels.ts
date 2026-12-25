@@ -61,13 +61,42 @@ export function pinLabelOf(pinned: boolean): string {
   return pinned ? "Unpin tab" : "Pin tab";
 }
 
+/**
+ * Each toggle's label from the part of the state it reads (#8735): `null` when
+ * that part is not given, so a caller that knows only some of the state (a
+ * tab's own menu knows whether that tab is pinned) gets the toggles it can name.
+ */
+const STATE_LABELS: Readonly<
+  Record<string, (state: Partial<CommandToggleState>) => string | null>
+> = {
+  "toggle-macro-recording": (s) =>
+    s.recording === undefined ? null : recordLabelOf(s.recording, s.runTarget ?? null),
+  "toggle-broadcast": (s) =>
+    s.broadcasting === undefined
+      ? null
+      : broadcastLabelOf(s.broadcasting, s.lastBroadcastScope ?? "custom"),
+  "toggle-session-logging": (s) => (s.logging === undefined ? null : loggingLabelOf(s.logging)),
+  "play-macro": (s) =>
+    s.runningAutomation === undefined ? null : runAutomationLabelOf(s.runningAutomation),
+  "toggle-pin-tab": (s) => (s.pinned === undefined ? null : pinLabelOf(s.pinned)),
+};
+
+/**
+ * One toggle's label in `state`, or `null` when the action is no toggle or
+ * `state` lacks what its label is made from. `actionLabel` reads this.
+ */
+export function commandStateLabel(
+  action: string,
+  state: Partial<CommandToggleState>
+): string | null {
+  return STATE_LABELS[action]?.(state) ?? null;
+}
+
 /** Each toggle command's label now, keyed by its keybinding action id. */
 export function commandStateLabels(state: CommandToggleState): Readonly<Record<string, string>> {
-  return {
-    "toggle-macro-recording": recordLabelOf(state.recording, state.runTarget),
-    "toggle-broadcast": broadcastLabelOf(state.broadcasting, state.lastBroadcastScope),
-    "toggle-session-logging": loggingLabelOf(state.logging),
-    "play-macro": runAutomationLabelOf(state.runningAutomation),
-    "toggle-pin-tab": pinLabelOf(state.pinned),
-  };
+  const labels: Record<string, string> = {};
+  for (const action of Object.keys(STATE_LABELS)) {
+    labels[action] = commandStateLabel(action, state) ?? "";
+  }
+  return labels;
 }

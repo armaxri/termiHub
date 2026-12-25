@@ -22,7 +22,7 @@ import {
   useMenuAfterClose,
   type InlineRenameInputProps,
 } from "@/components/ui";
-import { getActionAccelerator, withActionAccelerator } from "@/services/keybindings";
+import { actionLabel, actionMenuEntry, actionTitle } from "@/services/actionLabel";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./TabGroupChips.css";
 import { CutName } from "@/components/ui/TruncatedText";
@@ -88,8 +88,8 @@ export function TabGroupChips() {
       document.querySelector<HTMLElement>(`[data-testid="tab-group-chip-${id}"]`)?.focus(),
   });
   const [colorGroupId, setColorGroupId] = useState<string | null>(null);
-  const newTabGroupText = "New tab group";
-  const newTabGroupLabel = withActionAccelerator(newTabGroupText, "new-tab-group");
+  const newTabGroupText = actionLabel("new-tab-group");
+  const newTabGroupLabel = actionTitle("new-tab-group");
   const showChips = tabGroups.length > 1;
   // Chips past the strip's edge fade out there, never a clipped "Product…c" (#6452).
   const overflowRef = useEdgeOverflowMarks<HTMLDivElement>();
@@ -386,9 +386,8 @@ export function tabGroupChipMenuItems(input: TabGroupChipMenuInput): TabMenuEntr
     {
       kind: "item",
       testId: "tab-group-ctx-new",
-      label: "New tab group",
       icon: Layers,
-      shortcut: getActionAccelerator("new-tab-group"),
+      ...actionMenuEntry("new-tab-group"),
       onSelect: input.onNewGroup,
     },
     { kind: "separator" },
@@ -430,9 +429,8 @@ export function tabGroupChipMenuItems(input: TabGroupChipMenuInput): TabMenuEntr
       {
         kind: "item",
         testId: "tab-group-ctx-close",
-        label: "Close group",
         icon: X,
-        shortcut: getActionAccelerator("close-tab-group"),
+        ...actionMenuEntry("close-tab-group"),
         onSelect: input.onClose,
       }
     );
