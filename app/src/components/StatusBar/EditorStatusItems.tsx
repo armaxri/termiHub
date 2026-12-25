@@ -156,7 +156,7 @@ export function IndentationMenu({ tabSize, insertSpaces, onSelect }: Indentation
         key={indentValue(size, spaces)}
         value={indentValue(size, spaces)}
         icon={<MenuTick />}
-        data-testid={`indent-${spaces ? "spaces" : "tabs"}-${size}`}
+        data-testid={spaces ? `indent-spaces-${size}` : `indent-tabs-${size}`}
       >
         {indentLabel(size, spaces)}
       </MenuRadioItem>
