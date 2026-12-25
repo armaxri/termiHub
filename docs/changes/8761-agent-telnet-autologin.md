@@ -6,4 +6,4 @@
   Edit connection opens the agent's saved connection on the field to fix. The
   password is never sent with the report or shown (#8761).
 
-<!-- system-test-gap: #8768 the system-test harness has no agent + telnet path yet -->
+<!-- system-test: tests/system/tests/test_telnet.py -->
