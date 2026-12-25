@@ -1,12 +1,13 @@
 import { useRef, useState } from "react";
-import { Copy } from "lucide-react";
-import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
 import { Modal, Button, InlineStatus, SecretField } from "@/components/ui";
-import { ICON_SIZE } from "@/components/ui/iconSize";
-import { cancelConnecting, installSshPublicKey, readSshPublicKey } from "@/services/api";
+import {
+  CopyPublicKeyButton,
+  CopyPublicKeyResult,
+  useCopyPublicKey,
+} from "@/components/CopyPublicKey";
+import { cancelConnecting, installSshPublicKey } from "@/services/api";
 import { newId } from "@/services/transport/ids";
 import { isAuthFailure, backendErrorMessage } from "@/utils/backendErrorCode";
-import { errorMessage } from "@/utils/errorMessage";
 import { withLoggedFallback } from "@/utils/loggedFallback";
 import {
   formPassword,
@@ -47,7 +48,7 @@ export function InstallSshKeyDialog({
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<InstallResult | null>(null);
-  const [copyStatus, setCopyStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const copy = useCopyPublicKey({ keyPath });
   const [switched, setSwitched] = useState(false);
   const connectIdRef = useRef<string | null>(null);
 
@@ -66,7 +67,7 @@ export function InstallSshKeyDialog({
       setPasswordError(null);
       setError(null);
       setResult(null);
-      setCopyStatus(null);
+      copy.reset();
       setSwitched(false);
     }
   }
@@ -108,15 +109,6 @@ export function InstallSshKeyDialog({
       );
     }
     onOpenChange(next);
-  };
-
-  const handleCopy = async () => {
-    try {
-      await writeClipboard(await readSshPublicKey(keyPath));
-      setCopyStatus({ ok: true, text: "Public key copied to the clipboard." });
-    } catch (err) {
-      setCopyStatus({ ok: false, text: errorMessage(err) });
-    }
   };
 
   const handleSwitch = () => {
@@ -169,29 +161,14 @@ export function InstallSshKeyDialog({
             : "Save and connect to sign in with the key."}
         </p>
       )}
-      {copyStatus && (
-        <InlineStatus
-          kind={copyStatus.ok ? "success" : "error"}
-          message={copyStatus.text}
-          testId="install-ssh-key-copy-status"
-        />
-      )}
+      <CopyPublicKeyResult status={copy.status} testId="install-ssh-key-copy-status" />
     </div>
   );
 
   const resultFooter = (
     <>
       {result?.offerCopy && (
-        <Button
-          key="copy"
-          variant="secondary"
-          icon={<Copy size={ICON_SIZE.sm} aria-hidden="true" />}
-          onClick={handleCopy}
-          errorToast={false}
-          data-testid="install-ssh-key-copy"
-        >
-          Copy public key
-        </Button>
+        <CopyPublicKeyButton key="copy" action={copy} testId="install-ssh-key-copy" />
       )}
       {result?.kind === "error" && !result.offerCopy && (
         <Button

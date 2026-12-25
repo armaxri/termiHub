@@ -7,6 +7,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { TerminalSlot } from "./SplitView";
+import { withTooltip } from "@/test/tooltip";
 import {
   consumeTerminalRefocusPending,
   markTerminalRefocusPending,
@@ -80,7 +81,7 @@ afterEach(() => {
 
 function render(isVisible = true): void {
   act(() => {
-    root.render(<TerminalSlot tabId={TAB} isVisible={isVisible} />);
+    root.render(withTooltip(<TerminalSlot tabId={TAB} isVisible={isVisible} />));
   });
 }
 

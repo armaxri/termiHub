@@ -114,6 +114,15 @@ export function reconnectActionFor(
 }
 
 /**
+ * Whether Retry can help with `failure` (#8664): not when its hint says
+ * "Retry won't help…". The failed open demotes Retry by this rule and the
+ * failed save or reload hides it, so the hint and the button never disagree.
+ */
+export function retryCanHelp(failure: Pick<EditorFailure, "hint">): boolean {
+  return failure.hint === null;
+}
+
+/**
  * The plain cause of a permission refusal, in the access the verb needed
  * (#8313): a save needs write access, an open or a reload read access.
  */

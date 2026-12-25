@@ -5,6 +5,7 @@ import { getComposedLayout } from "@/store/layoutHelpers";
 import type { PluginSessionExit } from "@/store/sessionBridge";
 import { usePluginSandbox } from "@/store/usePluginSandbox";
 import { findLeafByTab } from "@/utils/panelTree";
+import { t } from "@/i18n/catalog";
 import { Button, PANE_NOTICE_ICON_SIZE } from "@/components/ui";
 import { TerminalPaneNotice } from "./TerminalPaneNotice";
 import { pluginExitHeading, pluginExitReason } from "./pluginExitCopy";
@@ -96,7 +97,7 @@ export function TerminalPluginExitOverlay({
       variant="plugin-exit"
       tone="error"
       onDismiss={handleDismiss}
-      dismissLabel="Dismiss and view scrollback"
+      dismissLabel={t("terminal.notice.dismiss")}
       data-testid="terminal-disconnect-overlay"
       dismissTestId="terminal-disconnect-dismiss-btn"
       bodyTestId="terminal-plugin-exit"

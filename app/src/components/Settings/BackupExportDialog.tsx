@@ -13,7 +13,8 @@ import type { CredentialStorageMode, OsAuthInfo } from "@/types/credential";
 import { useOsAuthInfo } from "@/hooks/useOsAuthInfo";
 import { Modal, Button, Checkbox, InlineStatus, toast, SecretField } from "@/components/ui";
 import type { ToastOptions } from "@/components/ui";
-import { MIN_EXPORT_PASSPHRASE_LENGTH, ratePassphrase } from "@/utils/passphraseStrength";
+import { MIN_EXPORT_PASSPHRASE_LENGTH } from "@/utils/passphraseStrength";
+import { NewSecretFields } from "@/components/CredentialStorage/NewSecretFields";
 import { errorMessage } from "@/utils/errorMessage";
 import { getBasename, parentDir } from "@/utils/paths";
 import { fileManagerActionLabel } from "@/utils/platform";
@@ -194,7 +195,6 @@ export function BackupExportDialog({ open, onOpenChange, onSaved }: BackupExport
   const steps = backupExportSteps(needsMasterPassword);
   const stepIndex = Math.max(0, steps.indexOf(step));
   const isLastStep = stepIndex === steps.length - 1;
-  const strength = ratePassphrase(passphrase);
 
   const form: ExportForm = {
     mode,
@@ -388,37 +388,25 @@ export function BackupExportDialog({ open, onOpenChange, onSaved }: BackupExport
       )}
       {encrypt && (
         <>
-          <SecretField
-            label="Backup passphrase"
-            labelTestId="backup-export-passphrase-label"
-            fieldTestId="backup-export-passphrase-field"
-            hint={
-              passphrase.length > 0 ? (
-                <span
-                  className={`credential-vault__strength credential-vault__strength--${strength.strength}`}
-                  data-testid="backup-export-strength"
-                  aria-live="polite"
-                >
-                  {strength.hint}
-                </span>
-              ) : (
-                `At least ${MIN_EXPORT_PASSPHRASE_LENGTH} characters.`
-              )
-            }
-            id="backup-export-passphrase"
-            value={passphrase}
-            onChange={(e) => setPassphrase(e.target.value)}
+          <NewSecretFields
+            secret={passphrase}
+            confirm={confirm}
+            onSecretChange={setPassphrase}
+            onConfirmChange={setConfirm}
+            kind="passphrase"
+            noun="backup passphrase"
+            min={MIN_EXPORT_PASSPHRASE_LENGTH}
+            strength
             autoFocus
-            data-testid="backup-export-passphrase"
-          />
-          <SecretField
-            label="Repeat backup passphrase"
-            labelTestId="backup-export-confirm-label"
-            fieldTestId="backup-export-confirm-field"
-            id="backup-export-confirm"
-            value={confirm}
-            onChange={(e) => setConfirm(e.target.value)}
-            data-testid="backup-export-confirm"
+            testIdPrefix="backup-export-passphrase"
+            inputTestId="backup-export-passphrase"
+            confirmTestId="backup-export-confirm"
+            fieldTestId="backup-export-passphrase-field"
+            confirmFieldTestId="backup-export-confirm-field"
+            labelTestId="backup-export-passphrase-label"
+            confirmLabelTestId="backup-export-confirm-label"
+            strengthTestId="backup-export-strength"
+            mismatchTestId="backup-export-mismatch"
           />
         </>
       )}

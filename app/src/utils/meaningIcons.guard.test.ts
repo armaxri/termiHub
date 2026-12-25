@@ -515,7 +515,8 @@ describe("a failure or warning never draws the circle-! (#8235)", () => {
       [path.join("components", "Sidebar", "FileListingError.tsx"), failure],
       [path.join("components", "FileEditor", "EditorLoadError.tsx"), failure],
       [path.join("components", "FileEditor", "SaveErrorBanner.tsx"), failure],
-      [path.join("components", "FileEditor", "FileEditor.tsx"), warning],
+      [path.join("components", "FileEditor", "FileConflictBanner.tsx"), warning],
+      [path.join("components", "FileEditor", "FileGoneBanner.tsx"), warning],
       [path.join("components", "Settings", "settingsSavedAck.tsx"), failure],
       [path.join("components", "Settings", "SettingsPanel.tsx"), failure],
       [path.join("components", "Settings", "CustomRuleEditor.tsx"), failure],
@@ -977,8 +978,13 @@ describe("Connect has one glyph (#8266)", () => {
 describe("Retry now is Retry, Wake is power (#8267)", () => {
   it("the connect overlay's Retry and Retry now draw the refresh glyph", () => {
     const overlay = sourceOf(path.join("components", "Terminal", "TerminalConnectionOverlay.tsx"));
-    expect(overlay).toMatch(/retryNowBtn = [^]*?icon=\{<MEANING_ICONS\.retry\b[^]*?Retry now/);
-    expect(overlay).toMatch(/icon=\{<MEANING_ICONS\.retry\b[^>]*\/>\}\s*onClick=\{handleRetry\}/);
+    expect(overlay).toMatch(
+      /retryNowBtn = [^]*?icon=\{<MEANING_ICONS\.retry\b[^]*?t\("drop\.retryNow"\)/
+    );
+    // The resting Retry is the shared failure row's (#8642).
+    expect(overlay).toMatch(/<ConnectFailureActions[^]*?:\s*handleRetry\b/);
+    const failure = sourceOf(path.join("components", "Terminal", "ConnectFailure.tsx"));
+    expect(failure).toMatch(/icon=\{<MEANING_ICONS\.retry\b[^>]*\/>\}\s*onClick=\{onRetry\}/);
   });
 
   it("Wake draws the power glyph", () => {
@@ -1046,6 +1052,8 @@ const ROTATE_CCW_ALLOWED: string[] = [
   path.join("components", "CrashScreens", "RootCrashScreen.tsx"),
   path.join("components", "ui", "ErrorBoundary.tsx"),
   path.join("components", "FileEditor", "FileEditor.tsx"),
+  path.join("components", "FileEditor", "FileConflictBanner.tsx"),
+  path.join("components", "FileEditor", "CompareDialog.tsx"),
   // Run again is MEANING_ICONS.runAgain (#8585), so the meaning map imports it.
   MEANING_MAP,
   // Set up again: the agent setup's "Set up again".

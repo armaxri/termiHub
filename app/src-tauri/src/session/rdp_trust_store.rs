@@ -27,11 +27,31 @@
 //! The format version is kept in a `<file>.version` sidecar, and loading is
 //! version-gated with backup + per-entry salvage of a corrupt file (#2745) —
 //! see [`trust_store_file`](super::trust_store_file).
+//!
+//! ## Certificate details (#8656)
+//!
+//! The settings page shows when each remembered certificate was trusted and
+//! its subject. Those details live in a second file,
+//! `rdp_known_hosts.meta.json`, exactly as the SSH store keeps its key details
+//! in `ssh_known_hosts.meta.json`:
+//!
+//! ```json
+//! { "server.example:3389": { "sha256:AB:CD:…": { "subject": "CN=server.example",
+//!                                                "added_at": "2026-12-25T10:00:00Z" } } }
+//! ```
+//!
+//! The trust file itself is untouched, so every existing store loads unchanged
+//! and older builds keep reading it. The details are display-only: they never
+//! decide trust. A certificate without details (remembered before this change,
+//! or by an older build) shows without them; a missing or unreadable details
+//! file starts empty. Details of a certificate no longer trusted are dropped
+//! when it is forgotten.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use serde::{Deserialize, Serialize};
 use tracing::warn;
 
 use super::trust_store_file::{self, PersistError};
@@ -39,6 +59,59 @@ use crate::connection::recovery::RecoveryWarning;
 
 /// The trust-store file name inside the config directory.
 const FILE_NAME: &str = "rdp_known_hosts.json";
+
+/// The certificate-details file name inside the config directory (#8656).
+pub(crate) const META_FILE_NAME: &str = "rdp_known_hosts.meta.json";
+
+/// Display details of one remembered certificate (#8656). Both fields are
+/// optional so a certificate remembered before details existed needs no
+/// migration.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CertDetails {
+    /// The certificate subject as the server presented it, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subject: Option<String>,
+    /// When the certificate was trusted, as an RFC 3339 UTC timestamp.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub added_at: Option<String>,
+}
+
+/// `host:port` → fingerprint → details.
+pub(crate) type CertMeta = BTreeMap<String, BTreeMap<String, CertDetails>>;
+
+/// One remembered certificate with its details, for the settings UI (#8656).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrustedCert {
+    /// The SHA-256 public-key fingerprint.
+    pub fingerprint: String,
+    /// The certificate subject, when known.
+    pub subject: Option<String>,
+    /// When the certificate was trusted (RFC 3339), when known.
+    pub added_at: Option<String>,
+}
+
+/// The current time as the RFC 3339 UTC timestamp stored in `added_at`.
+fn now_rfc3339() -> String {
+    chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+}
+
+/// Load the certificate-details file. Never fails: details are display-only,
+/// so a missing or unreadable file starts empty (logged) rather than blocking
+/// trust.
+pub(crate) fn load_meta(path: &Path) -> CertMeta {
+    let bytes = match std::fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return CertMeta::new(),
+        Err(e) => {
+            warn!(path = %path.display(), error = %e, "cannot read RDP certificate details");
+            return CertMeta::new();
+        }
+    };
+    serde_json::from_slice(&bytes).unwrap_or_else(|e| {
+        warn!(path = %path.display(), error = %e, "ignoring unreadable RDP certificate details");
+        CertMeta::new()
+    })
+}
 
 /// The verdict of consulting the trust store for a presented fingerprint.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,6 +134,11 @@ pub struct RdpTrustStore {
     path: Option<PathBuf>,
     /// host → accepted fingerprints.
     entries: Mutex<BTreeMap<String, Vec<String>>>,
+    /// Display details per remembered certificate (#8656), persisted beside
+    /// the store.
+    meta: Mutex<CertMeta>,
+    /// The clock stamping `added_at` (a seam for tests).
+    now: fn() -> String,
     /// `Some(reason)` when the file on disk must never be written by this
     /// build (newer/unknown format, or corrupt and not backed up) — #2745.
     write_refused: Mutex<Option<String>>,
@@ -79,9 +157,12 @@ impl RdpTrustStore {
     pub fn open(config_dir: PathBuf) -> Self {
         let path = config_dir.join(FILE_NAME);
         let loaded = trust_store_file::load(&path, FILE_NAME);
+        let meta = load_meta(&config_dir.join(META_FILE_NAME));
         Self {
             path: Some(path),
             entries: Mutex::new(loaded.entries),
+            meta: Mutex::new(meta),
+            now: now_rfc3339,
             write_refused: Mutex::new(loaded.write_refused),
             load_warnings: Mutex::new(loaded.warnings),
         }
@@ -93,6 +174,8 @@ impl RdpTrustStore {
         Self {
             path: None,
             entries: Mutex::new(BTreeMap::new()),
+            meta: Mutex::new(CertMeta::new()),
+            now: now_rfc3339,
             write_refused: Mutex::new(None),
             load_warnings: Mutex::new(Vec::new()),
         }
@@ -137,22 +220,90 @@ impl RdpTrustStore {
     ///
     /// Idempotent: remembering an already-trusted pair is a no-op. Persistence
     /// failures are logged, not surfaced — the in-memory decision still holds for
-    /// the session.
+    /// the session. The date it was trusted is recorded (#8656).
     pub fn remember(&self, host: &str, fingerprint: &str) {
+        self.remember_cert(host, fingerprint, None);
+    }
+
+    /// Remember `fingerprint` as trusted for `host` and persist immediately,
+    /// recording the certificate subject and the date it was trusted for the
+    /// settings UI (#8656). Idempotent: remembering an already-trusted
+    /// certificate again keeps its date and only fills a missing subject.
+    /// Persistence failures are logged, not surfaced.
+    pub fn remember_cert(&self, host: &str, fingerprint: &str, subject: Option<&str>) {
         {
             let mut entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
             let fps = entries.entry(host.to_string()).or_default();
-            if fps.iter().any(|f| f == fingerprint) {
+            let known = fps.iter().any(|f| f == fingerprint);
+            if !known {
+                fps.push(fingerprint.to_string());
+            }
+            let mut meta = self.meta.lock().unwrap_or_else(|e| e.into_inner());
+            let details = meta
+                .entry(host.to_string())
+                .or_default()
+                .entry(fingerprint.to_string())
+                .or_default();
+            let mut changed = !known;
+            if !known && details.added_at.is_none() {
+                details.added_at = Some((self.now)());
+            }
+            if details.subject.is_none() {
+                if let Some(s) = subject.filter(|s| !s.is_empty()) {
+                    details.subject = Some(s.to_string());
+                    changed = true;
+                }
+            }
+            if !changed {
                 return;
             }
-            fps.push(fingerprint.to_string());
         }
         self.persist();
+    }
+
+    /// Every remembered host with its certificates and their details, for the
+    /// trust-management settings UI (#8656). Certificates keep their stored
+    /// order; one without recorded details has `None` for them.
+    pub fn trusted_certs(&self) -> BTreeMap<String, Vec<TrustedCert>> {
+        let entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
+        let meta = self.meta.lock().unwrap_or_else(|e| e.into_inner());
+        entries
+            .iter()
+            .map(|(host, fps)| {
+                let certs = fps
+                    .iter()
+                    .map(|fp| {
+                        let details = meta.get(host).and_then(|m| m.get(fp));
+                        TrustedCert {
+                            fingerprint: fp.clone(),
+                            subject: details.and_then(|d| d.subject.clone()),
+                            added_at: details.and_then(|d| d.added_at.clone()),
+                        }
+                    })
+                    .collect();
+                (host.clone(), certs)
+            })
+            .collect()
+    }
+
+    /// The certificates remembered for `host` with their details (#8656);
+    /// empty when the host has none.
+    #[cfg(test)]
+    pub fn certs_for(&self, host: &str) -> Vec<TrustedCert> {
+        self.trusted_certs().remove(host).unwrap_or_default()
+    }
+
+    /// Use `now` to stamp `added_at` (tests).
+    #[cfg(test)]
+    pub fn with_clock(mut self, now: fn() -> String) -> Self {
+        self.now = now;
+        self
     }
 
     /// Snapshot every remembered host and its trusted fingerprints, for the
     /// trust-management settings UI (#1784). Cloned so callers never hold the
     /// lock; the store is tiny.
+    #[cfg(test)]
     pub fn entries(&self) -> BTreeMap<String, Vec<String>> {
         self.entries
             .lock()
@@ -177,6 +328,9 @@ impl RdpTrustStore {
             if fps.is_empty() {
                 entries.remove(host);
             }
+            if removed {
+                self.drop_details(host, Some(fingerprint));
+            }
             removed
         };
         if removed {
@@ -190,12 +344,35 @@ impl RdpTrustStore {
     pub fn forget_host(&self, host: &str) -> bool {
         let removed = {
             let mut entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
-            entries.remove(host).is_some()
+            let removed = entries.remove(host).is_some();
+            if removed {
+                self.drop_details(host, None);
+            }
+            removed
         };
         if removed {
             self.persist();
         }
         removed
+    }
+
+    /// Drop the details of one forgotten certificate of `host`, or of all its
+    /// certificates when `fingerprint` is `None` (#8656).
+    fn drop_details(&self, host: &str, fingerprint: Option<&str>) {
+        let mut meta = self.meta.lock().unwrap_or_else(|e| e.into_inner());
+        match fingerprint {
+            Some(fp) => {
+                if let Some(certs) = meta.get_mut(host) {
+                    certs.remove(fp);
+                    if certs.is_empty() {
+                        meta.remove(host);
+                    }
+                }
+            }
+            None => {
+                meta.remove(host);
+            }
+        }
     }
 
     /// Drain the problems found when the store was loaded (newer format,
@@ -226,7 +403,7 @@ impl RdpTrustStore {
         }
         let entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
         match trust_store_file::persist(path, &entries, FILE_NAME) {
-            Ok(()) => {}
+            Ok(()) => self.persist_meta(path, &entries),
             Err(PersistError::Refused(reason)) => {
                 warn!(path = %path.display(), "not persisting RDP trust store: {reason}");
                 *refused = Some(reason);
@@ -236,7 +413,36 @@ impl RdpTrustStore {
             }
         }
     }
+
+    /// Write the certificate details beside the store (#8656), keeping only
+    /// certificates that are still trusted. Best effort: details are
+    /// display-only, so a failure is logged and never affects trust.
+    fn persist_meta(&self, store_path: &Path, entries: &BTreeMap<String, Vec<String>>) {
+        let mut meta = self.meta.lock().unwrap_or_else(|e| e.into_inner());
+        meta.retain(|host, certs| {
+            let Some(fps) = entries.get(host) else {
+                return false;
+            };
+            certs.retain(|fp, _| fps.contains(fp));
+            !certs.is_empty()
+        });
+        let meta_path = store_path.with_file_name(META_FILE_NAME);
+        let json = match serde_json::to_string_pretty(&*meta) {
+            Ok(json) => json,
+            Err(e) => {
+                warn!(error = %e, "cannot serialize RDP certificate details");
+                return;
+            }
+        };
+        if let Err(e) = crate::utils::fs::write_atomic(&meta_path, json) {
+            warn!(path = %meta_path.display(), error = %e, "failed to persist RDP certificate details");
+        }
+    }
 }
+
+#[cfg(test)]
+#[path = "rdp_trust_store_details_tests.rs"]
+mod details_tests;
 
 #[cfg(test)]
 mod tests {
@@ -330,11 +536,16 @@ mod tests {
             .map(|e| e.file_name().to_string_lossy().into_owned())
             .collect();
         names.sort();
-        // The store file plus its format-version sidecar (#2745), nothing else.
+        // The store file, its details file (#8656) and its format-version
+        // sidecar (#2745), nothing else.
         assert_eq!(
             names,
-            vec![FILE_NAME.to_string(), format!("{FILE_NAME}.version")],
-            "atomic persist must leave only the store file and its sidecar, got {names:?}"
+            vec![
+                FILE_NAME.to_string(),
+                format!("{FILE_NAME}.version"),
+                META_FILE_NAME.to_string(),
+            ],
+            "atomic persist must leave only the store files, got {names:?}"
         );
     }
 

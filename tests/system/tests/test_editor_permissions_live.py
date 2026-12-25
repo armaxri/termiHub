@@ -8,7 +8,7 @@ user sees:
 - **Read-only badge + banner (#1325)** — opening the fixtures' root-owned
   ``/etc/termihub-elevated-target.txt`` on ``ssh-sudo`` and ``ssh-nosudo`` shows
   the Read-only badge and banner; both hosts have a shell, so the primary action
-  is "Edit with sudo", never the SFTP-only fallback.
+  is "Save with sudo…", never the SFTP-only fallback.
 - **Elevated (sudo) save (#1329)** — on ``ssh-sudo`` a wrong sudo password is
   re-prompted ("Attempt 2 of 3"), the right one saves: the tab enters sudo mode,
   the dirty flag clears, and the root-owned file on the host really changed.
@@ -115,8 +115,8 @@ class TestEditorPermissionsLive(
         assert self.driver.exists(self.REMOTE_BADGE)
         assert self.driver.exists(self.READONLY_BADGE)
         assert self.driver.exists(self.READONLY_BANNER)
-        # A shell host can elevate: "Edit with sudo" replaces Save …
-        assert self.driver.exists(self.EDIT_WITH_SUDO)
+        # A shell host can elevate: "Save with sudo…" replaces Save …
+        assert self.driver.exists(self.SAVE_WITH_SUDO)
         assert not self.driver.exists(self.SAVE)
         # … and the SFTP-only fallback actions are not offered.
         assert not self.driver.exists(self.SAVE_COPY)
@@ -148,7 +148,7 @@ class TestEditorPermissionsLive(
 
         self.dirty_editor()
         self.wait(lambda: self.editor_tab_dirty(tab["id"]), what="the tab to become dirty")
-        self.driver.click(self.EDIT_WITH_SUDO)
+        self.driver.click(self.SAVE_WITH_SUDO)
 
         # A wrong password keeps the prompt open and says so.
         self.submit_sudo_password(f"wrong-{unique_name('pw')}")

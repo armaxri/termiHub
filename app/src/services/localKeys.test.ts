@@ -6,6 +6,7 @@ import {
   formatLocalKeys,
   localKeyAriaTokens,
   localKeyContext,
+  localKeyKeys,
   localKeyShortcut,
   localKeysMarkdownRows,
   type LocalKeyContextId,
@@ -178,6 +179,23 @@ describe("local keys table (#6597)", () => {
         );
       }
     }
+  });
+});
+
+describe("keys that differ on macOS (#8590)", () => {
+  const focus = localKeyContext("notifications").keys.find((k) => k.id === "focus")!;
+
+  it("uses a key's macOS keys on macOS only", () => {
+    expect(localKeyKeys(focus, true)).toEqual(["Mod+Alt+T"]);
+    expect(localKeyKeys(focus, false)).toEqual(["Ctrl+Shift+F8"]);
+    expect(formatLocalKeys(localKeyKeys(focus, true), true)).toEqual(["Cmd+Alt+T"]);
+  });
+
+  it("names the macOS keys after the others in the docs row", () => {
+    expect(localKeysMarkdownRows(localKeyContext("notifications"))[0]).toBe(
+      "| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F8</kbd> (macOS: <kbd>Cmd</kbd>+<kbd>Alt</kbd>+<kbd>T</kbd>) | " +
+        `${focus.action} |`
+    );
   });
 });
 

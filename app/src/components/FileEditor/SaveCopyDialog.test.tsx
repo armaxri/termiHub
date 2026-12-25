@@ -30,7 +30,7 @@ function handlers() {
 function render(props: Partial<SaveCopyDialogProps> = {}, h = handlers()) {
   const merged: SaveCopyDialogProps = {
     open: true,
-    defaultPath: "/home/user/report.log.copy",
+    defaultPath: "/home/user/report (copy).log",
     busy: false,
     onSubmit: h.onSubmit,
     onCancel: h.onCancel,
@@ -55,6 +55,20 @@ describe("SaveCopyDialog", () => {
     container.remove();
   });
 
+  it("submits exactly once per Enter in the path field (#8651)", () => {
+    const h = render();
+    act(() => {
+      pathInput().dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })
+      );
+    });
+    expect(h.onSubmit).toHaveBeenCalledTimes(1);
+    expect(h.onSubmit).toHaveBeenCalledWith({
+      kind: "remote",
+      path: "/home/user/report (copy).log",
+    });
+  });
+
   it("renders nothing while closed", () => {
     render({ open: false });
     expect(queryDoc("save-copy-dialog")).toBeNull();
@@ -65,15 +79,14 @@ describe("SaveCopyDialog", () => {
     const dialog = queryDoc("save-copy-dialog");
     expect(dialog).not.toBeNull();
     expect(dialog?.textContent).toContain("Save a copy");
-    expect(dialog?.textContent).toContain("read-only");
-    expect(pathInput().value).toBe("/home/user/report.log.copy");
+    expect(pathInput().value).toBe("/home/user/report (copy).log");
   });
 
   it("submits the trimmed path via the confirm button", () => {
     const h = render();
     setPath("  /srv/out.log  ");
     act(() => queryDoc("save-copy-submit")?.click());
-    expect(h.onSubmit).toHaveBeenCalledWith("/srv/out.log");
+    expect(h.onSubmit).toHaveBeenCalledWith({ kind: "remote", path: "/srv/out.log" });
   });
 
   it("submits on Enter in the path field", () => {
@@ -82,7 +95,32 @@ describe("SaveCopyDialog", () => {
     act(() => {
       pathInput().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     });
-    expect(h.onSubmit).toHaveBeenCalledWith("/tmp/copy.txt");
+    expect(h.onSubmit).toHaveBeenCalledTimes(1);
+    expect(h.onSubmit).toHaveBeenCalledWith({ kind: "remote", path: "/tmp/copy.txt" });
+  });
+
+  it("shows the explanation as visible body text, saying unsaved edits are included (#8662)", () => {
+    render();
+    const text = queryDoc("save-copy-explanation");
+    expect(text).not.toBeNull();
+    expect(text?.textContent).toContain("including unsaved changes");
+    // Visible: it sits in the dialog body, not in a 1px screen-reader-only clip.
+    expect(text?.closest(".ui-modal__body")).not.toBeNull();
+    expect((text as HTMLElement).style.clip).toBe("");
+    // The dialog is described by that visible text.
+    expect(queryDoc("save-copy-dialog")?.getAttribute("aria-describedby")).toBe(text?.id);
+  });
+
+  it("names the host and offers this computer as the other destination (#8662)", () => {
+    const h = render({ hostName: "web1" });
+    expect(queryDoc("save-copy-dest-remote")).not.toBeNull();
+    expect(queryDoc("save-copy-dialog")?.textContent).toContain("On web1");
+    act(() => queryDoc("save-copy-dest-local")?.click());
+    // No remote path on this computer: the native Save dialog picks it next.
+    expect(queryDoc("save-copy-input")).toBeNull();
+    expect(queryDoc("save-copy-submit")?.textContent).toContain("Choose location");
+    act(() => queryDoc("save-copy-submit")?.click());
+    expect(h.onSubmit).toHaveBeenCalledWith({ kind: "local" });
   });
 
   it("disables submit and ignores confirm when the path is blank", () => {
@@ -116,5 +154,14 @@ describe("SaveCopyDialog", () => {
     render({ open: false, defaultPath: "/a/first.copy" }, h);
     render({ open: true, defaultPath: "/b/second.copy" }, h);
     expect(pathInput().value).toBe("/b/second.copy");
+  });
+
+  it("starts on the remote destination again when reopened", () => {
+    const h = render();
+    act(() => queryDoc("save-copy-dest-local")?.click());
+    expect(queryDoc("save-copy-input")).toBeNull();
+    render({ open: false }, h);
+    render({ open: true }, h);
+    expect(queryDoc("save-copy-input")).not.toBeNull();
   });
 });

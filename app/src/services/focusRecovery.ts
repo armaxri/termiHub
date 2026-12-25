@@ -22,6 +22,7 @@
  * or a component's own focus target keeps focus.
  */
 import { focusLandmarkRegion } from "./landmarkFocus";
+import { FOCUS_TERMINAL_AREA_EVENT } from "./noticeFocus";
 import { isFocusLost } from "@/utils/focusGuard";
 import { clock, type TimerHandle } from "@/utils/clock";
 
@@ -139,12 +140,21 @@ export function installFocusRecovery(): () => void {
     });
   };
 
+  // A floating notice whose opener is gone hands focus to the terminal area
+  // (`returnFocusFrom`, #8590).
+  const onFocusTerminalArea = () => {
+    const main = document.querySelector("main.terminal-view");
+    if (main) focusLandmarkRegion("terminal", main);
+  };
+
   document.addEventListener("focusin", onFocusIn);
+  window.addEventListener(FOCUS_TERMINAL_AREA_EVENT, onFocusTerminalArea);
   const observer = new MutationObserver(check);
   observer.observe(document.body, { childList: true, subtree: true });
 
   return () => {
     document.removeEventListener("focusin", onFocusIn);
+    window.removeEventListener(FOCUS_TERMINAL_AREA_EVENT, onFocusTerminalArea);
     observer.disconnect();
     cancelPending?.();
   };

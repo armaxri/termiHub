@@ -18,11 +18,13 @@ modified: string,
  */
 permissions: string | null, 
 /**
- * Cheap, conservative writability hint derived from the permission string
- * (see [`utils::writable_from_permissions`]): `Some(false)` only when *no*
- * class may write, `Some(true)` when at least one may, `None` when unknown
- * (permissions absent or the backend does not derive it). The authoritative
- * answer for a specific file comes from an SFTP write-open probe.
+ * Writability hint: `Some(false)` read-only, `Some(true)` writable, `None`
+ * unknown (permissions absent or the backend does not derive it). A
+ * listing derives it cheaply from the permission string (see
+ * [`utils::writable_from_permissions`]): `Some(false)` only when *no* class
+ * may write. A local single-file stat asks the OS whether the current user
+ * may write the file (#8664). The authoritative answer for a remote file
+ * comes from an SFTP write-open probe.
  */
 writable: boolean | null, 
 /**

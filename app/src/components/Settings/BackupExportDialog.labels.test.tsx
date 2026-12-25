@@ -143,8 +143,8 @@ describe("BackupExportDialog labels and layout (#5613, #5847)", () => {
       expect(query(`${testId}-label`)).toBe(label);
     };
     await click("backup-export-next");
-    expectLabel("backup-export-passphrase", "Backup passphrase");
-    expectLabel("backup-export-confirm", "Repeat backup passphrase");
+    expectLabel("backup-export-passphrase", "New backup passphrase");
+    expectLabel("backup-export-confirm", "Confirm backup passphrase");
     setInputValue("backup-export-passphrase", PASSPHRASE);
     setInputValue("backup-export-confirm", PASSPHRASE);
     await click("backup-export-next");
