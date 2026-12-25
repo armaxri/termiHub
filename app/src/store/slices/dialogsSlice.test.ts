@@ -85,7 +85,12 @@ describe("dialogsSlice", () => {
 
   it("toggles the recovery dialog without touching the warnings list", () => {
     const warnings: RecoveryWarning[] = [
-      { fileName: "connections.json", message: "corrupt entry skipped", details: null },
+      {
+        fileName: "connections.json",
+        message: "corrupt entry skipped",
+        details: null,
+        kind: "recovered",
+      },
     ];
     store.setState({ recoveryWarnings: warnings });
     store.getState().setRecoveryDialogOpen(true);

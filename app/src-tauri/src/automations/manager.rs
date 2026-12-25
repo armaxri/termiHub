@@ -14,7 +14,7 @@ use super::storage::StoreFile;
 use super::store::{AutomationStore, UnreadableAutomation};
 use super::trust::{ConfirmedCommand, SaveOrigin, Standing, TrustBook};
 use crate::connection::id_changes::ConnectionIdRemap;
-use crate::connection::recovery::RecoveryWarning;
+use crate::connection::recovery::{RecoveryWarning, RecoveryWarningKind};
 use crate::utils::errors::TerminalError;
 use crate::utils::reorder::reorder_by_ids;
 
@@ -402,6 +402,7 @@ fn remap_raw_connection_ids(ids: Option<&mut Value>, remap: &ConnectionIdRemap) 
 /// Reports an automation that is kept but cannot be used here.
 fn unreadable_warning(entry: &UnreadableAutomation) -> RecoveryWarning {
     RecoveryWarning {
+        kind: RecoveryWarningKind::Recovered,
         file_name: AutomationStore::FILE_NAME.to_string(),
         message: format!(
             "The automation {} cannot be read by this version of termiHub. It is kept \

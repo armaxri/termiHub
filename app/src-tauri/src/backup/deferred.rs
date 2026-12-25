@@ -43,7 +43,7 @@ use tracing::{error, info, warn};
 use zeroize::{Zeroize, Zeroizing};
 
 use super::commit::sha256_hex;
-use crate::connection::recovery::RecoveryWarning;
+use crate::connection::recovery::{RecoveryWarning, RecoveryWarningKind};
 use crate::credential::biometric_slot::SecretSlot;
 use crate::credential::types::CredentialKey;
 use crate::credential::vault::VaultError;
@@ -325,6 +325,7 @@ fn remove_recorded_key_id(config_dir: &Path) {
 
 fn warning(message: &str, details: String) -> RecoveryWarning {
     RecoveryWarning {
+        kind: RecoveryWarningKind::Recovered,
         file_name: "backup restore".to_string(),
         message: message.to_string(),
         details: Some(details),
