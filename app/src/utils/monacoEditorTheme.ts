@@ -22,7 +22,7 @@ import type { ThemeDefinition } from "@/themes/types";
 import { terminalSearchColors } from "@/components/Terminal/terminalSearchColors";
 
 /** Monaco's built-in theme bases. */
-export type MonacoBase = "vs" | "vs-dark" | "hc-black" | "hc-light";
+type MonacoBase = "vs" | "vs-dark" | "hc-black" | "hc-light";
 
 /** Monaco only parses hex colours (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`). */
 export const HEX_COLOR = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
