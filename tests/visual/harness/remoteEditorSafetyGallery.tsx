@@ -2,8 +2,11 @@
  * The remote file editor's safety states (#7097), from the real components in
  * an editor frame: `?state=reconnecting` / `ended` (the toolbar badge and the
  * connection banner), `save-error` (the save-error banner) and `load-error`
- * (the view in place of a file that could not be read: a lost connection) and
- * `load-permission` (a file the user may not read). `?theme=` is `dark`
+ * (the view in place of a file that could not be read: a lost connection),
+ * `load-permission` (a file the user may not read), and the external-change
+ * banners (#8663): `conflict` (the file changed on the server), `gone` (it was
+ * deleted or moved) and `reload-error` (a reload that could not read it).
+ * `?theme=` is `dark`
  * (default) or `light`. Audited by tests/visual/remoteEditorSafety.spec.ts.
  */
 
@@ -21,6 +24,9 @@ import { EditorLinkBanner } from "../../../app/src/components/FileEditor/EditorL
 import { EditorLoadError } from "../../../app/src/components/FileEditor/EditorLoadError";
 import { EditorFilePath } from "../../../app/src/components/FileEditor/EditorFilePath";
 import { SaveErrorBanner } from "../../../app/src/components/FileEditor/SaveErrorBanner";
+import { FileConflictBanner } from "../../../app/src/components/FileEditor/FileConflictBanner";
+import { FileGoneBanner } from "../../../app/src/components/FileEditor/FileGoneBanner";
+import { fileLocation } from "../../../app/src/components/FileEditor/externalChange";
 import {
   describeEditorFailure,
   type RemoteLink,
@@ -114,6 +120,46 @@ function Gallery(): React.ReactElement {
           onClose={noop}
         />
       </div>
+    );
+  }
+  if (state === "conflict") {
+    return (
+      <Frame link="up">
+        <FileConflictBanner
+          location={fileLocation(true, HOST)}
+          onReload={noop}
+          onKeep={noop}
+          onCompare={noop}
+        />
+      </Frame>
+    );
+  }
+  if (state === "gone") {
+    return (
+      <Frame link="up">
+        <FileGoneBanner
+          fileName={FILE}
+          host={HOST}
+          onRecreate={noop}
+          onSaveCopy={noop}
+          onClose={noop}
+        />
+      </Frame>
+    );
+  }
+  if (state === "reload-error") {
+    return (
+      <Frame link="up">
+        <SaveErrorBanner
+          failure={describeEditorFailure("reload", FILE, new Error("Permission denied"), {
+            remote: true,
+            link: "up",
+            host: HOST,
+          })}
+          onRetry={noop}
+          onDismiss={noop}
+        />
+      </Frame>
     );
   }
   if (state === "save-error") {
