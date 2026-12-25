@@ -199,7 +199,9 @@ describe("requestLaunchWorkspace + ConfirmWorkspaceLaunchDialog", () => {
   });
 
   it("offers Save layout first, which launches once the layout is saved (#8542)", async () => {
-    const save = vi.fn(() => Promise.resolve());
+    const save = vi.fn((name: string) =>
+      Promise.resolve({ id: "ws-new", name, tabCount: 1, skippedTabs: [] })
+    );
     useAppStore.setState({
       saveCurrentAsWorkspace: save as unknown as AppStateSave,
     });
