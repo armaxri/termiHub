@@ -19,6 +19,13 @@ import type { WindowInfoState } from "@/hooks/useWindowInfo";
 const listLocalSessions = vi.fn<() => Promise<LocalSessionInfo[]>>();
 const listSessionOwners = vi.fn<() => Promise<Record<string, string>>>();
 const focusWindow = vi.fn((_label: string) => Promise.resolve());
+const emit = vi.fn((_event: string, _payload?: unknown) => Promise.resolve());
+
+// The chip's show-tab request to the owning window (#8683).
+vi.mock("@tauri-apps/api/event", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tauri-apps/api/event")>()),
+  emit: (event: string, payload?: unknown) => emit(event, payload),
+}));
 
 vi.mock("@/services/api", () => ({
   listLocalSessions: () => listLocalSessions(),
@@ -88,6 +95,7 @@ describe("OpenConnectionsModal — owning-window affordance (#1926)", () => {
     listLocalSessions.mockReset();
     listSessionOwners.mockReset();
     focusWindow.mockClear();
+    emit.mockClear();
     listLocalSessions.mockResolvedValue([OWNED_SESSION, UNCLAIMED_SESSION]);
     listSessionOwners.mockResolvedValue({ "sess-owned": "win-2" });
     windowInfo = { label: "main", name: "Main Window", count: 1 };
@@ -126,9 +134,27 @@ describe("OpenConnectionsModal — owning-window affordance (#1926)", () => {
     const chip = windowChip("Owned Shell");
     await act(async () => {
       chip?.click();
-      await Promise.resolve();
+      for (let i = 0; i < 5; i++) await Promise.resolve();
     });
     expect(focusWindow).toHaveBeenCalledWith("win-2");
+  });
+
+  it("asks the owning window to show the session's tab, then focuses it (#8683)", async () => {
+    windowInfo = { label: "main", name: "Main Window", count: 2 };
+    await renderModal();
+
+    const chip = windowChip("Owned Shell");
+    expect(chip?.getAttribute("aria-label")).toBe("Go to its tab in Window 2");
+    await act(async () => {
+      chip?.click();
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+    });
+    expect(emit).toHaveBeenCalledWith("window-show-tab", {
+      label: "win-2",
+      target: { sessionId: "sess-owned" },
+    });
+    expect(focusWindow).toHaveBeenCalledWith("win-2");
+    expect(emit.mock.invocationCallOrder[0]).toBeLessThan(focusWindow.mock.invocationCallOrder[0]);
   });
 
   it("shows the badge for a normally-opened (non-handoff) session (#1939)", async () => {

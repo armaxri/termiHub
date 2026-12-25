@@ -43,6 +43,8 @@ const EMITTED_WITHOUT_LISTENER: Record<string, string> = {};
 const FRONTEND_EMITTED: Record<string, string> = {
   "settings-reset-applied":
     "a settings reset in one window resets keybindings and layout live in every window (#7138)",
+  "window-show-tab":
+    "the palette or Open Connections asks the window holding a tab to show it (#8683)",
 };
 
 /**
