@@ -576,7 +576,7 @@ describe("FileEditor — elevated (sudo) edit mode (#1329)", () => {
     editContent("127.0.0.1 localhost\nedited\n");
     await flush();
     await act(async () => {
-      (query("file-editor-edit-with-sudo") as HTMLButtonElement).click();
+      (query("file-editor-save-with-sudo") as HTMLButtonElement).click();
     });
     await flush();
 
@@ -916,7 +916,7 @@ describe("FileEditor — sudo host label from the session (#2424 / #2426)", () =
     editContent("127.0.0.1 localhost\nedited\n");
     await flush();
     await act(async () => {
-      (query("file-editor-edit-with-sudo") as HTMLButtonElement).click();
+      (query("file-editor-save-with-sudo") as HTMLButtonElement).click();
     });
     await flush();
 

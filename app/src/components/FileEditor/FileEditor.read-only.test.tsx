@@ -69,7 +69,7 @@ function install(handlers: CommandHandlers): FakeBackend {
     session_realpath: ({ path }) => path,
     watch_local_file: () => undefined,
     unwatch_local_file: () => undefined,
-    local_read_file: () => "127.0.0.1 localhost\n",
+    local_read_file_bytes: () => btoa("127.0.0.1 localhost\n"),
     session_read_file: () => btoa("127.0.0.1 localhost\n"),
     session_stat: ({ path }) => entry(path, null),
     session_has_exec_capability: () => false,
@@ -175,5 +175,25 @@ describe("FileEditor — Save with sudo… (#8664)", () => {
     const text = query("file-editor-readonly-banner")?.textContent ?? "";
     expect(text).toContain("Use Save with sudo… or Save a copy…");
     expect(text).not.toMatch(/will fail/);
+  });
+});
+
+describe("FileEditor — read-only for its encoding and its permissions", () => {
+  it("shows only the encoding notice: no sudo route for bytes it must not rewrite", async () => {
+    // "café = ü\n" in Latin-1: not UTF-8, so the editor opens it read-only (#8661).
+    const latin1 = String.fromCharCode(0x63, 0x61, 0x66, 0xe9, 0x20, 0x3d, 0x20, 0xfc, 0x0a);
+    install({
+      session_read_file: () => btoa(latin1),
+      session_has_exec_capability: () => true,
+      session_check_writable: () => "readOnly",
+    });
+    await renderEditor(REMOTE_META);
+
+    expect(query("file-editor-encoding-banner")).not.toBeNull();
+    expect(query("file-editor-readonly-banner")).toBeNull();
+    expect(query("file-editor-save-with-sudo")).toBeNull();
+    const save = query("file-editor-save") as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    expect(save.title).toContain("isn't UTF-8");
   });
 });
