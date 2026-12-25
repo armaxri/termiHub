@@ -35,6 +35,12 @@ import { SplitView } from "@/components/SplitView";
 import { terminalDispatcher } from "@/services/events";
 import { TAURI_EVENT } from "@/services/eventNames";
 import { sessionLoggingStart, sessionLoggingStop, sessionLoggingStatus } from "@/services/api";
+import { useSessionLoggingStore } from "@/store/sessionLoggingState";
+import {
+  OPEN_BROADCAST_SCOPE_EVENT,
+  requestBroadcastScope,
+  type OpenBroadcastScopeDetail,
+} from "@/utils/broadcastScopeRequest";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendWarn } from "@/utils/frontendLog";
 import { withActionAccelerator } from "@/services/keybindings";
@@ -126,7 +132,8 @@ export function TerminalView() {
   // Session output logging (#1960): the set of session IDs currently logging to
   // a file. The toolbar toggle drives the active terminal's session; the backend
   // is the source of truth, so the active session's state is synced on change.
-  const [loggingSessions, setLoggingSessions] = useState<Set<string>>(new Set());
+  // Shared with the palette, which names the toggle by it (#8734).
+  const loggingSessions = useSessionLoggingStore((s) => s.sessions);
   const activeSessionId = useAppStore((s) => {
     const tab = getActiveTab(s);
     return tab && tab.contentType === "terminal" ? (tab.sessionId ?? null) : null;
@@ -192,14 +199,7 @@ export function TerminalView() {
             id: `session-log-write-error-${activeSessionId}`,
           });
         }
-        setLoggingSessions((prev) => {
-          const isLogging = prev.has(activeSessionId);
-          if (!!status === isLogging) return prev;
-          const next = new Set(prev);
-          if (status) next.add(activeSessionId);
-          else next.delete(activeSessionId);
-          return next;
-        });
+        useSessionLoggingStore.getState().setLogging(activeSessionId, !!status);
       })
       .catch((err: unknown) => {
         // Only the toolbar's logging indicator may be stale; nothing the user did failed.
@@ -229,11 +229,7 @@ export function TerminalView() {
     if (loggingSessions.has(sid)) {
       try {
         await sessionLoggingStop(sid);
-        setLoggingSessions((prev) => {
-          const next = new Set(prev);
-          next.delete(sid);
-          return next;
-        });
+        useSessionLoggingStore.getState().setLogging(sid, false);
       } catch (e) {
         toast.failure({ title: `Couldn't stop logging`, reason: e });
       }
@@ -241,7 +237,7 @@ export function TerminalView() {
     }
     try {
       const path = await sessionLoggingStart(sid, undefined, true);
-      setLoggingSessions((prev) => new Set(prev).add(sid));
+      useSessionLoggingStore.getState().setLogging(sid, true);
       // toast-policy: no-in-place-surface — names the log file on disk
       toast.success(`Logging session output to ${path}`);
     } catch (e) {
@@ -258,11 +254,18 @@ export function TerminalView() {
     const onToggleLogging = () => void toggleLoggingRef.current();
     const onOpenPlayback = (e: Event) =>
       setRunDialog((e as CustomEvent<OpenRunPickerDetail | null>).detail ?? {});
+    // The broadcast toggle asks for the scope rather than widening a custom one (#8734).
+    const onOpenBroadcastScope = (e: Event) => {
+      setBroadcastSourceTabId((e as CustomEvent<OpenBroadcastScopeDetail>).detail.sourceTabId);
+      setBroadcastDialogOpen(true);
+    };
     window.addEventListener(TOGGLE_SESSION_LOGGING_EVENT, onToggleLogging);
     window.addEventListener(OPEN_RUN_AUTOMATION_EVENT, onOpenPlayback);
+    window.addEventListener(OPEN_BROADCAST_SCOPE_EVENT, onOpenBroadcastScope);
     return () => {
       window.removeEventListener(TOGGLE_SESSION_LOGGING_EVENT, onToggleLogging);
       window.removeEventListener(OPEN_RUN_AUTOMATION_EVENT, onOpenPlayback);
+      window.removeEventListener(OPEN_BROADCAST_SCOPE_EVENT, onOpenBroadcastScope);
     };
   }, []);
 
@@ -280,8 +283,7 @@ export function TerminalView() {
       toast.info("Focus a terminal to start broadcasting input");
       return;
     }
-    setBroadcastSourceTabId(source.id);
-    setBroadcastDialogOpen(true);
+    requestBroadcastScope(source.id);
   };
 
   const handleSplitHorizontal = () => {

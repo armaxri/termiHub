@@ -513,8 +513,10 @@ keeps its own output.
 While broadcast is on, every receiving tab shows a badge, the toolbar shows a **Broadcasting**
 chip, and the status bar shows **Broadcast (N terminals)**; click it for a menu that lists the
 target terminals, connected or not, and offers **Stop broadcast**. `Cmd+Shift+B` /
-`Alt+Shift+B` starts broadcast with the last scope (a custom selection becomes All terminals) and
-stops it again. Closing the terminal you type in also stops it.
+`Alt+Shift+B` starts broadcast with the last scope (after a custom selection it opens the scope
+dialog) and stops it again. In the command palette the entry says which: **Start broadcasting to
+all terminals**, **Start broadcasting input…** or **Stop broadcasting input**. Closing the terminal
+you type in also stops it.
 
 - Only connected terminals in the current tab group receive input; tabs that are not terminals
   are never targets. Under All terminals, new terminals join automatically (under All in current

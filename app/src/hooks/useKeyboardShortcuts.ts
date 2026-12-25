@@ -213,13 +213,6 @@ export function useKeyboardShortcuts() {
           e.preventDefault();
           useAppStore.getState().toggleRecording();
           break;
-
-        case "toggle-broadcast":
-          // Consume the keystroke so it never reaches the terminal (and is thus
-          // never itself broadcast), then toggle broadcast with the last scope.
-          e.preventDefault();
-          useAppStore.getState().toggleBroadcast();
-          break;
       }
     };
 
