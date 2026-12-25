@@ -309,6 +309,18 @@ export interface AgentErrorMeta {
   definitionName: string;
   error: string;
   initialCommand?: string;
+  /**
+   * Set when the placeholder stands for a saved connection that was deleted
+   * (#8957), not an agent: the tab opens nothing, runs no command, and offers
+   * to pick another connection. `initialCommand` is kept only so a capture
+   * saves the tab as it was; it is never sent.
+   */
+  deletedConnection?: {
+    /** The saved connection id the tab referenced. */
+    connectionRef: string;
+    /** The tab's saved title, when it had one. */
+    savedTitle?: string;
+  };
 }
 
 /**

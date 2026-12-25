@@ -33,6 +33,8 @@ import {
   type RestoreBuildOutcome,
 } from "@/utils/workspaceTabKinds";
 import { quoteName } from "@/utils/joinWords";
+import { deletedConnectionLabel } from "@/utils/deletedConnection";
+import { t } from "@/i18n/catalog";
 
 /** Minimal agent state passed in during workspace launch to resolve agentRef tabs. */
 export interface AgentContext {
@@ -375,6 +377,12 @@ type ResolvedTab =
       title: string;
       agentErrorMeta: AgentErrorMeta;
       workspaceAgentRef: { agentId: string; definitionId: string };
+    }
+  | {
+      /** The saved connection is gone and there is no inline config (#8957). */
+      kind: "connection-deleted";
+      title: string;
+      agentErrorMeta: AgentErrorMeta;
     };
 
 /**
@@ -545,6 +553,12 @@ function buildLeafTabBody(
       ...importedTrustFields(tabDef, "other"),
     };
   }
+  if (resolved.kind === "connection-deleted") {
+    // Never a local shell, never its command (#8957): the same failed-tab
+    // placeholder an unreachable agent gets, with no `initialCommand` and no
+    // imported command to confirm.
+    return deletedConnectionTab(tabId, panelId, resolved.title, resolved.agentErrorMeta);
+  }
   const tab: TerminalTab = {
     id: tabId,
     sessionId: null,
@@ -692,6 +706,9 @@ function resolveTabConfig(
         terminalOptions: saved.terminalOptions,
       };
     }
+    // The saved connection was deleted and nothing else says what to open: a
+    // placeholder, never the default local shell below (#8957).
+    if (!tabDef.inlineConfig) return deletedConnectionResolution(tabDef, tabDef.connectionRef);
   }
 
   // Fall back to inline config
@@ -718,6 +735,92 @@ function resolveTabConfig(
     title: tabDef.title ?? base ?? "Terminal",
     connectionType: "local",
     ...(base !== undefined ? { defaultTitleBase: base } : {}),
+  };
+}
+
+/** The placeholder a tab whose saved connection was deleted resolves to (#8957). */
+function deletedConnectionResolution(tabDef: WorkspaceTabDef, connectionRef: string): ResolvedTab {
+  const label = deletedConnectionLabel(connectionRef);
+  return {
+    kind: "connection-deleted",
+    title: label,
+    agentErrorMeta: {
+      agentId: "",
+      agentName: "",
+      definitionId: "",
+      definitionName: tabDef.title ?? label,
+      error: t("workspace.layout.tabGone"),
+      // Kept for capture only; the placeholder never sends it.
+      ...(tabDef.initialCommand ? { initialCommand: tabDef.initialCommand } : {}),
+      deletedConnection: {
+        connectionRef,
+        ...(tabDef.title ? { savedTitle: tabDef.title } : {}),
+      },
+    },
+  };
+}
+
+/**
+ * The live placeholder tab for a saved connection that was deleted (#8957):
+ * the agent-error content type, so it shares that failed-tab look, the restore
+ * cohort's "couldn't open" count and the window transfer. It holds no config
+ * that could connect and no `initialCommand`.
+ */
+function deletedConnectionTab(
+  tabId: string,
+  panelId: string,
+  title: string,
+  meta: AgentErrorMeta
+): TerminalTab {
+  return {
+    id: tabId,
+    sessionId: null,
+    title,
+    connectionType: "remote-session",
+    contentType: "agent-error" as const,
+    config: { type: "remote-session", config: {} },
+    panelId,
+    isActive: false,
+    agentErrorMeta: meta,
+  };
+}
+
+/** Whether a live tab is the placeholder of a deleted saved connection (#8957). */
+export function isDeletedConnectionTab(tab: TerminalTab): boolean {
+  return tab.contentType === "agent-error" && !!tab.agentErrorMeta?.deletedConnection;
+}
+
+/**
+ * Build the live tab a picked connection opens in place of a deleted
+ * connection's placeholder (#8957). The picked def comes from the workspace
+ * layout's connection picker; the old command is not carried over, since it
+ * was written for the connection that is gone.
+ */
+export function buildReplacementTab(
+  picked: WorkspaceTabDef,
+  placeholder: TerminalTab,
+  savedConnections: SavedConnection[],
+  defaultShell: string,
+  agentContext?: AgentContext
+): TerminalTab {
+  const outcome = emptyRestoreOutcome();
+  const built = buildLeafTabBody(
+    { ...picked, initialCommand: undefined },
+    placeholder.panelId,
+    savedConnections,
+    defaultShell,
+    agentContext,
+    new Map(),
+    outcome
+  );
+  // The picker offers only connections, never a kind tab, so a tab is built.
+  if (!built) return placeholder;
+  return {
+    ...built,
+    id: placeholder.id,
+    panelId: placeholder.panelId,
+    isActive: placeholder.isActive,
+    ...(placeholder.pinned ? { pinned: true } : {}),
   };
 }
 
@@ -830,6 +933,19 @@ function captureTabConnection(
   tab: TerminalTab,
   savedConnections: SavedConnection[]
 ): WorkspaceTabDef {
+  // A deleted connection's placeholder saves as it was loaded (#8957): still
+  // referencing the gone connection, so it stays a placeholder next time.
+  const deleted = tab.agentErrorMeta?.deletedConnection;
+  if (tab.contentType === "agent-error" && deleted) {
+    return {
+      connectionRef: deleted.connectionRef,
+      ...(deleted.savedTitle ? { title: deleted.savedTitle } : {}),
+      ...(tab.agentErrorMeta?.initialCommand
+        ? { initialCommand: tab.agentErrorMeta.initialCommand }
+        : {}),
+    };
+  }
+
   // Agent-error tabs and workspace-launched agent terminal tabs capture as agentRef
   if (tab.workspaceAgentRef) {
     return {

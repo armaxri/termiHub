@@ -34,6 +34,8 @@ import { getAllLeaves, updateLeaf } from "@/utils/panelTree";
 import { currentAgentsView } from "@/store/agentsBridge";
 import { currentConnectionsView } from "@/store/connectionsBridge";
 import { createLayoutCommit } from "./layoutCommit";
+import { agentContextFrom, replaceDeletedConnectionTabIn } from "../deletedConnectionTabs";
+import type { WorkspaceTabDef } from "@/types/workspace";
 import { getBasename } from "@/utils/paths";
 import { isIdleNetworkToolTab, networkToolTabTitle } from "@/utils/networkToolTabTitle";
 import { newConnectionTitle } from "@/utils/networkToolActions";
@@ -252,6 +254,12 @@ export interface TabOpenersSlice {
   // because it rewrites the tab trees (tabs/layout domain).
   /** Convert all agent-error tabs for the given agent into live terminal tabs after reconnect. */
   resolveAgentErrorTabs: (agentId: string) => void;
+
+  /**
+   * Replace a deleted connection's placeholder tab (#8957) with the tab the
+   * picked connection opens. The old startup command is not carried over.
+   */
+  replaceDeletedConnectionTab: (tabId: string, picked: WorkspaceTabDef) => void;
 
   // SSH Tunnels — tunnel data + lifecycle live in TunnelSlice (#2077); the
   // tab-opening action lives here as it belongs to the panel/tab domain.
@@ -902,6 +910,27 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
           // Instrument the agent-error → terminal conversion so the by-id content
           // map never goes stale (#2539): re-track every tab from the converted
           // trees, so a resolved tab now resolves as a `terminal` from `tabContent`.
+          tabContent: tabContentFromGroups(tabGroups, s.activeTabGroupId, rootPanel),
+        };
+      });
+    },
+
+    replaceDeletedConnectionTab: (tabId, picked) => {
+      const ctx = {
+        picked,
+        savedConnections: currentConnectionsView().connections,
+        defaultShell: get().defaultShell,
+        agentContext: agentContextFrom(currentAgentsView()),
+      };
+      setAndReseed((s) => {
+        const rootPanel = replaceDeletedConnectionTabIn(s.rootPanel, tabId, ctx);
+        const tabGroups = s.tabGroups.map((g) => ({
+          ...g,
+          rootPanel: replaceDeletedConnectionTabIn(g.rootPanel, tabId, ctx),
+        }));
+        return {
+          rootPanel,
+          tabGroups,
           tabContent: tabContentFromGroups(tabGroups, s.activeTabGroupId, rootPanel),
         };
       });

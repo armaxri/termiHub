@@ -18,7 +18,12 @@ export interface TabKindGlyphProps {
  */
 export function TabKindGlyph({ tab, size, className }: TabKindGlyphProps) {
   const serviceKind = useServiceTabKind(tab);
-  const Icon = nonTerminalTabIcon(tab.contentType, tab.networkDiagnosticMeta?.tool, serviceKind);
+  const Icon = nonTerminalTabIcon(
+    tab.contentType,
+    tab.networkDiagnosticMeta?.tool,
+    serviceKind,
+    !!tab.agentErrorMeta?.deletedConnection
+  );
   return Icon ? (
     <Icon size={size} className={className} aria-hidden />
   ) : (

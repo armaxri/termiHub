@@ -4,9 +4,10 @@ import type { RestoreTabTarget } from "./RestoreTabTarget";
 /**
  * A single restorable tab, described for the restore dialog.
  *
- * `reachability` / `unreachable_reason` are set asynchronously by the probe,
- * never by [`summarize_last_session`], so they are absent in this port's output
- * (matching the TS summary output shape exactly).
+ * `reachability` / `unreachable_reason` are set asynchronously by the probe.
+ * [`summarize_last_session`] sets them only for a tab whose saved connection
+ * was deleted (#8957): it is `unreachable` with the reason
+ * [`CONNECTION_DELETED_REASON`], so the dialog lists it unticked.
  */
 export type RestoreTabInfo = { 
 /**
