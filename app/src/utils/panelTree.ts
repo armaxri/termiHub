@@ -109,6 +109,11 @@ export function updateLeaf(
 /**
  * Remove a leaf from the tree and unwrap single-child splits.
  * Returns null if the removed leaf was the root.
+ *
+ * The removed child's size goes to its merge neighbour alone (the sibling
+ * before it, else the one after; #8863), matching `mergeTargetLeaf`. Every
+ * other sibling keeps its size. A nested neighbour split takes the whole share
+ * in its own slot.
  */
 export function removeLeaf(root: PanelNode, leafId: string): PanelNode | null {
   if (root.type === "leaf") {
@@ -121,29 +126,29 @@ export function removeLeaf(root: PanelNode, leafId: string): PanelNode | null {
   if (newChildren.length === 0) return null;
   if (newChildren.length === 1) return newChildren[0];
 
-  // Recalculate sizes if present
   let newSizes: number[] | undefined;
   if (root.sizes) {
-    newSizes = [];
+    const grown = results.map((_, i) => root.sizes![i] ?? 0);
     let removedSize = 0;
-    for (let i = 0; i < results.length; i++) {
-      if (results[i] === null) {
-        removedSize += root.sizes[i] ?? 0;
-      } else {
-        newSizes.push(root.sizes[i] ?? 0);
-      }
-    }
-    if (newSizes.length > 0 && removedSize > 0) {
-      const remainingTotal = newSizes.reduce((a, b) => a + b, 0);
-      if (remainingTotal > 0) {
-        newSizes = normalizeSizes(newSizes.map((s) => s + (removedSize * s) / remainingTotal));
-      } else {
-        newSizes = newSizes.map(() => 100 / newSizes!.length);
-      }
-    }
+    results.forEach((result, i) => {
+      if (result !== null) return;
+      const size = grown[i];
+      removedSize += size;
+      const target = neighbourIndex(results, i);
+      if (target !== null) grown[target] += size;
+    });
+    newSizes = grown.filter((_, i) => results[i] !== null);
+    if (removedSize > 0) newSizes = normalizeSizes(newSizes);
   }
 
   return { ...root, children: newChildren, ...(newSizes ? { sizes: newSizes } : {}) };
+}
+
+/** The kept sibling that absorbs removed index `i`: the nearest before, else after. */
+function neighbourIndex(results: (PanelNode | null)[], i: number): number | null {
+  for (let j = i - 1; j >= 0; j--) if (results[j] !== null) return j;
+  for (let j = i + 1; j < results.length; j++) if (results[j] !== null) return j;
+  return null;
 }
 
 /**

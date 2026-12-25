@@ -102,7 +102,7 @@ When you open a remote file you cannot write to, the editor says so before you e
 
 ## SSH Tunnels
 
-A tunnel forwards a port through a saved SSH connection, including its jump hosts and proxy. Create one from **Services** in the Activity Bar, from a connection's right-click **New tunnel…**, or from the **SSH tunnels** section of the SSH connection editor. There are three kinds:
+A tunnel forwards a port through a saved SSH connection, including its jump hosts and proxy. Create one from **Services** in the Activity Bar, from a connection's right-click **New tunnel…**, or from the **SSH tunnels** section of the SSH connection editor. A tunnel needs a saved connection: for a new connection that section offers **Save and add tunnel**, which saves the connection, keeps its editor open, and opens the tunnel editor with it chosen. There are three kinds:
 
 - **Local** (`ssh -L`) — a port on this computer reaches something on the server's side, such as a database at `localhost:5432` that only the server can reach.
 - **Remote** (`ssh -R`) — a port on the SSH server reaches something on this computer.

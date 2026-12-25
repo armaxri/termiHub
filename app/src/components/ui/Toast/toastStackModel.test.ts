@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   holdBackCandidate,
+  makeWayCandidate,
   SHORT_STACK_ROOM,
   splitStack,
   stackCapacityFor,
@@ -42,6 +43,55 @@ describe("toast stack ranking (#8553)", () => {
 
   it("works at a capacity of one (docked or pinned)", () => {
     expect(holdBackCandidate(stackOf("plain", "failure"), 1)?.id).toBe("t0");
+  });
+});
+
+/** A stack from `[kind, actionable]` pairs, newest first. */
+function actionStack(...items: [StackKind, boolean][]): StackEntry[] {
+  return items.map(([kind, actionable], i) => ({
+    sonnerId: `s${i}`,
+    id: `t${i}`,
+    kind,
+    actionable,
+  }));
+}
+
+describe("an actionable toast is never collapsed behind '+N more' (#8878)", () => {
+  it("holds back a newer warning without a button for a warning with one", () => {
+    // The workspace import: "Imported 1 workspace" with Review…, then the
+    // plain "needs attention" warning on top of it.
+    const entries = actionStack(["failure", false], ["failure", true]);
+    expect(makeWayCandidate(entries, 1)?.id).toBe("t0");
+  });
+
+  it("holds back a plain confirmation for an undo offer", () => {
+    expect(makeWayCandidate(actionStack(["plain", false], ["offer", true]), 1)?.id).toBe("t0");
+  });
+
+  it("never holds back a failure for an undo offer", () => {
+    expect(makeWayCandidate(actionStack(["failure", false], ["offer", true]), 1)).toBeNull();
+  });
+
+  it("never holds back a loading toast", () => {
+    expect(makeWayCandidate(actionStack(["loading", false], ["offer", true]), 1)).toBeNull();
+  });
+
+  it("leaves the stack alone while every toast in view carries a button", () => {
+    expect(makeWayCandidate(actionStack(["offer", true], ["failure", true]), 1)).toBeNull();
+  });
+
+  it("leaves the stack alone while nothing is out of view", () => {
+    expect(makeWayCandidate(actionStack(["failure", false], ["failure", true]), 3)).toBeNull();
+  });
+
+  it("holds back the oldest toast without a button in view first", () => {
+    const entries = actionStack(
+      ["failure", false],
+      ["offer", true],
+      ["plain", false],
+      ["failure", true]
+    );
+    expect(makeWayCandidate(entries, 3)?.id).toBe("t2");
   });
 });
 

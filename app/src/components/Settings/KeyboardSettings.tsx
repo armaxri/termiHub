@@ -43,7 +43,20 @@ import {
 import { KeybindingRow, type RecordRejection } from "./KeybindingRow";
 import type { RowNotice } from "./KeybindingNoticeRow";
 import { rowCollisionOf } from "./KeybindingCollisionNote";
-import { serializeKeybindings, parseKeybindingEnvelope } from "@/services/keybindingIo";
+import {
+  applyKeybindingImport,
+  convertKeybindingEntries,
+  countMetaEntries,
+  currentKeybindingPlatform,
+  importResultText,
+  modifierConversionFor,
+  parseKeybindingFile,
+  planKeybindingImport,
+  serializeKeybindings,
+  type KeybindingImportPlan,
+  type ModifierConversion,
+} from "@/services/keybindingIo";
+import { KeybindingImportPreview } from "./KeybindingImportPreview";
 import { exportCheatSheet } from "@/utils/cheatSheetPdf";
 import { Button, Checkbox, ConfirmDialog, Field, SearchInput } from "@/components/ui";
 import { hasVisibleKeyboardField, KeyboardBehaviourFields } from "./KeyboardBehaviourFields";
@@ -246,19 +259,49 @@ export function KeyboardSettings({
   }, [exportKeybindingsToFile]);
 
   // The envelope is validated before any override is applied, so a malformed file
-  // surfaces an error toast and leaves the existing bindings untouched.
+  // surfaces an error toast and leaves the existing bindings untouched. A valid
+  // one always opens the preview first (#8911): nothing changes until Import.
+  const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
   const handleImportJson = useCallback(() => {
     void importKeybindingsFromFile(async (json) => {
-      const entries = parseKeybindingEnvelope(json);
-      const imported = `${entries.length} keyboard shortcut${entries.length === 1 ? "" : "s"}`;
-      confirmReplace({
-        title: "Import shortcuts?",
-        summary: `${customBindingCount(getOverrides().length)} will be replaced with the ${imported} from this file.`,
-        confirmLabel: "Import",
-        apply: () => replaceOverrides(entries, `Imported ${imported}`),
+      const { bindings: entries, platform } = parseKeybindingFile(json);
+      const conversion = modifierConversionFor(platform);
+      const mac = currentKeybindingPlatform() === "mac";
+      // A file from before the platform field: offer the conversion, off.
+      const unknownPlatformMeta = platform === null && !mac ? countMetaEntries(entries) : 0;
+      setPendingImport({
+        entries,
+        conversion: conversion ?? (unknownPlatformMeta > 0 ? "cmd-to-ctrl" : null),
+        convert: conversion !== null,
+        unknownPlatformMeta,
+        take: new Set(),
       });
     });
-  }, [importKeybindingsFromFile, confirmReplace, replaceOverrides]);
+  }, [importKeybindingsFromFile]);
+
+  const importPlan = useMemo(() => {
+    if (!pendingImport) return null;
+    const { entries, conversion, convert } = pendingImport;
+    const converted =
+      conversion && convert ? convertKeybindingEntries(entries, conversion) : entries;
+    return planKeybindingImport(converted, { passthrough: passthroughEnabled });
+  }, [pendingImport, passthroughEnabled]);
+
+  /** Import: apply what the preview lists, then offer the standard Undo. */
+  const confirmImport = useCallback(() => {
+    if (!pendingImport || !importPlan) return;
+    const snapshot = getOverrides();
+    const applied = applyKeybindingImport(importPlan, pendingImport.take);
+    setPendingImport(null);
+    persistOverrides();
+    showUndoToast(importResultText(applied, pendingImport.entries.length - applied), {
+      testId: "keybinding-undo-toast",
+      onUndo: () => {
+        restoreKeybindings(snapshot);
+        forceRender((n) => n + 1);
+      },
+    });
+  }, [pendingImport, importPlan, persistOverrides]);
 
   /** Show `text` under `binding`'s row; the role="alert" line announces it assertively. */
   const showNotice = useCallback((binding: KeyBinding, notice: RowNotice) => {
@@ -660,11 +703,80 @@ export function KeyboardSettings({
         }}
         onCancel={() => setPendingReplace(null)}
       />
+      <ConfirmDialog
+        open={pendingImport !== null}
+        title="Import shortcuts?"
+        variant="danger"
+        size="lg"
+        message={
+          importPlan && pendingImport
+            ? importSummary(importPlan, takenCount(importPlan, pendingImport.take))
+            : ""
+        }
+        confirmLabel="Import"
+        confirmVariant="danger"
+        testIdBase="confirm-keybinding-import"
+        data-testid="confirm-keybinding-import-dialog"
+        onConfirm={confirmImport}
+        onCancel={() => setPendingImport(null)}
+      >
+        {pendingImport && importPlan && (
+          <KeybindingImportPreview
+            plan={importPlan}
+            conversion={pendingImport.conversion}
+            convert={pendingImport.convert}
+            onConvertChange={(convert) =>
+              setPendingImport((p) => (p ? { ...p, convert, take: new Set() } : p))
+            }
+            unknownPlatformMeta={pendingImport.unknownPlatformMeta}
+            take={pendingImport.take}
+            onTakeChange={(action, take) =>
+              setPendingImport((p) => {
+                if (!p) return p;
+                const next = new Set(p.take);
+                if (take) next.add(action);
+                else next.delete(action);
+                return { ...p, take: next };
+              })
+            }
+          />
+        )}
+      </ConfirmDialog>
     </div>
   );
 }
 
-/** A reset or import of all keybindings awaiting confirmation (#5375). */
+/** A shortcuts file awaiting its preview's confirmation (#8911). */
+interface PendingImport {
+  /** The file's entries, as written (before any conversion). */
+  entries: KeybindingOverrideEntry[];
+  /** The Cmd/Ctrl conversion the preview offers, or `null` for none. */
+  conversion: ModifierConversion | null;
+  convert: boolean;
+  /** Cmd entries of a file without a platform, read on Windows or Linux. */
+  unknownPlatformMeta: number;
+  /** The conflicts the user chose to take, by action. */
+  take: Set<string>;
+}
+
+/**
+ * "3 custom bindings will be replaced. 2 shortcuts from this file will change,
+ * 1 will not." `taken` counts the conflicts the user ticked.
+ */
+function importSummary(plan: KeybindingImportPlan, taken: number): string {
+  const replaced = `${customBindingCount(getOverrides().length)} will be replaced.`;
+  const changes = plan.changes.length + taken;
+  const left = plan.conflicts.length + plan.skipped.length - taken;
+  const change = `${changes} shortcut${changes === 1 ? "" : "s"} from this file will change`;
+  return left > 0 ? `${replaced} ${change}, ${left} will not.` : `${replaced} ${change}.`;
+}
+
+/** How many of the plan's conflicts are ticked in `take`. */
+function takenCount(plan: KeybindingImportPlan, take: ReadonlySet<string>): number {
+  return plan.conflicts.filter((c) => take.has(c.entry.action)).length;
+}
+
+/** A reset of all keybindings awaiting confirmation (#5375). */
 interface PendingReplace {
   title: string;
   /** What changes, e.g. "3 custom bindings will be replaced with …". */

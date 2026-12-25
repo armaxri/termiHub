@@ -1,6 +1,7 @@
 import React from "react";
 import * as RadioGroupPrimitive from "@radix-ui/react-radio-group";
 import { Tooltip, TooltipLines } from "./Tooltip";
+import { radioCardHelpPlacement } from "./radioCardHelpPlacement";
 import "./ui.css";
 
 /** A single option for the declarative {@link RadioGroup} API. */
@@ -67,7 +68,8 @@ export interface RadioGroupProps {
   variant?: RadioGroupVariant;
   /**
    * Where a card's help tooltip opens (default `top`). Beside the cards keeps
-   * the options being compared in view (#6036).
+   * the options being compared in view (#6036). While the cards stack, `top`
+   * and `bottom` give way to a spot clear of the other cards (#8878).
    */
   helpSide?: "top" | "right" | "bottom" | "left";
   /** Custom item tree; overrides `options` for full control. */
@@ -204,9 +206,14 @@ function RadioCard({ option, idPrefix, helpSide }: RadioCardProps): React.ReactE
   if (help.length === 0) return card;
   return (
     <>
+      {/* Stacked cards (#8878): the help opens where no other card is, and
+          goes as the pointer leaves the card, so it never hides a sibling
+          option the pointer moves to. */}
       <Tooltip
         content={<TooltipLines lines={help} />}
         side={helpSide}
+        placeAt={(trigger) => radioCardHelpPlacement(trigger, helpSide)}
+        closeOnLeave
         data-testid={option["data-testid"] && `${option["data-testid"]}-help`}
       >
         {card}

@@ -652,6 +652,55 @@ describe("removeLeaf with sized parent", () => {
   });
 });
 
+describe("removeLeaf gives the freed space to the merge neighbour (#8863)", () => {
+  const row = (): SplitContainer => ({
+    ...makeSplit("row", "horizontal", [makeLeaf("a"), makeLeaf("b"), makeLeaf("c")]),
+    sizes: [60, 20, 20],
+  });
+  const sizesAfter = (root: PanelNode, leafId: string) =>
+    (removeLeaf(root, leafId) as SplitContainer).sizes;
+
+  it("closing the first panel of 60/20/20 grows only the next one", () => {
+    expect(sizesAfter(row(), "a")).toEqual([80, 20]);
+  });
+
+  it("closing the middle panel of 60/20/20 grows only the one before it", () => {
+    expect(sizesAfter(row(), "b")).toEqual([80, 20]);
+  });
+
+  it("closing the last panel of 60/20/20 grows only the one before it", () => {
+    expect(sizesAfter(row(), "c")).toEqual([60, 40]);
+  });
+
+  it("a nested neighbour split takes the whole share in its own slot", () => {
+    const inner: SplitContainer = {
+      ...makeSplit("inner", "vertical", [makeLeaf("i1"), makeLeaf("i2")]),
+      sizes: [50, 50],
+    };
+    const root: SplitContainer = {
+      ...makeSplit("outer", "horizontal", [inner, makeLeaf("x"), makeLeaf("y")]),
+      sizes: [30, 30, 40],
+    };
+    const result = removeLeaf(root, "x") as SplitContainer;
+    expect(result.sizes).toEqual([60, 40]);
+    expect((result.children[0] as SplitContainer).sizes).toEqual([50, 50]);
+  });
+
+  it("removing a leaf inside a nested split leaves the outer sizes alone", () => {
+    const inner: SplitContainer = {
+      ...makeSplit("inner", "vertical", [makeLeaf("i1"), makeLeaf("i2"), makeLeaf("i3")]),
+      sizes: [20, 30, 50],
+    };
+    const root: SplitContainer = {
+      ...makeSplit("outer", "horizontal", [makeLeaf("x"), inner]),
+      sizes: [25, 75],
+    };
+    const result = removeLeaf(root, "i2") as SplitContainer;
+    expect(result.sizes).toEqual([25, 75]);
+    expect((result.children[1] as SplitContainer).sizes).toEqual([50, 50]);
+  });
+});
+
 /** Wrap a panel tree in a minimal TabGroup for the empty-window helpers. */
 function makeGroup(id: string, rootPanel: PanelNode): TabGroup {
   return { id, name: id, rootPanel, activePanelId: null };
