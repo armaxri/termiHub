@@ -789,7 +789,7 @@ for (const viewport of WINDOWS) {
           3
         );
         await expect(page.locator(id("connection-override-lineHeight"))).toContainText(
-          "1 connection uses its own line height and keeps it."
+          "2 connections use their own line height and keep it."
         );
         await page.locator(id("connection-override-fontSize")).scrollIntoViewIfNeeded();
         await shot(page, "appearance--connection-overrides");
@@ -801,13 +801,16 @@ for (const viewport of WINDOWS) {
         await shot(page, "terminal--connection-overrides");
       });
 
-      test("theme list and the Interface size link (#8720)", async ({ page }) => {
+      test("System leads the theme list (#8720)", async ({ page }) => {
         await boot(page, theme, "appearance");
         await page.locator(id("appearance-theme-select")).click();
         const options = page.getByRole("option");
         await expect(options.first()).toHaveText("System (dark or light)");
         await shot(page, "appearance--theme-list");
-        await page.keyboard.press("Escape");
+      });
+
+      test("Appearance points to Interface size (#8720)", async ({ page }) => {
+        await boot(page, theme, "appearance");
         const link = page.locator(id("settings-appearance-zoom-link"));
         await expect(page.locator(id("settings-appearance-zoom-link-line"))).toContainText(
           "Interface size is under Accessibility."
