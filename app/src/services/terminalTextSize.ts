@@ -45,3 +45,26 @@ export function stepTerminalTextSize(tabId: string, delta: number): void {
 export function resetTerminalTextSize(tabId: string): void {
   useAppStore.getState().setTabTextSize(tabId, null);
 }
+
+/** The text size items of a terminal tab's menus (#8835). */
+export interface TerminalTextSizeMenuActions {
+  onIncreaseTextSize: () => void;
+  onDecreaseTextSize: () => void;
+  /** Only while the tab has an override: there is nothing to reset otherwise. */
+  onResetTextSize?: () => void;
+}
+
+/**
+ * The text size actions of a tab's menus (#8835), bound to that tab, which may
+ * not be the focused one. `override` is the tab's `tabTextSize` entry.
+ */
+export function terminalTextSizeMenuActions(
+  tabId: string,
+  override: number | undefined
+): TerminalTextSizeMenuActions {
+  return {
+    onIncreaseTextSize: () => stepTerminalTextSize(tabId, 1),
+    onDecreaseTextSize: () => stepTerminalTextSize(tabId, -1),
+    onResetTextSize: override != null ? () => resetTerminalTextSize(tabId) : undefined,
+  };
+}

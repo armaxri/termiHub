@@ -2167,6 +2167,9 @@ const en = {
   // Terminal text size level (#6754), with the reset hint while it differs (#8498).
   "terminal.textSize.level": "Text {size} px",
   "terminal.textSize.resetHint": "{accelerator} resets",
+  // The tab's mark while its text size differs from the setting (#8835).
+  "terminal.textSize.badge": "{size} px",
+  "terminal.textSize.badgeClick": "Click to reset",
 
   // ── Terminal toolbar (#5756) ────────────────────────────────────────────
   // Layout icons stay visible; session and automation actions live in the "…"
