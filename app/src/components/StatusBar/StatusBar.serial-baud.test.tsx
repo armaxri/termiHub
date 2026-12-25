@@ -3,6 +3,7 @@
  * its rate in place the chip opens a menu of rates, a custom rate and "Save
  * to connection"; a port that cannot stays a plain chip.
  */
+import { withTooltip } from "@/test/tooltip";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
@@ -147,10 +148,12 @@ describe("StatusBar — serial baud rate switch (#6931)", () => {
   async function render() {
     act(() =>
       root.render(
-        <>
-          <StatusBar />
-          <SerialBaudRateDialog />
-        </>
+        withTooltip(
+          <>
+            <StatusBar />
+            <SerialBaudRateDialog />
+          </>
+        )
       )
     );
     await flushAsync();

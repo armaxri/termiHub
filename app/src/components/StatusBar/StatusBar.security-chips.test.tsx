@@ -5,6 +5,7 @@
  * host key plus a link to manage trusted keys; local shells get a chip with
  * the shell name.
  */
+import { tooltipOf, withTooltip } from "@/test/tooltip";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
@@ -74,7 +75,7 @@ describe("StatusBar — security chips (#5839)", () => {
   });
 
   async function render() {
-    act(() => root.render(React.createElement(StatusBar)));
+    act(() => root.render(withTooltip(React.createElement(StatusBar))));
     await flushAsync();
   }
 
@@ -128,7 +129,7 @@ describe("StatusBar — security chips (#5839)", () => {
     expect(q("status-bar-ssh-details-encryption")!.textContent).toBe("Encrypted (SSH)");
     // The key's file name, with the full path on hover (#5956).
     expect(q("status-bar-ssh-details-auth")!.textContent).toBe("key k");
-    expect(q("status-bar-ssh-details-auth")!.getAttribute("title")).toBe("~/k");
+    expect(tooltipOf(q("status-bar-ssh-details-auth"))).toBe("~/k");
     // A sentence-case title, not an uppercase menu group label (#5956).
     const title = q("status-bar-ssh-details-title")!;
     expect(title.textContent).toBe("Connection security");
@@ -162,7 +163,7 @@ describe("StatusBar — security chips (#5839)", () => {
     expect(getSshAlgorithms).toHaveBeenCalledWith("s1");
     const encryption = q("status-bar-ssh-details-encryption")!;
     expect(encryption.textContent).toBe("chacha20-poly1305");
-    expect(encryption.getAttribute("title")).toBe("chacha20-poly1305@openssh.com");
+    expect(tooltipOf(encryption)).toBe("chacha20-poly1305@openssh.com");
     expect(q("status-bar-ssh-details-keyExchange")!.textContent).toBe("curve25519-sha256");
     expect(q("status-bar-ssh-details-hostKeyAlgorithm")!.textContent).toBe("ssh-ed25519");
     expect(q("status-bar-ssh-details-integrity")).toBeNull();
@@ -193,7 +194,7 @@ describe("StatusBar — security chips (#5839)", () => {
     await render();
     const chip = q("status-bar-local-shell")!;
     expect(chip.textContent).toBe("Zsh");
-    expect(chip.getAttribute("title")).toBe("Local shell: Zsh");
+    expect(tooltipOf(chip)).toBe("Local shell: Zsh");
     expect(q("status-bar-ssh")).toBeNull();
   });
 

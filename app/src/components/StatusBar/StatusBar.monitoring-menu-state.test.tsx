@@ -8,6 +8,7 @@
  * - Offline numbers in the status bar are dimmed like stale ones.
  * - A failed start shows the failure glyph and a short reason without hovering.
  */
+import { tooltipOf } from "@/test/tooltip";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
@@ -280,9 +281,7 @@ describe("StatusBar — the monitor's state (#8334, #8335, #8336)", () => {
     await renderStatusBar();
     const chip = q("monitoring-error")!;
     expect(chip.textContent).toBe("Monitoring failed · sign-in refused");
-    expect(chip.getAttribute("title")).toBe(
-      "Permission denied (publickey): cannot open exec channel"
-    );
+    expect(tooltipOf(chip)).toBe("Permission denied (publickey): cannot open exec channel");
     const icon = q("monitoring-error-icon")!;
     expect(icon.getAttribute("class")).toContain("ui-meaning-tone--failure");
     expect(q("monitoring-retry-btn")!.textContent).toContain("Retry");

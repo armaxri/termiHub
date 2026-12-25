@@ -3,6 +3,7 @@
  * (#5955): a dropped session must not show the green "secure" shield of a
  * live one.
  */
+import { tooltipOf, withTooltip } from "@/test/tooltip";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
@@ -78,7 +79,7 @@ describe("StatusBar — SSH chip while the session is down (#5955)", () => {
 
   async function renderWith(life: Parameters<typeof harness.transport.setSession>[1]) {
     harness.transport.setSession(TAB, life);
-    act(() => root.render(React.createElement(StatusBar)));
+    act(() => root.render(withTooltip(React.createElement(StatusBar))));
     await flushSessionRegion();
     await flushAsync();
   }
@@ -95,7 +96,7 @@ describe("StatusBar — SSH chip while the session is down (#5955)", () => {
     expect(chip().dataset.down).toBe("true");
     expect(chip().classList).toContain("status-bar__item--down");
     expect(chip().getAttribute("aria-label")).toMatch(/^Not connected\. SSH: /);
-    expect(chip().title).toMatch(/^Not connected\n/);
+    expect(tooltipOf(chip())).toMatch(/^Not connected\n/);
   });
 
   it("greys while a reconnect runs", async () => {
