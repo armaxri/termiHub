@@ -3,4 +3,17 @@
 /**
  * Summary of an import file before the user confirms the import.
  */
-export type ImportPreview = { connectionCount: number, folderCount: number, agentCount: number, hasEncryptedCredentials: boolean, };
+export type ImportPreview = { connectionCount: number, folderCount: number, agentCount: number, hasEncryptedCredentials: boolean, 
+/**
+ * Connections in the file the store already holds (#8700). The import
+ * skips them (#3689), so the preview says so before the user confirms.
+ */
+connectionsPresent: number, 
+/**
+ * The names of those connections, in file order.
+ */
+presentConnectionNames: Array<string>, 
+/**
+ * Remote agents in the file the store already holds (#8700).
+ */
+agentsPresent: number, };

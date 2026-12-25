@@ -567,6 +567,89 @@ fn an_encrypted_import_counts_only_the_connections_it_added() {
     assert_eq!(main_ids(&dst), vec!["a", "b", "c"]);
 }
 
+/// The preview counts and names what the store already holds, so the dialog
+/// can say what the import will skip before it runs (#8700).
+#[test]
+fn the_import_preview_counts_what_the_store_already_holds() {
+    let src_dir = tempfile::tempdir().unwrap();
+    let (src, _r) = manager(src_dir.path(), Arc::new(RecordingStore::default()));
+    src.save_connection(ssh("a", "a", None)).unwrap();
+    src.save_connection(ssh("b", "b", None)).unwrap();
+    src.save_connection(ssh("c", "c", None)).unwrap();
+    src.save_agent(agent("a1")).unwrap();
+    src.save_agent(agent("a2")).unwrap();
+    let json = src.export_encrypted_json(None, None).unwrap();
+
+    let dst_dir = tempfile::tempdir().unwrap();
+    let (dst, _r) = manager(dst_dir.path(), Arc::new(RecordingStore::default()));
+    dst.save_connection(ssh("a", "a", None)).unwrap();
+    dst.save_connection(ssh("c", "c", None)).unwrap();
+    dst.save_agent(agent("a2")).unwrap();
+
+    let preview = dst.preview_import(&json).unwrap();
+
+    assert_eq!(preview.connection_count, 3);
+    assert_eq!(preview.connections_present, 2);
+    assert_eq!(preview.present_connection_names, vec!["a", "c"]);
+    assert_eq!(preview.agent_count, 2);
+    assert_eq!(preview.agents_present, 1);
+    // The preview writes nothing.
+    assert_eq!(main_ids(&dst), vec!["a", "c"]);
+
+    // The import then skips exactly what the preview named.
+    let result = dst.import_encrypted_json(&json, None).unwrap();
+    assert_eq!(result.connections_skipped, preview.connections_present);
+    assert_eq!(result.agents_skipped, preview.agents_present);
+    assert_eq!(result.imported_connection_ids, vec!["b"]);
+}
+
+/// A fresh store holds none of the file, so nothing is marked as present.
+#[test]
+fn the_import_preview_marks_nothing_present_in_an_empty_store() {
+    let src_dir = tempfile::tempdir().unwrap();
+    let (src, _r) = manager(src_dir.path(), Arc::new(RecordingStore::default()));
+    src.save_connection(ssh("a", "a", None)).unwrap();
+    let json = src.export_encrypted_json(None, None).unwrap();
+
+    let dst_dir = tempfile::tempdir().unwrap();
+    let (dst, _r) = manager(dst_dir.path(), Arc::new(RecordingStore::default()));
+    let preview = dst.preview_import(&json).unwrap();
+
+    assert_eq!(preview.connection_count, 1);
+    assert_eq!(preview.connections_present, 0);
+    assert!(preview.present_connection_names.is_empty());
+    assert_eq!(preview.agents_present, 0);
+}
+
+/// The result names the folders the import created, parents first, and the
+/// connections it added, so Undo removes exactly those (#8700).
+#[test]
+fn an_import_names_the_folders_and_connections_it_created() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mgr, _r) = manager(dir.path(), Arc::new(RecordingStore::default()));
+    mgr.save_connection(ssh("old", "old", None)).unwrap();
+    let json = r#"{
+        "version": "2",
+        "children": [
+            {"type": "folder", "name": "Work", "children": [
+                {"type": "folder", "name": "Lab", "children": [
+                    {"type": "connection", "name": "web",
+                     "config": {"type": "local", "config": {"shell": "bash"}}}
+                ]}
+            ]},
+            {"type": "connection", "name": "old",
+             "config": {"type": "local", "config": {"shell": "bash"}}}
+        ],
+        "agents": []
+    }"#;
+
+    let result = mgr.import_encrypted_json(json, None).unwrap();
+
+    assert_eq!(result.created_folder_ids, vec!["Work", "Work/Lab"]);
+    assert_eq!(result.imported_connection_ids, vec!["Work/Lab/web"]);
+    assert_eq!(result.connections_skipped, 1);
+}
+
 fn agent(id: &str) -> SavedRemoteAgent {
     serde_json::from_value(serde_json::json!({
         "id": id,

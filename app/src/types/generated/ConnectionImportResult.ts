@@ -31,4 +31,13 @@ sharedCredentialsImported: number,
  * Notes for the user (a renamed or secret-less shared credential, or
  * references dropped because credential storage is off).
  */
-warnings: Array<string>, };
+warnings: Array<string>, 
+/**
+ * The ids of the connections this import added (#8700), for the result's
+ * Show and Undo.
+ */
+importedConnectionIds: Array<string>, 
+/**
+ * The ids of the folders this import created, parents first (#8700).
+ */
+createdFolderIds: Array<string>, };
