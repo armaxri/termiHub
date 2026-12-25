@@ -68,7 +68,8 @@ async function firstConnection(page: Page): Promise<{ connId: string; name: stri
 
 /**
  * Two groups: the first split, with a tab of `connId` and "build-server" on
- * the left and "logs" on the right; "Lab" with "prod-db", the active group.
+ * the left and "logs" on the right; "Lab" with "staging-db" and "prod-db",
+ * the active group, on "prod-db".
  */
 async function seedTabs(page: Page, connId: string, name: string): Promise<void> {
   await page.evaluate(
@@ -86,6 +87,7 @@ async function seedTabs(page: Page, connId: string, name: string): Promise<void>
       s().splitPanel("horizontal");
       add("logs");
       s().addTabGroup("Lab");
+      add("staging-db");
       add("prod-db");
     },
     { connId, name }
@@ -157,7 +159,14 @@ for (const viewport of [
         await page.evaluate(() => window.__visual.store.getState().openGoToTab());
         await expect(page.locator(id("command-palette-picker"))).toContainText("Go to tab…");
         await page.locator(id("command-palette-input")).fill("db");
-        await expect(page.locator('[role="option"]').first()).toContainText("prod-db");
+        // The tab the user is on comes after the equally good other tab and
+        // is not highlighted (#8733).
+        const options = page.locator('[role="option"]');
+        await expect(options.first()).toContainText("staging-db");
+        await expect(options.first()).toHaveAttribute("aria-selected", "true");
+        await expect(options.nth(1)).toContainText("prod-db");
+        await expect(options.nth(1)).toContainText("Current tab");
+        await expect(page.locator(id("command-palette-picker-key"))).toHaveCount(0);
         await audit(page, "go-to-tab");
         await shoot(page, "go-to-tab");
       });
