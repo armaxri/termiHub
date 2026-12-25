@@ -3,6 +3,7 @@ import { toastConnectCanceledNotice } from "@/utils/connectCanceledToast";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { t } from "@/i18n/catalog";
 import { useConnectAgent } from "@/hooks/useConnectAgent";
+import { useElementWidth } from "@/hooks/useElementWidth";
 import { useState, useCallback, useEffect, useRef, useMemo, useId } from "react";
 import { confirmOnceSaved } from "@/services/savedConnectionTrust";
 import { announceSessionsOnOldSettings } from "@/store/savedConnectionSessions";
@@ -158,6 +159,7 @@ import { requestRemoteAgentReveal } from "@/components/Sidebar/remoteAgentReveal
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { WslNoDistributionsNotice } from "./WslNoDistributionsNotice";
+import { isCompactEditorWidth } from "./editorLayout";
 type EditorCategory = "connection" | "terminal" | "appearance" | "agent";
 
 /** Under a local shell's variables: which value wins (#6995). */
@@ -1025,7 +1027,9 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
 
   // Category navigation
   const [activeCategory, setActiveCategory] = useState<EditorCategory>("connection");
-  const [isCompact, setIsCompact] = useState(false);
+  // The editor body's width picks the layout (#8765): see editorLayout.ts.
+  const [observeBody, bodyWidth] = useElementWidth<HTMLDivElement>();
+  const isCompact = isCompactEditorWidth(bodyWidth);
   const containerRef = useRef<HTMLDivElement>(null);
 
   // Build the connection-type picker from the effective registry, split into
@@ -1114,20 +1118,6 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   // saved secrets on save (#6963), which the rows say in place (#6978).
   const savedWithSaveCredentials =
     !!existingConnection && initialConnSettings.current.savePassword === true;
-
-  // ResizeObserver for compact mode
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-
-    const observer = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        setIsCompact(entry.contentRect.width < 480);
-      }
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
 
   // In agent transport mode, only "connection" and "agent" are valid tabs
   useEffect(() => {
@@ -2661,6 +2651,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       <div
         className={`connection-editor__body ${isCompact ? "connection-editor__body--compact" : ""}`}
         data-testid="connection-editor-body"
+        ref={observeBody}
         {...TOAST_AVOID_FORM_PROPS}
       >
         <SettingsNav

@@ -235,6 +235,92 @@ describe("ConnectionEditor layout (#5835)", () => {
   });
 });
 
+/** A ResizeObserver stub that records what it observes, so a test can resize it. */
+function installRecordingResizeObserver() {
+  const original = globalThis.ResizeObserver;
+  const observed: Array<{ el: Element; cb: ResizeObserverCallback; ro: ResizeObserver }> = [];
+  globalThis.ResizeObserver = class {
+    constructor(private cb: ResizeObserverCallback) {}
+    observe(el: Element) {
+      observed.push({ el, cb: this.cb, ro: this as unknown as ResizeObserver });
+    }
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
+  /** Report `width` (layout px) for every observer on the element with `testId`. */
+  function resize(testId: string, width: number) {
+    const hits = observed.filter((o) => o.el.getAttribute("data-testid") === testId);
+    expect(hits.length).toBeGreaterThan(0);
+    act(() => {
+      for (const { el, cb, ro } of hits) {
+        cb([{ target: el, contentRect: { width } } as unknown as ResizeObserverEntry], ro);
+      }
+    });
+  }
+  return { resize, restore: () => (globalThis.ResizeObserver = original) };
+}
+
+describe("ConnectionEditor compact layout cut-off (#8765)", () => {
+  let recorder: ReturnType<typeof installRecordingResizeObserver>;
+
+  beforeEach(() => {
+    recorder = installRecordingResizeObserver();
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    resetRuntimeCache();
+    mockedInvoke.mockReset();
+    mockedInvoke.mockImplementation(() => Promise.resolve(null));
+    useAppStore.setState({
+      ...useAppStore.getInitialState(),
+      connectionTypes: [LOCAL_TYPE, SSH_TYPE, VNC_TYPE],
+      credentialStoreStatus: { mode: "none", status: "unlocked" },
+    });
+    seedConnectionsRegion({ connections: [EXISTING_SSH, EXISTING_VNC] });
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    recorder.restore();
+    vi.clearAllMocks();
+  });
+
+  function isCompact(): boolean {
+    return q("connection-editor-body")!.classList.contains("connection-editor__body--compact");
+  }
+
+  it("keeps the side nav before the editor is measured", async () => {
+    await render({ connectionId: EXISTING_SSH.id, folderId: null });
+    expect(isCompact()).toBe(false);
+  });
+
+  it("goes compact at 800x600 with the sidebar open (a 488 px editor)", async () => {
+    await render({ connectionId: EXISTING_SSH.id, folderId: null });
+    recorder.resize("connection-editor-body", 488);
+    expect(isCompact()).toBe(true);
+    // Section navigation stays reachable as the category row.
+    expect(navLabels()).toEqual(expect.arrayContaining(["Connection", "Appearance"]));
+  });
+
+  it("goes compact while the form column would be under the readable width", async () => {
+    await render({ connectionId: EXISTING_SSH.id, folderId: null });
+    recorder.resize("connection-editor-body", 591);
+    expect(isCompact()).toBe(true);
+  });
+
+  it("keeps the side nav once the form column is readable beside it", async () => {
+    await render({ connectionId: EXISTING_SSH.id, folderId: null });
+    recorder.resize("connection-editor-body", 488);
+    expect(isCompact()).toBe(true);
+    recorder.resize("connection-editor-body", 592);
+    expect(isCompact()).toBe(false);
+    // 1024x700 with the sidebar open.
+    recorder.resize("connection-editor-body", 716);
+    expect(isCompact()).toBe(false);
+  });
+});
+
 describe("ConnectionEditor inline test result (#5879)", () => {
   beforeEach(() => {
     container = document.createElement("div");
