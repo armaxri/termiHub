@@ -243,6 +243,18 @@ class Driver:
             return [self.window_label] if self.is_connected else []
         return self._bridge.windows()
 
+    def window_connections(self) -> dict[str, int]:
+        """Each live window's label → its bridge connection number.
+
+        Window labels are reused (#8681: a new window takes the lowest free
+        ``win-N``), so "a label not seen before" does not identify a new window.
+        A new connection number does; pass this snapshot as ``newer_than`` to
+        :meth:`wait_for_window`.
+        """
+        if self._bridge is None:
+            return {self.window_label: 0} if self.is_connected else {}
+        return self._bridge.window_connections()
+
     def window(
         self, label: str, *, timeout: float = DEFAULT_APP_WAIT_TIMEOUT
     ) -> "Driver":
@@ -260,21 +272,28 @@ class Driver:
         return self._bridge.window(label, timeout=timeout, request_timeout=self._timeout)
 
     def wait_for_window(
-        self, predicate: Any = None, *, timeout: float = DEFAULT_APP_WAIT_TIMEOUT
+        self,
+        predicate: Any = None,
+        *,
+        timeout: float = DEFAULT_APP_WAIT_TIMEOUT,
+        newer_than: Optional[dict[str, int]] = None,
     ) -> "Driver":
         """Wait for a window **other than those already connected** and drive it.
 
-        ``predicate`` optionally filters candidate labels. The usual use is right
-        after an action that opens a window (New Window, Move to new window)::
+        ``predicate`` optionally filters candidate labels. ``newer_than`` (a
+        :meth:`window_connections` snapshot) only accepts a connection made after
+        it, so a window that reuses a closed window's label still counts as new
+        (#8681). The usual use is right after an action that opens a window
+        (New Window, Move to new window)::
 
-            before = driver.windows()
+            before = driver.window_connections()
             driver.press_key("N", ctrl=True, shift=True)
-            second = driver.wait_for_window(lambda label: label not in before)
+            second = driver.wait_for_window(newer_than=before)
         """
         if self._bridge is None:
             raise BridgeError("", "no bridge to wait for a window on")
         return self._bridge.wait_for_window(
-            predicate, timeout=timeout, request_timeout=self._timeout
+            predicate, timeout=timeout, request_timeout=self._timeout, newer_than=newer_than
         )
 
     def wait_until_closed(self, *, timeout: float = DEFAULT_APP_WAIT_TIMEOUT) -> None:
@@ -1258,6 +1277,18 @@ class Bridge:
         future = asyncio.run_coroutine_threadsafe(self._live_labels(), self._loop)
         return future.result(5)
 
+    def window_connections(self) -> dict[str, int]:
+        """Each live window's label → its connection number (see Driver)."""
+        if self._loop is None:
+            raise RuntimeError("bridge is not started")
+
+        async def snapshot() -> dict[str, int]:
+            return {
+                label: conn.number for label, conn in self._windows.items() if not conn._closed
+            }
+
+        return asyncio.run_coroutine_threadsafe(snapshot(), self._loop).result(5)
+
     def window(
         self,
         label: str,
@@ -1285,15 +1316,27 @@ class Bridge:
         timeout: float = DEFAULT_APP_WAIT_TIMEOUT,
         request_timeout: float = DEFAULT_REQUEST_TIMEOUT,
         what: str = "a matching window",
+        newer_than: Optional[dict[str, int]] = None,
     ) -> Driver:
         """Block until a live window whose label satisfies ``predicate`` connects.
 
-        ``predicate`` defaults to "any window other than main". Returns a
+        ``predicate`` defaults to "any window other than main". With
+        ``newer_than`` (a :meth:`window_connections` snapshot) only a connection
+        made after the snapshot matches, whatever its label (#8681). Returns a
         :class:`Driver` for the first match (in :meth:`windows` order).
         """
         if self._loop is None:
             raise RuntimeError("bridge is not started")
-        accept = predicate or (lambda label: label != MAIN_WINDOW)
+        label_ok = predicate or (lambda label: label != MAIN_WINDOW)
+        seen = dict(newer_than or {})
+
+        def accept(label: str) -> bool:
+            if not label_ok(label):
+                return False
+            if newer_than is None:
+                return True
+            return self._windows[label].number > seen.get(label, 0)
+
         timeout = deadlines.app_connect(timeout)
         future = asyncio.run_coroutine_threadsafe(
             self._await_window(accept, timeout), self._loop

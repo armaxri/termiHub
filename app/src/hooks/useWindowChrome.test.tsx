@@ -1,16 +1,21 @@
 /**
- * Windows/Linux window chrome (#7187): the native title bar follows the app
- * theme, and the window title names the active tab or workspace, live.
+ * Window chrome (#7187, #8681): on Windows/Linux the native title bar follows
+ * the app theme; on every platform the window title names the active tab or
+ * workspace, live, plus the window's name once more than one window is open.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 const platform = vi.hoisted(() => ({ mac: false }));
+const windowInfo = vi.hoisted(() => ({ label: "main", name: "Main window", count: 1 }));
 
 vi.mock("@/utils/platform", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/utils/platform")>()),
   isMac: () => platform.mac,
+}));
+vi.mock("@/hooks/useWindowInfo", () => ({
+  useWindowInfo: () => windowInfo,
 }));
 vi.mock("@/services/api", () => ({
   setWindowAppearance: vi.fn(() => Promise.resolve()),
@@ -47,6 +52,7 @@ function mount(): void {
 beforeEach(() => {
   vi.clearAllMocks();
   platform.mac = false;
+  Object.assign(windowInfo, { label: "main", name: "Main window", count: 1 });
   useAppStore.setState(useAppStore.getInitialState());
   useAppStore.setState({ defaultShell: "zsh", activeWorkspaceName: null });
   applyTheme("dark");
@@ -96,11 +102,23 @@ describe("useWindowChrome (#7187)", () => {
     expect(setWindowTitle).toHaveBeenLastCalledWith("Zsh 2 — termiHub");
   });
 
-  it("leaves macOS chrome alone", () => {
+  it("adds the window name once more than one window is open (#8681)", () => {
+    Object.assign(windowInfo, { label: "win-2", name: "Window 2", count: 2 });
+    mount();
+    expect(setWindowTitle).toHaveBeenLastCalledWith("Window 2 — termiHub");
+
+    act(() => {
+      useAppStore.getState().addLocalShellTab();
+    });
+    expect(setWindowTitle).toHaveBeenLastCalledWith("Zsh — Window 2 — termiHub");
+  });
+
+  it("leaves the macOS title bar theme alone but still titles the window (#8681)", () => {
     platform.mac = true;
+    Object.assign(windowInfo, { label: "win-3", name: "Window 3", count: 3 });
     mount();
     act(() => applyTheme("light"));
     expect(setWindowAppearance).not.toHaveBeenCalled();
-    expect(setWindowTitle).not.toHaveBeenCalled();
+    expect(setWindowTitle).toHaveBeenLastCalledWith("Window 3 — termiHub");
   });
 });

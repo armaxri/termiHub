@@ -919,7 +919,10 @@ export interface Commands {
     args: { tabGroups: Array<WorkspaceTabGroupDef>; activeGroupIndex: number };
     result: unknown;
   };
-  report_window_tab_count: { args: { count: number }; result: unknown };
+  report_window_tab_count: {
+    args: { count: number; activeTabTitle: null | string };
+    result: unknown;
+  };
   request_agent_deferred_update: {
     args: { agentId: string; binaryPath: undefined | string; version: undefined | string };
     result: AgentDeferredUpdateResult;

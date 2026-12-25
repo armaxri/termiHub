@@ -43,7 +43,7 @@ describe("useWindowInfo", () => {
       root.render(<Probe onState={(s) => (latest = s)} />);
     });
     expect(latest.label).toBe("main");
-    expect(latest.name).toBe("Main Window");
+    expect(latest.name).toBe("Main window");
     expect(latest.count).toBe(1);
   });
 

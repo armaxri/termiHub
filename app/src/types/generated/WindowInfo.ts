@@ -17,4 +17,9 @@ label: string,
  * The window's live tab count, or `None` if it has not reported one yet
  * (a window that just booted and has not drawn its tabs).
  */
-tabCount?: number | null, };
+tabCount?: number | null, 
+/**
+ * The title of the window's active tab (#8681), or `None` when it has no
+ * tab or has not reported yet. The window pickers show it as a hint.
+ */
+activeTabTitle?: string | null, };

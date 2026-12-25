@@ -10,19 +10,25 @@ import {
   buildWindowPickerEntries,
   hasOtherWindows,
   tabCountHint,
+  windowPickerHint,
 } from "./windowPicker";
+import * as windowTypes from "@/types/window";
 import type { WindowInfo } from "@/types/window";
 
 const w = (label: string, tabCount?: number | null): WindowInfo => ({ label, tabCount });
 
 describe("windowDisplayName", () => {
-  it("names the primary window", () => {
-    expect(windowDisplayName("main")).toBe("Main Window");
+  it("names the primary window in sentence case (#8681)", () => {
+    expect(windowDisplayName("main")).toBe("Main window");
   });
 
   it("numbers spawned windows", () => {
-    expect(windowDisplayName("win-1")).toBe("Window 1");
+    expect(windowDisplayName("win-2")).toBe("Window 2");
     expect(windowDisplayName("win-42")).toBe("Window 42");
+  });
+
+  it("is the one helper, re-exported from the window types (#8681)", () => {
+    expect(windowDisplayName).toBe(windowTypes.windowDisplayName);
   });
 
   it("falls back to the raw label for unexpected labels", () => {
@@ -34,9 +40,20 @@ describe("buildWindowPickerEntries", () => {
   it("returns an entry per window with display name, current flag and tab count", () => {
     const entries = buildWindowPickerEntries([w("main", 3), w("win-1", 0)], "main");
     expect(entries).toEqual([
-      { label: "main", name: "Main Window", isCurrent: true, tabCount: 3 },
-      { label: "win-1", name: "Window 1", isCurrent: false, tabCount: 0 },
+      { label: "main", name: "Main window", isCurrent: true, tabCount: 3, activeTabTitle: null },
+      { label: "win-1", name: "Window 1", isCurrent: false, tabCount: 0, activeTabTitle: null },
     ]);
+  });
+
+  it("carries each window's active tab title, blank as null (#8681)", () => {
+    const entries = buildWindowPickerEntries(
+      [
+        { label: "main", tabCount: 2, activeTabTitle: "build-server" },
+        { label: "win-2", tabCount: 1, activeTabTitle: "   " },
+      ],
+      "main"
+    );
+    expect(entries.map((e) => e.activeTabTitle)).toEqual(["build-server", null]);
   });
 
   it("defaults an unreported tab count to null", () => {
@@ -80,6 +97,24 @@ describe("tabCountHint", () => {
   it("pluralises more than one tab", () => {
     expect(tabCountHint(2)).toBe("2 tabs");
     expect(tabCountHint(42)).toBe("42 tabs");
+  });
+});
+
+describe("windowPickerHint (#8681)", () => {
+  it("shows the active tab, then the tab count, like the panel picker", () => {
+    expect(windowPickerHint({ activeTabTitle: "build-server", tabCount: 3 })).toBe(
+      "build-server · 3 tabs"
+    );
+  });
+
+  it("falls back to the count alone, or the title alone", () => {
+    expect(windowPickerHint({ activeTabTitle: null, tabCount: 0 })).toBe("empty");
+    expect(windowPickerHint({ activeTabTitle: "logs", tabCount: null })).toBe("logs");
+  });
+
+  it("has no hint when nothing is known", () => {
+    expect(windowPickerHint({})).toBeNull();
+    expect(windowPickerHint({ activeTabTitle: "  ", tabCount: null })).toBeNull();
   });
 });
 

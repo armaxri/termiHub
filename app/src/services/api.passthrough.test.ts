@@ -308,12 +308,20 @@ describe("api pass-through wrappers (#2975)", () => {
       expect(result).toEqual(windows);
     });
 
-    it("reportWindowTabCount forwards the count", async () => {
+    it("reportWindowTabCount forwards the count and active tab title (#8681)", async () => {
       mockedInvoke.mockResolvedValue(undefined);
 
       await reportWindowTabCount(4);
+      expect(mockedInvoke).toHaveBeenLastCalledWith("report_window_tab_count", {
+        count: 4,
+        activeTabTitle: null,
+      });
 
-      expect(mockedInvoke).toHaveBeenCalledWith("report_window_tab_count", { count: 4 });
+      await reportWindowTabCount(2, "build-server");
+      expect(mockedInvoke).toHaveBeenLastCalledWith("report_window_tab_count", {
+        count: 2,
+        activeTabTitle: "build-server",
+      });
     });
 
     it("takePendingHandoffs returns queued handoff records", async () => {
