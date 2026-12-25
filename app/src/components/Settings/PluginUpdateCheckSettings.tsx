@@ -5,6 +5,7 @@ import { Toggle } from "@/components/ui";
 import { SettingsField } from "./SettingsField";
 import { registeredDefaultState } from "./settingDefaultRules";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
+import { settingAnchor } from "./settingsAnchors";
 
 /**
  * Settings → Plugins → the opt-in periodic plugin update check.
@@ -39,6 +40,7 @@ export function PluginUpdateCheckSettings() {
         </p>
 
         <SettingsField
+          anchor={settingAnchor("pluginUpdateCheckEnabled")}
           label="Check for plugin updates automatically"
           hint="Checks update URLs and the plugin index once a day while termiHub runs."
           defaultState={registeredDefaultState("pluginUpdateCheckEnabled", settings, () => {

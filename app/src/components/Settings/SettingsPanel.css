@@ -674,3 +674,24 @@
   align-items: center;
   gap: var(--spacing-xs);
 }
+
+/* A deep-linked anchor, just jumped to (#8736): the plugin card's highlight
+   colours, as a ring and tint that change no layout, fading out on removal.
+   `:where` keeps the base rule weightless, so a section's own radius wins. */
+:where([data-settings-anchor]) {
+  border-radius: var(--radius-md);
+  transition:
+    background-color var(--transition-normal),
+    box-shadow var(--transition-normal);
+}
+
+[data-settings-anchor][data-settings-anchor-flash] {
+  background-color: color-mix(in srgb, var(--accent-color) 8%, transparent);
+  box-shadow: 0 0 0 1px var(--accent-color);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :where([data-settings-anchor]) {
+    transition: none;
+  }
+}

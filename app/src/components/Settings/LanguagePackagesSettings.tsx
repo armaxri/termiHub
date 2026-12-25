@@ -14,6 +14,7 @@ import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { noResultsLabel, searchPlaceholder } from "@/utils/searchHighlight";
+import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
 interface LanguagePackagesSettingsProps {
   visibleFields?: Set<string>;
 }
@@ -107,7 +108,10 @@ export function LanguagePackagesSettings({ visibleFields }: LanguagePackagesSett
           <SettingsSectionHeading>Language packages</SettingsSectionHeading>
 
           {/* Installed packages */}
-          <div className="settings-panel__section">
+          <div
+            {...settingAnchorProps(settingAnchor("installedLanguagePackages"))}
+            className="settings-panel__section"
+          >
             <div className="settings-panel__section-header">
               <SettingsSectionHeading>Installed</SettingsSectionHeading>
             </div>

@@ -10,6 +10,7 @@ import { noResultsLabel, searchPlaceholder } from "@/utils/searchHighlight";
 import { CLEAR_ACTION_LABELS } from "./clearActionLabels";
 import { ClearDataButton } from "./ClearDataButton";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
+import { settingAnchorProps } from "./settingsAnchors";
 
 /** Above this many hosts a trust list gets a filter field (#6968, #8648). */
 export const TRUST_LIST_FILTER_THRESHOLD = 8;
@@ -65,6 +66,8 @@ export interface TrustedIdentityListProps<H extends TrustedIdentityHost> {
   keyDetail?: (host: H, fingerprint: string) => string | undefined;
   copy: TrustedIdentityListCopy;
   testIds: TrustedIdentityListTestIds;
+  /** The list's `data-settings-anchor` (#8736), e.g. `settingAnchor("sshTrustedHostKeys")`. */
+  anchor: string;
 }
 
 /**
@@ -82,6 +85,7 @@ export function TrustedIdentityList<H extends TrustedIdentityHost>({
   keyDetail,
   copy,
   testIds,
+  anchor,
 }: TrustedIdentityListProps<H>) {
   const [hosts, setHosts] = useState<H[]>([]);
   const [loading, setLoading] = useState(true);
@@ -149,7 +153,11 @@ export function TrustedIdentityList<H extends TrustedIdentityHost>({
 
   return (
     <div className="settings-panel__category">
-      <div className="settings-panel__section" data-testid={testIds.sectionTestId}>
+      <div
+        {...settingAnchorProps(anchor)}
+        className="settings-panel__section"
+        data-testid={testIds.sectionTestId}
+      >
         <SettingsSectionHeading>{copy.heading}</SettingsSectionHeading>
         <p className="settings-panel__description">{copy.description}</p>
         {copy.note && (

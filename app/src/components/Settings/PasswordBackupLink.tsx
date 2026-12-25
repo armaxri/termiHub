@@ -6,6 +6,7 @@ import { credentialStoreName } from "@/utils/platform";
 import { SettingsField } from "./SettingsField";
 import { SettingsPageLink } from "./SettingsPageLink";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
+import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
 /**
  * Where the saved passwords are, in the words of the chosen store (#5860),
  * or `null` while passwords are not saved.
@@ -34,6 +35,7 @@ export function PasswordBackupLink() {
 
   return (
     <div
+      {...settingAnchorProps(settingAnchor("credentialVaultBackup"))}
       className="settings-panel__section"
       data-testid="password-backup"
       data-collapsed={storageOff ? "true" : undefined}
