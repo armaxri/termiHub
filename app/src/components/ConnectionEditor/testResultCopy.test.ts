@@ -3,10 +3,10 @@ import { classifyTestFailure, schemaFieldLabel, testReachedText } from "./testRe
 import type { SettingsSchema } from "@/types/schema";
 
 describe("testReachedText (#6645)", () => {
-  it("names an SSH target by user, host and port", () => {
+  it("says an SSH test signed in, as whom and on which host (#8889)", () => {
     expect(
       testReachedText("ssh", { host: "build.example.com", port: 22, username: "ops" }, "Build")
-    ).toBe("Reached ops@build.example.com:22");
+    ).toBe("Signed in as ops on build.example.com:22");
   });
 
   it("leaves out the parts the form does not set", () => {
