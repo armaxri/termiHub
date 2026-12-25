@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAppStore } from "@/store/appStore";
 import { paletteRecents } from "./paletteRecents";
 import { emptyQuerySections, searchSections } from "./paletteRanking";
@@ -10,6 +10,13 @@ interface PaletteQuery {
   setQuery: (query: string) => void;
   mode: PaletteMode;
   setMode: (mode: PaletteMode) => void;
+  /**
+   * Whether Esc goes back to the root list (#8733): in a sub-picker entered
+   * from it. Esc closes a palette that opened on its picker ("Go to tab…").
+   */
+  escapeGoesBack: boolean;
+  /** Back to the root list, with a fresh query. */
+  goBack: () => void;
   /** What was picked lately (#6478), read each time the palette opens. */
   recentKeys: readonly string[];
 }
@@ -21,7 +28,17 @@ interface PaletteQuery {
 export function usePaletteQuery(open: boolean): PaletteQuery {
   const startPicker = useAppStore((s) => s.commandPalettePicker);
   const [query, setQuery] = useState("");
-  const [mode, setMode] = useState<PaletteMode>("root");
+  const [mode, setPickerMode] = useState<PaletteMode>("root");
+  // Whether the root list was shown since the palette opened (#8733).
+  const [rootShown, setRootShown] = useState(true);
+  const setMode = useCallback((next: PaletteMode) => {
+    if (next === "root") setRootShown(true);
+    setPickerMode(next);
+  }, []);
+  const goBack = useCallback(() => {
+    setMode("root");
+    setQuery("");
+  }, [setMode]);
   // What was picked lately (#6478), kept in settings and shared by every window
   // (#6676); read each time the palette opens.
   const [recentKeys, setRecentKeys] = useState<readonly string[]>(paletteRecents);
@@ -31,12 +48,14 @@ export function usePaletteQuery(open: boolean): PaletteQuery {
   useEffect(() => {
     if (open) {
       setQuery("");
-      setMode(startPicker ?? "root");
+      setPickerMode(startPicker ?? "root");
+      setRootShown(startPicker === null);
       setRecentKeys(paletteRecents());
     }
   }, [open, startPicker]);
 
-  return { query, setQuery, mode, setMode, recentKeys };
+  const escapeGoesBack = mode !== "root" && rootShown;
+  return { query, setQuery, mode, setMode, escapeGoesBack, goBack, recentKeys };
 }
 
 /**

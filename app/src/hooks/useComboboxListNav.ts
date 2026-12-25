@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { isImeComposing } from "@/utils/imeComposition";
 
@@ -13,6 +13,13 @@ export interface UseComboboxListNavOptions<T> {
    * Compared by identity, like an effect dependency.
    */
   resetKey?: unknown;
+  /**
+   * The option a reset (a `resetKey` change) highlights. Default `0`, the top
+   * option; ignored in autocomplete mode. A picker whose top option does
+   * nothing can start on the first that does (#8733). Read at the reset only,
+   * so a list that refreshes under the user never moves their highlight.
+   */
+  startIndex?: number;
   /**
    * DOM id of the listbox. Defaults to a `useId()`-derived id. Option ids are
    * derived from it as `${listId}-opt-${key}`.
@@ -123,6 +130,7 @@ export function useComboboxListNav<T>({
   items,
   onSelect,
   resetKey,
+  startIndex = 0,
   listId: listIdOption,
   getItemKey,
   homeEnd = false,
@@ -151,11 +159,17 @@ export function useComboboxListNav<T>({
   );
   const activeId = activeIndex >= 0 ? optionId(activeIndex) : undefined;
 
-  // A new query (or other reset trigger) re-targets the top option (or, in
-  // autocomplete mode, clears the highlight).
+  // The latest start index, for the reset below; kept current before it runs.
+  const startIndexRef = useRef(startIndex);
   useEffect(() => {
-    setActiveIndex(restIndex);
-  }, [resetKey, restIndex]);
+    startIndexRef.current = startIndex;
+  }, [startIndex]);
+
+  // A new query (or other reset trigger) re-targets the top option, or the
+  // start option (or, in autocomplete mode, clears the highlight).
+  useEffect(() => {
+    setActiveIndex(autocomplete ? -1 : startIndexRef.current);
+  }, [resetKey, autocomplete]);
 
   // Keep the active option scrolled into view while navigating by keyboard,
   // and when the results under it change.

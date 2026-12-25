@@ -1,7 +1,13 @@
 import { useCallback } from "react";
 import { useComboboxListNav, type ComboboxListNav } from "@/hooks/useComboboxListNav";
 import { isImeComposing } from "@/utils/imeComposition";
-import { LIST_ID, opensAnotherSession, type PaletteEntry, type PaletteMode } from "./paletteEntry";
+import {
+  LIST_ID,
+  opensAnotherSession,
+  startIndexOf,
+  type PaletteEntry,
+  type PaletteMode,
+} from "./paletteEntry";
 import type { PaletteActivate } from "./PaletteOption";
 import type { PaletteFallbacks } from "./usePaletteFallbacks";
 
@@ -28,7 +34,8 @@ interface PaletteKeyboard {
  * The palette's keys: arrows, Home/End and Enter move and pick (via the shared
  * combobox navigation), Alt+Enter opens another session of an open connection
  * (#7930), Enter on no match takes the one way on (#6675, #6685), and
- * Backspace on an empty sub-picker query returns to the root list.
+ * Backspace on an empty sub-picker query returns to the root list. The
+ * highlight starts on the first hit where Enter does something (#8733).
  */
 export function usePaletteKeyboard({
   open,
@@ -56,6 +63,8 @@ export function usePaletteKeyboard({
     // Opening the palette, switching sub-picker and a new query each re-target
     // the top hit. `open` and `mode` never contain ":", so the key is unambiguous.
     resetKey: `${open}:${mode}:${query}`,
+    // Not on a row where Enter does nothing, while a later one does (#8733).
+    startIndex: startIndexOf(results),
     listId: LIST_ID,
     homeEnd: true,
     onUnhandledKeyDown: handleUnhandledKeyDown,
