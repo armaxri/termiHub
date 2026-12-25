@@ -458,9 +458,17 @@ Connections, Recent, Workspaces, Automations, Services, Network tools and Plugin
      quick-connect field in the toolbar strip itself (`leading`), beside the "…"; Escape on the
      empty field or leaving it empty gives the strip its action back (#8179).
 3. Search: `SidebarSearch` (`app/src/components/ui/`), the one wrapper around `SearchInput`. The
-   placeholder reads `Search <things>`, the clear button "Clear search", and an optional match
-   count sits beside it. The search is shown whenever the list has items. It is the only text
-   field under the toolbar in every view: Recent's quick connect lives in the toolbar (#8179).
+   placeholder reads `Search <things>`, the clear button "Clear search", and the match count
+   ("3 matches") sits beside it while something is searched. The search is shown whenever the
+   list has items. It is the only text field under the toolbar in every view: Recent's quick
+   connect lives in the toolbar (#8179). Every view says why a row matched the same way (#8570):
+   the matched part of its name is highlighted, and a row matched on another of its texts (a
+   host, a description, a tag, a serial port path, a tool's other name) shows that text muted
+   under its name with its match marked. The helpers are shared: `utils/searchHighlight.ts`
+   (`searchHit`, `findMatchRange`, `searchCountLabel`), `MatchText` (`app/src/components/ui/`)
+   for marked text, and `TreeMatchLabel` for a row's name and line; `useListFilter` returns a
+   list's count and hits, and `TreeListRow` takes a row's `searchHit`. A "Show only" chip in
+   Services still says how many of each group it left ("1 of 2 shown").
 4. The content. Collapsible sections use the one section header (`SidebarSectionHeader`): one
    chevron, an optional hint and count, responsive actions, collapse wired with `aria-controls`, and
    the collapse state kept in one store for the app session (`sidebarSections.ts`). A Services

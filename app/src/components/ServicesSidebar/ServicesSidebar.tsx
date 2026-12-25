@@ -52,6 +52,7 @@ import {
   activeFilter,
   serviceRowKey,
   serviceRows,
+  serviceSearchFields,
   type AgentRow,
   type GroupRow,
   type ServiceRow,
@@ -67,6 +68,7 @@ import { useFileServerActions } from "./useFileServerActions";
 import { useTunnelActions } from "./useTunnelActions";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { rowTooltip } from "@/utils/rowTooltip";
+import { searchCountLabel, searchHit, type SearchHit } from "@/utils/searchHighlight";
 import "./ServicesSidebar.css";
 
 /** Prefix of a Services group's id in the sidebar sections store. */
@@ -356,6 +358,12 @@ export function ServicesSidebar() {
             hasItems
             value={query}
             onValueChange={setQuery}
+            // The one count beside the field, as every view's (#8570).
+            matchCount={searchCountLabel(
+              query,
+              rows.filter((row) => row.type === "service").length
+            )}
+            countTestId="services-search-count"
             nothingMatches={rows.length === 0}
             onClearSearch={() => {
               setQuery("");
@@ -373,27 +381,17 @@ export function ServicesSidebar() {
               data-testid="services-counts"
             />
           )}
-          {(searching || filter !== null) && rows.length > 0 && (
+          {filter !== null && rows.length > 0 && (
             <div className="services-sidebar__shown" data-testid="services-shown">
-              {filter && <span>{serviceOnlyLabel(filter, models)}</span>}
-              {searching && (
-                <span>
-                  {tf("service.counts.shown", {
-                    shown: String(rows.filter((row) => row.type === "service").length),
-                    total: String(models.length),
-                  })}
-                </span>
-              )}
-              {filter && (
-                <button
-                  type="button"
-                  className="service-row__next"
-                  onClick={() => setOnly(null)}
-                  data-testid="services-show-all"
-                >
-                  {t("service.only.all")}
-                </button>
-              )}
+              <span>{serviceOnlyLabel(filter, models)}</span>
+              <button
+                type="button"
+                className="service-row__next"
+                onClick={() => setOnly(null)}
+                data-testid="services-show-all"
+              >
+                {t("service.only.all")}
+              </button>
             </div>
           )}
           {rows.length > 0 && (
@@ -440,6 +438,7 @@ export function ServicesSidebar() {
                     const props = {
                       rowProps: { ...nav.getRowProps(index), "aria-level": level },
                       siblingNames: serviceNames,
+                      searchHit: searchHit(serviceSearchFields(row.entry), query),
                       onRename: () => renaming.start(serviceItemKey(kind, id)),
                       rename: renaming.fieldFor(serviceItemKey(kind, id), name),
                       justSaved: justSaved?.id === serviceItemKey(kind, id),
@@ -482,6 +481,8 @@ interface ServiceRowProps {
   rowProps: TreeListRowRoving;
   /** The names of the services shown, for the shared name cut. */
   siblingNames?: readonly string[];
+  /** Why the row matched the search (#8570). */
+  searchHit?: SearchHit;
   /** Its inline rename (#7908). */
   onRename?: () => void;
   rename?: InlineRenameInputProps;

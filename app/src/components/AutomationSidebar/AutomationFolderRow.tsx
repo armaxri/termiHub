@@ -12,7 +12,7 @@ import type { FlatRovingItemProps } from "@/hooks/useFlatRovingNav";
 import type { FolderRenameActions } from "@/hooks/useFolderRename";
 import { useFolderRowDnd } from "@/hooks/useFolderRowDnd";
 import type { AutomationFolder } from "@/types/generated/AutomationFolder";
-import { findMatchRange } from "@/utils/connectionSearch";
+import { findMatchRange } from "@/utils/searchHighlight";
 import type { FolderTreeFilter } from "@/utils/folderTree";
 import { treeRowKeyShortcuts } from "@/utils/treeRowKeys";
 import {

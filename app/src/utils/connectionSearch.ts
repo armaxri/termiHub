@@ -2,7 +2,6 @@ import { SavedConnection, ConnectionFolder } from "@/types/connection";
 import { connectionConfigHost } from "@/utils/connectionConfigFields";
 import { textFieldsMatchQuery } from "@/utils/searchMatching";
 import { filterFolderTree } from "@/utils/folderTree";
-import type { MatchRange } from "@/utils/textHighlight";
 
 /**
  * Result of filtering a connection tree by a search query.
@@ -37,39 +36,6 @@ export interface ConnectionTreeFilter {
 /** Which field of a connection a query matched (#6840). */
 export type ConnectionMatchField = "name" | "description" | "host";
 
-/** Fold one character the way match-sorter compares: no diacritics, lower case. */
-function foldChar(ch: string): string {
-  return ch.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-}
-
-/**
- * Where `normalizedQuery` occurs in `text` (#6840), compared the way
- * {@link textFieldsMatchQuery} compares (case- and diacritic-insensitive), as
- * offsets into the original `text`; `null` when it does not occur or the
- * query is empty. Drives the match highlight in the tree rows.
- */
-export function findMatchRange(text: string, normalizedQuery: string): MatchRange | null {
-  const query = Array.from(normalizedQuery.trim()).map(foldChar).join("");
-  if (!query || !text) return null;
-  let folded = "";
-  // For each folded UTF-16 unit: the source character's start and end offsets.
-  const starts: number[] = [];
-  const ends: number[] = [];
-  let offset = 0;
-  for (const ch of text) {
-    const f = foldChar(ch);
-    for (let i = 0; i < f.length; i++) {
-      starts.push(offset);
-      ends.push(offset + ch.length);
-    }
-    folded += f;
-    offset += ch.length;
-  }
-  const at = folded.indexOf(query);
-  if (at < 0) return null;
-  return { start: starts[at], end: ends[at + query.length - 1] };
-}
-
 /**
  * The first field of `connection` the (normalized) query matches, in row
  * order: name, then description, then host (#6840). `null` for an empty query
@@ -87,12 +53,6 @@ export function connectionMatchField(
   const host = connectionHost(connection);
   if (host && textFieldsMatchQuery([host], normalizedQuery)) return "host";
   return null;
-}
-
-/** `"1 match"`, `"3 matches"`, `"No matches"`: the filter's count (#6840). */
-export function matchCountLabel(count: number): string {
-  if (count === 0) return "No matches";
-  return count === 1 ? "1 match" : `${count} matches`;
 }
 
 /** Extract the connection's host, if its config declares one. */
