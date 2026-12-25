@@ -1,5 +1,6 @@
 import type { ConnectStage as BackendStage } from "@/types/generated/ConnectStage";
 import type { ConnectStage as StepperStage } from "@/components/ui/ConnectProgress";
+import { localShellDisplayName } from "@/utils/shellLabels";
 
 /**
  * Connect-stage model for the shared connect overlay (#5068): which steps each
@@ -75,21 +76,29 @@ export function buildStages(
   }));
 }
 
-/** Display label for a connection type. */
-export function connectTypeLabel(sessionType: string): string {
+/**
+ * The display name of a connection type: the backend's `display_name` (the
+ * name the editor's type picker shows), so a type reads the same everywhere
+ * (#8755). `connectStages.test.ts` fails when the two drift apart.
+ *
+ * A Docker connection names the runtime it runs on (`containerRuntime`, its
+ * Runtime setting): "Podman" for Podman, else "Docker" — Auto detects Docker
+ * first, and the type is called Docker.
+ */
+export function connectTypeLabel(sessionType: string, containerRuntime?: string): string {
   switch (sessionType) {
     case "ssh":
       return "SSH";
     case "telnet":
       return "Telnet";
     case "serial":
-      return "Serial";
+      return "Serial port";
     case "local":
       return "Local shell";
     case "wsl":
       return "WSL";
     case "docker":
-      return "Docker";
+      return containerRuntime?.trim() === "podman" ? "Podman" : "Docker";
     case "rdp":
       return "RDP";
     case "vnc":
@@ -113,7 +122,10 @@ export function tabIdFromConnectId(connectId: string): string | null {
 
 /** What a connection's config says about where it connects to. */
 export interface ConnectTarget {
-  /** Host / port path, when the config has one. */
+  /**
+   * What the session runs on: a host, a port path, a container (or its
+   * image), a WSL distribution or a local shell — when the config names one.
+   */
   target?: string;
   /** Extra chips: port, baud rate, jump host. */
   details: string[];
@@ -145,6 +157,28 @@ export function connectTargetOf(sessionType: string, config: unknown): ConnectTa
       return {
         target: str("port") || undefined,
         details: num("baudRate") ? [`${num("baudRate")} baud`] : [],
+      };
+    case "docker": {
+      // The container it attaches to, the Compose service, or the image a new
+      // container starts from — as the editor's Mode setting says (#8755).
+      const mode = str("containerMode");
+      const target =
+        mode === "existing"
+          ? str("existingContainer")
+          : mode === "compose"
+            ? str("composeService")
+            : str("image");
+      return { target: target.trim() || undefined, details: [] };
+    }
+    case "wsl":
+      return { target: str("distribution").trim() || undefined, details: [] };
+    case "local":
+      // The shell it starts, named as in the tab and the status bar. No Shell
+      // setting means the default shell, which the tab title already names.
+      return {
+        target:
+          str("shell").trim() || str("shellType").trim() ? localShellDisplayName(c) : undefined,
+        details: [],
       };
     default:
       return { details: [] };
@@ -180,6 +214,11 @@ export interface ConnectOverlayIdentity extends ConnectTarget {
    * in its hint (#6749). Absent: the default shell.
    */
   shellProgram?: string;
+  /**
+   * The program a Docker connection's Shell setting names, so a shell the
+   * image lacks is named when it exits at once (#8753). Absent: Auto.
+   */
+  containerShell?: string;
   /**
    * The distribution a WSL connection starts, so a missing one is named in
    * its hint (#6991).
@@ -240,6 +279,7 @@ export function connectOverlayIdentity(config: {
         : "auto"
       : undefined;
   const shellProgram = sessionType === "local" ? localShellProgram(inner) : undefined;
+  const containerShell = sessionType === "docker" ? textSetting(inner, "shell")?.trim() : undefined;
   const agentId =
     viaAgent && typeof inner.agentId === "string" && inner.agentId !== ""
       ? inner.agentId
@@ -268,6 +308,7 @@ export function connectOverlayIdentity(config: {
     ...(containerName ? { containerName } : {}),
     ...(containerRuntime ? { containerRuntime } : {}),
     ...(shellProgram ? { shellProgram } : {}),
+    ...(containerShell ? { containerShell } : {}),
     ...(distribution ? { distribution } : {}),
     ...(serialPort ? { serialPort } : {}),
     ...(serialAgentId ? { serialAgentId } : {}),

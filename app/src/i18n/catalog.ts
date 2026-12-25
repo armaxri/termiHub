@@ -1034,6 +1034,10 @@ const en = {
   "connection.heading.reconnecting": "Reconnecting…",
   // A reconnect whose cause is known names it first (#7125).
   "connection.heading.reconnectingCause": "{cause} — reconnecting…",
+  // A session that starts a shell (a local shell, WSL, a shell in a running
+  // container) starts it rather than connecting to it (#8755).
+  "connection.heading.startingTarget": "Starting {target}…",
+  "connection.heading.restartingTarget": "Restarting {target}…",
   "connection.heading.failed": "Connection failed",
   "connection.heading.ended": "Session ended",
   // The verbs, one per state: Abort a connect, Retry a failed one, Stop
@@ -1168,6 +1172,22 @@ const en = {
   // are the connection-state words (connection.heading.ended, #6159).
   "drop.end.exited": "Process exited (code {code})",
   "drop.end.exitedNoCode": "Process exited",
+  // A shell that exited right after it started never started (#8753): the
+  // hint names the program and where to fix it.
+  "drop.shellStart.dockerNamed":
+    "“{program}” is not in this container, or cannot run there. Leave Shell empty for Auto (bash, else sh), or choose another.",
+  "drop.shellStart.docker":
+    "The container's shell stopped as soon as it started. Check the image, or set a Shell for this connection.",
+  "drop.shellStart.wslNamed":
+    "The default shell of “{distribution}” stopped as soon as it started. Fix it inside the distribution, or choose another distribution.",
+  "drop.shellStart.wsl":
+    "The distribution's default shell stopped as soon as it started. Fix it inside the distribution, or choose another distribution.",
+  "drop.shellStart.localNamed":
+    "“{program}” stopped as soon as it started: it is missing, cannot run or is not a shell. Check the Shell setting of this connection.",
+  "drop.shellStart.localUnsaved":
+    "“{program}” stopped as soon as it started: it is missing, cannot run or is not a shell. Check the path, or choose another shell.",
+  "drop.shellStart.localDefault":
+    "The default shell stopped as soon as it started. Check the default shell in Settings ▸ General.",
   "drop.end.device": "Device disconnected",
   "drop.end.restart": "Restart",
   // One Enter hint for the strip and the view-mode banner (#5955).

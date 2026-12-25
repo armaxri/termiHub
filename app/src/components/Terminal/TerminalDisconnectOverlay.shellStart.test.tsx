@@ -1,0 +1,168 @@
+/**
+ * A shell that exits right after it starts (#8753): the session-end strip is
+ * the failed strip — "Couldn't start the shell", the program named, Edit
+ * connection first on the Shell setting and Restart secondary — not
+ * "Process exited (code 127)" with only a Restart that fails the same way.
+ */
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+
+vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({
+  writeText: vi.fn(() => Promise.resolve()),
+}));
+
+const uptime = vi.hoisted(() => ({ ms: undefined as number | undefined }));
+vi.mock("@/store/sessionUptime", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/store/sessionUptime")>()),
+  sessionUptimeAtExit: () => uptime.ms,
+}));
+
+import { TerminalDisconnectOverlay } from "./TerminalDisconnectOverlay";
+import { withTooltip } from "@/test/tooltip";
+import {
+  connected,
+  flushSessionRegion,
+  installSessionLifecycleHarness,
+  withExit,
+} from "@/test/sessionLifecycleRegionTestHarness";
+import type { TerminalTab } from "@/types/terminal";
+import { layoutState, seedLayoutState } from "@/test/layoutState";
+import { useAppStore, type AppState } from "@/store/appStore";
+
+const TAB = "tab-shell-start";
+const CONNECTION = "conn-alpine";
+const DOCKER = {
+  type: "docker",
+  config: { image: "alpine:3", shell: "zsh" },
+} as const;
+const LOCAL = { type: "local", config: { shell: "custom", customShellPath: "/opt/bad.sh" } };
+
+const harness = installSessionLifecycleHarness();
+let container: HTMLDivElement;
+let root: Root;
+let openEditor: ReturnType<typeof vi.fn>;
+let reconnect: ReturnType<typeof vi.fn>;
+
+function seedTab(config: TerminalTab["config"], connectionId?: string) {
+  const leafId = layoutState().rootPanel.id;
+  const tab: TerminalTab = {
+    id: TAB,
+    sessionId: "sess-1",
+    title: "Alpine",
+    connectionType: config.type,
+    contentType: "terminal",
+    config,
+    panelId: leafId,
+    isActive: true,
+    ...(connectionId ? { connectionId } : {}),
+  };
+  seedLayoutState({
+    rootPanel: { type: "leaf", id: leafId, tabs: [tab], activeTabId: tab.id },
+    activePanelId: leafId,
+  });
+}
+
+function q(testId: string): HTMLElement | null {
+  return container.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+}
+
+async function showExit(code: number) {
+  harness.transport.setSession(TAB, withExit(connected(), { reason: "clean", code }));
+  act(() => root.render(withTooltip(<TerminalDisconnectOverlay tabId={TAB} isActive />)));
+  await flushSessionRegion();
+}
+
+describe("a shell that exits at once (#8753)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    openEditor = vi.fn();
+    reconnect = vi.fn();
+    useAppStore.setState({
+      openConnectionEditorTab: openEditor as unknown as AppState["openConnectionEditorTab"],
+      reconnectTerminal: reconnect as unknown as AppState["reconnectTerminal"],
+    });
+    uptime.ms = undefined;
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  it("reads Couldn't start the shell and names the Docker Shell", async () => {
+    seedTab(DOCKER, CONNECTION);
+    uptime.ms = 200;
+    await showExit(127);
+    const notice = q("terminal-disconnect-overlay");
+    expect(notice?.textContent).toContain("Couldn't start the shell");
+    expect(notice?.textContent).not.toContain("Process exited (code 127)");
+    expect(q("terminal-disconnect-error-box")?.textContent).toContain(
+      "“zsh” is not in this container"
+    );
+    expect(q("terminal-disconnect-icon-start-failed")).not.toBeNull();
+  });
+
+  it("leads with Edit connection on the Shell field and keeps Restart secondary", async () => {
+    seedTab(DOCKER, CONNECTION);
+    uptime.ms = 200;
+    await showExit(127);
+    const edit = q("terminal-disconnect-edit-btn");
+    const restart = q("terminal-disconnect-reconnect-btn");
+    expect(edit).not.toBeNull();
+    expect(restart?.textContent).toBe("Restart");
+    // Edit comes first, so it is the primary action that takes focus.
+    const buttons = [...container.querySelectorAll("button")].filter((b) =>
+      [edit, restart].includes(b)
+    );
+    expect(buttons).toEqual([edit, restart]);
+    expect(edit?.className).toMatch(/primary/);
+    expect(restart?.className).toMatch(/secondary/);
+
+    act(() => edit?.click());
+    expect(openEditor).toHaveBeenCalledWith(
+      CONNECTION,
+      undefined,
+      expect.objectContaining({ field: "shell" })
+    );
+    act(() => restart?.click());
+    expect(reconnect).toHaveBeenCalledWith(TAB);
+  });
+
+  it("focuses a local connection's custom shell path", async () => {
+    seedTab(LOCAL, CONNECTION);
+    uptime.ms = 50;
+    await showExit(126);
+    expect(q("terminal-disconnect-error-box")?.textContent).toContain("“/opt/bad.sh”");
+    act(() => q("terminal-disconnect-edit-btn")?.click());
+    expect(openEditor).toHaveBeenCalledWith(
+      CONNECTION,
+      undefined,
+      expect.objectContaining({ field: "customShellPath", alternates: ["shell"] })
+    );
+  });
+
+  it("keeps Restart primary when there is no saved connection to edit", async () => {
+    seedTab(DOCKER);
+    uptime.ms = 200;
+    await showExit(127);
+    expect(q("terminal-disconnect-overlay")?.textContent).toContain("Couldn't start the shell");
+    expect(q("terminal-disconnect-edit-btn")).toBeNull();
+    expect(q("terminal-disconnect-reconnect-btn")?.className).toMatch(/primary/);
+  });
+
+  it("keeps Process exited for a late 127 and an early 0", async () => {
+    seedTab(DOCKER, CONNECTION);
+    uptime.ms = 30_000;
+    await showExit(127);
+    expect(q("terminal-disconnect-overlay")?.textContent).toContain("Process exited (code 127)");
+    expect(q("terminal-disconnect-edit-btn")).toBeNull();
+
+    uptime.ms = 100;
+    await showExit(0);
+    expect(q("terminal-disconnect-overlay")?.textContent).toContain("Process exited (code 0)");
+    expect(q("terminal-disconnect-edit-btn")).toBeNull();
+  });
+});

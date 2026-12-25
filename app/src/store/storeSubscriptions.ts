@@ -27,6 +27,7 @@ import {
   type ProjectedSettlement,
 } from "@/store/restoreCohortBridge";
 import { useAppStore } from "./appStoreHandle";
+import { wireSessionUptimeTracker } from "./sessionUptime";
 import {
   collectLiveTabs,
   collectWindowTabs,
@@ -302,4 +303,7 @@ export function installStoreSubscriptions(): void {
   // overlay/hook has subscribed. Idempotent and best-effort (a subscribe failure in
   // a non-Tauri env is logged, never thrown).
   wireSessionReconnectObserver();
+  // How long each session ran before it ended (#8753): a shell that exits at
+  // once reads "Couldn't start the shell", not "Process exited".
+  wireSessionUptimeTracker();
 }

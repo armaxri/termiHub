@@ -5,6 +5,7 @@ import { fileURLToPath } from "url";
 import {
   CONNECTION_STATE_SURFACES,
   RETIRED_CONNECTION_STATE_WORDS,
+  busyConnectHeading,
   connectionStateHeading,
   connectionStateWord,
   connectionVerb,
@@ -193,6 +194,18 @@ describe("sessionEndedCause (#7113)", () => {
     expect(sessionEndedCause("server", "The user logged off.", "desk.example")).toBe(
       "The user logged off."
     );
+  });
+});
+
+describe("busyConnectHeading (#8755)", () => {
+  it("connects to a host", () => {
+    expect(busyConnectHeading("db", false)).toBe("Connecting to db");
+    expect(busyConnectHeading("db", true)).toBe("Reconnecting to db");
+  });
+
+  it("starts a shell", () => {
+    expect(busyConnectHeading("Zsh", false, true)).toBe("Starting Zsh…");
+    expect(busyConnectHeading("Ubuntu-22.04", true, true)).toBe("Restarting Ubuntu-22.04…");
   });
 });
 

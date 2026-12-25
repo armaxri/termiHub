@@ -6,7 +6,7 @@ import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { formatElapsed } from "@/utils/formatters";
 import { ICON_SIZE } from "./iconSize";
 import "./ui.css";
-import { connectionStateHeading, connectionStateWord } from "@/utils/connectionStateCopy";
+import { busyConnectHeading, connectionStateHeading } from "@/utils/connectionStateCopy";
 import { clock } from "@/utils/clock";
 import { t } from "@/i18n/catalog";
 
@@ -52,7 +52,7 @@ export interface ConnectProgressProps {
   phase: ConnectProgressPhase;
   /** What is being connected to (host, port path, agent name). */
   target: string;
-  /** Connection-type label, e.g. `"Telnet"`, `"SSH"`, `"Serial"`. */
+  /** Connection-type label, e.g. `"Telnet"`, `"SSH"`, `"Serial port"`. */
   typeLabel: string;
   /** Connection-type glyph (a lucide icon element). */
   typeIcon: React.ReactNode;
@@ -83,6 +83,11 @@ export interface ConnectProgressProps {
   actions?: React.ReactNode;
   /** Heading override (e.g. "Restoring session"); defaults per phase. */
   heading?: string;
+  /**
+   * The session starts a shell rather than connecting to a host: the busy
+   * heading reads "Starting {target}…" for "Connecting to {target}" (#8755).
+   */
+  startsShell?: boolean;
   /**
    * Time-line override (e.g. "Gave up after 1m 30s" once the deadline is
    * gone); `""` hides the line.
@@ -301,6 +306,7 @@ export function ConnectProgress({
   error: errorProp,
   actions,
   heading: headingOverride,
+  startsShell = false,
   timeText,
   timeTestId = "connect-progress-time",
   children,
@@ -343,7 +349,7 @@ export function ConnectProgress({
   const heading =
     headingOverride ??
     look?.heading ??
-    `${connectionStateWord(phase === "retrying" ? "reconnecting" : "connecting")} to ${target}`;
+    busyConnectHeading(target, phase === "retrying", startsShell);
 
   return (
     <div
