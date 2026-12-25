@@ -247,6 +247,7 @@ export function LanguagePackagesSettings({ visibleFields }: LanguagePackagesSett
               {filteredPackages.length === 0 && (
                 <EmptyState
                   variant="panel"
+                  announce
                   title={noResultsLabel("language packages", searchQuery)}
                 />
               )}

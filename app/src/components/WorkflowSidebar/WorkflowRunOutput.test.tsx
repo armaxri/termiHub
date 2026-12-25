@@ -4,10 +4,12 @@ import { createRoot, Root } from "react-dom/client";
 import { WorkflowRunOutput } from "./WorkflowRunOutput";
 import { withTooltip } from "@/test/tooltip";
 import { useAppStore, type WorkflowRunOutputState } from "@/store/appStore";
+import { showRunOutputInSidebar } from "@/components/AutomationSidebar/automationSections";
 import {
   setWorkflowOutputContentForTest,
   setWorkflowRunViewForTest,
 } from "@/store/workflowRunBridge";
+import { forgetWorkflowRun, holdWorkflowRun } from "@/store/slices/workflowRunRegistry";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -19,6 +21,7 @@ function query(testId: string): HTMLElement | null {
 /** Build a run-output state, overriding only the fields a test cares about. */
 function makeRun(overrides: Partial<WorkflowRunOutputState> = {}): WorkflowRunOutputState {
   return {
+    runId: "run-1",
     workflowId: "workflow-1",
     workflowName: "Build",
     program: "make",
@@ -33,6 +36,8 @@ function makeRun(overrides: Partial<WorkflowRunOutputState> = {}): WorkflowRunOu
 
 const dismissWorkflowRunOutput = vi.fn();
 const cancelWorkflowRun = vi.fn();
+/** The store's own stop action, which stops runs held in the run registry. */
+const realCancelWorkflowRun = useAppStore.getState().cancelWorkflowRun;
 
 describe("WorkflowRunOutput", () => {
   beforeEach(() => {
@@ -72,6 +77,7 @@ describe("WorkflowRunOutput", () => {
       setWorkflowRunViewForTest({
         run: null,
         output: {
+          runId: run.runId ?? null,
           workflowId: run.workflowId,
           workflowName: run.workflowName,
           program: run.program,
@@ -82,6 +88,8 @@ describe("WorkflowRunOutput", () => {
       });
       setWorkflowOutputContentForTest({
         workflowId: run.workflowId,
+        ...(run.runId !== undefined ? { runId: run.runId } : {}),
+        ...(run.step !== undefined ? { step: run.step } : {}),
         lines: run.lines,
         exitCode: run.exitCode,
         timedOut: run.timedOut,
@@ -168,6 +176,35 @@ describe("WorkflowRunOutput", () => {
       query("workflow-run-output-stop")?.click();
     });
     expect(cancelWorkflowRun).toHaveBeenCalledTimes(1);
+    // Only its own run, never every run (#8617).
+    expect(cancelWorkflowRun).toHaveBeenCalledWith("run-1");
+  });
+
+  it("stops only its own run while another run goes on (#8617)", () => {
+    useAppStore.setState({ cancelWorkflowRun: realCancelWorkflowRun });
+    const other = { tabId: "tab-a", stop: vi.fn() };
+    const own = { tabId: "tab-b", stop: vi.fn() };
+    holdWorkflowRun("run-a", other);
+    holdWorkflowRun("run-b", own);
+    try {
+      render();
+      setRun(makeRun({ runId: "run-b" }));
+      act(() => {
+        query("workflow-run-output-stop")?.click();
+      });
+      expect(own.stop).toHaveBeenCalledTimes(1);
+      expect(other.stop).not.toHaveBeenCalled();
+    } finally {
+      forgetWorkflowRun("run-a");
+      forgetWorkflowRun("run-b");
+    }
+  });
+
+  it("offers no Stop when it does not know its run, so it never stops every run", () => {
+    render();
+    setRun(makeRun({ runId: undefined }));
+    expect(query("workflow-run-output-status")?.getAttribute("data-status")).toBe("running");
+    expect(query("workflow-run-output-stop")).toBeNull();
   });
 
   it("dismisses the surface when the dismiss control is clicked", () => {
@@ -177,6 +214,41 @@ describe("WorkflowRunOutput", () => {
       query("workflow-run-output-dismiss")?.click();
     });
     expect(dismissWorkflowRunOutput).toHaveBeenCalledTimes(1);
+  });
+
+  it("names the automation and the step whose program it is (#8584)", () => {
+    render();
+    setRun(makeRun({ workflowName: "Build the release", step: 1 }));
+    expect(query("workflow-run-output-title")?.textContent).toBe("Build the release · step 1");
+    expect(query("workflow-run-output")?.getAttribute("aria-label")).toBe(
+      "Output of Build the release · step 1"
+    );
+  });
+
+  it("leaves Running once the run finished: Failed, its exit code, no spinner or Stop (#8584)", () => {
+    render();
+    setRun(makeRun({ workflowName: "Build the release", step: 1 }));
+    expect(query("workflow-run-output-status")?.textContent).toBe("Running");
+    expect(
+      document.querySelector("[data-testid='workflow-run-output'] .ui-spinner")
+    ).not.toBeNull();
+
+    setRun(makeRun({ workflowName: "Build the release", step: 1, status: "failed", exitCode: 2 }));
+    expect(query("workflow-run-output-status")?.textContent).toBe("Failed");
+    expect(query("workflow-run-output-outcome")?.textContent).toBe("Exit code 2");
+    expect(document.querySelector("[data-testid='workflow-run-output'] .ui-spinner")).toBeNull();
+    expect(query("workflow-run-output-stop")).toBeNull();
+    // The rows' failure glyph, not one of its own.
+    expect(
+      query("workflow-run-output-status")?.querySelector("[data-icon='failure']")
+    ).not.toBeNull();
+  });
+
+  it("comes into view and takes the focus when its output is asked for (#8584)", () => {
+    render();
+    setRun(makeRun({ status: "failed", exitCode: 2 }));
+    act(() => showRunOutputInSidebar());
+    expect(document.activeElement).toBe(query("workflow-run-output"));
   });
 
   it("shows a waiting placeholder when running with no output yet", () => {

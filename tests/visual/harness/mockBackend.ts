@@ -68,6 +68,11 @@ export interface VisualScenario {
    * them, and one more key matches no saved workspace.
    */
   importConfirmations?: boolean;
+  /**
+   * `ws-1` is the imported workspace with its two commands still held, none
+   * confirmed (#8545): its row carries the held mark.
+   */
+  importHeld?: boolean;
   /** The `tunnels` and `services` regions (#6028): servicesGallery.spec.ts. */
   serviceData?: { tunnels: unknown; services: unknown };
   /** Answer `list_network_interfaces` with these instead of one LAN address. */
@@ -1608,15 +1613,43 @@ function foldWorkflowRuns(kind: string, payload: Record<string, unknown>): void 
   const runId = String(payload.runId ?? "");
   if (kind === "workflow.runStarted") {
     workflowRuns.runs.push({ ...payload, runId, completed: 0 });
+    if (!payload.preserveOutput) workflowRuns.output = null;
   } else if (kind === "workflow.stepAdvanced") {
     workflowRuns.runs = workflowRuns.runs.map((run) =>
       run.runId === runId ? { ...run, completed: Number(payload.completed ?? 0) } : run
     );
   } else if (kind === "workflow.outputOpened") {
-    workflowRuns.output = { ...payload, status: "running" };
-  } else if (kind.startsWith("workflow.run")) {
-    workflowRuns.runs = workflowRuns.runs.filter((run) => run.runId !== runId);
+    workflowRuns.output = { ...payload, status: "running", error: null };
+  } else if (kind === "workflow.dismissOutput") {
+    workflowRuns.output = null;
+  } else if (kind in SETTLED_STATUS) {
+    settleWorkflowRun(runId, SETTLED_STATUS[kind], payload.error);
   }
+}
+
+/** The status a settling intent stamps on the output panel its run owns. */
+const SETTLED_STATUS: Record<string, string> = {
+  "workflow.runCompleted": "completed",
+  "workflow.runCancelled": "cancelled",
+  "workflow.runFailed": "failed",
+};
+
+/**
+ * Settle run `runId` as the backend's store does (#8584): drop it and stamp its
+ * end on the output panel it owns, so a finished program's panel leaves
+ * "Running". A run no longer in flight leaves the panel as it is.
+ */
+function settleWorkflowRun(runId: string, status: string, error: unknown): void {
+  const before = workflowRuns.runs.length;
+  workflowRuns.runs = workflowRuns.runs.filter((run) => run.runId !== runId);
+  if (workflowRuns.runs.length === before) return;
+  const output = workflowRuns.output as { runId?: string | null } | null;
+  if (!output || (output.runId && output.runId !== runId)) return;
+  workflowRuns.output = {
+    ...output,
+    status,
+    error: status === "failed" ? (error ?? null) : null,
+  };
 }
 
 /** Like the backend: only the requests the page does not have yet. */
@@ -1944,7 +1977,8 @@ export function handleCommand(cmd: string, args: Args): unknown {
       return populated ? WORKSPACES : [];
     case "load_workspace": {
       const id = String(args?.workspaceId ?? "");
-      if (id === IMPORTED_WORKSPACE.id && scenario.importConfirmations) return IMPORTED_WORKSPACE;
+      if (id === IMPORTED_WORKSPACE.id && (scenario.importConfirmations || scenario.importHeld))
+        return IMPORTED_WORKSPACE;
       const summary = WORKSPACES.find((ws) => ws.id === id);
       return summary ? { id, name: summary.name, tabGroups: [] } : null;
     }

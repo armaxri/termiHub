@@ -1,13 +1,14 @@
 /*
  * Inline run-output panel for a `run-local-process` workflow step (#1865).
- * Docks to the foot of the Workflow Manager, above nothing else, and never
- * pushes the workflow list off screen — its stream area scrolls internally.
+ * Docks to the foot of the Automations sidebar and never pushes the list off
+ * screen: its stream area scrolls internally, and it stays short enough that
+ * the list keeps about eight rows at the minimum window (#8584).
  */
 .workflow-run-output {
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
-  max-height: 45%;
+  max-height: min(30%, 12rem);
   border-top: 1px solid var(--border-primary);
   background: var(--bg-secondary);
 }
@@ -20,11 +21,24 @@
   border-bottom: 1px solid var(--border-primary);
 }
 
-.workflow-run-output__spacer {
+/* Whose output it is (#8584): the automation and its step, cut at the end. */
+.workflow-run-output__title {
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-sm);
+  color: var(--text-primary);
+}
+
+.workflow-run-output:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-border);
+  outline-offset: calc(-1 * var(--focus-ring-width));
 }
 
 .workflow-run-output__status {
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   gap: var(--spacing-xs-sm);
@@ -33,7 +47,7 @@
   color: var(--text-secondary);
 }
 
-.workflow-run-output__status-icon {
+.workflow-run-output__status > svg {
   flex-shrink: 0;
 }
 
@@ -55,13 +69,8 @@
   color: var(--color-error);
 }
 
-.workflow-run-output__status-icon--spin {
-  animation: th-spin 0.8s linear infinite;
-}
-
-/* The running-status icon is an essential progress cue — it carries
-   `.motion-essential-spinner` (animations.css, #2603), so under reduced motion
-   it renders static beside the steady run-status label (#4039). */
+/* The glyphs are the automation rows' (`runStateGlyph`, #8584): the shared
+   spinner, static under reduced motion beside the steady label (#4039). */
 
 .workflow-run-output__command {
   display: flex;

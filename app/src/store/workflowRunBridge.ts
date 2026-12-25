@@ -63,6 +63,13 @@ export function workflowRunRegion(clientId: string): string {
 /** Keep only the most recent lines so a chatty local process stays bounded. */
 const WORKFLOW_RUN_OUTPUT_MAX_LINES = 1000;
 
+/**
+ * The last lines of a program's output its run's History record keeps
+ * (#8584), so "what did it print?" has an answer after the panel is gone.
+ * The backend keeps at most this many too (`MAX_RUN_OUTPUT_LINES`).
+ */
+export const RUN_OUTPUT_HISTORY_LINES = 20;
+
 // ── Projected view model (twin of the Rust store snapshot) ─────────────────────
 
 /** One in-flight run's step-progress, projected by the region — a one-to-one twin
@@ -259,6 +266,10 @@ export interface WorkflowRunOutputContent {
   workflowId: string;
   /** The run whose local process owns the buffer (#3418); absent for a legacy open. */
   runId?: string;
+  /** The step that started the program, counted from 1, for the panel's header (#8584). */
+  step?: number;
+  /** The id of the run's History record, so its entry can show this output (#8584). */
+  historyRunId?: string;
   lines: WorkflowRunOutputLine[];
   exitCode: number | null;
   timedOut: boolean;
@@ -290,12 +301,45 @@ function fanContent(): void {
   }
 }
 
+/** What a run says about the program whose output a buffer holds (#8584). */
+export interface WorkflowOutputAbout {
+  /** The step that started it, counted from 1. */
+  step?: number;
+  /** The id of the run's History record. */
+  historyRunId?: string;
+}
+
 /** Open a fresh streamed-content buffer for a `run-local-process` spawn — a clean
  * line buffer keyed to `workflowId` (and the owning `runId`), so a second spawn
  * shows its own process. */
-export function openWorkflowOutputContent(workflowId: string, runId?: string): void {
-  outputContent = { workflowId, runId, lines: [], exitCode: null, timedOut: false };
+export function openWorkflowOutputContent(
+  workflowId: string,
+  runId?: string,
+  about: WorkflowOutputAbout = {}
+): void {
+  outputContent = { workflowId, runId, ...about, lines: [], exitCode: null, timedOut: false };
   fanContent();
+}
+
+/** Whether the output of run `runId`'s program is still held, so it can be shown (#8584). */
+export function runOutputHeld(runId: string): boolean {
+  return outputContent !== null && outputContent.runId === runId;
+}
+
+/** Whether the output of the run recorded as `historyRunId` is still held (#8584). */
+export function historyRunOutputHeld(historyRunId: string): boolean {
+  return outputContent !== null && outputContent.historyRunId === historyRunId;
+}
+
+/**
+ * The last {@link RUN_OUTPUT_HISTORY_LINES} lines run `runId`'s program printed,
+ * for its History record (#8584); empty when it started none.
+ */
+export function runOutputTail(runId: string): { stream: "stdout" | "stderr"; text: string }[] {
+  if (!outputContent || outputContent.runId !== runId) return [];
+  return outputContent.lines
+    .slice(-RUN_OUTPUT_HISTORY_LINES)
+    .map(({ stream, text }) => ({ stream, text }));
 }
 
 /** True when a write tagged `runId` targets the open buffer: untagged writes (and

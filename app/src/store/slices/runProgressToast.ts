@@ -2,7 +2,7 @@
  * The toast that shows a running automation's progress (#8581), one for every
  * kind: a step-by-step run, a run that types keys, on one terminal or several.
  */
-import { toast } from "@/components/ui";
+import { toast, type ToastOptions } from "@/components/ui";
 import { t } from "@/i18n/catalog";
 
 /** What a run's progress toast says and how it stops the run. */
@@ -13,7 +13,15 @@ export interface RunProgressToastSpec {
   title: string;
   /** Stop the run, the one way every Stop does (`stopRunningAutomation`). */
   onStop: () => void;
+  /**
+   * The link under the description, asked again at every update: "Show
+   * output" while the run's program output is held (#8584).
+   */
+  link?: () => ToastLink | undefined;
 }
+
+/** A toast's link (`ToastOptions.link`). */
+type ToastLink = NonNullable<ToastOptions["link"]>;
 
 /**
  * Show a run's progress toast, and return the function that updates it.
@@ -29,9 +37,11 @@ export function runProgressToast(spec: RunProgressToastSpec): (description?: str
   let hidden = false;
   return (description) => {
     if (hidden) return;
+    const link = spec.link?.();
     toast.loading(spec.title, {
       id: spec.id,
       description,
+      ...(link ? { link } : {}),
       action: {
         label: t("automation.toast.stop"),
         onClick: () => {

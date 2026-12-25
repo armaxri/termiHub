@@ -9,6 +9,12 @@ export interface OpenSessionMarkerProps {
   sessionId: string;
   /** The status mark the session's tab shows. */
   status: TabStatus;
+  /**
+   * The tab mark's name when its status word would not say it (#8641), as
+   * the tab names it ("Reconnecting", "Restoring session"). `undefined`
+   * keeps the status's word.
+   */
+  label?: string;
 }
 
 /**
@@ -19,11 +25,11 @@ export interface OpenSessionMarkerProps {
  * not active: it lists under "Session ended" with a status dot and the word
  * instead (#7452, #7484).
  */
-export function OpenSessionMarker({ sessionId, status }: OpenSessionMarkerProps) {
+export function OpenSessionMarker({ sessionId, status, label }: OpenSessionMarkerProps) {
   return (
     <TabStatusMark
       status={status}
-      label={tf("agent.session.inTabState", { state: STATUS_LABELS[status] })}
+      label={tf("agent.session.inTabState", { state: label ?? STATUS_LABELS[status] })}
       testId={`agent-session-open-${sessionId}`}
       className="agent-node__session-mark"
     />

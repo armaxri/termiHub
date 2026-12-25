@@ -34,6 +34,7 @@ export function SettingsNoResults({
     return (
       <EmptyState
         variant="panel"
+        announce
         className="settings-panel__no-results"
         data-testid="settings-no-results"
         title={
@@ -58,6 +59,7 @@ export function SettingsNoResults({
   return (
     <EmptyState
       variant="panel"
+      announce
       className="settings-panel__no-results"
       data-testid="settings-no-results"
       title={noResultsLabel("settings or shortcuts", query)}

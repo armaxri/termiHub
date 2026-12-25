@@ -208,6 +208,9 @@ const ACTION_MEANINGS: IconMeaning[] = [
   // the crash viewer (#8573). Each now draws its one glyph from the map.
   "reportProblem",
   "exportDiagnostics",
+  // Update drew the Retry glyph in the workspace toolbar (#8546): saving over
+  // the active workspace now takes its own glyph, which only the map imports.
+  "updateSaved",
 ];
 
 describe("one action glyph, one meaning (#8177)", () => {
@@ -236,6 +239,36 @@ describe("one action glyph, one meaning (#8177)", () => {
     ).map(({ file }) => file);
     // Draw it as MEANING_ICONS.<meaning>, and only for that meaning.
     expect(offenders).toEqual([]);
+  });
+});
+
+/**
+ * The workspace sidebar (#8546): Update drew the Retry glyph and Launch imported
+ * the play triangle directly. Every file in the sidebar draws a meaning glyph
+ * from the map, so Launch and Connect are one glyph and Update is not Retry.
+ */
+describe("the workspace sidebar draws its meaning glyphs from the map (#8546)", () => {
+  const dir = path.join("components", "WorkspaceSidebar");
+  const meaningGlyphs = new Set<unknown>(Object.values(MEANING_ICONS));
+  const read = (file: string) => readFileSync(path.join(SRC, dir, file), "utf8");
+
+  it("imports no meaning glyph from lucide directly", () => {
+    const files = SOURCES.filter(({ file }) => file.startsWith(dir + path.sep));
+    expect(files.map(({ file }) => file)).toContain(path.join(dir, "WorkspaceSidebar.tsx"));
+    const offenders = files.flatMap(({ file, imports }) =>
+      imports.filter((n) => meaningGlyphs.has(LUCIDE[n])).map((n) => `${file}: ${n}`)
+    );
+    expect(offenders).toEqual([]);
+  });
+
+  it("draws Update with its own glyph, never Retry's", () => {
+    expect(MEANING_ICONS.updateSaved).not.toBe(MEANING_ICONS.retry);
+    expect(read("WorkspaceSidebar.tsx")).toContain("MEANING_ICONS.updateSaved");
+  });
+
+  it("draws Launch, the row action and the menu item, as Connect", () => {
+    const item = read("WorkspaceListItem.tsx");
+    expect(item.match(/<MEANING_ICONS\.connect\b/g)).toHaveLength(2);
   });
 });
 
@@ -559,8 +592,6 @@ const TONED_INDIRECTLY: Record<string, string> = {
   // A run's outcome on its row, a missed schedule's row and the Last line (#8585).
   [path.join("components", "AutomationSidebar", "RunOutcomeIcon.tsx")]:
     ".automation-history__outcome-icon[data-tone]",
-  [path.join("components", "WorkflowSidebar", "WorkflowRunOutput.tsx")]:
-    ".workflow-run-output--failed .workflow-run-output__status",
 };
 
 /** The opening tag of the JSX element that starts at `start` (`<Name …>`), braces and quotes respected. */
@@ -786,10 +817,9 @@ describe("stopping has one glyph, apart from Blocked (#8245)", () => {
         path.join("components", "TransferQueue", "TransferQueue.tsx"),
         /icon=\{<MEANING_ICONS\.stop size=\{ICON_SIZE\.sm\} \/>\}\s*data-testid="transfer-cancel-all"/,
       ],
-      [
-        path.join("components", "WorkflowSidebar", "WorkflowRunOutput.tsx"),
-        /Icon:\s*MEANING_ICONS\.stop\b/,
-      ],
+      // A stopped run's output panel draws the History's outcome mark, by its
+      // neutral tone (#8584, #8585).
+      [path.join("components", "AutomationSidebar", "runStateGlyph.tsx"), /cancelled:\s*"neutral"/],
       [
         // A cancelled run's outcome mark, by its neutral tone (#8585).
         path.join("components", "AutomationSidebar", "RunOutcomeIcon.tsx"),
@@ -863,6 +893,11 @@ const CONNECT_SURFACES: [string, RegExp][] = [
   ],
   [
     path.join("components", "RecentSessionsSidebar", "QuickConnectBar.tsx"),
+    /<MEANING_ICONS\.connect\b/,
+  ],
+  // Launching a workspace opens its connections, the same deed (#8546).
+  [
+    path.join("components", "WorkspaceSidebar", "WorkspaceListItem.tsx"),
     /<MEANING_ICONS\.connect\b/,
   ],
 ];

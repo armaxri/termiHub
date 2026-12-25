@@ -13,6 +13,25 @@ export const SHOW_AUTOMATION_RUNS_EVENT = "termihub:show-automation-runs";
 /** Ask where to run an automation again. `AutomationEditorHost` does it. */
 export const RUN_AUTOMATION_AGAIN_EVENT = "termihub:run-automation-again";
 
+/** A toast's button or link. */
+type ToastAction = NonNullable<ToastOptions["action"]>;
+
+/** Show a run's program output in the Automations view. `AutomationEditorHost` does it. */
+export const SHOW_RUN_OUTPUT_EVENT = "termihub:show-run-output";
+
+/**
+ * The "Show output" link of a run's toast (#8584): it brings the Automations
+ * view to the front with the output of the program the run started. Offer it
+ * only while that output is still held ({@link import("@/store/workflowRunBridge").runOutputHeld}).
+ */
+export function showRunOutputLink(): ToastAction {
+  return {
+    label: "Show output",
+    testId: "automation-show-output",
+    onClick: () => window.dispatchEvent(new CustomEvent(SHOW_RUN_OUTPUT_EVENT)),
+  };
+}
+
 /** The step a failed run stopped at, for its editor to open on (#8295). */
 export interface FailedStep {
   /** Its path, as the editor's rows name it (`2`, `2-then-1`). */

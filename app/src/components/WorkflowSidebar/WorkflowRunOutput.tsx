@@ -1,35 +1,54 @@
 import { useEffect, useRef } from "react";
-import { Loader2, CheckCircle2, X } from "lucide-react";
+import { X } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedWorkflowRun } from "@/store/useProjectedWorkflowRun";
 import { Button, Tooltip, EmptyState, StopIcon } from "@/components/ui";
 import type { WorkflowRunOutputState } from "@/store/appStore";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { runStateGlyph } from "@/components/AutomationSidebar/runStateGlyph";
+import { useAutomationSections } from "@/components/AutomationSidebar/automationSections";
+import { stopRunningAutomation } from "@/utils/automationTabBadge";
 import "./WorkflowRunOutput.css";
 
-/** Human-readable label + icon for each run-output status. */
-const STATUS_META: Record<
-  WorkflowRunOutputState["status"],
-  { label: string; Icon: typeof Loader2; className: string }
-> = {
-  running: { label: "Running", Icon: Loader2, className: "workflow-run-output--running" },
-  completed: {
-    label: "Completed",
-    Icon: CheckCircle2,
-    className: "workflow-run-output--completed",
-  },
-  cancelled: {
-    label: "Stopped",
-    Icon: MEANING_ICONS.stop,
-    className: "workflow-run-output--cancelled",
-  },
-  failed: {
-    label: "Failed",
-    Icon: MEANING_ICONS.failure,
-    className: "workflow-run-output--failed",
-  },
+/** Human-readable label for each run-output status. */
+const STATUS_LABEL: Record<WorkflowRunOutputState["status"], string> = {
+  running: "Running",
+  completed: "Completed",
+  cancelled: "Stopped",
+  failed: "Failed",
 };
+
+/** Whose output it is (#8584): "Build the release · step 1". */
+export function runOutputTitle(run: Pick<WorkflowRunOutputState, "workflowName" | "step">): string {
+  return run.step === undefined ? run.workflowName : `${run.workflowName} · step ${run.step}`;
+}
+
+/** One printed line, as {@link RunOutputLines} draws it. */
+export interface RunOutputLine {
+  stream: "stdout" | "stderr";
+  text: string;
+}
+
+/**
+ * A program's printed lines, stderr in the error colour: the one look of
+ * program output, in the panel and in a run's History entry (#8584).
+ */
+export function RunOutputLines({ lines }: { lines: readonly RunOutputLine[] }) {
+  return (
+    <>
+      {lines.map((line, index) => (
+        <div
+          key={"id" in line ? String(line.id) : index}
+          className={`workflow-run-output__line workflow-run-output__line--${line.stream}`}
+          data-stream={line.stream}
+        >
+          {line.text}
+        </div>
+      ))}
+    </>
+  );
+}
 
 /**
  * Describe the process's exit outcome for the surface footer: a timeout, a
@@ -61,10 +80,15 @@ export function WorkflowRunOutput() {
   // timedOut are merged in from the bridge's frontend-owned content store.
   const { workflowRunOutput: run } = useProjectedWorkflowRun();
   const dismiss = useAppStore((s) => s.dismissWorkflowRunOutput);
-  const cancelRun = useAppStore((s) => s.cancelWorkflowRun);
+  const cancelWorkflowRun = useAppStore((s) => s.cancelWorkflowRun);
+  const cancelMacroPlayback = useAppStore((s) => s.cancelMacroPlayback);
+  const cancelMacroPlaybackOnTab = useAppStore((s) => s.cancelMacroPlaybackOnTab);
 
   const scrollRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
   const lineCount = run?.lines.length ?? 0;
+  // "Show output" of a run's toast or History entry asks for the panel (#8584).
+  const revealed = useAutomationSections((s) => s.outputRevealed);
 
   // Keep the newest output in view as lines stream in.
   useEffect(() => {
@@ -72,18 +96,39 @@ export function WorkflowRunOutput() {
     if (el) el.scrollTop = el.scrollHeight;
   }, [lineCount]);
 
+  useEffect(() => {
+    if (revealed === 0) return;
+    const el = panelRef.current;
+    el?.scrollIntoView?.({ block: "nearest" });
+    el?.focus({ preventScroll: true });
+  }, [revealed]);
+
   if (!run) return null;
 
-  const meta = STATUS_META[run.status];
   const outcome = describeOutcome(run);
   const isRunning = run.status === "running";
   const commandLine = [run.program, ...run.args].join(" ");
+  const title = runOutputTitle(run);
+  // Stop only this panel's run, the way every other Stop does (#8581, #8617).
+  // A panel that does not know its run (a legacy open) offers no Stop: it
+  // must never stop every run.
+  const runId = run.runId;
+  const stop =
+    runId === undefined
+      ? null
+      : () =>
+          stopRunningAutomation(
+            { cancelWorkflowRun, cancelMacroPlayback, cancelMacroPlaybackOnTab },
+            { kind: "workflow", runId }
+          );
 
   return (
     <section
-      className={`workflow-run-output ${meta.className}`}
+      ref={panelRef}
+      className={`workflow-run-output workflow-run-output--${run.status}`}
       data-testid="workflow-run-output"
-      aria-label="Automation output"
+      aria-label={`Output of ${title}`}
+      tabIndex={-1}
     >
       {/* Groups the title and its tools, no landmark (#8594). */}
       <header role="none" className="workflow-run-output__header">
@@ -92,28 +137,30 @@ export function WorkflowRunOutput() {
           data-testid="workflow-run-output-status"
           data-status={run.status}
         >
-          <meta.Icon
-            size={ICON_SIZE.xs}
-            className={`workflow-run-output__status-icon${
-              isRunning ? " workflow-run-output__status-icon--spin motion-essential-spinner" : ""
-            }`}
-            aria-hidden="true"
-          />
-          {meta.label}
+          {runStateGlyph(run.status)}
+          {STATUS_LABEL[run.status]}
         </span>
-        <span className="workflow-run-output__spacer" />
+        <span
+          className="workflow-run-output__title"
+          data-testid="workflow-run-output-title"
+          title={title}
+        >
+          {title}
+        </span>
         {isRunning ? (
-          <Tooltip content="Stop" side="top">
-            <Button
-              variant="ghost"
-              size="sm"
-              iconOnly
-              aria-label="Stop the automation"
-              data-testid="workflow-run-output-stop"
-              icon={<StopIcon size={ICON_SIZE.xs} />}
-              onClick={() => cancelRun()}
-            />
-          </Tooltip>
+          stop && (
+            <Tooltip content="Stop" side="top">
+              <Button
+                variant="ghost"
+                size="sm"
+                iconOnly
+                aria-label="Stop the automation"
+                data-testid="workflow-run-output-stop"
+                icon={<StopIcon size={ICON_SIZE.xs} />}
+                onClick={stop}
+              />
+            </Tooltip>
+          )
         ) : (
           <Tooltip content="Dismiss" side="top">
             <Button
@@ -144,19 +191,10 @@ export function WorkflowRunOutput() {
         {lineCount === 0 ? (
           <EmptyState
             title={isRunning ? "Waiting for output…" : "No output"}
-            role={null}
             data-testid="workflow-run-output-empty"
           />
         ) : (
-          run.lines.map((line) => (
-            <div
-              key={line.id}
-              className={`workflow-run-output__line workflow-run-output__line--${line.stream}`}
-              data-stream={line.stream}
-            >
-              {line.text}
-            </div>
-          ))
+          <RunOutputLines lines={run.lines} />
         )}
       </div>
 

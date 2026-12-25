@@ -1,4 +1,5 @@
-import { LayoutGrid, Play } from "lucide-react";
+import { LayoutGrid } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import {
   Button,
   DeleteMenuItem,
@@ -19,7 +20,7 @@ import {
   rowActionsClassName,
 } from "@/components/ui/rowState";
 import { TreeListRow, TreeRowMark, type TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
-import { wordMark } from "@/components/Sidebar/wordMark";
+import { BLOCKED_WORD, blockedMark, wordMark } from "@/components/Sidebar/wordMark";
 import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
 import { useReorderRow } from "@/hooks/useListReorder";
 import { WorkspaceSummary } from "@/types/workspace";
@@ -35,14 +36,32 @@ function activeMark() {
 }
 
 /**
+ * What a workspace's held mark says (#8545): the shared "Blocked" mark of every
+ * list, with how many imported commands and connections wait for confirmation.
+ */
+function heldMark(count: number) {
+  return blockedMark(
+    tf(count === 1 ? "workspace.tooltip.heldImport" : "workspace.tooltip.heldImports", { count })
+  );
+}
+
+/**
  * The workspace row's tooltip lines under its name (#5770, #8199), the shared
  * recipe: what its "Active" mark says when it is the open one, then its
  * description and how many tabs it opens, in how many groups.
  */
-export function workspaceRowTooltip(workspace: WorkspaceSummary, active = false): string[] {
+export function workspaceRowTooltip(
+  workspace: WorkspaceSummary,
+  active = false,
+  heldImports = 0
+): string[] {
   const count = workspace.connectionCount;
+  const states = [
+    heldImports > 0 ? heldMark(heldImports).text : null,
+    active ? activeMark().text : null,
+  ].filter((state): state is string => state !== null);
   return rowTooltip({
-    state: active ? activeMark().text : null,
+    state: states.length > 0 ? states.join(" · ") : null,
     facts: [
       workspace.description?.trim(),
       count === 0
@@ -76,6 +95,12 @@ interface WorkspaceListItemProps {
   active?: boolean;
   /** It was just saved from its editor: the shared just-saved mark (#8029). */
   justSaved?: boolean;
+  /**
+   * How many imported commands and connections wait for confirmation on this
+   * machine (#8545): above zero, the row carries the shared "Blocked" mark,
+   * which wins over "Active" since it asks for something.
+   */
+  heldImports?: number;
   /** The list's roving-focus props for the row (ref included); a lone row when left out. */
   rowProps?: TreeListRowRoving;
   /** The list's workspace names, for the name's sibling-aware cut (#6461). */
@@ -109,6 +134,7 @@ export function WorkspaceListItem({
   launchDisabled = false,
   active = false,
   justSaved = false,
+  heldImports = 0,
   rowProps,
   siblingNames,
   rename,
@@ -128,7 +154,7 @@ export function WorkspaceListItem({
   const menu = (
     <>
       <MenuItem
-        icon={<Play size={ICON_SIZE.sm} />}
+        icon={<MEANING_ICONS.connect size={ICON_SIZE.sm} />}
         disabled={launchDisabled}
         shortcut={localKeyShortcut("listRow", "activate")}
         onSelect={() => onLaunch(id)}
@@ -172,7 +198,7 @@ export function WorkspaceListItem({
           launchDisabled ? (
             <Spinner size={ROW_ACTION_BUTTON_SIZE} label={null} />
           ) : (
-            <Play size={ROW_ACTION_ICON_SIZE} />
+            <MEANING_ICONS.connect size={ROW_ACTION_ICON_SIZE} />
           )
         }
         onClick={(e) => {
@@ -191,10 +217,22 @@ export function WorkspaceListItem({
       siblingNames={siblingNames}
       searchHit={searchHit}
       icon={<LayoutGrid size={ICON_SIZE.md} aria-hidden="true" />}
-      mark={active ? <TreeRowMark {...activeMark()} testId={`workspace-active-${id}`} /> : null}
+      mark={
+        heldImports > 0 ? (
+          <TreeRowMark {...heldMark(heldImports)} testId={`workspace-held-${id}`} />
+        ) : active ? (
+          <TreeRowMark {...activeMark()} testId={`workspace-active-${id}`} />
+        ) : null
+      }
       action={launch}
-      details={workspaceRowTooltip(workspace, active)}
-      ariaLabel={active ? `${workspace.name}, ${t("workspace.activeMarker")}` : workspace.name}
+      details={workspaceRowTooltip(workspace, active, heldImports)}
+      ariaLabel={[
+        workspace.name,
+        heldImports > 0 ? t(BLOCKED_WORD) : null,
+        active ? t("workspace.activeMarker") : null,
+      ]
+        .filter(Boolean)
+        .join(", ")}
       rowProps={rowProps}
       justSaved={justSaved}
       indentPx={treeRowPaddingLeft(0)}

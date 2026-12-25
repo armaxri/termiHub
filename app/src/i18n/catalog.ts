@@ -220,6 +220,13 @@ const en = {
   // "another desktop" (#7127).
   "terminal.evicted.status": "Taken over by another termiHub",
   "terminal.evicted.heading": "Taken over by another termiHub",
+  // A session another window of this app took over (#3368): the tab's
+  // status mark names the window, as its pane does (#8641).
+  "terminal.evicted.windowStatus": "Taken over by {window}",
+  // The tab's status mark for a lost session and a reattach (#8641), in the
+  // words of the pane's heading.
+  "terminal.sessionLost.status": "Session lost",
+  "terminal.restoring.status": "Restoring session",
   "terminal.evicted.detail":
     "This session is still running, but another termiHub now controls it. Input is paused here until you take it back.",
   // A local shell that started in home because its starting directory is
@@ -1852,6 +1859,11 @@ const en = {
   "workspace.tooltip.tab": "Opens {count} tab",
   "workspace.tooltip.tabs": "Opens {count} tabs",
   "workspace.tooltip.tabsInGroups": "Opens {count} tabs in {groups} groups",
+  // A workspace whose imported commands and connections wait for confirmation (#8545).
+  "workspace.tooltip.heldImport":
+    "{count} imported command or connection waits for your confirmation",
+  "workspace.tooltip.heldImports":
+    "{count} imported commands or connections wait for your confirmation",
   // The active workspace (#6523).
   "workspace.tooltip.active": "Active: the open tabs come from this workspace",
   "workspace.activeMarker": "Active",

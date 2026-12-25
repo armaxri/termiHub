@@ -90,6 +90,13 @@ export interface ToastOptions {
    */
   cancel?: ToastAction;
   /**
+   * A link under the description to where the toast's subject shows, such as
+   * a run's "Show output" (#8584), for a toast whose two buttons are taken.
+   * Pressing it leaves the toast up. Only the error, warning and loading
+   * toasts draw it.
+   */
+  link?: ToastAction;
+  /**
    * `data-testid` rendered on the toast element, so a system test can assert a
    * specific toast appeared (e.g. the external-spawn outcome toasts, #4010).
    */
@@ -147,6 +154,8 @@ export interface ToastFailure {
   action?: ToastAction;
   /** A secondary button beside the recovery one ("History"). */
   cancel?: ToastAction;
+  /** A link under the description, see {@link ToastOptions.link}. */
+  link?: ToastAction;
   /** Test id of the Retry button, so a system test can press it. */
   retryTestId?: string;
   /** Explicit id, to replace a loading toast or an earlier failure in place. */
@@ -456,33 +465,49 @@ function withDetailsText(
 }
 
 /**
- * What a toast shows under its title: the description, and its details behind
+ * What a toast shows under its title: the description, its details behind
  * the shared, keyboard-operable "Details" disclosure when there are any
- * (#7197, #8120).
+ * (#7197, #8120), and its link (#8584).
  */
 function descriptionNode(
   description: string | undefined,
   details: readonly string[] | undefined,
-  testId: string | undefined
+  testId: string | undefined,
+  link?: ToastAction
 ): ReactNode {
-  if (!details || details.length === 0) return description;
+  const hasDetails = details !== undefined && details.length > 0;
+  if (!hasDetails && !link) return description;
   return createElement(
     Fragment,
     null,
     description && createElement("span", { className: "th-toast__summary" }, description),
-    createElement(
-      Disclosure,
-      {
-        className: "th-toast__details",
-        "data-testid": testId ? `${testId}-details` : undefined,
-        summary: t("toast.details"),
-      },
+    hasDetails &&
       createElement(
-        "ul",
-        null,
-        details.map((line, i) => createElement("li", { key: i }, line))
+        Disclosure,
+        {
+          className: "th-toast__details",
+          "data-testid": testId ? `${testId}-details` : undefined,
+          summary: t("toast.details"),
+        },
+        createElement(
+          "ul",
+          null,
+          details.map((line, i) => createElement("li", { key: i }, line))
+        )
+      ),
+    link &&
+      // The shared link button's look (`Button variant="link" size="xs"`); the
+      // primitive itself is not imported, since it raises toasts (a cycle).
+      createElement(
+        "button",
+        {
+          type: "button",
+          className: "ui-btn ui-btn--link ui-btn--xs th-toast__link",
+          "data-testid": link.testId,
+          onClick: link.onClick,
+        },
+        link.label
       )
-    )
   );
 }
 
@@ -541,7 +566,7 @@ function raisePersistent(
   const off = () => unstack(sonnerId);
   show(message, {
     id: sonnerId,
-    description: descriptionNode(opts.description, opts.details, opts.testId),
+    description: descriptionNode(opts.description, opts.details, opts.testId, opts.link),
     ...toastGlyphIcon(opts.glyph),
     duration: opts.duration ?? PERSIST_DURATION,
     action: sonnerAction(forgetting(opts.action, off)),
@@ -911,7 +936,7 @@ export const toast: ToastApi = {
     return raisePersistent("warning", message, given);
   },
 
-  failure({ title, reason, next, details, retry, action, cancel, retryTestId, id, testId }) {
+  failure({ title, reason, next, details, retry, action, cancel, link, retryTestId, id, testId }) {
     const { description, full } = failureReason(reason);
     if (full !== undefined) frontendError("toast", `${title}: ${full}`);
     const recovery: ToastAction | undefined = retry
@@ -925,6 +950,7 @@ export const toast: ToastApi = {
       details,
       action: recovery,
       cancel,
+      link,
       id,
       testId,
     });
@@ -945,7 +971,7 @@ export const toast: ToastApi = {
     };
     const shown = sonnerToast.loading(message, {
       id: given,
-      description: opts?.description,
+      description: descriptionNode(opts?.description, undefined, undefined, opts?.link),
       duration: opts?.duration ?? PERSIST_DURATION,
       action: sonnerAction(forgetting(opts?.action, off)),
       cancel: sonnerAction(forgetting(opts?.cancel, off)),

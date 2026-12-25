@@ -70,7 +70,6 @@ export function ConnectionsEmptyState({
   if (compact) {
     return (
       <EmptyState
-        role={null}
         className="connections-empty--compact"
         data-testid="connections-empty-state"
         // No second "New connection" here (#5848): the header's

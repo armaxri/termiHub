@@ -1,8 +1,9 @@
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { useAppStore } from "@/store/appStore";
 import { useAwaitingFirstPromptTabs } from "@/store/shellPromptStore";
 import { useProjectedSessionLifecycleMaps, type TerminalEnd } from "@/store/useSessionLifecycle";
 import type { TabStatusMaps } from "@/utils/tabStatus";
+import { windowEvictedTabNames } from "@/utils/tabOwnership";
 import { processExitedTabMap, sessionEndKindMap } from "./processExitedTabs";
 
 /** The maps a terminal tab's status mark is derived from, and each tab's end. */
@@ -48,6 +49,13 @@ export function useTerminalTabStatusMaps(): TerminalTabStatusSources {
     [terminalEnds, terminalExitedTabs, terminalEndKinds]
   );
   const terminalSpawnErrors = useAppStore((s) => s.terminalSpawnErrors);
+  // What the pane reads besides the region (#8641), so the mark says what the
+  // pane says: an agent-spawn retry, a wait for the agent, a reattach and a
+  // take-over by another window of this app.
+  const terminalAutoRetryCount = useAppStore((s) => s.terminalAutoRetryCount);
+  const terminalWaitingForAgent = useAppStore((s) => s.terminalWaitingForAgent);
+  const terminalReattaching = useAppStore((s) => s.terminalReattaching);
+  const terminalWindowEvicted = useWindowEvictedTabNames();
   const maps = useMemo<TabStatusMaps>(
     () => ({
       terminalConnecting,
@@ -61,6 +69,10 @@ export function useTerminalTabStatusMaps(): TerminalTabStatusSources {
       terminalAwaitingFirstPrompt,
       terminalProcessExited,
       terminalEndKinds,
+      terminalWindowEvicted,
+      terminalAutoRetryCount,
+      terminalWaitingForAgent,
+      terminalReattaching,
     }),
     [
       terminalConnecting,
@@ -74,7 +86,40 @@ export function useTerminalTabStatusMaps(): TerminalTabStatusSources {
       terminalAwaitingFirstPrompt,
       terminalProcessExited,
       terminalEndKinds,
+      terminalWindowEvicted,
+      terminalAutoRetryCount,
+      terminalWaitingForAgent,
+      terminalReattaching,
     ]
   );
   return { maps, terminalEnds };
+}
+
+/**
+ * Each tab whose session another window took over, by that window's name
+ * (#3368, #8641). Recomputed when tab content or ownership changes, but the
+ * same object is returned while its entries are, so the marks' maps stay
+ * stable through unrelated tab-content updates.
+ */
+function useWindowEvictedTabNames(): Record<string, string> {
+  const tabContent = useAppStore((s) => s.tabContent);
+  const sessionOwners = useAppStore((s) => s.sessionOwners);
+  const windowLabel = useAppStore((s) => s.windowLabel);
+  const movingSessionIds = useAppStore((s) => s.movingSessionIds);
+  const previous = useRef<Record<string, string>>({});
+  return useMemo(() => {
+    const next = windowEvictedTabNames({
+      tabContent,
+      sessionOwners,
+      windowLabel,
+      movingSessionIds,
+    });
+    const prev = previous.current;
+    const nextKeys = Object.keys(next);
+    const same =
+      nextKeys.length === Object.keys(prev).length && nextKeys.every((k) => prev[k] === next[k]);
+    if (same) return prev;
+    previous.current = next;
+    return next;
+  }, [tabContent, sessionOwners, windowLabel, movingSessionIds]);
 }

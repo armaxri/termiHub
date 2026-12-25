@@ -1819,7 +1819,7 @@ export function FileBrowser() {
             tone="failure"
             icon={<MEANING_ICONS.failure size={ICON_SIZE.md} aria-hidden />}
             title={error}
-            role="alert"
+            announce="alert"
             action={
               <FileBrowserErrorActions
                 onRetry={refresh}
@@ -2027,6 +2027,7 @@ export function FileBrowser() {
                   {displayEntries.length === 0 ? (
                     filterQuery && listingMore ? (
                       <EmptyState
+                        announce
                         title={tf("files.paged.noMatch.title", {
                           count: fileEntries.length.toLocaleString(resolveUiLocale()),
                         })}

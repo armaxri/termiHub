@@ -47,6 +47,7 @@ export function SidebarNoResults({
   const [open, close] = t("sidebar.noResults.query").split("{query}");
   return (
     <EmptyState
+      announce
       title={
         <>
           {tf("sidebar.noResults", { things })}{" "}

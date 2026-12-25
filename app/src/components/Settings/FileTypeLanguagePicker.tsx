@@ -139,6 +139,7 @@ export const FileTypeLanguagePicker = forwardRef<HTMLButtonElement, FileTypeLang
             ))}
             {filtered.length === 0 && (
               <EmptyState
+                announce
                 title={noResultsLabel("languages", search)}
                 data-testid="file-type-language-no-match"
               />

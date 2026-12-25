@@ -501,11 +501,7 @@ function LeafPanel({
       </div>
       <div className="layout-leaf__tabs">
         {node.tabs.length === 0 ? (
-          <EmptyState
-            title="Click + to add a connection"
-            role={null}
-            data-testid="layout-leaf-empty"
-          />
+          <EmptyState title="Click + to add a connection" data-testid="layout-leaf-empty" />
         ) : (
           node.tabs.map((tab, tabIdx) => (
             <LayoutTabRow

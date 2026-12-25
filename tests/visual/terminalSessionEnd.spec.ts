@@ -455,6 +455,11 @@ for (const win of CAPTURE_WINDOWS) {
         ).toHaveCount(1);
         // #8279: the tab draws the same dropped-link icon as the notice.
         await expectTabMarkMatchesPane(page, tab, id("terminal-session-lost-icon"));
+        // #8641: and names it as the notice does, "Session lost", not "Session ended".
+        await expect(page.locator(id(`tab-state-dot-${tab}`))).toHaveAttribute(
+          "aria-label",
+          "Session lost"
+        );
         await restPointer(page);
         await CAPTURES.shoot(page, "session-lost", win, theme, NOTICE);
       });
@@ -537,6 +542,43 @@ for (const win of CAPTURE_WINDOWS) {
         await CAPTURES.shoot(page, "evicted", win, theme, id("terminal-evicted-overlay"));
       });
 
+      // #8641: a take-over by another window of this app draws the same
+      // take-over pane, so its tab never keeps the green Connected mark.
+      test("window take-over mark", async ({ page }) => {
+        const tab = await bootTab(page, theme, "Build Box", SSH, { connectionId: BUILD_BOX });
+        const session = await sessionOf(page, tab);
+        await page.evaluate(
+          (sid) =>
+            window.__visual.store.setState({
+              sessionOwners: { [sid]: "win-1" },
+              windowLabel: "main",
+            } as never),
+          session
+        );
+        await expect(page.locator(id("terminal-evicted-overlay"))).toBeVisible();
+        const dot = page.locator(id(`tab-state-dot-${tab}`));
+        await expect(dot).toHaveClass(/tab__state-dot--evicted/);
+        await expect(dot).toHaveAttribute("aria-label", /^Taken over by /);
+      });
+
+      // #8641: an agent session's first-connect retry keeps the last attempt's
+      // error set during its backoff; the pane says Reconnecting, so does the tab.
+      test("agent retry mark", async ({ page }) => {
+        const tab = await bootTab(page, theme, "Agent shell", SSH);
+        await page.evaluate(
+          (t) =>
+            window.__visual.store.setState({
+              terminalSpawnErrors: { [t]: "Agent not connected" },
+              terminalAutoRetryCount: { [t]: 2 },
+            } as never),
+          tab
+        );
+        await expect(page.locator(id("terminal-connection-overlay"))).toBeVisible();
+        const dot = page.locator(id(`tab-state-dot-${tab}`));
+        await expect(dot).toHaveClass(/tab__state-dot--connecting/);
+        await expect(dot).toHaveAttribute("aria-label", "Reconnecting");
+      });
+
       test("background tabs", async ({ page }) => {
         await boot(page, { populated: true, terminal: true }, theme);
         const dropped = await openTab(page, "Build Box", SSH, { connectionId: BUILD_BOX });
@@ -587,6 +629,11 @@ for (const win of CAPTURE_WINDOWS) {
             new RegExp(`tab__state-dot--${status}`)
           );
         }
+        // #8641: a lost session's mark is named as its notice is.
+        await expect(page.locator(id(`tab-state-dot-${lost}`))).toHaveAttribute(
+          "aria-label",
+          "Session lost"
+        );
         // #8279: an ended tab's mark follows its cause, as its notice does: the
         // dropped link and the lost session draw wifi-off, the exited process
         // the stop sign; none draws the unplug, which means "you disconnected".

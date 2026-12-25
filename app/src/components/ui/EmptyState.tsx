@@ -44,12 +44,18 @@ export interface EmptyStateProps {
   /** Visual density. Defaults to `inline`. */
   variant?: EmptyStateVariant;
   /**
-   * ARIA role for the wrapper. Defaults to `"status"` so the message is
-   * announced when it appears (matches the existing hand-rolled empties). Pass
-   * a different role string to override, or `null` to render no role (e.g. a
-   * persistent call-to-action that should not be a live region).
+   * Announce the state when it appears (#8591). Off by default: a persistent
+   * empty card or list placeholder is not a live region. Opt in only for a
+   * state that is the result of something the user did, such as a search or
+   * filter with no matches, or a load that failed. `true` makes it a polite
+   * `status`; `"alert"` an assertive `alert` (a failure that blocks the task).
+   *
+   * Only the title and description are announced, never the actions: with no
+   * actions the wrapper is the live region; with actions the live role sits on
+   * the text block (`ui-empty__text`, laid out with `display: contents`), so
+   * the buttons stay out of the announcement.
    */
-  role?: string | null;
+  announce?: boolean | "alert";
   /** Extra class for layout tweaks at the call site. */
   className?: string;
   /** Test hook forwarded to the wrapper element. */
@@ -73,12 +79,16 @@ export function EmptyState({
   action,
   loading = false,
   variant = "inline",
-  role,
+  announce = false,
   className,
   "data-testid": dataTestId,
 }: EmptyStateProps): React.ReactElement {
   const resolvedTitle = title ?? (loading ? "Loading…" : null);
-  const resolvedRole = role === null ? undefined : (role ?? "status");
+  const liveRole = announce === "alert" ? "alert" : announce ? "status" : undefined;
+  // The actions never join the announcement (#8591): with actions the live
+  // role moves from the wrapper to the text block.
+  const textRole = action != null ? liveRole : undefined;
+  const wrapperRole = action != null ? undefined : liveRole;
   const classes = ["ui-empty", `ui-empty--${variant}`, className ?? ""].filter(Boolean).join(" ");
 
   const leading = loading ? (
@@ -91,15 +101,27 @@ export function EmptyState({
     icon
   );
 
+  const text = (
+    <>
+      {resolvedTitle != null && <p className="ui-empty__title">{resolvedTitle}</p>}
+      {description != null && <p className="ui-empty__description">{description}</p>}
+    </>
+  );
+
   return (
-    <div className={classes} role={resolvedRole} data-testid={dataTestId}>
+    <div className={classes} role={wrapperRole} data-testid={dataTestId}>
       {leading != null && (
         <div className="ui-empty__icon" data-tone={loading ? undefined : tone}>
           {leading}
         </div>
       )}
-      {resolvedTitle != null && <p className="ui-empty__title">{resolvedTitle}</p>}
-      {description != null && <p className="ui-empty__description">{description}</p>}
+      {textRole != null ? (
+        <div className="ui-empty__text" role={textRole}>
+          {text}
+        </div>
+      ) : (
+        text
+      )}
       {action != null && <div className="ui-empty__actions">{action}</div>}
     </div>
   );

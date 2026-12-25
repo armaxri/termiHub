@@ -97,9 +97,12 @@ export function useProjectedWorkflowRun(): ProjectedWorkflowRunSlice {
     const sameRun = !output.runId || !content?.runId || content.runId === output.runId;
     const streamed =
       content && content.workflowId === output.workflowId && sameRun ? content : null;
+    const runId = output.runId ?? streamed?.runId;
     const workflowRunOutput: WorkflowRunOutputState = {
+      ...(runId ? { runId } : {}),
       workflowId: output.workflowId,
       workflowName: output.workflowName,
+      ...(streamed?.step !== undefined ? { step: streamed.step } : {}),
       program: output.program,
       args: output.args,
       status: output.status,
