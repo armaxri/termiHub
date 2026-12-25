@@ -94,6 +94,7 @@ fn validate_field_type(
         | FieldType::Password
         | FieldType::SerialPort
         | FieldType::DockerContainer
+        | FieldType::Combobox { .. }
         | FieldType::SavedConnection { .. } => {
             if !value.is_string() {
                 errors.push(ValidationError {
@@ -320,6 +321,26 @@ mod tests {
         let schema = schema_with_fields(vec![required_text("host")]);
         let settings = serde_json::json!({"host": 42});
         let errors = validate_settings(&schema, &settings);
+        assert_eq!(errors.len(), 1);
+        assert!(errors[0].message.contains("must be a string"));
+    }
+
+    #[test]
+    fn combobox_accepts_any_string_and_rejects_non_strings() {
+        let mut field = required_text("shell");
+        field.field_type = FieldType::Combobox {
+            options: vec![SelectOption {
+                value: "bash".to_string(),
+                label: "bash".to_string(),
+                description: None,
+            }],
+        };
+        let schema = schema_with_fields(vec![field]);
+        // A value nobody listed is still valid: the options only suggest.
+        let unlisted = serde_json::json!({"shell": "/opt/fish/bin/fish"});
+        assert!(validate_settings(&schema, &unlisted).is_empty());
+        let wrong = serde_json::json!({"shell": 7});
+        let errors = validate_settings(&schema, &wrong);
         assert_eq!(errors.len(), 1);
         assert!(errors[0].message.contains("must be a string"));
     }

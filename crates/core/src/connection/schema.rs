@@ -202,6 +202,17 @@ pub enum FieldType {
         /// The rates the dropdown lists.
         options: Vec<SelectOption>,
     },
+    /// Free text with suggestions (#8757): an editable field whose chevron
+    /// opens the `options` as a list, while any typed text is accepted too.
+    ///
+    /// The value is a plain string, like [`FieldType::Text`]: the options are
+    /// suggestions, not a closed set, so a value nobody listed stays valid. An
+    /// option whose `value` is empty stands for "leave the field empty" (e.g.
+    /// an "Auto" choice).
+    Combobox {
+        /// The suggested values, in list order.
+        options: Vec<SelectOption>,
+    },
     /// Port number input (constrained to 1..=65535).
     Port,
     /// Serial device path picker — renders a dropdown populated from `list_serial_ports`.
@@ -499,6 +510,24 @@ mod tests {
             json,
             serde_json::json!({"type": "baudRate", "options": [{"value": "74880", "label": "74880"}]})
         );
+    }
+
+    #[test]
+    fn field_type_combobox_serialization() {
+        let ft = FieldType::Combobox {
+            options: vec![SelectOption {
+                value: String::new(),
+                label: "Auto".into(),
+                description: None,
+            }],
+        };
+        let json = serde_json::to_value(&ft).unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!({"type": "combobox", "options": [{"value": "", "label": "Auto"}]})
+        );
+        let back: FieldType = serde_json::from_value(json).unwrap();
+        assert!(matches!(back, FieldType::Combobox { ref options } if options.len() == 1));
     }
 
     #[test]
