@@ -36,6 +36,15 @@ describe("commandEntries", () => {
     });
   });
 
+  it("names Reset terminal and says what it is for (#8832)", () => {
+    expect(byKey(context(), "command:reset-terminal")).toMatchObject({
+      label: "Reset terminal",
+      description: "Fix garbled text or a stuck mouse mode",
+      accelerator: null,
+      aliases: expect.arrayContaining(["Garbled terminal"]),
+    });
+  });
+
   it("keeps the binding's label for a command without a state label", () => {
     expect(byKey(context(), "command:toggle-pin-tab")).toMatchObject({
       label: "Pin or unpin tab",

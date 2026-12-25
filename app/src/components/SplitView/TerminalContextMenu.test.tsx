@@ -18,6 +18,7 @@ const registry = {
   saveTerminalToFile: vi.fn(),
   openTerminalInEditor: vi.fn(),
   clearTerminal: vi.fn(),
+  resetTerminal: vi.fn(),
   isMouseReportingActive: vi.fn(() => false),
 };
 

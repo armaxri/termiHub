@@ -91,6 +91,7 @@ function makeActions(): StripTabActions {
     keyboardActivate: fn(),
     close: fn(),
     clear: fn(),
+    reset: fn(),
     save: fn(),
     openInEditor: fn(),
     copyToClipboard: fn(),
