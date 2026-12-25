@@ -258,6 +258,13 @@
   color: var(--color-error);
 }
 
+/* The crash banner's last exit reason (#8557), under the "Switched off" line. */
+.plugin-detail__notice-detail {
+  margin-top: var(--spacing-xs);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
 /* The banner draws the row mark's glyph (#8227) at the banner's size. */
 .plugin-detail__error-icon > svg,
 .plugin-detail__notice-icon > svg {
