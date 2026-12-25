@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   holdBackCandidate,
+  promoteCandidate,
   SHORT_STACK_ROOM,
   splitStack,
   stackCapacityFor,
@@ -42,6 +43,47 @@ describe("toast stack ranking (#8553)", () => {
 
   it("works at a capacity of one (docked or pinned)", () => {
     expect(holdBackCandidate(stackOf("plain", "failure"), 1)?.id).toBe("t0");
+  });
+});
+
+/** A stack from `[kind, actionable]` pairs, newest first. */
+function actionStack(...items: [StackKind, boolean][]): StackEntry[] {
+  return items.map(([kind, actionable], i) => ({
+    sonnerId: `s${i}`,
+    id: `t${i}`,
+    kind,
+    actionable,
+  }));
+}
+
+describe("an actionable toast is never collapsed behind '+N more' (#8878)", () => {
+  it("brings a warning with a button ahead of a newer warning without one", () => {
+    // The workspace import: "Imported 1 workspace" with Review…, then the
+    // plain "needs attention" warning on top of it.
+    const entries = actionStack(["failure", false], ["failure", true]);
+    expect(promoteCandidate(entries, 1)?.id).toBe("t1");
+  });
+
+  it("brings an undo offer ahead of a plain confirmation", () => {
+    expect(promoteCandidate(actionStack(["plain", false], ["offer", true]), 1)?.id).toBe("t1");
+  });
+
+  it("never brings an offer ahead of a failure without a button", () => {
+    expect(promoteCandidate(actionStack(["failure", false], ["offer", true]), 1)).toBeNull();
+  });
+
+  it("leaves the stack alone while every toast in view carries a button", () => {
+    const entries = actionStack(["offer", true], ["failure", true]);
+    expect(promoteCandidate(entries, 1)).toBeNull();
+  });
+
+  it("leaves the stack alone while nothing is out of view", () => {
+    expect(promoteCandidate(actionStack(["failure", false], ["failure", true]), 3)).toBeNull();
+  });
+
+  it("brings the newest actionable toast out of view first", () => {
+    const entries = actionStack(["plain", false], ["offer", true], ["failure", true]);
+    expect(promoteCandidate(entries, 1)?.id).toBe("t1");
   });
 });
 

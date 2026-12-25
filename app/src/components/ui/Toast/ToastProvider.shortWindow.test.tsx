@@ -109,6 +109,32 @@ describe("toast stack in a short window (#8766)", () => {
     expect(region.contains(document.activeElement)).toBe(true);
   });
 
+  // #8878: the workspace import's notice carries Review…; the plain warning
+  // raised right after it must not push it behind "+1 more".
+  it("keeps a warning with a button in view ahead of a newer one without", async () => {
+    mount(600);
+    act(() => {
+      toast.warning("Imported 1 workspace", {
+        description: "2 tabs wait for your confirmation before they run or connect.",
+        action: { label: "Review…", onClick: () => {}, testId: "review" },
+      });
+      toast.warning("Imported workspace needs attention", {
+        description: "A tab in “test” opens “old db”, which no longer exists.",
+      });
+    });
+    await waitFor(() => moreButton() !== null && visibleTitles().length === 1);
+    expect(visibleTitles()).toEqual(["Imported 1 workspace"]);
+    expect(moreButton()!.textContent).toBe("+1 more, 1 failed");
+    // Both still close by their ids, and the history keeps one entry each.
+    expect(getToastHistory().entries.map((e) => e.message)).toEqual([
+      "Imported workspace needs attention",
+      "Imported 1 workspace",
+    ]);
+    // Expanded, both show.
+    act(() => moreButton()!.click());
+    await waitFor(() => visibleTitles().length === 2);
+  });
+
   it("collapses again once the stack is empty", async () => {
     mount(600);
     raiseThree();
