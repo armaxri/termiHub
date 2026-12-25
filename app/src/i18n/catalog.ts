@@ -389,6 +389,8 @@ const en = {
   "schedule.state.paused": "Paused",
   "schedule.state.next": "Next run {when}",
   "schedule.state.none": "No next run",
+  "schedule.chip.next": "Next: “{name}” {when} on {targets}.",
+  "schedule.chip.attempt": "{outcome}: “{name}” {when}.",
   "schedule.row.what": "{action} on {targets}",
   "schedule.row.whatPrefix": "{action} on",
   "schedule.action.deleted": "Deleted automation",

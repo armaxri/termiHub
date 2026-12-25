@@ -16,6 +16,7 @@ vi.mock("./useScheduleLabels", () => ({
     automations: [{ id: "m-1" }],
     connections: [{ id: "c1" }],
     blockedShort: (s: ScheduleView) => (s.id === "gone" ? "its connections were deleted" : null),
+    targets: () => ({ label: "Build Box", hosts: ["Build Box"], gone: null }),
   }),
 }));
 
