@@ -64,7 +64,6 @@ const STORE_RUNNERS: Record<string, () => void> = {
     useAppStore.getState().addTabGroup();
   },
   "toggle-macro-recording": () => useAppStore.getState().toggleRecording(),
-  "toggle-broadcast": () => useAppStore.getState().toggleBroadcast(),
 };
 
 /**
@@ -100,6 +99,8 @@ export function buildCommands(): PaletteCommand[] {
       available,
       unavailableReason: available ? undefined : runner.unavailableReason,
       icon: commandIcon(binding.action),
+      // Its old names still find it (#8735).
+      ...(binding.formerLabels ? { aliases: binding.formerLabels } : {}),
       run: runner.run,
     });
   }

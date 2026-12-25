@@ -42,16 +42,13 @@ const COMMAND_ALIASES: Record<string, string[]> = {
 /** The app commands the palette lists under "Services", after each service's own (#8419). */
 const SERVICE_COMMANDS: ReadonlySet<string> = new Set(["stop-all-services"]);
 
-/** What the record command does now, not what it can do. */
-export function recordLabelOf(recording: boolean, runTarget: string | null): string {
-  if (recording) return "Stop recording";
-  return runTarget === null ? "Open a terminal and record" : `Start recording in ${runTarget}`;
-}
-
 /** What the palette's own commands need to know of the app. */
 export interface PaletteCommandContext {
-  /** The record command's label, from {@link recordLabelOf}. */
-  recordLabel: string;
+  /**
+   * What each toggle command does now, by action id (#8734), from
+   * `useCommandStateLabels`; a command without one keeps its binding's label.
+   */
+  stateLabels: Readonly<Record<string, string>>;
   /** Some saved connection can browse files (#7099). */
   canBrowseFiles: boolean;
   /** Some connection, saved here or on an agent, can be starred (#7230). */
@@ -65,11 +62,11 @@ export interface PaletteCommandContext {
 }
 
 /** The app's commands, as palette entries. */
-function appCommandEntries(recordLabel: string): PaletteEntry[] {
+function appCommandEntries(stateLabels: Readonly<Record<string, string>>): PaletteEntry[] {
   return buildCommands().map((cmd) => ({
     kind: "command",
     key: `command:${cmd.id}`,
-    label: cmd.id === "toggle-macro-recording" ? recordLabel : cmd.label,
+    label: stateLabels[cmd.id] ?? cmd.label,
     accelerator: cmd.accelerator,
     available: cmd.available,
     unavailableReason: cmd.unavailableReason,
@@ -160,5 +157,5 @@ function paletteOnlyEntries(context: PaletteCommandContext): PaletteEntry[] {
 
 /** Every command of the root list: the app's, then the palette's own. */
 export function commandEntries(context: PaletteCommandContext): PaletteEntry[] {
-  return [...appCommandEntries(context.recordLabel), ...paletteOnlyEntries(context)];
+  return [...appCommandEntries(context.stateLabels), ...paletteOnlyEntries(context)];
 }

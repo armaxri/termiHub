@@ -1,4 +1,5 @@
 import { ellipsisWidthIn } from "@/utils/ellipsisGap";
+import { layoutRectOf, rectToLayoutScale } from "@/utils/interfaceZoom";
 
 /** A half-open `[start, end)` range of UTF-16 offsets into a string. */
 export interface MatchRange {
@@ -86,8 +87,10 @@ export function matchHiddenInHead(head: HTMLElement, match: MatchRange): boolean
   if (head.scrollWidth <= head.clientWidth) return false;
   const ranges = textRangesIn(head, match);
   if (ranges.length === 0 || typeof ranges[0].getBoundingClientRect !== "function") return false;
-  const room = head.getBoundingClientRect().right - ellipsisWidthIn(head);
-  return ranges.some((range) => range.getBoundingClientRect().right > room + 0.5);
+  // Rects in layout px, the units of the "…" width (#8738).
+  const scale = rectToLayoutScale();
+  const room = layoutRectOf(head, scale).right - ellipsisWidthIn(head);
+  return ranges.some((range) => layoutRectOf(range, scale).right > room + 0.5);
 }
 
 /**

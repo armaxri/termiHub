@@ -6,6 +6,7 @@ import { getActiveTab, withComposedLayout } from "../layoutHelpers";
 import type { BroadcastScope } from "@/types/terminal";
 import { currentBroadcastView, dispatchBroadcastIntentBestEffort } from "@/store/broadcastBridge";
 import { toast } from "@/components/ui";
+import { requestBroadcastScope } from "@/utils/broadcastScopeRequest";
 
 /**
  * Broadcast-input domain slice (#1955; appStore god-module
@@ -32,8 +33,8 @@ export interface BroadcastSlice {
    * Toggle broadcast from the keyboard shortcut (#1958). When broadcast is
    * active it stops; otherwise it starts against the active terminal tab using
    * the remembered last scope — skipping the scope dropdown. A remembered
-   * `"custom"` scope cannot be reconstructed without the picker, so the shortcut
-   * falls back to `"all"`. Emits a hint toast when no terminal tab is focused
+   * `"custom"` scope cannot be reconstructed without the picker, so the scope
+   * dialog opens instead (#8734). Emits a hint toast when no terminal tab is focused
    * (nothing to broadcast from).
    */
   toggleBroadcast: () => void;
@@ -99,11 +100,14 @@ export const createBroadcastSlice: StateCreator<AppState, [], [], BroadcastSlice
       toast.info("Focus a terminal to start broadcasting input");
       return;
     }
-    // Reuse the last scope, skipping the dropdown. A remembered "custom"
-    // selection lives only in the picker and cannot be rebuilt here, so it
-    // degrades to "all terminals" (#1958).
-    const lastScope = currentBroadcastView().lastScope;
-    const scope: BroadcastScope = lastScope === "custom" ? "all" : lastScope;
+    // Reuse the last scope, skipping the dropdown (#1958). A remembered
+    // "custom" selection lives only in the picker and cannot be rebuilt here,
+    // so the picker opens; it is never widened to all terminals (#8734).
+    const scope = currentBroadcastView().lastScope;
+    if (scope === "custom") {
+      requestBroadcastScope(source.id);
+      return;
+    }
     const targets = resolveBroadcastTargetTabIds(withComposedLayout(state), scope, source.id);
     get().startBroadcast(scope, source.id, targets);
   },

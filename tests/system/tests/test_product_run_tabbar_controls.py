@@ -72,7 +72,11 @@ def _rows(
             "checked": checked,
             "text": "Log session output",
         },
-        RECORD: {"role": "menuitem", "checked": None, "text": RECORD_LABELS[recording]},
+        RECORD: {
+            "role": "menuitem",
+            "checked": None,
+            "text": "Stop recording" if recording else "Start recording in Terminal",
+        },
     }
 
 
@@ -155,6 +159,15 @@ def test_grade_record_row_says_stop_while_recording():
     # Idle, the row offers to record.
     assert menu_toggle_problems(_rows("false"), {RECORD: False}) == []
     assert menu_toggle_problems(_rows("false", recording=True), {}) != []
+    # Idle, it names the terminal it records (#8735), as the palette does.
+    assert RECORD_LABELS[False] == "Start recording in "
+    stale = {
+        **_rows("false"),
+        RECORD: {"role": "menuitem", "checked": None, "text": "Record automation"},
+    }
+    assert any(
+        "want 'Start recording in '" in p for p in menu_toggle_problems(stale, {})
+    )
 
 
 def test_grade_layout_controls_cover_the_inline_icons():

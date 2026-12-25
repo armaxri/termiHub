@@ -54,9 +54,10 @@ const ownEntries = (models: (ServiceModel | ServiceEntry)[]) =>
   serviceEntries(models).filter(
     (e) => e.key.includes("-service-") && !e.key.includes("new-service")
   );
-const labelsOf = (models: (ServiceModel | ServiceEntry)[]) =>
-  ownEntries(models).map((e) => [e.key, e.label]);
 const commandOf = (entry: PaletteEntry) => entry as Extract<PaletteEntry, { kind: "command" }>;
+/** Each entry's key and the verb phrase a search finds it by (#8737). */
+const phrasesOf = (models: (ServiceModel | ServiceEntry)[]) =>
+  ownEntries(models).map((e) => [e.key, commandOf(e).searchText]);
 
 beforeEach(() => {
   openServiceEditor.mockClear();
@@ -66,20 +67,20 @@ beforeEach(() => {
 
 describe("serviceEntries (#6028, #6676)", () => {
   it("offers start for a stopped service and stop for a running one", () => {
-    expect(labelsOf([model("a", ["start"]), model("b", ["stop"], { active: 0 })])).toEqual([
+    expect(phrasesOf([model("a", ["start"]), model("b", ["stop"], { active: 0 })])).toEqual([
       ["command:start-service-a", "Start service: svc-a"],
       ["command:stop-service-b", "Stop service: svc-b"],
     ]);
   });
 
   it("names how many are connected on a stop", () => {
-    expect(labelsOf([model("c", ["stop"], { active: 2 })])).toEqual([
+    expect(phrasesOf([model("c", ["stop"], { active: 2 })])).toEqual([
       ["command:stop-service-c", "Stop service: svc-c (2 connected)"],
     ]);
   });
 
   it("lists nothing for a service that offers none of its actions", () => {
-    expect(labelsOf([model("d", [])])).toEqual([]);
+    expect(phrasesOf([model("d", [])])).toEqual([]);
   });
 
   it("lists every new-service entry under Services", () => {
@@ -96,7 +97,7 @@ describe("each service's actions in the palette (#8419)", () => {
   } as Partial<ServiceModel>);
 
   it("offers its run action, Copy address while it runs, Activity and Edit", () => {
-    expect(labelsOf([running])).toEqual([
+    expect(phrasesOf([running])).toEqual([
       ["command:stop-service-r", "Stop service: svc-r"],
       ["command:copy-address-service-r", "Copy service address: svc-r"],
       ["command:activity-service-r", "Show service activity: svc-r"],
@@ -106,14 +107,16 @@ describe("each service's actions in the palette (#8419)", () => {
 
   it("offers Retry for a service that failed", () => {
     const failed = model("f", ["retry", "activity", "edit"], { state: "error" });
-    expect(labelsOf([failed])[0]).toEqual(["command:retry-service-f", "Retry service: svc-f"]);
+    expect(phrasesOf([failed])[0]).toEqual(["command:retry-service-f", "Retry service: svc-f"]);
   });
 
   it("offers no Copy address while it does not run", () => {
     const stopped = model("s", ["start", "copyAddress", "edit"], {
       address: { copy: "localhost:8080", open: false, reach: "" },
     } as Partial<ServiceModel>);
-    expect(labelsOf([stopped]).map(([key]) => key)).not.toContain("command:copy-address-service-s");
+    expect(phrasesOf([stopped]).map(([key]) => key)).not.toContain(
+      "command:copy-address-service-s"
+    );
   });
 
   it("draws its kind's glyph on every entry", () => {
@@ -149,6 +152,41 @@ describe("each service's actions in the palette (#8419)", () => {
         "command:edit-service-r",
       ])
     );
+  });
+});
+
+describe("a service's rows lead with its name (#8737)", () => {
+  const running = model("r", ["stop", "copyAddress", "activity", "edit"], {
+    name: "Shop",
+    state: "running",
+    address: { copy: "localhost:8080", open: false, reach: "This computer" },
+    active: 2,
+  } as Partial<ServiceModel> & { active: number });
+
+  it("names the service on every row and says its action at the end", () => {
+    const rows = ownEntries([running]).map(commandOf);
+    expect(rows.map((e) => [e.label, e.does])).toEqual([
+      ["Shop", "Stop · 2 connected"],
+      ["Shop", "Copy address"],
+      ["Shop", "Show activity"],
+      ["Shop", "Edit"],
+    ]);
+    expect(rows.every((e) => e.subject === "service:r")).toBe(true);
+  });
+
+  it("is still found by its verb: “stop shop” finds Stop", () => {
+    const [results] = searchSections(serviceEntries([running]), "stop shop");
+    expect(results.entries[0].key).toBe("command:stop-service-r");
+  });
+
+  it("lists its run control first when its name is typed", () => {
+    const [results] = searchSections(serviceEntries([running]), "shop");
+    expect(results.entries.map((e) => e.key).slice(0, 4)).toEqual([
+      "command:stop-service-r",
+      "command:copy-address-service-r",
+      "command:activity-service-r",
+      "command:edit-service-r",
+    ]);
   });
 });
 
@@ -214,7 +252,7 @@ describe("the palette matches the user's view of services (#8500)", () => {
   it("offers the step that clears the reason, as the row's hover action, not Retry", () => {
     const entries = ownEntries([portTaken]).map(commandOf);
     expect(entries[0].key).toBe("command:fix-service-docs");
-    expect(entries[0].label).toBe("Use 8081: Docs");
+    expect(entries[0].searchText).toBe("Use 8081: Docs");
     expect(entries.map((e) => e.key)).not.toContain("command:retry-service-docs");
     entries[0].run();
     expect(takeStep).toHaveBeenCalledWith(portTaken, portTaken.nextSteps[0]);
@@ -227,7 +265,7 @@ describe("the palette matches the user's view of services (#8500)", () => {
       reason: "Sign-in refused",
       nextSteps: [{ id: "editConnection", label: "Edit connection", fix: true }],
     });
-    expect(labelsOf([refused])[0]).toEqual([
+    expect(phrasesOf([refused])[0]).toEqual([
       "command:fix-service-db",
       "Edit connection: Shop database",
     ]);
@@ -235,7 +273,7 @@ describe("the palette matches the user's view of services (#8500)", () => {
 
   it("keeps Retry where nothing else helps, as the row does", () => {
     const timedOut = model("x", ["retry", "edit"], { state: "error", reason: "Timed out" });
-    expect(labelsOf([timedOut])[0]).toEqual(["command:retry-service-x", "Retry service: svc-x"]);
+    expect(phrasesOf([timedOut])[0]).toEqual(["command:retry-service-x", "Retry service: svc-x"]);
   });
 
   it("offers Stop and the step that makes a failing one work", () => {
@@ -245,7 +283,7 @@ describe("the palette matches the user's view of services (#8500)", () => {
       reason: "Nothing answers at db:5432",
       nextSteps: [{ id: "edit", label: "Edit what to reach" }],
     } as Partial<ServiceModel>);
-    expect(labelsOf([failing]).slice(0, 2)).toEqual([
+    expect(phrasesOf([failing]).slice(0, 2)).toEqual([
       ["command:stop-service-f", "Stop service: svc-f"],
       ["command:fix-service-f", "Edit what to reach: svc-f"],
     ]);
@@ -261,7 +299,7 @@ describe("the palette matches the user's view of services (#8500)", () => {
         { id: "edit", label: "Edit", shortcut: "Enter" },
       ],
     } as Partial<ServiceModel>);
-    expect(labelsOf([pending]).slice(0, 2)).toEqual([
+    expect(phrasesOf([pending]).slice(0, 2)).toEqual([
       ["command:restart-service-p", "Restart service: svc-p"],
       ["command:stop-service-p", "Stop service: svc-p"],
     ]);
@@ -278,7 +316,7 @@ describe("the palette matches the user's view of services (#8500)", () => {
       { model: parent, texts: [] },
       { model: hop, parentId: "shop", texts: [] },
     ]).filter((e) => e.key.endsWith("-hop"));
-    expect(entries.map((e) => e.label)).toEqual([
+    expect(entries.map((e) => commandOf(e).searchText)).toEqual([
       "Stop service: Shop database (hop on this computer)",
       "Copy service address: Shop database (hop on this computer)",
     ]);
@@ -292,6 +330,6 @@ describe("the palette matches the user's view of services (#8500)", () => {
       { model: parent, texts: [] },
       { model: hop, parentId: "shop", texts: [] },
     ]).filter((e) => e.key.endsWith("-hop"));
-    expect(entry.label).toBe("Stop service: Laptop end");
+    expect(commandOf(entry).searchText).toBe("Stop service: Laptop end");
   });
 });

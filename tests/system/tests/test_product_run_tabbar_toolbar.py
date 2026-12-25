@@ -101,8 +101,8 @@ class TestProductRunTabbarToolbar(
             "toolbar.more-menu",
             "The '…' menu lists broadcast, logging, record and play, with the broadcast shortcut",
             expect="#5756: the open '…' menu sits inside the window under its button and lists "
-            "'Broadcast input…' (its shortcut right-aligned), 'Log session output', "
-            "'Record automation' and 'Run automation…'",
+            "'Start broadcasting input…' (its shortcut right-aligned), 'Log session output', "
+            "'Start recording in <tab>' and 'Run automation…'",
         ):
             self.ensure_terminal()
             self.driver.click(MORE)

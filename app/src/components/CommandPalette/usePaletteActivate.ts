@@ -70,7 +70,9 @@ function runPaletteEntry(
     // The shared entry point confirms first when live sessions would end.
     run.requestLaunchWorkspace(entry.workspaceId);
   } else if (entry.kind === "setting") {
-    run.openSettingsTab({ category: entry.category });
+    // On the setting itself: scrolled to, its control focused, briefly
+    // highlighted (#8736), not at the top of its page.
+    run.openSettingsTab({ category: entry.category, section: entry.anchor });
   } else if (entry.kind === "agent") {
     runAgentRowEntry(entry);
   } else if (entry.kind === "agent-connection") {

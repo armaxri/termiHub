@@ -1082,10 +1082,6 @@ const en = {
   "drop.separator.reconnectedTelnet":
     "— reconnected {time} — new telnet session; the remote state was not restored",
   // ── Serial line control (#6753): menu rows and scrollback markers ──────
-  "serialLine.sendBreak": "Send break",
-  "serialLine.dtr": "DTR",
-  "serialLine.rts": "RTS",
-  "serialLine.pulseDtr": "Pulse DTR (reset board)",
   "serialLine.rtsFlowControlled": "Hardware flow control drives RTS",
   "serialLine.marker.break": "— break sent {time} —",
   "serialLine.marker.dtrOn": "— DTR on {time} —",
@@ -1110,7 +1106,6 @@ const en = {
   "serialLine.baudRate.dialogConfirm": "Switch",
   "serialLine.marker.baudRate": "— baud rate {rate} {time} —",
   // ── Serial local echo and line ending (#7110) ─────────────────────────
-  "serialLine.localEcho": "Local echo",
   "serialLine.localEcho.hint": "Show what you type; leave off if the device echoes",
   "serialLine.lineEnding.current": "Line ending: {ending}",
   "serialLine.lineEnding.cr": "CR",
@@ -1760,6 +1755,17 @@ const en = {
   "service.palette.restart": "Restart service: {name}",
   // A hop, which its row shows under its parent, named after that parent (#8500).
   "service.palette.hopName": "{parent} (hop on this computer)",
+  // A service's row leads with its name, its action at the end (#8737):
+  // "Shop · Start · Service". The phrases above stay what a search finds.
+  "service.palette.kind": "Service",
+  "service.palette.does.start": "Start",
+  "service.palette.does.stop": "Stop",
+  "service.palette.does.stop.open": "Stop · {count} connected",
+  "service.palette.does.retry": "Retry",
+  "service.palette.does.restart": "Restart",
+  "service.palette.does.copyAddress": "Copy address",
+  "service.palette.does.activity": "Show activity",
+  "service.palette.does.edit": "Edit",
   // ── The one sidebar search and no-results state (#7904) ──────────────
   "sidebar.search.placeholder": "Search {things}",
   "sidebar.search.clear": "Clear search",
@@ -2057,7 +2063,9 @@ const en = {
   "agent.palette.updateRequired": "Update required",
   "agent.palette.item": "{item}: {name}",
   "agent.palette.edit": "Edit remote agent: {name}",
-  "agent.palette.new": "New remote agent",
+  "agent.palette.new": "New remote agent…",
+  // An agent's action row leads with its name, the action at the end (#8737).
+  "agent.palette.does.edit": "Edit",
   "agent.palette.on": "On {agent}",
   "recent.marker.pinned": "Pinned",
   "recent.tooltip.lastUsed": "Last used {when}",
@@ -2102,19 +2110,11 @@ const en = {
   // ── Terminal toolbar (#5756) ────────────────────────────────────────────
   // Layout icons stay visible; session and automation actions live in the "…"
   // menu, and an active one shows as a chip beside the icons.
-  "terminalToolbar.newTerminal": "New terminal",
-  "terminalToolbar.splitRight": "Split terminal right",
-  "terminalToolbar.splitDown": "Split terminal down",
-  "terminalToolbar.closePanel": "Close panel",
   "terminalToolbar.closePanel.named": "Close panel {pane}",
   "terminalToolbar.newTerminal.named": "New terminal in panel {pane}",
   "terminalToolbar.splitRight.named": "Split panel {pane} right",
   "terminalToolbar.splitDown.named": "Split panel {pane} down",
-  "terminalToolbar.mergePanel": "Merge panels",
-  "terminalToolbar.evenOutPanels": "Even out panels",
-  "terminalToolbar.toggleSidebar": "Toggle sidebar",
   "terminalToolbar.more": "More terminal actions",
-  "terminalToolbar.broadcast.start": "Broadcast input…",
   "automation.wait.message": "Type what the terminal asks for",
   "automation.wait.password": "Type your password",
   "automation.wait.stepNote":
@@ -2154,16 +2154,11 @@ const en = {
   "automation.notRun": "Not run: it was stopped before its turn",
   "automation.wait.unattended":
     "It stops to let you type in the terminal, and nobody is there when it starts by itself. Nothing was typed.",
-  "terminalToolbar.broadcast.stop": "Stop broadcast",
   "terminalToolbar.logging.start": "Log session output",
   "terminalToolbar.logging.stop": "Stop logging output",
   // The transcript holds secrets the session printed, too (#7761).
   "terminalToolbar.logging.description": "Saves everything the session prints to a file",
-  "terminalToolbar.record.start": "Record automation",
-  "terminalToolbar.record.stop": "Stop recording",
   "terminalToolbar.play.start": "Run automation…",
-  "terminalToolbar.play.stop": "Stop automation ({percent} % typed)",
-  "terminalToolbar.play.stopRun": "Stop automation ({progress})",
   "terminalToolbar.chip.broadcast": "Broadcasting",
   "terminalToolbar.chip.logging": "Logging",
   "terminalToolbar.chip.recording": "Stop recording",

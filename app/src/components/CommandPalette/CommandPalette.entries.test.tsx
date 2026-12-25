@@ -37,6 +37,17 @@ setupCommandPalette();
 
 describe("CommandPalette", () => {
   describe("services (#6028)", () => {
+    /**
+     * The highlighted row is `key`: it leads with the service's name and says
+     * its action at its end, a search by the verb phrase found it (#8737).
+     */
+    const expectActive = (key: string, name: string, does: string) => {
+      const row = document.querySelector('[role="option"][aria-selected="true"]');
+      expect(row?.getAttribute("data-testid")).toBe(`command-palette-item-${key}`);
+      expect(activeLabel()).toBe(name);
+      expect(row?.querySelector(".command-palette__target")?.textContent).toBe(does);
+    };
+
     const keys = () =>
       Array.from(document.querySelectorAll('[data-testid^="command-palette-item-"]')).map((row) =>
         row.getAttribute("data-testid")?.replace("command-palette-item-", "")
@@ -102,12 +113,12 @@ describe("CommandPalette", () => {
         embeddedServerStates: { web: { serverId: "web", status: "running", stats: stats(2) } },
       });
       typeInto("start service: shop");
-      expect(activeLabel()).toBe("Start service: Shop database");
+      expectActive("command:start-service-db", "Shop database", "Start");
       keydown("Enter");
       expect(startTunnel).toHaveBeenCalledWith("db");
       setStore({ commandPaletteOpen: true });
       typeInto("stop service: release");
-      expect(activeLabel()).toBe("Stop service: Release builds (2 connected)");
+      expectActive("command:stop-service-web", "Release builds", "Stop · 2 connected");
       keydown("Enter");
       await act(async () => Promise.resolve());
       expect(stopEmbeddedServer).toHaveBeenCalledWith("web");
@@ -149,12 +160,12 @@ describe("CommandPalette", () => {
       });
       // A failed one says Retry, as its row does (#8419).
       typeInto("retry service: release");
-      expect(activeLabel()).toBe("Retry service: Release builds");
+      expectActive("command:retry-service-web", "Release builds", "Retry");
       keydown("Enter");
       expect(startEmbeddedServer).toHaveBeenCalledWith("web");
       setStore({ commandPaletteOpen: true });
       typeInto("stop service: shop");
-      expect(activeLabel()).toBe("Stop service: Shop database");
+      expectActive("command:stop-service-db", "Shop database", "Stop");
       keydown("Enter");
       expect(stopTunnel).toHaveBeenCalledWith("db");
     });
@@ -193,7 +204,7 @@ describe("CommandPalette", () => {
       typeInto("docs");
       expect(keys()).not.toContain("command:retry-service-web");
       typeInto("use 8081: docs");
-      expect(activeLabel()).toBe("Use 8081: Docs");
+      expectActive("command:fix-service-web", "Docs", "Use 8081");
       keydown("Enter");
       await act(async () => Promise.resolve());
       expect(saveEmbeddedServer).toHaveBeenCalledWith(expect.objectContaining({ port: 8081 }));
@@ -242,7 +253,7 @@ describe("CommandPalette", () => {
         ])
       );
       typeInto("edit service: release");
-      expect(activeLabel()).toBe("Edit service: Release builds");
+      expectActive("command:edit-service-web", "Release builds", "Edit");
       keydown("Enter");
       expect(openServerEditorTab).toHaveBeenCalledWith("web");
     });
@@ -358,7 +369,7 @@ describe("CommandPalette", () => {
       typeInto("login");
       expect(target("m-1")).toBe("Run in prod-web");
       typeInto("deploy");
-      expect(target("wf-1")).toBe("Run in prod-web · triggers off");
+      expect(target("wf-1")).toBe("Run in prod-web · Triggers off");
       expect(target("new-1")).toBe("Blocked · needs a newer termiHub");
       typeInto("deploy later");
       keydown("Enter");
@@ -399,7 +410,7 @@ describe("CommandPalette", () => {
       typeInto("deploy");
       // Nothing is open, so there is nothing to choose from.
       expect(row("wf-1")?.querySelector(".command-palette__target")?.textContent).toBe(
-        "open a terminal first"
+        "Open a terminal first"
       );
       keydown("Enter");
       window.removeEventListener(OPEN_RUN_AUTOMATION_EVENT, listen);

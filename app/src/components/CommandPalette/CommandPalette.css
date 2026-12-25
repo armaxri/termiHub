@@ -45,13 +45,13 @@
 /* Why a row does nothing, said on the row, not only on hover (#6478). Readable
    secondary text, not the disabled colour, so it can be read. */
 .command-palette__reason {
+  display: flex;
   flex-shrink: 0;
+  min-width: 0;
   max-width: 45%;
   padding-left: var(--spacing-md);
-  overflow: hidden;
   font-size: var(--font-size-xs);
   color: var(--text-secondary);
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 

@@ -4,7 +4,7 @@ import type { AgentSetupPhase } from "@/store/agentSetupStatus";
 import type { RemoteAgentDefinition } from "@/types/connection";
 import { classifyAgentError } from "@/utils/classifyAgentError";
 import type { AgentFavoriteCandidate } from "@/utils/connectionFavorites";
-import { t, tf, type MessageId } from "@/i18n/catalog";
+import { t, tf } from "@/i18n/catalog";
 import { agentRowPresentation } from "@/components/Sidebar/AgentNode/agentRowPresentation";
 import { agentHeaderMarkState } from "@/components/Sidebar/AgentNode/AgentHeaderMark";
 import {
@@ -99,6 +99,8 @@ export function runAgentRowEntry(entry: Extract<PaletteEntry, { kind: "agent" }>
  * action, then the items of its row's menu, so typing its name finds them.
  * While it is connected, New shell session and Disconnect come in the menu's
  * order, with the menu's words, glyphs and second lines (#8562); then Edit.
+ * Each leads with the agent's name and says its action at the end, as an
+ * automation does; the empty list shows only the agent's own row (#8737).
  */
 function agentEntries(agent: RemoteAgentDefinition, src: AgentPaletteSources): PaletteEntry[] {
   const { state, action, updateRequired } = agentPaletteState(
@@ -109,28 +111,31 @@ function agentEntries(agent: RemoteAgentDefinition, src: AgentPaletteSources): P
   const words = [agent.config.host, agent.description ?? "", t("agent.palette.words")];
   const entry = (
     verb: string,
-    label: string,
+    does: string,
+    phrase: string,
     icon: LucideIcon,
     run: () => void,
     description?: string
   ): PaletteEntry => ({
     kind: "command",
     key: `command:${verb}-agent-${agent.id}`,
-    label,
+    label: agent.name,
+    does,
+    subject: `agent:${agent.id}`,
+    searchText: phrase,
     accelerator: null,
     available: true,
-    aliases: [label, ...words],
+    aliases: words,
     icon,
     ...(description ? { description } : {}),
     agent: true,
     run,
   });
-  const command = (verb: string, id: MessageId, icon: LucideIcon, run: () => void) =>
-    entry(verb, tf(id, { name: agent.name }), icon, run);
   /** A connected agent's menu item, as the menu says and draws it (#8562). */
   const menuItem = (verb: string, spec: AgentMenuItemSpec, run: () => void) =>
     entry(
       verb,
+      spec.label,
       tf("agent.palette.item", { item: spec.label, name: agent.name }),
       spec.Icon,
       run,
@@ -161,14 +166,18 @@ function agentEntries(agent: RemoteAgentDefinition, src: AgentPaletteSources): P
     );
   }
   entries.push(
-    command("edit", "agent.palette.edit", Pencil, () =>
-      useAppStore.getState().openConnectionEditorTab(agent.id)
+    entry(
+      "edit",
+      t("agent.palette.does.edit"),
+      tf("agent.palette.edit", { name: agent.name }),
+      Pencil,
+      () => useAppStore.getState().openConnectionEditorTab(agent.id)
     )
   );
   return entries;
 }
 
-/** "New remote agent", as the Remote agents section's "+" (#8516). */
+/** "New remote agent…", as the Remote agents section's "+" (#8516). */
 function newAgentEntry(): PaletteEntry {
   const label = t("agent.palette.new");
   return {

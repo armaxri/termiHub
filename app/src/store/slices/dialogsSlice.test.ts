@@ -83,6 +83,13 @@ describe("dialogsSlice", () => {
     expect(store.getState().importFileContent).toBeUndefined();
   });
 
+  it("keeps the picked file's name with the import and drops it on close (#8746)", () => {
+    store.getState().setImportDialog(true, "{}", "backup.json");
+    expect(store.getState().importFileName).toBe("backup.json");
+    store.getState().setImportDialog(false);
+    expect(store.getState().importFileName).toBeUndefined();
+  });
+
   it("toggles the recovery dialog without touching the warnings list", () => {
     const warnings: RecoveryWarning[] = [
       {

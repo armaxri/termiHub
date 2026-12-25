@@ -35,16 +35,23 @@ import { SplitView } from "@/components/SplitView";
 import { terminalDispatcher } from "@/services/events";
 import { TAURI_EVENT } from "@/services/eventNames";
 import { sessionLoggingStart, sessionLoggingStop, sessionLoggingStatus } from "@/services/api";
+import { useSessionLoggingStore } from "@/store/sessionLoggingState";
+import {
+  OPEN_BROADCAST_SCOPE_EVENT,
+  requestBroadcastScope,
+  type OpenBroadcastScopeDetail,
+} from "@/utils/broadcastScopeRequest";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendWarn } from "@/utils/frontendLog";
 import { withActionAccelerator } from "@/services/keybindings";
+import { actionTitle } from "@/services/actionLabel";
 import { splitActivePanel } from "@/services/panelFocus";
 import {
   OPEN_RUN_AUTOMATION_EVENT,
   type OpenRunPickerDetail,
   TOGGLE_SESSION_LOGGING_EVENT,
 } from "@/services/contextCommands";
-import { t, tf, type MessageId } from "@/i18n/catalog";
+import { tf, type MessageId } from "@/i18n/catalog";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./TerminalView.css";
 
@@ -126,7 +133,8 @@ export function TerminalView() {
   // Session output logging (#1960): the set of session IDs currently logging to
   // a file. The toolbar toggle drives the active terminal's session; the backend
   // is the source of truth, so the active session's state is synced on change.
-  const [loggingSessions, setLoggingSessions] = useState<Set<string>>(new Set());
+  // Shared with the palette, which names the toggle by it (#8734).
+  const loggingSessions = useSessionLoggingStore((s) => s.sessions);
   const activeSessionId = useAppStore((s) => {
     const tab = getActiveTab(s);
     return tab && tab.contentType === "terminal" ? (tab.sessionId ?? null) : null;
@@ -138,41 +146,24 @@ export function TerminalView() {
     const tab = getActiveTab(s);
     return isSerialTerminalTab(tab, serialLineStates) ? tab.sessionId : null;
   });
-  // From the keybinding service so the hint shows the platform default and any
-  // user override (#4374) — never a hand-built, platform-sniffed string.
-  const sidebarToggleTitle = withActionAccelerator(
-    t("terminalToolbar.toggleSidebar"),
-    "toggle-sidebar"
-  );
+  // Named by the action (#8735) with its key from the keybinding service, so the
+  // hint shows the platform default and any user override (#4374).
+  const sidebarToggleTitle = actionTitle("toggle-sidebar");
   const allLeaves = getAllLeaves(rootPanel);
 
   // In a split, the layout icons name the panel they act on, "Close panel 2 of
-  // 3" (#7062); with one panel they stay as short as before.
+  // 3" (#7062); with one panel they carry the action's own name.
   const activeIndex = allLeaves.findIndex((leaf) => leaf.id === activePanelId);
   const activePane =
     allLeaves.length > 1 && activeIndex >= 0 ? `${activeIndex + 1} of ${allLeaves.length}` : null;
-  const layoutTitle = (base: MessageId, named: MessageId, action: string): string =>
-    withActionAccelerator(activePane ? tf(named, { pane: activePane }) : t(base), action);
-  const newTerminalTitle = layoutTitle(
-    "terminalToolbar.newTerminal",
-    "terminalToolbar.newTerminal.named",
-    "new-terminal"
-  );
-  const splitRightTitle = layoutTitle(
-    "terminalToolbar.splitRight",
-    "terminalToolbar.splitRight.named",
-    "split-right"
-  );
-  const splitDownTitle = layoutTitle(
-    "terminalToolbar.splitDown",
-    "terminalToolbar.splitDown.named",
-    "split-down"
-  );
-  const closePanelTitle = layoutTitle(
-    "terminalToolbar.closePanel",
-    "terminalToolbar.closePanel.named",
-    "close-panel"
-  );
+  const layoutTitle = (named: MessageId, action: string): string =>
+    activePane
+      ? withActionAccelerator(tf(named, { pane: activePane }), action)
+      : actionTitle(action);
+  const newTerminalTitle = layoutTitle("terminalToolbar.newTerminal.named", "new-terminal");
+  const splitRightTitle = layoutTitle("terminalToolbar.splitRight.named", "split-right");
+  const splitDownTitle = layoutTitle("terminalToolbar.splitDown.named", "split-down");
+  const closePanelTitle = layoutTitle("terminalToolbar.closePanel.named", "close-panel");
 
   // Keep the toggle's pressed state honest when the active terminal changes:
   // logging may have been started elsewhere (per-connection setting) or stopped
@@ -192,14 +183,7 @@ export function TerminalView() {
             id: `session-log-write-error-${activeSessionId}`,
           });
         }
-        setLoggingSessions((prev) => {
-          const isLogging = prev.has(activeSessionId);
-          if (!!status === isLogging) return prev;
-          const next = new Set(prev);
-          if (status) next.add(activeSessionId);
-          else next.delete(activeSessionId);
-          return next;
-        });
+        useSessionLoggingStore.getState().setLogging(activeSessionId, !!status);
       })
       .catch((err: unknown) => {
         // Only the toolbar's logging indicator may be stale; nothing the user did failed.
@@ -229,11 +213,7 @@ export function TerminalView() {
     if (loggingSessions.has(sid)) {
       try {
         await sessionLoggingStop(sid);
-        setLoggingSessions((prev) => {
-          const next = new Set(prev);
-          next.delete(sid);
-          return next;
-        });
+        useSessionLoggingStore.getState().setLogging(sid, false);
       } catch (e) {
         toast.failure({ title: `Couldn't stop logging`, reason: e });
       }
@@ -241,7 +221,7 @@ export function TerminalView() {
     }
     try {
       const path = await sessionLoggingStart(sid, undefined, true);
-      setLoggingSessions((prev) => new Set(prev).add(sid));
+      useSessionLoggingStore.getState().setLogging(sid, true);
       // toast-policy: no-in-place-surface — names the log file on disk
       toast.success(`Logging session output to ${path}`);
     } catch (e) {
@@ -258,11 +238,18 @@ export function TerminalView() {
     const onToggleLogging = () => void toggleLoggingRef.current();
     const onOpenPlayback = (e: Event) =>
       setRunDialog((e as CustomEvent<OpenRunPickerDetail | null>).detail ?? {});
+    // The broadcast toggle asks for the scope rather than widening a custom one (#8734).
+    const onOpenBroadcastScope = (e: Event) => {
+      setBroadcastSourceTabId((e as CustomEvent<OpenBroadcastScopeDetail>).detail.sourceTabId);
+      setBroadcastDialogOpen(true);
+    };
     window.addEventListener(TOGGLE_SESSION_LOGGING_EVENT, onToggleLogging);
     window.addEventListener(OPEN_RUN_AUTOMATION_EVENT, onOpenPlayback);
+    window.addEventListener(OPEN_BROADCAST_SCOPE_EVENT, onOpenBroadcastScope);
     return () => {
       window.removeEventListener(TOGGLE_SESSION_LOGGING_EVENT, onToggleLogging);
       window.removeEventListener(OPEN_RUN_AUTOMATION_EVENT, onOpenPlayback);
+      window.removeEventListener(OPEN_BROADCAST_SCOPE_EVENT, onOpenBroadcastScope);
     };
   }, []);
 
@@ -280,8 +267,7 @@ export function TerminalView() {
       toast.info("Focus a terminal to start broadcasting input");
       return;
     }
-    setBroadcastSourceTabId(source.id);
-    setBroadcastDialogOpen(true);
+    requestBroadcastScope(source.id);
   };
 
   const handleSplitHorizontal = () => {

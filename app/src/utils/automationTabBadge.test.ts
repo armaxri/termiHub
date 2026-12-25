@@ -77,10 +77,9 @@ describe("runningAutomationOnTab (#5818 slice 5)", () => {
 });
 
 describe("activeTerminalRun (#8581)", () => {
-  it("names a step-by-step run in the active terminal for the chip and the row", () => {
+  it("names a step-by-step run in the active terminal for the chip, the row and the palette", () => {
     expect(activeTerminalRun(null, [run], "b")).toEqual({
       chipLabel: "Stop “Health” (step 2 of 2)",
-      menuLabel: "Stop automation (step 2 of 2)",
       stop: { kind: "workflow", runId: "r1" },
     });
   });
@@ -93,7 +92,6 @@ describe("activeTerminalRun (#8581)", () => {
   it("names a playback that types keys wherever it types, stopping all of it", () => {
     expect(activeTerminalRun(playback(), [run], "b")).toEqual({
       chipLabel: "Stop “Deploy” (75 % typed)",
-      menuLabel: "Stop automation (75 % typed)",
       stop: { kind: "macro" },
     });
     expect(activeTerminalRun(playback({ targetTabIds: ["a", "c"] }), [], "a")?.chipLabel).toBe(

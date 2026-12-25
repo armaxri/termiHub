@@ -1,5 +1,5 @@
 import type { ComboboxOptionProps } from "@/hooks/useComboboxListNav";
-import { CutName } from "@/components/ui/TruncatedText";
+import { CutName, TruncatedText } from "@/components/ui/TruncatedText";
 import { disabledReason, isDisabled, opensAnotherSession, type PaletteEntry } from "./paletteEntry";
 import { PaletteOptionIcon } from "./PaletteOptionIcon";
 import { PaletteOptionTrail, type PaletteTrailContext } from "./PaletteOptionTrail";
@@ -75,7 +75,8 @@ export function PaletteOption({
           className="command-palette__reason"
           data-testid={`command-palette-reason-${entry.key}`}
         >
-          {note}
+          {/* Cut at its end, and named in full on hover (#8737). */}
+          <TruncatedText>{note}</TruncatedText>
         </span>
       ) : null}
       <PaletteOptionTrail entry={entry} context={context} anotherId={anotherId} />

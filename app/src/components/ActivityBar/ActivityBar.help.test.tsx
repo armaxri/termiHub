@@ -90,6 +90,8 @@ describe("gear menu Help group (#6900)", () => {
       "settings-menu-about",
     ]);
     expect(item("settings-menu-help-label")?.textContent).toBe("Help");
+    // Named as the palette and Settings ▸ Keyboard name them (#8743).
+    expect(item("settings-menu-shortcuts")?.textContent).toContain("Show keyboard shortcuts");
     expect(item("settings-menu-release-notes")?.textContent).toContain("Release notes for v0.3.0");
   });
 

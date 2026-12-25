@@ -5,6 +5,8 @@ import { hasClosedTab } from "@/utils/closedTabStack";
 import { reopenLastClosedTab } from "@/utils/reopenTab";
 import { useAppStore, getActiveTab } from "@/store/appStore";
 import { currentWorkflowRunView } from "@/store/workflowRunBridge";
+import { currentBroadcastView } from "@/store/broadcastBridge";
+import { canMoveTabToWindow } from "@/components/Terminal/tabMenuCapabilities";
 import { activeTerminalRun, stopRunningAutomation } from "@/utils/automationTabBadge";
 import { collectWindowTabs } from "@/store/layoutHelpers";
 import {
@@ -284,14 +286,29 @@ function dispatchToActiveTerminal(eventName: string): void {
 }
 
 /**
- * Tear the active session tab out into a brand-new window (#1901), routed
- * through the same `moveTabToWindow` handoff seam as the tab context menu.
+ * The active tab and its panel when the window hand-off can carry it: any tab
+ * the tab menu offers "Move to new window" for ({@link canMoveTabToWindow},
+ * #8734), not only terminals.
+ */
+function activeMovableTab(): { tab: TerminalTab; panelId: string } | null {
+  const panel = activeLeaf();
+  const tab = panel?.tabs.find((t) => t.id === panel.activeTabId);
+  return panel && tab && canMoveTabToWindow(tab) ? { tab, panelId: panel.id } : null;
+}
+
+/**
+ * Tear the active tab out into a brand-new window (#1901), routed through the
+ * same `moveTabToWindow` handoff seam as the tab context menu.
  */
 function moveActiveTabToNewWindow(): void {
-  const panel = activeLeaf();
-  const tab = activeTerminalTab();
-  if (!panel || !tab) return;
-  void useAppStore.getState().moveTabToWindow(tab.id, panel.id, { kind: "new" });
+  const movable = activeMovableTab();
+  if (!movable) return;
+  void useAppStore.getState().moveTabToWindow(movable.tab.id, movable.panelId, { kind: "new" });
+}
+
+/** Broadcasting can stop, or start from the active terminal (#8734). */
+function canToggleBroadcast(): boolean {
+  return currentBroadcastView().active || activeTerminalTab() !== null;
 }
 
 /** Whether the active panel is one of several, so closing it leaves a layout. */
@@ -650,8 +667,14 @@ export const CONTEXT_COMMANDS: Record<string, ContextCommand> = {
     unavailableReason: NO_TERMINAL,
   },
   "move-tab-to-new-window": {
-    isAvailable: () => activeTerminalTab() !== null,
+    isAvailable: () => activeMovableTab() !== null,
     run: moveActiveTabToNewWindow,
+    unavailableReason: "This tab can't move to another window",
+  },
+  // Stop, or start at the last scope; a custom one opens the scope dialog (#8734).
+  "toggle-broadcast": {
+    isAvailable: canToggleBroadcast,
+    run: () => useAppStore.getState().toggleBroadcast(),
     unavailableReason: NO_TERMINAL,
   },
   "close-panel": {

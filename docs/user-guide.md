@@ -18,7 +18,7 @@ termiHub uses a VS Code-inspired three-column layout:
   </picture>
 </p>
 
-- **Activity Bar** — The narrow left column with icon buttons for the sidebar views: Connections, File browser, Recent sessions, Workspaces, Automations, Services (SSH tunnels and file servers), Network tools and Plugins. At the bottom, the **Log Viewer** button opens the live log, and the gear menu holds **Settings**, **Customize layout…**, **Open connections** and **Updates**; under **Help**, **Command palette…**, **Keyboard shortcuts**, **Documentation**, **Release notes**, **Log viewer**, **Export diagnostics…**, **Report a problem…** and **About termiHub**; and **New window**, plus **Quit termiHub** on Windows and Linux. Click an active icon to toggle the sidebar; right-click the bar to hide or show views.
+- **Activity Bar** — The narrow left column with icon buttons for the sidebar views: Connections, File browser, Recent sessions, Workspaces, Automations, Services (SSH tunnels and file servers), Network tools and Plugins. At the bottom, the **Log Viewer** button opens the live log, and the gear menu holds **Open settings**, **Customize layout…**, **Open connections** and **Updates**; under **Help**, **Open command palette…**, **Show keyboard shortcuts**, **Documentation**, **Release notes**, **Log viewer**, **Export diagnostics…**, **Report a problem…** and **About termiHub**; and **New window**, plus **Quit termiHub** on Windows and Linux. Click an active icon to toggle the sidebar; right-click the bar to hide or show views.
 - **Sidebar** — Shows the view selected in the Activity Bar.
 - **Terminal View** — The main area with a tab bar, terminal content, toolbar (New terminal, Split, Close panel), and status bar.
 
@@ -329,7 +329,7 @@ Open terminals appear as tabs with type-specific icons and optional colored bord
   **Rename** in its menu. <kbd>Enter</kbd> or clicking elsewhere saves, <kbd>Escape</kbd> cancels,
   and an empty name brings back the tab's own name (the connection's). A zoomed tab, which has no
   tab strip, renames in a small dialog.
-- **Right-click** a tab for its menu: Rename, Pin tab, Run automation…, End session (or
+- **Right-click** a tab for its menu: Rename, Pin tab (Unpin tab on a pinned one), Run automation…, End session (or
   Disconnect), the Move items, Save to file…, Open in editor, Copy all, Clear terminal, Horizontal
   scrolling, Set color… and the Close items.
 - **Pinned tabs** stay at the start of the strip with a pin instead of the close X. When the strip
@@ -347,7 +347,7 @@ Open terminals appear as tabs with type-specific icons and optional colored bord
   marks it too. Repeated bells flash at most once a second and mark the window at most once every
   30 seconds. **Settings ▸ Terminal ▸ Bell** chooses **Visual** (the default) or **Off**; Off
   stops the flash and the window mark, and a tab that is not shown still gets its bell mark.
-- **Right-click** inside a terminal for Copy selection, Paste, Select all, Find…, Split right and
+- **Right-click** inside a terminal for Copy selection, Paste, Select all, Find in terminal, Split right and
   Split down, then the same items as the tab menu, in the same order and words. Only the Move
   items and the bulk closes are left out.
 - When a session has ended, dropped or failed, both menus offer **Reconnect** (or **Restart** for a
@@ -438,7 +438,7 @@ sessions in a hidden group keep running, so switching groups never disconnects a
   previous group.
 - **Double-click** a chip or press <kbd>F2</kbd> on it to rename it in place, as a tab renames; an
   empty name brings back "Group N". **Right-click** it for Rename, Set color…, Move left,
-  Move right, Close group and Close other groups. Drag chips to reorder them; chips that do not
+  Move right, Close tab group and Close other groups. Drag chips to reorder them; chips that do not
   fit move into an "N more" menu.
 - **Drag a tab onto a chip** to move it into that group. Hold it over the chip for half a second
   and termiHub switches to the group, so you can drop the tab on a panel edge there.
@@ -463,7 +463,7 @@ running: nothing reconnects, and the scrollback comes along.
   title shows its name after the active tab ("build-server — Window 2 — termiHub"), so the macOS
   Window menu, Mission Control, Alt+Tab and the taskbar tell the windows apart. The status bar
   shows the name too.
-- **Right-click a tab → Move to new window** moves it into a new window. With more than one window
+- **Right-click a tab → Move tab to new window** moves it into a new window. With more than one window
   open, **Move to window** lists the other windows as destinations, each with its active tab and
   tab count.
 - **Merge a window into another**: **Move all tabs to window** in the gear menu, or
@@ -503,7 +503,7 @@ running: nothing reconnects, and the scrollback comes along.
 Broadcast input sends what you type in one terminal to several terminals at once. Each terminal
 keeps its own output.
 
-1. Focus a terminal and choose **Broadcast input…** from the toolbar's **More terminal actions**
+1. Focus a terminal and choose **Start broadcasting input…** from the toolbar's **More terminal actions**
    menu.
 2. Under **Broadcast to**, pick **All terminals**, **All in current panel**, **Custom
    selection…** (tick the terminals) or a saved group. Each choice shows how many terminals it
@@ -513,8 +513,10 @@ keeps its own output.
 While broadcast is on, every receiving tab shows a badge, the toolbar shows a **Broadcasting**
 chip, and the status bar shows **Broadcast (N terminals)**; click it for a menu that lists the
 target terminals, connected or not, and offers **Stop broadcast**. `Cmd+Shift+B` /
-`Alt+Shift+B` starts broadcast with the last scope (a custom selection becomes All terminals) and
-stops it again. Closing the terminal you type in also stops it.
+`Alt+Shift+B` starts broadcast with the last scope (after a custom selection it opens the scope
+dialog) and stops it again. In the command palette the entry says which: **Start broadcasting to
+all terminals**, **Start broadcasting input…** or **Stop broadcasting input**. Closing the terminal
+you type in also stops it.
 
 - Only connected terminals in the current tab group receive input; tabs that are not terminals
   are never targets. Under All terminals, new terminals join automatically (under All in current
@@ -532,7 +534,7 @@ the tab closes. The file holds whatever the session showed, including passwords,
 that a command printed, so treat it like the session itself.
 
 - **Log one session** — choose **Log session output** from the toolbar's **More terminal actions**
-  menu (or bind a shortcut to **Toggle session logging**). While it runs, the toolbar shows a
+  menu (or bind a shortcut to **Log session output**). While it runs, the toolbar shows a
   **Logging** chip; click it to stop. The toolbar-started log prefixes each line with a timestamp.
 - **Log a connection every time** — turn on **Log session output** in the connection's terminal
   settings. Each connect then starts a new transcript; **Timestamp each line** adds the time to
@@ -689,8 +691,11 @@ Double-click a file in the file browser (or right-click > Edit) to open it in a 
 - These commands are in the command palette while an editor tab is active and in the editor's
   right-click menu, and **Settings → Keyboard → File editor** rebinds them (see
   [File editor keys](keyboard-shortcuts.md#file-editor-keys))
-- Status bar shows cursor position, tab size, encoding, line endings and language. Each one but
-  the position opens a menu with the current value ticked:
+- Status bar shows cursor position, indentation, encoding, line endings and language. Clicking
+  the position (**Ln 12, Col 5**) opens **Go to line**; each of the others opens a menu with the
+  current value ticked:
+  - **Indentation** offers **Spaces: 1/2/4/8** and **Tab size: 1/2/4/8**, in the words the bar
+    shows.
   - **Encoding** shows how the file was read. The encoding comes from the file's bytes, so the
     menu offers no reopening in another one; a file that is not UTF-8 stays read-only.
   - **Line endings** offers **LF (Unix/macOS)** and **CRLF (Windows)** and says which one a save
@@ -851,12 +856,12 @@ are and opens that list, also when the Automations view is hidden from the activ
 
 ## Command Palette
 
-`Cmd+P` / `Ctrl+Shift+P` (or **Command palette…** in the gear menu) opens one search over
+`Cmd+P` / `Ctrl+Shift+P` (or **Open command palette…** in the gear menu) opens one search over
 everything you can open or run. With nothing typed, it lists what you picked lately (**Recent**),
 then **Open tabs**, **Connections**, **Workspaces**, **Automations**, **Commands** and
 **Services**. While no connection is saved, **Get started** comes first: **New connection…**,
 **New terminal**, **New service…**, **Import from another tool…**, **Restore from backup…** and,
-with experimental features on, **New remote agent**. The list without a search shows only what can
+with experimental features on, **New remote agent…**. The list without a search shows only what can
 run here; a search also finds the rest and says why it cannot run.
 
 A search ranks all of these and the settings together by how well each matches: a name that equals
@@ -873,8 +878,13 @@ and its row says where; `Alt+Enter` (or `Alt`+click) opens another session. **Go
 unbound by default, so bind it under **Settings → Keyboard** if you use it often.
 
 **Services** finds each SSH tunnel and file server by its name, with its kind's icon: start, retry
-or stop it, copy its address while it runs, show its Activity or edit it. The ways to make a new
-service follow **New service…**, then **Stop all services**.
+or stop it, copy its address while it runs, show its Activity or edit it. Each row leads with the
+service's name and ends with what it does ("Shop · Start · Service"). Without a search, a service
+shows one row, its start, stop or retry; typing its name lists its other actions, and typing the verb
+("stop shop") finds the action. **Remote agents** work the same way: one row per agent, whose
+Enter does what its row in the sidebar offers, and a search for its name lists **New shell
+session**, **Disconnect** and **Edit**. The ways to make a new service follow **New service…**,
+then **Stop all services**.
 
 Some commands ask a second question in the palette:
 

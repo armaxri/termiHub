@@ -4,6 +4,7 @@
  * that is not a connections export says so in plain words and keeps Cancel and
  * "Choose another file…", offering Restore backup for a backup; the import
  * closes the dialog and raises the shared result toast with Show and Undo.
+ * Restore backup opens on the picked file, named and read (#8746).
  * Each state is screenshotted in every built-in theme for human review.
  */
 
@@ -68,7 +69,7 @@ const REPEAT: VisualScenario = {
 
 /** A full backup picked by mistake: the preview fails, the header reads. */
 const BACKUP: VisualScenario = {
-  openFile: OPEN_FILE,
+  openFile: { path: "/tmp/termihub-backup.json", text: '{"format":"termihub-backup"}' },
   rejects: { preview_import: "Failed to parse import data: missing field `children`" },
   backupHeader: {
     createdAt: "2026-12-01T10:00:00Z",
@@ -159,6 +160,22 @@ test("a backup picked by mistake offers Restore backup", async ({ page }, testIn
   await expect(page.locator("[data-testid=import-dialog-restore-backup]")).toBeVisible();
   await expect(page.locator("[data-testid=import-dialog-choose-another]")).toBeVisible();
   await captureThemes(page, testInfo, "wrong-file-backup");
+});
+
+test("Restore backup opens on the picked file, past the file pick", async ({ page }, testInfo) => {
+  await openImport(page, BACKUP);
+  await page.locator("[data-testid=import-dialog-restore-backup]").click();
+  await expect(page.locator("[data-testid=import-dialog]")).toHaveCount(0);
+  await expect(page.locator("[data-testid=backup-restore-file-name]")).toHaveText(
+    "termihub-backup.json"
+  );
+  await expect(page.locator("[data-testid=backup-restore-header]")).toContainText(
+    "by termiHub 0.1.0 · encrypted"
+  );
+  await expect(page.locator("[data-testid=backup-restore-passphrase]")).toBeVisible();
+  await expect(page.locator("[data-testid=backup-restore-preview]")).toBeEnabled();
+  await expect(page.locator("[data-testid=backup-restore-choose-file]")).toBeVisible();
+  await captureThemes(page, testInfo, "restore-pivot-file");
 });
 
 test("another file keeps Cancel and Choose another file", async ({ page }, testInfo) => {

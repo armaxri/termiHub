@@ -395,7 +395,7 @@ describe("ImportMigrationSettings", () => {
       await Promise.resolve();
     });
     expect(mockedRead).toHaveBeenCalledWith("/tmp/connections.json");
-    expect(setImportDialog).toHaveBeenCalledWith(true, '{"version":"1"}');
+    expect(setImportDialog).toHaveBeenCalledWith(true, '{"version":"1"}', "connections.json");
   });
 
   it("does nothing when the JSON file picker is cancelled", async () => {

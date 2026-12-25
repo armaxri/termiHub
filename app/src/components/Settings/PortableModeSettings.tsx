@@ -13,6 +13,7 @@ import { configFileLabel } from "./configFileLabels";
 import { DataLocationRow } from "./DataLocationRow";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
 const PORTABLE_FILES = [
   "connections.json",
   "settings.json",
@@ -206,7 +207,7 @@ export function PortableModeSettings() {
     <div className="settings-panel__category" data-testid="portable-mode-settings">
       <SettingsSectionHeading>Portable mode</SettingsSectionHeading>
 
-      <div className="portable-mode__kv-row">
+      <div {...settingAnchorProps(settingAnchor("portableMode"))} className="portable-mode__kv-row">
         <span className="portable-mode__kv-label">Status</span>
         <span
           className={`portable-mode__kv-value ${isPortableMode ? "portable-mode__kv-value--active" : "portable-mode__kv-value--inactive"}`}
@@ -257,7 +258,10 @@ export function PortableModeSettings() {
         </div>
       )}
 
-      <div className="settings-panel__section">
+      <div
+        {...settingAnchorProps(settingAnchor("portableMigration"))}
+        className="settings-panel__section"
+      >
         <SettingsSectionHeading level={4}>Config migration</SettingsSectionHeading>
         <p className="settings-panel__description">
           Copy configuration between installed and portable mode. Use Export to move your config to

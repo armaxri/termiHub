@@ -19,6 +19,7 @@ import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { quoteName } from "@/utils/joinWords";
+import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
 /** Where a confirmed key is held in a saved workspace. */
 interface KeyUsage {
   workspaceName: string;
@@ -174,7 +175,11 @@ export function ImportedWorkspaceConfirmations() {
   const count = allowlist.length;
 
   return (
-    <div className="settings-panel__section" data-testid="imported-confirmations">
+    <div
+      {...settingAnchorProps(settingAnchor("workspaceImportConfirmations"))}
+      className="settings-panel__section"
+      data-testid="imported-confirmations"
+    >
       <div className="settings-panel__section-header">
         <SettingsSectionHeading>Imported workspace confirmations</SettingsSectionHeading>
         {hasEntries && (

@@ -2434,7 +2434,7 @@ for (const viewport of WINDOWS) {
         await shot(page, "palette--automations", id("command-palette"));
         await page.locator(id("command-palette-input")).fill("night");
         await expect(page.locator(id("command-palette-item-automation:off-trigger"))).toContainText(
-          "triggers off"
+          "Triggers off"
         );
         await shot(page, "palette--triggers-off", id("command-palette"));
       });

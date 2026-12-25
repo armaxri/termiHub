@@ -20,7 +20,7 @@ import { CrashDiagnosticsFields } from "./CrashDiagnosticsFields";
 import { SettingsField } from "./SettingsField";
 import { errorMessage } from "@/utils/errorMessage";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
-import { DEFAULT_SHELL_ANCHOR } from "./settingsAnchors";
+import { DEFAULT_SHELL_ANCHOR, settingAnchor } from "./settingsAnchors";
 import { isStaleSelectValue, staleSelectLabel, staleSelectMessage } from "@/utils/staleSelectValue";
 import { CUSTOM_SHELL } from "@/utils/defaultShellConfig";
 import { DefaultShellPathField } from "./DefaultShellPathField";
@@ -195,6 +195,7 @@ export function GeneralSettings({ settings, onChange, visibleFields }: GeneralSe
 
         {show("experimentalFeaturesEnabled") && (
           <SettingsField
+            anchor={settingAnchor("experimentalFeaturesEnabled")}
             label={EXPERIMENTAL_SETTING_LABEL}
             hint={EXPERIMENTAL_SETTING_HINT}
             hintVariant="warning"
@@ -220,6 +221,7 @@ export function GeneralSettings({ settings, onChange, visibleFields }: GeneralSe
           {show("fileLogLevel") && (
             <>
               <SettingsField
+                anchor={settingAnchor("fileLogLevel")}
                 label="Log file verbosity"
                 hint="How much termiHub writes to its log file. Use Debug when reporting a bug."
                 help={

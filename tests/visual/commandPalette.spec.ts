@@ -19,8 +19,9 @@
  *   and offers to clear it, and says nothing under actions that work
  *   everywhere (#6905);
  * - a remote agent is found by its name with its state and what Enter does,
- *   a connection saved on it names the agent, and "New remote agent" is a
- *   command (#8516).
+ *   a connection saved on it names the agent, and "New remote agent…" is a
+ *   command (#8516); the empty list shows one row per agent, and its actions,
+ *   found by its name, lead with that name (#8737).
  *
  * Screenshots land in the usual screens/ folder for human review.
  */
@@ -110,6 +111,19 @@ for (const viewport of [
         await expect(page.locator(".command-palette__section-label").first()).toHaveText(
           "Connections"
         );
+        // One row per remote agent, its own; its actions wait for a search (#8737).
+        await expect(page.locator(id("command-palette-item-agent:agent-lab"))).toBeVisible();
+        await expect(page.locator(id("command-palette-item-agent:agent-edge"))).toHaveCount(1);
+        // No agent's action row: New shell session, Disconnect and Edit wait for a search.
+        await expect(
+          page.locator(
+            '[data-testid^="command-palette-item-command:"][data-testid*="-agent-agent-"]'
+          )
+        ).toHaveCount(0);
+        // A connection's type by its name, never its id (#8737).
+        await expect(
+          page.locator(`${PALETTE} .command-palette__type`, { hasText: /^(ssh|local)$/ })
+        ).toHaveCount(0);
         await audit(page, PALETTE, "empty");
         await shoot(page, "empty");
       });
@@ -135,15 +149,42 @@ for (const viewport of [
         await expect(page.locator('[role="option"][aria-disabled="true"]')).toHaveCount(0);
         await audit(page, PALETTE, "fresh-empty");
         await shoot(page, "fresh-empty");
+
+        // Top-anchored (#8733): narrowing the list never moves the search field.
+        const input = page.locator(id("command-palette-input"));
+        const emptyY = (await input.boundingBox())!.y;
+        for (const query of ["new", "new connection", "zzzz-nothing"]) {
+          await input.fill(query);
+          await settle(page);
+          expect.soft((await input.boundingBox())!.y, query).toBe(emptyY);
+        }
       });
 
       test("a command that cannot run says why on its row", async ({ page }) => {
         await boot(page, theme);
         await openWith(page, "setCommandPaletteOpen");
+        const input = page.locator(id("command-palette-input"));
+        await input.waitFor();
+        await settle(page);
+        const emptyY = (await input.boundingBox())!.y;
         // The prompt jump needs a shell that sends prompt marks; the seeded app has none.
-        await page.locator(id("command-palette-input")).fill("jump to previous prompt");
+        await input.fill("jump to previous prompt");
         const row = page.locator(id("command-palette-item-command:jump-prev-prompt"));
         await expect(row).toHaveAttribute("aria-disabled", "true");
+        // The search field stays where it was before typing (#8733).
+        await settle(page);
+        expect.soft((await input.boundingBox())!.y, "search field moved").toBe(emptyY);
+        // The highlight never starts on a row that cannot run while one that
+        // can is listed (#8733); Home reaches the disabled row.
+        const runnable = page.locator('[role="option"]:not([aria-disabled="true"])');
+        if ((await runnable.count()) > 0) {
+          await expect(page.locator('[role="option"][aria-selected="true"]')).not.toHaveAttribute(
+            "aria-disabled",
+            "true"
+          );
+        }
+        await input.press("Home");
+        await expect(row).toHaveAttribute("aria-selected", "true");
         const reason = page.locator(id("command-palette-reason-command:jump-prev-prompt"));
         await expect(reason).toBeVisible();
         await expect(reason).not.toHaveText("");
@@ -255,10 +296,23 @@ for (const viewport of [
         await audit(page, PALETTE, "agent-connection");
         await shoot(page, "agent-connection");
 
+        // Its actions lead with its name and say what they do at the end (#8737).
+        await input.fill("raspberry pi");
+        const disconnect = page.locator(
+          id("command-palette-item-command:disconnect-agent-agent-lab")
+        );
+        await expect(disconnect).toBeVisible();
+        await expect(disconnect.locator(".command-palette__label")).toHaveText(
+          "Raspberry Pi in the lab behind the office firewall"
+        );
+        await expect(disconnect.locator(".command-palette__target")).toHaveText("Disconnect");
+        await audit(page, PALETTE, "agent-actions");
+        await shoot(page, "agent-actions");
+
         await input.fill("new remote agent");
         await expect(
           page.locator(id("command-palette-item-command:new-remote-agent"))
-        ).toBeVisible();
+        ).toContainText("New remote agent…");
       });
 
       test("a miss that reads as a host offers a new connection to it", async ({ page }) => {

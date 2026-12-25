@@ -10,6 +10,7 @@ import { errorMessage } from "@/utils/errorMessage";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
 /**
  * Settings → Plugins → Trusted publishers (#2036). Lists every publisher key the
  * trust store holds — bundled first-party keys (immutable) and user-pinned keys
@@ -55,7 +56,11 @@ export function TrustedPublishersSettings() {
 
   return (
     <div className="settings-panel__category">
-      <div className="settings-panel__section" data-testid="settings-trusted-publishers">
+      <div
+        {...settingAnchorProps(settingAnchor("trustedPublishers"))}
+        className="settings-panel__section"
+        data-testid="settings-trusted-publishers"
+      >
         <SettingsSectionHeading>Trusted publishers</SettingsSectionHeading>
         <p className="settings-panel__description">
           Publisher keys termiHub trusts to sign plugins. Plugins signed by a trusted key install as

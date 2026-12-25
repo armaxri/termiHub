@@ -13,6 +13,7 @@ import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { useTerminalRegistry } from "@/components/Terminal/TerminalRegistry";
 import { useAppStore } from "@/store/appStore";
 import { getActionAccelerator } from "@/services/keybindings";
+import { actionLabel } from "@/services/actionLabel";
 import { splitActivePanel } from "@/services/panelFocus";
 import {
   toast,
@@ -314,7 +315,7 @@ export function TerminalContextMenu({
               onSelect={() => copySelectionToClipboard(tabId)}
               data-testid="terminal-context-copy-selection"
             >
-              Copy selection
+              {actionLabel("copy")}
             </MenuItem>
           )}
           <MenuItem
@@ -323,7 +324,7 @@ export function TerminalContextMenu({
             onSelect={() => pasteToTerminal(tabId)}
             data-testid="terminal-context-paste"
           >
-            Paste
+            {actionLabel("paste")}
           </MenuItem>
           <MenuItem
             icon={<TextSelect size={ICON_SIZE.sm} />}
@@ -331,7 +332,7 @@ export function TerminalContextMenu({
             onSelect={() => selectAllInTerminal(tabId)}
             data-testid="terminal-context-select-all"
           >
-            Select all
+            {actionLabel("select-all")}
           </MenuItem>
           <MenuItem
             icon={<Search size={ICON_SIZE.sm} />}
@@ -343,7 +344,7 @@ export function TerminalContextMenu({
             }}
             data-testid="terminal-context-find"
           >
-            Find…
+            {actionLabel("find-in-terminal")}
           </MenuItem>
           {serialSessionId && (
             <SerialLineMenuItems
@@ -360,7 +361,7 @@ export function TerminalContextMenu({
                 onSelect={() => handleSplit("horizontal")}
                 data-testid="terminal-context-split-right"
               >
-                Split right
+                {actionLabel("split-right")}
               </MenuItem>
               <MenuItem
                 icon={<SquareSplitVertical size={ICON_SIZE.sm} />}
@@ -368,7 +369,7 @@ export function TerminalContextMenu({
                 onSelect={() => handleSplit("vertical")}
                 data-testid="terminal-context-split-down"
               >
-                Split down
+                {actionLabel("split-down")}
               </MenuItem>
             </>
           )}

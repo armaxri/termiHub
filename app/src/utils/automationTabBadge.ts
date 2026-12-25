@@ -100,10 +100,11 @@ export function stopRunningAutomation(
 
 /** The run the terminal toolbar's Stop chip and "…" row stop, in words. */
 export interface ActiveTerminalRun {
-  /** The chip: `Stop “Deploy” (50 % typed)`, `Stop “Health check” (step 2 of 3)`. */
+  /**
+   * The chip, the "…" row and the palette (#8735): `Stop “Deploy” (50 % typed)`,
+   * `Stop “Health check” (step 2 of 3)`.
+   */
   chipLabel: string;
-  /** The "…" menu row: `Stop automation (50 % typed)`, `Stop automation (step 2 of 3)`. */
-  menuLabel: string;
   /** How to stop it, for {@link stopRunningAutomation} (no terminal: every one). */
   stop: RunningAutomationStop;
 }
@@ -130,7 +131,6 @@ export function activeTerminalRun(
               count: terminals,
             })
           : tf("terminalToolbar.chip.playback", { name: playback.macroName, percent }),
-      menuLabel: tf("terminalToolbar.play.stop", { percent }),
       stop: { kind: "macro" },
     };
   }
@@ -139,7 +139,6 @@ export function activeTerminalRun(
   const progress = stepProgress(run.completed, run.total).toLowerCase();
   return {
     chipLabel: tf("terminalToolbar.chip.run", { name: run.workflowName, progress }),
-    menuLabel: tf("terminalToolbar.play.stopRun", { progress }),
     stop: { kind: "workflow", runId: run.runId },
   };
 }

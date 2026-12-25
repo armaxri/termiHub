@@ -12,6 +12,7 @@ import { errorMessage } from "@/utils/errorMessage";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
 /**
  * External connection file management, extracted from SettingsPanel. Only the
  * shared connection files live here: the host-monitoring toggles moved to
@@ -124,7 +125,10 @@ export function ExternalFilesSettings() {
 
   return (
     <div className="settings-panel__category" data-testid="settings-external-files">
-      <div className="settings-panel__section">
+      <div
+        {...settingAnchorProps(settingAnchor("externalConnectionFiles"))}
+        className="settings-panel__section"
+      >
         <div className="settings-panel__section-header">
           <SettingsSectionHeading>External connection files</SettingsSectionHeading>
           <div className="settings-panel__section-actions">

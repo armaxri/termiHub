@@ -22,7 +22,11 @@ import { WorkspaceFileSettings } from "./WorkspaceFileSettings";
 import { SettingsField } from "./SettingsField";
 import { SettingsPageLink } from "./SettingsPageLink";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
-import { IMPORT_BETWEEN_INSTALLS_ANCHOR, IMPORT_FROM_TOOL_ANCHOR } from "./settingsAnchors";
+import {
+  IMPORT_BETWEEN_INSTALLS_ANCHOR,
+  IMPORT_FROM_TOOL_ANCHOR,
+  settingAnchor,
+} from "./settingsAnchors";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 
@@ -109,7 +113,7 @@ export function ImportMigrationSettings() {
 
   /** Pick a termiHub connections JSON file and open the import preview. */
   const handleImportJson = useCallback(
-    () => chooseConnectionsFile((json) => setImportDialog(true, json)),
+    () => chooseConnectionsFile((json, name) => setImportDialog(true, json, name)),
     [setImportDialog]
   );
 
@@ -125,6 +129,7 @@ export function ImportMigrationSettings() {
       data-detected={mobaxtermFound || undefined}
     >
       <SettingsField
+        anchor={settingAnchor("importMobaxterm")}
         label="Import from MobaXterm"
         hint={
           <>
@@ -176,6 +181,7 @@ export function ImportMigrationSettings() {
       data-detected={puttyFound || undefined}
     >
       <SettingsField
+        anchor={settingAnchor("importPutty")}
         label="Import from PuTTY"
         hint={
           <>
@@ -224,6 +230,7 @@ export function ImportMigrationSettings() {
       data-detected={sshHostsFound || undefined}
     >
       <SettingsField
+        anchor={settingAnchor("importSshConfig")}
         label="Import from ~/.ssh/config"
         hint={
           <>
@@ -263,6 +270,7 @@ export function ImportMigrationSettings() {
       data-testid="import-migration-inventory"
     >
       <SettingsField
+        anchor={settingAnchor("importInventory")}
         label="Onboard hosts from a CSV / inventory"
         hint={
           <>
@@ -371,6 +379,7 @@ export function ImportMigrationSettings() {
 
         <section className="import-migration__group" data-testid="import-migration-json">
           <SettingsField
+            anchor={settingAnchor("importExportConnections")}
             label="Import / export connections"
             hint={
               <>

@@ -4,6 +4,7 @@ import type { TerminalTab } from "@/types/terminal";
 import type { TabMark } from "@/utils/tabStatus";
 import type { TabActivity } from "@/components/Terminal/tabActivity";
 import { favoriteToggleLabel } from "@/utils/connectionFavorites";
+import { connectTypeLabel } from "@/utils/connectStages";
 import { AGENT_ROW_ACTIONS } from "@/components/Sidebar/AgentNode/agentRowAction";
 import { t, tf } from "@/i18n/catalog";
 import { OpenTabTrail } from "./OpenTabTrail";
@@ -35,6 +36,24 @@ interface PaletteOptionTrailProps {
   anotherId: string | undefined;
 }
 
+/**
+ * A connection type's own name ("SSH", "Local shell"), sentence case like the
+ * rest (#6183): the registry's, else the shared label, never the raw id (#8737).
+ */
+function typeName(types: readonly ConnectionTypeInfo[], typeId: string): string {
+  return types.find((ct) => ct.typeId === typeId)?.displayName ?? connectTypeLabel(typeId);
+}
+
+/**
+ * What kind of thing an agent's or a service's action row acts on, at its end
+ * after the action ("Shop · Start · Service", #8737), as the agent's own row.
+ */
+function subjectKind(entry: Extract<PaletteEntry, { kind: "command" }>): string | undefined {
+  if (!entry.does) return undefined;
+  if (entry.service) return t("service.palette.kind");
+  return entry.agent ? t("agent.palette.kind") : undefined;
+}
+
 /** A saved connection row's end: an open tab's hint, its type's name, then Alt+Enter. */
 function ConnectionTrail({
   entry,
@@ -49,11 +68,7 @@ function ConnectionTrail({
   return (
     <PaletteTrail
       target={openTab ? openTabHint(openTab) : undefined}
-      // The type's own name ("SSH"), sentence case like the rest (#6183).
-      kind={
-        connectionTypes.find((ct) => ct.typeId === entry.connection.config.type)?.displayName ??
-        entry.connection.config.type
-      }
+      kind={typeName(connectionTypes, entry.connection.config.type)}
       accelerator={
         openTab ? (
           <span
@@ -83,6 +98,8 @@ export function PaletteOptionTrail({
     case "command":
       return (
         <PaletteTrail
+          target={entry.does}
+          kind={subjectKind(entry)}
           accelerator={
             entry.accelerator ? (
               <span className="command-palette__accelerator">{entry.accelerator}</span>
@@ -134,10 +151,7 @@ export function PaletteOptionTrail({
       return (
         <PaletteTrail
           target={tf("agent.palette.on", { agent: entry.agentName })}
-          kind={
-            context.connectionTypes.find((ct) => ct.typeId === entry.details.sessionType)
-              ?.displayName ?? entry.details.sessionType
-          }
+          kind={typeName(context.connectionTypes, entry.details.sessionType)}
         />
       );
     case "connection":

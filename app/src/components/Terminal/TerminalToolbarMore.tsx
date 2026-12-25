@@ -13,6 +13,9 @@ import {
 import { StopIcon } from "@/components/ui/StopIcon";
 import { t } from "@/i18n/catalog";
 import { getActionAccelerator, withActionAccelerator } from "@/services/keybindings";
+import { actionLabel, actionTitle } from "@/services/actionLabel";
+import { useAppStore } from "@/store/appStore";
+import { selectRunTarget } from "@/hooks/useCommandStateLabels";
 import { SerialLineMenuItems } from "./SerialLineMenuItems";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -24,10 +27,8 @@ export const TERMINAL_MENU_EDGE_PADDING = 8;
  * keys, or the step-by-step run in the active terminal (`activeTerminalRun`).
  */
 export interface ToolbarRun {
-  /** The chip: `Stop “Deploy” (50 % typed)`, `Stop “Health check” (step 2 of 3)`. */
+  /** The chip and the "…" row (#8735): `Stop “Health check” (step 2 of 3)`. */
   chipLabel: string;
-  /** The "…" row: `Stop automation (step 2 of 3)`. */
-  menuLabel: string;
 }
 
 /** State and callbacks of the actions that live in the "…" menu. */
@@ -112,10 +113,7 @@ export function TerminalToolbarMore(props: TerminalToolbarMoreProps) {
           {broadcastActive && (
             <ActiveChip
               label={t("terminalToolbar.chip.broadcast")}
-              tooltip={withActionAccelerator(
-                t("terminalToolbar.broadcast.stop"),
-                "toggle-broadcast"
-              )}
+              tooltip={actionTitle("toggle-broadcast", { broadcasting: true })}
               icon={<Radio size={ICON_SIZE.sm} />}
               tone="broadcast"
               onClick={onToggleBroadcast}
@@ -135,7 +133,7 @@ export function TerminalToolbarMore(props: TerminalToolbarMoreProps) {
           {run && (
             <ActiveChip
               label={run.chipLabel}
-              tooltip={withActionAccelerator(run.chipLabel, "play-macro")}
+              tooltip={actionTitle("play-macro", { runningAutomation: run.chipLabel })}
               icon={<StopIcon size={ICON_SIZE.xs} />}
               tone="run"
               onClick={onStopRun}
@@ -145,10 +143,7 @@ export function TerminalToolbarMore(props: TerminalToolbarMoreProps) {
           {loggingActive && (
             <ActiveChip
               label={t("terminalToolbar.chip.logging")}
-              tooltip={withActionAccelerator(
-                t("terminalToolbar.logging.stop"),
-                "toggle-session-logging"
-              )}
+              tooltip={actionTitle("toggle-session-logging", { logging: true })}
               icon={<ScrollText size={ICON_SIZE.sm} />}
               tone="active"
               onClick={onToggleLogging}
@@ -203,6 +198,9 @@ function MoreMenuItems({
   onEvenOutPanels,
   serialTab,
 }: TerminalToolbarMoreProps) {
+  // Every row is named by its action (#8735), as the palette and Keyboard
+  // settings name it; a toggle by what a click does now.
+  const runTarget = useAppStore(selectRunTarget);
   return (
     <>
       {onMergePanel && (
@@ -213,7 +211,7 @@ function MoreMenuItems({
             onSelect={onMergePanel}
             data-testid="terminal-view-merge-panel"
           >
-            {t("terminalToolbar.mergePanel")}
+            {actionLabel("merge-panel")}
           </MenuItem>
           {onEvenOutPanels && (
             <MenuItem
@@ -222,7 +220,7 @@ function MoreMenuItems({
               onSelect={onEvenOutPanels}
               data-testid="terminal-view-even-out-panels"
             >
-              {t("terminalToolbar.evenOutPanels")}
+              {actionLabel("even-out-panels")}
             </MenuItem>
           )}
           <MenuSeparator />
@@ -235,9 +233,8 @@ function MoreMenuItems({
         data-active={broadcastActive}
         data-testid="terminal-view-broadcast"
       >
-        {broadcastActive
-          ? t("terminalToolbar.broadcast.stop")
-          : t("terminalToolbar.broadcast.start")}
+        {/* A click asks for the scope (#1956), so the idle row never names one. */}
+        {actionLabel("toggle-broadcast", { broadcasting: broadcastActive })}
       </MenuItem>
       <MenuCheckboxItem
         shortcut={getActionAccelerator("toggle-session-logging")}
@@ -247,7 +244,7 @@ function MoreMenuItems({
         data-active={loggingActive}
         data-testid="terminal-view-toggle-logging"
       >
-        {t("terminalToolbar.logging.start")}
+        {actionLabel("toggle-session-logging")}
       </MenuCheckboxItem>
       <MenuSeparator />
       <MenuItem
@@ -257,7 +254,7 @@ function MoreMenuItems({
         data-active={recording}
         data-testid="terminal-view-record"
       >
-        {recording ? t("terminalToolbar.record.stop") : t("terminalToolbar.record.start")}
+        {actionLabel("toggle-macro-recording", { recording, runTarget })}
       </MenuItem>
       <MenuItem
         icon={run ? <StopIcon size={ICON_SIZE.xs} /> : <Play size={ICON_SIZE.sm} />}
@@ -266,7 +263,7 @@ function MoreMenuItems({
         data-active={run !== null}
         data-testid="terminal-view-run-automation"
       >
-        {run ? run.menuLabel : t("terminalToolbar.play.start")}
+        {actionLabel("play-macro", { runningAutomation: run?.chipLabel ?? null })}
       </MenuItem>
       {serialTab && <SerialLineMenuItems tab={serialTab} testIdPrefix="terminal-view" />}
     </>

@@ -6,6 +6,7 @@ import { SettingsField } from "./SettingsField";
 import { SettingsPageLink } from "./SettingsPageLink";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import type { SettingsUpdate } from "./GeneralSettings";
+import { settingAnchor } from "./settingsAnchors";
 
 /** The File browser default in plain words (#5846): ordinary SSH, not "agent sessions". */
 const FILE_BROWSER_HINT =
@@ -44,6 +45,7 @@ export function ConnectionDefaultsSettings({
 
           {show("defaultUser") && (
             <SettingsField
+              anchor={settingAnchor("defaultUser")}
               label="Default user"
               hint="Default username pre-filled for new SSH connections."
             >
@@ -60,6 +62,7 @@ export function ConnectionDefaultsSettings({
 
           {show("defaultSshKeyPath") && (
             <SettingsField
+              anchor={settingAnchor("defaultSshKeyPath")}
               label="Default SSH key path"
               hint="Default private key path for SSH key authentication."
             >
@@ -76,6 +79,7 @@ export function ConnectionDefaultsSettings({
 
           {show("defaultX11Forwarding") && (
             <SettingsField
+              anchor={settingAnchor("defaultX11Forwarding")}
               label="X11 forwarding by default"
               hint="Only for trusted hosts: they can read what you type into their windows."
               help="Pre-enables X11 forwarding for new SSH connections. It lets the remote host open windows on your local X server and read what you type into them."
@@ -114,6 +118,7 @@ export function ConnectionDefaultsSettings({
         <div className="settings-panel__category">
           <SettingsSectionHeading>File browser</SettingsSectionHeading>
           <SettingsField
+            anchor={settingAnchor("fileBrowser")}
             label="File browser"
             hint={FILE_BROWSER_HINT}
             help={FILE_BROWSER_HELP}

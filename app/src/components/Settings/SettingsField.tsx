@@ -6,6 +6,7 @@ import { Toggle } from "../ui/Toggle";
 import { SettingsHelpTip } from "./SettingsHelpTip";
 import { SettingDefaultMarker } from "./SettingDefaultMarker";
 import type { SettingDefaultState } from "./settingDefault";
+import { settingAnchorProps } from "./settingsAnchors";
 import {
   SETTINGS_FIELD_ATTR,
   SettingsNotSavedMark,
@@ -108,8 +109,9 @@ export interface SettingsFieldProps {
   /** Test id of the "?" button ({@link SettingsHelpTip}). */
   helpTestId?: string;
   /**
-   * A `data-settings-anchor` other views deep-link to (#6757). The panel
-   * scrolls the field into view and focuses its control.
+   * A `data-settings-anchor` other views deep-link to (#6757), usually
+   * `settingAnchor(<registry id>)` (#8736). The panel scrolls the field into
+   * view, focuses its control and highlights it briefly.
    */
   anchor?: string;
 }
@@ -165,9 +167,7 @@ export function SettingsField({
   return (
     <Field
       {...{ [SETTINGS_FIELD_ATTR]: fieldId }}
-      {...(anchor
-        ? { "data-settings-anchor": anchor, "data-settings-anchor-focus": "control" }
-        : {})}
+      {...(anchor ? settingAnchorProps(anchor) : {})}
       labelAccessory={
         saveStatus || labelAccessory || marker || hasHelp ? (
           <>

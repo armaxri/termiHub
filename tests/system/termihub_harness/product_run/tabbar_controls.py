@@ -13,7 +13,9 @@ above the tab bar:
 A later review (run ``20261217T111746Z``, #8044) found a bare tick before
 "Record automation" while recording: it read as a setting, not as "recording
 now, choose to stop". Logging stays the shared check-box row; the record row
-is a command that says "Stop recording" while one runs, like its chip.
+is a command that says "Stop recording" while one runs, like its chip. Since
+#8735 every row carries its action's one name, so the idle record row says
+where it records, as the command palette does: "Start recording in <tab>".
 
 The app now tags each toolbar control with a ``data-icon`` naming its glyph.
 The functions here grade what the live run reads off those controls; each
@@ -41,8 +43,9 @@ TOGGLE_LABELS = {
 }
 #: The record row: a command whose words say what a click does (#8044).
 RECORD_ROW = "terminal-view-record"
-#: The record row's words while idle and while a recording runs.
-RECORD_LABELS = {False: "Record automation", True: "Stop recording"}
+#: The record row's words while idle (followed by the active tab's title, #8735)
+#: and while a recording runs.
+RECORD_LABELS = {False: "Start recording in ", True: "Stop recording"}
 #: Every row :func:`menu_toggle_problems` reads.
 MENU_ROWS = TOGGLE_ROWS + (RECORD_ROW,)
 #: The words the tab-group add control shows when no chip is on screen.
@@ -144,8 +147,10 @@ def menu_toggle_problems(
         return problems
     if record.get("role") != "menuitem":
         problems.append(f"{RECORD_ROW} is a {record.get('role')!r}, not a command row")
-    want_label = RECORD_LABELS[on.get(RECORD_ROW, False)]
-    if (record.get("text") or "").strip() != want_label:
+    recording = on.get(RECORD_ROW, False)
+    want_label = RECORD_LABELS[recording]
+    text = (record.get("text") or "").strip()
+    if (text != want_label) if recording else not text.startswith(want_label):
         problems.append(
             f"{RECORD_ROW} reads {record.get('text')!r}, want {want_label!r}"
         )

@@ -339,7 +339,8 @@ describe("TerminalView — macro playback and dialogs (#5172)", () => {
     seed(leaf("a", [tab("t1", "a")]), "a");
     await renderView();
     const btn = button("terminal-view-run-automation")!;
-    expect(btn.textContent).toBe("Stop automation (40 % typed)");
+    // The chip's words, as the palette says them (#8735).
+    expect(btn.textContent).toBe("Stop “Deploy” (40 % typed)");
     expect(btn.getAttribute("data-active")).toBe("true");
 
     click("terminal-view-run-automation");
@@ -417,10 +418,10 @@ describe("TerminalView — toolbar layout icons and the … menu (#5559, #5756)"
       "New terminal (F7)"
     );
     expect(button("terminal-view-split-horizontal")!.getAttribute("aria-label")).toBe(
-      "Split terminal right (F8)"
+      "Split right (F8)"
     );
     expect(button("terminal-view-split-vertical")!.getAttribute("aria-label")).toBe(
-      "Split terminal down (F9)"
+      "Split down (F9)"
     );
   });
 
@@ -430,7 +431,8 @@ describe("TerminalView — toolbar layout icons and the … menu (#5559, #5756)"
     await renderView();
     const row = button("terminal-view-broadcast")!;
     expect(row.querySelector(".ui-menu__shortcut")?.textContent).toBe("F6");
-    expect(row.textContent).toContain("Broadcast input…");
+    // A click asks for the scope (#1956), so the row names none (#8735).
+    expect(row.textContent).toContain("Start broadcasting input…");
   });
 
   it("draws Record automation as a record glyph, not a plain circle", async () => {
@@ -505,7 +507,7 @@ describe("TerminalView — running actions stay visible as chips (#5756)", () =>
     await renderView();
     const chip = button("terminal-view-active-broadcast")!;
     expect(chip.textContent).toBe("Broadcasting");
-    expect(chip.getAttribute("aria-label")).toMatch(/^Stop broadcast/);
+    expect(chip.getAttribute("aria-label")).toMatch(/^Stop broadcasting input/);
     expect(button("terminal-view-more-actions")!.getAttribute("data-active-count")).toBe("1");
 
     await act(async () => {
@@ -519,7 +521,8 @@ describe("TerminalView — running actions stay visible as chips (#5756)", () =>
     seed(leaf("a", [tab("t1", "a")]), "a");
     await renderView();
     const row = () => button("terminal-view-record")!;
-    expect(row().textContent).toBe("Record automation");
+    // The palette's words: where it records (#8735).
+    expect(row().textContent).toBe("Start recording in Tab t1");
     expect(row().getAttribute("data-active")).toBe("false");
     expect(button("terminal-view-active-recording")).toBeNull();
 

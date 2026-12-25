@@ -1,7 +1,7 @@
-import { matchSorterWithRankInfo } from "match-sorter";
+import { matchSorterWithRankInfo, rankings } from "match-sorter";
 import { compareNames } from "@/utils/locale";
 import { rankedPaletteSettings, type RankedSetting } from "./paletteSettings";
-import { isDisabled, type PaletteEntry, type PaletteSection } from "./paletteEntry";
+import { isCurrentTab, isDisabled, type PaletteEntry, type PaletteSection } from "./paletteEntry";
 
 /*
  * How the palette orders its list: the empty query's labelled parts and a
@@ -53,6 +53,31 @@ const GET_STARTED_KEYS = [
   "command:new-remote-agent",
 ] as const;
 
+/**
+ * The agent or service an entry acts on (#8737): an agent's own row, or an
+ * action of an agent or a service. Empty for anything else.
+ */
+function subjectOf(entry: PaletteEntry): string {
+  if (entry.kind === "agent") return entry.key;
+  return entry.kind === "command" ? (entry.subject ?? "") : "";
+}
+
+/**
+ * One row per agent or service (#8737): the first of each that can run, its
+ * primary action (an agent's own row, a service's run control). The others,
+ * New shell session or Edit, wait for a search, which finds them by the name.
+ */
+function firstOfEachSubject(entries: PaletteEntry[]): PaletteEntry[] {
+  const seen = new Set<string>();
+  return entries.filter((entry) => {
+    const subject = subjectOf(entry);
+    if (subject === "") return true;
+    if (seen.has(subject)) return false;
+    seen.add(subject);
+    return true;
+  });
+}
+
 /** Whether anything is saved: a connection here or on a remote agent. */
 function hasSavedConnections(entries: PaletteEntry[]): boolean {
   return entries.some((e) => e.kind === "connection" || e.kind === "agent-connection");
@@ -62,7 +87,8 @@ function hasSavedConnections(entries: PaletteEntry[]): boolean {
  * The empty-query list in labelled parts (#6478): what was picked lately, then
  * the open tabs (#7930), connections, workspaces, automations, commands and
  * services (#6676). While no connection is saved, "Get started" leads with the
- * first steps (#8535). An entry is listed once, in the first part it fits.
+ * first steps (#8535). An entry is listed once, in the first part it fits,
+ * and an agent or a service once, by its primary action (#8737).
  *
  * Only what can run is listed (#8535): a command that has nothing to act on
  * here ("Close tab" with no tab open) waits for a search, which still finds it
@@ -81,7 +107,7 @@ export function emptyQuerySections(
     .flatMap((key) => byKey.get(key) ?? [])
     .filter((entry) => !getStarted.includes(entry));
   const listed = new Set([...getStarted, ...recent]);
-  const rest = runnable.filter((entry) => !listed.has(entry));
+  const rest = firstOfEachSubject(runnable.filter((entry) => !listed.has(entry)));
   const sections: PaletteSection[] = [
     { id: "get-started", label: "Get started", entries: getStarted },
     { id: "recent", label: "Recent", entries: recent },
@@ -103,8 +129,9 @@ type RankedEntry = RankedSetting<PaletteEntry>;
  * the row's own text before one on a word it is only found by. Among equally
  * good matches an entry that can run beats one that cannot (#6676), so Enter
  * on the top hit does something; an open tab beats the rest, so Enter goes
- * back to a session rather than opening another (#7930); what the user runs
- * beats a setting (#6675); then alphabetical.
+ * back to a session rather than opening another (#7930), but the tab the user
+ * is on comes after the other tabs, as in the unfiltered list (#8733); what
+ * the user runs beats a setting (#6675); then alphabetical.
  */
 function compareRanked(a: RankedEntry, b: RankedEntry): number {
   return (
@@ -112,6 +139,7 @@ function compareRanked(a: RankedEntry, b: RankedEntry): number {
     a.keyIndex - b.keyIndex ||
     Number(isDisabled(a.item)) - Number(isDisabled(b.item)) ||
     Number(b.item.kind === "tab") - Number(a.item.kind === "tab") ||
+    Number(isCurrentTab(a.item)) - Number(isCurrentTab(b.item)) ||
     Number(a.item.kind === "setting") - Number(b.item.kind === "setting") ||
     compareNames(a.item.label, b.item.label)
   );
@@ -126,16 +154,13 @@ export function isGoneTarget(key: string, liveKeys: ReadonlySet<string>): boolea
 }
 
 /**
- * The entry's secondary match keys: a connection's host, an automation's
- * aliases, or a workspace's "Launch workspace: <name>" phrase, so typing the
- * verb still finds an entry whose row shows only its name (#5519, #5530).
+ * The words an entry is also found by, never shown on its row: a command's,
+ * agent's, automation's or tab's aliases. Like a setting's, they match only
+ * by containing the query (#8733), so "newer" does not find "Move to a new
+ * computer" by its scattered letters; a contained alias keeps its rank.
  */
-function secondaryMatchKeys(entry: PaletteEntry): string | string[] {
+function aliasMatchKeys(entry: PaletteEntry): string[] {
   switch (entry.kind) {
-    case "connection":
-      return entry.host;
-    case "agent-favorite":
-      return entry.agentName;
     case "command":
     case "agent":
     case "agent-connection":
@@ -144,8 +169,27 @@ function secondaryMatchKeys(entry: PaletteEntry): string | string[] {
     case "setting":
     case "tab":
       return entry.aliases;
+    default:
+      return [];
+  }
+}
+
+/**
+ * The entry's other secondary match keys: a connection's host or a workspace's
+ * "Launch workspace: <name>" phrase, or an agent's or service's action's
+ * "Stop service: <name>", so typing the verb still finds an entry whose row
+ * leads with its name (#5519, #5530, #8737).
+ */
+function secondaryMatchKeys(entry: PaletteEntry): string {
+  switch (entry.kind) {
+    case "connection":
+      return entry.host;
+    case "agent-favorite":
+      return entry.agentName;
     case "workspace":
       return entry.searchText;
+    case "command":
+      return entry.searchText ?? "";
     default:
       return "";
   }
@@ -156,13 +200,14 @@ function secondaryMatchKeys(entry: PaletteEntry): string | string[] {
  * services, agents, workspaces, automations and settings in one list ranked by
  * how well each matched, so typing "theme" puts the Theme setting above a
  * command that only has the letters t-h-e-m-e somewhere in order. A setting
- * must contain the query; the rest may match scattered letters, ranked last.
+ * or an alias must contain the query; a row's own text may match scattered
+ * letters, ranked last.
  */
 export function searchSections(entries: PaletteEntry[], query: string): PaletteSection[] {
   const ranked: RankedEntry[] = matchSorterWithRankInfo(
     entries.filter((e) => e.kind !== "setting"),
     query,
-    { keys: ["label", secondaryMatchKeys] }
+    { keys: ["label", { key: aliasMatchKeys, threshold: rankings.CONTAINS }, secondaryMatchKeys] }
   ).map(({ item, rank, keyIndex }) => ({ item, rank, keyIndex }));
   const settings = rankedPaletteSettings(
     entries.filter((e): e is Extract<PaletteEntry, { kind: "setting" }> => e.kind === "setting"),
