@@ -128,6 +128,12 @@ Two runs never type into one terminal (`runsReplacedBy`): runs that type keys re
 other, and a step-by-step run stops only the runs in its own terminals (`stopWorkflowRunsOn`), so
 step-by-step runs on different terminals go on side by side. A run another one stopped says so in its
 History ("“Deploy” was started in this terminal"); one the user stopped names nothing.
+A Run local process step's output panel (`WorkflowSidebar/WorkflowRunOutput.tsx`) takes its
+identity and status from the `workflow-run` region and its lines from the bridge's content store,
+which also notes the step and the run's History id. The run's toasts and its History entry offer
+"Show output" while that store holds the run's output (`runOutputHeld`), and the record keeps its
+last 20 lines (`AutomationRun.output`, bounded again by the backend). A run's state draws one glyph
+everywhere (`AutomationSidebar/runStateGlyph.tsx`): the row marks, the History outcome and the panel.
 How far a run is has one wording, `utils/runProgress.ts`. What an import left out is
 `Automation.importedInPart`, which the row shows and the editor's Save drops. Closing the last window or
 quitting asks first while an automation runs (`WindowCloseRequest.runs`). Connection-id changes
