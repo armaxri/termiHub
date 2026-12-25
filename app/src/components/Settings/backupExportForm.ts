@@ -4,6 +4,7 @@
  */
 import type { CredentialStorageMode } from "@/types/credential";
 import { MIN_EXPORT_PASSPHRASE_LENGTH } from "@/utils/passphraseStrength";
+import { validateNewSecret } from "@/utils/newSecretRules";
 
 /** Lower-case a label's first letter for mid-sentence use, keeping acronyms ("SSH …"). */
 export function midSentence(label: string): string {
@@ -61,11 +62,10 @@ export function validateChooseStep(form: ExportForm): string | null {
 /** Step 2: the backup passphrase, unless the file is saved without one. */
 export function validatePassphraseStep(form: ExportForm): string | null {
   if (!form.encrypt && !form.includeCredentials) return null;
-  if ([...form.passphrase].length < MIN_EXPORT_PASSPHRASE_LENGTH) {
-    return `The passphrase must be at least ${MIN_EXPORT_PASSPHRASE_LENGTH} characters.`;
-  }
-  if (form.passphrase !== form.confirm) return "The passphrases do not match.";
-  return null;
+  return validateNewSecret(form.passphrase, form.confirm, {
+    kind: "passphrase",
+    min: MIN_EXPORT_PASSPHRASE_LENGTH,
+  });
 }
 
 /** Step 3: the master password, only when credentials come from the master-password vault. */

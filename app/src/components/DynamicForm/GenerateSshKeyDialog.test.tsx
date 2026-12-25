@@ -94,7 +94,7 @@ describe("GenerateSshKeyDialog (#6967)", () => {
     expect((byTestId("generate-ssh-key-submit") as HTMLButtonElement).disabled).toBe(true);
 
     typeInto("generate-ssh-key-confirm", "correct horse batterx");
-    expect(document.body.textContent).toContain("The passphrases do not match.");
+    expect(document.body.textContent).toContain("Passphrases do not match.");
     expect((byTestId("generate-ssh-key-submit") as HTMLButtonElement).disabled).toBe(true);
 
     typeInto("generate-ssh-key-confirm", "correct horse battery");
