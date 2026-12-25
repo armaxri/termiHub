@@ -28,7 +28,7 @@ import {
 } from "@/test/sessionLifecycleRegionTestHarness";
 import type { TerminalTab } from "@/types/terminal";
 import { layoutState, seedLayoutState } from "@/test/layoutState";
-import { useAppStore } from "@/store/appStore";
+import { useAppStore, type AppState } from "@/store/appStore";
 
 const TAB = "tab-shell-start";
 const CONNECTION = "conn-alpine";
@@ -80,7 +80,10 @@ describe("a shell that exits at once (#8753)", () => {
     root = createRoot(container);
     openEditor = vi.fn();
     reconnect = vi.fn();
-    useAppStore.setState({ openConnectionEditorTab: openEditor, reconnectTerminal: reconnect });
+    useAppStore.setState({
+      openConnectionEditorTab: openEditor as unknown as AppState["openConnectionEditorTab"],
+      reconnectTerminal: reconnect as unknown as AppState["reconnectTerminal"],
+    });
     uptime.ms = undefined;
   });
 
