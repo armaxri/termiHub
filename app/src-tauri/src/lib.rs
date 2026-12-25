@@ -912,6 +912,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::files::local_set_owner,
             commands::files::local_create_symlink,
             commands::files::local_read_file,
+            commands::files::local_read_file_bytes,
             commands::files::local_stat,
             commands::files::local_write_file,
             commands::files::local_open_folder,

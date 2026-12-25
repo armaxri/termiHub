@@ -164,8 +164,20 @@ pub fn home_dir() -> Result<String, TerminalError> {
 }
 
 /// Read a file's contents as a UTF-8 string.
+///
+/// A file that is not UTF-8 text (a binary file, or text in another encoding)
+/// fails with a plain sentence instead of the raw io text "stream did not
+/// contain valid UTF-8" (#8661). The editor reads bytes instead
+/// ([`read_file_bytes`]) and decides itself; this is for the callers that want
+/// text only.
 pub fn read_file_content(path: &str) -> Result<String, TerminalError> {
-    std::fs::read_to_string(fs_path(path)?).map_err(TerminalError::Io)
+    std::fs::read_to_string(fs_path(path)?).map_err(|err| match err.kind() {
+        std::io::ErrorKind::InvalidData => TerminalError::EditorError(
+            "This file isn't UTF-8 text. It may be a binary file or use another encoding."
+                .to_string(),
+        ),
+        _ => TerminalError::Io(err),
+    })
 }
 
 /// Get metadata (including size) for a single local file or directory.
@@ -475,5 +487,25 @@ mod tests {
         write_file_content(path, "Hello, World!", false).unwrap();
         let content = read_file_content(path).unwrap();
         assert_eq!(content, "Hello, World!");
+    }
+
+    #[test]
+    fn read_file_content_of_a_binary_file_is_a_plain_sentence() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("logo.png");
+        std::fs::write(&file, [0x89, b'P', b'N', b'G', 0x00, 0xff, 0xfe]).unwrap();
+        let err = read_file_content(file.to_str().unwrap()).unwrap_err();
+        let text = err.to_string();
+        assert!(text.contains("isn't UTF-8 text"), "{text}");
+        assert!(!text.contains("stream did not contain"), "{text}");
+    }
+
+    #[test]
+    fn read_file_bytes_keeps_a_bom_and_mixed_line_endings() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("win.txt");
+        let bytes = b"\xef\xbb\xbfa\r\nb\nc".to_vec();
+        std::fs::write(&file, &bytes).unwrap();
+        assert_eq!(read_file_bytes(file.to_str().unwrap()).unwrap(), bytes);
     }
 }
