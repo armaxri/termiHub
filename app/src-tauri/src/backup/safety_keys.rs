@@ -203,9 +203,7 @@ fn unwrap(wrapped: &WrappedKey, key: &[u8; 32], id: &str) -> Result<Zeroizing<St
                     aad: &aad,
                 },
             )
-            .map_err(|_| {
-                anyhow::anyhow!("the key does not open with this vault's master password")
-            })?,
+            .map_err(|_| anyhow::anyhow!("the key does not open with this master password"))?,
     );
     let text = std::str::from_utf8(&plain).context("the unwrapped key")?;
     Ok(Zeroizing::new(text.to_string()))

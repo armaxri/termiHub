@@ -289,7 +289,7 @@ fn ensure_writable(
     if *mode == StorageMode::None {
         return Err(NamedCredentialError::StoreUnavailable {
             message: format!(
-                "Credential storage is turned off. Choose {} or Master password in Settings \
+                "Saving passwords is turned off. Choose {} or Master password in Settings \
                  ▸ Passwords to use shared credentials.",
                 system_store_name().label
             ),
@@ -298,7 +298,7 @@ fn ensure_writable(
     match store.status() {
         CredentialStoreStatus::Unlocked => Ok(()),
         CredentialStoreStatus::Locked => Err(NamedCredentialError::StoreLocked {
-            message: "Unlock the credential store first.".to_string(),
+            message: "Unlock saved passwords first.".to_string(),
         }),
         CredentialStoreStatus::Unavailable if *mode == StorageMode::OsKeychain => {
             Err(NamedCredentialError::StoreUnavailable {

@@ -503,8 +503,8 @@ impl ConnectionType for Ssh {
                             // the credential storage mode, which the frontend knows
                             // and appends (`app/src/utils/credentialStorageCopy.ts`).
                             help_text: Some(concat!(
-                                "When enabled, termiHub saves your credentials in the credential ",
-                                "store chosen under Settings ▸ Passwords, so you are not prompted ",
+                                "When enabled, termiHub adds your credentials to saved passwords ",
+                                "(Settings ▸ Passwords), so you are not prompted ",
                                 "on every connection.\n\n",
                                 "For password authentication, the SSH password is saved.\n",
                                 "For key authentication, the passphrase protecting your private key is saved ",

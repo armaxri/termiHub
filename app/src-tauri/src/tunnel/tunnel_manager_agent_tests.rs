@@ -107,7 +107,7 @@ fn cause_of(said: &str) -> Option<ServiceCause> {
         Some(ServiceCause::AgentOffline)
     } else if said.contains("keeps asking") {
         Some(ServiceCause::AgentSilent)
-    } else if said.contains("credential store") {
+    } else if said.contains("saved passwords") {
         Some(ServiceCause::StoreLocked)
     } else {
         None
@@ -398,7 +398,7 @@ async fn an_auto_start_waits_for_the_credential_store_of_its_jump_host() {
     run.manager.start_auto_tunnels();
     run.assert_row(
         TunnelStatus::Waiting,
-        "Starts when you unlock the credential store. Waits until ",
+        "Starts when you unlock saved passwords. Waits until ",
     );
     run.tick();
     assert_eq!(run.sent(TUNNEL_START), 0);

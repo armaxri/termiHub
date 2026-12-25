@@ -497,7 +497,7 @@
               "fieldType": {
                 "type": "boolean"
               },
-              "helpText": "When enabled, termiHub saves your credentials in the credential store chosen under Settings ▸ Passwords, so you are not prompted on every connection.\n\nFor password authentication, the SSH password is saved.\nFor key authentication, the passphrase protecting your private key is saved (not the key file itself — keys are never stored by termiHub).",
+              "helpText": "When enabled, termiHub adds your credentials to saved passwords (Settings ▸ Passwords), so you are not prompted on every connection.\n\nFor password authentication, the SSH password is saved.\nFor key authentication, the passphrase protecting your private key is saved (not the key file itself — keys are never stored by termiHub).",
               "key": "savePassword",
               "label": "Save credentials",
               "required": false,
@@ -801,7 +801,7 @@
               "fieldType": {
                 "type": "password"
               },
-              "helpText": "Stored in termiHub's credential store, never in the connection file. Used for SOCKS5 and HTTP proxies.",
+              "helpText": "Kept in saved passwords, never in the connection file. Used for SOCKS5 and HTTP proxies.",
               "key": "proxyPassword",
               "label": "Proxy password",
               "required": false,
@@ -981,7 +981,7 @@
               "fieldType": {
                 "type": "password"
               },
-              "helpText": "Stored in the credential store when “Save credentials” is on, never in the connection file. Leave empty to be asked when connecting.\n\nWarning: telnet is unencrypted. The username and password are sent in cleartext and can be read by anyone on the network path. Only use auto-login on trusted networks, and prefer SSH where the device supports it.",
+              "helpText": "Kept in saved passwords when “Save credentials” is on, never in the connection file. Leave empty to be asked when connecting.\n\nWarning: telnet is unencrypted. The username and password are sent in cleartext and can be read by anyone on the network path. Only use auto-login on trusted networks, and prefer SSH where the device supports it.",
               "key": "password",
               "label": "Password",
               "required": false,
@@ -998,7 +998,7 @@
               "fieldType": {
                 "type": "boolean"
               },
-              "helpText": "When enabled, termiHub keeps the password in its credential store (keychain or master-password vault) so you are not asked on every connection. The password is never written to the connection file.",
+              "helpText": "When enabled, termiHub adds the password to saved passwords (Settings ▸ Passwords) so you are not asked on every connection. The password is never written to the connection file.",
               "key": "savePassword",
               "label": "Save credentials",
               "required": false,
@@ -1924,7 +1924,7 @@
               "fieldType": {
                 "type": "password"
               },
-              "helpText": "Stored in termiHub's credential store, never in the connection file. Used for SOCKS5 and HTTP proxies.",
+              "helpText": "Kept in saved passwords, never in the connection file. Used for SOCKS5 and HTTP proxies.",
               "key": "sshProxyPassword",
               "label": "Proxy password",
               "required": false,
@@ -2604,7 +2604,7 @@
               "fieldType": {
                 "type": "password"
               },
-              "helpText": "Stored in termiHub's credential store, never in the connection file. Used for SOCKS5 and HTTP proxies.",
+              "helpText": "Kept in saved passwords, never in the connection file. Used for SOCKS5 and HTTP proxies.",
               "key": "proxyPassword",
               "label": "Proxy password",
               "required": false,
@@ -2923,7 +2923,7 @@
               "fieldType": {
                 "type": "password"
               },
-              "helpText": "Stored in termiHub's credential store, never in the connection file. Used for SOCKS5 and HTTP proxies.",
+              "helpText": "Kept in saved passwords, never in the connection file. Used for SOCKS5 and HTTP proxies.",
               "key": "sshProxyPassword",
               "label": "Proxy password",
               "required": false,
@@ -3465,7 +3465,7 @@
               "fieldType": {
                 "type": "password"
               },
-              "helpText": "Stored in termiHub's credential store, never in the connection file. Used for SOCKS5 and HTTP proxies.",
+              "helpText": "Kept in saved passwords, never in the connection file. Used for SOCKS5 and HTTP proxies.",
               "key": "proxyPassword",
               "label": "Proxy password",
               "required": false,

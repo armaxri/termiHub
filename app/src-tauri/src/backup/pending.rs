@@ -101,7 +101,7 @@ fn revert_credentials(config_dir: &Path, pending: &Path) -> CredentialRevert {
     };
     let (Some(file), Some(imported_sha256)) = (record.vault_file, record.imported_sha256) else {
         return CredentialRevert::Kept(
-            "the credential store keeps no file that could be put back".to_string(),
+            "saved passwords keep no file that could be put back".to_string(),
         );
     };
     // Only a plain file name directly in the config dir is accepted.
@@ -115,23 +115,21 @@ fn revert_credentials(config_dir: &Path, pending: &Path) -> CredentialRevert {
         Ok(copy) => copy,
         Err(e) => {
             return CredentialRevert::Kept(format!(
-                "the copy of the previous credential store is unreadable: {e}"
+                "the copy of the previous saved passwords is unreadable: {e}"
             ))
         }
     };
     let target = config_dir.join(&file);
     let current = match std::fs::read(&target) {
         Ok(current) => current,
-        Err(e) => {
-            return CredentialRevert::Kept(format!("the credential store could not be read: {e}"))
-        }
+        Err(e) => return CredentialRevert::Kept(format!("saved passwords could not be read: {e}")),
     };
     if current == copy.as_bytes() {
         return CredentialRevert::Reverted;
     }
     if sha256_hex(&current) != imported_sha256 {
         return CredentialRevert::Kept(
-            "the credential store changed after the restore, so it was left as it is".to_string(),
+            "saved passwords changed after the restore, so they were left as they are".to_string(),
         );
     }
     match write_atomic(&target, &copy) {
@@ -140,7 +138,7 @@ fn revert_credentials(config_dir: &Path, pending: &Path) -> CredentialRevert {
             CredentialRevert::Reverted
         }
         Err(e) => CredentialRevert::Kept(format!(
-            "the previous credential store could not be written back: {e:#}"
+            "the previous saved passwords could not be written back: {e:#}"
         )),
     }
 }
@@ -159,7 +157,7 @@ fn failure_warning(config_dir: &Path, pending: &Path, mut details: String) -> Re
             error!("Could not revert the credentials of a failed backup restore: {reason}");
             details.push_str(&format!(". The imported credentials were kept: {reason}"));
             "Restoring the backup failed. Your previous data was kept, but the credentials \
-             from the backup had already been imported and are still in your credential store."
+             from the backup had already been imported and are still in your saved passwords."
                 .to_string()
         }
     };

@@ -36,7 +36,7 @@ pub fn collect_entries(
     store.seed_key_index(&owner_keys);
     let mut keys: Vec<CredentialKey> = store
         .list_keys()
-        .map_err(|e| VaultError::other(format!("Could not read the credential store: {e}")))?;
+        .map_err(|e| VaultError::other(format!("Could not read saved passwords: {e}")))?;
     keys.extend(owner_keys);
 
     let mut seen = HashSet::new();
@@ -81,12 +81,12 @@ pub fn seal(
     };
     let plaintext = Zeroizing::new(
         serde_json::to_vec(&payload)
-            .map_err(|e| VaultError::other(format!("Failed to serialize the vault: {e}")))?,
+            .map_err(|e| VaultError::other(format!("Failed to serialize the export: {e}")))?,
     );
     drop(payload);
 
     let envelope = encrypt_with_password(passphrase, &plaintext)
-        .map_err(|e| VaultError::other(format!("Failed to encrypt the vault: {e}")))?;
+        .map_err(|e| VaultError::other(format!("Failed to encrypt the export: {e}")))?;
 
     Ok(VaultExportFile {
         format: VAULT_FORMAT_ID.to_string(),
