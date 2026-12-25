@@ -142,12 +142,16 @@ describe("SshTrustSettings", () => {
     expect(query("settings-ssh-trust")).toBeNull();
   });
 
-  it("explains that ~/.ssh/known_hosts is honoured and not edited (#6968)", async () => {
+  it("explains how ~/.ssh/known_hosts relates to this list (#6968, #8648)", async () => {
     setup([]);
     await render();
     const note = query("ssh-trust-known-hosts-note")?.textContent ?? "";
     expect(note).toContain("~/.ssh/known_hosts");
-    expect(note).toContain("does not edit that file");
+    expect(note).toContain("not listed here");
+    // Revoking here leaves the file alone; the prompt can replace a key in it (#8252).
+    expect(note).toContain("changes only termiHub’s own list");
+    expect(note).toContain("host-key prompt offers to replace it");
+    expect(note).not.toContain("does not edit that file");
     expect(query("ssh-trust-empty")?.textContent).toContain("~/.ssh/known_hosts");
   });
 

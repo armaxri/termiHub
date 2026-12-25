@@ -1065,7 +1065,11 @@ impl GraphicalSessionManager {
         let pending_entry = pending.lock().await.take();
         if accept && remember {
             if let Some(prompt) = &pending_entry {
-                self.trust_store.remember(&prompt.host, &prompt.fingerprint);
+                self.trust_store.remember_cert(
+                    &prompt.host,
+                    &prompt.fingerprint,
+                    prompt.subject.as_deref(),
+                );
             }
         }
 

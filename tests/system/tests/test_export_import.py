@@ -3,7 +3,7 @@
 Covers the export dialog's mode switch and password validation: the plain
 default hides the password fields, encrypted mode reveals them plus the
 AES-256-GCM warning, and a too-short or mismatched password surfaces an error
-and disables submit (a matching 8+-char password enables it).
+and disables submit (a matching 12+-char passphrase enables it, #8646).
 
 By design:
 
@@ -96,7 +96,7 @@ class TestExportImport(SettingsUi, SystemTest):
             lambda: "more characters needed" in self.driver.get_text(self.HINT),
             what="the live length hint",
         )
-        assert "at least 8" in self.driver.get_text(self.HINT)
+        assert "at least 12" in self.driver.get_text(self.HINT)
         assert self._submit_disabled()
 
     # ── EXP-ENC-04: mismatched passwords are rejected ──────────────────────────

@@ -14,6 +14,7 @@ import type { FileEntry } from "@/types/generated/FileEntry";
 import type { ElevatedWriteResult } from "@/types/generated/ElevatedWriteResult";
 import type { Writability } from "@/types/generated/Writability";
 import type { Commands } from "@/types/commands.generated";
+import { utf8Base64 } from "@/test/fileBytes";
 
 // Render Monaco as a plain textarea so the editor mounts in jsdom and we can
 // drive content changes through its onChange.
@@ -349,7 +350,7 @@ describe("FileEditor — read-only badge + banner (#1325)", () => {
   function mockWritability(result: Writability): FakeBackend {
     return installBackend({
       session_read_file: () => toB64("127.0.0.1 localhost\n"),
-      local_read_file: () => "local body\n",
+      local_read_file_bytes: () => utf8Base64("local body\n"),
       // A resolved exec-capability probe marks the session SFTP-backed, unlocking
       // the writability probe (#2420). Detection only here — no exec channel.
       session_has_exec_capability: () => false,

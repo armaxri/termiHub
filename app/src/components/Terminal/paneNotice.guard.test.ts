@@ -26,6 +26,7 @@ const NOTICES = [
   "AgentForwardingStrip.tsx",
   "DirectoryFallbackStrip.tsx",
   "AgentSetupTabStrip.tsx",
+  "TerminalEvictedOverlay.tsx",
 ];
 
 function sources(ext: string): { file: string; text: string }[] {

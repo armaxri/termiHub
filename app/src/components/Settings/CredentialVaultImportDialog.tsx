@@ -10,6 +10,7 @@ import type {
 } from "@/types/credential";
 import { Modal, Button, InlineStatus, RadioGroup, SecretField, toast } from "@/components/ui";
 import { errorMessage } from "@/utils/errorMessage";
+import { t } from "@/i18n/catalog";
 import { getBasename } from "@/utils/paths";
 import { useToastAfterClose } from "@/hooks/useToastAfterClose";
 import { countOf } from "./storedData";
@@ -194,7 +195,7 @@ export function CredentialVaultImportDialog({
             <span data-testid="vault-import-file-name">{fileName || "No file selected"}</span>
           </div>
           <SecretField
-            label="Export passphrase"
+            label={t("exportPassphrase.label")}
             value={passphrase}
             onChange={(e) => setPassphrase(e.target.value)}
             data-testid="vault-import-passphrase"

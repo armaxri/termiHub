@@ -479,7 +479,7 @@ for (const win of WINDOWS) {
       const order = {
         testIds: [
           "unlock-dialog-description",
-          "unlock-dialog-field",
+          "unlock-dialog-input",
           "unlock-dialog-error",
           "unlock-dialog-forgot",
         ],

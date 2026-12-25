@@ -544,6 +544,7 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
 
       {evicted && session.sessionId && windowEviction && (
         <TerminalWindowEvictedOverlay
+          tabId={tabId}
           sessionId={session.sessionId}
           controllingWindowName={windowEviction.name}
           isActive={isVisible}

@@ -30,7 +30,7 @@ import { getMonacoTheme } from "@/utils/monacoCustomLanguages";
 import { openMonacoLink } from "@/utils/safeOpenExternal";
 import { getCurrentTheme, onThemeChange } from "@/themes";
 import {
-  localReadFile,
+  localReadFileBytes,
   localStat,
   localWriteFile,
   watchLocalFile,
@@ -54,6 +54,16 @@ import { SudoPromptDialog, type SudoAuthorizeOptions } from "./SudoPromptDialog"
 import { SaveCopyDialog } from "./SaveCopyDialog";
 import { SaveErrorBanner } from "./SaveErrorBanner";
 import { EditorLoadError } from "./EditorLoadError";
+import { EditorBinaryFile } from "./EditorBinaryFile";
+import {
+  dominantLineEnding,
+  probeFileBytes,
+  textForDisk,
+  type ProbedFile,
+  type TextFile,
+} from "@/utils/fileTextProbe";
+import { probePaneRemote } from "@/services/paneTransfer";
+import { downloadSessionFile } from "@/hooks/sessionFileDownload";
 import { EditorLinkBadge } from "./EditorLinkBadge";
 import { EditorLinkBanner } from "./EditorLinkBanner";
 import { EditorFilePath } from "./EditorFilePath";
@@ -78,6 +88,7 @@ import { registerEditorBuffer, takeCarriedBuffer } from "@/utils/editorBufferReg
 import "./FileEditor.css";
 import { errorMessage } from "@/utils/errorMessage";
 import { getBasename } from "@/utils/paths";
+import { showFileInFolder } from "@/utils/showFileInFolder";
 import { modKeyAccelerator } from "@/services/keybindings";
 import { clock } from "@/utils/clock";
 
@@ -148,18 +159,26 @@ function registerSafeMonacoLinkOpener(): void {
 }
 
 /**
- * Read a file's text through the session layer (#1557).
+ * Read a file for the editor through whichever transport backs the tab: the
+ * session layer (#1557) for a remote file, the local disk otherwise.
  *
- * `session_read_file` is byte-oriented — it backs binary transfers too — so the
- * editor decodes here. The SFTP path (`sftp_read_file_content`) decodes backend
- * side and hands back a string already, which is why only this side needs it.
+ * Both reads are byte-oriented, and the one shared probe (`probeFileBytes`,
+ * #8661) decides from the bytes whether the file is editable UTF-8 text (and
+ * whether it carries a BOM), text in another encoding (read-only) or binary.
+ * Nothing is decoded lossily, so a save can never write replacement
+ * characters back over the original bytes.
  */
-async function sessionReadFileContent(sessionId: string, path: string): Promise<string> {
-  const bytes = await sessionReadFile(sessionId, path);
-  return new TextDecoder().decode(bytes);
+async function readEditorFile(sessionId: string | null, path: string): Promise<ProbedFile> {
+  const bytes = sessionId ? await sessionReadFile(sessionId, path) : await localReadFileBytes(path);
+  return probeFileBytes(bytes);
 }
 
-/** Write a file's text through the session layer, mirroring {@link sessionReadFileContent}. */
+/** The text of a probed file, or null for a binary one. */
+function textOf(file: ProbedFile): string | null {
+  return file.kind === "text" ? file.text : null;
+}
+
+/** Write a file's text through the session layer, mirroring {@link readEditorFile}. */
 async function sessionWriteFileContent(
   sessionId: string,
   path: string,
@@ -194,7 +213,10 @@ interface RemoteAdvancedOps {
 /**
  * Read current editor status from a Monaco editor instance.
  */
-function readEditorStatus(editor: monaco.editor.IStandaloneCodeEditor): EditorStatus {
+function readEditorStatus(
+  editor: monaco.editor.IStandaloneCodeEditor,
+  encoding: string
+): EditorStatus {
   const pos = editor.getPosition();
   const model = editor.getModel();
   const options = model?.getOptions();
@@ -206,7 +228,7 @@ function readEditorStatus(editor: monaco.editor.IStandaloneCodeEditor): EditorSt
     eol: model?.getEOL() === "\r\n" ? "CRLF" : "LF",
     tabSize: (options?.tabSize ?? 4) as number,
     insertSpaces: (options?.insertSpaces ?? true) as boolean,
-    encoding: "UTF-8",
+    encoding,
   };
 }
 
@@ -290,6 +312,20 @@ export function FileEditor({
   const [savedContent, setSavedContent] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // What the shared probe found in the file's bytes (#8661): a binary file
+  // shows the binary pane; text keeps its encoding, BOM and line endings so a
+  // save writes back exactly what it read. `textFile` is null for a scratch buffer.
+  const [binaryFile, setBinaryFile] = useState(false);
+  const [textFile, setTextFile] = useState<Omit<TextFile, "text"> | null>(null);
+  const [eolNoteDismissed, setEolNoteDismissed] = useState(false);
+  // Live mirrors for the stable callbacks: the status bar's encoding and the
+  // BOM every write puts back (#8661).
+  const encodingRef = useRef("UTF-8");
+  encodingRef.current = textFile?.encoding ?? "UTF-8";
+  const bomRef = useRef(false);
+  bomRef.current = textFile?.bom ?? false;
+  // Text that is not UTF-8 opens read-only: saving it would rewrite its bytes.
+  const encodingReadonly = textFile !== null && !textFile.editable;
 
   // Large-file guard. When the file exceeds
   // LARGE_FILE_THRESHOLD_BYTES its contents are NOT loaded automatically; this
@@ -525,9 +561,16 @@ export function FileEditor({
       return {
         checkWritable: (path) => sessionCheckWritable(sessionId, path),
         realpath: (path) => sessionRealpath(sessionId, path),
+        // Every write puts the file's BOM back (#8661).
         writeElevated: (path, fileContent, password) =>
-          sessionWriteFileElevated(sessionId, path, fileContent, password),
-        writeContent: (path, fileContent) => sessionWriteFileContent(sessionId, path, fileContent),
+          sessionWriteFileElevated(
+            sessionId,
+            path,
+            textForDisk(fileContent, bomRef.current),
+            password
+          ),
+        writeContent: (path, fileContent) =>
+          sessionWriteFileContent(sessionId, path, textForDisk(fileContent, bomRef.current)),
         // The Save dialog already asked before an existing file is replaced.
         download: (remotePath, localPath) =>
           sessionDownload(sessionId, remotePath, localPath, true),
@@ -611,6 +654,7 @@ export function FileEditor({
 
     setLoading(true);
     setError(null);
+    setBinaryFile(false);
     setPendingLargeFile(null);
     setLargeReloadSize(null);
 
@@ -649,13 +693,31 @@ export function FileEditor({
           setLoading(false);
           return;
         }
-        let text: string;
-        if (meta.isRemote && meta.sessionBrowser) {
-          text = await sessionReadFileContent(meta.sessionBrowser.sessionId, meta.filePath);
-        } else {
-          text = await localReadFile(meta.filePath);
+        const file = await readEditorFile(
+          meta.isRemote ? (meta.sessionBrowser?.sessionId ?? null) : null,
+          meta.filePath
+        );
+        if (!cancelled && file.kind === "binary") {
+          // No text to show, so nothing to edit or save (#8661). A buffer
+          // carried from another window still opens: it is the user's text.
+          const carried = takeCarriedBuffer(tabId);
+          if (carried === null) {
+            setBinaryFile(true);
+            setLoading(false);
+            loadedFileKeyRef.current = fileKey;
+            return;
+          }
+          setContent(carried);
+          setSavedContent("");
+          setTextFile(null);
+          setLoading(false);
+          loadedFileKeyRef.current = fileKey;
+          return;
         }
-        if (!cancelled) {
+        if (!cancelled && file.kind === "text") {
+          const { text, ...format } = file;
+          setTextFile(format);
+          setEolNoteDismissed(false);
           // A buffer carried over from another window (#4412) replaces the disk
           // text in the same render, so the editor never shows (or reports) a
           // clean buffer in between.
@@ -926,12 +988,25 @@ export function FileEditor({
   // backs the tab (local / SFTP / session layer). Used by both the external-
   // change reload paths and the "Reload from disk" button so local (#1620) and
   // remote (#1627) files share one read path.
-  const readEffectiveContent = useCallback(async (): Promise<string> => {
-    if (meta.isRemote && meta.sessionBrowser) {
-      return await sessionReadFileContent(meta.sessionBrowser.sessionId, effectivePath);
-    }
-    return await localReadFile(effectivePath);
+  const readEffectiveFile = useCallback(async (): Promise<ProbedFile> => {
+    const sessionId = meta.isRemote ? (meta.sessionBrowser?.sessionId ?? null) : null;
+    return await readEditorFile(sessionId, effectivePath);
   }, [meta.isRemote, meta.sessionBrowser, effectivePath]);
+
+  // Adopt a re-read file (#8661): a file that turned binary shows the binary
+  // pane; text takes its new encoding, BOM and line endings with its content.
+  const applyDiskFile = useCallback(
+    (file: ProbedFile) => {
+      if (file.kind === "binary") {
+        setBinaryFile(true);
+        return;
+      }
+      const { text, ...format } = file;
+      setTextFile(format);
+      applyDiskContent(text);
+    },
+    [applyDiskContent]
+  );
 
   // Reflect the current on-disk contents when the open file changed underneath
   // us — driven by the OS watcher for local files (#1620) and by the re-stat
@@ -958,9 +1033,9 @@ export function FileEditor({
       }
     }
 
-    let disk: string;
+    let file: ProbedFile;
     try {
-      disk = await readEffectiveContent();
+      file = await readEffectiveFile();
     } catch (err) {
       frontendLog(
         "file_editor",
@@ -968,6 +1043,7 @@ export function FileEditor({
       );
       return;
     }
+    const disk = textOf(file);
     // Nothing new relative to what we last loaded/saved. This also silently
     // absorbs the watcher event fired by our own save (disk === savedContent
     // afterwards), so saving never triggers a spurious reload.
@@ -989,16 +1065,16 @@ export function FileEditor({
     }
 
     // Happy path: the buffer is clean, so reflect the new content silently.
-    applyDiskContent(disk);
+    applyDiskFile(file);
     frontendLog("file_editor", `reloaded tab ${tabId} from external on-disk change`);
   }, [
     isUnsavedScratch,
     probeEffectiveSize,
-    readEffectiveContent,
+    readEffectiveFile,
     savedContent,
     content,
     tabId,
-    applyDiskContent,
+    applyDiskFile,
   ]);
 
   // "Reload anyway" from the grew-too-large banner: the user explicitly accepts
@@ -1006,9 +1082,9 @@ export function FileEditor({
   const handleReloadLargeFile = useCallback(async () => {
     largeFileConfirmedRef.current = true;
     setLargeReloadSize(null);
-    let disk: string;
+    let file: ProbedFile;
     try {
-      disk = await readEffectiveContent();
+      file = await readEffectiveFile();
     } catch (err) {
       frontendLog(
         "file_editor",
@@ -1016,9 +1092,9 @@ export function FileEditor({
       );
       return;
     }
-    applyDiskContent(disk);
+    applyDiskFile(file);
     frontendLog("file_editor", `reloaded oversized tab ${tabId} from disk on user request`);
-  }, [readEffectiveContent, applyDiskContent, tabId]);
+  }, [readEffectiveFile, applyDiskFile, tabId]);
 
   // Banner action "Reload from disk" (#1620, #1627): discard the unsaved buffer
   // edits and load the on-disk version (local or remote). Reuses the clean-case
@@ -1027,9 +1103,9 @@ export function FileEditor({
   // banner.
   const handleReloadFromDisk = useCallback(async () => {
     if (isUnsavedScratch) return;
-    let disk: string;
+    let file: ProbedFile;
     try {
-      disk = await readEffectiveContent();
+      file = await readEffectiveFile();
     } catch (err) {
       frontendLog(
         "file_editor",
@@ -1037,11 +1113,11 @@ export function FileEditor({
       );
       return;
     }
-    applyDiskContent(disk);
+    applyDiskFile(file);
     setDiskChangedWhileDirty(false);
     void recordRemoteBaseline();
     frontendLog("file_editor", `reloaded tab ${tabId} from disk, discarding unsaved edits`);
-  }, [isUnsavedScratch, readEffectiveContent, tabId, applyDiskContent, recordRemoteBaseline]);
+  }, [isUnsavedScratch, readEffectiveFile, tabId, applyDiskFile, recordRemoteBaseline]);
 
   // Banner action "Keep my changes" (#1620): dismiss the conflict banner and
   // ignore the on-disk change. Clears the pending-conflict state so a later
@@ -1524,9 +1600,9 @@ export function FileEditor({
     if (!key || remoteBaselineRef.current.key !== key) return false;
     const current = await statRemote();
     if (!current || !remoteStatChanged(remoteBaselineRef.current.value, current)) return false;
-    let disk: string;
+    let disk: string | null;
     try {
-      disk = await readEffectiveContent();
+      disk = textOf(await readEffectiveFile());
     } catch (err) {
       frontendLog("file_editor", `pre-save read failed for tab ${tabId}: ${errorMessage(err)}`);
       return false;
@@ -1536,7 +1612,7 @@ export function FileEditor({
     frontendLog("file_editor", `remote change found before saving tab ${tabId}; not writing`);
     setDiskChangedWhileDirty(true);
     return true;
-  }, [remoteBaselineKey, statRemote, readEffectiveContent, savedContent, tabId]);
+  }, [remoteBaselineKey, statRemote, readEffectiveFile, savedContent, tabId]);
 
   // "Save a copy on this computer…" (#7097): write the buffer to a local file
   // the user picks. It needs no session, so it keeps the work safe while the
@@ -1547,7 +1623,7 @@ export function FileEditor({
     const target = await save({ title: "Save a copy on this computer", defaultPath: fileName });
     if (!target) return;
     try {
-      await localWriteFile(target, buffer);
+      await localWriteFile(target, textForDisk(buffer, bomRef.current));
       // toast-policy: no-in-place-surface — the copy is a file the editor does not show
       toast.success(`Saved a copy to ${target}`);
       frontendLog("file_editor", `saved a local copy of ${effectivePath} to ${target}`);
@@ -1564,6 +1640,8 @@ export function FileEditor({
   // save that did not happen.
   const handleSave = useCallback(async (): Promise<SaveOutcome> => {
     if (content === null || saving) return "failed";
+    // Text that is not UTF-8 is read-only: a save would rewrite its bytes (#8661).
+    if (encodingReadonly) return "failed";
 
     if (remoteBaselineKey) {
       // The session is reconnecting or gone: the banner says so and offers a
@@ -1603,10 +1681,12 @@ export function FileEditor({
     setSaving(true);
     setSaveError(null);
     try {
+      // The file's BOM goes back with the buffer, so a save keeps its bytes (#8661).
+      const onDisk = textForDisk(content, bomRef.current);
       if (meta.isRemote && meta.sessionBrowser) {
-        await sessionWriteFileContent(meta.sessionBrowser.sessionId, meta.filePath, content);
+        await sessionWriteFileContent(meta.sessionBrowser.sessionId, meta.filePath, onDisk);
       } else {
-        await localWriteFile(targetPath, content);
+        await localWriteFile(targetPath, onDisk);
       }
       setSavedContent(content);
       if (remoteBaselineKey) await recordRemoteBaseline();
@@ -1633,6 +1713,7 @@ export function FileEditor({
   }, [
     content,
     saving,
+    encodingReadonly,
     isUnsavedScratch,
     scratchSavedPath,
     meta.filePath,
@@ -1721,13 +1802,13 @@ export function FileEditor({
       // this instance is superseded.
       if (!supersededRef.current) {
         // Push initial status
-        setEditorStatus(readEditorStatus(editor));
+        setEditorStatus(readEditorStatus(editor, encodingRef.current));
       }
 
       // Update cursor position on change
       editor.onDidChangeCursorPosition(() => {
         if (supersededRef.current) return;
-        setEditorStatus(readEditorStatus(editor));
+        setEditorStatus(readEditorStatus(editor, encodingRef.current));
       });
 
       if (supersededRef.current) return;
@@ -1738,7 +1819,7 @@ export function FileEditor({
           const model = editor.getModel();
           if (!model) return;
           model.updateOptions({ tabSize, insertSpaces });
-          setEditorStatus(readEditorStatus(editor));
+          setEditorStatus(readEditorStatus(editor, encodingRef.current));
         },
         toggleEol: () => {
           const model = editor.getModel();
@@ -1749,13 +1830,13 @@ export function FileEditor({
               ? monaco.editor.EndOfLineSequence.LF
               : monaco.editor.EndOfLineSequence.CRLF;
           model.setEOL(next);
-          setEditorStatus(readEditorStatus(editor));
+          setEditorStatus(readEditorStatus(editor, encodingRef.current));
         },
         setLanguage: (languageId: string) => {
           const model = editor.getModel();
           if (!model) return;
           monaco.editor.setModelLanguage(model, languageId);
-          setEditorStatus(readEditorStatus(editor));
+          setEditorStatus(readEditorStatus(editor, encodingRef.current));
         },
         // Drive caret navigation through Monaco's command API (not synthetic
         // keys) so the system-test harness can move the cursor deterministically
@@ -1774,13 +1855,14 @@ export function FileEditor({
     // nulls or cross-sets the status the overlay is driving.
     if (supersededByZoom) return;
     if (isVisible && editorRef.current) {
-      setEditorStatus(readEditorStatus(editorRef.current));
+      setEditorStatus(readEditorStatus(editorRef.current, encodingRef.current));
       setEditorActions({
         setIndent: (tabSize: number, insertSpaces: boolean) => {
           const model = editorRef.current?.getModel();
           if (!model) return;
           model.updateOptions({ tabSize, insertSpaces });
-          if (editorRef.current) setEditorStatus(readEditorStatus(editorRef.current));
+          if (editorRef.current)
+            setEditorStatus(readEditorStatus(editorRef.current, encodingRef.current));
         },
         toggleEol: () => {
           const model = editorRef.current?.getModel();
@@ -1791,13 +1873,15 @@ export function FileEditor({
               ? monaco.editor.EndOfLineSequence.LF
               : monaco.editor.EndOfLineSequence.CRLF;
           model.setEOL(next);
-          if (editorRef.current) setEditorStatus(readEditorStatus(editorRef.current));
+          if (editorRef.current)
+            setEditorStatus(readEditorStatus(editorRef.current, encodingRef.current));
         },
         setLanguage: (languageId: string) => {
           const model = editorRef.current?.getModel();
           if (!model) return;
           monaco.editor.setModelLanguage(model, languageId);
-          if (editorRef.current) setEditorStatus(readEditorStatus(editorRef.current));
+          if (editorRef.current)
+            setEditorStatus(readEditorStatus(editorRef.current, encodingRef.current));
         },
         moveCursor: (direction, times) => {
           if (editorRef.current) moveEditorCursor(editorRef.current, direction, times);
@@ -1808,6 +1892,27 @@ export function FileEditor({
       setEditorActions(null);
     }
   }, [isVisible, supersededByZoom, setEditorStatus, setEditorActions]);
+
+  // Close this editor's tab from a full-pane state (load error, binary file).
+  const closeThisTab = useCallback(() => {
+    const panelId = panelIdOfTab(tabId);
+    if (panelId) closeTab(tabId, panelId);
+  }, [tabId, closeTab]);
+
+  // Binary pane, remote file (#8661): download it to open it with another app,
+  // through the file browser's own download path.
+  const handleBinaryDownload = useCallback(async () => {
+    const sessionId = meta.sessionBrowser?.sessionId;
+    if (!sessionId) return;
+    const remote = await probePaneRemote(sessionId);
+    await downloadSessionFile(remote, effectivePath, fileName);
+  }, [meta.sessionBrowser?.sessionId, effectivePath, fileName]);
+
+  // Binary pane, local file (#8661): show its folder in the system file
+  // manager, as the file browser's double-click does.
+  const handleShowInFolder = useCallback(() => {
+    void showFileInFolder(effectivePath, fileName);
+  }, [effectivePath, fileName]);
 
   // Clear status on unmount
   useEffect(() => {
@@ -1835,10 +1940,23 @@ export function FileEditor({
           failure={failureFor("open", error)}
           onRetry={() => setLoadNonce((n) => n + 1)}
           onReconnect={reconnectLink ? handleReconnectAndRetry : undefined}
-          onClose={() => {
-            const panelId = panelIdOfTab(tabId);
-            if (panelId) closeTab(tabId, panelId);
-          }}
+          onClose={closeThisTab}
+        />
+      </div>
+    );
+  }
+
+  // A binary file has no text to show or save (#8661): say so and offer the
+  // system instead — never the editor, and no Retry, which cannot help.
+  if (binaryFile) {
+    const remote = meta.isRemote && !!meta.sessionBrowser;
+    return (
+      <div className={`file-editor ${!isVisible ? "file-editor--hidden" : ""}`}>
+        <EditorBinaryFile
+          fileName={fileName}
+          onDownload={remote ? () => void handleBinaryDownload() : undefined}
+          onShowInFolder={remote ? undefined : handleShowInFolder}
+          onClose={closeThisTab}
         />
       </div>
     );
@@ -1953,7 +2071,9 @@ export function FileEditor({
             size="sm"
             icon={<Save size={ICON_SIZE.sm} />}
             onClick={handleSaveClick}
-            disabled={!isDirty || sftpOnlyReadonly || listingReadonly || remoteLinkDown}
+            disabled={
+              !isDirty || sftpOnlyReadonly || listingReadonly || remoteLinkDown || encodingReadonly
+            }
             pendingLabel="Saving…"
             errorToast={false}
             title={
@@ -1961,11 +2081,13 @@ export function FileEditor({
                 ? link === "reconnecting"
                   ? "Save waits until the connection is back"
                   : "Save is unavailable: the connection was lost"
-                : sftpOnlyReadonly
-                  ? "This file is read-only — use “Save a copy…” or “Download”"
-                  : listingReadonly
-                    ? "This file is read-only on the server — saving is disabled"
-                    : `${isUnsavedScratch ? "Save as…" : "Save"} (${modKeyAccelerator("S")})`
+                : encodingReadonly
+                  ? "This file isn't UTF-8 — saving is off to keep its bytes intact"
+                  : sftpOnlyReadonly
+                    ? "This file is read-only — use “Save a copy…” or “Download”"
+                    : listingReadonly
+                      ? "This file is read-only on the server — saving is disabled"
+                      : `${isUnsavedScratch ? "Save as…" : "Save"} (${modKeyAccelerator("S")})`
             }
             data-testid="file-editor-save"
           >
@@ -2135,6 +2257,45 @@ export function FileEditor({
           />
         </div>
       )}
+      {encodingReadonly && textFile && (
+        <div
+          className="file-editor__readonly-banner"
+          role="status"
+          data-testid="file-editor-encoding-banner"
+        >
+          <Lock size={ICON_SIZE.sm} />
+          <span className="file-editor__readonly-banner-text">
+            {`This file isn't UTF-8 (it reads as ${textFile.encoding}). It's open read-only, so saving can't change its bytes.`}
+          </span>
+        </div>
+      )}
+      {textFile?.lineEndings === "mixed" && !encodingReadonly && !eolNoteDismissed && (
+        <div
+          className="file-editor__readonly-banner"
+          role="status"
+          data-testid="file-editor-eol-banner"
+        >
+          <MEANING_ICONS.warning
+            size={ICON_SIZE.sm}
+            className={MEANING_TONE_CLASS.warning}
+            aria-hidden="true"
+            data-icon="warning"
+          />
+          <span className="file-editor__readonly-banner-text">
+            {`This file mixes LF and CRLF line endings. Nothing changes until you edit it; once you do, saving writes every line ending as ${dominantLineEnding(savedContent ?? "")}.`}
+          </span>
+          <Button
+            variant="ghost"
+            size="sm"
+            iconOnly
+            icon={<X size={ICON_SIZE.sm} />}
+            onClick={() => setEolNoteDismissed(true)}
+            title="Dismiss"
+            aria-label="Dismiss line-ending notice"
+            data-testid="file-editor-eol-banner-dismiss"
+          />
+        </div>
+      )}
       {saveError && (
         <SaveErrorBanner
           failure={saveError}
@@ -2189,6 +2350,8 @@ export function FileEditor({
             fontSize: 13,
             wordWrap: "on",
             scrollBeyondLastLine: false,
+            // Text that is not UTF-8 stays untouched (#8661).
+            readOnly: encodingReadonly,
             // Under the test bridge, force Monaco's classic textarea input so the
             // harness can drive cursor keys deterministically on every webview
             // (#2694). No-op in production. See `testInputEditorOptions`.
