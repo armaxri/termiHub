@@ -556,7 +556,7 @@ Open the **Workspaces** view in the Activity Bar.
 - **New workspace** opens the workspace editor: name and description, its tab groups (add,
   rename, remove), and a layout designer where you split panels right or down,
   set their sizes and add saved or inline connections to each panel. **Workspace settings**
-  override the theme, terminal font family and size, the default working directory and
+  override the theme, the terminal and editor font family and size, the default working directory and
   environment variables for new local shells while the workspace is active. A connection's own
   setting still wins, and Settings marks an overridden setting with a **Reset to global**
   option.
@@ -672,6 +672,9 @@ the folder shown; drag rows out of the window onto your file manager to copy the
 Double-click a file in the file browser (or right-click > Edit) to open it in a Monaco-powered editor tab:
 
 - Syntax highlighting with automatic language detection
+- The text uses the terminal's font: **Settings → Appearance → Font family**, **Font size** and
+  **Line height** (and a workspace's font overrides) apply to the editor and its compare view too,
+  and an open editor follows a change at once
 - Find (Cmd+F on macOS, Ctrl+F on Windows and Linux), replace (Cmd+Alt+F, that is Cmd+Option+F, on
   macOS; Ctrl+H on Windows and Linux) and go to line (Ctrl+G)
 - Save with Cmd+S on macOS, Ctrl+S on Windows and Linux; unsaved changes shown as a red dot
