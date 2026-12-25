@@ -2,6 +2,8 @@
   "reason": "^the in-test telnet server needs a POSIX pty$",
   "nodeid": "test_telnet\\.py",
   "lanes": ["bulk-windows"],
-  "why": "TELNET-04 (#5578) drops the product run's loopback telnet server, whose shell runs on a POSIX pseudo-terminal; it is graded on the Linux and macOS lanes",
-  "max_skips": { "bulk-windows": 1 }
+  "why": "TELNET-04 (#5578) and TELNET-05 (#8752) use the product run's loopback telnet server, whose shell runs on a POSIX pseudo-terminal; they are graded on the Linux and macOS lanes",
+  "max_skips": {
+    "bulk-windows": 2
+  }
 }
