@@ -24,6 +24,7 @@ import { useAppStore } from "@/store/appStore";
 import { clearFrontendLogHistory, getFrontendLogHistory } from "@/utils/frontendLog";
 import { CLI_WORKSPACE_REQUESTED_EVENT } from "@/utils/cliWorkspace";
 import App from "./App";
+import { getActiveTabGroupId } from "@/store/layoutSelectors";
 
 // The hide-settle-destroy teardown (#6368) is timed in destroyWindow.test.ts;
 // here it destroys at once so the close flow stays synchronous to assert.
@@ -359,7 +360,8 @@ describe("App lifecycle (#5173)", () => {
         useAppStore.getState().addTab("shell", "local");
       });
       expect(spies.scheduleLastSessionSave).toHaveBeenCalled();
-      expect(spies.scheduleWindowLayoutReport).not.toHaveBeenCalled();
+      // The saver reports its slice too, for the other windows' palettes (#8683).
+      expect(spies.scheduleWindowLayoutReport).toHaveBeenCalled();
       spies.scheduleLastSessionSave.mockClear();
       await act(async () => emitEvent("window-layout-changed"));
       expect(spies.scheduleLastSessionSave).toHaveBeenCalledTimes(1);
@@ -427,6 +429,26 @@ describe("App lifecycle (#5173)", () => {
       await mount();
       await act(async () => emitEvent("window-handoff"));
       expect(spies.receivePendingHandoffs).toHaveBeenCalledTimes(1);
+    });
+
+    it("the main window reports its restored slice once, for other windows' palettes (#8683)", async () => {
+      const { spies } = spyStore();
+      await mount();
+      expect(spies.reportOwnWindowLayout).toHaveBeenCalledTimes(1);
+    });
+
+    it("answers show-tab requests from other windows (#8683)", async () => {
+      await mount();
+      // The request itself is resolved by handleShowTabRequest (otherWindowTabs.test.ts).
+      expect(eventListeners.get("window-show-tab")).toHaveLength(1);
+      const before = getActiveTabGroupId();
+      await act(async () =>
+        emitEvent("window-show-tab", {
+          label: "win-2",
+          target: { groupIndex: 0, panelIndex: 0, tabIndex: 0, title: "x" },
+        })
+      );
+      expect(getActiveTabGroupId()).toBe(before);
     });
   });
 

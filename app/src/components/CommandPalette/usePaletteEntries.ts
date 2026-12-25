@@ -1,6 +1,11 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { getActiveTab, getComposedLayout, useAppStore } from "@/store/appStore";
 import { openTabPlacesIn } from "@/store/openTabPlaces";
+import { otherWindowTabPlaces } from "@/store/otherWindowTabs";
+import { collectWindowLayouts } from "@/services/api";
+import type { WindowLayoutReport } from "@/types/generated/WindowLayoutReport";
+import { errorMessage } from "@/utils/errorMessage";
+import { frontendLog } from "@/utils/frontendLog";
 import { useActivePanelId, useLayoutRenderTree } from "@/store/layoutSelectors";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
 import { useProjectedBroadcast } from "@/store/useProjectedBroadcast";
@@ -150,11 +155,51 @@ function useBrowsableConnections(connections: SavedConnection[]): SavedConnectio
   );
 }
 
-/** Every open tab and where it is (#7930), and the active tab group. */
-function useTabPlaces(): { tabPlaces: OpenTabPlace[]; activeTabGroupId: string } {
+/**
+ * Every window's reported layout slice (#8683), read each time the palette
+ * opens. Empty outside Tauri or when the read fails: the palette then lists
+ * this window's tabs only.
+ */
+function useWindowLayouts(open: boolean): readonly WindowLayoutReport[] {
+  const [reports, setReports] = useState<readonly WindowLayoutReport[]>([]);
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    Promise.resolve()
+      .then(() => collectWindowLayouts())
+      .then((next) => {
+        if (live) setReports(next ?? []);
+      })
+      .catch((err: unknown) =>
+        frontendLog("command_palette", `other windows' tabs unavailable: ${errorMessage(err)}`)
+      );
+    return () => {
+      live = false;
+    };
+  }, [open]);
+  return reports;
+}
+
+/**
+ * Every open tab and where it is (#7930), this window's first, then the other
+ * windows' (#8683), and the active tab group.
+ */
+function useTabPlaces(
+  open: boolean,
+  connections: readonly SavedConnection[]
+): { tabPlaces: OpenTabPlace[]; activeTabGroupId: string } {
   // The composed layout is a stable reference while the layout is unchanged.
   const layout = useAppStore((s) => getComposedLayout(s));
-  const tabPlaces = useMemo(() => openTabPlacesIn(layout), [layout]);
+  const windowLabel = useAppStore((s) => s.windowLabel);
+  const defaultShell = useAppStore((s) => s.defaultShell);
+  const reports = useWindowLayouts(open);
+  const tabPlaces = useMemo(
+    () => [
+      ...openTabPlacesIn(layout),
+      ...otherWindowTabPlaces(reports, windowLabel, connections, defaultShell),
+    ],
+    [layout, reports, windowLabel, connections, defaultShell]
+  );
   return { tabPlaces, activeTabGroupId: layout.activeTabGroupId };
 }
 
@@ -194,7 +239,7 @@ export function usePaletteEntries(mode: PaletteMode, open: boolean): PaletteEntr
   const rootPanel = useLayoutRenderTree();
   const activePanelId = useActivePanelId();
   const browsableConnections = useBrowsableConnections(connections);
-  const { tabPlaces, activeTabGroupId } = useTabPlaces();
+  const { tabPlaces, activeTabGroupId } = useTabPlaces(open, connections);
   const bulkSelection = useBulkEditRequest((s) => s.selection);
   const openBulkEdit = useBulkEditRequest((s) => s.open);
 
