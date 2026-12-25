@@ -181,7 +181,7 @@ pub struct RemoteDesktopStateEvent {
 /// "Connection failed".
 pub(crate) fn failure_code(err: &SessionError) -> Option<IpcErrorCode> {
     match err {
-        SessionError::AuthFailed => Some(IpcErrorCode::AuthFailed),
+        e if e.is_auth_failed() => Some(IpcErrorCode::AuthFailed),
         other => other
             .connect_failure_kind()
             .map(IpcErrorCode::from_connect_failure_kind),
@@ -819,7 +819,7 @@ impl GraphicalSessionManager {
             // `AuthFailed`, not a transport failure (#3390): emit the state the
             // frontend's "Check the credentials" overlay keys on, and return the
             // coded auth error every other backend uses.
-            let auth = matches!(abort, ConnectAbort::Backend(SessionError::AuthFailed));
+            let auth = matches!(&abort, ConnectAbort::Backend(e) if e.is_auth_failed());
             let failed = if auth {
                 sm.auth_failed()
             } else {
