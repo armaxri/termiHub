@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, it, expect } from "vitest";
 import {
   buildStages,
@@ -74,6 +77,107 @@ describe("connectStages", () => {
       target: "/dev/ttyUSB0",
       details: ["115200 baud"],
     });
+    expect(connectTargetOf("local", {})).toEqual({ details: [] });
+  });
+});
+
+/** Every `.rs` file under `dir`. */
+function rustFiles(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) return rustFiles(path);
+    return name.endsWith(".rs") ? [path] : [];
+  });
+}
+
+/**
+ * The backends' `type_id` → `display_name` pairs where both are literals:
+ * the names the editor's type picker shows.
+ */
+function backendDisplayNames(): Map<string, string> {
+  const backends = join(
+    dirname(fileURLToPath(import.meta.url)),
+    "../../../crates/core/src/backends"
+  );
+  const pair =
+    /fn type_id\(&self\) -> &str \{\s*"([^"]+)"\s*\}\s*fn display_name\(&self\) -> &str \{\s*"([^"]+)"/g;
+  const names = new Map<string, string>();
+  for (const file of rustFiles(backends)) {
+    for (const m of readFileSync(file, "utf8").matchAll(pair)) names.set(m[1], m[2]);
+  }
+  return names;
+}
+
+describe("one name per connection type (#8755)", () => {
+  it("names each type as its backend does", () => {
+    const names = backendDisplayNames();
+    // The parse still finds the terminal types.
+    for (const type of ["ssh", "telnet", "serial", "local", "docker"]) {
+      expect(names.has(type), `no display_name found for ${type}`).toBe(true);
+    }
+    for (const [type, name] of names) {
+      if (type.startsWith("mock")) continue;
+      expect(connectTypeLabel(type), type).toBe(name);
+    }
+    expect(connectTypeLabel("serial")).toBe("Serial port");
+    expect(connectTypeLabel("wsl")).toBe("WSL");
+  });
+
+  it("names the runtime a Docker connection runs on", () => {
+    expect(connectTypeLabel("docker", "podman")).toBe("Podman");
+    expect(connectTypeLabel("docker", "docker")).toBe("Docker");
+    // Auto (and no setting) keeps the type's own name.
+    expect(connectTypeLabel("docker", "auto")).toBe("Docker");
+    expect(connectTypeLabel("docker")).toBe("Docker");
+    // Only a Docker connection has a runtime.
+    expect(connectTypeLabel("ssh", "podman")).toBe("SSH");
+  });
+});
+
+describe("connectTargetOf for shells and containers (#8755)", () => {
+  it("names the container a Docker connection runs in", () => {
+    expect(
+      connectTargetOf("docker", { containerMode: "existing", existingContainer: "web" })
+    ).toEqual({ target: "web", details: [] });
+    expect(
+      connectTargetOf("docker", { containerMode: "compose", composeService: "shop/db" })
+    ).toEqual({ target: "shop/db", details: [] });
+    expect(connectTargetOf("docker", { containerMode: "new", image: "ubuntu:22.04" })).toEqual({
+      target: "ubuntu:22.04",
+      details: [],
+    });
+    // No mode is a new container from the image.
+    expect(connectTargetOf("docker", { image: "alpine" })).toEqual({
+      target: "alpine",
+      details: [],
+    });
+    // The mode's own field, not another mode's leftover.
+    expect(connectTargetOf("docker", { containerMode: "existing", image: "alpine" })).toEqual({
+      details: [],
+    });
+  });
+
+  it("names a WSL connection's distribution", () => {
+    expect(connectTargetOf("wsl", { distribution: "Ubuntu-22.04" })).toEqual({
+      target: "Ubuntu-22.04",
+      details: [],
+    });
+    expect(connectTargetOf("wsl", { distribution: "  " })).toEqual({ details: [] });
+  });
+
+  it("names a local connection's shell as the tab does", () => {
+    expect(connectTargetOf("local", { shellType: "zsh" })).toEqual({
+      target: "Zsh",
+      details: [],
+    });
+    expect(connectTargetOf("local", { shell: "pwsh" })).toEqual({
+      target: "PowerShell 7",
+      details: [],
+    });
+    expect(
+      connectTargetOf("local", { shell: "custom", customShellPath: "/opt/homebrew/bin/fish" })
+    ).toEqual({ target: "Fish", details: [] });
+    // The default shell: the tab title names it.
     expect(connectTargetOf("local", {})).toEqual({ details: [] });
   });
 });

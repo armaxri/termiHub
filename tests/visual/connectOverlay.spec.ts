@@ -136,6 +136,12 @@ async function shoot(page: Page, name: string, testInfo: TestInfo) {
   }
 }
 
+/** The chips under the heading: the type first, then the target and details (#8755). */
+const chips = (page: Page) =>
+  page
+    .locator(`${OVERLAY} .ui-connect-progress__meta .ui-chip`)
+    .evaluateAll((els) => els.map((e) => e.textContent?.trim() ?? ""));
+
 const stepStates = (page: Page) =>
   page
     .locator(`${OVERLAY} .ui-connect-progress__step`)
@@ -335,6 +341,8 @@ test("docker attach failures name the container or the runtime", async ({ page }
   await expect(page.locator(OVERLAY)).toContainText(
     "termiHub can't reach Docker. Start Docker, then retry."
   );
+  // #8755: the chips name the runtime and the container, like every type's.
+  await expect.poll(() => chips(page)).toEqual(["Docker", "docker-down"]);
   await expect(page.locator(`${OVERLAY} .ui-connect-progress__error`)).toHaveCount(0);
   await shoot(page, "docker-not-running", testInfo);
 
@@ -342,6 +350,8 @@ test("docker attach failures name the container or the runtime", async ({ page }
   await openTab(page, "podman-down", docker("podman-down", "podman"), "saved-podman-down");
   await expect(heading).toHaveText("Podman is not running");
   await expect(page.locator(OVERLAY)).toContainText("termiHub can't reach Podman.");
+  // #8755: a Podman connection's chip says Podman, not Docker.
+  await expect.poll(() => chips(page)).toEqual(["Podman", "podman-down"]);
   await shoot(page, "podman-not-running", testInfo);
 });
 
@@ -390,6 +400,8 @@ test("a missing serial port names itself", async ({ page }, testInfo) => {
   await expect(page.locator(`${OVERLAY} .ui-content-overlay__heading`)).toHaveText(
     "Serial port not found"
   );
+  // #8755: the type reads as the editor's type picker names it.
+  await expect.poll(() => chips(page)).toEqual(["Serial port", "/dev/tty.missing", "115200 baud"]);
   await expect(page.locator(OVERLAY)).toContainText("Check that the device is plugged in");
   await expect(page.locator(`${OVERLAY} .ui-connect-progress__error`)).toHaveCount(0);
   await expect(
@@ -578,6 +590,8 @@ test("a local shell that cannot start says so in shell wording", async ({ page }
   await expect(page.locator(`${OVERLAY} .ui-content-overlay__heading`)).toHaveText(
     "Couldn't start the shell"
   );
+  // #8755: the shell is the target chip, named after its program.
+  await expect.poll(() => chips(page)).toEqual(["Local shell", "mysh"]);
   await expect(page.locator(OVERLAY)).toContainText(
     "termiHub could not find /opt/missing/mysh. Check the Shell setting of this connection."
   );
@@ -585,6 +599,15 @@ test("a local shell that cannot start says so in shell wording", async ({ page }
     page.locator(`${OVERLAY} [data-testid=terminal-connection-error-details]`)
   ).toContainText("The shell program /opt/missing/mysh was not found");
   await shoot(page, "local-shell-not-found", testInfo);
+});
+
+// #8755: a local shell starts rather than connects: "Starting Zsh…", not
+// "Connecting to Zsh".
+test("a starting local shell says Starting, not Connecting to", async ({ page }) => {
+  await boot(page);
+  await openTab(page, "My zsh", { type: "local", config: { shellType: "zsh" } });
+  await expect(page.locator(`${OVERLAY} .ui-content-overlay__heading`)).toHaveText("Starting Zsh…");
+  await expect.poll(() => chips(page)).toEqual(["Local shell"]);
 });
 
 // #6991: a saved WSL connection whose distribution is gone names it, says how
@@ -604,6 +627,8 @@ test("a missing WSL distribution names itself", async ({ page }, testInfo) => {
   await expect(page.locator(`${OVERLAY} .ui-content-overlay__heading`)).toHaveText(
     "WSL distribution not found"
   );
+  // #8755: the distribution is the target chip.
+  await expect.poll(() => chips(page)).toEqual(["WSL", "Ubuntu-22.04"]);
   await expect(page.locator(OVERLAY)).toContainText("“Ubuntu-22.04” is not installed");
   await expect(page.locator(OVERLAY)).toContainText("wsl --install -d Ubuntu-22.04");
   await expect(page.locator(`${OVERLAY} .ui-connect-progress__error`)).toHaveCount(0);

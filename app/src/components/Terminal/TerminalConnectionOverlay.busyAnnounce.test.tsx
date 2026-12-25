@@ -4,7 +4,7 @@
  * and never through a live heading, so screen readers speak it exactly once.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { act } from "react";
+import { act, type ComponentProps } from "react";
 import { createRoot, Root } from "react-dom/client";
 
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({
@@ -49,13 +49,16 @@ afterEach(() => {
   container.remove();
 });
 
-function overlay() {
+type OverlayProps = Partial<ComponentProps<typeof TerminalConnectionOverlay>>;
+
+function overlay(props: OverlayProps = {}) {
   return (
     <TerminalConnectionOverlay
       tabId={TAB_ID}
       panelId={PANEL_ID}
       tabTitle="build-host"
       isVisible={true}
+      {...props}
     />
   );
 }
@@ -72,6 +75,8 @@ interface Variant {
   name: string;
   life: ProjectedSessionLifecycle;
   store: Partial<ReturnType<typeof useAppStore.getState>>;
+  /** Overlay props beyond the defaults (a shell session, #8755). */
+  props?: OverlayProps;
   heading: string;
   announcement: string;
 }
@@ -101,6 +106,23 @@ const VARIANTS: Variant[] = [
       "Connecting to build-host. Waiting for the agent to connect before starting the session.",
   },
   {
+    // A local shell starts rather than connects (#8755).
+    name: "starting a shell",
+    life: connecting(),
+    store: {},
+    props: { sessionType: "local", target: "Zsh" },
+    heading: "Starting Zsh…",
+    announcement: "Starting Zsh…",
+  },
+  {
+    name: "auto-retry starting a WSL shell",
+    life: connected(),
+    store: { terminalAutoRetryCount: { [TAB_ID]: 2 } },
+    props: { sessionType: "wsl", target: "Ubuntu-22.04" },
+    heading: "Restarting Ubuntu-22.04…",
+    announcement: "Restarting Ubuntu-22.04… Attempt 2 of 10",
+  },
+  {
     name: "restoring session",
     life: connected(),
     store: { terminalReattaching: { [TAB_ID]: true } },
@@ -113,7 +135,7 @@ describe.each(VARIANTS)("TerminalConnectionOverlay busy variant: $name (#4512)",
   async function render(): Promise<void> {
     harness.transport.setSession(TAB_ID, variant.life);
     useAppStore.setState(variant.store);
-    act(() => root.render(overlay()));
+    act(() => root.render(overlay(variant.props)));
     await flushSessionRegion();
   }
 
@@ -135,7 +157,7 @@ describe.each(VARIANTS)("TerminalConnectionOverlay busy variant: $name (#4512)",
     const records: MutationRecord[] = [];
     const observer = new MutationObserver((recs) => records.push(...recs));
     observer.observe(container, { childList: true, subtree: true, characterData: true });
-    act(() => root.render(overlay()));
+    act(() => root.render(overlay(variant.props)));
     await flushSessionRegion();
     records.push(...observer.takeRecords());
     observer.disconnect();
@@ -156,7 +178,7 @@ describe.each(VARIANTS)("TerminalConnectionOverlay busy variant: $name (#4512)",
       subtree: true,
       characterData: true,
     });
-    for (let i = 0; i < 3; i++) act(() => root.render(overlay()));
+    for (let i = 0; i < 3; i++) act(() => root.render(overlay(variant.props)));
     await flushSessionRegion();
     observer.disconnect();
     expect(mutations).toHaveLength(0);
