@@ -1,7 +1,6 @@
 import type { AppSettings } from "@/types/connection";
 import type { ConnectionConfig } from "@/types/generated/ConnectionConfig";
 import { getWslDistroName } from "@/utils/shell-detection";
-import { shellDisplayName } from "@/utils/shellLabels";
 
 /**
  * The Default shell value for "Other shell…" (#7896): the local-shell schema's
@@ -52,10 +51,12 @@ export function localShellProgram(shell: LocalShellSettings): string {
     : shell.shell;
 }
 
-/** What a new terminal tab opens: its title, session type and config. */
+/**
+ * What a new terminal tab opens: its session type and config. The tab's title
+ * is the shell's display name, which the layout slice derives through
+ * `shellLabels` (#8045).
+ */
 export interface NewTerminalTarget {
-  /** The tab's title before numbering: the shell's display name. */
-  title: string;
   /** `"local"`, or `"wsl"` for a WSL distribution. */
   connectionType: "local" | "wsl";
   config: ConnectionConfig;
@@ -68,10 +69,9 @@ export interface NewTerminalTarget {
  * shell opens a local tab.
  */
 export function newTerminalTarget(shell: LocalShellSettings): NewTerminalTarget {
-  const title = shellDisplayName(localShellProgram(shell));
   const distribution = getWslDistroName(shell.shell);
   if (distribution) {
-    return { title, connectionType: "wsl", config: { type: "wsl", config: { distribution } } };
+    return { connectionType: "wsl", config: { type: "wsl", config: { distribution } } };
   }
-  return { title, connectionType: "local", config: { type: "local", config: { ...shell } } };
+  return { connectionType: "local", config: { type: "local", config: { ...shell } } };
 }

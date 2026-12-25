@@ -63,12 +63,14 @@ import {
 import { mirrorSessionIntent, mirrorSessionLive } from "@/store/sessionBridge";
 import { currentSettingsView } from "@/store/settingsBridge";
 import {
+  localShellProgram,
   newTerminalShell,
   newTerminalTarget,
   type LocalShellSettings,
 } from "@/utils/defaultShellConfig";
 import { createLayoutCommit } from "./layoutCommit";
 import { numberedTabTitle } from "@/utils/defaultTabTitle";
+import { shellDisplayName } from "@/utils/shellLabels";
 import { prunedSessionState, prunedTabState, releaseTabFromSharedRegions } from "../tabTeardown";
 import { runsReplacedBy } from "./runningAutomations";
 import { tf } from "@/i18n/catalog";
@@ -698,12 +700,12 @@ export const createLayoutSlice: StateCreator<AppState, [], [], LayoutSlice> = (s
 
     addLocalShellTab: (options) => {
       const { shell, ...tabOptions } = options ?? {};
-      const target = newTerminalTarget(
-        shell ?? newTerminalShell(currentSettingsView(), get().defaultShell)
-      );
+      const chosen = shell ?? newTerminalShell(currentSettingsView(), get().defaultShell);
+      const target = newTerminalTarget(chosen);
+      const title = shellDisplayName(localShellProgram(chosen));
       // The default shell leaves the config to addTab's own default, as before,
       // so a plain New terminal is not written to the session history.
-      return get().addTab(target.title, target.connectionType, shell ? target.config : undefined, {
+      return get().addTab(title, target.connectionType, shell ? target.config : undefined, {
         ...tabOptions,
         numberTitle: true,
       });
