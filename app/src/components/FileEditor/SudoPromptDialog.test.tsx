@@ -2,6 +2,8 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { SudoPromptDialog } from "./SudoPromptDialog";
+import { useAppStore } from "@/store/appStore";
+import type { CredentialStoreStatusInfo } from "@/types/credential";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -31,7 +33,6 @@ const BASE_PROPS = {
   targetPath: "/etc/hosts",
   attempt: 1,
   maxAttempts: 3,
-  credentialStoreUnlocked: true,
   onSubmit: vi.fn(),
   onCancel: vi.fn(),
 };
@@ -45,6 +46,7 @@ describe("SudoPromptDialog", () => {
 
   afterEach(() => {
     act(() => root.unmount());
+    useAppStore.setState(useAppStore.getInitialState());
     container.remove();
     vi.clearAllMocks();
   });
@@ -76,14 +78,62 @@ describe("SudoPromptDialog", () => {
     expect(submit.disabled).toBe(false);
   });
 
-  it("shows the 'Save in credential store' option only when the store is unlocked", () => {
-    render(<SudoPromptDialog {...BASE_PROPS} credentialStoreUnlocked={true} />);
-    expect(query("sudo-prompt-persist")).not.toBeNull();
+  function setStore(status: CredentialStoreStatusInfo | null): void {
+    act(() => useAppStore.setState({ credentialStoreStatus: status }));
+  }
 
-    act(() => root.unmount());
-    root = createRoot(container);
-    render(<SudoPromptDialog {...BASE_PROPS} credentialStoreUnlocked={false} />);
-    expect(query("sudo-prompt-persist")).toBeNull();
+  it("shows the connect prompt's 'Save password' box while the store is unlocked", () => {
+    setStore({ mode: "master_password", status: "unlocked" });
+    render(<SudoPromptDialog {...BASE_PROPS} />);
+    expect(query("sudo-prompt-save-label")?.textContent).toBe("Save password");
+    expect(query("sudo-prompt-save-checkbox")).not.toBeNull();
+    expect(query("sudo-prompt-save-hint")).not.toBeNull();
+  });
+
+  it("keeps the 'Save password' box live while the store is locked (#8651)", () => {
+    setStore({ mode: "master_password", status: "locked" });
+    render(<SudoPromptDialog {...BASE_PROPS} />);
+    expect(query("sudo-prompt-save-checkbox")).not.toBeNull();
+    expect(query("sudo-prompt-save-hint")?.textContent).toMatch(/unlock/i);
+  });
+
+  it("keeps the box live before any storage choice, with the choose hint", () => {
+    setStore({ mode: "none", status: "unlocked", storageChosen: false });
+    render(<SudoPromptDialog {...BASE_PROPS} />);
+    expect(query("sudo-prompt-save-checkbox")).not.toBeNull();
+    expect(query("sudo-prompt-save-choose-hint")).not.toBeNull();
+  });
+
+  it("offers 'Turn on saving…' while storage is off by choice", () => {
+    const onCancel = vi.fn();
+    setStore({ mode: "none", status: "unlocked", storageChosen: true });
+    render(<SudoPromptDialog {...BASE_PROPS} onCancel={onCancel} />);
+    expect(query("sudo-prompt-save-checkbox")).toBeNull();
+    expect(query("sudo-prompt-storage-off")).not.toBeNull();
+    act(() => (query("sudo-prompt-enable-storage") as HTMLButtonElement).click());
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("submits persistToStore when the box is ticked with a locked store", () => {
+    const onSubmit = vi.fn();
+    setStore({ mode: "master_password", status: "locked" });
+    render(<SudoPromptDialog {...BASE_PROPS} onSubmit={onSubmit} />);
+    typeInto(query("sudo-prompt-input") as HTMLInputElement, "pw");
+    act(() => (query("sudo-prompt-save-checkbox") as HTMLButtonElement).click());
+    act(() => (query("sudo-prompt-submit") as HTMLButtonElement).click());
+    expect(onSubmit).toHaveBeenCalledWith("pw", {
+      rememberForSession: true,
+      persistToStore: true,
+    });
+  });
+
+  it("attaches the wrong-password error to the field (#8651)", () => {
+    render(<SudoPromptDialog {...BASE_PROPS} attempt={2} />);
+    const input = query("sudo-prompt-input") as HTMLInputElement;
+    const err = query("sudo-prompt-error") as HTMLElement;
+    expect(err.id).not.toBe("");
+    expect(input.getAttribute("aria-describedby") ?? "").toContain(err.id);
+    expect(input.getAttribute("aria-invalid")).toBe("true");
   });
 
   it("surfaces the attempt counter when re-prompting after a rejected password", () => {
@@ -110,6 +160,19 @@ describe("SudoPromptDialog", () => {
       rememberForSession: true,
       persistToStore: false,
     });
+  });
+
+  it("submits exactly once per Enter in the password field (#8651)", () => {
+    const onSubmit = vi.fn();
+    render(<SudoPromptDialog {...BASE_PROPS} onSubmit={onSubmit} />);
+    const input = query("sudo-prompt-input") as HTMLInputElement;
+    typeInto(input, "s3cret");
+    act(() => {
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })
+      );
+    });
+    expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 
   it("fires onCancel from the Cancel button", () => {

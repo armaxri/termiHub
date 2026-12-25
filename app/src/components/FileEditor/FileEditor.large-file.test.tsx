@@ -6,6 +6,7 @@ import { useAppStore } from "@/store/appStore";
 import { FileEditor, LARGE_FILE_THRESHOLD_BYTES } from "./FileEditor";
 import type { EditorTabMeta } from "@/types/terminal";
 import { fakeBackend, type CommandHandlers } from "@/test/fakeBackend";
+import { utf8Base64 } from "@/test/fileBytes";
 
 // The large-file guard stats a file before reading it
 // and refuses to load blindly above LARGE_FILE_THRESHOLD_BYTES. These tests
@@ -14,7 +15,10 @@ import { fakeBackend, type CommandHandlers } from "@/test/fakeBackend";
 
 // Local editor tabs start a file watch that registers a `local-file-changed`
 // listener; stub it so the watch effect is inert in jsdom.
-vi.mock("@/services/events", () => ({
+vi.mock("@/services/events", async () => ({
+  // The real base64 helpers: the editor's byte reads decode with them.
+  base64ToBytes: (await vi.importActual<typeof import("@/services/events")>("@/services/events"))
+    .base64ToBytes,
   onLocalFileChanged: vi.fn(() => Promise.resolve(() => {})),
 }));
 
@@ -114,9 +118,9 @@ describe("FileEditor — large-file guard", () => {
     const backend = fakeBackend({
       ...MOUNT,
       local_stat: () => entry(OVER),
-      local_read_file: () => "contents",
+      local_read_file_bytes: () => utf8Base64("contents"),
     });
-    const readCalled = () => backend.callsTo("local_read_file").length > 0;
+    const readCalled = () => backend.callsTo("local_read_file_bytes").length > 0;
 
     render(LOCAL_META);
     await flush();
@@ -131,9 +135,9 @@ describe("FileEditor — large-file guard", () => {
     const backend = fakeBackend({
       ...MOUNT,
       local_stat: () => entry(OVER),
-      local_read_file: () => "contents",
+      local_read_file_bytes: () => utf8Base64("contents"),
     });
-    const readCalled = () => backend.callsTo("local_read_file").length > 0;
+    const readCalled = () => backend.callsTo("local_read_file_bytes").length > 0;
 
     render(LOCAL_META);
     await flush();
@@ -152,9 +156,9 @@ describe("FileEditor — large-file guard", () => {
     const backend = fakeBackend({
       ...MOUNT,
       local_stat: () => entry(UNDER),
-      local_read_file: () => "small file",
+      local_read_file_bytes: () => utf8Base64("small file"),
     });
-    const readCalled = () => backend.callsTo("local_read_file").length > 0;
+    const readCalled = () => backend.callsTo("local_read_file_bytes").length > 0;
 
     render(LOCAL_META);
     await flush();
@@ -188,9 +192,9 @@ describe("FileEditor — large-file guard", () => {
       local_stat: () => {
         throw new Error("stat failed");
       },
-      local_read_file: () => "contents",
+      local_read_file_bytes: () => utf8Base64("contents"),
     });
-    const readCalled = () => backend.callsTo("local_read_file").length > 0;
+    const readCalled = () => backend.callsTo("local_read_file_bytes").length > 0;
 
     render(LOCAL_META);
     await flush();

@@ -9,6 +9,7 @@ import {
   markCredentialStorageChosen,
   switchCredentialStore,
   changeMasterPassword,
+  enableBiometricUnlock,
   setAutoLockTimeout,
 } from "@/services/api";
 import { Button, InlineStatus, RadioGroup, SecretField, Select, toast } from "@/components/ui";
@@ -22,6 +23,8 @@ import { BiometricUnlockSettings } from "./BiometricUnlockSettings";
 import { MasterPasswordSetupFields } from "@/components/CredentialStorage/MasterPasswordSetupFields";
 import { credentialStorageRadioOptions } from "@/components/CredentialStorage/credentialStorageOptions";
 import { validateNewMasterPassword } from "@/utils/masterPasswordValidation";
+import { useOsAuthInfo } from "@/hooks/useOsAuthInfo";
+import { t, tf } from "@/i18n/catalog";
 import { errorMessage } from "@/utils/errorMessage";
 import {
   needsSwitchConfirm,
@@ -142,6 +145,14 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
   const [changeNewPassword, setChangeNewPassword] = useState("");
   const [changeConfirmPassword, setChangeConfirmPassword] = useState("");
   const [changePasswordError, setChangePasswordError] = useState("");
+  /** Errors that belong on one field: the current password, the new one (#8645). */
+  const [currentPasswordError, setCurrentPasswordError] = useState("");
+  const [newPasswordError, setNewPasswordError] = useState("");
+  const { info: osAuthInfo, refresh: refreshOsAuthInfo } = useOsAuthInfo();
+  /** Biometric unlock is on: changing the master password turns it off (#8645). */
+  const biometricMethod = osAuthInfo?.biometricUnlock.enabled
+    ? osAuthInfo.biometricUnlock.methodLabel
+    : null;
 
   const currentMode = credentialStoreStatus?.mode ?? "none";
   // No choice made yet (#6695): storage is off by default, but no card is
@@ -188,6 +199,8 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
     setChangeNewPassword("");
     setChangeConfirmPassword("");
     setChangePasswordError("");
+    setCurrentPasswordError("");
+    setNewPasswordError("");
   }, []);
 
   /**
@@ -306,34 +319,68 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
     }
   }, [confirmSwitch, newPassword, confirmPassword, runSwitch]);
 
+  /**
+   * Turn biometric unlock back on with the new master password after a change
+   * dropped it (#8645): the OS asks for Touch ID / Windows Hello once. Says in
+   * the confirmation whether it stayed on.
+   */
+  const reenrollBiometric = useCallback(
+    async (method: string, newPassword: string) => {
+      let kept = false;
+      try {
+        await enableBiometricUnlock(newPassword);
+        kept = true;
+      } catch (err) {
+        frontendLog("settings", `Biometric unlock not re-enrolled: ${errorMessage(err)}`);
+      }
+      await refreshOsAuthInfo();
+      if (kept) {
+        // toast-policy: no-in-place-surface — a changed password has no on-screen state
+        toast.success(tf("changeMasterPassword.done.biometricKept", { method }));
+      } else {
+        // toast-policy: explains-outcome — says the biometric unlock went off, and where to turn it on
+        toast.info(tf("changeMasterPassword.done.biometricOff", { method }));
+      }
+    },
+    [refreshOsAuthInfo]
+  );
+
   const handleChangePassword = useCallback(async () => {
     // Reject (rather than return) on invalid input so the submit Button's async
-    // lifecycle returns to idle instead of flashing success; the wrong-password /
-    // validation feedback stays inline (no toast).
-    const validationError = !currentPasswordInput
-      ? "Current password is required."
-      : !changeNewPassword
-        ? "New password is required."
-        : changeNewPassword !== changeConfirmPassword
-          ? "Passwords do not match."
-          : changeNewPassword.length < 8
-            ? "Password must be at least 8 characters."
-            : null;
-    if (validationError) {
-      setChangePasswordError(validationError);
-      throw new Error(validationError);
-    }
+    // lifecycle returns to idle instead of flashing success; each error sits on
+    // its own field (no toast).
+    const currentError = currentPasswordInput ? "" : t("changeMasterPassword.currentRequired");
+    const newError = validateNewMasterPassword(changeNewPassword, changeConfirmPassword) ?? "";
+    setCurrentPasswordError(currentError);
+    setNewPasswordError(newError);
+    setChangePasswordError("");
+    if (currentError || newError) throw new Error(currentError || newError);
 
     try {
       await changeMasterPassword(currentPasswordInput, changeNewPassword);
-      resetChangePasswordDialog();
-      // toast-policy: no-in-place-surface — a changed password has no on-screen state
-      toast.success("Master password changed");
     } catch (err) {
-      setChangePasswordError(errorMessage(err));
+      const message = errorMessage(err);
+      // A wrong current password belongs on that field (#8645).
+      if (/current password/i.test(message)) setCurrentPasswordError(message);
+      else setChangePasswordError(message);
       throw err; // keep the async Button in its error path (inline error, no toast)
     }
-  }, [currentPasswordInput, changeNewPassword, changeConfirmPassword, resetChangePasswordDialog]);
+    const newPassword = changeNewPassword;
+    resetChangePasswordDialog();
+    if (biometricMethod) {
+      await reenrollBiometric(biometricMethod, newPassword);
+    } else {
+      // toast-policy: no-in-place-surface — a changed password has no on-screen state
+      toast.success(t("changeMasterPassword.done"));
+    }
+  }, [
+    currentPasswordInput,
+    changeNewPassword,
+    changeConfirmPassword,
+    resetChangePasswordDialog,
+    biometricMethod,
+    reenrollBiometric,
+  ]);
 
   /**
    * Opens the change-master-password dialog. changeMasterPassword requires an unlocked
@@ -607,29 +654,34 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
                 >
                   <h4 className="settings-panel__inline-dialog-title">Change master password</h4>
                   <SecretField
-                    label="Current password"
+                    label={t("changeMasterPassword.current")}
                     inputClassName="settings-panel__inline-dialog-input"
                     value={currentPasswordInput}
                     onChange={(e) => setCurrentPasswordInput(e.target.value)}
+                    autoComplete="current-password"
+                    error={currentPasswordError || undefined}
+                    errorTestId="change-master-password-current-error"
                     autoFocus
                     data-testid="change-master-password-current"
                   />
-                  <SecretField
-                    label="New password"
+                  <MasterPasswordSetupFields
+                    password={changeNewPassword}
+                    confirm={changeConfirmPassword}
+                    onPasswordChange={setChangeNewPassword}
+                    onConfirmChange={setChangeConfirmPassword}
+                    error={newPasswordError || changePasswordError}
                     inputClassName="settings-panel__inline-dialog-input"
-                    value={changeNewPassword}
-                    onChange={(e) => setChangeNewPassword(e.target.value)}
-                    data-testid="change-master-password-new"
+                    testIdPrefix="change-master-password"
+                    autoFocus={false}
                   />
-                  <SecretField
-                    label="Confirm new password"
-                    inputClassName="settings-panel__inline-dialog-input"
-                    value={changeConfirmPassword}
-                    onChange={(e) => setChangeConfirmPassword(e.target.value)}
-                    data-testid="change-master-password-confirm"
-                  />
-                  {changePasswordError && (
-                    <InlineStatus kind="error" role="alert" message={changePasswordError} />
+                  {biometricMethod && (
+                    <InlineStatus
+                      kind="info"
+                      message={tf("changeMasterPassword.biometric.note", {
+                        method: biometricMethod,
+                      })}
+                      testId="change-master-password-biometric-note"
+                    />
                   )}
                   <div className="settings-panel__inline-dialog-actions">
                     <Button variant="secondary" size="sm" onClick={resetChangePasswordDialog}>

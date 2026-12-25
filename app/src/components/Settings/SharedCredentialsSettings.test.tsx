@@ -155,7 +155,8 @@ describe("SharedCredentialsSettings (#3557)", () => {
     setInputValue("shared-credential-secret", "s3cret");
     setInputValue("shared-credential-confirm", "different");
     await click("shared-credential-submit");
-    expect(query("shared-credential-error")?.textContent).toContain("do not match");
+    // The mismatch shows live under the confirmation (#8645), not again on submit.
+    expect(query("shared-credential-mismatch")?.textContent).toBe("Passwords do not match.");
     expect(mockedCreate).not.toHaveBeenCalled();
 
     setInputValue("shared-credential-confirm", "s3cret");

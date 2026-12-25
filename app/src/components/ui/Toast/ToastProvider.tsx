@@ -1,11 +1,12 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Toaster } from "sonner";
 import { CheckCircle2, Info, Loader2, X } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 
 const FailureIcon = MEANING_ICONS.failure;
 const WarningIcon = MEANING_ICONS.warning;
-import { toastHotkey } from "./toastHotkey";
+import { toastHotkey, toastRegionLabel } from "./toastHotkey";
+import { useToastKeyboard } from "./toastKeyboard";
 import { TOAST_AVOID_INSET_VAR, useToastAvoidInset } from "./toastAvoid";
 import { useDismissOnModalOpen } from "./toastModal";
 import { useToastFocusPause } from "./toastFocusPause";
@@ -67,6 +68,11 @@ import "./toast.css";
  * `hotkey` replaces sonner's default Alt+T, which stole focus from a terminal
  * running readline's transpose-words (#5316); see {@link toastHotkey}.
  *
+ * Keyboard reach (#8590, `useToastKeyboard`): the stack is an F6 region
+ * entered on the newest toast's action, Escape inside it returns focus, a
+ * toast with a button is followed by the key that reaches it, and the stack is
+ * named "Notifications (Ctrl+Shift+F8)".
+ *
  * Timers pause while the pointer is over the stack and while keyboard focus is
  * in it (#6904, `useToastFocusPause`).
  *
@@ -119,6 +125,8 @@ export function ToastProvider() {
   const { docked, pinnedTop, dockedSpan } = useToastAvoidInset(TOAST_WIDTH, TOAST_EDGE, DOCKED_TOP);
   useDismissOnModalOpen();
   const focusPause = useToastFocusPause();
+  const wrapperRef = useRef<HTMLDivElement | null>(null);
+  useToastKeyboard(wrapperRef);
   const pinned = pinnedTop !== null;
   const compact = docked || pinned;
   const { hidden } = useStackOverflow();
@@ -147,7 +155,7 @@ export function ToastProvider() {
           : "bottom-right";
   return (
     // `toast-region` lets the product run measure the stack (#5618).
-    <div data-testid="toast-region" {...focusPause}>
+    <div data-testid="toast-region" ref={wrapperRef} {...focusPause}>
       <Toaster
         position={position}
         expand
@@ -157,6 +165,7 @@ export function ToastProvider() {
         mobileOffset={offset}
         closeButton
         hotkey={toastHotkey()}
+        containerAriaLabel={toastRegionLabel()}
         toastOptions={{ className: "th-toast", unstyled: true, closeButtonAriaLabel: "Close" }}
         icons={{
           success: <CheckCircle2 className="th-toast__icon-svg" aria-hidden />,

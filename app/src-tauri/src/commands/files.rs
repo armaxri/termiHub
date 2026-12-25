@@ -190,6 +190,24 @@ pub async fn local_read_file(path: String) -> Result<String, TerminalError> {
     .await
 }
 
+/// Read a local file's raw bytes for the editor (#8661), base64-encoded like
+/// `session_read_file` (see `encode_file_bytes` in `commands::session`).
+///
+/// The editor decides from the bytes whether the file is text, binary or text
+/// in another encoding, with the same check for local and remote files, and
+/// keeps a byte order mark. Fails with a typed `timeout` when the read has not
+/// finished after [`off_main::LOCAL_CONTENT_READ_TIMEOUT`].
+#[tauri::command]
+pub async fn local_read_file_bytes(path: String) -> Result<String, TerminalError> {
+    let target = path.clone();
+    let limit = off_main::LOCAL_CONTENT_READ_TIMEOUT;
+    let bytes = off_main::run_within("read the file", &path, limit, move || {
+        crate::files::local::read_file_bytes(&target)
+    })
+    .await?;
+    Ok(crate::commands::session::encode_file_bytes(&bytes))
+}
+
 /// Get metadata (including size) for a single local file.
 ///
 /// Backs the editor's large-file guard: the frontend

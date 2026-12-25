@@ -49,6 +49,7 @@ import {
   localDelete,
   localRename,
   localReadFile,
+  localReadFileBytes,
   localWriteFile,
   localOpenFolder,
   sessionUploadLocalFile,
@@ -862,6 +863,17 @@ describe("api service", () => {
 
       expect(mockedInvoke).toHaveBeenCalledWith("local_read_file", { path: "/home/file.txt" });
       expect(result).toBe("file content");
+    });
+
+    it("localReadFileBytes decodes the base64 bytes the backend sends", async () => {
+      mockedInvoke.mockResolvedValue(btoa(String.fromCharCode(0xef, 0xbb, 0xbf, 0x61, 0x00)));
+
+      const result = await localReadFileBytes("/home/file.bin");
+
+      expect(mockedInvoke).toHaveBeenCalledWith("local_read_file_bytes", {
+        path: "/home/file.bin",
+      });
+      expect(Array.from(result)).toEqual([0xef, 0xbb, 0xbf, 0x61, 0x00]);
     });
 
     it("localWriteFile invokes with path and content", async () => {

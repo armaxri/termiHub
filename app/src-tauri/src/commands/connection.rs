@@ -685,12 +685,21 @@ pub fn reorder_favorites<R: Runtime>(
 ///   is not gated.
 ///
 /// An export without an export password carries no secret and is never gated.
+///
+/// The export passphrase itself follows the backup's rules (#8646), checked
+/// first so a refused passphrase never prompts for OS verification: at least
+/// [`vault::MIN_EXPORT_PASSPHRASE_LEN`] characters, and different from the
+/// master password.
 fn authorize_credential_export(
     credentials: &CredentialManager,
     export_password: Option<&str>,
     master_password: Option<&str>,
 ) -> Result<(), vault::VaultError> {
-    if export_password.is_none() || credentials.get_mode() == StorageMode::None {
+    let Some(export_password) = export_password else {
+        return Ok(());
+    };
+    vault::validate_export_passphrase(export_password, master_password)?;
+    if credentials.get_mode() == StorageMode::None {
         return Ok(());
     }
     vault::authorize_export(credentials, master_password)
@@ -707,8 +716,10 @@ fn authorize_credential_export(
 /// an export password (sealed like the per-connection ones). An export with
 /// credentials first re-authenticates exactly like the credential-vault
 /// export: `master_password` must verify in master-password mode (#3598), the
-/// OS must verify the user in OS-keychain mode (#3433). A refused
-/// re-authentication returns an error and exports nothing.
+/// OS must verify the user in OS-keychain mode (#3433). The export password
+/// must meet the backup passphrase's rules (#8646): at least 12 characters and
+/// not the master password. A refused passphrase or re-authentication returns
+/// an error and exports nothing.
 ///
 /// This is async because Argon2id key derivation is CPU-intensive and OS
 /// verification waits for the user.
@@ -895,6 +906,9 @@ mod tests {
     use super::*;
     use crate::utils::errors::IpcErrorCode;
 
+    /// An export password that meets the backup passphrase's rules (#8646).
+    const EXPORT_PASS: &str = "export-passphrase";
+
     #[test]
     fn keychain_export_with_credentials_requires_os_verification() {
         use crate::credential::os_auth::mock::{MockOutcome, MockVerifier};
@@ -913,10 +927,10 @@ mod tests {
         assert!(verifier.calls().is_empty());
         // Cancelled → refused; verified → allowed.
         assert!(matches!(
-            authorize_credential_export(&mgr, Some("export-pass"), None),
+            authorize_credential_export(&mgr, Some(EXPORT_PASS), None),
             Err(vault::VaultError::ReauthFailed { .. })
         ));
-        assert!(authorize_credential_export(&mgr, Some("export-pass"), None).is_ok());
+        assert!(authorize_credential_export(&mgr, Some(EXPORT_PASS), None).is_ok());
         assert_eq!(verifier.calls().len(), 2);
     }
 
@@ -928,7 +942,7 @@ mod tests {
         let mgr = CredentialManager::new(StorageMode::OsKeychain, dir.path().to_path_buf())
             .with_os_auth(Box::new(MockVerifier::unavailable()));
         assert!(matches!(
-            authorize_credential_export(&mgr, Some("export-pass"), None),
+            authorize_credential_export(&mgr, Some(EXPORT_PASS), None),
             Err(vault::VaultError::ReauthUnavailable { .. })
         ));
     }
@@ -949,14 +963,14 @@ mod tests {
         for master in [None, Some(""), Some("nope")] {
             assert!(
                 matches!(
-                    authorize_credential_export(&mgr, Some("export-pass"), master),
+                    authorize_credential_export(&mgr, Some(EXPORT_PASS), master),
                     Err(vault::VaultError::WrongMasterPassword { .. })
                 ),
                 "master password {master:?} must be refused"
             );
         }
         // The correct master password → allowed.
-        assert!(authorize_credential_export(&mgr, Some("export-pass"), Some("master-pw")).is_ok());
+        assert!(authorize_credential_export(&mgr, Some(EXPORT_PASS), Some("master-pw")).is_ok());
     }
 
     #[test]
@@ -965,7 +979,7 @@ mod tests {
         let mgr = mp_manager(dir.path());
         mgr.with_master_password_store(|s| s.lock()).unwrap();
         assert!(matches!(
-            authorize_credential_export(&mgr, Some("export-pass"), Some("master-pw")),
+            authorize_credential_export(&mgr, Some(EXPORT_PASS), Some("master-pw")),
             Err(vault::VaultError::StoreLocked { .. })
         ));
     }
@@ -986,7 +1000,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let verifier = Arc::new(MockVerifier::new([]));
         let mgr = mp_manager(dir.path()).with_os_auth(Box::new(verifier.clone()));
-        assert!(authorize_credential_export(&mgr, Some("export-pass"), Some("master-pw")).is_ok());
+        assert!(authorize_credential_export(&mgr, Some(EXPORT_PASS), Some("master-pw")).is_ok());
         assert!(verifier.calls().is_empty());
     }
 
@@ -1003,10 +1017,65 @@ mod tests {
             .with_os_auth(Box::new(verifier.clone()));
         // A master password is no substitute for OS verification.
         assert!(matches!(
-            authorize_credential_export(&mgr, Some("export-pass"), Some("anything")),
+            authorize_credential_export(&mgr, Some(EXPORT_PASS), Some("anything")),
             Err(vault::VaultError::ReauthFailed { .. })
         ));
         assert_eq!(verifier.calls().len(), 1);
+    }
+
+    #[test]
+    fn export_password_shorter_than_the_backup_minimum_is_refused() {
+        // #8646: the backup's 12-character minimum, in every storage mode, and
+        // before any re-authentication is attempted.
+        let dir = tempfile::tempdir().unwrap();
+        let short = "a".repeat(vault::MIN_EXPORT_PASSPHRASE_LEN - 1);
+        let mgr = mp_manager(dir.path());
+        assert!(matches!(
+            authorize_credential_export(&mgr, Some(&short), Some("master-pw")),
+            Err(vault::VaultError::WeakPassphrase { .. })
+        ));
+        let none_dir = tempfile::tempdir().unwrap();
+        let none = CredentialManager::new(StorageMode::None, none_dir.path().to_path_buf());
+        assert!(matches!(
+            authorize_credential_export(&none, Some("export-pass"), None),
+            Err(vault::VaultError::WeakPassphrase { .. })
+        ));
+        // Exactly the minimum is enough; characters are counted, not bytes.
+        let exact = "ä".repeat(vault::MIN_EXPORT_PASSPHRASE_LEN);
+        assert!(authorize_credential_export(&none, Some(&exact), None).is_ok());
+    }
+
+    #[test]
+    fn short_export_password_never_prompts_for_os_verification() {
+        use crate::credential::os_auth::mock::MockVerifier;
+
+        let dir = tempfile::tempdir().unwrap();
+        let verifier = Arc::new(MockVerifier::new([]));
+        let mgr = CredentialManager::new(StorageMode::OsKeychain, dir.path().to_path_buf())
+            .with_os_auth(Box::new(verifier.clone()));
+        assert!(matches!(
+            authorize_credential_export(&mgr, Some("short"), None),
+            Err(vault::VaultError::WeakPassphrase { .. })
+        ));
+        assert!(verifier.calls().is_empty());
+    }
+
+    #[test]
+    fn export_password_equal_to_the_master_password_is_refused() {
+        // #8646: the export must stay independent of the store's own secret.
+        let dir = tempfile::tempdir().unwrap();
+        let mgr = CredentialManager::new(StorageMode::MasterPassword, dir.path().to_path_buf());
+        let master = "master-password-1";
+        mgr.with_master_password_store(|s| s.setup(master))
+            .unwrap()
+            .unwrap();
+        match authorize_credential_export(&mgr, Some(master), Some(master)) {
+            Err(vault::VaultError::WeakPassphrase { message }) => {
+                assert!(message.contains("different from your master password"));
+            }
+            other => panic!("expected a refusal, got {other:?}"),
+        }
+        assert!(authorize_credential_export(&mgr, Some(EXPORT_PASS), Some(master)).is_ok());
     }
 
     #[test]
@@ -1014,7 +1083,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mgr = CredentialManager::new(StorageMode::None, dir.path().to_path_buf());
         assert!(authorize_credential_export(&mgr, None, None).is_ok());
-        assert!(authorize_credential_export(&mgr, Some("export-pass"), None).is_ok());
+        assert!(authorize_credential_export(&mgr, Some(EXPORT_PASS), None).is_ok());
     }
 
     #[test]

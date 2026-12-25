@@ -50,6 +50,10 @@ fn missing_paths_are_errors() {
         ("list", wait(local_list_dir(missing.clone())).map(|_| ())),
         ("stat", wait(local_stat(missing.clone())).map(|_| ())),
         ("read", wait(local_read_file(missing.clone())).map(|_| ())),
+        (
+            "read bytes",
+            wait(local_read_file_bytes(missing.clone())).map(|_| ()),
+        ),
         ("delete file", wait(local_delete(missing.clone(), false))),
         ("delete dir", wait(local_delete(missing.clone(), true))),
         (
@@ -150,6 +154,20 @@ fn read_round_trips_utf8_content() {
     ))
     .unwrap();
     assert_eq!(wait(local_read_file(path)).unwrap(), "grüße ✓\n");
+}
+
+#[test]
+fn read_bytes_returns_every_byte_base64_encoded() {
+    use base64::Engine;
+    let dir = TempDir::new().unwrap();
+    let path = p(dir.path(), "logo.png");
+    let bytes = [0xef, 0xbb, 0xbf, b'a', b'\r', b'\n', 0x00, 0xff];
+    std::fs::write(&path, bytes).unwrap();
+    let encoded = wait(local_read_file_bytes(path)).unwrap();
+    let decoded = base64::engine::general_purpose::STANDARD
+        .decode(encoded)
+        .unwrap();
+    assert_eq!(decoded, bytes);
 }
 
 #[cfg(unix)]

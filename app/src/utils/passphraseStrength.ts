@@ -1,3 +1,6 @@
+import { t } from "@/i18n/catalog";
+import { newSecretRequirementHint, secretLength } from "./newSecretRules";
+
 /** Minimum export-passphrase length, mirroring the backend `MIN_EXPORT_PASSPHRASE_LEN`. */
 export const MIN_EXPORT_PASSPHRASE_LENGTH = 12;
 
@@ -16,29 +19,33 @@ function characterClasses(value: string): number {
 }
 
 /**
- * Rate an export passphrase. This is a guidance hint only — the backend
- * enforces the hard minimum length. Length dominates (a long passphrase of
- * plain words beats a short "complex" password), with character variety as a
- * secondary bonus.
+ * Rate a passphrase. Length dominates (a long passphrase of plain words beats
+ * a short "complex" password), with character variety as a secondary bonus.
+ *
+ * `min` is the minimum the dialog *enforces* (the backup's
+ * {@link MIN_EXPORT_PASSPHRASE_LENGTH} by default). Below it the rating is
+ * `tooShort` with the shared requirement hint. With `min: 0` (an optional
+ * key passphrase that accepts any length) the meter never claims a minimum
+ * (#8645): a short passphrase is simply weak.
  */
-export function ratePassphrase(value: string): PassphraseStrengthResult {
-  const length = [...value].length;
-  if (length < MIN_EXPORT_PASSPHRASE_LENGTH) {
-    return {
-      strength: "tooShort",
-      hint: `Use at least ${MIN_EXPORT_PASSPHRASE_LENGTH} characters.`,
-    };
+export function ratePassphrase(
+  value: string,
+  min: number = MIN_EXPORT_PASSPHRASE_LENGTH
+): PassphraseStrengthResult {
+  const length = secretLength(value);
+  if (min > 0 && length < min) {
+    return { strength: "tooShort", hint: newSecretRequirementHint(value, min).text };
   }
   const classes = characterClasses(value);
   const uniqueChars = new Set(value).size;
   if (uniqueChars < 5) {
-    return { strength: "weak", hint: "Avoid repeated characters — use several words." };
+    return { strength: "weak", hint: t("newSecret.strength.repeated") };
   }
   if (length >= 20 || (length >= 16 && classes >= 3)) {
-    return { strength: "strong", hint: "Strong passphrase." };
+    return { strength: "strong", hint: t("newSecret.strength.strong") };
   }
-  if (length >= 14 || classes >= 3) {
-    return { strength: "fair", hint: "Fair — a longer passphrase (4+ words) is stronger." };
+  if (length >= 14 || (length >= MIN_EXPORT_PASSPHRASE_LENGTH && classes >= 3)) {
+    return { strength: "fair", hint: t("newSecret.strength.fair") };
   }
-  return { strength: "weak", hint: "Weak — add more words or mix in digits and symbols." };
+  return { strength: "weak", hint: t("newSecret.strength.weak") };
 }
