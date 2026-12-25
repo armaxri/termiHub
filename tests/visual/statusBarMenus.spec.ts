@@ -105,17 +105,16 @@ for (const viewport of WINDOWS) {
           await trigger.click();
           const surface = page.locator(id(menu));
           await expect(surface, `${theme}: ${chip} opens its menu`).toBeVisible();
-          // Under interface zoom every menu opens off its trigger (#8722); the
-          // interface-size menu only exists while zoomed, so it skips this check.
-          const box = chip === "interface-size-status" ? null : (await surface.boundingBox())!;
+          // Every menu opens inside the window, also under interface zoom
+          // (#8722, #8726): the interface-size menu exists only while zoomed.
+          const box = (await surface.boundingBox())!;
           const vp = page.viewportSize()!;
           expect
             .soft(
-              !box ||
-                (box.x >= 0 &&
-                  box.y >= 0 &&
-                  box.x + box.width <= vp.width + 0.5 &&
-                  box.y + box.height <= vp.height + 0.5),
+              box.x >= 0 &&
+                box.y >= 0 &&
+                box.x + box.width <= vp.width + 0.5 &&
+                box.y + box.height <= vp.height + 0.5,
               `${theme}: ${chip} menu inside the window`
             )
             .toBe(true);
