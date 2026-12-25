@@ -43,6 +43,7 @@ import { SaveErrorBanner } from "./SaveErrorBanner";
 import { FileConflictBanner } from "./FileConflictBanner";
 import { FileGoneBanner } from "./FileGoneBanner";
 import { CompareDialog } from "./CompareDialog";
+import { useEditorFontOptions } from "./editorFont";
 import { SaveGuardDialog, type SaveGuardKind } from "./SaveGuardDialog";
 import { fileLocation, isFileGoneFailure } from "./externalChange";
 import { readOnlyRoute, saveWithSudoTitle } from "./readOnly";
@@ -307,6 +308,8 @@ export function FileEditor({
   const supersededRef = useRef(supersededByZoom);
   supersededRef.current = supersededByZoom;
   const projectedSettings = useProjectedSettings();
+  // The Appearance font, the terminal's own resolution (#8719).
+  const editorFont = useEditorFontOptions();
   const fileLanguageMappings = projectedSettings.fileLanguageMappings;
   const pendingCloseRequest = useAppStore((s) => s.pendingCloseRequest);
   const setPendingCloseRequest = useAppStore((s) => s.setPendingCloseRequest);
@@ -2591,7 +2594,7 @@ export function FileEditor({
           options={{
             automaticLayout: true,
             minimap: { enabled: false },
-            fontSize: 13,
+            ...editorFont,
             wordWrap: "on",
             scrollBeyondLastLine: false,
             // The app's context menu replaces Monaco's, whose "Command Palette"

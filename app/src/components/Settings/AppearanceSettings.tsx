@@ -346,7 +346,8 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
                   {fontWarning}
                 </span>
               )}
-              Pick an installed font or type a CSS font list. Empty uses the default chain.
+              Terminal and editor font. Pick an installed font or type a CSS font list. Empty uses
+              the default chain.
             </>
           }
           help={
@@ -379,7 +380,7 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
         <SettingsField
           label="Font size"
           notes={<ConnectionOverrideNotice optionKey="fontSize" />}
-          hint={`Terminal font size (${formatSettingNumber(MIN_FONT_SIZE)}–${formatSettingNumber(MAX_FONT_SIZE)}).`}
+          hint={`Terminal and editor font size (${formatSettingNumber(MIN_FONT_SIZE)}–${formatSettingNumber(MAX_FONT_SIZE)}).`}
           hintTestId="settings-font-size-hint"
           error={fontSizeError}
           labelAccessory={
@@ -408,7 +409,7 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
         <SettingsField
           label="Line height"
           notes={<ConnectionOverrideNotice optionKey="lineHeight" />}
-          hint={`Terminal line height (${formatSettingNumber(MIN_LINE_HEIGHT, 0.1)}–${formatSettingNumber(MAX_LINE_HEIGHT, 0.1)}).`}
+          hint={`Terminal and editor line height (${formatSettingNumber(MIN_LINE_HEIGHT, 0.1)}–${formatSettingNumber(MAX_LINE_HEIGHT, 0.1)}).`}
           error={lineHeightError}
           help={`Use ${formatSettingNumber(1, 0.1)} for seamless box-drawing characters.`}
           helpTestId="settings-line-height-help"

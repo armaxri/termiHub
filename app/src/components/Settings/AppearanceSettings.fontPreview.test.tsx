@@ -96,6 +96,19 @@ describe("AppearanceSettings — font preview and warnings (#6525)", () => {
     expect(q("settings-font-family-warning")).toBeNull();
   });
 
+  it("says the font settings reach the terminal and the editor (#8719)", () => {
+    resolution = {
+      requested: "Menlo",
+      effective: "Menlo",
+      requestedMissing: false,
+      monospace: true,
+    };
+    render({ ...base, fontFamily: "Menlo" });
+    expect(q("settings-font-family-hint")?.textContent).toContain("Terminal and editor font.");
+    expect(q("settings-font-size-hint")?.textContent).toMatch(/^Terminal and editor font size/);
+    expect(q("settings-line-height-hint")?.textContent).toMatch(/^Terminal and editor line height/);
+  });
+
   it("warns in place that a typed font is not installed and names the fallback", () => {
     resolution = {
       requested: "JetBrains Mono",

@@ -251,7 +251,7 @@ export function AccessibilitySettings({
           {show("a11yTextSize") && (
             <AccessibilityLinkRow
               label="Text size"
-              hint={`The terminal font is ${
+              hint={`The terminal and editor font is ${
                 settings.fontSize ?? DEFAULT_FONT_SIZE
               } px. Change it, and the line height, under Appearance.`}
               category="appearance"
