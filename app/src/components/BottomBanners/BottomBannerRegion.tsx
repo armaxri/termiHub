@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { toLayoutPx } from "@/utils/interfaceZoom";
 import "./BottomBanners.css";
 
 /**
@@ -9,11 +10,15 @@ import "./BottomBanners.css";
  */
 export const BOTTOM_BANNER_INSET_VAR = "--app-bottom-banner-inset";
 
-/** Distance from the region's top edge to the window bottom, or 0 when empty. */
+/**
+ * Distance from the region's top edge to the window bottom, or 0 when empty.
+ * In layout px (#8728): the toast stack writes it as a CSS `bottom`, which the
+ * interface zoom scales.
+ */
 export function measureBottomBannerInset(el: HTMLElement, viewportHeight: number): number {
   const rect = el.getBoundingClientRect();
   if (rect.height <= 0) return 0;
-  return Math.max(0, Math.round(viewportHeight - rect.top));
+  return Math.max(0, Math.round(toLayoutPx(viewportHeight - rect.top)));
 }
 
 /**

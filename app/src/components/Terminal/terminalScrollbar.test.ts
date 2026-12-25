@@ -1,4 +1,5 @@
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
+import { FLOATING_ZOOM_VAR } from "@/utils/interfaceZoom";
 import type { Terminal as XTerm } from "@xterm/xterm";
 import {
   computeThumbGeometry,
@@ -184,6 +185,70 @@ describe("createTerminalScrollbar thumb visibility during drag", () => {
     controller.dispose();
     expect(isDragging(thumb)).toBe(false);
 
+    gutter.remove();
+  });
+});
+
+describe("createTerminalScrollbar under the interface zoom (#8728)", () => {
+  afterEach(() => {
+    document.documentElement.style.removeProperty(FLOATING_ZOOM_VAR);
+  });
+
+  /** A 240px track over 48 lines (24 rows): the thumb is 120px, travelling 120px. */
+  function mount(
+    scrollToLine: (line: number) => void,
+    scrollLines: (n: number) => void,
+    viewportY = 0
+  ) {
+    const disposable = { dispose: () => {} };
+    const xterm = {
+      rows: 24,
+      buffer: { active: { viewportY, baseY: 24 } },
+      onScroll: () => disposable,
+      onResize: () => disposable,
+      onWriteParsed: () => disposable,
+      scrollToLine,
+      scrollLines,
+    } as unknown as XTerm;
+    const gutter = document.createElement("div");
+    const thumb = document.createElement("div");
+    gutter.appendChild(thumb);
+    document.body.appendChild(gutter);
+    Object.defineProperty(gutter, "clientHeight", { configurable: true, value: 240 });
+    gutter.getBoundingClientRect = () => ({ top: 100 }) as DOMRect;
+    const controller = createTerminalScrollbar({ xterm, gutter, thumb });
+    return { gutter, thumb, controller };
+  }
+
+  it("moves the thumb as far as the pointer, not the zoom times that", () => {
+    document.documentElement.style.setProperty(FLOATING_ZOOM_VAR, "1.5");
+    const lines: number[] = [];
+    const { gutter, thumb, controller } = mount(
+      (line) => lines.push(line),
+      () => {}
+    );
+    thumb.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, clientY: 110 }));
+    // 60 viewport px are 40 layout px at 150 %: a third of the 120px travel.
+    window.dispatchEvent(new MouseEvent("pointermove", { bubbles: true, clientY: 170 }));
+    expect(lines).toEqual([8]);
+    window.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, clientY: 170 }));
+    controller.dispose();
+    gutter.remove();
+  });
+
+  it("pages toward a track click measured in layout px", () => {
+    document.documentElement.style.setProperty(FLOATING_ZOOM_VAR, "2");
+    const paged: number[] = [];
+    const { gutter, controller } = mount(
+      () => {},
+      (n) => paged.push(n),
+      24
+    );
+    // Scrolled to the bottom, the thumb spans 120..240 layout px. 200 viewport
+    // px below the track's top are 100 layout px at 200 %: above the thumb.
+    gutter.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, clientY: 300 }));
+    expect(paged).toEqual([-24]);
+    controller.dispose();
     gutter.remove();
   });
 });

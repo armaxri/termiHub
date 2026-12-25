@@ -3,19 +3,29 @@
  * scrolling strip (`useTabStripOverflow`, #6393) and the pinned group
  * (`usePinnedTabGroup`, #7092): the pure rules live in `@/utils/tabStripOverflow`.
  */
+import { rectToLayoutScale, toLayoutPx } from "@/utils/interfaceZoom";
 import type { StripViewport, TabExtent } from "@/utils/tabStripOverflow";
 
 /** A tab's test id is this prefix plus its tab id (see `Tab`). */
 const TAB_TESTID_PREFIX = "tab-";
 
-/** Each `[role=tab]` in the strip, as an extent in scroll-content pixels. */
+/**
+ * Each `[role=tab]` in the strip, as an extent in scroll-content pixels. In
+ * layout px, as `scrollLeft` and `clientWidth` are (#8728): the rects are
+ * viewport px, which the interface zoom makes wider.
+ */
 export function tabExtents(scroller: HTMLElement): Map<string, TabExtent> {
-  const origin = scroller.getBoundingClientRect().left - scroller.scrollLeft;
+  const scale = rectToLayoutScale();
+  const start = scroller.getBoundingClientRect().left;
   const extents = new Map<string, TabExtent>();
   for (const el of scroller.querySelectorAll<HTMLElement>('[role="tab"][data-testid^="tab-"]')) {
     const r = el.getBoundingClientRect();
     const id = (el.dataset.testid ?? "").slice(TAB_TESTID_PREFIX.length);
-    extents.set(id, { left: r.left - origin, right: r.right - origin, id });
+    extents.set(id, {
+      left: toLayoutPx(r.left - start, scale) + scroller.scrollLeft,
+      right: toLayoutPx(r.right - start, scale) + scroller.scrollLeft,
+      id,
+    });
   }
   return extents;
 }
@@ -42,7 +52,7 @@ export function stripView(scroller: HTMLElement): { view: StripViewport; tabs: T
  */
 export function exactClientWidth(scroller: HTMLElement): number {
   if (scroller.offsetWidth !== scroller.clientWidth) return scroller.clientWidth;
-  const width = scroller.getBoundingClientRect().width;
+  const width = toLayoutPx(scroller.getBoundingClientRect().width);
   return width > 0 ? width : scroller.clientWidth;
 }
 

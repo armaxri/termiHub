@@ -1,4 +1,5 @@
 import { useLayoutEffect, useState } from "react";
+import { rectToLayoutScale, toLayoutPx } from "@/utils/interfaceZoom";
 import { setTransientDeferred } from "./toast";
 import {
   computeDockedSpan,
@@ -232,7 +233,7 @@ function pinnedTopFor(
 /** Smallest stack height assumed while no toast is showing (one short toast). */
 const MIN_STACK_HEIGHT = 64;
 
-/** The rendered stack's height: the span of the visible toasts' boxes. */
+/** The rendered stack's height: the span of the visible toasts' boxes (viewport px). */
 function measureStackHeight(): number {
   const toasts = document.querySelectorAll<HTMLElement>("[data-sonner-toast]");
   let top = Infinity;
@@ -247,7 +248,7 @@ function measureStackHeight(): number {
   return Number.isFinite(top) ? Math.max(MIN_STACK_HEIGHT, bottom - top) : MIN_STACK_HEIGHT;
 }
 
-/** The tallest visible toast: one compact toast's height while pinned. */
+/** The tallest visible toast: one compact toast's height while pinned (viewport px). */
 function measureToastHeight(): number {
   let tallest = 0;
   for (const el of document.querySelectorAll<HTMLElement>("[data-sonner-toast]")) {
@@ -307,40 +308,48 @@ export function useToastAvoidInset(width: number, edge: number, dockedTop = 0): 
     let isPinned = false;
     const publish = () => {
       frame = 0;
-      const boxes = Array.from(
-        document.querySelectorAll<HTMLElement>(`[${TOAST_AVOID_ATTR}]`),
-        (el) => el.getBoundingClientRect()
-      );
-      const forms = Array.from(
-        document.querySelectorAll<HTMLElement>(`[${TOAST_AVOID_FORM_ATTR}]`),
-        (el) => el.getBoundingClientRect()
-      );
+      // Everything is laid out in layout px (#8728): the stack's offsets and
+      // width are CSS lengths the interface zoom scales, so every rect and the
+      // window size are converted once here, and the results are written as-is.
+      const scale = rectToLayoutScale();
+      const px = (value: number) => toLayoutPx(value, scale);
+      const measureBoxes = (attr: string) =>
+        Array.from(document.querySelectorAll<HTMLElement>(`[${attr}]`), (el) =>
+          toLayoutPx(el.getBoundingClientRect(), scale)
+        );
+      const viewportWidth = px(window.innerWidth);
+      const viewportHeight = px(window.innerHeight);
+      const boxes = measureBoxes(TOAST_AVOID_ATTR);
+      const forms = measureBoxes(TOAST_AVOID_FORM_ATTR);
       // Pinned, the stack sits elsewhere (and compact), so it is measured for
       // its compact height only; the bottom band keeps the height from before.
       const frozen = isDocked || isPinned;
       const layout = computeToastLayout(
         boxes,
         {
-          viewportWidth: window.innerWidth,
-          viewportHeight: window.innerHeight,
+          viewportWidth,
+          viewportHeight,
           width,
-          height: frozen ? stackHeight : (stackHeight = measureStackHeight()),
+          height: frozen ? stackHeight : (stackHeight = px(measureStackHeight())),
           edge,
           baseInset: readPxVar("--app-bottom-banner-inset"),
-          compactHeight: isPinned ? measureToastHeight() : COMPACT_TOAST_HEIGHT,
+          compactHeight: isPinned ? px(measureToastHeight()) : COMPACT_TOAST_HEIGHT,
         },
         forms
       );
       isDocked = layout.docked;
       isPinned = layout.pinnedTop !== null;
       const dockedSpan = layout.docked
-        ? computeDockedSpan(measureDockChrome(), {
-            viewportWidth: window.innerWidth,
-            top: dockedTop,
-            height: measureToastHeight(),
-            width: Math.min(width, window.innerWidth - 2 * edge),
-            edge,
-          })
+        ? computeDockedSpan(
+            measureDockChrome().map((box) => toLayoutPx(box, scale)),
+            {
+              viewportWidth,
+              top: dockedTop,
+              height: px(measureToastHeight()),
+              width: Math.min(width, viewportWidth - 2 * edge),
+              edge,
+            }
+          )
         : null;
       const span = dockedSpan ? `${dockedSpan.left},${dockedSpan.top},${dockedSpan.width}` : "none";
       const value = `${layout.inset}px|${layout.width}|${layout.docked}|${layout.pinnedTop}|${span}`;
