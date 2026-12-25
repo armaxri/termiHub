@@ -678,8 +678,11 @@ Double-click a file in the file browser (or right-click > Edit) to open it in a 
 - These commands are in the command palette while an editor tab is active and in the editor's
   right-click menu, and **Settings → Keyboard → File editor** rebinds them (see
   [File editor keys](keyboard-shortcuts.md#file-editor-keys))
-- Status bar shows cursor position, tab size, encoding, line endings and language. Each one but
-  the position opens a menu with the current value ticked:
+- Status bar shows cursor position, indentation, encoding, line endings and language. Clicking
+  the position (**Ln 12, Col 5**) opens **Go to line**; each of the others opens a menu with the
+  current value ticked:
+  - **Indentation** offers **Spaces: 1/2/4/8** and **Tab size: 1/2/4/8**, in the words the bar
+    shows.
   - **Encoding** shows how the file was read. The encoding comes from the file's bytes, so the
     menu offers no reopening in another one; a file that is not UTF-8 stays read-only.
   - **Line endings** offers **LF (Unix/macOS)** and **CRLF (Windows)** and says which one a save
