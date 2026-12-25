@@ -55,13 +55,13 @@ export function MobaxtermHostKeyList({
       <h3 className="mobaxterm-import__skipped-title">SSH host keys ({hostKeys.length})</h3>
       {fresh.length > 0 && (
         <>
-          <label className="bulk-ssh-import__selectall">
+          <label className="bulk-ssh-import__option">
             <Checkbox
               checked={importNew}
               onCheckedChange={(v) => onImportNewChange(v === true)}
               data-testid={`${testIdPrefix}-hostkeys-optin`}
             />
-            <span className="bulk-ssh-import__selectall-label">
+            <span className="bulk-ssh-import__option-label">
               Also import {fresh.length} trusted host {fresh.length === 1 ? "key" : "keys"}
             </span>
           </label>
