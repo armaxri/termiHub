@@ -37,6 +37,11 @@ const abort = (
     Abort
   </Button>
 );
+const stopReconnecting = (
+  <Button size="sm" variant="secondary" icon={<MEANING_ICONS.stop size={14} />}>
+    Stop reconnecting
+  </Button>
+);
 const resting = (
   <>
     <Button size="sm" variant="primary" icon={<RefreshCw size={14} />}>
@@ -129,12 +134,13 @@ const CELLS: Cell[] = [
       startedAt: T0,
       now: T0 + 9_000,
       attempt: { current: 2, max: 5, nextInSeconds: 3 },
+      // A reconnecting card stops with Stop reconnecting, never Abort (#8642).
       actions: (
         <>
           <Button size="sm" variant="secondary" icon={<RefreshCw size={14} />}>
             Retry now
           </Button>
-          {abort}
+          {stopReconnecting}
         </>
       ),
     },

@@ -26,7 +26,7 @@ import { getPlatform } from "@/utils/platform";
 import { t } from "@/i18n/catalog";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./TerminalConnectionOverlay.css";
-import { connectionStateHeading } from "@/utils/connectionStateCopy";
+import { connectionStateHeading, connectionVerb } from "@/utils/connectionStateCopy";
 
 /**
  * Copy a suggested fix command to the clipboard so the user can paste and run it
@@ -203,9 +203,9 @@ export function restingConnectHeading(
 ): string {
   switch (phase) {
     case "aborted":
-      return "Connection aborted";
+      return t("connection.heading.aborted");
     case "timeout":
-      return "Timed out";
+      return t("connection.heading.timeout");
     case "failed":
       return connectionErrorHeading(kind, family) ?? connectionStateHeading("failed");
   }
@@ -246,8 +246,9 @@ export interface ConnectFailureActionsProps {
   /**
    * Actions that follow Retry and come before Edit connection, as on a
    * terminal's failure screen: the network step (Ping host, Look up host,
-   * #6833). Retry stays ahead of them, so without a `lead` it is the one that
-   * takes focus (#7113).
+   * #6833), and Open Settings for a default shell that cannot start (#8642).
+   * Retry stays ahead of them, so without a `lead` it is the one that takes
+   * focus (#7113).
    */
   afterRetry?: ReactNode;
 }
@@ -279,7 +280,7 @@ export function ConnectFailureActions({
           onClick={onRetry}
           data-testid={testIds.retry}
         >
-          Retry
+          {connectionVerb("retry")}
         </Button>
       )}
       {afterRetry}
@@ -302,7 +303,7 @@ export function ConnectFailureActions({
           onClick={onClose}
           data-testid={testIds.close}
         >
-          Close tab
+          {t("connection.action.closeTab")}
         </Button>
       )}
     </>

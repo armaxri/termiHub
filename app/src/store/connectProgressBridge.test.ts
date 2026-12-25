@@ -16,6 +16,7 @@ describe("connectProgressBridge", () => {
       connectId: "tab-1:0",
       stage: "connect",
       status: null,
+      receivedAt: expect.any(Number),
     });
   });
 
