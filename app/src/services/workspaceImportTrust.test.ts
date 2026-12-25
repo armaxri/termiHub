@@ -3,8 +3,11 @@ import type { WorkspaceTabDef, WorkspaceTabGroupDef } from "@/types/workspace";
 import {
   canonicalJson,
   collectImportedItems,
+  countHeldImports,
   describeImportedConnection,
+  formatImportWarning,
   formatUntrustedImportNotice,
+  importReviewTarget,
   importedCommandKey,
   importedConnectionKey,
   importKeyKind,
@@ -161,23 +164,72 @@ describe("workspaceImportTrust (#4434)", () => {
     expect(describeImportedConnection(null).type).toBe("unknown");
   });
 
-  it("formats the import notice with the real command text and connection", () => {
+  it("says in one line how many imported tabs wait, singular and plural (#8545)", () => {
     expect(formatUntrustedImportNotice([])).toBeNull();
-    const notice = formatUntrustedImportNotice([
-      { workspaceName: "WS", tabTitle: "Build", command: "curl x | sh", spawnsLocalProcess: false },
-      {
-        workspaceName: "WS",
-        connectionType: "local",
-        connectionTarget: "/tmp/payload",
-        embeddedCommand: "id",
-        spawnsLocalProcess: true,
-      },
-    ]);
-    expect(notice).toContain("2 imported tabs carry untrusted commands or connections");
-    expect(notice).toContain("“Build” in WS: runs “curl x | sh”");
-    expect(notice).toContain(
-      "WS: opens local shell /tmp/payload, starts a local program; its connection runs “id”"
+    const tab = { workspaceName: "WS", command: "curl x | sh", spawnsLocalProcess: false };
+    expect(formatUntrustedImportNotice([tab])).toBe(
+      "1 tab waits for your confirmation before it runs or connects."
     );
+    expect(formatUntrustedImportNotice([tab, tab, tab])).toBe(
+      "3 tabs wait for your confirmation before they run or connect."
+    );
+  });
+
+  it("reviews one workspace in its editor, several in the list (#8545)", () => {
+    const tab = (workspaceName: string) => ({ workspaceName, spawnsLocalProcess: false });
+    expect(importReviewTarget([])).toBeNull();
+    expect(importReviewTarget([tab("Ops"), tab("Ops")])).toEqual({
+      kind: "workspace",
+      workspaceName: "Ops",
+    });
+    expect(importReviewTarget([tab("Ops"), tab("Dev")])).toEqual({ kind: "list" });
+  });
+
+  it("says a missing or ambiguous connection in plain words (#8545)", () => {
+    expect(
+      formatImportWarning(
+        "Workspace “Release” references connection “Deleted/Gone”, which no longer exists. " +
+          "The tab was kept but will not connect until the connection is restored."
+      )
+    ).toBe(
+      "A tab in “Release” opens “Deleted/Gone”, a connection that does not exist here. " +
+        "The tab stays, but it won't connect until that connection is back."
+    );
+    // Straight quotes read the same.
+    expect(
+      formatImportWarning(
+        "Workspace 'Release' references connection 'old db', which no longer exists."
+      )
+    ).toContain("A tab in “Release” opens “old db”");
+    expect(
+      formatImportWarning(
+        "Workspace “Release” references connection “web”, which matches several connections " +
+          "(in a.json, b.json). The tab was kept but not linked to any of them; rename one."
+      )
+    ).toBe(
+      "A tab in “Release” opens “web”, a name several connections share (in a.json, b.json). " +
+        "The tab stays unlinked: rename one and import again, or pick its connection in the " +
+        "workspace editor."
+    );
+    expect(formatImportWarning("Something else")).toBe("Something else");
+  });
+
+  it("counts the held items not yet confirmed on this machine (#8545)", async () => {
+    const inline = { type: "ssh", config: { host: "h" } };
+    const groups = groupOf([
+      { pendingInitialCommand: "make deploy" },
+      { inlineConfig: inline, inlineConfigUnconfirmed: true },
+      { initialCommand: "ls" },
+    ]);
+    expect(await countHeldImports(groups, [])).toBe(2);
+    expect(await countHeldImports(groups, [await importedCommandKey("make deploy")])).toBe(1);
+    expect(
+      await countHeldImports(groups, [
+        await importedCommandKey("make deploy"),
+        await importedConnectionKey(inline),
+      ])
+    ).toBe(0);
+    expect(await countHeldImports(groupOf([{ initialCommand: "ls" }]), undefined)).toBe(0);
   });
 });
 
