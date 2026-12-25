@@ -44,6 +44,11 @@ import type { SerialLineState } from "@/types/generated/SerialLineState";
 import { resetTerminalTextSize, stepTerminalTextSize } from "@/services/terminalTextSize";
 import { quitApp } from "@/services/quitApp";
 import { isMac } from "@/utils/platform";
+import {
+  EDITOR_COMMAND_ACTIONS,
+  hasActiveEditor,
+  runOnActiveEditor,
+} from "@/services/editorCommands";
 import { canLockPasswords, isMasterPasswordStore, lockPasswordsNow } from "@/utils/credentialLock";
 
 /**
@@ -497,6 +502,21 @@ const SERIAL_LINE_COMMANDS: Record<string, ContextCommand> = {
 };
 
 /**
+ * The file editor's commands (#8666): listed while a file editor tab is active,
+ * run on its editor, the same as the editor's keys and context menu.
+ */
+const EDITOR_COMMANDS: Record<string, ContextCommand> = Object.fromEntries(
+  EDITOR_COMMAND_ACTIONS.map((action) => [
+    action,
+    {
+      isShown: hasActiveEditor,
+      isAvailable: hasActiveEditor,
+      run: () => runOnActiveEditor(action),
+    },
+  ])
+);
+
+/**
  * Registry of context-bound commands, keyed by keybinding action id. Consumed by
  * both the keyboard handler and the command palette so the two never diverge.
  */
@@ -690,4 +710,5 @@ export const CONTEXT_COMMANDS: Record<string, ContextCommand> = {
     run: () => cycleTabGroup(-1),
     unavailableReason: ONE_GROUP,
   },
+  ...EDITOR_COMMANDS,
 };

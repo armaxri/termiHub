@@ -1,5 +1,6 @@
 import { TabContentType, TerminalTab } from "@/types/terminal";
 import { ShortcutScope } from "@/types/keybindings";
+import { firesOnlyInItsOwnView } from "@/services/keybindings";
 
 /**
  * Coarse bucket describing what kind of surface is currently focused, derived
@@ -75,7 +76,8 @@ export function isEventFromTextInput(e: KeyboardEvent): boolean {
  *   the event's origin, which the key routers check themselves (#4773).
  * - `remote-desktop` never fires here: the remote-desktop canvas reads that
  *   binding itself (#4524). Nor does `file-browser`: the focused file browser
- *   or transfer pane matches it (#5540).
+ *   or transfer pane matches it (#5540). Nor does `editor`: the focused file
+ *   editor matches it (#8666).
  *
  * `editor-delegated` keeps bailing for the xterm textarea: the terminal's key
  * router already runs copy/paste/select-all, and firing them here too would
@@ -89,7 +91,7 @@ export function isScopeCompatible(
 ): boolean {
   if (scope === "global" || scope === "yields-to-terminal") return true;
   if (scope === "terminal") return ctx === "terminal" && (!fromTextInput || fromTerminal);
-  if (scope === "remote-desktop" || scope === "file-browser") return false;
+  if (firesOnlyInItsOwnView(scope)) return false;
   // editor-delegated
   return !(ctx === "editor" || ctx === "form" || fromTextInput);
 }

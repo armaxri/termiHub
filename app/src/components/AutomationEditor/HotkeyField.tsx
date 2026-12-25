@@ -7,6 +7,7 @@ import {
   checkConflict,
   eventMatchesCombo,
   formatBindingForDisplay,
+  firesOnlyInItsOwnView,
   getActionScope,
   isShellReservedKey,
   isUnboundCombo,
@@ -53,7 +54,7 @@ export function hotkeyConflict(
   const action = checkConflict(combo);
   const scope = action === null ? null : getActionScope(action);
   // Those two only answer inside their own view.
-  if (action !== null && scope !== "remote-desktop" && scope !== "file-browser") {
+  if (action !== null && scope !== null && !firesOnlyInItsOwnView(scope)) {
     return { keys, user: DEFAULT_BINDINGS.find((b) => b.action === action)?.label ?? action };
   }
   const other = automations.find((a) =>

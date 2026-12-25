@@ -9,6 +9,10 @@ vi.mock("@/services/keybindings", () => ({
   eventMatchesSingleBinding: vi.fn(() => false),
   isShellReservedKey: vi.fn(() => false),
   isEventFromTerminal: vi.fn(() => false),
+  firesOnlyInItsOwnView: (scope: string) =>
+    scope === "remote-desktop" || scope === "file-browser" || scope === "editor",
+  DEFAULT_BINDINGS: [],
+  formatBindingForDisplay: vi.fn(),
   getActionScope: vi.fn((action: string) => {
     if (
       action === "find-in-terminal" ||
