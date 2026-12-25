@@ -4,10 +4,14 @@
  * matching actions with their keys; choosing one opens Settings ▸ Keyboard with
  * its shortcut search filled in.
  */
-import { formatActionBindings, getDefaultBindings } from "@/services/keybindings";
+import {
+  formatActionBindings,
+  getDefaultBindings,
+  isActionCustomized,
+} from "@/services/keybindings";
 import type { KeyBinding, ShortcutCategory } from "@/types/keybindings";
 import { isShortcutCategoryVisible } from "@/utils/experimentalTypes";
-import { containsEveryWord, searchWords } from "./settingsRegistry";
+import { CHANGED_FILTER_WORDS, containsEveryWord, searchWords } from "./settingsRegistry";
 
 /** One shortcut action as the Settings search lists it. */
 export interface ShortcutSearchResult {
@@ -71,6 +75,29 @@ export function searchShortcutActions(
   if (words.length === 0) return [];
   return getDefaultBindings()
     .filter((binding) => isShortcutCategoryVisible(binding.category, experimental))
+    .filter((binding) => containsEveryWord(shortcutSearchText(binding), words))
+    .map((binding) => ({
+      action: binding.action,
+      label: binding.label,
+      keys: formatActionBindings(binding.action),
+    }));
+}
+
+/**
+ * The shortcut actions the user changed from their default (#8912), for the
+ * Settings "changed" filter: every word of `query` besides the filter words
+ * must match, as {@link searchShortcutActions} matches. An action counts as
+ * changed where the Keyboard page offers "Reset to default"
+ * (`isActionCustomized`), so the Changed chip's count and the page agree.
+ */
+export function changedShortcutActions(
+  query: string,
+  { experimental = false }: { experimental?: boolean } = {}
+): ShortcutSearchResult[] {
+  const words = searchWords(query).filter((word) => !CHANGED_FILTER_WORDS.includes(word));
+  return getDefaultBindings()
+    .filter((binding) => isShortcutCategoryVisible(binding.category, experimental))
+    .filter((binding) => isActionCustomized(binding.action))
     .filter((binding) => containsEveryWord(shortcutSearchText(binding), words))
     .map((binding) => ({
       action: binding.action,

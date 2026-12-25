@@ -48,11 +48,13 @@ export interface PaneFileActions {
  * ({@link useFileDelete}, #8802): every item settles on its own and a partial
  * failure names the items that stayed. `host` names the remote machine in
  * the delete confirmation (#7100); leave it out for this computer.
+ * `onCreated` gets a new folder's name, so the list can reveal it (#8931).
  */
 export function usePaneFileActions(
   side: PaneSide,
   listing: PaneListing,
-  host?: string | null
+  host?: string | null,
+  onCreated?: (name: string) => void
 ): PaneFileActions {
   const [newFolderOpen, setNewFolderOpen] = useState(false);
   const { ops, path, entries, refresh } = listing;
@@ -105,6 +107,7 @@ export function usePaneFileActions(
       validate={(name) => entryNameError(name, names, { target: nameTarget })}
       onCreate={createFolder}
       onClose={() => setNewFolderOpen(false)}
+      onCreated={onCreated}
       testId={`transfer-pane-${side}-new-folder-input`}
     />
   ) : null;

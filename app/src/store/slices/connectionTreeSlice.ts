@@ -224,6 +224,13 @@ export interface ConnectionTreeSlice {
    * No-op for a tab that is not a connection editor.
    */
   retargetConnectionEditorFolder: (tabId: string, folderId: string | null) => void;
+  /**
+   * Turn an open new-connection editor into the editor of the connection it
+   * just saved (#8888): its `connectionEditorMeta.connectionId` becomes the
+   * saved id and the tab is titled "Edit: <name>". A prefill no longer applies.
+   * No-op for a tab that is not a connection editor.
+   */
+  retargetConnectionEditor: (tabId: string, connectionId: string, name: string) => void;
 }
 
 /**
@@ -424,6 +431,26 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
           tabContent: {
             ...state.tabContent,
             [tabId]: { ...content, connectionEditorMeta: { ...meta, folderId } },
+          },
+        };
+      });
+    },
+
+    retargetConnectionEditor: (tabId, connectionId, name) => {
+      set((state) => {
+        const content = state.tabContent[tabId];
+        const meta = content?.connectionEditorMeta;
+        if (!meta) return {};
+        const { prefill: _prefill, ...rest } = meta;
+        return {
+          tabContent: {
+            ...state.tabContent,
+            [tabId]: {
+              ...content,
+              title: `Edit: ${name}`,
+              autoTitle: undefined,
+              connectionEditorMeta: { ...rest, connectionId },
+            },
           },
         };
       });

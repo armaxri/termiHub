@@ -10,11 +10,13 @@ import {
   getStackCapacity,
   getStackEntries,
   holdBackCandidate,
+  makeWayCandidate,
   setStackCapacity,
   setStackHeldCount,
   stackClear,
   stackRemove,
   stackShow,
+  type StackEntry,
   type StackKind,
 } from "./toastStackModel";
 import { t } from "@/i18n/catalog";
@@ -256,6 +258,7 @@ function adoptSonnerId(id: string | number): string | number {
 function dismissById(id: string | number): void {
   cancelRedismiss(id);
   shownTransient.delete(id);
+  shownPersistent.delete(id);
   const sonnerId = sonnerIdOf(id);
   unstack(sonnerId);
   retireSonnerId(id);
@@ -326,6 +329,20 @@ interface TransientSpec {
  */
 const shownTransient = new Map<string | number, TransientSpec>();
 
+/** An error or warning toast on screen, kept so it can be shown again in front (#8878). */
+interface PersistentSpec {
+  kind: "error" | "warning";
+  message: string;
+  opts: ToastOptions & { id: string | number };
+  /** The lifetime it shows with, in ms (`Infinity` when it persists). */
+  duration: number;
+  /** When it went on screen (`clock.now()`). */
+  shownAt?: number;
+}
+
+/** The error and warning toasts on screen, by id (#8878). */
+const shownPersistent = new Map<string | number, PersistentSpec>();
+
 /**
  * Success/info toasts waiting for the docked stack to undock (#5715), oldest
  * first. Keyed by id, so a newer toast with the same id replaces the older.
@@ -338,28 +355,45 @@ const MAX_DEFERRED = 10;
 /** Whether success/info toasts are deferred right now (#5715). */
 let deferring = false;
 
-/** A plain success/info toast held back so a failure stays in view (#8553). */
+/**
+ * A toast held back off the stack: a plain success/info toast so a failure
+ * stays in view (#8553), or a toast without a button so one with a button
+ * stays in view (#8878). Exactly one of `transient` and `persistent` is set.
+ */
 interface HeldToast {
-  spec: TransientSpec;
+  transient?: TransientSpec;
+  persistent?: PersistentSpec;
   /** When its lifetime runs out (`clock.now()` time; `Infinity` if it persists). */
   until: number;
   timer: ReturnType<typeof setTimeout> | undefined;
 }
 
 /**
- * Plain success/info toasts taken off the stack because a failure would have
- * been out of view behind them (#8553), oldest first. Each comes back once
- * the stack has room, with the lifetime it has left; one whose lifetime runs
- * out while held is dropped (it is in the notification history).
+ * Toasts taken off the stack because a failure, or a toast with a button,
+ * would have been out of view behind them, oldest first. Each comes back
+ * once the stack has room, with the lifetime it has left; one whose lifetime
+ * runs out while held is dropped (it is in the notification history).
  */
 const heldBack = new Map<string | number, HeldToast>();
+
+/** Tell the stack mirror how many toasts are held, and which are failures. */
+function publishHeld(): void {
+  const failures: (string | number)[] = [];
+  for (const [id, held] of heldBack) if (held.persistent) failures.push(id);
+  setStackHeldCount(heldBack.size, failures);
+}
 
 /** Whether {@link rebalance} is running, so the changes it makes do not re-enter it. */
 let rebalancing = false;
 
 /** Put a toast shown under `sonnerId` on the stack mirror, then rebalance. */
-function stack(sonnerId: string | number, id: string | number, kind: StackKind): void {
-  stackShow({ sonnerId, id, kind });
+function stack(
+  sonnerId: string | number,
+  id: string | number,
+  kind: StackKind,
+  actionable = false
+): void {
+  stackShow({ sonnerId, id, kind, actionable });
   rebalance();
 }
 
@@ -375,49 +409,89 @@ function dropHeld(id: string | number): void {
   if (!held) return;
   if (held.timer !== undefined) clock.clearTimeout(held.timer);
   heldBack.delete(id);
-  setStackHeldCount(heldBack.size);
+  publishHeld();
 }
 
-/** Take the plain toast `id` off the stack and hold it back (#8553). */
+/** Take the toast `id` off the stack and hold it back (#8553, #8878). */
 function holdBack(id: string | number): void {
-  const spec = shownTransient.get(id);
-  if (!spec) {
+  const transient = shownTransient.get(id);
+  const persistent = shownPersistent.get(id);
+  if (!transient && !persistent) {
     // Not a toast this module shows any more: drop it from the mirror.
     stackRemove(sonnerIdOf(id));
     return;
   }
-  const remaining = remainingLifetime(spec);
+  const remaining = transient
+    ? remainingLifetime(transient)
+    : remainingPersistent(persistent as PersistentSpec);
   dismissById(id);
+  keepHeld(id, { transient, persistent }, remaining);
+}
+
+/** Hold `toast` back as `id` for the `remaining` ms of its lifetime. */
+function keepHeld(
+  id: string | number,
+  toast: Pick<HeldToast, "transient" | "persistent">,
+  remaining: number
+): void {
   const timer = Number.isFinite(remaining)
     ? clock.setTimeout(() => dropHeld(id), Math.max(0, remaining))
     : undefined;
-  heldBack.set(id, { spec, until: clock.now() + remaining, timer });
-  setStackHeldCount(heldBack.size);
+  heldBack.set(id, { ...toast, until: clock.now() + remaining, timer });
+  publishHeld();
 }
 
 /**
- * Keep failures in view (#8553): while a failure or warning is out of view and
- * a plain success/info toast is in view, hold that toast back; while the stack
- * has room, show the held toasts again, oldest first.
+ * Whether the new toast `entry` would be held back the moment it went on the
+ * stack (#8878). Such a toast is held at once instead of drawn and taken down
+ * again, so it never flashes up over the toast it makes way for.
+ */
+function heldOnArrival(entry: StackEntry): boolean {
+  const entries = getStackEntries();
+  if (entries.some((e) => e.sonnerId === entry.sonnerId)) return false;
+  const next = [entry, ...entries];
+  const capacity = getStackCapacity();
+  const candidate = holdBackCandidate(next, capacity) ?? makeWayCandidate(next, capacity);
+  return candidate?.sonnerId === entry.sonnerId;
+}
+
+/** Show the held toast `held` again with `remaining` ms of its lifetime left. */
+function showHeld(held: HeldToast, remaining: number): void {
+  if (held.persistent) {
+    showPersistent({ ...held.persistent, duration: remaining });
+    return;
+  }
+  const spec = held.transient as TransientSpec;
+  const duration = Number.isFinite(remaining) ? remaining : spec.opts.duration;
+  showTransient({ ...spec, opts: { ...spec.opts, duration } });
+}
+
+/**
+ * Keep failures and buttons in view: while a failure or warning is out of
+ * view and a plain success/info toast is in view, hold that toast back
+ * (#8553); while a toast with a button is out of view behind a toast without
+ * one, hold that one back (#8878); while the stack has room, show the held
+ * toasts again, oldest first.
  */
 function rebalance(): void {
   if (rebalancing) return;
   rebalancing = true;
   try {
     for (;;) {
-      const candidate = holdBackCandidate(getStackEntries(), getStackCapacity());
+      const entries = getStackEntries();
+      const capacity = getStackCapacity();
+      const candidate = holdBackCandidate(entries, capacity) ?? makeWayCandidate(entries, capacity);
       if (candidate) {
         holdBack(candidate.id);
         continue;
       }
       const oldest = heldBack.entries().next().value;
-      if (!oldest || getStackEntries().length >= getStackCapacity()) break;
+      if (!oldest || entries.length >= capacity) break;
       const [id, held] = oldest;
       dropHeld(id);
       const remaining = held.until - clock.now();
       if (remaining <= 0) continue;
-      const duration = Number.isFinite(remaining) ? remaining : held.spec.opts.duration;
-      showTransient({ ...held.spec, opts: { ...held.spec.opts, duration } });
+      showHeld(held, remaining);
     }
   } finally {
     rebalancing = false;
@@ -560,26 +634,48 @@ function raisePersistent(
   // One without an id gets one, so its history entry can dismiss it.
   const opts = recorded(kind, message, withActionMinimum(withId(given), PERSIST_DURATION));
   dropHeld(opts.id);
+  trackTransient(opts.id, false);
+  trackModalStale(opts.id, opts.dismissOnModal);
+  showPersistent({ kind, message, opts, duration: opts.duration ?? PERSIST_DURATION });
+  return opts.id;
+}
+
+/** The lifetime the error or warning `spec` has left now. */
+function remainingPersistent(spec: PersistentSpec): number {
+  if (!Number.isFinite(spec.duration)) return spec.duration;
+  return Math.max(0, spec.duration - (clock.now() - (spec.shownAt ?? clock.now())));
+}
+
+/** Put the error or warning `spec` on screen (already recorded). */
+function showPersistent(spec: PersistentSpec): void {
+  const { kind, message, opts } = spec;
+  cancelRedismiss(opts.id);
   const show = kind === "error" ? sonnerToast.error : sonnerToast.warning;
   const sonnerId = sonnerIdOf(opts.id);
+  const actionable = Boolean(opts.action || opts.cancel);
+  if (heldOnArrival({ sonnerId, id: opts.id, kind: "failure", actionable })) {
+    keepHeld(opts.id, { persistent: spec }, spec.duration);
+    return;
+  }
+  const shown: PersistentSpec = { ...spec, shownAt: clock.now() };
+  shownPersistent.set(opts.id, shown);
   // Its close button, a button and a timer all take it off the stack mirror.
-  const off = () => unstack(sonnerId);
+  const off = () => {
+    if (shownPersistent.get(opts.id) === shown) shownPersistent.delete(opts.id);
+    unstack(sonnerId);
+  };
   show(message, {
     id: sonnerId,
     description: descriptionNode(opts.description, opts.details, opts.testId, opts.link),
     ...toastGlyphIcon(opts.glyph),
-    duration: opts.duration ?? PERSIST_DURATION,
+    duration: spec.duration,
     action: sonnerAction(forgetting(opts.action, off)),
     cancel: sonnerAction(forgetting(opts.cancel, off)),
     testId: opts.testId,
     onDismiss: off,
     onAutoClose: off,
   });
-  const { id } = opts;
-  trackTransient(id, false);
-  trackModalStale(id, opts.dismissOnModal);
-  stack(sonnerId, id, "failure");
-  return id;
+  stack(sonnerId, opts.id, "failure", actionable);
 }
 
 /**
@@ -710,6 +806,7 @@ function showTransient(spec: TransientSpec): string | number {
   const { id } = spec.opts;
   cancelRedismiss(id);
   dropHeld(id);
+  shownPersistent.delete(id);
   trackTransient(id, true);
   trackModalStale(id, spec.opts.dismissOnModal);
   const hidden = hiddenOffers.get(id);
@@ -756,7 +853,7 @@ function showTransient(spec: TransientSpec): string | number {
     onDismiss: forget,
     onAutoClose: forget,
   });
-  stack(sonnerId, id, offersAction(spec) ? "offer" : "plain");
+  stack(sonnerId, id, offersAction(spec) ? "offer" : "plain", offersAction(spec));
   return id;
 }
 
@@ -963,6 +1060,7 @@ export const toast: ToastApi = {
   loading(message, opts) {
     cancelRedismiss(opts?.id);
     forgetTransientSpec(opts?.id);
+    if (opts?.id !== undefined) shownPersistent.delete(opts.id);
     const given = sonnerIdOf(opts?.id);
     // Filled in once sonner gave the toast its id (when the caller gave none).
     let sonnerId = given;
@@ -1020,6 +1118,7 @@ export const toast: ToastApi = {
       modalStaleIds.clear();
       deferredTransient.clear();
       shownTransient.clear();
+      shownPersistent.clear();
       hiddenOffers.clear();
       for (const held of heldBack.values()) {
         if (held.timer !== undefined) clock.clearTimeout(held.timer);
@@ -1040,7 +1139,7 @@ export const toast: ToastApi = {
     const ids = Array.from(transientIds).filter((id) => !isOffer(id));
     for (const id of ids) transientIds.delete(id);
     deferredTransient.clear();
-    for (const id of Array.from(heldBack.keys())) dropHeld(id);
+    for (const [id, held] of Array.from(heldBack)) if (held.transient) dropHeld(id);
     clearInline();
     for (const id of ids) dismissById(id);
   },

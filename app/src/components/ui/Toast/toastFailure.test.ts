@@ -26,6 +26,10 @@ function lastOpts(): Record<string, unknown> {
 
 describe("toast.failure (#6903)", () => {
   beforeEach(() => {
+    // The mocked sonner never closes a toast: start each test on an empty
+    // stack, so a toast an earlier test left held back (#8878) is not shown
+    // again and taken for the last one raised.
+    toast.dismiss();
     vi.clearAllMocks();
   });
 

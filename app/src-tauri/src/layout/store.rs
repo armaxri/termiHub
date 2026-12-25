@@ -31,9 +31,9 @@ use serde_json::Value;
 
 use termihub_core::layout::panel_tree::{
     contains_panel_id, create_leaf_panel, edge_to_split, find_leaf, find_leaf_by_tab,
-    generate_panel_id, get_all_leaves, normalize_sizes, remove_leaf, sanitize_tree, simplify_tree,
-    split_leaf, split_leaf_with_id, update_leaf, Direction, DropEdge, LeafPanel, PanelNode,
-    Position, SplitContainer, Tab,
+    generate_panel_id, get_all_leaves, merge_target_leaf, normalize_sizes, remove_leaf,
+    sanitize_tree, simplify_tree, split_leaf, split_leaf_with_id, update_leaf, Direction, DropEdge,
+    LeafPanel, PanelNode, Position, SplitContainer, Tab,
 };
 
 /// A rejectable layout-intent failure. Maps to an intent ack `(code, message)`
@@ -397,6 +397,10 @@ impl LayoutStore {
             .id
             .clone();
         let detached = update_leaf(&group.root, &leaf_id, |leaf| with_tab_removed(leaf, tab_id));
+        let emptied = find_leaf(&detached, &leaf_id).is_some_and(|l| l.tabs.is_empty());
+        if emptied && get_all_leaves(&detached).len() > 1 {
+            focus_merge_neighbour(group, &detached, &leaf_id);
+        }
         let pruned = remove_leaf_if_empty(&detached, &leaf_id);
         group.root = simplify_tree(&pruned);
         fix_active(group);
@@ -452,7 +456,9 @@ impl LayoutStore {
             // Sole leaf: the frontend leaves the tree untouched; match it.
             return Ok(());
         }
-        let removed = remove_leaf(&group.root, panel_id).unwrap_or_else(single_empty_leaf);
+        let before = group.root.clone();
+        focus_merge_neighbour(group, &before, panel_id);
+        let removed = remove_leaf(&before, panel_id).unwrap_or_else(single_empty_leaf);
         group.root = simplify_tree(&removed);
         fix_active(group);
         Ok(())
@@ -1002,8 +1008,20 @@ fn remove_leaf_if_empty(root: &PanelNode, leaf_id: &str) -> PanelNode {
     }
 }
 
+/// Hand focus to `leaf_id`'s merge neighbour in `root` (the tree *before*
+/// `leaf_id` is removed) when `leaf_id` holds the group's focus (#8863). The
+/// neighbour is the panel [`remove_leaf`] gives the freed space to; focus on any
+/// other panel stays put. Mirrors the frontend `focusAfterRemoval`.
+fn focus_merge_neighbour(group: &mut GroupLayout, root: &PanelNode, leaf_id: &str) {
+    if group.active_panel_id.as_deref() == Some(leaf_id) {
+        if let Some(neighbour) = merge_target_leaf(root, leaf_id) {
+            group.active_panel_id = Some(neighbour.id.clone());
+        }
+    }
+}
+
 /// Repoint a group's `active_panel_id` at an existing leaf when the current one
-/// is gone.
+/// is gone, falling back to the first leaf.
 fn fix_active(group: &mut GroupLayout) {
     let still_present = group
         .active_panel_id
@@ -1052,3 +1070,7 @@ fn generate_group_id() -> String {
 #[cfg(test)]
 #[path = "store_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "store_close_neighbour_tests.rs"]
+mod close_neighbour_tests;

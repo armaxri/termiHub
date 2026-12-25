@@ -1534,6 +1534,22 @@ function isStaleInterfaceSizeOverride(action: string, combo: KeyCombo | KeyCombo
   return combosEqual(combo, isMac() ? legacy[0] : legacy[1]);
 }
 
+/**
+ * Why {@link setOverrides} would drop the override `combo` for `action`, or
+ * `null` when it is kept (#8911): `"unusable"` for a modifier-only action given
+ * a chord that would trap the user, `"old-default"` for an interface size key
+ * from before #6754. An import preview skips such an entry and says why,
+ * rather than counting it.
+ */
+export function overrideRejection(
+  action: string,
+  combo: KeyCombo | KeyCombo[]
+): "unusable" | "old-default" | null {
+  if (!isAcceptableOverride(action, combo)) return "unusable";
+  if (isStaleInterfaceSizeOverride(action, combo)) return "old-default";
+  return null;
+}
+
 /** Set user overrides from persisted settings. */
 export function setOverrides(entries: KeybindingOverrideEntry[]): void {
   overrides = entries
@@ -1723,6 +1739,21 @@ export function releaseBindingFrom(action: string, candidate: KeyCombo | KeyComb
   );
   if (kept.length === 0) unbindAction(action);
   else setOverride(action, kept[0]);
+}
+
+/**
+ * Give `action` the binding `combo`, taking it from every action that holds it
+ * (#8911): the "take it" choice for an import conflict, released the same way
+ * as a recording's Reassign ({@link releaseBindingFrom}). Bounded by the
+ * number of actions, so it always terminates.
+ */
+export function takeBinding(action: string, combo: KeyCombo | KeyCombo[]): void {
+  let owner = checkConflict(combo, action);
+  for (let left = DEFAULT_BINDINGS.length; owner && left > 0; left--) {
+    releaseBindingFrom(owner, combo);
+    owner = checkConflict(combo, action);
+  }
+  setOverride(action, combo);
 }
 
 /** The platform default binding of `action`, or `null` when it ships unbound. */
@@ -1985,6 +2016,60 @@ export function isShellReservedKey(event: KeyboardEvent): boolean {
   }
 
   return false;
+}
+
+/**
+ * Whether `combo` is a key {@link isShellReservedKey} hands to a focused
+ * terminal while pass-through is on (#8909): Ctrl+letter, Ctrl+\ [ ] or
+ * Alt+letter, without Shift or Cmd. Read from a recorded or stored combo,
+ * whose letter is the physical key (see `recordedKeyFromEvent`).
+ */
+export function isShellReservedCombo(combo: KeyCombo): boolean {
+  if (combo.meta || combo.shift) return false;
+  const letter = /^[a-z]$/i.test(combo.key);
+  if (combo.ctrl && !combo.alt) return letter || ["\\", "[", "]"].includes(combo.key);
+  if (combo.alt && !combo.ctrl) return letter;
+  return false;
+}
+
+/**
+ * Whether `binding` of `action` never fires while a terminal has the focus,
+ * because pass-through hands one of its keys to the shell there (#8909).
+ * Actions that never fire in a terminal (a file editor's, a file browser's,
+ * the remote desktop's) or that yield their key to it on purpose are not
+ * affected: the key was never meant to work there.
+ */
+export function staysWithShell(action: string, binding: KeyCombo | KeyCombo[]): boolean {
+  const scope = getActionScope(action);
+  if (scope === "yields-to-terminal" || firesOnlyInItsOwnView(scope)) return false;
+  if (isUnboundCombo(binding)) return false;
+  return normalizeSequence(binding).some(isShellReservedCombo);
+}
+
+/**
+ * Whether one of `action`'s effective bindings, alternates included, stays
+ * with the shell while a terminal has the focus (#8909): see
+ * {@link staysWithShell}. Settings marks such a row while pass-through is on.
+ */
+export function actionStaysWithShell(action: string): boolean {
+  return getEffectiveBindings(action).some((binding) => staysWithShell(action, binding));
+}
+
+/**
+ * `binding` with Shift added to each key the shell keeps (#8909), so it also
+ * works while a terminal has the focus: Ctrl+R becomes Ctrl+Shift+R. A letter
+ * is written upper case, as a recorded Shift+letter is.
+ */
+export function withShiftForTerminal(binding: KeyCombo | KeyCombo[]): KeyCombo | KeyCombo[] {
+  const shifted = (combo: KeyCombo): KeyCombo =>
+    isShellReservedCombo(combo)
+      ? {
+          ...combo,
+          key: /^[a-z]$/i.test(combo.key) ? combo.key.toUpperCase() : combo.key,
+          shift: true,
+        }
+      : combo;
+  return Array.isArray(binding) ? binding.map(shifted) : shifted(binding);
 }
 
 /**

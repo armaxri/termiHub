@@ -21,6 +21,7 @@ import {
   TerminalTab,
   TabContent,
   LeafPanel,
+  PanelNode,
   ConnectionConfig,
   DropEdge,
   TabGroup,
@@ -64,6 +65,7 @@ import { mirrorSessionIntent, mirrorSessionLive } from "@/store/sessionBridge";
 import { currentSettingsView } from "@/store/settingsBridge";
 import { localShellProgram, newTerminalShell } from "@/utils/defaultShellConfig";
 import { createLayoutCommit } from "./layoutCommit";
+import { mergeTargetLeaf } from "@/utils/panelTargets";
 import { numberedTabTitle } from "@/utils/defaultTabTitle";
 import { shellDisplayName } from "@/utils/shellLabels";
 import { prunedSessionState, prunedTabState, releaseTabFromSharedRegions } from "../tabTeardown";
@@ -305,6 +307,23 @@ function moveBesideSibling(
   // Removing `from` shifts every later index down by one.
   const to = sibling < from ? sibling + 1 : sibling;
   if (to !== from) state.reorderTabs(panelId, from, to);
+}
+
+/**
+ * The active panel after `removedId` left the tree (#8863). Focus moves to the
+ * merge neighbour only when the removed panel held it; otherwise it stays put.
+ * Falls back to the first survivor if the neighbour is somehow gone, mirroring
+ * the Rust `fix_active` fallback.
+ */
+function focusAfterRemoval(
+  activePanelId: string | null,
+  removedId: string,
+  neighbourId: string | null,
+  rootPanel: PanelNode
+): string | null {
+  if (activePanelId !== removedId) return activePanelId;
+  if (neighbourId && findLeaf(rootPanel, neighbourId)) return neighbourId;
+  return getAllLeaves(rootPanel)[0]?.id ?? null;
 }
 
 export const createLayoutSlice: StateCreator<AppState, [], [], LayoutSlice> = (set, get) => {
@@ -774,11 +793,16 @@ export const createLayoutSlice: StateCreator<AppState, [], [], LayoutSlice> = (s
         const allLeaves = getAllLeaves(rootPanel);
         const updatedLeaf = findLeaf(rootPanel, panelId);
         if (updatedLeaf && updatedLeaf.tabs.length === 0 && allLeaves.length > 1) {
+          // The merge neighbour takes the space and, when this panel held it, the focus (#8863).
+          const neighbourId = mergeTargetLeaf(rootPanel, panelId)?.id ?? null;
           const removed = removeLeaf(rootPanel, panelId);
           rootPanel = removed ? simplifyTree(removed) : rootPanel;
-          const newLeaves = getAllLeaves(rootPanel);
-          const activePanelId =
-            state.activePanelId === panelId ? (newLeaves[0]?.id ?? null) : state.activePanelId;
+          const activePanelId = focusAfterRemoval(
+            state.activePanelId,
+            panelId,
+            neighbourId,
+            rootPanel
+          );
           return {
             rootPanel,
             activePanelId,
@@ -974,8 +998,8 @@ export const createLayoutSlice: StateCreator<AppState, [], [], LayoutSlice> = (s
 
     removePanel: (panelId) => {
       // Local reducer — the retained rollback/resilience fallback. Drops a whole
-      // leaf panel and simplifies; repoints focus onto the first survivor when
-      // the removed panel held it.
+      // leaf panel and simplifies; repoints focus onto its merge neighbour when
+      // the removed panel held it (#8863).
       // The sole-leaf case is a no-op both here and in the store, so skip it.
       if (getAllLeaves(curLayout().rootPanel).length <= 1) return;
       // Reopen closed tab can bring its tabs back (#6161).
@@ -988,12 +1012,17 @@ export const createLayoutSlice: StateCreator<AppState, [], [], LayoutSlice> = (s
         const allLeaves = getAllLeaves(state.rootPanel);
         if (allLeaves.length <= 1) return state;
 
+        // The merge neighbour takes the space and, when this panel held it, the focus (#8863).
+        const neighbourId = mergeTargetLeaf(state.rootPanel, panelId)?.id ?? null;
         const removed = removeLeaf(state.rootPanel, panelId);
         if (!removed) return state;
         const rootPanel = simplifyTree(removed);
-        const newLeaves = getAllLeaves(rootPanel);
-        const activePanelId =
-          state.activePanelId === panelId ? (newLeaves[0]?.id ?? null) : state.activePanelId;
+        const activePanelId = focusAfterRemoval(
+          state.activePanelId,
+          panelId,
+          neighbourId,
+          rootPanel
+        );
         return { rootPanel, activePanelId };
       });
 

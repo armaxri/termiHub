@@ -340,10 +340,12 @@ context menu, listing that agent's folders and its top level.
 
 ## Links in terminal output
 
-| Action                        | macOS                | Windows / Linux      |
-| ----------------------------- | -------------------- | -------------------- |
-| Open a link                   | `Cmd`+click          | `Ctrl`+click         |
-| Open link / Copy link address | Right-click the link | Right-click the link |
+| Action                         | macOS                | Windows / Linux      |
+| ------------------------------ | -------------------- | -------------------- |
+| Open a link                    | `Cmd`+click          | `Ctrl`+click         |
+| Open link / Copy link address  | Right-click the link | Right-click the link |
+| Open a file path in the editor | `Cmd`+click          | `Ctrl`+click         |
+| Open file / Copy path          | Right-click the path | Right-click the path |
 
 A plain click on a link does not open it. Hovering a link shows its address and
 the key that opens it.
@@ -953,6 +955,16 @@ or <kbd>Tab</kbd> to it and press <kbd>Enter</kbd> or <kbd>Space</kbd> — to
   [Function keys belong to the terminal program](#function-keys-belong-to-the-terminal-program)).
   Add <kbd>Ctrl</kbd>, <kbd>Alt</kbd> or <kbd>Cmd</kbd>. Actions that already
   yield to a focused terminal (their row says so) accept the plain key.
+- A shell-reserved key (see
+  [Terminal-focus pass-through](#terminal-focus-pass-through)) is set, but
+  while pass-through is on a line under the row says it stays with the shell
+  while a terminal has the focus, with the automation hotkey field's words.
+  **Use Ctrl+Shift+R** (the same keys with <kbd>Shift</kbd>) takes the variant
+  that also works in terminals, when no other action has it. Actions that
+  never fire in a terminal (file editor, file browser, remote desktop) are not
+  warned. Any row whose binding the shell keeps reads "Not in a focused
+  terminal: the program there keeps the key", and loses that note when
+  pass-through is switched off.
 - A combination another action already uses is explained in a line under the
   row, naming that action. **Reassign** moves it to this row (the other action
   loses it, with an Undo toast); **Cancel** keeps both unchanged.
@@ -977,6 +989,36 @@ Recorded chords fire through the same chord matcher the built-in defaults use.
 If a user has previously customized their bindings into a conflicting state,
 **Settings → Keyboard → Reset to safer defaults** clears every
 override and re-applies the conflict-avoiding defaults.
+
+## Exporting and importing shortcuts
+
+**Settings → Keyboard → Export shortcuts** saves your custom bindings to a
+JSON file, together with the system it was exported on (`"platform": "mac"`,
+`"windows"` or `"linux"`).
+
+**Import shortcuts** replaces your custom bindings with a file's, but shows a
+preview first. Nothing changes until you choose **Import**:
+
+- **Will change** lists each binding as `Action: old → new`.
+- **Keys other actions use** lists entries whose key another action already
+  has, naming that action. They are skipped unless you tick them; a ticked
+  one takes the key, and the other action loses it.
+- **Skipped** lists entries that are never applied, each with its reason: an
+  action this version does not have, a key the recorder refuses (a plain
+  function key on an action that works in terminals, or an unusable release
+  chord), an old default, or an action listed twice.
+- **Back to default** lists your custom bindings the file does not set.
+- A file from a Mac imported on Windows or Linux offers **Convert Cmd to
+  Ctrl**, on by default, so <kbd>Cmd</kbd>+<kbd>K</kbd> becomes
+  <kbd>Ctrl</kbd>+<kbd>K</kbd> instead of a Win or Super key the system keeps.
+  A Windows or Linux file on a Mac offers **Convert Ctrl to Cmd**. A binding
+  that repeats the other system's default takes this system's default. An
+  older file that does not name its system still imports; when it holds
+  <kbd>Cmd</kbd> bindings and this is not a Mac, the preview says so and offers
+  the conversion, off.
+
+The toast counts only what was applied ("Imported 9 shortcuts, skipped 3") and
+offers **Undo**, which brings back the bindings you had before.
 
 ## When to override
 

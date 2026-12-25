@@ -7,6 +7,7 @@ import { SettingsHelpTip } from "./SettingsHelpTip";
 import { SettingDefaultMarker } from "./SettingDefaultMarker";
 import type { SettingDefaultState } from "./settingDefault";
 import { settingAnchorProps } from "./settingsAnchors";
+import { useSettingReset } from "./settingsResetUndo";
 import {
   SETTINGS_FIELD_ATTR,
   SettingsNotSavedMark,
@@ -153,12 +154,14 @@ export function SettingsField({
   // save failed (#7135).
   const fieldId = useId();
   const saveStatus = useSaveStatusFor(fieldId);
+  // Focus to the control, an announcement and Undo after a reset (#8912).
+  const handleReset = useSettingReset(fieldId, label, defaultState);
   const hasHelp = help !== undefined && help !== null && help !== false;
   const hasActions = actions !== undefined && actions !== null && actions !== false;
   const marker = defaultState ? (
     <SettingDefaultMarker
       isDefault={defaultState.isDefault}
-      onReset={defaultState.onReset}
+      onReset={handleReset}
       name={label}
       defaultText={defaultState.defaultText}
       data-testid={defaultState.testId ?? controlTestId(children)}

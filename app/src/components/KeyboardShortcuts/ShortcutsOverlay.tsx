@@ -5,11 +5,19 @@ import { useAppStore } from "@/store/appStore";
 import { useExperimentalFeatures } from "@/hooks/useExperimentalFeatures";
 import { isShortcutCategoryVisible } from "@/utils/experimentalTypes";
 import { ShortcutCategory, ShortcutScope, KeyBinding } from "@/types/keybindings";
-import { getDefaultBindings, formatActionBindings } from "@/services/keybindings";
+import {
+  getDefaultBindings,
+  formatActionBindings,
+  findKeybindingCollisions,
+} from "@/services/keybindings";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { LocalKeysRows, matchingLocalKeyRows } from "./LocalKeysRows";
 import { shortcutMatchesQuery } from "./shortcutSearch";
 import { UnsetShortcut } from "./UnsetShortcut";
+import {
+  KeybindingCollisionNote,
+  rowCollisionOf,
+} from "@/components/Settings/KeybindingCollisionNote";
 import "./ShortcutsOverlay.css";
 import { noResultsLabel, searchPlaceholder } from "@/utils/searchHighlight";
 
@@ -161,6 +169,9 @@ export function ShortcutsOverlay({ open, onOpenChange }: ShortcutsOverlayProps) 
     searchRef.current?.focus();
   };
 
+  // Keys two actions share (#8917), marked on both rows as in Settings (#8910).
+  const collisions = findKeybindingCollisions();
+
   const rows = shortcutRows(
     bindings,
     bindings.filter((b) => bindingMatches(b, query))
@@ -170,6 +181,22 @@ export function ShortcutsOverlay({ open, onOpenChange }: ShortcutsOverlayProps) 
     label: CATEGORY_LABELS[cat],
     rows: rows.filter((r) => r.binding.category === cat),
   })).filter((g) => g.rows.length > 0 && isShortcutCategoryVisible(g.category, experimental));
+
+  /**
+   * "Show" on a shared-key note (#8917): scroll to the other action's row,
+   * emptying a search that hides it. A second key is listed on its action's row.
+   */
+  const handleShowCollision = (other: KeyBinding) => {
+    const rowAction = other.sameActionAs ?? other.action;
+    const hidden = !rows.some((r) => r.binding.action === rowAction);
+    if (hidden) setQuery("");
+    requestAnimationFrame(() => {
+      document
+        .querySelector(`[data-testid="shortcut-row-${rowAction}"]`)
+        ?.scrollIntoView?.({ block: "center" });
+    });
+  };
+
   const localRows = matchingLocalKeyRows(query);
   const nothingMatches = groupedRows.length === 0 && localRows.length === 0;
 
@@ -225,32 +252,48 @@ export function ShortcutsOverlay({ open, onOpenChange }: ShortcutsOverlayProps) 
                 const { binding } = row;
                 const keys = rowKeys(row);
                 const scopeHint = SCOPE_HINTS[rowScope(row)];
+                const shared = [binding, ...row.companions].flatMap((member) => {
+                  const collision = rowCollisionOf(collisions, bindings, member.action);
+                  return collision ? [{ member, collision }] : [];
+                });
                 return (
-                  <tr key={binding.action} data-testid={`shortcut-row-${binding.action}`}>
-                    <td className="shortcuts-overlay__action">
-                      {binding.displayLabel ?? binding.label}
-                      {scopeHint && <span className="shortcuts-overlay__scope">{scopeHint}</span>}
-                    </td>
-                    <td className="shortcuts-overlay__binding">
-                      {keys.length === 0 ? (
-                        // Plain text, not a key cap: no key is called "Not set" (#6478).
-                        <UnsetShortcut data-testid={`shortcut-unset-${binding.action}`} />
-                      ) : (
-                        keys.map((key) => (
-                          <span
-                            key={key.action}
-                            className="shortcuts-overlay__key"
-                            data-testid={`shortcut-key-${key.action}`}
-                          >
-                            <kbd>{key.text}</kbd>
-                            {key.note && (
-                              <span className="shortcuts-overlay__key-note"> {key.note}</span>
-                            )}
-                          </span>
-                        ))
-                      )}
-                    </td>
-                  </tr>
+                  <Fragment key={binding.action}>
+                    <tr data-testid={`shortcut-row-${binding.action}`}>
+                      <td className="shortcuts-overlay__action">
+                        {binding.displayLabel ?? binding.label}
+                        {scopeHint && <span className="shortcuts-overlay__scope">{scopeHint}</span>}
+                      </td>
+                      <td className="shortcuts-overlay__binding">
+                        {keys.length === 0 ? (
+                          // Plain text, not a key cap: no key is called "Not set" (#6478).
+                          <UnsetShortcut data-testid={`shortcut-unset-${binding.action}`} />
+                        ) : (
+                          keys.map((key) => (
+                            <span
+                              key={key.action}
+                              className="shortcuts-overlay__key"
+                              data-testid={`shortcut-key-${key.action}`}
+                            >
+                              <kbd>{key.text}</kbd>
+                              {key.note && (
+                                <span className="shortcuts-overlay__key-note"> {key.note}</span>
+                              )}
+                            </span>
+                          ))
+                        )}
+                      </td>
+                    </tr>
+                    {shared.map(({ member, collision }) => (
+                      <KeybindingCollisionNote
+                        key={`collision-${member.action}`}
+                        binding={member}
+                        collision={collision}
+                        colSpan={2}
+                        onShow={() => handleShowCollision(collision.others[0])}
+                        onChange={handleEditShortcuts}
+                      />
+                    ))}
+                  </Fragment>
                 );
               })}
             </Fragment>

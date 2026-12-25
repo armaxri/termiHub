@@ -28,6 +28,7 @@ import {
   type RadioGroupOption,
 } from "@/components/ui";
 import { StillNeededMessage } from "@/components/ui/StillNeededMessage";
+import { leaveUnsavedDialog, unsavedSaveBlocked } from "@/components/ui/unsavedSaveBlocked";
 import { saveUnlessRefused, useRefusedSave } from "@/components/ui/useRefusedSave";
 import { useEditorKeyboard } from "@/hooks/useEditorKeyboard";
 import { useServiceContext } from "@/hooks/useServiceContext";
@@ -1132,16 +1133,21 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
           tab.stopAsking();
           tab.close();
         }}
-        onSaveAndClose={
-          canSave
-            ? async () => {
-                // Save closes the tab on success; on failure it throws, the
-                // Button toasts the error and the prompt stays up.
-                await handleSave(false);
-                tab.stopAsking();
-              }
-            : undefined
-        }
+        onSaveAndClose={async () => {
+          // Nothing can be saved yet (#8893): leave the prompt and go to the
+          // problem, as the connection editor does (#8886).
+          if (!canSave) return leaveUnsavedDialog(tab.stopAsking, () => handleSave(false));
+          // Save closes the tab on success; on failure it throws, the Button
+          // toasts the error and the prompt stays up.
+          await handleSave(false);
+          tab.stopAsking();
+        }}
+        saveBlocked={unsavedSaveBlocked(stillNeeded, (key) =>
+          leaveUnsavedDialog(tab.stopAsking, () => {
+            refusedSave.markRefused();
+            goToField(key);
+          })
+        )}
       />
     </ServiceEditorShell>
   );
