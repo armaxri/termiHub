@@ -261,7 +261,7 @@
 /* The crash banner's last exit reason (#8557), under the "Switched off" line. */
 .plugin-detail__notice-detail {
   margin-top: var(--spacing-xs);
-  color: var(--text-secondary);
+  color: var(--text-primary);
   overflow-wrap: anywhere;
 }
 
