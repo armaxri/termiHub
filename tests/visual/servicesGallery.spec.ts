@@ -1386,6 +1386,33 @@ for (const viewport of WINDOWS) {
               /ui-btn--secondary/
             );
           }
+          if (
+            state === "activity--tunnel-error" ||
+            state === "activity--path" ||
+            state === "activity--tunnel-stopped"
+          ) {
+            // #8788: a failure differs by glyph: no colour-only red dot remains.
+            const activity = page.locator(id("service-activity"));
+            await expect(activity.locator(".status-dot--error")).toHaveCount(0);
+            if (state !== "activity--tunnel-stopped") {
+              await expect(
+                page.locator(id("service-activity-failed")).locator("[data-icon=failure]")
+              ).toBeVisible();
+              await expect(
+                page.locator(id("service-activity-event-0")).locator("[data-icon=failure]")
+              ).toBeVisible();
+            }
+          }
+          if (state === "activity--path") {
+            // #8788: the reason on its own line, the step below it as a button with its icon.
+            await expect(page.locator(id("service-activity-reason")).locator("button")).toHaveCount(
+              0
+            );
+            const step = page
+              .locator(id("service-activity-steps"))
+              .locator(id("service-activity-next-openTerminal"));
+            await expect(step.locator("svg")).toBeVisible();
+          }
           await shot(page, state, id(tunnel ? "tunnel-editor" : "server-editor"));
         });
       }

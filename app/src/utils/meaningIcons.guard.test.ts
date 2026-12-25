@@ -1592,3 +1592,29 @@ describe("a run summary draws its rows' mark, never a dot (#8585)", () => {
     expect(offenders).toEqual([]);
   });
 });
+
+/**
+ * A service's Activity said Error with a red dot alone, in its state line and in
+ * each Error line of "What happened", while its row and its tab drew the crossed
+ * octagon (#8788). Its other next steps were plain words after the reason; they
+ * now carry the icon the row's menu gives each step, from the one map.
+ */
+describe("a service's Activity draws a failure as its row does (#8788)", () => {
+  const activity = () =>
+    sourceOf(path.join("components", "ServiceActivity", "ServiceActivity.tsx"));
+
+  it("draws the toned failure glyph for Error, in the state line and in each event", () => {
+    const text = activity();
+    expect(text.match(/failureGlyph\(MEANING_TONE_CLASS\.failure\)/g) ?? []).toHaveLength(2);
+    expect(text).toMatch(/model\.state === "error" \?/);
+    expect(text).toMatch(/line\.state === "error" \?/);
+  });
+
+  it("gives each next step its icon from the row's one step-icon map", () => {
+    expect(activity()).toMatch(/<StepIcon\b/);
+    const maps = productionSources().filter((file) =>
+      /Record<ServiceNextStepId,\s*LucideIcon>/.test(sourceOf(file))
+    );
+    expect(maps).toEqual([path.join("components", "ServiceListItem", "ServiceListItem.tsx")]);
+  });
+});
