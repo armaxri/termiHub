@@ -66,9 +66,9 @@ describe("InterfaceSizeStatus", () => {
     const menu = document.querySelector('[data-testid="interface-size-menu"]')!;
     const checked = menu.querySelector('[role="menuitemradio"][aria-checked="true"]');
     expect(checked?.textContent).toBe("150 %");
-    expect(menu.textContent).toContain("Reset to 100 %");
-    expect(menu.textContent).toContain("Zoom in");
-    expect(menu.textContent).toContain("Zoom out");
+    expect(menu.textContent).toContain("Reset interface size");
+    expect(menu.textContent).toContain("Increase interface size");
+    expect(menu.textContent).toContain("Decrease interface size");
   });
 
   it("sets a size from the menu", () => {

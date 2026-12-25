@@ -89,7 +89,7 @@ terminal**; the same keys with <kbd>Shift</kbd> change the **interface size**
   setting, it also names the reset key ("Text 15 px · Ctrl+0 resets").
 - The interface size is saved as Settings → Accessibility → Interface size. While
   it is not 100 %, the status bar shows it ("Interface 120 %"); click it for a menu of sizes
-  with the current one ticked, **Zoom in**, **Zoom out** and **Reset to 100 %**.
+  with the current one ticked, **Increase interface size**, **Decrease interface size** and **Reset interface size**.
 - **German and other layouts**: <kbd>Ctrl</kbd>+<kbd>+</kbd> (the unshifted "+"
   key) increases the text size, and <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>0</kbd>
   resets the interface size even though it types "=". When two bindings differ
