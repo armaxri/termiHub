@@ -1,4 +1,5 @@
-import { rdpTrustList, rdpTrustForget } from "@/services/api";
+import { rdpTrustList, rdpTrustForget, type RdpTrustedHost } from "@/services/api";
+import { trustedKeyDetailText } from "./SshTrustSettings";
 import {
   TrustedIdentityList,
   type TrustedIdentityListCopy,
@@ -7,6 +8,18 @@ import {
 
 interface RdpTrustSettingsProps {
   visibleFields?: Set<string>;
+}
+
+/**
+ * The certificate subject and the date a remembered certificate was trusted,
+ * when recorded (#8656). The same detail line as the SSH list, with the
+ * subject where SSH shows the key type. A certificate trusted before the
+ * details were recorded has no line.
+ */
+function keyDetail(host: RdpTrustedHost, fingerprint: string): string | undefined {
+  // `keys` is absent from an older backend; the list still renders.
+  const key = host.keys?.find((k) => k.fingerprint === fingerprint);
+  return trustedKeyDetailText(key?.subject, key?.added_at) || undefined;
 }
 
 const RDP_COPY: TrustedIdentityListCopy = {
@@ -36,8 +49,9 @@ const RDP_TEST_IDS: TrustedIdentityListTestIds = {
  * (#1784). Lists each host trusted via the interactive cert-trust prompt (#1767)
  * and lets the user forget a single fingerprint or a whole host, so the next
  * connect to that host prompts again. Rendered by the shared
- * {@link TrustedIdentityList} (#8648), as {@link SshTrustSettings} is. The RDP
- * store records no per-certificate details yet, so its rows have no detail line.
+ * {@link TrustedIdentityList} (#8648), as {@link SshTrustSettings} is. Each
+ * certificate's detail line shows its subject and the date it was trusted, when
+ * the store recorded them (#8656).
  */
 export function RdpTrustSettings({ visibleFields }: RdpTrustSettingsProps) {
   if (visibleFields && !visibleFields.has("rdpTrustedCertificates")) return null;
@@ -45,6 +59,7 @@ export function RdpTrustSettings({ visibleFields }: RdpTrustSettingsProps) {
     <TrustedIdentityList
       list={rdpTrustList}
       forget={rdpTrustForget}
+      keyDetail={keyDetail}
       copy={RDP_COPY}
       testIds={RDP_TEST_IDS}
     />
