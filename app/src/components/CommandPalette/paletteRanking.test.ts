@@ -39,6 +39,7 @@ function setting(id: string, label: string, aliases: string[] = []): PaletteEntr
     label,
     category: "general",
     page: "General",
+    anchor: `setting-${id}`,
     aliases,
   };
 }

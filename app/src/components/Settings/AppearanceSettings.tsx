@@ -42,7 +42,7 @@ import { BUILTIN_THEME_OPTIONS } from "./themeOptions";
 import { WorkspaceOverrideNotice } from "./WorkspaceOverrideNotice";
 import { ConnectionOverrideNotice } from "./ConnectionOverrideNotice";
 import { SettingsPageLink } from "./SettingsPageLink";
-import { INTERFACE_ZOOM_ANCHOR } from "./settingsAnchors";
+import { INTERFACE_ZOOM_ANCHOR, settingAnchor } from "./settingsAnchors";
 import {
   applyEffectiveTheme,
   resolveEffectiveSettings,
@@ -236,6 +236,7 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
         <>
           <WorkspaceOverrideNotice settingKey="theme" label="Theme" />
           <SettingsField
+            anchor={settingAnchor("theme")}
             label="Theme"
             hint="Colors of the app and the terminal."
             defaultState={registeredDefaultState(
@@ -333,6 +334,7 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
       )}
       {show("fontFamily") && (
         <SettingsField
+          anchor={settingAnchor("fontFamily")}
           label="Font family"
           notes={<ConnectionOverrideNotice optionKey="fontFamily" />}
           hint={
@@ -378,6 +380,7 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
       {show("fontSize") && <WorkspaceOverrideNotice settingKey="fontSize" label="Font size" />}
       {show("fontSize") && (
         <SettingsField
+          anchor={settingAnchor("fontSize")}
           label="Font size"
           notes={<ConnectionOverrideNotice optionKey="fontSize" />}
           hint={`Terminal and editor font size (${formatSettingNumber(MIN_FONT_SIZE)}–${formatSettingNumber(MAX_FONT_SIZE)}).`}
@@ -407,6 +410,7 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
       )}
       {show("lineHeight") && (
         <SettingsField
+          anchor={settingAnchor("lineHeight")}
           label="Line height"
           notes={<ConnectionOverrideNotice optionKey="lineHeight" />}
           hint={`Terminal and editor line height (${formatSettingNumber(MIN_LINE_HEIGHT, 0.1)}–${formatSettingNumber(MAX_LINE_HEIGHT, 0.1)}).`}

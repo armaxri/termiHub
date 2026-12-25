@@ -18,6 +18,7 @@ import { SettingDefaultMarker } from "./SettingDefaultMarker";
 import { SettingsField } from "./SettingsField";
 import type { SettingsUpdate } from "./GeneralSettings";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
+import { settingAnchor } from "./settingsAnchors";
 
 /** Visible label of each close-confirm choice, in sentence case. */
 export const CLOSE_CONFIRM_LABELS: Record<CloseLiveSessionConfirm, string> = {
@@ -81,6 +82,7 @@ export function SafetyPromptSettings({
 
           {show("closeLiveSessionConfirm") && (
             <SettingsField
+              anchor={settingAnchor("closeLiveSessionConfirm")}
               label="Ask before closing a live session"
               hint="When closing a tab, panel or group that holds a running session asks first."
               hintTestId="settings-close-live-session-confirm-hint"
@@ -117,6 +119,7 @@ export function SafetyPromptSettings({
 
           {show("shellExitTabAction") && (
             <SettingsField
+              anchor={settingAnchor("shellExitTabAction")}
               label="When a shell exits normally"
               hint="What happens to a local, WSL or Docker shell tab when you end the shell with exit or Ctrl+D."
               hintTestId="settings-shell-exit-tab-action-hint"
@@ -151,6 +154,7 @@ export function SafetyPromptSettings({
 
           {show("confirmCloseAttachedTab") && (
             <SettingsField
+              anchor={settingAnchor("confirmCloseAttachedTab")}
               label="Show a one-time notice when closing a background session tab"
               hint="Say once that a background session keeps running after its tab is closed."
               help="The notice shows however the tab is closed, including the keyboard shortcut. The session keeps running in the background."
@@ -176,6 +180,7 @@ export function SafetyPromptSettings({
         <div className="settings-panel__category">
           <SettingsSectionHeading>Paste confirmations</SettingsSectionHeading>
           <SettingsField
+            anchor={settingAnchor("warnMultiLinePaste")}
             label="Ask before a multi-line paste"
             hint="Ask before pasting several lines into a terminal that runs each line as it arrives."
             help="Applies when the program in the terminal has bracketed paste off, as serial consoles, telnet devices and plain sh do. Shells with bracketed paste on receive the paste as text and never ask. Pastes over 5,000 characters always ask."
@@ -200,6 +205,7 @@ export function SafetyPromptSettings({
         <div className="settings-panel__category">
           <SettingsSectionHeading>Delete confirmations</SettingsSectionHeading>
           <SettingsField
+            anchor={settingAnchor("confirmUndoableDelete")}
             label="Confirm before deletes that can be undone"
             hint="Ask before deleting a connection or folder, a custom theme, an idle tunnel or file server."
             help="The Undo toast appears either way, so the delete can still be undone. Deleting several connections, or one that others use, always asks."
@@ -226,6 +232,7 @@ export function SafetyPromptSettings({
 
           {show("warnLargePortScan") && (
             <SettingsField
+              anchor={settingAnchor("warnLargePortScan")}
               label="Warn before a large port check"
               hint="Warn before a port check that probes very many hosts and ports."
               help="The warning shows before the scan starts, when it would probe a very large number of host and port combinations."
@@ -247,6 +254,7 @@ export function SafetyPromptSettings({
 
           {show("warnLargePingSweep") && (
             <SettingsField
+              anchor={settingAnchor("warnLargePingSweep")}
               label="Warn before a large ping sweep"
               hint="Warn before a Ping Sweep across a very large number of hosts."
               help="For example a sweep across a wide CIDR block. The warning shows before the sweep starts."

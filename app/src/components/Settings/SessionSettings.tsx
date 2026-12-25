@@ -9,6 +9,7 @@ import { SettingsNumberInput } from "./SettingsNumberInput";
 import { SettingsField } from "./SettingsField";
 import type { SettingsUpdate } from "./GeneralSettings";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
+import { settingAnchor } from "./settingsAnchors";
 
 /** The restore-mode choices; "Ask each time" is the default. */
 const RESTORE_MODE_OPTIONS = [
@@ -60,6 +61,7 @@ export function SessionSettings({ settings, onChange, visibleFields }: SessionSe
           <SettingsSectionHeading>Startup</SettingsSectionHeading>
 
           <SettingsField
+            anchor={settingAnchor("restoreLastSessionOnStartup")}
             label={t("restore.setting.label")}
             hint={t("restore.setting.hint")}
             help={t("restore.setting.help")}
@@ -102,6 +104,7 @@ export function SessionSettings({ settings, onChange, visibleFields }: SessionSe
 
           {show("sessionHistoryEnabled") && (
             <SettingsField
+              anchor={settingAnchor("sessionHistoryEnabled")}
               label="Auto-save sessions to history"
               hint="Record each session you open. Passwords are never stored."
               help="Recorded sessions can be reconnected from the Recent Sessions panel."
@@ -123,6 +126,7 @@ export function SessionSettings({ settings, onChange, visibleFields }: SessionSe
 
           {show("sessionHistoryLimit") && (
             <SettingsField
+              anchor={settingAnchor("sessionHistoryLimit")}
               label="Session history limit"
               hint="Recent sessions to keep (10–500)."
               help="When the limit is reached, the least recently used unpinned entry is removed."
@@ -150,6 +154,7 @@ export function SessionSettings({ settings, onChange, visibleFields }: SessionSe
 
           {show("showRecentSessions") && (
             <SettingsField
+              anchor={settingAnchor("showRecentSessions")}
               label="Show recent sessions panel"
               hint="Show the Recent Sessions sidebar panel and its activity-bar icon."
               defaultState={registeredDefaultState("showRecentSessions", settings, () =>
@@ -177,6 +182,7 @@ export function SessionSettings({ settings, onChange, visibleFields }: SessionSe
           <SettingsSectionHeading>Network tool history</SettingsSectionHeading>
 
           <SettingsField
+            anchor={settingAnchor("networkToolHistoryEnabled")}
             label="Record network tool history"
             hint="Keep finished network tool runs and HTTP monitor checks on this computer."
             help={

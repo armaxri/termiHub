@@ -5,6 +5,7 @@ import { SettingsField } from "./SettingsField";
 import { registeredDefaultState } from "./settingDefaultRules";
 import type { SettingsUpdate } from "./GeneralSettings";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
+import { settingAnchor } from "./settingsAnchors";
 
 interface XServerSettingsProps {
   settings: AppSettings;
@@ -69,6 +70,7 @@ export function XServerSettings({
 
       {show("provideXServerAutomatically") && (
         <SettingsField
+          anchor={settingAnchor("provideXServerAutomatically")}
           label="Provide X server automatically"
           hint={PROVIDE_X_SERVER_HINTS[platform]}
           hintTestId="settings-provide-x-server-hint"
@@ -92,6 +94,7 @@ export function XServerSettings({
       {show("stopXServerWhenIdle") && (
         <div className="settings-panel__nested" data-testid="settings-stop-x-server-idle-row">
           <SettingsField
+            anchor={settingAnchor("stopXServerWhenIdle")}
             label="Stop X server when idle"
             hint={
               provides

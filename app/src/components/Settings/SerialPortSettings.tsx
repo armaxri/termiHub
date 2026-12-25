@@ -10,6 +10,7 @@ import { t, tf } from "@/i18n/catalog";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
 interface SerialPortSettingsProps {
   visibleFields?: Set<string>;
   /**
@@ -110,7 +111,11 @@ export function SerialPortSettings({
   const showList = isLinux || expanded;
 
   return (
-    <div className="settings-panel__section" data-testid="settings-serial-port-prefixes">
+    <div
+      {...settingAnchorProps(settingAnchor("serialPortScanPrefixes"))}
+      className="settings-panel__section"
+      data-testid="settings-serial-port-prefixes"
+    >
       <div className="settings-panel__section-header">
         <SettingsSectionHeading>Serial port scan prefixes</SettingsSectionHeading>
         {/* The count only means something where the scan runs (#5844). */}

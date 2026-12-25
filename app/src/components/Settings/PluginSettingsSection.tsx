@@ -15,6 +15,7 @@ import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { clock } from "@/utils/clock";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
 /** Debounce before a plugin's edited settings are persisted. */
 const SAVE_DEBOUNCE_MS = 300;
 /** How long the inline per-plugin "Saved" acknowledgment stays visible. */
@@ -121,7 +122,11 @@ export function PluginSettingsSection({ focusPluginId }: PluginSettingsSectionPr
     // installed plugins that simply declare no settings.
     const none = plugins.length === 0;
     return (
-      <div className="settings-panel__category" data-testid="plugin-settings-section">
+      <div
+        {...settingAnchorProps(settingAnchor("pluginSettings"))}
+        className="settings-panel__category"
+        data-testid="plugin-settings-section"
+      >
         <SettingsSectionHeading>Installed plugins</SettingsSectionHeading>
         <EmptyState
           variant="panel"
@@ -141,7 +146,11 @@ export function PluginSettingsSection({ focusPluginId }: PluginSettingsSectionPr
   }
 
   return (
-    <div className="settings-panel__category" data-testid="plugin-settings-section">
+    <div
+      {...settingAnchorProps(settingAnchor("pluginSettings"))}
+      className="settings-panel__category"
+      data-testid="plugin-settings-section"
+    >
       <SettingsSectionHeading>Installed plugins</SettingsSectionHeading>
       <p className="settings-panel__description">
         Configure settings for installed plugins that declare them. Changes are saved automatically.

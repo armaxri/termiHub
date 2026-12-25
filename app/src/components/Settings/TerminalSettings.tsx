@@ -29,6 +29,7 @@ import {
   copyOnSelectEnabled,
   middleClickPasteEnabled,
 } from "@/components/Terminal/terminalMouseClipboard";
+import { settingAnchor } from "./settingsAnchors";
 
 /** Sentinel for the "platform default" right-click option (Radix Select forbids empty-string item values). */
 const RIGHT_CLICK_PLATFORM_DEFAULT = "__platform_default__";
@@ -93,6 +94,7 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
         {show("defaultHorizontalScrolling") && (
           <>
             <SettingsField
+              anchor={settingAnchor("defaultHorizontalScrolling")}
               notes={<ConnectionOverrideNotice optionKey="horizontalScrolling" />}
               label="Default horizontal scrolling"
               hint="Enable horizontal scrolling for new terminals by default."
@@ -115,6 +117,7 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
         {show("scrollbackBuffer") && (
           <>
             <SettingsField
+              anchor={settingAnchor("scrollbackBuffer")}
               notes={<ConnectionOverrideNotice optionKey="scrollbackBuffer" />}
               label="Scrollback buffer"
               hint={`Lines kept in the terminal scrollback (${formatSettingNumber(MIN_SCROLLBACK)}–${formatSettingNumber(MAX_SCROLLBACK)}).`}
@@ -148,6 +151,7 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
         {show("cursorStyle") && (
           <>
             <SettingsField
+              anchor={settingAnchor("cursorStyle")}
               notes={<ConnectionOverrideNotice optionKey="cursorStyle" />}
               label="Cursor style"
               hint="Terminal cursor shape."
@@ -172,6 +176,7 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
         {show("cursorBlink") && (
           <>
             <SettingsField
+              anchor={settingAnchor("cursorBlink")}
               notes={<ConnectionOverrideNotice optionKey="cursorBlink" />}
               label="Cursor blink"
               hint="Whether the terminal cursor blinks."
@@ -188,6 +193,7 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
         {show("defaultLineEnding") && (
           <>
             <SettingsField
+              anchor={settingAnchor("defaultLineEnding")}
               notes={<ConnectionOverrideNotice optionKey="lineEnding" />}
               label="Line ending"
               hint="What Enter sends. Each connection can override it."
@@ -219,6 +225,7 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
         )}
         {show("rightClickBehavior") && (
           <SettingsField
+            anchor={settingAnchor("rightClickBehavior")}
             label="Right-click behavior"
             hint="What a right-click in the terminal does."
             help="Context menu shows the full right-click menu. Quick copy/paste copies selected text or pastes if nothing is selected. Default: Context menu on macOS and Linux, Quick copy/paste on Windows."
@@ -249,6 +256,7 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
         )}
         {show("copyOnSelect") && (
           <SettingsField
+            anchor={settingAnchor("copyOnSelect")}
             label="Copy text when it is selected"
             hint="Selecting text in the terminal copies it to the clipboard."
             help="The text is copied when you release the mouse button and stays selected. Default: on for Linux, off on macOS and Windows."
@@ -265,6 +273,7 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
         )}
         {show("middleClickPaste") && (
           <SettingsField
+            anchor={settingAnchor("middleClickPaste")}
             label="Paste with middle-click"
             hint="A middle-click in the terminal pastes."
             help="On Linux it pastes the selected text (the primary selection), or the clipboard if there is none. Elsewhere it pastes the clipboard. Programs that use the mouse, such as vim or tmux with mouse support, get the click instead. Default: on for Linux, off on macOS and Windows."
@@ -285,6 +294,7 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
         )}
         {show("terminalInlineImages") && (
           <SettingsField
+            anchor={settingAnchor("terminalInlineImages")}
             label="Inline images"
             hint="Show images that programs like imgcat print in the terminal."
             help="Supports SIXEL and the iTerm2 inline image protocol (img2sixel, imgcat). Oversized images are dropped and each terminal's image memory is capped; images are not kept across reconnects."
@@ -307,6 +317,7 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
         )}
         {show("combineEmoji") && (
           <SettingsField
+            anchor={settingAnchor("combineEmoji")}
             label="Combine emoji (experimental)"
             hint="One emoji for families, skin tones and flags. May make the cursor drift."
             help="Some shells count the parts of such an emoji separately, which can make the cursor drift on lines that contain one. Applies to new output."
@@ -323,6 +334,7 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
         )}
         {show("backgroundTabOutputMark") && (
           <SettingsField
+            anchor={settingAnchor("backgroundTabOutputMark")}
             label="Mark background tabs with new output"
             hint="A tab that is not shown gets a dot when its terminal prints output."
             help="The dot goes when you show the tab. A terminal bell always marks its tab with a bell, whatever this is set to."
@@ -345,6 +357,7 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
         )}
         {show("terminalBell") && (
           <SettingsField
+            anchor={settingAnchor("terminalBell")}
             label="Bell"
             hint="What a terminal bell does in the tab you are looking at."
             help="Visual: the terminal's edge flashes once (a still outline when motion is reduced), and if termiHub's window is in the background the dock or taskbar marks it. Repeated bells flash at most once a second and mark the window at most once every 30 seconds. Off: nothing happens there. A bell in a tab that is not shown always marks that tab."
@@ -417,6 +430,7 @@ function CommandMarksSettings({ settings, onChange, show }: CommandMarksSettings
       <h4 className="settings-panel__subsection-title">Command marks</h4>
       {show("terminalCommandDecorations") && (
         <SettingsField
+          anchor={settingAnchor("terminalCommandDecorations")}
           label="Show command marks"
           hint={COMMAND_MARKS_HINT}
           help={COMMAND_MARKS_HELP}
@@ -438,6 +452,7 @@ function CommandMarksSettings({ settings, onChange, show }: CommandMarksSettings
       {show("defaultShellIntegration") && (
         <div className="settings-panel__nested">
           <SettingsField
+            anchor={settingAnchor("defaultShellIntegration")}
             label="Add shell hook to new sessions automatically"
             hint={hookNeeded ? SHELL_HOOK_NEEDED_HINT : SHELL_HOOK_HINT}
             hintVariant={hookNeeded ? "warning" : "default"}
@@ -484,6 +499,7 @@ function SessionTranscriptSettings({ settings, onChange, show }: SessionTranscri
       </p>
       {show("sessionLogRetentionDays") && (
         <SettingsField
+          anchor={settingAnchor("sessionLogRetentionDays")}
           label="Delete transcripts after"
           hint={`Days a transcript is kept (${formatSettingNumber(MIN_SESSION_LOG_RETENTION_DAYS)}–${formatSettingNumber(MAX_SESSION_LOG_RETENTION_DAYS)}).`}
           error={daysError}
@@ -511,6 +527,7 @@ function SessionTranscriptSettings({ settings, onChange, show }: SessionTranscri
       )}
       {show("sessionLogMaxSizeMb") && (
         <SettingsField
+          anchor={settingAnchor("sessionLogMaxSizeMb")}
           label="Folder size limit"
           hint="Above this size the oldest transcripts are deleted. 1024 MB is 1 GB."
           error={sizeError}

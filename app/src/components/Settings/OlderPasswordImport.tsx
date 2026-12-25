@@ -14,6 +14,7 @@ import { CredentialVaultImportDialog, type PickedFile } from "./CredentialVaultI
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { SettingsField } from "./SettingsField";
 import "./BackupRestore.css";
+import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
 
 /** Why passwords cannot be restored into the current store, or null. */
 function unavailableReason(mode: CredentialStorageMode, status: string | undefined): string | null {
@@ -78,7 +79,11 @@ export function OlderPasswordImport() {
   const { reason, openImport, dialog } = useOlderPasswordImport();
 
   return (
-    <div className="backup-restore__older" data-testid="older-password-import">
+    <div
+      {...settingAnchorProps(settingAnchor("backupOlderPasswordExport"))}
+      className="backup-restore__older"
+      data-testid="older-password-import"
+    >
       {reason ? (
         <SettingsField
           label={OLDER_EXPORT_LABEL}

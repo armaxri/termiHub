@@ -22,6 +22,7 @@ import "./SyntaxHighlightingSettings.css";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { settingAnchor } from "./settingsAnchors";
 /**
  * Short, representative sample text per built-in rule id. Rendered in the rule's
  * own color so the user can preview what each rule recolors without opening a
@@ -109,6 +110,7 @@ export function SyntaxHighlightingSettings({
     <div className="settings-panel__category">
       <SettingsSectionHeading>Syntax highlighting</SettingsSectionHeading>
       <SettingsField
+        anchor={settingAnchor("syntaxHighlighting")}
         label="Enable syntax highlighting"
         hint="Color errors, URLs, paths and IPs in plain terminal output."
         help="Recognizable patterns such as errors, URLs, paths and IP addresses are colored. Colors the remote server already set via ANSI are never overridden."

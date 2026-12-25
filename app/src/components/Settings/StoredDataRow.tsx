@@ -42,6 +42,8 @@ export interface StoredDataRowProps {
   renderDialog: (control: StoredDataDialogControl) => ReactNode;
   /** Test id of the button; the status line is `<id>-status`, the hint `<id>-hint`. */
   testId: string;
+  /** The row's `data-settings-anchor` (#8736), e.g. `settingAnchor("storedDataSshHostKeys")`. */
+  anchor?: string;
 }
 
 /**
@@ -60,6 +62,7 @@ export function StoredDataRow({
   onCleared,
   renderDialog,
   testId,
+  anchor,
 }: StoredDataRowProps) {
   const [open, setOpen] = useState(false);
   const [result, setResult] = useState<{ kind: "success" | "error"; message: string } | null>(null);
@@ -85,6 +88,7 @@ export function StoredDataRow({
 
   return (
     <SettingsField
+      anchor={anchor}
       label={label}
       hint={hint}
       hintTestId={`${testId}-hint`}

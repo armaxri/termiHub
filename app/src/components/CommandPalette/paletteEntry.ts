@@ -171,6 +171,8 @@ export type PaletteEntry =
       category: SettingsCategory;
       /** That page's name, on the row ("Terminal font size · Appearance"). */
       page: string;
+      /** The field's `data-settings-anchor`: Enter lands on it (#8736). */
+      anchor: string;
       /** Its description, keywords and page name; never shown. */
       aliases: string[];
     };

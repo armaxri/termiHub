@@ -14,6 +14,7 @@ import {
   setupCommandPalette,
   typeInto,
 } from "@/test/commandPaletteHarness";
+import { settingAnchor } from "@/components/Settings/settingsAnchors";
 
 vi.mock("@/hooks/useConnectSavedConnection", () => ({
   useConnectSavedConnection: () => ({ connect: vi.fn(() => Promise.resolve()) }),
@@ -126,6 +127,19 @@ describe("CommandPalette", () => {
       typeInto("restore from backup");
       keydown("Enter");
       expect(openSettingsTab).toHaveBeenLastCalledWith({ category: "backup" });
+    });
+  });
+
+  // #8736: a setting hit lands on the setting, not at the top of its page.
+  it("opens Settings at the picked setting's field anchor", () => {
+    const openSettingsTab = vi.fn();
+    setStore({ openSettingsTab });
+    typeInto("scrollback buffer");
+    expect(activeLabel()).toBe("Scrollback buffer");
+    keydown("Enter");
+    expect(openSettingsTab).toHaveBeenCalledWith({
+      category: "terminal",
+      section: settingAnchor("scrollbackBuffer"),
     });
   });
 

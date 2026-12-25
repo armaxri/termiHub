@@ -3,6 +3,7 @@ import { AppSettings } from "@/types/connection";
 import { Toggle } from "@/components/ui";
 import { SettingsField } from "./SettingsField";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
+import { settingAnchor } from "./settingsAnchors";
 
 interface EditorOpeningSettingsProps {
   settings: AppSettings;
@@ -30,6 +31,7 @@ export function EditorOpeningSettings({
     <div className="settings-panel__category" data-testid="settings-editor-opening">
       <SettingsSectionHeading>Opening files</SettingsSectionHeading>
       <SettingsField
+        anchor={settingAnchor("askOpenSavedFileInTab")}
         label="Open saved file in tab"
         hint="After you save terminal output to a file, ask to open it in an editor tab."
         help="This is the question shown after Save to file. When off, the file is saved without asking and is not opened."

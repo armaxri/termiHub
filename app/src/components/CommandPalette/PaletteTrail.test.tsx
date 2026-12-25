@@ -123,6 +123,7 @@ const SAMPLES: { [K in PaletteEntry["kind"]]: Extract<PaletteEntry, { kind: K }>
     label: "Font size",
     category: "terminal" as never,
     page: "Terminal",
+    anchor: "setting-fontSize",
     aliases: [],
   },
 };
