@@ -510,6 +510,27 @@ fn preview_counts_new_and_conflicting_items() {
         (2, 2, 1, 1, 0)
     );
     assert!(s.supports_merge);
+    // The differing item is named, as the backup calls it (#8701).
+    assert_eq!(s.conflict_names, vec!["From backup".to_string()]);
+}
+
+#[test]
+fn preview_names_at_most_the_cap_of_differing_items() {
+    let src = tempfile::tempdir().unwrap();
+    let dst = tempfile::tempdir().unwrap();
+    let ids: Vec<String> = (0..sections::CONFLICT_NAMES_CAP + 3)
+        .map(|i| format!("m{i}"))
+        .collect();
+    let backup: Vec<(&str, &str)> = ids.iter().map(|id| (id.as_str(), "Backup")).collect();
+    let local: Vec<(&str, &str)> = ids.iter().map(|id| (id.as_str(), "Local")).collect();
+    write_doc(src.path(), "macros.json", &macros_doc(&backup));
+    write_doc(dst.path(), "macros.json", &macros_doc(&local));
+    let json = build(src.path(), &options(&["macros"], true, false), None);
+    let opened = restore::open(&json, Some(PASSPHRASE)).unwrap();
+    let preview = restore::plan(&opened, dst.path(), no_creds);
+    let s = &preview.sections[0];
+    assert_eq!(s.conflict_count as usize, sections::CONFLICT_NAMES_CAP + 3);
+    assert_eq!(s.conflict_names.len(), sections::CONFLICT_NAMES_CAP);
 }
 
 #[test]

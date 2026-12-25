@@ -20,7 +20,8 @@ found the restore preview one click from overwriting the user's settings:
 
 The class runs in its own fresh profile: it sets a master-password store up,
 saves one local connection, backs up connections, settings and the (empty)
-vault, and previews the restore. No sshd and no keychain write: only the
+vault, deletes the connection (so the backup has something new, #8701) and
+previews the restore. No sshd and no keychain write: only the
 master-password vault is used. The grades are pure functions, graded without an app in the per-PR lane
 by the tests at the bottom of this file.
 """
@@ -142,11 +143,17 @@ class TestProductRunBackupRestoreDefaults(
             # A fresh profile has no connections, and the preview lists only the
             # sections the backup holds: save one so Connections is there to grade.
             self.switch_to_connections_sidebar()
-            self.create_local_connection(unique_name("pr-restore-defaults"))
+            name = unique_name("pr-restore-defaults")
+            self.create_local_connection(name)
             self.back_up(
                 target, BACKUP_PASSPHRASE, credentials=True, master_password=MASTER_PASSWORD
             )
             self.wait_backup_written(target)
+            # A section with nothing new starts unticked (#8701): delete the
+            # connection so the backup brings it back and Connections is ticked.
+            self.switch_to_connections_sidebar()
+            self.connection_context_action(name, self.CTX_DELETE)
+            self.wait(lambda: self.find_connection(name) is None, what="the connection deleted")
             rows = self.preview_restore(target, BACKUP_PASSPHRASE)
             self.evidence(f"preview: {rows}")
 

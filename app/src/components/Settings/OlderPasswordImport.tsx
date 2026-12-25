@@ -10,7 +10,7 @@ import {
   SET_UP_CREDENTIAL_STORAGE_LABEL,
 } from "@/utils/credentialStorageCopy";
 import { openCredentialStorageSetup } from "@/components/CredentialStorage/openCredentialStorageSetup";
-import { CredentialVaultImportDialog } from "./CredentialVaultImportDialog";
+import { CredentialVaultImportDialog, type PickedFile } from "./CredentialVaultImportDialog";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { SettingsField } from "./SettingsField";
 import "./BackupRestore.css";
@@ -34,19 +34,30 @@ export function useOlderPasswordImport() {
   const credentialStoreStatus = useAppStore((s) => s.credentialStoreStatus);
   const requestUnlock = useAppStore((s) => s.requestUnlock);
   const [open, setOpen] = useState(false);
+  const [initialFile, setInitialFile] = useState<PickedFile | null>(null);
 
   const mode: CredentialStorageMode = credentialStoreStatus?.mode ?? "none";
   const status = credentialStoreStatus?.status;
   const reason = unavailableReason(mode, status);
   const storeLabel = credentialStorageChoices().find((c) => c.mode === mode)?.label ?? mode;
 
-  const openImport = useCallback(async () => {
-    if (mode === "master_password" && status === "locked" && !(await requestUnlock())) return;
-    setOpen(true);
-  }, [mode, status, requestUnlock]);
+  /** Open the dialog, with a file already picked elsewhere when given (#8702). */
+  const openImport = useCallback(
+    async (file?: PickedFile) => {
+      if (mode === "master_password" && status === "locked" && !(await requestUnlock())) return;
+      setInitialFile(file ?? null);
+      setOpen(true);
+    },
+    [mode, status, requestUnlock]
+  );
 
   const dialog = (
-    <CredentialVaultImportDialog open={open} onOpenChange={setOpen} modeLabel={storeLabel} />
+    <CredentialVaultImportDialog
+      open={open}
+      onOpenChange={setOpen}
+      modeLabel={storeLabel}
+      initialFile={initialFile}
+    />
   );
   return { reason, openImport, dialog };
 }

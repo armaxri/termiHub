@@ -100,6 +100,7 @@ const section = (sectionId: string, label: string) => ({
   currentCount: 1,
   newCount: 1,
   conflictCount: 1,
+  conflictNames: ["Production"],
   unchangedCount: 0,
   conflictsKeepExisting: false,
   notes: [],

@@ -8,21 +8,14 @@ import {
   Palette,
   Pin,
   PinOff,
-  Plus,
   SquareSplitHorizontal,
 } from "lucide-react";
-import {
-  MenuItem,
-  MenuSeparator,
-  MenuSub,
-  MenuSubContent,
-  MenuSubTrigger,
-  RenameMenuItem,
-} from "@/components/ui";
+import { MenuItem, MenuSub, MenuSubContent, MenuSubTrigger, RenameMenuItem } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { WindowInfo } from "@/types/window";
 import type { PanelMoveTarget } from "@/utils/panelTargets";
-import { buildWindowPickerEntries, hasOtherWindows, windowPickerHint } from "@/utils/windowPicker";
+import { buildWindowPickerEntries, hasOtherWindows } from "@/utils/windowPicker";
+import { WindowPickerItems } from "./WindowPickerItems";
 import { keepsPinnedHint } from "@/utils/pinnedTabs";
 import { getActionAccelerator } from "@/services/keybindings";
 import { localKeyShortcut } from "@/services/localKeys";
@@ -232,33 +225,13 @@ export function TabManagementMove({
             <AppWindow size={ICON_SIZE.sm} /> Move to window
           </MenuSubTrigger>
           <MenuSubContent data-testid="tab-context-move-window-submenu">
-            <MenuItem
-              onSelect={() => onMoveToNewWindow()}
-              shortcut={getActionAccelerator("move-tab-to-new-window")}
-              data-testid="tab-context-move-window-new"
-            >
-              <Plus size={ICON_SIZE.sm} /> New window
-            </MenuItem>
-            <MenuSeparator />
-            {pickerEntries.map((entry) => (
-              <MenuItem
-                key={entry.label}
-                disabled={entry.isCurrent}
-                onSelect={() => {
-                  if (!entry.isCurrent) onMoveToWindow?.(entry.label);
-                }}
-                data-testid={`tab-context-move-window-${entry.label}`}
-              >
-                <AppWindow size={ICON_SIZE.sm} /> {entry.name}
-                {entry.isCurrent ? (
-                  <span className="ui-menu__hint">current</span>
-                ) : (
-                  windowPickerHint(entry) && (
-                    <span className="ui-menu__hint">{windowPickerHint(entry)}</span>
-                  )
-                )}
-              </MenuItem>
-            ))}
+            <WindowPickerItems
+              entries={pickerEntries}
+              onNewWindow={onMoveToNewWindow}
+              onPickWindow={(label) => onMoveToWindow?.(label)}
+              testIdPrefix="tab-context-move-window"
+              newWindowShortcut={getActionAccelerator("move-tab-to-new-window")}
+            />
           </MenuSubContent>
         </MenuSub>
       )}

@@ -231,6 +231,8 @@ const STATES = {
   "security--password-backup-off": "Passwords are not saved: is there anything to back up?",
   "data--backup": "Back up everything, or restore passwords from an older termiHub's export.",
   "data--import": "Bring connections over from another tool once.",
+  "data--import-help":
+    "Import from PuTTY on a Mac: the row stays short; the “?” says how to get the sessions over (#8704).",
   "data--backup-off":
     "Passwords are not saved: restore an older termiHub's export anyway, or move only connections.",
   "data--backup-dialog":
@@ -241,6 +243,8 @@ const STATES = {
     "Restore the passwords of a file an older termiHub's Export vault made: pick it, type its passphrase.",
   "data--older-export-preview":
     "See what the old file would restore and what to do about a password that differs.",
+  "data--older-export-overwrite":
+    "Choose the file's version of a password that differs: see which one and what that replaces (#8702).",
   "advanced--portable": "Find portable mode, folded under Advanced.",
   "connections--x-server-link":
     "Find where termiHub's own X server is set up from the X11 forwarding default (#8077).",
@@ -524,7 +528,19 @@ for (const viewport of WINDOWS) {
         await page.locator(id("older-password-import")).waitFor();
         await shot(page, "data--backup");
         await open(page, "import");
+        // Each importer's hint is what was found plus one line; details sit behind "?" (#8704).
+        for (const row of ["mobaxterm", "putty", "ssh-config", "inventory"]) {
+          await expect(
+            page.locator(`${id(`import-migration-${row}`)} .import-migration__line`),
+            row
+          ).toHaveCount(1);
+        }
         await shot(page, "data--import");
+        await page.locator(id("import-migration-putty-help")).click();
+        await expect(page.locator(id("import-migration-putty-help-content"))).toContainText(
+          ".reg file"
+        );
+        await shot(page, "data--import-help");
       });
 
       test("backup and the older export", async ({ page }) => {
@@ -554,6 +570,12 @@ for (const viewport of WINDOWS) {
         await expect(restore).toHaveClass(/ui-btn--primary/);
         await expect(restore).not.toHaveClass(/ui-btn--success/);
         await shot(page, "data--older-export-preview", "body");
+        // The shared conflict choice (#8702): the names and, on "Use the
+        // versions in the file", what that replaces.
+        await page.locator(id("vault-import-conflicts-names")).locator("summary").click();
+        await page.locator(id("vault-import-conflicts-overwrite")).click();
+        await expect(page.locator(id("vault-import-conflicts-warning"))).toBeVisible();
+        await shot(page, "data--older-export-overwrite", "body");
       });
 
       test("portable mode and the terminal font", async ({ page }) => {

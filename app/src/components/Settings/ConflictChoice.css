@@ -1,0 +1,24 @@
+/* The one choice for items saved differently here (#8702). */
+
+.conflict-choice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+}
+
+.conflict-choice__names {
+  overflow-wrap: break-word;
+  font-size: var(--font-size-sm);
+  color: var(--text-primary);
+}
+
+.conflict-choice__names ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  max-height: 160px;
+  margin: var(--spacing-xs) 0 0;
+  padding-left: var(--spacing-lg);
+  overflow-y: auto;
+  color: var(--text-secondary);
+}

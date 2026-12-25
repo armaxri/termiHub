@@ -1,4 +1,4 @@
-import { FolderOpen, Pencil, Plus, Star } from "lucide-react";
+import { AppWindow, FolderOpen, Pencil, Plus, Star } from "lucide-react";
 import { buildCommands } from "@/services/commands";
 import { ADD_TO_FAVORITES, REMOVE_FROM_FAVORITES } from "@/utils/connectionFavorites";
 import { bulkEditLabel } from "@/components/Sidebar/bulkEditRequest";
@@ -56,6 +56,8 @@ export interface PaletteCommandContext {
   canBrowseFiles: boolean;
   /** Some connection, saved here or on an agent, can be starred (#7230). */
   canToggleFavorite: boolean;
+  /** This window holds a tab to move to another window (#8698). */
+  canMoveAllTabs: boolean;
   /** The connection tree's multi-selection (#7231). */
   bulkSelection: readonly string[];
   /** Opens the bulk editor on a selection. */
@@ -81,7 +83,7 @@ function appCommandEntries(recordLabel: string): PaletteEntry[] {
   }));
 }
 
-/** The commands only the palette offers: three sub-pickers and the bulk editor. */
+/** The commands only the palette offers: four sub-pickers and the bulk editor. */
 function paletteOnlyEntries(context: PaletteCommandContext): PaletteEntry[] {
   const { bulkSelection, openBulkEdit } = context;
   return [
@@ -123,6 +125,19 @@ function paletteOnlyEntries(context: PaletteCommandContext): PaletteEntry[] {
       icon: Plus,
       service: true,
       picker: "new-service",
+      run: () => {},
+    },
+    // "Move all tabs to window…" merges this window into another (#8698).
+    {
+      kind: "command",
+      key: "command:move-all-tabs-to-window",
+      label: PICKERS["move-all-tabs"].title,
+      accelerator: null,
+      available: context.canMoveAllTabs,
+      unavailableReason: "This window has no tabs",
+      aliases: ["Merge windows", "Merge into window", "Move tabs to window", "Combine windows"],
+      icon: AppWindow,
+      picker: "move-all-tabs",
       run: () => {},
     },
     // "Edit N connections…" for the tree's multi-selection (#7231).

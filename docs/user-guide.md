@@ -465,12 +465,16 @@ running: nothing reconnects, and the scrollback comes along.
 - **Right-click a tab → Move to new window** moves it into a new window. With more than one window
   open, **Move to window** lists the other windows as destinations, each with its active tab and
   tab count.
+- **Merge a window into another**: **Move all tabs to window** in the gear menu, or
+  **Move all tabs to window…** in the command palette, moves every tab of this window into a new
+  window or one of the other windows, listed the same way.
 - **Drag a tab out of the window**: released over another termiHub window, it moves into that
   window; released over the desktop, it opens in a new window at the pointer.
 - After a move, the window the tab went to comes to the front with the tab shown. Moving the
   last tab out of an extra window, by menu or by dragging, closes that window; the main window
   stays open. If a move fails, for example because the other window just closed, the tab stays
-  where it was and a message offers Retry.
+  where it was and a message offers Retry. When only some tabs of a merge arrive, the others stay
+  and one message offers Retry.
 - In **Open Connections**, a session's window chip ("Window 2") brings that window to the front
   and shows the session's tab.
 - **Closing a window** that holds sessions which would end, or an editor with unsaved changes,
@@ -988,12 +992,16 @@ passphrase-locked file and restores it on any computer.
   up**. A restore does not change that line.
 - **Restore…** opens a backup and lets you pick, part by part, whether to restore it and whether
   to merge it with what you have or replace it. Replace removes what is not in the backup.
-  Unless you turn it off, a restore first saves a safety copy of what it changes. After the
+  When a merged part holds items saved differently here, **Which ones differ** names them and
+  you choose **Keep the versions saved here** or **Use the versions in the file**; the second
+  says what it replaces. Restoring passwords from an older export offers the same choice. Picking
+  such an older password export in **Restore…** offers to restore its passwords with the file
+  already chosen, so only its passphrase is left to enter. Unless you turn it off, a restore first saves a safety copy of what it changes. After the
   restart a notice says what was restored and until when you can undo it, with **Keep** and
-  **Undo restore**. Once that notice is closed, the same page lists the safety copy with its date
-  until it is deleted (at the next restore or after 30 days): **Undo that restore…** puts your
-  previous setup back and restarts termiHub, **Show safety copy** opens its folder, and **Delete
-  safety copy…** removes it. Both undo buttons first ask the same "Undo restore?" question, with
+  **Undo restore**. Once that notice is closed, the same page shows a **Safety copy** row with its
+  date until it is deleted (at the next restore or after 30 days): **Undo that restore…** puts
+  your previous setup back and restarts termiHub, **Show** opens its folder, and **Delete…**
+  removes it after asking. Both undo buttons first ask the same "Undo restore?" question, with
   **Cancel** and **Undo and restart**. **Restore and restart** and **Undo and restart** ask, as
   quitting does, before they end a session that cannot keep running or discard an unsaved editor;
   **Cancel** there changes nothing.
