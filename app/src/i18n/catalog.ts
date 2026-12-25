@@ -2163,6 +2163,15 @@ const en = {
   "restore.prompt.nothingChosen": "Tick at least one tab to reopen it.",
   "restore.prompt.cancel": "Start fresh",
   "restore.prompt.tabCheckbox": "Reopen {title}",
+  // What "Don't ask again" stores is said under it (#8547): Reopen stores
+  // "Always", which reopens every tab, not the ticked subset.
+  "restore.prompt.remember": "Don't ask again",
+  "restore.prompt.rememberHint.all":
+    "With Reopen, termiHub reopens all tabs at every start without asking. With Start fresh, it never reopens them.",
+  "restore.prompt.rememberHint.partial":
+    "With Reopen, termiHub reopens all tabs at every start, not only the ticked ones. With Start fresh, it never reopens them.",
+  "restore.prompt.selectAll.one": "tab",
+  "restore.prompt.selectAll.many": "tabs",
   "restore.setting.label": "Reopen last tabs on startup",
   "restore.setting.hint":
     "What happens to the tabs and layout from last time when termiHub starts.",

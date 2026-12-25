@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { Checkbox } from "./Checkbox";
 import { InlineStatus } from "./InlineStatus";
 import "./ui.css";
@@ -23,6 +23,71 @@ export function PickList({ children, className, ...rest }: PickListProps) {
     <ul className={className ? `ui-pick-list ${className}` : "ui-pick-list"} {...rest}>
       {children}
     </ul>
+  );
+}
+
+/** The noun of a pick list, for its count and labels: "tab" / "tabs". */
+export interface PickNoun {
+  one: string;
+  many: string;
+}
+
+/** "3 tabs", "1 tab". */
+export function countedNoun(n: number, noun: PickNoun): string {
+  return `${n} ${n === 1 ? noun.one : noun.many}`;
+}
+
+/** Props for {@link PickAllHeader}. */
+export interface PickAllHeaderProps {
+  /** How many rows the list has. */
+  total: number;
+  /** How many of them are ticked. */
+  ticked: number;
+  /** Ticks (`true`) or clears (`false`) every row. */
+  onCheckedChange: (checked: boolean) => void;
+  noun: PickNoun;
+  /**
+   * Prefix of the test ids: `<prefix>-select-all` on the box, `<prefix>-count`
+   * on the count.
+   */
+  testIdPrefix: string;
+}
+
+/**
+ * The select-all header of a pick list (#8547): a tri-state box over the rows
+ * and "2 of 7 tabs selected". Ticking it ticks every row; with every row
+ * ticked it clears them all. The one header for every pick list — the export
+ * picker, the reopen-tabs prompt and the restored-off dialog — same look,
+ * same implementation.
+ */
+export function PickAllHeader({
+  total,
+  ticked,
+  onCheckedChange,
+  noun,
+  testIdPrefix,
+}: PickAllHeaderProps) {
+  const boxId = useId();
+  return (
+    <div className="ui-pick-all" data-testid={`${testIdPrefix}-select-all-row`}>
+      <Checkbox
+        id={boxId}
+        checked={ticked === 0 ? false : ticked === total ? true : "indeterminate"}
+        // From indeterminate a click ticks everything.
+        onCheckedChange={onCheckedChange}
+        disabled={total === 0}
+        aria-label={`Select all ${noun.many}`}
+        data-testid={`${testIdPrefix}-select-all`}
+      />
+      <label
+        htmlFor={boxId}
+        className="ui-pick-all__label"
+        data-disabled={total === 0 || undefined}
+        data-testid={`${testIdPrefix}-count`}
+      >
+        {ticked} of {countedNoun(total, noun)} selected
+      </label>
+    </div>
   );
 }
 

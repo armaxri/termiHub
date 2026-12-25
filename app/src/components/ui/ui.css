@@ -1832,6 +1832,15 @@ label[data-disabled] {
   cursor: pointer;
 }
 
+/* What the opt-out does from now on (#8547), under its label, lined up with
+   the label text past the box. */
+.ui-confirm__ask-again-hint {
+  margin: var(--spacing-xs) 0 0;
+  padding-left: calc(var(--icon-sm) + var(--spacing-sm));
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+}
+
 /* A ConfirmDialog message that names items: a lead line, then one item per
    line (e.g. the services Stop all cuts off, #7875). */
 .ui-confirm__body p {
@@ -3498,6 +3507,21 @@ label[data-disabled] {
  * check box in its own column, the name with its kind at the end of the line,
  * detail lines and a warning/failure line below the name.
  */
+/* The select-all header over a pick list (#8547): the import previews' look. */
+.ui-pick-all {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm-md);
+  padding: var(--spacing-xs) var(--spacing-xxs);
+  border-bottom: 1px solid var(--border-primary);
+}
+
+.ui-pick-all__label {
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
 .ui-pick-list {
   display: flex;
   flex-direction: column;
