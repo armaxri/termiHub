@@ -37,7 +37,8 @@ import { useAgentSetupStatus } from "@/store/agentSetupStatus";
 import { useDesktopVersion } from "@/hooks/useDesktopVersion";
 import type { RemoteAgentDefinition } from "@/types/connection";
 import type { AgentSetupPhase } from "@/store/agentSetupStatus";
-import { commandEntries, recordLabelOf } from "./paletteCommandEntries";
+import { commandEntries } from "./paletteCommandEntries";
+import { useCommandStateLabels } from "@/hooks/useCommandStateLabels";
 import {
   automationEntries,
   broadcastEntries,
@@ -73,7 +74,8 @@ interface PaletteSources {
   browsableConnections: readonly SavedConnection[];
   tabPlaces: readonly OpenTabPlace[];
   activeTabGroupId: string;
-  recordLabel: string;
+  /** What each toggle command does now (#8734). */
+  stateLabels: Readonly<Record<string, string>>;
   bulkSelection: readonly string[];
   openBulkEdit: (ids: readonly string[]) => void;
   /** Each service as the sidebar lists it, with its search words and parent. */
@@ -104,7 +106,7 @@ function buildPaletteEntries(mode: PaletteMode, src: PaletteSources): PaletteEnt
     return moveAllTabsEntries(src.windows, src.windowLabel, src.moveAllTabs);
   }
   const commands = commandEntries({
-    recordLabel: src.recordLabel,
+    stateLabels: src.stateLabels,
     canBrowseFiles: src.browsableConnections.length > 0,
     canToggleFavorite: src.connections.length > 0 || src.agentCandidates.length > 0,
     canMoveAllTabs: src.canMoveAllTabs,
@@ -263,7 +265,6 @@ export function usePaletteEntries(mode: PaletteMode, open: boolean): PaletteEntr
   const setupPhases = useAgentSetupStatus((s) => s.phases);
   const desktopVersion = useDesktopVersion();
   const localSwitches = useLocalProcessSwitches();
-  const recording = useAppStore((s) => s.recording !== null);
   const runTarget = useRunTarget();
   const workspaces = useAppStore((s) => s.workspaces);
   const getBroadcastTargetTabIds = useAppStore((s) => s.getBroadcastTargetTabIds);
@@ -285,8 +286,8 @@ export function usePaletteEntries(mode: PaletteMode, open: boolean): PaletteEntr
   const canMoveAllTabs = useAppStore((s) => collectWindowTabs(s).length > 0);
   const moveAllTabsToWindow = useAppStore((s) => s.moveAllTabsToWindow);
 
-  // What it does now, not what it can do.
-  const recordLabel = recordLabelOf(recording, runTarget);
+  // What each toggle does now, not what it can do (#8734).
+  const stateLabels = useCommandStateLabels();
   const entries = useMemo<PaletteEntry[]>(
     () =>
       buildPaletteEntries(mode, {
@@ -299,7 +300,7 @@ export function usePaletteEntries(mode: PaletteMode, open: boolean): PaletteEntr
         browsableConnections,
         tabPlaces,
         activeTabGroupId,
-        recordLabel,
+        stateLabels,
         bulkSelection,
         openBulkEdit,
         services,
@@ -335,7 +336,7 @@ export function usePaletteEntries(mode: PaletteMode, open: boolean): PaletteEntr
       browsableConnections,
       rootPanel,
       activePanelId,
-      recordLabel,
+      stateLabels,
       services,
       takeServiceStep,
       bulkSelection,

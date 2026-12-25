@@ -64,7 +64,6 @@ const STORE_RUNNERS: Record<string, () => void> = {
     useAppStore.getState().addTabGroup();
   },
   "toggle-macro-recording": () => useAppStore.getState().toggleRecording(),
-  "toggle-broadcast": () => useAppStore.getState().toggleBroadcast(),
 };
 
 /**
