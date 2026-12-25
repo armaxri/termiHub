@@ -34,7 +34,7 @@ import {
   Button,
   Tooltip,
   Input,
-  SearchInput,
+  SidebarSearch,
   Spinner,
   EmptyState,
   SidebarEmptyState,
@@ -1113,6 +1113,11 @@ export function FileBrowser() {
   // (#7747): filter, sort and count then cover only those, and say so (#7822).
   const sessionMore = useSessionListingMore(currentPath);
   const listingMore = mode === "session" ? sessionMore : null;
+  // The search hides every row the folder lists (#8572): the one sidebar
+  // no-results block shows under the field. A paged folder only holds its first
+  // pages, so a miss there may sit further on and keeps its own state (#7822).
+  const nothingMatches =
+    filterQuery !== "" && visibleEntries.length > 0 && displayEntries.length === 0 && !listingMore;
 
   // The one file list (#7911), shared with the Transfer panes: virtualized
   // rows, roving keyboard focus, the tree selection, type-ahead and inline
@@ -1870,53 +1875,57 @@ export function FileBrowser() {
             onNavigate={handleNavigatePath}
           />
 
-          <div className="file-browser__subbar">
-            <SearchInput
-              size="sm"
-              value={filterQuery}
-              onValueChange={setFilterQuery}
-              placeholder="Filter"
-              aria-label="Filter files"
-              data-testid="file-browser-filter"
-              clearLabel="Clear filter"
-              clearTestId="file-browser-filter-clear"
-            />
-            <div className="file-browser__columns">
-              <SortHeader
-                label="Name"
-                col="name"
-                activeKey={sort.key}
-                direction={sort.dir}
-                onToggle={toggleSort}
-              >
-                {sort.key !== "name" && (
-                  <SortedByHint
-                    sortKey={sort.key}
+          <SidebarSearch
+            things="files"
+            value={filterQuery}
+            onValueChange={setFilterQuery}
+            onActivateTopHit={() => displayEntries[0] && activateEntry(displayEntries[0])}
+            hasItems={visibleEntries.length > 0 || filterQuery !== ""}
+            nothingMatches={nothingMatches}
+            data-testid="file-browser-filter"
+            clearTestId="file-browser-filter-clear"
+            noResultsTestId="file-browser-no-results"
+            noResultsClearTestId="file-browser-no-results-clear"
+          />
+          {!nothingMatches && (
+            <div className="file-browser__subbar">
+              <div className="file-browser__columns">
+                <SortHeader
+                  label="Name"
+                  col="name"
+                  activeKey={sort.key}
+                  direction={sort.dir}
+                  onToggle={toggleSort}
+                >
+                  {sort.key !== "name" && (
+                    <SortedByHint
+                      sortKey={sort.key}
+                      direction={sort.dir}
+                      always={!columns[sort.key]}
+                    />
+                  )}
+                </SortHeader>
+                {columns.modified && (
+                  <SortHeader
+                    label="Modified"
+                    col="modified"
+                    activeKey={sort.key}
                     direction={sort.dir}
-                    always={!columns[sort.key]}
+                    onToggle={toggleSort}
                   />
                 )}
-              </SortHeader>
-              {columns.modified && (
-                <SortHeader
-                  label="Modified"
-                  col="modified"
-                  activeKey={sort.key}
-                  direction={sort.dir}
-                  onToggle={toggleSort}
-                />
-              )}
-              {columns.size && (
-                <SortHeader
-                  label="Size"
-                  col="size"
-                  activeKey={sort.key}
-                  direction={sort.dir}
-                  onToggle={toggleSort}
-                />
-              )}
+                {columns.size && (
+                  <SortHeader
+                    label="Size"
+                    col="size"
+                    activeKey={sort.key}
+                    direction={sort.dir}
+                    onToggle={toggleSort}
+                  />
+                )}
+              </div>
             </div>
-          </div>
+          )}
 
           {changesBlocked && (
             <p
@@ -2028,7 +2037,8 @@ export function FileBrowser() {
                         data-testid="file-browser-filter-partial-empty"
                       />
                     ) : (
-                      <FileListEmpty filtered={!!filterQuery} />
+                      // A search that hides every row says so under its field (#8572).
+                      !nothingMatches && <FileListEmpty />
                     )
                   ) : (
                     <div

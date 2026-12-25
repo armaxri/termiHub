@@ -338,7 +338,7 @@ export const AgentConnectionItem = memo(function AgentConnectionItem({
             <TreeItemRow
               buttonRef={setRowNode}
               indentPx={indentPx}
-              ariaLevel={depth}
+              ariaLevel={depth + 1}
               tabIndex={tabStop ? 0 : -1}
               ariaSelected={isSelected}
               dragging={isDragging}

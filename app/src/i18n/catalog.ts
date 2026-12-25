@@ -389,6 +389,8 @@ const en = {
   "schedule.state.paused": "Paused",
   "schedule.state.next": "Next run {when}",
   "schedule.state.none": "No next run",
+  "schedule.chip.next": "Next: “{name}” {when} on {targets}.",
+  "schedule.chip.attempt": "{outcome}: “{name}” {when}.",
   "schedule.row.what": "{action} on {targets}",
   "schedule.row.whatPrefix": "{action} on",
   "schedule.action.deleted": "Deleted automation",
@@ -2529,7 +2531,6 @@ const en = {
   "files.paged.partialOrder": "Sort and filter cover only the loaded entries.",
   // The one file list's empty states (#7911): the File browser and the Transfer panes.
   "files.list.empty": "This folder is empty",
-  "files.list.noMatch": "No files match the filter",
   "files.paged.noMatch.title": "No match in the first {count} entries",
   "files.paged.noMatch.description": "The rest of this folder isn't loaded yet.",
   "files.paged.loadMore": "Load more",

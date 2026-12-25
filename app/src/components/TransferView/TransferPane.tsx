@@ -155,11 +155,18 @@ export function TransferPane({
   const [showHidden, setShowHidden] = useState(() =>
     resolveShowHiddenFiles(useAppStore.getState().layoutConfig.showHiddenFiles)
   );
-  const { displayEntries: entries, columns } = useFileListView(listing.entries, {
+  const {
+    visibleEntries,
+    displayEntries: entries,
+    columns,
+  } = useFileListView(listing.entries, {
     showHidden,
     sort,
     filterQuery,
   });
+  // The search hides every row the folder lists (#8572): the one sidebar
+  // no-results block shows under the field instead of the list.
+  const nothingMatches = filterQuery !== "" && visibleEntries.length > 0 && entries.length === 0;
   const pathBarRef = useRef<FileBrowserPathBarHandle>(null);
   const reducedMotion = usePrefersReducedMotion();
   const [bookmarksManageOpen, setBookmarksManageOpen] = useState(false);
@@ -389,9 +396,11 @@ export function TransferPane({
       {!placeholder && (
         <PaneListHeader
           side={side}
-          title={title}
           filterQuery={filterQuery}
           onFilterChange={setFilterQuery}
+          onActivateTopHit={() => open(entries[0])}
+          hasItems={visibleEntries.length > 0 || filterQuery !== ""}
+          nothingMatches={nothingMatches}
           sort={sort}
           onSort={(key) => setSort((prev) => nextFileSort(prev, key))}
           columns={columns}
@@ -434,7 +443,10 @@ export function TransferPane({
                     <Spinner size="sm" />
                   </div>
                 ) : entries.length === 0 ? (
-                  <FileListEmpty filtered={!!filterQuery} />
+                  // A search that hides every row says so under its field (#8572).
+                  nothingMatches ? null : (
+                    <FileListEmpty />
+                  )
                 ) : (
                   <div
                     className="file-list__inner transfer-pane__list-inner"

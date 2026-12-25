@@ -95,6 +95,7 @@ import { errorMessage } from "@/utils/errorMessage";
 import { flushDebouncedWrites } from "@/utils/debouncedWrites";
 import { flushPendingDeletes } from "@/utils/undoableDelete";
 import { clock } from "@/utils/clock";
+import { AppHeading } from "@/components/AppHeading";
 
 function App() {
   useKeyboardShortcuts();
@@ -413,6 +414,7 @@ function App() {
     <ErrorBoundary fallback={renderRootCrash}>
       <TooltipProvider>
         <div className="app">
+          <AppHeading />
           {layoutConfig.activityBarPosition === "top" && <ActivityBar horizontal />}
           <div className={`app__main app__main--ab-${layoutConfig.activityBarPosition}`}>
             {layoutConfig.activityBarPosition === "left" && <ActivityBar />}

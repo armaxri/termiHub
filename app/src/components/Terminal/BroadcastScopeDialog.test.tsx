@@ -1,7 +1,7 @@
 /**
  * Tests for the broadcast scope-selection dialog (#1956): scope options with
- * live counts, the custom per-terminal picker (non-terminal exclusion, Select
- * All / Select None), and that confirming starts broadcast with the resolved
+ * live counts, the custom per-terminal picker (non-terminal exclusion, the
+ * shared select-all box, #8596), and that confirming starts broadcast with the resolved
  * target set and remembered scope.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
@@ -138,19 +138,32 @@ describe("BroadcastScopeDialog (#1956)", () => {
     expect(q('[data-testid="broadcast-target-editor"]')).toBeNull();
   });
 
-  it("Select None disables Start; Select All re-enables it", () => {
+  it("the select-all box clears and re-ticks every terminal (#8596)", () => {
     seed([makeTab("src"), makeTab("t2")], "custom");
     render(<BroadcastScopeDialog open onOpenChange={() => {}} sourceTabId="src" />);
 
     const confirm = () => q('[data-testid="broadcast-scope-confirm"]') as HTMLButtonElement;
-    // Pre-selected → actionable.
+    const box = () => q('[data-testid="broadcast-scope-select-all"]') as HTMLElement;
+    const count = () => q('[data-testid="broadcast-scope-count"]')?.textContent;
+    // Pre-selected → actionable, box ticked.
     expect(confirm().disabled).toBe(false);
+    expect(box().getAttribute("aria-checked")).toBe("true");
+    expect(count()).toBe("2 of 2 terminals selected");
+    expect(q('[data-testid="broadcast-scope-select-none"]')).toBeNull();
 
-    click(q('[data-testid="broadcast-scope-select-none"]'));
+    // With every row ticked the box clears them all.
+    click(box());
     expect(confirm().disabled).toBe(true);
+    expect(box().getAttribute("aria-checked")).toBe("false");
+    expect(count()).toBe("0 of 2 terminals selected");
 
-    click(q('[data-testid="broadcast-scope-select-all"]'));
+    // One row ticked → indeterminate; a click ticks everything again.
+    click(q('[data-testid="broadcast-target-t2"]'));
+    expect(box().getAttribute("aria-checked")).toBe("mixed");
+    expect(count()).toBe("1 of 2 terminals selected");
+    click(box());
     expect(confirm().disabled).toBe(false);
+    expect(count()).toBe("2 of 2 terminals selected");
   });
 
   it("custom Start broadcasts to exactly the checked terminals", () => {

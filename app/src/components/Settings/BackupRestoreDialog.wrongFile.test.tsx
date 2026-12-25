@@ -101,6 +101,14 @@ describe("BackupRestoreDialog with the wrong kind of file (#6813)", () => {
   it("offers nothing for a file that is no termiHub file", async () => {
     await pickWrongFile("The file is not a termiHub backup.", null);
     expect(query("backup-restore-error")?.textContent).toBe("The file is not a termiHub backup.");
+    // A failure line through InlineStatus, with the failure glyph (#8577).
+    expect(query("backup-restore-error")?.getAttribute("data-kind")).toBe("error");
+    expect(query("backup-restore-error")?.getAttribute("role")).toBe("alert");
+    expect(
+      query("backup-restore-error")
+        ?.querySelector("svg.ui-inline-status__icon")
+        ?.getAttribute("class")
+    ).toContain("octagon");
     expect(query("backup-restore-wrong-file-connections")).toBeNull();
     expect(query("backup-restore-wrong-file-passwords")).toBeNull();
   });

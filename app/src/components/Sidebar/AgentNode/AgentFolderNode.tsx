@@ -241,7 +241,7 @@ export const AgentFolderNode = memo(function AgentFolderNode({
                 testId={`agent-folder-toggle-${folder.id}`}
                 expanded={expanded}
                 indentPx={treeRowPaddingLeft(depth)}
-                ariaLevel={depth}
+                ariaLevel={depth + 1}
                 tabIndex={rowIndex === activeIndex ? 0 : -1}
                 dropOver={takesDrop}
                 dropRefused={folderDragRefused}

@@ -180,7 +180,7 @@ async function runScheduledWorkflow(
   );
   const outcomes: FanoutOutcome[] = [];
   results.forEach((result, index) => {
-    if (result) outcomes.push({ title: targets[index].title, result });
+    if (result) outcomes.push({ title: targets[index].title, tabId: targets[index].id, result });
   });
   toastFanoutSummary(
     workflow.name,
@@ -188,7 +188,7 @@ async function runScheduledWorkflow(
     targets.length,
     0,
     toastId,
-    workflow.id,
+    automationForRun(store.getState(), workflow.id) ?? workflow.id,
     watchingRun(
       store.getState(),
       targets.map((x) => x.id)

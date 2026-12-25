@@ -45,10 +45,16 @@ export interface AutomationEventDetail {
   automationId: string;
   /** For the editor: the step to open on. */
   step?: FailedStep;
+  /** For Run again…: the terminals to pick, the ones a run failed in (#8583). */
+  targetTabIds?: string[];
 }
 
-function ask(event: string, automationId: string, step?: FailedStep): void {
-  const detail: AutomationEventDetail = step ? { automationId, step } : { automationId };
+function ask(
+  event: string,
+  automationId: string,
+  extra: Omit<AutomationEventDetail, "automationId"> = {}
+): void {
+  const detail: AutomationEventDetail = { automationId, ...extra };
   window.dispatchEvent(new CustomEvent(event, { detail }));
 }
 
@@ -118,6 +124,11 @@ export interface FailedRunOffer {
    * takes the place of History, which the sidebar still shows.
    */
   fixInStep?: boolean;
+  /**
+   * The terminals it failed in, of a run on several: Run again… picks only
+   * them (#8583).
+   */
+  targets?: readonly string[];
 }
 
 /**
@@ -133,18 +144,24 @@ export function failedRunActions(
     again = false,
     step,
     fixInStep = false,
+    targets,
   } = typeof offer === "boolean" ? { again: offer } : offer;
   const edit = {
     label: editStepLabel(step),
     testId: "automation-failed-edit",
-    onClick: () => ask(EDIT_AUTOMATION_EVENT, automationId, step),
+    onClick: () => ask(EDIT_AUTOMATION_EVENT, automationId, step ? { step } : {}),
   };
   return {
     action: again
       ? {
           label: "Run again…",
           testId: "automation-failed-again",
-          onClick: () => ask(RUN_AUTOMATION_AGAIN_EVENT, automationId),
+          onClick: () =>
+            ask(
+              RUN_AUTOMATION_AGAIN_EVENT,
+              automationId,
+              targets?.length ? { targetTabIds: [...targets] } : {}
+            ),
         }
       : edit,
     cancel:

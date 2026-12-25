@@ -1,6 +1,12 @@
 import { useAppStore } from "@/store/appStore";
 import type { ScheduleView } from "@/types/schedule";
-import { concernText, lastRunAttention } from "./scheduleStatus";
+import {
+  concernText,
+  earliestNextRun,
+  scheduleConcerns,
+  type NextScheduledRun,
+  type ScheduleConcern,
+} from "./scheduleStatus";
 import { useScheduleLabels } from "./useScheduleLabels";
 
 /** A schedule that is on but cannot run, and why. */
@@ -22,6 +28,13 @@ export interface ScheduleTrouble {
   blockedSchedules: BlockedSchedule[];
   /** The last runs that need attention ("1 failed"), or empty. */
   concern: string;
+  /** The schedules behind {@link concern}, the failures first (#8586). */
+  concerns: ScheduleConcern[];
+  /**
+   * The run that comes first among the schedules that are on and not
+   * blocked, or `null` (#8586). The global pause is the caller's to apply.
+   */
+  next: NextScheduledRun | null;
 }
 
 /**
@@ -30,20 +43,36 @@ export interface ScheduleTrouble {
  */
 export function useScheduleTrouble(): ScheduleTrouble {
   const schedules = useAppStore((s) => s.schedules);
-  const { automations, connections, blockedShort } = useScheduleLabels();
+  const { automations, connections, blockedShort, targets } = useScheduleLabels();
   const on = schedules.filter((x) => x.enabled);
-  const concerns = on.map(lastRunAttention);
+  const concerns = scheduleConcerns(on);
   const concern = concernText(
-    concerns.filter((c) => c === "error").length,
-    concerns.filter((c) => c === "warning").length
+    concerns.filter((c) => c.tone === "error").length,
+    concerns.filter((c) => c.tone === "warning").length
   );
   // Not before the library and the connections have loaded.
   const loaded = automations.length > 0 && connections.length > 0;
+  const blockedIds = new Set<string>();
   const blockedSchedules = loaded
     ? on.flatMap((x) => {
         const reason = blockedShort(x);
-        return reason === null ? [] : [{ name: x.name, reason }];
+        if (reason === null) return [];
+        blockedIds.add(x.id);
+        return [{ name: x.name, reason }];
       })
     : [];
-  return { on, blocked: blockedSchedules.length, blockedSchedules, concern };
+  // One that is blocked names no next run: nothing would happen then.
+  const first = earliestNextRun(on.filter((x) => !blockedIds.has(x.id)));
+  const next =
+    first?.nextRunAt !== undefined
+      ? { name: first.name, at: first.nextRunAt, targets: targets(first.targets).label }
+      : null;
+  return {
+    on,
+    blocked: blockedSchedules.length,
+    blockedSchedules,
+    concern,
+    concerns,
+    next,
+  };
 }
