@@ -1,5 +1,6 @@
 import { useCallback } from "react";
-import { Plus, Save, RefreshCw } from "lucide-react";
+import { Plus, Save } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { useAppStore } from "@/store/appStore";
 import { useLayoutTabGroups } from "@/store/layoutSelectors";
 import { toast, SidebarSearch } from "@/components/ui";
@@ -187,7 +188,7 @@ export function WorkspaceSidebar() {
                   id: "update-active",
                   label: `Update ${quoteName(activeWorkspace.name)}`,
                   shortLabel: "Update",
-                  icon: <RefreshCw size={ICON_SIZE.sm} />,
+                  icon: <MEANING_ICONS.updateSaved size={ICON_SIZE.sm} />,
                   onClick: () => void saveFlow.updateActive(),
                   testId: "workspace-update-active-btn",
                 },

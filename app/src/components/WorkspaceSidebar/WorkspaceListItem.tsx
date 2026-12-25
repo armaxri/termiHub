@@ -1,4 +1,5 @@
-import { LayoutGrid, Play } from "lucide-react";
+import { LayoutGrid } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import {
   Button,
   DeleteMenuItem,
@@ -149,7 +150,7 @@ export function WorkspaceListItem({
   const menu = (
     <>
       <MenuItem
-        icon={<Play size={ICON_SIZE.sm} />}
+        icon={<MEANING_ICONS.connect size={ICON_SIZE.sm} />}
         disabled={launchDisabled}
         shortcut={localKeyShortcut("listRow", "activate")}
         onSelect={() => onLaunch(id)}
@@ -193,7 +194,7 @@ export function WorkspaceListItem({
           launchDisabled ? (
             <Spinner size={ROW_ACTION_BUTTON_SIZE} label={null} />
           ) : (
-            <Play size={ROW_ACTION_ICON_SIZE} />
+            <MEANING_ICONS.connect size={ROW_ACTION_ICON_SIZE} />
           )
         }
         onClick={(e) => {

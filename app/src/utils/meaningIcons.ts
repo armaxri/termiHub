@@ -19,6 +19,7 @@ import {
   Plug,
   RadioTower,
   RefreshCw,
+  SaveAll,
   ShieldEllipsis,
   Signal,
   Stethoscope,
@@ -76,8 +77,8 @@ import { StopIcon } from "@/components/ui/StopIcon";
  *   connection's, a favorite's and a recent session's row action and menu
  *   item, an offline agent's row action and menu item, the agent setup tab's
  *   next step, a network tool's "Connect agent", "Quick connect…" and a
- *   stopped persistent session's "Start session" (the same deed). Never the
- *   plug.
+ *   stopped persistent session's "Start session" (the same deed), and
+ *   launching a workspace (its row action and menu item). Never the plug.
  * - `keepsRunning`: the plug, for a session that keeps running in the
  *   background after its tab or window goes (the restore prompt, the close
  *   window dialog's "detach" outcome). Never Connect, a serial line or an
@@ -94,6 +95,10 @@ import { StopIcon } from "@/components/ui/StopIcon";
  *   the circling arrows that Refresh and Reconnect draw too, as both are the
  *   same deed (fetch or connect again). Never the counter-clockwise arrow,
  *   which means Restart, Reset to default, Reload or Run again.
+ * - `updateSaved`: Update, saving the current state over a saved item that
+ *   already exists (#8546): the workspace toolbar's Update "name", which
+ *   overwrites the active workspace with the open tabs. Never Retry (the
+ *   `retry` glyph) or Save as new (the plain save glyph).
  * - `disconnect`: the unplug, for Disconnect and the state it leaves: a
  *   terminal tab's "Disconnect", an agent's Disconnect, Open connections'
  *   agent Disconnect, a remote desktop toolbar's Disconnect, a tab that was
@@ -171,6 +176,7 @@ export const MEANING_ICONS = {
   keepsRunning: Plug,
   automation: Zap,
   retry: RefreshCw,
+  updateSaved: SaveAll,
   disconnect: Unplug,
   connectionGone: Link2Off,
   upFolder: CornerLeftUp,
