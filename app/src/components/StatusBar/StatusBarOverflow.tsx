@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { AppWindow } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { rectToLayoutScale, toLayoutPx } from "@/utils/interfaceZoom";
 import { Tooltip } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { HiddenStatusItem, ShownGroupedItem } from "./StatusBarLayout";
@@ -178,14 +179,14 @@ export function StatusBarOverflowPanel({
     const barBox = bar.getBoundingClientRect();
     const buttonBox = button.getBoundingClientRect();
     // Rects are viewport px; `left` is layout px, which the interface zoom
-    // scales again (#8722). Convert by the bar's own rect-to-layout ratio.
-    const scale = bar.offsetWidth > 0 && barBox.width > 0 ? barBox.width / bar.offsetWidth : 1;
+    // scales again (#8722, #8728).
+    const scale = rectToLayoutScale();
     setPlace(
       overflowPanelPosition({
-        buttonLeft: (buttonBox.left - barBox.left) / scale,
-        buttonWidth: buttonBox.width / scale,
-        panelWidth: Math.ceil(panel.getBoundingClientRect().width / scale),
-        barWidth: Math.floor(barBox.width / scale),
+        buttonLeft: toLayoutPx(buttonBox.left - barBox.left, scale),
+        buttonWidth: toLayoutPx(buttonBox.width, scale),
+        panelWidth: Math.ceil(toLayoutPx(panel.getBoundingClientRect().width, scale)),
+        barWidth: Math.floor(toLayoutPx(barBox.width, scale)),
       })
     );
   }, [open, buttonRef, hidden]);

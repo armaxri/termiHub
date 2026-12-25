@@ -1,6 +1,10 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect } from "vitest";
 import {
+  FLOATING_ZOOM_VAR,
   floatingZoomCompensation,
+  rectToLayoutScale,
+  toLayoutPx,
+  toViewportPx,
   normalizeInterfaceZoom,
   percentToZoom,
   zoomToPercent,
@@ -58,5 +62,71 @@ describe("floatingZoomCompensation (#8722)", () => {
     const compensation = floatingZoomCompensation(100 * zoom, 100);
     expect(placed * zoom).toBe(582.5);
     expect(placed * zoom * (1 / compensation)).toBeCloseTo(placed, 6);
+  });
+});
+
+describe("rectToLayoutScale / toLayoutPx (#8728)", () => {
+  afterEach(() => {
+    document.documentElement.style.removeProperty(FLOATING_ZOOM_VAR);
+  });
+
+  it("reads the ratio the zoom hook published, 1 when there is none", () => {
+    expect(rectToLayoutScale()).toBe(1);
+    document.documentElement.style.setProperty(FLOATING_ZOOM_VAR, "1.25");
+    expect(rectToLayoutScale()).toBe(1.25);
+  });
+
+  it("treats a junk or non-positive value as 1", () => {
+    for (const junk of ["", "abc", "0", "-2"]) {
+      document.documentElement.style.setProperty(FLOATING_ZOOM_VAR, junk);
+      expect(rectToLayoutScale()).toBe(1);
+    }
+  });
+
+  it("converts a length with the published ratio by default", () => {
+    expect(toLayoutPx(150)).toBe(150);
+    document.documentElement.style.setProperty(FLOATING_ZOOM_VAR, "1.5");
+    expect(toLayoutPx(150)).toBe(100);
+    expect(toViewportPx(100)).toBe(150);
+  });
+
+  it("converts a point and a box with an explicit ratio", () => {
+    expect(toLayoutPx({ x: 250, y: 125 }, 1.25)).toEqual({ x: 200, y: 100 });
+    expect(
+      toLayoutPx({ left: 150, top: 75, right: 300, bottom: 150, width: 150, height: 75 }, 1.5)
+    ).toEqual({ left: 100, top: 50, right: 200, bottom: 100, width: 100, height: 50 });
+    // A box without a size stays without one.
+    expect(toLayoutPx({ left: 150, top: 75, right: 300, bottom: 150 }, 1.5)).toEqual({
+      left: 100,
+      top: 50,
+      right: 200,
+      bottom: 100,
+    });
+  });
+
+  it("converts a DOMRect to a plain box", () => {
+    const rect = new DOMRect(150, 75, 150, 75);
+    expect(toLayoutPx(rect, 1.5)).toEqual({
+      left: 100,
+      top: 50,
+      right: 200,
+      bottom: 100,
+      width: 100,
+      height: 50,
+    });
+  });
+
+  it("leaves values alone for a junk ratio", () => {
+    expect(toLayoutPx(120, 0)).toBe(120);
+    expect(toLayoutPx(120, Number.NaN)).toBe(120);
+    expect(toViewportPx(120, -1)).toBe(120);
+  });
+
+  it("puts a fixed surface back under the pointer at 125 %", () => {
+    // A pointer 500 viewport px from the left: written as `left`, the zoom
+    // scales the value again, so the surface needs 400 layout px.
+    const zoom = 1.25;
+    const left = toLayoutPx(500, zoom);
+    expect(left * zoom).toBe(500);
   });
 });

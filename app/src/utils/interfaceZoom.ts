@@ -60,3 +60,80 @@ export function floatingZoomCompensation(rectWidth: number, layoutWidth: number)
   if (Math.abs(ratio - 1) < 0.001) return 1;
   return parseFloat(ratio.toFixed(4));
 }
+
+/** The CSS variables ui.css reads to undo the zoom on floating surfaces (#8722). */
+export const FLOATING_ZOOM_VAR = "--floating-zoom";
+export const FLOATING_UNZOOM_VAR = "--floating-unzoom";
+
+/** A point in viewport or layout px. */
+export interface PxPoint {
+  x: number;
+  y: number;
+}
+
+/** The edges of a box, as `getBoundingClientRect()` gives them (size optional). */
+export interface PxBox {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  width?: number;
+  height?: number;
+}
+
+/** A box converted by {@link toLayoutPx}: its edges, and its size when it had one. */
+export type LayoutBox<T extends PxBox> = Pick<T, Extract<keyof T, keyof PxBox>>;
+
+/**
+ * How many viewport px one layout px spans under the interface zoom (#8728):
+ * the ratio `useWebviewZoom` measured and published as `--floating-zoom` on
+ * `<html>` ({@link floatingZoomCompensation}). 1 at 100 %, before the hook ran,
+ * and in engines that report rects in layout px. Reads an inline style, so it
+ * forces no layout.
+ */
+export function rectToLayoutScale(root: HTMLElement = document.documentElement): number {
+  const value = Number.parseFloat(root.style.getPropertyValue(FLOATING_ZOOM_VAR));
+  return Number.isFinite(value) && value > 0 ? value : 1;
+}
+
+/**
+ * A length, point or box read from `getBoundingClientRect()` or a pointer
+ * event (viewport px), in the layout px that `left`, `top`, `width`,
+ * `translate` and `scrollTop` use inside the zoomed root (#8728).
+ *
+ * The interface size is CSS `zoom` on `<html>`: written back as-is, a rect's
+ * value is scaled by the zoom again and the surface lands at its place times
+ * the zoom. Every hand-positioned surface converts through here, so they all
+ * agree with each other and with the Radix poppers (#8722).
+ *
+ * `scale` defaults to {@link rectToLayoutScale}; pass it when converting many
+ * values in one pass. A `DOMRect` converts as a box (its edges and size).
+ */
+export function toLayoutPx(value: number, scale?: number): number;
+export function toLayoutPx<T extends PxBox>(value: T, scale?: number): LayoutBox<T>;
+export function toLayoutPx(value: PxPoint, scale?: number): PxPoint;
+export function toLayoutPx(
+  value: number | PxPoint | PxBox,
+  scale: number = rectToLayoutScale()
+): number | PxPoint | PxBox {
+  const s = Number.isFinite(scale) && scale > 0 ? scale : 1;
+  if (typeof value === "number") return value / s;
+  if ("left" in value) {
+    const box: PxBox = {
+      left: value.left / s,
+      top: value.top / s,
+      right: value.right / s,
+      bottom: value.bottom / s,
+    };
+    if (typeof value.width === "number") box.width = value.width / s;
+    if (typeof value.height === "number") box.height = value.height / s;
+    return box;
+  }
+  return { x: value.x / s, y: value.y / s };
+}
+
+/** The inverse of {@link toLayoutPx} for a length: layout px in viewport px. */
+export function toViewportPx(value: number, scale: number = rectToLayoutScale()): number {
+  const s = Number.isFinite(scale) && scale > 0 ? scale : 1;
+  return value * s;
+}

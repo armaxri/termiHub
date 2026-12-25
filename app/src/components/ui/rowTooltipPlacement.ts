@@ -4,6 +4,7 @@
  * neighbours and hides them while the pointer moves down the list.
  */
 
+import { toLayoutPx } from "@/utils/interfaceZoom";
 import { ROW_REVEAL_CLASS } from "./rowState";
 
 /** The side of its trigger a tooltip is drawn on. */
@@ -72,16 +73,20 @@ export function rowOf(name: HTMLElement): HTMLElement {
  * never on the next one the pointer moves to (Radix still flips it below a
  * row at the window's top). The offset is measured from the name, so the
  * tooltip clears the row.
+ *
+ * The room beside the row is compared in layout px (#8728): the tooltip's
+ * 260px cap is a CSS width the interface zoom scales, so at 150 % it takes
+ * 390 viewport px. The offset stays in viewport px, as floating-ui reads it.
  */
 export function rowTooltipPlacement(name: HTMLElement): RowTooltipPlacement {
   const row = rowOf(name).getBoundingClientRect();
   const own = name.getBoundingClientRect();
   const width = window.innerWidth || document.documentElement.clientWidth;
   const needed = TOOLTIP_MAX_WIDTH + TOOLTIP_COLLISION_PADDING + ROW_TOOLTIP_GAP;
-  if (width - row.right >= needed) {
+  if (toLayoutPx(width - row.right) >= needed) {
     return { side: "right", sideOffset: Math.max(0, row.right - own.right) + ROW_TOOLTIP_GAP };
   }
-  if (row.left >= needed) {
+  if (toLayoutPx(row.left) >= needed) {
     return { side: "left", sideOffset: Math.max(0, own.left - row.left) + ROW_TOOLTIP_GAP };
   }
   return { side: "top", sideOffset: ROW_TOOLTIP_GAP };

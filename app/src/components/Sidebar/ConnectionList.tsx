@@ -175,6 +175,7 @@ import {
 import { IMPORT_FROM_TOOL_ANCHOR } from "@/components/Settings/settingsAnchors";
 import { useWindowEmpty } from "@/store/layoutSelectors";
 import { clock } from "@/utils/clock";
+import { DRAG_OVERLAY_CLASS } from "@/components/ui/dragOverlay";
 import {
   RENAMED_FOCUS_WINDOW_MS,
   renamedConnectionTarget,
@@ -2337,7 +2338,7 @@ function ConnectionListView() {
               </div>
             </>
           )}
-          <DragOverlay>
+          <DragOverlay className={DRAG_OVERLAY_CLASS}>
             {draggingFolder ? (
               <div className="ui-drag-preview" data-testid="connection-tree-folder-drag-overlay">
                 <FolderIcon
