@@ -5,6 +5,7 @@ import {
   type TrustedIdentityListCopy,
   type TrustedIdentityListTestIds,
 } from "./TrustedIdentityList";
+import { settingAnchor } from "./settingsAnchors";
 
 interface RdpTrustSettingsProps {
   visibleFields?: Set<string>;
@@ -62,6 +63,7 @@ export function RdpTrustSettings({ visibleFields }: RdpTrustSettingsProps) {
       keyDetail={keyDetail}
       copy={RDP_COPY}
       testIds={RDP_TEST_IDS}
+      anchor={settingAnchor("rdpTrustedCertificates")}
     />
   );
 }

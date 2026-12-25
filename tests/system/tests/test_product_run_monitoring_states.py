@@ -238,7 +238,7 @@ class TestProductRunMonitoringStates(
                                 what="a monitoring-unavailable state")
             self.shot(label="unavailable")
             chip = next(c for c in ("monitoring-unsupported", "monitoring-unavailable") if c in present)
-            reason = self.driver.get_attribute(chip, "title") or ""
+            reason = self.driver.get_attribute(chip, "data-tooltip") or ""
             self.evidence(f"status bar {present}; tooltip {reason!r}; polls {polls}")
             assert not bad, f"unexplained stats-less states on the way: {bad[:3]}"
             assert reason, "the unavailable state has no reason tooltip"

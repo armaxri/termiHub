@@ -400,7 +400,7 @@ class TestProductRunStatusBarChips(
             # Sentence-case title, key file name with the full path on hover (#5956).
             title_text = self._text(SSH_DETAILS_TITLE)
             transform = self.driver.get_computed_style("text-transform", SSH_DETAILS_TITLE)
-            auth_title = self._attr("status-bar-ssh-details-auth", "title") or ""
+            auth_title = self._attr("status-bar-ssh-details-auth", "data-tooltip") or ""
             self.evidence(f"title {title_text!r} ({transform}); key tooltip {auth_title!r}")
             problems += ssh_popover_problems(
                 title_text, transform, rows.get("auth", ""), auth_title, str(native.client_key)
@@ -419,7 +419,7 @@ class TestProductRunStatusBarChips(
             self.ensure_terminal()
             self.wait(lambda: self.driver.exists(LOCAL_CHIP), timeout=10.0,
                       what="the local-shell chip")
-            chip = {"text": self._text(LOCAL_CHIP), "title": self._attr(LOCAL_CHIP, "title")}
+            chip = {"text": self._text(LOCAL_CHIP), "title": self._attr(LOCAL_CHIP, "data-tooltip")}
             self.shot(label="local")
             self.evidence(f"local chip: {chip}")
             problems = local_chip_problems(chip)

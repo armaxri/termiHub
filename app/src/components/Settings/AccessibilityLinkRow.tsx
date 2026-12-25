@@ -13,6 +13,8 @@ interface AccessibilityLinkRowProps {
   action: string;
   /** Test id of the button; the hint gets `<id>-hint`. */
   "data-testid": string;
+  /** The row's own `data-settings-anchor` (#8736), e.g. `settingAnchor("a11yTextSize")`. */
+  anchor?: string;
 }
 
 /**
@@ -28,10 +30,12 @@ export function AccessibilityLinkRow({
   category,
   action,
   "data-testid": testId,
+  anchor,
 }: AccessibilityLinkRowProps) {
   return (
     <SettingsField
       label={label}
+      anchor={anchor}
       hint={hint}
       hintTestId={`${testId}-hint`}
       actions={

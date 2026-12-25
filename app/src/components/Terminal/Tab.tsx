@@ -44,7 +44,7 @@ import {
   type InlineRenameInputProps,
 } from "@/components/ui";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
-import type { WindowInfo } from "@/types/window";
+import type { MoveWindowTarget, WindowInfo } from "@/types/window";
 import type { PanelMoveTarget } from "@/utils/panelTargets";
 import type { RunningAutomationInfo } from "@/utils/automationTabBadge";
 import { TabAutomationBadge } from "./TabAutomationBadge";
@@ -220,6 +220,8 @@ interface TabProps {
   onMoveToNewWindow?: () => void;
   /** Move this tab into an existing window addressed by `label` (#1901). */
   onMoveToWindow?: (label: string) => void;
+  /** Move every tab of this tab's panel to a window (#8685); omitted when alone. */
+  onMovePanelToWindow?: (target: MoveWindowTarget) => void;
   /**
    * Move the tab one place left in its strip — the keyboard/menu alternative to
    * dragging it (#4329). Omitted on the first tab, which disables the item.
@@ -303,6 +305,7 @@ export function Tab({
   onContextMenuOpenChange,
   onMoveToNewWindow,
   onMoveToWindow,
+  onMovePanelToWindow,
   onMoveLeft,
   onMoveRight,
   onMoveToNewPanel,
@@ -664,6 +667,7 @@ export function Tab({
         onMoveToPanel={onMoveToPanel}
         onMoveToNewWindow={onMoveToNewWindow}
         onMoveToWindow={onMoveToWindow}
+        onMovePanelToWindow={onMovePanelToWindow}
         windows={windows}
         currentWindowLabel={currentWindowLabel}
       />

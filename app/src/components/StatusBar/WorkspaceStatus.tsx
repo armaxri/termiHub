@@ -1,12 +1,6 @@
 import { LayoutGrid } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
-import {
-  DropdownMenuContent,
-  DropdownMenuRoot,
-  DropdownMenuTrigger,
-  MenuItem,
-  Tooltip,
-} from "@/components/ui";
+import { MenuItem } from "@/components/ui";
 import {
   isOverriddenByWorkspace,
   useActiveWorkspace,
@@ -19,6 +13,7 @@ import { t } from "@/i18n/catalog";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { StatusBarName } from "./StatusBarLabel";
+import { StatusBarMenu } from "./StatusBarMenu";
 import { quoteName } from "@/utils/joinWords";
 
 /** The overridable settings, in the words the status item uses. */
@@ -65,39 +60,31 @@ export function WorkspaceStatus() {
   };
 
   return (
-    <DropdownMenuRoot>
-      <Tooltip content={tooltip} side="top">
-        <DropdownMenuTrigger asChild>
-          <button
-            className="status-bar__item status-bar__item--interactive status-bar__item--with-icon"
-            aria-label={tooltip}
-            data-testid="workspace-status"
-          >
-            <LayoutGrid size={ICON_SIZE.xs} aria-hidden="true" />
-            <StatusBarName text={name} />
-            {overrides && (
-              <span className="status-bar__label" data-testid="workspace-status-overrides">
-                · overrides {overrides}
-              </span>
-            )}
-          </button>
-        </DropdownMenuTrigger>
-      </Tooltip>
-      <DropdownMenuContent
-        side="top"
-        align="start"
-        sideOffset={4}
-        data-testid="workspace-status-menu"
+    <StatusBarMenu
+      label={tooltip}
+      testId="workspace-status"
+      className="status-bar__item--with-icon"
+      menuTestId="workspace-status-menu"
+      value={
+        <>
+          <LayoutGrid size={ICON_SIZE.xs} aria-hidden="true" />
+          <StatusBarName text={name} />
+          {overrides && (
+            <span className="status-bar__label" data-testid="workspace-status-overrides">
+              · overrides {overrides}
+            </span>
+          )}
+        </>
+      }
+    >
+      <MenuItem
+        icon={<LayoutGrid size={ICON_SIZE.sm} aria-hidden="true" />}
+        onSelect={showWorkspaces}
+        data-testid="workspace-status-show"
       >
-        <MenuItem
-          icon={<LayoutGrid size={ICON_SIZE.sm} aria-hidden="true" />}
-          onSelect={showWorkspaces}
-          data-testid="workspace-status-show"
-        >
-          {t("workspace.show")}
-        </MenuItem>
-        <LeaveWorkspaceMenuItem testId="workspace-status-leave" />
-      </DropdownMenuContent>
-    </DropdownMenuRoot>
+        {t("workspace.show")}
+      </MenuItem>
+      <LeaveWorkspaceMenuItem testId="workspace-status-leave" />
+    </StatusBarMenu>
   );
 }

@@ -28,7 +28,7 @@ import { usePluginFileInstall } from "@/components/Plugins/usePluginFileInstall"
 import "./PluginCatalogSettings.css";
 import { itemMatchesQuery } from "@/hooks/useListFilter";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
-import { PLUGIN_BROWSE_ANCHOR } from "./settingsAnchors";
+import { PLUGIN_BROWSE_ANCHOR, settingAnchor, settingAnchorProps } from "./settingsAnchors";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { quoteName } from "@/utils/joinWords";
@@ -183,7 +183,7 @@ export function PluginCatalogSettings({
       <div
         className="settings-panel__section"
         data-testid="settings-plugin-catalog"
-        data-settings-anchor={PLUGIN_BROWSE_ANCHOR}
+        {...settingAnchorProps(PLUGIN_BROWSE_ANCHOR)}
       >
         <SettingsSectionHeading>Add a plugin</SettingsSectionHeading>
         <p className="settings-panel__description">
@@ -216,6 +216,7 @@ export function PluginCatalogSettings({
             size="sm"
             icon={<FileUp size={ICON_SIZE.sm} />}
             onClick={pickFile}
+            {...settingAnchorProps(settingAnchor("pluginInstallFromFile"))}
             data-testid="plugin-settings-install-from-file"
           >
             From file…
@@ -227,6 +228,7 @@ export function PluginCatalogSettings({
             aria-expanded={urlInstallOpen}
             aria-controls={urlInstallId}
             onClick={() => setUrlInstallOpen((v) => !v)}
+            {...settingAnchorProps(settingAnchor("pluginInstallFromUrl"))}
             data-testid="plugin-url-install-toggle"
           >
             From URL…

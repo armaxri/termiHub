@@ -12,6 +12,7 @@ import { listCrashReports, readCrashReport } from "@/services/api";
 import { withLoggedFallback } from "@/utils/loggedFallback";
 import { crashReportLabel, crashReportMeta } from "@/utils/crashReportName";
 import { SettingsField } from "./SettingsField";
+import { settingAnchor } from "./settingsAnchors";
 import type { SettingsUpdate } from "./GeneralSettings";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -139,6 +140,7 @@ export function CrashDiagnosticsFields({ settings, onChange }: CrashDiagnosticsF
   return (
     <>
       <SettingsField
+        anchor={settingAnchor("showCrashReportNotice")}
         label="Crash report notice"
         hint="Offer the crash report on the next start. Reports stay on this computer."
         help="After termiHub closes unexpectedly, the next start shows a notice offering to view or export the local crash report. Crash reports never leave this computer unless you export them."

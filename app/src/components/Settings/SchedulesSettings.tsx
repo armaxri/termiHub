@@ -13,6 +13,7 @@ import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { quoteName } from "@/utils/joinWords";
+import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
 /** "3 schedules, 2 on", "1 schedule, off", "No schedules yet". */
 export function schedulesSummary(total: number, on: number, paused: boolean): string {
   if (total === 0) return "No schedules yet.";
@@ -61,7 +62,11 @@ export function SchedulesSettings() {
   const trouble = schedulesTroubleText(blockedSchedules, concern);
 
   return (
-    <div className="settings-panel__section" data-testid="schedules-settings">
+    <div
+      {...settingAnchorProps(settingAnchor("schedules"))}
+      className="settings-panel__section"
+      data-testid="schedules-settings"
+    >
       <SettingsSectionHeading>Schedules</SettingsSectionHeading>
       <p className="settings-panel__description">
         Scheduled automations send input to their target hosts automatically while termiHub is

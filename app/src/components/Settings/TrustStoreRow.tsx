@@ -19,6 +19,8 @@ export interface TrustStoreRowProps {
   forget: (host: string) => Promise<unknown>;
   /** Base for the row's test ids. */
   testId: string;
+  /** The row's `data-settings-anchor` (#8736), e.g. `settingAnchor("storedDataSshHostKeys")`. */
+  anchor?: string;
 }
 
 /**
@@ -35,6 +37,7 @@ export function TrustStoreRow({
   list,
   forget,
   testId,
+  anchor,
 }: TrustStoreRowProps) {
   const [hosts, setHosts] = useState<string[] | null>(null);
 
@@ -72,6 +75,7 @@ export function TrustStoreRow({
       successMessage={`Forgot all remembered ${itemNoun}s`}
       onCleared={() => void load()}
       testId={testId}
+      anchor={anchor}
       renderDialog={(control) => (
         <StoredDataConfirm
           {...control}

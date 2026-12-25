@@ -5,6 +5,7 @@ import { Toggle } from "@/components/ui";
 import { SettingsField } from "./SettingsField";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { MonitoringSettingsFields } from "./MonitoringSettingsFields";
+import { settingAnchor } from "./settingsAnchors";
 
 /** One line: what the toggle does, for which connections (#5930: not only the agent). */
 export const POWER_MONITORING_HINT = "Monitor CPU, memory and power events for SSH connections.";
@@ -40,6 +41,7 @@ export function MonitoringSettings() {
           Default for new SSH connections. Each connection can override it in its SSH settings.
         </p>
         <SettingsField
+          anchor={settingAnchor("powerMonitoring")}
           label="Host monitoring"
           hint={POWER_MONITORING_HINT}
           help={POWER_MONITORING_HELP}

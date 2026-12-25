@@ -135,15 +135,42 @@ for (const viewport of [
         await expect(page.locator('[role="option"][aria-disabled="true"]')).toHaveCount(0);
         await audit(page, PALETTE, "fresh-empty");
         await shoot(page, "fresh-empty");
+
+        // Top-anchored (#8733): narrowing the list never moves the search field.
+        const input = page.locator(id("command-palette-input"));
+        const emptyY = (await input.boundingBox())!.y;
+        for (const query of ["new", "new connection", "zzzz-nothing"]) {
+          await input.fill(query);
+          await settle(page);
+          expect.soft((await input.boundingBox())!.y, query).toBe(emptyY);
+        }
       });
 
       test("a command that cannot run says why on its row", async ({ page }) => {
         await boot(page, theme);
         await openWith(page, "setCommandPaletteOpen");
+        const input = page.locator(id("command-palette-input"));
+        await input.waitFor();
+        await settle(page);
+        const emptyY = (await input.boundingBox())!.y;
         // The prompt jump needs a shell that sends prompt marks; the seeded app has none.
-        await page.locator(id("command-palette-input")).fill("jump to previous prompt");
+        await input.fill("jump to previous prompt");
         const row = page.locator(id("command-palette-item-command:jump-prev-prompt"));
         await expect(row).toHaveAttribute("aria-disabled", "true");
+        // The search field stays where it was before typing (#8733).
+        await settle(page);
+        expect.soft((await input.boundingBox())!.y, "search field moved").toBe(emptyY);
+        // The highlight never starts on a row that cannot run while one that
+        // can is listed (#8733); Home reaches the disabled row.
+        const runnable = page.locator('[role="option"]:not([aria-disabled="true"])');
+        if ((await runnable.count()) > 0) {
+          await expect(page.locator('[role="option"][aria-selected="true"]')).not.toHaveAttribute(
+            "aria-disabled",
+            "true"
+          );
+        }
+        await input.press("Home");
+        await expect(row).toHaveAttribute("aria-selected", "true");
         const reason = page.locator(id("command-palette-reason-command:jump-prev-prompt"));
         await expect(reason).toBeVisible();
         await expect(reason).not.toHaveText("");

@@ -6,7 +6,7 @@ import { ExportPickerDialog } from "@/components/ExportImport/ExportPickerDialog
 import { useAppStore } from "@/store/appStore";
 import type { PickItem } from "@/utils/exportPick";
 import { SettingsField } from "./SettingsField";
-import { IMPORT_WORKSPACES_ANCHOR } from "./settingsAnchors";
+import { IMPORT_WORKSPACES_ANCHOR, settingAnchorProps } from "./settingsAnchors";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 
@@ -36,7 +36,7 @@ export function WorkspaceFileSettings() {
     <section
       className="import-migration__group"
       data-testid="import-migration-workspaces"
-      data-settings-anchor={IMPORT_WORKSPACES_ANCHOR}
+      {...settingAnchorProps(IMPORT_WORKSPACES_ANCHOR)}
     >
       <SettingsField
         label="Import / export workspaces"

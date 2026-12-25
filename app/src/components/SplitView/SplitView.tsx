@@ -159,6 +159,7 @@ export function readSessionType(config: unknown): string {
 export { copyTerminalSelection } from "./TerminalContextMenu";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { DRAG_OVERLAY_CLASS } from "@/components/ui/dragOverlay";
 /**
  * The file editor is code-split out of the main bundle. It statically
  * pulls in Monaco (`monaco-editor` + `@monaco-editor/react`) and, transitively,
@@ -504,7 +505,11 @@ export function SplitView() {
               {ownsDrag &&
                 createPortal(
                   // The chip stays fully inside the window (#7936).
-                  <DragOverlay dropAnimation={null} modifiers={DRAG_CHIP_MODIFIERS}>
+                  <DragOverlay
+                    dropAnimation={null}
+                    modifiers={DRAG_CHIP_MODIFIERS}
+                    className={DRAG_OVERLAY_CLASS}
+                  >
                     {activeDragTab && <TabDragOverlay tab={activeDragTab} />}
                   </DragOverlay>,
                   document.body

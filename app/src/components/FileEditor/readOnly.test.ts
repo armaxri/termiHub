@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { readOnlyBannerText, readOnlyRoute, type ReadOnlyFacts } from "./readOnly";
+import { readOnlyBannerText, readOnlyNotice, readOnlyRoute, type ReadOnlyFacts } from "./readOnly";
 
 const base: ReadOnlyFacts = {
   writable: false,
@@ -46,5 +46,14 @@ describe("readOnlyBannerText (#8664)", () => {
     expect(readOnlyBannerText("elevated", { remote: true, host: null })).toBe(
       "This file is read-only for your login on the server. Save writes it with sudo, as root."
     );
+  });
+});
+
+describe("readOnlyNotice (#8665)", () => {
+  it("splits the notice into what is true and how to keep the changes", () => {
+    expect(readOnlyNotice("sudo", { remote: true, host: "web1" })).toEqual({
+      heading: "This file is read-only for your login on web1.",
+      detail: "Use Save with sudo… or Save a copy… to keep your changes.",
+    });
   });
 });

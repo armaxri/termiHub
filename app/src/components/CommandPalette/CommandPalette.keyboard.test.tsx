@@ -84,8 +84,15 @@ describe("CommandPalette", () => {
     expect(useAppStore.getState().commandPaletteOpen).toBe(false);
   });
 
+  it("opens top-anchored, so the search field stays put while typing (#8733)", () => {
+    const dialog = document.querySelector('[data-testid="command-palette"]');
+    expect(dialog?.classList.contains("ui-modal--top")).toBe(true);
+  });
+
   it("does not run a disabled context command on Enter and keeps the palette open", () => {
     typeInto("close tab");
+    keydown("Home");
+    expect(activeLabel()).toBe("Close tab");
     keydown("Enter");
     expect(useAppStore.getState().commandPaletteOpen).toBe(true);
   });

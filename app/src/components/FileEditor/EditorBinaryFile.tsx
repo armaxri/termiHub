@@ -1,7 +1,9 @@
 import { Download, FileX, FolderOpen, X } from "lucide-react";
 
-import { Button, EmptyState } from "@/components/ui";
+import { Button } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+
+import { EditorStatePane } from "./EditorStatePane";
 
 /** Props for {@link EditorBinaryFile}. */
 export interface EditorBinaryFileProps {
@@ -53,39 +55,36 @@ export function EditorBinaryFile({
         }
       : null;
   return (
-    <div className="file-editor__state">
-      <EmptyState
-        variant="card"
-        icon={<FileX size={ICON_SIZE.xl} aria-hidden="true" />}
-        tone="warning"
-        title={`${fileName} is a binary file`}
-        description={`The editor opens text files only, so it can't show or change this one.${systemAction ? ` ${systemAction.way}` : ""}`}
-        action={
-          <>
-            {systemAction && (
-              <Button
-                variant="primary"
-                size="sm"
-                icon={systemAction.icon}
-                onClick={systemAction.onClick}
-                data-testid={systemAction.testId}
-              >
-                {systemAction.label}
-              </Button>
-            )}
+    <EditorStatePane
+      data-testid="file-editor-binary"
+      icon={<FileX size={ICON_SIZE.xl} aria-hidden="true" />}
+      tone="warning"
+      title={`${fileName} is a binary file`}
+      description={`The editor opens text files only, so it can't show or change this one.${systemAction ? ` ${systemAction.way}` : ""}`}
+      action={
+        <>
+          {systemAction && (
             <Button
-              variant="secondary"
+              variant="primary"
               size="sm"
-              icon={<X size={ICON_SIZE.sm} />}
-              onClick={onClose}
-              data-testid="file-editor-binary-close"
+              icon={systemAction.icon}
+              onClick={systemAction.onClick}
+              data-testid={systemAction.testId}
             >
-              Close tab
+              {systemAction.label}
             </Button>
-          </>
-        }
-        data-testid="file-editor-binary"
-      />
-    </div>
+          )}
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<X size={ICON_SIZE.sm} />}
+            onClick={onClose}
+            data-testid="file-editor-binary-close"
+          >
+            Close tab
+          </Button>
+        </>
+      }
+    />
   );
 }

@@ -11,6 +11,8 @@ import { StoredDataRow } from "./StoredDataRow";
 interface HistoryClearRowProps {
   /** Base for the row's test ids (button, `-hint`, `-status`, `-confirm`). */
   testId: string;
+  /** The row's `data-settings-anchor` (#8736), e.g. `settingAnchor("storedDataSshHostKeys")`. */
+  anchor?: string;
 }
 
 /**
@@ -18,7 +20,7 @@ interface HistoryClearRowProps {
  * Settings ▸ Stored data both render, so the action, its label, its count and
  * its confirmation are the same on both pages.
  */
-export function SessionHistoryClearRow({ testId }: HistoryClearRowProps) {
+export function SessionHistoryClearRow({ testId, anchor }: HistoryClearRowProps) {
   const history = useAppStore((s) => s.sessionHistory);
   const pinned = history.filter((e) => e.pinned).length;
   return (
@@ -33,6 +35,7 @@ export function SessionHistoryClearRow({ testId }: HistoryClearRowProps) {
       disabled={history.length === 0}
       successMessage="Session history cleared"
       testId={testId}
+      anchor={anchor}
       renderDialog={(control) => <ClearSessionHistoryDialog {...control} />}
     />
   );
@@ -42,7 +45,7 @@ export function SessionHistoryClearRow({ testId }: HistoryClearRowProps) {
  * "Clear network tool history" (#8405): shared by Settings ▸ Sessions and
  * Settings ▸ Stored data like {@link SessionHistoryClearRow}.
  */
-export function NetworkToolHistoryClearRow({ testId }: HistoryClearRowProps) {
+export function NetworkToolHistoryClearRow({ testId, anchor }: HistoryClearRowProps) {
   const runs = useNetworkToolHistoryStore((s) => s.runs);
   const runsLoaded = useNetworkToolHistoryStore((s) => s.loaded);
   const loadRuns = useNetworkToolHistoryStore((s) => s.load);
@@ -58,6 +61,7 @@ export function NetworkToolHistoryClearRow({ testId }: HistoryClearRowProps) {
       actionLabel={CLEAR_ACTION_LABELS.networkToolHistory}
       successMessage="Network tool history cleared"
       testId={testId}
+      anchor={anchor}
       renderDialog={(control) => (
         <ClearNetworkToolHistoryDialog {...control} testIdBase={`${testId}-confirm`} />
       )}

@@ -15,13 +15,15 @@ export const RESET_SETTINGS_MESSAGE =
 interface ResetSettingsRowProps {
   /** The settings panel's change handler, so the reset saves like any edit. */
   onChange: (update: SettingsUpdate) => void;
+  /** The row's `data-settings-anchor` (#8736), e.g. `settingAnchor("storedDataSshHostKeys")`. */
+  anchor?: string;
 }
 
 /**
  * "Reset all settings to defaults" (#6814): asks first, says what stays, and
  * offers "Back up first", which opens the existing Back up dialog.
  */
-export function ResetSettingsRow({ onChange }: ResetSettingsRowProps) {
+export function ResetSettingsRow({ onChange, anchor }: ResetSettingsRowProps) {
   const [backupOpen, setBackupOpen] = useState(false);
 
   const run = useCallback(async () => {
@@ -42,6 +44,7 @@ export function ResetSettingsRow({ onChange }: ResetSettingsRowProps) {
         notRemoval
         successMessage="All settings reset to defaults"
         testId="stored-data-reset-settings"
+        anchor={anchor}
         renderDialog={(control) => (
           <StoredDataConfirm
             {...control}

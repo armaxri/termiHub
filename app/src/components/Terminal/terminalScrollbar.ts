@@ -1,4 +1,5 @@
 import type { Terminal as XTerm } from "@xterm/xterm";
+import { toLayoutPx } from "@/utils/interfaceZoom";
 
 /**
  * The terminal's vertical (scrollback) scrollbar — used in both normal and
@@ -168,7 +169,8 @@ export function createTerminalScrollbar({
   };
 
   const onThumbPointerMove = (e: PointerEvent): void => {
-    const desiredTop = dragStartThumbTop + (e.clientY - dragStartClientY);
+    // Pointer px are viewport px, the thumb's top layout px (#8728).
+    const desiredTop = dragStartThumbTop + toLayoutPx(e.clientY - dragStartClientY);
     const line = dragOffsetToLine({
       dragTopPx: desiredTop,
       trackHeightPx: dragTrackHeightPx,
@@ -208,7 +210,7 @@ export function createTerminalScrollbar({
     e.stopPropagation();
     const geo = readGeometry();
     if (!geo.visible) return;
-    const clickY = e.clientY - gutter.getBoundingClientRect().top;
+    const clickY = toLayoutPx(e.clientY - gutter.getBoundingClientRect().top);
     xterm.scrollLines(clickY < geo.thumbTopPx ? -xterm.rows : xterm.rows);
   };
 

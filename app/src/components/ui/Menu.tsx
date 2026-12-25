@@ -2,6 +2,7 @@ import React, { createContext, useContext } from "react";
 import * as RadixContextMenu from "@radix-ui/react-context-menu";
 import * as RadixDropdownMenu from "@radix-ui/react-dropdown-menu";
 import { Check, ChevronRight, Square, SquareCheck } from "lucide-react";
+import { toViewportPx } from "@/utils/interfaceZoom";
 import { ICON_SIZE } from "./iconSize";
 import { MenuScrollCues } from "./MenuScrollCues";
 import {
@@ -147,7 +148,13 @@ export const ContextMenuContent = React.forwardRef<
       setRef(ref, node);
       if (!node) return;
       setAutoOffset(
-        contextMenuAlignOffset(lastContextMenuY(), node.offsetHeight, window.innerHeight)
+        // The pointer and window are viewport px; the surface's height is its
+        // own layout px, which the interface zoom scales (#8728).
+        contextMenuAlignOffset(
+          lastContextMenuY(),
+          toViewportPx(node.offsetHeight),
+          window.innerHeight
+        )
       );
     },
     [ref]

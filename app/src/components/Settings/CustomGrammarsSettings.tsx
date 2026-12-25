@@ -12,6 +12,7 @@ import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { quoteName } from "@/utils/joinWords";
+import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
 interface CustomGrammarsSettingsProps {
   visibleFields?: Set<string>;
 }
@@ -171,7 +172,10 @@ export function CustomGrammarsSettings({ visibleFields }: CustomGrammarsSettings
         <>
           <SettingsSectionHeading>Custom language grammars</SettingsSectionHeading>
 
-          <div className="settings-panel__section">
+          <div
+            {...settingAnchorProps(settingAnchor("customLanguageGrammars"))}
+            className="settings-panel__section"
+          >
             <div className="settings-panel__section-header">
               <SettingsSectionHeading>Imported grammars</SettingsSectionHeading>
               {!draft && (

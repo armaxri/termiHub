@@ -4,14 +4,7 @@ import { serialStatusChip, telnetStatusChip } from "@/utils/sessionStatusChips";
 import { sshSecurityChip, type SshTrustLevel } from "@/utils/sshSecurityChip";
 import { localShellChip } from "@/utils/localShellChip";
 import { TabConnectionIcon } from "@/components/Terminal/TabConnectionIcon";
-import {
-  DropdownMenuContent,
-  DropdownMenuRoot,
-  DropdownMenuTrigger,
-  MenuItem,
-  MenuLabel,
-  MenuSeparator,
-} from "@/components/ui";
+import { MenuItem, MenuLabel, MenuSeparator } from "@/components/ui";
 import { t, tf } from "@/i18n/catalog";
 import { useEffect } from "react";
 import { refreshSerialLineState } from "@/services/serialLine";
@@ -31,6 +24,8 @@ import { useProjectedSessionLifecycle } from "@/store/useSessionLifecycle";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { StatusBarName } from "./StatusBarLabel";
+import { StatusBarMenu } from "./StatusBarMenu";
+import { StatusBarTip } from "./StatusBarTip";
 /** The chip icon per trust level: a check once the key is remembered. */
 const TRUST_ICON: Record<SshTrustLevel, typeof ShieldCheck> = {
   trusted: ShieldCheck,
@@ -73,23 +68,21 @@ export function SshStatus() {
   if (!chip || setupOver) return null;
   const TrustIcon = TRUST_ICON[chip.trust];
   return (
-    <DropdownMenuRoot onOpenChange={(open) => open && !down && requestAlgorithms()}>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          className={`status-bar__item status-bar__item--interactive status-bar__item--with-icon${
-            chip.down ? " status-bar__item--down" : ""
-          }`}
-          data-testid="status-bar-ssh"
-          data-trust={chip.trust}
-          data-down={chip.down ? "true" : undefined}
-          aria-label={chip.ariaLabel}
-          title={chip.tooltip}
-        >
+    <StatusBarMenu
+      label={chip.ariaLabel}
+      tooltip={chip.tooltip}
+      testId="status-bar-ssh"
+      className={`status-bar__item--with-icon${chip.down ? " status-bar__item--down" : ""}`}
+      triggerAttributes={{ "data-trust": chip.trust, "data-down": chip.down ? "true" : undefined }}
+      onOpenChange={(open) => open && !down && requestAlgorithms()}
+      width="wide"
+      menuTestId="status-bar-ssh-details"
+      value={
+        <>
           <Route size={ICON_SIZE.xs} aria-hidden />
           <StatusBarName text={`SSH: ${chip.label}`} className="status-bar__ssh-label" host />
-          {/* Hovering the shield names what it means (#6421), not the whole chip. */}
-          <span className="status-bar__ssh-trust-tip" title={chip.shield}>
+          {/* The chip's tooltip ends with what the shield means (#6421, #8716). */}
+          <span className="status-bar__ssh-trust-tip">
             <TrustIcon
               size={ICON_SIZE.xs}
               aria-hidden
@@ -97,38 +90,31 @@ export function SshStatus() {
               data-testid="status-bar-ssh-trust"
             />
           </span>
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        side="top"
-        align="start"
-        sideOffset={4}
-        width="wide"
-        data-testid="status-bar-ssh-details"
+        </>
+      }
+    >
+      <MenuLabel className="status-bar__ssh-title" data-testid="status-bar-ssh-details-title">
+        {t("statusBar.ssh.title")}
+      </MenuLabel>
+      <dl className="status-bar__ssh-details">
+        {chip.rows.map((row) => (
+          <div key={row.id} className="status-bar__ssh-row">
+            <dt>{row.label}</dt>
+            <StatusBarTip content={row.title}>
+              <dd data-testid={`status-bar-ssh-details-${row.id}`}>{row.value}</dd>
+            </StatusBarTip>
+          </div>
+        ))}
+      </dl>
+      <MenuSeparator />
+      <MenuItem
+        icon={<ShieldCheck size={ICON_SIZE.sm} aria-hidden />}
+        onSelect={() => openSettingsTab({ category: "trusted-hosts" })}
+        data-testid="status-bar-ssh-manage-trust"
       >
-        <MenuLabel className="status-bar__ssh-title" data-testid="status-bar-ssh-details-title">
-          {t("statusBar.ssh.title")}
-        </MenuLabel>
-        <dl className="status-bar__ssh-details">
-          {chip.rows.map((row) => (
-            <div key={row.id} className="status-bar__ssh-row">
-              <dt>{row.label}</dt>
-              <dd data-testid={`status-bar-ssh-details-${row.id}`} title={row.title}>
-                {row.value}
-              </dd>
-            </div>
-          ))}
-        </dl>
-        <MenuSeparator />
-        <MenuItem
-          icon={<ShieldCheck size={ICON_SIZE.sm} aria-hidden />}
-          onSelect={() => openSettingsTab({ category: "trusted-hosts" })}
-          data-testid="status-bar-ssh-manage-trust"
-        >
-          {t("statusBar.ssh.manageTrust")}
-        </MenuItem>
-      </DropdownMenuContent>
-    </DropdownMenuRoot>
+        {t("statusBar.ssh.manageTrust")}
+      </MenuItem>
+    </StatusBarMenu>
   );
 }
 
@@ -143,15 +129,16 @@ export function LocalShellStatus() {
   const chip = localShellChip(config, contentType);
   if (!chip || !config) return null;
   return (
-    <span
-      className="status-bar__item status-bar__item--with-icon"
-      data-testid="status-bar-local-shell"
-      title={chip.tooltip}
-    >
-      {/* The same glyph as the tab and sidebar (#6321): pwsh's, not `>_`. */}
-      <TabConnectionIcon tab={{ config, connectionId }} size={ICON_SIZE.xs} />
-      <StatusBarName text={chip.label} />
-    </span>
+    <StatusBarTip content={chip.tooltip}>
+      <span
+        className="status-bar__item status-bar__item--with-icon"
+        data-testid="status-bar-local-shell"
+      >
+        {/* The same glyph as the tab and sidebar (#6321): pwsh's, not `>_`. */}
+        <TabConnectionIcon tab={{ config, connectionId }} size={ICON_SIZE.xs} />
+        <StatusBarName text={chip.label} />
+      </span>
+    </StatusBarTip>
   );
 }
 
@@ -181,38 +168,30 @@ export function SerialStatus() {
   );
   if (liveRate === undefined || !tabId || !sessionId) {
     return (
-      <span className="status-bar__item" data-testid="status-bar-serial" title={chip.tooltip}>
-        {body}
-      </span>
+      <StatusBarTip content={chip.tooltip}>
+        <span className="status-bar__item" data-testid="status-bar-serial">
+          {body}
+        </span>
+      </StatusBarTip>
     );
   }
   return (
-    <DropdownMenuRoot onOpenChange={(open) => open && void refreshSerialLineState(sessionId)}>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          className="status-bar__item status-bar__item--interactive status-bar__item--with-icon"
-          data-testid="status-bar-serial"
-          aria-label={tf("statusBar.serial.ariaLabel", { label: chip.label })}
-          title={chip.tooltip}
-        >
-          {body}
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        side="top"
-        align="start"
-        sideOffset={4}
-        data-testid="status-bar-serial-menu"
-      >
-        <MenuLabel>{t("serialLine.baudRate")}</MenuLabel>
-        <SerialBaudRateRows
-          tab={{ id: tabId, sessionId }}
-          liveRate={liveRate}
-          testIdPrefix="status-bar-serial"
-        />
-      </DropdownMenuContent>
-    </DropdownMenuRoot>
+    <StatusBarMenu
+      value={body}
+      label={tf("statusBar.serial.ariaLabel", { label: chip.label })}
+      tooltip={chip.tooltip}
+      testId="status-bar-serial"
+      className="status-bar__item--with-icon"
+      onOpenChange={(open) => open && void refreshSerialLineState(sessionId)}
+      menuTestId="status-bar-serial-menu"
+    >
+      <MenuLabel>{t("serialLine.baudRate")}</MenuLabel>
+      <SerialBaudRateRows
+        tab={{ id: tabId, sessionId }}
+        liveRate={liveRate}
+        testIdPrefix="status-bar-serial"
+      />
+    </StatusBarMenu>
   );
 }
 
@@ -227,15 +206,16 @@ export function TelnetStatus() {
   const chip = telnetStatusChip(config);
   if (!chip || !config) return null;
   return (
-    <span
-      className="status-bar__item status-bar__item--with-icon"
-      data-testid="status-bar-telnet"
-      title={chip.tooltip}
-    >
-      {/* The same glyph as the tab and sidebar (telnet-1, #7524), not `>_`. */}
-      <TabConnectionIcon tab={{ config, connectionId }} size={ICON_SIZE.xs} />
-      <StatusBarName text={chip.label} host />
-      <UnencryptedBadge data-testid="status-bar-telnet-unencrypted" />
-    </span>
+    <StatusBarTip content={chip.tooltip}>
+      <span
+        className="status-bar__item status-bar__item--with-icon"
+        data-testid="status-bar-telnet"
+      >
+        {/* The same glyph as the tab and sidebar (telnet-1, #7524), not `>_`. */}
+        <TabConnectionIcon tab={{ config, connectionId }} size={ICON_SIZE.xs} />
+        <StatusBarName text={chip.label} host />
+        <UnencryptedBadge data-testid="status-bar-telnet-unencrypted" />
+      </span>
+    </StatusBarTip>
   );
 }

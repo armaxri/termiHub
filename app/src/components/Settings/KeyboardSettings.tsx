@@ -54,6 +54,7 @@ import { UNSET_SHORTCUT_TEXT } from "@/components/KeyboardShortcuts/unsetShortcu
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { quoteName } from "@/utils/joinWords";
 import { searchPlaceholder } from "@/utils/searchHighlight";
+import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
 /**
  * Searchable text of a keybinding: its label, action id, category, and its
  * currently-effective combo string. Module-level so the {@link useListFilter}
@@ -419,6 +420,7 @@ export function KeyboardSettings({
           it never reads as a second copy of the Settings search over the page
           (#8538). */}
       <Field
+        {...settingAnchorProps(settingAnchor("keybindings"))}
         label="Find a shortcut by name or key"
         htmlFor={searchId}
         className="keyboard-settings__search"

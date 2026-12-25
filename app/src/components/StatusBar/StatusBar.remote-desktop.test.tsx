@@ -6,6 +6,7 @@
  * the connection config, and the live resolution from the framebuffer surfaced
  * to the store. It disappears for any other active tab.
  */
+import { tooltipOf, withTooltip } from "@/test/tooltip";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
@@ -59,7 +60,7 @@ describe("StatusBar — remote-desktop segment", () => {
     });
     act(() => useAppStore.getState().setRemoteDesktopResolution("s1", 800, 600));
 
-    act(() => root.render(React.createElement(StatusBar)));
+    act(() => root.render(withTooltip(React.createElement(StatusBar))));
     await flushAsync();
 
     const item = query();
@@ -75,7 +76,7 @@ describe("StatusBar — remote-desktop segment", () => {
     });
     act(() => useAppStore.getState().setRemoteDesktopResolution("vnc-1", 1920, 1080));
 
-    act(() => root.render(React.createElement(StatusBar)));
+    act(() => root.render(withTooltip(React.createElement(StatusBar))));
     await flushAsync();
 
     const item = query();
@@ -90,7 +91,7 @@ describe("StatusBar — remote-desktop segment", () => {
     });
     act(() => useAppStore.getState().setRemoteDesktopResolution("s1", 800, 600));
 
-    act(() => root.render(React.createElement(StatusBar)));
+    act(() => root.render(withTooltip(React.createElement(StatusBar))));
     await flushAsync();
 
     const item = query();
@@ -105,7 +106,7 @@ describe("StatusBar — remote-desktop segment", () => {
     });
     act(() => useAppStore.getState().setRemoteDesktopResolution("s1", 800, 600));
 
-    act(() => root.render(React.createElement(StatusBar)));
+    act(() => root.render(withTooltip(React.createElement(StatusBar))));
     await flushAsync();
 
     const item = query();
@@ -118,7 +119,7 @@ describe("StatusBar — remote-desktop segment", () => {
       config: { type: "vnc", config: { host: "kiosk", port: 5901 } },
     });
 
-    act(() => root.render(React.createElement(StatusBar)));
+    act(() => root.render(withTooltip(React.createElement(StatusBar))));
     await flushAsync();
 
     const item = query();
@@ -132,7 +133,7 @@ describe("StatusBar — remote-desktop segment", () => {
       config: { type: "vnc", config: { host: "kiosk", port: 5901, colorDepth: "24" } },
     });
 
-    act(() => root.render(React.createElement(StatusBar)));
+    act(() => root.render(withTooltip(React.createElement(StatusBar))));
     await flushAsync();
 
     const item = query();
@@ -157,7 +158,7 @@ describe("StatusBar — remote-desktop segment", () => {
       },
     });
 
-    act(() => root.render(React.createElement(StatusBar)));
+    act(() => root.render(withTooltip(React.createElement(StatusBar))));
     await flushAsync();
 
     expect(query()!.textContent).toContain("via SSH arne@bastion");
@@ -166,7 +167,7 @@ describe("StatusBar — remote-desktop segment", () => {
   it("spaces the type glyph from its text like the other items (#5626)", async () => {
     setActiveTab({ config: { type: "vnc", config: { host: "kiosk", port: 5901 } } });
 
-    act(() => root.render(React.createElement(StatusBar)));
+    act(() => root.render(withTooltip(React.createElement(StatusBar))));
     await flushAsync();
 
     expect(query()!.classList.contains("status-bar__item--with-icon")).toBe(true);
@@ -180,7 +181,7 @@ describe("StatusBar — remote-desktop segment", () => {
     async (type, glyph) => {
       setActiveTab({ config: { type, config: { host: "kiosk", port: 5901 } } });
 
-      act(() => root.render(React.createElement(StatusBar)));
+      act(() => root.render(withTooltip(React.createElement(StatusBar))));
       await flushAsync();
 
       expect(query()!.querySelector(`svg.${glyph}`)).not.toBeNull();
@@ -206,12 +207,12 @@ describe("StatusBar — remote-desktop segment", () => {
         useAppStore.getState().setRemoteDesktopState("tab-1", state);
       });
 
-      act(() => root.render(React.createElement(StatusBar)));
+      act(() => root.render(withTooltip(React.createElement(StatusBar))));
       await flushAsync();
 
       const item = query()!;
       expect(item.textContent).toBe(`desk.example:3389 · ${word}`);
-      expect(item.getAttribute("title")).toBe(`Remote desktop: desk.example:3389 · ${word}`);
+      expect(tooltipOf(item)).toBe(`Remote desktop: desk.example:3389 · ${word}`);
     }
   );
 
@@ -221,7 +222,7 @@ describe("StatusBar — remote-desktop segment", () => {
       useAppStore.getState().setRemoteDesktopResolution("s1", 1280, 720);
       useAppStore.getState().setRemoteDesktopState("tab-1", "reconnecting");
     });
-    act(() => root.render(React.createElement(StatusBar)));
+    act(() => root.render(withTooltip(React.createElement(StatusBar))));
     await flushAsync();
     expect(query()!.textContent).not.toContain("1280×720");
 
@@ -235,7 +236,7 @@ describe("StatusBar — remote-desktop segment", () => {
       useAppStore.setState({ remoteDesktopStates: {} });
       useAppStore.getState().setRemoteDesktopResolution("s1", 1280, 720);
     });
-    act(() => root.render(React.createElement(StatusBar)));
+    act(() => root.render(withTooltip(React.createElement(StatusBar))));
     await flushAsync();
     expect(query()!.textContent).toBe("desk.example:3389");
   });
@@ -247,7 +248,7 @@ describe("StatusBar — remote-desktop segment", () => {
       config: { type: "ssh", config: { host: "app-server", username: "deploy" } },
     });
 
-    act(() => root.render(React.createElement(StatusBar)));
+    act(() => root.render(withTooltip(React.createElement(StatusBar))));
     await flushAsync();
 
     expect(query()).toBeNull();

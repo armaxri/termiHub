@@ -3,16 +3,14 @@ import { StateCreator } from "zustand";
 
 import type { AppState } from "../appStore";
 import {
-  buildTransferAwareHandoff,
   canCarryEditorBuffer,
   canMoveTabWithoutSession,
   currentWindowLabel,
-  pairBatchHandoffRecord,
   pruneForeignTransfers,
   readTabFormDraft,
   transferViewMovesUnpaired,
 } from "../windowHelpers";
-import { newId } from "@/services/transport/ids";
+import { buildHandoffBatch, sendHandoffBatch } from "../handoffBatch";
 import { collectWindowTabs, getComposedLayout, withComposedLayout } from "../layoutHelpers";
 import {
   dirtyEditorTabs,
@@ -30,7 +28,6 @@ import {
   closeTerminal as apiCloseTerminal,
   detachPersistentTab as apiDetachPersistentTab,
   openWindow,
-  sendHandoffToWindow,
   claimSession,
   listSessionOwners,
   takePendingHandoffs,
@@ -414,105 +411,6 @@ async function waitForStartingConnects(get: () => AppState, timeoutMs: number): 
   }
 }
 
-/** What {@link handOffWindowTabs} handed to the destination window. */
-export interface WindowTabsHandOff {
-  /** The tabs the destination received, in hand-off order. */
-  moved: TerminalTab[];
-  /** Every tab the hand-off tried to move: {@link moved}, then those it did not reach. */
-  attempted: TerminalTab[];
-  /** The moved tabs' transfer session ids (#1951), released from this window's map. */
-  transferSessionIds: string[];
-  /** Every session the hand-off marked as moving, moved or not. */
-  sessionIds: string[];
-  /** The destination's label, once known; a new window's label once it opened. */
-  label: string | null;
-  /** Why the hand-off stopped before the last tab; `null` when every tab arrived. */
-  error: unknown;
-}
-
-/**
- * Hand every tab of this window that can move to `target` (#1903, #8698): the
- * close dialog's "Move tabs" and "Move all tabs to window ▸" both go through
- * it. Session tabs go first, so a remote editor's backing session (and a
- * transfer view's terminal, #4751) is already in the destination when the tab
- * that needs it arrives. The tabs stay in this window's tree; the caller
- * either closes the window or removes the moved ones.
- *
- * Rejects, moving nothing, while a dirty editor cannot be read. A failed send
- * does not reject: the result says which tabs arrived and why the rest did not.
- * The moving flags of the tabs that did not arrive stay set for the caller to
- * clear, since only it knows whether the window survives.
- */
-export async function handOffWindowTabs(
-  get: () => AppState,
-  set: Parameters<StateCreator<AppState>>[0],
-  target: MoveWindowTarget
-): Promise<WindowTabsHandOff> {
-  const windowTabs = collectWindowTabs(get());
-  const dirty = dirtyEditorTabs(windowTabs, get().editorDirtyTabs);
-  // An editor whose unsaved state cannot travel blocks the whole move: moving
-  // the rest and closing the window would discard it silently (#4412).
-  const stuck = dirty.filter((tab) => !canCarryEditorBuffer(tab));
-  if (stuck.length > 0) {
-    throw new Error(
-      `Save or discard ${stuck.map((tab) => quoteName(tab.title)).join(", ")} before moving tabs`
-    );
-  }
-  const tabs = windowMoveTabs(windowTabs);
-  const none: WindowTabsHandOff = {
-    moved: [],
-    attempted: tabs,
-    transferSessionIds: [],
-    sessionIds: [],
-    label: target.kind === "existing" ? target.label : null,
-    error: null,
-  };
-  if (tabs.length === 0) return none;
-
-  // Build a hand-off record per tab before anything else happens. Each
-  // record holds its editor buffer by value, so the source window's teardown
-  // (#4313) dropping the editor's state cannot reach the moved copy (#4412).
-  // The Transfer Queue is region-authoritative and shared (#2229), so no queue
-  // rows are carried — the destination window already sees them.
-  // Every record names its source tab and this move's batch, so the
-  // destination can re-pair a transfer view with its moved terminal (#4751).
-  const batchId = newId("move");
-  const movingTabIds = new Set(tabs.map((tab) => tab.id));
-  const handoffs = tabs.map((tab) => {
-    const built = buildTransferAwareHandoff(tab, get().tabTerminalOptions[tab.id]);
-    return {
-      tab,
-      transferSessionIds: built.transferSessionIds,
-      record: pairBatchHandoffRecord(built.record, tab.id, batchId, movingTabIds),
-    };
-  });
-
-  // Mark every session as moving up front so a source Terminal unmounting
-  // during the window teardown does NOT tear down the backend session — the
-  // destination window adopts each still-running session (#1900 seam).
-  const sessionIds = tabs.flatMap((tab) => (tab.sessionId ? [tab.sessionId] : []));
-  set((state) => ({
-    movingSessionIds: Array.from(new Set([...state.movingSessionIds, ...sessionIds])),
-  }));
-  const result: WindowTabsHandOff = { ...none, sessionIds };
-  try {
-    for (const handoff of handoffs) {
-      if (result.label === null) {
-        // Create the destination window seeded with the first tab; the rest
-        // are queued for it to drain on boot / on the nudge.
-        result.label = await openWindow(handoff.record);
-      } else {
-        await sendHandoffToWindow(result.label, handoff.record);
-      }
-      result.moved.push(handoff.tab);
-      result.transferSessionIds.push(...handoff.transferSessionIds);
-    }
-  } catch (err) {
-    result.error = err;
-  }
-  return result;
-}
-
 export const createWindowManagementSlice: StateCreator<AppState, [], [], WindowManagementSlice> = (
   set,
   get
@@ -807,12 +705,41 @@ export const createWindowManagementSlice: StateCreator<AppState, [], [], WindowM
   },
 
   moveWindowSessionsToWindow: async (target) => {
-    const result = await handOffWindowTabs(get, set, target);
-    if (result.error === null) return;
-    // Hand-off failed: clear the moving flags so a later close still tears the
-    // sessions down rather than leaking them.
-    for (const sessionId of result.sessionIds) get().clearMovingSession(sessionId);
-    frontendLog("multi_window", `move window sessions failed: ${errorMessage(result.error)}`);
-    throw result.error;
+    const windowTabs = collectWindowTabs(get());
+    const dirty = dirtyEditorTabs(windowTabs, get().editorDirtyTabs);
+    // An editor whose unsaved state cannot travel blocks the whole move: moving
+    // the rest and closing the window would discard it silently (#4412).
+    const stuck = dirty.filter((tab) => !canCarryEditorBuffer(tab));
+    if (stuck.length > 0) {
+      throw new Error(
+        `Save or discard ${stuck.map((tab) => quoteName(tab.title)).join(", ")} before moving tabs`
+      );
+    }
+    const tabs = windowMoveTabs(windowTabs);
+    if (tabs.length === 0) return;
+
+    // Build a hand-off record per tab before anything else happens, as one
+    // batch (#4751, #4412; see `buildHandoffBatch`). The Transfer Queue is
+    // region-authoritative and shared (#2229), so no queue rows are carried,
+    // and this window is being torn down, so no source-side transient-map
+    // release is needed.
+    const records = buildHandoffBatch(tabs, get().tabTerminalOptions).map((e) => e.record);
+
+    // Mark every session as moving up front so a source Terminal unmounting
+    // during the window teardown does NOT tear down the backend session — the
+    // destination window adopts each still-running session (#1900 seam).
+    const sessionIds = tabs.flatMap((tab) => (tab.sessionId ? [tab.sessionId] : []));
+    set((state) => ({
+      movingSessionIds: Array.from(new Set([...state.movingSessionIds, ...sessionIds])),
+    }));
+    // A new window opens seeded with the first tab; the rest queue for it.
+    const { error } = await sendHandoffBatch(records, target);
+    if (error !== undefined) {
+      // Hand-off failed: clear the moving flags so a later close still tears
+      // the sessions down rather than leaking them.
+      for (const sessionId of sessionIds) get().clearMovingSession(sessionId);
+      frontendLog("multi_window", `move window sessions failed: ${errorMessage(error)}`);
+      throw error;
+    }
   },
 });

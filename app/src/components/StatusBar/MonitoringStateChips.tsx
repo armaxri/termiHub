@@ -10,6 +10,7 @@ import {
 } from "@/utils/monitorStatusReason";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { StatusBarTip } from "./StatusBarTip";
 /** Props for {@link MonitoringStopped}. */
 export interface MonitoringStoppedProps {
   /** Restart monitoring for the active tab. */
@@ -69,44 +70,45 @@ function UnavailableChip({
   tone?: "muted" | "warning";
 }) {
   return (
-    <span
-      className="monitoring-status"
-      title={tooltip}
-      aria-label={`Monitoring unavailable: ${tooltip}`}
-      data-testid={testId}
-      data-reason={reason}
-    >
-      <span className="status-bar__item monitoring-status__muted">
-        {tone === "warning" ? (
-          <MEANING_ICONS.warning
-            size={ICON_SIZE.xs}
-            className={`monitoring-status__warn-icon ${MEANING_TONE_CLASS.warning}`}
-            data-tone="warning"
-            data-testid={`${testId}-icon`}
-            aria-hidden="true"
-          />
-        ) : (
-          <Info
-            size={ICON_SIZE.xs}
-            data-tone="muted"
-            data-testid={`${testId}-icon`}
-            aria-hidden="true"
-          />
+    <StatusBarTip content={tooltip}>
+      <span
+        className="monitoring-status"
+        aria-label={`Monitoring unavailable: ${tooltip}`}
+        data-testid={testId}
+        data-reason={reason}
+      >
+        <span className="status-bar__item monitoring-status__muted">
+          {tone === "warning" ? (
+            <MEANING_ICONS.warning
+              size={ICON_SIZE.xs}
+              className={`monitoring-status__warn-icon ${MEANING_TONE_CLASS.warning}`}
+              data-tone="warning"
+              data-testid={`${testId}-icon`}
+              aria-hidden="true"
+            />
+          ) : (
+            <Info
+              size={ICON_SIZE.xs}
+              data-tone="muted"
+              data-testid={`${testId}-icon`}
+              aria-hidden="true"
+            />
+          )}
+          Monitoring unavailable · {short}
+        </span>
+        {onRetry && (
+          <button
+            className="status-bar__item status-bar__item--interactive monitoring-status__muted"
+            aria-label="Retry monitoring"
+            data-testid={`${testId}-retry`}
+            onClick={onRetry}
+          >
+            <MEANING_ICONS.retry size={ICON_SIZE.xs} />
+            Retry
+          </button>
         )}
-        Monitoring unavailable · {short}
       </span>
-      {onRetry && (
-        <button
-          className="status-bar__item status-bar__item--interactive monitoring-status__muted"
-          aria-label="Retry monitoring"
-          data-testid={`${testId}-retry`}
-          onClick={onRetry}
-        >
-          <MEANING_ICONS.retry size={ICON_SIZE.xs} />
-          Retry
-        </button>
-      )}
-    </span>
+    </StatusBarTip>
   );
 }
 
@@ -136,14 +138,12 @@ export function MonitoringUnsupported() {
  */
 export function MonitoringWaiting() {
   return (
-    <span
-      className="status-bar__item monitoring-status__muted"
-      title="Monitoring is on — the first reading from this host is on its way."
-      data-testid="monitoring-waiting"
-    >
-      <Spinner size="xs" label={null} />
-      Waiting for stats…
-    </span>
+    <StatusBarTip content="Monitoring is on — the first reading from this host is on its way.">
+      <span className="status-bar__item monitoring-status__muted" data-testid="monitoring-waiting">
+        <Spinner size="xs" label={null} />
+        Waiting for stats…
+      </span>
+    </StatusBarTip>
   );
 }
 
@@ -201,21 +201,22 @@ export function MonitoringFailed({ error, onRetry }: MonitoringFailedProps) {
   return (
     // One group like its sibling failure chips, so the glyphs keep their gap.
     <span className="monitoring-status" data-testid="monitoring-failed">
-      <span
-        className="status-bar__item status-bar__item--with-icon monitoring-status__error"
-        title={error}
-        aria-label={`Monitoring failed: ${short}`}
-        data-testid="monitoring-error"
-        data-reason={short}
-      >
-        <MEANING_ICONS.failure
-          size={ICON_SIZE.xs}
-          className={MEANING_TONE_CLASS.failure}
-          data-testid="monitoring-error-icon"
-          aria-hidden="true"
-        />
-        Monitoring failed · {short}
-      </span>
+      <StatusBarTip content={error}>
+        <span
+          className="status-bar__item status-bar__item--with-icon monitoring-status__error"
+          aria-label={`Monitoring failed: ${short}`}
+          data-testid="monitoring-error"
+          data-reason={short}
+        >
+          <MEANING_ICONS.failure
+            size={ICON_SIZE.xs}
+            className={MEANING_TONE_CLASS.failure}
+            data-testid="monitoring-error-icon"
+            aria-hidden="true"
+          />
+          Monitoring failed · {short}
+        </span>
+      </StatusBarTip>
       {onRetry && (
         <Tooltip content="Retry monitoring connection" side="top">
           <button

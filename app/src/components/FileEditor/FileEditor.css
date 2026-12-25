@@ -77,80 +77,19 @@
   min-height: 0;
 }
 
-.file-editor__loading,
-/* A full-pane state built from the shared EmptyState, centred like the error view (#8661). */
+/* A full-pane state (#8665): the shared EmptyState card, centred in the pane. */
 .file-editor__state {
   display: flex;
   align-items: center;
   justify-content: center;
   height: 100%;
   padding: var(--spacing-lg);
-}
-
-.file-editor__error {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--spacing-sm);
-  height: 100%;
-  color: var(--text-secondary);
-  font-size: var(--font-size-sm);
-}
-
-/* #7097: the icon carries the error tone; the title and reason stay readable. */
-.file-editor__error-title {
-  color: var(--text-primary);
-  font-size: var(--font-size-md);
-  font-weight: var(--font-weight-semibold);
-}
-
-.file-editor__error-reason {
-  margin: 0;
-  max-width: 60ch;
-  padding: 0 var(--spacing-md);
-  text-align: center;
   overflow-wrap: anywhere;
 }
 
-/* Dismissible save-failure banner (does not replace the editor). */
-.file-editor__save-error {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-xs);
-  padding: var(--spacing-xs) var(--spacing-sm);
-  background-color: var(--color-error-bg);
-  border-bottom: 1px solid var(--color-error);
-  /* #5740: status text misses AA on its own tint (Light, Solarized); the tint and border keeps
-     the status cue, the label uses --text-primary. */
-  color: var(--text-primary);
-  font-size: var(--font-size-sm);
-}
-
-.file-editor__save-error-text {
-  display: flex;
-  flex: 1;
-  flex-wrap: wrap;
-  gap: 0 var(--spacing-xs);
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.file-editor__save-error-title {
-  font-weight: var(--font-weight-semibold);
-}
-
-/* The banners' buttons wrap together under the text in a narrow panel (#7097). */
-.file-editor__banner-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: var(--spacing-xs);
-}
-
-.file-editor__save-error {
-  flex-wrap: wrap;
+/* One line of a state's description: the reason, then the hint under it. */
+.file-editor__state-line {
+  display: block;
 }
 
 /* Connection state of a remote tab (#7097), in the attention tones. */
@@ -162,113 +101,6 @@
 .file-editor__link-badge--error {
   color: var(--color-error);
   border-color: var(--color-error);
-}
-
-.file-editor__link-banner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--spacing-xs);
-  padding: var(--spacing-xs) var(--spacing-sm);
-  color: var(--text-primary);
-  font-size: var(--font-size-sm);
-}
-
-.file-editor__link-banner--reconnecting {
-  background-color: color-mix(in srgb, var(--color-notice) 12%, var(--bg-secondary));
-  border-bottom: 1px solid var(--color-notice);
-}
-
-.file-editor__link-banner--down {
-  background-color: var(--color-error-bg);
-  border-bottom: 1px solid var(--color-error);
-}
-
-.file-editor__link-banner-text {
-  flex: 1;
-  min-width: 0;
-}
-
-/*
- * Dismissible read-only notice banner. Mirrors the save-error banner structure
- * but is warning-colored (informational, not a failure). Tokens only; the tint
- * is derived from the warning token via color-mix rather than a raw rgba. (issue 1325)
- */
-.file-editor__readonly-banner {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-xs);
-  padding: var(--spacing-xs) var(--spacing-sm);
-  background-color: color-mix(in srgb, var(--color-warning) 12%, var(--bg-secondary));
-  border-bottom: 1px solid var(--color-warning);
-  /* #5740: status text misses AA on its own tint (Light, Solarized); the tint and border keeps
-     the status cue, the label uses --text-primary. */
-  color: var(--text-primary);
-  font-size: var(--font-size-sm);
-}
-
-.file-editor__readonly-banner-text {
-  flex: 1;
-  min-width: 0;
-}
-
-/*
- * Notice shown when the file changed outside the editor while the buffer had
- * unsaved edits (#1620), or was deleted or moved (#8663). Warning-toned like the
- * read-only banner (informational, not a failure); tokens only. The clean-buffer
- * case reloads silently and shows no banner. Its actions wrap under the text.
- */
-.file-editor__disk-changed-banner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--spacing-xs);
-  padding: var(--spacing-xs) var(--spacing-sm);
-  background-color: color-mix(in srgb, var(--color-warning) 12%, var(--bg-secondary));
-  border-bottom: 1px solid var(--color-warning);
-  /* #5740: status text misses AA on its own tint (Light, Solarized); the tint and border keeps
-     the status cue, the label uses --text-primary. */
-  color: var(--text-primary);
-  font-size: var(--font-size-sm);
-}
-
-.file-editor__disk-changed-banner-text {
-  flex: 1;
-  min-width: 0;
-}
-
-/*
- * Large-file guard screen: shown in place of the editor
- * when an over-threshold file's contents were deliberately not loaded. Mirrors
- * the loading/error centered layout; warning-toned (informational, not a
- * failure) and tokens only.
- */
-.file-editor__large-file {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--spacing-sm);
-  height: 100%;
-  padding: var(--spacing-lg);
-  text-align: center;
-  color: var(--text-secondary);
-  font-size: var(--font-size-sm);
-}
-
-.file-editor__large-file-icon {
-  color: var(--color-warning);
-}
-
-.file-editor__large-file-title {
-  color: var(--text-primary);
-  font-size: var(--font-size-md);
-  font-weight: var(--font-weight-semibold);
-}
-
-.file-editor__large-file-text {
-  max-width: 42ch;
-  margin: 0;
 }
 
 /* Compare (#8663): the version outside the editor against your text, full window. */

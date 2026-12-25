@@ -31,6 +31,7 @@ import {
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./StatusBar.css";
 import { clock } from "@/utils/clock";
+import { StatusBarTip } from "./StatusBarTip";
 
 /** Props for {@link ProcessTablePanel}. */
 export interface ProcessTablePanelProps {
@@ -290,13 +291,11 @@ export function ProcessTablePanel({
                     <span className="process-table__col process-table__col--pid" role="cell">
                       {p.pid}
                     </span>
-                    <span
-                      className="process-table__col process-table__col--name"
-                      role="cell"
-                      title={p.name}
-                    >
-                      {p.name}
-                    </span>
+                    <StatusBarTip content={p.name}>
+                      <span className="process-table__col process-table__col--name" role="cell">
+                        {p.name}
+                      </span>
+                    </StatusBarTip>
                     <span className="process-table__col process-table__col--user" role="cell">
                       {p.user || "—"}
                     </span>

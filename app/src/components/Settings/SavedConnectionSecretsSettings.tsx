@@ -13,6 +13,7 @@ import { frontendLog } from "@/utils/frontendLog";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import "./CredentialVault.css";
 import { quoteName } from "@/utils/joinWords";
+import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
 
 const KIND_LABELS: Record<SavedSecretKind, string> = {
   password: "Password",
@@ -96,7 +97,11 @@ export function SavedConnectionSecretsSettings() {
   if (storageOff) return null;
 
   return (
-    <div className="settings-panel__section" data-testid="saved-connection-secrets">
+    <div
+      {...settingAnchorProps(settingAnchor("savedConnectionSecrets"))}
+      className="settings-panel__section"
+      data-testid="saved-connection-secrets"
+    >
       <SettingsSectionHeading>Saved connection passwords</SettingsSectionHeading>
       {list.kind === "locked" && (
         <div data-testid="saved-connection-secrets-locked">

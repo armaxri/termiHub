@@ -36,7 +36,7 @@ export function CommandPalette(): React.ReactElement {
   const open = useAppStore((s) => s.commandPaletteOpen);
   const setOpen = useAppStore((s) => s.setCommandPaletteOpen);
   const paletteQuery = usePaletteQuery(open);
-  const { query, setQuery, mode, setMode } = paletteQuery;
+  const { query, setQuery, mode, setMode, escapeGoesBack, goBack } = paletteQuery;
   const { entries, runTarget } = usePaletteEntries(mode, open);
   const { activate, insecureFtpDialog } = usePaletteActivate({
     mode,
@@ -66,6 +66,14 @@ export function CommandPalette(): React.ReactElement {
         title="Command palette"
         description="Fuzzy-find and run a command or connect to a saved connection"
         size="lg"
+        // Top-anchored, so the search field stays put while the list narrows (#8733).
+        anchor="top"
+        onEscapeKeyDown={(event) => {
+          // Esc in a sub-picker entered from the root list goes back to it (#8733).
+          if (!escapeGoesBack) return;
+          event.preventDefault();
+          goBack();
+        }}
         hideClose
         data-testid="command-palette"
       >
@@ -74,10 +82,8 @@ export function CommandPalette(): React.ReactElement {
             mode={mode}
             query={query}
             setQuery={setQuery}
-            onBack={() => {
-              setMode("root");
-              setQuery("");
-            }}
+            onBack={goBack}
+            escapeGoesBack={escapeGoesBack}
             inputProps={nav.inputProps}
             onKeyDown={handleInputKeyDown}
             expanded={results.length > 0}

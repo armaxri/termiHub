@@ -70,6 +70,7 @@ const ITEMS = [
   "tab-group-ctx-new",
   "tab-group-ctx-move-left",
   "tab-group-ctx-move-right",
+  "tab-group-ctx-move-window",
   "tab-group-ctx-color",
   "tab-group-ctx-close",
   "tab-group-ctx-close-others",

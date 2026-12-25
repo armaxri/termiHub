@@ -4,7 +4,10 @@
  * usual one, in dark and light: the toolbar badge and banner while the session
  * reconnects or has ended, the save-error banner, the load-error view, the
  * external-change banners (#8663): changed on the server, deleted or moved, and
- * a reload that failed, and the binary-file pane (#8661). The
+ * a reload that failed, and the binary-file pane (#8661), and the editor's
+ * other states on the shared EmptyState card and PaneNotice (#8665): loading,
+ * the large-file guard, grew too large, read-only (sudo and copy routes),
+ * encoding, FTP, line endings and several notices stacked in order. The
  * layout is audited and a screenshot of each lands in
  * `test-results/screens/remote-editor-safety/`.
  *
@@ -106,6 +109,61 @@ const STATES = [
     shows: id("file-editor-binary"),
     text: ["release-2026.12.tar.gz is a binary file", "Show in folder", "Close tab"],
   },
+  {
+    state: "loading",
+    shows: id("file-editor-loading"),
+    // Loading is never a dead end (#8665).
+    text: ["Loading build.example.com.conf…", "Cancel", "Close tab"],
+  },
+  {
+    state: "large-file",
+    shows: id("file-editor-large-file-guard"),
+    text: ["This file is large", "access.log is", "Open anyway", "Download", "Close tab"],
+  },
+  {
+    state: "large-reload",
+    shows: id("file-editor-large-reload-banner"),
+    text: ["This file grew to", "on build.example.com", "Reload anyway"],
+  },
+  {
+    state: "read-only",
+    shows: id("file-editor-readonly-banner"),
+    text: [
+      "This file is read-only for your login on build.example.com.",
+      "Use Save with sudo… or Save a copy… to keep your changes.",
+    ],
+  },
+  {
+    state: "read-only-copy",
+    shows: id("file-editor-readonly-banner"),
+    text: ["This connection can't save with sudo, so use Save a copy… to keep your changes."],
+  },
+  {
+    state: "encoding",
+    shows: id("file-editor-encoding-banner"),
+    text: ["This file isn't UTF-8 (it reads as ISO-8859-1).", "saving can't change its bytes"],
+  },
+  {
+    state: "ftp",
+    shows: id("file-editor-ftp-note"),
+    text: ["A save may be rejected.", "There is no elevated (sudo) save over FTP."],
+  },
+  {
+    state: "line-endings",
+    shows: id("file-editor-eol-banner"),
+    text: ["This file mixes LF and CRLF line endings.", "every line ending as CRLF"],
+  },
+  {
+    state: "stacked",
+    shows: id("file-editor-save-error"),
+    // Link, then the file's state, then the error, then one advisory (#8665).
+    text: [
+      "The connection to build.example.com was lost.",
+      "was deleted or moved",
+      "Couldn't save build.example.com.conf",
+      "This file is read-only",
+    ],
+  },
 ] as const;
 
 for (const viewport of WINDOWS) {
@@ -159,6 +217,22 @@ for (const viewport of WINDOWS) {
           });
           expect(tone.color).toBe(tone.error);
           expect(tone.text).toBe(tone.textPrimary);
+        }
+
+        if (state === "stacked") {
+          // The notices stack in the editor's column, in their order, none overlapping.
+          const order = [
+            "file-editor-link-banner",
+            "file-editor-gone-banner",
+            "file-editor-save-error",
+            "file-editor-readonly-banner",
+          ];
+          let bottom = 0;
+          for (const testId of order) {
+            const box = (await page.locator(id(testId)).boundingBox())!;
+            expect(box.y).toBeGreaterThanOrEqual(bottom - 1);
+            bottom = box.y + box.height;
+          }
         }
 
         const issues = await page.evaluate(auditLayout, {

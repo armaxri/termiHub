@@ -7,6 +7,7 @@ import * as api from "@/services/api";
 import * as events from "@/services/events";
 import { CrashReportNotice, AgentCrashReportNotice } from "@/components/Diagnostics";
 import { BottomBannerRegion, BOTTOM_BANNER_INSET_VAR } from "./BottomBannerRegion";
+import { FLOATING_ZOOM_VAR } from "@/utils/interfaceZoom";
 import { measureBottomBannerInset } from "./BottomBannerRegion";
 import { activeBottomBanner, useBottomBannerStore } from "./bottomBannerStore";
 
@@ -185,6 +186,17 @@ describe("bottom banner inset for the toast stack (#5556)", () => {
 
   it("is zero when no banner is showing", () => {
     expect(measureBottomBannerInset(el(776, 0), 800)).toBe(0);
+  });
+
+  it("is in layout px under the interface zoom, as the toasts' CSS offset is (#8728)", () => {
+    // At 125 % the 76 viewport px between the banner and the window bottom
+    // are 61 layout px; written as-is the zoom would lift the toasts to 95.
+    document.documentElement.style.setProperty(FLOATING_ZOOM_VAR, "1.25");
+    try {
+      expect(measureBottomBannerInset(el(724, 52), 800)).toBe(61);
+    } finally {
+      document.documentElement.style.removeProperty(FLOATING_ZOOM_VAR);
+    }
   });
 
   it("is a named Notices region only while a banner shows (#6596)", async () => {

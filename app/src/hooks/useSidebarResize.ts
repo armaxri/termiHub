@@ -7,6 +7,7 @@
 
 import { useCallback, useRef, useState, useEffect } from "react";
 import { useAppStore } from "@/store/appStore";
+import { toLayoutPx } from "@/utils/interfaceZoom";
 
 /**
  * Narrowest the sidebar may be dragged to (px). Raised from 170 in #4709: at
@@ -64,7 +65,9 @@ export function useSidebarResize(sidebarPosition: "left" | "right"): UseSidebarR
       const state = dragRef.current;
       if (!state) return;
 
-      const deltaX = e.clientX - state.startX;
+      // Pointer px are viewport px; the width is layout px, which the
+      // interface zoom scales (#8728): converted, the edge stays under the pointer.
+      const deltaX = toLayoutPx(e.clientX - state.startX);
       // When sidebar is on the right, dragging left (negative delta) should widen it.
       const direction = sidebarPosition === "left" ? 1 : -1;
       setSidebarWidth(clampWidth(state.startWidth + deltaX * direction));

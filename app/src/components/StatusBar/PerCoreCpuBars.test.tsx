@@ -5,6 +5,7 @@
  * renders nothing when no per-core data is available (non-Linux SSH remote or an
  * older agent), so hosts without the metric are unaffected.
  */
+import { tooltipOf, withTooltip } from "@/test/tooltip";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
@@ -27,7 +28,7 @@ describe("PerCoreCpuBars (#3178)", () => {
   });
 
   function render(values: number[]) {
-    act(() => root.render(React.createElement(PerCoreCpuBars, { values })));
+    act(() => root.render(withTooltip(React.createElement(PerCoreCpuBars, { values }))));
   }
 
   it("renders nothing when there is no per-core data", () => {
@@ -63,7 +64,7 @@ describe("PerCoreCpuBars (#3178)", () => {
   it("labels each core with its index and rounded percentage", () => {
     render([42.6]);
     const core = container.querySelector('[data-testid="monitoring-core-0"]');
-    expect(core!.getAttribute("title")).toBe("Core 0: 43%");
+    expect(tooltipOf(core)).toBe("Core 0: 43%");
   });
 
   // #8079: each core is the shared bar, a vertical meter with a visible track.

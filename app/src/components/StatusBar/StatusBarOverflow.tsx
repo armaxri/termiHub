@@ -1,11 +1,13 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { AppWindow } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { rectToLayoutScale, toLayoutPx } from "@/utils/interfaceZoom";
 import { Tooltip } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { HiddenStatusItem, ShownGroupedItem } from "./StatusBarLayout";
 import { StatusBarName } from "./StatusBarLabel";
 import { overflowPanelPosition } from "./overflowPanelPosition";
+import { StatusBarTip } from "./StatusBarTip";
 
 /** Props for {@link StatusBarOverflowButton}. */
 export interface StatusBarOverflowButtonProps {
@@ -177,14 +179,14 @@ export function StatusBarOverflowPanel({
     const barBox = bar.getBoundingClientRect();
     const buttonBox = button.getBoundingClientRect();
     // Rects are viewport px; `left` is layout px, which the interface zoom
-    // scales again (#8722). Convert by the bar's own rect-to-layout ratio.
-    const scale = bar.offsetWidth > 0 && barBox.width > 0 ? barBox.width / bar.offsetWidth : 1;
+    // scales again (#8722, #8728).
+    const scale = rectToLayoutScale();
     setPlace(
       overflowPanelPosition({
-        buttonLeft: (buttonBox.left - barBox.left) / scale,
-        buttonWidth: buttonBox.width / scale,
-        panelWidth: Math.ceil(panel.getBoundingClientRect().width / scale),
-        barWidth: Math.floor(barBox.width / scale),
+        buttonLeft: toLayoutPx(buttonBox.left - barBox.left, scale),
+        buttonWidth: toLayoutPx(buttonBox.width, scale),
+        panelWidth: Math.ceil(toLayoutPx(panel.getBoundingClientRect().width, scale)),
+        barWidth: Math.floor(toLayoutPx(barBox.width, scale)),
       })
     );
   }, [open, buttonRef, hidden]);
@@ -235,15 +237,16 @@ export function StatusBarOverflowPanel({
         data-testid="status-bar-overflow-host"
         hidden={!heading}
       >
-        <div
-          id={headingId}
-          className="status-bar__overflow-heading"
-          data-testid="status-bar-overflow-host-heading"
-          title={heading ?? undefined}
-        >
-          <MEANING_ICONS.hostStats size={ICON_SIZE.xs} aria-hidden />
-          <StatusBarName text={heading ?? ""} host />
-        </div>
+        <StatusBarTip content={heading ?? undefined}>
+          <div
+            id={headingId}
+            className="status-bar__overflow-heading"
+            data-testid="status-bar-overflow-host-heading"
+          >
+            <MEANING_ICONS.hostStats size={ICON_SIZE.xs} aria-hidden />
+            <StatusBarName text={heading ?? ""} host />
+          </div>
+        </StatusBarTip>
         <div className="status-bar__overflow-list">
           {shownHere.map((item) => (
             <ShownInBarRow key={item.id} home={item.home} />

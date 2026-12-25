@@ -6,6 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useAppStore } from "@/store/appStore";
 import { FileEditor } from "./FileEditor";
 import type { EditorTabMeta } from "@/types/terminal";
+import { withTooltip } from "@/test/tooltip";
 
 // A remote tab never calls onLocalFileChanged (the local watch is gated on
 // !isRemote), but keep the real module's other exports — notably
@@ -128,7 +129,7 @@ let diskText = "";
 
 function render(meta: EditorTabMeta) {
   act(() => {
-    root.render(<FileEditor tabId={TAB_ID} meta={meta} isVisible={true} />);
+    root.render(withTooltip(<FileEditor tabId={TAB_ID} meta={meta} isVisible={true} />));
   });
 }
 

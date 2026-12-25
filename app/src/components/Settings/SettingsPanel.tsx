@@ -69,6 +69,7 @@ import { isChangedFilterQuery, rankMatchingCategories, searchSettings } from "./
 import { namesSetting, SETTINGS_REGISTRY } from "./settingsRegistry";
 import { changedSettingIds, currentSettingDefaultContext } from "./settingDefaultRules";
 import { loadNativePluginsEnabled, useKnownNativePluginsEnabled } from "./nativePluginGateState";
+import { ANCHOR_CONTROLS, flashSettingsAnchor } from "./settingsAnchors";
 import { searchShortcutActions } from "./shortcutSearch";
 import { ShortcutSearchResults } from "./ShortcutSearchResults";
 import { SettingsNoResults } from "./SettingsNoResults";
@@ -559,12 +560,15 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
     // A focusable section (tabIndex -1) also takes focus, so keyboard and
     // screen-reader users continue from it (#6581).
     if (el.hasAttribute("tabindex")) el.focus({ preventScroll: true });
-    // A field anchor focuses its control (#6757: Settings ▸ General ▸ Default shell).
+    // A field anchor focuses its control (#6757: Settings ▸ General ▸ Default shell),
+    // or itself when the anchor is the control, such as a button (#8736).
     else if (el.dataset.settingsAnchorFocus === "control") {
-      el.querySelector<HTMLElement>("button, input, select, textarea, [role=combobox]")?.focus({
-        preventScroll: true,
-      });
+      const control = el.matches(ANCHOR_CONTROLS)
+        ? el
+        : el.querySelector<HTMLElement>(ANCHOR_CONTROLS);
+      control?.focus({ preventScroll: true });
     }
+    flashSettingsAnchor(el);
     setFocusSection(null);
   }, [focusSection, activeCategory]);
 

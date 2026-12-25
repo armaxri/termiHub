@@ -8,6 +8,7 @@ import { useAppStore } from "@/store/appStore";
 import { FileEditor } from "./FileEditor";
 import type { EditorTabMeta } from "@/types/terminal";
 import { utf8Base64 } from "@/test/fileBytes";
+import { withTooltip } from "@/test/tooltip";
 
 // On mount the editor installs a global Monaco link opener that routes
 // link clicks in edited file content through the external-URL scheme allowlist.
@@ -100,7 +101,7 @@ let root: Root;
 
 function render() {
   act(() => {
-    root.render(<FileEditor tabId={TAB_ID} meta={LOCAL_META} isVisible={true} />);
+    root.render(withTooltip(<FileEditor tabId={TAB_ID} meta={LOCAL_META} isVisible={true} />));
   });
 }
 

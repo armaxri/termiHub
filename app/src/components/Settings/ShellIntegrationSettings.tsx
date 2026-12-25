@@ -45,6 +45,7 @@ import { SettingsField } from "./SettingsField";
 import { registeredDefaultState } from "./settingDefaultRules";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
 /** The Linux file managers rendered as install toggles, with their detection id. */
 const LINUX_MANAGERS: {
   key: keyof ShellIntegrationSettingsType["linuxFileManagers"];
@@ -220,7 +221,11 @@ export function ShellIntegrationSettings() {
       </p>
 
       {/* Registration status + actions */}
-      <div className="shell-integration__card" data-testid="shell-integration-status-card">
+      <div
+        {...settingAnchorProps(settingAnchor("shellIntegrationRegistration"))}
+        className="shell-integration__card"
+        data-testid="shell-integration-status-card"
+      >
         <div className="shell-integration__status-line">
           <StatusDot tone={registered ? "success" : "disabled"} size="lg" ariaHidden />
           <span
@@ -270,7 +275,10 @@ export function ShellIntegrationSettings() {
       </div>
 
       {/* Quick-access entries */}
-      <div className="settings-panel__section-header">
+      <div
+        {...settingAnchorProps(settingAnchor("shellIntegrationEntries"))}
+        className="settings-panel__section-header"
+      >
         <h4 className="settings-panel__subsection-title">Quick-access entries</h4>
         <Button
           variant="secondary"
@@ -325,6 +333,7 @@ export function ShellIntegrationSettings() {
 
       {/* What opens when no entry matches + window behaviour */}
       <SettingsField
+        anchor={settingAnchor("shellIntegrationFallback")}
         label={t("fileManagerIntegration.fallback.label")}
         htmlFor="shell-integration-fallback"
         help={t("fileManagerIntegration.fallback.hint")}
@@ -350,6 +359,7 @@ export function ShellIntegrationSettings() {
 
       {/* Label left, switch right, like every other setting (#5860). */}
       <SettingsField
+        anchor={settingAnchor("shellIntegrationNewWindow")}
         label="Always open a new window"
         hint="Instead of a tab in the running instance."
         defaultState={registeredDefaultState(
@@ -368,7 +378,11 @@ export function ShellIntegrationSettings() {
 
       {/* Linux per-file-manager toggles */}
       {platform === "linux" && (
-        <div className="shell-integration__linux" data-testid="shell-integration-linux">
+        <div
+          {...settingAnchorProps(settingAnchor("shellIntegrationLinux"))}
+          className="shell-integration__linux"
+          data-testid="shell-integration-linux"
+        >
           <h4 className="settings-panel__subsection-title">Linux — file manager integrations</h4>
           {LINUX_MANAGERS.map(({ key, id, label }) => {
             const detected = detectedById.get(id);

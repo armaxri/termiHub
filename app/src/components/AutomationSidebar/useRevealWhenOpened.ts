@@ -1,4 +1,5 @@
 import { useEffect, type RefObject } from "react";
+import { toLayoutPx } from "@/utils/interfaceZoom";
 
 /**
  * Scroll an opened History entry so that its title row is on top of the list
@@ -13,6 +14,9 @@ export function useRevealWhenOpened(row: RefObject<HTMLElement | null>, open: bo
     const entry = row.current;
     const list = entry?.closest<HTMLElement>(".automation-history__list");
     if (!open || !entry || !list) return;
-    list.scrollTop += entry.getBoundingClientRect().top - list.getBoundingClientRect().top;
+    // Rects are viewport px, scrollTop layout px (#8728).
+    list.scrollTop += toLayoutPx(
+      entry.getBoundingClientRect().top - list.getBoundingClientRect().top
+    );
   }, [row, open]);
 }

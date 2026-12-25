@@ -1397,6 +1397,18 @@ label[data-disabled] {
   zoom: var(--floating-zoom);
 }
 
+/* A drag preview (dnd-kit's DragOverlay) is placed the same way (#8728): its
+   fixed top/left, size and drag translate are all viewport px read off rects,
+   so its wrapper undoes the zoom and the preview inside takes it back. Every
+   DragOverlay carries DRAG_OVERLAY_CLASS (ui/dragOverlay.ts). */
+.ui-drag-overlay {
+  zoom: var(--floating-unzoom);
+}
+
+.ui-drag-overlay > * {
+  zoom: var(--floating-zoom);
+}
+
 /* ── Tooltip (Radix Tooltip skin) ───────────────────────────────────── */
 .ui-tooltip__content {
   /* Never wider than the room left inside the window (#6493); keep 260px in

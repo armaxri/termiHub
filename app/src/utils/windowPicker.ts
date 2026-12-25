@@ -76,7 +76,7 @@ function labelSortKey(label: string): number {
  * the caller can render it disabled; every other window is a live move target.
  */
 export function buildWindowPickerEntries(
-  windows: WindowInfo[],
+  windows: readonly WindowInfo[],
   currentWindowLabel: string | null
 ): WindowPickerEntry[] {
   return [...windows]

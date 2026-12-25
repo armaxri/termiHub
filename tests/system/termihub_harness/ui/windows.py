@@ -2,8 +2,10 @@
 
 ``WindowsUi`` drives the app's native-window journeys through the multi-window
 bridge: open a new window (the real "New Window" shortcut, #1902), move a live
-tab into another window (the tab context menu, #1900/#1901), read a window's
-tabs, and resolve its close-with-live-tabs decision dialog (#1903).
+tab into another window (the tab context menu, #1900/#1901), move a whole tab
+group (the group chip's menu, #8685/#8697) or every tab of a window (the gear
+menu and the command palette, #8698), read a window's tabs and tab groups, and
+resolve its close-with-live-tabs decision dialog (#1903).
 
 Every window is its own page with its own store and bridge socket, so each has
 its own :class:`~termihub_harness.bridge.Driver` — reach one with
@@ -37,6 +39,17 @@ CLOSE_DIALOG_TERMINATE_ROW = "close-window-decision-outcome-terminate"
 #: button (#6474), so this shows until the destructive button is focused.
 CLOSE_DIALOG_MOVE_ROW = "close-window-decision-outcome-move"
 
+#: The group chip menu's "Move group to window ▸" trigger (#8685). Its rows are
+#: ``tab-group-ctx-move-window-new`` and ``tab-group-ctx-move-window-<label>``.
+GROUP_MOVE_WINDOW = "tab-group-ctx-move-window"
+#: The gear menu's "Move all tabs to window ▸" trigger (#8698). Its rows are
+#: ``settings-menu-move-all-tabs-new`` and ``settings-menu-move-all-tabs-<label>``.
+GEAR_MOVE_ALL_TABS = "settings-menu-move-all-tabs"
+#: The command palette's search field and its "Move all tabs to window…"
+#: command, which opens a sub-picker of the windows (#8698).
+PALETTE_INPUT = "command-palette-input"
+PALETTE_MOVE_ALL_TABS = "command-palette-item-command:move-all-tabs-to-window"
+
 
 def window_tabs(driver: Driver) -> list[dict[str, Any]]:
     """Every tab in ``driver``'s window (its active tab group's panel tree)."""
@@ -46,6 +59,48 @@ def window_tabs(driver: Driver) -> list[dict[str, Any]]:
 def find_tab_by_session(driver: Driver, session_id: str) -> Optional[dict[str, Any]]:
     """The tab in ``driver``'s window bound to backend session ``session_id``."""
     return next((t for t in window_tabs(driver) if t.get("sessionId") == session_id), None)
+
+
+def window_groups(driver: Driver) -> list[dict[str, Any]]:
+    """Every tab group of ``driver``'s window, each with its current panel tree.
+
+    The shown group's tree is read live from ``rootPanel``: the copy kept in
+    ``tabGroups`` can lag behind it.
+    """
+    groups = driver.get_state("tabGroups")
+    active = driver.get_state("activeTabGroupId")
+    out: list[dict[str, Any]] = []
+    for group in groups if isinstance(groups, list) else []:
+        if not isinstance(group, dict) or not group.get("id"):
+            continue
+        root = driver.get_state("rootPanel") if group["id"] == active else group.get("rootPanel")
+        out.append({**group, "rootPanel": root})
+    return out
+
+
+def all_window_tabs(driver: Driver) -> list[dict[str, Any]]:
+    """Every tab in ``driver``'s window, in every tab group."""
+    return [tab for group in window_groups(driver) for tab in iter_tabs(group["rootPanel"])]
+
+
+def find_window_tab_by_session(driver: Driver, session_id: str) -> Optional[dict[str, Any]]:
+    """The tab bound to ``session_id`` in any tab group of ``driver``'s window."""
+    return next((t for t in all_window_tabs(driver) if t.get("sessionId") == session_id), None)
+
+
+def panel_sessions(node: Any) -> list[list[str]]:
+    """The backend session ids of each leaf panel under ``node``, in tree order.
+
+    A tab moved to another window gets a new tab id there but keeps its
+    session, so the sessions tell whether a split arrived with the same tabs in
+    the same panels.
+    """
+    if not isinstance(node, dict):
+        return []
+    if node.get("type") == "leaf":
+        tabs = node.get("tabs") or []
+        return [[t["sessionId"] for t in tabs if isinstance(t, dict) and t.get("sessionId")]]
+    return [leaf for child in node.get("children") or [] for leaf in panel_sessions(child)]
 
 
 def last_session_windows(config_dir: Path) -> list[str]:
@@ -140,6 +195,93 @@ class WindowsUi(HarnessMixin):
         source.click("tab-context-move-window")
         item = f"tab-context-move-window-{target_label}"
         self.wait(lambda: source.exists(item), what=f"the {target_label} entry in Move to window")
+        source.click(item)
+
+    def move_panel_to_window(self, source: Driver, tab_id: str, target_label: str) -> None:
+        """Move every tab of ``tab_id``'s panel in ``source`` into window ``target_label``.
+
+        Uses the tab context menu's "Move all to window ▸ <window>" submenu
+        (#8685), the same submenu as "Move to window" for the whole panel.
+        """
+        source.context_menu(f"tab-{tab_id}")
+        self.wait(
+            lambda: source.exists("tab-context-move-all-window"),
+            what="the Move all to window submenu trigger",
+        )
+        source.click("tab-context-move-all-window")
+        item = f"tab-context-move-all-window-{target_label}"
+        self.wait(
+            lambda: source.exists(item), what=f"the {target_label} entry in Move all to window"
+        )
+        source.click(item)
+
+    def move_group_to_window(
+        self, source: Driver, group_id: str, target_label: Optional[str]
+    ) -> None:
+        """Move tab group ``group_id`` of ``source``'s window to another window.
+
+        Uses the group chip's context menu, "Move group to window ▸" (#8685):
+        ``target_label`` picks an open window, ``None`` picks "New window". The
+        destination rebuilds the group with its name, color and layout (#8697).
+        Chips show only while the window has two or more groups.
+        """
+        source.context_menu(f"tab-group-chip-{group_id}")
+        self.wait(
+            lambda: source.exists(GROUP_MOVE_WINDOW),
+            what="the Move group to window submenu trigger",
+        )
+        source.click(GROUP_MOVE_WINDOW)
+        if target_label is None:
+            item = "tab-group-ctx-move-window-new"
+        else:
+            item = f"tab-group-ctx-move-window-{target_label}"
+        self.wait(lambda: source.exists(item), what=f"the {item} entry in Move group to window")
+        source.click(item)
+
+    def move_group_to_new_window(self, source: Driver, group_id: str) -> Driver:
+        """Move tab group ``group_id`` into a new window; return that window's driver."""
+        before = self.driver.window_connections()
+        self.move_group_to_window(source, group_id, None)
+        return self.driver.wait_for_window(newer_than=before)
+
+    def move_all_tabs_via_gear(self, source: Driver, target_label: str) -> None:
+        """Move every tab of ``source``'s window into window ``target_label``.
+
+        Uses the gear menu's "Move all tabs to window ▸" (#8698), shown while the
+        window holds a tab. An emptied secondary window then closes; the main
+        window never does.
+        """
+        source.click(SHORTCUT_FOCUS_TARGET)
+        self.wait(
+            lambda: source.exists(GEAR_MOVE_ALL_TABS),
+            what="the gear menu's Move all tabs to window trigger",
+        )
+        source.click(GEAR_MOVE_ALL_TABS)
+        item = f"settings-menu-move-all-tabs-{target_label}"
+        self.wait(
+            lambda: source.exists(item), what=f"the {target_label} entry in Move all tabs to window"
+        )
+        source.click(item)
+
+    def move_all_tabs_via_palette(self, source: Driver, target_label: str) -> None:
+        """Move every tab of ``source``'s window into window ``target_label``.
+
+        Runs the command palette's "Move all tabs to window…" (#8698) and picks
+        the window in its sub-picker. The palette opens with its real chord
+        (Cmd+P on macOS, Ctrl+Shift+P elsewhere), pressed on a control that is
+        not a terminal so xterm does not swallow it.
+        """
+        mac = sys.platform == "darwin"
+        source.press_key("p", SHORTCUT_FOCUS_TARGET, meta=mac, ctrl=not mac, shift=not mac)
+        self.wait(lambda: source.exists(PALETTE_INPUT), what="the command palette")
+        source.type(PALETTE_INPUT, "Move all tabs to window")
+        self.wait(
+            lambda: source.exists(PALETTE_MOVE_ALL_TABS),
+            what="the palette's Move all tabs to window command",
+        )
+        source.click(PALETTE_MOVE_ALL_TABS)
+        item = f"command-palette-item-move-all-tabs:{target_label}"
+        self.wait(lambda: source.exists(item), what=f"the {target_label} row in the window picker")
         source.click(item)
 
     def wait_for_session_tab(self, driver: Driver, session_id: str) -> dict[str, Any]:

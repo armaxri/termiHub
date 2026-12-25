@@ -78,7 +78,8 @@ export function middleEllipsisProblems(): string[] {
       n && depth < 8;
       n = n.parentElement, depth++
     ) {
-      const title = n.getAttribute("title") ?? "";
+      // A native title, or the shared tooltip's text a status-bar item keeps (#8716).
+      const title = n.getAttribute("title") ?? n.getAttribute("data-tooltip") ?? "";
       if (n.dataset.fullTextTooltip !== undefined || title.includes(full.trim())) tooltip = true;
       if (tooltip) break;
     }

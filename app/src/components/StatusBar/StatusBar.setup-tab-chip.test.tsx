@@ -7,6 +7,7 @@
  * for a setup tab whose session has ended; a running setup and an ordinary
  * SSH tab keep it.
  */
+import { withTooltip } from "@/test/tooltip";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
@@ -95,7 +96,7 @@ describe("StatusBar — SSH chip on an ended setup tab (#5980)", () => {
   });
 
   async function render() {
-    act(() => root.render(React.createElement(StatusBar)));
+    act(() => root.render(withTooltip(React.createElement(StatusBar))));
     await flushAsync();
     await flushSessionRegion();
   }
