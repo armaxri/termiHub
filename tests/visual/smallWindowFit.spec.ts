@@ -8,8 +8,10 @@
  *   gear. Settings stays whole inside the window, every item is reachable
  *   (in the bar or in the menu), and no item is cut by the bar's edge.
  * - At 125 % and 150 % the same holds without the Transfers panel, and the
- *   sidebar is capped so the terminal keeps 320 layout px (at 150 % the
- *   sidebar's 200 px minimum leaves it the rest, still over 280).
+ *   terminal keeps 320 layout px: at 125 % the sidebar is capped beside it; at
+ *   150 % even the sidebar's 200 px minimum would leave less, so the sidebar
+ *   leaves the row and an activity-bar item opens it as a drawer over the
+ *   terminal, which Escape closes (#8770).
  * - A sidebar widened to 600 px leaves the terminal 320 px at 800x600, and its
  *   stored width is kept.
  * - The tall Customize layout dialog fits the 800x600 window at 150 %: its
@@ -128,21 +130,63 @@ for (const zoom of [1.25, 1.5]) {
     await shot(page, `zoom${percent}-800x600`);
     await expectSettingsReachable(page);
     await expectEveryItemReachable(page);
-    const sidebar = await page
-      .locator(id("sidebar"))
-      .evaluate((el) => (el as HTMLElement).offsetWidth);
     const terminal = await terminalLayoutWidth(page);
     const layoutWidth = await page.evaluate(() => document.documentElement.offsetWidth);
-    // The terminal keeps its minimum, unless the sidebar is at its own 200 px minimum.
-    if (sidebar > 200)
-      expect(terminal, "terminal keeps 320 layout px").toBeGreaterThanOrEqual(TERMINAL_MIN - 1);
-    else
-      expect(terminal, "the sidebar's minimum leaves the terminal the rest").toBeGreaterThan(280);
+    // The terminal keeps its minimum: the sidebar is capped beside it, or, where
+    // even its 200 px minimum would leave less (150 %), it leaves the row (#8770).
+    expect(terminal, "terminal keeps 320 layout px").toBeGreaterThanOrEqual(TERMINAL_MIN - 1);
+    const inRow = page.locator(`.app__main > ${id("sidebar")}`);
+    const sidebar =
+      (await inRow.count()) > 0 ? await inRow.evaluate((el) => (el as HTMLElement).offsetWidth) : 0;
     expect(sidebar + terminal, "sidebar and terminal fit the window").toBeLessThanOrEqual(
       layoutWidth
     );
   });
 }
+
+test("at 150 % in an 800x600 window the sidebar opens as a drawer over the terminal", async ({
+  page,
+}) => {
+  await boot(page, {}, "dark");
+  await setZoom(page, 1.5);
+  const collapsedBefore = await page.evaluate(
+    () => window.__visual.store.getState().sidebarCollapsed
+  );
+  // Too narrow for the sidebar beside the terminal: it is not in the row.
+  await expect(page.locator(id("sidebar"))).toHaveCount(0);
+  const terminalBefore = await terminalLayoutWidth(page);
+  expect(terminalBefore, "terminal keeps 320 layout px").toBeGreaterThanOrEqual(TERMINAL_MIN - 1);
+
+  // An activity-bar item opens its view as a drawer over the terminal.
+  await page.locator(id("activity-bar-connections")).click();
+  const drawer = page.locator(id("sidebar-drawer"));
+  await expect(drawer).toBeVisible();
+  await expect(drawer.locator(id("sidebar"))).toBeVisible();
+  await settle(page);
+  await shot(page, "drawer-zoom150-800x600");
+  const drawerBox = (await drawer.boundingBox())!;
+  const terminalBox = (await page.locator(".terminal-view").boundingBox())!;
+  expect(drawerBox.x, "the drawer starts over the terminal").toBeLessThanOrEqual(
+    terminalBox.x + 0.5
+  );
+  expect(drawerBox.x + drawerBox.width, "the drawer covers part of the terminal").toBeGreaterThan(
+    terminalBox.x
+  );
+  expect(await terminalLayoutWidth(page), "the drawer does not push the terminal").toBe(
+    terminalBefore
+  );
+  // Focus moved into the drawer.
+  expect(await drawer.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+
+  // Escape closes it and hands focus back to the item.
+  await page.keyboard.press("Escape");
+  await expect(drawer).toHaveCount(0);
+  await expect(page.locator(id("activity-bar-connections"))).toBeFocused();
+  // The user's collapsed state was never written.
+  expect(await page.evaluate(() => window.__visual.store.getState().sidebarCollapsed)).toBe(
+    collapsedBefore
+  );
+});
 
 test("a 600 px sidebar leaves the terminal its minimum at 800x600 and keeps its width", async ({
   page,

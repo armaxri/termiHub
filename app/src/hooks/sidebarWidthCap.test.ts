@@ -5,6 +5,7 @@ import {
   TERMINAL_MIN_WIDTH,
   clampStoredSidebarWidth,
   displayedSidebarWidth,
+  isNarrowWindow,
   maxSidebarWidthFor,
 } from "./sidebarWidthCap";
 
@@ -49,5 +50,28 @@ describe("sidebar width cap (#8762)", () => {
     expect(clampStoredSidebarWidth(50)).toBe(SIDEBAR_MIN_WIDTH);
     expect(clampStoredSidebarWidth(9000)).toBe(SIDEBAR_MAX_WIDTH);
     expect(displayedSidebarWidth(50, 1280, CHROME)).toBe(SIDEBAR_MIN_WIDTH);
+  });
+});
+
+describe("narrow window (#8770)", () => {
+  it("is never narrow before layout", () => {
+    expect(isNarrowWindow(null, CHROME)).toBe(false);
+    expect(isNarrowWindow(0, CHROME)).toBe(false);
+  });
+
+  it("is narrow at 150 % in an 800 px window: the minimum sidebar leaves under 320", () => {
+    // 800 / 1.5 = 533 layout px; 533 - 52 - 200 = 281.
+    expect(isNarrowWindow(533, CHROME)).toBe(true);
+  });
+
+  it("is not narrow at 125 % in an 800 px window", () => {
+    // 640 - 52 - 200 = 388.
+    expect(isNarrowWindow(640, CHROME)).toBe(false);
+  });
+
+  it("turns narrow exactly where the minimum sidebar leaves the terminal under its minimum", () => {
+    const edge = CHROME + SIDEBAR_MIN_WIDTH + TERMINAL_MIN_WIDTH;
+    expect(isNarrowWindow(edge, CHROME)).toBe(false);
+    expect(isNarrowWindow(edge - 1, CHROME)).toBe(true);
   });
 });
