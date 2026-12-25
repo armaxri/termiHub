@@ -1,7 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {} from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
-import { Button, Checkbox, Modal, Select, EmptyState } from "@/components/ui";
+import {
+  Button,
+  Checkbox,
+  Modal,
+  Select,
+  EmptyState,
+  PickAllHeader,
+  pickCountLabel,
+  type PickNoun,
+} from "@/components/ui";
 import { toast } from "@/components/ui";
 import type { InventoryHost, SavedConnection } from "@/types/connection";
 import { useAppStore } from "@/store/appStore";
@@ -38,14 +47,17 @@ function overrideSummary(row: InventoryHost): string {
   return parts.join(" · ");
 }
 
+/** The noun of the host pick list. */
+const HOSTS: PickNoun = { one: "host", many: "hosts" };
+
 /**
- * The count line above the host list. It counts what Add will create (#6698):
- * hosts the skip filter drops are named as skipped, not counted as added.
+ * The count line above the host list (#8564): the shared "N of M hosts
+ * selected" over the hosts that can be ticked. Hosts the skip filter drops
+ * are named as skipped, not counted (#6698).
  */
-function onboardSummary(total: number, adding: number, skipped: number): string {
-  const hosts = (n: number) => `${n} host${n === 1 ? "" : "s"}`;
-  if (skipped === 0) return `${hosts(total)} to onboard`;
-  return `${adding} of ${hosts(total)} to onboard · ${skipped} already in this folder, skipped`;
+function onboardSummary(ticked: number, tickable: number, skipped: number): string {
+  const count = pickCountLabel(ticked, tickable, HOSTS);
+  return skipped === 0 ? count : `${count} · ${skipped} already in this folder, skipped`;
 }
 
 /**
@@ -145,7 +157,6 @@ export function FleetOnboardDialog({
   // Skipped rows cannot be ticked into the import; the box ticks the rest.
   const tickable = rows.flatMap((row, i) => (skippedHosts.has(row.host) ? [] : [i]));
   const tickedCount = tickable.filter((i) => !unticked.has(i)).length;
-  const allTicked = tickable.length > 0 && tickedCount === tickable.length;
   // Nothing ticked adds nothing. When every host is skipped, Add still says
   // why, as before.
   const canImport =
@@ -158,7 +169,7 @@ export function FleetOnboardDialog({
       else next.add(index);
       return next;
     });
-  const toggleAll = () => setUnticked(allTicked ? new Set(tickable) : new Set());
+  const tickAll = (checked: boolean) => setUnticked(checked ? new Set() : new Set(tickable));
 
   const handleImport = () => {
     if (!template) return;
@@ -266,30 +277,26 @@ export function FleetOnboardDialog({
             />
           </div>
 
-          <label className="fleet-onboard__dedupe">
+          <label className="bulk-ssh-import__option">
             <Checkbox
               checked={dedupe}
               onCheckedChange={(checked) => setDedupe(checked === true)}
               aria-label="Skip hosts that already exist"
               data-testid="fleet-onboard-dedupe"
             />
-            <span className="bulk-ssh-import__selectall-label">
+            <span className="bulk-ssh-import__option-label">
               Skip hosts already present in the target folder
             </span>
           </label>
 
-          <div className="bulk-ssh-import__selectall">
-            <Checkbox
-              checked={allTicked ? true : tickedCount > 0 ? "indeterminate" : false}
-              onCheckedChange={toggleAll}
-              disabled={tickable.length === 0}
-              aria-label="Select all hosts"
-              data-testid="fleet-onboard-select-all"
-            />
-            <span className="bulk-ssh-import__selectall-label" data-testid="fleet-onboard-count">
-              {onboardSummary(rows.length, addCount, skippedHosts.size)}
-            </span>
-          </div>
+          <PickAllHeader
+            total={tickable.length}
+            ticked={tickedCount}
+            onCheckedChange={tickAll}
+            noun={HOSTS}
+            label={onboardSummary(tickedCount, tickable.length, skippedHosts.size)}
+            testIdPrefix="fleet-onboard"
+          />
 
           <ul className="ssh-config-import__list" data-testid="fleet-onboard-list">
             {rows.map((row, i) => {

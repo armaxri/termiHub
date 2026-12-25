@@ -1849,18 +1849,37 @@ const en = {
   "workspace.leave.palette": "Leave workspace: {name}",
   "workspace.leave.failed": "Couldn't leave workspace “{name}”",
   "workspace.show": "Show workspaces",
+  // The workspace editor's layout designer (#8544).
+  "workspace.layout.sideBySide": "Side by side",
+  "workspace.layout.stacked": "Stacked",
+  "workspace.layout.removePanel": "Remove panel",
+  "workspace.layout.removePanelAndTabs": "Remove panel and its tabs",
+  "workspace.layout.removeTab": "Remove tab",
+  "workspace.layout.inlineConnection": "Inline connection",
+  "workspace.layout.tabGone": "This tab will not open. Remove it and add another connection.",
+  "workspace.layout.tabHeld": "Needs confirming on this machine before it runs or connects",
   "agent.tooltip.address": "{user}@{host}:{port}",
   "agent.tooltip.version": "Agent version {version}",
   // An agent lost while the Connections view did not show it (#7128).
   "agent.lost.title": "Lost the connection to “{name}”",
   "agent.lost.show": "Show agent",
+  // One name for an agent's own settings (#8517): its editor's heading, its
+  // failed row's step and its error dialog's button. Its tab reads "Edit: <name>".
+  "agent.action.edit": "Edit remote agent",
+  // The agent editor's Default shell while the agent cannot list its shells (#8518).
+  "agent.shells.offline": "{agent} is offline.",
+  "agent.shells.offlineReason": "Connect the agent to list its shells.",
+  "agent.shells.connecting": "Connecting to {agent}…",
+  "agent.shells.connectingReason": "Its shells show here once the agent is connected.",
+  "agent.shells.unsaved":
+    "Save and connect the agent to pick from its shells; empty means auto-detect.",
+  "agent.shells.none": "This agent lists no shells; type one or leave Auto-detect.",
   // A remote agent in the command palette (#8516): its row, its actions and
   // the connections saved on it.
   "agent.palette.kind": "Remote agent",
   "agent.palette.words": "remote agent server",
   "agent.palette.updateRequired": "Update required",
-  "agent.palette.disconnect": "Disconnect remote agent: {name}",
-  "agent.palette.newShell": "New shell session: {name}",
+  "agent.palette.item": "{item}: {name}",
   "agent.palette.edit": "Edit remote agent: {name}",
   "agent.palette.new": "New remote agent",
   "agent.palette.on": "On {agent}",
@@ -2148,6 +2167,15 @@ const en = {
   "restore.prompt.nothingChosen": "Tick at least one tab to reopen it.",
   "restore.prompt.cancel": "Start fresh",
   "restore.prompt.tabCheckbox": "Reopen {title}",
+  // What "Don't ask again" stores is said under it (#8547): Reopen stores
+  // "Always", which reopens every tab, not the ticked subset.
+  "restore.prompt.remember": "Don't ask again",
+  "restore.prompt.rememberHint.all":
+    "With Reopen, termiHub reopens all tabs at every start without asking. With Start fresh, it never reopens them.",
+  "restore.prompt.rememberHint.partial":
+    "With Reopen, termiHub reopens all tabs at every start, not only the ticked ones. With Start fresh, it never reopens them.",
+  "restore.prompt.selectAll.one": "tab",
+  "restore.prompt.selectAll.many": "tabs",
   "restore.setting.label": "Reopen last tabs on startup",
   "restore.setting.hint":
     "What happens to the tabs and layout from last time when termiHub starts.",
@@ -2188,8 +2216,12 @@ const en = {
     "Unverified: installed from a file termiHub could not check. Replace it with a verified agent from the row menu.",
   "agent.replaceUnverified.label": "Replace with verified agent…",
   "agent.disconnect.label": "Disconnect",
-  "agent.disconnect.description": "Background sessions keep running.",
+  // Disconnect and Shut down say how they differ (#8522): Disconnect leaves the
+  // agent running; Shut down stops it on the host.
+  "agent.disconnect.description": "Only this termiHub disconnects; the agent keeps running.",
   "agent.shutdown.label": "Shut down agent…",
+  "agent.shutdown.description": "Stops the agent on the host.",
+  "agent.shutdown.stopsAgent": "This stops the agent on the host.",
   "agent.shutdown.confirm.title": "Shut down the agent on “{agent}”?",
   "agent.shutdown.confirm.label": "Shut down",
   "agent.shutdown.ariaLabel": "Shut down the agent on “{agent}”",
@@ -2293,7 +2325,7 @@ const en = {
   "agent.update.stopNow.lead.other": "These sessions end, then the agent restarts into v{version}:",
   "agent.update.stopNow.item": "{name} · {holder}",
   "agent.update.stopNow.confirm": "Stop sessions and update",
-  "agent.update.stopNow.listFailed": "Couldn't list the sessions on {agent}",
+  "agent.update.stopNow.listFailed": "Couldn't list the sessions on “{agent}”",
   "agent.update.stopNow.unsupported":
     "This agent is too old to list its sessions. Stop them from their tabs, then update.",
   // What a waiting update waits for (#7883): "Waits for 2 sessions (1

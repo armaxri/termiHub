@@ -223,7 +223,7 @@ describe("connection delete sweeps dependent state", () => {
     expect(useAppStore.getState().tabContent["tab-from-conn"].connectionId).toBe("ssh-1");
     expect(toastMock.info).not.toHaveBeenCalled();
     expect(toastMock.failure).toHaveBeenCalledWith(
-      expect.objectContaining({ title: "Couldn't delete Conn ssh-1" })
+      expect.objectContaining({ title: "Couldn't delete “Conn ssh-1”" })
     );
   });
 

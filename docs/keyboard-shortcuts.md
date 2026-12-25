@@ -178,8 +178,8 @@ job from inside the terminal.
 
 The shortcuts overlay lists each pair on one row, "Show keyboard shortcuts"
 with `F1` and `Ctrl+F1` "in terminals", so no action appears twice. A key that
-is not set reads "Not set", as plain text. A
-rebound key on one of these actions still yields while a terminal has focus.
+is not set reads "Not set", as plain text, in the overlay and in Settings →
+Keyboard alike. A rebound key on one of these actions still yields while a terminal has focus.
 In Settings each key keeps its own row so it can be changed, but both rows of a
 pair carry the action's one name and sit together: the modifier key says it
 also works in a focused terminal, and every yielding row says that a focused

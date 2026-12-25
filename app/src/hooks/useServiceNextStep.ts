@@ -7,6 +7,7 @@ import { checkEmbeddedServers, keepEmbeddedServerRunning } from "@/services/embe
 import { useAppStore } from "@/store/appStore";
 import type { ServiceKind, ServiceModel, ServiceNextStep } from "@/utils/serviceModel";
 import { clearServiceFailure, showServiceFailure } from "@/store/serviceFailureToasts";
+import { quoteName } from "@/utils/joinWords";
 
 /** What a next step needs that only the place showing it knows. */
 export interface NextStepTargets {
@@ -41,7 +42,7 @@ export async function told(
   try {
     await work;
   } catch (err) {
-    const title = `Couldn't ${what} ${name}`;
+    const title = `Couldn't ${what} ${quoteName(name)}`;
     if (service) {
       showServiceFailure(useAppStore.getState(), service.kind, service.id, title, {
         reason: err,

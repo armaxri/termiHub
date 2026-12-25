@@ -39,9 +39,10 @@ directory. `--list-workspaces` prints the saved workspaces and exits.
   processes are not saved: restored tabs connect again with a fresh shell, and only background
   sessions on an agent reattach.
 - **Restore mode** `restoreLastSessionMode`: `always`, `never` or `ask`. With `ask`,
-  `SessionRestoreDialog` lists the tabs with a checkbox each; tabs whose target is unreachable
-  start unchecked and carry a warning. "Remember my choice" stores `always` (Reopen) or `never`
-  (Start fresh).
+  `SessionRestoreDialog` lists the tabs with a checkbox each under a select-all header; tabs whose
+  target is unreachable start unchecked and carry a warning. "Don't ask again" stores `always`
+  (Reopen) or `never` (Start fresh). `always` reopens every tab, so after a partial pick the line
+  under the box says the next starts reopen all tabs, not only the ticked ones.
 - **Session history** (`app/src-tauri/src/session_history/`, `session-history.json`) records every
   opened terminal session (`sessionHistoryEnabled`, on by default) for the Recent sessions view.
   Entries collapse on a key derived from the connection (`compute_dedup_key`), for example

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
-import { PickList, PickRow, pickActionLabel } from "./PickList";
+import { PickAllHeader, PickList, PickRow, pickActionLabel, pickCountLabel } from "./PickList";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -103,5 +103,84 @@ describe("pickActionLabel (#8439)", () => {
   it("counts what is ticked and drops the count at zero", () => {
     expect(pickActionLabel("Turn on", 0)).toBe("Turn on selected");
     expect(pickActionLabel("Turn on", 2)).toBe("Turn on 2 selected");
+  });
+});
+
+describe("PickAllHeader (#8547)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  const noun = { one: "tab", many: "tabs" };
+  const header = (ticked: number, total: number, onCheckedChange = vi.fn()) =>
+    render(
+      <PickAllHeader
+        total={total}
+        ticked={ticked}
+        onCheckedChange={onCheckedChange}
+        noun={noun}
+        testIdPrefix="p"
+      />
+    );
+  const box = () => q('[data-testid="p-select-all"]')!;
+
+  it("counts the ticked rows, singular and plural", () => {
+    header(2, 7);
+    expect(q('[data-testid="p-count"]')!.textContent).toBe("2 of 7 tabs selected");
+    header(1, 1);
+    expect(q('[data-testid="p-count"]')!.textContent).toBe("1 of 1 tab selected");
+  });
+
+  it("is mixed for a partial pick and ticks everything from there", () => {
+    const onChange = vi.fn();
+    header(2, 7, onChange);
+    expect(box().getAttribute("aria-checked")).toBe("mixed");
+    expect(box().getAttribute("aria-label")).toBe("Select all tabs");
+    act(() => box().click());
+    expect(onChange).toHaveBeenCalledWith(true);
+  });
+
+  it("clears everything when every row is ticked", () => {
+    const onChange = vi.fn();
+    header(3, 3, onChange);
+    expect(box().getAttribute("aria-checked")).toBe("true");
+    act(() => box().click());
+    expect(onChange).toHaveBeenCalledWith(false);
+  });
+
+  it("takes a count line, an accessible name and a description from the list (#8564)", () => {
+    render(
+      <PickAllHeader
+        total={2}
+        ticked={2}
+        onCheckedChange={vi.fn()}
+        noun={noun}
+        label={pickCountLabel(3, 4, noun)}
+        aria-label="Select all tabs without a proxy"
+        aria-describedby="why"
+        testIdPrefix="p"
+      />
+    );
+    expect(q('[data-testid="p-count"]')!.textContent).toBe("3 of 4 tabs selected");
+    // The box follows `ticked`/`total`, not the count line.
+    expect(box().getAttribute("aria-checked")).toBe("true");
+    expect(box().getAttribute("aria-label")).toBe("Select all tabs without a proxy");
+    expect(box().getAttribute("aria-describedby")).toBe("why");
+  });
+
+  it("the count is the box's label, and an empty list disables it", () => {
+    const onChange = vi.fn();
+    header(0, 4, onChange);
+    act(() => q('[data-testid="p-count"]')!.click());
+    expect(onChange).toHaveBeenCalledWith(true);
+    header(0, 0);
+    expect((box() as HTMLButtonElement).disabled).toBe(true);
   });
 });

@@ -147,7 +147,7 @@ class TestMobaxtermImport(SidebarUi, TabsUi, ConnectionsUi, SettingsUi, SystemTe
             assert not self.driver.exists(f"mobaxterm-import-row-{key}"), (
                 f"{name} must not be offered for import"
             )
-        assert "3 of 3 selected" in self.driver.get_text("mobaxterm-import-dialog")
+        assert "3 of 3 sessions selected" in self.driver.get_text("mobaxterm-import-dialog")
         return rows
 
     def _folder_by_id(self, folder_id: Any) -> Optional[dict[str, Any]]:

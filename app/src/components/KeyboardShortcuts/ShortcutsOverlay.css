@@ -79,13 +79,6 @@
   white-space: pre;
 }
 
-/* No key: plain muted text, never a key cap (#6478). */
-.shortcuts-overlay__unset {
-  font-family: var(--font-family);
-  font-size: var(--font-size-xs);
-  color: var(--text-secondary);
-}
-
 /* "In lists and tabs" (#6597): says once that the group's keys are fixed. */
 .shortcuts-overlay__group-note {
   font-weight: var(--font-weight-normal);

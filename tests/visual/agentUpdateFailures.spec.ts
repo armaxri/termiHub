@@ -20,7 +20,11 @@
  * - An update that waits for sessions to close: the strip becomes a one-line
  *   note with Cancel, and the row marker stays on.
  * - The Update agent dialog: a new version that did not start and was rolled
- *   back, and one that was installed but does not start.
+ *   back, and one that was installed but does not start. Updating again would
+ *   end the same way, so the dialog closes and the toast offers "Set up
+ *   agent…", the refused strip's own action (#8521), which opens the setup.
+ * - One update glyph (#8521): the strip and the dialog's Update draw the same
+ *   circled up arrow.
  * - An agent that needs an update before it works (#8268): its row's one
  *   action and its menu's first item are "Update agent…" with one glyph, a
  *   reason line names the fix, and the status bar counts the update.
@@ -92,8 +96,10 @@ const STATES: Record<string, string> = {
   "strip-diskFull": "The host's disk is full: does it say to free space, not to retry?",
   "strip-failed": "The update failed for another reason: is the reason readable, can I retry?",
   "strip-waiting": "The update waits for 3 sessions: is it still visible, can I cancel it?",
-  "dialog-rolled-back": "The new version did not start and the old one runs again.",
-  "dialog-not-starting": "The new version was installed but does not start.",
+  "dialog-rolled-back":
+    "The new version did not start and the old one runs again: is the next step (set the agent up again) one click away, with no Update that repeats it?",
+  "dialog-not-starting":
+    "The new version was installed but does not start: is the next step (set the agent up again) one click away, with no Update that repeats it?",
   "row-update-required":
     "The agent does not work with this termiHub until it is updated: is the update the obvious next step on the row, in its reason line and first in its menu?",
 };
@@ -209,7 +215,7 @@ test.beforeAll(() => {
  */
 const STRIP_EXPECT = {
   signature: {
-    title: `Couldn't verify the update for ${AGENT_NAME}`,
+    title: `Couldn't verify the update for “${AGENT_NAME}”`,
     text: "signature check",
     retry: false,
     refused: "setup",
@@ -223,21 +229,21 @@ const STRIP_EXPECT = {
     meaning: "info",
   },
   unauthorized: {
-    title: `Couldn't update the agent on ${AGENT_NAME}`,
+    title: `Couldn't update the agent on “${AGENT_NAME}”`,
     text: "Set the agent up again",
     retry: false,
     refused: "setup",
     meaning: "failure",
   },
   diskFull: {
-    title: `Couldn't update the agent on ${AGENT_NAME}`,
+    title: `Couldn't update the agent on “${AGENT_NAME}”`,
     text: "Free some space on the host",
     retry: false,
     refused: null,
     meaning: "failure",
   },
   failed: {
-    title: `Couldn't update the agent on ${AGENT_NAME}`,
+    title: `Couldn't update the agent on “${AGENT_NAME}”`,
     text: "Connection reset by peer",
     retry: true,
     refused: null,
@@ -334,7 +340,22 @@ async function confirmDialogUpdate(page: Page, result: unknown): Promise<void> {
   // The mock agent signs in with a password that is not saved.
   await page.locator(id("password-prompt-input")).fill("secret");
   await page.locator(id("password-prompt-connect")).click();
-  await page.locator(id("update-agent-confirm")).click();
+  const confirm = page.locator(id("update-agent-confirm"));
+  // One update glyph (#8521): the dialog's Update draws the strip's circled arrow.
+  await expect(confirm.locator("svg")).toHaveClass(/lucide-circle-arrow-up/);
+  await confirm.click();
+}
+
+/**
+ * After an update that updating again would repeat (#8521): the dialog is
+ * gone, so no Update repeats it, and the toast's "Set up agent…" opens setup.
+ */
+async function expectSetupOffered(page: Page, toastTestId: string): Promise<void> {
+  await expect(page.locator(id("update-agent-dialog"))).toHaveCount(0);
+  const toast = page.locator(id(toastTestId));
+  await expect(toast).toContainText(/set the agent up again/i);
+  await expect(page.locator(id(`update-agent-error-${AGENT}-retry`))).toHaveCount(0);
+  await expect(page.locator(id(`update-agent-error-${AGENT}-setup`))).toHaveText("Set up agent…");
 }
 
 test("dialog: rolled back", async ({ page }) => {
@@ -345,13 +366,17 @@ test("dialog: rolled back", async ({ page }) => {
     installedPath: ".local/bin/termihub-agent",
   });
   const toast = page.locator(id(`update-agent-error-${AGENT}-rolledBack`));
-  await expect(toast).toContainText(`Couldn't update the agent on ${AGENT_NAME}`);
+  await expect(toast).toContainText(`Couldn't update the agent on “${AGENT_NAME}”`);
   await expect(toast).toContainText("The new version did not start; v0.0.9 is running again.");
-  // The agent's log is one click away (#7882).
+  await expectSetupOffered(page, `update-agent-error-${AGENT}-rolledBack`);
+  // The agent's log is one click away too (#7882).
   await expect(page.locator(id(`update-agent-error-${AGENT}-diagnostics`))).toBeVisible();
-  await expect(page.locator(id("update-agent-dialog"))).toBeVisible();
   await expect(page.getByText("Couldn't complete that action")).toHaveCount(0);
   await shot(page, "dialog-rolled-back");
+  // The toast's Set up agent… opens the setup, as the refused strip's does.
+  await page.locator(id(`update-agent-error-${AGENT}-setup`)).click();
+  // (It asks for the unsaved SSH password on top of it.)
+  await expect(page.getByRole("dialog", { name: `Set up agent: ${AGENT_NAME}` })).toHaveCount(1);
 });
 
 test("dialog: not starting", async ({ page }) => {
@@ -359,6 +384,7 @@ test("dialog: not starting", async ({ page }) => {
   const toast = page.locator(id(`update-agent-error-${AGENT}-notStarting`));
   await expect(toast).toContainText("The new version was installed but does not start.");
   await expect(toast).toContainText("~/.config/termihub-agent/logs");
+  await expectSetupOffered(page, `update-agent-error-${AGENT}-notStarting`);
   await expect(page.getByText("Couldn't complete that action")).toHaveCount(0);
   await shot(page, "dialog-not-starting");
 });

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { Checkbox } from "./Checkbox";
 import { InlineStatus } from "./InlineStatus";
 import "./ui.css";
@@ -23,6 +23,91 @@ export function PickList({ children, className, ...rest }: PickListProps) {
     <ul className={className ? `ui-pick-list ${className}` : "ui-pick-list"} {...rest}>
       {children}
     </ul>
+  );
+}
+
+/** The noun of a pick list, for its count and labels: "tab" / "tabs". */
+export interface PickNoun {
+  one: string;
+  many: string;
+}
+
+/** "3 tabs", "1 tab". */
+export function countedNoun(n: number, noun: PickNoun): string {
+  return `${n} ${n === 1 ? noun.one : noun.many}`;
+}
+
+/** "2 of 7 tabs selected": the count line of a {@link PickAllHeader}. */
+export function pickCountLabel(ticked: number, total: number, noun: PickNoun): string {
+  return `${ticked} of ${countedNoun(total, noun)} selected`;
+}
+
+/** Props for {@link PickAllHeader}. */
+export interface PickAllHeaderProps {
+  /** How many rows the box ticks; at zero the box is disabled. */
+  total: number;
+  /** How many of those rows are ticked. */
+  ticked: number;
+  /** Ticks (`true`) or clears (`false`) every row. */
+  onCheckedChange: (checked: boolean) => void;
+  noun: PickNoun;
+  /**
+   * The count line, when the list counts more than the box ticks (e.g. rows
+   * that can only be ticked one by one). Build it with {@link pickCountLabel}
+   * so it reads the same as everywhere else. Default: `ticked` of `total`.
+   */
+  label?: ReactNode;
+  /** Accessible name of the box. Default: "Select all <noun.many>". */
+  "aria-label"?: string;
+  /** Id of a line that says why some rows are left out of "select all". */
+  "aria-describedby"?: string;
+  /**
+   * Prefix of the test ids: `<prefix>-select-all` on the box, `<prefix>-count`
+   * on the count.
+   */
+  testIdPrefix: string;
+}
+
+/**
+ * The select-all header of a pick list (#8547): a tri-state box over the rows
+ * and "2 of 7 tabs selected". Ticking it ticks every row; with every row
+ * ticked it clears them all. The one header for every pick list — the export
+ * picker, the reopen-tabs prompt and the restored-off dialog — same look,
+ * same implementation. The import previews (SSH config, inventory, MobaXterm,
+ * PuTTY) use it too (#8564).
+ */
+export function PickAllHeader({
+  total,
+  ticked,
+  onCheckedChange,
+  noun,
+  label,
+  "aria-label": ariaLabel,
+  "aria-describedby": ariaDescribedBy,
+  testIdPrefix,
+}: PickAllHeaderProps) {
+  const boxId = useId();
+  return (
+    <div className="ui-pick-all" data-testid={`${testIdPrefix}-select-all-row`}>
+      <Checkbox
+        id={boxId}
+        checked={ticked === 0 ? false : ticked === total ? true : "indeterminate"}
+        // From indeterminate a click ticks everything.
+        onCheckedChange={onCheckedChange}
+        disabled={total === 0}
+        aria-label={ariaLabel ?? `Select all ${noun.many}`}
+        aria-describedby={ariaDescribedBy}
+        data-testid={`${testIdPrefix}-select-all`}
+      />
+      <label
+        htmlFor={boxId}
+        className="ui-pick-all__label"
+        data-disabled={total === 0 || undefined}
+        data-testid={`${testIdPrefix}-count`}
+      >
+        {label ?? pickCountLabel(ticked, total, noun)}
+      </label>
+    </div>
   );
 }
 

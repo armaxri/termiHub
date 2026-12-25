@@ -1,9 +1,9 @@
 /**
  * #6591: an agent whose connect failed says why in a terminal tab's words,
  * with the tab's next steps. A timeout reads "Timed out connecting to …" with
- * Edit connection; an SSH agent that is not ready reads "SSH agent not ready."
+ * Edit remote agent (#8517); an SSH agent that is not ready reads "SSH agent not ready."
  * with Copy start command, and its Show error dialog carries the start command
- * to copy and Edit connection. An expanded agent whose host has no agent yet
+ * to copy and Edit remote agent. An expanded agent whose host has no agent yet
  * says so once, with one Set up agent (#7262). A failed agent's row action and
  * its menu item are one action: "Reconnect" with the refresh glyph in both
  * (#8257). F2 renames the agent in place and its menu's Rename carries F2,
@@ -42,11 +42,13 @@ const id = (testId: string) => `[data-testid="${testId}"]`;
 const STATES = {
   rows: "Why did these agents not connect, and what do I do about it?",
   "agent-not-ready":
-    "The SSH agent was not ready: the full error, the start command to copy, Edit connection.",
+    "The SSH agent was not ready: the full error, the start command to copy, Edit remote agent.",
   "not-installed":
     "An expanded agent whose host has no agent yet: is it said once, with one Set up agent?",
   "failed-menu":
     "A failed agent's menu: does it name and draw its first item as the row's Reconnect?",
+  "editor-offline":
+    "An offline agent's editor, Agent page: is it named after the agent, and does Default shell say it is offline with Connect agent?",
 } as const;
 type State = keyof typeof STATES;
 
@@ -135,7 +137,10 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("agent-reason-agent-edge"))).toContainText(
           "Timed out connecting to agent-edge.example.com."
         );
-        await expect(page.locator(id("agent-reason-step-edit-agent-edge"))).toBeVisible();
+        // One name for the agent's settings (#8517): the step says what the editor says.
+        await expect(page.locator(id("agent-reason-step-edit-agent-edge"))).toHaveText(
+          "Edit remote agent"
+        );
         await expect(page.locator(id("agent-reason-agent-down"))).toContainText(
           "SSH agent not ready."
         );
@@ -179,6 +184,38 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("connection-editor-name-input"))).toHaveCount(0);
         await page.keyboard.press("Escape");
         await expect(page.locator(id("agent-row-agent-edge"))).toBeFocused();
+      });
+
+      test("editor-offline", async ({ page }) => {
+        await boot(page, theme);
+        await page.locator(id("agent-reason-step-edit-agent-edge")).click();
+        // The step opens the agent's editor in a tab named after the agent (#8517).
+        // The editor loads on first use: a cold page may take a moment.
+        await expect(page.locator(id("connection-editor-title"))).toHaveText("Edit remote agent", {
+          timeout: 15_000,
+        });
+        const titles = await page.evaluate(() =>
+          Object.values(
+            (
+              window.__visual.store.getState() as unknown as {
+                tabContent: Record<string, { title: string }>;
+              }
+            ).tabContent
+          ).map((t) => t.title)
+        );
+        expect(titles).toContain("Edit: Edge gateway in the Frankfurt datacenter rack");
+        expect(titles).not.toContain("New connection");
+        await page.locator(id("settings-nav-agent")).click();
+        // The agent's real state (#8518): offline, the shared warning with Connect agent.
+        await expect(page.locator(id("agent-settings-shell-offline-status"))).toHaveText(
+          "Edge gateway in the Frankfurt datacenter rack is offline."
+        );
+        await expect(page.locator(id("agent-settings-shell-connect"))).toHaveText("Connect agent");
+        await expect(
+          page.locator(`${id("agent-settings-shell-offline")} [data-icon="warning"]`)
+        ).toHaveCount(1);
+        await expect(page.locator(id("connection-editor-tabpanel"))).not.toContainText("⚠");
+        await shot(page, "editor-offline", ".connection-editor");
       });
 
       test("agent-not-ready", async ({ page }) => {

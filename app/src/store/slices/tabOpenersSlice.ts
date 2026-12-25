@@ -762,9 +762,13 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
         } else if (connectionId === "new-remote-agent") {
           title = "New remote agent";
         } else if (connectionId !== "new") {
-          const conn = currentConnectionsView().connections.find((c) => c.id === connectionId);
-          if (conn) {
-            title = `Edit: ${conn.name}`;
+          // A remote agent's own settings open here too: its tab names the agent,
+          // as a saved connection's names the connection (#8517).
+          const named =
+            currentConnectionsView().connections.find((c) => c.id === connectionId) ??
+            currentAgentsView().remoteAgents.find((a) => a.id === connectionId);
+          if (named) {
+            title = `Edit: ${named.name}`;
           }
         }
 

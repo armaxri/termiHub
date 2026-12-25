@@ -96,7 +96,7 @@ def test_grade_an_offline_agent_row_names_the_agent_and_its_state():
 
 
 def test_grade_a_failed_open_says_so_and_changes_nothing():
-    toast = "Couldn't connect to Build box"
+    toast = "Couldn't connect to “Build box”"
     assert failed_open_problems(toast, "Build box", row_listed=True, opened_tabs=0) == []
     problems = failed_open_problems("", "Build box", row_listed=False, opened_tabs=1)
     assert len(problems) == 3
