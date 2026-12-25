@@ -281,6 +281,11 @@ export interface VisualScenario {
   fileListing?: boolean;
   /** The folder the seeded local file browser shows (default `/home/visual`, #8119). */
   fileBrowserPath?: string;
+  /**
+   * The `file-browser` region as the backend holds it, for a spec that shows
+   * a session (remote) listing in the sidebar (#8930).
+   */
+  fileBrowserView?: Record<string, unknown>;
   /** The `transfers` region (#6543): the Transfers panel's rows, by transfer id. */
   transfers?: Record<string, unknown>;
   /**
@@ -1476,6 +1481,8 @@ function regionView(region: string, populated: boolean): unknown {
     return { servers: EMBEDDED_SERVERS, states: Object.fromEntries(states) };
   }
   if (region === "tunnels") return populated ? TUNNELS_VIEW : {};
+  const fileBrowserView = window.__VISUAL_SCENARIO__?.fileBrowserView;
+  if (region.startsWith("file-browser@") && fileBrowserView) return fileBrowserView;
   if (region.startsWith("file-browser@") && window.__VISUAL_SCENARIO__?.fileListing) {
     const pane = { path: "/", entries: [], loading: false, error: null };
     return {

@@ -42,6 +42,7 @@ import {
   MenuItem,
   MenuSeparator,
   useMenuAfterClose,
+  PaneNotice,
 } from "@/components/ui";
 import { TransferSummaryChip } from "@/components/TransferQueue";
 import { useFileBrowser } from "@/hooks/useFileBrowser";
@@ -152,8 +153,17 @@ import {
 import {
   AgentChangesBlockedContext,
   AgentReconnectingMenuNote,
+  ChangesUnavailableReasonContext,
   useAgentChangesBlocked,
 } from "./AgentReconnectingMenuNote";
+import { useSessionLink } from "@/hooks/useSessionLink";
+import {
+  SessionLinkIcon,
+  SessionReconnectButton,
+  sessionLinkChangesUnavailable,
+  sessionLinkHeading,
+  sessionLinkTone,
+} from "@/components/SessionLink/sessionLinkNotice";
 import { parentDir } from "@/utils/paths";
 import { hasBinaryExtension } from "@/utils/fileTextProbe";
 import { showFileInFolder } from "@/utils/showFileInFolder";
@@ -1397,7 +1407,33 @@ export function FileBrowser() {
   });
   // The session's agent is reconnecting (#7346): the changes it refuses are
   // disabled, say why, and are stopped on every other path to them.
-  const changesBlocked = useAgentReconnecting(mode === "session" ? agentIdOfTab(ownerTab) : null);
+  const agentReconnecting = useAgentReconnecting(
+    mode === "session" ? agentIdOfTab(ownerTab) : null
+  );
+  // The browsed session's own link (#8930), read like the remote editor's: a
+  // dropped or reconnecting session disables the changes too, says so in a
+  // line under the toolbar, and offers Reconnect.
+  const { link: sessionLink, reconnect: reconnectSession } = useSessionLink(
+    mode === "session" ? (ownerTab?.id ?? null) : null
+  );
+  const linkHost = ownerTab
+    ? readConfigString(ownerTab.config, "host")?.trim() || ownerTab.title
+    : null;
+  // Why changes are unavailable right now, or `null` (they are available).
+  const changesBlocked: string | null =
+    sessionLink !== "up"
+      ? sessionLinkChangesUnavailable(sessionLink, linkHost)
+      : agentReconnecting
+        ? agentChangesUnavailableReason()
+        : null;
+  // The link was down and is back: list the shown folder again, so the
+  // last-known listing is replaced by the live one (#8930).
+  const previousLink = useRef(sessionLink);
+  useEffect(() => {
+    const wasDown = previousLink.current !== "up";
+    previousLink.current = sessionLink;
+    if (wasDown && sessionLink === "up" && mode === "session") refresh();
+  }, [sessionLink, mode, refresh]);
   // Copy path hands a local Windows path over in its native form (`C:\Users`,
   // `\\wsl$\Ubuntu`), which cmd.exe and Windows dialogs accept (#7186). A
   // session's (remote) paths are copied verbatim.
@@ -1956,7 +1992,8 @@ export function FileBrowser() {
     onNewFolder: () => {
       if (!refuseAgentChangeWhileReconnecting(changesBlocked)) setNewEntry("folder");
     },
-    changesUnavailable: changesBlocked ? agentChangesUnavailableReason() : null,
+    changesUnavailable: changesBlocked,
+    sessionDown: sessionLink !== "up",
     textPathUnavailable: currentFolderNote,
     onCopyPath: copyCurrentPath,
     sort,
@@ -2031,263 +2068,301 @@ export function FileBrowser() {
       onKeyDown={handleBrowserKeyDown}
       onMouseUp={handleBrowserMouseUp}
     >
-      <AgentChangesBlockedContext.Provider value={changesBlocked}>
-        <FileBrowserDndProvider onDrop={guardedTransfer} onDragOut={handleDragOut}>
-          {isDragOver && (
-            <div className="file-browser__drag-overlay" data-testid="file-browser-drag-overlay">
-              <Upload size={ICON_SIZE.xl} />
-              <FileDropOverlayLabel
-                mode={mode}
+      <ChangesUnavailableReasonContext.Provider value={changesBlocked}>
+        <AgentChangesBlockedContext.Provider value={changesBlocked !== null}>
+          <FileBrowserDndProvider onDrop={guardedTransfer} onDragOut={handleDragOut}>
+            {isDragOver && (
+              <div className="file-browser__drag-overlay" data-testid="file-browser-drag-overlay">
+                <Upload size={ICON_SIZE.xl} />
+                <FileDropOverlayLabel
+                  mode={mode}
+                  currentPath={currentPath}
+                  host={remoteHostLabel(host)}
+                />
+              </div>
+            )}
+            {mode === "session" && <RemoteDesktopBrowseRoute sessionId={sessionFileBrowserId} />}
+            <div className="file-browser__toolbar">
+              <FileBrowserHostLabel host={host} />
+              <FileBrowserPathBar
+                ref={pathBarRef}
                 currentPath={currentPath}
-                host={remoteHostLabel(host)}
+                onNavigate={handleNavigatePath}
+                onCopyPath={copyCurrentPath}
+                copyPathUnavailable={currentFolderNote}
+                localPlatform={mode === "local" ? getPlatform() : undefined}
+              />
+              <FileBrowserActions
+                actions={headerActions}
+                folder={currentPath}
+                note={currentFolderNote}
               />
             </div>
-          )}
-          {mode === "session" && <RemoteDesktopBrowseRoute sessionId={sessionFileBrowserId} />}
-          <div className="file-browser__toolbar">
-            <FileBrowserHostLabel host={host} />
-            <FileBrowserPathBar
-              ref={pathBarRef}
-              currentPath={currentPath}
+            <FileBookmarksManageDialog
+              scope={bookmarkScope}
+              open={bookmarksManageOpen}
+              onOpenChange={setBookmarksManageOpen}
               onNavigate={handleNavigatePath}
-              onCopyPath={copyCurrentPath}
-              copyPathUnavailable={currentFolderNote}
-              localPlatform={mode === "local" ? getPlatform() : undefined}
             />
-            <FileBrowserActions
-              actions={headerActions}
-              folder={currentPath}
-              note={currentFolderNote}
-            />
-          </div>
-          <FileBookmarksManageDialog
-            scope={bookmarkScope}
-            open={bookmarksManageOpen}
-            onOpenChange={setBookmarksManageOpen}
-            onNavigate={handleNavigatePath}
-          />
 
-          <SidebarSearch
-            things="files"
-            value={filterQuery}
-            onValueChange={setFilterQuery}
-            onActivateTopHit={() => displayEntries[0] && activateEntry(displayEntries[0])}
-            hasItems={visibleEntries.length > 0 || filterQuery !== ""}
-            nothingMatches={nothingMatches}
-            data-testid="file-browser-filter"
-            clearTestId="file-browser-filter-clear"
-            noResultsTestId="file-browser-no-results"
-            noResultsClearTestId="file-browser-no-results-clear"
-          />
-          {!nothingMatches && (
-            <div className="file-browser__subbar">
-              <div className="file-browser__columns">
-                <SortHeader
-                  label="Name"
-                  col="name"
-                  activeKey={sort.key}
-                  direction={sort.dir}
-                  onToggle={toggleSort}
-                >
-                  {sort.key !== "name" && (
-                    <SortedByHint
-                      sortKey={sort.key}
-                      direction={sort.dir}
-                      always={!columns[sort.key]}
-                    />
-                  )}
-                </SortHeader>
-                {columns.modified && (
+            <SidebarSearch
+              things="files"
+              value={filterQuery}
+              onValueChange={setFilterQuery}
+              onActivateTopHit={() => displayEntries[0] && activateEntry(displayEntries[0])}
+              hasItems={visibleEntries.length > 0 || filterQuery !== ""}
+              nothingMatches={nothingMatches}
+              data-testid="file-browser-filter"
+              clearTestId="file-browser-filter-clear"
+              noResultsTestId="file-browser-no-results"
+              noResultsClearTestId="file-browser-no-results-clear"
+            />
+            {!nothingMatches && (
+              <div className="file-browser__subbar">
+                <div className="file-browser__columns">
                   <SortHeader
-                    label="Modified"
-                    col="modified"
+                    label="Name"
+                    col="name"
                     activeKey={sort.key}
                     direction={sort.dir}
                     onToggle={toggleSort}
-                  />
-                )}
-                {columns.size && (
-                  <SortHeader
-                    label="Size"
-                    col="size"
-                    activeKey={sort.key}
-                    direction={sort.dir}
-                    onToggle={toggleSort}
-                  />
-                )}
-              </div>
-            </div>
-          )}
-
-          {changesBlocked && (
-            <p
-              className="file-browser__agent-reconnecting"
-              role="status"
-              data-testid="file-browser-agent-reconnecting"
-            >
-              {agentChangesUnavailableReason()}
-            </p>
-          )}
-
-          {error && (
-            <FileListingError
-              error={error}
-              onRetry={refresh}
-              onDismiss={dismissError}
-              testIdPrefix="file-browser-error"
-              currentFolder={currentPath}
-            />
-          )}
-
-          <ContextMenuRoot>
-            <ContextMenuTrigger asChild>
-              {isLoading && fileEntries.length === 0 ? (
-                <div className="file-browser__loading">
-                  <Spinner size="md" label={null} />
-                  <span>Loading…</span>
-                </div>
-              ) : (
-                <div
-                  ref={listRef}
-                  className="file-browser__list"
-                  data-testid="file-browser-list"
-                  // Not a control: the listbox inside is. This catches its rows' keys
-                  // and a click on empty space (Escape clears the selection too).
-                  role="presentation"
-                  onKeyDown={list.onKeyDown}
-                  // Clicking empty space (never a row) clears the selection.
-                  onClick={list.onEmptyClick}
-                >
-                  {newEntry && (
-                    <FileNewEntrySlot
-                      key={newEntry}
-                      kind={newEntry}
-                      icon={<FileEntryIcon entry={{ isDirectory: newEntry === "folder" }} />}
-                      validate={(name) => entryNameError(name, listedNames, { target: nameTarget })}
-                      onCreate={(name) => handleCreateEntry(newEntry, name)}
-                      onClose={() => setNewEntry(null)}
-                      onCreated={list.reveal}
-                      testId={`file-browser-new-${newEntry}-input`}
-                    />
-                  )}
-                  {displayEntries.length === 0 ? (
-                    filterQuery && listingMore ? (
-                      <EmptyState
-                        announce
-                        title={tf("files.paged.noMatch.title", {
-                          count: fileEntries.length.toLocaleString(resolveUiLocale()),
-                        })}
-                        description={t("files.paged.noMatch.description")}
-                        action={
-                          <FileBrowserLoadMoreButton
-                            more={listingMore}
-                            testId="file-browser-filter-load-more"
-                          />
-                        }
-                        data-testid="file-browser-filter-partial-empty"
+                  >
+                    {sort.key !== "name" && (
+                      <SortedByHint
+                        sortKey={sort.key}
+                        direction={sort.dir}
+                        always={!columns[sort.key]}
                       />
-                    ) : (
-                      // A search that hides every row says so under its field (#8572).
-                      !nothingMatches &&
-                      !newEntry && (
-                        <FileListEmpty
-                          testIdPrefix="file-browser"
-                          hiddenCount={fileEntries.length - visibleEntries.length}
-                          onShowHidden={() => updateLayoutConfig({ showHiddenFiles: true })}
-                          actions={emptyFolderActions}
-                        />
-                      )
-                    )
-                  ) : (
-                    <div
-                      className="file-list__inner file-browser__list-inner"
-                      // A named, multi-selectable listbox of file rows (#4349,
-                      // #4559); each row button is an option with aria-selected.
-                      role="listbox"
-                      aria-multiselectable="true"
-                      aria-label={`Files in ${currentPath || "/"}`}
-                      style={{ height: rowVirtualizer.getTotalSize() }}
-                    >
-                      {rowVirtualizer.getVirtualItems().map((virtualRow) => {
-                        const index = virtualRow.index;
-                        const entry = displayEntries[index];
-                        // The row being renamed is drawn by FileRenameSlot, outside
-                        // the listbox (#4637); its slot stays reserved by the spacer.
-                        if (!entry || entryAddress(entry) === list.rename.renamingId) return null;
-                        return (
-                          <FileRow
-                            key={virtualRow.key}
-                            entry={entry}
-                            vscodeAvailable={vscodeAvailable}
-                            canChangePermissions={supportsPermissions && !!entry.permissions}
-                            canChangeOwner={supportsOwner && !!entry.permissions}
-                            canCreateSymlink={supportsSymlink}
-                            onNavigate={handleNavigate}
-                            onContextAction={handleContextAction}
-                            onPaste={handlePaste}
-                            hasClipboard={fileClipboard !== null}
-                            isSelected={selectedPaths.has(entryAddress(entry))}
-                            onClick={(e) => list.onRowClick(index, e)}
-                            onContextMenu={() => list.onRowContextMenu(index)}
-                            selectedCount={selectedPaths.size}
-                            onMultiContextAction={handleMultiAction}
-                            onShareVia={mode === "local" ? handleShareVia : undefined}
-                            local={mode === "local"}
-                            current={index === list.activeIndex}
-                            rowRef={list.getRowRef(index)}
-                            top={virtualRow.start}
-                            columns={columns}
-                            query={filterQuery}
-                            dragEntries={list.dragEntriesOf(entry)}
-                          />
-                        );
-                      })}
-                    </div>
+                    )}
+                  </SortHeader>
+                  {columns.modified && (
+                    <SortHeader
+                      label="Modified"
+                      col="modified"
+                      activeKey={sort.key}
+                      direction={sort.dir}
+                      onToggle={toggleSort}
+                    />
                   )}
-                  {list.renamingSlot && (
-                    <FileRenameSlot
-                      entry={list.renamingSlot.entry}
-                      top={list.renamingSlot.top}
-                      field={
-                        list.rename.fieldFor(
-                          entryAddress(list.renamingSlot.entry),
-                          list.renamingSlot.entry.name
-                        )!
-                      }
-                      icon={<FileEntryIcon entry={list.renamingSlot.entry} />}
-                      testId="file-row-rename-input"
-                      hintTestId="file-row-rename-hint"
+                  {columns.size && (
+                    <SortHeader
+                      label="Size"
+                      col="size"
+                      activeKey={sort.key}
+                      direction={sort.dir}
+                      onToggle={toggleSort}
                     />
                   )}
                 </div>
-              )}
-            </ContextMenuTrigger>
-            <ContextMenuContent onCloseAutoFocus={emptyMenu.onCloseAutoFocus}>
-              <MenuItem
-                disabled={!fileClipboard}
-                onSelect={handlePaste}
-                shortcut={fileListShortcut("paste")}
-                data-testid="context-bg-paste"
-              >
-                <ClipboardPaste size={ICON_SIZE.sm} /> Paste
-              </MenuItem>
-              <MenuSeparator />
-              <MenuItem
-                onSelect={() => emptyMenu.defer(() => setNewEntry("file"))}
-                data-testid="context-bg-new-file"
-              >
-                <FilePlus size={ICON_SIZE.sm} /> New file
-              </MenuItem>
-              <MenuItem
-                onSelect={() => emptyMenu.defer(() => setNewEntry("folder"))}
-                data-testid="context-bg-new-folder"
-              >
-                <FolderPlus size={ICON_SIZE.sm} /> New folder
-              </MenuItem>
-            </ContextMenuContent>
-          </ContextMenuRoot>
-        </FileBrowserDndProvider>
-      </AgentChangesBlockedContext.Provider>
+              </div>
+            )}
+
+            {sessionLink !== "up" ? (
+              <PaneNotice
+                placement="stacked"
+                {...sessionLinkTone(sessionLink)}
+                data-testid="file-browser-link-banner"
+                icon={<SessionLinkIcon testId="file-browser-link-banner-icon" />}
+                heading={sessionLinkHeading(sessionLink, linkHost)}
+                subheading={
+                  sessionLink === "reconnecting"
+                    ? "Changes wait until it is back."
+                    : "The list shows the last known contents. Reconnect to browse and make changes."
+                }
+                announce="polite"
+                liveTestId="file-browser-link-banner-live"
+                autoFocusPrimaryAction={false}
+                actions={
+                  reconnectSession && (
+                    <SessionReconnectButton
+                      onClick={reconnectSession}
+                      title="Reconnect the session so you can browse and make changes"
+                      testId="file-browser-link-reconnect"
+                    />
+                  )
+                }
+              />
+            ) : (
+              agentReconnecting && (
+                <p
+                  className="file-browser__agent-reconnecting"
+                  role="status"
+                  data-testid="file-browser-agent-reconnecting"
+                >
+                  {agentChangesUnavailableReason()}
+                </p>
+              )
+            )}
+
+            {error && (
+              <FileListingError
+                error={error}
+                onRetry={refresh}
+                onDismiss={dismissError}
+                testIdPrefix="file-browser-error"
+                currentFolder={currentPath}
+                onReconnect={reconnectSession}
+              />
+            )}
+
+            <ContextMenuRoot>
+              <ContextMenuTrigger asChild>
+                {isLoading && fileEntries.length === 0 ? (
+                  <div className="file-browser__loading">
+                    <Spinner size="md" label={null} />
+                    <span>Loading…</span>
+                  </div>
+                ) : (
+                  <div
+                    ref={listRef}
+                    className={`file-browser__list${
+                      sessionLink === "failed" || sessionLink === "ended"
+                        ? " file-browser__list--stale"
+                        : ""
+                    }`}
+                    // The session is gone: the rows are the last known listing.
+                    data-stale={sessionLink === "failed" || sessionLink === "ended" || undefined}
+                    data-testid="file-browser-list"
+                    // Not a control: the listbox inside is. This catches its rows' keys
+                    // and a click on empty space (Escape clears the selection too).
+                    role="presentation"
+                    onKeyDown={list.onKeyDown}
+                    // Clicking empty space (never a row) clears the selection.
+                    onClick={list.onEmptyClick}
+                  >
+                    {newEntry && (
+                      <FileNewEntrySlot
+                        key={newEntry}
+                        kind={newEntry}
+                        icon={<FileEntryIcon entry={{ isDirectory: newEntry === "folder" }} />}
+                        validate={(name) =>
+                          entryNameError(name, listedNames, { target: nameTarget })
+                        }
+                        onCreate={(name) => handleCreateEntry(newEntry, name)}
+                        onClose={() => setNewEntry(null)}
+                        onCreated={list.reveal}
+                        testId={`file-browser-new-${newEntry}-input`}
+                      />
+                    )}
+                    {displayEntries.length === 0 ? (
+                      filterQuery && listingMore ? (
+                        <EmptyState
+                          announce
+                          title={tf("files.paged.noMatch.title", {
+                            count: fileEntries.length.toLocaleString(resolveUiLocale()),
+                          })}
+                          description={t("files.paged.noMatch.description")}
+                          action={
+                            <FileBrowserLoadMoreButton
+                              more={listingMore}
+                              testId="file-browser-filter-load-more"
+                            />
+                          }
+                          data-testid="file-browser-filter-partial-empty"
+                        />
+                      ) : (
+                        // A search that hides every row says so under its field (#8572).
+                        !nothingMatches &&
+                        !newEntry && (
+                          <FileListEmpty
+                            testIdPrefix="file-browser"
+                            hiddenCount={fileEntries.length - visibleEntries.length}
+                            onShowHidden={() => updateLayoutConfig({ showHiddenFiles: true })}
+                            actions={emptyFolderActions}
+                          />
+                        )
+                      )
+                    ) : (
+                      <div
+                        className="file-list__inner file-browser__list-inner"
+                        // A named, multi-selectable listbox of file rows (#4349,
+                        // #4559); each row button is an option with aria-selected.
+                        role="listbox"
+                        aria-multiselectable="true"
+                        aria-label={`Files in ${currentPath || "/"}`}
+                        style={{ height: rowVirtualizer.getTotalSize() }}
+                      >
+                        {rowVirtualizer.getVirtualItems().map((virtualRow) => {
+                          const index = virtualRow.index;
+                          const entry = displayEntries[index];
+                          // The row being renamed is drawn by FileRenameSlot, outside
+                          // the listbox (#4637); its slot stays reserved by the spacer.
+                          if (!entry || entryAddress(entry) === list.rename.renamingId) return null;
+                          return (
+                            <FileRow
+                              key={virtualRow.key}
+                              entry={entry}
+                              vscodeAvailable={vscodeAvailable}
+                              canChangePermissions={supportsPermissions && !!entry.permissions}
+                              canChangeOwner={supportsOwner && !!entry.permissions}
+                              canCreateSymlink={supportsSymlink}
+                              onNavigate={handleNavigate}
+                              onContextAction={handleContextAction}
+                              onPaste={handlePaste}
+                              hasClipboard={fileClipboard !== null}
+                              isSelected={selectedPaths.has(entryAddress(entry))}
+                              onClick={(e) => list.onRowClick(index, e)}
+                              onContextMenu={() => list.onRowContextMenu(index)}
+                              selectedCount={selectedPaths.size}
+                              onMultiContextAction={handleMultiAction}
+                              onShareVia={mode === "local" ? handleShareVia : undefined}
+                              local={mode === "local"}
+                              current={index === list.activeIndex}
+                              rowRef={list.getRowRef(index)}
+                              top={virtualRow.start}
+                              columns={columns}
+                              query={filterQuery}
+                              dragEntries={list.dragEntriesOf(entry)}
+                            />
+                          );
+                        })}
+                      </div>
+                    )}
+                    {list.renamingSlot && (
+                      <FileRenameSlot
+                        entry={list.renamingSlot.entry}
+                        top={list.renamingSlot.top}
+                        field={
+                          list.rename.fieldFor(
+                            entryAddress(list.renamingSlot.entry),
+                            list.renamingSlot.entry.name
+                          )!
+                        }
+                        icon={<FileEntryIcon entry={list.renamingSlot.entry} />}
+                        testId="file-row-rename-input"
+                        hintTestId="file-row-rename-hint"
+                      />
+                    )}
+                  </div>
+                )}
+              </ContextMenuTrigger>
+              <ContextMenuContent onCloseAutoFocus={emptyMenu.onCloseAutoFocus}>
+                <MenuItem
+                  disabled={!fileClipboard}
+                  onSelect={handlePaste}
+                  shortcut={fileListShortcut("paste")}
+                  data-testid="context-bg-paste"
+                >
+                  <ClipboardPaste size={ICON_SIZE.sm} /> Paste
+                </MenuItem>
+                <MenuSeparator />
+                <MenuItem
+                  onSelect={() => emptyMenu.defer(() => setNewEntry("file"))}
+                  data-testid="context-bg-new-file"
+                >
+                  <FilePlus size={ICON_SIZE.sm} /> New file
+                </MenuItem>
+                <MenuItem
+                  onSelect={() => emptyMenu.defer(() => setNewEntry("folder"))}
+                  data-testid="context-bg-new-folder"
+                >
+                  <FolderPlus size={ICON_SIZE.sm} /> New folder
+                </MenuItem>
+              </ContextMenuContent>
+            </ContextMenuRoot>
+          </FileBrowserDndProvider>
+        </AgentChangesBlockedContext.Provider>
+      </ChangesUnavailableReasonContext.Provider>
       {/* The drop target announces itself only during a drag, via the drag
           overlay, in both modes (#5624) — no permanent "Drop files here". */}
       {mode === "session" && (
