@@ -25,6 +25,13 @@ inputs:
     description: "Whitespace-separated images to pre-pull into rootless Podman (retried with backoff)"
     required: false
     default: ""
+  test-images:
+    description: >-
+      Container CLIs ("docker", "podman" or "docker podman") to load the Rust
+      tests' public images (.github/test-images.txt) into, through the ordered
+      mirror fallback of `registry-mirror.sh test-images` (#8809)
+    required: false
+    default: ""
 
 runs:
   using: composite
@@ -59,3 +66,15 @@ runs:
         set -euo pipefail
         read -r -a pull_list <<<"$IMAGES" || true
         "$GITHUB_WORKSPACE/scripts/internal/registry-mirror.sh" pull "${pull_list[@]}"
+
+    - name: Pre-pull the Rust test images (ordered mirror fallback)
+      if: runner.os == 'Linux' && inputs.test-images != ''
+      shell: bash
+      env:
+        TEST_IMAGE_CLIS: ${{ inputs.test-images }}
+      run: |
+        set -euo pipefail
+        read -r -a clis <<<"$TEST_IMAGE_CLIS" || true
+        for cli in "${clis[@]}"; do
+          CONTAINER_CMD="$cli" "$GITHUB_WORKSPACE/scripts/internal/registry-mirror.sh" test-images
+        done
