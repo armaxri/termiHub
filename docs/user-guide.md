@@ -973,10 +973,14 @@ On macOS and Windows, use the full path, or add the folder to your `PATH`.
 
 termiHub checks for a new release on startup and every 24 hours (**Settings → Updates → Check
 for updates automatically**; **Check for updates** always works, here and in **About**). A new
-version shows in the status bar with **What's new**. termiHub never installs an update on its own:
-where the release carries the signed in-app updater (Windows MSI, macOS app, Linux AppImage), click **Download and install**,
-then **Restart to update**; other installs open the downloads page. **Skip this version** hides a
-regular update; a security update is always shown. When the restart would end a local shell, a
+version shows in the status bar and in a popup. **What's new** shows its release notes in place,
+the same way in the popup and in **Settings → Updates**; links in them open in your browser.
+termiHub never installs an update on its own: where the release carries the signed in-app updater
+(Windows MSI, macOS app, Linux AppImage), click **Download and install**, then **Restart to
+update**; other installs open the downloads page. Once the download is verified, the popup says
+the version is ready to install and offers **Restart to update** or **Later**. **Skip this
+version** hides a regular update that isn't downloading; a security update is always shown. The
+popup stays out of the way while **Settings → Updates** is open. When the restart would end a local shell, a
 serial session or another session that cannot keep running, or discard an unsaved editor,
 termiHub first lists them, as quitting does; **Cancel** keeps everything open.
 
