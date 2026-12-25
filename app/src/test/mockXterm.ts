@@ -96,6 +96,7 @@ export class MockXTerm {
   hasSelection: Mock = vi.fn(() => false);
   getSelection: Mock = vi.fn(() => "");
   attachCustomKeyEventHandler: Mock = vi.fn();
+  registerLinkProvider: Mock = vi.fn(() => ({ dispose: vi.fn() }));
   focus: Mock = vi.fn();
   resize: Mock = vi.fn();
   unicode = { activeVersion: "6" };
