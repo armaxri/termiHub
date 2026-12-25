@@ -123,6 +123,16 @@ keystroke. Explanations go in `hint`, mismatches in `error`. Only the editor fie
 "saved" marker for a stored secret compose `PasswordInput` directly;
 `app/src/components/ui/secretFieldGuard.test.ts` enforces this.
 
+A secret the user makes up and types twice uses `NewSecretFields`
+(`app/src/components/CredentialStorage/`): the master password setup and change, the encrypted
+export, the backup, a generated SSH key and a shared credential. It renders one label pair ("New
+master password" / "Confirm master password"), one live hint under the first field (the minimum,
+how many characters are missing, then that it is met, or the strength meter), and one mismatch rule:
+the catalog's "Passwords do not match." appears as soon as the confirmation stops being a prefix of
+the secret. The strength meter names only a minimum the dialog enforces. The rules live in
+`app/src/utils/newSecretRules.ts`, so a host's submit check agrees with what the fields show.
+`newSecretFields.guard.test.ts` rejects a hand-built confirmation field or mismatch message.
+
 Every button of a `ContentOverlay` or a `PaneNotice` goes in its `actions` row, primary first; the
 body holds only text, hints, details and forms. A control that opens a form in place, such as
 "Update credentials" (`useCredentialReentry`), puts its button in the row and its opened form in the
@@ -853,3 +863,8 @@ line written by hand outside these pieces.
   (`No log entries match “<query>”.` with Clear search). "Show all levels" sits before Clear
   search while the level chips also narrow the list; with no search, the level chips alone
   hiding everything show "N entries hidden by the current filters" with Show all levels.
+- **Announcing** (#8591): an `EmptyState` is silent by default. Only a state the user caused
+  opts in with `announce` (a search or filter with no matches, a failed load; `announce="alert"`
+  for a failure that blocks the task). The announcement is the title and description only,
+  never the buttons. Persistent empties (first use, the empty window and split panel, settings
+  lists with nothing configured) stay silent. `emptyStateLive.guard.test.tsx` checks it.

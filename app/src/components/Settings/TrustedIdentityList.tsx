@@ -183,6 +183,7 @@ export function TrustedIdentityList<H extends TrustedIdentityHost>({
         ) : shown.length === 0 ? (
           <EmptyState
             variant="panel"
+            announce
             title={noResultsLabel("remembered hosts", query)}
             data-testid={testIds.noMatchTestId}
           />

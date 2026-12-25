@@ -29,8 +29,16 @@ import {
   type CommandMarkTracker,
 } from "@/services/commandMarks";
 import type { WindowInfo } from "@/types/window";
+import { ensureSessionSubscribed } from "@/store/sessionBridge";
+import {
+  flushSessionRegion,
+  idleReconnect,
+  installSessionLifecycleHarness,
+  reconnecting,
+} from "@/test/sessionLifecycleRegionTestHarness";
 
 setupSettingsRegion();
+const harness = installSessionLifecycleHarness();
 
 const OTHERS: WindowInfo[] = [{ label: "win-1" }];
 const IDLE: ForegroundProgram = { isShell: true, name: "zsh" };
@@ -142,5 +150,48 @@ describe("prepareWindowClose — running programs apart from idle sessions (#680
       program: "cargo",
     });
     expect(foreground).not.toHaveBeenCalled();
+  });
+});
+
+describe("prepareWindowClose — reconnecting tabs (#8643)", () => {
+  it("leaves a reconnecting SSH tab out and asks for a reconnecting agent session", async () => {
+    const dropped = seedTab("Build Box", "s-drop", "ssh");
+    shellReports(dropped, { state: "running", command: "tail" });
+    const agent = useAppStore
+      .getState()
+      .addTab(
+        "agent shell",
+        "remote-session",
+        { type: "remote-session", config: { agentId: "a1", sessionType: "shell" } },
+        { sessionId: "s-agent" }
+      );
+    shellReports(agent, { state: "running", command: "tail" });
+    void ensureSessionSubscribed();
+    harness.transport.setSession(
+      dropped,
+      reconnecting({ phase: "waiting", attempt: 1, delayMs: 30_000 })
+    );
+    harness.transport.setSession(agent, reconnecting(idleReconnect()));
+    await flushSessionRegion();
+
+    expect(await store().prepareWindowClose(OTHERS)).toBe("prompt");
+    const rows = store().pendingWindowClose?.sessions ?? [];
+    expect(rows.map((r) => [r.title, r.outcome, r.activity])).toEqual([
+      ["agent shell", "terminate", { state: "unknown" }],
+    ]);
+  });
+
+  it("closes without asking when the only session is a reconnecting SSH tab", async () => {
+    const dropped = seedTab("Build Box", "s-drop", "ssh");
+    shellReports(dropped, { state: "running", command: "tail" });
+    void ensureSessionSubscribed();
+    harness.transport.setSession(
+      dropped,
+      reconnecting({ phase: "waiting", attempt: 1, delayMs: 30_000 })
+    );
+    await flushSessionRegion();
+    expect(await store().prepareWindowClose(OTHERS)).toBe("proceed");
+    // The dropped link is still torn down, without asking.
+    expect(closeTerminal).toHaveBeenCalledWith("s-drop");
   });
 });

@@ -10,7 +10,12 @@
 import { joinWordsCapped, quoteName } from "@/utils/joinWords";
 import { currentSettingsView } from "@/store/settingsBridge";
 import { currentSessionView, effectiveExitedMap } from "@/store/sessionBridge";
-import { dirtyEditorTabs, tabCommandActivity, tabHasLiveSession } from "@/utils/tabLiveSession";
+import {
+  dirtyEditorTabs,
+  livenessEndsSession,
+  tabSessionActivity,
+  tabSessionLiveness,
+} from "@/utils/tabLiveSession";
 import { settingsAskBeforeClose, type TabCloseTrigger } from "@/utils/closeConfirm";
 import type { ProbedActivity } from "@/utils/foregroundProbe";
 import type { TerminalTab } from "@/types/terminal";
@@ -39,7 +44,10 @@ export interface BulkCloseMaps {
  * editors always prompt, matching the single-tab dirty guard, which has no
  * opt-out. `runningCount` (of `liveCount`) lets the dialog name running
  * programs apart from idle sessions. `probed` holds the local foreground
- * probe's answers for tabs whose marks cannot tell (#6804).
+ * probe's answers for tabs whose marks cannot tell (#6804). A tab counts by
+ * the one close rule (`tabSessionLiveness`, #8643): a connect still running
+ * and a direct link reconnecting end nothing, an agent session reconnecting
+ * counts as live with an unknown activity.
  */
 export function assessTabsLoss(
   tabs: TerminalTab[],
@@ -47,18 +55,22 @@ export function assessTabsLoss(
   { terminalSpawnErrors, editorDirtyTabs }: BulkCloseMaps,
   probed?: ProbedActivity
 ): BulkCloseAssessment {
+  const sessions = currentSessionView();
   const maps = {
     // Region-only exited map (#2625), read synchronously in an imperative handler.
-    terminalExitedTabs: effectiveExitedMap(currentSessionView()),
+    terminalExitedTabs: effectiveExitedMap(sessions),
     terminalSpawnErrors,
+    // Connecting and reconnecting tabs count by the one close rule (#8643).
+    sessions,
   };
   const settings = currentSettingsView();
   let liveCount = 0;
   let runningCount = 0;
   let confirmLive = false;
   for (const tab of tabs) {
-    if (!tabHasLiveSession(tab, maps)) continue;
-    const activity = tabCommandActivity(tab.id, probed).state;
+    const liveness = tabSessionLiveness(tab, maps);
+    if (!livenessEndsSession(liveness)) continue;
+    const activity = tabSessionActivity(tab.id, liveness, probed).state;
     liveCount += 1;
     if (activity === "running") runningCount += 1;
     if (settingsAskBeforeClose(settings, trigger, activity)) confirmLive = true;

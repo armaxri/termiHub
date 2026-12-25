@@ -285,6 +285,24 @@ describe("ConfirmSessionCloseDialog", () => {
       expect(text()).toContain("A program is still running in “build”.");
     });
 
+    it("a reconnecting agent tab says the session may still run on the agent (#8643)", () => {
+      render();
+      act(() =>
+        useAppStore.getState().setPendingSessionCloseConfirm({
+          kind: "tab",
+          tabId: "t",
+          panelId: "p",
+          label: "Build Box",
+          reopen: null,
+          agentReconnecting: true,
+        })
+      );
+      expect(text()).toContain(
+        "The session in “Build Box” may still run on the agent. Closing the tab ends it there."
+      );
+      expect(text()).not.toContain("live session");
+    });
+
     it("a tab whose activity is unknown keeps the live-session copy", () => {
       render();
       act(() =>

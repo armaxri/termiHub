@@ -338,7 +338,7 @@ class TestNativeDialogs(
         master-password store, save an SSH password into it, then export **with
         credentials** (encrypted, a password the harness types), delete the
         connection, and import the same file back **with credentials** (typing
-        the export password). The two native dialogs (the Save in export, the
+        the export passphrase). The two native dialogs (the Save in export, the
         Open pick in import) are stubbed. The harness asserts the import dialog
         reports the credential was imported, exercising the real Argon2id + AES-256-GCM
         round-trip rather than re-implementing the crypto in a fixture.
@@ -353,7 +353,7 @@ class TestNativeDialogs(
         self.wait(lambda: self.driver.exists("export-submit"), what="the export dialog")
         self.driver.click("export-mode-encrypted")
         self.wait(
-            lambda: self.driver.exists("export-password"), what="the export password fields"
+            lambda: self.driver.exists("export-password"), what="the export passphrase fields"
         )
         # A master-password store re-authenticates before exporting credentials
         # (#3598), the same as the credential-vault export.
@@ -385,7 +385,7 @@ class TestNativeDialogs(
         )
 
         # 5) Import the same file back → native Open dialog, then type the export
-        #    password and confirm the credential was imported.
+        #    passphrase and confirm the credential was imported.
         self.driver.stub_native_dialog("open", export_target)
         self.open_import_migration_action("import-migration-json-import-btn")
         self.wait(

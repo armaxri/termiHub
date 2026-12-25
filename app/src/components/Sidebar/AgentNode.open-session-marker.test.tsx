@@ -354,7 +354,8 @@ describe("AgentNode — the session an open tab shows (#5960)", () => {
       `[data-testid="agent-session-open-${AGENT_SESSION_ID}"]`
     );
     expect(marker?.classList.contains("tab__state-dot--connecting")).toBe(true);
-    expect(marker?.getAttribute("aria-label")).toBe("Connecting, open in a tab");
+    // Named as its tab names it (#8496, #8641): "Reconnecting".
+    expect(marker?.getAttribute("aria-label")).toBe("Reconnecting, open in a tab");
 
     // The device is back: the row follows its tab to connected.
     lifecycle({ [tabId]: "connected" });

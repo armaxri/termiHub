@@ -6,6 +6,7 @@ import {
   type SessionEndKind,
 } from "@/components/Terminal/dropCopy";
 import { pluginExitHeading, type PluginExitKind } from "@/components/Terminal/pluginExitCopy";
+import { t, tf } from "@/i18n/catalog";
 
 /**
  * Per-tab connection status derived from the real terminal-lifecycle maps.
@@ -113,6 +114,68 @@ export interface TabStatusMaps {
    * Optional: consumers that only ask "is this session live?" omit it.
    */
   terminalEndKinds?: Record<string, SessionEndKind>;
+  /**
+   * The name of the window that took a tab's session over (#3368, #8641),
+   * when that is another window of this app: the pane shows "Taken over by
+   * another window" and pauses input, so the mark must not read Connected.
+   * Window-local (the region is per desktop), so optional.
+   */
+  terminalWindowEvicted?: Record<string, string>;
+  /**
+   * The attempt number while an agent session's first connect is retried
+   * (#5397, #8641): the pane shows "Reconnecting · Attempt n of N" even
+   * during the backoff, while the last attempt's spawn error is set. Optional:
+   * client-side, consumers that only ask "is this session live?" omit it.
+   */
+  terminalAutoRetryCount?: Record<string, number>;
+  /**
+   * The agent a tab waits for before its session starts (#8641): the pane
+   * shows "Waiting for the agent to connect". Client-side, so optional.
+   */
+  terminalWaitingForAgent?: Record<string, string>;
+  /**
+   * True while a tab reattaches to its background session (#8641): the pane
+   * shows "Restoring session…". Client-side, so optional.
+   */
+  terminalReattaching?: Record<string, boolean>;
+}
+
+/**
+ * The phase of a terminal tab's connect pane (#8641): what
+ * `TerminalConnectionOverlay` shows, in its order (restoring first, then
+ * waiting for the agent, then an agent-spawn retry, then a connect in flight,
+ * then the resting failure). `null` when the tab shows no connect pane. The
+ * split view picks the pane with it, the overlay picks its card with it and
+ * the tab mark derives from it, so the three never disagree.
+ */
+export type TerminalConnectPhase =
+  | "restoring"
+  | "waitingForAgent"
+  | "retrying"
+  | "connecting"
+  | "failed";
+
+/** The maps {@link terminalConnectPhase} reads. */
+export type TerminalConnectPhaseMaps = Pick<
+  TabStatusMaps,
+  | "terminalConnecting"
+  | "terminalSpawnErrors"
+  | "terminalAutoRetryCount"
+  | "terminalWaitingForAgent"
+  | "terminalReattaching"
+>;
+
+/** The connect pane a terminal tab shows, if any (#8641). */
+export function terminalConnectPhase(
+  maps: TerminalConnectPhaseMaps,
+  tabId: string
+): TerminalConnectPhase | null {
+  if (maps.terminalReattaching?.[tabId]) return "restoring";
+  if (maps.terminalWaitingForAgent?.[tabId]) return "waitingForAgent";
+  if ((maps.terminalAutoRetryCount?.[tabId] ?? 0) > 0) return "retrying";
+  if (maps.terminalConnecting[tabId]) return "connecting";
+  if (maps.terminalSpawnErrors[tabId]) return "failed";
+  return null;
 }
 
 /**
@@ -120,12 +183,15 @@ export interface TabStatusMaps {
  * lifecycle maps.
  *
  * Priority order (most severe / most terminal first):
- *  0. `evicted`      — another desktop/window controls the session; it
- *     is alive but not ours, so it must never read as `connected` (and input,
- *     e.g. broadcast, must skip it).
+ *  0. `evicted`      — another desktop or another window of this app (#3368)
+ *     controls the session; it is alive but not ours, so it must never read
+ *     as `connected` (and input, e.g. broadcast, must skip it).
  *  1. `disconnected` (session lost) — the live session is unrecoverable (#2512);
  *     this is terminal, so it wins over a lingering in-flight connect flag.
- *  2. `connecting`   — a connect or reconnect attempt is in flight.
+ *  2. `connecting`   — the connect pane shows a phase in progress
+ *     ({@link terminalConnectPhase}: restoring, waiting for the agent, an
+ *     agent-spawn retry even during its backoff, a connect), or a reconnect is
+ *     in flight (#8641).
  *  3. `failed`       — a spawn or reconnect attempt errored out, or the
  *     session's sandboxed plugin process failed (#8286).
  *  4. `exited`       — the session's process exited on its own (#5955).
@@ -138,7 +204,7 @@ export interface TabStatusMaps {
  * @param tabId The tab whose status to derive.
  */
 export function deriveTabStatus(maps: TabStatusMaps, tabId: string): TabStatus {
-  if (maps.terminalEvicted?.[tabId]) {
+  if (maps.terminalEvicted?.[tabId] || maps.terminalWindowEvicted?.[tabId]) {
     return "evicted";
   }
   // Session-lost is a terminal outcome: the transport recovered but the live
@@ -147,7 +213,10 @@ export function deriveTabStatus(maps: TabStatusMaps, tabId: string): TabStatus {
   if (maps.terminalSessionLost?.[tabId]) {
     return "disconnected";
   }
-  if (maps.terminalConnecting[tabId] || maps.terminalReconnectingTabs[tabId]) {
+  // The connect pane's phase, in its own order (#8641): a retry's backoff keeps
+  // the last attempt's spawn error set, but the pane says "Reconnecting".
+  const phase = terminalConnectPhase(maps, tabId);
+  if ((phase !== null && phase !== "failed") || maps.terminalReconnectingTabs[tabId]) {
     return "connecting";
   }
   if (
@@ -168,24 +237,41 @@ export function deriveTabStatus(maps: TabStatusMaps, tabId: string): TabStatus {
 
 /**
  * The name of a terminal tab's mark when its status word would not say it
- * (#8288): a reconnecting tab reads "Reconnecting" (#8496); a tab whose plugin process failed reads its crash strip's heading
- * ("The plugin stopped unexpectedly"), not "Connection failed", whenever its
- * pane shows that strip. A restart that failed to start is a failed
- * connection again, so it keeps the status's word. `undefined` keeps the
- * status's own word.
+ * (#8288), in its pane's words (#8641): a reconnecting or retrying tab reads
+ * "Reconnecting" (#8496); a reattaching tab "Restoring session"; a tab another
+ * window took over names that window; a lost session reads "Session lost",
+ * not "Session ended"; a tab whose plugin process failed reads its crash
+ * strip's heading ("The plugin stopped unexpectedly"), not "Connection
+ * failed", whenever its pane shows that strip. A restart that failed to start
+ * is a failed connection again, so it keeps the status's word. `undefined`
+ * keeps the status's own word.
  */
 export function deriveTabStatusLabel(maps: TabStatusMaps, tabId: string): string | undefined {
-  // A reconnecting tab says "Reconnecting", as its strip does (#8496) and as
-  // a reconnecting remote desktop's tab does; a connect stays "Connecting".
-  if (
-    maps.terminalReconnectingTabs[tabId] &&
-    !maps.terminalConnecting[tabId] &&
-    deriveTabStatus(maps, tabId) === "connecting"
-  ) {
-    return connectionStateWord("reconnecting");
+  const status = deriveTabStatus(maps, tabId);
+  if (status === "evicted") {
+    // A desktop take-over keeps the status word; a window take-over names it.
+    const windowName = maps.terminalEvicted?.[tabId]
+      ? undefined
+      : maps.terminalWindowEvicted?.[tabId];
+    return windowName ? tf("terminal.evicted.windowStatus", { window: windowName }) : undefined;
+  }
+  if (status === "disconnected" && maps.terminalSessionLost?.[tabId]) {
+    return t("terminal.sessionLost.status");
+  }
+  if (status === "connecting") {
+    const phase = terminalConnectPhase(maps, tabId);
+    if (phase === "restoring") return t("terminal.restoring.status");
+    // An agent-spawn retry says "Reconnecting", as its pane does (#8641).
+    if (phase === "retrying") return connectionStateWord("reconnecting");
+    // A reconnecting tab says "Reconnecting", as its strip does (#8496) and as
+    // a reconnecting remote desktop's tab does; a connect stays "Connecting".
+    if (phase === null && maps.terminalReconnectingTabs[tabId]) {
+      return connectionStateWord("reconnecting");
+    }
+    return undefined;
   }
   const kind = maps.terminalPluginExits?.[tabId];
-  if (!kind || deriveTabStatus(maps, tabId) !== "failed") return undefined;
+  if (!kind || status !== "failed") return undefined;
   if (maps.terminalSpawnErrors[tabId]) return undefined;
   return pluginExitHeading(kind);
 }

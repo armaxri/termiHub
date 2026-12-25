@@ -208,6 +208,9 @@ const ACTION_MEANINGS: IconMeaning[] = [
   // the crash viewer (#8573). Each now draws its one glyph from the map.
   "reportProblem",
   "exportDiagnostics",
+  // Update drew the Retry glyph in the workspace toolbar (#8546): saving over
+  // the active workspace now takes its own glyph, which only the map imports.
+  "updateSaved",
 ];
 
 describe("one action glyph, one meaning (#8177)", () => {
@@ -236,6 +239,36 @@ describe("one action glyph, one meaning (#8177)", () => {
     ).map(({ file }) => file);
     // Draw it as MEANING_ICONS.<meaning>, and only for that meaning.
     expect(offenders).toEqual([]);
+  });
+});
+
+/**
+ * The workspace sidebar (#8546): Update drew the Retry glyph and Launch imported
+ * the play triangle directly. Every file in the sidebar draws a meaning glyph
+ * from the map, so Launch and Connect are one glyph and Update is not Retry.
+ */
+describe("the workspace sidebar draws its meaning glyphs from the map (#8546)", () => {
+  const dir = path.join("components", "WorkspaceSidebar");
+  const meaningGlyphs = new Set<unknown>(Object.values(MEANING_ICONS));
+  const read = (file: string) => readFileSync(path.join(SRC, dir, file), "utf8");
+
+  it("imports no meaning glyph from lucide directly", () => {
+    const files = SOURCES.filter(({ file }) => file.startsWith(dir + path.sep));
+    expect(files.map(({ file }) => file)).toContain(path.join(dir, "WorkspaceSidebar.tsx"));
+    const offenders = files.flatMap(({ file, imports }) =>
+      imports.filter((n) => meaningGlyphs.has(LUCIDE[n])).map((n) => `${file}: ${n}`)
+    );
+    expect(offenders).toEqual([]);
+  });
+
+  it("draws Update with its own glyph, never Retry's", () => {
+    expect(MEANING_ICONS.updateSaved).not.toBe(MEANING_ICONS.retry);
+    expect(read("WorkspaceSidebar.tsx")).toContain("MEANING_ICONS.updateSaved");
+  });
+
+  it("draws Launch, the row action and the menu item, as Connect", () => {
+    const item = read("WorkspaceListItem.tsx");
+    expect(item.match(/<MEANING_ICONS\.connect\b/g)).toHaveLength(2);
   });
 });
 
@@ -862,6 +895,11 @@ const CONNECT_SURFACES: [string, RegExp][] = [
     path.join("components", "RecentSessionsSidebar", "QuickConnectBar.tsx"),
     /<MEANING_ICONS\.connect\b/,
   ],
+  // Launching a workspace opens its connections, the same deed (#8546).
+  [
+    path.join("components", "WorkspaceSidebar", "WorkspaceListItem.tsx"),
+    /<MEANING_ICONS\.connect\b/,
+  ],
 ];
 /** Glyphs that drew Connect before #8266 or could pass for it. */
 const OTHER_CONNECT_GLYPHS = new Set<unknown>([
@@ -939,8 +977,13 @@ describe("Connect has one glyph (#8266)", () => {
 describe("Retry now is Retry, Wake is power (#8267)", () => {
   it("the connect overlay's Retry and Retry now draw the refresh glyph", () => {
     const overlay = sourceOf(path.join("components", "Terminal", "TerminalConnectionOverlay.tsx"));
-    expect(overlay).toMatch(/retryNowBtn = [^]*?icon=\{<MEANING_ICONS\.retry\b[^]*?Retry now/);
-    expect(overlay).toMatch(/icon=\{<MEANING_ICONS\.retry\b[^>]*\/>\}\s*onClick=\{handleRetry\}/);
+    expect(overlay).toMatch(
+      /retryNowBtn = [^]*?icon=\{<MEANING_ICONS\.retry\b[^]*?t\("drop\.retryNow"\)/
+    );
+    // The resting Retry is the shared failure row's (#8642).
+    expect(overlay).toMatch(/<ConnectFailureActions[^]*?:\s*handleRetry\b/);
+    const failure = sourceOf(path.join("components", "Terminal", "ConnectFailure.tsx"));
+    expect(failure).toMatch(/icon=\{<MEANING_ICONS\.retry\b[^>]*\/>\}\s*onClick=\{onRetry\}/);
   });
 
   it("Wake draws the power glyph", () => {

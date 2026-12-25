@@ -10,8 +10,10 @@
  * 2. Persistent (background) session — closing only detaches, so the
  *    reassuring "keeps running in the background" notice, never "work will be
  *    lost". Gated by `confirmCloseAttachedTab` alone, whatever the trigger.
- * 3. Live session — "will end its live session" (or "make is still running"
- *    when the shell reports a running program, #6751), with "Don't ask again"
+ * 3. Live session ({@link tabSessionLiveness}, #8643) — "will end its live
+ *    session" (or "make is still running" when the shell reports a running
+ *    program, #6751; or "may still run on the agent" while an agent session
+ *    reconnects), with "Don't ask again"
  *    and a Reopen toast. Gated by the one `closeLiveSessionConfirm` choice for
  *    the trigger (#5844) and, for `"running"`, by what the session is doing: an
  *    idle prompt closes at once, an unknown activity still asks. A local shell
@@ -19,13 +21,20 @@
  *    (#6804), so that one close waits for it (bounded, see `foregroundProbe`).
  *    The opt-out stops asking for that trigger only — so nobody loses the
  *    confirm they kept for the other kind of close.
- * 4. Anything else (exited / failed terminal, settings, clean editor, …) closes
- *    immediately, with a Reopen toast when the tab has a reconnectable config.
+ * 4. Anything else (exited / failed terminal, a connect still running, a
+ *    direct link reconnecting, settings, clean editor, …) closes immediately,
+ *    with a Reopen toast when the tab has a reconnectable config. Closing
+ *    cancels the connect or the reconnect.
  */
 import { useAppStore } from "@/store/appStore";
 import { currentSettingsView } from "@/store/settingsBridge";
 import { currentSessionView, effectiveExitedMap } from "@/store/sessionBridge";
-import { tabCommandActivity, tabHasLiveSession } from "@/utils/tabLiveSession";
+import {
+  livenessEndsSession,
+  tabSessionActivity,
+  tabSessionLiveness,
+  type TabSessionLiveness,
+} from "@/utils/tabLiveSession";
 import { routeDirtyTabClose } from "@/utils/tabCloseGuard";
 import { reopenPayloadForTab, showReopenToast } from "@/utils/reopenTab";
 import { settingsAskBeforeClose, type TabCloseTrigger } from "@/utils/closeConfirm";
@@ -89,28 +98,32 @@ export function continueTabClose(
     return;
   }
 
-  if (!isLiveNow(tab)) {
+  const liveness = livenessNow(tab);
+  if (!livenessEndsSession(liveness)) {
     closeAndOfferReopen(tab, panelId);
     return;
   }
   if (probingTabs.has(tab.id)) return;
   // Ask the probe only when a confirm could follow: for a choice that never
-  // asks for this trigger, the answer changes nothing.
-  const mayAsk = settingsAskBeforeClose(settings, trigger);
+  // asks for this trigger, the answer changes nothing. Only a live session's
+  // answer counts (an agent's shell is not this machine's).
+  const mayAsk = liveness === "live" && settingsAskBeforeClose(settings, trigger);
   probingTabs.add(tab.id);
   withProbedActivity(
     [tab],
     (probed, waited) => {
       probingTabs.delete(tab.id);
+      let now = liveness;
       if (waited) {
         // The tab may have closed, or its session ended, while the probe ran.
         if (!openTabIds().has(tab.id)) return;
-        if (!isLiveNow(tab)) {
+        now = livenessNow(tab);
+        if (!livenessEndsSession(now)) {
           closeAndOfferReopen(tab, panelId);
           return;
         }
       }
-      const activity = tabCommandActivity(tab.id, probed);
+      const activity = tabSessionActivity(tab.id, now, probed);
       if (settingsAskBeforeClose(currentSettingsView(), trigger, activity.state)) {
         useAppStore.getState().setPendingSessionCloseConfirm({
           kind: "tab",
@@ -120,6 +133,7 @@ export function continueTabClose(
           reopen: reopenPayloadForTab(tab),
           trigger,
           ...(activity.state === "running" ? { running: { program: activity.command } } : {}),
+          ...(now === "agentReconnecting" ? { agentReconnecting: true } : {}),
         });
         return;
       }
@@ -129,11 +143,13 @@ export function continueTabClose(
   );
 }
 
-function isLiveNow(tab: ClosableTab): boolean {
-  return tabHasLiveSession(tab, {
+function livenessNow(tab: ClosableTab): TabSessionLiveness {
+  const sessions = currentSessionView();
+  return tabSessionLiveness(tab, {
     // #2625: region-only exited map, read synchronously in this imperative path.
-    terminalExitedTabs: effectiveExitedMap(currentSessionView()),
+    terminalExitedTabs: effectiveExitedMap(sessions),
     terminalSpawnErrors: useAppStore.getState().terminalSpawnErrors,
+    sessions,
   });
 }
 

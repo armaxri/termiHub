@@ -131,8 +131,8 @@ describe("SecuritySettings — submit lifecycle parity (#1469)", () => {
     await act(async () => el<HTMLButtonElement>("change-master-password-btn").click());
     await flush();
     fill("change-master-password-current", "oldsecret1");
-    fill("change-master-password-new", "newsecret1");
-    fill("change-master-password-confirm", "newsecret1");
+    fill("change-master-password-input", "newsecret1");
+    fill("change-master-password-confirm-input", "newsecret1");
     await flush();
   }
 

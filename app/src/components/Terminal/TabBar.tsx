@@ -26,7 +26,7 @@ import type { SessionEndKind } from "./dropCopy";
 import { connectionStateWord, graphicalConnectionState } from "@/utils/connectionStateCopy";
 import { runningAutomationOnTab, stopRunningAutomation } from "@/utils/automationTabBadge";
 import { useProjectedWorkflowRun } from "@/store/useProjectedWorkflowRun";
-import { tabHasLiveSession } from "@/utils/tabLiveSession";
+import { tabHoldsSession } from "@/utils/tabLiveSession";
 import { routeDirtyTabClose } from "@/utils/tabCloseGuard";
 import { continueTabClose, requestTabClose } from "@/utils/tabCloseFlow";
 import { ConfirmDialog } from "@/components/ui";
@@ -456,7 +456,7 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
         index={index}
         count={tabs.length}
         pinnedCount={stripPinnedCount}
-        liveSession={tabHasLiveSession(tab, { terminalExitedTabs, terminalSpawnErrors })}
+        liveSession={tabHoldsSession(tab, { terminalExitedTabs, terminalSpawnErrors })}
         sessionAction={sessionMenuActionFor(
           tab,
           status,

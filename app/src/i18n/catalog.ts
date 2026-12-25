@@ -91,6 +91,21 @@ const en = {
   "connection.hint.busy.serialTab":
     "A serial port serves one session at a time. Switch to that tab, or close it and select “Retry”.",
   "connection.action.switchToTab": "Switch to tab",
+  // The resting connect screen's last action (#8642), the same on every type.
+  "connection.action.closeTab": "Close tab",
+  // A connect that ran out of time, and one the user stopped (#8642).
+  "connection.heading.timeout": "Timed out",
+  "connection.heading.aborted": "Connection aborted",
+  // A connect still pending after a while, worded for what it waits on
+  // (#8642): a host, the container runtime, or a starting WSL distribution.
+  // A local shell and a serial port get none, and none shows while a stage
+  // still reports progress (an image pull) or while reconnecting.
+  "connection.slow.host":
+    "Taking longer than usual — the host may be slow to respond or unreachable.",
+  "connection.slow.containerRuntime":
+    "Taking longer than usual — the container runtime may be slow to respond.",
+  "connection.slow.wsl":
+    "Taking longer than usual — the distribution is starting. A first start can take a minute.",
   // TCP connect categories (#5183): the host / port is usually what is wrong.
   "connection.heading.refused": "Connection refused",
   "connection.heading.unreachable": "Host unreachable",
@@ -220,6 +235,13 @@ const en = {
   // "another desktop" (#7127).
   "terminal.evicted.status": "Taken over by another termiHub",
   "terminal.evicted.heading": "Taken over by another termiHub",
+  // A session another window of this app took over (#3368): the tab's
+  // status mark names the window, as its pane does (#8641).
+  "terminal.evicted.windowStatus": "Taken over by {window}",
+  // The tab's status mark for a lost session and a reattach (#8641), in the
+  // words of the pane's heading.
+  "terminal.sessionLost.status": "Session lost",
+  "terminal.restoring.status": "Restoring session",
   "terminal.evicted.detail":
     "This session is still running, but another termiHub now controls it. Input is paused here until you take it back.",
   // A local shell that started in home because its starting directory is
@@ -648,6 +670,50 @@ const en = {
   "biometricUnlock.note.conditions":
     "Your master password keeps working. You need it again after you change it or your " +
     "{method} enrollment changes.",
+
+  // ── A new secret typed twice (#8645): one wording for every dialog ─────
+  // {noun} is what the secret is ("master password", "backup passphrase").
+  "newSecret.label.new": "New {noun}",
+  "newSecret.label.confirm": "Confirm {noun}",
+  "newSecret.label.optional": "{label} (optional)",
+  "newSecret.mismatch.password": "Passwords do not match.",
+  "newSecret.mismatch.passphrase": "Passphrases do not match.",
+  "newSecret.required.password": "Enter a password.",
+  "newSecret.required.passphrase": "Enter a passphrase.",
+  "newSecret.tooShort.password": "The password must be at least {min} characters.",
+  "newSecret.tooShort.passphrase": "The passphrase must be at least {min} characters.",
+  "newSecret.hint.empty": "Use at least {min} characters. A longer passphrase is stronger.",
+  "newSecret.hint.short.one": "1 more character needed (at least {min}).",
+  "newSecret.hint.short": "{count} more characters needed (at least {min}).",
+  "newSecret.hint.met": "Meets the {min}-character minimum. A longer passphrase is stronger.",
+  // The strength meter's lines; it never claims a minimum the dialog does not
+  // enforce (#8645): below an enforced minimum the requirement hint shows.
+  "newSecret.strength.repeated": "Avoid repeated characters — use several words.",
+  "newSecret.strength.strong": "Strong passphrase.",
+  "newSecret.strength.fair": "Fair — a longer passphrase (4+ words) is stronger.",
+  "newSecret.strength.weak": "Weak — add more words or mix in digits and symbols.",
+
+  // ── The secret that locks an export file (#8646) ─────────────────────
+  // One name on the export, the import and the vault import side, so the
+  // file's secret can be matched months later.
+  "exportPassphrase.label": "Export passphrase",
+  "exportPassphrase.noun": "export passphrase",
+  "exportPassphrase.sameAsMaster":
+    "The export passphrase must be different from your master password.",
+  "exportPassphrase.wrong": "Wrong export passphrase. Please try again.",
+
+  // ── Change master password (#8645) ──────────────────────────────────────
+  "changeMasterPassword.current": "Current master password",
+  "changeMasterPassword.currentRequired": "Enter your current master password.",
+  // Said before the change while unlock with Touch ID / Windows Hello is on.
+  "changeMasterPassword.biometric.note":
+    "Changing the master password turns off unlock with {method}. Right after, " +
+    "termiHub asks for {method} to turn it back on.",
+  "changeMasterPassword.done": "Master password changed",
+  "changeMasterPassword.done.biometricKept":
+    "Master password changed. Unlock with {method} is still on.",
+  "changeMasterPassword.done.biometricOff":
+    "Master password changed. Unlock with {method} was turned off. Turn it on again in Passwords.",
 
   // ── Tunnels whose SSH connection was deleted (#2850) ────────────────────
   "tunnel.editor.missingConnection":
@@ -1852,6 +1918,11 @@ const en = {
   "workspace.tooltip.tab": "Opens {count} tab",
   "workspace.tooltip.tabs": "Opens {count} tabs",
   "workspace.tooltip.tabsInGroups": "Opens {count} tabs in {groups} groups",
+  // A workspace whose imported commands and connections wait for confirmation (#8545).
+  "workspace.tooltip.heldImport":
+    "{count} imported command or connection waits for your confirmation",
+  "workspace.tooltip.heldImports":
+    "{count} imported commands or connections wait for your confirmation",
   // The active workspace (#6523).
   "workspace.tooltip.active": "Active: the open tabs come from this workspace",
   "workspace.activeMarker": "Active",

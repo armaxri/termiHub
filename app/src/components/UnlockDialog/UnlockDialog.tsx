@@ -39,6 +39,18 @@ interface UnlockDialogProps {
 /** Id of the unlock error line, referenced by the password field (#5629). */
 const UNLOCK_ERROR_ID = "unlock-dialog-password-error";
 
+/** Id of the master-password input, focused after a biometric attempt fails (#8649). */
+const PASSWORD_INPUT_ID = "unlock-dialog-password";
+
+/**
+ * Move focus to the master-password field (#8649). Called after a biometric
+ * attempt that did not unlock, so the user can type at once; the error stays
+ * on the field (role="alert", linked by aria-describedby), so it is announced.
+ */
+function focusPasswordField(): void {
+  document.getElementById(PASSWORD_INPUT_ID)?.focus();
+}
+
 const NO_WAITERS: readonly UnlockWaiter[] = [];
 
 /**
@@ -162,6 +174,10 @@ export function UnlockDialog({
       } else {
         setError(errorMessage(err));
       }
+      // Every attempt that did not unlock lands in the password field (#8649):
+      // the biometric button is disabled while the OS prompt runs, so focus
+      // would otherwise drop out of the dialog.
+      focusPasswordField();
     } finally {
       setBiometricPending(false);
     }
@@ -339,7 +355,7 @@ export function UnlockDialog({
         )}
         <SecretField
           label="Master password"
-          id="unlock-dialog-password"
+          id={PASSWORD_INPUT_ID}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           onKeyDown={handleKeyDown}

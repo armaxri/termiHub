@@ -4,6 +4,9 @@ import { createRoot, Root } from "react-dom/client";
 import { EmptyState } from "./EmptyState";
 import { MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 
+/** Every live region the render produced. */
+const LIVE = "[role='status'], [role='alert'], [aria-live]";
+
 let container: HTMLDivElement;
 let root: Root;
 
@@ -26,12 +29,13 @@ describe("EmptyState", () => {
     vi.clearAllMocks();
   });
 
-  it("renders the title and defaults to the inline variant and status role", () => {
+  it("renders the title and defaults to the inline variant and no live role (#8591)", () => {
     render(<EmptyState title="No results" />);
     const root = container.querySelector(".ui-empty") as HTMLElement;
     expect(root).toBeTruthy();
     expect(root.classList.contains("ui-empty--inline")).toBe(true);
-    expect(root.getAttribute("role")).toBe("status");
+    expect(root.hasAttribute("role")).toBe(false);
+    expect(container.querySelectorAll(LIVE)).toHaveLength(0);
     expect(root.querySelector(".ui-empty__title")?.textContent).toBe("No results");
   });
 
@@ -69,18 +73,50 @@ describe("EmptyState", () => {
     expect(container.querySelector(".ui-empty--panel")).toBeTruthy();
   });
 
-  it("renders no role when role is null", () => {
-    render(<EmptyState title="cta" role={null} data-testid="empty" />);
+  it("announces a state without actions on its wrapper when opted in", () => {
+    render(
+      <EmptyState announce title="No matches" description="Try other words" data-testid="empty" />
+    );
     const el = container.querySelector('[data-testid="empty"]') as HTMLElement;
-    expect(el.hasAttribute("role")).toBe(false);
+    expect(el.getAttribute("role")).toBe("status");
+    expect(container.querySelectorAll(LIVE)).toHaveLength(1);
   });
 
-  it("forwards className and data-testid and honours a custom role", () => {
-    render(<EmptyState title="x" className="mine" data-testid="empty" role="note" />);
+  it("announces an assertive alert when asked", () => {
+    render(<EmptyState announce="alert" title="Could not read it." data-testid="empty" />);
+    expect(container.querySelector('[data-testid="empty"]')!.getAttribute("role")).toBe("alert");
+  });
+
+  it("announces only the title and description, never the actions (#8591)", () => {
+    render(
+      <EmptyState
+        announce
+        title="No shortcut matches “x”."
+        description="Try fewer words."
+        action={<button>Clear search</button>}
+        data-testid="empty"
+      />
+    );
+    const el = container.querySelector('[data-testid="empty"]') as HTMLElement;
+    expect(el.hasAttribute("role")).toBe(false);
+    const live = container.querySelectorAll<HTMLElement>(LIVE);
+    expect(live).toHaveLength(1);
+    expect(live[0].classList.contains("ui-empty__text")).toBe(true);
+    expect(live[0].textContent).toBe("No shortcut matches “x”.Try fewer words.");
+    expect(live[0].querySelector("button")).toBeNull();
+  });
+
+  it("stays silent with actions unless opted in", () => {
+    render(<EmptyState title="Empty" action={<button>New</button>} />);
+    expect(container.querySelectorAll(LIVE)).toHaveLength(0);
+    expect(container.querySelector(".ui-empty__text")).toBeNull();
+  });
+
+  it("forwards className and data-testid", () => {
+    render(<EmptyState title="x" className="mine" data-testid="empty" />);
     const el = container.querySelector('[data-testid="empty"]') as HTMLElement;
     expect(el.classList.contains("mine")).toBe(true);
     expect(el.classList.contains("ui-empty")).toBe(true);
-    expect(el.getAttribute("role")).toBe("note");
   });
 
   it("tones a failure icon with the shared tone class, keeping the icon's own classes (#8242)", () => {
