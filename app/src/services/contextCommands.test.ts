@@ -19,8 +19,10 @@ import { getActiveTabGroupId } from "@/store/layoutSelectors";
 import { getAllLeaves } from "@/utils/panelTree";
 import {
   EVEN_OUT_PANELS_EVENT,
+  RESIZE_PANEL_EVENT,
   splitIds,
   type EvenOutPanelsDetail,
+  type ResizePanelDetail,
 } from "@/components/SplitView/evenPanels";
 import { setupSettingsRegion, seedSettings } from "@/test/settingsRegionTestHarness";
 import { layoutState } from "@/test/layoutState";
@@ -122,8 +124,15 @@ describe("CONTEXT_COMMANDS registry", () => {
         "move-tab-to-panel-up",
         "move-tab-to-panel-down",
         "merge-panel",
+        // #8832
+        "reset-terminal",
         // #7062
         "even-out-panels",
+        // #8865
+        "grow-panel-width",
+        "shrink-panel-width",
+        "grow-panel-height",
+        "shrink-panel-height",
         "increase-terminal-text",
         "decrease-terminal-text",
         "reset-terminal-text",
@@ -618,6 +627,40 @@ describe("even-out-panels (#7062)", () => {
   });
 });
 
+describe("grow / shrink panel width / height (#8865)", () => {
+  const resize = (action: string) => {
+    const events = captureEvents(RESIZE_PANEL_EVENT, CONTEXT_COMMANDS[action].run);
+    return events.map((e) => (e as CustomEvent<ResizePanelDetail>).detail);
+  };
+
+  it("is unavailable with a single panel and asks for nothing", () => {
+    addActiveTab();
+    for (const action of ["grow-panel-width", "shrink-panel-height"]) {
+      expect(CONTEXT_COMMANDS[action].isAvailable()).toBe(false);
+      expect(resize(action)).toHaveLength(0);
+    }
+    expect(CONTEXT_COMMANDS["grow-panel-width"].unavailableReason).toBe(
+      "No panel beside it to give space"
+    );
+  });
+
+  it("resizes only along an axis a split around the active panel lays out", () => {
+    addActiveTab("editor");
+    useAppStore.getState().splitPanel("horizontal");
+    const root = layoutState().rootPanel;
+    const activeId = layoutState().activePanelId;
+    expect(CONTEXT_COMMANDS["grow-panel-width"].isAvailable()).toBe(true);
+    expect(CONTEXT_COMMANDS["grow-panel-height"].isAvailable()).toBe(false);
+    expect(resize("grow-panel-height")).toHaveLength(0);
+    expect(resize("grow-panel-width")).toEqual([
+      { splitId: root.id, childId: activeId, grow: true },
+    ]);
+    expect(resize("shrink-panel-width")).toEqual([
+      { splitId: root.id, childId: activeId, grow: false },
+    ]);
+  });
+});
+
 describe("toggle-session-logging (#5779)", () => {
   const cmd = CONTEXT_COMMANDS["toggle-session-logging"];
 
@@ -706,6 +749,19 @@ describe("clear-terminal / find-in-terminal", () => {
     window.addEventListener("termihub:clear-terminal", listener);
     CONTEXT_COMMANDS["clear-terminal"].run();
     window.removeEventListener("termihub:clear-terminal", listener);
+    expect(events).toHaveLength(1);
+    expect(events[0].detail.tabId).toBe(tabId);
+  });
+
+  it("reset-terminal is available only on a terminal and resets the focused one (#8832)", () => {
+    expect(CONTEXT_COMMANDS["reset-terminal"].isAvailable()).toBe(false);
+    const tabId = addActiveTab("terminal");
+    expect(CONTEXT_COMMANDS["reset-terminal"].isAvailable()).toBe(true);
+    const events: CustomEvent[] = [];
+    const listener = (e: Event) => events.push(e as CustomEvent);
+    window.addEventListener("termihub:reset-terminal", listener);
+    CONTEXT_COMMANDS["reset-terminal"].run();
+    window.removeEventListener("termihub:reset-terminal", listener);
     expect(events).toHaveLength(1);
     expect(events[0].detail.tabId).toBe(tabId);
   });

@@ -138,7 +138,7 @@ import { useElementWidth } from "@/hooks/useElementWidth";
 import { errorMessage } from "@/utils/errorMessage";
 import { FileBrowserErrorActions, FileListingError } from "./FileListingError";
 import { describeFileOpFailure, hasSeparateDetail } from "@/utils/fileOpError";
-import { entryNameError } from "@/utils/fileNameRules";
+import { entryNameError, nameTargetFor } from "@/utils/fileNameRules";
 import {
   agentChangesUnavailableReason,
   agentIdOfTab,
@@ -1181,6 +1181,8 @@ export function FileBrowser() {
   // rows, roving keyboard focus, the tree selection, type-ahead and inline
   // rename. Its callbacks run on events, after the handlers below exist.
   const listedNames = useMemo(() => fileEntries.map((e) => e.name), [fileEntries]);
+  // A folder on this computer follows its OS's naming rules (#8836).
+  const nameTarget = nameTargetFor(mode === "local");
   const list = useFileList({
     entries: displayEntries,
     keyOf: entryAddress,
@@ -1189,7 +1191,8 @@ export function FileBrowser() {
     onRename: (entry, name) => handleRenameSubmit(entry, name),
     // The shared name rules (#8803), against every listed name: a hidden
     // entry's name is taken too.
-    validateRename: (entry, name) => entryNameError(name, listedNames, entry.name),
+    validateRename: (entry, name) =>
+      entryNameError(name, listedNames, { current: entry.name, target: nameTarget }),
     onKey: (e, context) => handleEditKey(e, context),
   });
   const { listRef, virtualizer: rowVirtualizer, reset } = list;
@@ -1308,8 +1311,9 @@ export function FileBrowser() {
     trash:
       mode === "local"
         ? async (entry) => {
-            await localMoveToTrash(entryAddress(entry));
+            const receipt = await localMoveToTrash(entryAddress(entry));
             refresh();
+            return receipt;
           }
         : undefined,
     host: remoteHostLabel(host),
@@ -2115,7 +2119,7 @@ export function FileBrowser() {
                       key={newEntry}
                       kind={newEntry}
                       icon={<FileEntryIcon entry={{ isDirectory: newEntry === "folder" }} />}
-                      validate={(name) => entryNameError(name, listedNames)}
+                      validate={(name) => entryNameError(name, listedNames, { target: nameTarget })}
                       onCreate={(name) => handleCreateEntry(newEntry, name)}
                       onClose={() => setNewEntry(null)}
                       testId={`file-browser-new-${newEntry}-input`}

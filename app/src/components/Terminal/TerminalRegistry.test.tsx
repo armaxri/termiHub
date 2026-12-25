@@ -304,7 +304,7 @@ describe("clearTerminal", () => {
     });
   });
 
-  it("erases the entire display and resets cursor to (0,0) via VT sequence", () => {
+  it("keeps the cursor row: no VT erase, xterm's clear() after pending output (#8832)", () => {
     const xterm = createMockXterm();
     const el = document.createElement("div");
 
@@ -316,14 +316,15 @@ describe("clearTerminal", () => {
       registryActions.clearTerminal("tab-clear");
     });
 
-    // \x1b[2J erases the entire viewport (including the prompt line that
-    // xterm.clear() would otherwise preserve as the "new first line").
-    // \x1b[H then moves the cursor to (0,0) so subsequent output starts at the
-    // top rather than at the old cursor position.
-    expect(xterm.write).toHaveBeenCalledWith("\x1b[2J\x1b[H", expect.any(Function));
+    // An erase of the whole display would take the prompt line with it and
+    // leave a blank pane that reads as hung; only already-received output is
+    // flushed (an empty write) before xterm's clear() keeps the cursor row.
+    expect(xterm.write).not.toHaveBeenCalledWith("\x1b[2J\x1b[H", expect.any(Function));
+    expect(xterm.write).toHaveBeenCalledWith("", expect.any(Function));
+    expect(xterm.clear).toHaveBeenCalled();
   });
 
-  it("clears the scrollback buffer after the VT erase is processed", () => {
+  it("wipes the cursor row too when asked, for a Reclaim repaint", () => {
     const xterm = createMockXterm();
     const el = document.createElement("div");
 
@@ -332,12 +333,11 @@ describe("clearTerminal", () => {
     });
 
     act(() => {
-      registryActions.clearTerminal("tab-scrollback");
+      registryActions.clearTerminal("tab-scrollback", { includeCursorLine: true });
     });
 
-    // xterm.clear() must run inside the write callback so it executes after the
-    // VT erase sequence is applied — if called before, it would preserve the old
-    // prompt line as the first line (xterm.js v6 "prompt line" semantics).
+    // xterm.clear() runs inside the write callback, after the VT erase.
+    expect(xterm.write).toHaveBeenCalledWith("\x1b[2J\x1b[H", expect.any(Function));
     expect(xterm.clear).toHaveBeenCalled();
   });
 });

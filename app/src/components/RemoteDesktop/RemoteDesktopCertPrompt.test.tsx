@@ -71,6 +71,15 @@ describe("RemoteDesktopCertPrompt", () => {
     ).toBeTruthy();
   });
 
+  it("draws the neutral unverified shield and no SSH check command (#8844)", () => {
+    render(<RemoteDesktopCertPrompt prompt={untrusted} onDecision={vi.fn()} />);
+    const title = document.querySelector(".ui-trust-prompt__title");
+    expect(title?.querySelector(".lucide-shield-question-mark")).not.toBeNull();
+    expect(title?.querySelector(".lucide-shield-check")).toBeNull();
+    const dialog = document.querySelector('[data-testid="remote-desktop-cert-prompt"]');
+    expect(dialog?.textContent).not.toContain("ssh-keygen");
+  });
+
   it("shows the host, subject and fingerprint", () => {
     render(<RemoteDesktopCertPrompt prompt={untrusted} onDecision={vi.fn()} />);
     expect(document.querySelector('[data-testid="cert-host"]')?.textContent).toBe(

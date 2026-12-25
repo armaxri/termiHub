@@ -700,15 +700,40 @@ which has no anonymous Docker Hub pull limit, through one shared definition:
 and `tests/system/termihub_harness/container_images.py` for Python. Their pull
 helpers (`test_images::ensure_image`, the agent's `common::pull_test_image`,
 `container_images.pull_image`) retry a `429` or transient registry error with
-exponential backoff (5 attempts; 5 s, 10 s, 20 s, 40 s) and give up at once on
-a permanent error. A pull that still fails reports the image, the registry and
-the rate limit, then skips, or fails under `TERMIHUB_REQUIRE_DOCKER`. A new
-test that starts a public image must take its reference from these modules.
-The CI pre-pull lists above name the same mirror references.
+exponential backoff and give up at once on a permanent error. A new test that
+starts a public image must take its reference from these modules.
+
+ECR Public has no anonymous pull limit, but it has a data limit: it answers
+`500: error from registry: Data limit exceeded` when that is used up. The Rust
+and Python helpers therefore walk an ordered list of sources, `LIBRARY_MIRRORS`:
+`public.ecr.aws/docker/library`, then `mirror.gcr.io/library`, then
+`docker.io/library`. The list is defined in `crates/core/src/test_images.rs`; unit
+tests keep the copies in `container_images.py` and `registry-mirror.sh` equal to it.
+Each source gets 3 attempts (2 s and 4 s apart). A quota
+error moves on to the next source at once. A mirror's copy is re-tagged as the
+reference the test asked for, so tests keep naming `ALPINE_3`. When every
+source fails, the pull reports one message that lists each registry and its
+error, then skips, or fails under `TERMIHUB_REQUIRE_DOCKER`. `ensure_image`
+caps each attempt at 30 s and the whole walk at 120 s, so the message arrives
+well before the 180 s test timeout. The Python `pull_image` caps each attempt at
+120 s and re-tags with `docker tag` / `podman tag`.
+
+**Test image cache.** `.github/test-images.txt` lists the public images the
+Rust tests start. A unit test keeps it equal to `TEST_IMAGES` in
+`crates/core/src/test_images.rs`. The Linux _Run Tests_ legs restore a
+`docker save` tarball of those images from the Actions cache, keyed on that
+file, and load it before the tests. Then
+`scripts/internal/registry-mirror.sh test-images --cache DIR` pulls anything
+still missing through the same ordered fallback, so most runs pull nothing.
+Only develop and main save the cache. The `test-images` input of the
+`docker-hub-mirror` action pre-pulls the same list, into Docker, Podman or
+both, in the `core-integration` job of `integration-fixtures.yml` and the
+`agent-docker-integration` job of `system-integration.yml`.
 
 `scripts/internal/check-script-headless.sh` runs the helper for real in the
-_Shell Script Quality_ job: `configure` against temp files and `pull` against a
-stub CLI that fails, retries, gives up and falls back to a local copy.
+_Shell Script Quality_ job: `configure` against temp files, `pull` against a
+stub CLI that fails, retries, gives up and falls back to a local copy, and
+`test-images` against a stub whose ECR source hits its data limit.
 
 **Maintainer option: authenticated pulls.** If the mirror ever stops being
 enough, add a `docker/login-action` step (pinned by SHA) before the

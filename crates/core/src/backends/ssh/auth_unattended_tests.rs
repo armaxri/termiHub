@@ -147,10 +147,7 @@ async fn attended_encrypted_key_passphrase_failure_is_auth_failed() {
         let err = authenticate_with_prompter(&mut session, &cfg, None)
             .await
             .expect_err("the key must not unlock");
-        assert!(
-            matches!(err, SessionError::AuthFailed),
-            "{passphrase:?}: {err:?}"
-        );
+        assert!(err.is_auth_failed(), "{passphrase:?}: {err:?}");
         assert!(observed.lock().unwrap().responses.is_empty());
     }
 }

@@ -10,6 +10,7 @@ import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { onPingResult } from "@/services/networkApi";
 import { PingPanel } from "./PingPanel";
+import { TCP_FALLBACK_NOTICE } from "./TcpFallbackNotice";
 import type { PingResult } from "@/types/network";
 
 vi.mock("@/services/networkApi", () => ({
@@ -108,13 +109,15 @@ describe("PingPanel — live stats", () => {
     });
     await flush();
 
-    const notice = "Using TCP ping — ICMP requires elevated privileges";
+    const notice = TCP_FALLBACK_NOTICE;
     await emitResult({ seq: 1, latencyMs: 5, timedOut: false, tcpFallback: false });
     expect(container.textContent).not.toContain(notice);
 
     await emitResult({ seq: 2, latencyMs: 6, timedOut: false, tcpFallback: true });
     expect(container.textContent).toContain(notice);
+    // The notice names the probed port (#8814).
+    expect(container.textContent).toContain("TCP connection to port 80");
     // A TCP connect carries no IP TTL, so the notice says it is unavailable (#4337).
-    expect(container.textContent).toContain("TTL is not available over TCP");
+    expect(container.textContent).toContain("No TTL over TCP.");
   });
 });

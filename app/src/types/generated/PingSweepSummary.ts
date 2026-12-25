@@ -15,4 +15,10 @@ up: number,
 /**
  * Hosts that did not respond within the timeout.
  */
-down: number, elapsedMs: number, };
+down: number, elapsedMs: number, 
+/**
+ * True when at least one probe used the TCP-connect fallback to port 80
+ * because ICMP was not available, so "up" means "port 80 answered or
+ * refused". Older agents omit it, which reads as `false`.
+ */
+tcpFallback: boolean, };

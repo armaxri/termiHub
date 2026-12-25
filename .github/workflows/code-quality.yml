@@ -2078,6 +2078,42 @@ jobs:
             dbus \
             gnome-keyring
 
+      # The Docker-backed Rust tests (crates/core/tests/docker_*, the agent
+      # Docker suites) start the public images in .github/test-images.txt
+      # (#8809). Cache them between runs (keyed on that list, so a changed list
+      # pulls fresh) so most runs pull nothing, and pull a miss through the
+      # ordered fallback ECR Public -> mirror.gcr.io -> Docker Hub: an ECR
+      # "Data limit exceeded" once redded both Linux shards. A failed pull is a
+      # warning here; the tests then report the registry error and skip.
+      # Only develop/main save the cache (#5328); PRs restore develop's.
+      - name: Restore the Docker test image cache
+        id: test-image-cache
+        if: matrix.os == 'ubuntu-latest' && needs.changes.outputs.rust != 'false'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/test-images
+          key: docker-test-images-v1-${{ hashFiles('.github/test-images.txt') }}
+
+      - name: Load or pull the Docker test images (ordered mirror fallback)
+        id: test-images
+        if: matrix.os == 'ubuntu-latest' && needs.changes.outputs.rust != 'false'
+        run: |
+          ./scripts/internal/registry-mirror.sh test-images --cache "$RUNNER_TEMP/test-images"
+          if [ -s "$RUNNER_TEMP/test-images/test-images.tar" ]; then
+            echo "tarball=true" >>"$GITHUB_OUTPUT"
+          fi
+
+      - name: Save the Docker test image cache
+        if: >-
+          matrix.os == 'ubuntu-latest' && needs.changes.outputs.rust != 'false' &&
+          steps.test-image-cache.outputs.cache-hit != 'true' &&
+          steps.test-images.outputs.tarball == 'true' &&
+          (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main')
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/test-images
+          key: docker-test-images-v1-${{ hashFiles('.github/test-images.txt') }}
+
       # Stage the sideloaded ConPTY host (#4121) for crates/core/tests/sideloaded_conpty.rs
       # (#4130): the pinned conpty.dll + OpenConsole.exe, SHA-256-verified against
       # app/src-tauri/packaging/windows/conpty.env (~1.7 MB). The test preloads them from

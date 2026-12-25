@@ -19,6 +19,7 @@ import { TooltipProvider, toast } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import { setupVirtualListSizing } from "@/test/virtualListSize";
 import { findFileBrowserAction } from "@/test/fileBrowserMenu";
+import { trashReceipt } from "@/test/fileBrowserBackend";
 import { TransferPane } from "./TransferPane";
 import type { PaneListing } from "./usePaneListing";
 
@@ -71,7 +72,10 @@ function makeListing(entries: FileEntry[]): PaneListing {
       rename: vi.fn(() => Promise.resolve()),
       remove: vi.fn(() => Promise.resolve()),
       // Only the local pane has a Trash (#8802).
-      trash: pane.side === "local" ? vi.fn(() => Promise.resolve()) : undefined,
+      trash:
+        pane.side === "local"
+          ? vi.fn((entry: FileEntry) => Promise.resolve(trashReceipt(entry.path)))
+          : undefined,
     },
   };
 }
@@ -393,14 +397,14 @@ describe("TransferPane list (#6643)", () => {
 
   describe("new folder names (#8803)", () => {
     async function openNewFolder() {
-      const row = q("transfer-pane-local-row-docs")!;
+      const row = q(`transfer-pane-${pane.side}-row-docs`)!;
       await act(async () => {
         row.dispatchEvent(
           new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 })
         );
       });
       await chooseNewFolder();
-      const input = q("transfer-pane-local-new-folder-input") as HTMLInputElement;
+      const input = q(`transfer-pane-${pane.side}-new-folder-input`) as HTMLInputElement;
       // The inline row of the list, on the rename field: no dialog.
       expect(input.closest(".file-list__new-entry")).not.toBeNull();
       expect(input.closest("[data-inline-rename]")).not.toBeNull();
@@ -424,6 +428,45 @@ describe("TransferPane list (#6643)", () => {
       await enter(input, "docs");
       expect(q("inline-rename-error")?.textContent).toBe("“docs” already exists here.");
       expect(listing.ops.mkdir).not.toHaveBeenCalled();
+    });
+
+    describe("on Windows (#8836)", () => {
+      let agent: { mockRestore: () => void };
+      beforeEach(() => {
+        agent = vi
+          .spyOn(window.navigator, "userAgent", "get")
+          .mockReturnValue("Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
+      });
+      afterEach(() => {
+        agent.mockRestore();
+        pane = { side: "local", title: "Local" };
+      });
+
+      it("refuses names Windows can't hold in the local pane", async () => {
+        await render(SMALL);
+        const input = await openNewFolder();
+        await enter(input, "COM1");
+        expect(q("inline-rename-error")?.textContent).toBe(
+          "“COM1” is reserved by Windows. Choose another name."
+        );
+        await enter(input, "a:b");
+        expect(q("inline-rename-error")?.textContent).toBe(
+          'A name on Windows cannot contain < > : " | ? or *.'
+        );
+        await enter(input, "notes.");
+        expect(q("inline-rename-error")?.textContent).toBe(
+          "A name on Windows cannot end with a dot or a space."
+        );
+        expect(listing.ops.mkdir).not.toHaveBeenCalled();
+      });
+
+      it("keeps the POSIX rules in the remote pane", async () => {
+        pane = { side: "remote", title: "host" };
+        await render(SMALL);
+        const input = await openNewFolder();
+        await enter(input, "CON");
+        expect(listing.ops.mkdir).toHaveBeenCalledWith("/home/CON");
+      });
     });
 
     it("keeps the field on the typed name when the folder cannot be made", async () => {

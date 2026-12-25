@@ -818,4 +818,61 @@ describe("SshHostKeyPrompt — pauses its own connect's deadline (#5243)", () =>
     await fire({ ...unknownPrompt, owner: "tab-other:0" });
     expect(deadline()?.pausedAt).toBeUndefined();
   });
+
+  describe("How do I check? (#8844)", () => {
+    const command = () =>
+      document.querySelector('[data-testid="ssh-hostkey-check-command"]')?.textContent;
+
+    it("draws the neutral unverified shield on first contact", async () => {
+      render(<SshHostKeyPrompt />);
+      await fire(unknownPrompt);
+      const title = document.querySelector(".ui-trust-prompt__title");
+      expect(title?.querySelector(".lucide-shield-question-mark")).not.toBeNull();
+      expect(title?.querySelector(".lucide-shield-check")).toBeNull();
+    });
+
+    it("offers a closed disclosure with the ssh-keygen -lf command for the key type", async () => {
+      render(<SshHostKeyPrompt />);
+      await fire(unknownPrompt);
+      const details = document.querySelector<HTMLDetailsElement>(
+        '[data-testid="ssh-hostkey-check"]'
+      );
+      expect(details?.tagName).toBe("DETAILS");
+      expect(details?.open).toBe(false);
+      expect(document.querySelector('[data-testid="ssh-hostkey-check-summary"]')?.textContent).toBe(
+        "How do I check?"
+      );
+      expect(command()).toBe("ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub");
+      expect(details?.textContent).toContain("On the server, run:");
+      expect(details?.textContent).toContain("must match the fingerprint above exactly");
+    });
+
+    it.each([
+      ["rsa-sha2-512", "ssh-keygen -lf /etc/ssh/ssh_host_rsa_key.pub"],
+      ["ecdsa-sha2-nistp256", "ssh-keygen -lf /etc/ssh/ssh_host_ecdsa_key.pub"],
+    ])("matches the file to a %s key", async (keyType, expected) => {
+      render(<SshHostKeyPrompt />);
+      await fire({ ...unknownPrompt, key_type: keyType });
+      expect(command()).toBe(expected);
+    });
+
+    it("shows the command for the new key on a changed key too", async () => {
+      render(<SshHostKeyPrompt />);
+      await fire({
+        ...changedWithPriorPrompt,
+        key_type: "ssh-rsa",
+        previous_keys: [{ key_type: "ssh-ed25519", fingerprint: "SHA256:AABBCCDD" }],
+      });
+      expect(command()).toBe("ssh-keygen -lf /etc/ssh/ssh_host_rsa_key.pub");
+    });
+
+    it("copies the command to the clipboard", async () => {
+      render(<SshHostKeyPrompt />);
+      await fire(unknownPrompt);
+      click("ssh-hostkey-check-command-copy");
+      expect(writeClipboard).toHaveBeenCalledWith(
+        "ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub"
+      );
+    });
+  });
 });

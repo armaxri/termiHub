@@ -65,7 +65,7 @@ pub fn launches_when_opened(name: &str) -> bool {
 
 /// Drop the Windows verbatim prefix `canonicalize` adds (`\\?\C:\…`,
 /// `\\?\UNC\server\share\…`), which Explorer does not accept as a folder to open.
-fn strip_verbatim_prefix(path: PathBuf) -> PathBuf {
+pub(crate) fn strip_verbatim_prefix(path: PathBuf) -> PathBuf {
     let text = path.to_string_lossy();
     if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
         return PathBuf::from(format!(r"\\{rest}"));

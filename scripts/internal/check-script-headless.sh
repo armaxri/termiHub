@@ -1101,6 +1101,59 @@ rm_check "pull falls back to a local copy without retrying" \
   [ "${rm_rc}/$(cat "$RM/local")" = "0/1" ]
 rm_check "fixture-images lists the fixtures' tagged Docker Hub bases" \
   grep -qx 'ubuntu:24.04' <(bash "$RM_HELPER" fixture-images)
+# `test-images` (#8809): a stub whose ECR source answers "Data limit exceeded"
+# must fall over to mirror.gcr.io without retrying ECR, tag the copy as the
+# listed reference, and write the cache tarball; a second run loads the tarball
+# and pulls nothing; a source set that all fails is a warning (exit 0).
+cat >"$RM/ti-cli" <<'STUB'
+#!/usr/bin/env bash
+# Images "present" are files under $TI_STORE; pulls of $TI_FAIL fail.
+echo "$*" >>"$TI_STORE/log"
+key() { printf '%s' "$1" | tr '/:' '__'; }
+case "$1" in
+  image) [ -e "$TI_STORE/$(key "$3")" ] ;;
+  pull)
+    case "$2" in
+      public.ecr.aws/*) echo "500: error from registry: Data limit exceeded" >&2; exit 1 ;;
+      $TI_FAIL) echo "toomanyrequests: rate limit" >&2; exit 1 ;;
+    esac
+    touch "$TI_STORE/$(key "$2")" ;;
+  tag) cp "$TI_STORE/$(key "$2")" "$TI_STORE/$(key "$3")" ;;
+  save) shift 2; printf '%s\n' "$@" >"$TI_CACHE/saved-list"; echo tar >"$TI_CACHE/test-images.tar" ;;
+  load) while read -r i; do touch "$TI_STORE/$(key "$i")"; done <"$TI_CACHE/saved-list" ;;
+esac
+STUB
+chmod +x "$RM/ti-cli"
+printf '# comment\npublic.ecr.aws/docker/library/alpine:3\n' >"$RM/ti-list"
+mkdir -p "$RM/ti1" "$RM/ti-cache"
+rm_rc=0
+TI_STORE="$RM/ti1" TI_CACHE="$RM/ti-cache" TI_FAIL=none CONTAINER_CMD="$RM/ti-cli" \
+  PULL_BACKOFF_SECONDS=0 bash "$RM_HELPER" test-images --list "$RM/ti-list" \
+  --cache "$RM/ti-cache" >/dev/null 2>&1 || rm_rc=$?
+rm_check "test-images falls over from a data-limited ECR to mirror.gcr.io" \
+  [ "${rm_rc}/$(grep -c '^pull ' "$RM/ti1/log")" = "0/2" ]
+rm_check "test-images tags the mirror copy as the listed reference" \
+  grep -qx 'tag mirror.gcr.io/library/alpine:3 public.ecr.aws/docker/library/alpine:3' \
+  "$RM/ti1/log"
+rm_check "test-images writes the cache tarball after a pull" [ -e "$RM/ti-cache/test-images.tar" ]
+mkdir -p "$RM/ti2"
+rm_rc=0
+TI_STORE="$RM/ti2" TI_CACHE="$RM/ti-cache" TI_FAIL=none CONTAINER_CMD="$RM/ti-cli" \
+  bash "$RM_HELPER" test-images --list "$RM/ti-list" --cache "$RM/ti-cache" >/dev/null 2>&1 ||
+  rm_rc=$?
+rm_check "test-images loads the cache and pulls nothing" \
+  [ "${rm_rc}/$(grep -c '^pull ' "$RM/ti2/log" || true)" = "0/0" ]
+mkdir -p "$RM/ti3"
+rm_rc=0
+rm_out="$(TI_STORE="$RM/ti3" TI_CACHE="$RM/ti3" TI_FAIL='*' CONTAINER_CMD="$RM/ti-cli" \
+  PULL_BACKOFF_SECONDS=0 bash "$RM_HELPER" test-images --list "$RM/ti-list" 2>&1)" || rm_rc=$?
+rm_ok=false
+if [ "$rm_rc" = 0 ] && grep -q 'from any source' <<<"$rm_out" &&
+  grep -q 'docker.io/library/alpine:3' <<<"$rm_out" &&
+  grep -q 'Data limit exceeded' <<<"$rm_out"; then
+  rm_ok=true
+fi
+rm_check "test-images warns (exit 0) naming every source when all fail" "$rm_ok"
 rm -rf "$RM"
 
 echo ""

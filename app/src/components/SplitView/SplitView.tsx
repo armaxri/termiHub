@@ -5,11 +5,16 @@ import { Group, Panel, Separator, useGroupRef } from "react-resizable-panels";
 import {
   EVEN_OUT_PANELS_EVENT,
   PANEL_MIN_SIZE,
+  RESIZE_PANEL_EVENT,
   evenLayout,
   evenNeighbours,
+  resizeLayout,
+  resizeStepPercent,
   type EvenOutPanelsDetail,
   type PanelLayout,
+  type ResizePanelDetail,
 } from "./evenPanels";
+import { announce } from "@/services/announcer";
 import { createPortal } from "react-dom";
 import {
   DndContext,
@@ -19,7 +24,16 @@ import {
   DragOverlay,
 } from "@dnd-kit/core";
 import { DND_KEYBOARD_ROUTE, useDndSetup } from "@/components/ui/dndSetup";
-import { ClipboardCopy, Eraser, FileDown, FileInput, Palette, Pencil } from "lucide-react";
+import {
+  ClipboardCopy,
+  Eraser,
+  FileDown,
+  FileInput,
+  ListRestart,
+  Palette,
+  Pencil,
+} from "lucide-react";
+import { actionLabel } from "@/services/actionLabel";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedBroadcast } from "@/store/useProjectedBroadcast";
 import {
@@ -60,6 +74,7 @@ import { LatestOutputPill } from "@/components/Terminal/LatestOutputPill";
 import { TerminalCornerStack } from "@/components/Terminal/TerminalCornerStack";
 import { TerminalTextSizeIndicator } from "@/components/Terminal/TerminalTextSizeIndicator";
 import { TerminalLeaveHint } from "@/components/Terminal/TerminalLeaveHint";
+import { TerminalMouseModeHint } from "@/components/Terminal/TerminalMouseModeHint";
 import { TerminalConnectionOverlay } from "@/components/Terminal/TerminalConnectionOverlay";
 import {
   sessionEndNoticeForTab,
@@ -283,7 +298,8 @@ export function SplitView() {
   const setTabColorZoom = useAppStore((s) => s.setTabColor);
   const renameTabZoom = useAppStore((s) => s.renameTabByUser);
 
-  const { clearTerminal, saveTerminalToFile, copyTerminalToClipboard } = useTerminalRegistry();
+  const { clearTerminal, resetTerminal, saveTerminalToFile, copyTerminalToClipboard } =
+    useTerminalRegistry();
 
   const [zoomColorPickerOpen, setZoomColorPickerOpen] = useState(false);
   const [zoomRenameOpen, setZoomRenameOpen] = useState(false);
@@ -554,6 +570,12 @@ export function SplitView() {
                   >
                     <Eraser size={ICON_SIZE.sm} /> Clear terminal
                   </MenuItem>
+                  <MenuItem
+                    onSelect={() => resetTerminal(zoomedTabId)}
+                    data-testid="zoom-context-reset"
+                  >
+                    <ListRestart size={ICON_SIZE.sm} /> {actionLabel("reset-terminal")}
+                  </MenuItem>
                   <MenuSeparator />
                   <MenuCheckboxItem
                     checked={tabHorizontalScrollingZoom[zoomedTabId] ?? false}
@@ -782,6 +804,48 @@ function PanelNodeRenderer({ node, setActivePanel, activeDragTab }: PanelNodeRen
     return () => window.removeEventListener(EVEN_OUT_PANELS_EVENT, onEvenOut);
   }, [splitId, applyLayout]);
 
+  // "Grow / Shrink panel width / height" (#8865): the command names this split
+  // and its child holding the active panel. The step and the floor are pixels
+  // (PANEL_RESIZE_STEP_PX, PANEL_MIN_SIZE), so they convert through the
+  // group's current length along its axis.
+  const groupElementRef = useRef<HTMLDivElement | null>(null);
+  const splitDirection = node.type === "split" ? node.direction : null;
+  const childOrder = node.type === "split" ? node.children.map((c) => c.id).join("\n") : "";
+  useEffect(() => {
+    if (!splitId || !splitDirection) return;
+    const orientation = splitDirection === "horizontal" ? "horizontal" : "vertical";
+    const order = childOrder.split("\n");
+    const onResize = (e: Event) => {
+      const detail = (e as CustomEvent<ResizePanelDetail>).detail;
+      if (!detail || detail.splitId !== splitId) return;
+      const group = groupRef.current;
+      if (!group) return;
+      const el = groupElementRef.current;
+      const groupPx = el ? (orientation === "horizontal" ? el.offsetWidth : el.offsetHeight) : 0;
+      const { step, min } = resizeStepPercent(groupPx, orientation);
+      const next = resizeLayout(
+        group.getLayout(),
+        order,
+        detail.childId,
+        detail.grow ? step : -step,
+        min
+      );
+      const dimension = orientation === "horizontal" ? "width" : "height";
+      if (!next) {
+        announce(`Panel ${dimension} can't ${detail.grow ? "grow" : "shrink"} further`, "polite", {
+          key: "panel-resize",
+        });
+        return;
+      }
+      group.setLayout(next);
+      announce(`Panel ${dimension}: ${Math.round(next[detail.childId])} %`, "polite", {
+        key: "panel-resize",
+      });
+    };
+    window.addEventListener(RESIZE_PANEL_EVENT, onResize);
+    return () => window.removeEventListener(RESIZE_PANEL_EVENT, onResize);
+  }, [splitId, splitDirection, childOrder, groupRef]);
+
   if (node.type === "leaf") {
     // Per-panel boundary (#2069): a render throw in one leaf is caught here and
     // shown as a localized fallback, so it cannot propagate to the app-wide
@@ -821,6 +885,7 @@ function PanelNodeRenderer({ node, setActivePanel, activeDragTab }: PanelNodeRen
       orientation={orientation}
       className="split-view"
       groupRef={groupRef}
+      elementRef={groupElementRef}
       onLayoutChanged={handleLayoutChanged}
     >
       {split.children.map((child, index) => (
@@ -1371,7 +1436,8 @@ export function TerminalSlot({ tabId, isVisible }: { tabId: string; isVisible: b
         <TerminalEvictedOverlay
           tabId={tabId}
           isActive={isVisible}
-          onBeforeReclaim={() => clearTerminal(tabId)}
+          // The repaint replays the prompt line: erase it too, or it shows twice.
+          onBeforeReclaim={() => clearTerminal(tabId, { includeCursorLine: true })}
         />
       )}
       {!isDesktopEvicted && windowEviction && windowEvictedSessionId && (
@@ -1419,9 +1485,12 @@ export function TerminalSlot({ tabId, isVisible }: { tabId: string; isVisible: b
       {isImportedConnectionHeld && <ImportedConnectionPrompt tabId={tabId} isVisible />}
       {!isEvicted && !isImportedConnectionHeld && <ImportedCommandBanner tabId={tabId} />}
       {/* #8498: the corner chips share one placement and never overlap — the
-          text size level (#6754) above the latest-output pill (#6752). */}
+          text size level (#6754) above the mouse-mode chip (#8831) above the
+          latest-output pill (#6752). */}
       <TerminalCornerStack>
         <TerminalTextSizeIndicator tabId={tabId} />
+        {/* #8831: a program turned mouse reporting on — how to select anyway. */}
+        <TerminalMouseModeHint tabId={tabId} />
         {!overlayOwnsFocus && <LatestOutputPill tabId={tabId} />}
       </TerminalCornerStack>
       {/* #5509: the shell never announced its prompt — offer Send now. */}

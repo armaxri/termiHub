@@ -52,7 +52,7 @@ function loggingButton(): HTMLButtonElement {
 describe("TerminalView — session logging button (#1960)", () => {
   beforeEach(() => {
     useAppStore.setState(useAppStore.getInitialState());
-    useSessionLoggingStore.setState({ sessions: new Set() });
+    useSessionLoggingStore.setState({ sessions: new Set(), info: new Map() });
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);

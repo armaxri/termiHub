@@ -4,6 +4,7 @@ import {
   Eraser,
   FileDown,
   FileSearch,
+  ListRestart,
   Play,
   Plus,
   RefreshCw,
@@ -11,6 +12,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { MenuCheckboxItem, MenuItem, MenuSeparator, StopIcon } from "@/components/ui";
+import { t } from "@/i18n/catalog";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { actionMenuEntry } from "@/services/actionLabel";
@@ -131,6 +133,8 @@ export interface TerminalTabMenuInput extends Pick<
   onEndSession?: () => void;
   /** Stop the recording of this tab; omitted when none runs. */
   onStopRecording?: () => void;
+  /** Stop logging this tab's output (#8817); omitted while it does not log. */
+  onStopLogging?: () => void;
   /** Stop the automation typing into this tab; omitted when none runs. */
   onStopAutomation?: () => void;
   /** Run an automation into this terminal (#7159); omitted while one runs. */
@@ -139,6 +143,8 @@ export interface TerminalTabMenuInput extends Pick<
   onOpenInEditor?: () => void;
   onCopyAll?: () => void;
   onClear?: () => void;
+  /** Reset the terminal emulator a program left garbled (#8832). */
+  onReset?: () => void;
   horizontalScrolling?: boolean;
   onToggleHorizontalScrolling?: () => void;
   /** The strip's move items (#4329, #6750, #1901). */
@@ -205,6 +211,15 @@ export function terminalTabMenuItems(input: TerminalTabMenuInput): TabMenuEntry[
       label: "Stop recording",
       icon: StopIcon,
       onSelect: input.onStopRecording,
+    });
+  }
+  if (input.onStopLogging) {
+    entries.push({
+      kind: "item",
+      testId: "tab-context-stop-logging",
+      label: t("terminalToolbar.logging.stop"),
+      icon: StopIcon,
+      onSelect: input.onStopLogging,
     });
   }
   if (input.onStopAutomation) {
@@ -279,6 +294,15 @@ export function terminalTabMenuItems(input: TerminalTabMenuInput): TabMenuEntry[
       icon: Eraser,
       ...actionMenuEntry("clear-terminal"),
       onSelect: input.onClear,
+    });
+  }
+  if (input.onReset) {
+    entries.push({
+      kind: "item",
+      testId: "tab-context-reset",
+      icon: ListRestart,
+      ...actionMenuEntry("reset-terminal"),
+      onSelect: input.onReset,
     });
   }
 

@@ -158,7 +158,10 @@ import { connectFailureTitle } from "@/utils/failureTitles";
 import { requestRemoteAgentReveal } from "@/components/Sidebar/remoteAgentReveal";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { WslNoDistributionsNotice } from "./WslNoDistributionsNotice";
+import {
+  WSL_LIST_UNREADABLE_NOTICE_KEY,
+  WslNoDistributionsNotice,
+} from "./WslNoDistributionsNotice";
 import { isCompactEditorWidth } from "./editorLayout";
 type EditorCategory = "connection" | "terminal" | "appearance" | "agent";
 
@@ -2303,6 +2306,21 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
                   key: "distribution",
                   node: (
                     <WslNoDistributionsNotice
+                      onRefresh={isAnyAgentMode ? undefined : () => rescanConnectionType("wsl")}
+                    />
+                  ),
+                }
+              : undefined
+          }
+          noticeOverride={
+            // The list could not be read: the reason plus Refresh; the
+            // Distribution field below then takes a typed name (#8848).
+            selectedType === "wsl"
+              ? {
+                  key: WSL_LIST_UNREADABLE_NOTICE_KEY,
+                  render: (message) => (
+                    <WslNoDistributionsNotice
+                      unreadableMessage={message}
                       onRefresh={isAnyAgentMode ? undefined : () => rescanConnectionType("wsl")}
                     />
                   ),

@@ -173,7 +173,7 @@ describe("PingSweepPanel — result order (#5067)", () => {
     await act(async () => {
       done({
         taskId: "task-1",
-        summary: { total: 254, up: ARRIVAL.length, down: 247, elapsedMs: 900 },
+        summary: { total: 254, up: ARRIVAL.length, down: 247, elapsedMs: 900, tcpFallback: false },
         canceled: false,
       });
     });

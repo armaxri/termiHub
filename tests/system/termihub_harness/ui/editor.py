@@ -37,6 +37,8 @@ class EditorUi(HarnessMixin):
     SAVE = "file-editor-save"
     #: The graceful-error panel FileEditor renders for an unreadable file.
     ERROR = "file-editor-error"
+    #: The pane FileEditor shows instead of the editor for a binary file (#8661).
+    BINARY = "file-editor-binary"
     STATUS_TAB_SIZE = "status-bar-tab-size"
     STATUS_EOL = "status-bar-eol"
     #: The line-ending menu's choices (#8667).
@@ -101,18 +103,18 @@ class EditorUi(HarnessMixin):
         self._activate_file_row(name, via=via)
         self.wait_for_editor_status()
 
-    def open_file_expecting_error(self, name: str, *, via: str = "menu") -> None:
-        """Open file ``name`` and wait for the editor's graceful-error panel.
+    def open_file_expecting_binary(self, name: str, *, via: str = "menu") -> None:
+        """Open file ``name`` and wait for the editor's binary-file pane.
 
-        An undecodable file (binary / non-UTF-8) fails to load, so the editor
-        never mounts a Monaco model and ``editorStatus`` stays empty — instead
-        ``FileEditor`` renders its failed-open pane (the shared empty-state card,
-        tagged ``file-editor-error``). Same open gesture as :meth:`open_file_in_editor`,
-        but waits for that error panel rather than the status bar — asserting the
-        app surfaces the failure gracefully instead of crashing.
+        The editor opens text only (#8661): a binary file (one with a NUL in its
+        leading bytes) never mounts a Monaco model, so ``editorStatus`` stays
+        empty, and ``FileEditor`` shows its binary pane (``file-editor-binary``)
+        with Show in folder / Close tab. Same open gesture as
+        :meth:`open_file_in_editor`, but waits for that pane rather than the
+        status bar.
         """
         self._activate_file_row(name, via=via)
-        self.wait(lambda: self.driver.exists(self.ERROR), what="the editor error panel")
+        self.wait(lambda: self.driver.exists(self.BINARY), what="the editor binary-file pane")
 
     # -- status ------------------------------------------------------------------
     def editor_status(self) -> Optional[dict[str, Any]]:

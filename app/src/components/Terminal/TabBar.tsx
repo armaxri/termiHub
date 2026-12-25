@@ -48,6 +48,8 @@ import { moveTabToPanel } from "@/utils/panelMove";
 import { isPinned, pinnedCount, tabsOutOfView } from "@/utils/pinnedTabs";
 import { sessionMenuActionFor } from "./terminalTabMenuItems";
 import { runAutomationIntoTab, runSessionMenuAction } from "./useTerminalTabMenuState";
+import { useSessionLoggingStore, type SessionLogInfo } from "@/store/sessionLoggingState";
+import { stopSessionLogging } from "./sessionLoggingActions";
 import "./TabBar.css";
 
 interface TabBarProps {
@@ -100,6 +102,13 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
   // target tab marks it; workflow runs come from the `workflow-run` region.
   const recordedTabId = useAppStore((s) => s.recording?.tabId);
   const stopRecording = useAppStore((s) => s.stopRecording);
+  // Every tab whose session logs its output carries the logging mark (#8817).
+  const loggingSessions = useSessionLoggingStore((s) => s.sessions);
+  const loggingInfo = useSessionLoggingStore((s) => s.info);
+  const loggingOf = (tab: TerminalTab): SessionLogInfo | null | undefined =>
+    tab.sessionId && loggingSessions.has(tab.sessionId)
+      ? (loggingInfo.get(tab.sessionId) ?? null)
+      : undefined;
   const macroPlayback = useAppStore((s) => s.macroPlayback);
   const automationWaits = useAppStore((s) => s.automationWaits);
   const cancelMacroPlaybackOnTab = useAppStore((s) => s.cancelMacroPlaybackOnTab);
@@ -120,6 +129,7 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
   };
   const {
     clearTerminal,
+    resetTerminal,
     saveTerminalToFile,
     copyTerminalToClipboard,
     openTerminalInEditor,
@@ -328,6 +338,7 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
     },
     close: handleCloseTab,
     clear: (tabId) => clearTerminal(tabId),
+    reset: (tabId) => resetTerminal(tabId),
     save: (tabId) => saveTerminalToFile(tabId),
     openInEditor: (tabId) => {
       const tab = tabs.find((t) => t.id === tabId);
@@ -355,6 +366,10 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
     moveToNewPanel: (tabId) => splitPanelWithTab(tabId, panelId, panelId, "right"),
     moveToPanel: (tabId, toPanelId) => moveTabToPanel(tabId, panelId, toPanelId),
     stopRecording: () => stopRecording(),
+    stopLogging: (tabId) => {
+      const sessionId = tabs.find((t) => t.id === tabId)?.sessionId;
+      if (sessionId) void stopSessionLogging(sessionId);
+    },
     stopAutomation: (tabId) => {
       const running = runningAutomationOnTab(macroPlayback, workflowRuns, tabId);
       if (running) {
@@ -379,6 +394,7 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
       keyboardActivate: call("keyboardActivate"),
       close: call("close"),
       clear: call("clear"),
+      reset: call("reset"),
       save: call("save"),
       openInEditor: call("openInEditor"),
       copyToClipboard: call("copyToClipboard"),
@@ -399,6 +415,7 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
       moveToNewPanel: call("moveToNewPanel"),
       moveToPanel: call("moveToPanel"),
       stopRecording: call("stopRecording"),
+      stopLogging: call("stopLogging"),
       stopAutomation: call("stopAutomation"),
       runAutomation: call("runAutomation"),
       focusOwningWindow: call("focusOwningWindow"),
@@ -457,6 +474,7 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
         otherTitles={otherTitles[index]}
         isBroadcast={broadcastActive && broadcastTargetTabIds.has(tab.id)}
         isRecording={recordedTabId === tab.id}
+        logging={loggingOf(tab)}
         runningAutomation={automationByTab.get(tab.id) ?? null}
         controlledByWindow={controllerByTab.get(tab.id) ?? null}
         status={status}

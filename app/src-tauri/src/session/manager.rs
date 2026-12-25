@@ -1424,7 +1424,7 @@ impl SessionManager {
                         // source fold, but a rejected credential (typed across the proxy
                         // since #3089) is terminal: fold `authFailed` so the tab stops
                         // and offers credential re-entry, exactly like a direct tab.
-                        if matches!(e, termihub_core::errors::SessionError::AuthFailed) {
+                        if e.is_auth_failed() {
                             fold_auth_rejection(&emitter, connect_id, &e.to_string());
                             return Err(TerminalError::from_session_spawn(e));
                         }
@@ -1477,7 +1477,7 @@ impl SessionManager {
                         // `AuthFailed` folds the non-retryable terminal state, not
                         // a transient `Failed` — on a user retry too (#3089).
                         // Non-auth failures are unchanged (initial attempt only).
-                        if matches!(e, termihub_core::errors::SessionError::AuthFailed) {
+                        if e.is_auth_failed() {
                             fold_auth_rejection(&emitter, connect_id, &e.to_string());
                         } else if let Some(tab_id) = initial_connect_failed_tab_id(connect_id) {
                             emitter.fold_connect_failed(&tab_id, &e.to_string(), false);

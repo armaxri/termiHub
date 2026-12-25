@@ -22,6 +22,7 @@ const registry = {
   saveTerminalToFile: vi.fn(),
   openTerminalInEditor: vi.fn(),
   clearTerminal: vi.fn(),
+  resetTerminal: vi.fn(),
   isMouseReportingActive: vi.fn(() => false),
 };
 vi.mock("@/components/Terminal/TerminalRegistry", () => ({
@@ -89,6 +90,7 @@ function makeActions(): StripTabActions {
     keyboardActivate: fn(),
     close: fn(),
     clear: fn(),
+    reset: fn(),
     save: fn(),
     openInEditor: fn(),
     copyToClipboard: fn(),
@@ -109,6 +111,7 @@ function makeActions(): StripTabActions {
     moveToNewPanel: fn(),
     moveToPanel: fn(),
     stopRecording: fn(),
+    stopLogging: fn(),
     stopAutomation: fn(),
     runAutomation: fn(),
     focusOwningWindow: fn(),

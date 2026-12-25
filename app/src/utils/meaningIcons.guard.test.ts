@@ -211,6 +211,10 @@ const ACTION_MEANINGS: IconMeaning[] = [
   // Update drew the Retry glyph in the workspace toolbar (#8546): saving over
   // the active workspace now takes its own glyph, which only the map imports.
   "updateSaved",
+  // The first-contact trust prompt drew the checked shield, which means
+  // "trusted", on a key nobody had checked (#8844). It now draws the shield
+  // with a question mark, which only the map imports.
+  "unverifiedIdentity",
 ];
 
 describe("one action glyph, one meaning (#8177)", () => {

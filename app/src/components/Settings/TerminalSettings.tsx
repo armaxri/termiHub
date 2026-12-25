@@ -19,6 +19,7 @@ import { DefaultNumberInput, formatSettingNumber } from "./DefaultNumberInput";
 import { SettingDefaultMarker } from "./SettingDefaultMarker";
 import type { SelectOption } from "@/components/ui";
 import { SettingsField } from "./SettingsField";
+import { TranscriptsFolderButton } from "./TranscriptsFolderButton";
 import { SettingsPageLink } from "./SettingsPageLink";
 import { ConnectionOverrideNotice } from "./ConnectionOverrideNotice";
 import { SyntaxHighlightingSettings } from "./SyntaxHighlightingSettings";
@@ -497,6 +498,7 @@ function SessionTranscriptSettings({ settings, onChange, show }: SessionTranscri
         Logged session output holds everything the session printed, secrets included. These limits
         clean up the default transcript folder; a file you choose yourself is never deleted.
       </p>
+      <TranscriptsFolderButton />
       {show("sessionLogRetentionDays") && (
         <SettingsField
           anchor={settingAnchor("sessionLogRetentionDays")}

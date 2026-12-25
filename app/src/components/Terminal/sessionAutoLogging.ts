@@ -4,6 +4,7 @@
  */
 import { sessionLoggingStart } from "@/services/api";
 import { useAppStore } from "@/store/appStore";
+import { useSessionLoggingStore } from "@/store/sessionLoggingState";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
 
@@ -12,14 +13,17 @@ import { frontendLog } from "@/utils/frontendLog";
  *
  * Reads the per-connection `logToFile` / `logTimestamps` terminal options and,
  * when enabled, starts logging to the default `<connection>-<timestamp>.log`
- * location. Best-effort: a failure is logged but never blocks establishment,
+ * location, and marks the tab as logging (#8817). Best-effort: a failure is logged but never blocks establishment,
  * and the toolbar toggle remains available regardless.
  */
 export async function pushSessionLogging(tabId: string, sessionId: string): Promise<void> {
   const options = useAppStore.getState().tabTerminalOptions[tabId];
   if (!options?.logToFile) return;
   try {
-    await sessionLoggingStart(sessionId, undefined, options.logTimestamps ?? false);
+    const path = await sessionLoggingStart(sessionId, undefined, options.logTimestamps ?? false);
+    // Marked like a manual log (#8817): the tab mark, the chip and the stop
+    // toast name the transcript, so an automatic log is never unseen.
+    useSessionLoggingStore.getState().setStatus(sessionId, { path });
   } catch (e) {
     frontendLog("terminal", `failed to start session logging for ${sessionId}: ${errorMessage(e)}`);
   }

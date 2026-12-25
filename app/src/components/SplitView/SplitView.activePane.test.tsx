@@ -11,7 +11,7 @@ import { useAppStore } from "@/store/appStore";
 import { seedLayoutState } from "@/test/layoutState";
 import type { LeafPanel, PanelNode } from "@/types/terminal";
 import App from "@/App";
-import { EVEN_OUT_PANELS_EVENT } from "./evenPanels";
+import { EVEN_OUT_PANELS_EVENT, RESIZE_PANEL_EVENT } from "./evenPanels";
 
 vi.mock("@/services/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/api")>()),
@@ -135,5 +135,68 @@ describe("split active pane and evening out (#7062)", () => {
     expect(setPanelSizes).toHaveBeenCalledTimes(1);
     const sizes = setPanelSizes.mock.calls[0][1] as number[];
     for (const s of sizes) expect(s).toBeCloseTo(100 / 3, 1);
+  });
+
+  /** p1 | (p2 over p3): a row whose second child is a stacked column. */
+  function nested(): PanelNode {
+    return {
+      type: "split",
+      id: "split-row",
+      direction: "horizontal",
+      sizes: [50, 50],
+      children: [
+        leaf("p1"),
+        {
+          type: "split",
+          id: "split-col",
+          direction: "vertical",
+          sizes: [50, 50],
+          children: [leaf("p2"), leaf("p3")],
+        },
+      ],
+    };
+  }
+
+  const resizeEvent = (splitId: string, childId: string, grow: boolean) =>
+    act(async () => {
+      window.dispatchEvent(
+        new CustomEvent(RESIZE_PANEL_EVENT, { detail: { splitId, childId, grow } })
+      );
+    });
+
+  it("grows only the named split's child by one 24 px step (#8865)", async () => {
+    await render(nested(), "p2");
+    await resizeEvent("split-col", "p2", true);
+    expect(setPanelSizes).toHaveBeenCalledTimes(1);
+    const [splitId, sizes] = setPanelSizes.mock.calls[0] as [string, number[]];
+    expect(splitId).toBe("split-col");
+    // 24 px of an 800 px tall group is 3 %.
+    expect(sizes[0]).toBeCloseTo(53, 1);
+    expect(sizes[1]).toBeCloseTo(47, 1);
+  });
+
+  it("shrinks along the width through the outer split (#8865)", async () => {
+    await render(nested(), "p2");
+    await resizeEvent("split-row", "split-col", false);
+    expect(setPanelSizes).toHaveBeenCalledTimes(1);
+    const [splitId, sizes] = setPanelSizes.mock.calls[0] as [string, number[]];
+    expect(splitId).toBe("split-row");
+    // 24 px of a 1200 px wide group is 2 %; the last child gives to the one before.
+    expect(sizes[0]).toBeCloseTo(52, 1);
+    expect(sizes[1]).toBeCloseTo(48, 1);
+  });
+
+  it("stops at the panel floor (#8865)", async () => {
+    // 160 px of 1200 px is 13.3 %: p1 at 14 % shrinks once, to the floor.
+    const tree = threeWay() as Extract<PanelNode, { type: "split" }>;
+    tree.sizes = [14, 66, 20];
+    await render(tree, "p1");
+    await resizeEvent("split-root", "p1", false);
+    expect(setPanelSizes).toHaveBeenCalledTimes(1);
+    const sizes = setPanelSizes.mock.calls[0][1] as number[];
+    expect(sizes[0]).toBeCloseTo((160 / 1200) * 100, 1);
+    setPanelSizes.mockClear();
+    await resizeEvent("split-root", "p1", false);
+    expect(setPanelSizes).not.toHaveBeenCalled();
   });
 });

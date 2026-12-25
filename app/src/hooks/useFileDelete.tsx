@@ -9,6 +9,8 @@ import {
 } from "@/utils/deleteConfirmCopy";
 import { fileOpFailureKind } from "@/utils/fileOpError";
 import { trashName } from "@/utils/fileTrash";
+import type { TrashReceipt } from "@/types/generated/TrashReceipt";
+import { offerTrashUndo } from "@/utils/trashUndo";
 import { quoteName } from "@/utils/joinWords";
 import {
   reportPartialFailure,
@@ -24,8 +26,11 @@ export type FileDeleteEntry = DeleteConfirmEntry;
 export interface FileDeleteOptions<E extends FileDeleteEntry> {
   /** Delete one entry for good. */
   remove: (entry: E) => Promise<void>;
-  /** Move one entry to the OS Trash; leave it out where there is none (a remote host). */
-  trash?: (entry: E) => Promise<void>;
+  /**
+   * Move one entry to the OS Trash; leave it out where there is none (a remote
+   * host). Its receipt lets the result toast offer Undo (#8812).
+   */
+  trash?: (entry: E) => Promise<TrashReceipt | void>;
   /** The remote machine the files are on, for the confirmation; leave it out for this computer. */
   host?: string | null;
   /**
@@ -40,8 +45,9 @@ export interface FileDeleteRequest {
   /** Skip the Trash (Shift+Delete, "Delete permanently…"): always asks first. */
   permanent?: boolean;
   /**
-   * Runs after each batch has settled: the move to the Trash, and the
-   * permanent delete once confirmed. Never on a cancelled confirmation.
+   * Runs after each batch has settled: the move to the Trash, the permanent
+   * delete once confirmed, and an Undo that put items back. Never on a
+   * cancelled confirmation.
    */
   onDone?: () => void;
 }
@@ -71,7 +77,8 @@ function splitTrashUnavailable<E>(failed: FailedEntry<E>[]) {
 /**
  * The one delete flow of the sidebar File browser and the transfer-view panes
  * (#8802). On this computer Delete moves the items to the OS Trash without a
- * question; the rows going away are the feedback (#5859). A permanent delete
+ * question; the rows going away are the feedback (#5859), and the toast offers
+ * Undo, or Show in Trash where the OS can't put them back (#8812). A permanent delete
  * (Shift+Delete, every delete on a remote host, and items the Trash could not
  * take, with the reason) asks first. Every item settles on its own and a
  * partial failure names the items that stayed (#1394).
@@ -119,10 +126,17 @@ export function useFileDelete<E extends FileDeleteEntry>({
         setPending({ entries, reason: null, onDone: options.onDone });
         return;
       }
-      void settleEach(entries, toTrash).then(({ done, failed }) => {
+      const receipts: TrashReceipt[] = [];
+      const moveOne = async (entry: E) => {
+        const receipt = await toTrash(entry);
+        if (receipt) receipts.push(receipt);
+      };
+      void settleEach(entries, moveOne).then(({ done, failed }) => {
         const { unavailable, other } = splitTrashUnavailable(failed);
         report("trash", entries.length, other, done.length);
         options.onDone?.();
+        // Undo (or Show in Trash where the OS can't put items back), #8812.
+        offerTrashUndo(receipts, () => options.onDone?.());
         if (unavailable.length > 0) {
           // The Trash can't take these here: offer the permanent delete and say why.
           setPending({

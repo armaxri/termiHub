@@ -169,10 +169,12 @@ export function networkErrorCopy(
   const onAgent = place.kind === "agent";
   switch (kind) {
     case "dns":
+      // Only NXDOMAIN reaches here for a lookup: a name with no record of the
+      // asked type is an empty answer, not a failure (#8815).
       return tool === "dns-lookup"
         ? {
             heading: "Name not found",
-            text: "Check the spelling, or try another DNS server.",
+            text: "The name does not exist. Check the spelling, or try another DNS server.",
           }
         : {
             heading: "Host name not found",
@@ -181,6 +183,14 @@ export function networkErrorCopy(
           };
     case "timeout":
     case "unreachable":
+      // A lookup that got no answer is about the DNS server, not the name
+      // or a route to it (#8815).
+      if (tool === "dns-lookup")
+        return {
+          heading:
+            kind === "timeout" ? "The DNS server did not answer" : "No DNS server could be reached",
+          text: "Check the DNS server address and the network connection, or try another DNS server.",
+        };
       return tool === "traceroute" || tool === "open-ports" || tool === "wol"
         ? {
             heading: kind === "timeout" ? "No answer in time" : "Host unreachable",

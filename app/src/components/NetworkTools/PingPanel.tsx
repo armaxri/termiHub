@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { LoaderCircle, Play } from "lucide-react";
 import { ExportIcon } from "@/components/ui/transferIcons";
 import { Button, Field, Input, NumberInput, StopIcon } from "@/components/ui";
+import { TcpFallbackNotice } from "./TcpFallbackNotice";
 import { NetworkToolError } from "./NetworkToolError";
 import { exportNetworkResults, pingResultsTable, pingResultsToCsv } from "./exportResults";
 import { NetworkToolHistory } from "./NetworkToolHistory";
@@ -380,9 +381,7 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
         </div>
       )}
       {tcpFallback && (
-        <div className="network-panel__info">
-          Using TCP ping — ICMP requires elevated privileges. TTL is not available over TCP.
-        </div>
+        <TcpFallbackNotice data-testid="ping-tcp-fallback">No TTL over TCP.</TcpFallbackNotice>
       )}
       {error && <NetworkToolError error={error} code={errorCode} tool="ping" host={host} />}
 

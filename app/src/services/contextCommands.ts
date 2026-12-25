@@ -23,7 +23,13 @@ import {
   requestTabGroupCloseConfirm,
 } from "@/utils/tabGroupCloseGuard";
 import { mergePanel, moveTabToPanel, panelMergeTarget } from "@/utils/panelMove";
-import { requestEvenOutPanels, splitIds } from "@/components/SplitView/evenPanels";
+import {
+  panelResizeTarget,
+  requestEvenOutPanels,
+  requestResizePanel,
+  splitIds,
+  type ResizeAxis,
+} from "@/components/SplitView/evenPanels";
 import { requestTabClose } from "@/utils/tabCloseFlow";
 import { isPinned } from "@/utils/pinnedTabs";
 import { settingsAskBeforeClose } from "@/utils/closeConfirm";
@@ -259,6 +265,11 @@ function clearActiveTerminal(): void {
   dispatchToActiveTerminal("termihub:clear-terminal");
 }
 
+/** Reset the focused terminal's emulator (#8832); no-op when it is not a terminal. */
+function resetActiveTerminal(): void {
+  dispatchToActiveTerminal("termihub:reset-terminal");
+}
+
 /** Run `fn` with the active terminal tab's id; no-op when it is not a terminal. */
 function withActiveTerminal(fn: (tabId: string) => void): void {
   const tab = activeTerminalTab();
@@ -336,6 +347,36 @@ function evenOutPanels(): void {
   if (getAllLeaves(root).length < 2) return;
   requestEvenOutPanels(splitIds(root));
 }
+
+/** The split a resize of the active panel along `axis` changes (#8865). */
+function activeResizeTarget(axis: ResizeAxis) {
+  return panelResizeTarget(getLayoutRenderTree(), getActivePanelId(), axis);
+}
+
+/**
+ * Grow or shrink the active panel along `axis` by one step (#8865): its
+ * innermost split along that axis applies it to the live group, which persists
+ * it like a divider drag or Even out panels.
+ */
+function resizeActivePanel(axis: ResizeAxis, grow: boolean): void {
+  const target = activeResizeTarget(axis);
+  if (target) requestResizePanel(target, grow);
+}
+
+/** The four keyboard resize commands (#8865), keyed by action. */
+const RESIZE_PANEL_COMMANDS: Record<string, ContextCommand> = Object.fromEntries(
+  (["width", "height"] as const).flatMap((axis) =>
+    ([true, false] as const).map((grow) => [
+      `${grow ? "grow" : "shrink"}-panel-${axis}`,
+      {
+        isAvailable: () => activeResizeTarget(axis) !== null,
+        run: () => resizeActivePanel(axis, grow),
+        unavailableReason:
+          axis === "width" ? "No panel beside it to give space" : "No panel above or below it",
+      },
+    ])
+  )
+);
 
 /**
  * Window event the terminal view listens for to toggle session output logging
@@ -592,9 +633,15 @@ export const CONTEXT_COMMANDS: Record<string, ContextCommand> = {
     run: evenOutPanels,
     unavailableReason: "Only one panel open",
   },
+  ...RESIZE_PANEL_COMMANDS,
   "clear-terminal": {
     isAvailable: () => activeTerminalTab() !== null,
     run: clearActiveTerminal,
+    unavailableReason: NO_TERMINAL,
+  },
+  "reset-terminal": {
+    isAvailable: () => activeTerminalTab() !== null,
+    run: resetActiveTerminal,
     unavailableReason: NO_TERMINAL,
   },
   "find-in-terminal": {
