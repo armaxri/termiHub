@@ -11,5 +11,5 @@ export function partsText(labels: string[]): string {
 export function undoConfirmText(notice: Notice): string {
   const parts = partsText(notice.record.sections);
   const credentials = notice.record.credentials ? ", credentials included," : "";
-  return `Undo restore puts your previous ${parts}${credentials} back and restarts termiHub. Save any open work first.`;
+  return `Undo restore puts your previous ${parts}${credentials} back and restarts termiHub, asking first if open work would end.`;
 }
