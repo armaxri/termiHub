@@ -7,7 +7,7 @@ import { splitAgentSessions } from "../splitAgentSessions";
 import { exitedAgentSessions } from "../exitedAgentSessions";
 import { useExitedPersistentConnections } from "@/components/Terminal/processExitedTabs";
 import { useTerminalTabStatusMaps } from "@/components/Terminal/useTerminalTabStatusMaps";
-import { deriveTabEndKind, deriveTabStatus, type TabMark } from "@/utils/tabStatus";
+import { deriveTabMark, type TabMark } from "@/utils/tabStatus";
 import { hiddenAgentConnections, hiddenAgentFolders } from "@/store/hiddenWhileDeleting";
 import { withoutHidden } from "@/utils/undoableDelete";
 
@@ -90,10 +90,7 @@ export function useAgentNodeData(agentId: string) {
   const openSessionStatuses = useMemo(() => {
     const statuses = new Map<string, TabMark>();
     for (const [sessionId, tabId] of openSessionTabs)
-      statuses.set(sessionId, {
-        status: deriveTabStatus(statusMaps, tabId),
-        endKind: deriveTabEndKind(statusMaps, tabId),
-      });
+      statuses.set(sessionId, deriveTabMark(statusMaps, tabId));
     return statuses;
   }, [openSessionTabs, statusMaps]);
   // A deleted connection or folder is hidden while its delete can be undone

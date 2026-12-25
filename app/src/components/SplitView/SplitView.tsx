@@ -74,6 +74,7 @@ import {
   TerminalWindowEvictedOverlay,
 } from "@/components/Terminal/TerminalEvictedOverlay";
 import { useWindowEviction } from "@/hooks/useWindowEviction";
+import { terminalConnectPhase } from "@/utils/tabStatus";
 import { TerminalViewModeBanner } from "@/components/Terminal/TerminalViewModeBanner";
 import { ImportedCommandBanner } from "@/components/Terminal/ImportedCommandBanner";
 import { InitialCommandHeldNotice } from "@/components/Terminal/InitialCommandHeldNotice";
@@ -577,11 +578,16 @@ export function SplitView() {
                     tools, remote desktop, …) is fetched on first open. */}
             <Suspense fallback={<LazyPanelFallback />}>
               {zoomedTab.contentType === "terminal" &&
-              (terminalSpawnErrors[zoomedTabId] ||
-                terminalConnecting[zoomedTabId] ||
-                (terminalAutoRetryCountZoom[zoomedTabId] ?? 0) > 0 ||
-                !!terminalWaitingForAgentZoom[zoomedTabId] ||
-                !!terminalReattachingZoom[zoomedTabId]) ? (
+              terminalConnectPhase(
+                {
+                  terminalConnecting,
+                  terminalSpawnErrors,
+                  terminalAutoRetryCount: terminalAutoRetryCountZoom,
+                  terminalWaitingForAgent: terminalWaitingForAgentZoom,
+                  terminalReattaching: terminalReattachingZoom,
+                },
+                zoomedTabId
+              ) !== null ? (
                 <TerminalConnectionOverlay
                   key={`zoom-${zoomedTabId}`}
                   tabId={zoomedTabId}
@@ -1114,11 +1120,16 @@ function LeafPanelView({ panel, setActivePanel, activeDragTab }: LeafPanelViewPr
                 </ConnectOnShowGate>
               </Suspense>
             ) : tab.contentType === "terminal" &&
-              (terminalSpawnErrors[tab.id] ||
-                terminalConnecting[tab.id] ||
-                (terminalAutoRetryCount[tab.id] ?? 0) > 0 ||
-                !!terminalWaitingForAgent[tab.id] ||
-                !!terminalReattaching[tab.id]) ? (
+              terminalConnectPhase(
+                {
+                  terminalConnecting,
+                  terminalSpawnErrors,
+                  terminalAutoRetryCount,
+                  terminalWaitingForAgent,
+                  terminalReattaching,
+                },
+                tab.id
+              ) !== null ? (
               <TerminalConnectionOverlay
                 key={tab.id}
                 tabId={tab.id}

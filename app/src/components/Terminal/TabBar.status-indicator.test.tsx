@@ -196,3 +196,44 @@ describe("TabBar — non-colour status indicator", () => {
     expect(await checkA11y(dot as HTMLElement)).toHaveNoViolations();
   });
 });
+
+// #8641: the mark reads what the pane reads, so the tab never says Connected
+// or Connection failed while its pane says otherwise.
+describe("TabBar — the mark matches the pane (#8641)", () => {
+  afterEach(() => {
+    useAppStore.setState({
+      terminalAutoRetryCount: {},
+      terminalWaitingForAgent: {},
+      terminalReattaching: {},
+      sessionOwners: {},
+    });
+  });
+
+  it("names the client-side connect phases and a window take-over", async () => {
+    await render([
+      makeTerminalTab("retry", true),
+      makeTerminalTab("waiting", false),
+      makeTerminalTab("restoring", false),
+      makeTerminalTab("taken", false),
+    ]);
+    act(() => {
+      useAppStore.setState((s) => ({
+        terminalSpawnErrors: { retry: "Agent not connected", waiting: "Agent not connected" },
+        terminalAutoRetryCount: { retry: 2 },
+        terminalWaitingForAgent: { waiting: "agent-1" },
+        terminalReattaching: { restoring: true },
+        tabContent: {
+          ...s.tabContent,
+          taken: { ...s.tabContent.taken, sessionId: "sess-taken" },
+        } as typeof s.tabContent,
+        sessionOwners: { "sess-taken": "win-1" },
+        windowLabel: "main",
+      }));
+    });
+    await flushAsync();
+    expect(dotFor("retry")?.getAttribute("aria-label")).toBe("Reconnecting");
+    expect(dotFor("waiting")?.getAttribute("aria-label")).toBe("Connecting");
+    expect(dotFor("restoring")?.getAttribute("aria-label")).toBe("Restoring session");
+    expect(dotFor("taken")?.getAttribute("aria-label")).toMatch(/^Taken over by /);
+  });
+});

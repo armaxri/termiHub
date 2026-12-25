@@ -48,6 +48,7 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./TerminalConnectionOverlay.css";
 import { connectionStateHeading, connectionVerb } from "@/utils/connectionStateCopy";
 import { clock } from "@/utils/clock";
+import { terminalConnectPhase } from "@/utils/tabStatus";
 import { focusRequestForFailure, terminalFailureSteps } from "@/utils/connectFailureActions";
 
 interface TerminalConnectionOverlayProps {
@@ -155,6 +156,19 @@ export function TerminalConnectionOverlay({
   const waitingForAgent = useAppStore((s) => s.terminalWaitingForAgent[tabId]);
   const isReattaching = useAppStore((s) => s.terminalReattaching[tabId] ?? false);
   const error = useAppStore((s) => s.terminalSpawnErrors[tabId] ?? "");
+  // Which card shows, from the one function the tab mark derives from too
+  // (#8641), so the tab never says Connected or failed while this card says
+  // otherwise.
+  const connectPhase = terminalConnectPhase(
+    {
+      terminalConnecting: { [tabId]: isConnecting },
+      terminalSpawnErrors: { [tabId]: error },
+      terminalAutoRetryCount: { [tabId]: autoRetryCount },
+      terminalWaitingForAgent: waitingForAgent ? { [tabId]: waitingForAgent } : {},
+      terminalReattaching: { [tabId]: isReattaching },
+    },
+    tabId
+  );
   // Typed failure kind from the backend's locale-independent error code
   // — the only input, with the backend family, to hint selection.
   const errorKind = useAppStore((s) => s.terminalSpawnErrorKinds[tabId] ?? "other");
@@ -378,7 +392,7 @@ export function TerminalConnectionOverlay({
     </Button>
   );
 
-  if (isReattaching) {
+  if (connectPhase === "restoring") {
     return (
       <div className={cls} data-testid="terminal-connection-overlay">
         <ConnectProgress
@@ -397,7 +411,7 @@ export function TerminalConnectionOverlay({
     );
   }
 
-  if (waitingForAgent) {
+  if (connectPhase === "waitingForAgent") {
     return (
       <div className={cls} data-testid="terminal-connection-overlay">
         <ConnectProgress
@@ -421,7 +435,7 @@ export function TerminalConnectionOverlay({
     );
   }
 
-  if (autoRetryCount > 0) {
+  if (connectPhase === "retrying") {
     // The agent first-connect retry follows the shared reconnect policy (#5397):
     // "Attempt n of N · next try in Ns" while a backoff window is open, then
     // "Attempt n of N · Ns elapsed" while the attempt runs. The overlay
@@ -459,7 +473,7 @@ export function TerminalConnectionOverlay({
     );
   }
 
-  if (isConnecting) {
+  if (connectPhase === "connecting") {
     const stages: ConnectStage[] = buildStages(steps, viaAgent ? "start" : reported);
     return (
       <div className={cls} data-testid="terminal-connection-overlay">

@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { resolveControllingWindow, resolveWindowEviction } from "./tabOwnership";
+import {
+  resolveControllingWindow,
+  resolveWindowEviction,
+  windowEvictedTabNames,
+} from "./tabOwnership";
+import { windowDisplayName } from "./windowPicker";
 
 describe("resolveControllingWindow (#2872)", () => {
   const base = {
@@ -60,5 +65,24 @@ describe("resolveWindowEviction (#3368)", () => {
     expect(resolveWindowEviction({ ...base, sessionOwners: {} })).toBeNull();
     expect(resolveWindowEviction({ ...base, sessionId: null })).toBeNull();
     expect(resolveWindowEviction({ ...base, moving: true })).toBeNull();
+  });
+});
+
+describe("windowEvictedTabNames (#8641)", () => {
+  it("names the window that took each tab's session over", () => {
+    expect(
+      windowEvictedTabNames({
+        tabContent: {
+          mine: { sessionId: "s-mine" },
+          taken: { sessionId: "s-taken" },
+          moving: { sessionId: "s-moving" },
+          unclaimed: { sessionId: "s-free" },
+          editor: { sessionId: null },
+        },
+        sessionOwners: { "s-mine": "main", "s-taken": "win-1", "s-moving": "win-1" },
+        windowLabel: "main",
+        movingSessionIds: ["s-moving"],
+      })
+    ).toEqual({ taken: windowDisplayName("win-1") });
   });
 });
