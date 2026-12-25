@@ -18,6 +18,7 @@ import { withImportExportEntry } from "@/components/Sidebar/ImportExportMenuEntr
 import { IMPORT_WORKSPACES_ANCHOR } from "@/components/Settings/settingsAnchors";
 import type { WorkspaceSummary } from "@/types/workspace";
 import { WORKSPACE_REORDER_TYPE, WorkspaceListItem } from "./WorkspaceListItem";
+import { useHeldImports } from "./useHeldImports";
 import { useListMoves } from "@/hooks/useListReorder";
 import { ReorderList } from "@/components/ui/ReorderList";
 import { WorkspacesEmptyState } from "./WorkspacesEmptyState";
@@ -49,6 +50,8 @@ export function WorkspaceSidebar() {
   );
   // The one sidebar search (#8161): it keeps the user's order.
   const { query, setQuery, filtered } = useListFilter(workspaces, workspaceSearchFields);
+  // Imported tabs that wait for confirmation keep their workspace marked (#8545).
+  const heldImports = useHeldImports(workspaces);
   const deleteWorkspace = useAppStore((s) => s.deleteWorkspaceFromBackend);
   const duplicateWorkspace = useAppStore((s) => s.duplicateWorkspaceInBackend);
   const openWorkspaceEditorTab = useAppStore((s) => s.openWorkspaceEditorTab);
@@ -251,6 +254,7 @@ export function WorkspaceSidebar() {
                   launchDisabled={launchingWorkspaceId !== null}
                   active={workspace.id === activeWorkspace?.id}
                   justSaved={workspace.id === justSaved?.id}
+                  heldImports={heldImports[workspace.id] ?? 0}
                   rowProps={nav.getRowProps(index)}
                   siblingNames={workspaceNames}
                   onMove={moves.moveBy}

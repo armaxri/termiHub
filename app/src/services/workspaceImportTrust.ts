@@ -25,7 +25,7 @@ import type {
   WorkspaceTabDef,
   WorkspaceTabGroupDef,
 } from "@/types/workspace";
-import { quoteName } from "@/utils/joinWords";
+import { countOf, quoteName } from "@/utils/joinWords";
 
 /**
  * A tab def as {@link resolveImportTrust} returns it: also whether the saved
@@ -297,39 +297,86 @@ export function describeImportedConnection(inlineConfig: unknown): ImportedConne
   };
 }
 
-/** A type's display name inside a sentence: "local shell", but "SSH" stays "SSH". */
-function typeInSentence(type: string): string {
-  const label = connectTypeLabel(type);
-  return /^[A-Z][a-z]/.test(label) ? label[0].toLowerCase() + label.slice(1) : label;
-}
-
-function describeUntrustedTab(tab: UntrustedImportedTab): string {
-  const parts: string[] = [];
-  if (tab.connectionType) {
-    const target = tab.connectionTarget ? ` ${tab.connectionTarget}` : "";
-    const local = tab.spawnsLocalProcess ? ", starts a local program" : "";
-    parts.push(`opens ${typeInSentence(tab.connectionType)}${target}${local}`);
-  }
-  if (tab.embeddedCommand) parts.push(`its connection runs ${quoteName(tab.embeddedCommand)}`);
-  if (tab.command) parts.push(`runs ${quoteName(tab.command)}`);
-  const name = tab.tabTitle
-    ? `${quoteName(tab.tabTitle)} in ${tab.workspaceName}`
-    : tab.workspaceName;
-  return `${name}: ${parts.join("; ")}`;
+/**
+ * How many held items (a pending command or an unconfirmed inline connection) a
+ * workspace's tab groups still carry on this machine: those not in `allowlist`
+ * (#8545). The sidebar marks a workspace row while this is above zero.
+ */
+export async function countHeldImports(
+  groups: readonly WorkspaceTabGroupDef[],
+  allowlist: readonly string[] | undefined
+): Promise<number> {
+  const items = collectImportedItems(groups);
+  if (items.length === 0) return 0;
+  const keys = await Promise.all(items.map((item) => item.key()));
+  return keys.filter((key) => !isImportConfirmed(allowlist, key)).length;
 }
 
 /**
- * The untrusted part of the workspace import notice (#4434), or `null` when no
- * imported tab carries a command or an inline connection config. Lists every
- * such tab with the real command text and connection, and says they stay held
- * until confirmed on this machine.
+ * The untrusted part of the workspace import notice (#4434, #8545), or `null`
+ * when no imported tab carries a command or an inline connection config. One
+ * line: how many tabs wait. The tabs themselves are listed where they are
+ * confirmed (the workspace editor), which the notice's Review opens.
  */
 export function formatUntrustedImportNotice(tabs: readonly UntrustedImportedTab[]): string | null {
   if (tabs.length === 0) return null;
-  const label = `${tabs.length} imported tab${tabs.length === 1 ? "" : "s"}`;
+  const one = tabs.length === 1;
   return (
-    `${label} carry untrusted commands or connections. They will not run or connect until you ` +
-    `confirm them on this machine (in the tab or the workspace editor). ` +
-    `${tabs.map(describeUntrustedTab).join(". ")}.`
+    `${countOf(tabs.length, "tab")} ${one ? "waits" : "wait"} for your confirmation ` +
+    `before ${one ? "it runs or connects" : "they run or connect"}.`
   );
+}
+
+/**
+ * Where the import notice's Review goes (#8545): the one imported workspace
+ * whose tabs wait (its editor lists them with Confirm), or the workspace list
+ * when they are spread over several (each held row carries the mark). `null`
+ * when nothing waits.
+ */
+export type ImportReviewTarget = { kind: "workspace"; workspaceName: string } | { kind: "list" };
+
+/** The {@link ImportReviewTarget} for an import's held tabs. */
+export function importReviewTarget(
+  tabs: readonly UntrustedImportedTab[]
+): ImportReviewTarget | null {
+  const names = [...new Set(tabs.map((tab) => tab.workspaceName))];
+  if (names.length === 0) return null;
+  return names.length === 1 ? { kind: "workspace", workspaceName: names[0] } : { kind: "list" };
+}
+
+/** A name the backend quoted, with curly or straight quotes. */
+const QUOTED = `[“"'](.+?)[”"']`;
+
+const MISSING_CONNECTION = new RegExp(
+  `^Workspace ${QUOTED} references connection ${QUOTED}, which no longer exists\\b`
+);
+const AMBIGUOUS_CONNECTION = new RegExp(
+  `^Workspace ${QUOTED} references connection ${QUOTED}, which matches several connections \\(in (.+?)\\)`
+);
+
+/**
+ * An import warning in plain words (#8545). The backend's warnings name the
+ * workspace and the connection a tab points at; this says what it means for
+ * the user, with the names in the copy's quotes. A warning it does not know
+ * stands as the backend wrote it.
+ */
+export function formatImportWarning(warning: string): string {
+  const missing = MISSING_CONNECTION.exec(warning);
+  if (missing) {
+    const [, workspace, connection] = missing;
+    return (
+      `A tab in ${quoteName(workspace)} opens ${quoteName(connection)}, a connection that does ` +
+      `not exist here. The tab stays, but it won't connect until that connection is back.`
+    );
+  }
+  const ambiguous = AMBIGUOUS_CONNECTION.exec(warning);
+  if (ambiguous) {
+    const [, workspace, connection, sources] = ambiguous;
+    return (
+      `A tab in ${quoteName(workspace)} opens ${quoteName(connection)}, a name several ` +
+      `connections share (in ${sources}). The tab stays unlinked: rename one and import again, ` +
+      `or pick its connection in the workspace editor.`
+    );
+  }
+  return warning;
 }

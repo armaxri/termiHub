@@ -1841,6 +1841,11 @@ const en = {
   "workspace.tooltip.tab": "Opens {count} tab",
   "workspace.tooltip.tabs": "Opens {count} tabs",
   "workspace.tooltip.tabsInGroups": "Opens {count} tabs in {groups} groups",
+  // A workspace whose imported commands and connections wait for confirmation (#8545).
+  "workspace.tooltip.heldImport":
+    "{count} imported command or connection waits for your confirmation",
+  "workspace.tooltip.heldImports":
+    "{count} imported commands or connections wait for your confirmation",
   // The active workspace (#6523).
   "workspace.tooltip.active": "Active: the open tabs come from this workspace",
   "workspace.activeMarker": "Active",

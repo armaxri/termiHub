@@ -2,8 +2,34 @@ import { useCallback } from "react";
 import { toast } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import { exportWorkspaces, importWorkspaces } from "@/services/workspaceApi";
-import { formatUntrustedImportNotice } from "@/services/workspaceImportTrust";
+import {
+  formatImportWarning,
+  formatUntrustedImportNotice,
+  importReviewTarget,
+  type ImportReviewTarget,
+} from "@/services/workspaceImportTrust";
+import { showSidebarView } from "@/services/sidebarFocus";
 import { useJsonFileExport, useJsonFileImport } from "@/hooks/useJsonFile";
+import { clock } from "@/utils/clock";
+import { countOf } from "@/utils/joinWords";
+
+/**
+ * Open where an import's held tabs are confirmed (#8545): the editor of the one
+ * workspace that holds them, scrolled to its imported commands and
+ * connections, or the workspace list when several do.
+ */
+export function reviewHeldImports(target: ImportReviewTarget): void {
+  const { workspaces, openWorkspaceEditorTab } = useAppStore.getState();
+  const workspace =
+    target.kind === "workspace"
+      ? workspaces.find((w) => w.name === target.workspaceName)
+      : undefined;
+  if (workspace) {
+    openWorkspaceEditorTab(workspace.id, { field: "importedItems", nonce: clock.now() });
+  } else {
+    showSidebarView("workspaces");
+  }
+}
 
 /** The workspace file flows of {@link useWorkspaceFiles}. */
 export interface WorkspaceFiles {
@@ -64,25 +90,36 @@ export function useWorkspaceFiles(): WorkspaceFiles {
   // Surface each such warning as a persistent error toast alongside the success
   // count so the partial breakage is never silent (#3013).
   //
-  // Security surfacing (#4434): tabs that carry a command or an inline
-  // connection config are held until confirmed on this machine. Name each one
-  // with its real command and connection in a persistent notice so nothing an
-  // imported file wants to run is ever silently trusted.
+  // Security surfacing (#4434, #8545): tabs that carry a command or an inline
+  // connection config are held until confirmed on this machine. The notice says
+  // in one line how many wait, as a warning that stays, and its Review opens
+  // where they are listed and confirmed: the workspace's editor, or the
+  // workspace list (each held row carries the mark) when several workspaces
+  // hold some.
   const importFile = useCallback(() => {
     void importFromFile(async (json) => {
       const { importedCount, warnings, untrustedTabs } = await importWorkspaces(json);
       await loadWorkspaces();
-      const summary = `Imported ${importedCount} workspace${importedCount === 1 ? "" : "s"}`;
+      const summary = `Imported ${countOf(importedCount, "workspace")}`;
       const untrusted = formatUntrustedImportNotice(untrustedTabs);
-      if (untrusted) {
-        // toast-policy: explains-outcome — the rows do not show which tabs need confirming
-        toast.info(summary, { description: untrusted, duration: Infinity });
+      const target = importReviewTarget(untrustedTabs);
+      if (untrusted && target) {
+        toast.warning(summary, {
+          description: untrusted,
+          action: {
+            label: "Review…",
+            onClick: () => reviewHeldImports(target),
+            testId: "workspace-import-review",
+          },
+        });
       } else {
         // toast-policy: off-screen — the workspace list is not on the Settings page
         toast.success(summary);
       }
       for (const warning of warnings) {
-        toast.error("Imported workspace needs attention", { description: warning });
+        toast.warning("Imported workspace needs attention", {
+          description: formatImportWarning(warning),
+        });
       }
     });
   }, [loadWorkspaces, importFromFile]);
