@@ -44,7 +44,7 @@ Everything termiHub does, by area. For how to use it, see the [user guide](user-
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="images/readme/file-transfer-light.png">
-    <img src="images/readme/file-transfer-dark.png" alt="The dual-pane transfer view: a local project folder on the left, the server's folder over SFTP on the right, and the Transfers panel below with an upload at 63 % and a finished download.">
+    <img src="images/readme/file-transfer-dark.png" alt="The dual-pane transfer view: a local project folder on the left, the server's folder over SFTP on the right, and the Transfers panel below, naming the server, with an upload at 63 % and a finished download.">
   </picture>
 </p>
 
