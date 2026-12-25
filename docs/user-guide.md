@@ -540,8 +540,9 @@ Open the **Workspaces** view in the Activity Bar.
   setting still wins, and Settings marks an overridden setting with a **Reset to global**
   option.
 - **Double-click** a workspace (or right-click → **Launch**) to open it. Launching replaces the
-  open tabs; if that would end live sessions, termiHub asks first. Right-click also offers
-  Edit, Duplicate and Delete.
+  open tabs; if that would end live sessions or discard unsaved changes, termiHub asks first,
+  names what would be lost, and offers **Save layout first…** to keep the current layout as a
+  workspace before launching. Right-click also offers Edit, Duplicate and Delete.
 - **Import and export** workspaces as JSON files under **Settings → Import & migration →
   Import / export workspaces**; **Import or export…** in the toolbar's **⋯** menu opens it.
   **Export workspaces…** lists every workspace, all ticked; untick the ones to leave out.
@@ -752,8 +753,15 @@ are and opens that list, also when the Automations view is hidden from the activ
 `Cmd+P` / `Ctrl+Shift+P` (or **Command palette…** in the gear menu) opens one search over
 everything you can open or run. With nothing typed, it lists what you picked lately (**Recent**),
 then **Open tabs**, **Connections**, **Workspaces**, **Automations**, **Commands** and
-**Services**. A search ranks all of these together and lists matching settings below them, so you
-can jump straight to a setting.
+**Services**. While no connection is saved, **Get started** comes first: **New connection…**,
+**New terminal**, **New service…**, **Import from another tool…**, **Restore from backup…** and,
+with experimental features on, **New remote agent**. The list without a search shows only what can
+run here; a search also finds the rest and says why it cannot run.
+
+A search ranks all of these and the settings together by how well each matches: a name that equals
+the query, starts with it or has a word starting with it comes first, then one that contains it,
+and one that only has its letters scattered in order comes last. So "theme" puts the **Theme**
+setting on top, "help" or "docs" finds **Documentation**, and "ssh" finds **New connection…**.
 
 **Open tabs** lists every tab of the window, in any panel or tab group, with where it is (for
 example "Lab · Right panel") and its status. Choosing one shows its group, panel and tab and
@@ -764,12 +772,13 @@ unbound by default, so bind it under **Settings → Keyboard** if you use it oft
 
 **Services** finds each SSH tunnel and file server by its name, with its kind's icon: start, retry
 or stop it, copy its address while it runs, show its Activity or edit it. The ways to make a new
-service follow, then **Stop all services**.
+service follow **New service…**, then **Stop all services**.
 
 Some commands ask a second question in the palette:
 
 - **Browse files on…** picks a saved connection and opens the File browser on it, connecting
   first if needed.
+- **New service…** picks what the new SSH tunnel or file server does and opens its editor.
 - **Open transfer view…** opens the dual-pane transfer view for the active tab's session.
 
 ## System Monitoring

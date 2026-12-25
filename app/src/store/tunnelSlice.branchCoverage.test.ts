@@ -201,7 +201,7 @@ describe("tunnelSlice — residual branch coverage", () => {
 
       dispatchMock.mockRejectedValueOnce(new Error("gone"));
       await expect(useAppStore.getState().retryTunnelNow("tun-3")).rejects.toThrow("gone");
-      expect(toastMock.error).toHaveBeenCalledWith("Couldn't reconnect Third — gone");
+      expect(toastMock.error).toHaveBeenCalledWith("Couldn't reconnect “Third” — gone");
     });
 
     it("asks the agents again, and says when it cannot (#6068)", async () => {
@@ -274,7 +274,7 @@ describe("tunnelSlice — residual branch coverage", () => {
     expect(logs.some((m) => m.includes("raw string failure"))).toBe(true);
   });
 
-  it("first-connect error toast falls back to 'tunnel' + 'connection failed' when the view omits them", async () => {
+  it("first-connect error toast falls back to 'the tunnel' + 'connection failed' when the view omits them", async () => {
     await useAppStore.getState().loadTunnels();
     const t1 = makeTunnel("t1", "db");
     pushView({ t1: makeState("t1", "disconnected") }, [t1]);
@@ -286,6 +286,6 @@ describe("tunnelSlice — residual branch coverage", () => {
     // the `error` detail (→ "connection failed" fallback) — both in one transition.
     pushView({ t1: makeState("t1", "error") }, []);
     expect(toastMock.error).toHaveBeenCalledTimes(1);
-    expect(toastMock.error.mock.calls[0][0]).toBe("Couldn't start tunnel — connection failed");
+    expect(toastMock.error.mock.calls[0][0]).toBe("Couldn't start the tunnel — connection failed");
   });
 });

@@ -153,6 +153,7 @@ import { partitionConnectionTypes } from "@/utils/pluginConnectionTypes";
 import { isWindows } from "@/utils/platform";
 import "./ConnectionEditor.css";
 import { errorMessage } from "@/utils/errorMessage";
+import { connectFailureTitle } from "@/utils/failureTitles";
 import { requestRemoteAgentReveal } from "@/components/Sidebar/remoteAgentReveal";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -1739,7 +1740,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       if (!(err instanceof PromptCanceledError) && !(err instanceof AlreadyReportedError)) {
         frontendLog("connection_editor", `Save and connect failed: ${errorMessage(err)}`);
         toast.failure({
-          title: `Couldn't connect “${name.trim() || "the connection"}”`,
+          title: connectFailureTitle(name),
           reason: err,
         });
       }

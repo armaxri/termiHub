@@ -26,6 +26,7 @@ import {
 import { backendErrorMessage } from "@/utils/backendErrorCode";
 import { t, tf } from "@/i18n/catalog";
 import "./UpdateAgentDialog.css";
+import { quoteName } from "@/utils/joinWords";
 
 /**
  * Whether `reported` (an agent's `--version`, which may carry an annotation
@@ -187,7 +188,7 @@ export function UpdateAgentDialog({
       onUpdated?.(result);
       const n = result.hosts.length;
       toast.failure({
-        title: `Couldn't update the agent on ${agentName} yet`,
+        title: `Couldn't update the agent on ${quoteName(agentName)} yet`,
         reason: tf(n === 1 ? "agent.update.othersJoined.one" : "agent.update.othersJoined.other", {
           count: n,
         }),

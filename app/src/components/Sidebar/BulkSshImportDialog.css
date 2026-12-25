@@ -58,15 +58,7 @@
   color: var(--text-secondary);
 }
 
-.bulk-ssh-import__selectall {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-sm-md);
-  padding: var(--spacing-xs) var(--spacing-xxs);
-  border-bottom: 1px solid var(--border-primary);
-}
-
-.bulk-ssh-import__selectall-label {
+.bulk-ssh-import__option-label {
   font-size: var(--font-size-sm);
   color: var(--text-secondary);
 }
@@ -90,8 +82,11 @@
   border-color: var(--border-primary);
 }
 
-/* "Skip hosts already present" (#6698), the same row as the inventory importer's. */
-.bulk-ssh-import__dedupe {
+/* A checkbox option above or inside a preview: "Skip hosts already present"
+   (#6698) in the SSH-config and inventory importers, the MobaXterm/PuTTY
+   opt-ins (host keys, theme, appearance). The select-all header over a list
+   is the shared PickAllHeader (#8564). */
+.bulk-ssh-import__option {
   display: flex;
   align-items: center;
   gap: var(--spacing-sm-md);

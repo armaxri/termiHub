@@ -356,7 +356,7 @@ def connected_actions_problems(row: dict[str, Any], menu_entries: list[str]) -> 
     if stray:
         problems.append(f"bare icons beside the name besides '+' and '…': {stray}")
     # An entry's text may carry its description line after the label
-    # ("DisconnectBackground sessions keep running.", #7123).
+    # ("DisconnectOnly this termiHub disconnects; the agent keeps running.", #7123, #8522).
     for entry in ("New folder", "Disconnect", "Shut down agent…"):
         if not any(e == entry or e.startswith(entry) for e in menu_entries):
             problems.append(f"the '…' menu lacks {entry!r}")

@@ -158,7 +158,7 @@ afterEach(() => {
 describe("file servers — the start-failure toast belongs to its server (#6248)", () => {
   it("ends the failure toast once the server runs", async () => {
     await failStart("s1");
-    expect(toastMock.error).toHaveBeenCalledWith(`Couldn't start docs — port in use`);
+    expect(toastMock.error).toHaveBeenCalledWith(`Couldn't start “docs” — port in use`);
     push(state("s1", "error"), state("s2", "stopped"));
     expect(toastMock.dismiss).not.toHaveBeenCalled();
     push(state("s1", "starting"), state("s2", "stopped"));
@@ -189,6 +189,6 @@ describe("file servers — the start-failure toast belongs to its server (#6248)
   it("toasts a failure that is not a start of a service as before", async () => {
     useAppStore.setState({ sidebarView: "services", sidebarCollapsed: false });
     await told("stop", "docs", Promise.reject(new Error("busy"))).catch(() => {});
-    expect(toastMock.error).toHaveBeenCalledWith(`Couldn't stop docs — busy`);
+    expect(toastMock.error).toHaveBeenCalledWith(`Couldn't stop “docs” — busy`);
   });
 });

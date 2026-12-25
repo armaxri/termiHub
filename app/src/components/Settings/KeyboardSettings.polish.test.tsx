@@ -134,7 +134,7 @@ describe("KeyboardSettings polish (#5561)", () => {
       opts.action.onClick();
     });
     expect(getEffectiveCombo("toggle-sidebar")).toEqual(before);
-    expect(byTestId("keybinding-binding-toggle-sidebar")!.textContent).not.toBe("(unbound)");
+    expect(byTestId("keybinding-binding-toggle-sidebar")!.textContent).not.toBe("Not set");
   });
 
   it("names the two shortcut-help rows by what they do", async () => {

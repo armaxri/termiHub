@@ -1,0 +1,7 @@
+/* No key: plain muted text in the UI font, never a key cap (#6478, #8538). */
+.unset-shortcut {
+  font-family: var(--font-family);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-normal);
+  color: var(--text-secondary);
+}

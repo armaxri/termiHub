@@ -51,29 +51,6 @@ function isScrolledUp(terminal: LatestOutputTerminal): boolean {
 }
 
 /**
- * How many relative jumps {@link scrollToLiveBottom} makes at most. The first
- * re-aligns xterm's scroll area with the row height, the second is exact.
- */
-const MAX_BOTTOM_JUMPS = 3;
-
-/**
- * Scroll `terminal` to the bottom of its live buffer (#8507).
- *
- * xterm 6's `scrollToBottom()` moves its DOM scroll area by a relative amount
- * from the area's current `scrollTop`. A text size change refits the terminal
- * with a new row height but leaves `scrollTop` in pixels of the old row height,
- * so the first jump after it stops short (or long) of the bottom. That jump
- * also re-aligns the row with `scrollTop`, so one more jump from there lands
- * exactly; the loop re-reads the live buffer and stops once at the bottom.
- */
-function scrollToLiveBottom(terminal: LatestOutputTerminal): void {
-  terminal.scrollToBottom();
-  for (let jump = 1; jump < MAX_BOTTOM_JUMPS && isScrolledUp(terminal); jump++) {
-    terminal.scrollToBottom();
-  }
-}
-
-/**
  * Track `terminal` and report each change of {@link LatestOutputState} to
  * `onChange`. Line feeds only bump a counter; the state is worked out at most
  * once per animation frame from the live buffer, so a burst of output costs one
@@ -118,7 +95,9 @@ export function trackLatestOutput(
   return {
     jumpToLatest() {
       if (disposed) return;
-      scrollToLiveBottom(terminal);
+      // One jump is exact: scrollAreaAlign.ts keeps xterm's scroll area in step
+      // with the row height after a text size change (#8515).
+      terminal.scrollToBottom();
       newLines = 0;
       if (frame !== null) frames.cancel(frame);
       publish();

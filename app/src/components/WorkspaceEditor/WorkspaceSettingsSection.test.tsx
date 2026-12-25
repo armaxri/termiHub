@@ -166,9 +166,8 @@ describe("WorkspaceSettingsSection", () => {
       render({});
       const family = q("workspace-settings-font-family-input") as HTMLInputElement;
       expect(family.placeholder).toBe("Using global: JetBrains Mono");
-      expect(q("workspace-settings-font-family-hint")?.textContent).toBe(
-        "Using global: JetBrains Mono"
-      );
+      // The select says it; the hint does not repeat it (#8544).
+      expect(q("workspace-settings-font-family-hint")).toBeNull();
       const size = q("workspace-settings-font-size") as HTMLInputElement;
       expect(size.placeholder).toBe("Using global: 16");
     });
@@ -207,7 +206,7 @@ describe("WorkspaceSettingsSection", () => {
         monospace: false,
       };
       render({});
-      expect(q("workspace-settings-font-family-hint")?.textContent).not.toMatch(/monospace/);
+      expect(q("workspace-settings-font-family-hint")).toBeNull();
     });
 
     it("reports a typed font family and clears it back to inherit", () => {

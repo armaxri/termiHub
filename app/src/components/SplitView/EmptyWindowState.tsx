@@ -28,6 +28,7 @@ import type { PanelNode, TabGroup } from "@/types/terminal";
 import { getActionAccelerator, withActionAccelerator } from "@/services/keybindings";
 import { t } from "@/i18n/catalog";
 import { FirstRunImportActions } from "./FirstRunImportActions";
+import { RESTORE_FROM_BACKUP_LABEL } from "@/components/Sidebar/ConnectionsEmptyState";
 import "./EmptyWindowState.css";
 
 /** How many connections the compact state of an empty panel lists. */
@@ -240,7 +241,7 @@ export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
                     onClick={() => setRestoreOpen(true)}
                     data-testid="empty-window-restore"
                   >
-                    Restore from backup…
+                    {RESTORE_FROM_BACKUP_LABEL}
                   </Button>
                 </div>
                 <FirstRunImportActions />

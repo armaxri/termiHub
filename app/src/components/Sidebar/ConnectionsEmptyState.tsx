@@ -19,6 +19,9 @@ export function connectionsPurpose(types: string): string {
 /** The import route's label on the first-run surfaces (#6578). */
 export const IMPORT_FROM_TOOL_LABEL = "Import from another tool…";
 
+/** The backup route's label on the start screen and in the palette (#8535). */
+export const RESTORE_FROM_BACKUP_LABEL = "Restore from backup…";
+
 /** The compact line, which points at the header's "New" menu (#5848). */
 export const COMPACT_EMPTY_TEXT = "No saved connections. Add one with “New” above.";
 

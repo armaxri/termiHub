@@ -8,7 +8,8 @@ import type { ConnectionTypeInfo } from "@/services/api";
  * Each reason now gets its own copy:
  *
  * - `no-tab` — nothing (or a non-connection tab such as Settings) is active;
- *   the placeholder offers a New Terminal action.
+ *   the sidebar's first-use empty state (#8539): "No files to browse yet",
+ *   {@link FILE_BROWSER_PURPOSE} and the ways in (New terminal, …).
  * - `unsupported` — the active connection's type has no file system; the copy
  *   names the type by its display label (e.g. "Serial connections have no file
  *   system").
@@ -25,11 +26,20 @@ export type FileBrowserPlaceholder =
   | { kind: "connecting" }
   | { kind: "unavailable" };
 
-/** Copy for a {@link FileBrowserPlaceholder}, in sentence case. */
-export function fileBrowserPlaceholderTitle(placeholder: FileBrowserPlaceholder): string {
+/**
+ * What the File browser is for: the purpose line of its first-use empty state
+ * (#8539), under the "No files to browse yet" title, as every sidebar area's
+ * `SidebarEmptyState` has one.
+ */
+export const FILE_BROWSER_PURPOSE =
+  "Browse the files of the terminal or connection you have open, or of this computer.";
+
+/** A placeholder other than the first-use empty state: a single line of status. */
+export type FileBrowserStatusPlaceholder = Exclude<FileBrowserPlaceholder, { kind: "no-tab" }>;
+
+/** Copy for a {@link FileBrowserStatusPlaceholder}, in sentence case. */
+export function fileBrowserPlaceholderTitle(placeholder: FileBrowserStatusPlaceholder): string {
   switch (placeholder.kind) {
-    case "no-tab":
-      return "Open a terminal or connection to browse its files";
     case "unsupported":
       return `${placeholder.typeLabel} connections have no file system`;
     case "disabled":

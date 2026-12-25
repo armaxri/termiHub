@@ -180,6 +180,19 @@ export function agentsChipCopy({
   };
 }
 
+/**
+ * The status-bar schedule chip's blocked count (#8539). A blocked schedule is
+ * also on, so the chip counts each schedule once: "1 schedule blocked" when
+ * every schedule that is on is blocked, otherwise "1 of 3 schedules blocked",
+ * never "1 schedule blocked · 1 on", which reads as two schedules. `word` is
+ * the state's word as the chip shows it ("blocked").
+ */
+export function schedulesBlockedCount(blocked: number, enabled: number, word: string): string {
+  return blocked >= enabled
+    ? `${countOf(blocked, "schedule")} ${word}`
+    : `${blocked} of ${countOf(enabled, "schedule")} ${word}`;
+}
+
 /** "1 update" / "3 updates". */
 export function updateCount(count: number): string {
   return countOf(count, "update");

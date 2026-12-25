@@ -12,6 +12,7 @@ import { setupFileBrowsersRegion } from "@/test/fileBrowsersRegionTestHarness";
 import { flushAsync } from "@/test/flushAsync";
 import { seedLayoutState } from "@/test/layoutState";
 import { FileBrowser } from "./FileBrowser";
+import { FILE_BROWSER_PURPOSE } from "./fileBrowserPlaceholder";
 import { TooltipProvider } from "@/components/ui";
 import type { ConnectionTypeInfo } from "@/services/api";
 import type { TerminalTab, LeafPanel } from "@/types/terminal";
@@ -104,7 +105,11 @@ describe("FileBrowser — empty states (#5299)", () => {
   it("tells the user to open a tab when none is open, and offers New Terminal", async () => {
     await renderBrowser();
     const placeholder = q("file-browser-placeholder");
-    expect(placeholder?.textContent).toContain("Open a terminal or connection to browse its files");
+    // The shared sidebar first-use shape (#8539): a title, then the purpose.
+    expect(placeholder?.querySelector(".ui-empty__title")?.textContent).toBe(
+      "No files to browse yet"
+    );
+    expect(placeholder?.textContent).toContain(FILE_BROWSER_PURPOSE);
     expect(placeholder?.textContent).not.toContain("connection type");
     expect(q("file-browser-placeholder-new-terminal")).not.toBeNull();
   });
