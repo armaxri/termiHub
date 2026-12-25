@@ -25,7 +25,7 @@ import { DefaultNumberInput } from "./DefaultNumberInput";
 import { SettingDefaultMarker } from "./SettingDefaultMarker";
 import { SettingsField } from "./SettingsField";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
-import { INTERFACE_ZOOM_ANCHOR } from "./settingsAnchors";
+import { INTERFACE_ZOOM_ANCHOR, settingAnchor } from "./settingsAnchors";
 
 /** Visible label of each Reduce motion choice. */
 export const REDUCE_MOTION_LABELS: Record<ReduceMotionChoice, string> = {
@@ -122,6 +122,7 @@ export function AccessibilitySettings({
         <div className="settings-panel__category">
           <SettingsSectionHeading>Accessibility</SettingsSectionHeading>
           <SettingsField
+            anchor={settingAnchor("screenReaderMode")}
             label="Screen reader mode"
             hint="Let screen readers such as VoiceOver, NVDA and JAWS read terminal output."
             help="Adds some rendering overhead, so turn it on only if you use a screen reader."
@@ -145,6 +146,7 @@ export function AccessibilitySettings({
           <SettingsSectionHeading>Motion</SettingsSectionHeading>
           {show("reduceMotion") && (
             <SettingsField
+              anchor={settingAnchor("reduceMotion")}
               label="Reduce motion"
               hint={`Your system currently asks for ${systemReduced ? "reduced" : "full"} motion.`}
               hintTestId="settings-reduce-motion-hint"
@@ -175,6 +177,7 @@ export function AccessibilitySettings({
           )}
           {show("a11yCursorBlink") && (
             <SettingsField
+              anchor={settingAnchor("a11yCursorBlink")}
               label="Cursor blink"
               hint="A blinking cursor can distract. The same setting as under Terminal."
               hintTestId="settings-a11y-cursor-blink-hint"
@@ -191,6 +194,7 @@ export function AccessibilitySettings({
           )}
           {show("a11yCursorStyle") && (
             <AccessibilityLinkRow
+              anchor={settingAnchor("a11yCursorStyle")}
               label="Cursor style"
               hint={`The terminal cursor is ${CURSOR_STYLE_TEXT[settings.cursorStyle ?? "block"]}. Change it under Terminal.`}
               category="terminal"
@@ -250,8 +254,9 @@ export function AccessibilitySettings({
           )}
           {show("a11yTextSize") && (
             <AccessibilityLinkRow
+              anchor={settingAnchor("a11yTextSize")}
               label="Text size"
-              hint={`The terminal font is ${
+              hint={`The terminal and editor font is ${
                 settings.fontSize ?? DEFAULT_FONT_SIZE
               } px. Change it, and the line height, under Appearance.`}
               category="appearance"
@@ -267,6 +272,7 @@ export function AccessibilitySettings({
           <SettingsSectionHeading>Contrast</SettingsSectionHeading>
           {show("strongerTerminalContrast") && (
             <SettingsField
+              anchor={settingAnchor("strongerTerminalContrast")}
               label="Stronger terminal contrast"
               hint={
                 highContrastTheme
@@ -292,6 +298,7 @@ export function AccessibilitySettings({
           )}
           {show("a11yTheme") && (
             <AccessibilityLinkRow
+              anchor={settingAnchor("a11yTheme")}
               label="Theme and colors"
               hint={themeHint(settings.theme)}
               category="appearance"

@@ -30,6 +30,7 @@ import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { SettingsField } from "./SettingsField";
 import { registeredDefaultState } from "./settingDefaultRules";
 import { CheckForUpdatesButton } from "./CheckForUpdatesButton";
+import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
 
 /** Id of the page's release-notes box (the toggle's `aria-controls`). */
 const NOTES_ID = "update-settings-notes";
@@ -150,7 +151,10 @@ export function UpdateSettings({
       {showHeading && <SettingsSectionHeading>Updates</SettingsSectionHeading>}
 
       {statusShown && (
-        <div className="settings-panel__section">
+        <div
+          {...settingAnchorProps(settingAnchor("updateStatus"))}
+          className="settings-panel__section"
+        >
           <BuildInfoBlock
             data-testid="update-build-info"
             versionTestId="update-current-version"
@@ -282,6 +286,7 @@ export function UpdateSettings({
         <div className="settings-panel__section">
           {/* One toggle, not two radio cards (#5846); develop defaults it on. */}
           <SettingsField
+            anchor={settingAnchor("updateAutoCheck")}
             label="Check for updates automatically"
             hint="On startup and every 24 hours. “Check for updates” always works."
             hintTestId="update-auto-check-hint"

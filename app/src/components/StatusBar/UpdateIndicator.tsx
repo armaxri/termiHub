@@ -3,6 +3,7 @@ import { useAppInfo } from "@/hooks/useAppInfo";
 import { StatusDot } from "@/components/ui";
 import { appUpdateAttention } from "@/utils/attention";
 import { useUpdateChip } from "./useUpdateChip";
+import { StatusBarTip } from "./StatusBarTip";
 
 /**
  * Update chip in the status bar. The status bar holds live state only
@@ -63,24 +64,27 @@ export function UpdateIndicator() {
   // control that does nothing (#6155).
   if (!chip) {
     return (
-      <span className="status-bar__item" title={title} data-testid="update-indicator">
-        {content}
-      </span>
+      <StatusBarTip content={title}>
+        <span className="status-bar__item" data-testid="update-indicator">
+          {content}
+        </span>
+      </StatusBarTip>
     );
   }
 
   return (
-    <button
-      type="button"
-      className={`status-bar__item status-bar__item--interactive update-indicator--${chip.kind}`}
-      onClick={handleClick}
-      disabled={install.phase === "restarting"}
-      title={title}
-      data-testid="update-indicator"
-      data-state={chip.kind}
-      style={{ cursor: "pointer" }}
-    >
-      {content}
-    </button>
+    <StatusBarTip content={title}>
+      <button
+        type="button"
+        className={`status-bar__item status-bar__item--interactive update-indicator--${chip.kind}`}
+        onClick={handleClick}
+        disabled={install.phase === "restarting"}
+        data-testid="update-indicator"
+        data-state={chip.kind}
+        style={{ cursor: "pointer" }}
+      >
+        {content}
+      </button>
+    </StatusBarTip>
   );
 }

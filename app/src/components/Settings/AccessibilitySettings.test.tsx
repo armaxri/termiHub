@@ -227,7 +227,7 @@ describe("AccessibilitySettings", () => {
     });
 
     it.each([
-      ["settings-a11y-text-size-link", "appearance", "14 px"],
+      ["settings-a11y-text-size-link", "appearance", "The terminal and editor font is 14 px"],
       ["settings-a11y-theme-link", "appearance", "contrast-checked"],
       ["settings-a11y-cursor-style-link", "terminal", "a block"],
     ])("links %s to the page that owns it", (testId, category, hintText) => {

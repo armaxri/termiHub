@@ -42,11 +42,12 @@ import {
   Tooltip,
   Spinner,
   toast,
-  DropdownMenuContent,
-  DropdownMenuRoot,
-  DropdownMenuTrigger,
   MenuItem,
+  MenuLabel,
+  MenuRadioGroup,
+  MenuRadioItem,
   MenuSeparator,
+  MenuTick,
   TOAST_AVOID_PROPS,
   StatusDot,
   StopIcon,
@@ -118,6 +119,8 @@ import {
   connectionVerb,
   graphicalConnectionState,
 } from "@/utils/connectionStateCopy";
+import { StatusBarTip } from "./StatusBarTip";
+import { StatusBarMenu } from "./StatusBarMenu";
 
 /**
  * Format a kB count (as reported by the system monitor) into a human-readable,
@@ -332,14 +335,15 @@ function WindowIndicator() {
   if (count <= 1) return null;
 
   return (
-    <span
-      className="status-bar__item status-bar__item--with-icon"
-      data-testid="status-bar-window"
-      title={name}
-    >
-      <AppWindow size={ICON_SIZE.xs} />
-      <span className="status-bar__label">{name}</span>
-    </span>
+    <StatusBarTip content={name}>
+      <span
+        className="status-bar__item status-bar__item--with-icon"
+        data-testid="status-bar-window"
+      >
+        <AppWindow size={ICON_SIZE.xs} />
+        <span className="status-bar__label">{name}</span>
+      </span>
+    </StatusBarTip>
   );
 }
 
@@ -410,27 +414,30 @@ function RemoteDesktopStatus() {
   const label = parts.join(" · ");
 
   return (
-    <span
-      className="status-bar__item status-bar__item--with-icon"
-      data-testid="status-bar-remote-desktop"
-      title={`Remote desktop: ${label}`}
-    >
-      <ConnectionTypeIcon type={activeTab.config.type} size={ICON_SIZE.xs} aria-hidden />
-      <StatusBarName text={label} />
-    </span>
+    <StatusBarTip content={`Remote desktop: ${label}`}>
+      <span
+        className="status-bar__item status-bar__item--with-icon"
+        data-testid="status-bar-remote-desktop"
+      >
+        <ConnectionTypeIcon type={activeTab.config.type} size={ICON_SIZE.xs} aria-hidden />
+        <StatusBarName text={label} />
+      </span>
+    </StatusBarTip>
   );
 }
 
 /**
- * Terminal output syntax-highlighting indicator + quick toggle (epic #1696,
- * child #1704).
+ * Terminal output syntax-highlighting indicator and menu (epic #1696, child
+ * #1704, #8716).
  *
- * For the active terminal session it shows "Highlighting: ON/OFF" reflecting
+ * For the active terminal session it shows "Highlighting: On/Off" reflecting
  * the resolved state — the global config folded with the per-connection
  * override ({@link resolveHighlightingConfig}) — plus the runtime per-session
- * toggle. Clicking flips the non-persisted per-session toggle
- * (`setSessionHighlighting`) that the terminal engine reacts to (#1700), so a
- * reconnect/reopen (new session id) returns to the resolved default.
+ * toggle. Clicking opens a menu with "On" and "Off for this session", the
+ * current one ticked, and "Highlighting settings…"; choosing sets the
+ * non-persisted per-session toggle (`setSessionHighlighting`) that the
+ * terminal engine reacts to (#1700), so a reconnect/reopen (new session id)
+ * returns to the resolved default. A click alone never flips it.
  *
  * Stays hidden unless the feature is globally enabled or already effectively on
  * for this session, keeping the status bar uncluttered until highlighting is in
@@ -451,6 +458,7 @@ function HighlightingIndicator() {
     sessionId ? s.sessionHighlighting[sessionId] : undefined
   );
   const setSessionHighlighting = useAppStore((s) => s.setSessionHighlighting);
+  const openSettingsTab = useAppStore((s) => s.openSettingsTab);
 
   if (!activeTab || !sessionId) return null;
 
@@ -462,23 +470,46 @@ function HighlightingIndicator() {
   // effectively on for this session via a per-connection/-session override.
   if (!globalEnabled && !effective) return null;
 
-  const tooltip = effective
-    ? "Syntax highlighting is on for this session — click to turn off"
-    : "Syntax highlighting is off for this session — click to turn on";
+  const label = effective
+    ? "Syntax highlighting is on for this session. Click to change it."
+    : "Syntax highlighting is off for this session. Click to change it.";
 
   return (
-    <Tooltip content={tooltip} side="top">
-      <button
-        className="status-bar__item status-bar__item--interactive"
-        aria-label={tooltip}
-        aria-pressed={effective}
-        data-testid="status-bar-highlighting"
-        onClick={() => setSessionHighlighting(sessionId, !effective)}
+    <StatusBarMenu
+      label={label}
+      testId="status-bar-highlighting"
+      triggerAttributes={{ "data-highlighting": effective ? "on" : "off" }}
+      menuTestId="status-bar-highlighting-menu"
+      value={
+        <>
+          <Highlighter size={ICON_SIZE.xs} aria-hidden />
+          <span className="status-bar__label">Highlighting: {effective ? "On" : "Off"}</span>
+        </>
+      }
+    >
+      <MenuLabel>Highlighting for this session</MenuLabel>
+      <MenuRadioGroup
+        value={effective ? "on" : "off"}
+        onValueChange={(value) => {
+          const on = value === "on";
+          if (on !== effective) setSessionHighlighting(sessionId, on);
+        }}
       >
-        <Highlighter size={ICON_SIZE.xs} />
-        <span className="status-bar__label">Highlighting: {effective ? "ON" : "OFF"}</span>
-      </button>
-    </Tooltip>
+        <MenuRadioItem value="on" icon={<MenuTick />} data-testid="status-bar-highlighting-on">
+          On
+        </MenuRadioItem>
+        <MenuRadioItem value="off" icon={<MenuTick />} data-testid="status-bar-highlighting-off">
+          Off for this session
+        </MenuRadioItem>
+      </MenuRadioGroup>
+      <MenuSeparator />
+      <MenuItem
+        onSelect={() => openSettingsTab({ category: "terminal" })}
+        data-testid="status-bar-highlighting-settings"
+      >
+        Highlighting settings…
+      </MenuItem>
+    </StatusBarMenu>
   );
 }
 
@@ -910,13 +941,14 @@ function MonitoringStatus() {
     const parsedError = monitoringError ? parseBackendError(monitoringError) : null;
     if (!monitoringLoading && parsedError?.code === AGENT_OUTDATED_CODE) {
       return (
-        <span
-          className="status-bar__item monitoring-status__error"
-          title="This session runs on a remote agent that is too old to monitor it. Update the agent on this host to see its system stats."
-          data-testid="monitoring-agent-outdated"
-        >
-          Update agent to monitor
-        </span>
+        <StatusBarTip content="This session runs on a remote agent that is too old to monitor it. Update the agent on this host to see its system stats.">
+          <span
+            className="status-bar__item monitoring-status__error"
+            data-testid="monitoring-agent-outdated"
+          >
+            Update agent to monitor
+          </span>
+        </StatusBarTip>
       );
     }
 
@@ -1022,14 +1054,15 @@ function MonitoringStatus() {
         onRetry={handleRetry}
       />
       {isPausedBadge && (
-        <span
-          className="status-bar__item monitoring-status__paused-badge"
-          title="Monitoring is paused — collection is stopped but the connection stays open."
-          data-testid="monitoring-paused"
-        >
-          <Pause size={ICON_SIZE.xs} />
-          Paused
-        </span>
+        <StatusBarTip content="Monitoring is paused — collection is stopped but the connection stays open.">
+          <span
+            className="status-bar__item monitoring-status__paused-badge"
+            data-testid="monitoring-paused"
+          >
+            <Pause size={ICON_SIZE.xs} />
+            Paused
+          </span>
+        </StatusBarTip>
       )}
       {/*
         Offline says *why* (#3301): unreadable remote output, a lost connection,
@@ -1066,14 +1099,15 @@ function MonitoringStatus() {
             Recovery flips the status back to "live" and un-dims them.
           */}
           {isStale && (
-            <span
-              className="status-bar__item monitoring-status__stale-badge"
-              title="Monitoring data is stale — the connection dropped and the numbers below are frozen at their last-known values."
-              data-testid="monitoring-stale"
-            >
-              <MEANING_ICONS.warning className={MEANING_TONE_CLASS.warning} size={ICON_SIZE.xs} />
-              Stale
-            </span>
+            <StatusBarTip content="Monitoring data is stale — the connection dropped and the numbers below are frozen at their last-known values.">
+              <span
+                className="status-bar__item monitoring-status__stale-badge"
+                data-testid="monitoring-stale"
+              >
+                <MEANING_ICONS.warning className={MEANING_TONE_CLASS.warning} size={ICON_SIZE.xs} />
+                Stale
+              </span>
+            </StatusBarTip>
           )}
           {/*
             The bounded reconnect campaign moves the collector loop to
@@ -1083,14 +1117,15 @@ function MonitoringStatus() {
             frozen values as live. Recovery flips the status back to "live".
           */}
           {isReconnecting && (
-            <span
-              className="status-bar__item monitoring-status__reconnecting-badge"
-              title="Monitoring lost the connection and is reconnecting — the numbers below are frozen at their last-known values until it recovers."
-              data-testid="monitoring-reconnecting"
-            >
-              <Spinner size="xs" label={null} />
-              {connectionStateHeading("reconnecting")}
-            </span>
+            <StatusBarTip content="Monitoring lost the connection and is reconnecting — the numbers below are frozen at their last-known values until it recovers.">
+              <span
+                className="status-bar__item monitoring-status__reconnecting-badge"
+                data-testid="monitoring-reconnecting"
+              >
+                <Spinner size="xs" label={null} />
+                {connectionStateHeading("reconnecting")}
+              </span>
+            </StatusBarTip>
           )}
           {/*
             Each metric is a status item of its own (#6390): Swap and Net go
@@ -1114,27 +1149,30 @@ function MonitoringStatus() {
                 staleModifier={staleModifier}
               />
             ) : monitoringSampleCount < 2 ? null : (
-              <span
-                className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeveritySafe(monitoringStats.cpuUsagePercent)}${staleModifier}`}
-                role="group"
-                aria-label={
-                  named(`CPU ${formatStatusPercent(monitoringStats.cpuUsagePercent)}`).name
-                }
-                title={
+              <StatusBarTip
+                content={
                   named(
                     `CPU ${formatStatusPercent(monitoringStats.cpuUsagePercent)}`,
                     `${monitoringStats.cpuUsagePercent.toFixed(1)}%`
                   ).title
                 }
-                data-testid="monitoring-cpu"
-                data-status-warning={
-                  statusStatSeveritySafe(monitoringStats.cpuUsagePercent) === "normal"
-                    ? undefined
-                    : "true"
-                }
               >
-                CPU {formatStatusPercent(monitoringStats.cpuUsagePercent)}
-              </span>
+                <span
+                  className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeveritySafe(monitoringStats.cpuUsagePercent)}${staleModifier}`}
+                  role="group"
+                  aria-label={
+                    named(`CPU ${formatStatusPercent(monitoringStats.cpuUsagePercent)}`).name
+                  }
+                  data-testid="monitoring-cpu"
+                  data-status-warning={
+                    statusStatSeveritySafe(monitoringStats.cpuUsagePercent) === "normal"
+                      ? undefined
+                      : "true"
+                  }
+                >
+                  CPU {formatStatusPercent(monitoringStats.cpuUsagePercent)}
+                </span>
+              </StatusBarTip>
             )}
           </StatusBarSlot>
           <StatusBarSlot id="metric-mem" priority={42} label="Memory" group={metricGroup}>
@@ -1147,27 +1185,30 @@ function MonitoringStatus() {
                 staleModifier={staleModifier}
               />
             ) : (
-              <span
-                className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeveritySafe(monitoringStats.memoryUsedPercent)}${staleModifier}`}
-                role="group"
-                aria-label={
-                  named(`Mem ${formatStatusPercent(monitoringStats.memoryUsedPercent)}`).name
-                }
-                title={
+              <StatusBarTip
+                content={
                   named(
                     `Mem ${formatStatusPercent(monitoringStats.memoryUsedPercent)}`,
                     `${formatKb(monitoringStats.memoryTotalKb - monitoringStats.memoryAvailableKb)} / ${formatKb(monitoringStats.memoryTotalKb)}`
                   ).title
                 }
-                data-testid="monitoring-mem"
-                data-status-warning={
-                  statusStatSeveritySafe(monitoringStats.memoryUsedPercent) === "normal"
-                    ? undefined
-                    : "true"
-                }
               >
-                Mem {formatStatusPercent(monitoringStats.memoryUsedPercent)}
-              </span>
+                <span
+                  className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeveritySafe(monitoringStats.memoryUsedPercent)}${staleModifier}`}
+                  role="group"
+                  aria-label={
+                    named(`Mem ${formatStatusPercent(monitoringStats.memoryUsedPercent)}`).name
+                  }
+                  data-testid="monitoring-mem"
+                  data-status-warning={
+                    statusStatSeveritySafe(monitoringStats.memoryUsedPercent) === "normal"
+                      ? undefined
+                      : "true"
+                  }
+                >
+                  Mem {formatStatusPercent(monitoringStats.memoryUsedPercent)}
+                </span>
+              </StatusBarTip>
             )}
           </StatusBarSlot>
           <StatusBarSlot id="metric-disk" priority={40} label="Disk" group={metricGroup}>
@@ -1180,27 +1221,30 @@ function MonitoringStatus() {
                 staleModifier={staleModifier}
               />
             ) : (
-              <span
-                className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeveritySafe(monitoringStats.diskUsedPercent)}${staleModifier}`}
-                role="group"
-                aria-label={
-                  named(`Disk ${formatStatusPercent(monitoringStats.diskUsedPercent)}`).name
-                }
-                title={
+              <StatusBarTip
+                content={
                   named(
                     `Disk ${formatStatusPercent(monitoringStats.diskUsedPercent)}`,
                     `${formatKb(monitoringStats.diskUsedKb)} / ${formatKb(monitoringStats.diskTotalKb)}`
                   ).title
                 }
-                data-testid="monitoring-disk"
-                data-status-warning={
-                  statusStatSeveritySafe(monitoringStats.diskUsedPercent) === "normal"
-                    ? undefined
-                    : "true"
-                }
               >
-                Disk {formatStatusPercent(monitoringStats.diskUsedPercent)}
-              </span>
+                <span
+                  className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeveritySafe(monitoringStats.diskUsedPercent)}${staleModifier}`}
+                  role="group"
+                  aria-label={
+                    named(`Disk ${formatStatusPercent(monitoringStats.diskUsedPercent)}`).name
+                  }
+                  data-testid="monitoring-disk"
+                  data-status-warning={
+                    statusStatSeveritySafe(monitoringStats.diskUsedPercent) === "normal"
+                      ? undefined
+                      : "true"
+                  }
+                >
+                  Disk {formatStatusPercent(monitoringStats.diskUsedPercent)}
+                </span>
+              </StatusBarTip>
             )}
           </StatusBarSlot>
           {/*
@@ -1213,27 +1257,30 @@ function MonitoringStatus() {
             {shownMetrics.has("swap") &&
               monitoringStats.swapTotalKb > 0 &&
               !isMetricUnavailable(monitoringStats, "swap") && (
-                <span
-                  className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeveritySafe(monitoringStats.swapUsedPercent)}${staleModifier}`}
-                  role="group"
-                  aria-label={
-                    named(`Swap ${formatStatusPercent(monitoringStats.swapUsedPercent)}`).name
-                  }
-                  title={
+                <StatusBarTip
+                  content={
                     named(
                       `Swap ${formatStatusPercent(monitoringStats.swapUsedPercent)}`,
                       `${formatKb(monitoringStats.swapUsedKb)} / ${formatKb(monitoringStats.swapTotalKb)}`
                     ).title
                   }
-                  data-testid="monitoring-swap"
-                  data-status-warning={
-                    statusStatSeveritySafe(monitoringStats.swapUsedPercent) === "normal"
-                      ? undefined
-                      : "true"
-                  }
                 >
-                  Swap {formatStatusPercent(monitoringStats.swapUsedPercent)}
-                </span>
+                  <span
+                    className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeveritySafe(monitoringStats.swapUsedPercent)}${staleModifier}`}
+                    role="group"
+                    aria-label={
+                      named(`Swap ${formatStatusPercent(monitoringStats.swapUsedPercent)}`).name
+                    }
+                    data-testid="monitoring-swap"
+                    data-status-warning={
+                      statusStatSeveritySafe(monitoringStats.swapUsedPercent) === "normal"
+                        ? undefined
+                        : "true"
+                    }
+                  >
+                    Swap {formatStatusPercent(monitoringStats.swapUsedPercent)}
+                  </span>
+                </StatusBarTip>
               )}
           </StatusBarSlot>
           {/*
@@ -1253,29 +1300,32 @@ function MonitoringStatus() {
                 staleModifier={staleModifier}
               />
             ) : (
-              <span
-                className={`status-bar__item monitoring-status__stat${staleModifier}`}
-                role="group"
-                aria-label={
-                  named(
-                    `Network ${formatRate(monitoringStats.netRxBytesPerSec) || "0 B/s"} down, ${
-                      formatRate(monitoringStats.netTxBytesPerSec) || "0 B/s"
-                    } up`
-                  ).name
-                }
-                title={
+              <StatusBarTip
+                content={
                   named(
                     `Network ${formatRate(monitoringStats.netRxBytesPerSec) || "0 B/s"} down, ${
                       formatRate(monitoringStats.netTxBytesPerSec) || "0 B/s"
                     } up`
                   ).title
                 }
-                data-testid="monitoring-net"
               >
-                {`Net ↓${formatRate(monitoringStats.netRxBytesPerSec) || "0 B/s"} ↑${
-                  formatRate(monitoringStats.netTxBytesPerSec) || "0 B/s"
-                }`}
-              </span>
+                <span
+                  className={`status-bar__item monitoring-status__stat${staleModifier}`}
+                  role="group"
+                  aria-label={
+                    named(
+                      `Network ${formatRate(monitoringStats.netRxBytesPerSec) || "0 B/s"} down, ${
+                        formatRate(monitoringStats.netTxBytesPerSec) || "0 B/s"
+                      } up`
+                    ).name
+                  }
+                  data-testid="monitoring-net"
+                >
+                  {`Net ↓${formatRate(monitoringStats.netRxBytesPerSec) || "0 B/s"} ↑${
+                    formatRate(monitoringStats.netTxBytesPerSec) || "0 B/s"
+                  }`}
+                </span>
+              </StatusBarTip>
             )}
           </StatusBarSlot>
         </>
@@ -1409,18 +1459,21 @@ function MonitoringDetailDropdown({
       : (host ?? undefined);
   return (
     <>
-      <DropdownMenuRoot>
-        <DropdownMenuTrigger asChild>
-          <button
-            className="status-bar__item status-bar__item--interactive monitoring-status__host"
-            // The host may be cut or shown as its icon only (#6390), so the
-            // title names it whole; while connecting / reconnecting it says so,
-            // which the collapsed spinner label does not spell out.
-            title={hostTitle}
-            // Its short form may be the icon alone (#6415): the name stays whole here.
-            aria-label={hostTitle ? `Host stats: ${hostTitle}` : "Host stats"}
-            data-testid="monitoring-host"
-          >
+      <StatusBarMenu
+        // The host may be cut or shown as its icon only (#6390), so the
+        // tooltip names it whole; while connecting / reconnecting it says so,
+        // which the collapsed spinner label does not spell out.
+        tooltip={hostTitle ?? null}
+        // Its short form may be the icon alone (#6415): the name stays whole here.
+        label={hostTitle ? `Host stats: ${hostTitle}` : "Host stats"}
+        testId="monitoring-host"
+        className="monitoring-status__host"
+        width="wide"
+        collisionPadding={8}
+        menuClassName="monitoring-menu"
+        menuTestId="monitoring-menu"
+        value={
+          <>
             {showSpinner ? (
               <Spinner size="xs" label={null} />
             ) : (
@@ -1432,150 +1485,141 @@ function MonitoringDetailDropdown({
               host
               hideCompact={besideSsh}
             />
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent
-          width="wide"
-          side="top"
-          align="start"
-          sideOffset={4}
-          collisionPadding={8}
-          className="monitoring-menu"
-          data-testid="monitoring-menu"
-        >
-          {/* Headed by the name the user knows (#5840) — the host as configured,
+          </>
+        }
+      >
+        {/* Headed by the name the user knows (#5840) — the host as configured,
               the same text as the chip; the resolved hostname is a muted row. */}
-          {host && (
-            <div className="monitoring-menu__heading" data-testid="monitoring-menu-host">
-              {host}
-            </div>
-          )}
-          {/* The state first (#8334): what is wrong, how old the numbers are, Retry. */}
-          {menuState !== "live" && (
-            <>
-              <MonitoringMenuStateLine state={menuState} reason={statusReason} onRetry={onRetry} />
-              <MenuSeparator />
-            </>
-          )}
-          {stats && <MonitoringHostInfo stats={stats} configuredHost={host} />}
-          {/* A state line already closed with a separator above. */}
-          {(stats || (host && menuState === "live")) && <MenuSeparator />}
-          {/*
+        {host && (
+          <div className="monitoring-menu__heading" data-testid="monitoring-menu-host">
+            {host}
+          </div>
+        )}
+        {/* The state first (#8334): what is wrong, how old the numbers are, Retry. */}
+        {menuState !== "live" && (
+          <>
+            <MonitoringMenuStateLine state={menuState} reason={statusReason} onRetry={onRetry} />
+            <MenuSeparator />
+          </>
+        )}
+        {stats && <MonitoringHostInfo stats={stats} configuredHost={host} />}
+        {/* A state line already closed with a separator above. */}
+        {(stats || (host && menuState === "live")) && <MenuSeparator />}
+        {/*
             One compact row per metric (#5628): label, inline mini-sparkline and
             the latest value, rendered only once a metric has a real
             (post-priming) sample. The full charts live in View history.
           */}
-          {hasAnyHistory && (
-            <>
-              <MonitoringMetricRows blocks={metricBlocks} frozen={frozen} />
-              {/* Open the fuller history panel with larger time-series charts. */}
-              <MenuItem onSelect={() => setHistoryOpen(true)} data-testid="monitoring-history-open">
-                <LineChart size={ICON_SIZE.sm} />
-                View history
-              </MenuItem>
-              <MenuSeparator />
-            </>
-          )}
-          {/*
+        {hasAnyHistory && (
+          <>
+            <MonitoringMetricRows blocks={metricBlocks} frozen={frozen} />
+            {/* Open the fuller history panel with larger time-series charts. */}
+            <MenuItem onSelect={() => setHistoryOpen(true)} data-testid="monitoring-history-open">
+              <LineChart size={ICON_SIZE.sm} />
+              View history
+            </MenuItem>
+            <MenuSeparator />
+          </>
+        )}
+        {/*
             Per-core CPU mini-bars (#3178). Rendered only when the collector
             supplies per-core data — empty for a non-Linux SSH remote or an older
             agent — so hosts without it are unaffected.
           */}
-          {stats && stats.perCoreCpuPercent.length > 0 && (
-            <>
-              <PerCoreCpuBars values={stats.perCoreCpuPercent} frozen={frozen} />
-              <MenuSeparator />
-            </>
-          )}
-          {/* Process list + kill — opens the process table panel. */}
-          {monitorKey && actions.processes && (
-            <>
-              {stats && isMetricUnavailable(stats, "processes") ? (
-                // The stats fallback cannot list processes (#3202): say so
-                // rather than open a panel that can only fail.
-                <MenuItem disabled data-testid="monitoring-processes-unavailable">
-                  <ListTree size={ICON_SIZE.sm} />
-                  {unavailableTitle("Processes", stats)}
-                </MenuItem>
-              ) : (
-                <MenuItem
-                  onSelect={() => setProcessesOpen(true)}
-                  data-testid="monitoring-processes-open"
-                >
-                  <ListTree size={ICON_SIZE.sm} />
-                  View processes
-                </MenuItem>
-              )}
-              <MenuSeparator />
-            </>
-          )}
-          {/*
+        {stats && stats.perCoreCpuPercent.length > 0 && (
+          <>
+            <PerCoreCpuBars values={stats.perCoreCpuPercent} frozen={frozen} />
+            <MenuSeparator />
+          </>
+        )}
+        {/* Process list + kill — opens the process table panel. */}
+        {monitorKey && actions.processes && (
+          <>
+            {stats && isMetricUnavailable(stats, "processes") ? (
+              // The stats fallback cannot list processes (#3202): say so
+              // rather than open a panel that can only fail.
+              <MenuItem disabled data-testid="monitoring-processes-unavailable">
+                <ListTree size={ICON_SIZE.sm} />
+                {unavailableTitle("Processes", stats)}
+              </MenuItem>
+            ) : (
+              <MenuItem
+                onSelect={() => setProcessesOpen(true)}
+                data-testid="monitoring-processes-open"
+              >
+                <ListTree size={ICON_SIZE.sm} />
+                View processes
+              </MenuItem>
+            )}
+            <MenuSeparator />
+          </>
+        )}
+        {/*
             Pause / Resume — keeps the transport open, toggles collection (#1233).
             Each lifecycle item says what it does (#5840), so Pause and Stop are
             never two names for the same thing. Before the first sample there
             are no numbers to keep, so the line says so (#8441).
           */}
-          {!actions.pause ? null : paused ? (
-            <MenuItem
-              onSelect={() => onSetPaused(false)}
-              disabled={!monitorKey}
-              icon={<Play size={ICON_SIZE.sm} />}
-              description={stats ? RESUME_DESCRIPTION : RESUME_NO_DATA_DESCRIPTION}
-              data-testid="monitoring-resume-btn"
-            >
-              Resume monitoring
-            </MenuItem>
-          ) : (
-            <MenuItem
-              onSelect={() => onSetPaused(true)}
-              disabled={!monitorKey}
-              icon={<Pause size={ICON_SIZE.sm} />}
-              description={stats ? PAUSE_DESCRIPTION : PAUSE_NO_DATA_DESCRIPTION}
-              data-testid="monitoring-pause-btn"
-            >
-              Pause monitoring
-            </MenuItem>
-          )}
-
-          {/* Cancel an in-flight connect (#1233); Retry sits under the state line. */}
-          {isConnecting && (
-            <MenuItem
-              onSelect={() => onCancel()}
-              disabled={!monitorKey}
-              data-testid="monitoring-cancel-btn"
-            >
-              <X size={ICON_SIZE.sm} />
-              {connectionVerb("abort")}
-            </MenuItem>
-          )}
-
-          {/* Refresh interval as one "Refresh: 2 s ▸" submenu row (#1233, #5628);
-              hidden while nothing is collected (#8334). */}
-          {actions.refresh && (
-            <>
-              <MenuSeparator />
-              <MonitoringRefreshSubmenu
-                intervalMs={intervalMs}
-                enabled={!!monitorKey}
-                onSetInterval={onSetInterval}
-              />
-            </>
-          )}
-
-          {/* Every block above ends in a separator when Pause, Abort and Refresh are all hidden. */}
-          {(actions.pause || isConnecting || actions.refresh) && <MenuSeparator />}
-
-          {/* Only the readings stop, never the session (#5750), so not "Disconnect". */}
+        {!actions.pause ? null : paused ? (
           <MenuItem
-            onSelect={onStop}
-            icon={<StopIcon size={ICON_SIZE.sm} data-testid="monitoring-stop-icon" />}
-            description={STOP_DESCRIPTION}
-            data-testid="monitoring-stop"
+            onSelect={() => onSetPaused(false)}
+            disabled={!monitorKey}
+            icon={<Play size={ICON_SIZE.sm} />}
+            description={stats ? RESUME_DESCRIPTION : RESUME_NO_DATA_DESCRIPTION}
+            data-testid="monitoring-resume-btn"
           >
-            Stop monitoring
+            Resume monitoring
           </MenuItem>
-        </DropdownMenuContent>
-      </DropdownMenuRoot>
+        ) : (
+          <MenuItem
+            onSelect={() => onSetPaused(true)}
+            disabled={!monitorKey}
+            icon={<Pause size={ICON_SIZE.sm} />}
+            description={stats ? PAUSE_DESCRIPTION : PAUSE_NO_DATA_DESCRIPTION}
+            data-testid="monitoring-pause-btn"
+          >
+            Pause monitoring
+          </MenuItem>
+        )}
+
+        {/* Cancel an in-flight connect (#1233); Retry sits under the state line. */}
+        {isConnecting && (
+          <MenuItem
+            onSelect={() => onCancel()}
+            disabled={!monitorKey}
+            data-testid="monitoring-cancel-btn"
+          >
+            <X size={ICON_SIZE.sm} />
+            {connectionVerb("abort")}
+          </MenuItem>
+        )}
+
+        {/* Refresh interval as one "Refresh: 2 s ▸" submenu row (#1233, #5628);
+              hidden while nothing is collected (#8334). */}
+        {actions.refresh && (
+          <>
+            <MenuSeparator />
+            <MonitoringRefreshSubmenu
+              intervalMs={intervalMs}
+              enabled={!!monitorKey}
+              onSetInterval={onSetInterval}
+            />
+          </>
+        )}
+
+        {/* Every block above ends in a separator when Pause, Abort and Refresh are all hidden. */}
+        {(actions.pause || isConnecting || actions.refresh) && <MenuSeparator />}
+
+        {/* Only the readings stop, never the session (#5750), so not "Disconnect". */}
+        <MenuItem
+          onSelect={onStop}
+          icon={<StopIcon size={ICON_SIZE.sm} data-testid="monitoring-stop-icon" />}
+          description={STOP_DESCRIPTION}
+          data-testid="monitoring-stop"
+        >
+          Stop monitoring
+        </MenuItem>
+      </StatusBarMenu>
       <MonitoringHistoryPanel
         open={historyOpen}
         onOpenChange={setHistoryOpen}

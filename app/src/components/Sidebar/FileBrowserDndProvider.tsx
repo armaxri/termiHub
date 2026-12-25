@@ -34,6 +34,7 @@ import {
 import { clock } from "@/utils/clock";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { DRAG_OVERLAY_CLASS } from "@/components/ui/dragOverlay";
 interface FileBrowserDndProviderProps {
   /**
    * Called when a row drag is released over a folder: `operation` is `copy`
@@ -358,7 +359,7 @@ export function FileBrowserDndProvider({
       }}
     >
       <FileDragSourceProvider judge={moveJudge}>{children}</FileDragSourceProvider>
-      <DragOverlay dropAnimation={null}>
+      <DragOverlay dropAnimation={null} className={DRAG_OVERLAY_CLASS}>
         {dragging && (
           <FileDragChip
             entries={dragging}

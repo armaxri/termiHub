@@ -1,6 +1,7 @@
 import { useAppStore } from "@/store/appStore";
 import { Button } from "@/components/ui";
 import { SettingsField } from "./SettingsField";
+import { settingAnchor } from "./settingsAnchors";
 
 interface AboutSettingsLinkProps {
   /** The matched registry ids during a search; undefined shows the row. */
@@ -18,6 +19,7 @@ export function AboutSettingsLink({ visibleFields }: AboutSettingsLinkProps) {
   return (
     <div className="settings-panel__section" data-testid="settings-about-link">
       <SettingsField
+        anchor={settingAnchor("aboutTermihub")}
         label="About termiHub"
         hint="Version, build, license, third-party notices and project links."
         actions={

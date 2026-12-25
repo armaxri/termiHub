@@ -5,6 +5,7 @@
  * window's name so windows are distinguishable at a glance. With a single window
  * open it renders nothing.
  */
+import { withTooltip } from "@/test/tooltip";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
@@ -43,14 +44,14 @@ describe("StatusBar — window affordance", () => {
 
   it("shows nothing when only one window is open", async () => {
     windowInfo = { label: "main", name: "Main window", count: 1 };
-    act(() => root.render(React.createElement(StatusBar)));
+    act(() => root.render(withTooltip(React.createElement(StatusBar))));
     await flushAsync();
     expect(container.querySelector('[data-testid="status-bar-window"]')).toBeNull();
   });
 
   it("shows the window name when more than one window is open", async () => {
     windowInfo = { label: "win-1", name: "Window 1", count: 2 };
-    act(() => root.render(React.createElement(StatusBar)));
+    act(() => root.render(withTooltip(React.createElement(StatusBar))));
     await flushAsync();
     const item = container.querySelector('[data-testid="status-bar-window"]');
     expect(item).not.toBeNull();

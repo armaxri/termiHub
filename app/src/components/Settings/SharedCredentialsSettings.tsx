@@ -20,6 +20,7 @@ import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { CutName } from "@/components/ui/TruncatedText";
 import { quoteName } from "@/utils/joinWords";
+import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
 /** "Used by 2 connections" / "Not used". */
 export function usageSummary(usages: NamedCredentialUsage[]): string {
   if (usages.length === 0) return "Not used";
@@ -97,6 +98,7 @@ export function SharedCredentialsSettings() {
 
   return (
     <div
+      {...settingAnchorProps(settingAnchor("sharedCredentials"))}
       className="settings-panel__section"
       data-testid="shared-credentials"
       data-collapsed={storageOff ? "true" : undefined}

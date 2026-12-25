@@ -4,6 +4,7 @@ import { FileEdit, RotateCcw } from "lucide-react";
 import { Button, Modal } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 
+import { useEditorFontOptions } from "./editorFont";
 import type { FileLocation } from "./externalChange";
 
 /** Props for {@link CompareDialog}. */
@@ -47,6 +48,8 @@ export function CompareDialog({
   onKeep,
   onClose,
 }: CompareDialogProps) {
+  // The same font as the editor beside it (#8719).
+  const editorFont = useEditorFontOptions();
   return (
     <Modal
       open={open}
@@ -100,7 +103,7 @@ export function CompareDialog({
                 automaticLayout: true,
                 minimap: { enabled: false },
                 scrollBeyondLastLine: false,
-                fontSize: 13,
+                ...editorFont,
               }}
             />
           )}

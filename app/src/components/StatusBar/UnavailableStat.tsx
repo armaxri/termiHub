@@ -1,6 +1,7 @@
 import type { SystemStats } from "@/types/monitoring";
 import { unavailableTitle } from "./monitoringAvailability";
 import { metricOnHost } from "./metricHost";
+import { StatusBarTip } from "./StatusBarTip";
 
 /** Props for {@link UnavailableStat}. */
 interface UnavailableStatProps {
@@ -30,15 +31,16 @@ export function UnavailableStat({
 }: UnavailableStatProps) {
   const name = unavailableTitle(metricOnHost(label, host), stats);
   return (
-    <span
-      className={`status-bar__item monitoring-status__stat monitoring-status__stat--unavailable${staleModifier}`}
-      role="group"
-      aria-label={name}
-      title={name}
-      data-testid={testId}
-      data-unavailable="true"
-    >
-      {label} n/a
-    </span>
+    <StatusBarTip content={name}>
+      <span
+        className={`status-bar__item monitoring-status__stat monitoring-status__stat--unavailable${staleModifier}`}
+        role="group"
+        aria-label={name}
+        data-testid={testId}
+        data-unavailable="true"
+      >
+        {label} n/a
+      </span>
+    </StatusBarTip>
   );
 }

@@ -2,7 +2,6 @@ import {
   X,
   ArrowLeft,
   ArrowRight,
-  AppWindow,
   ExternalLink,
   LayoutGrid,
   Palette,
@@ -12,10 +11,10 @@ import {
 } from "lucide-react";
 import { MenuItem, MenuSub, MenuSubContent, MenuSubTrigger, RenameMenuItem } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import type { WindowInfo } from "@/types/window";
+import type { MoveWindowTarget, WindowInfo } from "@/types/window";
 import type { PanelMoveTarget } from "@/utils/panelTargets";
-import { buildWindowPickerEntries, hasOtherWindows } from "@/utils/windowPicker";
-import { WindowPickerItems } from "./WindowPickerItems";
+import { hasOtherWindows } from "@/utils/windowPicker";
+import { MoveToWindowSubmenu } from "./MoveToWindowSubmenu";
 import { keepsPinnedHint } from "@/utils/pinnedTabs";
 import { getActionAccelerator } from "@/services/keybindings";
 import { localKeyShortcut } from "@/services/localKeys";
@@ -59,6 +58,11 @@ export interface TabManagementActions {
   onMoveToNewWindow?: () => void;
   /** Move into the existing window `label` (#1901). */
   onMoveToWindow?: (label: string) => void;
+  /**
+   * Move every tab of this tab's panel to a new or existing window (#8685);
+   * omitted when the tab is alone in its panel, where "Move to window" says it.
+   */
+  onMovePanelToWindow?: (target: MoveWindowTarget) => void;
   /** Open windows for the "Move to window ▸" picker (#1901). */
   windows?: WindowInfo[];
   /** The window this tab renders in. */
@@ -152,7 +156,8 @@ export function MoveLeftRightItems({
 
 /**
  * Moving the tab without dragging it (#4329, #6750, #1901): left/right, to a
- * new or existing panel, to a new or existing window.
+ * new or existing panel, to a new or existing window — and the whole panel to
+ * a window (#8685).
  */
 export function TabManagementMove({
   onMoveLeft,
@@ -162,6 +167,7 @@ export function TabManagementMove({
   onMoveToPanel,
   onMoveToNewWindow,
   onMoveToWindow,
+  onMovePanelToWindow,
   windows = [],
   currentWindowLabel = null,
 }: Omit<
@@ -176,7 +182,6 @@ export function TabManagementMove({
   | "onCloseAll"
   | "keepsPinned"
 >) {
-  const pickerEntries = buildWindowPickerEntries(windows, currentWindowLabel);
   const showMoveToExisting = !!onMoveToNewWindow && hasOtherWindows(windows, currentWindowLabel);
   return (
     <>
@@ -220,20 +225,25 @@ export function TabManagementMove({
         </MenuItem>
       )}
       {showMoveToExisting && (
-        <MenuSub>
-          <MenuSubTrigger data-testid="tab-context-move-window">
-            <AppWindow size={ICON_SIZE.sm} /> Move to window
-          </MenuSubTrigger>
-          <MenuSubContent data-testid="tab-context-move-window-submenu">
-            <WindowPickerItems
-              entries={pickerEntries}
-              onNewWindow={onMoveToNewWindow}
-              onPickWindow={(label) => onMoveToWindow?.(label)}
-              testIdPrefix="tab-context-move-window"
-              newWindowShortcut={getActionAccelerator("move-tab-to-new-window")}
-            />
-          </MenuSubContent>
-        </MenuSub>
+        <MoveToWindowSubmenu
+          label="Move to window"
+          testIdPrefix="tab-context-move-window"
+          windows={windows}
+          currentWindowLabel={currentWindowLabel}
+          onMoveToNewWindow={onMoveToNewWindow}
+          onMoveToWindow={(label) => onMoveToWindow?.(label)}
+          newWindowShortcut={getActionAccelerator("move-tab-to-new-window")}
+        />
+      )}
+      {onMovePanelToWindow && (
+        <MoveToWindowSubmenu
+          label="Move all to window"
+          testIdPrefix="tab-context-move-all-window"
+          windows={windows}
+          currentWindowLabel={currentWindowLabel}
+          onMoveToNewWindow={() => onMovePanelToWindow({ kind: "new" })}
+          onMoveToWindow={(label) => onMovePanelToWindow({ kind: "existing", label })}
+        />
       )}
     </>
   );

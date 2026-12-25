@@ -1,5 +1,6 @@
 import { Progress } from "@/components/ui/Progress";
 import { severityTone } from "./monitoringSeverity";
+import { StatusBarTip } from "./StatusBarTip";
 
 interface PerCoreCpuBarsProps {
   /**
@@ -34,21 +35,18 @@ export function PerCoreCpuBars({ values, frozen = false }: PerCoreCpuBarsProps) 
       </div>
       <div className="monitoring-menu__cores-grid">
         {values.map((pct, i) => (
-          <div
-            key={i}
-            className="monitoring-menu__core"
-            title={`Core ${i}: ${pct.toFixed(0)}%`}
-            data-testid={`monitoring-core-${i}`}
-          >
-            <Progress
-              kind="meter"
-              orientation="vertical"
-              className="monitoring-menu__core-bar"
-              value={pct}
-              tone={frozen ? "neutral" : severityTone(pct)}
-              label={`Core ${i} usage`}
-            />
-          </div>
+          <StatusBarTip content={`Core ${i}: ${pct.toFixed(0)}%`}>
+            <div key={i} className="monitoring-menu__core" data-testid={`monitoring-core-${i}`}>
+              <Progress
+                kind="meter"
+                orientation="vertical"
+                className="monitoring-menu__core-bar"
+                value={pct}
+                tone={frozen ? "neutral" : severityTone(pct)}
+                label={`Core ${i} usage`}
+              />
+            </div>
+          </StatusBarTip>
         ))}
       </div>
     </div>

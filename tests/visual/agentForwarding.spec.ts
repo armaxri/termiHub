@@ -134,6 +134,9 @@ test("the SSH chip's tooltip says Agent forwarded while it is requested", async 
   };
   await boot(page, scenario, "dark");
   await openSshTab(page);
-  await expect(page.locator(id("status-bar-ssh"))).toHaveAttribute("title", /Agent forwarded/);
+  await expect(page.locator(id("status-bar-ssh"))).toHaveAttribute(
+    "data-tooltip",
+    /Agent forwarded/
+  );
   await expect(page.locator(id("agent-forwarding-strip"))).toHaveCount(0);
 });

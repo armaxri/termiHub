@@ -4,6 +4,7 @@
  * When the active terminal connects through a bastion, the status bar shows
  * `SSH: user@target:port via gateway:port`; direct connections show the target.
  */
+import { withTooltip } from "@/test/tooltip";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
@@ -62,7 +63,7 @@ describe("StatusBar — jump-host hop chain", () => {
       },
     });
 
-    act(() => root.render(React.createElement(StatusBar)));
+    act(() => root.render(withTooltip(React.createElement(StatusBar))));
     await flushAsync();
 
     const item = container.querySelector('[data-testid="status-bar-ssh"]');
@@ -73,7 +74,7 @@ describe("StatusBar — jump-host hop chain", () => {
   it("shows the target alone for a direct SSH connection (#5628)", async () => {
     setActiveTab({ type: "ssh", config: { host: "app-server", username: "deploy" } });
 
-    act(() => root.render(React.createElement(StatusBar)));
+    act(() => root.render(withTooltip(React.createElement(StatusBar))));
     await flushAsync();
 
     const item = container.querySelector('[data-testid="status-bar-ssh"]');

@@ -219,3 +219,66 @@ describe("CommandPalette — open tabs (#7930)", () => {
     expect(q("command-palette-picker")?.textContent).toContain("Go to tab…");
   });
 });
+
+describe("CommandPalette — Go to tab… keys and order (#8733)", () => {
+  const picker = () => q("command-palette-picker");
+  const activeKey = () =>
+    document
+      .querySelector('[role="option"][aria-selected="true"]')
+      ?.getAttribute("data-testid")
+      ?.replace("command-palette-item-", "");
+
+  async function enterGoToTab() {
+    await render();
+    typeInto("go to tab");
+    press("Enter");
+    expect(picker()?.textContent).toContain("Go to tab…");
+  }
+
+  it("Esc in a picker entered from the root list goes back to it", async () => {
+    await enterGoToTab();
+    expect(q("command-palette-picker-key")?.textContent).toBe("Esc");
+    // Cancelable, as a real key press is: going back cancels the close.
+    press("Escape", { cancelable: true });
+    expect(picker()).toBeNull();
+    expect(useAppStore.getState().commandPaletteOpen).toBe(true);
+    expect((q("command-palette-input") as HTMLInputElement).value).toBe("");
+    // Esc at the root list closes the palette.
+    press("Escape", { cancelable: true });
+    expect(useAppStore.getState().commandPaletteOpen).toBe(false);
+  });
+
+  it("Esc closes a palette that opened on the picker", async () => {
+    useAppStore.setState({ commandPaletteOpen: false });
+    await render();
+    act(() => useAppStore.getState().openGoToTab());
+    await flushAsync();
+    expect(picker()?.textContent).toContain("Go to tab…");
+    expect(q("command-palette-picker-key")).toBeNull();
+    press("Escape", { cancelable: true });
+    expect(useAppStore.getState().commandPaletteOpen).toBe(false);
+  });
+
+  it("ranks the current tab after an equally good other tab, and highlights that one", async () => {
+    await enterGoToTab();
+    // "Local shell" is the tab the user is on; "Logs" starts with "lo" too.
+    typeInto("lo");
+    const keys = Array.from(document.querySelectorAll('[role="option"]'), (el) =>
+      el.getAttribute("data-testid")?.replace("command-palette-item-", "")
+    );
+    expect(keys).toEqual(["tab:logs", "tab:local"]);
+    expect(activeKey()).toBe("tab:logs");
+    press("Enter");
+    await flushAsync();
+    expect(getActiveTab(useAppStore.getState())?.id).toBe("logs");
+  });
+
+  it("starts on another tab when only the current tab matches best", async () => {
+    await enterGoToTab();
+    // The current tab starts with it; Logs only contains the letters in order.
+    typeInto("ls");
+    const first = document.querySelector('[role="option"]')?.getAttribute("data-testid");
+    expect(first).toBe("command-palette-item-tab:local");
+    expect(activeKey()).not.toBe("tab:local");
+  });
+});

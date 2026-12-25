@@ -10,6 +10,7 @@ import { handleEditorShortcut } from "@/services/editorCommands";
 import { FileEditor } from "./FileEditor";
 import { APP_OWNED_MONACO_COMMANDS, MONACO_QUICK_COMMAND } from "./editorCommandTarget";
 import type { EditorTabMeta } from "@/types/terminal";
+import { withTooltip } from "@/test/tooltip";
 
 // The editor's commands are app actions (#8666): Monaco's F1 palette and its
 // context menu are off, and Save runs on the app's (rebindable) key.
@@ -120,7 +121,7 @@ const capture = (e: KeyboardEvent) => void handleEditorShortcut(e);
 
 async function renderEditor() {
   act(() => {
-    root.render(<FileEditor tabId={TAB_ID} meta={LOCAL_META} isVisible={true} />);
+    root.render(withTooltip(<FileEditor tabId={TAB_ID} meta={LOCAL_META} isVisible={true} />));
   });
   await act(async () => {
     await Promise.resolve();

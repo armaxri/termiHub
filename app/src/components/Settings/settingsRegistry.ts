@@ -279,21 +279,21 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
   {
     id: "fontFamily",
     label: "Font family",
-    description: "Terminal font family",
+    description: "Terminal and editor font family",
     category: "appearance",
     keywords: ["font", "typeface", "monospace", "nerd font"],
   },
   {
     id: "fontSize",
     label: "Font size",
-    description: "Terminal font size in pixels",
+    description: "Terminal and editor font size in pixels",
     category: "appearance",
     keywords: ["font", "size", "text", "pixels"],
   },
   {
     id: "lineHeight",
     label: "Line height",
-    description: "Terminal line height; use 1.0 for seamless box-drawing characters",
+    description: "Terminal and editor line height; use 1.0 for seamless box-drawing characters",
     category: "appearance",
     keywords: ["line height", "line spacing", "spacing", "leading", "font", "box-drawing"],
   },
@@ -583,7 +583,7 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
   {
     id: "a11yTextSize",
     label: "Text size",
-    description: "Terminal font size (set under Appearance)",
+    description: "Terminal and editor font size (set under Appearance)",
     category: "accessibility",
     keywords: ["text size", "font size", "font", "larger text", "readability", "accessibility"],
   },

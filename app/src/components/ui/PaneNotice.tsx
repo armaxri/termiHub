@@ -91,8 +91,10 @@ export interface PaneNoticeProps {
    * `pinned` (default): the strip pinned to the top edge of a pane.
    * `inline`: the same notice in a panel's flow, framed on every side (a
    * network tool's failure, #8338).
+   * `stacked`: the strip in a pane's column flow, under a toolbar, so several
+   * notices stack without covering the content (the file editor, #8665).
    */
-  placement?: "pinned" | "inline";
+  placement?: "pinned" | "inline" | "stacked";
   /** Why the notice shows, as `data-cause`. */
   cause?: string;
 }
@@ -164,7 +166,7 @@ export function PaneNotice({
   return (
     <div
       ref={rootRef}
-      className={`ui-pane-notice ui-pane-notice--${tone}${placement === "inline" ? " ui-pane-notice--inline" : ""}`}
+      className={`ui-pane-notice ui-pane-notice--${tone}${placement === "pinned" ? "" : ` ui-pane-notice--${placement}`}`}
       data-testid={dataTestId}
       data-variant={variant}
       data-cause={cause}

@@ -7,6 +7,7 @@ import { useAppStore } from "@/store/appStore";
 import { FileEditor } from "./FileEditor";
 import type { EditorTabMeta } from "@/types/terminal";
 import { utf8Base64 } from "@/test/fileBytes";
+import { withTooltip } from "@/test/tooltip";
 import {
   clearEditorBuffers,
   readEditorBuffer,
@@ -120,7 +121,7 @@ let readFails = false;
 
 function render(meta: EditorTabMeta) {
   act(() => {
-    root.render(<FileEditor tabId={TAB_ID} meta={meta} isVisible={true} />);
+    root.render(withTooltip(<FileEditor tabId={TAB_ID} meta={meta} isVisible={true} />));
   });
 }
 

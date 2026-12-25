@@ -3,6 +3,7 @@
  * tab (not only jump-host ones), the serial port/line-settings chip, and the
  * credential-lock item pinned to the right group.
  */
+import { tooltipOf, withTooltip } from "@/test/tooltip";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
@@ -55,7 +56,7 @@ describe("StatusBar — session chips (#5628)", () => {
   });
 
   async function render() {
-    act(() => root.render(React.createElement(StatusBar)));
+    act(() => root.render(withTooltip(React.createElement(StatusBar))));
     await flushAsync();
   }
 
@@ -75,7 +76,7 @@ describe("StatusBar — session chips (#5628)", () => {
     const chip = container.querySelector('[data-testid="status-bar-ssh"]');
     expect(chip).not.toBeNull();
     expect(chip!.textContent).toContain("SSH: arne@127.0.0.1:22400");
-    expect(chip!.getAttribute("title")).toContain("Auth: key ~/.ssh/pr_ed25519");
+    expect(tooltipOf(chip)).toContain("Auth: key ~/.ssh/pr_ed25519");
   });
 
   it("adds the host-key trust state once the tab's connect accepted the key (#5669)", async () => {
@@ -83,7 +84,7 @@ describe("StatusBar — session chips (#5628)", () => {
     setActiveTab({ type: "ssh", config: { host: "box", username: "u", authMethod: "agent" } });
     await render();
     const chip = () => container.querySelector('[data-testid="status-bar-ssh"]');
-    expect(chip()!.getAttribute("title")).not.toContain("Host key");
+    expect(tooltipOf(chip())).not.toContain("Host key");
 
     act(() =>
       recordSshHostKeyTrust({
@@ -95,7 +96,7 @@ describe("StatusBar — session chips (#5628)", () => {
         trust: "firstSeenRemembered",
       })
     );
-    expect(chip()!.getAttribute("title")).toContain(
+    expect(tooltipOf(chip())).toContain(
       "Host key: first seen, accepted and remembered (SHA256:abc)"
     );
   });
@@ -128,7 +129,7 @@ describe("StatusBar — session chips (#5628)", () => {
     expect(chip).not.toBeNull();
     expect(chip!.textContent).toContain("ttyPR0 · 9600 8N1");
     expect(chip!.textContent).not.toContain("/dev/");
-    expect(chip!.getAttribute("title")).toContain("/dev/ttyPR0");
+    expect(tooltipOf(chip)).toContain("/dev/ttyPR0");
   });
 
   it("shows the telnet chip with the Unencrypted badge (#5749)", async () => {

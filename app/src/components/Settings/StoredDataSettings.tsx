@@ -14,6 +14,7 @@ import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { StoredDataConfirm } from "./StoredDataConfirm";
 import { StoredDataRow } from "./StoredDataRow";
 import { TrustStoreRow } from "./TrustStoreRow";
+import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
 
 /** The block's own entry and each row's registry id, as a search gates them (#8451). */
 const STORED_DATA_ROWS = [
@@ -61,21 +62,33 @@ export function StoredDataSettings({ settings, onChange, visibleFields }: Stored
   return (
     <>
       {anyRow && (
-        <div className="settings-panel__category" data-testid="stored-data-settings">
+        <div
+          {...settingAnchorProps(settingAnchor("storedData"))}
+          className="settings-panel__category"
+          data-testid="stored-data-settings"
+        >
           <SettingsSectionHeading>Stored data</SettingsSectionHeading>
           <p className="settings-panel__description">
             What termiHub keeps on this computer, and one way to remove each kind. Removing asks
             first and cannot be undone.
           </p>
 
-          {(whole || show("storedDataLocation")) && <DataLocationRow />}
+          {(whole || show("storedDataLocation")) && (
+            <DataLocationRow anchor={settingAnchor("storedDataLocation")} />
+          )}
 
           {(whole || show("storedDataSessionHistory")) && (
-            <SessionHistoryClearRow testId="stored-data-session-history" />
+            <SessionHistoryClearRow
+              testId="stored-data-session-history"
+              anchor={settingAnchor("storedDataSessionHistory")}
+            />
           )}
 
           {(whole || show("storedDataNetworkHistory")) && (
-            <NetworkToolHistoryClearRow testId="stored-data-network-history" />
+            <NetworkToolHistoryClearRow
+              testId="stored-data-network-history"
+              anchor={settingAnchor("storedDataNetworkHistory")}
+            />
           )}
 
           {(whole || show("storedDataSshHostKeys")) && (
@@ -86,6 +99,7 @@ export function StoredDataSettings({ settings, onChange, visibleFields }: Stored
               list={sshTrustList}
               forget={sshTrustForget}
               testId="stored-data-ssh-host-keys"
+              anchor={settingAnchor("storedDataSshHostKeys")}
             />
           )}
 
@@ -98,6 +112,7 @@ export function StoredDataSettings({ settings, onChange, visibleFields }: Stored
               list={rdpTrustList}
               forget={rdpTrustForget}
               testId="stored-data-rdp-certificates"
+              anchor={settingAnchor("storedDataRdpCertificates")}
             />
           )}
 
@@ -113,6 +128,7 @@ export function StoredDataSettings({ settings, onChange, visibleFields }: Stored
               disabled={allowlist.length === 0}
               successMessage="Confirmations revoked"
               testId="stored-data-imported-confirmations"
+              anchor={settingAnchor("storedDataImportedConfirmations")}
               renderDialog={(control) => (
                 <StoredDataConfirm
                   {...control}
@@ -129,7 +145,9 @@ export function StoredDataSettings({ settings, onChange, visibleFields }: Stored
             />
           )}
 
-          {(whole || show("storedDataSavedPasswords")) && <SavedPasswordsRow />}
+          {(whole || show("storedDataSavedPasswords")) && (
+            <SavedPasswordsRow anchor={settingAnchor("storedDataSavedPasswords")} />
+          )}
 
           {(whole || show("storedDataSkippedUpdate")) && (
             <StoredDataRow
@@ -139,6 +157,7 @@ export function StoredDataSettings({ settings, onChange, visibleFields }: Stored
               disabled={!skippedVersion}
               successMessage="Skipped update cleared"
               testId="stored-data-skipped-update"
+              anchor={settingAnchor("storedDataSkippedUpdate")}
               renderDialog={(control) => (
                 <StoredDataConfirm
                   {...control}
@@ -157,7 +176,7 @@ export function StoredDataSettings({ settings, onChange, visibleFields }: Stored
       {show("resetAllSettings") && (
         <div className="settings-panel__category">
           <SettingsSectionHeading>Reset</SettingsSectionHeading>
-          <ResetSettingsRow onChange={onChange} />
+          <ResetSettingsRow onChange={onChange} anchor={settingAnchor("resetAllSettings")} />
         </div>
       )}
     </>

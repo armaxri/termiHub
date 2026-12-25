@@ -22,7 +22,7 @@ type Status = { kind: "success" | "error"; message: string } | null;
  * there. Settings ▸ Stored data and Settings ▸ Portable mode both render it,
  * in installed and portable mode alike, so the location has one look.
  */
-export function DataLocationRow() {
+export function DataLocationRow({ anchor }: { anchor?: string }) {
   const { dir, files, error: lookupFailure } = useConfigLocation();
   const [status, setStatus] = useState<Status>(null);
 
@@ -50,6 +50,7 @@ export function DataLocationRow() {
 
   return (
     <SettingsField
+      anchor={anchor}
       label="Where termiHub keeps your data"
       hint="Your settings, connections and the files listed below are kept in this folder."
       hintTestId="stored-data-location-hint"

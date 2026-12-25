@@ -100,6 +100,7 @@ export const STRIP_ONLY_TAB_ITEMS: readonly string[] = [
   "tab-context-move-panel",
   "tab-context-move-new-window",
   "tab-context-move-window",
+  "tab-context-move-all-window",
   "tab-context-focus-owning-window",
   "tab-context-close-others",
   "tab-context-close-right",

@@ -10,6 +10,7 @@ import { fakeBackend, type CommandHandlers, type FakeBackend } from "@/test/fake
 import type { FileEntry } from "@/types/generated/FileEntry";
 import type { Writability } from "@/types/generated/Writability";
 import type { Commands } from "@/types/commands.generated";
+import { withTooltip } from "@/test/tooltip";
 
 // Render Monaco as a plain textarea so the editor mounts in jsdom and we can
 // drive content changes through its onChange.
@@ -107,7 +108,7 @@ let root: Root;
 
 function render(meta: EditorTabMeta = REMOTE_META) {
   act(() => {
-    root.render(<FileEditor tabId={TAB_ID} meta={meta} isVisible={true} />);
+    root.render(withTooltip(<FileEditor tabId={TAB_ID} meta={meta} isVisible={true} />));
   });
 }
 

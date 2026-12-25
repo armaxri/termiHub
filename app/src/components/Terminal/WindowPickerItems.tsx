@@ -18,10 +18,9 @@ export interface WindowPickerItemsProps {
 }
 
 /**
- * The rows of every "… to window ▸" submenu (#1901, #8698): "New window", then
- * each window by name with its hint (active tab · tab count), the current one
- * disabled and marked "current". The tab menu's "Move to window ▸" and the gear
- * menu's "Move all tabs to window ▸" both render it, so they read alike.
+ * The rows of every "… to window ▸" submenu (#1901, #8685, #8698): "New
+ * window", then each window by name with its hint (active tab · tab count),
+ * the current one disabled and marked "current".
  */
 export function WindowPickerItems({
   entries,
@@ -39,7 +38,7 @@ export function WindowPickerItems({
       >
         <Plus size={ICON_SIZE.sm} /> New window
       </MenuItem>
-      <MenuSeparator />
+      {entries.length > 0 && <MenuSeparator />}
       {entries.map((entry) => {
         const hint = entry.isCurrent ? "current" : windowPickerHint(entry);
         return (

@@ -7,6 +7,7 @@ import { isImeComposing } from "@/utils/imeComposition";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { SettingsField } from "./SettingsField";
 import { urlFieldError } from "./PluginUrlInstall";
+import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
 
 /** Shown when the index URL setting is unset — mirrors the backend default. */
 export const DEFAULT_PLUGIN_INDEX_URL =
@@ -63,7 +64,10 @@ export function PluginIndexUrlOverride({
   );
 
   return (
-    <div className="plugin-catalog__index-override">
+    <div
+      {...settingAnchorProps(settingAnchor("pluginIndexUrl"))}
+      className="plugin-catalog__index-override"
+    >
       <Button
         variant="ghost"
         size="sm"

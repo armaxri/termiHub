@@ -4,6 +4,7 @@
  */
 import { afterEach, describe, expect, it } from "vitest";
 
+import { FLOATING_ZOOM_VAR } from "@/utils/interfaceZoom";
 import { ROW_REVEAL_CLASS } from "./rowState";
 import { ROW_TOOLTIP_GAP, rowOf, rowTooltipPlacement } from "./rowTooltipPlacement";
 
@@ -69,6 +70,7 @@ function setWindow(width: number, height: number): void {
 
 afterEach(() => {
   document.body.innerHTML = "";
+  document.documentElement.style.removeProperty(FLOATING_ZOOM_VAR);
   setWindow(1024, 768);
 });
 
@@ -135,6 +137,16 @@ describe("rowTooltipPlacement", () => {
     const { name, row } = list("option");
     box(row, 100, 40, 300, 24);
     box(name, 120, 44, 200, 16);
+    expect(rowTooltipPlacement(name)).toEqual({ side: "top", sideOffset: ROW_TOOLTIP_GAP });
+  });
+
+  it("counts the room beside the row at the interface size (#8728)", () => {
+    // 500 viewport px right of the row hold a 260px tooltip at 100 %, but at
+    // 200 % the tooltip takes 520 of them: it goes above instead.
+    setWindow(800, 600);
+    const { name } = list("menuitemradio");
+    expect(rowTooltipPlacement(name).side).toBe("right");
+    document.documentElement.style.setProperty(FLOATING_ZOOM_VAR, "2");
     expect(rowTooltipPlacement(name)).toEqual({ side: "top", sideOffset: ROW_TOOLTIP_GAP });
   });
 });
