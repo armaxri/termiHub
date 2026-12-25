@@ -651,10 +651,13 @@ Double-click a file in the file browser (or right-click > Edit) to open it in a 
 - Search and replace (Ctrl+F / Ctrl+H)
 - Save with Ctrl+S / Cmd+S, unsaved changes shown as a red dot
 - Status bar shows cursor position, language, EOL type, tab size, and encoding
+- **Save a copy…** in the toolbar writes your current text, unsaved changes included, to another
+  file: on the remote host or on this computer. The opened file stays as it is, and an existing
+  file is only replaced after you confirm.
 
 Over FTP / FTPS the editor shows an **FTP** badge: saves re-upload the whole file and are not
-atomic, so an interrupted save can leave a truncated file on the server, and there is no sudo save
-or **Save a copy…**. A file the server lists as read-only for your login opens with a **Read-only**
+atomic, so an interrupted save can leave a truncated file on the server, there is no sudo save, and
+**Save a copy…** writes only to this computer. A file the server lists as read-only for your login opens with a **Read-only**
 badge and Save disabled. Read-only remote files and saving with sudo are described in
 [SSH configuration](ssh.md#read-only-files-and-saving-with-sudo).
 
