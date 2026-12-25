@@ -5,7 +5,8 @@
  * rename, new-folder, new-file, Copy Name and Copy Path actions each surface a
  * success toast on success (or "Copied …" for the clipboard actions) and a
  * recoverable `toast.error` on failure — never resolving silently or only
- * logging to the console.
+ * logging to the console. A failed New file / New folder says why under its
+ * name field instead, which stays open on the typed name (#8803).
  *
  * Rename feedback already landed with #1348; these tests lock it in alongside
  * the newly-added feedback so a future edit cannot silently regress any of the
@@ -275,7 +276,7 @@ describe("FileBrowser — mutating/clipboard action feedback (#1399)", () => {
     expect(toastError).not.toHaveBeenCalled();
   });
 
-  it("shows an error toast when new folder creation fails", async () => {
+  it("keeps the field and the typed name when new folder creation fails (#8803)", async () => {
     installBackend({
       local_list_dir: () => entries,
       local_mkdir: () => {
@@ -286,8 +287,9 @@ describe("FileBrowser — mutating/clipboard action feedback (#1399)", () => {
     await createFolderNamed("newdir");
 
     expect(toastSuccess).not.toHaveBeenCalled();
-    expect(toastError).toHaveBeenCalledTimes(1);
-    expect(String(toastError.mock.calls[0][0])).toContain("newdir");
+    expect(toastError).not.toHaveBeenCalled();
+    expect((q("file-browser-new-folder-input") as HTMLInputElement).value).toBe("newdir");
+    expect(q("inline-rename-error").textContent).toContain("newdir");
   });
 
   // --- New file ---
@@ -318,7 +320,7 @@ describe("FileBrowser — mutating/clipboard action feedback (#1399)", () => {
     expect(toastError).not.toHaveBeenCalled();
   });
 
-  it("shows an error toast when new file creation fails", async () => {
+  it("keeps the field and the typed name when new file creation fails (#8803)", async () => {
     installBackend({
       local_list_dir: () => entries,
       local_write_file: () => {
@@ -329,8 +331,9 @@ describe("FileBrowser — mutating/clipboard action feedback (#1399)", () => {
     await createFileNamed("notes.txt");
 
     expect(toastSuccess).not.toHaveBeenCalled();
-    expect(toastError).toHaveBeenCalledTimes(1);
-    expect(String(toastError.mock.calls[0][0])).toContain("notes.txt");
+    expect(toastError).not.toHaveBeenCalled();
+    expect((q("file-browser-new-file-input") as HTMLInputElement).value).toBe("notes.txt");
+    expect(q("inline-rename-error").textContent).toContain("no space");
   });
 
   // --- Copy Name / Copy Path ---
