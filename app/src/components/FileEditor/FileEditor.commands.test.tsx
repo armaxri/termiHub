@@ -11,6 +11,7 @@ import { FileEditor } from "./FileEditor";
 import { APP_OWNED_MONACO_COMMANDS, MONACO_QUICK_COMMAND } from "./editorCommandTarget";
 import type { EditorTabMeta } from "@/types/terminal";
 import { withTooltip } from "@/test/tooltip";
+import { requestEditorReveal } from "./editorReveal";
 
 // The editor's commands are app actions (#8666): Monaco's F1 palette and its
 // context menu are off, and Save runs on the app's (rebindable) key.
@@ -28,6 +29,8 @@ const mounted = vi.hoisted(() => ({
   onChange: null as ((value: string) => void) | null,
   node: null as HTMLElement | null,
   trigger: null as ((...args: unknown[]) => void) | null,
+  /** Cursor moves from a terminal path link's line:col (#8834). */
+  setPosition: null as ((...args: unknown[]) => void) | null,
   /** Monaco keybinding rules added; once per app run, so kept across tests. */
   rules: [] as unknown[],
 }));
@@ -59,12 +62,15 @@ vi.mock("@monaco-editor/react", () => {
       };
       mounted.node = nodeRef.current;
       mounted.trigger = vi.fn();
+      mounted.setPosition = vi.fn();
       const fakeEditor = {
         getModel: () => fakeModel,
         getPosition: () => ({ lineNumber: 1, column: 1 }),
         getDomNode: () => nodeRef.current,
         focus: () => {},
         trigger: mounted.trigger,
+        setPosition: mounted.setPosition,
+        revealPositionInCenter: vi.fn(),
         onDidChangeCursorPosition: () => {},
         saveViewState: () => ({}),
         restoreViewState: () => {},
@@ -172,6 +178,18 @@ describe("FileEditor — editor commands (#8666)", () => {
     container.remove();
     clearOverrides();
     vi.clearAllMocks();
+  });
+
+  it("puts the cursor on a terminal path link's line:col once the file loads (#8834)", async () => {
+    requestEditorReveal(LOCAL_META.filePath, { line: 42, col: 7 });
+    await renderEditor();
+    expect(mounted.setPosition).toHaveBeenCalledWith({ lineNumber: 42, column: 7 });
+  });
+
+  it("moves the cursor of an already-open editor to a new line (#8834)", async () => {
+    await renderEditor();
+    act(() => requestEditorReveal(LOCAL_META.filePath, { line: 3 }));
+    expect(mounted.setPosition).toHaveBeenCalledWith({ lineNumber: 3, column: 1 });
   });
 
   it("turns off Monaco's context menu", async () => {

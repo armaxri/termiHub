@@ -2220,6 +2220,9 @@ const en = {
   // Terminal text size level (#6754), with the reset hint while it differs (#8498).
   "terminal.textSize.level": "Text {size} px",
   "terminal.textSize.resetHint": "{accelerator} resets",
+  // The tab's mark while its text size differs from the setting (#8835).
+  "terminal.textSize.badge": "{size} px",
+  "terminal.textSize.badgeClick": "Click to reset",
 
   // ── Terminal toolbar (#5756) ────────────────────────────────────────────
   // Layout icons stay visible; session and automation actions live in the "…"
@@ -2838,6 +2841,15 @@ const en = {
   "files.paged.partialOrder": "Sort and filter cover only the loaded entries.",
   // The one file list's empty states (#7911): the File browser and the Transfer panes.
   "files.list.empty": "This folder is empty",
+  // Every row is a hidden entry and hidden files are off (#8805): not "empty".
+  "files.list.hiddenOnly": "Only hidden items here",
+  "files.list.hiddenOnly.count.one": "1 hidden item",
+  "files.list.hiddenOnly.count": "{count} hidden items",
+  "files.list.showHidden": "Show hidden files",
+  "files.list.newFile": "New file",
+  "files.list.newFolder": "New folder",
+  "files.list.upload": "Upload files…",
+  "files.list.paste": "Paste",
   "files.paged.noMatch.title": "No files match in the first {count} entries",
   "files.paged.noMatch.description": "The rest of this folder isn't loaded yet.",
   "files.paged.loadMore": "Load more",

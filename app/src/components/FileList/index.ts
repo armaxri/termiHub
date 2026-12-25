@@ -1,6 +1,7 @@
 export { FileListRow } from "./FileListRow";
 export type { FileListRowProps } from "./FileListRow";
 export { FileListEmpty } from "./FileListEmpty";
+export type { FileListEmptyAction, FileListEmptyProps } from "./FileListEmpty";
 export { FileRenameSlot } from "./FileRenameSlot";
 export type { FileRenameSlotProps } from "./FileRenameSlot";
 export { FileNewEntrySlot } from "./FileNewEntrySlot";
