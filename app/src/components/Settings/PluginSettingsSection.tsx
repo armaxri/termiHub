@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, Puzzle } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
+import { sidebarShown } from "@/store/slices/uiChromeSlice";
 import { useKeyedDebouncedCallback } from "@/hooks/useDebounce";
 import type { InstalledPlugin, JsonValue } from "@/types/plugin";
 import { Button, EmptyState } from "@/components/ui";
@@ -184,8 +185,9 @@ export function PluginSettingsSection({ focusPluginId }: PluginSettingsSectionPr
  */
 function OpenPluginsViewButton() {
   const showPluginsView = useCallback(() => {
-    const { sidebarView, sidebarCollapsed, setSidebarView } = useAppStore.getState();
-    if (sidebarView !== "plugins" || sidebarCollapsed) setSidebarView("plugins");
+    const { sidebarView, setSidebarView } = useAppStore.getState();
+    const sidebarHidden = !sidebarShown(useAppStore.getState());
+    if (sidebarView !== "plugins" || sidebarHidden) setSidebarView("plugins");
   }, []);
   return (
     <Button

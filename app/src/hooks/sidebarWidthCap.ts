@@ -44,3 +44,15 @@ export function displayedSidebarWidth(
 ): number {
   return Math.min(clampStoredSidebarWidth(stored), maxSidebarWidthFor(layoutWidth, chromeWidth));
 }
+
+/**
+ * Whether the window is too narrow for the sidebar beside the terminal
+ * (#8770): even the sidebar's {@link SIDEBAR_MIN_WIDTH} would leave the
+ * terminal under {@link TERMINAL_MIN_WIDTH}. Then the sidebar is not drawn in
+ * the row; a view opens as a drawer over the terminal instead. An unknown
+ * window width (`null`, no layout as in jsdom) is never narrow.
+ */
+export function isNarrowWindow(layoutWidth: number | null, chromeWidth: number): boolean {
+  if (layoutWidth === null || !(layoutWidth > 0)) return false;
+  return layoutWidth - chromeWidth - SIDEBAR_MIN_WIDTH < TERMINAL_MIN_WIDTH;
+}

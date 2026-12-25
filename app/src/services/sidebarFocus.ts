@@ -9,6 +9,7 @@
  * something the user did not trigger never takes focus.
  */
 import { useAppStore, type SidebarView } from "@/store/appStore";
+import { sidebarShown } from "@/store/slices/uiChromeSlice";
 import { focusLandmarkRegion } from "@/services/landmarkFocus";
 import { modalIsOpen, onEachFrame } from "@/services/frameFocus";
 
@@ -19,10 +20,10 @@ import { modalIsOpen, onEachFrame } from "@/services/frameFocus";
  */
 export function focusSidebarWhenShown(view?: SidebarView): void {
   onEachFrame(() => {
-    const { sidebarCollapsed, sidebarView } = useAppStore.getState();
-    if (sidebarCollapsed || (view !== undefined && sidebarView !== view)) return true;
+    const state = useAppStore.getState();
+    if (!sidebarShown(state) || (view !== undefined && state.sidebarView !== view)) return true;
     const root = document.querySelector("aside.sidebar");
-    if (!root || root.getAttribute("data-view") !== sidebarView) return false;
+    if (!root || root.getAttribute("data-view") !== state.sidebarView) return false;
     // The palette still closing: its focus trap would pull focus straight back.
     if (modalIsOpen()) return false;
     if (root.contains(document.activeElement)) return true;
@@ -33,7 +34,7 @@ export function focusSidebarWhenShown(view?: SidebarView): void {
 /** Return focus to the terminal area once the sidebar is gone. */
 function focusTerminalWhenHidden(): void {
   onEachFrame(() => {
-    if (!useAppStore.getState().sidebarCollapsed) return true;
+    if (sidebarShown(useAppStore.getState())) return true;
     const main = document.querySelector("main.terminal-view");
     if (!main) return true;
     if (modalIsOpen()) return false;
@@ -47,8 +48,8 @@ function focusTerminalWhenHidden(): void {
  * that already shows stays open, so "Show X" always means "go to X".
  */
 export function showSidebarView(view: SidebarView): void {
-  const { sidebarView, sidebarCollapsed, setSidebarView } = useAppStore.getState();
-  if (sidebarView !== view || sidebarCollapsed) setSidebarView(view);
+  const state = useAppStore.getState();
+  if (state.sidebarView !== view || !sidebarShown(state)) state.setSidebarView(view);
   focusSidebarWhenShown(view);
 }
 
@@ -58,6 +59,6 @@ export function showSidebarView(view: SidebarView): void {
  */
 export function toggleSidebarFocused(): void {
   useAppStore.getState().toggleSidebar();
-  if (useAppStore.getState().sidebarCollapsed) focusTerminalWhenHidden();
+  if (!sidebarShown(useAppStore.getState())) focusTerminalWhenHidden();
   else focusSidebarWhenShown();
 }

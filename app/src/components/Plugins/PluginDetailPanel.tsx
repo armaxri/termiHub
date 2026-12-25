@@ -1,6 +1,7 @@
 import { Power, PowerOff, Settings2, Shield, SlidersHorizontal, Trash2 } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { useAppStore } from "@/store/appStore";
+import { sidebarShown } from "@/store/slices/uiChromeSlice";
 import { t } from "@/i18n/catalog";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import type { PluginDetailMeta } from "@/types/terminal";
@@ -119,9 +120,10 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
               variant="secondary"
               size="sm"
               onClick={() => {
-                const { sidebarView, sidebarCollapsed } = useAppStore.getState();
+                const state = useAppStore.getState();
                 // setSidebarView folds an open view, so only switch when needed.
-                if (sidebarView !== "plugins" || sidebarCollapsed) setSidebarView("plugins");
+                if (state.sidebarView !== "plugins" || !sidebarShown(state))
+                  setSidebarView("plugins");
               }}
               data-testid="plugin-detail-missing-show-plugins"
             >

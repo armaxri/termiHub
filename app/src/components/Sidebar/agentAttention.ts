@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from "react";
 import { create } from "zustand";
 import { useAppStore } from "@/store/appStore";
+import { sidebarShown } from "@/store/slices/uiChromeSlice";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { useAgentSetupStatus, type AgentSetupPhase } from "@/store/agentSetupStatus";
 import type { RemoteAgentDefinition } from "@/types/connection";
@@ -97,8 +98,10 @@ export function useFailedAgents(): RemoteAgentDefinition[] {
  */
 function connectionsViewShowing(): boolean {
   if (typeof document !== "undefined" && document.visibilityState === "hidden") return false;
-  const { sidebarView, sidebarCollapsed, layoutConfig } = useAppStore.getState();
-  return layoutConfig.sidebarVisible && sidebarView === "connections" && !sidebarCollapsed;
+  const state = useAppStore.getState();
+  return (
+    state.layoutConfig.sidebarVisible && state.sidebarView === "connections" && sidebarShown(state)
+  );
 }
 
 /**
@@ -107,10 +110,10 @@ function connectionsViewShowing(): boolean {
  * sidebar, so that case leaves it alone.
  */
 export function showRemoteAgent(agentId: string): void {
-  const { sidebarView, sidebarCollapsed, layoutConfig, setSidebarView, updateLayoutConfig } =
-    useAppStore.getState();
+  const { sidebarView, layoutConfig, setSidebarView, updateLayoutConfig } = useAppStore.getState();
+  const sidebarHidden = !sidebarShown(useAppStore.getState());
   if (!layoutConfig.sidebarVisible) updateLayoutConfig({ sidebarVisible: true });
-  if (sidebarView !== "connections" || sidebarCollapsed) setSidebarView("connections");
+  if (sidebarView !== "connections" || sidebarHidden) setSidebarView("connections");
   requestRemoteAgentReveal(agentId);
 }
 
@@ -124,7 +127,7 @@ const same = (a: readonly string[], b: readonly string[]) =>
  */
 export function useAgentsAttention(): CountAttention | null {
   const failed = useFailedAgents();
-  const viewing = useAppStore((s) => s.sidebarView === "connections" && !s.sidebarCollapsed);
+  const viewing = useAppStore((s) => s.sidebarView === "connections" && sidebarShown(s));
   const seen = useAgentFailures((s) => s.seen);
   const setSeen = useAgentFailures((s) => s.setSeen);
   const ids = useMemo(() => failed.map((agent) => agent.id), [failed]);

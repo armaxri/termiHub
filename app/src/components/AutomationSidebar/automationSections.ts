@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { useAppStore } from "@/store/appStore";
+import { sidebarShown } from "@/store/slices/uiChromeSlice";
 import {
   sectionOpen,
   useSidebarSection,
@@ -157,6 +158,7 @@ export function showHistoryInSidebar(automationId: string): void {
  * leaves it alone.
  */
 function showAutomationsView(): void {
-  const { sidebarView, sidebarCollapsed, setSidebarView } = useAppStore.getState();
-  if (sidebarView !== "automations" || sidebarCollapsed) setSidebarView("automations");
+  const { sidebarView, setSidebarView } = useAppStore.getState();
+  const sidebarHidden = !sidebarShown(useAppStore.getState());
+  if (sidebarView !== "automations" || sidebarHidden) setSidebarView("automations");
 }

@@ -12,6 +12,7 @@ import {
   SIDEBAR_MIN_WIDTH,
   clampStoredSidebarWidth,
   displayedSidebarWidth,
+  isNarrowWindow,
   maxSidebarWidthFor,
 } from "./sidebarWidthCap";
 
@@ -101,6 +102,12 @@ interface UseSidebarResizeResult {
   };
   /** Whether a resize drag is currently active. */
   isResizing: boolean;
+  /**
+   * The window is too narrow for the sidebar beside the terminal (#8770): the
+   * sidebar opens as a drawer over it. Also published to the store as
+   * `sidebarNarrow`, for the activity bar and the toolbar.
+   */
+  narrow: boolean;
 }
 
 /**
@@ -117,6 +124,9 @@ export function useSidebarResize(sidebarPosition: "left" | "right"): UseSidebarR
   const chromeWidth = (besideBar ? windowLayout.activityBar : 0) + windowLayout.handle;
   const maxWidth = maxSidebarWidthFor(windowLayout.width, chromeWidth);
   const sidebarWidth = displayedSidebarWidth(storedWidth, windowLayout.width, chromeWidth);
+  const narrow = isNarrowWindow(windowLayout.width, chromeWidth);
+  const setSidebarNarrow = useAppStore((s) => s.setSidebarNarrow);
+  useEffect(() => setSidebarNarrow(narrow), [narrow, setSidebarNarrow]);
   const setSidebarWidth = useAppStore((s) => s.setSidebarWidth);
   const [isResizing, setIsResizing] = useState(false);
 
@@ -205,5 +215,6 @@ export function useSidebarResize(sidebarPosition: "left" | "right"): UseSidebarR
       "aria-valuemax": maxWidth,
     },
     isResizing,
+    narrow,
   };
 }

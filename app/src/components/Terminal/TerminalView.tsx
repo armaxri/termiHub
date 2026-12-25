@@ -3,6 +3,7 @@ import { getTabDisplayTitle } from "@/utils/editorTabTitle";
 import { Plus, SquareSplitHorizontal, SquareSplitVertical, X, PanelLeft } from "lucide-react";
 import { useTauriListener } from "@/hooks/useTauriListener";
 import { useAppStore, getActiveTab } from "@/store/appStore";
+import { sidebarShown } from "@/store/slices/uiChromeSlice";
 import {
   useActivePanelId,
   useActiveTabGroupId,
@@ -100,7 +101,9 @@ export function TerminalView() {
   const rootPanel = useLayoutRenderTree();
   const activePanelId = useActivePanelId();
   const toggleSidebar = useAppStore((s) => s.toggleSidebar);
-  const sidebarCollapsed = useAppStore((s) => s.sidebarCollapsed);
+  const sidebarOn = useAppStore((s) => sidebarShown(s));
+  // The window is too narrow for the sidebar beside the terminal (#8770).
+  const sidebarNarrow = useAppStore((s) => s.sidebarNarrow);
   const recordingLabel = useRecordingLabel();
   const recording = useAppStore((s) => s.recording);
   const toggleRecording = useAppStore((s) => s.toggleRecording);
@@ -149,6 +152,10 @@ export function TerminalView() {
   // Named by the action (#8735) with its key from the keybinding service, so the
   // hint shows the platform default and any user override (#4374).
   const sidebarToggleTitle = actionTitle("toggle-sidebar");
+  // In a narrow window the tooltip says why the sidebar is not in the row (#8770).
+  const sidebarToggleTip = sidebarNarrow
+    ? `${sidebarToggleTitle}. The window is too narrow, so the sidebar opens over the terminal.`
+    : sidebarToggleTitle;
   const allLeaves = getAllLeaves(rootPanel);
 
   // In a split, the layout icons name the panel they act on, "Close panel 2 of
@@ -369,16 +376,17 @@ export function TerminalView() {
               aria-orientation="vertical"
               data-testid="terminal-view-toolbar-sidebar-separator"
             />
-            <Tooltip content={sidebarToggleTitle} side="bottom">
+            <Tooltip content={sidebarToggleTip} side="bottom">
               <Button
                 variant="ghost"
                 size="sm"
                 iconOnly
-                className={!sidebarCollapsed ? "terminal-view__toolbar-action--active" : undefined}
+                className={sidebarOn ? "terminal-view__toolbar-action--active" : undefined}
                 icon={<PanelLeft size={ICON_SIZE.md} />}
                 onClick={toggleSidebar}
                 aria-label={sidebarToggleTitle}
-                aria-pressed={!sidebarCollapsed}
+                aria-pressed={sidebarOn}
+                data-narrow={sidebarNarrow || undefined}
                 data-icon="sidebar"
                 data-testid="terminal-view-toggle-sidebar"
               />

@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { toast } from "@/components/ui";
 import { useAutomationSections } from "@/components/AutomationSidebar/automationSections";
 import { useAppStore } from "@/store/appStore";
+import { sidebarShown } from "@/store/slices/uiChromeSlice";
 import { useLayoutRenderTree, useLayoutTabGroups } from "@/store/layoutSelectors";
 import type { SaveTakeRequest } from "@/store/slices/recordingSlice";
 import { useProjectedSessionLifecycleMaps } from "@/store/useSessionLifecycle";
@@ -34,7 +35,7 @@ export function RecordingHost() {
     const id = await save(request);
     const state = useAppStore.getState();
     useAutomationSections.getState().markSaved(id);
-    if (state.sidebarView === "automations" && !state.sidebarCollapsed) return;
+    if (state.sidebarView === "automations" && sidebarShown(state)) return;
     const name = state.automations.find((a) => a.id === id)?.name ?? "the automation";
     // toast-policy: off-screen — the saved row is in the Automations list, which does not show
     toast.success(

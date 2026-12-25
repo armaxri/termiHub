@@ -1,5 +1,6 @@
 import { LayoutGrid } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
+import { sidebarShown } from "@/store/slices/uiChromeSlice";
 import { MenuItem } from "@/components/ui";
 import {
   isOverriddenByWorkspace,
@@ -55,8 +56,9 @@ export function WorkspaceStatus() {
     " Click to show workspaces or leave it.";
 
   const showWorkspaces = () => {
-    const { sidebarView, sidebarCollapsed, setSidebarView } = useAppStore.getState();
-    if (sidebarView !== "workspaces" || sidebarCollapsed) setSidebarView("workspaces");
+    const { sidebarView, setSidebarView } = useAppStore.getState();
+    const sidebarHidden = !sidebarShown(useAppStore.getState());
+    if (sidebarView !== "workspaces" || sidebarHidden) setSidebarView("workspaces");
   };
 
   return (
