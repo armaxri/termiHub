@@ -28,6 +28,13 @@
  *   error strings, prompts and hints built in helpers are copy too. Logs
  *   (`frontendLog`, `console.*`), CSS attribute selectors (`[id="${x}"]`) and
  *   tagged templates are code, not copy. Apostrophes (can't, user's) are fine.
+ *   Single curly quotes around an interpolation (`‘${name}’`) are flagged too:
+ *   a name takes double curly quotes (#8558).
+ * - [quoted-name] A failure toast title (`toast.failure({ title })`,
+ *   `toast.error(title)`) that names a user's thing quotes it with
+ *   `quoteName` (#8558): `Couldn't connect to ${quoteName(name)}`, never a
+ *   bare `${name}`. An interpolation counts as a name when it reads like one
+ *   (`name`, `agent.name`, `agentName`, `agentDisplayName(id)`).
  *
  * Today's violations are grandfathered in a checked-in baseline
  * (scripts/internal/copy-style-baseline.json), keyed by file, check and text,
@@ -163,6 +170,8 @@ const ADVICE = {
   "cancel-left": "put Cancel first (left) in the footer, the primary action last (right)",
   glossary: "use the glossary term or connection-state word (docs/copy-style.md)",
   "curly-quotes": "quote names with curly quotes: quoteName(name) from @/utils/joinWords",
+  "quoted-name":
+    "quote a name in a failure title: quoteName(name) from @/utils/joinWords, like Couldn't connect to “name”",
 };
 
 /** Placeholder for an interpolated expression inside a template literal. */
@@ -277,7 +286,77 @@ export function straightQuoted(text) {
 /** Whether `text` quotes an interpolation with straight quotes: `"{…}"`, `'{…}'`. */
 export function straightQuotedExpression(text) {
   // Not after `=` (a CSS attribute selector) or a letter (an apostrophe).
-  return /(?<![=\w])"\{…\}"|(?<![=\w])'\{…\}'(?!\w)/.test(text);
+  return /(?<![=\w])"\{…\}"|(?<![=\w])'\{…\}'(?!\w)|‘\{…\}’/.test(text);
+}
+
+/**
+ * Whether an interpolated expression reads like a user's name: `name`,
+ * `agent.name`, `agentName`, `displayName(x)`, `agentDisplayName(id)`. A
+ * `quoteName(…)` call is the quoted form, so it never counts (#8558).
+ */
+export function isNameExpression(node) {
+  if (!node) return false;
+  switch (node.type) {
+    case "Identifier":
+      return /name$/i.test(node.name);
+    case "MemberExpression":
+      return (
+        !node.computed && node.property.type === "Identifier" && /name$/i.test(node.property.name)
+      );
+    case "CallExpression": {
+      const callee = node.callee;
+      const calleeName =
+        callee.type === "Identifier"
+          ? callee.name
+          : callee.type === "MemberExpression" && callee.property.type === "Identifier"
+            ? callee.property.name
+            : "";
+      return calleeName !== "quoteName" && /name$/i.test(calleeName);
+    }
+    case "TSAsExpression":
+    case "TSNonNullExpression":
+      return isNameExpression(node.expression);
+    case "LogicalExpression":
+      return isNameExpression(node.left) || isNameExpression(node.right);
+    case "ConditionalExpression":
+      return isNameExpression(node.consequent) || isNameExpression(node.alternate);
+    default:
+      return false;
+  }
+}
+
+/**
+ * Template literals a value can evaluate to, through ternaries and `&&`/`??`
+ * branches.
+ */
+function templateLiterals(node) {
+  if (!node) return [];
+  switch (node.type) {
+    case "TemplateLiteral":
+      return [node];
+    case "ConditionalExpression":
+      return [...templateLiterals(node.consequent), ...templateLiterals(node.alternate)];
+    case "LogicalExpression":
+      return [...templateLiterals(node.left), ...templateLiterals(node.right)];
+    case "TSAsExpression":
+    case "TSNonNullExpression":
+      return templateLiterals(node.expression);
+    default:
+      return [];
+  }
+}
+
+/**
+ * Whether a template literal interpolates a name without quotes: a name-like
+ * expression (see {@link isNameExpression}) not already wrapped in `“…”`.
+ */
+export function hasUnquotedName(template) {
+  return template.expressions.some((expression, index) => {
+    if (!isNameExpression(expression)) return false;
+    const before = template.quasis[index].value.cooked ?? "";
+    const after = template.quasis[index + 1]?.value.cooked ?? "";
+    return !(/[“"‘']$/.test(before) && /^[”"’']/.test(after));
+  });
 }
 
 /** Calls whose string arguments are logs or code, not copy (#8457). */
@@ -659,6 +738,26 @@ export const copyStyleRule = {
         if (!isToast) return;
         for (const arg of node.arguments) {
           for (const text of staticTexts(arg)) checkSpelling(arg, text);
+        }
+        // A failure title names the user's thing in quotes (#8558).
+        const method = callee.type === "MemberExpression" ? callee.property.name : "";
+        if (method !== "failure" && method !== "error") return;
+        const [first] = node.arguments;
+        const titles = [];
+        if (first?.type === "ObjectExpression") {
+          for (const prop of first.properties) {
+            const key =
+              prop.type === "Property" && !prop.computed ? (prop.key.name ?? prop.key.value) : "";
+            if (key === "title") titles.push(prop.value);
+          }
+        } else if (first) {
+          titles.push(first);
+        }
+        for (const title of titles) {
+          for (const template of templateLiterals(title)) {
+            if (!hasUnquotedName(template)) continue;
+            for (const text of staticTexts(template)) report(template, "quoted-name", text);
+          }
         }
       },
     };

@@ -93,7 +93,7 @@ describe("describeAgentUpdateFailure (#7126)", () => {
 
   it("keeps a refused signature distinct and never offers to retry it", () => {
     const copy = describeAgentUpdateFailure("signature", CTX);
-    expect(copy.title).toBe("Couldn't verify the update for prod-box");
+    expect(copy.title).toBe("Couldn't verify the update for “prod-box”");
     expect(copy.summary).toContain("signature");
     expect(copy.summary).toContain("Nothing was changed.");
     expect(copy.retryable).toBe(false);

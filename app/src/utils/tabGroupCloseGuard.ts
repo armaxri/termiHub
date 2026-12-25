@@ -11,60 +11,28 @@
 import { useAppStore } from "@/store/appStore";
 import { getLayoutTabGroups } from "@/store/layoutSelectors";
 import { currentSettingsView } from "@/store/settingsBridge";
-import { currentSessionView, effectiveExitedMap } from "@/store/sessionBridge";
 import { getAllLeaves } from "@/utils/panelTree";
-import { dirtyEditorTabs, tabCommandActivity, tabHasLiveSession } from "@/utils/tabLiveSession";
 import {
   resolveCloseConfirm,
   settingsAskBeforeClose,
   type TabCloseTrigger,
 } from "@/utils/closeConfirm";
+import { assessTabsLoss, type BulkCloseAssessment } from "@/utils/bulkCloseLoss";
 import { mergeTargetLeaf, panelPlace } from "@/utils/panelTargets";
 import { withProbedActivity, type ProbedActivity } from "@/utils/foregroundProbe";
 import type { TerminalTab } from "@/types/terminal";
 
 /**
- * What closing `tabs` at once would lose, and whether that warrants a prompt.
- *
- * Live sessions prompt when the `closeLiveSessionConfirm` choice asks for a
- * close started by `trigger` (#5844) of at least one of them: with
- * `"running"`, only a session running a program (or whose activity is
- * unknown) asks, so a group of idle prompts closes at once (#6751). Unsaved
- * editors always prompt, matching the single-tab dirty guard, which has no
- * opt-out. `runningCount` (of `liveCount`) lets the dialog name running
- * programs apart from idle sessions. `probed` holds the local foreground
- * probe's answers for tabs whose marks cannot tell (#6804, see
- * {@link closeAfterProbe}).
+ * What closing `tabs` at once would lose, and whether that warrants a prompt:
+ * {@link assessTabsLoss} over the store's current maps and settings. See it
+ * for the rules.
  */
 export function assessBulkClose(
   tabs: TerminalTab[],
   trigger: TabCloseTrigger,
   probed?: ProbedActivity
-): {
-  liveCount: number;
-  runningCount: number;
-  dirtyCount: number;
-  prompt: boolean;
-} {
-  const state = useAppStore.getState();
-  const maps = {
-    // Region-only exited map (#2625), read synchronously in an imperative handler.
-    terminalExitedTabs: effectiveExitedMap(currentSessionView()),
-    terminalSpawnErrors: state.terminalSpawnErrors,
-  };
-  const settings = currentSettingsView();
-  let liveCount = 0;
-  let runningCount = 0;
-  let confirmLive = false;
-  for (const tab of tabs) {
-    if (!tabHasLiveSession(tab, maps)) continue;
-    const activity = tabCommandActivity(tab.id, probed).state;
-    liveCount += 1;
-    if (activity === "running") runningCount += 1;
-    if (settingsAskBeforeClose(settings, trigger, activity)) confirmLive = true;
-  }
-  const dirtyCount = dirtyEditorTabs(tabs, state.editorDirtyTabs).length;
-  return { liveCount, runningCount, dirtyCount, prompt: confirmLive || dirtyCount > 0 };
+): BulkCloseAssessment {
+  return assessTabsLoss(tabs, trigger, useAppStore.getState(), probed);
 }
 
 /**

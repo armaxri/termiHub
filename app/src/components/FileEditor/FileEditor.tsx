@@ -82,6 +82,7 @@ import { clock } from "@/utils/clock";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
+import { quoteName } from "@/utils/joinWords";
 /** Maximum number of sudo-password attempts before falling back to the error banner. */
 const MAX_SUDO_ATTEMPTS = 3;
 
@@ -1520,7 +1521,7 @@ export function FileEditor({
       frontendLog("file_editor", `saved a local copy of ${effectivePath} to ${target}`);
     } catch (err) {
       frontendError("file_editor", `local copy of ${effectivePath} failed: ${errorMessage(err)}`);
-      toast.failure({ title: `Couldn't save a copy of ${fileName}`, reason: err });
+      toast.failure({ title: `Couldn't save a copy of ${quoteName(fileName)}`, reason: err });
     }
   }, [content, fileName, effectivePath]);
 

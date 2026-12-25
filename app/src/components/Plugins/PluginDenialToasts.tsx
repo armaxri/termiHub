@@ -6,18 +6,37 @@ import { EMPTY_SANDBOX_VIEW } from "@/store/pluginSandboxBridge";
 import { DenialToastLimiter, type DenialToast } from "./denialToastLimiter";
 import { clock } from "@/utils/clock";
 
+/** The toast id of a plugin's denial toast: a newer one replaces it in place. */
+export function denialToastId(pluginId: string): string {
+  return `plugin-denial-${pluginId}`;
+}
+
+/**
+ * Raise one denial toast (#8556). A blocked request is held back, not failed:
+ * it takes the amber tone of every "Blocked" mark (`BLOCKED_TONE`) as a
+ * warning, which stays until dismissed and lands in Recent notifications.
+ * "Show plugin" opens the plugin's page, where its permissions are listed and
+ * it can be switched off. One toast per plugin: a later one replaces it, so a
+ * plugin that keeps being refused never fills the stack.
+ */
 function show(t: DenialToast): void {
-  // toast-policy: background — a plugin was denied something while running
-  toast.info(t.title, {
+  toast.warning(t.title, {
+    id: denialToastId(t.pluginId),
     description: t.description,
     testId: `plugin-denial-toast-${t.pluginId}`,
+    action: {
+      label: "Show plugin",
+      onClick: () => useAppStore.getState().selectPlugin(t.pluginId),
+      testId: `plugin-denial-toast-show-${t.pluginId}`,
+    },
   });
 }
 
 /**
  * Raises the rate-limited "Blocked a plugin request" toasts (#4188) from the
  * backend `plugin-sandbox` region: at most one per plugin per 30 s, later ones
- * folded into "and N more". Renders nothing; mount it once at the app root.
+ * folded into "Also blocked N more requests". Renders nothing; mount it once at
+ * the app root.
  */
 export function PluginDenialToasts() {
   const sandbox = usePluginSandbox();

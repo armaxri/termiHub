@@ -23,6 +23,7 @@ import type { TerminalTab } from "@/types/terminal";
 import { enqueueAnnouncement, type AnnouncementItem } from "@/services/announcer";
 import { getAllLeaves } from "@/utils/panelTree";
 import { frontendLog } from "@/utils/frontendLog";
+import { reconnectFailureTitle } from "@/utils/failureTitles";
 import type { AppState } from "./appStore";
 import { useAppStore } from "./appStoreHandle";
 import { getComposedLayout } from "./layoutHelpers";
@@ -184,7 +185,7 @@ export function agentTransitionAnnouncement(t: AgentTransition): AnnouncementIte
       // A connect that failed is toasted by the row; a user end needs no news.
       if (t.userEnd || t.previous === "connecting" || t.previous === undefined) return null;
       if (t.previous === "reconnecting") {
-        return { text: `Could not reconnect to ${t.name}`, politeness: "assertive", key };
+        return { text: reconnectFailureTitle(t.name), politeness: "assertive", key };
       }
       return { text: `${t.name} disconnected`, politeness: "assertive", key };
     default:

@@ -78,6 +78,7 @@ import {
   ensureCredentialStoreUnlockedForConnect,
 } from "@/utils/ensureCredentialStoreUnlocked";
 import { frontendLog } from "@/utils/frontendLog";
+import { connectFailureTitle } from "@/utils/failureTitles";
 import {
   credentialReadDetails,
   credentialReadNotice,
@@ -274,7 +275,7 @@ export async function connectSavedConnection(
   if (pluginIssue) {
     if (!unattended)
       toast.failure({
-        title: `Couldn't connect to ${connection.name}`,
+        title: connectFailureTitle(connection.name),
         reason: pluginIssue.message,
       });
     return { status: "refused", reason: pluginIssue.message };

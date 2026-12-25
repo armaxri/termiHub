@@ -775,6 +775,23 @@ for (const viewport of WINDOWS) {
         const [unboundBox, clearBox] = [await unbound.boundingBox(), await clear.boundingBox()];
         expect(unboundBox && clearBox && Math.abs(unboundBox.height - clearBox.height)).toBe(0);
         await expect(unbound).toHaveCSS("font-style", "normal");
+        // It says the overlay's "Not set" in the UI font, not a key (#8538).
+        const unset = unbound.locator(".unset-shortcut");
+        await expect(unset).toHaveText("Not set");
+        await expect(unset).not.toHaveCSS("font-family", /monospace/);
+        // The table's search is labelled and sits apart from the Settings
+        // search, at every window size (#8538).
+        const label = page.locator(id("keyboard-settings-search-label"));
+        await expect(label).toHaveText("Find a shortcut by name or key");
+        await expect(label).toBeVisible();
+        const settingsSearch = await page
+          .locator(`${PANEL} [aria-label="Search settings"]`)
+          .boundingBox();
+        const shortcutSearch = await page.locator(id("keyboard-settings-search")).boundingBox();
+        expect(settingsSearch && shortcutSearch).toBeTruthy();
+        expect(shortcutSearch!.y - (settingsSearch!.y + settingsSearch!.height)).toBeGreaterThan(
+          80
+        );
         await shot(page, "keyboard--page");
       });
 

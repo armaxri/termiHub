@@ -20,6 +20,7 @@ import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { NATIVE_PLUGIN_GATE_ANCHOR } from "./settingsAnchors";
 import { registeredDefaultState } from "./settingDefaultRules";
 import { fetchNativePluginTrust, useKnownNativePluginsEnabled } from "./nativePluginGateState";
+import { quoteName } from "@/utils/joinWords";
 
 /**
  * The one id of the "couldn't load" toast, so repeated loads (the effect, a
@@ -156,11 +157,17 @@ export function NativePluginGateSettings() {
             "native_plugin_gate",
             `trust for ${plugin.manifest.id} refused (${err.code}); re-fetching`
           );
-          toast.failure({ title: `Couldn't ${verb} ${plugin.manifest.name}`, reason: err.message });
+          toast.failure({
+            title: `Couldn't ${verb} ${quoteName(plugin.manifest.name)}`,
+            reason: err.message,
+          });
           await Promise.all([loadPlugins(), load()]);
           return;
         }
-        toast.failure({ title: `Couldn't ${verb} ${plugin.manifest.name}`, reason: err });
+        toast.failure({
+          title: `Couldn't ${verb} ${quoteName(plugin.manifest.name)}`,
+          reason: err,
+        });
         throw err;
       }
     },
@@ -197,7 +204,7 @@ export function NativePluginGateSettings() {
         toast.success(reenable ? `Switched on ${name}` : `Restarted ${name}`);
       } catch (err) {
         toast.failure({
-          title: `Couldn't ${reenable ? "switch on" : "restart"} ${name}`,
+          title: `Couldn't ${reenable ? "switch on" : "restart"} ${quoteName(name)}`,
           reason: err,
         });
         throw err;
@@ -213,7 +220,7 @@ export function NativePluginGateSettings() {
         await revokeNativePluginTrust(plugin.manifest.id);
         await load();
       } catch (err) {
-        toast.failure({ title: `Couldn't revoke ${name}`, reason: err });
+        toast.failure({ title: `Couldn't revoke ${quoteName(name)}`, reason: err });
         throw err;
       }
     },

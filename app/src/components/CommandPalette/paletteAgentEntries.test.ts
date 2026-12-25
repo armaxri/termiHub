@@ -4,6 +4,7 @@ import type { AgentFavoriteCandidate } from "@/utils/connectionFavorites";
 import { useAppStore } from "@/store/appStore";
 import { searchSections, emptyQuerySections } from "./paletteRanking";
 import type { PaletteEntry } from "./paletteEntry";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 
 const requestAgentRowAction = vi.fn();
 vi.mock("@/components/Sidebar/AgentNode/agentRowRequest", () => ({
@@ -14,6 +15,10 @@ vi.mock("@/components/Sidebar/AgentNode/openAgentShellSession", () => ({
   openAgentShellSession: (...args: unknown[]) => openAgentShellSession(...args),
 }));
 
+import {
+  AGENT_CONNECTED_ITEMS,
+  type AgentMenuItemSpec,
+} from "@/components/Sidebar/AgentNode/agentRowAction";
 import {
   agentConnectionEntries,
   agentPaletteState,
@@ -109,15 +114,38 @@ describe("remoteAgentEntries (#8516)", () => {
     ]);
   });
 
-  it("adds Disconnect and New shell session while the agent is connected", () => {
+  it("adds New shell session and Disconnect while the agent is connected", () => {
     const entries = remoteAgentEntries(sources([agent({ connectionState: "connected" })]));
     expect(entries.map((e) => e.label)).toEqual([
       "Raspberry",
-      "Disconnect remote agent: Raspberry",
       "New shell session: Raspberry",
+      "Disconnect: Raspberry",
       "Edit remote agent: Raspberry",
       "New remote agent",
     ]);
+  });
+
+  it("follows the agent menu's order, words, glyphs and second lines (#8562)", () => {
+    const entries = remoteAgentEntries(sources([agent({ connectionState: "connected" })]));
+    const commands = entries.filter(
+      (e): e is Extract<PaletteEntry, { kind: "command" }> =>
+        e.kind === "command" && e.key.endsWith("-agent-pi") && !e.key.startsWith("command:edit")
+    );
+    // The menu lists New shell session before Disconnect (#8522).
+    const menu = [AGENT_CONNECTED_ITEMS.newShell, AGENT_CONNECTED_ITEMS.disconnect];
+    expect(commands.map((c) => c.key)).toEqual([
+      "command:new-shell-agent-pi",
+      "command:disconnect-agent-pi",
+    ]);
+    commands.forEach((command, i) => {
+      const spec: AgentMenuItemSpec = menu[i];
+      expect(command.label).toBe(`${spec.label}: Raspberry`);
+      expect(command.icon).toBe(spec.Icon);
+      expect(command.description).toBe(spec.description);
+    });
+    // New shell session draws the shell glyph, not the terminal panel one.
+    expect(commands[0].icon).not.toBe(MEANING_ICONS.terminal);
+    expect(commands[1].description).toBeTruthy();
   });
 
   it("keeps New shell session away while the agent must be updated", () => {
@@ -147,7 +175,9 @@ describe("remoteAgentEntries (#8516)", () => {
 
   it("lists agents and their actions under Remote agents on the empty list", () => {
     const sections = emptyQuerySections(remoteAgentEntries(sources([agent()])), []);
-    expect(sections.map((s) => s.label)).toEqual(["Remote agents"]);
+    // With nothing saved, "New remote agent" leads Get started (#8535).
+    expect(sections.map((s) => s.label)).toEqual(["Get started", "Remote agents"]);
+    expect(sections[1].entries.map((e) => e.key)).toContain("agent:pi");
   });
 
   it("runs the row's own action on the agent's row; New connection opens the editor", () => {

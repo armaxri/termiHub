@@ -84,7 +84,7 @@ export function SavedConnectionSecretsSettings() {
       await forgetSavedSecrets(owner.ownerId);
     } catch (err) {
       toast.failure({
-        title: `Couldn't forget the saved secrets of ${ownerName(owner)}`,
+        title: `Couldn't forget the saved secrets of ${quoteName(ownerName(owner))}`,
         reason: err,
       });
     }

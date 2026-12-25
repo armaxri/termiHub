@@ -27,7 +27,11 @@ it follows the same rule as the visible text.
   Shift, Enter).
 - A user's own names (a connection called "My Server") keep the capitals the user typed. Quote
   them in prose with curly quotes: `Delete “My Server”?`. Code builds the quoted name with
-  `quoteName(name)` from `app/src/utils/joinWords.ts`, never with straight `"…"` or `'…'`.
+  `quoteName(name)` from `app/src/utils/joinWords.ts`, never with straight `"…"`, `'…'` or
+  single curly `‘…’` quotes.
+- A failure title that names a connection or agent says "Couldn't connect to “prod-db”": the verb,
+  "to", then the quoted name. `connectFailureTitle(name)` and `reconnectFailureTitle(name)` in
+  `app/src/utils/failureTitles.ts` build the connect and reconnect titles.
 - Text that names another control quotes it, like a user's name: "Click “Refresh” to list
   ports".
 - A new sentence after `.`, `:`, `!` or `?` starts with a capital: "Saved. Reconnect to apply".
@@ -622,6 +626,7 @@ through the local rule in
 | `one-primary`     | Two primary `<Button>`s that can render together in one parent                     |
 | `cancel-left`     | A "Cancel" `<Button>` that is not the first button in its parent                   |
 | `curly-quotes`    | Straight `"…"` or `'…'` quotes in copy, or around an interpolated name (`"${x}"`)  |
+| `quoted-name`     | A failure toast title that interpolates a name without `quoteName`                 |
 | (ellipsis, #5379) | Three dots `...` in user-facing text                                               |
 
 The sentence-case check knows a list of proper nouns (`PROPER_NOUNS` in the rule). Acronyms and
@@ -643,6 +648,10 @@ The curly-quotes check reads every place the other checks read copy, plus any te
 that quotes an interpolation, wherever it is built (an error helper, a prompt, a toast). Logs
 (`frontendLog`, `console.*`), CSS attribute selectors and tagged templates are code and are not
 checked. Shell or CSS quoting that needs straight quotes is disabled on its line with a reason.
+
+The quoted-name check reads the titles of failure toasts (`toast.failure({ title })` and the first
+argument of `toast.error`). An interpolation that reads like a name (`name`, `agent.name`,
+`agentName`, `agentDisplayName(id)`) must be wrapped in `quoteName`.
 
 When a flagged string is a deliberate exception (an OK that confirms a choice, a product name
 the list does not know), disable the rule on that line with a reason:

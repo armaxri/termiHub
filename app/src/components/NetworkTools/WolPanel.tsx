@@ -39,6 +39,7 @@ import { NetworkPanelHeader } from "./NetworkPanelHeader";
 import { useEditedFieldError } from "./useEditedFieldError";
 import { useRunLocationReady } from "./useRunLocationReady";
 import { useReportNetworkRunState } from "./networkToolRunState";
+import { quoteName } from "@/utils/joinWords";
 /** Wake-on-LAN diagnostic tab content. */
 export function WolPanel() {
   const [mac, setMac] = useState("");
@@ -118,7 +119,7 @@ export function WolPanel() {
         recordWol(startedAt, device.mac, device.broadcast, device.port, "error", errorMessage(err));
         frontendLog("wol_panel", `WoL wake failed: ${errorMessage(err)}`);
         toast.failure({
-          title: `Couldn't wake ${device.name}`,
+          title: `Couldn't wake ${quoteName(device.name)}`,
           reason: err,
           retry: () => void handleWakeDevice(device),
         });
@@ -183,7 +184,7 @@ export function WolPanel() {
       } catch (err) {
         setError(errorMessage(err));
         frontendLog("wol_panel", `WoL device delete failed: ${errorMessage(err)}`);
-        toast.failure({ title: `Couldn't delete ${device.name}`, reason: err });
+        toast.failure({ title: `Couldn't delete ${quoteName(device.name)}`, reason: err });
       }
     },
     [loadDevices]

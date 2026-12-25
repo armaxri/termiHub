@@ -19,7 +19,11 @@ import type { ServiceEntry } from "@/utils/serviceRows";
 import type { LocalProcessSwitches } from "@/utils/localProcessGate";
 import type { AgentFavoriteCandidate } from "@/utils/connectionFavorites";
 import type { PaletteEntry, PaletteMode } from "./paletteEntry";
-import { serviceEntries, type PaletteServiceStep } from "./paletteServiceEntries";
+import {
+  newServiceEntries,
+  serviceEntries,
+  type PaletteServiceStep,
+} from "./paletteServiceEntries";
 import { usePaletteServiceStep } from "./usePaletteServiceStep";
 import { agentConnectionEntries, remoteAgentEntries } from "./paletteAgentEntries";
 import { useAgentSetupStatus } from "@/store/agentSetupStatus";
@@ -81,6 +85,7 @@ function buildPaletteEntries(mode: PaletteMode, src: PaletteSources): PaletteEnt
   if (mode === "broadcast") return broadcastPickEntries(src.automations);
   if (mode === "favorite") return favoritePickEntries(src.connections, src.agentCandidates);
   if (mode === "browse-files") return browseFilesEntries(src.browsableConnections);
+  if (mode === "new-service") return newServiceEntries();
   const commands = commandEntries({
     recordLabel: src.recordLabel,
     canBrowseFiles: src.browsableConnections.length > 0,
@@ -89,8 +94,8 @@ function buildPaletteEntries(mode: PaletteMode, src: PaletteSources): PaletteEnt
     openBulkEdit: src.openBulkEdit,
   });
   // "Stop all services" comes after each service's entries and the ways to
-  // make one (#8419), never among them.
-  const serviceCommands = commands.filter((e) => e.kind === "command" && e.service);
+  // make one (#8419), never among them; "New service…" leads them (#8535).
+  const serviceCommands = commands.filter((e) => e.kind === "command" && e.service && !e.picker);
   return [
     ...commands.filter((e) => !serviceCommands.includes(e)),
     ...serviceEntries(src.services, src.takeServiceStep),

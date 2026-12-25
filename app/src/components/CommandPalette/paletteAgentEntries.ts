@@ -2,15 +2,16 @@ import { Pencil, Plus, type LucideIcon } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import type { AgentSetupPhase } from "@/store/agentSetupStatus";
 import type { RemoteAgentDefinition } from "@/types/connection";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { classifyAgentError } from "@/utils/classifyAgentError";
 import type { AgentFavoriteCandidate } from "@/utils/connectionFavorites";
 import { t, tf, type MessageId } from "@/i18n/catalog";
 import { agentRowPresentation } from "@/components/Sidebar/AgentNode/agentRowPresentation";
 import { agentHeaderMarkState } from "@/components/Sidebar/AgentNode/AgentHeaderMark";
 import {
+  AGENT_CONNECTED_ITEMS,
   agentRowActionKind,
   agentUpdateFlags,
+  type AgentMenuItemSpec,
   type AgentRowActionKind,
 } from "@/components/Sidebar/AgentNode/agentRowAction";
 import { requestAgentRowAction } from "@/components/Sidebar/AgentNode/agentRowRequest";
@@ -95,8 +96,9 @@ export function runAgentRowEntry(entry: Extract<PaletteEntry, { kind: "agent" }>
 
 /**
  * An agent's entries (#8516): the agent itself, whose Enter does its row's
- * action, then Disconnect and New shell session while it is connected, and
- * Edit, the items of its row's menu, so typing its name finds them.
+ * action, then the items of its row's menu, so typing its name finds them.
+ * While it is connected, New shell session and Disconnect come in the menu's
+ * order, with the menu's words, glyphs and second lines (#8562); then Edit.
  */
 function agentEntries(agent: RemoteAgentDefinition, src: AgentPaletteSources): PaletteEntry[] {
   const { state, action, updateRequired } = agentPaletteState(
@@ -105,25 +107,35 @@ function agentEntries(agent: RemoteAgentDefinition, src: AgentPaletteSources): P
     src.desktopVersion
   );
   const words = [agent.config.host, agent.description ?? "", t("agent.palette.words")];
-  const command = (
+  const entry = (
     verb: string,
-    id: MessageId,
+    label: string,
     icon: LucideIcon,
-    run: () => void
-  ): PaletteEntry => {
-    const label = tf(id, { name: agent.name });
-    return {
-      kind: "command",
-      key: `command:${verb}-agent-${agent.id}`,
-      label,
-      accelerator: null,
-      available: true,
-      aliases: [label, ...words],
-      icon,
-      agent: true,
+    run: () => void,
+    description?: string
+  ): PaletteEntry => ({
+    kind: "command",
+    key: `command:${verb}-agent-${agent.id}`,
+    label,
+    accelerator: null,
+    available: true,
+    aliases: [label, ...words],
+    icon,
+    ...(description ? { description } : {}),
+    agent: true,
+    run,
+  });
+  const command = (verb: string, id: MessageId, icon: LucideIcon, run: () => void) =>
+    entry(verb, tf(id, { name: agent.name }), icon, run);
+  /** A connected agent's menu item, as the menu says and draws it (#8562). */
+  const menuItem = (verb: string, spec: AgentMenuItemSpec, run: () => void) =>
+    entry(
+      verb,
+      tf("agent.palette.item", { item: spec.label, name: agent.name }),
+      spec.Icon,
       run,
-    };
-  };
+      spec.description
+    );
   const entries: PaletteEntry[] = [
     {
       kind: "agent",
@@ -136,18 +148,17 @@ function agentEntries(agent: RemoteAgentDefinition, src: AgentPaletteSources): P
     },
   ];
   if (agent.connectionState === "connected") {
+    // The menu's order (#8522): the work first, its lifecycle last.
+    if (!updateRequired) {
+      entries.push(
+        menuItem("new-shell", AGENT_CONNECTED_ITEMS.newShell, () => openAgentShellSession(agent))
+      );
+    }
     entries.push(
-      command("disconnect", "agent.palette.disconnect", MEANING_ICONS.disconnect, () =>
+      menuItem("disconnect", AGENT_CONNECTED_ITEMS.disconnect, () =>
         requestAgentRowAction(agent.id, "disconnect")
       )
     );
-    if (!updateRequired) {
-      entries.push(
-        command("new-shell", "agent.palette.newShell", MEANING_ICONS.terminal, () =>
-          openAgentShellSession(agent)
-        )
-      );
-    }
   }
   entries.push(
     command("edit", "agent.palette.edit", Pencil, () =>

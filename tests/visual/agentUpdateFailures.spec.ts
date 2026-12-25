@@ -215,7 +215,7 @@ test.beforeAll(() => {
  */
 const STRIP_EXPECT = {
   signature: {
-    title: `Couldn't verify the update for ${AGENT_NAME}`,
+    title: `Couldn't verify the update for “${AGENT_NAME}”`,
     text: "signature check",
     retry: false,
     refused: "setup",
@@ -229,21 +229,21 @@ const STRIP_EXPECT = {
     meaning: "info",
   },
   unauthorized: {
-    title: `Couldn't update the agent on ${AGENT_NAME}`,
+    title: `Couldn't update the agent on “${AGENT_NAME}”`,
     text: "Set the agent up again",
     retry: false,
     refused: "setup",
     meaning: "failure",
   },
   diskFull: {
-    title: `Couldn't update the agent on ${AGENT_NAME}`,
+    title: `Couldn't update the agent on “${AGENT_NAME}”`,
     text: "Free some space on the host",
     retry: false,
     refused: null,
     meaning: "failure",
   },
   failed: {
-    title: `Couldn't update the agent on ${AGENT_NAME}`,
+    title: `Couldn't update the agent on “${AGENT_NAME}”`,
     text: "Connection reset by peer",
     retry: true,
     refused: null,
@@ -366,7 +366,7 @@ test("dialog: rolled back", async ({ page }) => {
     installedPath: ".local/bin/termihub-agent",
   });
   const toast = page.locator(id(`update-agent-error-${AGENT}-rolledBack`));
-  await expect(toast).toContainText(`Couldn't update the agent on ${AGENT_NAME}`);
+  await expect(toast).toContainText(`Couldn't update the agent on “${AGENT_NAME}”`);
   await expect(toast).toContainText("The new version did not start; v0.0.9 is running again.");
   await expectSetupOffered(page, `update-agent-error-${AGENT}-rolledBack`);
   // The agent's log is one click away too (#7882).

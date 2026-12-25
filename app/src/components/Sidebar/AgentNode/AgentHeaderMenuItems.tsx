@@ -1,4 +1,4 @@
-import { RefreshCw, Terminal, FolderPlus, Power, ShieldCheck } from "lucide-react";
+import { FolderPlus, ShieldCheck } from "lucide-react";
 import { MenuItem, MenuSeparator, MoveMenuItems } from "@/components/ui";
 import { DeleteMenuItem, EditMenuItem, RenameMenuItem } from "@/components/ui/RowMenuItems";
 import { RemoteAgentDefinition } from "@/types/connection";
@@ -6,12 +6,13 @@ import { AgentNewSerialSessionItem } from "../AgentNewSerialSessionItem";
 import { FolderTreeMenuItems } from "../FolderTreeMenu";
 import { t } from "@/i18n/catalog";
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
 import type { AgentHeaderActions, AgentHeaderView } from "./agentHeaderTypes";
 import {
+  AGENT_CONNECTED_ITEMS,
   AGENT_ROW_ACTIONS,
   UPDATE_AGENT_FIRST,
   agentMenuConnectKind,
+  type AgentMenuItemSpec,
   type AgentRowActionKind,
 } from "./agentRowAction";
 
@@ -22,14 +23,14 @@ export const AGENT_MENU_ITEMS = [
   "stop-reconnecting",
   "connect",
   "setup",
-  "disconnect",
-  "shutdown",
-  "refresh",
-  "running-sessions",
-  "update",
   "new-shell",
   "new-connection",
   "new-folder",
+  "running-sessions",
+  "refresh",
+  "update",
+  "disconnect",
+  "shutdown",
   "move-up",
   "move-down",
   "edit",
@@ -66,8 +67,12 @@ const NO_SERIAL_PORTS: string[] = [];
  * then Move up / down, Edit, Rename (F2, #8468) and Delete. A connected
  * agent leads with the fix for its mark: Update agent… when it needs an
  * update before it works, and its new sessions and connections wait for it
- * (#8268); Replace with verified agent… for an unverified install (#8468). The two menus keep their
- * own test hooks (`context-agent-*`, `agent-*-<id>`).
+ * (#8268); Replace with verified agent… for an unverified install (#8468).
+ * Then the work, the safe and frequent items (#8522): New shell session, New
+ * serial session, New connection, New folder and the folder tools; then
+ * Running sessions…, Refresh sessions and Update agent…; then its lifecycle,
+ * Disconnect and the destructive Shut down agent…, in a group of their own.
+ * The two menus keep their own test hooks (`context-agent-*`, `agent-*-<id>`).
  */
 export function AgentHeaderMenuItems({ agent, view, actions, menu }: AgentHeaderMenuItemsProps) {
   const {
@@ -148,6 +153,26 @@ export function AgentHeaderMenuItems({ agent, view, actions, menu }: AgentHeader
       </MenuItem>
     );
   };
+  /** A connected agent's own item: its words and glyph from {@link AGENT_CONNECTED_ITEMS}. */
+  const connectedItem = (
+    key: keyof typeof AGENT_CONNECTED_ITEMS,
+    name: AgentMenuItem,
+    run: () => void,
+    opts: { disabled?: boolean; description?: string } = {}
+  ) => {
+    const spec: AgentMenuItemSpec = AGENT_CONNECTED_ITEMS[key];
+    return (
+      <MenuItem
+        onSelect={run}
+        disabled={opts.disabled}
+        icon={<spec.Icon size={ICON_SIZE.sm} />}
+        description={opts.description ?? spec.description}
+        data-testid={tid(name)}
+      >
+        {spec.label}
+      </MenuItem>
+    );
+  };
   // The agent does not work until it is updated (#8268): what needs it waits, and says why.
   const waitsForUpdate = updateRequired ? UPDATE_AGENT_FIRST : undefined;
   // A setup still installs it: its path is stored when it is done (#5518).
@@ -189,46 +214,12 @@ export function AgentHeaderMenuItems({ agent, view, actions, menu }: AgentHeader
               <MenuSeparator />
             </>
           )}
-          <MenuItem
-            onSelect={handleDisconnectFromMenu}
-            icon={<MEANING_ICONS.disconnect size={ICON_SIZE.sm} />}
-            description={t("agent.disconnect.description")}
-            data-testid={tid("disconnect")}
-          >
-            {t("agent.disconnect.label")}
-          </MenuItem>
-          <MenuItem
-            onSelect={requestShutdown}
-            icon={<Power size={ICON_SIZE.sm} />}
-            data-testid={tid("shutdown")}
-          >
-            {t("agent.shutdown.label")}
-          </MenuItem>
-          <MenuItem
-            onSelect={handleRefresh}
-            icon={<RefreshCw size={ICON_SIZE.sm} />}
-            data-testid={tid("refresh")}
-          >
-            Refresh sessions
-          </MenuItem>
-          <MenuItem
-            onSelect={() => setRunningSessionsOpen(true)}
-            icon={<Terminal size={ICON_SIZE.sm} />}
-            data-testid={tid("running-sessions")}
-          >
-            Running sessions…
-          </MenuItem>
-          {canUpdateAgent && !updateRequired && actionItem("update", handleOpenUpdate)}
-          <MenuSeparator />
-          <MenuItem
-            onSelect={handleNewShellSession}
-            disabled={updateRequired}
-            icon={<Terminal size={ICON_SIZE.sm} />}
-            description={waitsForUpdate}
-            data-testid={tid("new-shell")}
-          >
-            New shell session
-          </MenuItem>
+          {/* The work first (#8522): new sessions, then new connections and
+              folders. */}
+          {connectedItem("newShell", "new-shell", handleNewShellSession, {
+            disabled: updateRequired,
+            description: waitsForUpdate,
+          })}
           {!updateRequired && (
             <AgentNewSerialSessionItem
               agentId={agent.id}
@@ -263,6 +254,16 @@ export function AgentHeaderMenuItems({ agent, view, actions, menu }: AgentHeader
             onCollapseAll={() => setAllFoldersExpanded(false)}
             onExpandAll={() => setAllFoldersExpanded(true)}
           />
+          <MenuSeparator />
+          {/* What runs on the agent, and its update (#8522). */}
+          {connectedItem("runningSessions", "running-sessions", () => setRunningSessionsOpen(true))}
+          {connectedItem("refresh", "refresh", handleRefresh)}
+          {canUpdateAgent && !updateRequired && actionItem("update", handleOpenUpdate)}
+          <MenuSeparator />
+          {/* Its lifecycle last, before the shared tail (#8522): Disconnect,
+              then the destructive Shut down agent…. */}
+          {connectedItem("disconnect", "disconnect", handleDisconnectFromMenu)}
+          {connectedItem("shutdown", "shutdown", requestShutdown)}
         </>
       )}
       {onMoveBy && (

@@ -9,6 +9,7 @@ import type { AgentSetupProgress } from "@/types/generated/AgentSetupProgress";
 import { parseBackendError } from "@/utils/backendErrorCode";
 import { connectionErrorKindFromCode } from "@/utils/connectionErrorHints";
 import { formatBytes } from "@/utils/formatters";
+import { quoteName } from "@/utils/joinWords";
 
 /** What a running setup step looks like in the dialog. */
 export interface SetupStepView {
@@ -161,7 +162,7 @@ export function setupFailureToast(
   kind: AgentSetupFailureKind | null | undefined,
   message: string
 ): SetupFailureToast {
-  const title = `Couldn't set up the agent on ${agentName}`;
+  const title = `Couldn't set up the agent on ${quoteName(agentName)}`;
   if (!kind || kind === "other") return { title, reason: message };
   const view = setupFailureView(kind, message);
   return {
