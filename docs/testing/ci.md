@@ -223,9 +223,9 @@ hides the other's results.
 
 ## Harness binding guard: test ids, UI copy and store keys
 
-The harness names three kinds of thing in the app by literal. A static per-PR
+The harness names four kinds of thing in the app by literal. A static per-PR
 check, `python3 scripts/internal/check-testid-drift.py` (Frontend Code Quality; no app
-build, no Docker), binds all three, so a deliberate app change fails in its own
+build, no Docker), binds all four, so a deliberate app change fails in its own
 PR and not in a later nightly:
 
 - **Test ids**: every `data-testid` a selector call uses exists in
@@ -255,6 +255,19 @@ assert "refused" in self.driver.get_text(ERR)  # unbound: sshd's own message
 The marker needs a reason, and a marker that exempts nothing fails the check.
 The rules live in [`scripts/internal/harness_binding.py`](../../scripts/internal/harness_binding.py);
 its tests are `tests/system/tests/test_harness_binding.py`.
+
+- **Attribute reads**: every `driver.get_attribute("<testid>", "<attr>")` with
+  literal arguments names an attribute the element with that testid sets. The
+  element's attributes are the props on its JSX tag, plus what a wrapper puts
+  on its child: a `StatusBarTip` item keeps its text on `data-tooltip`, never
+  `title`, and an `asChild` parent forwards its props. A tag that spreads props,
+  or a component not given the attribute, is not decided, and its reads pass.
+
+A read the check cannot see through is marked
+`# attr-unbound: <reason>` on its line, with the same rules as `# unbound:`.
+The rules live in
+[`scripts/internal/harness_attribute_reads.py`](../../scripts/internal/harness_attribute_reads.py);
+its tests are `tests/system/tests/test_harness_attribute_reads.py`.
 
 ## Runner-tool preflight
 

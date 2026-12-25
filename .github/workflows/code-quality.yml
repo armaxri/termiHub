@@ -758,6 +758,9 @@ jobs:
       # (app/src/** or a backend message, hence the Rust trigger), and every
       # get_state() path must name a field of the app store. See
       # scripts/internal/harness_binding.py.
+      # And every literal get_attribute(<testid>, "<attr>") read must name an
+      # attribute the element with that testid sets (#8794). See
+      # scripts/internal/harness_attribute_reads.py.
       - name: Check harness testid, UI-copy and store-key references against the app
         if: ${{ !cancelled() && env.TESTID_DRIFT == 'true' }}
         run: python3 scripts/internal/check-testid-drift.py
