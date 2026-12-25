@@ -112,7 +112,7 @@ describe("download failures (#7881)", () => {
 describe("setupFailureToast (#7881)", () => {
   it("names a known failure in plain words, the raw text behind Details", () => {
     expect(setupFailureToast("box", "notPublished", "HTTP 404 for https://x")).toEqual({
-      title: "Couldn't set up the agent on box",
+      title: "Couldn't set up the agent on “box”",
       reason: "No agent build is published for this version",
       next: setupFailureView("notPublished", "").nextStep,
       details: ["HTTP 404 for https://x"],
@@ -123,7 +123,7 @@ describe("setupFailureToast (#7881)", () => {
     "keeps the raw text as the reason when the kind (%s) says nothing more",
     (kind) => {
       expect(setupFailureToast("box", kind, "why")).toEqual({
-        title: "Couldn't set up the agent on box",
+        title: "Couldn't set up the agent on “box”",
         reason: "why",
       });
     }

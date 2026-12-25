@@ -218,7 +218,7 @@ describe("agentTransitionAnnouncement (#6595)", () => {
       politeness: "polite",
     });
     expect(say({ previous: "reconnecting", next: "disconnected" })).toEqual({
-      text: "Could not reconnect to edge",
+      text: "Couldn't reconnect to “edge”",
       politeness: "assertive",
     });
     expect(say({ previous: "connected", next: "disconnected" })).toEqual({

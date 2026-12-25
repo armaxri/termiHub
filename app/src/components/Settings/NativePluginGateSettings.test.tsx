@@ -478,7 +478,7 @@ describe("NativePluginGateSettings", () => {
         expect(loadPlugins).toHaveBeenCalledTimes(1);
         expect(getNativePluginTrust).toHaveBeenCalledTimes(2);
         expect(toast.failure).toHaveBeenCalledWith({
-          title: "Couldn't trust Echo",
+          title: "Couldn't trust “Echo”",
           reason: refusal.message,
         });
         expect(toast.error).not.toHaveBeenCalled();

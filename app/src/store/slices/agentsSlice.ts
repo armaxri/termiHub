@@ -32,6 +32,8 @@ import type { FolderUpdateParams } from "@/types/generated/FolderUpdateParams";
 import type { RemoteAgentConfig } from "@/types/terminal";
 import { currentAgentsView, mirrorAgentIntent } from "@/store/agentsBridge";
 import { folderMoveRefusal } from "@/utils/folderMove";
+import { quoteName } from "@/utils/joinWords";
+import { reconnectFailureTitle } from "@/utils/failureTitles";
 import { takeAgentConnectTransition } from "@/store/agentConnectTransition";
 import {
   markAgentListFailed,
@@ -263,7 +265,7 @@ function manualReconnectAction(
           });
         })
         .catch((err: unknown) => {
-          toast.error(`Couldn't reconnect to ${agentDisplayName(agentId)}.`, {
+          toast.error(reconnectFailureTitle(agentDisplayName(agentId)), {
             id: agentUpdateToastId(agentId),
             description: backendErrorMessage(err),
             action: manualReconnectAction(get, agentId),
@@ -402,7 +404,7 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
           "app_store",
           `Gave up reconnecting agent ${agentId} after the update: ${event.error ?? "unknown error"}`
         );
-        toast.error(`Couldn't reconnect to ${agentName} after the update.`, {
+        toast.error(`${reconnectFailureTitle(agentName)} after the update`, {
           id: toastId,
           description:
             "The agent did not come back in time; the new version may have failed to start. Reconnecting restores the previous agent if it did, and its sessions resume.",
@@ -435,7 +437,7 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
         "app_store",
         `Failed to stop the update reconnect for agent ${agentId}: ${errorMessage(err)}`
       );
-      toast.error(`Couldn't stop reconnecting to ${agentDisplayName(agentId)}.`, {
+      toast.error(`Couldn't stop reconnecting to ${quoteName(agentDisplayName(agentId))}`, {
         id: agentUpdateToastId(agentId),
         description: errorMessage(err),
       });
@@ -468,7 +470,7 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
       favoriteConnectionDetails: agent.favoriteConnectionDetails ?? {},
     }).catch((err) => {
       frontendLog("app_store", `Failed to persist new agent: ${errorMessage(err)}`);
-      toast.failure({ title: `Couldn't save agent ${agent.name}`, reason: err });
+      toast.failure({ title: `Couldn't save agent ${quoteName(agent.name)}`, reason: err });
     });
   },
 
@@ -500,7 +502,7 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
       favoriteConnectionDetails,
     }).catch((err) => {
       frontendLog("app_store", `Failed to persist agent update: ${errorMessage(err)}`);
-      toast.failure({ title: `Couldn't save agent ${agent.name}`, reason: err });
+      toast.failure({ title: `Couldn't save agent ${quoteName(agent.name)}`, reason: err });
     });
   },
 
@@ -557,7 +559,9 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
       .catch((err) => {
         frontendLog("app_store", `Failed to persist agent deletion: ${errorMessage(err)}`);
         toast.failure({
-          title: agent ? `Couldn't delete agent ${agent.name}` : "Couldn't delete the agent",
+          title: agent
+            ? `Couldn't delete agent ${quoteName(agent.name)}`
+            : "Couldn't delete the agent",
           reason: err,
         });
       });

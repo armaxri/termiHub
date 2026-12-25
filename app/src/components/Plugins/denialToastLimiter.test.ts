@@ -38,7 +38,7 @@ describe("DenialToastLimiter", () => {
     const [toast] = limiter.observe(view([denial(10)]), 10, nameOf);
     expect(toast.title).toBe("Blocked a plugin request");
     expect(toast.description).toBe(
-      "“Serial Sniffer” tried to connect to 10.0.0.12:502 but does not have the network permission. Details are in the Log Viewer."
+      "“Serial Sniffer” tried to connect to 10.0.0.12:502 but does not have the network permission."
     );
   });
 
@@ -53,15 +53,17 @@ describe("DenialToastLimiter", () => {
     // The window closes: one summary of the folded denials.
     expect(limiter.flush(1_000 + DENIAL_TOAST_WINDOW_MS - 1, nameOf)).toEqual([]);
     const [summary] = limiter.flush(1_000 + DENIAL_TOAST_WINDOW_MS, nameOf);
-    expect(summary.description).toContain("blocked 2 more requests from “Serial Sniffer”");
+    expect(summary.description).toBe("termiHub blocked 2 more requests from “Serial Sniffer”.");
     expect(limiter.nextFlushAt()).toBeUndefined();
   });
 
-  it("folds a burst that arrives in one view into 'and N more'", () => {
+  it("folds a burst that arrives in one view into 'Also blocked N more'", () => {
     const limiter = new DenialToastLimiter();
     limiter.observe(view([]), 0, nameOf);
     const [toast] = limiter.observe(view([denial(1), denial(2), denial(3)]), 5, nameOf);
-    expect(toast.description).toContain("(and 2 more)");
+    expect(toast.description).toBe(
+      "“Serial Sniffer” tried to connect to 10.0.0.12:502 but does not have the network permission. Also blocked 2 more requests."
+    );
   });
 
   it("toasts again once the window has passed", () => {

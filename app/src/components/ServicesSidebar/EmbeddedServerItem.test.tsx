@@ -158,7 +158,7 @@ describe("EmbeddedServerItem", () => {
     expect(onStart).toHaveBeenCalledWith("srv-1");
     expect(toastError).toHaveBeenCalledTimes(1);
     const [line] = toastError.mock.calls[0] as [string, unknown];
-    expect(line).toBe("Couldn't start My HTTP — Port 8080 already in use");
+    expect(line).toBe("Couldn't start “My HTTP” — Port 8080 already in use");
   });
 
   it("disables the start button while the action is in flight", async () => {
@@ -247,7 +247,7 @@ describe("EmbeddedServerItem", () => {
     expect(onRestart).toHaveBeenCalledWith("srv-1");
     expect(onStart).not.toHaveBeenCalled();
     const [title] = toastError.mock.calls[0] as [string, unknown];
-    expect(title).toBe("Couldn't restart My HTTP — no");
+    expect(title).toBe("Couldn't restart “My HTTP” — no");
   });
 
   it("opens its Activity from its menu in the editor, not in the row (#6028, #8114)", async () => {

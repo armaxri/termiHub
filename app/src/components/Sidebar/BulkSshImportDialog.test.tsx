@@ -238,7 +238,7 @@ describe("BulkSshImportDialog", () => {
     const webBox = checkbox("bulk-ssh-import-check-web");
     expect(webBox.getAttribute("data-state")).toBe("unchecked");
     expect(webBox.disabled).toBe(true);
-    expect(text("bulk-ssh-import-count")).toBe("1 of 1 selected");
+    expect(text("bulk-ssh-import-count")).toBe("1 of 1 host selected");
     click("bulk-ssh-import");
     const built = onImport.mock.calls[0][0] as SavedConnection[];
     expect(built.map((c) => c.name)).toEqual(["db"]);
@@ -286,7 +286,7 @@ describe("BulkSshImportDialog", () => {
 
     // Turning skipping off offers the hosts again, ticked as on first open.
     click("bulk-ssh-import-dedupe");
-    expect(text("bulk-ssh-import-count")).toBe("2 of 2 selected");
+    expect(text("bulk-ssh-import-count")).toBe("2 of 2 hosts selected");
     expect(importBtn.disabled).toBe(false);
     expect(importBtn.getAttribute("aria-describedby")).toBeNull();
   });

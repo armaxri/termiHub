@@ -96,6 +96,9 @@ describe("CommandPalette", () => {
 
     it("is disabled when there are no automations to run", async () => {
       await setup({ active: true, connected: ["t1"], automations: [] });
+      // The empty list leaves it out (#8535); a search finds it with its reason.
+      expect(broadcastItem()).toBeNull();
+      typeInto("broadcast");
       expect(broadcastItem()?.getAttribute("aria-disabled")).toBe("true");
     });
 

@@ -321,7 +321,7 @@ export function AgentUpdateBanner({
       }
     } catch (err) {
       toast.failure({
-        title: `Couldn't cancel the update on ${agentName}`,
+        title: `Couldn't cancel the update on ${quoteName(agentName)}`,
         reason: err,
         testId: `agent-update-cancel-error-${agentId}`,
       });

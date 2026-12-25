@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { Folder } from "lucide-react";
-import { Button, Checkbox } from "@/components/ui";
+import { Button, Checkbox, PickAllHeader, type PickNoun } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
 import {
@@ -15,11 +15,7 @@ import {
 import "../Sidebar/BulkSshImportDialog.css";
 import "./ExportPicker.css";
 
-/** The noun of the list, for the count and the labels: "connection" / "connections". */
-export interface PickNoun {
-  one: string;
-  many: string;
-}
+export type { PickNoun };
 
 /** Props of {@link ExportPicker}. */
 export interface ExportPickerProps {
@@ -36,13 +32,10 @@ export interface ExportPickerProps {
   testIdPrefix: string;
 }
 
-function counted(n: number, noun: PickNoun): string {
-  return `${n} ${n === 1 ? noun.one : noun.many}`;
-}
-
 /**
  * The one picker of the Settings exports (#8203): every item of a list with a
- * checkbox, in its folders, under a select-all box, the same rows as the import
+ * checkbox, in its folders, under the shared {@link PickAllHeader} (#8547), the
+ * same rows as the import
  * previews. Everything starts ticked; a folder's box ticks all that is in it.
  * When an item runs others (`includes`), ticking it ticks them too, and a line
  * names any it runs that would be left out, with a button to add them.
@@ -116,18 +109,13 @@ export function ExportPicker({
 
   return (
     <div className="export-picker" data-testid={testIdPrefix}>
-      <div className="bulk-ssh-import__selectall">
-        <Checkbox
-          checked={ticked === 0 ? false : ticked === ids.length ? true : "indeterminate"}
-          onCheckedChange={(on) => pick(ids, on)}
-          disabled={ids.length === 0}
-          aria-label={`Select all ${noun.many}`}
-          data-testid={`${testIdPrefix}-select-all`}
-        />
-        <span className="bulk-ssh-import__selectall-label" data-testid={`${testIdPrefix}-count`}>
-          {ticked} of {counted(ids.length, noun)} selected
-        </span>
-      </div>
+      <PickAllHeader
+        total={ids.length}
+        ticked={ticked}
+        onCheckedChange={(on) => pick(ids, on)}
+        noun={noun}
+        testIdPrefix={testIdPrefix}
+      />
       {missing.length > 0 && (
         <div className="export-picker__missing" data-testid={`${testIdPrefix}-missing`}>
           <span>
