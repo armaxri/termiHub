@@ -525,8 +525,8 @@ svg.ui-meaning-tone--warning {
 /* #6327: a full-width form field's list opens at least as wide as the field. */
 .ui-select__content[data-match-trigger-width] {
   /* Radix sets both on the popper wrapper while the list is open. */
-  min-width: var(--radix-select-trigger-width);
-  max-width: var(--radix-select-content-available-width);
+  min-width: calc(var(--radix-select-trigger-width) / var(--floating-zoom));
+  max-width: calc(var(--radix-select-content-available-width) / var(--floating-zoom));
 }
 
 .ui-select__item {
@@ -647,9 +647,12 @@ svg.ui-meaning-tone--warning {
 
 .ui-combobox__content {
   /* At least as wide as the field, never wider than the room Radix found. */
-  min-width: var(--radix-popper-anchor-width);
-  max-width: var(--radix-popover-content-available-width);
-  max-height: min(320px, var(--radix-popover-content-available-height));
+  min-width: calc(var(--radix-popper-anchor-width) / var(--floating-zoom));
+  max-width: calc(var(--radix-popover-content-available-width) / var(--floating-zoom));
+  max-height: min(
+    320px,
+    calc(var(--radix-popover-content-available-height) / var(--floating-zoom))
+  );
   overflow-y: auto;
   background: var(--bg-dropdown);
   border: 1px solid var(--border-primary);
@@ -704,7 +707,7 @@ svg.ui-meaning-tone--warning {
   min-width: 170px;
   /* Menu.tsx sets it to the room Radix found for a dropdown menu. */
   --ui-menu-max-height: none;
-  max-height: var(--ui-menu-max-height);
+  max-height: calc(var(--ui-menu-max-height) / var(--floating-zoom));
   overflow-y: auto;
   /* Keyboard focus scrolls a row clear of the scroll cues (#6660). */
   scroll-padding-block: var(--spacing-lg);
@@ -725,7 +728,7 @@ svg.ui-meaning-tone--warning {
    room set (`none`) the rounding is invalid and the menu is not capped. */
 @supports (max-height: round(1px, 1px)) {
   .ui-menu__content {
-    max-height: round(var(--ui-menu-max-height), 0.015625px);
+    max-height: round(calc(var(--ui-menu-max-height) / var(--floating-zoom)), 0.015625px);
   }
 }
 
@@ -1362,11 +1365,46 @@ label[data-disabled] {
   }
 }
 
+/* ── Floating surfaces under interface zoom (#8722) ─────────────────── */
+/* The interface size is CSS zoom on <html>. floating-ui (under every Radix
+   menu, popover, select and tooltip) finds each surface's place in viewport px
+   but writes it as a translate on the popper wrapper, and the zoom scaled that
+   translate again: surfaces opened at their place times the zoom, below or
+   past their trigger. useWebviewZoom measures that scale; the wrapper undoes
+   it, so the translate lands as computed, and its content takes it back, so
+   the surface keeps its interface size. Both are 1 at 100 %. */
+:root {
+  --floating-zoom: 1;
+  --floating-unzoom: 1;
+}
+
+[data-radix-popper-content-wrapper] {
+  zoom: var(--floating-unzoom);
+}
+
+[data-radix-popper-content-wrapper] > * {
+  zoom: var(--floating-zoom);
+}
+
+/* The arrow's offset is a viewport-px place too: its span undoes the zoom
+   and the drawn arrow takes it back. */
+[data-radix-popper-content-wrapper] > * > span:has(> .ui-tooltip__arrow, > .ui-help-tip__arrow) {
+  zoom: var(--floating-unzoom);
+}
+
+.ui-tooltip__arrow,
+.ui-help-tip__arrow {
+  zoom: var(--floating-zoom);
+}
+
 /* ── Tooltip (Radix Tooltip skin) ───────────────────────────────────── */
 .ui-tooltip__content {
   /* Never wider than the room left inside the window (#6493); keep 260px in
      step with TOOLTIP_MAX_WIDTH (rowTooltipPlacement.ts). */
-  max-width: min(260px, var(--radix-tooltip-content-available-width, 260px));
+  max-width: min(
+    260px,
+    calc(var(--radix-tooltip-content-available-width, 260px) / var(--floating-zoom))
+  );
   /* A token too long for a line breaks rather than running past the edge. */
   overflow-wrap: break-word;
   padding: var(--spacing-xs) var(--spacing-sm);
@@ -1443,7 +1481,9 @@ label[data-disabled] {
   /* Never wider than the room left inside the window. */
   max-width: min(
     var(--help-tip-max-width),
-    var(--radix-popover-content-available-width, var(--help-tip-max-width))
+    calc(
+      var(--radix-popover-content-available-width, var(--help-tip-max-width)) / var(--floating-zoom)
+    )
   );
   overflow-wrap: break-word;
   white-space: normal;
