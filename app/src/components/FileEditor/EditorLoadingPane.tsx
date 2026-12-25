@@ -1,7 +1,8 @@
-import { Ban, X } from "lucide-react";
+import { X } from "lucide-react";
 
 import { Button } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 
 import { EditorStatePane } from "./EditorStatePane";
 
@@ -31,7 +32,7 @@ export function EditorLoadingPane({ fileName, onCancel, onClose }: EditorLoading
           <Button
             variant="secondary"
             size="sm"
-            icon={<Ban size={ICON_SIZE.sm} />}
+            icon={<MEANING_ICONS.stop size={ICON_SIZE.sm} />}
             onClick={onCancel}
             title="Stop reading the file"
             data-testid="file-editor-loading-cancel"

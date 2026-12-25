@@ -21,4 +21,14 @@ agentsImported: number,
  * Remote agents in the file skipped because the store already holds them
  * (#4380).
  */
-agentsSkipped: number, };
+agentsSkipped: number, 
+/**
+ * The ids of the connections this import added (#8700), for the result's
+ * Show and Undo.
+ */
+importedConnectionIds: Array<string>, 
+/**
+ * The ids of the folders this import created, parents first (#8700), which
+ * Undo removes with the connections.
+ */
+createdFolderIds: Array<string>, };

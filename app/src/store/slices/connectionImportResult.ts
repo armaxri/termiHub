@@ -84,6 +84,25 @@ export interface ImportResultToast {
   onUndo: () => void;
   /** The connections that could not be saved (#7197); none on a full success. */
   failures?: readonly NamedFailure[];
+  /**
+   * The line to show instead of "Imported 12 connections into Work", for an
+   * import that has more to say, such as what it skipped (#8700).
+   */
+  message?: string;
+  /** Notes behind the toast's Details, such as the import's warnings (#8700). */
+  notes?: readonly string[];
+}
+
+/** An import the backend has already saved (#8700), for its result toast. */
+export interface SavedImport {
+  /** The connections the import added. */
+  connectionIds: readonly string[];
+  /** The folders the import created, parents first; Undo removes them too. */
+  createdFolderIds: readonly string[];
+  /** The toast's line for the folder the import went into, when it has more to say. */
+  message?: (destination: string) => string;
+  /** Notes behind the toast's Details. */
+  notes?: readonly string[];
 }
 
 /** An Undo handler that acts once, however often it is pressed. */
@@ -108,6 +127,8 @@ export function showImportResultToast({
   onShow,
   onUndo,
   failures = [],
+  message,
+  notes,
 }: ImportResultToast) {
   const show = { label: "Show", onClick: onShow, testId: "connection-import-result-show" };
   const undo = { label: "Undo", onClick: once(onUndo), testId: "connection-import-result-undo" };
@@ -128,7 +149,8 @@ export function showImportResultToast({
     return;
   }
   // toast-policy: off-screen — the import runs from Settings, off the connection tree; it offers Undo
-  toast.success(importResultMessage(count, destination), {
+  toast.success(message ?? importResultMessage(count, destination), {
+    details: notes && notes.length > 0 ? notes : undefined,
     duration: UNDO_WINDOW_MS,
     testId: "connection-import-result-toast",
     cancel: show,

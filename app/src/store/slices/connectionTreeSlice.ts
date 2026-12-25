@@ -51,6 +51,8 @@ import {
   revealImport,
   showImportFailedToast,
   showImportResultToast,
+  type RevealDeps,
+  type SavedImport,
 } from "./connectionImportResult";
 import { quoteName } from "@/utils/joinWords";
 
@@ -111,6 +113,12 @@ export interface ConnectionTreeSlice {
    * {@link deleteConnectionsWithUndo}.
    */
   removeImportWithUndo: (connectionIds: readonly string[], folderIds: readonly string[]) => void;
+  /**
+   * Raise the result of an import the backend has already saved (#8700), with
+   * the same toast, Show and Undo as {@link bulkAddConnections}. Reads the
+   * saved tree once to find where the connections landed.
+   */
+  announceSavedImport: (saved: SavedImport) => Promise<void>;
   /**
    * Persist an imported folder tree (#4850): `folders` (parents first) are
    * saved one after another so each exists before its children and
@@ -247,6 +255,16 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
   set,
   get
 ) => {
+  /** What an import result's "Show" drives (#6812). */
+  const revealDeps = (): RevealDeps => ({
+    showConnectionsView: () => {
+      const layout = { sidebarView: "connections" as const, sidebarCollapsed: false };
+      set(layout);
+      get().updateLayoutConfig(layout);
+    },
+    toggleFolder: (id) => get().toggleFolder(id),
+  });
+
   /**
    * Referential-integrity sweep after saved connections are deleted.
    *
@@ -509,15 +527,7 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
           count: saved.length,
           failures,
           destination: folderPathLabel(destination, folders),
-          onShow: () =>
-            revealImport(destination, saved[0]?.id, {
-              showConnectionsView: () => {
-                const layout = { sidebarView: "connections" as const, sidebarCollapsed: false };
-                set(layout);
-                get().updateLayoutConfig(layout);
-              },
-              toggleFolder: (id) => get().toggleFolder(id),
-            }),
+          onShow: () => revealImport(destination, saved[0]?.id, revealDeps()),
           onUndo: () =>
             get().removeImportWithUndo(
               saved.map((c) => c.id),
@@ -529,6 +539,28 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
 
     removeImportWithUndo: (connectionIds, folderIds) => {
       removeImportWithUndo(connectionIds, folderIds, sweepDeletedConnectionRefs);
+    },
+
+    announceSavedImport: async ({ connectionIds, createdFolderIds, message, notes }) => {
+      let tree: { connections: readonly SavedConnection[]; folders: readonly ConnectionFolder[] };
+      try {
+        tree = await loadConnections();
+      } catch (err) {
+        frontendLog("app_store", `announceSavedImport: reload failed: ${errorMessage(err)}`);
+        tree = currentConnectionsView();
+      }
+      const ids = new Set(connectionIds);
+      const landed = tree.connections.filter((c) => ids.has(c.id));
+      const destination = importDestination(landed, tree.folders);
+      const label = folderPathLabel(destination, tree.folders);
+      showImportResultToast({
+        count: connectionIds.length,
+        destination: label,
+        message: message?.(label),
+        notes,
+        onShow: () => revealImport(destination, landed[0]?.id, revealDeps()),
+        onUndo: () => get().removeImportWithUndo(connectionIds, createdFolderIds),
+      });
     },
 
     importConnectionTree: async (folders, connections) => {

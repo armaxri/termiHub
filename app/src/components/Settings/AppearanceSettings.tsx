@@ -41,6 +41,8 @@ import { SettingsField } from "./SettingsField";
 import { BUILTIN_THEME_OPTIONS } from "./themeOptions";
 import { WorkspaceOverrideNotice } from "./WorkspaceOverrideNotice";
 import { ConnectionOverrideNotice } from "./ConnectionOverrideNotice";
+import { SettingsPageLink } from "./SettingsPageLink";
+import { INTERFACE_ZOOM_ANCHOR } from "./settingsAnchors";
 import {
   applyEffectiveTheme,
   resolveEffectiveSettings,
@@ -235,7 +237,7 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
           <WorkspaceOverrideNotice settingKey="theme" label="Theme" />
           <SettingsField
             label="Theme"
-            hint="Application color theme."
+            hint="Colors of the app and the terminal."
             defaultState={registeredDefaultState(
               "theme",
               settings,
@@ -406,6 +408,7 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
       {show("lineHeight") && (
         <SettingsField
           label="Line height"
+          notes={<ConnectionOverrideNotice optionKey="lineHeight" />}
           hint={`Terminal and editor line height (${formatSettingNumber(MIN_LINE_HEIGHT, 0.1)}–${formatSettingNumber(MAX_LINE_HEIGHT, 0.1)}).`}
           error={lineHeightError}
           help={`Use ${formatSettingNumber(1, 0.1)} for seamless box-drawing characters.`}
@@ -432,6 +435,21 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
             data-testid="settings-line-height"
           />
         </SettingsField>
+      )}
+      {/* Looked for here first; it lives under Accessibility (#8720). */}
+      {!visibleFields && (
+        <p
+          className="settings-panel__description settings-panel__link-line"
+          data-testid="settings-appearance-zoom-link-line"
+        >
+          Interface size is under Accessibility.
+          <SettingsPageLink
+            to={{ category: "accessibility", section: INTERFACE_ZOOM_ANCHOR }}
+            data-testid="settings-appearance-zoom-link"
+          >
+            Open accessibility
+          </SettingsPageLink>
+        </p>
       )}
       {(show("fontFamily") || show("fontSize") || show("lineHeight")) && (
         <FontPreview

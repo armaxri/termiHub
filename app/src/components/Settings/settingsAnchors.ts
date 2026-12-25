@@ -11,6 +11,12 @@
  */
 export const DEFAULT_SHELL_ANCHOR = "default-shell";
 
+/**
+ * Settings ▸ Accessibility ▸ Interface size (#8720). A field anchor: its
+ * control takes focus. Appearance links here, where people look first.
+ */
+export const INTERFACE_ZOOM_ANCHOR = "interface-zoom";
+
 /** Settings ▸ Plugins ▸ Add a plugin: browse the index, or install from a file or URL. */
 export const PLUGIN_BROWSE_ANCHOR = "plugin-browse";
 

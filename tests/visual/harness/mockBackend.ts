@@ -168,6 +168,11 @@ export interface VisualScenario {
   allowedPrograms?: string[];
   /** The file the open dialog picks, and its text (#5818). */
   openFile?: { path: string; text: string };
+  /**
+   * What Import connections (JSON) answers (#8700): `preview_import`'s
+   * preview and `import_connections_with_credentials`' result.
+   */
+  jsonImport?: { preview?: unknown; result?: unknown };
   /** The header `read_backup_header` answers for the picked file (#8081). */
   backupHeader?: {
     createdAt: string;
@@ -2308,6 +2313,10 @@ export function handleCommand(cmd: string, args: Args): unknown {
       return scenario.pluginUpdate ? PLUGIN_UPDATE_PACKAGE : (scenario.openFile?.path ?? null);
     case "read_backup_header":
       return scenario.backupHeader ?? null;
+    case "preview_import":
+      return scenario.jsonImport?.preview ?? null;
+    case "import_connections_with_credentials":
+      return scenario.jsonImport?.result ?? null;
     case "plugin:fs|read_text_file":
       return Array.from(new TextEncoder().encode(scenario.openFile?.text ?? ""));
     case "preview_plugin":
