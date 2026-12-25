@@ -214,6 +214,8 @@ export function PluginManagerView() {
         noResultsTestId="plugin-list-no-results"
         noResultsClearTestId="plugin-clear-search"
         data-testid="plugin-search"
+        // Enter shows the top hit, the same as Enter on its row (#8576).
+        onActivateTopHit={() => filtered[0] && handleSelect(filtered[0])}
       />
 
       <div className="plugin-manager__list" data-testid="plugin-list">

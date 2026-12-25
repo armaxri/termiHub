@@ -669,6 +669,23 @@ The key belongs to Settings, so a focused terminal keeps <kbd>Cmd</kbd>+<kbd>F</
 for its own find. While you type, a screen reader hears how many settings and
 shortcuts match.
 
+## Sidebar search keys
+
+Every sidebar view with a search (Connections, Services, Workspaces,
+Automations, Recent sessions, Network tools and Plugins) answers to the same
+keys:
+
+| Key                                         | Action                                                              |
+| ------------------------------------------- | ------------------------------------------------------------------- |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>F</kbd> | Anywhere in the sidebar: focus its search and select its text       |
+| <kbd>Enter</kbd>                            | In the search field: open the top hit, the same as Enter on its row |
+| <kbd>↓</kbd>                                | In the search field: move to the first result                       |
+| <kbd>Esc</kbd>                              | In the search field: clear the search; on an empty field, leave it  |
+
+The find key belongs to the sidebar, so a focused terminal keeps
+<kbd>Cmd</kbd>+<kbd>F</kbd> for its own find. From the first result, the
+list's own keys take over.
+
 ## Workspace editor keys
 
 The group tabs in the workspace editor answer to:

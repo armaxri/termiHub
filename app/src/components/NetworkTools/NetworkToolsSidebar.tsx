@@ -9,7 +9,7 @@ import { itemMatchesQuery, useListFilter, type ListFilterFields } from "@/hooks/
 import { searchCountLabel, searchHit } from "@/utils/searchHighlight";
 import { useMonitorDelete, useShownMonitors } from "./monitorDelete";
 import { rescueMonitorFocus } from "./monitorDeleteFocus";
-import { openNewMonitor } from "./monitorShowRequest";
+import { openMonitor, openNewMonitor } from "./monitorShowRequest";
 import { monitorRowName } from "./monitorRow";
 import { MonitorsSection } from "./MonitorsSection";
 import { QuickAction } from "./NetworkQuickAction";
@@ -104,6 +104,22 @@ export function NetworkToolsSidebar() {
     [setFilterQuery, httpMonitors, openQuick, openMonitors]
   );
 
+  // Enter in the search opens the top hit (#8576), in the order the sidebar
+  // shows them: the first launcher shown, else the first monitor.
+  const openNetworkDiagnosticTab = useAppStore((s) => s.openNetworkDiagnosticTab);
+  const openTopHit = useCallback(() => {
+    const launcher = quickSection.open ? shownLaunchers[0] : undefined;
+    const monitor = monitorsSection.open ? shownMonitors[0] : undefined;
+    if (launcher) openNetworkDiagnosticTab(launcher.tool);
+    else if (monitor) openMonitor(monitor.config.id);
+  }, [
+    quickSection.open,
+    shownLaunchers,
+    monitorsSection.open,
+    shownMonitors,
+    openNetworkDiagnosticTab,
+  ]);
+
   const monitorsRef = useRef<HTMLDivElement>(null);
   /**
    * The one delete flow (#7909): confirm, then Undo (#6831); its checks go
@@ -144,6 +160,7 @@ export function NetworkToolsSidebar() {
         noResultsTestId="network-tools-no-results"
         noResultsClearTestId="network-tools-clear-search"
         data-testid="network-tools-search"
+        onActivateTopHit={openTopHit}
       />
       {/* Quick Actions: every tool's launcher, open ports included (#8342). */}
       <div

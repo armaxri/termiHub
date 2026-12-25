@@ -220,6 +220,8 @@ export function WorkspaceSidebar() {
         noResultsTestId="workspace-list-no-results"
         noResultsClearTestId="workspace-clear-search"
         data-testid="workspace-search"
+        // Enter launches the top hit, the same as Enter on its row (#8576).
+        onActivateTopHit={() => filtered[0] && handleActivate(filtered[0])}
       />
       {workspaces.length === 0 ? (
         <WorkspacesEmptyState
