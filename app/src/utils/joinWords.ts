@@ -34,3 +34,36 @@ export function joinWordsCapped(words: readonly string[], max = LISTED_WORDS): s
 export function countOf(count: number, singular: string, plural = `${singular}s`): string {
   return `${count} ${count === 1 ? singular : plural}`;
 }
+
+/** One count of {@link countsByState}: how many, and the state's word. */
+export interface StateCount {
+  count: number;
+  /** The state as the rows say it: "connected", "running", "errors". */
+  word: string;
+  /**
+   * The word is itself a noun ("error", "errors"): the counted noun goes
+   * before it as is, "2 service errors", never "2 services errors".
+   */
+  nounWord?: boolean;
+}
+
+/**
+ * Counts of one thing by state, the noun said once, on the first count:
+ * `1 agent connected`, `2 failed` (#8756). Every status-bar count that names
+ * more than one state words it this way, so no count is a bare number and no
+ * later count reads as the total. Zero counts are left out.
+ */
+export function countsByState(
+  parts: readonly StateCount[],
+  singular: string,
+  plural = `${singular}s`
+): string[] {
+  return parts
+    .filter((part) => part.count > 0)
+    .map(({ count, word, nounWord }, i) => {
+      if (i > 0) return `${count} ${word}`;
+      return nounWord
+        ? `${count} ${singular} ${word}`
+        : `${countOf(count, singular, plural)} ${word}`;
+    });
+}
