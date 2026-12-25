@@ -17,6 +17,8 @@ import {
   setOverrides,
   clearOverrides,
   checkConflict,
+  checkResetConflict,
+  findKeybindingCollisions,
   getOverrides,
   unbindAction,
   isUnboundCombo,
@@ -33,7 +35,9 @@ import {
   takesKeyFromTerminalPrograms,
   terminalKeyRejectionText,
 } from "./keybindingRecorder";
-import { KeybindingRow, type RecordRejection, type RowNotice } from "./KeybindingRow";
+import { KeybindingRow, type RecordRejection } from "./KeybindingRow";
+import type { RowNotice } from "./KeybindingNoticeRow";
+import { rowCollisionOf } from "./KeybindingCollisionNote";
 import { serializeKeybindings, parseKeybindingEnvelope } from "@/services/keybindingIo";
 import { exportCheatSheet } from "@/utils/cheatSheetPdf";
 import { Button, Checkbox, ConfirmDialog, Field, SearchInput } from "@/components/ui";
@@ -94,6 +98,25 @@ const CATEGORY_ORDER: ShortcutCategory[] = [
  */
 const RECORDING_INSTRUCTIONS =
   "Press the new key combination. Escape cancels, Backspace clears, Tab leaves.";
+
+/**
+ * The notice for a shortcut another action holds (#5842): what it is used by
+ * and the Reassign / cancel choice. A reset (#8910) says it is the default.
+ */
+function takenNoticeText(
+  binding: KeyBinding,
+  combo: KeyCombo | KeyCombo[],
+  otherLabel: string,
+  reset: boolean
+): string {
+  const keys = quoteName(formatBindingForDisplay(combo));
+  const what = reset ? `The default ${keys}` : keys;
+  return (
+    `${what} is already used by ${quoteName(otherLabel)}. ` +
+    `Reassign it to ${binding.label} (${otherLabel} loses it), or cancel to keep both ` +
+    `shortcuts unchanged.`
+  );
+}
 
 /** Human-readable effective binding of `action` ("not set" when it has none). */
 function describeEffective(action: string): string {
@@ -230,14 +253,33 @@ export function KeyboardSettings({
     });
   }, [importKeybindingsFromFile, confirmReplace, replaceOverrides]);
 
+  /** Show `text` under `binding`'s row; the role="alert" line announces it assertively. */
+  const showNotice = useCallback((binding: KeyBinding, notice: RowNotice) => {
+    setRecordingAction(null);
+    // Clear the polite region so the two do not talk over each other.
+    setAnnouncement("");
+    setNotice({ action: binding.action, ...notice });
+  }, []);
+
   const handleResetOne = useCallback(
     (binding: KeyBinding) => {
+      // The default may be another action's by now (#8910): ask, as a recording does.
+      const conflict = checkResetConflict(binding.action);
+      if (conflict) {
+        const other = bindings.find((b) => b.action === conflict.other);
+        const text = takenNoticeText(binding, conflict.combo, other?.label ?? conflict.other, true);
+        showNotice(binding, {
+          text,
+          conflict: other ? { combo: conflict.combo, other, reset: true } : undefined,
+        });
+        return;
+      }
       setOverride(binding.action, null);
       persistOverrides();
       setNotice(null);
       setAnnouncement(`${binding.label} shortcut reset to ${describeEffective(binding.action)}.`);
     },
-    [persistOverrides]
+    [persistOverrides, bindings, showNotice]
   );
 
   // Clearing is one click (or Backspace while recording), so it confirms with a
@@ -267,14 +309,6 @@ export function KeyboardSettings({
       ? modifierOnlyRecordingInstructions()
       : RECORDING_INSTRUCTIONS;
     setAnnouncement(`Recording shortcut for ${binding.label}. ${instructions}`);
-  }, []);
-
-  /** Show `text` under `binding`'s row; the role="alert" line announces it assertively. */
-  const showNotice = useCallback((binding: KeyBinding, notice: RowNotice) => {
-    setRecordingAction(null);
-    // Clear the polite region so the two do not talk over each other.
-    setAnnouncement("");
-    setNotice({ action: binding.action, ...notice });
   }, []);
 
   /** A recording was unusable: keep the old binding and say why. */
@@ -322,11 +356,7 @@ export function KeyboardSettings({
       const conflict = checkConflict(combo, action);
       if (conflict) {
         const other = bindings.find((b) => b.action === conflict);
-        const otherLabel = other?.label ?? conflict;
-        const text =
-          `${quoteName(formatBindingForDisplay(combo))} is already used by ${quoteName(otherLabel)}. ` +
-          `Reassign it to ${binding.label} (${otherLabel} loses it), or cancel to keep both ` +
-          `shortcuts unchanged.`;
+        const text = takenNoticeText(binding, combo, other?.label ?? conflict, false);
         showNotice(binding, { text, conflict: other ? { combo, other } : undefined });
         return;
       }
@@ -363,18 +393,26 @@ export function KeyboardSettings({
     [filteredBindings]
   );
 
-  /** "Reassign": move the conflicting shortcut to `binding`, with an Undo (#5842). */
+  /**
+   * "Reassign": move the conflicting shortcut to `binding`, with an Undo
+   * (#5842). After a Reset to default (#8910), `binding` gets its default back.
+   */
   const handleReassign = useCallback(
-    (binding: KeyBinding, combo: KeyCombo | KeyCombo[], other: KeyBinding) => {
+    (binding: KeyBinding, combo: KeyCombo | KeyCombo[], other: KeyBinding, reset = false) => {
       const snapshot = getOverrides();
+      const taken = () => {
+        if (reset) return checkResetConflict(binding.action);
+        const owner = checkConflict(combo, binding.action);
+        return owner ? { combo, other: owner } : null;
+      };
       // Release it from every action that holds it (normally just `other`);
       // bounded by the number of actions, so it always terminates.
-      let owner = checkConflict(combo, binding.action);
+      let owner = taken();
       for (let left = bindings.length; owner && left > 0; left--) {
-        releaseBindingFrom(owner, combo);
-        owner = checkConflict(combo, binding.action);
+        releaseBindingFrom(owner.other, owner.combo);
+        owner = taken();
       }
-      setOverride(binding.action, combo);
+      setOverride(binding.action, reset ? null : combo);
       persistOverrides();
       setNotice(null);
       const keys = formatBindingForDisplay(combo);
@@ -402,6 +440,9 @@ export function KeyboardSettings({
       </div>
     );
   }
+
+  // Keys two actions share however they came in (#8910), marked on both rows.
+  const collisions = findKeybindingCollisions();
 
   const groupedBindings = CATEGORY_ORDER.map((cat) => ({
     category: cat,
@@ -477,6 +518,8 @@ export function KeyboardSettings({
                   joinsNext={group.bindings[i + 1]?.sameActionAs === binding.action}
                   isRecording={recordingAction === binding.action}
                   notice={notice?.action === binding.action ? notice : null}
+                  collision={rowCollisionOf(collisions, bindings, binding.action)}
+                  onShowCollision={handleShowConflict}
                   onStartRecording={() => handleStartRecording(binding)}
                   onRecordComplete={(combo) => handleRecordComplete(binding, combo)}
                   onRecordRejected={(reason) => handleRecordRejected(binding, reason)}
@@ -485,7 +528,12 @@ export function KeyboardSettings({
                   onUnbind={() => clearWithUndo(binding)}
                   onReassign={() =>
                     notice?.conflict &&
-                    handleReassign(binding, notice.conflict.combo, notice.conflict.other)
+                    handleReassign(
+                      binding,
+                      notice.conflict.combo,
+                      notice.conflict.other,
+                      notice.conflict.reset
+                    )
                   }
                   onShowConflict={
                     notice?.conflict

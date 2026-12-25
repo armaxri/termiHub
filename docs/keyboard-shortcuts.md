@@ -958,7 +958,14 @@ or <kbd>Tab</kbd> to it and press <kbd>Enter</kbd> or <kbd>Space</kbd> — to
   loses it, with an Undo toast); **Cancel** keeps both unchanged.
 - Each row's **Clear shortcut** button (×) unbinds the action and offers Undo.
   An unchanged row reads **Default**; once you change it, that becomes a
-  **Reset to default** button that restores the built-in binding.
+  **Reset to default** button that restores the built-in binding. When another
+  action holds that default by now, the reset asks first, with the same line,
+  **Reassign** and **Cancel** as a recording.
+- A row whose key another action also has (left by an update's new default, an
+  import or a restored backup) keeps a line under it: "Also used by …. Only …
+  runs." Only the first declared action fires on a shared key. **Show** goes to
+  the other row; **Change** records a new key. While any key is shared, the
+  **Keyboard** entry of the Settings nav carries an attention dot.
 - Screen readers hear when recording starts and what the binding became
   (set, cleared, reset or canceled); a conflict or a refused key is announced
   as an alert and leaves the binding unchanged.
