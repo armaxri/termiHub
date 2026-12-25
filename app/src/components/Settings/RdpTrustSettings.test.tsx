@@ -4,6 +4,7 @@ import { createRoot, Root } from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
 import { TooltipProvider } from "@/components/ui";
 import { RdpTrustSettings } from "./RdpTrustSettings";
+import { formatCalendarDate } from "@/utils/formatters";
 
 vi.mock("@/utils/frontendLog", () => ({
   frontendLog: vi.fn(),
@@ -19,7 +20,11 @@ vi.mock("@/components/ui", async () => {
 
 const mockedInvoke = vi.mocked(invoke);
 
-type TrustList = { host: string; fingerprints: string[] }[];
+type TrustList = {
+  host: string;
+  fingerprints: string[];
+  keys?: { fingerprint: string; subject: string | null; added_at: string | null }[];
+}[];
 
 /** Route the two RDP trust commands; default to an empty list. */
 function setup(list: TrustList = []) {
@@ -129,5 +134,63 @@ describe("RdpTrustSettings", () => {
       fingerprint: null,
     });
     expect(container.querySelectorAll('[data-testid="rdp-trust-host"]')).toHaveLength(0);
+  });
+  it("shows the date each certificate was trusted (#8656)", async () => {
+    const addedAt = "2026-12-08T10:00:00Z";
+    setup([
+      {
+        host: "server.example:3389",
+        fingerprints: ["sha256:AA:BB"],
+        keys: [{ fingerprint: "sha256:AA:BB", subject: null, added_at: addedAt }],
+      },
+    ]);
+    await render();
+    const details = container.querySelectorAll('[data-testid="rdp-trust-key-detail"]');
+    expect(details).toHaveLength(1);
+    expect(details[0].textContent).toBe(`trusted on ${formatCalendarDate(addedAt)}`);
+  });
+
+  it("shows no detail line for a certificate trusted before details were recorded", async () => {
+    setup([
+      {
+        host: "server.example:3389",
+        fingerprints: ["sha256:AA:BB", "sha256:CC:DD"],
+        keys: [
+          { fingerprint: "sha256:AA:BB", subject: null, added_at: null },
+          { fingerprint: "sha256:CC:DD", subject: null, added_at: "not a date" },
+        ],
+      },
+    ]);
+    await render();
+    expect(container.textContent).toContain("sha256:AA:BB");
+    expect(query("rdp-trust-key-detail")).toBeNull();
+    expect(container.textContent).not.toContain("Invalid date");
+  });
+
+  it("shows the certificate subject before the date, as SSH shows the key type", async () => {
+    const addedAt = "2026-11-02T16:40:00Z";
+    setup([
+      {
+        host: "server.example:3389",
+        fingerprints: ["sha256:AA:BB", "sha256:CC:DD"],
+        keys: [
+          { fingerprint: "sha256:AA:BB", subject: "CN=server.example", added_at: addedAt },
+          { fingerprint: "sha256:CC:DD", subject: "CN=old.example", added_at: null },
+        ],
+      },
+    ]);
+    await render();
+    const details = container.querySelectorAll('[data-testid="rdp-trust-key-detail"]');
+    expect(Array.from(details, (d) => d.textContent)).toEqual([
+      `CN=server.example · trusted on ${formatCalendarDate(addedAt)}`,
+      "CN=old.example",
+    ]);
+  });
+
+  it("renders a list from a backend without certificate details", async () => {
+    setup([{ host: "server.example:3389", fingerprints: ["sha256:AA:BB"] }]);
+    await render();
+    expect(container.textContent).toContain("sha256:AA:BB");
+    expect(query("rdp-trust-key-detail")).toBeNull();
   });
 });
