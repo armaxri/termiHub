@@ -126,7 +126,12 @@ import { useGeneratedKeyPassphrase } from "./useGeneratedKeyPassphrase";
 import { ConnectionPortForwardingSection } from "./ConnectionPortForwardingSection";
 import { ConnectionAutomationsLine } from "./ConnectionAutomationsLine";
 import { SshConnectionImportDialog } from "./SshConnectionImportDialog";
-import { validateProxyJump } from "@/utils/validateProxyJump";
+import {
+  proxyJumpChainErrors,
+  proxyJumpFieldErrors,
+  validateProxyJump,
+} from "@/utils/validateProxyJump";
+import { hopFieldTestId, isHopFieldKey, jumpHostStillNeededFields } from "./jumpHostFields";
 import { sshJumpHostOptions } from "@/utils/jumpHost";
 import { remoteAgentConfigToRecord, toRemoteAgentConfig } from "@/utils/remoteAgentConfig";
 import { AgentSettingsForm } from "./AgentSettingsForm";
@@ -316,6 +321,15 @@ interface ConnectionEditorDraft {
   topLevel: TopLevelFormValues;
 }
 
+/**
+ * The selector of a field the editor can go to: a schema field by its key
+ * (`field-host`), a jump-host hop field by its own test id
+ * (`jump-host-host-0`, #8885).
+ */
+function fieldSelector(key: string): string {
+  if (isHopFieldKey(key)) return `[data-testid="${key}"]`;
+  return `[data-testid="field-${key}"]`;
+}
 /**
  * Its row in the sidebar shows the shared just-saved mark (#8029), keyed by the
  * id the backend stored it under; `null` is a failed persist.
@@ -673,8 +687,18 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
             connections,
             currentConnectionId: editingConnectionId,
           })
-        : { errors: [], warnings: [] },
+        : { issues: [], errors: [], warnings: [] },
     [showJumpHostSection, connSettings.proxyJump, connections, editingConnectionId]
+  );
+  // A hop field's problem is shown under that field; the rest under the
+  // section (#8885).
+  const jumpHostFieldErrors = useMemo(
+    () => proxyJumpFieldErrors(jumpHostValidation.issues),
+    [jumpHostValidation]
+  );
+  const jumpHostChainErrors = useMemo(
+    () => proxyJumpChainErrors(jumpHostValidation.issues),
+    [jumpHostValidation]
   );
 
   // Snapshot initial field values so we can compare against them to detect changes.
@@ -1096,17 +1120,25 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
 
   // Why Save and connect is dimmed, before any click (#6321).
   // Each named field links to itself (#7912).
+  // A hop's fields come after the target's, each linked to its input (#8885).
   const stillNeeded = useMemo(
     () =>
       canSave
         ? []
-        : connectionStillNeededFields(
-            nameError === BLANK_NAME_ISSUE,
-            schemaErrors,
-            currentTypeInfo?.schema,
-            connSettings
-          ),
-    [canSave, nameError, schemaErrors, currentTypeInfo, connSettings]
+        : [
+            ...connectionStillNeededFields(
+              nameError === BLANK_NAME_ISSUE,
+              schemaErrors,
+              currentTypeInfo?.schema,
+              connSettings
+            ),
+            ...jumpHostStillNeededFields(
+              jumpHostValidation.issues,
+              (connSettings.proxyJump as Record<string, unknown>[] | undefined) ?? [],
+              currentTypeInfo?.schema.groups.flatMap((g) => g.fields) ?? []
+            ),
+          ],
+    [canSave, nameError, schemaErrors, currentTypeInfo, connSettings, jumpHostValidation]
   );
 
   // Shared named credentials (#3557) serve saved connections and remote agents
@@ -1153,8 +1185,16 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       if (nameError) {
         selector = '[data-testid="connection-editor-name-input"]';
       } else {
-        const firstKey = Object.keys(schemaErrors)[0];
-        selector = firstKey ? `[data-testid="field-${firstKey}"]` : "";
+        // The first marked target field, else the first marked hop field (#8885).
+        const firstHopIssue = jumpHostValidation.issues.find(
+          (issue) => issue.hop !== undefined && issue.field
+        );
+        const firstKey =
+          Object.keys(schemaErrors)[0] ??
+          (firstHopIssue?.hop !== undefined && firstHopIssue.field
+            ? hopFieldTestId(firstHopIssue.hop, firstHopIssue.field)
+            : undefined);
+        selector = firstKey ? fieldSelector(firstKey) : "";
       }
       const target = selector ? root.querySelector<HTMLElement>(selector) : null;
       if (target) {
@@ -1162,7 +1202,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
         target.focus();
       }
     });
-  }, [nameError, schemaErrors, markSaveRefused]);
+  }, [nameError, schemaErrors, jumpHostValidation, markSaveRefused]);
 
   // Focus the field a failed connect's Edit connection action asked for
   // (#5183). The schema form may still be loading the saved settings, so poll
@@ -1182,7 +1222,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     const tryFocus = () => {
       const root = containerRef.current;
       const target = keys
-        .map((key) => root?.querySelector<HTMLElement>(`[data-testid="field-${key}"]`))
+        .map((key) => root?.querySelector<HTMLElement>(fieldSelector(key)))
         .find((el): el is HTMLElement => el != null);
       if (target) {
         // Open a collapsed group once; its content shows on the next frame.
@@ -2505,7 +2545,9 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
           onChange={handleJumpHostChange}
           savedConnections={jumpHostOptions}
           sshSchema={currentTypeInfo?.schema}
-          errors={jumpHostValidation.errors}
+          errors={jumpHostChainErrors}
+          fieldErrors={jumpHostFieldErrors}
+          showAllErrors={saveAttempted}
           warnings={jumpHostValidation.warnings}
           storedHopSecrets={storedSecrets.hops}
         />
