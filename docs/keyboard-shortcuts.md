@@ -62,9 +62,9 @@ Bind it in Settings → Keyboard if you want it.
   Window ▸ Close Window menu items have no accelerator. Close a window with the
   red title-bar button or either Close Window menu item.
 - **`Alt+T` reaches the terminal** (readline `transpose-words`). The
-  notification list does not use it; jump into the list with `Cmd+Option+T`
-  (macOS) or `Ctrl+Shift+F8` (Windows/Linux), or `Tab` to a toast's close
-  button.
+  notification list does not use it; jump into the list with `Cmd+Alt+T`
+  (macOS) or `Ctrl+Shift+F8` (Windows/Linux), or with <kbd>F6</kbd> (see
+  [Notification keys](#notification-keys)).
 
 ## Terminal text size and interface size
 
@@ -243,6 +243,7 @@ this order:
 | Notices       | `region` | The first action of the bottom banner             |
 | Update        | `region` | The update popup's main action                    |
 | Restore       | `region` | The first action of the restore-safety notice     |
+| Notifications | `region` | The newest toast's action, else its first control |
 | Transfers     | `region` | A failed transfer's Retry, else its first control |
 | Status bar    | `footer` | The first status-bar control                      |
 
@@ -277,6 +278,10 @@ this order:
   that an update is available and which key reaches it. <kbd>Escape</kbd>
   inside the popup closes it and returns focus to where it was; the version
   chip in the status bar opens it again.
+- Toasts (Notifications) are visited only while one shows. <kbd>F6</kbd> lands
+  on the newest toast's button, such as **Retry**. A screen reader hears the
+  toast, then which key reaches it. <kbd>Escape</kbd> inside the toasts
+  returns focus to where it was; see [Notification keys](#notification-keys).
 - Focus inside a dialog stays there; the keys do nothing until the dialog
   closes.
 - All four actions can be rebound in **Settings → Keyboard**. A
@@ -721,6 +726,17 @@ The group tabs in the workspace editor answer to:
 | ----------------- | ------------------------------------------------------------ |
 | <kbd>F2</kbd>     | Rename the group (Enter does the same on the selected group) |
 | <kbd>Delete</kbd> | Remove the group, when there is more than one                |
+
+## Notification keys
+
+Toasts sit in the **Notifications** region. Besides <kbd>F6</kbd>, a key moves
+focus straight into them; it is not a terminal key, so it works while a
+terminal has focus:
+
+| Key                                                                                                | Action                                                        |
+| -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F8</kbd> (macOS: <kbd>Cmd</kbd>+<kbd>Alt</kbd>+<kbd>T</kbd>) | While a notification shows: move focus into the notifications |
+| <kbd>Esc</kbd>                                                                                     | In a notification: go back to where you were                  |
 
 ## Connection and agent tree keys
 
