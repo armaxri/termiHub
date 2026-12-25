@@ -20,6 +20,7 @@ import { TooltipProvider } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import { setupVirtualListSizing } from "@/test/virtualListSize";
 import { findFileBrowserAction } from "@/test/fileBrowserMenu";
+import { trashReceipt } from "@/test/fileBrowserBackend";
 import { TransferPane } from "./TransferPane";
 import type { PaneListing } from "./usePaneListing";
 
@@ -65,7 +66,10 @@ function makeListing(entries: FileEntry[]): PaneListing {
       rename: vi.fn(() => Promise.resolve()),
       remove: vi.fn(() => Promise.resolve()),
       // Only the local pane has a Trash (#8802).
-      trash: pane.side === "local" ? vi.fn(() => Promise.resolve()) : undefined,
+      trash:
+        pane.side === "local"
+          ? vi.fn((entry: FileEntry) => Promise.resolve(trashReceipt(entry.path)))
+          : undefined,
     },
   };
 }
