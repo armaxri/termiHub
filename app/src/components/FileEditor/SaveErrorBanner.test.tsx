@@ -135,3 +135,31 @@ describe("SaveErrorBanner reconnect (#8391)", () => {
     ).toBe("Retry won't help until the permissions allow it.");
   });
 });
+
+describe("SaveErrorBanner for a failed reload (#8663)", () => {
+  it("names the reload in Retry's tooltip, not the save", () => {
+    const onRetry = vi.fn();
+    act(() => {
+      root.render(
+        <SaveErrorBanner
+          failure={{
+            verb: "reload",
+            title: "Couldn't reload notes.txt",
+            reason: "Permission denied: you don't have read access to this file.",
+            permission: true,
+            connectionLost: false,
+            hint: null,
+          }}
+          onRetry={onRetry}
+          onDismiss={() => {}}
+        />
+      );
+    });
+    const retry = container.querySelector(
+      '[data-testid="file-editor-save-error-retry"]'
+    ) as HTMLButtonElement;
+    expect(retry.title).toBe("Try the reload again");
+    act(() => retry.click());
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+});

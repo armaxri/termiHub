@@ -55,6 +55,13 @@ vi.mock("@monaco-editor/react", () => {
         getOptions: () => ({ tabSize: 4, insertSpaces: true }),
         getLanguageId: () => "plaintext",
         getEOL: () => "\n",
+        pushEOL: () => {},
+        getFullModelRange: () => ({
+          startLineNumber: 1,
+          startColumn: 1,
+          endLineNumber: 1,
+          endColumn: 1,
+        }),
         updateOptions: () => {},
         setEOL: () => {},
       };
@@ -67,6 +74,12 @@ vi.mock("@monaco-editor/react", () => {
         saveViewState: () => ({}),
         restoreViewState: () => {},
         setValue: (v: string) => fakeModel.setValue(v),
+        // The undoable reload (#8663) replaces the text as one edit.
+        pushUndoStop: () => true,
+        executeEdits: (_source: string, edits: { text: string | null }[]) => {
+          fakeModel.setValue(edits[0]?.text ?? "");
+          return true;
+        },
       };
       onMount?.(fakeEditor);
       // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -458,6 +471,32 @@ describe("FileEditor — connection state (#7097)", () => {
     expect(saveBtn.disabled).toBe(true);
     expect(saveBtn.title).toMatch(/connection is back/);
     expect(query("file-editor-link-save-local")).not.toBeNull();
+  });
+
+  it("says why Save and close did not save while the link is down (#8663)", async () => {
+    const closeTab = vi.fn();
+    render();
+    await flush();
+    editContent("key = 1\nwork\n");
+    await flush();
+    lifecycle("reconnecting");
+    await flush();
+    act(() => {
+      useAppStore.setState({
+        closeTab,
+        pendingCloseRequest: { tabId: TAB_ID, panelId: "panel-7" },
+      });
+    });
+    await flush();
+
+    await click("unsaved-changes-save-and-close");
+
+    expect(writes()).toEqual([]);
+    expect(closeTab).not.toHaveBeenCalled();
+    expect(query("file-editor-save-error-title")?.textContent).toBe("Couldn't save app.conf");
+    expect(query("file-editor-save-error-reason")?.textContent).toBe(
+      "The connection to the server was lost."
+    );
   });
 
   it("shows Connection failed and Session ended in the error tone", async () => {
