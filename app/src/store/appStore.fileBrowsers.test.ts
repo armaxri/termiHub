@@ -720,16 +720,14 @@ describe("stale directory-list responses are dropped by request order", () => {
     vi.mocked(localListDir).mockRejectedValueOnce("local string err");
     await useAppStore.getState().refreshLocal();
     await settle();
-    expect(currentFileBrowsersView().local.error).toBe("local string err");
+    expect(currentFileBrowsersView().local.error).toBe("Couldn't open “/”: local string err");
 
     useAppStore.setState({ sessionFileBrowserId: "sess-1" });
     seedFileBrowsers({ session: { path: "/srv", entries: [], loading: false, error: null } });
     vi.mocked(sessionListFiles).mockRejectedValueOnce("session string err");
     await useAppStore.getState().refreshSession();
     await settle();
-    expect(currentFileBrowsersView().session.error).toBe(
-      "Couldn't open this folder: session string err"
-    );
+    expect(currentFileBrowsersView().session.error).toBe("Couldn't open “srv”: session string err");
   });
 });
 

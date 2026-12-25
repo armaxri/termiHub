@@ -91,7 +91,7 @@ describe("usePaneListing", () => {
   it("retries the requested directory after the first listing failed", async () => {
     api.sessionListFiles.mockRejectedValueOnce(new Error("channel not ready"));
     await mount("s2", HOME);
-    expect(listing.error).toBe("channel not ready");
+    expect(listing.error).toBe("Couldn't open “testuser”: channel not ready");
     expect(listing.path).toBe("");
 
     api.sessionListFiles.mockResolvedValue([ENTRY]);

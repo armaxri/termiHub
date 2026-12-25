@@ -3,6 +3,8 @@ import { Button } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { permanentFailureHint } from "@/utils/permanentFailureHint";
+import { quoteName } from "@/utils/joinWords";
+import { getBasename } from "@/utils/paths";
 import "./FileBrowser.css";
 
 /** Props for {@link FileBrowserErrorActions}. */
@@ -16,6 +18,16 @@ interface FileBrowserErrorActionsProps {
   onDismiss?: () => void;
   /** Root for the two controls' `data-testid`s (`<prefix>-retry` / `<prefix>-dismiss`). */
   testIdPrefix: string;
+  /**
+   * The cause will not pass by itself (no permission, gone): stepping back
+   * leads and Retry becomes the quieter second action (#8804).
+   */
+  permanent?: boolean;
+  /**
+   * The folder still on screen. When given, Close reads "Stay in “name”" —
+   * dismissing keeps that folder's listing.
+   */
+  currentFolder?: string;
 }
 
 /**
@@ -23,33 +35,55 @@ interface FileBrowserErrorActionsProps {
  * that re-invokes the listing (driving the Button's async pending state) and a
  * **Close** that clears the error so the placeholder/banner is no longer a
  * dead-end. Composed from the shared `Button` primitive.
+ *
+ * For a permanent cause the step back leads: Close comes first as the primary
+ * action (worded "Stay in “folder”" when the shown folder is known) and Retry
+ * follows as a ghost button (#8804).
  */
 export function FileBrowserErrorActions({
   onRetry,
   onDismiss,
   testIdPrefix,
+  permanent = false,
+  currentFolder,
 }: FileBrowserErrorActionsProps) {
+  const stepBackLeads = permanent && onDismiss !== undefined;
+  const retry = (
+    <Button
+      variant={stepBackLeads ? "ghost" : "secondary"}
+      size="sm"
+      icon={<MEANING_ICONS.retry size={ICON_SIZE.sm} />}
+      onClick={onRetry}
+      data-testid={`${testIdPrefix}-retry`}
+    >
+      Retry
+    </Button>
+  );
+  const dismiss = onDismiss && (
+    <Button
+      variant={stepBackLeads ? "primary" : "ghost"}
+      size="sm"
+      icon={<X size={ICON_SIZE.sm} />}
+      onClick={onDismiss}
+      data-testid={`${testIdPrefix}-dismiss`}
+    >
+      {stepBackLeads && currentFolder
+        ? `Stay in ${quoteName(getBasename(currentFolder))}`
+        : "Close"}
+    </Button>
+  );
   return (
     <div className="file-browser__error-actions">
-      <Button
-        variant="secondary"
-        size="sm"
-        icon={<MEANING_ICONS.retry size={ICON_SIZE.sm} />}
-        onClick={onRetry}
-        data-testid={`${testIdPrefix}-retry`}
-      >
-        Retry
-      </Button>
-      {onDismiss && (
-        <Button
-          variant="ghost"
-          size="sm"
-          icon={<X size={ICON_SIZE.sm} />}
-          onClick={onDismiss}
-          data-testid={`${testIdPrefix}-dismiss`}
-        >
-          Close
-        </Button>
+      {stepBackLeads ? (
+        <>
+          {dismiss}
+          {retry}
+        </>
+      ) : (
+        <>
+          {retry}
+          {dismiss}
+        </>
       )}
     </div>
   );
@@ -67,6 +101,11 @@ export interface FileListingErrorProps {
   testIdPrefix: string;
   /** The block's own test id, when it needs one. */
   "data-testid"?: string;
+  /**
+   * The folder still on screen — a failed listing keeps it. Close then reads
+   * "Stay in “name”" when the cause is permanent (#8804).
+   */
+  currentFolder?: string;
 }
 
 /**
@@ -82,6 +121,7 @@ export function FileListingError({
   onDismiss,
   testIdPrefix,
   "data-testid": testId,
+  currentFolder,
 }: FileListingErrorProps) {
   const hint = permanentFailureHint(error);
   return (
@@ -104,6 +144,8 @@ export function FileListingError({
         onRetry={onRetry}
         onDismiss={onDismiss}
         testIdPrefix={testIdPrefix}
+        permanent={hint !== null}
+        currentFolder={currentFolder}
       />
     </div>
   );

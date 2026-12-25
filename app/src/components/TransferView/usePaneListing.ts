@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getHomeDir } from "@/services/api";
 import type { PaneSide } from "@/services/paneTransfer";
 import type { FileEntry } from "@/types/connection";
-import { errorMessage } from "@/utils/errorMessage";
+import { listingFailureMessage } from "@/utils/fileOpError";
 import { isRootDir, parentDir } from "@/utils/paths";
 import {
   EMPTY_NAV_HISTORY,
@@ -115,7 +115,7 @@ export function usePaneListing(
           setEntries(listed);
           setError(null);
         } catch (err) {
-          if (isLatest()) setError(errorMessage(err));
+          if (isLatest()) setError(listingFailureMessage(err, target));
         } finally {
           if (isLatest()) {
             setLoading(false);

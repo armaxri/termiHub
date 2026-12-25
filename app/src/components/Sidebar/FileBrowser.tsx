@@ -1987,6 +1987,7 @@ export function FileBrowser() {
               onRetry={refresh}
               onDismiss={dismissError}
               testIdPrefix="file-browser-error"
+              currentFolder={currentPath}
             />
           )}
 
