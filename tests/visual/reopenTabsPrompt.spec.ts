@@ -148,6 +148,27 @@ for (const viewport of WINDOWS) {
         expect.soft(box.y + box.height).toBeLessThanOrEqual(viewport.height);
       });
 
+      // #8573: after a crash the prompt says the crash was why the tabs closed.
+      test("after a crash", async ({ page }) => {
+        await boot(page, theme);
+        await page.evaluate(() =>
+          window.__visual.startupRestore.setState({ crashedLastTime: true })
+        );
+        const dialog = page.locator(ROOT);
+        await expect(dialog).toContainText("Reopen your tabs from before the crash?");
+        await expect(dialog).toContainText("termiHub quit unexpectedly with 7 tabs open:");
+
+        await page.mouse.move(viewport.width - 2, viewport.height / 2);
+        const path = join(DIR, `after-crash--${viewport.width}x${viewport.height}--${theme}.png`);
+        await page.screenshot({ path });
+        await test.info().attach("after-crash", { path, contentType: "image/png" });
+        const issues = await page.evaluate(auditLayout, {
+          root: ROOT,
+          styledClasses: STYLED_CLASSES,
+        });
+        expect.soft(issues).toEqual([]);
+      });
+
       // #8439: nothing ticked reads "Reopen selected", greyed, with its reason —
       // never "Reopen 0 selected"; the rows are the restored-off dialog's rows.
       test("nothing ticked", async ({ page }) => {
