@@ -85,7 +85,8 @@ export function WorkflowRunOutput() {
       data-testid="workflow-run-output"
       aria-label="Automation output"
     >
-      <header className="workflow-run-output__header">
+      {/* Groups the title and its tools, no landmark (#8594). */}
+      <header role="none" className="workflow-run-output__header">
         <span
           className="workflow-run-output__status"
           data-testid="workflow-run-output-status"

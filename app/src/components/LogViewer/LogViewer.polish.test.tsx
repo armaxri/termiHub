@@ -228,7 +228,7 @@ describe("LogViewer polish (#7019)", () => {
     });
   });
 
-  it("explains a fully filtered view and Show all brings every entry back", async () => {
+  it("explains a fully filtered view and Show all levels brings every entry back", async () => {
     await renderViewer();
     for (const level of ["ERROR", "WARN", "INFO", "DEBUG"]) await click(chip(level));
 
@@ -239,7 +239,7 @@ describe("LogViewer polish (#7019)", () => {
     expect(byTestId<HTMLButtonElement>("log-viewer-save")?.disabled).toBe(true);
 
     const showAll = Array.from(empty!.querySelectorAll("button")).find(
-      (b) => b.textContent === "Show all"
+      (b) => b.textContent === "Show all levels"
     );
     await click(showAll ?? null);
 

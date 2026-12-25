@@ -139,9 +139,6 @@ export const CHECKED_TITLES: Record<string, Record<string, string>> = {
   "hooks/useFileMoveTransfer.ts": {
     "plan.message": "fileDragMove.test.ts checks every planFileDrop refusal message",
   },
-  "store/slices/macrosSlice.ts": {
-    "summary.message": "macroFanout.test.ts checks every describeMacroFanoutOutcome error title",
-  },
   // The one connect / reconnect failure title (#8558).
   "components/ConnectionEditor/ConnectionEditor.tsx": {
     "connectFailureTitle(name)": "failureTitles.test.ts checks connectFailureTitle",

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { CalendarClock, Pause, Play, Plus } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
-import { Button, StatusDot, toast, SidebarEmptyState } from "@/components/ui";
+import { Button, toast, SidebarEmptyState } from "@/components/ui";
+import { failureGlyph, warningGlyph } from "@/components/Sidebar/wordMark";
+import { MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import {
   showHistoryInSidebar,
   useAutomationSections,
@@ -336,7 +338,11 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
           onClick={() => collapse?.onChange(true)}
           data-testid="schedules-concern"
         >
-          <StatusDot tone={failed > 0 ? "error" : "warning"} size="sm" ariaHidden />
+          {/* The mark its rows draw (#8585): the failure octagon or the warning
+              triangle, so "failed" and "not run" differ by more than colour. */}
+          {failed > 0
+            ? failureGlyph(MEANING_TONE_CLASS.failure)
+            : warningGlyph(MEANING_TONE_CLASS.warning)}
           {concern}
         </button>
       ) : null}

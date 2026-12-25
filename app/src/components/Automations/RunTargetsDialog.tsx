@@ -58,6 +58,12 @@ export interface RunTargetsDialogProps {
    * from a terminal tab's menu, so it runs there (#7159).
    */
   startOnActive?: boolean;
+  /**
+   * Start on "Pick terminals…" with these checked: Run again… of a run that
+   * failed on some terminals picks only those (#8583). Not remembered as the
+   * last choice unless the user changes it.
+   */
+  pickTabIds?: readonly string[];
   /** Called when the dialog should open/close. */
   onOpenChange: (open: boolean) => void;
   /**
@@ -136,14 +142,17 @@ export function RunTargetsDialog({
   automationLabel = "Automation",
   emptyText,
   startOnActive = false,
+  pickTabIds,
   onOpenChange,
   onRun,
 }: RunTargetsDialogProps) {
   const options = useRunTargets();
   // Read at open time only: sessions connecting or the library reloading must
   // not reset what the user is choosing.
-  const atOpen = useRef({ options, automations, startOnActive });
-  atOpen.current = { options, automations, startOnActive };
+  const atOpen = useRef({ options, automations, startOnActive, pickTabIds });
+  atOpen.current = { options, automations, startOnActive, pickTabIds };
+  // The choice it opened on for Run again…, which a run leaves unremembered.
+  const seeded = useRef<RunTargetChoice | null>(null);
   const [automationId, setAutomationId] = useState<string | undefined>(undefined);
   const [choice, setChoice] = useState<RunTargetChoice>(() =>
     initialRunTargetChoice(rememberedRunTargetChoice(), options)
@@ -158,9 +167,14 @@ export function RunTargetsDialog({
     if (!open) return;
     setAutomationId(atOpen.current.automations[0]?.id);
     const remembered = initialRunTargetChoice(rememberedRunTargetChoice(), atOpen.current.options);
-    setChoice(
-      atOpen.current.startOnActive ? { kind: "active", parallel: remembered.parallel } : remembered
-    );
+    const pick = atOpen.current.pickTabIds;
+    const initial: RunTargetChoice = pick?.length
+      ? { kind: "pick", picked: [...pick], parallel: remembered.parallel }
+      : atOpen.current.startOnActive
+        ? { kind: "active", parallel: remembered.parallel }
+        : remembered;
+    seeded.current = pick?.length ? initial : null;
+    setChoice(initial);
     setConfirmIds(null);
   }, [open]);
 
@@ -189,7 +203,7 @@ export function RunTargetsDialog({
 
   const run = () => {
     if (!selected || !canRun) return;
-    rememberRunTargetChoice(choice);
+    if (choice !== seeded.current) rememberRunTargetChoice(choice);
     onRun(selected.id, tabIds, { parallel: choice.parallel });
     onOpenChange(false);
   };

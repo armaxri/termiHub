@@ -8,9 +8,9 @@ export interface AgentRootDropZoneProps {
   agentId: string;
   children: ReactNode;
   onAreaClick?: (event: React.MouseEvent) => void;
-  /** Accessible label for the tree (the agent name). */
+  /** Accessible label of the agent's group of rows (its name). */
   ariaLabel: string;
-  /** Roving-nav keyboard handler is per-row, but the tree owns the ARIA role. */
+  /** Roving-nav keyboard handler is per-row; the group catches what bubbles. */
   onKeyDown?: (event: React.KeyboardEvent) => void;
 }
 
@@ -34,13 +34,14 @@ export function AgentRootDropZone({
     drag.agentId === agentId;
 
   return (
-    // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys; a click on empty space clears the selection, as Escape on a row does
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the agent row's group in the Remote agents roving tree (#8593): focus lives on its rows (WAI-ARIA APG), and this catches their keys; a click on empty space clears the selection, as Escape on a row does
     <div
       ref={setNodeRef}
       className={`connection-list__tree connection-list__tree--agent${isAgentConnectionOver ? ` ${DROP_LIST_OVER_CLASS}` : ""}`}
       onClick={onAreaClick}
       onKeyDown={onKeyDown}
-      role="tree"
+      // The agent header's group in the Remote agents tree (#8593).
+      role="group"
       aria-label={ariaLabel}
       data-agent-tree={agentId}
     >

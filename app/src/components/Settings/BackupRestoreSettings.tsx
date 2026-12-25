@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { ExportIcon, ImportIcon } from "@/components/ui/transferIcons";
+import { ExportIcon } from "@/components/ui/transferIcons";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Button } from "@/components/ui";
 import { RestoredOffDialog } from "@/components/RestoredOff/RestoredOffDialog";
 import { useRestoredOff } from "@/components/RestoredOff/useRestoredOff";
@@ -7,6 +8,7 @@ import { BackupExportDialog, type BackupSaved } from "./BackupExportDialog";
 import { BackupRestoreDialog } from "./BackupRestoreDialog";
 import { BackupSavedLine } from "./BackupSavedLine";
 import { KeptSafetyCopy } from "./KeptSafetyCopy";
+import { LastBackupLine } from "./LastBackupLine";
 import { OlderPasswordImport } from "./OlderPasswordImport";
 import "./CredentialVault.css";
 import { SettingsField } from "./SettingsField";
@@ -70,7 +72,7 @@ export function BackupRestoreSettings({ visibleFields }: BackupRestoreSettingsPr
                 <Button
                   variant="secondary"
                   size="sm"
-                  icon={<ImportIcon size={ICON_SIZE.sm} />}
+                  icon={<MEANING_ICONS.restoreBackup size={ICON_SIZE.sm} />}
                   onClick={() => setRestoreOpen(true)}
                   data-testid="backup-restore-btn"
                 >
@@ -79,8 +81,12 @@ export function BackupRestoreSettings({ visibleFields }: BackupRestoreSettingsPr
               </>
             }
           >
-            {/* The saved backup shows here, not in a toast over the page (#8117). */}
-            <BackupSavedLine saved={saved} />
+            <div className="backup-restore__status">
+              {/* Whether the setup is protected, at a glance (#8577). */}
+              <LastBackupLine />
+              {/* The saved backup shows here, not in a toast over the page (#8117). */}
+              <BackupSavedLine saved={saved} />
+            </div>
           </SettingsField>
           {/* The narrower moves live on the other page; say so, with a way there (#6480). */}
           <p

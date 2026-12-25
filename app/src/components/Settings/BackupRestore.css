@@ -88,6 +88,19 @@
   gap: var(--spacing-xs);
 }
 
+/* Under "Back up…": when the last backup was saved (#8577), then the one
+   just saved (#8117). */
+.backup-restore__status {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  min-width: 0;
+}
+.backup-restore__last {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 /* A saved backup in place under "Back up…" (#8117): the status, then Reveal. */
 .backup-restore__saved {
   display: flex;
@@ -164,11 +177,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--spacing-sm);
-}
-
-.backup-restore__kept-error {
-  margin: 0;
-  color: var(--color-error);
 }
 
 /* Restore passwords from an older export (#5860): below the backup actions, set apart. */

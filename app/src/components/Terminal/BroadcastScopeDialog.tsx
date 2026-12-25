@@ -1,5 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
-import { Modal, Button, Field, Select, Checkbox, EmptyState, toast } from "@/components/ui";
+import {
+  Modal,
+  Button,
+  Field,
+  Select,
+  Checkbox,
+  EmptyState,
+  PickAllHeader,
+  toast,
+  type PickNoun,
+} from "@/components/ui";
 import { useAppStore, resolveBroadcastTargetTabIds } from "@/store/appStore";
 import {
   useActiveTabGroupId,
@@ -43,6 +53,9 @@ function typeLabel(type: ConnectionType): string {
   return TYPE_LABELS[type] ?? String(type);
 }
 
+/** The noun of the custom picker's count line: "2 of 3 terminals selected". */
+const TERMINAL_NOUN: PickNoun = { one: "terminal", many: "terminals" };
+
 /** Select-value prefix for a saved named broadcast group. */
 const GROUP_PREFIX = "group:";
 
@@ -50,7 +63,8 @@ const GROUP_PREFIX = "group:";
  * Scope-selection flow shown when the user clicks the broadcast toolbar toggle
  * (#1956). Presents the three scopes — **All terminals**, **All in current
  * panel**, **Custom selection** — each with a live target count; picking
- * "Custom" reveals a per-terminal checkbox picker (Select all / Select none).
+ * "Custom" reveals a per-terminal checkbox picker under the shared
+ * `PickAllHeader` (#8596).
  * Non-terminal tabs (editors, SFTP) never appear. On confirm it resolves the
  * chosen scope to a concrete target set, starts broadcast, and persists the
  * scope as `lastBroadcastScope` (via `startBroadcast`).
@@ -278,24 +292,15 @@ export function BroadcastScopeDialog({
 
       {scope === "custom" && !isGroupScope && (
         <div className="broadcast-scope-dialog__custom">
-          <div className="broadcast-scope-dialog__custom-actions">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setCustomSelected(new Set(terminalTabs.map((t) => t.id)))}
-              data-testid="broadcast-scope-select-all"
-            >
-              Select all
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setCustomSelected(new Set())}
-              data-testid="broadcast-scope-select-none"
-            >
-              Select none
-            </Button>
-          </div>
+          <PickAllHeader
+            total={terminalTabs.length}
+            ticked={terminalTabs.filter((t) => customSelected.has(t.id)).length}
+            onCheckedChange={(checked) =>
+              setCustomSelected(checked ? new Set(terminalTabs.map((t) => t.id)) : new Set())
+            }
+            noun={TERMINAL_NOUN}
+            testIdPrefix="broadcast-scope"
+          />
           {terminalTabs.length === 0 ? (
             <EmptyState title="No terminal sessions to broadcast to." />
           ) : (

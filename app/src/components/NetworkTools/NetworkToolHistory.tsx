@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { Braces, ChevronDown, ChevronRight, Eye, RotateCcw, Trash2 } from "lucide-react";
+import { Braces, ChevronDown, ChevronRight, Eye, Trash2 } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Button, toast, EmptyState } from "@/components/ui";
 import { useNetworkToolHistoryStore } from "@/store/networkToolHistoryStore";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
@@ -168,7 +169,7 @@ export function NetworkToolHistory({ tool, onRerun, rerunDisabled }: NetworkTool
                           variant="ghost"
                           size="xs"
                           iconOnly
-                          icon={<RotateCcw size={ICON_SIZE.xs} />}
+                          icon={<MEANING_ICONS.runAgain size={ICON_SIZE.xs} />}
                           aria-label="Re-run with the same parameters"
                           title="Re-run with the same parameters"
                           disabled={rerunDisabled}

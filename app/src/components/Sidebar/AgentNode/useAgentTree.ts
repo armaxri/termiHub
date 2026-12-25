@@ -34,6 +34,7 @@ import {
 } from "./agentTreeModel";
 import type { AgentSessionGroups } from "../splitAgentSessions";
 import { type AgentDefinitionActions } from "./useAgentDefinitionActions";
+import { handleAgentTreeEdgeKey } from "./agentSectionKeys";
 
 /** Inputs of {@link useAgentTree}. */
 export interface AgentTreeOptions {
@@ -51,6 +52,13 @@ export interface AgentTreeOptions {
   definitionActions: AgentDefinitionActions;
   /** The agent is reconnecting and refuses changes (#7346). */
   changesBlocked?: boolean;
+  /**
+   * Whether the tree holds its section's one Tab stop (#8593): when not, none
+   * of its rows is a Tab stop. Default `true` (an agent on its own).
+   */
+  ownsTabStop?: boolean;
+  /** A row of the tree gained focus: the tree takes the section's Tab stop. */
+  onRowFocus?: () => void;
 }
 
 /**
@@ -69,6 +77,8 @@ export function useAgentTree({
   handleAttachSession,
   definitionActions,
   changesBlocked = false,
+  ownsTabStop = true,
+  onRowFocus,
 }: AgentTreeOptions) {
   const {
     handleOpenDefinition,
@@ -373,6 +383,17 @@ export function useAgentTree({
         if (node.kind === "definition") toggleDefSelected(node.id);
         return;
       }
+      // The keys that leave the tree for its agent's header or the next
+      // agent: the Remote agents section is one tree (#8593).
+      if (
+        handleAgentTreeEdgeKey(event, {
+          index,
+          count: visibleNodes.length,
+          hasParent: node.parentId !== null,
+          openFolder: node.kind === "folder" && node.isExpanded,
+        })
+      )
+        return;
       // The folder keys every foldered tree shares (#7907).
       if (
         handleFolderTreeKey(event, {
@@ -406,7 +427,15 @@ export function useAgentTree({
   );
 
   // Sync the roving active index when a row gains DOM focus (Tab, click).
-  const handleRowFocus = useCallback((index: number) => setActiveIndex(index), [setActiveIndex]);
+  const handleRowFocus = useCallback(
+    (index: number) => {
+      setActiveIndex(index);
+      onRowFocus?.();
+    },
+    [setActiveIndex, onRowFocus]
+  );
+  // The tree's Tab stop: none while another row of the section holds it (#8593).
+  const tabStopIndex = ownsTabStop ? activeIndex : -1;
 
   // Root-level rows filtered to the active search (folders auto-expand matches).
   const visibleRootFolders = filter
@@ -441,7 +470,7 @@ export function useAgentTree({
   const treeNav: AgentTreeNavProps = {
     filter,
     highlightQuery,
-    activeIndex,
+    activeIndex: tabStopIndex,
     getNodeIndex,
     getRowRef,
     onTreeKeyDown: stableTreeKeyDown,
@@ -464,7 +493,8 @@ export function useAgentTree({
     selectedDefIds,
     dragSelection,
     handleTreeAreaClick,
-    activeIndex,
+    activeIndex: tabStopIndex,
+    rowCount: visibleNodes.length,
     getNodeIndex,
     getRowRef,
     handleTreeKeyDown,

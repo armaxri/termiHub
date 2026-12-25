@@ -40,12 +40,14 @@ export interface LocalKeyContext {
 }
 
 export type LocalKeyContextId =
+  | "activityBar"
   | "tab"
   | "tabGroupChip"
   | "serviceRow"
   | "treeRow"
   | "listRow"
   | "palette"
+  | "logViewer"
   | "fileList"
   | "transferList"
   | "terminalSearch"
@@ -59,6 +61,29 @@ function menuKey(action: string): LocalKey {
 }
 
 export const LOCAL_KEY_CONTEXTS: readonly LocalKeyContext[] = [
+  {
+    id: "activityBar",
+    label: "Activity bar",
+    docsSection: "Activity bar keys",
+    keys: [
+      {
+        id: "move-focus",
+        keys: ["ArrowUp", "ArrowDown"],
+        action: "Move to the item above / below, in a bar at the side",
+      },
+      {
+        id: "move-focus-horizontal",
+        keys: ["ArrowLeft", "ArrowRight"],
+        action: "Move to the item on the left / right, in a bar at the top",
+      },
+      { id: "first-last", keys: ["Home", "End"], action: "Move to the first / last item" },
+      {
+        id: "activate",
+        keys: ["Enter", "Space"],
+        action: "Show the item's view, or open the Settings menu",
+      },
+    ],
+  },
   {
     id: "tab",
     label: "Focused tab",
@@ -310,6 +335,21 @@ export const LOCAL_KEY_CONTEXTS: readonly LocalKeyContext[] = [
       },
       menuKey("Open the row's actions menu (the right-click menu)"),
       { id: "clear", keys: ["Escape"], action: "Clear the selection" },
+    ],
+  },
+  {
+    id: "logViewer",
+    label: "Log viewer search",
+    docsSection: "Log Viewer search keys",
+    // Bound by the Log Viewer itself, so a terminal keeps its own find key
+    // (#8574), as in Settings.
+    keys: [
+      {
+        id: "focus-search",
+        keys: ["Mod+F"],
+        action: "Anywhere in the Log Viewer: focus its search and select its text",
+      },
+      { id: "clear", keys: ["Escape"], action: "In the search field: clear the search" },
     ],
   },
   {

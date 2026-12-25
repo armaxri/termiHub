@@ -239,7 +239,7 @@ describe("a failed fan-out's summary toast (#7164)", () => {
     timeoutMs: 60_000,
   };
 
-  it("names the failed terminals by reason, says what to do, and offers Run again…", () => {
+  it("names the step the terminals failed at, says what to do, and offers Run again…", () => {
     toastFanoutSummary(
       "Deploy",
       [
@@ -253,9 +253,10 @@ describe("a failed fan-out's summary toast (#7164)", () => {
       "verify"
     );
     const toast = shown();
-    expect(toast.title).toBe("Couldn't run “Deploy” on 2 terminals");
+    // The step they all failed at, as a single run says it (#8583).
+    expect(toast.title).toBe("“Deploy” failed at step 2 on web-1, web-3");
     expect(toast.reason).toBe(
-      "1 of 3 completed, 2 failed. web-1, web-3: Waited 60 s for “deployed”, but it never appeared."
+      "1 of 3 completed, 2 failed. Step 1 was run. Waited 60 s for “deployed”, but it never appeared."
     );
     // Said once, though two terminals failed alike.
     expect(toast.next).toBe(t("automationHistory.next.pattern"));
@@ -310,7 +311,7 @@ describe("a failed fan-out's summary toast (#7164)", () => {
       "verify"
     );
     const toast = shown();
-    expect(toast.reason).toBe("0 of 1 completed, 1 failed. web-1: Something broke");
+    expect(toast.reason).toBe("0 of 1 completed, 1 failed. Step 1 was run. Something broke");
     expect(toast.next).toBeUndefined();
     expect(toast.action.testId).toBe("automation-failed-edit");
   });

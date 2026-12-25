@@ -6,8 +6,10 @@
  * `PickAllHeader` of ui/PickList: a tri-state box over the rows and
  * "N of M <noun> selected". The import previews each drew their own copy
  * (`bulk-ssh-import__selectall`): same concept, several implementations.
- * This guard scans the app's production components and styles so no list
- * hand-rolls a select-all header again.
+ * The broadcast custom scope ticked its terminals with "Select all" /
+ * "Select none" buttons (#8596). This guard scans the app's production
+ * components and styles so no list hand-rolls a select-all header — box or
+ * button — again.
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
@@ -50,6 +52,14 @@ function checkboxes(text: string): string[] {
   return found;
 }
 
+/** Every `<Button …>…</Button>` / `<button …>…</button>` element's source. */
+function buttons(text: string): string[] {
+  return [...text.matchAll(/<([Bb]utton)\b[\s\S]*?<\/\1>/g)].map((m) => m[0]);
+}
+
+/** A button that ticks every row: labelled "Select all" or test-hooked `…-select-all`. */
+const SELECT_ALL_BUTTON = />\s*Select all\s*<|select-all[`"]/i;
+
 /** A box that ticks every row: named "Select all …" or test-hooked `…-select-all`. */
 const SELECT_ALL_BOX = /aria-label=\{?[`"]Select all|select-all[`"]/;
 /** A class for a hand-rolled header: `…__selectall`, `…-select-all`, `…__pick-all`. */
@@ -73,6 +83,17 @@ describe("pick-list select-all header (#8564)", () => {
       .flatMap((s) =>
         checkboxes(s.text)
           .filter((box) => SELECT_ALL_BOX.test(box))
+          .map(() => s.file)
+      )
+      .sort();
+    expect(offenders, "use PickAllHeader from ui/PickList").toEqual([]);
+  });
+
+  it("no component ticks a pick list with a Select all button (#8596)", () => {
+    const offenders = SOURCES.filter((s) => s.file.endsWith(".tsx") && s.file !== PICK_LIST)
+      .flatMap((s) =>
+        buttons(s.text)
+          .filter((button) => SELECT_ALL_BUTTON.test(button))
           .map(() => s.file)
       )
       .sort();
@@ -104,5 +125,20 @@ describe("pick-list select-all header (#8564)", () => {
     expect(SELECT_ALL_CLASS.test("foo__selectall")).toBe(true);
     const hooked = "<Checkbox checked onCheckedChange={f} data-testid={`${p}-select-all`} />";
     expect(checkboxes(hooked).some((box) => SELECT_ALL_BOX.test(box))).toBe(true);
+  });
+
+  it("flags Select all / Select none buttons over a pick list (#8596)", () => {
+    const rolled = `<div className="foo__actions">
+      <Button variant="ghost" size="sm" onClick={all}>
+        Select all
+      </Button>
+      <Button variant="ghost" size="sm" onClick={none}>Select none</Button>
+    </div>`;
+    expect(buttons(rolled)).toHaveLength(2);
+    expect(buttons(rolled).some((b) => SELECT_ALL_BUTTON.test(b))).toBe(true);
+    const hooked = '<button onClick={f} data-testid="foo-select-all">All</button>';
+    expect(buttons(hooked).some((b) => SELECT_ALL_BUTTON.test(b))).toBe(true);
+    const other = "<Button onClick={save}>Save</Button>";
+    expect(buttons(other).some((b) => SELECT_ALL_BUTTON.test(b))).toBe(false);
   });
 });

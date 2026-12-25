@@ -1847,6 +1847,11 @@ const en = {
   // The active workspace (#6523).
   "workspace.tooltip.active": "Active: the open tabs come from this workspace",
   "workspace.activeMarker": "Active",
+  // Leaving the active workspace (#8543): its settings stop applying, the tabs stay.
+  "workspace.leave": "Leave workspace",
+  "workspace.leave.palette": "Leave workspace: {name}",
+  "workspace.leave.failed": "Couldn't leave workspace “{name}”",
+  "workspace.show": "Show workspaces",
   // The workspace editor's layout designer (#8544).
   "workspace.layout.sideBySide": "Side by side",
   "workspace.layout.stacked": "Stacked",
@@ -2541,7 +2546,6 @@ const en = {
   "files.paged.partialOrder": "Sort and filter cover only the loaded entries.",
   // The one file list's empty states (#7911): the File browser and the Transfer panes.
   "files.list.empty": "This folder is empty",
-  "files.list.noMatch": "No files match the filter",
   "files.paged.noMatch.title": "No match in the first {count} entries",
   "files.paged.noMatch.description": "The rest of this folder isn't loaded yet.",
   "files.paged.loadMore": "Load more",

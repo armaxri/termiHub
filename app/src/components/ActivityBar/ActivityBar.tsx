@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useServicesView } from "@/components/ServicesSidebar/servicesView";
 import { useServicesAttention } from "@/components/ServicesSidebar/servicesAttention";
 import { useAgentsAttention } from "@/components/Sidebar/agentAttention";
@@ -47,9 +48,16 @@ import { ActivityBarItem } from "./ActivityBarItem";
 import { downMonitorLabel, useDownMonitorCount } from "@/components/NetworkTools/monitorDownAlerts";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { OPTIONAL_ITEMS, REQUIRED_ITEMS, isViewOffBySetting } from "./activityBarItems";
+import { handleRovingGroupKey } from "@/utils/rovingTablist";
 import "./ActivityBar.css";
 
 const EMPTY_HIDDEN_VIEWS: string[] = [];
+
+/** Every item of the bar, in order: the views, then Log viewer and Settings. */
+const ITEM_SELECTOR = ".activity-bar__item";
+/** Roving keys of the two items below the views. */
+const LOGS_KEY = "logs";
+const SETTINGS_KEY = "settings";
 
 interface ActivityBarProps {
   horizontal?: boolean;
@@ -97,13 +105,44 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
     (item) => !hiddenActivityBarViews.includes(item.view)
   );
 
+  // One Tab stop (#8594): the arrow keys move between the items, Home/End jump.
+  // The stop is the item with focus while the focus is in the bar, else the
+  // active view (the first item while the sidebar is collapsed), so Tab and
+  // Shift+Tab cross the bar in one press and come back to the active view.
+  const rovingKeys = [...visibleItems.map((item) => item.view), LOGS_KEY, SETTINGS_KEY];
+  const [focusedKey, setFocusedKey] = useState<string | null>(null);
+  const activeKey = sidebarCollapsed
+    ? undefined
+    : visibleItems.find((i) => i.view === sidebarView)?.view;
+  const stopKey =
+    (focusedKey !== null && rovingKeys.includes(focusedKey) ? focusedKey : undefined) ??
+    activeKey ??
+    rovingKeys[0];
+  const tabIndexOf = (key: string) => (key === stopKey ? 0 : -1);
+  const onBarFocus = (e: React.FocusEvent<HTMLElement>) => {
+    const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>(ITEM_SELECTOR));
+    const index = items.indexOf(e.target as HTMLElement);
+    if (index >= 0) setFocusedKey(rovingKeys[index] ?? null);
+  };
+  const onBarBlur = (e: React.FocusEvent<HTMLElement>) => {
+    const next = e.relatedTarget as Node | null;
+    if (!next || !e.currentTarget.contains(next)) setFocusedKey(null);
+  };
+  const onBarKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
+    handleRovingGroupKey(e, ITEM_SELECTOR, horizontal ? "horizontal" : "vertical");
+  };
+
   return (
     <ContextMenuRoot>
       <ContextMenuTrigger asChild>
+        {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- a roving group (#8594): focus lives on its item buttons, and the landmark catches their arrow keys and focus moves */}
         <nav
           aria-label="Activity bar"
           data-testid="activity-bar"
           className={`activity-bar${activityBarPosition === "right" ? " activity-bar--right" : ""}${horizontal ? " activity-bar--horizontal" : ""}`}
+          onFocus={onBarFocus}
+          onBlur={onBarBlur}
+          onKeyDown={onBarKeyDown}
         >
           <div className="activity-bar__top">
             {visibleItems.map((item) => (
@@ -114,6 +153,7 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
                 label={item.label}
                 view={item.view}
                 isActive={sidebarView === item.view && !sidebarCollapsed}
+                tabIndex={tabIndexOf(item.view)}
                 onClick={() => setSidebarView(item.view)}
                 {...(item.view === "connections" &&
                   agentsAttention && {
@@ -146,6 +186,7 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
                 className="activity-bar__item"
                 aria-label="Log viewer"
                 data-testid="activity-bar-logs"
+                tabIndex={tabIndexOf(LOGS_KEY)}
                 data-icon="file-text"
                 onClick={openLogViewerTab}
               >
@@ -160,6 +201,7 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
                     className="activity-bar__item"
                     aria-label={settingsName}
                     data-testid="activity-bar-settings"
+                    tabIndex={tabIndexOf(SETTINGS_KEY)}
                     data-icon="settings"
                   >
                     <Settings size={ICON_SIZE.xl} strokeWidth={1.5} />
