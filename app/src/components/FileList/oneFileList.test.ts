@@ -24,6 +24,13 @@ describe("one file list (#7911)", () => {
     expect(src).toMatch(/<SelectionCountLine\b/);
   });
 
+  it.each(SURFACES)("%s tells a hidden-only folder from an empty one (#8805)", (file) => {
+    const tag = /<FileListEmpty\b[\s\S]*?\/>/.exec(read(file))?.[0] ?? "";
+    expect(tag).toMatch(/\bhiddenCount=\{/);
+    expect(tag).toMatch(/\bonShowHidden=\{/);
+    expect(tag).toMatch(/\bactions=\{/);
+  });
+
   it.each(SURFACES)("%s keeps no list mechanics of its own", (file) => {
     const src = read(file);
     expect(src).not.toMatch(/\buseRovingListNav\b/);
