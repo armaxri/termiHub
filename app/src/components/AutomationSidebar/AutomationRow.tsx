@@ -34,7 +34,7 @@ import { modKeyAccelerator } from "@/services/keybindings";
 import { isMacroShaped } from "@/store/slices/automationViews";
 import type { Automation } from "@/types/generated/Automation";
 import { runToneClass } from "@/utils/automationRunTone";
-import { blockedReasonParts, missingCalleeStep } from "@/utils/runBlocked";
+import { blockedByMissingCallee, blockedReasonParts, missingCalleeStep } from "@/utils/runBlocked";
 import {
   automationRowTooltip,
   triggerState,
@@ -184,7 +184,12 @@ export function AutomationRow({
   });
   const failed = !running && runs?.failed === true;
   const importedInPart = automation.importedInPart ?? [];
-  const calleeStep = missingCalleeStep(automation, resolve);
+  // A row held back by that very step says so in its "Blocked" reason, which
+  // names the step: it is not said a second time (#8587).
+  const calleeStep =
+    blocked !== null && blockedByMissingCallee(automation, resolve)
+      ? null
+      : missingCalleeStep(automation, resolve);
   const mark: RowMark | null = waiting
     ? "waiting"
     : running
