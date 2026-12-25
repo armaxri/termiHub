@@ -7,6 +7,7 @@ import type { CustomLanguageGrammar } from "./CustomLanguageGrammar";
 import type { ExternalFileConfig } from "./ExternalFileConfig";
 import type { FileLogLevel } from "./FileLogLevel";
 import type { KeybindingOverrideEntry } from "./KeybindingOverrideEntry";
+import type { LastBackup } from "./LastBackup";
 import type { LayoutConfig } from "./LayoutConfig";
 import type { LineEnding } from "./LineEnding";
 import type { ReduceMotion } from "./ReduceMotion";
@@ -478,4 +479,12 @@ serialDeviceMemory?: Array<RememberedSerialDevice>,
  * order (saved connections, then each agent's). Set by
  * `reorder_favorites`, see `connection::favorites_order`.
  */
-favoritesOrder?: Array<string>, };
+favoritesOrder?: Array<string>, 
+/**
+ * The last backup this machine saved (#8577), so Settings ▸ Backup &
+ * restore can say when the setup was last protected. Stamped by the
+ * backend after a backup file is written and verified (`save_backup_file`);
+ * `None` → never backed up. This machine's own record: backups leave it
+ * out and a restore keeps it (`backup::sections`).
+ */
+lastBackup?: LastBackup, };
