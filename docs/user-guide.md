@@ -905,7 +905,9 @@ passphrase-locked file and restores it on any computer.
   until it is deleted (at the next restore or after 30 days): **Undo that restore…** puts your
   previous setup back and restarts termiHub, **Show safety copy** opens its folder, and **Delete
   safety copy…** removes it. Both undo buttons first ask the same "Undo restore?" question, with
-  **Cancel** and **Undo and restart**.
+  **Cancel** and **Undo and restart**. **Restore and restart** and **Undo and restart** ask, as
+  quitting does, before they end a session that cannot keep running or discard an unsaved editor;
+  **Cancel** there changes nothing.
 
 Imports from other tools, and import or export of single parts such as connections, are on
 **Settings → Import & migration**.
@@ -974,7 +976,9 @@ for updates automatically**; **Check for updates** always works, here and in **A
 version shows in the status bar with **What's new**. termiHub never installs an update on its own:
 where the release carries the signed in-app updater (Windows MSI, macOS app, Linux AppImage), click **Download and install**,
 then **Restart to update**; other installs open the downloads page. **Skip this version** hides a
-regular update; a security update is always shown.
+regular update; a security update is always shown. When the restart would end a local shell, a
+serial session or another session that cannot keep running, or discard an unsaved editor,
+termiHub first lists them, as quitting does; **Cancel** keeps everything open.
 
 ## Tips and Tricks
 
