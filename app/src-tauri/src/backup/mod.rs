@@ -320,6 +320,9 @@ pub struct BackupSectionPreview {
     pub new_count: u32,
     /// Backup items whose id exists with different content.
     pub conflict_count: u32,
+    /// Names of the differing items, at most `sections::CONFLICT_NAMES_CAP`;
+    /// `conflict_count` says how many there are in all.
+    pub conflict_names: Vec<String>,
     /// Backup items identical to the current store.
     pub unchanged_count: u32,
     /// A merge always keeps the current item on a conflict, whatever strategy

@@ -182,7 +182,8 @@ export type PaletteMode =
   | "browse-files"
   | "favorite"
   | "tabs"
-  | "new-service";
+  | "new-service"
+  | "move-all-tabs";
 
 /**
  * A sub-picker's back button, search hint and what it lists, plural and
@@ -216,6 +217,11 @@ export const PICKERS: Record<
     title: "New service…",
     placeholder: "Pick what the new service does…",
     things: "kinds of service",
+  },
+  "move-all-tabs": {
+    title: "Move all tabs to window…",
+    placeholder: "Pick the window this window's tabs move to…",
+    things: "windows",
   },
 };
 

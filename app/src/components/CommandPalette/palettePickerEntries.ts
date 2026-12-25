@@ -3,6 +3,9 @@ import type { Automation } from "@/types/generated/Automation";
 import type { SavedConnection } from "@/types/connection";
 import { readConfigString } from "@/utils/connectionConfigFields";
 import type { AgentFavoriteCandidate } from "@/utils/connectionFavorites";
+import { AppWindow, Plus } from "lucide-react";
+import type { MoveWindowTarget, WindowInfo } from "@/types/window";
+import { buildWindowPickerEntries, windowPickerHint } from "@/utils/windowPicker";
 import type { PaletteEntry } from "./paletteEntry";
 
 /*
@@ -85,4 +88,43 @@ export function browseFilesEntries(browsable: readonly SavedConnection[]): Palet
     host: readConfigString(conn.config, "host") ?? "",
     connection: conn,
   }));
+}
+
+/**
+ * "Move all tabs to window…" (#8698): a new window, then every other open
+ * window by its name and hint, as the "Move to window ▸" submenu lists them.
+ */
+export function moveAllTabsEntries(
+  windows: readonly WindowInfo[],
+  currentWindowLabel: string,
+  move: (target: MoveWindowTarget) => void
+): PaletteEntry[] {
+  const others = buildWindowPickerEntries(windows, currentWindowLabel).filter(
+    (entry) => !entry.isCurrent
+  );
+  return [
+    {
+      kind: "command",
+      key: "move-all-tabs:new",
+      label: "New window",
+      accelerator: null,
+      available: true,
+      aliases: [],
+      icon: Plus,
+      run: () => move({ kind: "new" }),
+    },
+    ...others.map(
+      (entry): PaletteEntry => ({
+        kind: "command",
+        key: `move-all-tabs:${entry.label}`,
+        label: entry.name,
+        accelerator: null,
+        available: true,
+        aliases: entry.activeTabTitle ? [entry.activeTabTitle] : [],
+        icon: AppWindow,
+        description: windowPickerHint(entry) ?? undefined,
+        run: () => move({ kind: "existing", label: entry.label }),
+      })
+    ),
+  ];
 }

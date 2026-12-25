@@ -144,15 +144,19 @@ coordinates them (`WindowManager`, `app/src-tauri/src/window/mod.rs`):
   move left without tabs closes; the main window stays. The backend refuses a hand-off to a window
   that is gone or hidden by the close flow, and the source keeps the tab and shows a failure toast
   with Retry.
-- **Moving many tabs.** The group chip's **Move group to window** and the tab menu's **Move all to
-  window** (`app/src/store/tabWindowMoves.ts`) send every tab through the batch hand-off the close
+- **Moving many tabs.** The group chip's **Move group to window**, the tab menu's **Move all to
+  window** (the tab's panel) and **Move all tabs to window** (gear menu, command palette) run
+  `app/src/store/tabWindowMoves.ts`. They send every tab through the batch hand-off the close
   dialog's **Move tabs** uses (`app/src/store/handoffBatch.ts`). Sending stops at the first
-  refusal; the tabs already sent leave this window through the same departure as a one-tab move,
-  the rest stay with one failure toast and a Retry for them, and the move ends like a one-tab
-  move. All three menus render the one `MoveToWindowSubmenu`. A group move stamps every record
-  with the group's name, color and panel tree (`moveGroup`, `app/src/store/movedGroupHandoff.ts`);
-  the destination's `hydrateHandoffTab` places each tab in the group that move built there,
-  adding a panel once one of its tabs arrived. Records without it land in the active panel.
+  refusal; the tabs already sent leave this window through the departure every window move shares,
+  the one-tab move included (`departedTabsLayout.ts`; a group or window move also drops the groups
+  it emptied). The rest stay with one failure toast and a Retry, aimed at a new window that already
+  took the first tabs, and the move ends in `finishTabMove`. Every menu renders the one
+  `MoveToWindowSubmenu` with the shared `WindowPickerItems` rows, over the `useMoveToWindowPicker`
+  window list. A group move stamps every record with the group's name, color and panel tree
+  (`moveGroup`, `app/src/store/movedGroupHandoff.ts`); the destination's `hydrateHandoffTab` places
+  each tab in the group that move built there, adding a panel once one of its tabs arrived. Records
+  without it land in the active panel.
 - **Tabs of other windows.** Every window, the session saver included, reports its layout slice
   (`report_window_layout`). The command palette reads all slices (`collect_window_layouts`) when it
   opens and lists the other windows' tabs after its own (`app/src/store/otherWindowTabs.ts`), built

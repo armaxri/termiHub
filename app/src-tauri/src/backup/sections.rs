@@ -695,14 +695,46 @@ pub fn keyed_items(spec: &SectionSpec, doc: &Value) -> Result<Vec<(String, Value
     }
 }
 
+/// At most this many differing items are named in a preview; the rest are
+/// only counted ("and N more").
+pub const CONFLICT_NAMES_CAP: usize = 10;
+
 /// Item counts of a backup section compared with the current store.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Comparison {
     pub item_count: u32,
     pub current_count: u32,
     pub new_count: u32,
     pub conflict_count: u32,
     pub unchanged_count: u32,
+    /// The first [`CONFLICT_NAMES_CAP`] differing items, by display name.
+    pub conflict_names: Vec<String>,
+}
+
+impl Comparison {
+    /// Count one differing item and name it while under the cap.
+    pub fn add_conflict(&mut self, name: impl FnOnce() -> String) {
+        self.conflict_count += 1;
+        if self.conflict_names.len() < CONFLICT_NAMES_CAP {
+            self.conflict_names.push(name());
+        }
+    }
+}
+
+/// What the user calls an item: its name (or label / title / path) when it
+/// has one, else its id without the `connection:` style kind prefix.
+fn item_display_name(key: &str, item: &Value) -> String {
+    ["name", "label", "title", "path"]
+        .iter()
+        .find_map(|f| item.get(*f).and_then(Value::as_str))
+        .filter(|n| !n.trim().is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| {
+            key.split_once(':')
+                .filter(|(kind, _)| matches!(*kind, "folder" | "connection" | "agent"))
+                .map_or(key, |(_, id)| id)
+                .to_string()
+        })
 }
 
 fn count(n: usize) -> u32 {
@@ -728,7 +760,11 @@ pub fn compare(spec: &SectionSpec, backup: &Value, current: &Value) -> Result<Co
             {
                 cmp.unchanged_count += 1
             }
-            Some(_) => cmp.conflict_count += 1,
+            Some(_) => cmp.add_conflict(|| match spec.shape {
+                // A trust store is keyed by host: the key is the name.
+                Shape::TrustMap => id.clone(),
+                _ => item_display_name(id, item),
+            }),
         }
     }
     Ok(cmp)

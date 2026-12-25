@@ -2,27 +2,19 @@ import {
   X,
   ArrowLeft,
   ArrowRight,
-  AppWindow,
   ExternalLink,
   LayoutGrid,
   Palette,
   Pin,
   PinOff,
-  Plus,
   SquareSplitHorizontal,
 } from "lucide-react";
-import {
-  MenuItem,
-  MenuSeparator,
-  MenuSub,
-  MenuSubContent,
-  MenuSubTrigger,
-  RenameMenuItem,
-} from "@/components/ui";
+import { MenuItem, MenuSub, MenuSubContent, MenuSubTrigger, RenameMenuItem } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { MoveWindowTarget, WindowInfo } from "@/types/window";
 import type { PanelMoveTarget } from "@/utils/panelTargets";
-import { buildWindowPickerEntries, hasOtherWindows, windowPickerHint } from "@/utils/windowPicker";
+import { hasOtherWindows } from "@/utils/windowPicker";
+import { MoveToWindowSubmenu } from "./MoveToWindowSubmenu";
 import { keepsPinnedHint } from "@/utils/pinnedTabs";
 import { getActionAccelerator } from "@/services/keybindings";
 import { localKeyShortcut } from "@/services/localKeys";
@@ -254,82 +246,6 @@ export function TabManagementMove({
         />
       )}
     </>
-  );
-}
-
-/** What a "Move … to window ▸" submenu needs (#1901, #8685). */
-export interface MoveToWindowSubmenuProps {
-  /** The trigger's words: "Move to window", "Move all to window", "Move group to window". */
-  label: string;
-  /**
-   * The menu's test-id prefix: the trigger is `<prefix>`, the submenu
-   * `<prefix>-submenu`, "New window" `<prefix>-new` and each window
-   * `<prefix>-<label>`.
-   */
-  testIdPrefix: string;
-  /** Open windows, listed by {@link buildWindowPickerEntries}. */
-  windows: WindowInfo[];
-  /** The window the menu opened in: listed, disabled, as "current". */
-  currentWindowLabel: string | null;
-  /** Move into a brand-new window. */
-  onMoveToNewWindow: () => void;
-  /** Move into the existing window `label`. */
-  onMoveToWindow: (label: string) => void;
-  /** The key shown on "New window", when the move has one. */
-  newWindowShortcut?: string | null;
-}
-
-/**
- * The one "Move … to window ▸" submenu (#8685): "New window", then every open
- * window with its tab count, the current one disabled. The tab menu's move of
- * one tab, its move of the whole panel and the tab-group chip's move of the
- * whole group all render it, so they read and behave the same.
- */
-export function MoveToWindowSubmenu({
-  label,
-  testIdPrefix,
-  windows,
-  currentWindowLabel,
-  onMoveToNewWindow,
-  onMoveToWindow,
-  newWindowShortcut = null,
-}: MoveToWindowSubmenuProps) {
-  const entries = buildWindowPickerEntries(windows, currentWindowLabel);
-  return (
-    <MenuSub>
-      <MenuSubTrigger data-testid={testIdPrefix}>
-        <AppWindow size={ICON_SIZE.sm} /> {label}
-      </MenuSubTrigger>
-      <MenuSubContent data-testid={`${testIdPrefix}-submenu`}>
-        <MenuItem
-          onSelect={() => onMoveToNewWindow()}
-          shortcut={newWindowShortcut}
-          data-testid={`${testIdPrefix}-new`}
-        >
-          <Plus size={ICON_SIZE.sm} /> New window
-        </MenuItem>
-        {entries.length > 0 && <MenuSeparator />}
-        {entries.map((entry) => (
-          <MenuItem
-            key={entry.label}
-            disabled={entry.isCurrent}
-            onSelect={() => {
-              if (!entry.isCurrent) onMoveToWindow(entry.label);
-            }}
-            data-testid={`${testIdPrefix}-${entry.label}`}
-          >
-            <AppWindow size={ICON_SIZE.sm} /> {entry.name}
-            {entry.isCurrent ? (
-              <span className="ui-menu__hint">current</span>
-            ) : (
-              windowPickerHint(entry) && (
-                <span className="ui-menu__hint">{windowPickerHint(entry)}</span>
-              )
-            )}
-          </MenuItem>
-        ))}
-      </MenuSubContent>
-    </MenuSub>
   );
 }
 

@@ -1,7 +1,8 @@
 import type { BackupCredentialsPreview } from "@/types/backup";
 import type { VaultConflictStrategy } from "@/types/credential";
-import { Button, Checkbox, Select } from "@/components/ui";
+import { Button, Checkbox } from "@/components/ui";
 import { countOf } from "./storedData";
+import { ConflictChoice, vaultConflictName } from "./ConflictChoice";
 import {
   credentialRestoreStorageOffText,
   RESTORED_CREDENTIALS_LOCKED_TEXT,
@@ -19,6 +20,8 @@ interface BackupCredentialsRowProps {
    * won't be restored and offers this inline action to set storage up.
    */
   onSetUpStorage?: () => void;
+  /** Whether a safety copy is saved first, so a replaced credential can be restored. */
+  undoable?: boolean;
 }
 
 /**
@@ -32,6 +35,7 @@ export function BackupCredentialsRow({
   onIncludeChange,
   onStrategyChange,
   onSetUpStorage,
+  undoable = false,
 }: BackupCredentialsRowProps) {
   const preview = credentials.preview;
   const included = credentials.available && include;
@@ -82,21 +86,19 @@ export function BackupCredentialsRow({
               </Button>
             </div>
           )}
-          {included && preview && preview.conflictCount > 0 && (
-            <div className="backup-restore__controls">
-              <Select
-                value={strategy}
-                onChange={(s) => onStrategyChange(s as VaultConflictStrategy)}
-                aria-label="When a credential already exists"
-                data-testid="backup-restore-conflicts-credentials"
-                options={[
-                  { value: "skip", label: "Keep mine" },
-                  { value: "overwrite", label: "Use backup" },
-                ]}
-              />
-            </div>
-          )}
         </div>
+        {included && preview && preview.conflictCount > 0 && (
+          // The one conflict choice (#8702), as in the older-export import.
+          <ConflictChoice
+            count={preview.conflictCount}
+            names={preview.conflicts.map(vaultConflictName)}
+            value={strategy}
+            onChange={onStrategyChange}
+            subject="credentials"
+            undoable={undoable}
+            testIdBase="backup-restore-conflicts-credentials"
+          />
+        )}
         {included && preview?.targetMode === "master_password" && (
           <p className="backup-restore__detail" data-testid="backup-restore-credentials-locked">
             {RESTORED_CREDENTIALS_LOCKED_TEXT}

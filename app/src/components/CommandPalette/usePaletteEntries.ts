@@ -3,6 +3,9 @@ import { getActiveTab, getComposedLayout, useAppStore } from "@/store/appStore";
 import { openTabPlacesIn } from "@/store/openTabPlaces";
 import { otherWindowTabPlaces } from "@/store/otherWindowTabs";
 import { collectWindowLayouts } from "@/services/api";
+import { useMoveToWindowPicker } from "@/hooks/useMoveToWindowPicker";
+import { collectWindowTabs } from "@/store/layoutHelpers";
+import type { MoveWindowTarget, WindowInfo } from "@/types/window";
 import type { WindowLayoutReport } from "@/types/generated/WindowLayoutReport";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
@@ -47,6 +50,7 @@ import {
   broadcastPickEntries,
   browseFilesEntries,
   favoritePickEntries,
+  moveAllTabsEntries,
   tabEntries,
 } from "./palettePickerEntries";
 
@@ -81,6 +85,12 @@ interface PaletteSources {
   localSwitches: LocalProcessSwitches;
   workspaces: readonly WorkspaceSummary[];
   experimental: boolean;
+  /** The open windows, for "Move all tabs to window…" (#8698). */
+  windows: readonly WindowInfo[];
+  windowLabel: string;
+  /** This window holds a tab to move. */
+  canMoveAllTabs: boolean;
+  moveAllTabs: (target: MoveWindowTarget) => void;
 }
 
 /** The entries of `mode`, from what the app holds now. */
@@ -91,10 +101,14 @@ function buildPaletteEntries(mode: PaletteMode, src: PaletteSources): PaletteEnt
   if (mode === "favorite") return favoritePickEntries(src.connections, src.agentCandidates);
   if (mode === "browse-files") return browseFilesEntries(src.browsableConnections);
   if (mode === "new-service") return newServiceEntries();
+  if (mode === "move-all-tabs") {
+    return moveAllTabsEntries(src.windows, src.windowLabel, src.moveAllTabs);
+  }
   const commands = commandEntries({
     recordLabel: src.recordLabel,
     canBrowseFiles: src.browsableConnections.length > 0,
     canToggleFavorite: src.connections.length > 0 || src.agentCandidates.length > 0,
+    canMoveAllTabs: src.canMoveAllTabs,
     bulkSelection: src.bulkSelection,
     openBulkEdit: src.openBulkEdit,
   });
@@ -242,6 +256,12 @@ export function usePaletteEntries(mode: PaletteMode, open: boolean): PaletteEntr
   const { tabPlaces, activeTabGroupId } = useTabPlaces(open, connections);
   const bulkSelection = useBulkEditRequest((s) => s.selection);
   const openBulkEdit = useBulkEditRequest((s) => s.open);
+  // The open windows for "Move all tabs to window…" (#8698), read as it opens.
+  const { windows, refreshOnOpen: refreshWindows } = useMoveToWindowPicker();
+  useEffect(() => refreshWindows(open), [open, refreshWindows]);
+  const windowLabel = useAppStore((s) => s.windowLabel);
+  const canMoveAllTabs = useAppStore((s) => collectWindowTabs(s).length > 0);
+  const moveAllTabsToWindow = useAppStore((s) => s.moveAllTabsToWindow);
 
   // What it does now, not what it can do.
   const recordLabel = recordLabelOf(recording, runTarget);
@@ -267,6 +287,10 @@ export function usePaletteEntries(mode: PaletteMode, open: boolean): PaletteEntr
         localSwitches,
         workspaces,
         experimental,
+        windows,
+        windowLabel,
+        canMoveAllTabs,
+        moveAllTabs: (target) => void moveAllTabsToWindow(target),
       }),
     // buildCommands() reads live panel/terminal state via the store to compute
     // each context command's availability; rootPanel and activePanelId are listed
@@ -296,6 +320,10 @@ export function usePaletteEntries(mode: PaletteMode, open: boolean): PaletteEntr
       openBulkEdit,
       tabPlaces,
       activeTabGroupId,
+      windows,
+      windowLabel,
+      canMoveAllTabs,
+      moveAllTabsToWindow,
     ]
   );
   return { entries, runTarget };

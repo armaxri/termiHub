@@ -153,6 +153,13 @@ export interface TabGroupsSlice {
   hydrateHandoffTab: (record: TabHandoffRecord) => void;
 
   /**
+   * Merge this window into another one (#8698): hand every tab that can move to
+   * `target`, focus it, and close this window when it is a secondary one left
+   * without tabs. A part-way failure keeps the rest here with one Retry toast.
+   */
+  moveAllTabsToWindow: TabWindowMoves["moveAllTabsToWindow"];
+
+  /**
    * Drain and hydrate the tab groups a restore-spawned secondary window was
    * seeded with (#1925). A no-op for a window not spawned by a multi-window
    * restore. Rebuilds this window's layout from the saved groups just as the
@@ -205,6 +212,7 @@ export const createTabGroupsSlice: StateCreator<AppState, [], [], TabGroupsSlice
     moveTabsToWindow: windowMoves.moveTabsToWindow,
     movePanelToWindow: windowMoves.movePanelToWindow,
     moveTabGroupToWindow: windowMoves.moveTabGroupToWindow,
+    moveAllTabsToWindow: windowMoves.moveAllTabsToWindow,
     addTabGroup: (name) => {
       const newGroupId = generateGroupId();
       const newPanel = createLeafPanel();
@@ -636,9 +644,7 @@ export const createTabGroupsSlice: StateCreator<AppState, [], [], TabGroupsSlice
       // The tab leaves this window's tree through the departure every window
       // move shares (#8685): shared-region release, on-connect records, the
       // tree and the transient transfer rows.
-      windowMoves.departTabs([
-        { tabId, panelId: fromPanelId, groupId: curLayout().activeTabGroupId, transferSessionIds },
-      ]);
+      windowMoves.departTabs([{ tabId, transferSessionIds }]);
       await finishTabMove(get, target);
     },
 
