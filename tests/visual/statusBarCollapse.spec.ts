@@ -56,6 +56,8 @@ const ITEMS = [
 const STATES = {
   bar: "Every status item active: what shows in the bar, and is anything cut or pushed off?",
   overflow: "The +N popover open: the items the bar had no room for, each with its label.",
+  "overflow-tooltip":
+    "A popover row hovered: its tooltip opens beside the popover, not on the rows around it.",
   "bar-with-editor":
     "The busy bar plus a file editor's items (#8718): is anything cut, and do the editor items leave in rank order?",
 } as const;
@@ -561,12 +563,34 @@ for (const viewport of WINDOWS) {
           // What is seen: a short form's label is there for screen readers only.
           const seen = el.cloneNode(true) as HTMLElement;
           if (compact) seen.querySelectorAll(".status-bar__label").forEach((l) => l.remove());
-          return { testId, compact, warning, text: (seen.textContent ?? "").trim() };
+          // Its meaning icon is drawn, before the number (#8756).
+          const icon = el.querySelector("svg");
+          const number = el.querySelector(".status-bar__count");
+          const iconFirst =
+            !!icon &&
+            icon.getBoundingClientRect().width > 0 &&
+            (!number ||
+              icon.getBoundingClientRect().right <= number.getBoundingClientRect().left + 0.5);
+          return {
+            testId,
+            compact,
+            warning,
+            iconFirst,
+            text: (seen.textContent ?? "").trim(),
+          };
         })
       );
       const inBar = counts.filter((c) => c !== null);
       for (const count of inBar) {
         expect.soft(count.text, `${count.testId} shows its number`).toMatch(/\d/);
+        // The number never stands alone (#8756): the short form is icon and number.
+        expect.soft(count.iconFirst, `${count.testId} shows its icon before the number`).toBe(true);
+        // In full, the first count names what it counts (#8756).
+        if (!count.compact) {
+          expect
+            .soft(count.text, `${count.testId} names what it counts`)
+            .toMatch(/^\d+ (services?|tunnels?|file servers?|plugins?|agents?)\b/u);
+        }
       }
       expect
         .soft(
@@ -772,6 +796,38 @@ for (const viewport of WINDOWS) {
       expect
         .soft(await page.evaluate(middleEllipsisProblems), "gaps after … (popover)")
         .toEqual([]);
+      // A row's tooltip opens beside the popover, never on the rows above or
+      // below it (#8756): hover an App row and the tooltip clears them all. At
+      // 560 px, under the app's minimum window, the popover is as wide as the
+      // bar and there is no side left.
+      const appRow = panel
+        .locator("[data-testid=status-bar-overflow-app-group] .status-bar__item[data-tooltip]")
+        .first();
+      if (viewport.width >= 800 && (await appRow.count()) > 0) {
+        await appRow.hover();
+        const tip = page.locator(".ui-tooltip__content").first();
+        await expect(tip).toBeVisible();
+        const overlap = await page.evaluate(() => {
+          const t = document.querySelector<HTMLElement>(".ui-tooltip__content")!;
+          const tr = t.getBoundingClientRect();
+          const p = document
+            .querySelector<HTMLElement>("[data-testid=status-bar-overflow-panel]")!
+            .getBoundingClientRect();
+          return {
+            onPanel: tr.left < p.right - 0.5 && tr.right > p.left + 0.5,
+            inWindow: tr.left >= 0 && tr.right <= innerWidth,
+          };
+        });
+        expect.soft(overlap.onPanel, "the row tooltip clears the popover's rows").toBe(false);
+        expect.soft(overlap.inWindow, "the row tooltip stays inside the window").toBe(true);
+        await settle(page);
+        await page.screenshot({ path: join(DIR, `overflow-tooltip--${size}.png`) });
+        // Away from the tooltip's side, in two moves: the first leaves the row,
+        // the second ends Radix's grace area toward the tooltip.
+        await page.mouse.move(viewport.width - 4, 4);
+        await page.mouse.move(viewport.width - 4, 12);
+        await expect(tip).toBeHidden();
+      }
       await settle(page);
       await page.screenshot({ path: join(DIR, `overflow--${size}.png`) });
 

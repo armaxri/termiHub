@@ -27,7 +27,7 @@
 import type { UpdateChip } from "@/components/StatusBar/updateChipState";
 import type { CredentialStoreStatusInfo } from "@/types/credential";
 import { tf } from "@/i18n/catalog";
-import { countOf } from "@/utils/joinWords";
+import { countOf, countsByState, type StateCount } from "@/utils/joinWords";
 import { credentialStoreName } from "@/utils/platform";
 import { serviceCountLabel, type ServiceModel } from "@/utils/serviceModel";
 
@@ -84,6 +84,57 @@ export function servicesBadge(
   return { count: models.length, tone, label: serviceLookLabels(models).join(", ") };
 }
 
+/** What the status-bar Services chip counts (#6063, #6117, #8756). */
+export interface ServiceChipCounts {
+  /** Running tunnels. */
+  tunnels: number;
+  /** Running file servers. */
+  servers: number;
+  reconnecting: number;
+  /** The services that need a look (#6217): their words come from their rows. */
+  attention: readonly Pick<ServiceModel, "health" | "state">[];
+}
+
+/** "2 errors" → 2 and "errors": a count label split at its number. */
+function splitCount(label: string): StateCount {
+  const match = /^(\d+)\s+(.+)$/.exec(label);
+  const word = match ? match[2] : label;
+  // "error" is a noun of its own: "1 service error", not "1 services error".
+  return { count: match ? Number(match[1]) : 0, word, nounWord: /^errors?$/.test(word) };
+}
+
+/**
+ * The status-bar Services chip's words (#8756): every count names what it
+ * counts, the noun once up front. Running ones by their kind when there is
+ * one kind ("2 tunnels running", "1 file server running"), else "3 services
+ * running"; then what reconnects and what needs a look by its rows' word
+ * ("2 services running · 1 error"). With nothing running, the first count
+ * names the services: "1 service error · 2 offline". Empty when there is
+ * nothing to count.
+ */
+export function servicesChipText({
+  tunnels,
+  servers,
+  reconnecting,
+  attention,
+}: ServiceChipCounts): string {
+  const running = tunnels + servers;
+  const noun =
+    running === 0 || (tunnels > 0 && servers > 0)
+      ? ["service", "services"]
+      : tunnels > 0
+        ? ["tunnel", "tunnels"]
+        : ["file server", "file servers"];
+  const looks = SERVICE_LOOKS.filter((id) => attention.some((model) => model.health === id)).map(
+    (id) => splitCount(serviceCountLabel(id, attention))
+  );
+  return countsByState(
+    [{ count: running, word: "running" }, { count: reconnecting, word: "reconnecting" }, ...looks],
+    noun[0],
+    noun[1]
+  ).join(" · ");
+}
+
 /** "1 agent" / "3 agents". */
 function agentCount(count: number): string {
   return countOf(count, "agent");
@@ -128,8 +179,9 @@ export interface AgentChipCopy {
  * The status-bar agents chip (#1347, #7128, #8524): connected agents, and also
  * the ones that reconnect or whose connection failed, so a dropped agent never
  * makes the chip go quiet. One state names the agents ("2 agents", "1 agent
- * failed", "1 agent reconnecting"); a mix names each count by its state, as the
- * Services chip does ("1 connected · 2 failed"), so no count reads as the total.
+ * failed", "1 agent reconnecting"); a mix names each count by its state and the
+ * agents once, up front, as the Services chip does ("1 agent connected · 2
+ * failed", #8756), so no count reads as the total or as a bare number.
  * Red when one failed or needs an update before it works (#8268), amber while
  * one reconnects or an update waits. `null` when there is no agent to speak of.
  */
@@ -160,21 +212,18 @@ export function agentsChipCopy({
         }
       : { text: agents, label: `${agents} connected${click}`, tone };
   }
-  const states: [number, string][] = [
-    [connected, "connected"],
-    [reconnecting, "reconnecting"],
-    [failed, "failed"],
-  ];
-  const parts = states.filter(([count]) => count > 0);
-  // Each count with the state it counts: "1 connected", "2 failed".
-  const counted = parts.map(([count, word]) => `${count} ${word}`);
-  // The name says what is counted once, up front: "1 agent connected, 2 failed".
-  const said = parts.map(([count, word], i) =>
-    i === 0 ? `${agentCount(count)} ${word}` : counted[i]
+  // Each count with the state it counts, the noun once up front, in the bar
+  // and in the name alike: "1 agent connected · 2 failed" (#8756).
+  const said = countsByState(
+    [
+      { count: connected, word: "connected" },
+      { count: reconnecting, word: "reconnecting" },
+      { count: failed, word: "failed" },
+    ],
+    "agent"
   );
-  const shown = parts.length === 1 ? said : counted;
   return {
-    text: [...shown, ...(updates > 0 ? [updateCount(updates)] : [])].join(" · "),
+    text: [...said, ...(updates > 0 ? [updateCount(updates)] : [])].join(" · "),
     label: `${[...said, ...updatesSaid].join(", ")}${click}`,
     tone,
   };

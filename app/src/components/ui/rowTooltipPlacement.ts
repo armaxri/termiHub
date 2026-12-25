@@ -79,8 +79,16 @@ export function rowOf(name: HTMLElement): HTMLElement {
  * 390 viewport px. The offset stays in viewport px, as floating-ui reads it.
  */
 export function rowTooltipPlacement(name: HTMLElement): RowTooltipPlacement {
-  const row = rowOf(name).getBoundingClientRect();
-  const own = name.getBoundingClientRect();
+  return besideBox(rowOf(name).getBoundingClientRect(), name.getBoundingClientRect());
+}
+
+/**
+ * {@link rowTooltipPlacement} for any box around the trigger: beside `row`,
+ * clear of it, measured from the trigger's own box `own`. A popover's rows
+ * (the status bar's "N more", #8756) put their tooltips beside the whole
+ * popover, so no tooltip lies on the rows above or below.
+ */
+export function besideBox(row: DOMRect, own: DOMRect): RowTooltipPlacement {
   const width = window.innerWidth || document.documentElement.clientWidth;
   const needed = TOOLTIP_MAX_WIDTH + TOOLTIP_COLLISION_PADDING + ROW_TOOLTIP_GAP;
   if (toLayoutPx(width - row.right) >= needed) {

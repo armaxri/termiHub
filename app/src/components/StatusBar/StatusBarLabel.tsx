@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useCloseEllipsisGap } from "@/hooks/useCloseEllipsisGap";
 import { splitForMiddleTruncation } from "@/utils/middleTruncation";
 import { splitHostForTruncation } from "@/utils/hostTruncation";
@@ -52,20 +53,33 @@ export function StatusBarName({ text, className, host }: StatusBarNameProps) {
 
 /** Props for {@link StatusBarCount}. */
 export interface StatusBarCountProps {
-  /** E.g. "2 running · 1 error": the leading number stays in the short form. */
+  /**
+   * The item's meaning icon. A count always draws it (#8756): its short form
+   * is the icon and the number, so the number never stands alone.
+   */
+  icon: ReactNode;
+  /** E.g. "2 services running · 1 error": the leading number stays in the short form. */
   text: string;
 }
 
 /**
- * A count's text (#6390): its leading number always shows; the words after it
- * are the label that the item's short form hides, so a shrunk count reads
- * "icon 2", not a bare icon.
+ * A count's icon and text (#6390, #8756): the icon and the leading number
+ * always show; the words after the number are the label that the item's short
+ * form hides, so a shrunk count reads "icon 2", never a bare icon and never a
+ * bare number.
  */
-export function StatusBarCount({ text }: StatusBarCountProps) {
+export function StatusBarCount({ icon, text }: StatusBarCountProps) {
   const match = /^(\S+)\s+(.+)$/.exec(text);
-  if (!match) return <span className="status-bar__label">{text}</span>;
+  if (!match)
+    return (
+      <>
+        {icon}
+        <span className="status-bar__label">{text}</span>
+      </>
+    );
   return (
     <>
+      {icon}
       <span className="status-bar__count">{match[1]}</span>{" "}
       <span className="status-bar__label">{match[2]}</span>
     </>

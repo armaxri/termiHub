@@ -36,10 +36,14 @@ import { CredentialStoreIndicator } from "@/components/CredentialStoreIndicator"
 import { TransferQueueIndicator } from "@/components/TransferQueue";
 import { pluginsIndicatorCopy } from "@/components/Plugins/pluginPresentation";
 import { usePluginUpdateCount } from "@/plugins/usePluginUpdateCount";
-import { agentsChipCopy, serviceLookLabels, servicesAttentionTone } from "@/utils/attention";
+import {
+  agentsChipCopy,
+  serviceLookLabels,
+  servicesAttentionTone,
+  servicesChipText,
+} from "@/utils/attention";
 import { showRemoteAgent, useFailedAgents } from "@/components/Sidebar/agentAttention";
 import {
-  Tooltip,
   Spinner,
   toast,
   MenuItem,
@@ -121,6 +125,7 @@ import {
   graphicalConnectionState,
 } from "@/utils/connectionStateCopy";
 import { StatusBarTip } from "./StatusBarTip";
+import { countOf } from "@/utils/joinWords";
 import { StatusBarMenu } from "./StatusBarMenu";
 
 /**
@@ -522,11 +527,6 @@ function HighlightingIndicator() {
   );
 }
 
-/** "2 tunnels", "1 file server", … */
-function counted(count: number, one: string): string {
-  return `${count} ${one}${count === 1 ? "" : "s"}`;
-}
-
 /**
  * How many services run, tunnels and file servers alike (#6063). Opens the
  * Services view, and leaves it open.
@@ -548,28 +548,33 @@ function ServicesIndicator() {
   const tunnels = running.filter((model) => model.kind === "tunnel").length;
   const servers = running.length - tunnels;
   const kinds = [
-    tunnels > 0 && counted(tunnels, "tunnel"),
-    servers > 0 && counted(servers, "file server"),
+    tunnels > 0 && countOf(tunnels, "tunnel"),
+    servers > 0 && countOf(servers, "file server"),
   ].filter(Boolean);
   const lost =
     reconnecting.length === 1
       ? [reconnecting[0].name, reconnecting[0].reason].filter(Boolean).join(": ")
       : reconnecting.length > 1 && `${reconnecting.length} reconnecting`;
-  const says = [kinds.length > 0 && `${kinds.join(" and ")} running`, lost, ...looks].filter(
-    Boolean
-  );
+  // Every count names what it counts (#8756): "2 services running · 1 error".
+  const text = servicesChipText({
+    tunnels,
+    servers,
+    reconnecting: reconnecting.length,
+    attention,
+  });
+  // The name says each kind that runs, and a lone reconnecting tunnel by its
+  // name; with neither, it says the chip's counts ("1 service error").
+  const says =
+    kinds.length > 0 || reconnecting.length === 1
+      ? [kinds.length > 0 && `${kinds.join(" and ")} running`, lost, ...looks].filter(Boolean)
+      : text.split(" · ");
   const label = `${says.join(", ")} — click to open Services`;
   // The attention dot (#6901): red for an error, amber for what is in doubt,
   // waits or reconnects (#7091).
   const tone = servicesAttentionTone([...attention, ...reconnecting].map((model) => model.health));
-  const text = [
-    running.length > 0 && `${running.length} running`,
-    reconnecting.length > 0 && `${reconnecting.length} reconnecting`,
-    ...looks,
-  ].filter(Boolean);
 
   return (
-    <Tooltip content={label} side="top">
+    <StatusBarTip content={label}>
       <button
         className="status-bar__item status-bar__item--interactive status-bar__item--with-icon"
         aria-label={label}
@@ -577,8 +582,7 @@ function ServicesIndicator() {
         data-status-warning={looks.length > 0 ? "true" : undefined}
         onClick={showServicesView}
       >
-        <MEANING_ICONS.service size={ICON_SIZE.xs} />
-        <StatusBarCount text={text.join(" · ")} />
+        <StatusBarCount icon={<MEANING_ICONS.service size={ICON_SIZE.xs} />} text={text} />
         {tone && (
           <StatusDot
             tone={tone}
@@ -589,7 +593,7 @@ function ServicesIndicator() {
           />
         )}
       </button>
-    </Tooltip>
+    </StatusBarTip>
   );
 }
 
@@ -613,15 +617,14 @@ function PluginsIndicator() {
   const { text, label } = pluginsIndicatorCopy(total, enabled, updates);
 
   return (
-    <Tooltip content={label} side="top">
+    <StatusBarTip content={label}>
       <button
         className="status-bar__item status-bar__item--interactive status-bar__item--with-icon"
         aria-label={label}
         data-testid="plugins-indicator"
         onClick={() => setSidebarView("plugins")}
       >
-        <Puzzle size={ICON_SIZE.xs} aria-hidden="true" />
-        <StatusBarCount text={text} />
+        <StatusBarCount icon={<Puzzle size={ICON_SIZE.xs} aria-hidden="true" />} text={text} />
         {updates > 0 && (
           <StatusDot
             tone="notice"
@@ -632,7 +635,7 @@ function PluginsIndicator() {
           />
         )}
       </button>
-    </Tooltip>
+    </StatusBarTip>
   );
 }
 
@@ -674,7 +677,7 @@ function AgentUpdatesIndicator() {
   const lookAt = failed[0] ?? needsUpdate ?? reconnecting[0];
 
   return (
-    <Tooltip content={copy.label} side="top">
+    <StatusBarTip content={copy.label}>
       <button
         className="status-bar__item status-bar__item--interactive status-bar__item--with-icon"
         aria-label={copy.label}
@@ -682,10 +685,12 @@ function AgentUpdatesIndicator() {
         data-status-warning={failed.length > 0 ? "true" : undefined}
         onClick={() => (lookAt ? showRemoteAgent(lookAt.id) : setSidebarView("connections"))}
       >
-        {/* An agent is the server glyph, the one the Remote agents rows draw. */}
-        <ConnectionTypeIcon type="remote" size={ICON_SIZE.xs} aria-hidden />
-        {/* The count in words and the dot every attention mark uses (#6901). */}
-        <StatusBarCount text={copy.text} />
+        {/* An agent is the server glyph, the one the Remote agents rows draw;
+            the count in words and the dot every attention mark uses (#6901). */}
+        <StatusBarCount
+          icon={<ConnectionTypeIcon type="remote" size={ICON_SIZE.xs} aria-hidden />}
+          text={copy.text}
+        />
         {copy.tone && (
           <StatusDot
             tone={copy.tone}
@@ -696,7 +701,7 @@ function AgentUpdatesIndicator() {
           />
         )}
       </button>
-    </Tooltip>
+    </StatusBarTip>
   );
 }
 
@@ -978,7 +983,7 @@ function MonitoringStatus() {
               Cancel aborts the in-flight connect and tears the entry down so a
               stuck handshake is never a dead-end (#1233).
             */}
-            <Tooltip content="Abort monitoring connect" side="top">
+            <StatusBarTip content="Abort monitoring connect">
               <button
                 className="status-bar__item status-bar__item--interactive"
                 aria-label="Abort monitoring connect"
@@ -988,7 +993,7 @@ function MonitoringStatus() {
                 <X size={ICON_SIZE.xs} />
                 {connectionVerb("abort")}
               </button>
-            </Tooltip>
+            </StatusBarTip>
           </>
         )}
 
@@ -1081,7 +1086,7 @@ function MonitoringStatus() {
         <MonitoringUnsupported />
       )}
       {isOffline && !isMonitorUnsupported(monitoringStatus, monitoringStatusReason) && (
-        <Tooltip content="Retry monitoring connection" side="top">
+        <StatusBarTip content="Retry monitoring connection">
           <button
             className="status-bar__item status-bar__item--interactive monitoring-status__error"
             aria-label={`Retry monitoring connection (${monitorOfflineReasonText(monitoringStatusReason)})`}
@@ -1092,7 +1097,7 @@ function MonitoringStatus() {
             <MEANING_ICONS.retry size={ICON_SIZE.xs} />
             {monitorOfflineLabel(monitoringStatusReason)} · Retry
           </button>
-        </Tooltip>
+        </StatusBarTip>
       )}
       {statslessChip === "waiting" && <MonitoringWaiting />}
       {statslessChip === "unavailable" && (

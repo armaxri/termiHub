@@ -1,7 +1,7 @@
 import React from "react";
 import * as RadixTooltip from "@radix-ui/react-tooltip";
 import { BreakableToken } from "./BreakableToken";
-import { TOOLTIP_COLLISION_PADDING } from "./rowTooltipPlacement";
+import { TOOLTIP_COLLISION_PADDING, type RowTooltipPlacement } from "./rowTooltipPlacement";
 import "./ui.css";
 
 /**
@@ -159,6 +159,13 @@ export interface TooltipProps {
    * narrows to stay inside the window. Defaults to `8`.
    */
   collisionPadding?: number;
+  /**
+   * Where it opens, measured from the trigger each time it opens (#8756):
+   * the side and gap to use, or `null` for `side` and `sideOffset`. For a
+   * trigger that may sit in a popover's list, whose tooltip goes beside the
+   * list instead of on its neighbouring rows.
+   */
+  placeAt?: (trigger: HTMLElement) => RowTooltipPlacement | null;
   /** Disable the tooltip without unmounting the trigger. */
   disabled?: boolean;
   /**
@@ -192,6 +199,7 @@ export function Tooltip({
   align = "center",
   sideOffset = 6,
   collisionPadding = TOOLTIP_COLLISION_PADDING,
+  placeAt,
   disabled,
   closeOnLeave = false,
   open,
@@ -206,16 +214,19 @@ export function Tooltip({
   // Set the moment Radix asks, ahead of the render that shows the tooltip: a
   // click can open the menu before a hover's open has rendered.
   const askedOpen = React.useRef(false);
+  const [placed, setPlaced] = React.useState<RowTooltipPlacement | null>(null);
   const handleOpenChange = React.useCallback(
     (next: boolean) => {
       if (next && (ownMenuOpen(triggerRef.current) || menuOpenElsewhere(triggerRef.current)))
         return;
+      // Measured as it opens: the trigger may have moved since (#8756).
+      if (next && placeAt && triggerRef.current) setPlaced(placeAt(triggerRef.current));
       askedOpen.current = next;
       trackOpen(next);
       setUncontrolledOpen(next);
       onOpenChange?.(next);
     },
-    [trackOpen, onOpenChange]
+    [trackOpen, onOpenChange, placeAt]
   );
   const shown = React.useCallback(() => open ?? askedOpen.current, [open]);
   const closeOverMenu = React.useCallback(() => {
@@ -245,9 +256,9 @@ export function Tooltip({
         <RadixTooltip.Portal>
           <RadixTooltip.Content
             className="ui-tooltip__content"
-            side={side}
+            side={placed?.side ?? side}
             align={align}
-            sideOffset={sideOffset}
+            sideOffset={placed?.sideOffset ?? sideOffset}
             collisionPadding={collisionPadding}
             data-testid={rest["data-testid"]}
           >

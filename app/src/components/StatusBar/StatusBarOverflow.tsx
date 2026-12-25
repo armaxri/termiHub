@@ -2,7 +2,6 @@ import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "reac
 import { AppWindow } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { rectToLayoutScale, toLayoutPx } from "@/utils/interfaceZoom";
-import { Tooltip } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { HiddenStatusItem, ShownGroupedItem } from "./StatusBarLayout";
 import { StatusBarName } from "./StatusBarLabel";
@@ -43,7 +42,7 @@ export function StatusBarOverflowButton({
   // A warning behind "+N" tints it and adds a "!" (#6390).
   const warning = hidden.some((item) => item.warning);
   return (
-    <Tooltip content={label} side="top">
+    <StatusBarTip content={label}>
       <button
         ref={buttonRef}
         type="button"
@@ -66,7 +65,7 @@ export function StatusBarOverflowButton({
           </span>
         )}
       </button>
-    </Tooltip>
+    </StatusBarTip>
   );
 }
 
