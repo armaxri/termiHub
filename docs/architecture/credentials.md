@@ -112,7 +112,7 @@ The choice is persisted as the backend-owned `credentialStorageChosen` setting a
 `storageChosen` on the credential-store status. Any store switch records it, and an install with
 a persisted storage mode or an active store counts as chosen (`storage_choice_made`), so an install
 that already chose is never asked. The frontend's whole-document settings save never changes the storage
-mode or the choice. Both stay changeable under Settings → Passwords → Credential storage.
+mode or the choice. Both stay changeable under Settings → Passwords → Saved passwords.
 
 A later switch there that moves or deletes saved passwords asks first: the confirmation
 names how many and from where, using `count_saved_credentials`, which lists the current store's
