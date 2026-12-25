@@ -1776,9 +1776,14 @@ for (const viewport of WINDOWS) {
         await bootWithTerminals(page, theme, 1, { automationData: running });
         // Refused before step 1: "Blocked" and the step to fix, never Run.
         await expect(page.locator(id("automation-blocked-missing"))).toBeVisible();
+        // Said once, in the "Blocked" reason that names the step (#8587).
         await expect(page.locator(id("automation-item-missing"))).toHaveAttribute(
           "aria-description",
-          /Step 2 runs an automation that is not in your library\./
+          /Blocked · Step 2 runs an automation that was deleted/
+        );
+        await expect(page.locator(id("automation-item-missing"))).not.toHaveAttribute(
+          "aria-description",
+          /not in your library/
         );
         await expect(page.locator(id("automation-start-missing"))).toHaveCount(0);
         await page.locator(id("automation-item-missing")).scrollIntoViewIfNeeded();
