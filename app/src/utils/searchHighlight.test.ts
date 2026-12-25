@@ -2,6 +2,9 @@ import { describe, it, expect } from "vitest";
 import {
   findMatchRange,
   matchCountLabel,
+  matchPositionLabel,
+  noResultsLabel,
+  searchPlaceholder,
   NO_SEARCH_HIT,
   searchCountLabel,
   searchHit,
@@ -69,5 +72,14 @@ describe("searchHit (#8570)", () => {
     expect(searchHit(["Nightly"], "")).toBe(NO_SEARCH_HIT);
     expect(searchHit([], "web")).toBe(NO_SEARCH_HIT);
     expect(searchHit(["Nightly", "build"], "zzz")).toBe(NO_SEARCH_HIT);
+  });
+});
+
+describe("the one search wording (#8578)", () => {
+  it("says the placeholder, the no-results line and a find bar's place one way", () => {
+    expect(searchPlaceholder("log entries")).toBe("Search log entries");
+    expect(noResultsLabel("requests", " get ")).toBe("No requests match “get”.");
+    expect(matchPositionLabel(1, 2)).toBe("1 of 2");
+    expect(matchPositionLabel(1, 0)).toBe("No matches");
   });
 });

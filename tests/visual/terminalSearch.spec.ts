@@ -1,7 +1,7 @@
 /**
  * The terminal search bar's states (#6543, after #6527), in the rendered app at
  * the minimum window and the usual one, in dark and light: empty, a found match
- * (`x/N`), "Invalid pattern" after an incomplete regex `(`, and "No results"
+ * (`x of N`), "Invalid pattern" after an incomplete regex `(`, and "No matches"
  * (#6621).
  *
  * While the bar is open the terminal starts below it, so it never covers the
@@ -35,7 +35,7 @@ declare global {
 
 const STYLED_CLASSES = styledPrimitiveClasses();
 const BAR = ".terminal-search-bar";
-const INPUT = `${BAR} input[aria-label="Find in terminal"]`;
+const INPUT = `${BAR} input[aria-label="Search terminal output"]`;
 const COUNT = ".terminal-search-bar__count";
 
 async function settle(page: Page): Promise<void> {
@@ -176,7 +176,7 @@ for (const viewport of [
         await shoot(page, "empty");
 
         await input.fill("upstream");
-        await expect(page.locator(COUNT)).toHaveText("1/2");
+        await expect(page.locator(COUNT)).toHaveText("1 of 2");
         await expect(input).not.toHaveAttribute("aria-invalid", "true");
         const found = await geometry(page);
         expect
@@ -213,7 +213,7 @@ for (const viewport of [
 
         // A valid pattern that matches nothing says so (#6621).
         await input.fill("no such text");
-        await expect(count).toHaveText("No results");
+        await expect(count).toHaveText("No matches");
         await expect(input).not.toHaveAttribute("aria-invalid", "true");
         // Nothing to go to: Previous and Next are off (#8493).
         await expect(page.locator(`${BAR} [aria-label^="Previous match"]`)).toBeDisabled();
@@ -328,7 +328,7 @@ for (const theme of ["dark", "light", "high-contrast-dark", "high-contrast-light
       );
       const input = page.locator(INPUT);
       await input.fill("upstream");
-      await expect(page.locator(COUNT)).toHaveText("1/2");
+      await expect(page.locator(COUNT)).toHaveText("1 of 2");
       await settle(page);
       await page
         .locator(`[data-testid="terminal-renderer-${tabId}"]`)

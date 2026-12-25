@@ -1,6 +1,7 @@
 import { forwardRef, useRef } from "react";
 import type React from "react";
-import { t, tf } from "@/i18n/catalog";
+import { t } from "@/i18n/catalog";
+import { searchPlaceholder } from "@/utils/searchHighlight";
 import { isImeComposing } from "@/utils/imeComposition";
 import { SearchInput } from "./SearchInput";
 import { SidebarNoResults } from "./SidebarNoResults";
@@ -123,7 +124,7 @@ export const SidebarSearch = forwardRef<HTMLInputElement, SidebarSearchProps>(
   ) {
     const fieldRef = useRef<HTMLDivElement>(null);
     if (!hasItems) return null;
-    const label = tf("sidebar.search.placeholder", { things });
+    const label = searchPlaceholder(things);
     const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
       onKeyDown?.(event);
       if (event.defaultPrevented || isImeComposing(event)) return;

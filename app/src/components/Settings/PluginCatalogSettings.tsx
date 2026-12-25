@@ -32,6 +32,7 @@ import { PLUGIN_BROWSE_ANCHOR } from "./settingsAnchors";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { quoteName } from "@/utils/joinWords";
+import { noResultsLabel, searchPlaceholder } from "@/utils/searchHighlight";
 type LoadState =
   | { phase: "idle" }
   | { phase: "loading" }
@@ -255,8 +256,8 @@ export function PluginCatalogSettings({
             {entries.length > 0 && (
               <SearchInput
                 size="sm"
-                placeholder="Search the plugin index…"
-                aria-label="Search the plugin index"
+                placeholder={searchPlaceholder("plugins")}
+                aria-label={searchPlaceholder("plugins")}
                 value={query}
                 onValueChange={setQuery}
                 clearLabel="Clear plugin index search"
@@ -268,7 +269,7 @@ export function PluginCatalogSettings({
                 title={
                   entries.length === 0
                     ? "This index lists no plugins yet."
-                    : "No plugins match your search."
+                    : noResultsLabel("plugins", query)
                 }
                 data-testid="plugin-catalog-empty"
               />

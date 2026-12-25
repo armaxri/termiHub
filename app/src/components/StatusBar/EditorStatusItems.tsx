@@ -14,6 +14,7 @@ import { itemMatchesQuery } from "@/hooks/useListFilter";
 import { useAppStore } from "@/store/appStore";
 import type { EditorStatus } from "@/types/terminal";
 import { StatusBarSlot } from "./StatusBarLayout";
+import { noResultsLabel, searchPlaceholder } from "@/utils/searchHighlight";
 
 const INDENT_SIZES = [1, 2, 4, 8] as const;
 
@@ -170,8 +171,8 @@ export function LanguageSelector({
         <div className="lang-menu__search-wrapper">
           <SearchInput
             size="sm"
-            placeholder="Search languages…"
-            aria-label="Search languages"
+            placeholder={searchPlaceholder("languages")}
+            aria-label={searchPlaceholder("languages")}
             value={search}
             onValueChange={setSearch}
             onKeyDown={(e) => e.stopPropagation()}
@@ -193,7 +194,7 @@ export function LanguageSelector({
               )}
             </MenuItem>
           ))}
-          {filtered.length === 0 && <EmptyState title="No matching languages" />}
+          {filtered.length === 0 && <EmptyState title={noResultsLabel("languages", search)} />}
         </div>
       </DropdownMenuContent>
     </DropdownMenuRoot>

@@ -184,35 +184,38 @@ export type PaletteMode =
   | "tabs"
   | "new-service";
 
-/** A sub-picker's back button, search hint and empty line. */
+/**
+ * A sub-picker's back button, search hint and what it lists, plural and
+ * lowercase, for its no-results line ("No tabs match “x”.", #8578).
+ */
 export const PICKERS: Record<
   Exclude<PaletteMode, "root">,
-  { title: string; placeholder: string; empty: string }
+  { title: string; placeholder: string; things: string }
 > = {
   broadcast: {
     title: "Run automation on broadcast group",
     placeholder: "Pick an automation to run on the broadcast group…",
-    empty: "No matching automations.",
+    things: "automations",
   },
   "browse-files": {
     title: "Browse files on…",
     placeholder: "Pick a connection to browse its files…",
-    empty: "No matching connections.",
+    things: "connections",
   },
   favorite: {
     title: "Toggle favorite…",
     placeholder: "Pick a connection to add to or remove from favorites…",
-    empty: "No matching connections.",
+    things: "connections",
   },
   tabs: {
     title: "Go to tab…",
     placeholder: "Type part of an open tab's name…",
-    empty: "No matching tabs.",
+    things: "tabs",
   },
   "new-service": {
     title: "New service…",
     placeholder: "Pick what the new service does…",
-    empty: "No matching kinds of service.",
+    things: "kinds of service",
   },
 };
 

@@ -1413,7 +1413,6 @@ const en = {
   "service.counts.reconnecting": "{count} reconnecting",
   "service.counts.waiting": "{count} waiting",
   "service.counts.label": "Show only",
-  "service.counts.shown": "{shown} of {total} shown",
   "service.only.running": "Only running services.",
   "service.only.error": "Only errors.",
   "service.only.failing": "Only what runs but fails.",
@@ -1608,6 +1607,13 @@ const en = {
   // middle when it does not fit (#8175): "No {things} match" + "“{query}”.".
   "sidebar.noResults": "No {things} match",
   "sidebar.noResults.query": "“{query}”.",
+  // The one search count (#6840, #8578): beside a list's search, and in a
+  // find bar's count slot at zero. A find bar that steps through its matches
+  // says where it is the way the editor's find does: "2 of 7".
+  "search.count.none": "No matches",
+  "search.count.one": "1 match",
+  "search.count": "{count} matches",
+  "search.position": "{index} of {count}",
   // A Connections search that reads as a host it has not saved (#8467): the
   // no-results block offers the quick connect and a prefilled new connection.
   "sidebar.noResults.connectTo": "Connect to {target}",
@@ -2548,7 +2554,7 @@ const en = {
   "files.paged.partialOrder": "Sort and filter cover only the loaded entries.",
   // The one file list's empty states (#7911): the File browser and the Transfer panes.
   "files.list.empty": "This folder is empty",
-  "files.paged.noMatch.title": "No match in the first {count} entries",
+  "files.paged.noMatch.title": "No files match in the first {count} entries",
   "files.paged.noMatch.description": "The rest of this folder isn't loaded yet.",
   "files.paged.loadMore": "Load more",
   "files.paged.loading": "Loading…",

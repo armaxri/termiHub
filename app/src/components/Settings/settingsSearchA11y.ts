@@ -7,6 +7,7 @@
 
 /** How long the query must rest before its result count is announced. */
 export const SETTINGS_SEARCH_ANNOUNCE_DELAY_MS = 500;
+import { noResultsLabel } from "@/utils/searchHighlight";
 
 /** The key the announcement is queued under, so a newer count replaces an older one. */
 export const SETTINGS_SEARCH_ANNOUNCE_KEY = "settings-search-results";
@@ -18,7 +19,7 @@ function count(n: number, noun: string): string {
 /**
  * The sentence for `settings` matching settings and `shortcuts` matching
  * shortcut actions: "3 settings and 2 shortcuts match", "1 setting matches",
- * "No settings or shortcuts match “xyz”". Empty for an empty query.
+ * "No settings or shortcuts match “xyz”.". Empty for an empty query.
  */
 export function settingsSearchAnnouncement(
   query: string,
@@ -27,7 +28,7 @@ export function settingsSearchAnnouncement(
 ): string {
   const trimmed = query.trim();
   if (!trimmed) return "";
-  if (settings === 0 && shortcuts === 0) return `No settings or shortcuts match “${trimmed}”`;
+  if (settings === 0 && shortcuts === 0) return noResultsLabel("settings or shortcuts", trimmed);
   if (shortcuts === 0)
     return `${count(settings, "setting")} ${settings === 1 ? "matches" : "match"}`;
   if (settings === 0) {
