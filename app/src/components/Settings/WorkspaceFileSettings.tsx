@@ -1,11 +1,13 @@
 import { useMemo, useState } from "react";
 import { ExportIcon, ImportIcon } from "@/components/ui/transferIcons";
-import { Button } from "@/components/ui";
+import { Button, ConfirmDialog } from "@/components/ui";
 import { useWorkspaceFiles } from "@/components/WorkspaceSidebar/useWorkspaceFiles";
 import { ExportPickerDialog } from "@/components/ExportImport/ExportPickerDialog";
 import { useAppStore } from "@/store/appStore";
 import type { PickItem } from "@/utils/exportPick";
+import { importPreviewMessage, importsWorkspace } from "@/services/workspaceImportPlan";
 import { SettingsField } from "./SettingsField";
+import { WorkspaceImportPreview } from "./WorkspaceImportPreview";
 import { IMPORT_WORKSPACES_ANCHOR, settingAnchorProps } from "./settingsAnchors";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -17,7 +19,7 @@ const WORKSPACE_NOUN = { one: "workspace", many: "workspaces" };
  * termiHub installs as a JSON file, beside the automations. The Workspaces
  * sidebar's "Import or export…" lands here. Tabs of an imported workspace that
  * would run a command wait for confirmation (#4434). The export opens the
- * shared picker (#8203).
+ * shared picker (#8203); the import opens a preview first (#8954).
  */
 export function WorkspaceFileSettings() {
   const files = useWorkspaceFiles();
@@ -75,6 +77,30 @@ export function WorkspaceFileSettings() {
         onExport={files.exportPicked}
         testIdPrefix="workspace-export"
       />
+      <ConfirmDialog
+        open={files.pending !== null}
+        title="Import workspaces?"
+        size="lg"
+        message={files.pending ? importPreviewMessage(files.pending.choices) : ""}
+        confirmLabel="Import"
+        confirmDisabledReason={
+          files.pending?.choices.some(importsWorkspace)
+            ? undefined
+            : "Pick at least one workspace to import."
+        }
+        testIdBase="confirm-workspace-import"
+        data-testid="confirm-workspace-import-dialog"
+        onConfirm={files.confirm}
+        onCancel={files.cancel}
+      >
+        {files.pending && (
+          <WorkspaceImportPreview
+            entries={files.pending.entries}
+            choices={files.pending.choices}
+            onChoiceChange={files.setChoice}
+          />
+        )}
+      </ConfirmDialog>
     </section>
   );
 }
