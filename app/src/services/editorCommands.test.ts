@@ -106,7 +106,7 @@ describe("editor commands in the command palette (#8666)", () => {
       ["editor-save", "Save file", "Ctrl+S", true],
       ["editor-find", "Find in file", "Ctrl+F", true],
       ["editor-replace", "Replace in file", "Ctrl+H", true],
-      ["editor-go-to-line", "Go to line", "Ctrl+G", true],
+      ["editor-go-to-line", "Go to line…", "Ctrl+G", true],
     ]);
   });
 

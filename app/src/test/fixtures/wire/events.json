@@ -9,6 +9,7 @@
     "app-quit-cancelled",
     "app-quit-requested",
     "app-update-download-progress",
+    "auto-login-failure",
     "cli-workspace-requested",
     "connect-progress",
     "connection-ids-changed",

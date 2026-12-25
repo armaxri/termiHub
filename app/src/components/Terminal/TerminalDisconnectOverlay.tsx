@@ -39,6 +39,9 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 import { clock } from "@/utils/clock";
 import "./TerminalDisconnectOverlay.css";
 import { connectionStateHeading } from "@/utils/connectionStateCopy";
+import { sessionUptimeAtExit } from "@/store/sessionUptime";
+import { isStartedShell } from "./shellStartFailure";
+import { ShellStartFailedNotice } from "./ShellStartFailedNotice";
 
 interface TerminalDisconnectOverlayProps {
   tabId: string;
@@ -83,6 +86,8 @@ interface TabDisconnectCause {
   cause: DisconnectCause | undefined;
   /** The serial port path, for a serial tab. */
   device: string | undefined;
+  /** The session is a shell termiHub starts (local, WSL, Docker; #8753). */
+  startsShell: boolean;
 }
 
 /**
@@ -101,6 +106,7 @@ function disconnectCauseForTab(
     transport,
     cause: disconnectCauseOf({ transport, exit, endCause }),
     device: transport === "serial" ? identity?.target : undefined,
+    startsShell: identity ? isStartedShell(identity) : false,
   };
 }
 
@@ -127,8 +133,14 @@ export function sessionEndNoticeForTab(
   exit: TerminalExitInfo | undefined,
   endCause: SessionEndCause | undefined
 ): SessionEndNotice {
-  const { transport, cause, device } = disconnectCauseForTab(tabId, exit, endCause);
-  return sessionEndNoticeFor(cause, { transport, code: exit?.code, device });
+  const { transport, cause, device, startsShell } = disconnectCauseForTab(tabId, exit, endCause);
+  return sessionEndNoticeFor(cause, {
+    transport,
+    code: exit?.code,
+    device,
+    startsShell,
+    uptimeMs: sessionUptimeAtExit(tabId),
+  });
 }
 
 /**
@@ -194,7 +206,11 @@ export function TerminalDisconnectOverlay({
   // Why the session ended (#5831): one cause line in every variant. The link's
   // end cause outlives the exit (a reconnect loop clears the exit), so the
   // give-up overlay can still say why the session dropped.
-  const { transport, cause, device } = disconnectCauseForTab(tabId, exitInfo, lifecycle.endCause);
+  const { transport, cause, device, startsShell } = disconnectCauseForTab(
+    tabId,
+    exitInfo,
+    lifecycle.endCause
+  );
   // The connection's backend family, which picks a failure's hint (#8496).
   const family = backendFamilyFromSessionType(connectionIdentityForTabId(tabId)?.sessionType ?? "");
   // A dropped link on a connection with auto-reconnect off says so and where to
@@ -412,7 +428,24 @@ export function TerminalDisconnectOverlay({
 
   // A process that exits is not a lost connection (#5910): the heading, icon
   // and action follow the kind of end.
-  const notice = sessionEndNoticeFor(cause, { transport, code: exitInfo?.code, device });
+  const notice = sessionEndNoticeFor(cause, {
+    transport,
+    code: exitInfo?.code,
+    device,
+    startsShell,
+    uptimeMs: sessionUptimeAtExit(tabId),
+  });
+  if (notice.startFailed) {
+    return (
+      <ShellStartFailedNotice
+        tabId={tabId}
+        notice={notice}
+        isActive={isActive}
+        onRestart={handleReconnect}
+        onDismiss={handleDismiss}
+      />
+    );
+  }
   const EndIcon = SESSION_END_ICONS[notice.kind];
   const actionLabel = sessionEndActionLabel(notice.action);
   // Every kind of end says the same "Press Enter to …" as the view-mode

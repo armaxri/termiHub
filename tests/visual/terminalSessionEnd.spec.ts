@@ -5,7 +5,8 @@
  * no network): the reconnect strip while auto-reconnect runs, the give-up
  * after the last attempt, the server closing the link and a timeout, a drop
  * with auto-reconnect off, a rejected sign-in, a session lost after the link
- * came back, a local process that exited non-zero, an unplugged serial device,
+ * came back, a local process that exited non-zero, a Docker shell the image
+ * lacks that exited at once (#8753), an unplugged serial device,
  * a session another desktop took over, the view-mode banner after the strip is
  * dismissed (#8040), and the same ends on background tabs
  * (their tab-strip marks; the connecting mark under reduced motion).
@@ -37,6 +38,8 @@ const STATES = {
     "The agent link came back but my shell is gone: is it clear the session ended, how do I start a new one?",
   exited:
     "My local shell's process exited with code 1: is it clear it exited, how do I restart it?",
+  "shell-start-failed":
+    "My Docker connection's Shell is zsh, which the Alpine image lacks: is it clear the shell never started, and that the fix is the Shell setting, not Restart?",
   "serial-unplugged":
     "I unplugged the serial device: is the tab waiting for it, and does it say my typing is paused?",
   evicted: "Another desktop took this session over: is it still running, and how do I reclaim it?",
@@ -77,6 +80,7 @@ const SERIAL = {
   config: { port: "/dev/tty.usbserial-A10K3P2Q", baudRate: 115200 },
 };
 const LOCAL = { type: "local", config: {} };
+const DOCKER_ZSH = { type: "docker", config: { image: "alpine:3.20", shell: "zsh" } };
 
 const ESC = "\x1b[";
 const PROMPT = `${ESC}1;32mci@build-01${ESC}0m:${ESC}1;34m~/app${ESC}0m$ `;
@@ -499,6 +503,35 @@ for (const win of CAPTURE_WINDOWS) {
         );
         await restPointer(page);
         await CAPTURES.shoot(page, "exited", win, theme, NOTICE);
+      });
+
+      test("shell start failed", async ({ page }) => {
+        const tab = await bootTab(
+          page,
+          theme,
+          "Alpine",
+          DOCKER_ZSH,
+          { connectionId: "Work/Alpine" },
+          'OCI runtime exec failed: exec: "zsh": executable file not found in $PATH\r\n'
+        );
+        // The shell exits right after it started (#8753): command not found.
+        await setSessions(page, {
+          [tab]: {
+            ...CONNECTED,
+            exit: { reason: "clean", code: 127 },
+          },
+        });
+        const notice = page.locator(NOTICE);
+        await expect(notice).toHaveAttribute("data-variant", "failed");
+        await expect(notice).toContainText("Couldn't start the shell");
+        await expect(notice).toContainText("“zsh” is not in this container");
+        await expectOnePaneNotice(page, NOTICE);
+        await expectOneCausePresentation(page, id("terminal-disconnect-error-box"));
+        // Edit connection is the fix, so it leads; Restart is secondary.
+        await expect(page.locator(id("terminal-disconnect-edit-btn"))).toBeFocused();
+        await expect(page.locator(id("terminal-disconnect-reconnect-btn"))).toHaveText("Restart");
+        await restPointer(page);
+        await CAPTURES.shoot(page, "shell-start-failed", win, theme, NOTICE);
       });
 
       test("serial unplugged", async ({ page }) => {

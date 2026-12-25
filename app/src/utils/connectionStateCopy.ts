@@ -91,6 +91,24 @@ export function reconnectingHeadingWithCause(cause?: string | null): string {
     : connectionStateHeading("reconnecting");
 }
 
+/**
+ * The heading of a busy connect screen, naming what it connects to:
+ * "Connecting to db", or "Reconnecting to db" on a retry. A session that
+ * starts a shell (`startsShell`: a local shell, WSL, a shell in a running
+ * container) reads "Starting Zsh…" / "Restarting Zsh…" instead (#8755).
+ */
+export function busyConnectHeading(target: string, retrying: boolean, startsShell = false): string {
+  if (startsShell) {
+    return tf(
+      retrying ? "connection.heading.restartingTarget" : "connection.heading.startingTarget",
+      {
+        target,
+      }
+    );
+  }
+  return `${connectionStateWord(retrying ? "reconnecting" : "connecting")} to ${target}`;
+}
+
 /** A verb's label. */
 export function connectionVerb(verb: ConnectionVerb): string {
   return t(VERB_IDS[verb]);

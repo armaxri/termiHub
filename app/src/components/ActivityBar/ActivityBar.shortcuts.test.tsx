@@ -100,11 +100,13 @@ describe("ActivityBar Settings menu — shortcuts discoverability (#1353)", () =
     const accel = getActionAccelerator("open-settings")!;
     expect(accel).toBeTruthy();
     expect(item.textContent).toContain(accel);
+    // The row carries the action's name with its key (#8743).
+    expect(item.textContent).toContain("Open settings");
   });
 });
 
 describe("ActivityBar Settings menu — command palette discoverability (#7199)", () => {
-  it("offers a Command palette item that opens the palette", async () => {
+  it("offers an Open command palette… item that opens the palette", async () => {
     render();
     await openSettingsMenu();
 
@@ -112,7 +114,7 @@ describe("ActivityBar Settings menu — command palette discoverability (#7199)"
       '[data-testid="settings-menu-command-palette"]'
     );
     expect(item).not.toBeNull();
-    expect(item!.textContent).toContain("Command palette…");
+    expect(item!.textContent).toContain("Open command palette…");
     expect(useAppStore.getState().commandPaletteOpen).toBe(false);
 
     await act(async () => {

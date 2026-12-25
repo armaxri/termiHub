@@ -18,10 +18,10 @@ import { lineEndingShortLabel } from "@/services/serialLineEnding";
 import { toggleLocalEcho, useLocalEcho } from "@/services/serialLocalEcho";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { getActionAccelerator } from "@/services/keybindings";
+import { actionLabel } from "@/services/actionLabel";
 import {
   BREAK_MS,
   DTR_PULSE_MS,
-  SERIAL_LINE_LABELS,
   refreshSerialLineState,
   runSerialLineAction,
   toggleDtrAction,
@@ -38,11 +38,12 @@ export interface SerialLineMenuItemsProps {
 }
 
 /**
- * The serial-only section of a terminal menu (#6753): Send break, DTR and
- * RTS checkbox rows showing the current line levels, and Pulse DTR. RTS is
+ * The serial-only section of a terminal menu (#6753): Send serial break, the
+ * Assert DTR and Assert RTS checkbox rows showing the current line levels, and
+ * Pulse DTR. Each row is named by its action (#8743). RTS is
  * disabled, and says why, while hardware flow control drives it. A
  * "Baud rate" submenu switches the open port's rate (#6931) when the backend
- * reports one it can switch. A "Local echo" checkbox row and a "Line ending"
+ * reports one it can switch. An "Echo input locally" checkbox row and a "Line ending"
  * submenu (#7110) set how the tab shows and sends what is typed. Rendered only
  * while its menu is open, so each opening re-reads the line levels.
  */
@@ -66,7 +67,7 @@ export function SerialLineMenuItems({ tab, testIdPrefix }: SerialLineMenuItemsPr
         onSelect={() => void runSerialLineAction(tab, { kind: "sendBreak", durationMs: BREAK_MS })}
         data-testid={`${testIdPrefix}-serial-break`}
       >
-        {SERIAL_LINE_LABELS.sendBreak()}
+        {actionLabel("serial-send-break")}
       </MenuItem>
       <MenuCheckboxItem
         shortcut={getActionAccelerator("serial-toggle-dtr")}
@@ -75,18 +76,18 @@ export function SerialLineMenuItems({ tab, testIdPrefix }: SerialLineMenuItemsPr
         onSelect={() => void runSerialLineAction(tab, toggleDtrAction(state))}
         data-testid={`${testIdPrefix}-serial-dtr`}
       >
-        {SERIAL_LINE_LABELS.dtr()}
+        {actionLabel("serial-toggle-dtr")}
       </MenuCheckboxItem>
       <MenuCheckboxItem
         shortcut={getActionAccelerator("serial-toggle-rts")}
         checked={state?.rts ?? false}
         disabled={!state || rtsLocked}
-        title={rtsLocked ? SERIAL_LINE_LABELS.rtsFlowControlled() : undefined}
-        hint={rtsLocked ? SERIAL_LINE_LABELS.rtsFlowControlled() : undefined}
+        title={rtsLocked ? t("serialLine.rtsFlowControlled") : undefined}
+        hint={rtsLocked ? t("serialLine.rtsFlowControlled") : undefined}
         onSelect={() => void runSerialLineAction(tab, toggleRtsAction(state))}
         data-testid={`${testIdPrefix}-serial-rts`}
       >
-        {SERIAL_LINE_LABELS.rts()}
+        {actionLabel("serial-toggle-rts")}
       </MenuCheckboxItem>
       <MenuItem
         icon={<RotateCcw size={ICON_SIZE.sm} />}
@@ -96,7 +97,7 @@ export function SerialLineMenuItems({ tab, testIdPrefix }: SerialLineMenuItemsPr
         }
         data-testid={`${testIdPrefix}-serial-pulse-dtr`}
       >
-        {SERIAL_LINE_LABELS.pulseDtr()}
+        {actionLabel("serial-pulse-dtr")}
       </MenuItem>
       <MenuCheckboxItem
         shortcut={getActionAccelerator("serial-toggle-local-echo")}
@@ -105,7 +106,7 @@ export function SerialLineMenuItems({ tab, testIdPrefix }: SerialLineMenuItemsPr
         onSelect={() => toggleLocalEcho(tab.id)}
         data-testid={`${testIdPrefix}-serial-local-echo`}
       >
-        {t("serialLine.localEcho")}
+        {actionLabel("serial-toggle-local-echo")}
       </MenuCheckboxItem>
       <MenuSub>
         <MenuSubTrigger

@@ -22,6 +22,7 @@ import { ensureSettingsSubscribed } from "@/store/settingsBridge";
 import { ensureConnectProgressSubscribed } from "@/store/connectProgressBridge";
 import { ensureSshHostKeyTrustSubscribed } from "@/store/sshHostKeyTrustBridge";
 import { ensureInitialCommandHeldSubscribed } from "@/store/initialCommandHeldBridge";
+import { ensureAutoLoginFailureSubscribed } from "@/store/autoLoginFailureStore";
 import { ensureInputRefusedSubscribed } from "@/services/inputNotSentNotice";
 import { toast } from "@/components/ui";
 import { errorMessage } from "@/utils/errorMessage";
@@ -106,6 +107,8 @@ export const createStartupSlice: StateCreator<AppState, [], [], StartupSlice> = 
       void ensureSshHostKeyTrustSubscribed();
       // A held initial command shows its tab's Send now notice (#5509).
       void ensureInitialCommandHeldSubscribed();
+      // A rejected or timed-out telnet auto-login shows its tab's strip (#8752).
+      void ensureAutoLoginFailureSubscribed();
       // Input an agent refused shows "Input wasn't sent" on its tab's window (#7345).
       void ensureInputRefusedSubscribed();
       // The agent list is region-authoritative (#2409): the backend seeds the

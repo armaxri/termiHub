@@ -43,6 +43,7 @@ import { useUpdateChip } from "@/components/StatusBar/useUpdateChip";
 import { usePluginUpdateCount } from "@/plugins/usePluginUpdateCount";
 import { appUpdateAttention, updatesAvailableLabel } from "@/utils/attention";
 import { getActionAccelerator } from "@/services/keybindings";
+import { actionLabel } from "@/services/actionLabel";
 import { quitApp } from "@/services/quitApp";
 import { isMac } from "@/utils/platform";
 import { ActivityBarItem } from "./ActivityBarItem";
@@ -304,7 +305,7 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
                   shortcut={getActionAccelerator("open-settings")}
                 >
                   <Settings size={ICON_SIZE.sm} />
-                  Settings
+                  {actionLabel("open-settings")}
                 </MenuItem>
                 <MenuItem
                   onSelect={() => setLayoutDialogOpen(true)}
@@ -350,7 +351,7 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
                   shortcut={getActionAccelerator("command-palette")}
                 >
                   <Search size={ICON_SIZE.sm} />
-                  Command palette…
+                  {actionLabel("command-palette")}
                 </MenuItem>
                 <MenuItem
                   onSelect={() => setShortcutsOverlayOpen(true)}
@@ -358,7 +359,7 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
                   shortcut={getActionAccelerator("show-shortcuts")}
                 >
                   <Keyboard size={ICON_SIZE.sm} />
-                  Keyboard shortcuts
+                  {actionLabel("show-shortcuts")}
                 </MenuItem>
                 <MenuItem
                   onSelect={() => runHelpAction(openDocumentation)}
@@ -405,7 +406,7 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
                   shortcut={getActionAccelerator("new-window")}
                 >
                   <AppWindow size={ICON_SIZE.sm} />
-                  New window
+                  {actionLabel("new-window")}
                 </MenuItem>
                 <MoveAllTabsSubmenu windows={windows} />
                 {showQuit && (
@@ -415,7 +416,7 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
                     shortcut={getActionAccelerator("quit-app")}
                   >
                     <Power size={ICON_SIZE.sm} />
-                    Quit termiHub
+                    {actionLabel("quit-app")}
                   </MenuItem>
                 )}
               </DropdownMenuContent>

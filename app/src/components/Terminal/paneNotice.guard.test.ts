@@ -25,6 +25,7 @@ const NOTICES = [
   "SerialAdvisoryStrip.tsx",
   "AgentForwardingStrip.tsx",
   "DirectoryFallbackStrip.tsx",
+  "AutoLoginFailureStrip.tsx",
   "AgentSetupTabStrip.tsx",
   "TerminalEvictedOverlay.tsx",
 ];

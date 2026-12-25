@@ -60,9 +60,9 @@ A connected serial tab has a serial section in the terminal **…** menu and in 
 
 | Action                      | What it does                                                                                                                         |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| **Send break**              | Holds the line in the BREAK condition for 300 ms. Use it for Linux Magic SysRq, Cisco/Juniper ROMMON and some bootloader interrupts. |
-| **DTR**                     | Raises or drops DTR. The tick shows the level termiHub set; a newly opened port starts with DTR and RTS raised.                      |
-| **RTS**                     | Raises or drops RTS. Disabled while the connection uses hardware (RTS/CTS) flow control, because the flow control drives RTS then.   |
+| **Send serial break**       | Holds the line in the BREAK condition for 300 ms. Use it for Linux Magic SysRq, Cisco/Juniper ROMMON and some bootloader interrupts. |
+| **Assert DTR**              | Raises or drops DTR. The tick shows the level termiHub set; a newly opened port starts with DTR and RTS raised.                      |
+| **Assert RTS**              | Raises or drops RTS. Disabled while the connection uses hardware (RTS/CTS) flow control, because the flow control drives RTS then.   |
 | **Pulse DTR (reset board)** | Flips DTR for 100 ms and puts it back, which resets boards whose reset is wired to DTR (Arduino, many ESP32 boards).                 |
 
 Each action writes a dimmed marker into the scrollback, such as `— break sent 12:04:31 —`, in the same style as the disconnect markers. Line control works on direct serial connections and on serial connections hosted on a remote agent, where the action reaches the port on the agent's host. An agent too old to support it shows the menus without the serial section; update the agent to get it.

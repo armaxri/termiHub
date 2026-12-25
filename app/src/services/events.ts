@@ -26,6 +26,7 @@ import type {
 // structs in `app/src-tauri/src/`) via ts-rs (#3088),
 // replacing the hand-written mirror interfaces this file used to declare.
 import type { TerminalOutputEvent } from "@/types/generated/TerminalOutputEvent";
+import type { AutoLoginFailure } from "@/types/generated/AutoLoginFailure";
 import type { TerminalExitEvent } from "@/types/generated/TerminalExitEvent";
 import type { SessionEndCause } from "@/types/generated/SessionEndCause";
 import type { SerialPortAdvisory } from "@/types/generated/SerialPortAdvisory";
@@ -939,6 +940,26 @@ export async function onSerialAdvisory(
   callback: (payload: SerialAdvisoryEvent) => void
 ): Promise<UnlistenFn> {
   return await listen<SerialAdvisoryEvent>(TAURI_EVENT.serialAdvisory, (event) => {
+    callback(event.payload);
+  });
+}
+
+/**
+ * Payload of `auto-login-failure` (#8752): a telnet session's auto-login was
+ * rejected or an expected prompt did not appear. The session stays open.
+ * Twin of the Rust `AutoLoginFailureEvent`; it never carries the password.
+ */
+export interface AutoLoginFailureEvent {
+  /** The session whose auto-login gave up. */
+  sessionId: string;
+  failure: AutoLoginFailure;
+}
+
+/** Subscribe to `auto-login-failure` (#8752). Returns the unlisten handle. */
+export async function onAutoLoginFailure(
+  callback: (payload: AutoLoginFailureEvent) => void
+): Promise<UnlistenFn> {
+  return await listen<AutoLoginFailureEvent>(TAURI_EVENT.autoLoginFailure, (event) => {
     callback(event.payload);
   });
 }

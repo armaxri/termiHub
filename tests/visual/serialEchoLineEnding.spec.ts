@@ -1,9 +1,9 @@
 /**
  * #7110: serial local echo and the line ending, from the tab — the editor's
- * "Local echo" switch, the "…" menu's Local echo row and Line ending submenu
- * with "Save … to the connection", and the echoed keystrokes on a device that
- * does not echo. Each at the default and the minimum window, in dark and
- * light, audited for layout.
+ * "Local echo" switch, the "…" menu's "Echo input locally" row (#8743) and
+ * Line ending submenu with "Save … to the connection", and the echoed
+ * keystrokes on a device that does not echo. Each at the default and the
+ * minimum window, in dark and light, audited for layout.
  *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts serialEchoLineEnding --workers=1`.
  * The shots land in `test-results/screens/serial-echo/`, named
@@ -146,6 +146,7 @@ for (const win of CAPTURE_WINDOWS) {
         await page.locator(id("terminal-view-more-actions")).click();
         const echoRow = page.locator(id("terminal-view-serial-local-echo"));
         await expect(echoRow).toHaveAttribute("aria-checked", "true");
+        await expect(echoRow).toContainText("Echo input locally");
         await expect(page.locator(id("terminal-view-serial-line-ending"))).toContainText(
           "Line ending: CR"
         );

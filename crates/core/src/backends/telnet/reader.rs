@@ -7,12 +7,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
+use tokio::sync::watch;
 use tracing::{debug, info};
 
-use super::auto_login::{AutoLogin, AutoLoginConfig, Outcome};
+use super::auto_login::{AutoLogin, AutoLoginConfig, AwaitedPrompt, Outcome};
 use super::negotiation::Negotiator;
 use super::{write_locked, SharedWriter, TelnetFilter};
-use crate::connection::{OutputSender, SessionEndCause};
+use crate::connection::{AutoLoginFailure, AutoLoginFailureReason, OutputSender, SessionEndCause};
 
 /// Everything the reader thread needs.
 pub(super) struct ReaderContext {
@@ -25,6 +26,9 @@ pub(super) struct ReaderContext {
     pub alive: Arc<AtomicBool>,
     pub output_tx: Arc<Mutex<Option<OutputSender>>>,
     pub auto_login: Option<AutoLoginConfig>,
+    /// Where a failed auto-login is reported (#8752); see
+    /// [`ConnectionType::auto_login_watch`](crate::connection::ConnectionType::auto_login_watch).
+    pub auto_login_report: watch::Sender<Option<AutoLoginFailure>>,
 }
 
 /// Spawn the reader thread.
@@ -77,6 +81,10 @@ fn run(mut ctx: ReaderContext) {
             login.on_tick(Instant::now());
             if let Some(outcome) = login.outcome() {
                 log_outcome(outcome);
+                let timeout_secs = login.timeout().as_secs();
+                if let Some(failure) = failure_of(outcome, timeout_secs, login.last_output()) {
+                    ctx.auto_login_report.send_replace(Some(failure));
+                }
                 // Drops any remaining credentials with the state machine.
                 auto_login = None;
             }
@@ -186,11 +194,42 @@ fn forward(ctx: &ReaderContext, data: Vec<u8>) -> bool {
 fn log_outcome(outcome: Outcome) {
     match outcome {
         Outcome::Completed => info!("Telnet auto-login: credentials sent"),
-        Outcome::TimedOut => {
-            info!("Telnet auto-login: prompt not seen in time; session left interactive")
+        Outcome::TimedOut(prompt) => {
+            info!(
+                ?prompt,
+                "Telnet auto-login: prompt not seen in time; session left interactive"
+            )
+        }
+        Outcome::Rejected => {
+            info!("Telnet auto-login: the device asked again; login rejected, not retried")
         }
         Outcome::Abandoned => {
             debug!("Telnet auto-login: unexpected prompt; session left interactive")
         }
     }
+}
+
+/// The failure to report for an auto-login `outcome`, or `None` when there is
+/// nothing to tell the user: the login went through, or auto-login stopped at
+/// a prompt it was not configured to answer (the user types it).
+pub(super) fn failure_of(
+    outcome: Outcome,
+    timeout_secs: u64,
+    last_output: Option<&str>,
+) -> Option<AutoLoginFailure> {
+    let reason = match outcome {
+        Outcome::Completed | Outcome::Abandoned => return None,
+        Outcome::Rejected => AutoLoginFailureReason::Rejected,
+        Outcome::TimedOut(AwaitedPrompt::Login) => AutoLoginFailureReason::NoLoginPrompt,
+        Outcome::TimedOut(AwaitedPrompt::Password) => AutoLoginFailureReason::NoPasswordPrompt,
+    };
+    let last_output = match reason {
+        AutoLoginFailureReason::Rejected => None,
+        _ => last_output.map(str::to_string),
+    };
+    Some(AutoLoginFailure {
+        reason,
+        timeout_secs,
+        last_output,
+    })
 }
