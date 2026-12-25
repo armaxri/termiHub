@@ -50,7 +50,16 @@ import { ActivityBarItem } from "./ActivityBarItem";
 import { MoveAllTabsSubmenu } from "./MoveAllTabsSubmenu";
 import { downMonitorLabel, useDownMonitorCount } from "@/components/NetworkTools/monitorDownAlerts";
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { OPTIONAL_ITEMS, REQUIRED_ITEMS, isViewOffBySetting } from "./activityBarItems";
+import {
+  OPTIONAL_ITEMS,
+  REQUIRED_ITEMS,
+  isViewOffBySetting,
+  type ActivityBarItemDef,
+} from "./activityBarItems";
+import { LOGS_ITEM_KEY, computeActivityBarOverflow } from "./activityBarOverflow";
+import { ActivityBarMore, type MoreViewEntry } from "./ActivityBarMore";
+import { useBarLength } from "./useBarLength";
+import type { AttentionTone } from "@/utils/attention";
 import { handleRovingGroupKey } from "@/utils/rovingTablist";
 import "./ActivityBar.css";
 
@@ -59,8 +68,21 @@ const EMPTY_HIDDEN_VIEWS: string[] = [];
 /** Every item of the bar, in order: the views, then Log viewer and Settings. */
 const ITEM_SELECTOR = ".activity-bar__item";
 /** Roving keys of the two items below the views. */
-const LOGS_KEY = "logs";
+const LOGS_KEY = LOGS_ITEM_KEY;
+const MORE_KEY = "more";
 const SETTINGS_KEY = "settings";
+
+/** An item's attention badge, as {@link ActivityBarItem} takes it. */
+interface ItemBadge {
+  badge: number;
+  badgeLabel: string;
+  badgeTone: AttentionTone;
+}
+
+/** The bar item's test id, which its "More views" row keeps (#8762). */
+function itemTestId(label: string): string {
+  return `activity-bar-${label.toLowerCase().replace(/\s+/g, "-")}`;
+}
 
 interface ActivityBarProps {
   horizontal?: boolean;
@@ -108,11 +130,75 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
     (item) => !hiddenActivityBarViews.includes(item.view)
   );
 
+  // Items the bar has no room for move into "More views" (#8762): the window
+  // is short (Transfers open, a large interface size). Connections and the
+  // active view always stay, and so does the gear.
+  const bar = useBarLength(horizontal ?? false);
+  const overflow = computeActivityBarOverflow({
+    keys: [...visibleItems.map((item) => item.view), LOGS_KEY],
+    available: bar.length,
+    itemSize: bar.itemSize,
+    pinned: [...REQUIRED_ITEMS.map((item) => item.view), sidebarView],
+  });
+  const shownItems = visibleItems.filter((item) => overflow.shown.includes(item.view));
+  const logsShown = overflow.shown.includes(LOGS_KEY);
+  const badgeOf = (view: ActivityBarItemDef["view"]): ItemBadge | undefined => {
+    if (view === "connections" && agentsAttention)
+      return {
+        badge: agentsAttention.count,
+        badgeLabel: agentsAttention.label,
+        badgeTone: agentsAttention.tone,
+      };
+    if (view === "network-tools")
+      return {
+        badge: downMonitors,
+        badgeLabel: downMonitorLabel(downMonitors),
+        badgeTone: "error",
+      };
+    if (view === "services" && servicesAttention)
+      return {
+        badge: servicesAttention.count,
+        badgeLabel: servicesAttention.label,
+        badgeTone: servicesAttention.tone,
+      };
+    if (view === "plugins")
+      return {
+        badge: pluginUpdates,
+        badgeLabel: updatesAvailableLabel(pluginUpdates),
+        badgeTone: "notice",
+      };
+    return undefined;
+  };
+  const moreEntries: MoreViewEntry[] = overflow.hidden.map((key) => {
+    if (key === LOGS_KEY)
+      return {
+        key,
+        icon: FileText,
+        label: "Log viewer",
+        testId: "activity-bar-logs",
+        onSelect: openLogViewerTab,
+      };
+    const item = visibleItems.find((i) => i.view === key)!;
+    return {
+      key,
+      icon: item.icon,
+      label: item.label,
+      testId: itemTestId(item.label),
+      ...badgeOf(item.view),
+      onSelect: () => setSidebarView(item.view),
+    };
+  });
+
   // One Tab stop (#8594): the arrow keys move between the items, Home/End jump.
   // The stop is the item with focus while the focus is in the bar, else the
   // active view (the first item while the sidebar is collapsed), so Tab and
   // Shift+Tab cross the bar in one press and come back to the active view.
-  const rovingKeys = [...visibleItems.map((item) => item.view), LOGS_KEY, SETTINGS_KEY];
+  const rovingKeys = [
+    ...shownItems.map((item) => item.view),
+    ...(logsShown ? [LOGS_KEY] : []),
+    ...(moreEntries.length > 0 ? [MORE_KEY] : []),
+    SETTINGS_KEY,
+  ];
   const [focusedKey, setFocusedKey] = useState<string | null>(null);
   // Open windows for "Move all tabs to window ▸" (#8698), read as the gear menu opens.
   const { windows, refreshOnOpen: refreshWindowsOnOpen } = useMoveToWindowPicker();
@@ -142,6 +228,7 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
       <ContextMenuTrigger asChild>
         {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- a roving group (#8594): focus lives on its item buttons, and the landmark catches their arrow keys and focus moves */}
         <nav
+          ref={bar.ref}
           aria-label="Activity bar"
           data-testid="activity-bar"
           className={`activity-bar${activityBarPosition === "right" ? " activity-bar--right" : ""}${horizontal ? " activity-bar--horizontal" : ""}`}
@@ -150,7 +237,7 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
           onKeyDown={onBarKeyDown}
         >
           <div className="activity-bar__top">
-            {visibleItems.map((item) => (
+            {shownItems.map((item) => (
               <ActivityBarItem
                 key={item.view}
                 icon={item.icon}
@@ -160,45 +247,31 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
                 isActive={sidebarView === item.view && !sidebarCollapsed}
                 tabIndex={tabIndexOf(item.view)}
                 onClick={() => setSidebarView(item.view)}
-                {...(item.view === "connections" &&
-                  agentsAttention && {
-                    badge: agentsAttention.count,
-                    badgeLabel: agentsAttention.label,
-                    badgeTone: agentsAttention.tone,
-                  })}
-                {...(item.view === "network-tools" && {
-                  badge: downMonitors,
-                  badgeLabel: downMonitorLabel(downMonitors),
-                  badgeTone: "error" as const,
-                })}
-                {...(item.view === "services" &&
-                  servicesAttention && {
-                    badge: servicesAttention.count,
-                    badgeLabel: servicesAttention.label,
-                    badgeTone: servicesAttention.tone,
-                  })}
-                {...(item.view === "plugins" && {
-                  badge: pluginUpdates,
-                  badgeLabel: updatesAvailableLabel(pluginUpdates),
-                  badgeTone: "notice" as const,
-                })}
+                {...badgeOf(item.view)}
               />
             ))}
           </div>
           <div className="activity-bar__bottom">
-            <Tooltip content="Log viewer" side={horizontal ? "bottom" : "right"}>
-              <button
-                className="activity-bar__item"
-                aria-label="Log viewer"
-                data-testid="activity-bar-logs"
-                tabIndex={tabIndexOf(LOGS_KEY)}
-                data-icon="file-text"
-                onClick={openLogViewerTab}
-              >
-                {/* A file of text lines: the conventional log glyph (#5848). */}
-                <FileText size={ICON_SIZE.xl} strokeWidth={1.5} />
-              </button>
-            </Tooltip>
+            {logsShown && (
+              <Tooltip content="Log viewer" side={horizontal ? "bottom" : "right"}>
+                <button
+                  className="activity-bar__item"
+                  aria-label="Log viewer"
+                  data-testid="activity-bar-logs"
+                  tabIndex={tabIndexOf(LOGS_KEY)}
+                  data-icon="file-text"
+                  onClick={openLogViewerTab}
+                >
+                  {/* A file of text lines: the conventional log glyph (#5848). */}
+                  <FileText size={ICON_SIZE.xl} strokeWidth={1.5} />
+                </button>
+              </Tooltip>
+            )}
+            <ActivityBarMore
+              entries={moreEntries}
+              horizontal={horizontal}
+              tabIndex={tabIndexOf(MORE_KEY)}
+            />
             <DropdownMenuRoot onOpenChange={refreshWindowsOnOpen}>
               <Tooltip content={settingsName} side={horizontal ? "bottom" : "right"}>
                 <DropdownMenuTrigger asChild>
