@@ -1,7 +1,7 @@
 import { Info, Lock } from "lucide-react";
 
 import { PANE_NOTICE_ICON_SIZE } from "@/components/ui";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 
 import { EditorNotice } from "./EditorNotice";
 import { readOnlyNotice, type ReadOnlyRoute } from "./readOnly";
@@ -92,7 +92,13 @@ export function EditorAdvisoryNotice({ advisory, onDismiss }: EditorAdvisoryNoti
           tone="neutral"
           iconTone="warning"
           variant="line-endings"
-          icon={<MEANING_ICONS.warning size={PANE_NOTICE_ICON_SIZE} data-icon="warning" />}
+          icon={
+            <MEANING_ICONS.warning
+              size={PANE_NOTICE_ICON_SIZE}
+              className={MEANING_TONE_CLASS.warning}
+              data-icon="warning"
+            />
+          }
           heading="This file mixes LF and CRLF line endings."
           subheading={`Nothing changes until you edit it; once you do, saving writes every line ending as ${advisory.writesAs}.`}
           announce="polite"
