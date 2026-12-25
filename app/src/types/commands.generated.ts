@@ -185,6 +185,7 @@ import type { WindowRunReport } from "@/types/generated/WindowRunReport";
 import type { WolDevice } from "@/types/generated/WolDevice";
 import type { WorkspaceDefinition } from "@/types/generated/WorkspaceDefinition";
 import type { WorkspaceExportResult } from "@/types/generated/WorkspaceExportResult";
+import type { WorkspaceImportOptions } from "@/types/generated/WorkspaceImportOptions";
 import type { WorkspaceImportResult } from "@/types/generated/WorkspaceImportResult";
 import type { WorkspaceSummary } from "@/types/generated/WorkspaceSummary";
 import type { WorkspaceTabGroupDef } from "@/types/generated/WorkspaceTabGroupDef";
@@ -518,7 +519,10 @@ export interface Commands {
   };
   import_ssh_config_connections: { args: undefined; result: Array<SshConfigImportConnection> };
   import_ssh_config_hosts: { args: undefined; result: Array<SshConfigImportHost> };
-  import_workspaces: { args: { json: string }; result: WorkspaceImportResult };
+  import_workspaces: {
+    args: { json: string; options: WorkspaceImportOptions } | { json: string; options?: undefined };
+    result: WorkspaceImportResult;
+  };
   install_app_update_and_restart: { args: undefined; result: unknown };
   install_plugin: {
     args: {

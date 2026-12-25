@@ -6,7 +6,8 @@ use tauri::{AppHandle, Runtime};
 
 use super::config::{
     follow_connection_id_changes_in_groups, WorkspaceDefinition, WorkspaceExportData,
-    WorkspaceExportEntry, WorkspaceExportResult, WorkspaceImportResult, WorkspaceLayoutNode,
+    WorkspaceExportEntry, WorkspaceExportResult, WorkspaceImportChoice, WorkspaceImportEntry,
+    WorkspaceImportOptions, WorkspaceImportOutcome, WorkspaceImportResult, WorkspaceLayoutNode,
     WorkspaceStore, WorkspaceSummary, WorkspaceTabDef, WorkspaceTabGroupDef,
 };
 use super::connection_refs::{ConnectionRefMap, RefLookup};
@@ -386,21 +387,41 @@ impl WorkspaceManager {
         Ok(WorkspaceExportResult { json, warnings })
     }
 
-    /// Import workspaces from portable JSON.
-    /// Connection names are resolved back to IDs. Skips workspaces whose
-    /// name already exists.
-    ///
-    /// Returns a [`WorkspaceImportResult`] carrying the number of workspaces
-    /// imported and any non-fatal warnings (e.g. dangling connection references)
-    /// so the caller can surface them to the user.
-    ///
-    /// A name that `name_to_id` marks ambiguous (several connections carry it,
-    /// #3625) is never guessed: the tab keeps the raw name and a warning is
-    /// returned, like a dangling reference.
+    /// Import workspaces from portable JSON with the default options: every
+    /// workspace is imported except those whose name is taken, which are
+    /// skipped and reported (#8954). See [`Self::import_json_with`].
+    #[cfg(test)]
     pub fn import_json(
         &self,
         json: &str,
         name_to_id: &ConnectionRefMap,
+    ) -> Result<WorkspaceImportResult, TerminalError> {
+        self.import_json_with(json, name_to_id, &WorkspaceImportOptions::default())
+    }
+
+    /// Import workspaces from portable JSON.
+    /// Connection names are resolved back to IDs.
+    ///
+    /// A workspace whose name is already taken (here, or earlier in the same
+    /// file) is a clash (#8954): by default it is skipped and reported in the
+    /// result's entries, never dropped silently. `options.choices` decides per
+    /// workspace, by file position: skip it, replace the same-name workspace
+    /// (keeping that one's id) or keep both (the import becomes "Name (2)").
+    /// With `options.dry_run` nothing is stored and no recovery warning is
+    /// recorded: the result says what the import would do, for its preview.
+    ///
+    /// Returns a [`WorkspaceImportResult`] carrying the number of workspaces
+    /// imported, what happened to each, and any non-fatal warnings (e.g.
+    /// dangling connection references) so the caller can surface them.
+    ///
+    /// A name that `name_to_id` marks ambiguous (several connections carry it,
+    /// #3625) is never guessed: the tab keeps the raw name and a warning is
+    /// returned, like a dangling reference.
+    pub fn import_json_with(
+        &self,
+        json: &str,
+        name_to_id: &ConnectionRefMap,
+        options: &WorkspaceImportOptions,
     ) -> Result<WorkspaceImportResult, TerminalError> {
         let data: WorkspaceExportData = serde_json::from_str(json)
             .map_err(|e| TerminalError::WorkspaceError(format!("Invalid import data: {e}")))?;
@@ -409,6 +430,20 @@ impl WorkspaceManager {
             .store
             .lock()
             .map_err(|e| TerminalError::WorkspaceError(e.to_string()))?;
+        // Work on a copy: stored only when the save succeeded, never on a dry run.
+        let mut next = store.clone();
+        let before: Vec<(String, String)> = store
+            .workspaces
+            .iter()
+            .map(|ws| (ws.name.clone(), ws.id.clone()))
+            .collect();
+        // A dry run must not leave recovery warnings behind.
+        let scratch_warnings = Mutex::new(Vec::new());
+        let recovery_warnings = if options.dry_run {
+            &scratch_warnings
+        } else {
+            &self.recovery_warnings
+        };
 
         // Resolve legacy plugin connection-type ids in imported inline tab
         // configs (#3343), as the `workspaces.json` load pass does.
@@ -417,22 +452,69 @@ impl WorkspaceManager {
         let mut count = 0;
         let mut warnings: Vec<String> = Vec::new();
         let mut untrusted_tabs = Vec::new();
-        for entry in data.workspaces {
-            // Skip if a workspace with the same name already exists
-            if store.workspaces.iter().any(|ws| ws.name == entry.name) {
-                continue;
-            }
-
-            let new_id = format!(
+        let mut entries = Vec::with_capacity(data.workspaces.len());
+        let new_workspace_id = || {
+            format!(
                 "ws-{}-{}",
                 chrono::Utc::now().timestamp_millis(),
                 &uuid::Uuid::new_v4().to_string()[..6]
-            );
+            )
+        };
+        for (index, entry) in data.workspaces.into_iter().enumerate() {
+            let choice = options.choices.get(index).copied().unwrap_or_default();
+            let taken = next.workspaces.iter().position(|ws| ws.name == entry.name);
+            let existing_id = before
+                .iter()
+                .find(|(name, _)| *name == entry.name)
+                .map(|(_, id)| id.clone());
+
+            let skip = match (choice, taken) {
+                (WorkspaceImportChoice::Skip, _) => true,
+                // A clash is skipped unless the user chose what to do with it.
+                (WorkspaceImportChoice::Import, Some(_)) => true,
+                _ => false,
+            };
+            if skip {
+                entries.push(WorkspaceImportEntry {
+                    imported_name: entry.name.clone(),
+                    name: entry.name,
+                    outcome: WorkspaceImportOutcome::Skipped,
+                    clash: taken.is_some(),
+                    existing_id,
+                    id: None,
+                    tab_count: 0,
+                    unlinked_connections: 0,
+                    held_tabs: 0,
+                });
+                continue;
+            }
+
+            let (id, imported_name, outcome) = match (choice, taken) {
+                (WorkspaceImportChoice::Replace, Some(at)) => (
+                    next.workspaces[at].id.clone(),
+                    entry.name.clone(),
+                    WorkspaceImportOutcome::Replaced,
+                ),
+                (_, Some(_)) => {
+                    // Keep both: the first free "Name (n)".
+                    let renamed = (2..)
+                        .map(|n| format!("{} ({n})", entry.name))
+                        .find(|candidate| !next.workspaces.iter().any(|ws| ws.name == *candidate))
+                        .unwrap_or_else(|| entry.name.clone());
+                    (new_workspace_id(), renamed, WorkspaceImportOutcome::Renamed)
+                }
+                (_, None) => (
+                    new_workspace_id(),
+                    entry.name.clone(),
+                    WorkspaceImportOutcome::Imported,
+                ),
+            };
+            let file_name = entry.name;
 
             let mut unresolved = UnresolvedRefs::default();
             let mut definition = WorkspaceDefinition {
-                id: new_id,
-                name: entry.name,
+                id: id.clone(),
+                name: imported_name.clone(),
                 description: entry.description,
                 tab_groups: entry
                     .tab_groups
@@ -480,25 +562,42 @@ impl WorkspaceManager {
             // in the returned result) so the user learns the workspace is
             // partially broken. Never auto-delete the tab or the reference.
             let ws_warnings =
-                record_dangling_ref_warnings(&definition.name, unresolved, &self.recovery_warnings);
+                record_dangling_ref_warnings(&definition.name, unresolved, recovery_warnings);
+            let unlinked_connections = ws_warnings.len();
             warnings.extend(ws_warnings);
-            untrusted_tabs.extend(collect_untrusted_tabs(
-                &definition.name,
-                &definition.tab_groups,
-            ));
+            let held = collect_untrusted_tabs(&definition.name, &definition.tab_groups);
+            entries.push(WorkspaceImportEntry {
+                name: file_name,
+                imported_name,
+                outcome,
+                clash: taken.is_some(),
+                existing_id,
+                id: Some(id),
+                tab_count: definition.to_summary().connection_count,
+                unlinked_connections,
+                held_tabs: held.len(),
+            });
+            untrusted_tabs.extend(held);
 
-            store.workspaces.push(definition);
+            match (outcome, taken) {
+                (WorkspaceImportOutcome::Replaced, Some(at)) => next.workspaces[at] = definition,
+                _ => next.workspaces.push(definition),
+            }
             count += 1;
         }
 
-        self.storage
-            .save(&store)
-            .map_err(|e| TerminalError::WorkspaceError(e.to_string()))?;
+        if !options.dry_run {
+            self.storage
+                .save(&next)
+                .map_err(|e| TerminalError::WorkspaceError(e.to_string()))?;
+            *store = next;
+        }
 
         Ok(WorkspaceImportResult {
             imported_count: count,
             warnings,
             untrusted_tabs,
+            entries,
         })
     }
 }
@@ -1316,14 +1415,157 @@ mod tests {
             ]
         }"#;
 
-        let count = mgr
-            .import_json(json, &ConnectionRefMap::default())
-            .unwrap()
-            .imported_count;
-        assert_eq!(count, 1); // Only "New One" imported
+        let result = mgr.import_json(json, &ConnectionRefMap::default()).unwrap();
+        assert_eq!(result.imported_count, 1); // Only "New One" imported
 
         let workspaces = mgr.get_workspaces().unwrap();
         assert_eq!(workspaces.len(), 2);
+
+        // #8954: the skipped clash is reported, not dropped silently.
+        let clash = &result.entries[0];
+        assert_eq!(clash.name, "Existing");
+        assert!(clash.clash);
+        assert_eq!(clash.outcome, WorkspaceImportOutcome::Skipped);
+        assert_eq!(clash.existing_id.as_deref(), Some("ws-1"));
+        assert_eq!(result.entries[1].outcome, WorkspaceImportOutcome::Imported);
+        assert!(!result.entries[1].clash);
+    }
+
+    /// A file holding "Existing" (one tab) and "New One", for the #8954 choices.
+    const CLASH_IMPORT: &str = r#"{
+        "version": "1",
+        "workspaces": [
+            { "name": "Existing", "description": "from the file",
+              "tabGroups": [{ "name": "Imported", "layout": { "type": "leaf", "tabs": [{ "connectionRef": "gone" }] } }] },
+            { "name": "New One", "tabGroups": [{ "name": "Main", "layout": { "type": "leaf", "tabs": [] } }] }
+        ]
+    }"#;
+
+    fn choices(choices: Vec<WorkspaceImportChoice>) -> WorkspaceImportOptions {
+        WorkspaceImportOptions {
+            dry_run: false,
+            choices,
+        }
+    }
+
+    #[test]
+    fn import_replace_overwrites_the_same_name_workspace_and_keeps_its_id() {
+        let dir = TempDir::new().unwrap();
+        let mgr = create_test_manager(&dir);
+        mgr.save_workspace(sample_definition("ws-1", "Existing"))
+            .unwrap();
+
+        let result = mgr
+            .import_json_with(
+                CLASH_IMPORT,
+                &ConnectionRefMap::default(),
+                &choices(vec![WorkspaceImportChoice::Replace]),
+            )
+            .unwrap();
+
+        assert_eq!(result.imported_count, 2);
+        let entry = &result.entries[0];
+        assert_eq!(entry.outcome, WorkspaceImportOutcome::Replaced);
+        assert_eq!(entry.id.as_deref(), Some("ws-1"));
+        assert_eq!(entry.tab_count, 1);
+        assert_eq!(entry.unlinked_connections, 1);
+        let workspaces = mgr.get_workspaces().unwrap();
+        assert_eq!(workspaces.len(), 2);
+        let replaced = mgr.load_workspace("ws-1").unwrap();
+        assert_eq!(replaced.name, "Existing");
+        assert_eq!(replaced.description.as_deref(), Some("from the file"));
+        assert_eq!(replaced.tab_groups[0].name, "Imported");
+    }
+
+    #[test]
+    fn import_keep_both_adds_the_clash_under_a_free_name() {
+        let dir = TempDir::new().unwrap();
+        let mgr = create_test_manager(&dir);
+        mgr.save_workspace(sample_definition("ws-1", "Existing"))
+            .unwrap();
+        mgr.save_workspace(sample_definition("ws-2", "Existing (2)"))
+            .unwrap();
+
+        let result = mgr
+            .import_json_with(
+                CLASH_IMPORT,
+                &ConnectionRefMap::default(),
+                &choices(vec![
+                    WorkspaceImportChoice::KeepBoth,
+                    WorkspaceImportChoice::Skip,
+                ]),
+            )
+            .unwrap();
+
+        assert_eq!(result.imported_count, 1);
+        let entry = &result.entries[0];
+        assert_eq!(entry.outcome, WorkspaceImportOutcome::Renamed);
+        assert_eq!(entry.imported_name, "Existing (3)");
+        assert_eq!(result.entries[1].outcome, WorkspaceImportOutcome::Skipped);
+        assert!(!result.entries[1].clash);
+        let names: Vec<String> = mgr
+            .get_workspaces()
+            .unwrap()
+            .into_iter()
+            .map(|w| w.name)
+            .collect();
+        assert_eq!(names, ["Existing", "Existing (2)", "Existing (3)"]);
+        // The original is untouched.
+        assert_eq!(
+            mgr.load_workspace("ws-1").unwrap().tab_groups[0].name,
+            "Main"
+        );
+    }
+
+    #[test]
+    fn import_dry_run_reports_without_storing_or_recording_warnings() {
+        let dir = TempDir::new().unwrap();
+        let mgr = create_test_manager(&dir);
+        mgr.save_workspace(sample_definition("ws-1", "Existing"))
+            .unwrap();
+        let _ = mgr.take_recovery_warnings();
+
+        let result = mgr
+            .import_json_with(
+                CLASH_IMPORT,
+                &ConnectionRefMap::default(),
+                &WorkspaceImportOptions {
+                    dry_run: true,
+                    choices: vec![WorkspaceImportChoice::Replace],
+                },
+            )
+            .unwrap();
+
+        assert_eq!(result.entries.len(), 2);
+        assert!(result.entries[0].clash);
+        assert_eq!(result.entries[0].outcome, WorkspaceImportOutcome::Replaced);
+        assert_eq!(result.warnings.len(), 1);
+        assert_eq!(mgr.get_workspaces().unwrap().len(), 1);
+        assert_eq!(
+            mgr.load_workspace("ws-1").unwrap().tab_groups[0].name,
+            "Main"
+        );
+        assert!(mgr.take_recovery_warnings().is_empty());
+    }
+
+    #[test]
+    fn import_options_deserialize_from_the_frontend_shape() {
+        let options: WorkspaceImportOptions = serde_json::from_str(
+            r#"{"dryRun":true,"choices":["import","skip","replace","keepBoth"]}"#,
+        )
+        .unwrap();
+        assert!(options.dry_run);
+        assert_eq!(
+            options.choices,
+            [
+                WorkspaceImportChoice::Import,
+                WorkspaceImportChoice::Skip,
+                WorkspaceImportChoice::Replace,
+                WorkspaceImportChoice::KeepBoth,
+            ]
+        );
+        let empty: WorkspaceImportOptions = serde_json::from_str("{}").unwrap();
+        assert_eq!(empty, WorkspaceImportOptions::default());
     }
 
     const UNTRUSTED_IMPORT: &str = r#"{
