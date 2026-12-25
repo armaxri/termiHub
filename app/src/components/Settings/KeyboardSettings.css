@@ -1,5 +1,33 @@
 .keyboard-settings__search {
-  margin-bottom: var(--spacing-md);
+  margin-bottom: var(--spacing-sm);
+}
+
+/* The table search with its "Custom only" chip beside it (#8913). */
+.keyboard-settings__search-row {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+}
+
+.keyboard-settings__search-row > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+/* A row a Settings search hit or "Show" landed on (#8913): the tint every
+   Settings jump uses (#8736), on its cells, fading out on removal. */
+.keyboard-settings__table tr td {
+  transition: background-color var(--transition-normal);
+}
+
+.keyboard-settings__table tr[data-settings-anchor-flash] td {
+  background-color: color-mix(in srgb, var(--accent-color) 8%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .keyboard-settings__table tr td {
+    transition: none;
+  }
 }
 
 /* A refused or conflicting recording, in a line under the recorded row
@@ -169,11 +197,13 @@
   margin-left: var(--spacing-xs);
 }
 
+/* The page-wide actions, under the table search and above the groups (#8913). */
 .keyboard-settings__actions {
   display: flex;
+  align-items: center;
   gap: var(--spacing-sm);
   flex-wrap: wrap;
-  margin-top: var(--spacing-md);
+  margin-bottom: var(--spacing-md);
 }
 
 .keyboard-settings__reset-all,

@@ -252,7 +252,10 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
   const [focusSearchRequested, setFocusSearchRequested] = useState(false);
   // A shortcut search to fill in on the Keyboard page, set by a shortcut
   // result of the Settings search (#7139) and cleared once the page applied it.
-  const [shortcutQueryRequest, setShortcutQueryRequest] = useState<{ text: string } | null>(null);
+  const [shortcutQueryRequest, setShortcutQueryRequest] = useState<{
+    text: string;
+    action?: string;
+  } | null>(null);
   const clearShortcutQueryRequest = useCallback(() => setShortcutQueryRequest(null), []);
   const setCommandPaletteOpen = useAppStore((s) => s.setCommandPaletteOpen);
   const [isCompact, setIsCompact] = useState(false);
@@ -758,11 +761,12 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
     return new Set<SettingsCategory>([...settingCategories, "keyboard"]);
   }, [settingCategories, shortcutResults]);
 
-  // Open Settings ▸ Keyboard with its shortcut search set to `text` (#7139).
-  const openShortcuts = useCallback((text: string) => {
+  // Open Settings ▸ Keyboard with its shortcut search set to `text` (#7139),
+  // landing on `action`'s row when one is given (#8913).
+  const openShortcuts = useCallback((text: string, action?: string) => {
     setActiveCategory("keyboard");
     setSearchQuery("");
-    setShortcutQueryRequest({ text });
+    setShortcutQueryRequest({ text, action });
   }, []);
   const clearSearch = useCallback(() => setSearchQuery(""), []);
   const openPalette = useCallback(() => setCommandPaletteOpen(true), [setCommandPaletteOpen]);
@@ -844,6 +848,7 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
           <KeyboardSettings
             visibleFields={tableLink ? withoutField(fields, "keybindings") : fields}
             requestedQuery={shortcutQueryRequest?.text ?? null}
+            requestedAction={shortcutQueryRequest?.action ?? null}
             onRequestedQueryApplied={clearShortcutQueryRequest}
           />
           {tableLink && <KeyboardShortcutsLink onOpen={() => handleCategoryChange("keyboard")} />}
