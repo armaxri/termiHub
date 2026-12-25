@@ -14,12 +14,19 @@
  * its active tab whole and steps back a whole tab on the wheel (its clip and
  * scroll are measured in layout px).
  *
+ * #8738: what fits content to a width, and the sortable shuffles, work in
+ * layout px too, at 125 % and 150 % in a window as wide in layout px as the
+ * 100 % one: the status bar keeps the same items whole, short and in "+N";
+ * a long tab title is cut where it is at 100 %; and a dragged tab's
+ * neighbour moves by exactly one tab.
+ *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts zoomedMenuPosition --workers=1`.
  */
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { boot, id, settle } from "./captureKit";
+import { BUSY_HOST, BUSY_SESSION_ID } from "./harness/interactionIds";
 
 const WINDOW = { width: 1280, height: 800 };
 const ZOOMS = [1, 1.1, 1.25, 1.5] as const;
@@ -300,5 +307,162 @@ for (const zoom of HAND_PLACED_ZOOMS) {
       return tabs.find((b) => b.right > start + 1)!.left - start;
     });
     expect(Math.abs(firstShown), "the strip stopped at a tab's start").toBeLessThan(1.5);
+  });
+}
+
+/** The width fitting and sortable shuffles of #8738, checked where the zoom broke them. */
+const FIT_ZOOMS = [1.25, 1.5] as const;
+/** The window the fitting is compared in, in layout px (as wide as at 100 %). */
+const FIT_WINDOW = { width: 800, height: 600 };
+
+/** `FIT_WINDOW` at `zoom`: as many layout px as at 100 %. */
+async function fitWindowAt(page: Page, zoom: number): Promise<void> {
+  await page.setViewportSize({
+    width: Math.round(FIT_WINDOW.width * zoom),
+    height: Math.round(FIT_WINDOW.height * zoom),
+  });
+}
+
+/** Every status item active (#6390's busy bar), at `zoom` in `FIT_WINDOW`. */
+async function bootBusyBar(page: Page, zoom: number): Promise<void> {
+  await fitWindowAt(page, zoom);
+  await boot(page, { populated: true, statusBarBusy: true }, "dark");
+  await page.evaluate(
+    ({ host, sessionId }) => {
+      const [user, name] = host.split("@");
+      window.__visual.store.getState().addTab(
+        host,
+        "ssh",
+        {
+          type: "ssh",
+          config: { host: name, port: 22, username: user, authMethod: "password" },
+        },
+        { contentType: "terminal", sessionId }
+      );
+    },
+    { host: BUSY_HOST, sessionId: BUSY_SESSION_ID }
+  );
+  await page.locator(id("monitoring-net")).first().waitFor({ state: "attached" });
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await setZoom(page, zoom);
+  await settle(page);
+  await settle(page);
+}
+
+/** How every status item shows: "bar", "short" (icon only) or "more" (in "+N"). */
+async function statusLayout(page: Page): Promise<Record<string, string>> {
+  return page.evaluate(() => {
+    const bar = document.querySelector<HTMLElement>("[data-testid=status-bar]")!;
+    const out: Record<string, string> = {};
+    for (const slot of bar.querySelectorAll<HTMLElement>(".status-bar__slot")) {
+      const item = slot.querySelector<HTMLElement>("[data-testid]");
+      const testId = item?.dataset.testid;
+      if (!testId || item.closest(".status-bar__slot") !== slot) continue;
+      // Shown only while zoomed, at the bar's lowest rank: not part of the layout compared.
+      if (testId === "interface-size-status") continue;
+      out[testId] = slot.closest("[data-testid=status-bar-overflow-panel]")
+        ? "more"
+        : slot.classList.contains("status-bar__slot--compact")
+          ? "short"
+          : "bar";
+    }
+    return out;
+  });
+}
+
+/**
+ * A tab's title as fitted: its head and tail, whether the head is cut, and
+ * the layout widths of the tab and of the head (where its "…" is drawn).
+ */
+async function fittedTitle(page: Page, tabId: string, zoom: number) {
+  const tab = await box(page.locator(id(`tab-${tabId}`)));
+  const head = page.locator(id(`tab-title-head-${tabId}`));
+  const headBox = await box(head);
+  const text = await page.evaluate((t) => {
+    const part = (name: string) =>
+      document.querySelector(`[data-testid="tab-title-${name}-${t}"]`)?.textContent ?? "";
+    return { head: part("head"), tail: part("tail") };
+  }, tabId);
+  const cut = await head.evaluate((el) => el.scrollWidth > el.clientWidth);
+  return { ...text, cut, width: tab.width / zoom, headWidth: headBox.width / zoom };
+}
+
+/** A title long enough that the strip's share caps it (#6403). */
+const LONG_TITLE =
+  "deploy@build-server-in-the-frankfurt-datacenter.example.com: tail -f /var/log/nginx/access.log";
+
+for (const zoom of FIT_ZOOMS) {
+  const percent = Math.round(zoom * 100);
+
+  test(`the status bar keeps the 100 % layout at ${percent} %`, async ({ page }) => {
+    await bootBusyBar(page, 1);
+    const atDefault = await statusLayout(page);
+    // The busy bar does not fit this window: something is short or in "+N".
+    expect(Object.values(atDefault).some((v) => v !== "bar")).toBe(true);
+    expect(Object.values(atDefault).some((v) => v === "bar")).toBe(true);
+
+    await bootBusyBar(page, zoom);
+    expect(await statusLayout(page), "the same items whole, short and in +N").toEqual(atDefault);
+  });
+
+  test(`a long tab title is cut where it is at 100 % at ${percent} %`, async ({ page }) => {
+    const titleAt = async (z: number) => {
+      await fitWindowAt(page, z);
+      await boot(page, { terminal: true }, "dark");
+      const tabId = await page.evaluate(
+        ({ title, local }) =>
+          window.__visual.store
+            .getState()
+            .addTab(title, "local", local, { contentType: "terminal" }) as string,
+        { title: LONG_TITLE, local: LOCAL }
+      );
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      await setZoom(page, z);
+      await settle(page);
+      await settle(page);
+      return fittedTitle(page, tabId, z);
+    };
+    const atDefault = await titleAt(1);
+    // The strip caps it: the title is cut.
+    expect(atDefault.cut, "the title is cut at 100 %").toBe(true);
+
+    const zoomed = await titleAt(zoom);
+    expect(zoomed.head, "the same head").toBe(atDefault.head);
+    expect(zoomed.tail, "the same tail").toBe(atDefault.tail);
+    expect(Math.abs(zoomed.width - atDefault.width), "the tab: as wide in layout px").toBeLessThan(
+      2
+    );
+    expect(
+      Math.abs(zoomed.headWidth - atDefault.headWidth),
+      "the head: cut at the same width in layout px"
+    ).toBeLessThan(2);
+  });
+
+  test(`a dragged tab's neighbour moves by one tab at ${percent} %`, async ({ page }) => {
+    await boot(page, { terminal: true }, "dark");
+    const [first, second] = await addTabs(page, 3);
+    await setZoom(page, zoom);
+
+    const a = await box(page.locator(id(`tab-${first}`)));
+    const b = await box(page.locator(id(`tab-${second}`)));
+    const grab = { x: a.x + a.width / 2, y: a.y + a.height / 2 };
+    await page.mouse.move(grab.x, grab.y);
+    await page.mouse.down();
+    await page.mouse.move(grab.x + 12, grab.y, { steps: 3 });
+    // Past the neighbour's centre, still in the strip: the neighbour makes way.
+    await page.mouse.move(b.x + b.width * 0.75, grab.y, { steps: 12 });
+    await expect(page.locator(".tab--drag-overlay")).toBeVisible();
+    await settle(page);
+    // The shuffle animates: wait for it to settle.
+    const neighbour = page.locator(id(`tab-${second}`));
+    await expect
+      .poll(async () => (await box(neighbour)).x, { message: "the neighbour moved" })
+      .toBeLessThan(b.x - 1);
+    await page.waitForTimeout(400);
+    const moved = await box(neighbour);
+    await page.mouse.up();
+
+    // It takes the dragged tab's place: exactly one slot to the left.
+    expect(Math.abs(moved.x - a.x), "the neighbour moved by one tab").toBeLessThan(1.5);
   });
 }
