@@ -62,3 +62,15 @@
   color: var(--text-secondary);
   font-size: var(--font-size-xs);
 }
+
+/* "How do I check?" under the fingerprint (#8844): the command block opens a
+   small step below the summary, in the body's text size. */
+.ssh-hostkey-check {
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+}
+
+.ssh-hostkey-check__body {
+  margin-top: var(--spacing-xs);
+  padding-left: var(--spacing-md);
+}

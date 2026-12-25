@@ -215,6 +215,10 @@ const ACTION_MEANINGS: IconMeaning[] = [
   // modal's close X, which read as closing the tab.
   "maximizePanel",
   "restorePanel",
+  // The first-contact trust prompt drew the checked shield, which means
+  // "trusted", on a key nobody had checked (#8844). It now draws the shield
+  // with a question mark, which only the map imports.
+  "unverifiedIdentity",
 ];
 
 describe("one action glyph, one meaning (#8177)", () => {

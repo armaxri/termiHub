@@ -77,7 +77,7 @@ The import lives under **Settings → Import & migration**. It always shows a pr
   - **Existing container** — open a shell in a container you already started. Pick it from the list of the runtime's containers (grouped by Compose project, running ones first) or type its name or ID. Stopped containers are marked **Stopped**; when you pick one, the editor notes that termiHub offers to start it when you connect (**Start container and connect**). It is never stopped or removed.
   - **Compose service** — name a Docker Compose service as `project/service` (pick it from the list or type it). At connect time termiHub finds the service's running container by its Compose labels, so `docker compose up --force-recreate` or a scale change that renames the container does not break the connection. If the service runs several replicas, the running one with the lowest replica number (`com.docker.compose.container-number`) is used. If none is running, the connection fails with a "not found" error. This works for local and agent-hosted connections.
   - **Shell** suggests Auto (bash when the container has it, else sh), bash, sh, zsh and ash; you can also type any other shell or path.
-- **WSL** — Open a session in a Windows Subsystem for Linux distribution (Windows only).
+- **WSL** — Open a session in a Windows Subsystem for Linux distribution (Windows only). Distribution lists the installed distributions. With none installed, the form shows the `wsl --install` command and a Refresh button. If termiHub cannot read the list (the WSL service fails to start, a policy blocks `wsl.exe --list`, or it does not answer within 5 seconds), the form names the reason and you can type the distribution's name instead.
 - **FTP / FTPS** — File-transfer connection with a managed transfer queue.
 - **Remote Desktop (RDP / VNC)** — Graphical remote-desktop session. Experimental; enable **Settings → General → Allow experimental features** to use it. VNC carries no audio (RFB has no standard audio channel); use RDP if you need the remote session's sound. Both can reach a server behind a bastion through their **SSH Tunnel** group (SSH host, port, username, and password, key file or ssh-agent authentication): termiHub opens an SSH local forward for the session, checks the SSH host key like any SSH connection's, keeps the SSH password with the saved passwords, and closes the tunnel with the session. The SSH connection can itself go through a SOCKS4, SOCKS5 or HTTP proxy (the group's Proxy rows); the proxy password is saved too. Without the tunnel, a VNC or RDP connection can reach its server directly through a SOCKS4, SOCKS5 or HTTP proxy (its collapsed **Proxy** group, shown only with the tunnel off); the proxy password is saved and asked for at connect time when a Proxy User is set. A proxy cannot be combined with connecting through an agent. For RDP, termiHub dials the tunnel or proxy itself and hands the RDP sidecar a local port: NLA and TLS still name the real server, and neither the SSH nor the proxy credentials ever reach the sidecar. An RDP server behind a connection broker or load balancer (a Windows RDS farm) works too: when the server redirects the connection, termiHub follows it to the server it names, up to three hops. The new server's certificate is checked before anything is sent to it, and you are asked about an unknown or changed one just as on a first connect. A redirect loop, a fourth redirect, or a redirect on a connection that runs through an SSH tunnel, proxy or agent ends the session with a message naming the server.
 - **Remote agent** — Attach to a `termihub-agent` for background sessions on a headless server. Experimental; enable **Settings → General → Allow experimental features** to use it. An agent is not a connection type: you add it in its own **Remote agents** section (see [Set up a remote agent](#set-up-a-remote-agent)), then create connections on it. The agent hosts a subset of the connection types; see [Connection Types on a Remote Agent](#connection-types-on-a-remote-agent).
@@ -689,13 +689,20 @@ The sidebar file browser operates in different modes based on the active tab:
 | Settings             | None      | File browser unavailable                                         |
 
 **Header:** Back and Forward, **Go up one folder**, **Refresh file list**, **New** (**File** or
-**Folder**), **Upload file** and **Paste**. As the sidebar narrows, these move into the ⋯ menu,
+**Folder**), **Upload files…**, **Upload folder…** (each picks several at once) and **Paste**.
+As the sidebar narrows, these move into the ⋯ menu,
 which also holds **Copy path**, **Bookmarks**, the **Terminal** pair (**Go to the terminal's
 folder** shows the shell's folder here, **cd the terminal here** moves the shell to this folder),
 **Show hidden files**, **Open dual-pane transfer view**, **Sort by**, showing the folder in your
 system's file manager and **Open folder in VS Code**.
 
 **Right-click** a file or folder for its actions (see **Editing** above).
+
+**Download…** saves one file under a name you choose (**Save as**). On a folder, or on several
+selected items (**Download… (N items)**), it asks once for a folder on this computer and copies
+everything into it, a folder with all its contents. Names the folder already holds are asked about
+in one question for all of them: skip, keep both, replace, or choose for each. Each item then runs
+in the Transfers queue where the connection supports it.
 
 A name that is not valid text (UTF-8) on its system is shown dimmed, in italics and with a warning
 sign. termiHub can only show such a name approximately. On this computer and through an agent it
@@ -708,8 +715,9 @@ folder to rename. Renaming such an item starts on a suggested valid name, with e
 server skips it and says so; to get it onto a Mac or Windows PC, use **Download**, which saves it
 under a name you choose, or rename it first.
 
-**Drag and drop:** drop files from your system's file manager onto the browser to upload them into
-the folder shown; drag rows out of the window onto your file manager to copy them there.
+**Drag and drop:** drop files or folders from your system's file manager onto the browser to upload
+them into the folder shown, not the row under the pointer; the overlay names that folder and, for a
+remote connection, the host. Drag rows out of the window onto your file manager to copy them there.
 
 ## Built-in Editor
 

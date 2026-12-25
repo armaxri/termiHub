@@ -29,6 +29,7 @@ import {
   RotateCcw,
   SaveAll,
   ShieldEllipsis,
+  ShieldQuestionMark,
   Signal,
   Stethoscope,
   Trash2,
@@ -161,6 +162,14 @@ import { StopIcon } from "@/components/ui/StopIcon";
  *   dots, so it is not the keyboard, which the toolbar's keyboard chip draws
  *   for where the keystrokes go.
  *
+ * - `unverifiedIdentity`: an identity nobody has checked yet (#8844): the
+ *   title of a first-contact trust prompt (an SSH host key or an RDP
+ *   certificate that is not yet trusted) and the plugin catalog's "Signature
+ *   not checked". The shield with a question mark, in
+ *   the normal text tone, so it is neither the checked shield, which means
+ *   trusted (the status bar's "host key trusted"), nor the warning shield of a
+ *   changed identity.
+ *
  * - `restoreBackup`: restoring a termiHub backup file (#8537): the start
  *   screen's and the palette's "Restore from backup…" and Settings ▸ Backup &
  *   restore's "Restore…". The archive with an arrow, so it is not the import
@@ -231,6 +240,7 @@ export const MEANING_ICONS = {
   clearData: Trash2,
   duplicate: CopyPlus,
   ctrlAltDel: ShieldEllipsis,
+  unverifiedIdentity: ShieldQuestionMark,
   restoreBackup: ArchiveRestore,
   update: CircleArrowUp,
   runningSessions: LayoutList,

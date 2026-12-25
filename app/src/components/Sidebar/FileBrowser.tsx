@@ -165,6 +165,9 @@ import {
 } from "./FileBrowserMoreEntries";
 import { FileEntryIcon, FileRowCells, fileRowAccessibleName } from "./FileRowCells";
 import { quoteName } from "@/utils/joinWords";
+import { displayAddress } from "@/utils/rawPath";
+import { open as openDialog } from "@/services/nativeDialog";
+import { pickPathOrReport } from "@/hooks/transferFeedback";
 interface FileRowProps {
   entry: FileEntry;
   vscodeAvailable: boolean;
@@ -315,15 +318,14 @@ export function FileMenuItems({
           <MenuSeparator />
         </>
       )}
-      {!entry.isDirectory && (
-        <MenuItem
-          disabled={blocked("download")}
-          onSelect={() => onContextAction(entry, "download")}
-          data-testid={`${testIdPrefix}-download`}
-        >
-          <Download size={ICON_SIZE.sm} /> Download
-        </MenuItem>
-      )}
+      {/* A file opens Save as; a folder asks for a target folder (#8801). */}
+      <MenuItem
+        disabled={blocked("download")}
+        onSelect={() => onContextAction(entry, "download")}
+        data-testid={`${testIdPrefix}-download`}
+      >
+        <Download size={ICON_SIZE.sm} /> Download…
+      </MenuItem>
       {!entry.isDirectory && (
         <MenuItem
           disabled={blocked("edit")}
@@ -572,7 +574,7 @@ export function MultiSelectMenuItems({
       </MenuItem>
       <MenuSeparator />
       <MenuItem onSelect={() => onAction("download")} data-testid="multi-select-download">
-        <Download size={ICON_SIZE.sm} /> Download ({count} items)
+        <Download size={ICON_SIZE.sm} /> Download… ({count} items)
       </MenuItem>
       <MenuSeparator />
       <DeleteMenuItems
@@ -584,6 +586,36 @@ export function MultiSelectMenuItems({
         testIdPrefix="multi-select"
       />
     </>
+  );
+}
+
+/**
+ * The drop overlay's words (#8801): a drop always lands in the current folder
+ * (not the hovered row), so the overlay names that folder, and the host for a
+ * session: "Drop to upload to releases on Build Box".
+ */
+export function FileDropOverlayLabel({
+  mode,
+  currentPath,
+  host,
+}: {
+  mode: "local" | "session" | "none";
+  currentPath: string;
+  host: string | null;
+}) {
+  const shown = displayAddress(currentPath);
+  const folder = <strong>{getBasename(shown) || shown}</strong>;
+  if (mode === "local") return <span>Drop to copy to {folder}</span>;
+  return (
+    <span>
+      Drop to upload to {folder}
+      {host && (
+        <>
+          {" "}
+          on <strong>{host}</strong>
+        </>
+      )}
+    </span>
   );
 }
 
@@ -1028,6 +1060,7 @@ export function FileBrowser() {
     refresh,
     dismissError,
     downloadFile,
+    downloadEntryTo,
     uploadFile,
     uploadFileFromPath,
     createDirectory,
@@ -1396,6 +1429,47 @@ export function FileBrowser() {
     () => uploadFile(guardedUploadMany),
     [uploadFile, guardedUploadMany]
   );
+  const handleUploadFolderClick = useCallback(
+    () => uploadFile(guardedUploadMany, true),
+    [uploadFile, guardedUploadMany]
+  );
+
+  // Download a folder, or several entries, into one local folder the user
+  // picks once (#8801): no dialog per item. The names already there are asked
+  // about in one question, as for an upload batch (#6521), and each entry is
+  // then its own transfer (queued where the session can).
+  const downloadEntries = useCallback(
+    async (entries: FileEntry[]) => {
+      if (entries.length === 0) return;
+      const what = entries.length === 1 ? quoteName(entries[0].name) : `${entries.length} items`;
+      const targetDir = await pickPathOrReport(`Download ${what}`, () =>
+        openDialog({ title: `Download ${what} to…`, directory: true, multiple: false })
+      );
+      if (!targetDir) return;
+      await requestWriteBatch(
+        entries.map(
+          (entry): FileWriteRequest => ({
+            verb: "Download",
+            destDir: targetDir,
+            name: entry.name,
+            isDirectory: entry.isDirectory,
+            allowKeepBoth: true,
+            localDestination: true,
+            incoming: entry.isDirectory
+              ? null
+              : { size: entry.size, modified: entry.modified || null },
+            // Only a "Keep both" name replaces the entry's own (its raw bytes, #7853).
+            run: (destName, overwrite) =>
+              downloadEntryTo(entry, targetDir, {
+                destName: destName === entry.name ? undefined : destName,
+                overwrite,
+              }),
+          })
+        )
+      );
+    },
+    [downloadEntryTo, requestWriteBatch]
+  );
 
   // Drag rows out of the window onto the OS file manager (#3457).
   const handleDragOut = useFileDragOut(
@@ -1432,11 +1506,12 @@ export function FileBrowser() {
           }
           break;
         case "download":
-          // downloadFile surfaces its own feedback on every backend:
-          // the SFTP-backed path via the transfer channel, and the local Save-as
-          // copy + byte-based (Docker / FTP / agent) round-trip via a
-          // loading→success/error toast.
-          void downloadFile(entryAddress(entry), entry.name);
+          // A file: Save as, with its own feedback on every backend (the
+          // transfer channel, or a loading→success/error toast for the local
+          // copy and a byte round-trip). A folder: one folder picker, then its
+          // tree is copied there like a multi-item download (#8801).
+          if (entry.isDirectory) void downloadEntries([entry]);
+          else void downloadFile(entryAddress(entry), entry.name);
           break;
         case "vscode":
           openInVscode(entry.path).catch((err: unknown) => {
@@ -1518,6 +1593,7 @@ export function FileBrowser() {
       sessionFileBrowserId,
       activeTabConnectionType,
       downloadFile,
+      downloadEntries,
       openInVscode,
       copyEntry,
       cutEntry,
@@ -1659,20 +1735,10 @@ export function FileBrowser() {
         case "copyTo":
           setMoveToRequest({ entries, operation: action === "moveTo" ? "move" : "copy" });
           break;
-        case "download": {
-          // Reuse the single-download path for each selected entry:
-          // every download surfaces its own transfer feedback. A selected
-          // folder is flagged so a session download copies its tree into a
-          // picked folder instead of a single-file download of the folder path
-          // (#3944); a local Save-as copies a folder in the backend. Sequential
-          // so the Save-as dialogs don't race.
-          void (async () => {
-            for (const entry of entries) {
-              await downloadFile(entryAddress(entry), entry.name, entry.isDirectory);
-            }
-          })();
+        case "download":
+          // One folder picker for all of them, then one transfer each (#8801).
+          void downloadEntries(entries);
           break;
-        }
         case "delete":
         case "deletePermanently":
           // Every item settles on its own and a partial failure names the
@@ -1691,7 +1757,7 @@ export function FileBrowser() {
       copyEntry,
       cutEntry,
       requestDelete,
-      downloadFile,
+      downloadEntries,
       changesBlocked,
       clearSelection,
     ]
@@ -1811,6 +1877,7 @@ export function FileBrowser() {
     onOpenInFileManager: handleOpenInExplorer,
     onOpenInVscode: handleOpenFolderInVscode,
     onUpload: handleUploadClick,
+    onUploadFolder: handleUploadFolderClick,
     onPaste: handlePaste,
     onNewFile: () => setNewEntry("file"),
     onNewFolder: () => {
@@ -1896,7 +1963,11 @@ export function FileBrowser() {
           {isDragOver && (
             <div className="file-browser__drag-overlay" data-testid="file-browser-drag-overlay">
               <Upload size={ICON_SIZE.xl} />
-              <span>{mode === "local" ? "Drop to copy here" : "Drop to upload"}</span>
+              <FileDropOverlayLabel
+                mode={mode}
+                currentPath={currentPath}
+                host={remoteHostLabel(host)}
+              />
             </div>
           )}
           {mode === "session" && <RemoteDesktopBrowseRoute sessionId={sessionFileBrowserId} />}

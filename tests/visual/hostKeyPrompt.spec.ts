@@ -126,27 +126,32 @@ async function sshPrompt(
  * The fallback `ssh-keygen -R` command in the replace confirmation (#8252) is
  * shown whole, inside the dialog and the viewport, its copy button beside it.
  */
-async function expectCommandFits(page: Page, command: string) {
-  const report = await page.evaluate(() => {
-    const code = document.querySelector<HTMLElement>(
-      "[data-testid=ssh-known-hosts-replace-command]"
-    );
-    const copy = document.querySelector<HTMLElement>(
-      "[data-testid=ssh-known-hosts-replace-command-copy]"
-    );
-    const dialog = document.querySelector<HTMLElement>("[data-testid=ssh-known-hosts-replace]");
-    if (!code || !copy || !dialog) return null;
-    const c = code.getBoundingClientRect();
-    const b = copy.getBoundingClientRect();
-    const d = dialog.getBoundingClientRect();
-    return {
-      text: code.textContent,
-      scrolls: code.scrollWidth > code.clientWidth + 1,
-      inDialog: c.left >= d.left && c.right <= d.right && b.right <= d.right,
-      inViewport: c.bottom <= window.innerHeight && b.bottom <= window.innerHeight,
-      copyGap: b.left - c.right,
-    };
-  });
+async function expectCommandFits(
+  page: Page,
+  command: string,
+  codeId = "ssh-known-hosts-replace-command",
+  dialogId = "ssh-known-hosts-replace"
+) {
+  await page.locator(`[data-testid=${codeId}]`).scrollIntoViewIfNeeded();
+  const report = await page.evaluate(
+    ([codeTestId, dialogTestId]) => {
+      const code = document.querySelector<HTMLElement>(`[data-testid="${codeTestId}"]`);
+      const copy = document.querySelector<HTMLElement>(`[data-testid="${codeTestId}-copy"]`);
+      const dialog = document.querySelector<HTMLElement>(`[data-testid="${dialogTestId}"]`);
+      if (!code || !copy || !dialog) return null;
+      const c = code.getBoundingClientRect();
+      const b = copy.getBoundingClientRect();
+      const d = dialog.getBoundingClientRect();
+      return {
+        text: code.textContent,
+        scrolls: code.scrollWidth > code.clientWidth + 1,
+        inDialog: c.left >= d.left && c.right <= d.right && b.right <= d.right,
+        inViewport: c.bottom <= window.innerHeight && b.bottom <= window.innerHeight,
+        copyGap: b.left - c.right,
+      };
+    },
+    [codeId, dialogId] as const
+  );
   expect(report, "ssh-keygen command rendered").not.toBeNull();
   expect(report!.text).toBe(command);
   expect(report!.scrolls).toBe(false);
@@ -314,6 +319,38 @@ for (const viewport of VIEWPORTS) {
       await expect(page.locator("[data-testid=ssh-hostkey-fingerprint-glyph]")).toBeVisible();
       await expectRejectApart(page, "ssh-hostkey", false);
       await shoot(page, "ssh-hostkey-prompt", "ssh-unknown", size);
+    });
+
+    test("first contact draws the unverified shield and says how to check (#8844)", async ({
+      page,
+    }) => {
+      await boot(page);
+      await sshPrompt(page, false);
+      const title = page.locator("[data-testid=ssh-hostkey-prompt] .ui-trust-prompt__title");
+      await expect(title.locator(".lucide-shield-question-mark")).toBeVisible();
+      await expect(title.locator(".lucide-shield-check")).toHaveCount(0);
+      await page.locator("[data-testid=ssh-hostkey-check-summary]").click();
+      await expectCommandFits(
+        page,
+        "ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub",
+        "ssh-hostkey-check-command",
+        "ssh-hostkey-prompt"
+      );
+      await expectFullyVisible(page, "ssh-hostkey-prompt", "ssh-hostkey-fingerprint", NEW_FP);
+      await shoot(page, "ssh-hostkey-prompt", "ssh-unknown-how-to-check", size);
+    });
+
+    test("a changed key says how to check the new key (#8844)", async ({ page }) => {
+      await boot(page);
+      await sshPrompt(page, true);
+      await page.locator("[data-testid=ssh-hostkey-check-summary]").click();
+      await expectCommandFits(
+        page,
+        "ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub",
+        "ssh-hostkey-check-command",
+        "ssh-hostkey-prompt"
+      );
+      await shoot(page, "ssh-hostkey-prompt", "ssh-changed-how-to-check", size);
     });
 
     test("a jump host's prompt says it is for a hop (#6968)", async ({ page }) => {
@@ -506,6 +543,12 @@ for (const viewport of VIEWPORTS) {
       await expect(page.locator("[data-testid=cert-host]")).toHaveText("rdsh-07.corp.example");
       await expect(page.locator("[data-testid=cert-redirected-from]")).toHaveText("desk.example");
       await expectFullyVisible(page, "remote-desktop-cert-prompt", "cert-fingerprint", CERT_FP);
+      // Not yet trusted (#8844): the neutral shield, and no SSH check command.
+      const certTitle = page.locator(
+        "[data-testid=remote-desktop-cert-prompt] .ui-trust-prompt__title"
+      );
+      await expect(certTitle.locator(".lucide-shield-question-mark")).toBeVisible();
+      await expect(page.locator("[data-testid=ssh-hostkey-check]")).toHaveCount(0);
       await expectRejectApart(page, "cert", false);
       await shoot(page, "remote-desktop-cert-prompt", "rdp-cert-redirect", size);
     });

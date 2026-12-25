@@ -9,6 +9,7 @@ import { promptConnectionName } from "@/utils/promptOwner";
 import { hostKeyChanges, knownHostsHoldsOldKey } from "@/utils/hostKeyChanges";
 import { hostKeyRoleText } from "@/utils/hostKeyRole";
 import { KnownHostsReplaceConfirm } from "./KnownHostsReplaceConfirm";
+import { HostKeyCheckHelp } from "./HostKeyCheckHelp";
 import { t } from "@/i18n/catalog";
 import type { HostKeySource } from "@/types/generated/HostKeySource";
 import "./SshHostKeyPrompt.css";
@@ -75,6 +76,12 @@ function priorKeyLabel(source: HostKeySource | undefined): string {
  * the new key, the key is trusted as "Replace trusted key" would. If the file
  * cannot be changed, the confirmation says why and shows the copyable
  * `ssh-keygen -R` command instead.
+ *
+ * Under the fingerprint, "How do I check?" (#8844) gives the copyable
+ * `ssh-keygen -lf /etc/ssh/ssh_host_<type>_key.pub` command for the presented
+ * key type, to run on the server, for first contact and a changed key alike.
+ * The first-contact title draws the neutral "not yet checked" shield, never
+ * the checked one.
  *
  * On a jump-host connect the backend says where the host sits on the path
  * (`role`, #6968); a "Via" row then reads "Jump host 1 of 2", so a bastion that
@@ -210,6 +217,7 @@ export function SshHostKeyPrompt() {
         notice={current?.cert_authority ? t("sshHostKey.certAuthority.notice") : undefined}
         noticeDetail={current?.cert_authority ? t("sshHostKey.certAuthority.detail") : undefined}
         noticeTestId="ssh-hostkey-cert-authority"
+        verifyHelp={current ? <HostKeyCheckHelp keyType={current.key_type} /> : undefined}
         onReject={() => decide(false, false)}
         onAcceptOnce={() => decide(true, false)}
         onAcceptForHost={() =>

@@ -1,7 +1,12 @@
 import { useId } from "react";
-import { RotateCcw } from "lucide-react";
+import { RotateCcw, Settings } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
-import { connectionIdentityForTabId, savedConnectionIdForTabId } from "@/store/appStore";
+import {
+  connectionIdentityForTabId,
+  savedConnectionIdForTabId,
+  useAppStore,
+} from "@/store/appStore";
+import { DEFAULT_SHELL_ANCHOR } from "@/components/Settings/settingsAnchors";
 import { Button, PANE_NOTICE_ICON_SIZE } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { t } from "@/i18n/catalog";
@@ -9,7 +14,11 @@ import { ConnectFailureCause } from "./ConnectFailure";
 import { TerminalFailureActions } from "./TerminalFailureActions";
 import { TerminalPaneNotice } from "./TerminalPaneNotice";
 import { sessionEndActionLabel, sessionEndEnterHint, type SessionEndNotice } from "./dropCopy";
-import { shellStartEditFields, shellStartFailureHint } from "./shellStartFailure";
+import {
+  shellStartEditFields,
+  shellStartFailureHint,
+  shellStartFixInSettings,
+} from "./shellStartFailure";
 
 /** The scrollback stays readable around the notice (#5831). */
 const SCROLLBACK_KEPT = t("drop.overlay.scrollbackKept");
@@ -19,6 +28,9 @@ const NOTICE_TESTID = "terminal-disconnect-overlay";
 const DISMISS_TESTID = "terminal-disconnect-dismiss-btn";
 /** What the dismiss "x" does: the notice goes, the scrollback stays. */
 const DISMISS_LABEL = t("terminal.notice.dismiss");
+
+/** The action that opens Settings at Default shell (#8846). */
+const CHANGE_DEFAULT_SHELL = t("drop.shellStart.changeDefaultShell");
 
 /** Props for {@link ShellStartFailedNotice}. */
 export interface ShellStartFailedNoticeProps {
@@ -34,7 +46,10 @@ export interface ShellStartFailedNoticeProps {
  * a shell that cannot be found before it spawns reads — "Couldn't start the
  * shell", a hint naming the program, and Edit connection (on the Shell
  * setting) first, with Restart secondary, since Restart fails the same way.
- * Without a saved connection there is nothing to edit, so Restart leads.
+ * When the fix is the Default shell setting — an unsaved terminal, or the
+ * default shell itself — "Change default shell" leads and opens Settings ▸
+ * General at Default shell, as the connect screen's Open Settings does
+ * (#8846). Restart leads only when neither applies.
  */
 export function ShellStartFailedNotice({
   tabId,
@@ -47,7 +62,16 @@ export function ShellStartFailedNotice({
   const identity = connectionIdentityForTabId(tabId);
   const sessionType = identity?.sessionType ?? "local";
   const canEdit = savedConnectionIdForTabId(tabId) !== undefined;
-  const hint = shellStartFailureHint(identity ?? { sessionType }, canEdit);
+  const hint = shellStartFailureHint(
+    identity ?? { sessionType },
+    canEdit,
+    notice.startEndedClean === true
+  );
+  const fixInSettings = shellStartFixInSettings(
+    identity ?? { sessionType, viaAgent: false },
+    canEdit
+  );
+  const restartPrimary = !canEdit && !fixInSettings;
   return (
     <TerminalPaneNotice
       variant="failed"
@@ -74,20 +98,37 @@ export function ShellStartFailedNotice({
         <TerminalFailureActions
           tabId={tabId}
           kind="other"
-          editPrimary={canEdit}
+          editPrimary={canEdit && !fixInSettings}
           editFields={shellStartEditFields(sessionType)}
           // Restart starts the process again, as the exited strip's does.
           lead={
-            <Button
-              variant={canEdit ? "secondary" : "primary"}
-              size="sm"
-              icon={<RotateCcw size={ICON_SIZE.sm} />}
-              onClick={onRestart}
-              data-testid="terminal-disconnect-reconnect-btn"
-              data-action={notice.action}
-            >
-              {sessionEndActionLabel(notice.action)}
-            </Button>
+            <>
+              {fixInSettings && (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  icon={<Settings size={ICON_SIZE.sm} />}
+                  onClick={() =>
+                    useAppStore
+                      .getState()
+                      .openSettingsTab({ category: "general", section: DEFAULT_SHELL_ANCHOR })
+                  }
+                  data-testid="terminal-disconnect-open-settings-btn"
+                >
+                  {CHANGE_DEFAULT_SHELL}
+                </Button>
+              )}
+              <Button
+                variant={restartPrimary ? "primary" : "secondary"}
+                size="sm"
+                icon={<RotateCcw size={ICON_SIZE.sm} />}
+                onClick={onRestart}
+                data-testid="terminal-disconnect-reconnect-btn"
+                data-action={notice.action}
+              >
+                {sessionEndActionLabel(notice.action)}
+              </Button>
+            </>
           }
           testIds={{
             edit: "terminal-disconnect-edit-btn",

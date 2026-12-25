@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import sys
+import time
 from typing import TYPE_CHECKING, Callable, Optional, TypeVar
 
 import pytest
@@ -35,6 +36,13 @@ SESSION_LIFECYCLE_REGION = "session-lifecycle"
 #: Session statuses that mean the terminal has ended (twin of the frontend
 #: ``regionExited`` in ``app/src/store/sessionBridge.ts``).
 _EXITED_STATUSES = frozenset({"disconnected", "failed", "sessionLost"})
+
+
+#: How soon after its start a shell's exit counts as "never started", in seconds
+#: (twin of ``SHELL_START_WINDOW_MS`` in
+#: ``app/src/components/Terminal/shellStartFailure.ts``). A clean ``exit`` inside
+#: it keeps the tab on the start-failed strip instead of closing it (#8846).
+SHELL_START_WINDOW_S = 2.0
 
 
 #: Lines of a terminal a failed wait shows.
@@ -290,6 +298,15 @@ class TerminalUi(HarnessMixin):
         performance suite uses to stand up many concurrent terminals.
         """
         self.driver.click(NEW_TERMINAL)
+
+    def wait_past_shell_start_window(self) -> None:
+        """Let a just-started shell outlive the start window before ``exit`` (#8846).
+
+        A shell that ends inside :data:`SHELL_START_WINDOW_S` never started, so
+        its clean exit keeps the tab on the start-failed strip. A suite that
+        grades the clean-exit close waits this out first.
+        """
+        time.sleep(SHELL_START_WINDOW_S + 0.5)
 
     def run_command(self, command: str) -> None:
         """Type a command into the active terminal (a newline is appended).

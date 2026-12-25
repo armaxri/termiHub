@@ -156,6 +156,12 @@ interface ConnectionSettingsFormProps {
    */
   emptySelectNotice?: { key: string; node: React.ReactNode };
   /**
+   * Renders the notice field with `key` in place of the plain schema notice,
+   * given its message — e.g. the WSL form's "couldn't list your distributions"
+   * notice with a Refresh action (#8848).
+   */
+  noticeOverride?: { key: string; render: (message: string) => React.ReactNode };
+  /**
    * A compact action rendered beside the label of the field with `key` — e.g.
    * "Fill from ~/.ssh/config…" next to Host (#5835), so a helper does not push
    * the first field down.
@@ -224,6 +230,7 @@ export function ConnectionSettingsForm({
   labelAction,
   leadNote,
   emptySelectNotice,
+  noticeOverride,
   showAllErrors = false,
   fieldNote,
   onGeneratedKeyPassphrase,
@@ -563,6 +570,10 @@ export function ConnectionSettingsForm({
                       field.fieldType.type === "select" &&
                       field.fieldType.options.length === 0 ? (
                         <React.Fragment key={field.key}>{emptySelectNotice.node}</React.Fragment>
+                      ) : field.fieldType.type === "notice" && noticeOverride?.key === field.key ? (
+                        <React.Fragment key={field.key}>
+                          {noticeOverride.render(field.description ?? "")}
+                        </React.Fragment>
                       ) : field.fieldType.type === "notice" ? (
                         <DynamicField
                           key={field.key}
