@@ -43,6 +43,7 @@ export const TAURI_EVENT = {
   connectProgress: "connect-progress",
   initialCommandHeld: "initial-command-held",
   serialAdvisory: "serial-advisory",
+  autoLoginFailure: "auto-login-failure",
   terminalInputRefused: "terminal-input-refused",
   jumpHostProbeComplete: "jump-host-probe-complete",
   transferProgress: "transfer-progress",

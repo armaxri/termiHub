@@ -80,6 +80,7 @@ import { ImportedCommandBanner } from "@/components/Terminal/ImportedCommandBann
 import { InitialCommandHeldNotice } from "@/components/Terminal/InitialCommandHeldNotice";
 import { DirectoryFallbackStrip } from "@/components/Terminal/DirectoryFallbackStrip";
 import { SerialAdvisoryStrip } from "@/components/Terminal/SerialAdvisoryStrip";
+import { AutoLoginFailureStrip } from "@/components/Terminal/AutoLoginFailureStrip";
 import { AgentForwardingStrip } from "@/components/Terminal/AgentForwardingStrip";
 import { ImportedConnectionPrompt } from "@/components/Terminal/ImportedConnectionPrompt";
 import { ConnectOnShowGate } from "./ConnectOnShowGate";
@@ -1404,6 +1405,11 @@ export function TerminalSlot({ tabId, isVisible }: { tabId: string; isVisible: b
           (re)opens. Same top-notice slot; only serial tabs ask. */}
       {!isEvicted && !isExited && !showDisconnectOverlay && setupNotice === null && (
         <SerialAdvisoryStrip tabId={tabId} />
+      )}
+      {/* #8752: a telnet auto-login was rejected or timed out. Same top-notice
+          slot; only a telnet session with auto-login reports one. */}
+      {!isEvicted && !isExited && !showDisconnectOverlay && setupNotice === null && (
+        <AutoLoginFailureStrip tabId={tabId} />
       )}
       {/* #4078: the host refused the shell but SFTP works — no terminal to show. */}
       {!isEvicted && <TerminalFilesOnlyPanel tabId={tabId} isActive={isVisible} />}
