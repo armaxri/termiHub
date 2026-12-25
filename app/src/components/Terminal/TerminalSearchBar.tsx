@@ -8,6 +8,7 @@ import { escapeRegExp, isValidSearchPattern } from "./terminalSearchPattern";
 import { useSearchBarReserve } from "./searchBarReserve";
 import "./TerminalSearchBar.css";
 import { isImeComposing } from "@/utils/imeComposition";
+import { matchCountLabel, matchPositionLabel, searchPlaceholder } from "@/utils/searchHighlight";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { rememberSearchQuery, rememberedSearchQuery } from "./terminalSearchQueries";
@@ -19,15 +20,20 @@ interface TerminalSearchBarProps {
   tabId: string;
 }
 
-/** Render the "current / total" match summary for the current search. */
+/**
+ * The match summary for the current search, in the one search wording
+ * (#8578): "2 of 7" as the editor's find says it, and "No matches".
+ */
 function formatMatchCount(results: ISearchResultChangeEvent | null): string {
   if (!results) return "";
-  if (results.resultCount === 0) return "No results";
   // `resultIndex` is -1 when no single match is selected (e.g. the highlight
   // threshold was exceeded); fall back to a plain total in that case.
-  if (results.resultIndex < 0) return `${results.resultCount} matches`;
-  return `${results.resultIndex + 1}/${results.resultCount}`;
+  if (results.resultIndex < 0) return matchCountLabel(results.resultCount);
+  return matchPositionLabel(results.resultIndex + 1, results.resultCount);
 }
+
+/** What the field says it searches: "Search terminal output" (#8578). */
+const FIELD_LABEL = searchPlaceholder("terminal output");
 
 /**
  * Why Previous and Next are off, or `null` when there is a match to go to
@@ -187,8 +193,8 @@ export function TerminalSearchBar({ tabId }: TerminalSearchBarProps) {
         size="sm"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
-        placeholder="Find…"
-        aria-label="Find in terminal"
+        placeholder={FIELD_LABEL}
+        aria-label={FIELD_LABEL}
         error={invalid}
         aria-describedby={invalid ? countId : undefined}
         spellCheck={false}

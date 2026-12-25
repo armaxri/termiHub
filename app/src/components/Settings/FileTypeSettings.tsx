@@ -16,6 +16,7 @@ import { FileTypeBuiltInTable, type BuiltInRow } from "./FileTypeBuiltInTable";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./FileTypeSettings.css";
 import { quoteName } from "@/utils/joinWords";
+import { noResultsLabel, searchPlaceholder } from "@/utils/searchHighlight";
 
 const ALL_BUILT_IN_ROWS: BuiltInRow[] = [
   ...Object.entries(BUILT_IN_FILENAME_MAPPINGS).map(([pattern, language]) => ({
@@ -324,8 +325,8 @@ export function FileTypeSettings({ visibleFields }: FileTypeSettingsProps) {
                 <SearchInput
                   size="sm"
                   className="file-type-settings__builtin-filter"
-                  placeholder="Filter by file or language"
-                  aria-label="Filter built-in mappings"
+                  placeholder={searchPlaceholder("built-in mappings")}
+                  aria-label={searchPlaceholder("built-in mappings")}
                   value={builtInQuery}
                   onValueChange={setBuiltInQuery}
                   clearLabel="Clear built-in mapping filter"
@@ -334,7 +335,7 @@ export function FileTypeSettings({ visibleFields }: FileTypeSettingsProps) {
                 {visibleBuiltIns.length === 0 ? (
                   <EmptyState
                     variant="panel"
-                    title="No built-in mapping matches this filter."
+                    title={noResultsLabel("built-in mappings", builtInQuery)}
                     data-testid="file-type-builtin-no-match"
                   />
                 ) : (

@@ -68,7 +68,12 @@ import { useFileServerActions } from "./useFileServerActions";
 import { useTunnelActions } from "./useTunnelActions";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { rowTooltip } from "@/utils/rowTooltip";
-import { searchCountLabel, searchHit, type SearchHit } from "@/utils/searchHighlight";
+import {
+  matchCountLabel,
+  searchCountLabel,
+  searchHit,
+  type SearchHit,
+} from "@/utils/searchHighlight";
 import "./ServicesSidebar.css";
 
 /** Prefix of a Services group's id in the sidebar sections store. */
@@ -577,10 +582,8 @@ function GroupHeader({ row, onToggle, countsAbove = false, rowRef, rowProps }: G
             parts={[
               {
                 id: "shown",
-                label: tf("service.counts.shown", {
-                  shown: String(row.shown),
-                  total: String(row.models.length),
-                }),
+                // The one search count (#8578), per group while searching.
+                label: matchCountLabel(row.shown),
               },
             ]}
           />

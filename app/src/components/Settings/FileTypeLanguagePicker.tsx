@@ -10,6 +10,7 @@ import {
 } from "@/components/ui";
 import { itemMatchesQuery } from "@/hooks/useListFilter";
 import type { LanguageInfo } from "@/types/terminal";
+import { noResultsLabel, searchPlaceholder } from "@/utils/searchHighlight";
 
 /** Keys the search box hands on to the menu so they move into the list. */
 const MENU_NAV_KEYS: ReadonlySet<string> = new Set(["ArrowDown", "ArrowUp", "Escape", "Tab"]);
@@ -103,8 +104,8 @@ export const FileTypeLanguagePicker = forwardRef<HTMLButtonElement, FileTypeLang
           <div className="file-type-settings__language-search">
             <SearchInput
               size="sm"
-              placeholder="Search languages…"
-              aria-label="Search languages"
+              placeholder={searchPlaceholder("languages")}
+              aria-label={searchPlaceholder("languages")}
               value={search}
               onValueChange={setSearch}
               onKeyDown={(e) => {
@@ -137,7 +138,10 @@ export const FileTypeLanguagePicker = forwardRef<HTMLButtonElement, FileTypeLang
               </MenuItem>
             ))}
             {filtered.length === 0 && (
-              <EmptyState title="No matching languages" data-testid="file-type-language-no-match" />
+              <EmptyState
+                title={noResultsLabel("languages", search)}
+                data-testid="file-type-language-no-match"
+              />
             )}
           </div>
         </DropdownMenuContent>

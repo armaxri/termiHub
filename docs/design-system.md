@@ -808,6 +808,25 @@ confirmation of its own.
   row cells, its menu items, its drop rule (`FileDragSourceProvider`'s judge) and its own keys
   (`onKey`); bookmarks and the two panes are configuration.
 
+### Search wording
+
+Every search in the app says the same three things the same way (#8578), sidebar or not: Settings,
+pickers, menus, the Log Viewer, the access log, the command palette and the terminal find bar.
+
+| Part                  | Wording                                                                          | Where it comes from                                                  |
+| --------------------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Placeholder and label | `Search <things>` ("Search log entries"), no ellipsis, never "Find…" or "Filter" | `searchPlaceholder(things)`                                          |
+| No results            | `No <things> match “<query>”.`                                                   | `noResultsLabel(things, query)`; `SidebarNoResults` in sidebar lists |
+| Count                 | "No matches", "1 match", "6 matches"                                             | `matchCountLabel(count)`, `searchCountLabel(query, count)`           |
+| A find bar's place    | "2 of 7", the way the editor's find says it; "No matches" at zero                | `matchPositionLabel(index, count)`                                   |
+
+`<things>` is plural and lowercase, the same word in the placeholder and the no-results line. The
+helpers live in `app/src/utils/searchHighlight.ts` with their catalog keys (`sidebar.search.*`,
+`sidebar.noResults*`, `search.count*`, `search.position`); `SidebarSearch` and `SidebarNoResults`
+use them. A count that is not a search's (the Log Viewer's level chips alone: "6 of 34 entries")
+keeps its own words. `app/src/test/searchWordingGuard.test.ts` rejects a placeholder or no-results
+line written by hand outside these pieces.
+
 ### Empty and no results
 
 - **First use** (the list has no items yet): `SidebarEmptyState`, see

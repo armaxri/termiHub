@@ -3,6 +3,7 @@ import type { EmojiPickerListEmojiProps, EmojiPickerListRowProps } from "frimous
 import { Modal, Button, Spinner } from "@/components/ui";
 import { resolveBundledEmojiData } from "@/utils/emojiPickerData";
 import "./EmojiPickerDialog.css";
+import { noResultsLabel, searchPlaceholder } from "@/utils/searchHighlight";
 
 interface EmojiPickerDialogProps {
   open: boolean;
@@ -78,8 +79,8 @@ export function EmojiPickerDialog({ open, onOpenChange, onEmojiSelect }: EmojiPi
         <div className="emoji-picker__header">
           <EmojiPicker.Search
             className="ui-input emoji-picker__search"
-            placeholder="Search emoji…"
-            aria-label="Search emoji"
+            placeholder={searchPlaceholder("emoji")}
+            aria-label={searchPlaceholder("emoji")}
             autoFocus
             data-testid="emoji-picker-search"
           />
@@ -94,7 +95,9 @@ export function EmojiPickerDialog({ open, onOpenChange, onEmojiSelect }: EmojiPi
           <EmojiPicker.Loading className="emoji-picker__status">
             <Spinner size="sm" /> Loading emoji…
           </EmojiPicker.Loading>
-          <EmojiPicker.Empty className="emoji-picker__status">No emoji found.</EmojiPicker.Empty>
+          <EmojiPicker.Empty className="emoji-picker__status">
+            {({ search }) => noResultsLabel("emoji", search)}
+          </EmojiPicker.Empty>
           <EmojiPicker.List
             className="emoji-picker__list"
             components={{ CategoryHeader, Row, Emoji: EmojiButton }}

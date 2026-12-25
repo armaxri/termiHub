@@ -36,7 +36,7 @@
 
 /* "current / total" match summary. A FIXED width sized for the longest message
    ("Invalid pattern", 15 characters) so neither the input nor the toggle
-   buttons move as the text changes between a count, "No results" and
+   buttons move as the text changes between a count, "No matches" and
    "Invalid pattern" (#6544). The bar is right-anchored, so any growth here
    would push the input left on every `(` typed in regex mode. */
 .terminal-search-bar__count {
