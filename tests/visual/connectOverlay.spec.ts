@@ -665,6 +665,94 @@ test("a local shell that started outside its directory shows the fallback strip"
   await expect(strip).toHaveCount(0);
 });
 
+// #8752: a telnet auto-login that was rejected, or that saw no password
+// prompt in time, leaves the session open; the strip above the live terminal
+// says which and offers the fix.
+test("a failed telnet auto-login shows its strip above the terminal", async ({
+  page,
+}, testInfo) => {
+  await page.addInitScript(
+    (s) => {
+      window.__VISUAL_SCENARIO__ = s;
+    },
+    { terminal: true } satisfies VisualScenario
+  );
+  await page.goto("/tests/visual/harness/index.html");
+  await page.waitForFunction(() => window.__visual !== undefined);
+  await page.locator("[data-testid=sidebar]").waitFor();
+  const tabId = await page.evaluate(() =>
+    window.__visual.store.getState().addTab(
+      "router",
+      "telnet",
+      {
+        type: "telnet",
+        config: { host: "router.lab", port: 23, authMethod: "password", username: "admin" },
+      },
+      { contentType: "terminal", connectionId: "saved-router" }
+    )
+  );
+  // The session the tab opened, which the backend's event names.
+  await expect
+    .poll(() =>
+      page.evaluate((id) => {
+        const state = window.__visual.store.getState() as unknown as {
+          tabContent: Record<string, { sessionId?: string | null }>;
+        };
+        return state.tabContent[id as string]?.sessionId ?? null;
+      }, tabId)
+    )
+    .not.toBeNull();
+  const strip = page.locator("[data-testid=auto-login-failure-strip]");
+  const pane = page.locator(".terminal-container:has([data-testid=auto-login-failure-strip])");
+
+  const cases = [
+    {
+      name: "telnet-auto-login-rejected",
+      failure: { reason: "rejected", timeoutSecs: 10 },
+      heading: "Auto-login was rejected",
+      reentry: 1,
+    },
+    {
+      name: "telnet-auto-login-no-password-prompt",
+      failure: { reason: "noPasswordPrompt", timeoutSecs: 10, lastOutput: "Passcode:" },
+      heading: "Auto-login stopped: no password prompt within 10 s",
+      reentry: 0,
+    },
+  ] as const;
+  for (const c of cases) {
+    await page.evaluate(
+      async ([id, failure]) => {
+        const state = window.__visual.store.getState() as unknown as {
+          tabContent: Record<string, { sessionId?: string | null }>;
+        };
+        const sessionId = state.tabContent[id as string]?.sessionId;
+        await window.__visual.emit("auto-login-failure", { sessionId, failure });
+      },
+      [tabId, c.failure] as const
+    );
+    await strip.waitFor();
+    await expect(strip).toContainText(c.heading);
+    await expect(strip.locator("[data-testid=auto-login-failure-edit-btn]")).toHaveText(
+      "Edit connection"
+    );
+    await expect(strip.locator("[data-testid=terminal-credential-reentry-open-btn]")).toHaveCount(
+      c.reentry
+    );
+    for (const theme of THEMES) {
+      await page.evaluate((t) => window.__visual.applyTheme(t), theme);
+      await settle(page);
+      const file = join(SCREENS, "connect-overlay", `${c.name}-${theme}.png`);
+      await pane.screenshot({ path: file });
+      await testInfo.attach(`connect overlay ${c.name} (${theme})`, {
+        path: file,
+        contentType: "image/png",
+      });
+    }
+  }
+  await strip.locator("[data-testid=auto-login-failure-dismiss-btn]").click();
+  await expect(strip).toHaveCount(0);
+});
+
 test("the connect ring's animations run without any JS timer (full motion)", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await boot(page);
@@ -703,13 +791,12 @@ test("the connect ring's animations run without any JS timer (full motion)", asy
   expect(second.fillTime).toBeGreaterThan(first.fillTime);
 });
 
-// #6485: a rejected sign-in on SSH, Telnet and FTP says its reason once, never
-// asks Telnet or FTP for a key, and makes "Update credentials" the focused
-// primary action with Retry secondary. #8465: it names itself ("Sign-in
-// rejected") and "Update credentials" leads the one action row.
-test("a rejected sign-in leads to new credentials on SSH, Telnet and FTP", async ({
-  page,
-}, testInfo) => {
+// #6485: a rejected sign-in on SSH and FTP says its reason once, never asks
+// FTP for a key, and makes "Update credentials" the focused primary action
+// with Retry secondary. #8465: it names itself ("Sign-in rejected") and
+// "Update credentials" leads the one action row. Telnet has no sign-in of its
+// own; a rejected auto-login shows the strip shot below (#8752).
+test("a rejected sign-in leads to new credentials on SSH and FTP", async ({ page }, testInfo) => {
   await boot(page);
   await page.evaluate(() => {
     window.__VISUAL_HOLD_CONNECT__ = false;
@@ -741,19 +828,6 @@ test("a rejected sign-in leads to new credentials on SSH, Telnet and FTP", async
     /ui-btn--secondary/
   );
   await shoot(page, "ssh-sign-in-rejected", testInfo);
-
-  await openTab(page, "rejected.example", {
-    type: "telnet",
-    config: { host: "rejected.example", port: 23 },
-  });
-  await expect(page.locator(`${OVERLAY} .ui-content-overlay__heading`)).toHaveText(
-    "Sign-in rejected"
-  );
-  await expect(page.locator(OVERLAY)).toContainText(
-    "The server rejected the sign-in. Check the user name and password."
-  );
-  await expect(page.locator(OVERLAY)).not.toContainText(/\bkey\b/i);
-  await shoot(page, "telnet-sign-in-rejected", testInfo);
 
   await page.evaluate(() =>
     window.__visual.store
