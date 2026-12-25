@@ -588,16 +588,19 @@ describe("state, reason and next step", () => {
     expect(steps(short)).toEqual(["Keep running"]);
   });
 
-  it("a folder shared for this session says so, unless it has a description (slice 12)", () => {
+  it("a folder shared for now says it is removed, in every state (slice 12, #8791)", () => {
     const shared = fileServerModel(server({ temporary: true }), undefined, CONTEXT);
-    expect(shared.description).toBe("Until termiHub closes");
+    expect(shared.temporary).toBe("Removed when termiHub closes");
+    // Never only as a description fallback: the user's own line stays theirs.
+    expect(shared.description).toBeUndefined();
     const own = fileServerModel(
       server({ temporary: true, description: "Docs" }),
-      undefined,
+      serverIn("running"),
       CONTEXT
     );
     expect(own.description).toBe("Docs");
-    expect(fileServerModel(server(), undefined, CONTEXT).description).toBeUndefined();
+    expect(own.temporary).toBe("Removed when termiHub closes");
+    expect(fileServerModel(server(), undefined, CONTEXT).temporary).toBeUndefined();
   });
 
   it("counts only while it runs", () => {

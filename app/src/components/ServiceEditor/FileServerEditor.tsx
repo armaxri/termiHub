@@ -68,6 +68,7 @@ import {
   startModeNote,
 } from "./ServiceEditorShell";
 import { freePort, portTaken, PortTakenNote, portTakenShort, tftpPortNote } from "./PortNote";
+import { StartCheck, StartGroup } from "./StartOptions";
 import { WhoCanOpen } from "./WhoCanOpen";
 import { useAgentAddresses } from "./useAgentAddresses";
 import { useEditorTab } from "./useEditorTab";
@@ -669,28 +670,25 @@ export function FileServerEditor({ tabId, meta, isVisible }: FileServerEditorPro
         maxLength: ITEM_DESCRIPTION_MAX_LENGTH,
       })}
 
-      {(form.temporary || !existing) && (
-        <label className="service-editor__check">
-          <Checkbox
+      {/* One "Start" group, the tunnel editor's (#8790). */}
+      <StartGroup testId="server-dialog-start">
+        {(form.temporary || !existing) && (
+          <StartCheck
+            label={t("server.editor.temporary")}
             checked={form.temporary}
-            onCheckedChange={(checked) => setValue("temporary", checked === true)}
-            aria-label={t("server.editor.temporary")}
-            data-testid="server-dialog-temporary"
+            onChange={(checked) => setValue("temporary", checked)}
+            testId="server-dialog-temporary"
           />
-          <span>{t("server.editor.temporary")}</span>
-        </label>
-      )}
-      {!form.temporary && (
-        <label className="service-editor__check">
-          <Checkbox
+        )}
+        {!form.temporary && (
+          <StartCheck
+            label={t("server.editor.autoStart")}
             checked={form.autoStart}
-            onCheckedChange={(checked) => setValue("autoStart", checked === true)}
-            aria-label={t("server.editor.autoStart")}
-            data-testid="server-dialog-autostart"
+            onChange={(checked) => setValue("autoStart", checked)}
+            testId="server-dialog-autostart"
           />
-          <span>{t("server.editor.autoStart")}</span>
-        </label>
-      )}
+        )}
+      </StartGroup>
 
       <ConfirmDialog
         {...lifecycle.dialogProps}

@@ -411,6 +411,8 @@ describe("the addresses of an agent machine (#6086)", () => {
     await toAgent();
     await press("bind-address");
     expect(field("address")?.tagName).toBe("INPUT");
+    // An example, never a value that reads as typed (#8790).
+    expect(field("address")?.getAttribute("placeholder")).toBe("e.g. 10.0.0.5");
     expect(field("address-note")?.textContent).toBe(
       "Build server is not connected, so termiHub cannot list its addresses. Type one, or connect it."
     );
@@ -1003,5 +1005,24 @@ describe("the start mode beside Save (#6221)", () => {
     seed([{ ...DOCS, id: "srv-2", temporary: true, autoStart: true }]);
     await render({ serverId: "srv-2" }, "tab-2");
     expect(note()).toBe("Starts only when you start it.");
+  });
+});
+
+describe("its start options (#8790)", () => {
+  it("stand in one labelled Start group, the tunnel editor's", async () => {
+    await render({ serverType: "http" });
+    const group = field("start")!;
+    expect(group).not.toBeNull();
+    expect(group.getAttribute("role")).toBe("group");
+    const label = document.getElementById(group.getAttribute("aria-labelledby")!);
+    expect(label?.textContent).toBe("Start");
+    expect(group.contains(field("temporary"))).toBe(true);
+    expect(group.contains(field("autostart"))).toBe(true);
+  });
+
+  it("say that a folder shared for now is removed, not only stopped (#8791)", async () => {
+    await render({ serverType: "ftp", folder: "/home/ann/Builds" });
+    expect(field("temporary")?.getAttribute("aria-label")).toBe("Remove when termiHub closes");
+    expect(field("start")?.textContent).toContain("Remove when termiHub closes");
   });
 });

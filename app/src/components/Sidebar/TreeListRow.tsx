@@ -50,6 +50,8 @@ export const TREE_ROW_MARK_WORDS = [
   "service.mark.pending",
   // A stopped service that starts by itself (#8414): with termiHub or its sessions.
   "service.mark.auto",
+  // A folder shared for now (#8791): removed when termiHub closes, in every state.
+  "service.mark.temporary",
   // A tunnel whose SSH connection was deleted.
   "treeRow.mark.unlinked",
   // It runs on an agent that is not connected: services, monitors and the agent's own line.

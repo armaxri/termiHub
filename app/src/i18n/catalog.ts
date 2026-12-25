@@ -1548,6 +1548,9 @@ const en = {
   "service.mark.pending": "Pending",
   // A stopped service that starts by itself (#8414); its tooltip says when.
   "service.mark.auto": "Auto",
+  // A folder shared for now (#8791), in every state; its tooltip says it is removed
+  // when termiHub closes.
+  "service.mark.temporary": "Temporary",
   // A service tab's state while it runs but does not work (#8414): the tab draws
   // the warning mark and says it in its name.
   "service.tab.targetRefused": "Running, but what it reaches refuses connections",
@@ -2037,7 +2040,7 @@ const en = {
   "server.editor.who.one.here": "Anyone who reaches one address of this computer",
   "server.editor.who.one.there": "Anyone who reaches one address of that machine",
   "server.editor.who.address": "Address",
-  "server.editor.who.address.placeholder": "10.0.0.5",
+  "server.editor.who.address.placeholder": "e.g. 10.0.0.5",
   "server.editor.address": "Address:",
   "server.editor.can": "What they can do",
   "server.editor.can.download": "Download only",
@@ -2049,9 +2052,9 @@ const en = {
   "server.editor.description": "Description (optional)",
   "server.editor.description.placeholder": "One short line for the sidebar",
   "server.editor.autoStart": "Start when termiHub starts",
-  "server.editor.temporary": "Only until termiHub closes",
+  "server.editor.temporary": "Remove when termiHub closes",
   "server.editor.share.title": "Share {name} for now",
-  "server.temporary": "Until termiHub closes",
+  "server.temporary": "Removed when termiHub closes",
   "server.editor.error.folder": "Choose the folder to share.",
   "server.editor.error.name": "Name is required.",
   "server.editor.error.who": "Choose who can open it.",

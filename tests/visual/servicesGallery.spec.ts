@@ -1115,7 +1115,12 @@ function dotsThatSayMore(): string[] {
     // The row button's state; a tooltip trigger has a data-state of its own.
     const row = mark.closest(".service-row")?.querySelector("[role=treeitem]");
     const said = mark.getAttribute("aria-label") ?? "";
-    if (row?.getAttribute("data-state") !== "running" || said !== "Running")
+    // #8791: a folder shared for now keeps its dot beside its "Temporary" word,
+    // which says the rest at rest; its dot still only says "Running".
+    const running = mark.classList.contains("tree-row-mark--word")
+      ? said.split(" · ").includes("Running")
+      : said === "Running";
+    if (row?.getAttribute("data-state") !== "running" || !running)
       out.push(`${row?.getAttribute("aria-label") ?? "?"}: a dot says "${said}"`);
   }
   return out;
@@ -1334,6 +1339,13 @@ for (const viewport of WINDOWS) {
             await expect(marks).toHaveCount(rows[state]!.length);
             for (const text of await marks.allTextContents()) expect.soft(text, state).toBe(word);
           }
+          // #8791: a folder shared for now says so at rest; a permanent one does not.
+          if (state === "servers--shared") {
+            const mark = page.locator(id("server-temporary-shared"));
+            await expect(mark).toHaveText("Temporary");
+            await expect(mark).toHaveAttribute("aria-label", /Removed when termiHub closes/);
+            await expect(page.locator("[data-testid^=server-temporary-]")).toHaveCount(1);
+          }
           if (state === "tunnels--starts-by-itself") {
             for (const row of rows[state]!) {
               await expect(page.locator(id(`tunnel-starts-by-${row.id}`))).toHaveText("Auto");
@@ -1536,6 +1548,8 @@ for (const viewport of WINDOWS) {
             case "server-editor--ftp":
             case "server-editor--tftp":
               await open(state.slice("server-editor--".length));
+              // #8790: its start options under the tunnel editor's "Start" group.
+              await expect(field("start").locator(".service-editor__label")).toHaveText("Start");
               break;
             case "server-editor--port-taken":
               await open("http");
@@ -1586,6 +1600,10 @@ for (const viewport of WINDOWS) {
               await field("root").fill("/srv/docs");
               await field("bind-address").click();
               await look(state.endsWith("offline") ? "address-note" : "address");
+              // #8790: an example, never a value that reads as typed.
+              if (state.endsWith("offline")) {
+                await expect(field("address")).toHaveAttribute("placeholder", "e.g. 10.0.0.5");
+              }
               break;
             case "server-editor--agent":
               await open("http");
