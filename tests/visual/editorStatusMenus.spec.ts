@@ -1,6 +1,7 @@
 /**
  * #8667: the file editor's status-bar items — indentation, encoding, line
- * endings and language — are one menu each, with the current value ticked.
+ * endings and language — are one menu each, with the current value ticked
+ * (indentation too since #8718, in the bar's own words).
  * The shots show the bar with an editor's status, each menu open, a mixed
  * file's "Mixed" line endings with the offer to convert, and a read-only
  * (non-UTF-8) file whose choices are disabled with the reason. Each at the
@@ -17,6 +18,7 @@ import { boot, CAPTURE_THEMES, CAPTURE_WINDOWS, CaptureSet, id } from "./capture
 
 const STATES = {
   bar: "An editor tab is open: can I read its position, indentation, encoding, line endings and language?",
+  "indent-menu": "How is this file indented, and how do I switch to tabs or another size?",
   "encoding-menu": "Which encoding was the file read as, and why can't I pick another one here?",
   "eol-menu": "Which line endings does a save write, and how do I switch them?",
   "eol-mixed": "The file mixes LF and CRLF: does the bar say so, and can I convert it?",
@@ -77,6 +79,14 @@ for (const win of CAPTURE_WINDOWS) {
 
         await showStatus(page, editorStatus());
         await CAPTURES.shoot(page, "bar", win, theme, "body");
+
+        await expect(page.locator(id("status-bar-tab-size"))).toHaveText("Spaces: 4");
+        await openMenu(page, "status-bar-tab-size", "indent-spaces-4");
+        await expect(page.locator(id("indent-spaces-4"))).toHaveAttribute("aria-checked", "true");
+        await expect(page.locator(id("indent-spaces-4"))).toHaveText("Spaces: 4");
+        await expect(page.locator(id("indent-tabs-4"))).toHaveAttribute("aria-checked", "false");
+        await CAPTURES.shoot(page, "indent-menu", win, theme, "body");
+        await page.keyboard.press("Escape");
 
         await openMenu(page, "status-bar-encoding", "encoding-current");
         await expect(page.locator(id("encoding-current"))).toHaveAttribute("aria-checked", "true");
