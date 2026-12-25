@@ -4,7 +4,9 @@
  * schedules, services, a connected agent) at the app's minimum window and the
  * default window, every status item is either fully inside the bar or listed
  * in the "+N" overflow popover; no item's box crosses the bar's edge; and a cut
- * host shows an end ellipsis, its full name on hover. Screenshots and
+ * host shows an end ellipsis, its full name on hover. The same busy bar with a
+ * file editor's items (#8718) is graded at 800 and 1280 px: nothing cut, the
+ * editor items leaving in the order of their ranks. Screenshots and
  * `index.json` land in screens/status-bar/ for review.
  */
 
@@ -54,7 +56,46 @@ const ITEMS = [
 const STATES = {
   bar: "Every status item active: what shows in the bar, and is anything cut or pushed off?",
   overflow: "The +N popover open: the items the bar had no room for, each with its label.",
+  "bar-with-editor":
+    "The busy bar plus a file editor's items (#8718): is anything cut, and do the editor items leave in rank order?",
 } as const;
+
+/** The windows the busy bar plus editor is graded at (#8718). */
+const EDITOR_WINDOWS = [
+  { width: 800, height: 600 },
+  { width: 1280, height: 800 },
+];
+
+/**
+ * The file editor's items (#8718), highest rank first: the order they stay in
+ * the bar as it runs out of room (StatusBarSlot `priority` in
+ * EditorStatusItems).
+ */
+const EDITOR_ITEMS = [
+  "status-bar-position",
+  "status-bar-language",
+  "status-bar-tab-size",
+  "status-bar-eol",
+  "status-bar-encoding",
+];
+
+/** An editor's status as FileEditor pushes it, with a long language name. */
+const EDITOR_STATUS = {
+  line: 1204,
+  column: 37,
+  language: "shell",
+  availableLanguages: [
+    { id: "plaintext", name: "Plain Text" },
+    { id: "shell", name: "Shell Script" },
+  ],
+  eol: "CRLF",
+  tabSize: 4,
+  insertSpaces: true,
+  encoding: "UTF-8 with BOM",
+  encodingEditable: true,
+  mixedEol: false,
+  fileName: "deploy.sh",
+};
 
 async function settle(page: Page): Promise<void> {
   await page.evaluate(
@@ -311,7 +352,9 @@ test.beforeAll(() => {
       Object.entries(STATES).map(([name, situation]) => ({
         name,
         situation,
-        screenshots: WINDOWS.map((w) => `${name}--${w.width}x${w.height}.png`),
+        screenshots: (name === "bar-with-editor" ? EDITOR_WINDOWS : WINDOWS).map(
+          (w) => `${name}--${w.width}x${w.height}.png`
+        ),
       })),
       null,
       2
@@ -727,3 +770,73 @@ test.describe("status bar as the window widens", () => {
     await expect(page.locator("[data-testid=status-bar-overflow]")).toHaveCount(0);
   });
 });
+
+/**
+ * Where each editor item is (#8718): 2 shown in the bar, 0 in the "+N"
+ * popover or gone, with whether a shown one's box leaves the bar.
+ */
+async function editorLevels(page: Page) {
+  return page.evaluate((ids) => {
+    const bar = document.querySelector<HTMLElement>("[data-testid=status-bar]")!;
+    const box = bar.getBoundingClientRect();
+    return ids.map((testId) => {
+      const el = Array.from(bar.querySelectorAll<HTMLElement>(`[data-testid="${testId}"]`)).find(
+        (e) =>
+          e.checkVisibility({ visibilityProperty: true }) &&
+          !e.closest("[data-testid=status-bar-overflow-panel]")
+      );
+      if (!el) return { testId, level: 0, cut: false };
+      const r = el.getBoundingClientRect();
+      const cut =
+        r.left < box.left - 0.5 || r.right > box.right + 0.5 || el.scrollWidth > el.clientWidth + 1;
+      return { testId, level: 2, cut };
+    });
+  }, EDITOR_ITEMS);
+}
+
+for (const viewport of EDITOR_WINDOWS) {
+  const size = `${viewport.width}x${viewport.height}`;
+  test.describe(`busy status bar with an editor at ${size}`, () => {
+    test.use({ viewport });
+
+    test("nothing is cut and the editor items leave in rank order", async ({ page }) => {
+      await boot(page);
+      await page.evaluate((status) => {
+        window.__visual.store.getState().setEditorStatus(status as never);
+      }, EDITOR_STATUS);
+      await page.locator("[data-testid=status-bar-position]").first().waitFor({
+        state: "attached",
+      });
+      await settle(page);
+      await settle(page);
+      await page.screenshot({ path: join(DIR, `bar-with-editor--${size}.png`) });
+
+      const bar = await measureBar(page);
+      expect(bar.crossing, "status items crossing the bar's edge").toEqual([]);
+
+      const editor = await editorLevels(page);
+      for (const item of editor.filter((i) => i.level === 2)) {
+        expect.soft(item.cut, `${item.testId} is whole in the bar`).toBe(false);
+      }
+      // A higher-ranked item never leaves before a lower-ranked one.
+      for (let i = 1; i < editor.length; i++) {
+        expect
+          .soft(editor[i - 1].level, `${editor[i - 1].testId} stays while ${editor[i].testId} does`)
+          .toBeGreaterThanOrEqual(editor[i].level);
+      }
+      // What the bar leaves out is in the "+N" popover, whole.
+      const hidden = editor.filter((i) => i.level === 0).map((i) => i.testId);
+      if (hidden.length === 0) return;
+      const overflow = page.locator("[data-testid=status-bar-overflow]");
+      await expect(overflow).toBeVisible();
+      await overflow.click();
+      const panel = page.locator("[data-testid=status-bar-overflow-panel]");
+      await expect(panel).toBeVisible();
+      for (const testId of hidden) {
+        await expect.soft(panel.locator(`[data-testid="${testId}"]`), testId).toBeVisible();
+      }
+      await page.keyboard.press("Escape");
+      await expect(panel).toBeHidden();
+    });
+  });
+}

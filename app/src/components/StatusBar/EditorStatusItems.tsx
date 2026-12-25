@@ -9,8 +9,11 @@ import {
   MenuTick,
   SearchInput,
   toast,
+  Tooltip,
 } from "@/components/ui";
 import { itemMatchesQuery } from "@/hooks/useListFilter";
+import { runOnActiveEditor } from "@/services/editorCommands";
+import { withActionAccelerator } from "@/services/keybindings";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import type { EditorStatus } from "@/types/terminal";
@@ -20,6 +23,19 @@ import { StatusBarMenu } from "./StatusBarMenu";
 import { noResultsLabel, searchPlaceholder } from "@/utils/searchHighlight";
 
 const INDENT_SIZES = [1, 2, 4, 8] as const;
+
+/**
+ * How the indentation reads, on the bar and on its menu rows alike (#8718):
+ * "Spaces: 4" or "Tab size: 4", so the bar's value is a row's words.
+ */
+export function indentLabel(size: number, insertSpaces: boolean): string {
+  return insertSpaces ? `Spaces: ${size}` : `Tab size: ${size}`;
+}
+
+/** The indentation menu's radio value: `spaces-4` or `tabs-4`. */
+function indentValue(size: number, insertSpaces: boolean): string {
+  return `${insertSpaces ? "spaces" : "tabs"}-${size}`;
+}
 
 /** Where the per-extension language mappings live, as the menus name it. */
 const FILE_TYPE_SETTINGS = "Settings ▸ Editor ▸ File type mappings";
@@ -34,15 +50,12 @@ export interface EditorStatusItemsProps {
  * indentation, encoding, line endings and language, each its own slot so the
  * least needed collapse first (#6390). Every item but the position is the one
  * {@link StatusBarMenu} (#8667): it shows the current value and opens a menu
- * with that value ticked.
+ * with that value ticked. The position opens Go to line (#8718).
  */
 export function EditorStatusItems({ editorStatus }: EditorStatusItemsProps) {
   const editorActions = useAppStore((s) => s.editorActions);
   const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
   const mappings = useProjectedSettings().fileLanguageMappings;
-  const indentLabel = editorStatus.insertSpaces
-    ? `Spaces: ${editorStatus.tabSize}`
-    : `Tab size: ${editorStatus.tabSize}`;
   const editable = editorStatus.encodingEditable !== false;
   const pattern = editorStatus.fileName ? alwaysOpenPattern(editorStatus.fileName) : undefined;
 
@@ -58,34 +71,14 @@ export function EditorStatusItems({ editorStatus }: EditorStatusItemsProps) {
   return (
     <>
       <StatusBarSlot id="editor-position" priority={75} side="right" label="Cursor position">
-        <span className="status-bar__item">
-          Ln {editorStatus.line}, Col {editorStatus.column}
-        </span>
+        <CursorPositionItem line={editorStatus.line} column={editorStatus.column} />
       </StatusBarSlot>
       <StatusBarSlot id="editor-indent" priority={45} side="right" label="Indentation">
-        <StatusBarMenu value={indentLabel} label="Select indentation" testId="status-bar-tab-size">
-          <MenuLabel>Indent using spaces</MenuLabel>
-          {INDENT_SIZES.map((size) => (
-            <MenuItem
-              key={`spaces-${size}`}
-              onSelect={() => editorActions?.setIndent(size, true)}
-              data-testid={`indent-spaces-${size}`}
-            >
-              {size} {size === 1 ? "Space" : "Spaces"}
-            </MenuItem>
-          ))}
-          <MenuSeparator />
-          <MenuLabel>Indent using tabs</MenuLabel>
-          {INDENT_SIZES.map((size) => (
-            <MenuItem
-              key={`tabs-${size}`}
-              onSelect={() => editorActions?.setIndent(size, false)}
-              data-testid={`indent-tabs-${size}`}
-            >
-              Tab size: {size}
-            </MenuItem>
-          ))}
-        </StatusBarMenu>
+        <IndentationMenu
+          tabSize={editorStatus.tabSize}
+          insertSpaces={editorStatus.insertSpaces}
+          onSelect={(size, spaces) => editorActions?.setIndent(size, spaces)}
+        />
       </StatusBarSlot>
       <StatusBarSlot id="editor-encoding" priority={30} side="right" label="Encoding">
         <EncodingMenu encoding={editorStatus.encoding} editable={editable} />
@@ -115,6 +108,80 @@ export function EditorStatusItems({ editorStatus }: EditorStatusItemsProps) {
         />
       </StatusBarSlot>
     </>
+  );
+}
+
+/** Props for {@link CursorPositionItem}. */
+export interface CursorPositionItemProps {
+  line: number;
+  column: number;
+}
+
+/**
+ * The cursor position (#8718): "Ln 12, Col 5", a bar button that opens Go to
+ * line through the editor's one Go to line action (#8666), the same the
+ * palette, the context menu and the key run.
+ */
+export function CursorPositionItem({ line, column }: CursorPositionItemProps) {
+  return (
+    <Tooltip content={withActionAccelerator("Go to line", "editor-go-to-line")} side="top">
+      <button
+        className="status-bar__item status-bar__item--interactive"
+        data-testid="status-bar-position"
+        onClick={() => runOnActiveEditor("editor-go-to-line")}
+      >
+        Ln {line}, Col {column}
+      </button>
+    </Tooltip>
+  );
+}
+
+/** Props for {@link IndentationMenu}. */
+export interface IndentationMenuProps {
+  tabSize: number;
+  insertSpaces: boolean;
+  onSelect: (size: number, insertSpaces: boolean) => void;
+}
+
+/**
+ * The indentation item (#8718): the one {@link StatusBarMenu} with the current
+ * indentation ticked, as encoding, line endings and language do. The bar and
+ * the rows say it in the same words ({@link indentLabel}).
+ */
+export function IndentationMenu({ tabSize, insertSpaces, onSelect }: IndentationMenuProps) {
+  const current = indentValue(tabSize, insertSpaces);
+  const choices = (spaces: boolean) =>
+    INDENT_SIZES.map((size) => (
+      <MenuRadioItem
+        key={indentValue(size, spaces)}
+        value={indentValue(size, spaces)}
+        icon={<MenuTick />}
+        data-testid={spaces ? `indent-spaces-${size}` : `indent-tabs-${size}`}
+      >
+        {indentLabel(size, spaces)}
+      </MenuRadioItem>
+    ));
+  return (
+    <StatusBarMenu
+      value={indentLabel(tabSize, insertSpaces)}
+      label="Select indentation"
+      testId="status-bar-tab-size"
+    >
+      <MenuRadioGroup
+        value={current}
+        onValueChange={(value) => {
+          if (value === current) return;
+          const match = /^(spaces|tabs)-(\d+)$/.exec(value);
+          if (match) onSelect(Number(match[2]), match[1] === "spaces");
+        }}
+      >
+        <MenuLabel>Indent using spaces</MenuLabel>
+        {choices(true)}
+        <MenuSeparator />
+        <MenuLabel>Indent using tabs</MenuLabel>
+        {choices(false)}
+      </MenuRadioGroup>
+    </StatusBarMenu>
   );
 }
 
