@@ -175,8 +175,8 @@ describe("moving a tab group or a panel to another window (#8685)", () => {
       expect(moving).toContain("sess-p-0");
       expect(moving).not.toContain("sess-p-1");
       expect(moving).not.toContain("sess-p-2");
-      // The tabs that did move still end like a single move: destination focused.
-      expect(focusWindow).toHaveBeenCalledWith("win-2");
+      // The window keeps tabs and the Retry toast, so it keeps the focus.
+      expect(focusWindow).not.toHaveBeenCalled();
 
       // Retry sends only the two that stayed.
       sendHandoffToWindow.mockClear();
@@ -193,7 +193,7 @@ describe("moving a tab group or a panel to another window (#8685)", () => {
       const failure = vi.spyOn(toast, "failure").mockReturnValue("t");
 
       await useAppStore.getState().moveTabGroupToWindow(groupId, { kind: "new" });
-      expect(failure.mock.calls[0][0].title).toBe("Couldn't move 1 of 2 tabs to a new window");
+      expect(failure.mock.calls[0][0].title).toBe("Couldn't move 1 of 2 tabs to Window 9");
 
       openWindow.mockClear();
       (failure.mock.calls[0][0] as { retry: () => void }).retry();

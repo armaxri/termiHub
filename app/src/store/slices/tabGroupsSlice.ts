@@ -60,7 +60,6 @@ import { errorMessage } from "@/utils/errorMessage";
 import { clampToPinGroup, isPinned } from "@/utils/pinnedTabs";
 import { quoteName } from "@/utils/joinWords";
 import { finishTabMove, describeMoveTarget } from "../tabMoveFeedback";
-import { moveAllTabsToWindow } from "../moveAllTabsToWindow";
 import {
   deliverCarriedFormDraft,
   stashCarriedBuffer,
@@ -157,7 +156,7 @@ export interface TabGroupsSlice {
    * `target`, focus it, and close this window when it is a secondary one left
    * without tabs. A part-way failure keeps the rest here with one Retry toast.
    */
-  moveAllTabsToWindow: (target: MoveWindowTarget) => Promise<void>;
+  moveAllTabsToWindow: TabWindowMoves["moveAllTabsToWindow"];
 
   /**
    * Drain and hydrate the tab groups a restore-spawned secondary window was
@@ -178,6 +177,7 @@ export const createTabGroupsSlice: StateCreator<AppState, [], [], TabGroupsSlice
     moveTabsToWindow: windowMoves.moveTabsToWindow,
     movePanelToWindow: windowMoves.movePanelToWindow,
     moveTabGroupToWindow: windowMoves.moveTabGroupToWindow,
+    moveAllTabsToWindow: windowMoves.moveAllTabsToWindow,
     addTabGroup: (name) => {
       const newGroupId = generateGroupId();
       const newPanel = createLeafPanel();
@@ -609,13 +609,9 @@ export const createTabGroupsSlice: StateCreator<AppState, [], [], TabGroupsSlice
       // The tab leaves this window's tree through the departure every window
       // move shares (#8685): shared-region release, on-connect records, the
       // tree and the transient transfer rows.
-      windowMoves.departTabs([
-        { tabId, panelId: fromPanelId, groupId: curLayout().activeTabGroupId, transferSessionIds },
-      ]);
+      windowMoves.departTabs([{ tabId, transferSessionIds }]);
       await finishTabMove(get, target);
     },
-
-    moveAllTabsToWindow: (target) => moveAllTabsToWindow({ get, set, setAndReseed }, target),
 
     hydrateHandoffTab: (record) => {
       const h = record.tab;

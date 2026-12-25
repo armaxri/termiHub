@@ -144,18 +144,16 @@ coordinates them (`WindowManager`, `app/src-tauri/src/window/mod.rs`):
   move left without tabs closes; the main window stays. The backend refuses a hand-off to a window
   that is gone or hidden by the close flow, and the source keeps the tab and shows a failure toast
   with Retry.
-- **Moving many tabs.** The group chip's **Move group to window** and the tab menu's **Move all to
-  window** (`app/src/store/tabWindowMoves.ts`) send every tab through the batch hand-off the close
+- **Moving many tabs.** The group chip's **Move group to window**, the tab menu's **Move all to
+  window** (the tab's panel) and **Move all tabs to window** (gear menu, command palette) run
+  `app/src/store/tabWindowMoves.ts`. They send every tab through the batch hand-off the close
   dialog's **Move tabs** uses (`app/src/store/handoffBatch.ts`). Sending stops at the first
-  refusal; the tabs already sent leave this window through the same departure as a one-tab move,
-  the rest stay with one failure toast and a Retry for them, and the move ends like a one-tab
-  move. All three menus render the one `MoveToWindowSubmenu`.
-- **Merging windows.** "Move all tabs to window" (gear menu, command palette) runs
-  `moveAllTabsToWindow` (`app/src/store/moveAllTabsToWindow.ts`) over `handOffWindowTabs`, the bulk
-  hand-off the close dialog's **Move tabs** uses. The tabs that arrived leave every tab group
-  (`departedTabsLayout.ts`), and the move ends in `finishTabMove`. A part-way failure keeps the rest
-  and shows one toast with Retry, aimed at a new window that already took the first tabs. The gear
-  submenu and the tab menu's **Move to window** render the same `WindowPickerItems` rows.
+  refusal; the tabs already sent leave this window through the departure every window move shares,
+  the one-tab move included (`departedTabsLayout.ts`; a group or window move also drops the groups
+  it emptied). The rest stay with one failure toast and a Retry, aimed at a new window that already
+  took the first tabs, and the move ends in `finishTabMove`. Every menu renders the one
+  `MoveToWindowSubmenu` with the shared `WindowPickerItems` rows, over the `useMoveToWindowPicker`
+  window list.
 - **Tabs of other windows.** Every window, the session saver included, reports its layout slice
   (`report_window_layout`). The command palette reads all slices (`collect_window_layouts`) when it
   opens and lists the other windows' tabs after its own (`app/src/store/otherWindowTabs.ts`), built
@@ -196,13 +194,22 @@ before it acts (`isScopeCompatible`, `app/src/utils/activeContext.ts`):
 | `yields-to-terminal` | Everywhere except a focused terminal, which keeps the key for its program (F6, Shift+F6)            |
 | `file-browser`       | Only inside the focused file browser or transfer pane, which handles it itself                      |
 | `remote-desktop`     | Never globally; the remote-desktop canvas handles it                                                |
+| `editor`             | Only inside the focused file editor, matched in the capture phase before Monaco sees the key        |
 
 The active context (`terminal`, `editor`, `form`, `other`) is derived from the active tab's content
 type through an exhaustive map, so a new tab type does not compile until it is placed. When an
 action does not fit, the handler steps aside without `preventDefault`, so the focused widget (for
-example Monaco's Find on Cmd+F / Ctrl+F) gets the key. Settings → Keyboard → **Let editor tabs
+example an input's own Select all) gets the key. Settings → Keyboard → **Let editor tabs
 handle their own editing shortcuts** (`editorShortcutDelegation`, on by default) turns the check
 off. Zoom panel is handled in the capture phase, before any widget.
+
+The file editor's Save, Find, Replace and Go to line are `editor` actions (`editorCommands.ts`).
+Each mounted editor registers a command target; the capture-phase handler runs the action bound to
+a key pressed inside an editor, and the command palette and the editor's context menu run the same
+actions on the active tab's editor. Monaco's own keys for those commands and its F1 palette are
+removed with `addKeybindingRules`, and its context menu is off, so a rebinding is the only key.
+Actions matched by their own view (`file-browser`, `editor`, `remote-desktop`) are never app
+shortcuts for a terminal's key router, and an `editor` key may repeat a `terminal` one.
 
 ## Terminal rendering
 
