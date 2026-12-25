@@ -140,3 +140,34 @@ describe("connectAgentWithCredentials — Save credentials decides (#6977)", () 
     }
   );
 });
+
+// #8842: a server that does not accept password sign-in is never asked for
+// the password again; a wrong password still is.
+describe("connectAgentWithCredentials — rejected saved password (#8842)", () => {
+  const rejected = (authFailure?: unknown) => ({
+    code: "auth_failed",
+    message: "Authentication failed",
+    ...(authFailure ? { details: { authFailure } } : {}),
+  });
+
+  it("re-prompts for a wrong saved password", async () => {
+    connectRemoteAgent.mockRejectedValueOnce(rejected());
+    requestPassword.mockResolvedValue({ password: TYPED, shouldSave: false });
+    await connectAgentWithCredentials(agent("password", true), {
+      requestPassword,
+      connectRemoteAgent,
+    });
+    expect(requestPassword).toHaveBeenCalledOnce();
+    expect(connectRemoteAgent).toHaveBeenLastCalledWith("agent-6977", TYPED);
+  });
+
+  it("surfaces an unoffered method instead of asking again", async () => {
+    const error = rejected({ reason: "methodNotOffered", acceptedMethods: ["publickey"] });
+    connectRemoteAgent.mockRejectedValueOnce(error);
+    await expect(
+      connectAgentWithCredentials(agent("password", true), { requestPassword, connectRemoteAgent })
+    ).rejects.toBe(error);
+    expect(requestPassword).not.toHaveBeenCalled();
+    expect(vi.mocked(storeCredential)).not.toHaveBeenCalled();
+  });
+});

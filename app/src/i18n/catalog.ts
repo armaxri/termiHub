@@ -52,6 +52,28 @@ const en = {
   // not in the server's authorized_keys yet.
   "connection.hint.auth.sshKey":
     "The server did not accept the key. Check that its public key is in the server's ~/.ssh/authorized_keys for this user.",
+  // A passphrase that does not unlock the key is told apart from a key the
+  // server refused (#8841): only this one is fixed by entering it again.
+  "connection.heading.auth.passphrase": "Wrong passphrase",
+  "connection.hint.auth.passphrase":
+    "The passphrase doesn't unlock the key. Enter the key's passphrase again.",
+  "connection.hint.auth.passphraseNamed":
+    "The passphrase doesn't unlock the key {key}. Enter the key's passphrase again.",
+  // A server that does not accept the sign-in method at all (#8842): no
+  // secret can help, so the screen names what it accepts and offers Edit
+  // connection instead of asking again.
+  "connection.heading.auth.methodPassword": "This server doesn't accept password sign-in",
+  "connection.heading.auth.methodKey": "This server doesn't accept key sign-in",
+  "connection.heading.auth.method": "This server doesn't accept this sign-in method",
+  "connection.hint.auth.methodAccepts":
+    "It accepts: {methods}. Change how the connection signs in.",
+  "connection.hint.auth.methodNone":
+    "Change how the connection signs in, or ask the server's administrator which methods it allows.",
+  "auth.method.publickey": "public key",
+  "auth.method.password": "password",
+  "auth.method.keyboardInteractive": "keyboard-interactive / one-time code",
+  "auth.method.hostbased": "host-based",
+  "auth.method.gssapi": "Kerberos (GSSAPI)",
   "connection.hint.auth.telnet":
     "The server rejected the sign-in. Check the user name and password.",
   "connection.hint.auth.ftp": "The server rejected the sign-in. Check the user name and password.",

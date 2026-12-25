@@ -161,3 +161,36 @@ describe("classifyTestFailure host keys (#6645)", () => {
     );
   });
 });
+
+// #8842: Test connection shows the same words as the connect overlay for a
+// server that does not accept the sign-in method.
+describe("classifyTestFailure — sign-in method not offered (#8842)", () => {
+  it("names the accepted methods and points at the auth method", () => {
+    const failure = classifyTestFailure(
+      {
+        code: "auth_failed",
+        message: "Authentication failed: …",
+        details: { authFailure: { reason: "methodNotOffered", acceptedMethods: ["publickey"] } },
+      },
+      "ssh",
+      { authMethod: "password" }
+    );
+    expect(failure.heading).toBe("This server doesn't accept password sign-in");
+    expect(failure.hint).toBe("It accepts: public key. Change how the connection signs in.");
+    expect(failure.fields[0]).toBe("authMethod");
+  });
+
+  it("heads a wrong key passphrase 'Wrong passphrase'", () => {
+    const failure = classifyTestFailure(
+      {
+        code: "auth_failed",
+        message: "Authentication failed: …",
+        details: { authFailure: { reason: "passphraseWrong", acceptedMethods: [] } },
+      },
+      "ssh",
+      { authMethod: "key", keyPath: "~/.ssh/id_ed25519" }
+    );
+    expect(failure.heading).toBe("Wrong passphrase");
+    expect(failure.hint).toContain("id_ed25519");
+  });
+});

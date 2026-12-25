@@ -145,6 +145,10 @@ pub enum PasswordPolicy {
     /// as from a real sshd (#5498). Live against OpenSSH this is covered by
     /// `crates/core/tests/ssh_mfa.rs` (#3384).
     FirstFactor(&'static str),
+    /// `PasswordAuthentication no` without keyboard-interactive: the server
+    /// accepts public keys only (OpenSSH's `Permission denied (publickey)`,
+    /// #8842).
+    NotOffered,
     /// `PasswordAuthentication yes` on its own: the given password fully
     /// authenticates (plain password login, e.g. the app-log secrecy test, #4011).
     Sole(&'static str),
@@ -256,6 +260,10 @@ impl russh::server::Handler for KiServer {
         Ok(match self.script.password {
             PasswordPolicy::Disabled => Auth::Reject {
                 proceed_with_methods: Some(only_keyboard_interactive()),
+                partial_success: false,
+            },
+            PasswordPolicy::NotOffered => Auth::Reject {
+                proceed_with_methods: Some(MethodSet::from(&[MethodKind::PublicKey][..])),
                 partial_success: false,
             },
             PasswordPolicy::FirstFactor(expected) if expected == password => Auth::Reject {

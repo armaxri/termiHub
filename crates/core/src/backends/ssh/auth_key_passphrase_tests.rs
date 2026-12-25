@@ -90,7 +90,7 @@ async fn key_partial_success_without_prompter_never_sends_the_passphrase() {
         .expect_err("no way to answer the second factor");
 
     assert!(
-        !matches!(err, SessionError::AuthFailed),
+        !err.is_auth_failed(),
         "a passphrase send would surface as a rejection: {err:?}"
     );
     assert!(observed.lock().unwrap().responses.is_empty());

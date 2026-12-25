@@ -12,7 +12,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::config::expand_config_value;
 use crate::config::SshConfig;
-use crate::errors::{ConnectFailureKind, SessionError};
+use crate::errors::{ConnectFailureKind, SessionError, SshAuthFailure, SshAuthFailureReason};
 
 use super::handler::{
     ForwardedChannelRegistry, HandshakeContext, HostKeyRefusal, LivenessWatch, SshSession,
@@ -441,8 +441,10 @@ where
         // frontend can gate the destructive stored-credential discard on the
         // machine-stable signal rather than on English message text.
         // A transport/protocol error *during* the auth exchange is a different
-        // failure and keeps its `SpawnFailed` mapping above.
-        Continuation::Rejected => Err(SessionError::AuthFailed),
+        // failure and keeps its `SpawnFailed` mapping above. A refused key and
+        // a method the server does not offer carry their cause (#8841, #8842).
+        Continuation::Rejected(None) => Err(SessionError::AuthFailed),
+        Continuation::Rejected(Some(failure)) => Err(SessionError::SshAuthFailed(failure)),
     }
 }
 
@@ -499,8 +501,9 @@ enum Continuation {
     Done,
     /// Continue with keyboard-interactive in the given mode (#3371).
     KeyboardInteractive(KiMode),
-    /// Credentials rejected.
-    Rejected,
+    /// Credentials rejected, with the cause when the server's answer shows
+    /// it (#8841, #8842).
+    Rejected(Option<SshAuthFailure>),
 }
 
 /// Decide whether a primary-method result is final or should continue with
@@ -512,6 +515,8 @@ enum Continuation {
 ///   password fallback (PAM / `PasswordAuthentication no`).
 /// - Anything else (e.g. a refused key without partial success) → rejected, as
 ///   before: a key-configured connection never turns into a surprise prompt.
+///   The rejection names its cause from the server's remaining methods (see
+///   [`rejection_cause`]).
 fn continuation_after(auth_method: &str, result: &russh::client::AuthResult) -> Continuation {
     match result {
         russh::client::AuthResult::Success => Continuation::Done,
@@ -520,16 +525,62 @@ fn continuation_after(auth_method: &str, result: &russh::client::AuthResult) -> 
             partial_success,
         } => {
             if !offers_keyboard_interactive(remaining_methods) {
-                Continuation::Rejected
+                Continuation::Rejected(rejection_cause(
+                    auth_method,
+                    remaining_methods,
+                    *partial_success,
+                ))
             } else if *partial_success {
                 Continuation::KeyboardInteractive(KiMode::SecondFactor)
             } else if auth_method != "key" && auth_method != "agent" {
                 Continuation::KeyboardInteractive(KiMode::PasswordFallback)
             } else {
-                Continuation::Rejected
+                Continuation::Rejected(rejection_cause(auth_method, remaining_methods, false))
             }
         }
     }
+}
+
+/// The cause of a refused primary method, read from the methods the server
+/// still accepts (its last `USERAUTH_FAILURE`, #8841, #8842):
+///
+/// - the method itself is not among them → the server does not accept it at
+///   all ([`MethodNotOffered`](SshAuthFailureReason::MethodNotOffered)), so no
+///   secret for it can work;
+/// - a `key` connection whose method is still offered → the server refused
+///   this key ([`KeyRefused`](SshAuthFailureReason::KeyRefused)), so its
+///   passphrase was right;
+/// - anything else (a wrong password, a partial success, an empty list) →
+///   `None`, the plain rejection the frontend already handles.
+fn rejection_cause(
+    auth_method: &str,
+    remaining: &russh::MethodSet,
+    partial_success: bool,
+) -> Option<SshAuthFailure> {
+    if partial_success || remaining.is_empty() {
+        return None;
+    }
+    let configured = match auth_method {
+        "key" | "agent" => russh::MethodKind::PublicKey,
+        AUTH_METHOD_KEYBOARD_INTERACTIVE => return None,
+        _ => russh::MethodKind::Password,
+    };
+    let accepted_methods = remaining
+        .iter()
+        .filter(|kind| **kind != russh::MethodKind::None)
+        .map(|kind| <&str>::from(kind).to_string())
+        .collect::<Vec<_>>();
+    let reason = if !remaining.contains(&configured) {
+        SshAuthFailureReason::MethodNotOffered
+    } else if auth_method == "key" {
+        SshAuthFailureReason::KeyRefused
+    } else {
+        return None;
+    };
+    Some(SshAuthFailure {
+        reason,
+        accepted_methods,
+    })
 }
 
 /// Try each identity offered by the SSH agent until one succeeds (Unix).
@@ -825,6 +876,7 @@ mod tests {
     #[test]
     fn continuation_decisions() {
         use russh::MethodKind::{KeyboardInteractive as Ki, Password, PublicKey};
+        use SshAuthFailureReason::KeyRefused;
         assert_eq!(
             continuation_after("password", &russh::client::AuthResult::Success),
             Continuation::Done
@@ -842,19 +894,65 @@ mod tests {
             continuation_after("password", &failure(&[Password, Ki], false)),
             Continuation::KeyboardInteractive(KiMode::PasswordFallback)
         );
-        // A refused key never turns into a surprise prompt.
+        // A refused key never turns into a surprise prompt; it says the
+        // server refused the key, so no passphrase is asked again (#8841).
         assert_eq!(
             continuation_after("key", &failure(&[PublicKey, Ki], false)),
-            Continuation::Rejected
+            Continuation::Rejected(Some(cause(
+                KeyRefused,
+                &["publickey", "keyboard-interactive"]
+            )))
         );
+        // An agent's keys refused: nothing to re-enter, no cause claimed.
         assert_eq!(
             continuation_after("agent", &failure(&[PublicKey, Ki], false)),
-            Continuation::Rejected
+            Continuation::Rejected(None)
         );
-        // Nothing interactive on offer → plain rejection.
+        // A wrong password on a server that accepts passwords: the plain
+        // rejection, which asks for the password again.
         assert_eq!(
             continuation_after("password", &failure(&[Password], false)),
-            Continuation::Rejected
+            Continuation::Rejected(None)
+        );
+    }
+
+    fn cause(reason: SshAuthFailureReason, methods: &[&str]) -> SshAuthFailure {
+        SshAuthFailure {
+            reason,
+            accepted_methods: methods.iter().map(|m| (*m).to_string()).collect(),
+        }
+    }
+
+    /// A server that does not accept the configured method names what it
+    /// accepts, so the frontend never asks for the same secret again (#8842).
+    #[test]
+    fn a_method_the_server_does_not_offer_names_the_accepted_ones() {
+        use russh::MethodKind::{Password, PublicKey};
+        use SshAuthFailureReason::MethodNotOffered;
+        // Password connection to a publickey-only server.
+        assert_eq!(
+            continuation_after("password", &failure(&[PublicKey], false)),
+            Continuation::Rejected(Some(cause(MethodNotOffered, &["publickey"])))
+        );
+        // Key connection to a password-only server.
+        assert_eq!(
+            continuation_after("key", &failure(&[Password], false)),
+            Continuation::Rejected(Some(cause(MethodNotOffered, &["password"])))
+        );
+        // Agent connection to a password-only server.
+        assert_eq!(
+            continuation_after("agent", &failure(&[Password], false)),
+            Continuation::Rejected(Some(cause(MethodNotOffered, &["password"])))
+        );
+        // No list (an empty agent's placeholder answer): no claim.
+        assert_eq!(
+            continuation_after("key", &failure(&[], false)),
+            Continuation::Rejected(None)
+        );
+        // A partial success that needs a factor termiHub cannot answer: no claim.
+        assert_eq!(
+            continuation_after("key", &failure(&[Password], true)),
+            Continuation::Rejected(None)
         );
     }
 
@@ -1149,3 +1247,7 @@ mod progress_tests;
 #[cfg(test)]
 #[path = "auth_host_key_tests.rs"]
 mod host_key_tests;
+
+#[cfg(test)]
+#[path = "auth_failure_cause_tests.rs"]
+mod failure_cause_tests;

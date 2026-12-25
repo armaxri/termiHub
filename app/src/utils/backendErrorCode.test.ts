@@ -8,6 +8,7 @@ import {
   isAgentReportedError,
   backendErrorMessage,
   isSessionEndedError,
+  authFailureSecretCanHelp,
 } from "./backendErrorCode";
 
 describe("backendErrorCode", () => {
@@ -197,5 +198,57 @@ describe("refused host key (#7859)", () => {
         parseBackendError({ code: "c", message: "m", details }).refusedHostKey
       ).toBeUndefined();
     }
+  });
+});
+
+// #8841, #8842: an SSH sign-in failure's cause rides in the envelope details.
+describe("backendErrorCode — SSH auth failure cause", () => {
+  const envelope = (authFailure: unknown, code = "auth_failed") => ({
+    code,
+    message: "Authentication failed: …",
+    details: { authFailure },
+  });
+
+  it("reads a well-formed cause from an auth_failed envelope", () => {
+    const parsed = parseBackendError(
+      envelope({ reason: "methodNotOffered", acceptedMethods: ["publickey"] })
+    );
+    expect(parsed.authFailure).toEqual({
+      reason: "methodNotOffered",
+      acceptedMethods: ["publickey"],
+    });
+    expect(isAuthFailure(envelope({ reason: "keyRefused", acceptedMethods: [] }))).toBe(true);
+  });
+
+  it("ignores a malformed cause, and one on another code", () => {
+    for (const bad of [
+      { reason: "bogus", acceptedMethods: [] },
+      { reason: "keyRefused" },
+      { reason: "keyRefused", acceptedMethods: [1] },
+      null,
+      "keyRefused",
+    ]) {
+      expect(parseBackendError(envelope(bad)).authFailure).toBeUndefined();
+    }
+    expect(
+      parseBackendError(envelope({ reason: "keyRefused", acceptedMethods: [] }, "timeout"))
+        .authFailure
+    ).toBeUndefined();
+  });
+
+  it("says a new secret can help only for a wrong secret or an unknown cause", () => {
+    expect(
+      authFailureSecretCanHelp(envelope({ reason: "passphraseWrong", acceptedMethods: [] }))
+    ).toBe(true);
+    expect(authFailureSecretCanHelp("[thub-code:auth_failed] Authentication failed")).toBe(true);
+    expect(
+      authFailureSecretCanHelp(envelope({ reason: "keyRefused", acceptedMethods: ["publickey"] }))
+    ).toBe(false);
+    expect(
+      authFailureSecretCanHelp(
+        envelope({ reason: "methodNotOffered", acceptedMethods: ["publickey"] })
+      )
+    ).toBe(false);
+    expect(authFailureSecretCanHelp({ code: "timeout", message: "x" })).toBe(false);
   });
 });
