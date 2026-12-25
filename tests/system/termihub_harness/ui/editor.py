@@ -48,7 +48,7 @@ class EditorUi(HarnessMixin):
     READONLY_BADGE = "file-editor-readonly-badge"
     READONLY_BANNER = "file-editor-readonly-banner"
     READONLY_BANNER_DISMISS = "file-editor-readonly-banner-dismiss"
-    EDIT_WITH_SUDO = "file-editor-edit-with-sudo"
+    SAVE_WITH_SUDO = "file-editor-save-with-sudo"
     SUDO_BADGE = "file-editor-sudo-badge"
     SAVE_ERROR = "file-editor-save-error"
     SAVE_COPY = "file-editor-save-copy"

@@ -11,7 +11,7 @@ This drives the user's path end to end:
   session stays);
 - **Open files** → the Files sidebar lists the host over SFTP;
 - open the root-owned ``/etc/hostname`` → the #1330 SFTP-only read-only fallback:
-  **Save a copy…** is offered, there is no "Edit with sudo", and Save is
+  **Save a copy…** is offered, there is no "Save with sudo…", and Save is
   disabled;
 - **Save a copy…** to a path in the user's home writes the (edited) buffer,
   read back from the container with ``docker exec``;
@@ -220,7 +220,7 @@ class TestSftpOnlyHostLive(
         self.wait_for_readonly()
         # The SFTP-only fallback: Save a copy, never sudo, Save disabled.
         self.wait(lambda: self.driver.exists(self.SAVE_COPY), what="the Save a copy action")
-        assert not self.driver.exists(self.EDIT_WITH_SUDO)
+        assert not self.driver.exists(self.SAVE_WITH_SUDO)
 
         original = _container_read(_root_owned_path())
         self.dirty_editor()
