@@ -44,6 +44,7 @@ import { currentPluginUpdateCount } from "@/plugins/usePluginUpdateCount";
 import { NETWORK_TOOL_ICON } from "@/components/NetworkTools/networkToolIcon";
 import { NETWORK_TOOL_QUICK_ACTIONS } from "@/utils/networkToolActions";
 import { openTransferViewForActiveTab, showTransfers } from "@/utils/connectionFileActions";
+import { workspaceCommands } from "@/services/workspaceCommands";
 
 /** A palette command that has no key binding. */
 export interface AppCommand {
@@ -200,6 +201,7 @@ export function buildAppCommands(): AppCommand[] {
     ...networkToolCommands(),
     ...transferCommands(),
     ...pluginUpdateCommands(),
+    ...workspaceCommands(),
     ...gearCommands(),
     // The status bar bell's panel (#6904), for keyboard users.
     {
