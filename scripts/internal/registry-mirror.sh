@@ -23,6 +23,17 @@
 #                   locally, the local copy is used without further retries.
 #   fixture-images  Print the base images the tests/docker fixtures build FROM
 #                   (plus compose `image:` refs), one per line, for `pull`.
+#   test-images     Make every image in .github/test-images.txt (the public
+#                   images the Rust tests start, #8809) present for
+#                   $CONTAINER_CMD. Loads the --cache DIR tarball first; pulls
+#                   what is still missing through the ordered mirror fallback
+#                   (public.ecr.aws, mirror.gcr.io, docker.io, the same list as
+#                   LIBRARY_MIRRORS in crates/core/src/test_images.rs), moving
+#                   on at once on a quota error ("Data limit exceeded"), and
+#                   tags a mirror's copy as the listed reference. With --cache
+#                   and something pulled, writes the tarball for the CI cache.
+#                   A source set that all fails is a warning, not an error:
+#                   the tests then report the registry error themselves.
 #
 # Called by the .github/actions/docker-hub-mirror composite action and by
 # tests/docker/polkit/run.sh. Documented in docs/testing/ci.md
@@ -33,11 +44,13 @@
 #       [--daemon-json PATH] [--podman-conf PATH] [--no-restart]
 #   scripts/internal/registry-mirror.sh pull IMAGE...
 #   scripts/internal/registry-mirror.sh fixture-images
+#   scripts/internal/registry-mirror.sh test-images [--cache DIR] [--list FILE]
 #
 # Environment:
 #   CONTAINER_CMD          container CLI for `pull` (default: docker)
 #   PULL_ATTEMPTS          attempts per image (default: 4)
 #   PULL_BACKOFF_SECONDS   first retry delay, doubled each retry (default: 10)
+#                          (test-images: 2 attempts per source, 5 s, by default)
 
 set -euo pipefail
 
@@ -49,7 +62,7 @@ DEFAULT_DAEMON_JSON="/etc/docker/daemon.json"
 DEFAULT_PODMAN_CONF="/etc/containers/registries.conf.d/99-termihub-docker-hub-mirror.conf"
 
 usage() {
-    sed -n '/^# Usage:/,/^# *PULL_BACKOFF_SECONDS/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    sed -n '/^# Usage:/,/^# *(test-images: /p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 warn() { echo "::warning::registry-mirror: $*" >&2; }
@@ -254,6 +267,106 @@ cmd_fixture_images() {
     } | tr -d '"'"'" | grep -E '[:@]' | grep -v '\$' | sort -u
 }
 
+LIBRARY_MIRRORS=("public.ecr.aws/docker/library" "mirror.gcr.io/library" "docker.io/library")
+
+# The references to try, in order, for a test image: a Docker library image
+# (a short name or one under public.ecr.aws/docker/library) on every
+# LIBRARY_MIRRORS registry, anything else only as itself.
+test_image_sources() { # <image>
+    local image="$1" name="" mirror
+    if [[ "$image" != */* ]]; then
+        name="$image"
+    elif [[ "$image" == "${LIBRARY_MIRRORS[0]}/"* ]]; then
+        name="${image#"${LIBRARY_MIRRORS[0]}/"}"
+        [[ "$name" == */* ]] && name=""
+    fi
+    if [ -z "$name" ]; then
+        echo "$image"
+        return 0
+    fi
+    for mirror in "${LIBRARY_MIRRORS[@]}"; do echo "$mirror/$name"; done
+}
+
+# Pull <ref> with retries; a quota error gives up on this source at once.
+# Prints the last error on stdout when every attempt failed.
+pull_source() { # <cmd> <ref> <attempts> <backoff>
+    local cmd="$1" ref="$2" attempts="$3" delay="$4" n=1 out
+    while true; do
+        if out="$("$cmd" pull "$ref" 2>&1)"; then return 0; fi
+        out="$(printf '%s' "$out" | tail -n 1)"
+        if grep -qiE 'data limit exceeded|quota exceeded' <<<"$out"; then
+            echo "$out"
+            return 1
+        fi
+        if [ "$n" -ge "$attempts" ]; then
+            echo "$out"
+            return 1
+        fi
+        warn "pull $ref failed (attempt $n/$attempts): $out; retrying in ${delay}s"
+        sleep "$delay"
+        delay=$((delay * 2))
+        n=$((n + 1))
+    done
+}
+
+cmd_test_images() {
+    local cache="" list="$REPO_ROOT/.github/test-images.txt"
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --cache)
+                cache="${2:?--cache needs a directory}"
+                shift 2
+                ;;
+            --list)
+                list="${2:?--list needs a file}"
+                shift 2
+                ;;
+            *)
+                err "unknown test-images option: $1"
+                exit 64
+                ;;
+        esac
+    done
+    local cmd="${CONTAINER_CMD:-docker}" attempts="${PULL_ATTEMPTS:-2}"
+    local backoff="${PULL_BACKOFF_SECONDS:-5}" pulled=0 missing=0 image source reason
+    local -a images=()
+    mapfile -t images < <(sed -e 's/#.*//' -e 's/[[:space:]]//g' "$list" | grep -v '^$')
+    if [ -n "$cache" ] && [ -s "$cache/test-images.tar" ]; then
+        if "$cmd" load -i "$cache/test-images.tar" >/dev/null; then
+            echo "registry-mirror: loaded the cached test images from $cache"
+        else
+            warn "could not load $cache/test-images.tar; pulling instead"
+        fi
+    fi
+    for image in "${images[@]}"; do
+        if "$cmd" image inspect "$image" >/dev/null 2>&1; then continue; fi
+        local -a failures=()
+        local got=""
+        while IFS= read -r source; do
+            if reason="$(pull_source "$cmd" "$source" "$attempts" "$backoff")"; then
+                got="$source"
+                break
+            fi
+            warn "pull $source failed: $reason; trying the next source"
+            failures+=("$source: $reason")
+        done < <(test_image_sources "$image")
+        if [ -z "$got" ]; then
+            warn "could not pull $image from any source (registry-side, not a code failure):$(printf ' [%s]' "${failures[@]}")"
+            missing=$((missing + 1))
+            continue
+        fi
+        if [ "$got" != "$image" ]; then "$cmd" tag "$got" "$image"; fi
+        echo "registry-mirror: $image pulled from $got"
+        pulled=$((pulled + 1))
+    done
+    if [ -n "$cache" ] && [ "$pulled" -gt 0 ] && [ "$missing" -eq 0 ]; then
+        mkdir -p "$cache"
+        "$cmd" save -o "$cache/test-images.tar" "${images[@]}"
+        echo "registry-mirror: wrote ${#images[@]} test image(s) to $cache/test-images.tar"
+    fi
+    return 0
+}
+
 case "${1:-}" in
     -h | --help)
         usage
@@ -268,6 +381,10 @@ case "${1:-}" in
         ;;
     fixture-images)
         cmd_fixture_images
+        ;;
+    test-images)
+        shift
+        cmd_test_images "$@"
         ;;
     *)
         usage >&2
