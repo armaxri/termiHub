@@ -515,7 +515,8 @@ describe("a failure or warning never draws the circle-! (#8235)", () => {
       [path.join("components", "Sidebar", "FileListingError.tsx"), failure],
       [path.join("components", "FileEditor", "EditorLoadError.tsx"), failure],
       [path.join("components", "FileEditor", "SaveErrorBanner.tsx"), failure],
-      [path.join("components", "FileEditor", "FileEditor.tsx"), warning],
+      [path.join("components", "FileEditor", "FileConflictBanner.tsx"), warning],
+      [path.join("components", "FileEditor", "FileGoneBanner.tsx"), warning],
       [path.join("components", "Settings", "settingsSavedAck.tsx"), failure],
       [path.join("components", "Settings", "SettingsPanel.tsx"), failure],
       [path.join("components", "Settings", "CustomRuleEditor.tsx"), failure],
@@ -1051,6 +1052,8 @@ const ROTATE_CCW_ALLOWED: string[] = [
   path.join("components", "CrashScreens", "RootCrashScreen.tsx"),
   path.join("components", "ui", "ErrorBoundary.tsx"),
   path.join("components", "FileEditor", "FileEditor.tsx"),
+  path.join("components", "FileEditor", "FileConflictBanner.tsx"),
+  path.join("components", "FileEditor", "CompareDialog.tsx"),
   // Run again is MEANING_ICONS.runAgain (#8585), so the meaning map imports it.
   MEANING_MAP,
   // Set up again: the agent setup's "Set up again".

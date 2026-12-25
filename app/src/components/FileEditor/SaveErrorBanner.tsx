@@ -11,7 +11,7 @@ import { reconnectActionFor, type EditorFailure } from "./remoteEditorSafety";
 export interface SaveErrorBannerProps {
   /** What did not happen and why. */
   failure: EditorFailure;
-  /** Try the save again; hidden when absent. */
+  /** Try the failed action (save or reload) again; hidden when absent. */
   onRetry?: () => void;
   /**
    * Reconnect the tab's session, then save again; offered in place of Retry
@@ -27,7 +27,8 @@ export interface SaveErrorBannerProps {
 }
 
 /**
- * The banner for a failed save (#969, #7097): "Couldn't save <file>", the plain
+ * The banner for a failed save or reload (#969, #7097, #8663): "Couldn't save
+ * <file>" or "Couldn't reload <file>", the plain
  * cause under it, then the safe ways on: Retry, Retry with sudo when a shell
  * can elevate, and "Save a copy on this computer…", which keeps the work with
  * no session at all. The buffer is never touched. A lost connection offers
@@ -87,7 +88,7 @@ export function SaveErrorBanner({
             size="sm"
             icon={<MEANING_ICONS.retry size={ICON_SIZE.sm} />}
             onClick={onRetry}
-            title="Try the save again"
+            title={`Try the ${failure.verb} again`}
             data-testid="file-editor-save-error-retry"
           >
             Retry

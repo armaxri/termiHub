@@ -655,6 +655,14 @@ Double-click a file in the file browser (or right-click > Edit) to open it in a 
   file: on the remote host or on this computer. The opened file stays as it is, and an existing
   file is only replaced after you confirm.
 
+When the open file changes outside the editor, a clean buffer shows the new text. With unsaved
+edits, a banner says the file changed **on disk** (or **on** the host, for a remote file) and keeps
+your edits. **Compare** shows the other version next to your text, **Reload** loads it (Ctrl+Z /
+Cmd+Z brings your edits back) and **Keep my changes** dismisses the banner. A Save while the banner
+is up asks first: **Overwrite**, **Reload** or **Compare**. When the file is deleted or moved, a
+banner says so and offers **Save to recreate it**, **Save a copy…** and **Close tab**; a Save asks
+before it re-creates the file. A reload that cannot read the file says why, with **Retry**.
+
 The editor never changes bytes you did not edit:
 
 - A **binary file** (an image, an archive, a program) does not open as text. The tab says it is a
