@@ -3,8 +3,9 @@
  *
  * Every list of saved items deletes through `useUndoableDelete`: one hook, one
  * confirmation component (`ConfirmDeleteDialog`, rendered only by the hook),
- * one Undo toast. Remote file deletes (File browser, Transfer) are the named
- * exception: they confirm only, through the same dialog.
+ * one Undo toast. Permanent file deletes (File browser, Transfer) are the named
+ * exception: they confirm only, through the same dialog, rendered by their one
+ * shared flow `useFileDelete` (#8802).
  */
 import { describe, it, expect } from "vitest";
 import { readdirSync, readFileSync, statSync } from "fs";
@@ -100,13 +101,7 @@ describe("one delete flow (#7909)", () => {
       .filter(({ source }) => /<ConfirmDeleteDialog\b/.test(source))
       .map(({ path }) => path)
       .sort();
-    expect(users).toEqual(
-      [
-        "components/Sidebar/FileBrowser.tsx",
-        "components/TransferView/usePaneFileActions.tsx",
-        "hooks/useUndoableDelete.tsx",
-      ].sort()
-    );
+    expect(users).toEqual(["hooks/useFileDelete.tsx", "hooks/useUndoableDelete.tsx"].sort());
   });
 
   it("the custom theme delete has no flow of its own (#7940)", () => {

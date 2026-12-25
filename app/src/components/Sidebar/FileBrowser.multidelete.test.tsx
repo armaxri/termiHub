@@ -1,11 +1,14 @@
 /**
- * Regression tests for file multi-delete outcome reporting (#1394).
+ * Regression tests for file multi-delete outcome reporting (#1394) and the
+ * local Trash (#8802).
  *
- * The multi-delete path must use `Promise.allSettled` so a partial failure
- * never hides which items actually deleted, and it must surface the per-item
+ * The multi-delete path must settle every item so a partial failure never
+ * hides which items actually deleted, and it must surface the per-item
  * outcome via the shared toast API ("Couldn't delete M items — <names> (N items deleted)").
  * A single-delete failure must likewise be surfaced (error toast) instead of
- * failing silently.
+ * failing silently. On this computer Delete moves to the Trash without a
+ * question; "Delete permanently…" asks first, and so does an item the Trash
+ * could not take, with the reason.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type { ToastFailure } from "@/components/ui";
@@ -177,13 +180,17 @@ describe("FileBrowser — multi-delete outcome reporting (#1394)", () => {
       row("b.txt").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
     });
     await act(async () => {
-      q("multi-select-delete").click();
+      q("multi-select-delete-permanently").click();
     });
 
-    // The confirm names the items and says there is no undo (#7100).
+    // The confirm says it is permanent, names the items and that there is no
+    // undo (#7100, #8802).
     const dialog = q("confirm-delete-dialog");
-    expect(dialog.textContent).toContain("Delete 3 items?");
-    expect(dialog.textContent).toContain("a.txt, b.txt and c.txt. This cannot be undone.");
+    expect(dialog.textContent).toContain("Permanently delete 3 items?");
+    expect(dialog.textContent).toContain(
+      "a.txt, b.txt and c.txt. They skip the Trash, so this cannot be undone."
+    );
+    expect(q("confirm-delete-confirm").textContent).toBe("Delete permanently");
     expect(dialog.textContent).not.toContain("Confirm delete");
 
     // Confirm the destructive-action dialog.
@@ -222,7 +229,7 @@ describe("FileBrowser — multi-delete outcome reporting (#1394)", () => {
       row("a.txt").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
     });
     await act(async () => {
-      q("multi-select-delete").click();
+      q("multi-select-delete-permanently").click();
     });
     await act(async () => {
       q("confirm-delete-confirm").click();
@@ -252,7 +259,7 @@ describe("FileBrowser — multi-delete outcome reporting (#1394)", () => {
       row("a.txt").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
     });
     await act(async () => {
-      q("context-file-delete").click();
+      q("context-file-delete-permanently").click();
     });
     await act(async () => {
       q("confirm-delete-confirm").click();
@@ -261,5 +268,126 @@ describe("FileBrowser — multi-delete outcome reporting (#1394)", () => {
 
     expect(toastError).toHaveBeenCalledTimes(1);
     expect(String(toastError.mock.calls[0][0])).toContain("a.txt");
+  });
+
+  /** Select `names` (click the first, Ctrl+click the rest) and open the multi-select menu. */
+  async function selectAndOpenMenu(names: string[]) {
+    await act(async () => {
+      row(names[0]).click();
+    });
+    for (const name of names.slice(1)) {
+      await act(async () => {
+        row(name).dispatchEvent(new MouseEvent("click", { ctrlKey: true, bubbles: true }));
+      });
+    }
+    await act(async () => {
+      row(names[0]).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+    });
+  }
+
+  it("moves the selection to the Trash without asking (#8802)", async () => {
+    installBackend({ local_list_dir: () => entries });
+    await renderLocal();
+    await selectAndOpenMenu(["a.txt", "b.txt"]);
+
+    expect(q("multi-select-delete").textContent).toContain("Move to Trash (2 items)");
+    expect(q("multi-select-delete-permanently").textContent).toContain(
+      "Delete permanently… (2 items)"
+    );
+    await act(async () => {
+      q("multi-select-delete").click();
+    });
+    await flushAsync();
+
+    expect(q("confirm-delete-dialog")).toBeNull();
+    expect(backend.callsTo("local_move_to_trash").map((c) => c.path)).toEqual([
+      "/home/a.txt",
+      "/home/b.txt",
+    ]);
+    expect(backend.callsTo("local_delete")).toHaveLength(0);
+    // The rows going away are the feedback (#5859).
+    expect(toastError).not.toHaveBeenCalled();
+    expect(toastSuccess).not.toHaveBeenCalled();
+  });
+
+  it("reports which items the Trash refused and how many went", async () => {
+    installBackend({
+      local_list_dir: () => entries,
+      local_move_to_trash: ({ path }) => {
+        if (path === "/home/b.txt") throw { code: "permission_denied", message: "denied" };
+      },
+    });
+    await renderLocal();
+    await selectAndOpenMenu(["a.txt", "b.txt", "c.txt"]);
+    await act(async () => {
+      q("multi-select-delete").click();
+    });
+    await flushAsync();
+
+    expect(backend.callsTo("local_move_to_trash")).toHaveLength(3);
+    expect(toastError).toHaveBeenCalledTimes(1);
+    expect(String(toastError.mock.calls[0][0])).toBe(
+      "Couldn't move 1 item to the Trash — b.txt (2 items moved)"
+    );
+    expect(q("confirm-delete-dialog")).toBeNull();
+  });
+
+  it("offers a permanent delete, with the reason, for what the Trash can't take", async () => {
+    installBackend({
+      local_list_dir: () => entries,
+      local_move_to_trash: ({ path }) => {
+        if (path === "/home/b.txt") {
+          throw {
+            code: "not_supported",
+            message: "The Trash isn't available here (no trash on this volume).",
+          };
+        }
+      },
+    });
+    await renderLocal();
+    await selectAndOpenMenu(["a.txt", "b.txt"]);
+    await act(async () => {
+      q("multi-select-delete").click();
+    });
+    await flushAsync();
+
+    // a.txt went to the Trash; only b.txt is offered for a permanent delete.
+    const dialog = q("confirm-delete-dialog");
+    expect(dialog.textContent).toContain("Permanently delete “b.txt”?");
+    expect(dialog.textContent).toContain(
+      "The Trash isn't available here (no trash on this volume). " +
+        "It skips the Trash, so this cannot be undone."
+    );
+    expect(toastError).not.toHaveBeenCalled();
+    await act(async () => {
+      q("confirm-delete-confirm").click();
+    });
+    await flushAsync();
+    expect(backend.callsTo("local_delete").map((c) => c.path)).toEqual(["/home/b.txt"]);
+  });
+
+  it("deletes nothing when the permanent-delete fallback is cancelled", async () => {
+    installBackend({
+      local_list_dir: () => entries,
+      local_move_to_trash: () => {
+        throw { code: "not_supported", message: "The Trash isn't available here." };
+      },
+    });
+    await renderLocal();
+    await act(async () => {
+      row("a.txt").click();
+    });
+    await act(async () => {
+      row("a.txt").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+    });
+    await act(async () => {
+      q("context-file-delete").click();
+    });
+    await flushAsync();
+    await act(async () => {
+      q("confirm-delete-cancel").click();
+    });
+    await flushAsync();
+    expect(backend.callsTo("local_delete")).toHaveLength(0);
   });
 });

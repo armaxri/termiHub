@@ -115,6 +115,17 @@ pub async fn local_delete(path: String, is_directory: bool) -> Result<(), Termin
     .await
 }
 
+/// Move a file or directory on the local filesystem to the operating system's
+/// Trash / Recycle Bin (#8802). A typed `not_supported` failure means the
+/// Trash can't take it there; the file browser then offers a permanent delete.
+#[tauri::command]
+pub async fn local_move_to_trash(path: String) -> Result<(), TerminalError> {
+    off_main::run("move to the Trash", move || {
+        crate::files::local::move_to_trash(&path)
+    })
+    .await
+}
+
 /// Rename a file or directory on the local filesystem.
 ///
 /// `overwrite` defaults to `true` (replace an existing `new_path`, the

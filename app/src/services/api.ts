@@ -2478,6 +2478,15 @@ export async function localDelete(path: string, isDirectory: boolean): Promise<v
 }
 
 /**
+ * Move a file or directory on the local filesystem to the OS Trash / Recycle
+ * Bin (#8802). Fails with a `not_supported` code when the Trash can't take it
+ * there (a network mount, a volume without a Trash).
+ */
+export async function localMoveToTrash(path: string): Promise<void> {
+  await invoke("local_move_to_trash", { path });
+}
+
+/**
  * Rename a file or directory on the local filesystem.
  *
  * Replaces an existing `newPath` unless `options.overwrite` is `false`; then

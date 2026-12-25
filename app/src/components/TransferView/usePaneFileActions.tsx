@@ -1,9 +1,8 @@
 import { useCallback, useState } from "react";
 import { toast } from "@/components/ui";
-import { ConfirmDeleteDialog } from "@/components/ui/ConfirmDeleteDialog";
+import { useFileDelete } from "@/hooks/useFileDelete";
 import type { PaneSide } from "@/services/paneTransfer";
 import type { FileEntry } from "@/types/connection";
-import { deleteConfirmCopy } from "@/utils/deleteConfirmCopy";
 import { describeEntries } from "@/utils/fileDragMove";
 import { frontendLog } from "@/utils/frontendLog";
 import { joinPath } from "@/utils/paths";
@@ -17,8 +16,12 @@ export interface PaneFileActions {
   rename: (entry: FileEntry, name: string) => Promise<void>;
   /** Why `name` cannot be `entry`'s new name in this folder, or `null`. */
   validateRename: (entry: FileEntry, name: string) => string | null;
-  /** Ask to delete `entries` (the selection, or the row the menu opened on). */
-  remove: (entries: FileEntry[]) => void;
+  /**
+   * Delete `entries` (the selection, or the row the menu opened on): in the
+   * local pane to the Trash, or for good after a confirmation with
+   * `permanent` and in the remote pane (#8802).
+   */
+  remove: (entries: FileEntry[], options?: { permanent?: boolean }) => void;
   newFolder: () => void;
   /** The new-folder / delete dialogs; render them once in the pane. */
   dialogs: React.ReactNode;
@@ -29,7 +32,9 @@ export interface PaneFileActions {
  * destination can be tidied without leaving the view. A rename is the file
  * list's inline field (#7911); a new folder asks for its name in a dialog.
  * Each runs on the pane's own side (`listing.ops`) and re-lists the folder after; the changed listing
- * is the feedback, a failure is a toast. `host` names the remote machine in
+ * is the feedback, a failure is a toast. Delete is the sidebar's flow
+ * ({@link useFileDelete}, #8802): every item settles on its own and a partial
+ * failure names the items that stayed. `host` names the remote machine in
  * the delete confirmation (#7100); leave it out for this computer.
  */
 export function usePaneFileActions(
@@ -38,7 +43,6 @@ export function usePaneFileActions(
   host?: string | null
 ): PaneFileActions {
   const [newFolderOpen, setNewFolderOpen] = useState(false);
-  const [deleteTargets, setDeleteTargets] = useState<FileEntry[] | null>(null);
   const { ops, path, entries, refresh } = listing;
 
   const run = useCallback(
@@ -61,16 +65,13 @@ export function usePaneFileActions(
     void run(`create folder “${name}”`, () => ops.mkdir(joinPath(path, name)));
   };
 
-  const confirmDelete = () => {
-    const targets = deleteTargets ?? [];
-    setDeleteTargets(null);
-    if (targets.length === 0) return;
-    void run(`delete ${describeEntries(targets)}`, async () => {
-      for (const entry of targets) await ops.remove(entry);
-    });
-  };
+  const fileDelete = useFileDelete<FileEntry>({
+    remove: ops.remove,
+    trash: ops.trash,
+    host,
+  });
+  const requestDelete = fileDelete.request;
 
-  const deleteCopy = deleteConfirmCopy(deleteTargets ?? [], host);
   const dialogs = (
     <>
       <PaneNameDialog
@@ -83,13 +84,7 @@ export function usePaneFileActions(
         onCancel={() => setNewFolderOpen(false)}
         testIdBase={`transfer-pane-${side}-name-dialog`}
       />
-      <ConfirmDeleteDialog
-        open={deleteTargets !== null}
-        title={deleteCopy.title}
-        message={deleteCopy.message}
-        onConfirm={confirmDelete}
-        onCancel={() => setDeleteTargets(null)}
-      />
+      {fileDelete.dialog}
     </>
   );
 
@@ -110,9 +105,15 @@ export function usePaneFileActions(
         ),
       [entries]
     ),
-    remove: useCallback((targets: FileEntry[]) => {
-      if (targets.length > 0) setDeleteTargets(targets);
-    }, []),
+    remove: useCallback(
+      (targets: FileEntry[], options?: { permanent?: boolean }) => {
+        if (targets.length === 0) return;
+        const how = options?.permanent ? "delete permanently" : "delete";
+        frontendLog("transfer_view", `${side} pane: ${how} ${describeEntries(targets)}`);
+        requestDelete(targets, { permanent: options?.permanent, onDone: () => void refresh() });
+      },
+      [side, requestDelete, refresh]
+    ),
     newFolder: useCallback(() => setNewFolderOpen(true), []),
     dialogs,
   };

@@ -32,6 +32,7 @@ export const LOCAL_FILE_ACTIONS_OK: CommandHandlers = {
   local_mkdir: () => undefined,
   local_write_file: () => undefined,
   local_delete: () => undefined,
+  local_move_to_trash: () => undefined,
   local_copy_start: () => null,
   local_open_folder: () => undefined,
   vscode_open_local: () => undefined,

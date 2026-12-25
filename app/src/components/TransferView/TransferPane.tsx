@@ -196,9 +196,10 @@ export function TransferPane({
       if (canCopy && targets.length > 0) onCopy(targets);
       return true;
     }
-    if (fileListEditKey(e) === "delete" && targets.length > 0) {
+    const edit = fileListEditKey(e);
+    if ((edit === "delete" || edit === "deletePermanently") && targets.length > 0) {
       e.preventDefault();
-      actions.remove(targets);
+      actions.remove(targets, { permanent: edit === "deletePermanently" });
       return true;
     }
     return false;
@@ -262,8 +263,8 @@ export function TransferPane({
           ariaLabel={fileRowAccessibleName(entry)}
           ariaKeyShortcuts={
             isMac()
-              ? "Space Enter Backspace F5 F2 Delete Meta+Backspace Shift+F10 ArrowLeft ArrowRight"
-              : "Space Enter Backspace F5 F2 Delete Control+Backspace Shift+F10 ArrowLeft ArrowRight"
+              ? "Space Enter Backspace F5 F2 Delete Meta+Backspace Shift+Delete Meta+Alt+Backspace Shift+F10 ArrowLeft ArrowRight"
+              : "Space Enter Backspace F5 F2 Delete Control+Backspace Shift+Delete Control+Alt+Backspace Shift+F10 ArrowLeft ArrowRight"
           }
           onClick={(e) => list.onRowClick(index, e)}
           onContextMenu={() => list.onRowContextMenu(index)}

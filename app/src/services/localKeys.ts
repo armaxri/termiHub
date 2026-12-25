@@ -297,7 +297,13 @@ export const LOCAL_KEY_CONTEXTS: readonly LocalKeyContext[] = [
       {
         id: "delete",
         keys: ["Delete", "Mod+Backspace"],
-        action: "Delete the selected rows, after the same confirmation as the menu's Delete",
+        action:
+          "Delete the selected rows like the menu's Delete: on this computer to the Trash, on a remote host after a confirmation",
+      },
+      {
+        id: "delete-permanently",
+        keys: ["Shift+Delete", "Mod+Alt+Backspace"],
+        action: "Delete the selected rows permanently, skipping the Trash, after a confirmation",
       },
       menuKey("Open the row's actions menu (the right-click menu)"),
       {
@@ -337,7 +343,13 @@ export const LOCAL_KEY_CONTEXTS: readonly LocalKeyContext[] = [
       {
         id: "delete",
         keys: ["Delete", "Mod+Backspace"],
-        action: "Delete the selected rows, after the same confirmation as the menu's Delete",
+        action:
+          "Delete the selected rows like the menu's Delete: on this computer to the Trash, on a remote host after a confirmation",
+      },
+      {
+        id: "delete-permanently",
+        keys: ["Shift+Delete", "Mod+Alt+Backspace"],
+        action: "Delete the selected rows permanently, skipping the Trash, after a confirmation",
       },
       menuKey("Open the row's actions menu (the right-click menu)"),
       { id: "clear", keys: ["Escape"], action: "Clear the selection" },

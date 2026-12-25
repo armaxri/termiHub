@@ -438,8 +438,9 @@ class TestFileBrowserLocal(
                 lambda: self.driver.exists("multi-select-delete"),
                 what="the multi-selection menu",
             )
-            assert "3 items" in self.driver.get_text("multi-select-delete")
-            self.driver.click("multi-select-delete")
+            assert "3 items" in self.driver.get_text("multi-select-delete-permanently")
+            # Permanently, so the test never fills the real Trash (#8802).
+            self.driver.click("multi-select-delete-permanently")
             self.wait(
                 lambda: self.driver.exists("confirm-delete-confirm"),
                 what="the delete-confirm dialog",

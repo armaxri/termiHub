@@ -1,7 +1,7 @@
-import { FolderOpen, FolderPlus, Pencil, Trash2 } from "lucide-react";
+import { FolderOpen, FolderPlus, Pencil } from "lucide-react";
 import { MenuItem, MenuSeparator } from "@/components/ui";
 import { useRunAfterMenuClose } from "@/components/ui/RowMenu";
-import { fileListShortcut } from "@/components/Sidebar/fileListShortcut";
+import { DeleteMenuItems } from "@/components/Sidebar/DeleteMenuItems";
 import { localKeyShortcut } from "@/services/localKeys";
 import { CopyNameMenuItem, CopyPathMenuItem, copyFileText } from "@/components/Sidebar/FileBrowser";
 import { getPlatform } from "@/utils/platform";
@@ -19,7 +19,8 @@ export interface PaneRowMenuItemsProps {
   targets: FileEntry[];
   onOpen: (entry: FileEntry) => void;
   onRename: (entry: FileEntry) => void;
-  onDelete: (entries: FileEntry[]) => void;
+  /** Delete `entries`; `permanent` skips the Trash (#8802). */
+  onDelete: (entries: FileEntry[], options?: { permanent?: boolean }) => void;
   onNewFolder: () => void;
 }
 
@@ -69,14 +70,13 @@ export function PaneRowMenuItems({
       >
         <Pencil size={ICON_SIZE.sm} /> Rename
       </MenuItem>
-      <MenuItem
-        danger
-        onSelect={() => onDelete(targets)}
-        shortcut={fileListShortcut("delete")}
-        data-testid={`${prefix}-delete`}
-      >
-        <Trash2 size={ICON_SIZE.sm} /> {many ? `Delete ${targets.length} items` : "Delete"}
-      </MenuItem>
+      <DeleteMenuItems
+        local={side === "local"}
+        count={targets.length}
+        onDelete={() => onDelete(targets)}
+        onDeletePermanently={() => onDelete(targets, { permanent: true })}
+        testIdPrefix={prefix}
+      />
       <MenuSeparator />
       <PaneNewFolderItem side={side} onNewFolder={onNewFolder} />
     </>

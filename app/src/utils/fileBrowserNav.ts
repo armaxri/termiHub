@@ -378,8 +378,11 @@ export function typeAheadActive(state: TypeAheadState, now: number): boolean {
   return state.buffer !== "" && now - state.ts <= TYPE_AHEAD_RESET_MS;
 }
 
-/** A clipboard or delete action the file list answers to from the keyboard (#6642). */
-export type FileListEditKey = "copy" | "cut" | "paste" | "delete";
+/**
+ * A clipboard or delete action the file list answers to from the keyboard
+ * (#6642). `deletePermanently` skips the Trash (#8802).
+ */
+export type FileListEditKey = "copy" | "cut" | "paste" | "delete" | "deletePermanently";
 
 /** The key fields {@link fileListEditKey} reads, so it works on DOM and React events. */
 export interface FileListKeyEvent {
@@ -397,13 +400,17 @@ export interface FileListKeyEvent {
  *   friends stay free.
  * - Delete, or Ctrl/Cmd+Backspace (the macOS Finder key): delete. A plain
  *   Backspace is not a delete; it goes up one folder.
+ * - Shift+Delete, or Ctrl/Cmd+Alt+Backspace (Finder's "Delete Immediately"):
+ *   delete permanently, skipping the Trash (#8802).
  *
  * The keys mirror the `fileList` entries in `services/localKeys.ts`.
  */
 export function fileListEditKey(e: FileListKeyEvent): FileListEditKey | null {
   const mod = e.ctrlKey || e.metaKey;
-  if (e.altKey) return null;
-  if (e.key === "Delete" && !mod && !e.shiftKey) return "delete";
+  if (e.key === "Delete" && !mod && !e.altKey) return e.shiftKey ? "deletePermanently" : "delete";
+  if (e.altKey) {
+    return mod && !e.shiftKey && e.key === "Backspace" ? "deletePermanently" : null;
+  }
   if (!mod || e.shiftKey) return null;
   if (e.key === "Backspace") return "delete";
   switch (e.key.toLowerCase()) {

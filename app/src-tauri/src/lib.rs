@@ -907,6 +907,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::files::local_copy_start,
             commands::files::local_mkdir,
             commands::files::local_delete,
+            commands::files::local_move_to_trash,
             commands::files::local_rename,
             commands::files::local_set_permissions,
             commands::files::local_set_owner,

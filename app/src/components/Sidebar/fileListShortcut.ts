@@ -1,11 +1,12 @@
-import { modKeyAccelerator } from "@/services/keybindings";
+import { formatComboForDisplay, modKeyAccelerator } from "@/services/keybindings";
 import type { FileListEditKey } from "@/utils/fileBrowserNav";
 import { isMac } from "@/utils/platform";
 
 /**
  * The key a row menu shows beside Copy, Cut, Paste or Delete (#6642), as the
  * running platform types it: Cmd+C / Ctrl+C, and Cmd+Backspace on macOS
- * (Finder's delete) or Delete elsewhere. The list answers to all of them; see
+ * (Finder's delete) or Delete elsewhere; a permanent delete is Cmd+Alt+Backspace
+ * (Finder's "Delete Immediately") or Shift+Delete (#8802). The list answers to all of them; see
  * the `fileList` keys in `services/localKeys.ts`.
  */
 export function fileListShortcut(action: FileListEditKey): string {
@@ -18,5 +19,9 @@ export function fileListShortcut(action: FileListEditKey): string {
       return modKeyAccelerator("V");
     case "delete":
       return isMac() ? modKeyAccelerator("Backspace") : "Delete";
+    case "deletePermanently":
+      return isMac()
+        ? formatComboForDisplay({ key: "Backspace", meta: true, alt: true })
+        : "Shift+Delete";
   }
 }

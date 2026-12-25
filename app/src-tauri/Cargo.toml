@@ -111,6 +111,11 @@ drag = "2.2.0"
 # for reflecting external on-disk changes to open local editor files (#1620).
 # The debouncer coalesces the multiple syscalls a single external save emits.
 notify-debouncer-full = "0.7"
+# Moves local file-browser deletes to the OS Trash / Recycle Bin (#8802):
+# Finder's trash API on macOS, the shell's IFileOperation on Windows, the
+# freedesktop Trash spec on Linux. MIT. 5.4.2 is the crate's final release
+# (its author no longer maintains it); see docs/supply-chain.md.
+trash = "5.4.2"
 serde = { workspace = true }
 hex = "0.4"
 # Percent-decoding paths from the `plugin://` custom URI-scheme protocol (#2251),

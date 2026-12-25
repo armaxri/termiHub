@@ -6,6 +6,8 @@ interface ConfirmDeleteDialogProps {
   /** What is deleted, as a question. */
   title?: string;
   message: string;
+  /** The confirm button; "Delete" unless the delete is special ("Delete permanently"). */
+  confirmLabel?: string;
   onConfirm: () => void;
   onCancel: () => void;
   /** Optional "don't ask again" opt-out (only for deletes that can be undone). */
@@ -21,6 +23,7 @@ export function ConfirmDeleteDialog({
   open,
   title = "Confirm delete",
   message,
+  confirmLabel = "Delete",
   onConfirm,
   onCancel,
   dontAskAgain,
@@ -31,7 +34,7 @@ export function ConfirmDeleteDialog({
       title={title}
       variant="danger"
       message={message}
-      confirmLabel="Delete"
+      confirmLabel={confirmLabel}
       confirmVariant="danger"
       testIdBase="confirm-delete"
       data-testid="confirm-delete-dialog"
