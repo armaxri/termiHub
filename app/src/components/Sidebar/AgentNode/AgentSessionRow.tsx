@@ -103,7 +103,7 @@ export function AgentSessionRow({
           testId={`agent-session-${session.sessionId}`}
           buttonRef={getRowRef(rowIndex)}
           indentPx={32}
-          ariaLevel={1}
+          ariaLevel={2}
           tabIndex={tabStop ? 0 : -1}
           title={stateWord && ended ? `${label} (${stateWord})` : `${label} (${session.status})`}
           onClick={isOpen ? () => onAttach(session) : undefined}

@@ -31,13 +31,18 @@ export interface AgentHeaderProps {
   rename?: InlineRenameInputProps;
   /** The header row button, for focus after a rename (#8468). */
   rowRef?: (el: HTMLElement | null) => void;
+  /** Whether the row is its section's one Tab stop (#8593). */
+  tabStop: boolean;
+  /** The row gained focus: it becomes the section's Tab stop (#8593). */
+  onFocus: () => void;
   view: AgentHeaderView;
   actions: AgentHeaderActions;
 }
 
 /**
  * An agent's header row on the shared one-line row (#8251), as every other
- * list's: the chevron, the server icon, the name on one line (cut, the
+ * list's, and a tree item of the Remote agents section's one roving tree
+ * (#8593): the chevron, the server icon, the name on one line (cut, the
  * tooltip names it) and its one state mark; its one action and "…" show on
  * hover, focus and selection. Right-click, "…" and Shift+F10 show one menu;
  * F2 and its Rename rename it in place, as every row (#8468).
@@ -51,6 +56,8 @@ export function AgentHeader({
   agentNameHighlight,
   rename,
   rowRef,
+  tabStop,
+  onFocus,
   view,
   actions,
 }: AgentHeaderProps) {
@@ -62,9 +69,8 @@ export function AgentHeader({
       )}
       name={agent.name}
       icon={<ConnectionTypeIcon type="remote" size={ICON_SIZE.sm} aria-hidden />}
+      // A tree item of the Remote agents tree (#8593): its connections are its group.
       expanded={agent.isExpanded}
-      // It heads the agent's own tree, outside any list (#8251).
-      disclosure
       nameHighlight={agentNameHighlight}
       mark={<AgentHeaderMark agentId={agent.id} state={mark} />}
       action={<AgentHeaderAction agent={agent} view={view} actions={actions} />}
@@ -72,7 +78,9 @@ export function AgentHeader({
       ariaLabel={`${agent.name}, ${mark.text}`}
       rowProps={{
         ref: rowRef,
-        tabIndex: 0,
+        tabIndex: tabStop ? 0 : -1,
+        onFocus,
+        "aria-level": 1,
         "aria-keyshortcuts": treeRowKeyShortcuts({ rename: true, delete: true }),
       }}
       indentPx={treeRowPaddingLeft(0)}

@@ -7,7 +7,7 @@
  * connections tree, dialogs and the hooks behind them — live in `AgentNode/`.
  */
 
-import { useState, useCallback, useMemo, useRef } from "react";
+import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { useReorderRow } from "@/hooks/useListReorder";
 import { useInlineRename } from "@/hooks/useInlineRename";
 import { currentAgentsView } from "@/store/agentsBridge";
@@ -54,6 +54,8 @@ import { useAgentNodeData } from "./AgentNode/useAgentNodeData";
 import type { AgentHeaderActions } from "./AgentNode/agentHeaderTypes";
 import { agentRowActionDeed, agentUpdateFlags } from "./AgentNode/agentRowAction";
 import { useAgentRowRequest, type AgentRowRequestKind } from "./AgentNode/agentRowRequest";
+import { useAgentSectionStop } from "./AgentNode/agentSectionRoving";
+import { AGENT_NODE_ATTRIBUTE, handleAgentHeaderTreeKey } from "./AgentNode/agentSectionKeys";
 
 export {
   agentRowPresentation,
@@ -194,6 +196,11 @@ export function AgentNode({
   // Only a connected/reconnecting agent renders its tree, so the roving-nav
   // node list is empty otherwise (keeps activeIndex clamped to nothing).
   const treeActive = isConnected || isReconnecting;
+  // The Remote agents section's one Tab stop (#8593): the header, a row of
+  // this agent's tree, or neither. On its own the agent keeps its stops.
+  const section = useAgentSectionStop(agent.id);
+  const { setTreeRows, setActive: setSectionActive } = section;
+  const onTreeRowFocus = useCallback(() => setSectionActive("tree"), [setSectionActive]);
 
   const sessionActions = useAgentSessionActions(agent, agentDefinitions, openSessionTabs);
   const { handleNewShellSession, handleNewSerialSession, handleAttachSession, handleRefresh } =
@@ -211,7 +218,17 @@ export function AgentNode({
     handleAttachSession,
     definitionActions,
     changesBlocked: isReconnecting,
+    ownsTabStop: !section.inSection || section.stop === "tree",
+    onRowFocus: onTreeRowFocus,
   });
+  const hasTreeRows = agent.isExpanded && tree.rowCount > 0;
+  useEffect(() => {
+    setTreeRows(hasTreeRows);
+    return () => setTreeRows(false);
+  }, [setTreeRows, hasTreeRows]);
+  const onHeaderFocus = useCallback(() => setSectionActive("header"), [setSectionActive]);
+  // Failure steps are reached by Tab from the agent's focused row only (#8593).
+  const headerHoldsStop = section.stop === "header";
 
   // Ctrl/Cmd+Shift+ArrowUp/Down on the focused agent header reorders the agent
   // (#4641), mirroring the shortcut on connection rows (#4528).
@@ -248,13 +265,22 @@ export function AgentNode({
         },
       });
       if (handled) return;
+      // The tree keys of the section's one tree (#8593).
+      if (
+        handleAgentHeaderTreeKey(event, {
+          agentId: agent.id,
+          expanded: agent.isExpanded,
+          toggle: () => toggleRemoteAgent(agent.id),
+        })
+      )
+        return;
       const delta = moveShortcutDelta(event);
       if (delta === null || !onMoveBy) return;
       event.preventDefault();
       event.stopPropagation();
       onMoveBy(agent.id, delta);
     },
-    [onMoveBy, agent.id, startRename]
+    [onMoveBy, agent.id, agent.isExpanded, toggleRemoteAgent, startRename]
   );
 
   // The header's actions: its hover action, its menu, and what the command
@@ -318,6 +344,9 @@ export function AgentNode({
       className={`connection-list__group${agent.isExpanded ? " connection-list__group--expanded" : ""}`}
       style={style}
       data-testid={`agent-node-${agent.id}`}
+      {...{ [AGENT_NODE_ATTRIBUTE]: agent.id }}
+      // Inside the Remote agents tree only its header and tree rows count.
+      role={section.inSection ? "none" : undefined}
     >
       <AgentHeader
         agent={agent}
@@ -328,6 +357,8 @@ export function AgentNode({
         agentNameHighlight={agentNameHighlight}
         rename={renaming.fieldFor(agent.id, agent.name)}
         rowRef={setHeaderRow}
+        tabStop={section.stop === "header"}
+        onFocus={onHeaderFocus}
         view={{
           isConnected,
           isConnecting,
@@ -348,12 +379,22 @@ export function AgentNode({
       />
 
       {failureReason && (
-        <AgentReasonLine agentId={agent.id} reason={failureReason} onStep={handleFailureStep} />
+        <AgentReasonLine
+          agentId={agent.id}
+          reason={failureReason}
+          onStep={handleFailureStep}
+          tabbable={headerHoldsStop}
+        />
       )}
 
       {/* Why a connected agent is red and the fix, as a failed connect's line (#8268). */}
       {updateReason && (
-        <AgentReasonLine agentId={agent.id} reason={updateReason} onStep={handleUpdateStep} />
+        <AgentReasonLine
+          agentId={agent.id}
+          reason={updateReason}
+          onStep={handleUpdateStep}
+          tabbable={headerHoldsStop}
+        />
       )}
 
       {isDisconnected && rowPresentation.action === "installing" && setupElapsed?.stalled && (

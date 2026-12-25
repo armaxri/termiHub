@@ -23,6 +23,9 @@
  * (#8147), seeded with rows.
  *
  * Remote agents' headers too (#8251): the shared row, its one action and "…".
+ * They are tree items of one roving Remote agents tree (#8593): the section is
+ * one Tab stop, arrows move across saved connections and agents, and a failed
+ * agent's steps are reached by Tab from its own focused row only.
  *
  * Every tree row (#8115): its inline actions read star, action, "…" and keep
  * the same slots hovered, focused and selected, at the minimum width and at
@@ -297,8 +300,8 @@ for (const theme of THEMES) {
   }
 }
 
-/** A row's button: a tree item, or an agent header's disclosure button (#8251). */
-const ROW_BUTTON = ":is([role=treeitem], [data-agent-row])";
+/** A row's button: a tree item, an agent header's too (#8593). */
+const ROW_BUTTON = "[role=treeitem]";
 
 /** A width where the "…" shows beside a row's action (240px and wider, #8026). */
 const WIDE = 280;
@@ -314,10 +317,8 @@ function rowsWithActions([rows, moreOnly]: readonly [string, boolean]): number[]
   return Array.from(document.querySelectorAll<HTMLElement>(".connection-tree__item-row"))
     .map((row, i) => ({ row, i }))
     .filter(
-      // An agent header is a disclosure button, not a tree item (#8251).
-      ({ row }) =>
-        row.querySelector(`:is([role=treeitem], [data-agent-row]):is(${rows})`) &&
-        row.querySelector(actions)
+      // An agent header is a tree item too (#8593).
+      ({ row }) => row.querySelector(`[role=treeitem]:is(${rows})`) && row.querySelector(actions)
     )
     .map(({ i }) => i);
 }
@@ -401,4 +402,75 @@ test("connections and agents: Connect draws one glyph", async ({ page }) => {
   expect(glyphs.connections.length, "connection rows offer Connect").toBeGreaterThan(0);
   expect(glyphs.agents.length, "an offline agent offers Connect").toBeGreaterThan(0);
   expect(new Set([...glyphs.connections, ...glyphs.agents])).toEqual(new Set(["lucide-play"]));
+});
+
+/** Where focus is: the focused row's test id, or `outside` the Remote agents section. */
+function focusedInAgents(): string {
+  const el = document.activeElement as HTMLElement | null;
+  if (!el?.closest("[data-agent-list]")) return `outside:${el?.dataset.testid ?? el?.tagName}`;
+  return el.dataset.testid ?? el.tagName;
+}
+
+/**
+ * #8593: the Remote agents section is one roving tree, as the saved tree is.
+ * Its headers are tree items with `aria-expanded`; one Tab crosses the
+ * section; Up/Down move across saved connections and agents; Right asks to
+ * expand an agent; a failed agent's steps are reached by Tab from its row only.
+ */
+test("agents: the Remote agents section is one roving tree", async ({ page }) => {
+  await boot(page, "dark", "connections", WIDE);
+  const lab = page.locator("[data-testid=agent-row-agent-lab]");
+  await lab.waitFor();
+  const section = page.locator("[data-agent-list]");
+  await expect(section).toHaveAttribute("role", "tree");
+  await expect(lab).toHaveAttribute("role", "treeitem");
+  await expect(lab).toHaveAttribute("aria-expanded", "false");
+
+  // One Tab stop: from the first header, Tab leaves the section.
+  await lab.focus();
+  await page.keyboard.press("Tab");
+  expect(await page.evaluate(focusedInAgents)).toMatch(/^outside:/u);
+
+  // Down walks the headers; the failed agent's steps follow its row only.
+  await lab.focus();
+  await page.keyboard.press("ArrowDown");
+  expect(await page.evaluate(focusedInAgents)).toBe("agent-row-agent-edge");
+  await page.keyboard.press("ArrowDown");
+  expect(await page.evaluate(focusedInAgents)).toBe("agent-row-agent-down");
+  await page.keyboard.press("Tab");
+  expect(await page.evaluate(focusedInAgents)).toMatch(/^agent-reason-step-/u);
+  await page.keyboard.press("Shift+Tab");
+  expect(await page.evaluate(focusedInAgents)).toBe("agent-row-agent-down");
+  await page.keyboard.press("Shift+Tab");
+  expect(await page.evaluate(focusedInAgents)).toMatch(/^outside:/u);
+
+  // Up from the first header goes into the saved tree.
+  await lab.focus();
+  await page.keyboard.press("ArrowUp");
+  const savedRow = await page.evaluate(
+    () => document.activeElement?.closest("[data-connection-tree=saved]") !== null
+  );
+  expect(savedRow, "Up from the first agent reaches the saved tree").toBe(true);
+  await page.keyboard.press("ArrowDown");
+  expect(await page.evaluate(focusedInAgents)).toBe("agent-row-agent-lab");
+
+  // Right asks to expand the agent (the harness does not persist the fold).
+  await page.evaluate(() => {
+    const store = window.__visual.store as unknown as {
+      getState(): { toggleRemoteAgent(id: string): void };
+      setState(s: object): void;
+    };
+    const toggled: string[] = [];
+    (window as unknown as { __toggled: string[] }).__toggled = toggled;
+    store.setState({ toggleRemoteAgent: (id: string) => void toggled.push(id) });
+  });
+  await page.keyboard.press("ArrowRight");
+  expect(
+    await page.evaluate(() => (window as unknown as { __toggled: string[] }).__toggled)
+  ).toEqual(["agent-lab"]);
+  expect(await page.evaluate(focusedInAgents)).toBe("agent-row-agent-lab");
+  await settle(page);
+  await page
+    .locator("[data-testid=sidebar]")
+    .screenshot({ path: join(DIR, "agents--tree-keys.png") });
 });

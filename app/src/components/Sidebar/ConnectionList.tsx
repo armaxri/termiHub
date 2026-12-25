@@ -1,4 +1,4 @@
-import { memo, useState, useCallback, useEffect, useMemo, useRef } from "react";
+import { memo, useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useSiblingNames } from "@/hooks/useSiblingNames";
 import { useStableCallback } from "@/hooks/useStableCallback";
 import { JustSavedRowsContext, useIsJustSavedRow } from "@/hooks/useJustSavedRow";
@@ -117,6 +117,11 @@ import {
 import { folderDeleteDetails } from "./folderDeleteMessage";
 import { AgentNode } from "./AgentNode";
 import { AGENT_FOLDER_DRAG_TYPE, isAgentDragType } from "./AgentNode/agentTreeModel";
+import {
+  AgentSectionRovingContext,
+  createAgentSectionRoving,
+} from "./AgentNode/agentSectionRoving";
+import { focusFirstAgentRow, SAVED_TREE_ATTRIBUTE } from "./AgentNode/agentSectionKeys";
 import { subscribeRemoteAgentReveal } from "./remoteAgentReveal";
 import { ConnectionPathDialog } from "./ConnectionPathDialog";
 import {
@@ -1481,6 +1486,19 @@ function ConnectionListView() {
         })
       )
         return;
+      // Down from the last row goes on to the Remote agents (#8593).
+      if (
+        event.key === "ArrowDown" &&
+        !event.shiftKey &&
+        !event.altKey &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        index === treeNodes.length - 1 &&
+        focusFirstAgentRow(event.currentTarget)
+      ) {
+        event.preventDefault();
+        return;
+      }
       switch (event.key) {
         case " ": {
           event.preventDefault();
@@ -2018,6 +2036,11 @@ function ConnectionListView() {
         : remoteAgents,
     [normalizedAgentQuery, remoteAgents, agentNameMatches, agentTreeFilters]
   );
+  // The Remote agents section is one roving tree with one Tab stop (#8593).
+  const [agentRoving] = useState(createAgentSectionRoving);
+  useLayoutEffect(() => {
+    agentRoving.setAgents(visibleAgents.map((a) => a.id));
+  }, [agentRoving, visibleAgents]);
 
   // Keyboard / menu alternative to dragging an agent node (#4641): move it one
   // place up or down among the agents the sidebar shows, through the same
@@ -2263,8 +2286,12 @@ function ConnectionListView() {
                       className="connection-list__agents-scroll"
                       data-testid="remote-agents-scroll"
                       data-agent-list
+                      // One roving tree of the agents and their rows (#8593).
+                      role={visibleAgents.length > 0 ? "tree" : undefined}
+                      aria-label={visibleAgents.length > 0 ? "Remote agents" : undefined}
                     >
-                      {/*
+                      <AgentSectionRovingContext.Provider value={agentRoving}>
+                        {/*
                       Every agent renders at its natural content height so the
                       whole list overflows and scrolls in this container — an
                       expanded agent's tree is not squeezed into a flex slice
@@ -2272,21 +2299,22 @@ function ConnectionListView() {
                       scroll while clipping expanded content), it just makes the
                       list taller and reachable by scrolling (#2116).
                     */}
-                      {visibleAgents.map((agent) => (
-                        <AgentNode
-                          key={agent.id}
-                          agent={agent}
-                          // A name-matched agent shows its full tree (no content
-                          // filter); one surfaced only by a child match keeps the
-                          // query so just the matching connections show (#2485).
-                          filterQuery={agentNameMatches(agent) ? "" : filterQuery}
-                          // Every row the query matches shows the matched text,
-                          // a name-matched agent's too (#6848).
-                          highlightQuery={normalizedAgentQuery}
-                          canMoveBy={canMoveAgentBy}
-                          onMoveBy={moveAgentBy}
-                        />
-                      ))}
+                        {visibleAgents.map((agent) => (
+                          <AgentNode
+                            key={agent.id}
+                            agent={agent}
+                            // A name-matched agent shows its full tree (no content
+                            // filter); one surfaced only by a child match keeps the
+                            // query so just the matching connections show (#2485).
+                            filterQuery={agentNameMatches(agent) ? "" : filterQuery}
+                            // Every row the query matches shows the matched text,
+                            // a name-matched agent's too (#6848).
+                            highlightQuery={normalizedAgentQuery}
+                            canMoveBy={canMoveAgentBy}
+                            onMoveBy={moveAgentBy}
+                          />
+                        ))}
+                      </AgentSectionRovingContext.Provider>
                       {!normalizedAgentQuery && remoteAgents.length === 0 && (
                         // The empty section names its action (#5851).
                         <SidebarEmptyState
@@ -2496,6 +2524,7 @@ function RootDropZone({
           role="tree"
           aria-label="Connections"
           aria-multiselectable="true"
+          {...{ [SAVED_TREE_ATTRIBUTE]: "saved" }}
         >
           {isCreatingFolder && (
             <InlineFolderInput
