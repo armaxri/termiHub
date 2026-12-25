@@ -37,6 +37,7 @@ import type {
   WindowCloseDirtyEditor,
   WindowCloseOtherTab,
   WindowCloseRequest,
+  QuitReason,
 } from "@/types/window";
 import type { TerminalTab } from "@/types/terminal";
 import {
@@ -214,10 +215,13 @@ export interface WindowManagementSlice {
    * `ownsServices`: this window asks about the services that have connections open
    * (#6028), so that a quit asks once, not in every window.
    *
+   * `reason`: a restart termiHub starts (#8569) asks the same question, and
+   * the dialog is worded for it.
+   *
    * Unlike a window close, nothing is detached or ended here: another window
    * may still cancel the quit, and the app exit itself ends the sessions.
    */
-  prepareAppQuit: (ownsServices?: boolean) => "ready" | "prompt";
+  prepareAppQuit: (ownsServices?: boolean, reason?: QuitReason) => "ready" | "prompt";
   /**
    * End this window's connections that are still starting (#5112), for a
    * window that is about to close: from now on a create that resolves is closed
@@ -598,7 +602,7 @@ export const createWindowManagementSlice: StateCreator<AppState, [], [], WindowM
     return "prompt";
   },
 
-  prepareAppQuit: (ownsServices = true) => {
+  prepareAppQuit: (ownsServices = true, reason = "quit") => {
     const tabs = collectWindowTabs(get());
     // Asked about once, in the window that owns them (#6028).
     const services = ownsServices ? servicesField(get()) : {};
@@ -622,7 +626,7 @@ export const createWindowManagementSlice: StateCreator<AppState, [], [], WindowM
       pendingWindowClose: {
         sessions,
         otherWindows: [],
-        mode: "quit",
+        mode: reason,
         ...(dirtyEditors.length > 0 ? { dirtyEditors } : {}),
         ...recording,
         ...runs,

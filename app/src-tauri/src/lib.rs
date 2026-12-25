@@ -1016,6 +1016,9 @@ pub fn run() -> anyhow::Result<()> {
             commands::window::quit_window_prompting,
             commands::window::quit_window_listening,
             commands::window::cancel_quit,
+            // A restart termiHub starts asks the quit's question (#8569)
+            commands::window::quit_request_reason,
+            commands::window::request_restart_consent,
             // Windows/Linux app chrome (#7187)
             commands::window::request_app_quit,
             commands::window::set_window_appearance,

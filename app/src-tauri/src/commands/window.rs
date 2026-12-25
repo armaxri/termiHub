@@ -18,7 +18,9 @@ use crate::session::graphical_manager::GraphicalSessionManager;
 use crate::session::manager::SessionManager;
 use crate::utils::errors::TerminalError;
 use crate::window::events::WindowEventSink;
-use crate::window::quit::{finish_if_ready, QuitCoordinator, QUIT_CANCELLED_EVENT};
+use crate::window::quit::{
+    finish_if_ready, start_restart_flow, QuitCoordinator, QuitReason, QUIT_CANCELLED_EVENT,
+};
 use crate::window::{
     elect_session_saver, superseded_notification, HandoffRecord, WindowLayoutReport, WindowManager,
     MAIN_WINDOW_LABEL,
@@ -598,6 +600,30 @@ pub fn quit_window_listening(window: WebviewWindow, quit: State<'_, QuitCoordina
 #[tauri::command]
 pub fn quit_window_prompting(window: WebviewWindow, quit: State<'_, QuitCoordinator>) {
     quit.ack_prompting(window.label());
+}
+
+/// Why the windows are asked right now (#8569): `"quit"`, or the restart
+/// termiHub wants to make (`"restartToUpdate"`, `"restoreAndRestart"`,
+/// `"undoRestoreAndRestart"`). A window words its decision dialog with it.
+#[tauri::command]
+pub fn quit_request_reason(quit: State<'_, QuitCoordinator>) -> QuitReason {
+    quit.reason()
+}
+
+/// Ask every window whether termiHub may restart for `reason` (#8569), with
+/// the same decision a quit asks: a window that would end a live session or
+/// discard an unsaved editor shows the dialog. Resolves `true` once every
+/// window agreed (at once when none would lose anything) and `false` when one
+/// cancels or another quit or restart is already waiting for an answer. It
+/// never restarts the app itself: the caller does, after a `true`.
+#[tauri::command]
+pub async fn request_restart_consent(app: AppHandle, reason: QuitReason) -> Result<bool, String> {
+    if reason == QuitReason::Quit {
+        return Err("A quit is not a restart; use request_app_quit.".to_string());
+    }
+    let (consent, answer) = tokio::sync::oneshot::channel();
+    start_restart_flow(&app, reason, consent);
+    Ok(answer.await.unwrap_or(false))
 }
 
 /// The user cancelled a pending explicit quit in some window (#4296). The app

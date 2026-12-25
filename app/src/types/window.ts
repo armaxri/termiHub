@@ -308,10 +308,20 @@ export interface WindowCloseRequest {
    * Why the dialog is up (#4296). `"close"` (the default when absent) closes
    * this window; `"quit"` answers an app-wide quit (Cmd+Q / menu Quit), which
    * the backend completes once every window agreed, so moving tabs to another
-   * window is not offered.
+   * window is not offered. A restart termiHub starts (#8569) is answered the
+   * same way as a quit, worded for that restart.
    */
-  mode?: "close" | "quit";
+  mode?: "close" | QuitReason;
 }
+
+/**
+ * A restart termiHub starts itself (#8569): "Restart to update", "Restore and
+ * restart" and "Undo and restart". Each asks every window first, as a quit does.
+ */
+export type AppRestartReason = "restartToUpdate" | "restoreAndRestart" | "undoRestoreAndRestart";
+
+/** Why every window is asked to agree (#8569): an app quit, or a restart. */
+export type QuitReason = "quit" | AppRestartReason;
 
 /** A recording listed in the window-close decision dialog (#5818). */
 export interface WindowCloseRecording {

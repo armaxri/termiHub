@@ -29,6 +29,7 @@ const quitWindowReady = vi.fn();
 const quitWindowPrompting = vi.fn();
 const quitWindowListening = vi.fn();
 const cancelQuit = vi.fn();
+const quitRequestReason = vi.fn();
 const closeTerminal = vi.fn();
 const detachPersistentTab = vi.fn();
 
@@ -42,6 +43,7 @@ vi.mock("@/services/api", () => ({
   quitWindowPrompting: (...args: unknown[]) => quitWindowPrompting(...args),
   quitWindowListening: (...args: unknown[]) => quitWindowListening(...args),
   cancelQuit: (...args: unknown[]) => cancelQuit(...args),
+  quitRequestReason: (...args: unknown[]) => quitRequestReason(...args),
   closeTerminal: (...args: unknown[]) => closeTerminal(...args),
   detachPersistentTab: (...args: unknown[]) => detachPersistentTab(...args),
 }));
@@ -87,6 +89,7 @@ describe("app quit request (#4296)", () => {
     quitWindowPrompting.mockReset().mockResolvedValue(undefined);
     quitWindowListening.mockReset().mockResolvedValue(false);
     cancelQuit.mockReset().mockResolvedValue(undefined);
+    quitRequestReason.mockReset().mockResolvedValue("quit");
     closeTerminal.mockReset().mockResolvedValue(undefined);
     detachPersistentTab.mockReset().mockResolvedValue(undefined);
     destroy.mockClear();
@@ -221,6 +224,84 @@ describe("app quit request (#4296)", () => {
     // The backend exits the whole app; the window is not destroyed on its own.
     expect(destroy).not.toHaveBeenCalled();
     expect(useAppStore.getState().pendingWindowClose).toBeNull();
+  });
+
+  describe("a restart termiHub starts asks the same question (#8569)", () => {
+    it("shows the close decision worded for Restart to update, and Cancel keeps everything", async () => {
+      quitRequestReason.mockResolvedValue("restartToUpdate");
+      seedLiveTab("s1");
+      renderDialog();
+
+      await act(async () => {
+        await handleAppQuitRequested();
+      });
+
+      expect(quitWindowPrompting).toHaveBeenCalledTimes(1);
+      expect(quitWindowReady).not.toHaveBeenCalled();
+      expect(useAppStore.getState().pendingWindowClose?.mode).toBe("restartToUpdate");
+      expect(q("close-window-decision-dialog").textContent).toContain(
+        "Restart termiHub to update?"
+      );
+      expect(q("close-window-decision-end").textContent).toContain(
+        "Restart and update, end 1 session"
+      );
+      expect(q("close-window-decision-move")).toBeNull();
+
+      await act(async () => {
+        q("close-window-decision-cancel").click();
+      });
+
+      // Cancel calls the restart off in every window; nothing is ended here.
+      expect(cancelQuit).toHaveBeenCalledTimes(1);
+      expect(quitWindowReady).not.toHaveBeenCalled();
+      expect(closeTerminal).not.toHaveBeenCalled();
+      expect(useAppStore.getState().pendingWindowClose).toBeNull();
+    });
+
+    it("agrees to Restore and restart in the dialog without ending the sessions itself", async () => {
+      quitRequestReason.mockResolvedValue("restoreAndRestart");
+      const tabId = useAppStore
+        .getState()
+        .addTab("nginx.conf", "local", undefined, { contentType: "editor" });
+      useAppStore.getState().setEditorDirty(tabId, true);
+      renderDialog();
+
+      await act(async () => {
+        await handleAppQuitRequested();
+      });
+
+      expect(q("close-window-decision-dialog").textContent).toContain(
+        "Restore and restart termiHub?"
+      );
+      expect(q("close-window-decision-end").textContent).toContain(
+        "Restore and restart, discard 1 editor"
+      );
+      await act(async () => {
+        q("close-window-decision-end").click();
+      });
+      expect(quitWindowReady).toHaveBeenCalledTimes(1);
+      expect(destroy).not.toHaveBeenCalled();
+    });
+
+    it("agrees at once when only background sessions are open", async () => {
+      quitRequestReason.mockResolvedValue("restartToUpdate");
+      seedLiveTab("s1", "pc-1");
+
+      await handleAppQuitRequested();
+
+      expect(quitWindowReady).toHaveBeenCalledTimes(1);
+      expect(quitWindowPrompting).not.toHaveBeenCalled();
+      expect(useAppStore.getState().pendingWindowClose).toBeNull();
+    });
+
+    it("answers as a quit when the reason cannot be read", async () => {
+      quitRequestReason.mockRejectedValue(new Error("gone"));
+      seedLiveTab("s1");
+
+      await handleAppQuitRequested();
+
+      expect(useAppStore.getState().pendingWindowClose?.mode).toBe("quit");
+    });
   });
 
   it("prompts for an unsaved editor", async () => {

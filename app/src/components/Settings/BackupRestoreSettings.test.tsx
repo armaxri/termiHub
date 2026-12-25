@@ -26,6 +26,8 @@ vi.mock("@/services/api", async () => {
     previewBackupRestore: vi.fn(),
     applyBackupRestore: vi.fn(),
     restartAfterBackupRestore: vi.fn(),
+    // Every window agrees to the restart unless a test says otherwise (#8569).
+    requestRestartConsent: vi.fn(() => Promise.resolve(true)),
     listRestoredOff: vi.fn(),
     dismissRestoredOff: vi.fn(),
   };
@@ -49,6 +51,7 @@ import {
   previewBackupRestore,
   readBackupHeader,
   restartAfterBackupRestore,
+  requestRestartConsent,
   saveBackupFile,
 } from "@/services/api";
 
@@ -701,7 +704,35 @@ describe("BackupRestoreSettings", () => {
       // A safety copy is saved first by default, named after the file (#6811).
       { safetyCopy: true, source: "backup.json" }
     );
+    expect(requestRestartConsent).toHaveBeenCalledWith("restoreAndRestart");
     expect(restartAfterBackupRestore).toHaveBeenCalled();
+  });
+
+  it("restores nothing when the restart is cancelled in the close decision (#8569)", async () => {
+    render("master_password");
+    vi.mocked(openFileDialog).mockResolvedValue("/tmp/backup.json");
+    vi.mocked(readTextFile).mockResolvedValue(BACKUP_JSON);
+    vi.mocked(readBackupHeader).mockResolvedValue({
+      createdAt: "2026-09-26T00:00:00Z",
+      appVersion: "0.1.0",
+      encrypted: true,
+      needsPassphrase: true,
+    });
+    vi.mocked(previewBackupRestore).mockResolvedValue(PREVIEW);
+    vi.mocked(requestRestartConsent).mockResolvedValueOnce(false);
+
+    await click("backup-restore-btn");
+    await click("backup-restore-choose-file");
+    setInputValue("backup-restore-passphrase", PASSPHRASE);
+    await click("backup-restore-preview");
+    await click("backup-restore-include-settings");
+    await click("backup-restore-submit");
+
+    expect(requestRestartConsent).toHaveBeenCalledWith("restoreAndRestart");
+    expect(applyBackupRestore).not.toHaveBeenCalled();
+    expect(restartAfterBackupRestore).not.toHaveBeenCalled();
+    // The restore dialog stays open with the choices, for a later try.
+    expect(query("backup-restore-submit")).not.toBeNull();
   });
 
   it("shows why a backup file cannot be read", async () => {

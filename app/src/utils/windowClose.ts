@@ -21,7 +21,60 @@
 import type { CommandActivity } from "@/services/commandMarks";
 import { joinWords, quoteName } from "@/utils/joinWords";
 import type { TerminalTab } from "@/types/terminal";
-import type { WindowCloseSessionActivity, WindowCloseSessionRow } from "@/types/window";
+import type {
+  WindowCloseRequest,
+  WindowCloseSessionActivity,
+  WindowCloseSessionRow,
+} from "@/types/window";
+
+/** What the decision dialog answers: a window close, an app quit or a restart (#8569). */
+export type WindowCloseMode = NonNullable<WindowCloseRequest["mode"]>;
+
+/** The words the decision dialog uses for one {@link WindowCloseMode}. */
+export interface WindowCloseWords {
+  /** The dialog title: `Close this window?`, `Quit termiHub?`. */
+  title: string;
+  /** The verb on the buttons: `Close`, `Quit`, `Restart and update`. */
+  verb: string;
+  /** The verb inside a sentence: `closing`, `quitting`, `restarting`. */
+  doing: string;
+}
+
+const WINDOW_CLOSE_WORDS: Record<WindowCloseMode, WindowCloseWords> = {
+  close: { title: "Close this window?", verb: "Close", doing: "closing" },
+  quit: { title: "Quit termiHub?", verb: "Quit", doing: "quitting" },
+  // A restart termiHub starts asks the same question as a quit (#8569).
+  restartToUpdate: {
+    title: "Restart termiHub to update?",
+    verb: "Restart and update",
+    doing: "restarting",
+  },
+  restoreAndRestart: {
+    title: "Restore and restart termiHub?",
+    verb: "Restore and restart",
+    doing: "restarting",
+  },
+  undoRestoreAndRestart: {
+    title: "Undo the restore and restart termiHub?",
+    verb: "Undo and restart",
+    doing: "restarting",
+  },
+};
+
+/**
+ * The dialog's words for `mode` (#8569). `true` and `false` stand for a quit
+ * and a window close, as the callers that only know those two pass them.
+ */
+export function windowCloseWords(mode: WindowCloseMode | boolean | undefined): WindowCloseWords {
+  if (mode === true) return WINDOW_CLOSE_WORDS.quit;
+  if (mode === false || mode === undefined) return WINDOW_CLOSE_WORDS.close;
+  return WINDOW_CLOSE_WORDS[mode];
+}
+
+/** Whether `mode` answers an app-wide quit or restart rather than one window's close. */
+export function windowCloseIsAppWide(mode: WindowCloseMode | undefined): boolean {
+  return mode !== undefined && mode !== "close";
+}
 
 /**
  * Classify the live (session-bearing) tabs of a window into per-session close
@@ -146,7 +199,7 @@ function counted(count: number, noun: string): string {
 export function windowCloseOutcomeSentence(
   sessions: ReadonlyArray<WindowCloseSessionRow>,
   runs: number,
-  isQuit: boolean
+  mode: WindowCloseMode | boolean
 ): string {
   const kept = sessions.filter((s) => !s.starting && s.outcome === "detach").length;
   const ended = sessions.length - kept;
@@ -158,24 +211,28 @@ export function windowCloseOutcomeSentence(
       : []),
     ...(runs > 0 ? [`stops ${counted(runs, "automation")}`] : []),
   ];
-  return `${isQuit ? "Quitting" : "Closing"} ${joinWords(does)}.`;
+  const doing = windowCloseWords(mode).doing;
+  return `${doing.charAt(0).toUpperCase()}${doing.slice(1)} ${joinWords(does)}.`;
 }
 
 /**
  * The destructive button's label, naming everything it destroys (#6889):
  * `Close, end 1 session and discard 2 editors`, `Quit and end 2 sessions`,
- * `Close and discard 1 editor`. `null` when it ends and discards nothing.
+ * `Close and discard 1 editor`. A restart's verb already holds an "and"
+ * (#8569), so it takes a comma: `Restart and update, end 1 session`. `null`
+ * when it ends and discards nothing.
  */
 export function windowCloseEndLabel(
-  isQuit: boolean,
+  mode: WindowCloseMode | boolean,
   endedSessions: number,
   discardedEditors: number
 ): string | null {
-  const verb = isQuit ? "Quit" : "Close";
+  const verb = windowCloseWords(mode).verb;
   const end = endedSessions > 0 ? `end ${counted(endedSessions, "session")}` : null;
   const discard = discardedEditors > 0 ? `discard ${counted(discardedEditors, "editor")}` : null;
   if (end && discard) return `${verb}, ${end} and ${discard}`;
-  if (end ?? discard) return `${verb} and ${end ?? discard}`;
+  const one = end ?? discard;
+  if (one) return verb.includes(" and ") ? `${verb}, ${one}` : `${verb} and ${one}`;
   return null;
 }
 
