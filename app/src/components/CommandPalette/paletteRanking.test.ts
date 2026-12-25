@@ -3,8 +3,23 @@ import type { OpenTabPlace } from "@/store/openTabPlaces";
 import type { PaletteEntry } from "./paletteEntry";
 import { emptyQuerySections, isGoneTarget, searchSections } from "./paletteRanking";
 
-function command(key: string, label: string, available = true): PaletteEntry {
-  return { kind: "command", key, label, accelerator: null, available, aliases: [], run: () => {} };
+function command(
+  key: string,
+  label: string,
+  available = true,
+  aliases: string[] = []
+): PaletteEntry {
+  return { kind: "command", key, label, accelerator: null, available, aliases, run: () => {} };
+}
+
+function connection(id: string, name: string): PaletteEntry {
+  return {
+    kind: "connection",
+    key: `connection:${id}`,
+    label: name,
+    host: "",
+    connection: { id, name } as never,
+  };
 }
 
 function workspace(id: string, name: string): PaletteEntry {
@@ -17,14 +32,14 @@ function workspace(id: string, name: string): PaletteEntry {
   };
 }
 
-function setting(id: string, label: string): PaletteEntry {
+function setting(id: string, label: string, aliases: string[] = []): PaletteEntry {
   return {
     kind: "setting",
     key: `setting:${id}`,
     label,
     category: "general",
     page: "General",
-    aliases: [],
+    aliases,
   };
 }
 
@@ -43,10 +58,41 @@ describe("emptyQuerySections (#6478, #6676)", () => {
     expect(keysOf(sections[0].entries)).toEqual(["workspace:w"]);
   });
 
-  it("puts entries that can run before those that cannot", () => {
+  it("leaves out what cannot run here, Recent included (#8535)", () => {
     const entries = [command("command:off", "Off", false), command("command:on", "On")];
-    const [commands] = emptyQuerySections(entries, []);
-    expect(keysOf(commands.entries)).toEqual(["command:on", "command:off"]);
+    const sections = emptyQuerySections(entries, ["command:off"]);
+    expect(sections.map((s) => s.id)).toEqual(["commands"]);
+    expect(keysOf(sections[0].entries)).toEqual(["command:on"]);
+  });
+
+  describe("Get started (#8535)", () => {
+    const firstSteps = [
+      command("command:quit-app", "Quit termiHub"),
+      command("command:restore-backup", "Restore from backup…"),
+      command("command:import-from-tool", "Import from another tool…"),
+      command("command:new-terminal", "New terminal"),
+      command("command:new-connection", "New connection…"),
+    ];
+
+    it("leads with the first steps, in order and once, while nothing is saved", () => {
+      const sections = emptyQuerySections(firstSteps, ["command:new-terminal"]);
+      expect(sections.map((s) => [s.id, s.label])).toEqual([
+        ["get-started", "Get started"],
+        ["commands", "Commands"],
+      ]);
+      expect(keysOf(sections[0].entries)).toEqual([
+        "command:new-connection",
+        "command:new-terminal",
+        "command:import-from-tool",
+        "command:restore-backup",
+      ]);
+      expect(keysOf(sections[1].entries)).toEqual(["command:quit-app"]);
+    });
+
+    it("is gone once a connection is saved", () => {
+      const sections = emptyQuerySections([...firstSteps, connection("c", "Prod")], []);
+      expect(sections.map((s) => s.id)).toEqual(["connections", "commands"]);
+    });
   });
 
   it("never lists settings without a search", () => {
@@ -55,12 +101,44 @@ describe("emptyQuerySections (#6478, #6676)", () => {
 });
 
 describe("searchSections (#6675, #7930)", () => {
-  it("lists matching settings in their own part after the ranked results", () => {
+  it("ranks settings among the results, after an equally good command (#8536)", () => {
     const entries = [setting("s", "Font size"), command("command:f", "Font zoom in")];
     const sections = searchSections(entries, "font");
-    expect(sections.map((s) => [s.id, s.label])).toEqual([
-      ["results", null],
-      ["settings", "Settings"],
+    expect(sections.map((s) => [s.id, s.label])).toEqual([["results", null]]);
+    expect(keysOf(sections[0].entries)).toEqual(["command:f", "setting:s"]);
+  });
+
+  it("ranks a contiguous match of any kind above a scattered-letter command (#8536)", () => {
+    const entries = [
+      // t-h-e-m-e in order, but never together.
+      command("command:svc", "Toggle the menu here"),
+      setting("theme", "Theme", ["dark", "light"]),
+      setting("contrast", "Contrast", ["high contrast theme"]),
+    ];
+    expect(keysOf(searchSections(entries, "theme")[0].entries)).toEqual([
+      "setting:theme",
+      "setting:contrast",
+      "command:svc",
+    ]);
+    expect(keysOf(searchSections(entries, "dark")[0].entries)[0]).toBe("setting:theme");
+  });
+
+  it("ranks a word a command is found by above a scattered match in a label", () => {
+    const entries = [
+      command("command:svc", "Show keyboard shortcuts"),
+      command("command:new", "New connection…", true, ["SSH", "Serial"]),
+    ];
+    expect(keysOf(searchSections(entries, "ssh")[0].entries)).toEqual([
+      "command:new",
+      "command:svc",
+    ]);
+  });
+
+  it("finds a setting by every word of the query, below a contiguous match", () => {
+    const entries = [setting("theme", "Theme", ["dark"]), command("command:d", "Dark theme demo")];
+    expect(keysOf(searchSections(entries, "dark theme")[0].entries)).toEqual([
+      "command:d",
+      "setting:theme",
     ]);
   });
 

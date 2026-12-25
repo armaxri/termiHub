@@ -7,8 +7,10 @@
  *   long command and service lists last (#6676);
  * - a command that can do nothing here says why on its row, in readable text,
  *   not italic, and the row's reason stays inside the dialog;
- * - a search finds settings, listed last under their own label, and a search
- *   that finds nothing names what was typed and offers to search Settings
+ * - on a fresh profile the empty palette leads with "Get started" (New
+ *   connection… first) and lists no command that cannot run (#8535);
+ * - a search finds settings, ranked in with the rest by how well they match
+ *   (#8536), and a search that finds nothing names what was typed and offers to search Settings
  *   for it (#6675); a miss that reads as a host offers a new connection to it
  *   first, and that opens the connection editor with the host filled in (#6685);
  * - the shortcuts overlay lists "Show keyboard shortcuts" once, with both keys,
@@ -112,6 +114,29 @@ for (const viewport of [
         await shoot(page, "empty");
       });
 
+      test("a fresh profile's empty list leads with Get started", async ({ page }) => {
+        await boot(page, theme, { populated: false });
+        await openWith(page, "setCommandPaletteOpen");
+        await page.locator(id("command-palette-input")).waitFor();
+        await expect(page.locator(".command-palette__section-label").first()).toHaveText(
+          "Get started"
+        );
+        const first = page.locator('[role="option"]').first();
+        await expect(first).toHaveAttribute(
+          "data-testid",
+          "command-palette-item-command:new-connection"
+        );
+        await expect(first).toBeInViewport();
+        await expect(
+          page.locator(id("command-palette-item-command:import-from-tool"))
+        ).toBeVisible();
+        await expect(page.locator(id("command-palette-item-command:restore-backup"))).toBeVisible();
+        // Only what can run (#8535): a search finds the rest, with its reason.
+        await expect(page.locator('[role="option"][aria-disabled="true"]')).toHaveCount(0);
+        await audit(page, PALETTE, "fresh-empty");
+        await shoot(page, "fresh-empty");
+      });
+
       test("a command that cannot run says why on its row", async ({ page }) => {
         await boot(page, theme);
         await openWith(page, "setCommandPaletteOpen");
@@ -137,15 +162,21 @@ for (const viewport of [
         await shoot(page, "disabled-reason");
       });
 
-      test("a search lists settings last and a miss offers a settings search", async ({ page }) => {
+      test("a search ranks settings in and a miss offers a settings search", async ({ page }) => {
         await boot(page, theme);
         await openWith(page, "setCommandPaletteOpen");
         const input = page.locator(id("command-palette-input"));
         await input.fill("scrollback");
-        await expect(page.locator(id("command-palette-section-settings"))).toHaveText("Settings");
         await expect(
           page.locator(id("command-palette-item-setting:scrollbackBuffer"))
         ).toBeVisible();
+        // The Theme setting beats commands that only hold t-h-e-m-e scattered (#8536).
+        await input.fill("theme");
+        await expect(page.locator('[role="option"]').first()).toHaveAttribute(
+          "data-testid",
+          "command-palette-item-setting:theme"
+        );
+        await input.fill("scrollback");
         await audit(page, PALETTE, "settings");
         await shoot(page, "settings");
 

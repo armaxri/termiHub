@@ -180,7 +180,7 @@ function serviceModelEntries(
  * One entry per kind of service that can be made from here, with the glyph
  * its New menu entry and its rows draw (#8419).
  */
-function newServiceEntries(): PaletteEntry[] {
+export function newServiceEntries(): PaletteEntry[] {
   return newServiceGroups().flatMap((group) =>
     group.entries.map((entry): PaletteEntry => {
       const label = tf("service.palette.new", {

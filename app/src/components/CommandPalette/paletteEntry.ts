@@ -174,7 +174,13 @@ export type PaletteEntry =
     };
 
 /** The palette's sub-picker, or `"root"` for the root command list. */
-export type PaletteMode = "root" | "broadcast" | "browse-files" | "favorite" | "tabs";
+export type PaletteMode =
+  | "root"
+  | "broadcast"
+  | "browse-files"
+  | "favorite"
+  | "tabs"
+  | "new-service";
 
 /** A sub-picker's back button, search hint and empty line. */
 export const PICKERS: Record<
@@ -200,6 +206,11 @@ export const PICKERS: Record<
     title: "Go to tab…",
     placeholder: "Type part of an open tab's name…",
     empty: "No matching tabs.",
+  },
+  "new-service": {
+    title: "New service…",
+    placeholder: "Pick what the new service does…",
+    empty: "No matching kinds of service.",
   },
 };
 

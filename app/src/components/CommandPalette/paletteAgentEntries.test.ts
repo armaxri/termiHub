@@ -147,7 +147,9 @@ describe("remoteAgentEntries (#8516)", () => {
 
   it("lists agents and their actions under Remote agents on the empty list", () => {
     const sections = emptyQuerySections(remoteAgentEntries(sources([agent()])), []);
-    expect(sections.map((s) => s.label)).toEqual(["Remote agents"]);
+    // With nothing saved, "New remote agent" leads Get started (#8535).
+    expect(sections.map((s) => s.label)).toEqual(["Get started", "Remote agents"]);
+    expect(sections[1].entries.map((e) => e.key)).toContain("agent:pi");
   });
 
   it("runs the row's own action on the agent's row; New connection opens the editor", () => {
