@@ -7,7 +7,7 @@
 import { storeCredential } from "@/services/api";
 import type { RequestPassword } from "@/store/slices/passwordPromptSlice";
 import type { RemoteAgentDefinition } from "@/types/connection";
-import { isAuthFailure } from "@/utils/backendErrorCode";
+import { authFailureSecretCanHelp } from "@/utils/backendErrorCode";
 import { saveAfterStorageChoice } from "@/utils/credentialStorageChoice";
 import { ensureCredentialStoreUnlocked } from "@/utils/ensureCredentialStoreUnlocked";
 import { errorMessage } from "@/utils/errorMessage";
@@ -95,8 +95,10 @@ export async function connectAgentWithCredentials(
     await connectRemoteAgent(agent.id, password);
   } catch (err) {
     // Gate the stored-credential replacement on the typed, locale-independent
-    // auth signal, never on the English text of an error.
-    if (!resolution.usedStoredCredential || !isAuthFailure(err)) throw err;
+    // auth signal, never on the English text of an error. A server that does
+    // not accept password sign-in is never asked again (#8842): the error
+    // says what it accepts instead.
+    if (!resolution.usedStoredCredential || !authFailureSecretCanHelp(err)) throw err;
     // The saved password is KEPT (#5156): a rejection can be transient, so only
     // the user replaces it, and only after the retry connects.
     const retry = sharedCredential

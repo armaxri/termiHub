@@ -218,8 +218,11 @@ function setClassifiedSpawnError(tabId: string, err: unknown): void {
     .setTerminalSpawnError(
       tabId,
       parsed.message,
-      connectionErrorKindFromCode(parsed.code),
-      parsed.refusedHostKey
+      connectionErrorKindFromCode(parsed.code, parsed.authFailure),
+      parsed.refusedHostKey,
+      parsed.authFailure?.reason === "methodNotOffered"
+        ? parsed.authFailure.acceptedMethods
+        : undefined
     );
 }
 
