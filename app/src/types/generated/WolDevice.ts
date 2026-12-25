@@ -3,4 +3,10 @@
 /**
  * A saved Wake-on-LAN device.
  */
-export type WolDevice = { id: string, name: string, mac: string, broadcast: string, port: number, };
+export type WolDevice = { id: string, name: string, mac: string, broadcast: string, port: number, 
+/**
+ * Host name or address of the device, used to offer a follow-up ping
+ * after a wake (#8818). Optional: devices saved before it existed load
+ * without one.
+ */
+host?: string, };
