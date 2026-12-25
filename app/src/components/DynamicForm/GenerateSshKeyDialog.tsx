@@ -1,9 +1,13 @@
 import { useEffect, useState } from "react";
-import { Copy, ServerCog } from "lucide-react";
-import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
+import { ServerCog } from "lucide-react";
 import { Modal, Button, Field, Input, InlineStatus, Textarea } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { generateSshKey, sshKeygenDefaults, type GeneratedSshKey } from "@/services/api";
+import {
+  CopyPublicKeyButton,
+  CopyPublicKeyResult,
+  useCopyPublicKey,
+} from "@/components/CopyPublicKey";
 import { NewSecretFields } from "@/components/CredentialStorage/NewSecretFields";
 import { validateNewSecret } from "@/utils/newSecretRules";
 import { errorMessage } from "@/utils/errorMessage";
@@ -49,7 +53,7 @@ export function GenerateSshKeyDialog({
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<GeneratedSshKey | null>(null);
-  const [copyStatus, setCopyStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const copy = useCopyPublicKey({ publicKey: result?.publicKey ?? "" });
   // The new key has a passphrase; the value itself is handed off, not kept.
   const [hasPassphrase, setHasPassphrase] = useState(false);
   const handoff = useKeyPassphraseHandoff();
@@ -61,7 +65,6 @@ export function GenerateSshKeyDialog({
     setConfirm("");
     setError(null);
     setResult(null);
-    setCopyStatus(null);
     setHasPassphrase(false);
     let cancelled = false;
     void withLoggedFallback(sshKeygenDefaults(), null, "ssh_keygen", "read key defaults").then(
@@ -101,16 +104,6 @@ export function GenerateSshKeyDialog({
       }
     } catch (err) {
       setError(errorMessage(err));
-    }
-  };
-
-  const handleCopy = async () => {
-    if (!result) return;
-    try {
-      await writeClipboard(result.publicKey);
-      setCopyStatus({ ok: true, text: "Public key copied to the clipboard." });
-    } catch (err) {
-      setCopyStatus({ ok: false, text: `Could not copy the public key: ${errorMessage(err)}` });
     }
   };
 
@@ -216,13 +209,7 @@ export function GenerateSshKeyDialog({
           )}
         </div>
       )}
-      {copyStatus && (
-        <InlineStatus
-          kind={copyStatus.ok ? "success" : "error"}
-          message={copyStatus.text}
-          testId="generate-ssh-key-copy-status"
-        />
-      )}
+      <CopyPublicKeyResult status={copy.status} testId="generate-ssh-key-copy-status" />
     </div>
   );
 
@@ -234,16 +221,7 @@ export function GenerateSshKeyDialog({
       footer={
         result ? (
           <>
-            <Button
-              key="copy"
-              variant="secondary"
-              icon={<Copy size={ICON_SIZE.sm} aria-hidden="true" />}
-              onClick={handleCopy}
-              errorToast={false}
-              data-testid="generate-ssh-key-copy"
-            >
-              Copy public key
-            </Button>
+            <CopyPublicKeyButton key="copy" action={copy} testId="generate-ssh-key-copy" />
             {onInstall && (
               <Button
                 key="install"

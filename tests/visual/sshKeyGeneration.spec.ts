@@ -86,8 +86,9 @@ for (const win of CAPTURE_WINDOWS) {
           .dispatchEvent("mousedown");
         await expect(editor.locator("[data-testid$=key-path-dropdown]")).toHaveCount(0);
         await editor.locator("[data-testid$=key-path-copy-public]").click();
+        // The one success wording of every Copy public key (#8650).
         await expect(editor.locator("[data-testid$=key-path-copy-status]")).toHaveText(
-          "Public key copied to the clipboard."
+          "Public key copied. Add it to the server's ~/.ssh/authorized_keys."
         );
         await restPointer(page);
         await CAPTURES.shoot(page, "copied-public", win, theme, EDITOR);
