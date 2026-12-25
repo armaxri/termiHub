@@ -3,9 +3,13 @@ import { Button, Tooltip } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { PaneSide } from "@/services/paneTransfer";
 
-/** Why the copy arrows are off: the remote pane has no target yet. */
+/**
+ * Why the copy arrows are off: the remote pane has no target yet, or its
+ * session's link is down or reconnecting (#8938).
+ */
 export type CopyBlocker =
   | { kind: "none" }
+  | { kind: "link-down"; reason: string }
   | { kind: "no-remote-open" }
   | { kind: "choose-remote" }
   | { kind: "waiting"; name: string };
@@ -42,6 +46,8 @@ export function copyDisabledReason(
       return "Choose a remote connection first";
     case "waiting":
       return `Waiting for ${blocker.name} to connect`;
+    case "link-down":
+      return blocker.reason;
     case "none":
       return selectedCount === 0 ? `Select items in the ${from} pane first` : null;
   }

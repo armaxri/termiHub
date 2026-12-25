@@ -44,6 +44,13 @@ import {
   type FileBrowserPathBarHandle,
 } from "@/components/Sidebar/FileBrowserPathBar";
 import { SelectionCountLine } from "@/components/Sidebar/SelectionCountLine";
+import {
+  AgentChangesBlockedContext,
+  AgentReconnectingMenuNote,
+  ChangesUnavailableReasonContext,
+} from "@/components/Sidebar/AgentReconnectingMenuNote";
+import { SessionLinkLine } from "@/components/SessionLink/sessionLinkNotice";
+import { refuseAgentChangeWhileReconnecting } from "@/utils/agentReconnectingGate";
 import { useFileListView } from "@/hooks/useFileListView";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import type { PaneSide } from "@/services/paneTransfer";
@@ -64,6 +71,7 @@ import { paneSwitchTarget } from "./paneSwitch";
 import { PaneListHeader } from "./PaneListHeader";
 import { PaneNewFolderItem, PaneRowMenuItems, paneClipboardPath } from "./PaneRowMenu";
 import { usePaneFileActions } from "./usePaneFileActions";
+import type { RemotePaneLink } from "./useRemotePaneLink";
 
 /** Focusable controls a pane offers when it has no list (the remote picker, Connect). */
 const PANE_FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select, [tabindex="0"]';
@@ -114,6 +122,12 @@ export interface TransferPaneProps {
    * for the remote pane (#3562). `null` shows the menu as unavailable.
    */
   bookmarkScope: string | null;
+  /**
+   * The remote pane's session link (#8938): while it is down or reconnecting
+   * the pane shows the file browser's lost-link line with Reconnect, dims a
+   * lost session's last listing and turns its changes off, saying why.
+   */
+  sessionLink?: RemotePaneLink;
 }
 
 /**
@@ -145,6 +159,7 @@ export function TransferPane({
   placeholder,
   placeholderAction,
   bookmarkScope,
+  sessionLink,
 }: TransferPaneProps) {
   const { path, loading, error } = listing;
   const [sort, setSort] = useState<{ key: FileSortKey; dir: SortDirection }>({
@@ -173,7 +188,22 @@ export function TransferPane({
   const pathBarRef = useRef<FileBrowserPathBarHandle>(null);
   const reducedMotion = usePrefersReducedMotion();
   const [bookmarksManageOpen, setBookmarksManageOpen] = useState(false);
-  const actions = usePaneFileActions(side, listing, side === "remote" ? title : null);
+  const paneActions = usePaneFileActions(side, listing, side === "remote" ? title : null);
+  // Why changes here are off (the session's link is down, #8938), or `null`.
+  const changesBlocked = sessionLink?.changesUnavailable ?? null;
+  const linkDown = sessionLink && sessionLink.link !== "up" ? sessionLink.link : null;
+  const stale = linkDown === "failed" || linkDown === "ended";
+  // Every path to a change (menu, key, header, empty folder) stops and says why.
+  const refused = () => refuseAgentChangeWhileReconnecting(changesBlocked);
+  const actions = {
+    ...paneActions,
+    remove: (entries: FileEntry[], options?: { permanent?: boolean }) => {
+      if (!refused()) paneActions.remove(entries, options);
+    },
+    newFolder: () => {
+      if (!refused()) paneActions.newFolder();
+    },
+  };
   // The empty space's menu opens the new-folder field once it has closed (#8803).
   const emptyMenu = useMenuAfterClose();
   const { setNodeRef: setDropRef, highlight: dropHighlight } = useFileDropTarget(
@@ -202,6 +232,11 @@ export function TransferPane({
       return true;
     }
     const edit = fileListEditKey(e);
+    if (changesBlocked && (e.key === "F2" || edit === "delete" || edit === "deletePermanently")) {
+      e.preventDefault();
+      refused();
+      return true;
+    }
     if ((edit === "delete" || edit === "deletePermanently") && targets.length > 0) {
       e.preventDefault();
       actions.remove(targets, { permanent: edit === "deletePermanently" });
@@ -282,7 +317,9 @@ export function TransferPane({
               entry={entry}
               targets={list.targetsOf(entry)}
               onOpen={open}
-              onRename={(target) => list.rename.start(target.path)}
+              onRename={(target) => {
+                if (!refused()) list.rename.start(target.path);
+              }}
               onDelete={actions.remove}
               onNewFolder={actions.newFolder}
             />
@@ -323,7 +360,7 @@ export function TransferPane({
     ...(placeholder
       ? []
       : [
-          newFolderAction(prefix, actions.newFolder, !path),
+          newFolderAction(prefix, actions.newFolder, !path || !!changesBlocked),
           copyPathAction(prefix, copyCurrentPath, copyPathNote),
           fileBookmarksAction(
             prefix,
@@ -340,176 +377,194 @@ export function TransferPane({
   ];
 
   return (
-    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the pane's region catches Cmd/Ctrl+L and Back/Forward (keys and mouse buttons) bubbling up from its controls; it is not a control itself
-    <section
-      ref={setDropRef}
-      className={`transfer-pane${dropHighlight === "valid" ? ` ${DROP_LIST_OVER_CLASS}` : ""}`}
-      aria-label={`${title} files`}
-      onKeyDown={(e) => {
-        const step = historyShortcut(e);
-        if (step) {
-          e.preventDefault();
-          void listing[step]();
-          return;
-        }
-        if (!isEditPathShortcut(e)) return;
-        e.preventDefault();
-        pathBarRef.current?.startEditing();
-      }}
-      // The mouse's back / forward buttons step through the pane's history (#7101).
-      onMouseUp={(e) => {
-        const step = historyMouseButton(e);
-        if (!step) return;
-        e.preventDefault();
-        void listing[step]();
-      }}
-      data-testid={`transfer-pane-${side}`}
-    >
-      <div className="transfer-pane__header">
-        {/* A picker already names the pane's connection, so it replaces the
+    // The row menus read why changes are off from here (#8938), like the file browser's.
+    <ChangesUnavailableReasonContext.Provider value={changesBlocked}>
+      <AgentChangesBlockedContext.Provider value={changesBlocked !== null}>
+        {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the pane's region catches Cmd/Ctrl+L and Back/Forward (keys and mouse buttons) bubbling up from its controls; it is not a control itself */}
+        <section
+          ref={setDropRef}
+          className={`transfer-pane${dropHighlight === "valid" ? ` ${DROP_LIST_OVER_CLASS}` : ""}`}
+          aria-label={`${title} files`}
+          onKeyDown={(e) => {
+            const step = historyShortcut(e);
+            if (step) {
+              e.preventDefault();
+              void listing[step]();
+              return;
+            }
+            if (!isEditPathShortcut(e)) return;
+            e.preventDefault();
+            pathBarRef.current?.startEditing();
+          }}
+          // The mouse's back / forward buttons step through the pane's history (#7101).
+          onMouseUp={(e) => {
+            const step = historyMouseButton(e);
+            if (!step) return;
+            e.preventDefault();
+            void listing[step]();
+          }}
+          data-testid={`transfer-pane-${side}`}
+        >
+          <div className="transfer-pane__header">
+            {/* A picker already names the pane's connection, so it replaces the
             title rather than repeating it beside a cut copy (#6662). */}
-        {headerControls ?? <span className="transfer-pane__title">{title}</span>}
-      </div>
-      <div className="file-browser__toolbar transfer-pane__toolbar">
-        <div className="transfer-pane__path">
-          <FileBrowserPathBar
-            ref={pathBarRef}
-            currentPath={path}
+            {headerControls ?? <span className="transfer-pane__title">{title}</span>}
+          </div>
+          <div className="file-browser__toolbar transfer-pane__toolbar">
+            <div className="transfer-pane__path">
+              <FileBrowserPathBar
+                ref={pathBarRef}
+                currentPath={path}
+                onNavigate={navigateTo}
+                testIdPrefix={prefix}
+                label={`${title} path`}
+                onCopyPath={copyCurrentPath}
+                copyPathUnavailable={copyPathNote}
+                disabled={!!placeholder || !path}
+                dropTargets={false}
+                localPlatform={side === "local" ? getPlatform() : undefined}
+              />
+            </div>
+            <FileBrowserActions
+              actions={headerActions}
+              folder={path || undefined}
+              note={changesBlocked}
+              testIdPrefix={prefix}
+              toolbarLabel={`${title}: file actions`}
+              overflowLabel={`${title}: more actions`}
+            />
+          </div>
+          <FileBookmarksManageDialog
+            scope={bookmarkScope}
+            open={bookmarksManageOpen}
+            onOpenChange={setBookmarksManageOpen}
             onNavigate={navigateTo}
-            testIdPrefix={prefix}
-            label={`${title} path`}
-            onCopyPath={copyCurrentPath}
-            copyPathUnavailable={copyPathNote}
-            disabled={!!placeholder || !path}
-            dropTargets={false}
-            localPlatform={side === "local" ? getPlatform() : undefined}
           />
-        </div>
-        <FileBrowserActions
-          actions={headerActions}
-          folder={path || undefined}
-          testIdPrefix={prefix}
-          toolbarLabel={`${title}: file actions`}
-          overflowLabel={`${title}: more actions`}
-        />
-      </div>
-      <FileBookmarksManageDialog
-        scope={bookmarkScope}
-        open={bookmarksManageOpen}
-        onOpenChange={setBookmarksManageOpen}
-        onNavigate={navigateTo}
-      />
-      {!placeholder && (
-        <PaneListHeader
-          side={side}
-          filterQuery={filterQuery}
-          onFilterChange={setFilterQuery}
-          onActivateTopHit={() => open(entries[0])}
-          hasItems={visibleEntries.length > 0 || filterQuery !== ""}
-          nothingMatches={nothingMatches}
-          sort={sort}
-          onSort={(key) => setSort((prev) => nextFileSort(prev, key))}
-          columns={columns}
-        />
-      )}
-      {error && (
-        <FileListingError
-          error={error}
-          onRetry={listing.retry}
-          onDismiss={listing.dismissError}
-          testIdPrefix={`transfer-pane-${side}-error`}
-          currentFolder={path}
-          data-testid={`transfer-pane-${side}-error`}
-        />
-      )}
-      {placeholder ? (
-        <EmptyState
-          title={placeholder}
-          action={placeholderAction}
-          data-testid={`transfer-pane-${side}-placeholder`}
-        />
-      ) : (
-        <>
-          <ContextMenuRoot>
-            <ContextMenuTrigger asChild>
-              {/* Not a control: the listbox inside is. This catches its rows'
-                  keys and a click on empty space. */}
-              <div
-                ref={list.listRef}
-                className="transfer-pane__list"
-                role="presentation"
-                aria-busy={loading}
-                onKeyDown={list.onKeyDown}
-                onClick={list.onEmptyClick}
-                data-testid={`transfer-pane-${side}-list`}
-              >
-                {/* While a listing failed, the last folder's rows are not
-                    shown under the error as if they were its contents (#8389). */}
-                {!error && actions.newFolderSlot}
-                {error ? null : loading && listing.entries.length === 0 ? (
-                  <div className="transfer-pane__loading">
-                    <Spinner size="sm" />
-                  </div>
-                ) : entries.length === 0 ? (
-                  // A search that hides every row says so under its field (#8572).
-                  nothingMatches || actions.newFolderSlot ? null : (
-                    <FileListEmpty
-                      testIdPrefix={`transfer-pane-${side}`}
-                      hiddenCount={listing.entries.length - visibleEntries.length}
-                      onShowHidden={() => setShowHidden(true)}
-                      actions={
-                        path
-                          ? [
-                              {
-                                label: t("files.list.newFolder"),
-                                onClick: actions.newFolder,
-                                testId: `transfer-pane-${side}-empty-new-folder`,
-                              },
-                            ]
-                          : []
-                      }
-                    />
-                  )
-                ) : (
-                  <div
-                    className="file-list__inner transfer-pane__list-inner"
-                    role="listbox"
-                    aria-multiselectable="true"
-                    aria-label={`${title}: ${path || "loading"}`}
-                    style={{ height: list.virtualizer.getTotalSize() }}
-                  >
-                    {renderRows()}
-                  </div>
-                )}
-                {slot && (
-                  <FileRenameSlot
-                    entry={slot.entry}
-                    top={slot.top}
-                    field={list.rename.fieldFor(slot.entry.path, slot.entry.name)!}
-                    icon={<FileEntryIcon entry={slot.entry} />}
-                    testId={`transfer-pane-${side}-rename-input`}
-                    hintTestId={`transfer-pane-${side}-rename-hint`}
-                  />
-                )}
-              </div>
-            </ContextMenuTrigger>
-            <ContextMenuContent onCloseAutoFocus={emptyMenu.onCloseAutoFocus}>
-              <MenuAfterCloseContext.Provider value={emptyMenu}>
-                <PaneNewFolderItem side={side} onNewFolder={actions.newFolder} />
-              </MenuAfterCloseContext.Provider>
-            </ContextMenuContent>
-          </ContextMenuRoot>
-          {selectedIds.size > 1 && (
-            <SelectionCountLine
-              count={selectedIds.size}
-              onClear={clearSelection}
-              noun="items"
-              testIdPrefix={`transfer-pane-${side}-selected`}
+          {!placeholder && (
+            <PaneListHeader
+              side={side}
+              filterQuery={filterQuery}
+              onFilterChange={setFilterQuery}
+              onActivateTopHit={() => open(entries[0])}
+              hasItems={visibleEntries.length > 0 || filterQuery !== ""}
+              nothingMatches={nothingMatches}
+              sort={sort}
+              onSort={(key) => setSort((prev) => nextFileSort(prev, key))}
+              columns={columns}
             />
           )}
-        </>
-      )}
-      {actions.dialogs}
-    </section>
+          {linkDown && sessionLink && (
+            <SessionLinkLine
+              link={linkDown}
+              host={sessionLink.host}
+              reconnect={sessionLink.reconnect}
+              testIdPrefix={prefix}
+            />
+          )}
+          {error && (
+            <FileListingError
+              error={error}
+              onRetry={listing.retry}
+              onDismiss={listing.dismissError}
+              testIdPrefix={`transfer-pane-${side}-error`}
+              currentFolder={path}
+              onReconnect={sessionLink?.reconnect}
+              data-testid={`transfer-pane-${side}-error`}
+            />
+          )}
+          {placeholder ? (
+            <EmptyState
+              title={placeholder}
+              action={placeholderAction}
+              data-testid={`transfer-pane-${side}-placeholder`}
+            />
+          ) : (
+            <>
+              <ContextMenuRoot>
+                <ContextMenuTrigger asChild>
+                  {/* Not a control: the listbox inside is. This catches its rows'
+                  keys and a click on empty space. */}
+                  <div
+                    ref={list.listRef}
+                    className={`transfer-pane__list${stale ? " file-browser__list--stale" : ""}`}
+                    // The session is gone: the rows are the last known listing.
+                    data-stale={stale || undefined}
+                    role="presentation"
+                    aria-busy={loading}
+                    onKeyDown={list.onKeyDown}
+                    onClick={list.onEmptyClick}
+                    data-testid={`transfer-pane-${side}-list`}
+                  >
+                    {/* While a listing failed, the last folder's rows are not
+                    shown under the error as if they were its contents (#8389). */}
+                    {!error && actions.newFolderSlot}
+                    {error ? null : loading && listing.entries.length === 0 ? (
+                      <div className="transfer-pane__loading">
+                        <Spinner size="sm" />
+                      </div>
+                    ) : entries.length === 0 ? (
+                      // A search that hides every row says so under its field (#8572).
+                      nothingMatches || actions.newFolderSlot ? null : (
+                        <FileListEmpty
+                          testIdPrefix={`transfer-pane-${side}`}
+                          hiddenCount={listing.entries.length - visibleEntries.length}
+                          onShowHidden={() => setShowHidden(true)}
+                          actions={
+                            path
+                              ? [
+                                  {
+                                    label: t("files.list.newFolder"),
+                                    onClick: actions.newFolder,
+                                    testId: `transfer-pane-${side}-empty-new-folder`,
+                                  },
+                                ]
+                              : []
+                          }
+                        />
+                      )
+                    ) : (
+                      <div
+                        className="file-list__inner transfer-pane__list-inner"
+                        role="listbox"
+                        aria-multiselectable="true"
+                        aria-label={`${title}: ${path || "loading"}`}
+                        style={{ height: list.virtualizer.getTotalSize() }}
+                      >
+                        {renderRows()}
+                      </div>
+                    )}
+                    {slot && (
+                      <FileRenameSlot
+                        entry={slot.entry}
+                        top={slot.top}
+                        field={list.rename.fieldFor(slot.entry.path, slot.entry.name)!}
+                        icon={<FileEntryIcon entry={slot.entry} />}
+                        testId={`transfer-pane-${side}-rename-input`}
+                        hintTestId={`transfer-pane-${side}-rename-hint`}
+                      />
+                    )}
+                  </div>
+                </ContextMenuTrigger>
+                <ContextMenuContent onCloseAutoFocus={emptyMenu.onCloseAutoFocus}>
+                  <MenuAfterCloseContext.Provider value={emptyMenu}>
+                    <AgentReconnectingMenuNote blocked={changesBlocked !== null} />
+                    <PaneNewFolderItem side={side} onNewFolder={actions.newFolder} />
+                  </MenuAfterCloseContext.Provider>
+                </ContextMenuContent>
+              </ContextMenuRoot>
+              {selectedIds.size > 1 && (
+                <SelectionCountLine
+                  count={selectedIds.size}
+                  onClear={clearSelection}
+                  noun="items"
+                  testIdPrefix={`transfer-pane-${side}-selected`}
+                />
+              )}
+            </>
+          )}
+          {actions.dialogs}
+        </section>
+      </AgentChangesBlockedContext.Provider>
+    </ChangesUnavailableReasonContext.Provider>
   );
 }
