@@ -251,7 +251,8 @@ describe("AgentNode — folder paths (#5322)", () => {
       const created = folderRow("new");
       expect(created).not.toBeNull();
       expect(created.textContent).toContain("Edge");
-      expect(created.getAttribute("aria-level")).toBe("2");
+      // Level 1 is the agent's header (#8593).
+      expect(created.getAttribute("aria-level")).toBe("3");
     });
 
     it("expands a collapsed folder so the new-subfolder input is shown", async () => {
@@ -361,13 +362,15 @@ describe("AgentNode — folder paths (#5322)", () => {
       expect(updateAgentFolder).toHaveBeenCalledTimes(2);
     });
 
-    it("ArrowLeft on a root definition keeps focus in place", async () => {
+    it("ArrowLeft on a root definition goes to the agent's header, its parent (#8593)", async () => {
       seed(defs(), tree());
       await render();
       const loose = defRow("loose")!;
       act(() => loose.focus());
       await press(loose, "ArrowLeft");
-      expect(document.activeElement).toBe(loose);
+      expect(document.activeElement).toBe(
+        container.querySelector(`[data-testid="agent-row-${AGENT_ID}"]`)
+      );
     });
   });
 });

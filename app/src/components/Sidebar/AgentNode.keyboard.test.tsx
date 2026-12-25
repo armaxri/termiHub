@@ -70,6 +70,8 @@ vi.mock("./ConnectionErrorDialog", () => ({ ConnectionErrorDialog: () => null })
 vi.mock("./InlineFolderInput", () => ({ InlineFolderInput: () => null }));
 
 const AGENT_ID = "agent-kbd-test";
+/** The rows of the agent's own tree, under its header (#8593). */
+const TREE_ROWS = '[data-agent-tree] [role="treeitem"]';
 
 function makeAgent(overrides: Partial<RemoteAgentDefinition> = {}): RemoteAgentDefinition {
   return {
@@ -146,20 +148,20 @@ describe("AgentNode — keyboard navigation + filter (#1379)", () => {
     vi.clearAllMocks();
   });
 
-  it("marks the agent tree as a tree with treeitem rows", () => {
+  it("marks the agent's rows as the treeitem group of its header (#8593)", () => {
     seed([def("d1", "alpha"), def("d2", "bravo")]);
     render();
-    const tree = query('[role="tree"]');
-    expect(tree).not.toBeNull();
-    const rows = container.querySelectorAll('[role="treeitem"]');
+    const group = query('[role="group"][data-agent-tree]');
+    expect(group).not.toBeNull();
+    const rows = container.querySelectorAll(TREE_ROWS);
     expect(rows.length).toBe(2);
-    expect(rows[0].getAttribute("aria-level")).toBe("1");
+    expect(rows[0].getAttribute("aria-level")).toBe("2");
   });
 
   it("keeps a single roving-tabindex row and moves it with ArrowDown", () => {
     seed([def("d1", "alpha"), def("d2", "bravo")]);
     render();
-    const rows = Array.from(container.querySelectorAll<HTMLElement>('[role="treeitem"]'));
+    const rows = Array.from(container.querySelectorAll<HTMLElement>(TREE_ROWS));
     expect(rows[0].getAttribute("tabindex")).toBe("0");
     expect(rows[1].getAttribute("tabindex")).toBe("-1");
     press(rows[0], "ArrowDown");
@@ -170,7 +172,7 @@ describe("AgentNode — keyboard navigation + filter (#1379)", () => {
   it("opens the focused definition on Enter", () => {
     seed([def("d1", "alpha"), def("d2", "bravo")]);
     render();
-    const rows = Array.from(container.querySelectorAll<HTMLElement>('[role="treeitem"]'));
+    const rows = Array.from(container.querySelectorAll<HTMLElement>(TREE_ROWS));
     press(rows[0], "ArrowDown");
     press(rows[1], "Enter");
     expect(addTabMock).toHaveBeenCalledTimes(1);
@@ -181,7 +183,7 @@ describe("AgentNode — keyboard navigation + filter (#1379)", () => {
   it("marks folder rows with aria-expanded", () => {
     seed([def("d1", "alpha", "f1")], [folder("f1", "Prod")]);
     render();
-    const folderRow = container.querySelector('[role="treeitem"][aria-expanded]');
+    const folderRow = container.querySelector('[data-agent-tree] [role="treeitem"][aria-expanded]');
     expect(folderRow).not.toBeNull();
     expect(folderRow!.getAttribute("aria-expanded")).toBe("true");
   });
@@ -189,7 +191,7 @@ describe("AgentNode — keyboard navigation + filter (#1379)", () => {
   it("filters the tree to matching definitions", () => {
     seed([def("d1", "web-server"), def("d2", "database")]);
     render("web");
-    const rows = Array.from(container.querySelectorAll<HTMLElement>('[role="treeitem"]'));
+    const rows = Array.from(container.querySelectorAll<HTMLElement>(TREE_ROWS));
     const labels = rows.map((r) => r.textContent);
     expect(labels.some((l) => l?.includes("web-server"))).toBe(true);
     expect(labels.some((l) => l?.includes("database"))).toBe(false);
