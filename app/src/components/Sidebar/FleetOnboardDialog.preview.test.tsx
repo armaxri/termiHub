@@ -83,7 +83,7 @@ describe("FleetOnboardDialog preview (#6698)", () => {
 
   it("counts every row until a template is picked", async () => {
     await render();
-    expect(text("fleet-onboard-count")).toBe("3 hosts to onboard");
+    expect(text("fleet-onboard-count")).toBe("3 of 3 hosts selected");
     expect(text("fleet-onboard-import")).toBe("Add");
   });
 
@@ -92,7 +92,7 @@ describe("FleetOnboardDialog preview (#6698)", () => {
     pickTemplate("template");
     expect(text("fleet-onboard-import")).toBe("Add 2");
     expect(text("fleet-onboard-count")).toBe(
-      "2 of 3 hosts to onboard · 1 already in this folder, skipped"
+      "2 of 2 hosts selected · 1 already in this folder, skipped"
     );
     expect(q("fleet-onboard-skipped-web.internal")).not.toBeNull();
     expect(q("fleet-onboard-skipped-db1.internal")).toBeNull();
@@ -103,7 +103,7 @@ describe("FleetOnboardDialog preview (#6698)", () => {
     pickTemplate("template");
     act(() => q("fleet-onboard-dedupe").click());
     expect(text("fleet-onboard-import")).toBe("Add 3");
-    expect(text("fleet-onboard-count")).toBe("3 hosts to onboard");
+    expect(text("fleet-onboard-count")).toBe("3 of 3 hosts selected");
     expect(q("fleet-onboard-skipped-web.internal")).toBeNull();
   });
 

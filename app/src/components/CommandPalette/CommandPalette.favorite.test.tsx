@@ -15,6 +15,7 @@ import type { RemoteAgentDefinition, SavedConnection } from "@/types/connection"
 import type { AgentDefinitionInfo } from "@/types/generated/AgentDefinitionInfo";
 import { setupAgentsRegion, seedAgentsRegion } from "@/test/agentsRegionTestHarness";
 import { setupSettingsRegion, seedSettings } from "@/test/settingsRegionTestHarness";
+import { AGENT_CONNECTED_ITEMS } from "@/components/Sidebar/AgentNode/agentRowAction";
 import { CommandPalette } from "./CommandPalette";
 import { clearPaletteRecents } from "./paletteRecents";
 
@@ -259,5 +260,25 @@ describe("CommandPalette — Toggle favorite… on agent connections (#7237)", (
     // Picking a root entry remembers it in the settings: let that land.
     await flushAsync();
     expect(q("command-palette-item-favorite:agent:lab:d1")).toBeNull();
+  });
+});
+
+describe("CommandPalette — a connected agent's commands (#8562)", () => {
+  it("say what Disconnect does on its row, as the agent menu does", async () => {
+    seedSettings({
+      version: "1",
+      externalConnectionFiles: [],
+      powerMonitoringEnabled: false,
+      fileBrowserEnabled: false,
+      experimentalFeaturesEnabled: true,
+    });
+    seedAgentsRegion({ remoteAgents: [remoteAgent("lab", "connected")], agentDefinitions: {} });
+    await render([]);
+    typeInto("Agent lab");
+    const key = "command:disconnect-agent-lab";
+    expect(q(`command-palette-item-${key}`)?.textContent).toContain("Disconnect: Agent lab");
+    expect(q(`command-palette-reason-${key}`)?.textContent).toBe(
+      AGENT_CONNECTED_ITEMS.disconnect.description
+    );
   });
 });

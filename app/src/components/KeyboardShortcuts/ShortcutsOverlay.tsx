@@ -9,6 +9,7 @@ import { getDefaultBindings, formatActionBindings } from "@/services/keybindings
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { LocalKeysRows, matchingLocalKeyRows } from "./LocalKeysRows";
 import { shortcutMatchesQuery } from "./shortcutSearch";
+import { UnsetShortcut } from "./UnsetShortcut";
 import "./ShortcutsOverlay.css";
 
 /**
@@ -228,7 +229,7 @@ export function ShortcutsOverlay({ open, onOpenChange }: ShortcutsOverlayProps) 
                     <td className="shortcuts-overlay__binding">
                       {keys.length === 0 ? (
                         // Plain text, not a key cap: no key is called "Not set" (#6478).
-                        <span className="shortcuts-overlay__unset">Not set</span>
+                        <UnsetShortcut data-testid={`shortcut-unset-${binding.action}`} />
                       ) : (
                         keys.map((key) => (
                           <span

@@ -5,7 +5,11 @@
  */
 import { t } from "@/i18n/catalog";
 import { LOOK_UP_HOST_LABEL, PING_HOST_LABEL } from "@/utils/networkToolActions";
-import type { AgentErrorCategory, ClassifiedAgentError } from "@/utils/classifyAgentError";
+import {
+  classifyAgentError,
+  type AgentErrorCategory,
+  type ClassifiedAgentError,
+} from "@/utils/classifyAgentError";
 
 /** A next step the reason row offers. */
 export type AgentFailureStepId =
@@ -50,7 +54,8 @@ export interface AgentFailureReason {
 const NEUTRAL_CATEGORIES: ReadonlySet<AgentErrorCategory> = new Set(["agent-missing"]);
 
 const STEP_LABELS: Record<AgentFailureStepId, string> = {
-  edit: t("connection.action.edit"),
+  // The agent's own settings, named as its editor names them (#8517).
+  edit: t("agent.action.edit"),
   // Reconnecting asks about the host key again, as on a terminal tab (#6591).
   "review-key": t("connection.action.reviewKey"),
   // The ssh-agent start command a terminal tab shows (#6591).
@@ -175,4 +180,14 @@ export function agentUpdateRequiredReason(host: string): AgentFailureReason {
   const text = outdatedAgentText(host);
   const steps = [{ id: "update" as const, label: STEP_LABELS.update }];
   return host !== "" ? { text, host, steps, tone: "error" } : { text, steps, tone: "error" };
+}
+
+/**
+ * Whether an agent's stored `lastError` says its host has no termiHub agent yet
+ * (#5851): an expected first-run state, not a failure. The agent's row reads it
+ * as the neutral "Agent not installed" and the status-bar chip does not count
+ * it as failed, so the two never disagree (#8524).
+ */
+export function isAgentNotInstalledError(lastError: string | null | undefined): boolean {
+  return !!lastError && classifyAgentError(lastError).category === "agent-missing";
 }

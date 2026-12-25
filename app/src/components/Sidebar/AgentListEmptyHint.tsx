@@ -4,6 +4,8 @@
  */
 import { Spinner } from "@/components/ui";
 import type { AgentListLoad } from "@/store/agentListLoad";
+import { t } from "@/i18n/catalog";
+import { RowReasonLine, type RowReason } from "./RowReasonLine";
 import { UPDATE_AGENT_FIRST } from "./AgentNode/agentRowAction";
 
 /** Props for {@link AgentListEmptyHint}. */
@@ -26,6 +28,13 @@ export interface AgentListEmptyHintProps {
   onRetry: () => void;
 }
 
+/** Why the agent's list is missing, as the sidebar's one failed-row line says it (#8524). */
+const LOAD_FAILED: RowReason<"retry"> = {
+  text: "Couldn't load connections.",
+  steps: [{ id: "retry", label: t("connection.verb.retry") }],
+  tone: "error",
+};
+
 /**
  * "No connections yet." only after a load came back empty: while the list is on
  * its way the line says so quietly, with no New connection link, so a user does
@@ -43,7 +52,6 @@ export function AgentListEmptyHint({
     return (
       <p
         className="agent-node__hint agent-node__hint--loading"
-        style={{ paddingLeft: 32 }}
         role="status"
         data-testid={`agent-loading-${agentId}`}
       >
@@ -53,31 +61,20 @@ export function AgentListEmptyHint({
     );
   }
   if (load === "failed") {
+    // A failure, so the one failed-row line with Retry as its step (#8524).
     return (
-      <p
-        className="agent-node__hint"
-        style={{ paddingLeft: 32 }}
-        data-testid={`agent-load-failed-${agentId}`}
-      >
-        Couldn&apos;t load connections.{" "}
-        <button
-          type="button"
-          className="agent-node__link"
-          onClick={onRetry}
-          data-testid={`agent-load-retry-${agentId}`}
-        >
-          Retry
-        </button>
-      </p>
+      <RowReasonLine
+        reason={LOAD_FAILED}
+        onStep={() => onRetry()}
+        testId={`agent-load-failed-${agentId}`}
+        stepsTestId={`agent-load-failed-steps-${agentId}`}
+        stepTestId={() => `agent-load-retry-${agentId}`}
+      />
     );
   }
   // Empty state: the action as a link, not a right-click hint (#5851).
   return (
-    <p
-      className="agent-node__hint"
-      style={{ paddingLeft: 32 }}
-      data-testid={`agent-empty-${agentId}`}
-    >
+    <p className="agent-node__hint" data-testid={`agent-empty-${agentId}`}>
       No connections yet.
       {updateRequired && !isReconnecting && <> {UPDATE_AGENT_FIRST}.</>}
       {!isReconnecting && !updateRequired && (

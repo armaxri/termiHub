@@ -1,10 +1,5 @@
 .workspace-editor {
-  display: flex;
-  flex-direction: column;
   height: 100%;
-  overflow-y: auto;
-  padding: var(--spacing-lg) var(--spacing-xl);
-  gap: var(--spacing-lg);
 }
 
 .workspace-editor__loading {
@@ -14,25 +9,6 @@
   height: 100%;
   color: var(--text-secondary);
   font-size: var(--font-size-md);
-}
-
-.workspace-editor__header {
-  border-bottom: 1px solid var(--border-primary);
-  padding-bottom: var(--spacing-sm);
-}
-
-.workspace-editor__title {
-  font-size: var(--font-size-xl);
-  font-weight: var(--font-weight-semibold);
-  color: var(--text-primary);
-  margin: 0;
-}
-
-.workspace-editor__form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-md);
-  flex: 1;
 }
 
 .workspace-editor__field {
@@ -63,13 +39,6 @@
 .workspace-editor__layout-info {
   font-size: var(--font-size-xs);
   color: var(--text-secondary);
-}
-
-.workspace-editor__actions {
-  display: flex;
-  gap: var(--spacing-sm);
-  padding-top: var(--spacing-sm);
-  border-top: 1px solid var(--border-primary);
 }
 
 /* Group Strip */
@@ -236,7 +205,6 @@
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-medium);
   color: var(--text-secondary);
-  text-transform: uppercase;
   display: flex;
   align-items: center;
   gap: var(--spacing-xs);
@@ -260,6 +228,12 @@
 
 .layout-split-container__content--vertical {
   flex-direction: column;
+}
+
+/* A stacked panel grows to its tab list rather than cutting its last row on
+   its border (#8544); the split sizes still share out any extra room. */
+.layout-split-container__content--vertical > .layout-split-container__child {
+  min-height: min-content;
 }
 
 .layout-leaf {
@@ -342,9 +316,26 @@
   font-size: var(--font-size-xs);
 }
 
+.layout-tab__glyph {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+
 .layout-tab__name {
-  flex: 1;
+  flex: 1 1 auto;
+  min-width: 0;
   color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The connection's name beside a title that differs, as a sidebar row's detail. */
+.layout-tab__detail {
+  flex: 0 1 auto;
+  min-width: 0;
+  color: var(--text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

@@ -12,6 +12,7 @@ import { KeyBinding, KeyCombo, ShortcutCategory } from "@/types/keybindings";
 import { resolveUiLocale } from "@/utils/locale";
 import { isMac } from "@/utils/platform";
 import { isShortcutCategoryVisible } from "@/utils/experimentalTypes";
+import { UNSET_SHORTCUT_TEXT } from "@/components/KeyboardShortcuts/unsetShortcutText";
 
 const CATEGORY_LABELS: Record<ShortcutCategory, string> = {
   general: "General",
@@ -50,9 +51,11 @@ export interface CheatSheetOptions {
   experimental?: boolean;
 }
 
-/** Display text for a combo, or "Unbound" for none / an explicit unbind. */
+/** Display text for a combo, or "Not set" for none / an explicit unbind (#8538). */
 function bindingText(combo: KeyCombo | KeyCombo[] | null, mac: boolean): string {
-  return combo && !isUnboundCombo(combo) ? formatBindingForDisplay(combo, mac) : "Unbound";
+  return combo && !isUnboundCombo(combo)
+    ? formatBindingForDisplay(combo, mac)
+    : UNSET_SHORTCUT_TEXT;
 }
 
 /**
@@ -61,9 +64,9 @@ function bindingText(combo: KeyCombo | KeyCombo[] | null, mac: boolean): string 
  * built-in default, since overrides are stored for this machine only.
  */
 function platformBindingText(binding: KeyBinding, mac: boolean): string {
-  if (mac === isMac()) return formatActionBindings(binding.action, mac) ?? "Unbound";
+  if (mac === isMac()) return formatActionBindings(binding.action, mac) ?? UNSET_SHORTCUT_TEXT;
   const text = bindingText(mac ? binding.macDefault : binding.winLinuxDefault, mac);
-  if (text === "Unbound") return text;
+  if (text === UNSET_SHORTCUT_TEXT) return text;
   const alternates = (mac ? binding.macAlternates : binding.winLinuxAlternates) ?? [];
   return [text, ...alternates.map((c) => formatComboForDisplay(c, mac))].join(" / ");
 }

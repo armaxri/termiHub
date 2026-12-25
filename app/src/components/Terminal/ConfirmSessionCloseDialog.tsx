@@ -10,6 +10,7 @@ import { mergePanel, mergeTabGroups } from "@/utils/panelMove";
 import { closeTabGroupsNow } from "@/utils/tabGroupCloseGuard";
 import type { SessionCloseConfirmRequest } from "@/types/terminal";
 import { joinWords, joinWordsCapped, quoteName } from "@/utils/joinWords";
+import { lossParts } from "@/utils/bulkCloseLoss";
 
 /**
  * Confirmation dialog shown before tearing down a live session by closing a tab
@@ -201,30 +202,6 @@ function tabMessage(label: string, running?: { program: string | null }): string
   if (!running) return `Closing ${quoteName(label)} will end its live session.`;
   const what = running.program ? quoteName(running.program) : "A program";
   return `${what} is still running in ${quoteName(label)}. Closing the tab ends it.`;
-}
-
-/**
- * The losses of a close, for {@link closeMessage}: "stop N running programs",
- * "end M other live sessions", "discard K unsaved editors", omitting a zero
- * count. Running programs are counted apart from the
- * idle sessions (#6751), so a close that stops a build reads differently from
- * one that only ends idle prompts.
- */
-function lossParts(liveCount: number, dirtyCount: number, runningCount = 0): string[] {
-  const parts: string[] = [];
-  const running = Math.min(runningCount, liveCount);
-  const otherLive = liveCount - running;
-  if (running > 0) {
-    parts.push(`stop ${running} running program${running === 1 ? "" : "s"}`);
-  }
-  if (otherLive > 0) {
-    const other = running > 0 ? "other " : "";
-    parts.push(`end ${otherLive} ${other}live session${otherLive === 1 ? "" : "s"}`);
-  }
-  if (dirtyCount > 0) {
-    parts.push(`discard ${dirtyCount} unsaved editor${dirtyCount === 1 ? "" : "s"}`);
-  }
-  return parts;
 }
 
 /**

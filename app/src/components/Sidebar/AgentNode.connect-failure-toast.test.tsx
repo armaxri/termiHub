@@ -162,7 +162,7 @@ describe("AgentNode — a failed connect shows the row and a toast, no dialog (#
     const error = await toastError();
     expect(error).toHaveBeenCalledOnce();
     const [options] = error.mock.calls[0];
-    expect(options.title).toBe("Couldn't connect to Edge gateway");
+    expect(options.title).toBe("Couldn't connect to “Edge gateway”");
     expect(options.reason).toBe("edge.example rejected the sign-in.");
     expect(options?.action?.label).toBe("Show error");
     // The toast's Show error opens the full error.

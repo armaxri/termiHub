@@ -168,7 +168,7 @@ describe("tunnelSlice — action rejection branches (#2979)", () => {
     dispatchMock.mockResolvedValueOnce(rejected);
     await expect(useAppStore.getState().startTunnel("t1")).rejects.toThrow("backend refused");
     expect(toastMock.error).toHaveBeenCalledWith(
-      expect.stringContaining("Couldn't start db"),
+      expect.stringContaining("Couldn't start “db”"),
       expect.objectContaining({ id: "toast-id" })
     );
     // The in-flight guard was released in `finally`, so a retry can dispatch again.
@@ -181,7 +181,7 @@ describe("tunnelSlice — action rejection branches (#2979)", () => {
     dispatchMock.mockResolvedValueOnce(rejected);
     await expect(useAppStore.getState().stopTunnel("t1")).rejects.toThrow("backend refused");
     expect(toastMock.error).toHaveBeenCalledWith(
-      expect.stringContaining("Couldn't stop db"),
+      expect.stringContaining("Couldn't stop “db”"),
       expect.objectContaining({ id: "toast-id" })
     );
   });
@@ -191,7 +191,7 @@ describe("tunnelSlice — action rejection branches (#2979)", () => {
     dispatchMock.mockResolvedValueOnce(rejected);
     await expect(useAppStore.getState().reconnectTunnel("t1")).rejects.toThrow("backend refused");
     expect(toastMock.error).toHaveBeenCalledWith(
-      expect.stringContaining("Couldn't reconnect db"),
+      expect.stringContaining("Couldn't reconnect “db”"),
       expect.objectContaining({ id: "toast-id" })
     );
   });

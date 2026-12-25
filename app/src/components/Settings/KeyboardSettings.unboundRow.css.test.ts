@@ -1,5 +1,5 @@
 /**
- * #8454: an unbound shortcut row looks like every other row. "(unbound)" is
+ * #8454: an unbound shortcut row looks like every other row. "Not set" is
  * muted but upright (no italic, which its Change link used to inherit), and
  * the binding button is as tall as the row's sm buttons, so a row without a
  * Clear button keeps the same height.
@@ -26,10 +26,13 @@ describe("unbound shortcut rows (#8454)", () => {
     expect(css).not.toMatch(/font-style:\s*italic/);
   });
 
-  it("mutes only the unbound keys text, not its Change link", () => {
-    expect(
-      rule(".ui-btn.keyboard-settings__binding-btn--unbound .keyboard-settings__binding-keys")
-    ).toContain("color: var(--text-secondary)");
+  it("mutes only the unbound text, through the shared UnsetShortcut (#8538)", () => {
+    const shared = readFileSync("app/src/components/KeyboardShortcuts/UnsetShortcut.css", "utf8");
+    expect(shared).toMatch(/\.unset-shortcut \{[^}]*color: var\(--text-secondary\)/);
+    expect(shared).not.toMatch(/font-style:\s*italic/);
+    // The page does not restyle it, so both surfaces look the same.
+    expect(css).not.toContain("unset-shortcut");
+    expect(css).not.toMatch(/binding-btn--unbound \.keyboard-settings__binding-keys/);
   });
 
   it("makes the binding button as tall as the row's sm buttons", () => {

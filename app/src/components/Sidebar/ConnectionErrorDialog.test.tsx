@@ -314,7 +314,7 @@ describe("ConnectionErrorDialog", () => {
           />
         );
         const edit = q("connection-error-edit");
-        expect(edit?.textContent).toBe("Edit connection");
+        expect(edit?.textContent).toBe("Edit remote agent");
         expect(edit?.className).toContain("primary");
         expect(q("connection-error-review-key")).toBeNull();
         act(() => edit?.click());

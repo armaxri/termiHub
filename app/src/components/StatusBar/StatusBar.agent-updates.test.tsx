@@ -212,9 +212,24 @@ describe("StatusBar — connected-agent update summary (#1347)", () => {
     act(() => renderStatusBar(root));
     await flushAsync();
 
-    expect(indicator()!.textContent).toBe("1 agent · 1 reconnecting · 1 failed");
+    expect(indicator()!.textContent).toBe("1 connected · 1 reconnecting · 1 failed");
     const dot = container.querySelector('[data-testid="agent-updates-dot"]')!;
     expect(dot.classList.contains("status-dot--error")).toBe(true);
+  });
+
+  it("does not count a not-installed agent as failed, as its row does not (#8524)", async () => {
+    seedAgentsRegion({
+      remoteAgents: [
+        agent("up", "connected", DESKTOP_VERSION),
+        { ...agent("new", "disconnected"), lastError: "[thub-code:agent_missing] not found" },
+      ],
+    });
+
+    act(() => renderStatusBar(root));
+    await flushAsync();
+
+    expect(indicator()!.textContent).toBe("1 agent");
+    expect(container.querySelector('[data-testid="agent-updates-dot"]')).toBeNull();
   });
 
   it("uses the amber dot while an agent reconnects (#7128)", async () => {

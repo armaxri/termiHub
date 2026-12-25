@@ -116,16 +116,16 @@ def _good_rows() -> dict[str, Optional[str]]:
 
 
 def test_grade_ssh_rows_pass_and_name_what_is_wrong():
-    assert ssh_row_problems(_good_rows(), "3 of 3 selected") == []
+    assert ssh_row_problems(_good_rows(), "3 of 3 hosts selected") == []
     rows = _good_rows()
     rows["pr-db"] = "pr-dbdba@db.example.test:2222"
     rows["pr-web"] = None
     rows["*.example.test"] = "*.example.test"
-    problems = ssh_row_problems(rows, "0 of 3 selected")
+    problems = ssh_row_problems(rows, "0 of 3 hosts selected")
     assert "pr-web is not listed" in problems
     assert any("does not say it goes via bastion.example.test" in p for p in problems)
     assert "pattern blocks offered as hosts: ['*.example.test']" in problems
-    assert any("not '3 of 3 selected'" in p for p in problems)
+    assert any("not '3 of 3 hosts selected'" in p for p in problems)
 
 
 def _ssh_conn(user: str, host: str, port: int, hops: list[str]) -> dict[str, Any]:
@@ -410,7 +410,7 @@ class TestProductRunImports(
             summary = self.driver.get_text("fleet-onboard-count")
             self.evidence(f"preview: {add_label!r}; {summary!r}")
             self.shot(label="preview", expect="fleet-onboard-dialog")
-            assert f"{rows} hosts to onboard" in count, count
+            assert f"{rows} of {rows} hosts selected" in count, count
             assert f"{len(INVENTORY_SKIPPED)} already in this folder" in summary, summary
             self.driver.click("fleet-onboard-import")
             self._gone("fleet-onboard-dialog")
@@ -506,7 +506,7 @@ class TestProductRunImports(
             if self.driver.exists(f"mobaxterm-import-row-{key}"):
                 problems.append(f"{name} is offered for import")
             dialog = self.driver.get_text("mobaxterm-import-dialog")
-            if f"{len(_MOBA_ROWS)} of {len(_MOBA_ROWS)} selected" not in dialog:
+            if f"{len(_MOBA_ROWS)} of {len(_MOBA_ROWS)} sessions selected" not in dialog:
                 problems.append("not every importable session starts selected")
             if self.driver.exists("mobaxterm-import-file-notes"):
                 notes = self.driver.get_text("mobaxterm-import-file-notes")

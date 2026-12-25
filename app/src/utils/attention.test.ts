@@ -6,6 +6,7 @@ import {
   appUpdateAttention,
   keychainAttention,
   passwordsAttention,
+  schedulesBlockedCount,
   serviceLookLabels,
   settingsNavAttention,
   servicesAttentionTone,
@@ -143,17 +144,34 @@ describe("agents that failed (#7128)", () => {
   });
 
   it("counts failed and reconnecting agents next to the connected ones", () => {
+    // Each count names its state, so "1" never reads as the total (#8524).
+    expect(agentsChipCopy(counts(1, 0, 2))).toEqual({
+      text: "1 connected · 2 failed",
+      label: "1 agent connected, 2 failed — click to open Connections",
+      tone: "error",
+    });
+    expect(agentsChipCopy(counts(1, 1, 1))?.text).toBe("1 connected · 1 reconnecting · 1 failed");
     expect(agentsChipCopy(counts(1, 0, 1))).toEqual({
-      text: "1 agent · 1 failed",
+      text: "1 connected · 1 failed",
       label: "1 agent connected, 1 failed — click to open Connections",
       tone: "error",
     });
     expect(agentsChipCopy(counts(2, 1, 0, 1))).toEqual({
-      text: "2 agents · 1 reconnecting · 1 update",
+      text: "2 connected · 1 reconnecting · 1 update",
       label: "2 agents connected, 1 reconnecting, 1 update available — click to open Connections",
       tone: "notice",
     });
-    expect(agentsChipCopy(counts(0, 2, 1))?.text).toBe("2 agents reconnecting · 1 failed");
+    expect(agentsChipCopy(counts(0, 2, 1))).toEqual({
+      text: "2 reconnecting · 1 failed",
+      label: "2 agents reconnecting, 1 failed — click to open Connections",
+      tone: "error",
+    });
+  });
+
+  it("names the agents when only one state is counted", () => {
+    expect(agentsChipCopy(counts(1))?.text).toBe("1 agent");
+    expect(agentsChipCopy(counts(0, 1))?.text).toBe("1 agent reconnecting");
+    expect(agentsChipCopy(counts(0, 0, 3))?.text).toBe("3 agents failed");
   });
 
   it("counts a required update among the updates, red and named (#8268)", () => {
@@ -163,7 +181,7 @@ describe("agents that failed (#7128)", () => {
       tone: "error",
     });
     expect(agentsChipCopy({ ...counts(2, 0, 1, 1), requiredUpdates: 1 })).toEqual({
-      text: "2 agents · 1 failed · 2 updates",
+      text: "2 connected · 1 failed · 2 updates",
       label:
         "2 agents connected, 1 failed, 1 update required, 1 update available — click to open Connections",
       tone: "error",
@@ -219,5 +237,14 @@ describe("Settings nav attention (#7141)", () => {
         pluginUpdates: 0,
       })
     ).toEqual({});
+  });
+});
+
+describe("the schedule chip's blocked count (#8539)", () => {
+  it("counts each schedule once", () => {
+    expect(schedulesBlockedCount(1, 1, "blocked")).toBe("1 schedule blocked");
+    expect(schedulesBlockedCount(2, 2, "blocked")).toBe("2 schedules blocked");
+    expect(schedulesBlockedCount(1, 3, "blocked")).toBe("1 of 3 schedules blocked");
+    expect(schedulesBlockedCount(2, 3, "blocked")).toBe("2 of 3 schedules blocked");
   });
 });

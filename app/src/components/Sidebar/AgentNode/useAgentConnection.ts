@@ -6,10 +6,12 @@ import { frontendLog } from "@/utils/frontendLog";
 import { RemoteAgentDefinition } from "@/types/connection";
 import { cancelConnectAgent } from "@/services/api";
 import { classifyAgentError, ClassifiedAgentError } from "@/utils/classifyAgentError";
-import { agentFailureReason } from "../agentFailureReason";
+import { agentFailureReason, isAgentNotInstalledError } from "../agentFailureReason";
 import { useAgentSetupElapsed } from "@/hooks/useAgentSetupElapsed";
 import { connectAgentWithCredentials } from "@/utils/connectAgent";
 import { errorMessage } from "@/utils/errorMessage";
+import { connectFailureTitle } from "@/utils/failureTitles";
+import { quoteName } from "@/utils/joinWords";
 import type { AgentSetupDialogMode, AgentSetupSource } from "../AgentSetupDialog";
 import {
   agentRowPresentation,
@@ -67,7 +69,7 @@ export function useAgentConnection(agent: RemoteAgentDefinition) {
   // A stored "no agent on the host" error keeps the row neutral across a
   // remount, like the local flag does right after the failed connect (#5851).
   const lastErrorNotInstalled = useMemo(
-    () => !!agent.lastError && classifyAgentError(agent.lastError).category === "agent-missing",
+    () => isAgentNotInstalledError(agent.lastError),
     [agent.lastError]
   );
   // A setup running on (or just finished on) this agent's host (#5906).
@@ -120,7 +122,7 @@ export function useAgentConnection(agent: RemoteAgentDefinition) {
         // its row offers Set up agent.
         if (!notInstalled) {
           toast.failure({
-            title: `Couldn't connect to ${agent.name}`,
+            title: connectFailureTitle(agent.name),
             reason: agentFailureReason(classified, agent.config.host).text,
             action: {
               label: "Show error",
@@ -193,7 +195,10 @@ export function useAgentConnection(agent: RemoteAgentDefinition) {
       await cancelConnectAgent(agent.id);
     } catch (err) {
       frontendLog("agent_node", `Failed to abort agent connect: ${errorMessage(err)}`);
-      toast.failure({ title: `Couldn't abort the connect to ${agent.name}`, reason: err });
+      toast.failure({
+        title: `Couldn't abort the connect to ${quoteName(agent.name)}`,
+        reason: err,
+      });
     }
   }, [agent.id, agent.name, markUserEnded]);
 
@@ -206,7 +211,10 @@ export function useAgentConnection(agent: RemoteAgentDefinition) {
       await disconnectRemoteAgent(agent.id);
     } catch (err) {
       clearUserEnded();
-      toast.failure({ title: `Couldn't stop reconnecting to ${agent.name}`, reason: err });
+      toast.failure({
+        title: `Couldn't stop reconnecting to ${quoteName(agent.name)}`,
+        reason: err,
+      });
     }
   }, [agent.id, agent.name, disconnectRemoteAgent, markUserEnded, clearUserEnded]);
 

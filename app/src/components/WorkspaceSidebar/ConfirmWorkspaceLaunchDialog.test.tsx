@@ -8,6 +8,10 @@
  * ConfirmWorkspaceLaunchDialog. These tests pin that entry point and dialog:
  * prompt when sessions are live, launch directly when none are, cancel keeps
  * everything, confirm launches.
+ *
+ * #8542: the guard used to count only tabs with a live session, so launching
+ * over an unsaved editor discarded it without a word. It now asks whenever an
+ * editor holds unsaved changes too, names them, and offers "Save layout first".
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
@@ -16,17 +20,20 @@ import { useAppStore } from "@/store/appStore";
 import type { LeafPanel, TerminalTab } from "@/types/terminal";
 import type { WorkspaceSummary } from "@/types/workspace";
 import { seedLayoutState } from "@/test/layoutState";
+import { getAllTabsAcrossGroupTrees } from "@/store/layoutSelectors";
+import type { AppState } from "@/store/appStore";
 import { ConfirmWorkspaceLaunchDialog } from "./ConfirmWorkspaceLaunchDialog";
 
 let container: HTMLDivElement;
 let root: Root;
 let launch: ReturnType<typeof vi.fn>;
+type AppStateSave = AppState["saveCurrentAsWorkspace"];
 
 const workspaces: WorkspaceSummary[] = [{ id: "ws-1", name: "Dev Setup", connectionCount: 2 }];
 
-/** Seed one group whose leaf holds tabs with the given session ids. */
-function seedTabs(sessionIds: (string | null)[]) {
-  const tabs: TerminalTab[] = sessionIds.map((sessionId, i) => ({
+/** A terminal tab with session `sessionId`. */
+function terminalTab(i: number, sessionId: string): TerminalTab {
+  return {
     id: `t${i}`,
     sessionId,
     title: `tab ${i}`,
@@ -35,7 +42,26 @@ function seedTabs(sessionIds: (string | null)[]) {
     config: { type: "local", config: {} },
     panelId: "p1",
     isActive: i === 0,
-  })) as TerminalTab[];
+  } as TerminalTab;
+}
+
+/** A file editor tab titled `title`, without a session. */
+function editorTab(id: string, title: string): TerminalTab {
+  return {
+    id,
+    sessionId: null,
+    title,
+    connectionType: "local",
+    contentType: "editor",
+    config: { type: "local", config: {} },
+    panelId: "p1",
+    isActive: false,
+  } as TerminalTab;
+}
+
+/** Seed one group whose leaf holds terminals with the given session ids. */
+function seedTabs(sessionIds: string[], extra: TerminalTab[] = []) {
+  const tabs = [...sessionIds.map((sessionId, i) => terminalTab(i, sessionId)), ...extra];
   const leaf: LeafPanel = { type: "leaf", id: "p1", tabs, activeTabId: tabs[0]?.id ?? null };
   seedLayoutState({
     rootPanel: leaf,
@@ -85,13 +111,14 @@ describe("requestLaunchWorkspace + ConfirmWorkspaceLaunchDialog", () => {
     expect(useAppStore.getState().pendingWorkspaceLaunch).toEqual({
       id: "ws-1",
       name: "Dev Setup",
-      count: 2,
+      loss: { liveCount: 2, runningCount: 0, dirtyNames: [] },
     });
-    expect(q("confirm-launch-workspace-dialog")?.textContent).toContain("2 open sessions");
+    expect(q("confirm-launch-workspace-dialog")?.textContent).toContain("end 2 live sessions");
   });
 
-  it("launches directly with no prompt when nothing is live", () => {
-    seedTabs([null]);
+  it("launches directly with no prompt when nothing would be lost", () => {
+    // A saved editor: no session, no unsaved changes.
+    seedTabs([], [editorTab("e1", "notes.md")]);
     render();
 
     act(() => useAppStore.getState().requestLaunchWorkspace("ws-1"));
@@ -122,5 +149,99 @@ describe("requestLaunchWorkspace + ConfirmWorkspaceLaunchDialog", () => {
 
     expect(launch).toHaveBeenCalledWith("ws-1");
     expect(useAppStore.getState().pendingWorkspaceLaunch).toBeNull();
+  });
+
+  it("asks before discarding an unsaved editor and names it (#8542)", () => {
+    seedTabs([], [editorTab("e1", "notes.md")]);
+    useAppStore.getState().setEditorDirty("e1", true);
+    render();
+
+    act(() => useAppStore.getState().requestLaunchWorkspace("ws-1"));
+
+    expect(launch).not.toHaveBeenCalled();
+    expect(useAppStore.getState().pendingWorkspaceLaunch?.loss).toEqual({
+      liveCount: 0,
+      runningCount: 0,
+      dirtyNames: ["notes.md"],
+    });
+    const dialog = q("confirm-launch-workspace-dialog");
+    expect(dialog?.textContent).toContain("Discard unsaved changes?");
+    expect(dialog?.textContent).toContain(
+      "Launching “Dev Setup” replaces your current layout. It will discard unsaved changes in “notes.md”."
+    );
+  });
+
+  it("cancelling over an unsaved editor discards nothing (#8542)", () => {
+    seedTabs([], [editorTab("e1", "notes.md")]);
+    useAppStore.getState().setEditorDirty("e1", true);
+    render();
+    act(() => useAppStore.getState().requestLaunchWorkspace("ws-1"));
+
+    act(() => q("confirm-launch-workspace-cancel")!.click());
+
+    expect(launch).not.toHaveBeenCalled();
+    expect(useAppStore.getState().editorDirtyTabs["e1"]).toBe(true);
+    expect(getAllTabsAcrossGroupTrees().map((t) => t.title)).toEqual(["notes.md"]);
+  });
+
+  it("names both the live sessions and the unsaved editors (#8542)", () => {
+    seedTabs(["sess-a", "sess-b"], [editorTab("e1", "notes.md")]);
+    useAppStore.getState().setEditorDirty("e1", true);
+    render();
+
+    act(() => useAppStore.getState().requestLaunchWorkspace("ws-1"));
+
+    const dialog = q("confirm-launch-workspace-dialog");
+    expect(dialog?.textContent).toContain("End sessions and discard changes?");
+    expect(dialog?.textContent).toContain(
+      "It will end 2 live sessions and discard unsaved changes in “notes.md”."
+    );
+  });
+
+  it("offers Save layout first, which launches once the layout is saved (#8542)", async () => {
+    const save = vi.fn(() => Promise.resolve());
+    useAppStore.setState({
+      saveCurrentAsWorkspace: save as unknown as AppStateSave,
+    });
+    seedTabs([], [editorTab("e1", "notes.md")]);
+    useAppStore.getState().setEditorDirty("e1", true);
+    render();
+    act(() => useAppStore.getState().requestLaunchWorkspace("ws-1"));
+
+    act(() => q("confirm-launch-workspace-alternate")!.click());
+
+    // The confirm steps aside for the save dialog.
+    expect(q("confirm-launch-workspace-dialog")).toBeNull();
+    expect(q("save-workspace-dialog")).not.toBeNull();
+    const input = document.querySelector<HTMLInputElement>('[data-testid="save-workspace-name"]')!;
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      setter.call(input, "Before launch");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => {
+      q("save-workspace-confirm")!.click();
+      await Promise.resolve();
+    });
+
+    expect(save).toHaveBeenCalledWith("Before launch", "all", undefined, undefined);
+    expect(launch).toHaveBeenCalledWith("ws-1");
+    expect(useAppStore.getState().pendingWorkspaceLaunch).toBeNull();
+  });
+
+  it("cancelling the save comes back to the launch confirm (#8542)", () => {
+    seedTabs(["sess-a"]);
+    render();
+    act(() => useAppStore.getState().requestLaunchWorkspace("ws-1"));
+    act(() => q("confirm-launch-workspace-alternate")!.click());
+
+    const cancel = Array.from(q("save-workspace-dialog")!.querySelectorAll("button")).find(
+      (b) => b.textContent === "Cancel"
+    )!;
+    act(() => cancel.click());
+
+    expect(q("save-workspace-dialog")).toBeNull();
+    expect(q("confirm-launch-workspace-dialog")).not.toBeNull();
+    expect(launch).not.toHaveBeenCalled();
   });
 });

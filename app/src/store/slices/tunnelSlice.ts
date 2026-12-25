@@ -22,6 +22,7 @@ import {
   takeServiceFailure,
   type ServiceScreen,
 } from "../serviceFailureToasts";
+import { quotedOr } from "@/utils/failureTitles";
 
 /** The projection region id for the SSH-tunnels domain (twin of the Rust const). */
 const TUNNELS_REGION = "tunnels";
@@ -198,7 +199,8 @@ function resolveFirstConnectToasts(
   for (const [id, watch] of _awaitingFirstConnect) {
     const { verb, toastId } = watch;
     const nextStatus = nextStates[id]?.status;
-    const name = tunnels.find((t) => t.id === id)?.name ?? "tunnel";
+    const found = tunnels.find((t) => t.id === id)?.name;
+    const label = quotedOr(found, "the tunnel");
     if (!watch.armed) {
       // Until the row moves, what it says is the last attempt's end. Once it
       // has, what it says answers this one, a move straight to an end included.
@@ -208,7 +210,7 @@ function resolveFirstConnectToasts(
     if (nextStatus === "error") {
       const detail = nextStates[id]?.error ?? "connection failed";
       unwatch(id);
-      showServiceFailure(screen, "tunnel", id, `Couldn't ${verb} ${name}`, {
+      showServiceFailure(screen, "tunnel", id, `Couldn't ${verb} ${label}`, {
         toastId,
         reason: detail,
       });
@@ -273,15 +275,15 @@ export interface TunnelSlice {
 async function restoreTunnels(
   get: () => AppState,
   configs: TunnelConfig[],
-  name: string
+  label: string
 ): Promise<void> {
   try {
     for (const config of configs) await get().saveTunnel(config);
   } catch (err) {
     toast.failure({
-      title: `Couldn't restore ${name}`,
+      title: `Couldn't restore ${label}`,
       reason: err,
-      retry: () => void restoreTunnels(get, configs, name),
+      retry: () => void restoreTunnels(get, configs, label),
     });
   }
 }
@@ -335,7 +337,9 @@ export const createTunnelSlice: StateCreator<AppState, [], [], TunnelSlice> = (s
   },
 
   deleteTunnel: async (tunnelId, options) => {
-    const name = get().tunnels.find((t) => t.id === tunnelId)?.name ?? "tunnel";
+    const found = get().tunnels.find((t) => t.id === tunnelId)?.name;
+    const name = found ?? "tunnel";
+    const label = quotedOr(found, "the tunnel");
     // The configs the delete removes: the tunnel and any companion hop chained
     // to it, parent first so a restore re-creates the parent before its hop.
     const removed = get().tunnels.filter((t) => t.id === tunnelId || t.companionOf === tunnelId);
@@ -348,14 +352,14 @@ export const createTunnelSlice: StateCreator<AppState, [], [], TunnelSlice> = (s
         showUndoToast(`Deleted ${name}`, {
           id: toastId,
           testId: "tunnel-delete-undo-toast",
-          onUndo: () => void restoreTunnels(get, removed, name),
+          onUndo: () => void restoreTunnels(get, removed, label),
         });
         return;
       }
       toast.dismiss(toastId);
     } catch (err) {
       toast.failure({
-        title: `Couldn't delete ${name}`,
+        title: `Couldn't delete ${label}`,
         reason: err,
         id: toastId,
         retry: () =>
@@ -371,7 +375,9 @@ export const createTunnelSlice: StateCreator<AppState, [], [], TunnelSlice> = (s
     // intent (spurious "already connecting/active" toast).
     if (_tunnelStartInFlight.has(tunnelId)) return;
     _tunnelStartInFlight.add(tunnelId);
-    const name = get().tunnels.find((t) => t.id === tunnelId)?.name ?? "tunnel";
+    const found = get().tunnels.find((t) => t.id === tunnelId)?.name;
+    const name = found ?? "tunnel";
+    const label = quotedOr(found, "the tunnel");
     // Watched from before the dispatch (#6216): the row may answer before the ack.
     const status = get().tunnelStates[tunnelId]?.status;
     const toastId = watchAttempt(tunnelId, "start", `Starting ${name}…`, status);
@@ -388,7 +394,7 @@ export const createTunnelSlice: StateCreator<AppState, [], [], TunnelSlice> = (s
     } catch (err) {
       unwatch(tunnelId);
       frontendLog("app_store", `Failed to start tunnel: ${errorMessage(err)}`);
-      showServiceFailure(get(), "tunnel", tunnelId, `Couldn't start ${name}`, {
+      showServiceFailure(get(), "tunnel", tunnelId, `Couldn't start ${label}`, {
         toastId,
         reason: err,
         retry: () => fireAndForget(get().startTunnel(tunnelId), "retry starting a tunnel"),
@@ -404,7 +410,9 @@ export const createTunnelSlice: StateCreator<AppState, [], [], TunnelSlice> = (s
     // tunnel is still in flight (see startTunnel).
     if (_tunnelStopInFlight.has(tunnelId)) return;
     _tunnelStopInFlight.add(tunnelId);
-    const name = get().tunnels.find((t) => t.id === tunnelId)?.name ?? "tunnel";
+    const found = get().tunnels.find((t) => t.id === tunnelId)?.name;
+    const name = found ?? "tunnel";
+    const label = quotedOr(found, "the tunnel");
     const toastId = toast.loading(`Stopping ${name}…`);
     try {
       const ack = await dispatchTunnelIntent("tunnel.stop", { id: tunnelId });
@@ -413,7 +421,7 @@ export const createTunnelSlice: StateCreator<AppState, [], [], TunnelSlice> = (s
     } catch (err) {
       frontendLog("app_store", `Failed to stop tunnel: ${errorMessage(err)}`);
       toast.failure({
-        title: `Couldn't stop ${name}`,
+        title: `Couldn't stop ${label}`,
         reason: err,
         id: toastId,
         retry: () => fireAndForget(get().stopTunnel(tunnelId), "retry stopping a tunnel"),
@@ -432,7 +440,9 @@ export const createTunnelSlice: StateCreator<AppState, [], [], TunnelSlice> = (s
     if (_tunnelStartInFlight.has(tunnelId) || _tunnelStopInFlight.has(tunnelId)) return;
     _tunnelStopInFlight.add(tunnelId);
     _tunnelStartInFlight.add(tunnelId);
-    const name = get().tunnels.find((t) => t.id === tunnelId)?.name ?? "tunnel";
+    const found = get().tunnels.find((t) => t.id === tunnelId)?.name;
+    const name = found ?? "tunnel";
+    const label = quotedOr(found, "the tunnel");
     const status = get().tunnelStates[tunnelId]?.status;
     const toastId = watchAttempt(tunnelId, "reconnect", `Restarting ${name}…`, status);
     try {
@@ -445,7 +455,7 @@ export const createTunnelSlice: StateCreator<AppState, [], [], TunnelSlice> = (s
     } catch (err) {
       unwatch(tunnelId);
       frontendLog("app_store", `Failed to reconnect tunnel: ${errorMessage(err)}`);
-      showServiceFailure(get(), "tunnel", tunnelId, `Couldn't reconnect ${name}`, {
+      showServiceFailure(get(), "tunnel", tunnelId, `Couldn't reconnect ${label}`, {
         toastId,
         reason: err,
         retry: () => fireAndForget(get().reconnectTunnel(tunnelId), "retry reconnecting a tunnel"),
@@ -458,7 +468,8 @@ export const createTunnelSlice: StateCreator<AppState, [], [], TunnelSlice> = (s
   },
 
   retryTunnelNow: async (tunnelId) => {
-    const name = get().tunnels.find((t) => t.id === tunnelId)?.name ?? "tunnel";
+    const found = get().tunnels.find((t) => t.id === tunnelId)?.name;
+    const label = quotedOr(found, "the tunnel");
     try {
       // The backend makes its next try at once when the tunnel reconnects.
       const ack = await dispatchTunnelIntent("tunnel.reconnect", { id: tunnelId });
@@ -466,7 +477,7 @@ export const createTunnelSlice: StateCreator<AppState, [], [], TunnelSlice> = (s
     } catch (err) {
       frontendLog("app_store", `Failed to retry tunnel: ${errorMessage(err)}`);
       toast.failure({
-        title: `Couldn't reconnect ${name}`,
+        title: `Couldn't reconnect ${label}`,
         reason: err,
         retry: () => fireAndForget(get().retryTunnelNow(tunnelId), "retry reconnecting a tunnel"),
       });

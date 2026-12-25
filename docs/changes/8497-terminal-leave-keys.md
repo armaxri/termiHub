@@ -6,4 +6,4 @@
   chip in its top-right corner shows "Ctrl+F6 leaves the terminal" until the terminal loses focus or
   a few seconds pass. Both name the current key after a rebinding (#8497).
 
-<!-- system-test-gap: #8513 real-app check of the leave-keys description and the first-focus chip -->
+<!-- system-test: tests/system/tests/test_terminal_leave_keys.py -->

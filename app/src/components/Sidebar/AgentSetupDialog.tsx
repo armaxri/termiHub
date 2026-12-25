@@ -19,7 +19,7 @@ import {
   RemoteArchInfo,
 } from "@/services/api";
 import { onAgentSetupProgress } from "@/services/events";
-import { useAgentSetupStatus } from "@/store/agentSetupStatus";
+import { isSetupOutcome, useAgentSetupStatus } from "@/store/agentSetupStatus";
 import { useAgentSetupElapsed } from "@/hooks/useAgentSetupElapsed";
 import { useListenerGroup } from "@/hooks/useTauriListener";
 import { useAppStore } from "@/store/appStore";
@@ -518,6 +518,16 @@ export function AgentSetupDialog({
             setSubmitError(step === "cancelled" ? null : failure);
             setPhase({ kind: "ready", archInfo: phase.archInfo });
             setLoading(false);
+            return;
+          }
+
+          if (isSetupOutcome(step)) {
+            // Any other outcome (installed, failed, unknown, ended) ends the
+            // run too (#8520): its setup tab and the app-wide listener say it
+            // once, so the dialog steps aside and leaves no loading toast.
+            runningRef.current = false;
+            stopProgressListener();
+            onOpenChange(false);
             return;
           }
 

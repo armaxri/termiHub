@@ -5,6 +5,7 @@ import { openReportProblem } from "@/components/Help/reportProblemStore";
 import { LOG_VIEWER_NOTE } from "@/components/CrashScreens/RegionErrorBoundary";
 import { CrashFallback, ErrorBoundary } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { quoteName } from "@/utils/joinWords";
 
 interface PanelErrorBoundaryProps {
   children: ReactNode;
@@ -14,10 +15,10 @@ interface PanelErrorBoundaryProps {
   tabTitle?: string;
 }
 
-/** "The panel with 'prod-db' crashed", or a plain "This panel crashed" without a tab. */
+/** "The panel with “prod-db” crashed", or a plain "This panel crashed" without a tab. */
 export function panelCrashTitle(tabTitle?: string): string {
   const name = tabTitle?.trim();
-  return name ? `The panel with ‘${name}’ crashed` : "This panel crashed";
+  return name ? `The panel with ${quoteName(name)} crashed` : "This panel crashed";
 }
 
 /**

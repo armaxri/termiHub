@@ -1,8 +1,6 @@
 import { useCallback } from "react";
-import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
-import { PaneNotice, Spinner, toast } from "@/components/ui";
-import { Button } from "@/components/ui/Button";
-import { ICON_SIZE } from "@/components/ui/iconSize";
+import { toast } from "@/components/ui";
+import { AgentOfflineNotice } from "@/components/AgentOfflineNotice/AgentOfflineNotice";
 import { t, tf } from "@/i18n/catalog";
 import { NETWORK_TOOL_TAB_LABEL } from "@/utils/networkToolTabTitle";
 import { useConnectAgent } from "@/hooks/useConnectAgent";
@@ -115,41 +113,16 @@ export function NetworkToolRunLocation({ tool, tabId, tabLocation }: NetworkTool
         )}
       </div>
       {block && (
-        <PaneNotice
-          placement="inline"
-          // One tone and one glyph (#8337): an offline agent is a warning, the
-          // triangle on amber; a connecting one is busy, the spinner on neutral.
-          tone={block.state === "disconnected" ? "warning" : "neutral"}
-          iconTone={block.state === "disconnected" ? "warning" : "accent"}
-          icon={
-            block.state === "disconnected" ? (
-              <MEANING_ICONS.warning className={MEANING_TONE_CLASS.warning} data-icon="warning" />
-            ) : (
-              <Spinner size="sm" label={null} />
-            )
-          }
-          heading={
-            <span role="status" data-testid={`network-runloc-offline-status-${tool}`}>
-              {block.heading}
-            </span>
-          }
-          subheading={<span id={block.reasonId}>{block.reason}</span>}
-          actions={
-            block.state === "disconnected" ? (
-              // The way forward is the primary action (#8337): Start waits on it.
-              <Button
-                size="sm"
-                variant="primary"
-                icon={<MEANING_ICONS.connect size={ICON_SIZE.sm} />}
-                onClick={() => void connectAgent(block.agentId)}
-                data-testid={`network-runloc-connect-${tool}`}
-              >
-                {t("service.next.connectAgent")}
-              </Button>
-            ) : undefined
-          }
-          data-testid={`network-runloc-offline-${tool}`}
-          variant={block.state}
+        // The way forward is the primary action (#8337): Start waits on it.
+        <AgentOfflineNotice
+          state={block.state}
+          heading={block.heading}
+          reason={block.reason}
+          reasonId={block.reasonId}
+          onConnect={() => void connectAgent(block.agentId)}
+          testId={`network-runloc-offline-${tool}`}
+          headingTestId={`network-runloc-offline-status-${tool}`}
+          connectTestId={`network-runloc-connect-${tool}`}
         />
       )}
     </div>

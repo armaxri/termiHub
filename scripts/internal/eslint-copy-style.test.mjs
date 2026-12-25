@@ -376,3 +376,60 @@ describe("copy/copy-style curly-quotes check (#8457)", () => {
     ],
   });
 });
+
+describe("copy/copy-style quoted-name check (#8558)", () => {
+  RuleTester.describe = describe;
+  RuleTester.it = it;
+  const tester = new RuleTester({
+    languageOptions: {
+      parser: tseslint.parser,
+      parserOptions: { ecmaFeatures: { jsx: true } },
+    },
+  });
+  const options = [{ baselinePath: null }];
+  const quoted = (text) => ({ message: formatMessage("quoted-name", text) });
+
+  tester.run("copy-style", copyStyleRule, {
+    valid: [
+      {
+        code: "toast.failure({ title: `Couldn't connect to ${quoteName(agent.name)}` });",
+        options,
+      },
+      {
+        code: "toast.failure({ title: connectFailureTitle(connection.name), reason: err });",
+        options,
+      },
+      { code: "toast.error(`Couldn't stop reconnecting to ${quoteName(agentName)}`);", options },
+      { code: "toast.failure({ title: `Couldn't save “${name}”` });", options },
+      // Counts and other values are not names; success toasts are out of scope.
+      { code: "toast.failure({ title: `Couldn't close ${count} tabs` });", options },
+      { code: "toast.success(`${agentName} reconnected`);", options },
+      {
+        code: "toast.failure({ title: 'Couldn\\'t connect', reason: `${name} refused` });",
+        options,
+      },
+    ],
+    invalid: [
+      {
+        code: "toast.failure({ title: `Couldn't connect to ${agent.name}`, reason: err });",
+        options,
+        errors: [quoted("Couldn't connect to {…}")],
+      },
+      {
+        code: "toast.error(`Couldn't reconnect to ${agentDisplayName(id)}.`, { id });",
+        options,
+        errors: [quoted("Couldn't reconnect to {…}.")],
+      },
+      {
+        code: "toast.failure({ title: agent ? `Couldn't delete agent ${agentName}` : 'No agent' });",
+        options,
+        errors: [quoted("Couldn't delete agent {…}")],
+      },
+    ],
+  });
+
+  it("flags single curly quotes around an interpolation as curly-quotes", () => {
+    expect(straightQuotedExpression("The panel with ‘{…}’ crashed")).toBe(true);
+    expect(straightQuotedExpression("The panel with “{…}” crashed")).toBe(false);
+  });
+});

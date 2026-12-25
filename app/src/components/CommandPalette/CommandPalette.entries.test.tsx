@@ -111,7 +111,7 @@ describe("CommandPalette", () => {
       keydown("Enter");
       await act(async () => Promise.resolve());
       expect(stopEmbeddedServer).toHaveBeenCalledWith("web");
-      expect(error).toHaveBeenCalledWith("Couldn't stop Release builds", { description: "no" });
+      expect(error).toHaveBeenCalledWith("Couldn't stop “Release builds”", { description: "no" });
       error.mockRestore();
     });
 
@@ -447,7 +447,10 @@ describe("CommandPalette", () => {
     typeInto("launch workspace: dev");
     keydown("Enter");
     expect(launchWorkspace).not.toHaveBeenCalled();
-    expect(useAppStore.getState().pendingWorkspaceLaunch).toMatchObject({ id: "ws-1", count: 1 });
+    expect(useAppStore.getState().pendingWorkspaceLaunch).toMatchObject({
+      id: "ws-1",
+      loss: { liveCount: 1 },
+    });
   });
 
   describe("the empty list in parts (#6478)", () => {
