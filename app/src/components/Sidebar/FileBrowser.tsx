@@ -28,6 +28,7 @@ import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { useProjectedFileBrowsers } from "@/store/useProjectedFileBrowsers";
 import { currentFileBrowsersView } from "@/store/fileBrowsersBridge";
 import { sessionPaneShowsOtherSession } from "@/store/slices/fileBrowsersSlice";
+import { activeFileBrowserReveal, useFileBrowserRevealStore } from "@/store/fileBrowserRevealStore";
 import { findAgentConnectionType } from "@/utils/agentSessionType";
 import {
   SidebarSearch,
@@ -890,6 +891,12 @@ function useFileBrowserSync() {
 
   // Auto-navigate on tab switch or CWD change
   const cwd = activeTabId ? tabCwds[activeTabId] : undefined;
+  // A terminal folder link's reveal request wins over the cwd while the tab's
+  // cwd stays the same (#8872).
+  const revealRequest = useFileBrowserRevealStore((s) => s.request);
+  const reveal = activeFileBrowserReveal(revealRequest, activeTabId, cwd ?? null);
+  const revealPath = reveal?.path ?? null;
+  const revealSeq = reveal?.seq ?? 0;
   useEffect(() => {
     if (sidebarView !== "files") return;
 
@@ -904,6 +911,13 @@ function useFileBrowserSync() {
     }
 
     const currentMode = currentFileBrowsersView().mode;
+    if (revealPath !== null) {
+      if (currentMode === "local") navigateLocal(revealPath);
+      else if (currentMode === "session" && sessionFileBrowserId) {
+        navigateSession(sessionFileBrowserId, revealPath);
+      }
+      return;
+    }
     if (currentMode === "local") {
       if (cwd) {
         navigateLocal(wslDistro ? wslToWindowsPath(cwd, wslDistro) : cwd);
@@ -927,6 +941,8 @@ function useFileBrowserSync() {
     navigateLocal,
     navigateSession,
     sessionFileBrowserId,
+    revealPath,
+    revealSeq,
   ]);
 
   // Auto-navigate when entering local mode with no entries loaded yet.
@@ -937,7 +953,9 @@ function useFileBrowserSync() {
     const localFileEntries = currentFileBrowsersView().local.entries;
     if (localFileEntries.length > 0) return; // Already loaded
 
-    if (cwd) {
+    if (revealPath !== null) {
+      navigateLocal(revealPath);
+    } else if (cwd) {
       navigateLocal(wslDistro ? wslToWindowsPath(cwd, wslDistro) : cwd);
     } else if (wslDistro) {
       navigateLocal(wslToWindowsPath("/", wslDistro));
@@ -946,7 +964,7 @@ function useFileBrowserSync() {
         .then((home) => navigateLocal(home))
         .catch(() => navigateLocal("/"));
     }
-  }, [fileBrowserMode, navigateLocal, cwd, wslDistro]);
+  }, [fileBrowserMode, navigateLocal, cwd, wslDistro, revealPath]);
 
   // Auto-navigate when entering session mode with no entries loaded yet — or
   // when the shared session pane still shows another session's directory. The
@@ -964,8 +982,15 @@ function useFileBrowserSync() {
       return; // Already loaded for this session
     }
     // Fall back to "~" so the agent resolves the home directory instead of "/".
-    navigateSession(sessionFileBrowserId, cwd ?? "~");
-  }, [fileBrowserMode, sessionFileBrowserId, navigateSession, cwd, remoteDesktopSessionId]);
+    navigateSession(sessionFileBrowserId, revealPath ?? cwd ?? "~");
+  }, [
+    fileBrowserMode,
+    sessionFileBrowserId,
+    navigateSession,
+    cwd,
+    remoteDesktopSessionId,
+    revealPath,
+  ]);
 
   // (Removed in #2421 / #2422) The SSH-specific standalone SFTP browser and its
   // auto-connect effect. SSH now browses through the session layer (mode
