@@ -3,6 +3,7 @@ import {
   ClipboardPaste,
   Copy,
   ExternalLink,
+  FileText,
   Search,
   SquareSplitHorizontal,
   SquareSplitVertical,
@@ -29,6 +30,7 @@ import {
 import { isWindows } from "@/utils/platform";
 import { fireAndForget } from "@/utils/frontendLog";
 import {
+  activateTerminalFileLink,
   activateTerminalLink,
   getHoveredTerminalLink,
   type HoveredTerminalLink,
@@ -51,15 +53,48 @@ export { copyTerminalSelection, reportCopySelectionFailure };
  * Copy a terminal link's address (its whole target, also when the link wraps
  * over several rows) to the clipboard and say so (#8494).
  */
-export async function copyTerminalLinkAddress(uri: string): Promise<void> {
+export async function copyTerminalLinkAddress(uri: string, what = "link address"): Promise<void> {
   try {
     await writeClipboard(uri);
   } catch (err) {
-    toast.failure({ title: "Couldn't copy the link address", reason: err });
+    toast.failure({ title: `Couldn't copy the ${what}`, reason: err });
     return;
   }
   // toast-policy: no-in-place-surface — the address is on the clipboard
-  toast.success("Copied the link address");
+  toast.success(`Copied the ${what}`);
+}
+
+/** The two rows a link under the pointer adds to the terminal menu (#8494, #8834). */
+function TerminalLinkMenuItems({ link }: { link: HoveredTerminalLink }) {
+  const file = link.file;
+  return (
+    <>
+      <MenuItem
+        icon={file ? <FileText size={ICON_SIZE.sm} /> : <ExternalLink size={ICON_SIZE.sm} />}
+        onSelect={() =>
+          file
+            ? activateTerminalFileLink(file)
+            : fireAndForget(
+                activateTerminalLink(link.uri, link.text),
+                "open terminal link from menu"
+              )
+        }
+        data-testid={file ? "terminal-context-open-file" : "terminal-context-open-link"}
+      >
+        {file ? "Open file" : "Open link"}
+      </MenuItem>
+      <MenuItem
+        icon={<Copy size={ICON_SIZE.sm} />}
+        onSelect={() =>
+          void copyTerminalLinkAddress(file ? file.path : link.uri, file ? "path" : "link address")
+        }
+        data-testid={file ? "terminal-context-copy-path" : "terminal-context-copy-link"}
+      >
+        {file ? "Copy path" : "Copy link address"}
+      </MenuItem>
+      <MenuSeparator />
+    </>
+  );
 }
 
 /**
@@ -108,7 +143,8 @@ export interface TerminalContextMenuProps {
 
 /**
  * The right-click surface of a terminal (#4915): the terminal context menu
- * (Open link / Copy link address when the right-click lands on a link, #8494;
+ * (Open link / Copy link address when the right-click lands on a link, #8494,
+ * or Open file / Copy path on a file path, #8834;
  * Copy selection / Paste / Select all / Find…; the serial line items; Split
  * right / Split down; then the tab's own item list, the one its tab menu shows,
  * #7928), or Quick Copy/Paste when that is the configured behaviour. Each row
@@ -264,30 +300,7 @@ export function TerminalContextMenu({
           }}
         >
           {/* Mounted only while open, so each opening reads the current bindings. */}
-          {menuLink && (
-            <>
-              <MenuItem
-                icon={<ExternalLink size={ICON_SIZE.sm} />}
-                onSelect={() =>
-                  fireAndForget(
-                    activateTerminalLink(menuLink.uri, menuLink.text),
-                    "open terminal link from menu"
-                  )
-                }
-                data-testid="terminal-context-open-link"
-              >
-                Open link
-              </MenuItem>
-              <MenuItem
-                icon={<Copy size={ICON_SIZE.sm} />}
-                onSelect={() => void copyTerminalLinkAddress(menuLink.uri)}
-                data-testid="terminal-context-copy-link"
-              >
-                Copy link address
-              </MenuItem>
-              <MenuSeparator />
-            </>
-          )}
+          {menuLink && <TerminalLinkMenuItems link={menuLink} />}
           {menuSelection && (
             <MenuItem
               icon={<Copy size={ICON_SIZE.sm} />}
