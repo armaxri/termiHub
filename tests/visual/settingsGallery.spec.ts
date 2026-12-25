@@ -84,7 +84,7 @@ const CONNECTION_OVERRIDES: VisualScenario = {
       name: "Prod DB",
       folderId: null,
       config: { type: "local", config: { shell: "bash" } },
-      terminalOptions: { fontSize: 18, cursorStyle: "underline" },
+      terminalOptions: { fontSize: 18, lineHeight: 1.4, cursorStyle: "underline" },
     },
   ],
   agentDefinitions: {
@@ -272,6 +272,10 @@ const STATES = {
   "updates--changed": "Turn automatic update checks back on after switching them off (#7897).",
   "appearance--connection-overrides":
     "Change the font size, and see which connections keep their own and open one (#7894).",
+  "appearance--theme-list":
+    "Pick a theme that follows the computer's dark or light mode: it is first in the list (#8720).",
+  "appearance--zoom-link":
+    "Make the whole interface bigger: Appearance points to Interface size under Accessibility (#8720).",
   "terminal--connection-overrides":
     "Change the cursor or line ending, and see that some connections keep their own (#7894).",
   "accessibility--page":
@@ -806,6 +810,9 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(`${id("connection-override-list-fontSize")} button`)).toHaveCount(
           3
         );
+        await expect(page.locator(id("connection-override-lineHeight"))).toContainText(
+          "2 connections use their own line height and keep it."
+        );
         await page.locator(id("connection-override-fontSize")).scrollIntoViewIfNeeded();
         await shot(page, "appearance--connection-overrides");
         await open(page, "terminal");
@@ -814,6 +821,26 @@ for (const viewport of WINDOWS) {
         );
         await page.locator(id("connection-override-cursorStyle")).scrollIntoViewIfNeeded();
         await shot(page, "terminal--connection-overrides");
+      });
+
+      test("System leads the theme list (#8720)", async ({ page }) => {
+        await boot(page, theme, "appearance");
+        await page.locator(id("appearance-theme-select")).click();
+        const options = page.getByRole("option");
+        await expect(options.first()).toHaveText("System (dark or light)");
+        await shot(page, "appearance--theme-list");
+      });
+
+      test("Appearance points to Interface size (#8720)", async ({ page }) => {
+        await boot(page, theme, "appearance");
+        const link = page.locator(id("settings-appearance-zoom-link"));
+        await expect(page.locator(id("settings-appearance-zoom-link-line"))).toContainText(
+          "Interface size is under Accessibility."
+        );
+        await link.scrollIntoViewIfNeeded();
+        await shot(page, "appearance--zoom-link");
+        await link.click();
+        await expect(page.locator(id("settings-interface-zoom-hint"))).toBeVisible();
       });
 
       test("opened override names are one link per row (#8453)", async ({ page }) => {
@@ -850,6 +877,7 @@ for (const viewport of WINDOWS) {
           ["terminal", "settings-terminal-font-link"],
           ["backup", "backup-restore-import-link"],
           ["accessibility", "settings-a11y-text-size-link"],
+          ["appearance", "settings-appearance-zoom-link"],
           ["import", "import-migration-backup-link"],
         ] as const) {
           await open(page, category);

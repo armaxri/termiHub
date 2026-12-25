@@ -8,7 +8,9 @@ import { readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
 import { saveExportFile } from "@/services/api";
 import { AppSettings } from "@/types/connection";
 import type { ThemeDefinition } from "@/themes/types";
+import { useAppStore } from "@/store/appStore";
 import { AppearanceSettings } from "./AppearanceSettings";
+import { INTERFACE_ZOOM_ANCHOR } from "./settingsAnchors";
 
 const toastSuccess = vi.fn();
 const toastInfo = vi.fn();
@@ -528,5 +530,53 @@ describe("AppearanceSettings — theme default marker (#7893)", () => {
     expect(reset.getAttribute("aria-label")).toBe("Reset theme to the default (Dark)");
     act(() => reset.click());
     expect(onChange.mock.calls[0][0].theme).toBeUndefined();
+  });
+});
+
+describe("AppearanceSettings — wording and the Interface size link (#8720)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    useAppStore.setState(useAppStore.getInitialState());
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  const q = (id: string) => container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+
+  it("says the theme colors the app and the terminal", () => {
+    renderWith(defaultSettings);
+    const label = Array.from(container.querySelectorAll(".settings-form__label")).find(
+      (l) => l.textContent === "Theme"
+    );
+    const hint = label?.closest(".settings-form__field")?.querySelector(".settings-form__hint");
+    expect(hint?.textContent).toBe("Colors of the app and the terminal.");
+  });
+
+  it("points to Interface size under Accessibility", () => {
+    renderWith(defaultSettings);
+    expect(q("settings-appearance-zoom-link-line")?.textContent).toContain(
+      "Interface size is under Accessibility."
+    );
+    act(() => q("settings-appearance-zoom-link")!.click());
+    expect(useAppStore.getState().pendingSettingsCategory).toBe("accessibility");
+    expect(useAppStore.getState().pendingSettingsSection).toBe(INTERFACE_ZOOM_ANCHOR);
+  });
+
+  it("leaves the link out of a search's filtered view", () => {
+    act(() => {
+      root.render(
+        <AppearanceSettings
+          settings={defaultSettings}
+          onChange={vi.fn()}
+          visibleFields={new Set(["theme"])}
+        />
+      );
+    });
+    expect(q("settings-appearance-zoom-link-line")).toBeNull();
   });
 });

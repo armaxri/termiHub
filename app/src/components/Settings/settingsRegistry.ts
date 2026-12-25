@@ -249,7 +249,7 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
   {
     id: "theme",
     label: "Theme",
-    description: "Application color theme",
+    description: "Colors of the app and the terminal",
     category: "appearance",
     keywords: [
       "dark",
