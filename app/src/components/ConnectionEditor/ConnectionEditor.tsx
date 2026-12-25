@@ -5,6 +5,7 @@ import { t } from "@/i18n/catalog";
 import { useConnectAgent } from "@/hooks/useConnectAgent";
 import { useElementWidth } from "@/hooks/useElementWidth";
 import { useState, useCallback, useEffect, useRef, useMemo, useId } from "react";
+import type { ReactNode } from "react";
 import { confirmOnceSaved } from "@/services/savedConnectionTrust";
 import { announceSessionsOnOldSettings } from "@/store/savedConnectionSessions";
 import { ITEM_DESCRIPTION_MAX_LENGTH, normalizeItemDescription } from "@/utils/itemDescription";
@@ -158,7 +159,10 @@ import { connectFailureTitle } from "@/utils/failureTitles";
 import { requestRemoteAgentReveal } from "@/components/Sidebar/remoteAgentReveal";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { WslNoDistributionsNotice } from "./WslNoDistributionsNotice";
+import {
+  WSL_LIST_UNREADABLE_NOTICE_KEY,
+  WslNoDistributionsNotice,
+} from "./WslNoDistributionsNotice";
 import { isCompactEditorWidth } from "./editorLayout";
 type EditorCategory = "connection" | "terminal" | "appearance" | "agent";
 
@@ -1529,11 +1533,18 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   }, [setPendingCloseRequest, closeThisTab]);
 
   const handleDialogSaveAndClose = useCallback(async () => {
+    // Nothing can be saved yet (#8886): leave the dialog and go to the problem,
+    // since the field and the refused-save line are hidden behind the scrim.
+    if (!canSave) {
+      setPendingCloseRequest(null);
+      focusFirstInvalidField();
+      return;
+    }
     if (await handleSaveOnly()) {
       setPendingCloseRequest(null);
       closeThisTab();
     }
-  }, [handleSaveOnly, setPendingCloseRequest, closeThisTab]);
+  }, [canSave, focusFirstInvalidField, handleSaveOnly, setPendingCloseRequest, closeThisTab]);
 
   const saveAndConnect = useCallback(async () => {
     if (!canSave) {
@@ -1990,6 +2001,44 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     [focusFirstShownField, nameRef]
   );
 
+  // A "Still needed" link in the unsaved-changes dialog (#8886): keep editing,
+  // say the save was refused and go to that field.
+  const goToStillNeededFieldFromDialog = useCallback(
+    (key: string) => {
+      setPendingCloseRequest(null);
+      setSaveAttempted(true);
+      markSaveRefused();
+      goToStillNeededField(key);
+    },
+    [setPendingCloseRequest, markSaveRefused, goToStillNeededField]
+  );
+
+  /**
+   * Why it cannot save, in words, with a link to each field (#6079, #8298):
+   * the footer's refused-save line and the unsaved-changes dialog (#8886) say
+   * it the same way.
+   */
+  const renderSaveBlocker = (
+    lead: string | undefined,
+    onGoToField: (key: string) => void,
+    testIdPrefix: string
+  ): ReactNode =>
+    !saveBlocker ? null : stillNeeded.length > 0 ? (
+      <>
+        <StillNeededMessage
+          lead={lead}
+          fields={stillNeeded}
+          onGoToField={onGoToField}
+          testIdPrefix={testIdPrefix}
+        />
+        {/* A name that is set but refused (a duplicate) is not in the list;
+            say it too. */}
+        {nameError && nameError !== BLANK_NAME_ISSUE ? `. Name: ${nameError}` : null}
+      </>
+    ) : (
+      `Not saved: ${saveBlocker.message}`
+    );
+
   const nameInputId = useId();
   const descriptionInputId = useId();
   const typeSelectId = useId();
@@ -2303,6 +2352,21 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
                   key: "distribution",
                   node: (
                     <WslNoDistributionsNotice
+                      onRefresh={isAnyAgentMode ? undefined : () => rescanConnectionType("wsl")}
+                    />
+                  ),
+                }
+              : undefined
+          }
+          noticeOverride={
+            // The list could not be read: the reason plus Refresh; the
+            // Distribution field below then takes a typed name (#8848).
+            selectedType === "wsl"
+              ? {
+                  key: WSL_LIST_UNREADABLE_NOTICE_KEY,
+                  render: (message) => (
+                    <WslNoDistributionsNotice
+                      unreadableMessage={message}
                       onRefresh={isAnyAgentMode ? undefined : () => rescanConnectionType("wsl")}
                     />
                   ),
@@ -2720,21 +2784,13 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
           <InlineStatus
             kind="info"
             message={
-              !blockedShown || !saveBlocker ? null : stillNeeded.length > 0 ? (
-                <>
-                  <StillNeededMessage
-                    lead={refusedSave.lead}
-                    fields={stillNeeded}
-                    onGoToField={goToStillNeededField}
-                    testIdPrefix="connection-editor-still-needed-"
-                  />
-                  {/* A name that is set but refused (a duplicate) is not in
-                      the list; say it too. */}
-                  {nameError && nameError !== BLANK_NAME_ISSUE ? `. Name: ${nameError}` : null}
-                </>
-              ) : (
-                `Not saved: ${saveBlocker.message}`
-              )
+              !blockedShown
+                ? null
+                : renderSaveBlocker(
+                    refusedSave.lead,
+                    goToStillNeededField,
+                    "connection-editor-still-needed-"
+                  )
             }
             testId="connection-editor-blocked"
           />
@@ -2798,6 +2854,11 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
         onCancel={handleDialogCancel}
         onJustClose={handleDialogJustClose}
         onSaveAndClose={handleDialogSaveAndClose}
+        saveBlocked={renderSaveBlocker(
+          undefined,
+          goToStillNeededFieldFromDialog,
+          "unsaved-changes-still-needed-"
+        )}
       />
 
       <RemoteDesktopCertPrompt

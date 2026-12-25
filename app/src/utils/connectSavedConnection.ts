@@ -65,7 +65,9 @@ import { currentAgentsView } from "@/store/agentsBridge";
 import { useAppStore, type AddTabOptions } from "@/store/appStore";
 import type { SavedConnection } from "@/types/connection";
 import type { ConnectionConfig } from "@/types/terminal";
+import { savedSecretRejectedNotice } from "@/utils/authRejectionNotice";
 import {
+  authFailureSecretCanHelp,
   backendErrorMessage,
   isAuthFailure,
   isSecondFactorFailure,
@@ -668,6 +670,20 @@ export async function connectSavedConnection(
           contentType,
         });
       } catch (err) {
+        // A refused key or a sign-in method the server does not accept
+        // (#8841, #8842): no secret can fix it, so nothing is asked again and
+        // the saved secret is neither replaced nor called rejected. The tab
+        // opens on this failure, whose screen names the cause and offers
+        // Edit connection.
+        const secretCanHelp = authFailureSecretCanHelp(err);
+        if (isAuthFailure(err) && !secretCanHelp) {
+          const opened = openTab(preConfig, {
+            terminalOptions: connection.terminalOptions,
+            contentType,
+          });
+          if (opened.status === "opened") stashPreconnectFailure(opened.tabId, err);
+          return opened;
+        }
         if (isAuthFailure(err) && sharedCredential) {
           // The shared credential was rejected: keep it, and ask for this
           // connect's secret without offering to save it here.
@@ -681,10 +697,10 @@ export async function connectSavedConnection(
           // replacement is persisted only once it connects. Worded per
           // credential kind; surfaced as prompt context.
           savedRejected = true;
-          rejectedCredentialNotice =
-            resolution.credentialType === "key_passphrase"
-              ? "The saved passphrase was rejected. It is kept — enter the passphrase to connect."
-              : "The saved password was rejected. It is kept — enter the password to connect.";
+          rejectedCredentialNotice = savedSecretRejectedNotice(
+            resolution.credentialType,
+            parseBackendError(err).authFailure?.reason
+          );
         } else if (isSecondFactorFailure(err)) {
           // The saved password was ACCEPTED and only the one-time code the
           // user typed was rejected (#3376): keep the credential and open

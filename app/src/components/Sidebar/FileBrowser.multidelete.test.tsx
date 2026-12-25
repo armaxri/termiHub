@@ -17,7 +17,7 @@ import { act } from "react";
 import { flushAsync } from "@/test/flushAsync";
 import { createRoot, Root } from "react-dom/client";
 import { fakeBackend, type CommandHandlers, type FakeBackend } from "@/test/fakeBackend";
-import { FILE_BROWSER_MOUNT, LOCAL_FILE_ACTIONS_OK } from "@/test/fileBrowserBackend";
+import { FILE_BROWSER_MOUNT, LOCAL_FILE_ACTIONS_OK, trashReceipt } from "@/test/fileBrowserBackend";
 import type { FileEntry } from "@/types/generated/FileEntry";
 import { useAppStore } from "@/store/appStore";
 import { setupFileBrowsersRegion } from "@/test/fileBrowsersRegionTestHarness";
@@ -29,6 +29,7 @@ import { seedLayoutState } from "@/test/layoutState";
 
 const toastSuccess = vi.fn();
 const toastError = vi.fn();
+const toastInfo = vi.fn();
 
 // Mock the Toast module itself (not the @/components/ui barrel) so the toast
 // calls made from FileBrowser are captured regardless of import path.
@@ -41,7 +42,7 @@ vi.mock("@/components/ui/Toast", async () => {
       success: (...args: unknown[]) => toastSuccess(...args),
       error: (...args: unknown[]) => toastError(...args),
       failure: (f: ToastFailure) => failureTo(toastError, f),
-      info: vi.fn(),
+      info: (...args: unknown[]) => toastInfo(...args),
       loading: vi.fn(),
       dismiss: vi.fn(),
     },
@@ -145,6 +146,7 @@ describe("FileBrowser — multi-delete outcome reporting (#1394)", () => {
     useAppStore.setState(useAppStore.getInitialState());
     toastSuccess.mockClear();
     toastError.mockClear();
+    toastInfo.mockClear();
   });
 
   afterEach(() => {
@@ -310,11 +312,41 @@ describe("FileBrowser — multi-delete outcome reporting (#1394)", () => {
     expect(toastSuccess).not.toHaveBeenCalled();
   });
 
+  it("offers Undo for the move, which puts the items back (#8812)", async () => {
+    installBackend({ local_list_dir: () => entries });
+    await renderLocal();
+    await selectAndOpenMenu(["a.txt", "b.txt"]);
+    await act(async () => {
+      q("multi-select-delete").click();
+    });
+    await flushAsync();
+
+    expect(toastInfo).toHaveBeenCalledTimes(1);
+    const [message, options] = toastInfo.mock.calls[0] as [
+      string,
+      { action: { label: string; onClick: () => void } },
+    ];
+    expect(message).toBe("Moved 2 items to the Trash");
+    expect(options.action.label).toBe("Undo");
+    expect(backend.callsTo("local_restore_from_trash")).toHaveLength(0);
+
+    await act(async () => {
+      options.action.onClick();
+    });
+    await flushAsync();
+    expect(backend.callsTo("local_restore_from_trash").map((c) => c.receipt.path)).toEqual([
+      "/home/a.txt",
+      "/home/b.txt",
+    ]);
+    expect(toastError).not.toHaveBeenCalled();
+  });
+
   it("reports which items the Trash refused and how many went", async () => {
     installBackend({
       local_list_dir: () => entries,
       local_move_to_trash: ({ path }) => {
         if (path === "/home/b.txt") throw { code: "permission_denied", message: "denied" };
+        return trashReceipt(path);
       },
     });
     await renderLocal();
@@ -342,6 +374,7 @@ describe("FileBrowser — multi-delete outcome reporting (#1394)", () => {
             message: "The Trash isn't available here (no trash on this volume).",
           };
         }
+        return trashReceipt(path);
       },
     });
     await renderLocal();

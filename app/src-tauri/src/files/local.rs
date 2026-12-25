@@ -9,12 +9,23 @@ fn fs_path(path: &str) -> Result<std::path::PathBuf, TerminalError> {
     termihub_core::files::raw_path::fs_path(path).map_err(TerminalError::Io)
 }
 
+/// The backend label a failed local listing names in the log.
+const LIST_BACKEND: &str = "File browser";
+
 /// List directory contents, filtering out `.` and `..`.
 ///
 /// Delegates to `termihub_core::files::local::list_dir_sync()` which also
 /// sorts results (directories first, then by name case-insensitively).
+///
+/// A failure is typed by its cause (#8804) — `permission_denied`,
+/// `not_found`, … — with the OS words as the message, so the file browser
+/// words it the same way as a remote listing.
 pub fn list_dir(path: &str) -> Result<Vec<FileEntry>, TerminalError> {
-    Ok(termihub_core::files::local::list_dir_sync(path)?)
+    termihub_core::files::local::list_dir_sync(path).map_err(|err| TerminalError::FileOperation {
+        backend: LIST_BACKEND,
+        kind: FileErrorKind::from_io(err.kind()),
+        message: err.to_string(),
+    })
 }
 
 /// Create a directory.
@@ -34,54 +45,6 @@ pub fn mkdir(path: &str) -> Result<(), TerminalError> {
 pub fn delete(path: &str, is_directory: bool) -> Result<(), TerminalError> {
     termihub_core::files::local::delete_sync(path, is_directory)?;
     Ok(())
-}
-
-/// The log label of a failed move to the Trash.
-const TRASH_BACKEND: &str = "Trash";
-
-/// Move a file or folder to the operating system's Trash / Recycle Bin (#8802):
-/// the local file browser's Delete, which can be undone from the Trash.
-///
-/// Fails with a typed `not_found` when nothing is at `path`, and with a typed
-/// `not_supported` when the Trash cannot take it (a network mount, a volume
-/// without a Trash, a root folder): the file browser then offers a permanent
-/// delete instead and says why.
-pub fn move_to_trash(path: &str) -> Result<(), TerminalError> {
-    move_to_trash_with(path, |p| trash::delete(p))
-}
-
-/// [`move_to_trash`] through `trasher`, the call that moves the item, so tests
-/// never touch the real Trash.
-pub(crate) fn move_to_trash_with(
-    path: &str,
-    trasher: impl FnOnce(&std::path::Path) -> Result<(), trash::Error>,
-) -> Result<(), TerminalError> {
-    let target = fs_path(path)?;
-    if let Err(err) = std::fs::symlink_metadata(&target) {
-        let kind = if err.kind() == std::io::ErrorKind::NotFound {
-            FileErrorKind::NotFound
-        } else {
-            FileErrorKind::PermissionDenied
-        };
-        return Err(TerminalError::FileOperation {
-            backend: TRASH_BACKEND,
-            kind,
-            message: format!("{}: {err}", quote_name(path)),
-        });
-    }
-    trasher(&target).map_err(|err| TerminalError::FileOperation {
-        backend: TRASH_BACKEND,
-        kind: FileErrorKind::NotSupported,
-        message: trash_failure_reason(&err),
-    })
-}
-
-/// Why the Trash refused an item, in words the file browser can show.
-fn trash_failure_reason(err: &trash::Error) -> String {
-    match err {
-        trash::Error::TargetedRoot => "A root folder can't go to the Trash.".to_string(),
-        other => format!("The Trash isn't available here ({other})."),
-    }
 }
 
 /// Rename a file or directory.
@@ -286,62 +249,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn move_to_trash_hands_the_existing_item_to_the_trash() {
-        let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("notes.txt");
-        std::fs::write(&file, "x").unwrap();
-        let mut seen = None;
-        move_to_trash_with(file.to_str().unwrap(), |p| {
-            seen = Some(p.to_path_buf());
-            Ok(())
-        })
-        .unwrap();
-        assert_eq!(seen.as_deref(), Some(file.as_path()));
-        // The seam did nothing, so the file is untouched.
-        assert!(file.exists());
-    }
-
-    #[test]
-    fn move_to_trash_of_a_missing_item_is_not_found_and_never_calls_the_trash() {
-        let dir = tempfile::tempdir().unwrap();
-        let missing = dir.path().join("gone.txt");
-        let err = move_to_trash_with(missing.to_str().unwrap(), |_| {
-            panic!("the trash must not be asked for a missing item")
-        })
-        .expect_err("missing");
-        assert_eq!(err.code(), crate::utils::errors::IpcErrorCode::NotFound);
-    }
-
-    #[test]
-    fn a_trash_refusal_is_not_supported_and_says_why() {
-        let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("a.txt");
-        std::fs::write(&file, "x").unwrap();
-        let err = move_to_trash_with(file.to_str().unwrap(), |_| {
-            Err(trash::Error::Unknown {
-                description: "no trash on this volume".into(),
-            })
-        })
-        .expect_err("refused");
-        assert_eq!(err.code(), crate::utils::errors::IpcErrorCode::NotSupported);
-        let message = err.display_message();
-        assert!(message.contains("Trash isn't available"), "{message}");
-        assert!(message.contains("no trash on this volume"), "{message}");
-        assert!(file.exists());
-    }
-
-    #[test]
-    fn a_root_folder_refusal_reads_as_such() {
-        let dir = tempfile::tempdir().unwrap();
-        let err = move_to_trash_with(dir.path().to_str().unwrap(), |_| {
-            Err(trash::Error::TargetedRoot)
-        })
-        .expect_err("root");
-        assert_eq!(err.code(), crate::utils::errors::IpcErrorCode::NotSupported);
-        assert!(err.display_message().contains("root folder"));
-    }
-
-    #[test]
     fn rename_without_overwrite_keeps_an_existing_target() {
         let dir = tempfile::tempdir().unwrap();
         let old = dir.path().join("a.txt");
@@ -407,6 +314,35 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let entries = list_dir(dir.path().to_str().unwrap()).unwrap();
         assert!(entries.is_empty());
+    }
+
+    #[test]
+    fn list_dir_of_a_missing_folder_is_a_typed_not_found() {
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("gone");
+        let err = list_dir(missing.to_str().unwrap()).expect_err("missing");
+        assert_eq!(err.code(), crate::utils::errors::IpcErrorCode::NotFound);
+        // The OS words stay as the message, for the detail line.
+        assert!(!err.display_message().is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn list_dir_of_an_unreadable_folder_is_a_typed_permission_denied() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let locked = dir.path().join("secret");
+        std::fs::create_dir(&locked).unwrap();
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let result = list_dir(locked.to_str().unwrap());
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+        // Root reads any folder; the refusal can only be checked as a user.
+        if let Err(err) = result {
+            assert_eq!(
+                err.code(),
+                crate::utils::errors::IpcErrorCode::PermissionDenied
+            );
+        }
     }
 
     #[test]

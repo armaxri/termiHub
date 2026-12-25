@@ -52,6 +52,28 @@ const en = {
   // not in the server's authorized_keys yet.
   "connection.hint.auth.sshKey":
     "The server did not accept the key. Check that its public key is in the server's ~/.ssh/authorized_keys for this user.",
+  // A passphrase that does not unlock the key is told apart from a key the
+  // server refused (#8841): only this one is fixed by entering it again.
+  "connection.heading.auth.passphrase": "Wrong passphrase",
+  "connection.hint.auth.passphrase":
+    "The passphrase doesn't unlock the key. Enter the key's passphrase again.",
+  "connection.hint.auth.passphraseNamed":
+    "The passphrase doesn't unlock the key {key}. Enter the key's passphrase again.",
+  // A server that does not accept the sign-in method at all (#8842): no
+  // secret can help, so the screen names what it accepts and offers Edit
+  // connection instead of asking again.
+  "connection.heading.auth.methodPassword": "This server doesn't accept password sign-in",
+  "connection.heading.auth.methodKey": "This server doesn't accept key sign-in",
+  "connection.heading.auth.method": "This server doesn't accept this sign-in method",
+  "connection.hint.auth.methodAccepts":
+    "It accepts: {methods}. Change how the connection signs in.",
+  "connection.hint.auth.methodNone":
+    "Change how the connection signs in, or ask the server's administrator which methods it allows.",
+  "auth.method.publickey": "public key",
+  "auth.method.password": "password",
+  "auth.method.keyboardInteractive": "keyboard-interactive / one-time code",
+  "auth.method.hostbased": "host-based",
+  "auth.method.gssapi": "Kerberos (GSSAPI)",
   "connection.hint.auth.telnet":
     "The server rejected the sign-in. Check the user name and password.",
   "connection.hint.auth.ftp": "The server rejected the sign-in. Check the user name and password.",
@@ -613,6 +635,16 @@ const en = {
   // A telnet password travels in clear text (#5749).
   "passwordPrompt.unencrypted": "Telnet sends this password unencrypted.",
 
+  // ── SSH keyboard-interactive prompt (#3371, #8843) ──────────────────────
+  // The title is termiHub's own; the server's name and instructions are quoted
+  // under the "says" label so they never read as termiHub asking.
+  "kbdInteractive.title": "SSH authentication",
+  "kbdInteractive.serverSays": "The server says:",
+  // The server asked the same questions again: the last answer was rejected.
+  "kbdInteractive.retry": "That answer was not accepted. Try again.",
+  // The server asked new questions after an accepted round.
+  "kbdInteractive.step": "Step {n}",
+
   // ── SSH host-key prompt: a host known under another key type (#7768) ─────
   // OpenSSH's "keys of a different type are already known for this host":
   // the changed-key dialog names the recorded type(s) and the presented one.
@@ -655,6 +687,14 @@ const en = {
     "Your known_hosts trusts a certificate authority for this host, so its administrator uses SSH host certificates.",
   "sshHostKey.certAuthority.detail":
     "termiHub does not check host certificates yet. Compare the fingerprint with the one your administrator reports.",
+  // ── SSH host-key prompt: "How do I check?" (#8844) ─────────────────────
+  // A disclosure under the fingerprint with the ssh-keygen -lf command for the
+  // presented key type, to run on the server and compare.
+  "sshHostKey.check.summary": "How do I check?",
+  "sshHostKey.check.run": "On the server, run:",
+  "sshHostKey.check.compare":
+    "It prints the key's SHA256: fingerprint. It must match the fingerprint above exactly.",
+  "sshHostKey.check.copyNoun": "fingerprint command",
   // ── Unencrypted session marker (#5749) ───────────────────────────────────
   // A state badge on telnet tabs and in the status-bar telnet chip.
   "session.unencrypted.badge": "Unencrypted",
@@ -1230,6 +1270,14 @@ const en = {
     "“{program}” stopped as soon as it started: it is missing, cannot run or is not a shell. Check the path, or choose another shell.",
   "drop.shellStart.localDefault":
     "The default shell stopped as soon as it started. Check the default shell in Settings ▸ General.",
+  // A shell that ended with code 0 right after it started (#8846).
+  "drop.shellStart.cleanNamed":
+    "“{program}” ended as soon as it started (code 0). It may not be an interactive shell.",
+  "drop.shellStart.cleanDefault":
+    "The default shell ended as soon as it started (code 0). It may not be an interactive shell.",
+  "drop.shellStart.clean":
+    "The shell ended as soon as it started (code 0). It may not be an interactive shell.",
+  "drop.shellStart.changeDefaultShell": "Change default shell",
   "drop.end.device": "Device disconnected",
   "drop.end.restart": "Restart",
   // One Enter hint for the strip and the view-mode banner (#5955).
@@ -2172,6 +2220,9 @@ const en = {
   // Terminal text size level (#6754), with the reset hint while it differs (#8498).
   "terminal.textSize.level": "Text {size} px",
   "terminal.textSize.resetHint": "{accelerator} resets",
+  // The tab's mark while its text size differs from the setting (#8835).
+  "terminal.textSize.badge": "{size} px",
+  "terminal.textSize.badgeClick": "Click to reset",
 
   // ── Terminal toolbar (#5756) ────────────────────────────────────────────
   // Layout icons stay visible; session and automation actions live in the "…"
@@ -2790,6 +2841,15 @@ const en = {
   "files.paged.partialOrder": "Sort and filter cover only the loaded entries.",
   // The one file list's empty states (#7911): the File browser and the Transfer panes.
   "files.list.empty": "This folder is empty",
+  // Every row is a hidden entry and hidden files are off (#8805): not "empty".
+  "files.list.hiddenOnly": "Only hidden items here",
+  "files.list.hiddenOnly.count.one": "1 hidden item",
+  "files.list.hiddenOnly.count": "{count} hidden items",
+  "files.list.showHidden": "Show hidden files",
+  "files.list.newFile": "New file",
+  "files.list.newFolder": "New folder",
+  "files.list.upload": "Upload files…",
+  "files.list.paste": "Paste",
   "files.paged.noMatch.title": "No files match in the first {count} entries",
   "files.paged.noMatch.description": "The rest of this folder isn't loaded yet.",
   "files.paged.loadMore": "Load more",

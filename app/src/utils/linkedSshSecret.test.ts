@@ -146,6 +146,22 @@ describe("askLinkedSshSecret", () => {
     );
   });
 
+  // #8841: the backend asks again for a key passphrase only when it does not
+  // unlock the key, so the prompt never says the server rejected it.
+  it("says a rejected passphrase does not unlock the key", async () => {
+    const requestPassword = prompt("again");
+    await askLinkedSshSecret(
+      { ...REQUEST, kind: "key_passphrase", rejected: true },
+      requestPassword
+    );
+    expect(requestPassword).toHaveBeenCalledWith(
+      "tiger-box",
+      "arne",
+      "The passphrase doesn't unlock the key — please re-enter.",
+      "key_passphrase"
+    );
+  });
+
   it("unlocks a locked store first instead of asking for the secret", async () => {
     const requestPassword = prompt("typed");
     const outcome = await askLinkedSshSecret({ ...REQUEST, storeLocked: true }, requestPassword);

@@ -8,6 +8,7 @@ import {
 } from "@/components/Terminal/useTerminalTabMenuState";
 import type { TerminalTab } from "@/types/terminal";
 import { isPinned } from "@/utils/pinnedTabs";
+import { terminalTextSizeMenuActions } from "@/services/terminalTextSize";
 
 /** Props for {@link TerminalTabMenuSection}. */
 export interface TerminalTabMenuSectionProps {
@@ -33,10 +34,16 @@ export function TerminalTabMenuSection({
   onSetColor,
   onClose,
 }: TerminalTabMenuSectionProps) {
-  const { saveTerminalToFile, openTerminalInEditor, copyTerminalToClipboard, clearTerminal } =
-    useTerminalRegistry();
+  const {
+    saveTerminalToFile,
+    openTerminalInEditor,
+    copyTerminalToClipboard,
+    clearTerminal,
+    resetTerminal,
+  } = useTerminalRegistry();
   const setTabPinned = useAppStore((s) => s.setTabPinned);
   const disconnectTerminal = useAppStore((s) => s.disconnectTerminal);
+  const textSizeOverride = useAppStore((s) => s.tabTextSize[tab.id]);
   const { sessionAction, liveSession, automationRunning } = useTerminalTabMenuState(tab);
   const pinned = isPinned(tab);
   const entries = terminalTabMenuItems({
@@ -54,6 +61,8 @@ export function TerminalTabMenuSection({
     onOpenInEditor: () => openTerminalInEditor(tab.id, tab.title),
     onCopyAll: () => copyTerminalToClipboard(tab.id),
     onClear: () => clearTerminal(tab.id),
+    onReset: () => resetTerminal(tab.id),
+    ...terminalTextSizeMenuActions(tab.id, textSizeOverride),
     horizontalScrolling,
     onToggleHorizontalScrolling,
     onSetColor,

@@ -57,7 +57,7 @@ import {
   type SortDirection,
 } from "@/utils/fileBrowserNav";
 import { getPlatform, isMac } from "@/utils/platform";
-import { tf } from "@/i18n/catalog";
+import { t, tf } from "@/i18n/catalog";
 import { currentFolderTextPathUnavailable } from "@/utils/undecodableName";
 import type { PaneListing } from "./usePaneListing";
 import { paneSwitchTarget } from "./paneSwitch";
@@ -168,7 +168,8 @@ export function TransferPane({
   });
   // The search hides every row the folder lists (#8572): the one sidebar
   // no-results block shows under the field instead of the list.
-  const nothingMatches = filterQuery !== "" && visibleEntries.length > 0 && entries.length === 0;
+  // A search over a folder whose every row is hidden matches nothing too (#8805).
+  const nothingMatches = filterQuery !== "" && entries.length === 0 && !loading && !error;
   const pathBarRef = useRef<FileBrowserPathBarHandle>(null);
   const reducedMotion = usePrefersReducedMotion();
   const [bookmarksManageOpen, setBookmarksManageOpen] = useState(false);
@@ -417,6 +418,7 @@ export function TransferPane({
           onRetry={listing.retry}
           onDismiss={listing.dismissError}
           testIdPrefix={`transfer-pane-${side}-error`}
+          currentFolder={path}
           data-testid={`transfer-pane-${side}-error`}
         />
       )}
@@ -451,7 +453,22 @@ export function TransferPane({
                 ) : entries.length === 0 ? (
                   // A search that hides every row says so under its field (#8572).
                   nothingMatches || actions.newFolderSlot ? null : (
-                    <FileListEmpty />
+                    <FileListEmpty
+                      testIdPrefix={`transfer-pane-${side}`}
+                      hiddenCount={listing.entries.length - visibleEntries.length}
+                      onShowHidden={() => setShowHidden(true)}
+                      actions={
+                        path
+                          ? [
+                              {
+                                label: t("files.list.newFolder"),
+                                onClick: actions.newFolder,
+                                testId: `transfer-pane-${side}-empty-new-folder`,
+                              },
+                            ]
+                          : []
+                      }
+                    />
                   )
                 ) : (
                   <div

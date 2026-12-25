@@ -40,3 +40,33 @@ describe("WslNoDistributionsNotice (#6991)", () => {
     expect(query("wsl-no-distributions-notice")!.textContent).not.toContain("refresh");
   });
 });
+
+describe("WslNoDistributionsNotice — unreadable list (#8848)", () => {
+  const message =
+    "termiHub couldn't list your WSL distributions: access denied. " +
+    "Check that WSL works (run wsl --status), then refresh, or type the distribution's name.";
+
+  it("shows the reason, not the none-installed copy, and refreshes on request", async () => {
+    const onRefresh = vi.fn(() => Promise.resolve());
+    act(() =>
+      root.render(<WslNoDistributionsNotice unreadableMessage={message} onRefresh={onRefresh} />)
+    );
+    expect(query("wsl-no-distributions-notice")).toBeNull();
+    const notice = query("wsl-list-unreadable-notice")!;
+    expect(notice.textContent).toBe(message + "Refresh");
+    expect(notice.textContent).not.toContain("No WSL distributions are installed");
+    expect(notice.querySelector("code")?.textContent).toBe("wsl --status");
+    await act(async () => {
+      query("wsl-no-distributions-refresh")!.click();
+      await Promise.resolve();
+    });
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows a message without the command as plain text", () => {
+    act(() => root.render(<WslNoDistributionsNotice unreadableMessage="boom" />));
+    const notice = query("wsl-list-unreadable-notice")!;
+    expect(notice.textContent).toBe("boom");
+    expect(notice.querySelector("code")).toBeNull();
+  });
+});

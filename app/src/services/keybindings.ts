@@ -299,6 +299,18 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     scope: "terminal",
   },
   {
+    // Un-garbles a terminal a program left broken (#8832): charset, mouse
+    // reporting, hidden cursor, alternate screen. Ships unbound: bind it in
+    // Settings ▸ Keyboard.
+    action: "reset-terminal",
+    label: "Reset terminal",
+    category: "terminal",
+    macDefault: null,
+    winLinuxDefault: null,
+    configurable: true,
+    scope: "terminal",
+  },
+  {
     action: "find-in-terminal",
     label: "Find in terminal",
     formerLabels: ["Find"],
@@ -696,6 +708,43 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     // divider does it for the two panels beside it. Ships unbound, like Merge
     // panel; the palette and the "…" menu offer it.
     macDefault: null,
+    winLinuxDefault: null,
+    configurable: true,
+  },
+  // Resize the active panel from the keyboard (#8865): one step is 24 px,
+  // clamped to the panel floor. macOS uses Cmd+Ctrl+Arrow, which no terminal
+  // program receives and macOS leaves free. Windows/Linux ship unbound:
+  // Alt+Shift+Arrow is Focus panel, Ctrl+Shift+Arrow is Jump to prompt and word
+  // selection, and Ctrl+Alt(+Shift)+Arrow switches or moves GNOME/KDE workspaces.
+  {
+    action: "grow-panel-width",
+    label: "Grow panel width",
+    category: "navigation",
+    macDefault: { key: "ArrowRight", meta: true, ctrl: true },
+    winLinuxDefault: null,
+    configurable: true,
+  },
+  {
+    action: "shrink-panel-width",
+    label: "Shrink panel width",
+    category: "navigation",
+    macDefault: { key: "ArrowLeft", meta: true, ctrl: true },
+    winLinuxDefault: null,
+    configurable: true,
+  },
+  {
+    action: "grow-panel-height",
+    label: "Grow panel height",
+    category: "navigation",
+    macDefault: { key: "ArrowDown", meta: true, ctrl: true },
+    winLinuxDefault: null,
+    configurable: true,
+  },
+  {
+    action: "shrink-panel-height",
+    label: "Shrink panel height",
+    category: "navigation",
+    macDefault: { key: "ArrowUp", meta: true, ctrl: true },
     winLinuxDefault: null,
     configurable: true,
   },
@@ -1370,6 +1419,23 @@ function getEffectiveBindings(action: string): Array<KeyCombo | KeyCombo[]> {
 }
 
 /**
+ * Every effective binding of `binding` under the override set `list` — the
+ * same rule as {@link getEffectiveBindings}, for a set that is not (yet) the
+ * active one, e.g. an import preview.
+ */
+function effectiveBindingsUnder(
+  binding: KeyBinding,
+  list: readonly KeybindingOverride[]
+): Array<KeyCombo | KeyCombo[]> {
+  const override = list.find((o) => o.action === binding.action);
+  if (override) return isUnboundCombo(override.combo) ? [] : [override.combo];
+  const mac = isMac();
+  const primary = mac ? binding.macDefault : binding.winLinuxDefault;
+  if (!primary || isUnboundCombo(primary)) return [];
+  return [primary, ...((mac ? binding.macAlternates : binding.winLinuxAlternates) ?? [])];
+}
+
+/**
  * Display text listing every effective binding of an action, e.g.
  * `Cmd+P / Cmd+Shift+P` (#5084), or `null` when it is unbound. Used by the
  * shortcuts overlay and Settings so alternate defaults are discoverable.
@@ -1570,6 +1636,76 @@ export function checkConflict(
     if (collides) return binding.action;
   }
   return null;
+}
+
+/**
+ * The default bindings `action` would get back from "Reset to default" that
+ * another action already holds (#8910): the first such binding and its holder,
+ * or `null` when the reset is free. Checked like a recording, with
+ * {@link checkConflict}, so a reset never leaves two actions on one key.
+ */
+export function checkResetConflict(
+  action: string
+): { combo: KeyCombo | KeyCombo[]; other: string } | null {
+  const binding = DEFAULT_BINDINGS.find((b) => b.action === action);
+  if (!binding) return null;
+  for (const combo of effectiveBindingsUnder(binding, [])) {
+    const other = checkConflict(combo, action);
+    if (other) return { combo, other };
+  }
+  return null;
+}
+
+/** The actions that answer to the same key as one action (#8910). */
+export interface KeybindingCollision {
+  /** The other actions it shares a key with, in declaration order. */
+  others: string[];
+  /**
+   * The one of them that runs: the first declared, as in
+   * {@link findMatchingAction}. The others never fire on that key.
+   */
+  winner: string;
+}
+
+/**
+ * Every action whose effective key collides with another action's in an
+ * overlapping scope (#8910), keyed by action. Reset to default, a new default
+ * from an update or an import can each bring a collision in without a
+ * recording, so Settings marks them from this. Pass `entries` to check an
+ * override set that is not the active one (an import preview); by default the
+ * active overrides are used. The rule is {@link checkConflict}'s: a file
+ * editor key may also be a terminal's.
+ */
+export function findKeybindingCollisions(
+  entries?: readonly KeybindingOverrideEntry[]
+): Map<string, KeybindingCollision> {
+  const list: readonly KeybindingOverride[] = entries
+    ? entries
+        .map((e) => ({ action: e.action, combo: parseBinding(e.key) }))
+        .filter((o) => isAcceptableOverride(o.action, o.combo))
+        .filter((o) => !isStaleInterfaceSizeOverride(o.action, o.combo))
+    : overrides;
+  const effective = DEFAULT_BINDINGS.map((binding) => ({
+    action: binding.action,
+    scope: binding.scope ?? "global",
+    sequences: effectiveBindingsUnder(binding, list).map(normalizeSequence),
+  }));
+  const result = new Map<string, KeybindingCollision>();
+  for (const a of effective) {
+    const others = effective
+      .filter(
+        (b) =>
+          b !== a &&
+          !scopesAreDisjoint(a.scope, b.scope) &&
+          a.sequences.some((x) => b.sequences.some((y) => bindingsCollide(x, y)))
+      )
+      .map((b) => b.action);
+    if (others.length === 0) continue;
+    // Declaration order: the first of the colliding actions wins a key press.
+    const first = effective.find((b) => b === a || others.includes(b.action));
+    result.set(a.action, { others, winner: first?.action ?? a.action });
+  }
+  return result;
 }
 
 /**

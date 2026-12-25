@@ -77,7 +77,7 @@ The import lives under **Settings → Import & migration**. It always shows a pr
   - **Existing container** — open a shell in a container you already started. Pick it from the list of the runtime's containers (grouped by Compose project, running ones first) or type its name or ID. Stopped containers are marked **Stopped**; when you pick one, the editor notes that termiHub offers to start it when you connect (**Start container and connect**). It is never stopped or removed.
   - **Compose service** — name a Docker Compose service as `project/service` (pick it from the list or type it). At connect time termiHub finds the service's running container by its Compose labels, so `docker compose up --force-recreate` or a scale change that renames the container does not break the connection. If the service runs several replicas, the running one with the lowest replica number (`com.docker.compose.container-number`) is used. If none is running, the connection fails with a "not found" error. This works for local and agent-hosted connections.
   - **Shell** suggests Auto (bash when the container has it, else sh), bash, sh, zsh and ash; you can also type any other shell or path.
-- **WSL** — Open a session in a Windows Subsystem for Linux distribution (Windows only).
+- **WSL** — Open a session in a Windows Subsystem for Linux distribution (Windows only). Distribution lists the installed distributions. With none installed, the form shows the `wsl --install` command and a Refresh button. If termiHub cannot read the list (the WSL service fails to start, a policy blocks `wsl.exe --list`, or it does not answer within 5 seconds), the form names the reason and you can type the distribution's name instead.
 - **FTP / FTPS** — File-transfer connection with a managed transfer queue.
 - **Remote Desktop (RDP / VNC)** — Graphical remote-desktop session. Experimental; enable **Settings → General → Allow experimental features** to use it. VNC carries no audio (RFB has no standard audio channel); use RDP if you need the remote session's sound. Both can reach a server behind a bastion through their **SSH Tunnel** group (SSH host, port, username, and password, key file or ssh-agent authentication): termiHub opens an SSH local forward for the session, checks the SSH host key like any SSH connection's, keeps the SSH password with the saved passwords, and closes the tunnel with the session. The SSH connection can itself go through a SOCKS4, SOCKS5 or HTTP proxy (the group's Proxy rows); the proxy password is saved too. Without the tunnel, a VNC or RDP connection can reach its server directly through a SOCKS4, SOCKS5 or HTTP proxy (its collapsed **Proxy** group, shown only with the tunnel off); the proxy password is saved and asked for at connect time when a Proxy User is set. A proxy cannot be combined with connecting through an agent. For RDP, termiHub dials the tunnel or proxy itself and hands the RDP sidecar a local port: NLA and TLS still name the real server, and neither the SSH nor the proxy credentials ever reach the sidecar. An RDP server behind a connection broker or load balancer (a Windows RDS farm) works too: when the server redirects the connection, termiHub follows it to the server it names, up to three hops. The new server's certificate is checked before anything is sent to it, and you are asked about an unknown or changed one just as on a first connect. A redirect loop, a fourth redirect, or a redirect on a connection that runs through an SSH tunnel, proxy or agent ends the session with a message naming the server.
 - **Remote agent** — Attach to a `termihub-agent` for background sessions on a headless server. Experimental; enable **Settings → General → Allow experimental features** to use it. An agent is not a connection type: you add it in its own **Remote agents** section (see [Set up a remote agent](#set-up-a-remote-agent)), then create connections on it. The agent hosts a subset of the connection types; see [Connection Types on a Remote Agent](#connection-types-on-a-remote-agent).
@@ -331,8 +331,22 @@ Open terminals appear as tabs with type-specific icons and optional colored bord
   and an empty name brings back the tab's own name (the connection's). A zoomed tab, which has no
   tab strip, renames in a small dialog.
 - **Right-click** a tab for its menu: Rename, Pin tab (Unpin tab on a pinned one), Run automation…, End session (or
-  Disconnect), the Move items, Save to file…, Open in editor, Copy all, Clear terminal, Horizontal
-  scrolling, Set color… and the Close items.
+  Disconnect), the Move items, Save to file…, Open in editor, Copy all, Clear terminal, Reset
+  terminal, the text size items, Horizontal scrolling, Set color… and the Close items.
+- **Clear terminal** removes the scrollback and the output above the prompt, and moves the prompt
+  line (with anything typed on it) to the top. While a full-screen program such as vim, htop or
+  less is running, Clear leaves its screen alone and says so.
+- **Reset terminal** fixes a terminal a program left garbled: line-drawing characters instead of
+  text, a stuck mouse mode, a hidden cursor or a full-screen program's screen left behind. It keeps
+  the scrollback and the session, and asks the program to redraw. It is also in the command
+  palette, and can be given a shortcut under **Settings → Keyboard**.
+- **Text size**: **Increase terminal text size** and **Decrease terminal text size** in the tab
+  menu and the terminal's right-click menu change that tab's text size by 1 px for this session, as
+  `Cmd+=` / `Cmd+-` (macOS) or `Ctrl+=` / `Ctrl+-` (Windows, Linux) do. `Cmd`+wheel (macOS),
+  `Ctrl`+wheel (Windows, Linux) and a trackpad pinch over the terminal do the same, unless the
+  program in it uses the mouse (tmux, vim with mouse on), which then gets the wheel. While a tab's
+  size differs from the setting, the tab shows it ("13 px"); hover it for the reset key, click it
+  or choose **Reset terminal text size** in the menu to go back.
 - **Pinned tabs** stay at the start of the strip with a pin instead of the close X. When the strip
   is crowded, they shrink to their icon and a short part of their name (`api`, `db…pr`) that tells
   them apart. Hover a pinned tab for its full name, its state and how to unpin it: **Unpin tab** in
@@ -395,11 +409,28 @@ example `https://example.com · Cmd+click to open`. Right-click a link for **Ope
 **Copy link address**, which copies the whole address even when the link wraps over several
 lines.
 
-A link opens in your default browser or mail program. Only `http`, `https` and `mailto` links
-open (OSC 8 hyperlinks: `http` and `https` only); anything else (`file:`, `javascript:`, custom
-schemes) is ignored. When an OSC 8 hyperlink's visible text is not its target (text such as
-"docs", or a URL that names another site), termiHub asks first and shows both the text and the
-real target. Links never open inside termiHub.
+A web link opens in your default browser or mail program. Only `http`, `https` and `mailto`
+links open there (OSC 8 hyperlinks: `http` and `https` only); anything else (`javascript:`,
+custom schemes) is ignored. When an OSC 8 hyperlink's visible text is not its target (text such
+as "docs", or a URL that names another site), termiHub asks first and shows both the text and the
+real target. Web links never open inside termiHub.
+
+### File paths
+
+In a local or WSL tab, file paths in the output are links too: compiler and test output
+(`src/main.rs:42:7`, `app/src/foo.ts(12,5)`), `grep -n` hits, `git status` paths and stack
+traces. `Cmd`+click (macOS) or `Ctrl`+click (Windows, Linux) opens the file in termiHub's editor
+with the cursor on that line and column. A relative path is read from the tab's current folder,
+which the shell reports through its shell integration (OSC 7 or OSC 9;9); without it only
+absolute paths open. Hovering a path underlines it only when the file exists, and shows the full
+path and the key that opens it. Right-click a path for **Open file** and **Copy path**, which
+copies the full path.
+
+OSC 8 `file://` hyperlinks (`ls --hyperlink`, `rg --hyperlink-format`, `delta`) open the same
+way when they name a file on this computer. A `file://` link from another host stays plain text.
+A file path never goes to another program: termiHub opens it in its own editor or not at all.
+Paths in SSH and agent tabs are not links yet. A path with spaces opens only through an OSC 8
+link.
 
 ## Syntax Highlighting
 
@@ -426,7 +457,12 @@ changed.
 Split the terminal area into multiple panels:
 
 - Click the **Split** button in the toolbar, or **drag a tab** to the edge of a panel
-- **Drag the divider** to resize panels
+- **Drag the divider** to resize panels. A focused divider also takes the arrow keys
+- **Resize from the keyboard** with **Grow panel width**, **Shrink panel width**, **Grow panel
+  height** and **Shrink panel height** in the command palette. On macOS they are
+  `Cmd+Ctrl+<Arrow>`. Each step is 24 px, and a panel never gets smaller than its minimum size.
+  They work while a terminal has focus and resize the nearest split around the active panel in
+  that direction
 - **Close panel** (X) removes a panel and moves its tabs to an adjacent one
 - When a panel closes (Close panel, closing its last tab, or dragging its last tab away), the
   neighbouring panel it merges into takes all of its space: the panel before it (to its left or
@@ -661,8 +697,9 @@ termiHub works with files on this computer and on your servers (SSH/SFTP, FTP/FT
 - **Naming files and folders:** **New file**, **New folder** and **Rename** open a name field in the list, in the File browser and in the transfer view alike. <kbd>Enter</kbd> or clicking elsewhere saves, <kbd>Escape</kbd> cancels. A name with `/` or `\`, `.` or `..`, or a name the folder already holds is refused under the field. On Windows, a folder on this computer also refuses the names Windows can't hold: `< > : " | ? *`, a name ending with a dot or a space, and the device names CON, PRN, AUX, NUL, COM1–COM9 and LPT1–LPT9 (with or without an extension). When the folder can't take the new file or folder (for example, you don't have permission), the field stays open on what you typed and says why.
 - **Transfers** — uploads and downloads run in the background and are listed in the docked **Transfers** panel, where you can pause, resume, cancel or retry them. Each row names the server it goes to or comes from (for example `deploy@build (SFTP) · /srv/data`), the way the File browser names it; when every row is on one server, the panel header names it once instead. Copies made in the transfer view are listed here too. **Retry failed** retries every failed transfer at once, and **Clear finished** removes every transfer that is no longer running (done, failed or cancelled). Open the panel with **Show transfers** in the palette or the count in the status bar. Failed transfers are counted with the failure mark in the panel header, the status bar and the file browser's transfer line.
 - **Bookmarks** keep the folders you visit often, per server (⋯ ▸ **Bookmarks**).
+- **A folder that won't open** stays closed and the folder you were in stays on screen. The message names the folder that failed and says why ("Couldn't open “secret”: you don't have permission."). When Retry can't help (no permission, the folder is gone), the first button is **Stay in** the folder you were in; **Retry** is still offered next to it.
 - **Editing:** double-click a file to edit it in the [built-in editor](#built-in-editor), remote files included; saving writes it back to the server. Right-click a remote file or folder to rename, delete, change its permissions or owner, or open it in VS Code.
-- **Deleting:** on this computer, **Move to Trash** (**Move to Recycle Bin** on Windows), the **Delete** key or Ctrl/Cmd+Backspace moves the selected files to the Trash without asking, so you can get them back from there. **Delete permanently…**, **Shift+Delete** or Ctrl/Cmd+Alt+Backspace skips the Trash and asks first. When the Trash can't take a file (a network drive, a disk without a Trash), termiHub says why and offers to delete it permanently instead. A remote host has no Trash: deleting there always asks first and says the files are gone for good. Deleting several files deletes every one it can and then names the ones that failed. The File browser and both sides of the transfer view work the same way.
+- **Deleting:** on this computer, **Move to Trash** (**Move to Recycle Bin** on Windows), the **Delete** key or Ctrl/Cmd+Backspace moves the selected files to the Trash without asking. A notification then offers **Undo**, which puts them back where they were; it never replaces a file that took the same name in the meantime, and says so. Where the system can't put files back, it offers **Show in Trash** instead. **Delete permanently…**, **Shift+Delete** or Ctrl/Cmd+Alt+Backspace skips the Trash and asks first. When the Trash can't take a file (a network drive, a disk without a Trash), termiHub says why and offers to delete it permanently instead. A remote host has no Trash: deleting there always asks first and says the files are gone for good. Deleting several files deletes every one it can and then names the ones that failed. The File browser and both sides of the transfer view work the same way.
 - **Open in VS Code** (a remote file): termiHub downloads a private copy, opens it in VS Code and uploads it when you close its tab. Nothing is uploaded when you made no changes. When the file changed on the server since you opened it, termiHub writes nothing and asks: **Overwrite** the server's version or keep your copy. When the upload fails, your copy is kept; the message names where it is, with **Retry** and a button that opens its folder. A copy left open when termiHub quit is cleaned up at the next start, unless it holds changes the server does not have.
 
 The sidebar file browser operates in different modes based on the active tab:
@@ -680,13 +717,25 @@ The sidebar file browser operates in different modes based on the active tab:
 | Settings             | None      | File browser unavailable                                         |
 
 **Header:** Back and Forward, **Go up one folder**, **Refresh file list**, **New** (**File** or
-**Folder**), **Upload file** and **Paste**. As the sidebar narrows, these move into the ⋯ menu,
+**Folder**), **Upload files…**, **Upload folder…** (each picks several at once) and **Paste**.
+As the sidebar narrows, these move into the ⋯ menu,
 which also holds **Copy path**, **Bookmarks**, the **Terminal** pair (**Go to the terminal's
 folder** shows the shell's folder here, **cd the terminal here** moves the shell to this folder),
 **Show hidden files**, **Open dual-pane transfer view**, **Sort by**, showing the folder in your
 system's file manager and **Open folder in VS Code**.
 
+**An empty folder** says "This folder is empty" and offers **New file**, **New folder**,
+**Upload files…** (on a connection) and **Paste** (while something is copied). A folder whose
+items are all hidden says "Only hidden items here" with how many, and **Show hidden files** lists
+them. A transfer-view side shows the same, with **New folder**.
+
 **Right-click** a file or folder for its actions (see **Editing** above).
+
+**Download…** saves one file under a name you choose (**Save as**). On a folder, or on several
+selected items (**Download… (N items)**), it asks once for a folder on this computer and copies
+everything into it, a folder with all its contents. Names the folder already holds are asked about
+in one question for all of them: skip, keep both, replace, or choose for each. Each item then runs
+in the Transfers queue where the connection supports it.
 
 A name that is not valid text (UTF-8) on its system is shown dimmed, in italics and with a warning
 sign. termiHub can only show such a name approximately. On this computer and through an agent it
@@ -699,8 +748,9 @@ folder to rename. Renaming such an item starts on a suggested valid name, with e
 server skips it and says so; to get it onto a Mac or Windows PC, use **Download**, which saves it
 under a name you choose, or rename it first.
 
-**Drag and drop:** drop files from your system's file manager onto the browser to upload them into
-the folder shown; drag rows out of the window onto your file manager to copy them there.
+**Drag and drop:** drop files or folders from your system's file manager onto the browser to upload
+them into the folder shown, not the row under the pointer; the overlay names that folder and, for a
+remote connection, the host. Drag rows out of the window onto your file manager to copy them there.
 
 ## Built-in Editor
 

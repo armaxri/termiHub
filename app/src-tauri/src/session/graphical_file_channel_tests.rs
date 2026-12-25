@@ -278,6 +278,7 @@ impl FakeLink {
             LinkedConnectError {
                 message: "Connection refused by tiger-box".to_string(),
                 auth_rejected: false,
+                secret_cannot_help: false,
             },
         )
     }
@@ -543,6 +544,7 @@ async fn a_rejected_supplied_secret_is_dropped_and_asked_for_again() {
         LinkedConnectError {
             message: "Authentication failed".to_string(),
             auth_rejected: true,
+            secret_cannot_help: false,
         },
     );
     let resolver = resolver(&link);
@@ -564,6 +566,47 @@ async fn a_rejected_supplied_secret_is_dropped_and_asked_for_again() {
         vec![Some("wrong".to_string()), None],
         "the rejected secret is not tried again"
     );
+}
+
+/// A refused key or a sign-in method the server does not accept is never
+/// asked for again (#8841, #8842): no secret can fix it, so the entered one is
+/// kept and the answer says why instead of opening the prompt.
+#[tokio::test]
+async fn a_failure_no_secret_can_fix_is_not_asked_for_again() {
+    use termihub_core::errors::{SessionError, SshAuthFailure, SshAuthFailureReason};
+    for reason in [
+        SshAuthFailureReason::KeyRefused,
+        SshAuthFailureReason::MethodNotOffered,
+    ] {
+        let error = LinkedConnectError::of(&SessionError::SshAuthFailed(SshAuthFailure {
+            reason,
+            accepted_methods: vec!["publickey".to_string()],
+        }));
+        assert!(
+            error.auth_rejected && error.secret_cannot_help,
+            "{reason:?}"
+        );
+        let link = FakeLink::failing(FakeLink::target(Some(password_request())), error);
+        let resolver = resolver(&link);
+        resolver.cache.supply_secret("right".to_string()).await;
+        let RemoteDesktopFileChannel::Degraded {
+            message,
+            needs_secret,
+            ..
+        } = resolve_linked(&resolver).await
+        else {
+            panic!("expected degraded");
+        };
+        assert_eq!(needs_secret, None, "{reason:?}: no prompt");
+        assert!(message.contains("Authentication failed: "), "{message}");
+        resolve_linked(&resolver).await;
+        assert_eq!(link.supplied()[1].as_deref(), Some("right"), "kept");
+    }
+    // A wrong passphrase still asks again.
+    let wrong = LinkedConnectError::of(&SessionError::SshAuthFailed(
+        SshAuthFailure::passphrase_wrong(),
+    ));
+    assert!(wrong.auth_rejected && !wrong.secret_cannot_help);
 }
 
 /// A user-entered secret whose host is merely unreachable is kept: a Retry

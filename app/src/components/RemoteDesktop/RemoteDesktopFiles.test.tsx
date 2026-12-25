@@ -198,7 +198,8 @@ describe("RemoteDesktopFiles popover (#4192, #4193)", () => {
     const status = query("remote-desktop-folder-picker")?.querySelector('[role="alert"]');
     expect(status?.classList.contains("file-browser__error")).toBe(true);
     expect(status?.querySelector("svg")?.classList.contains(MEANING_TONE_CLASS.failure)).toBe(true);
-    expect(status?.textContent).toContain("Couldn't open this folder");
+    // It names the folder it tried (#8804).
+    expect(status?.textContent).toContain("Couldn't open “nope”");
     expect(query("remote-desktop-folder-picker-error-retry")).not.toBeNull();
   });
 

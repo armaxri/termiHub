@@ -49,6 +49,9 @@ import type { PanelMoveTarget } from "@/utils/panelTargets";
 import type { RunningAutomationInfo } from "@/utils/automationTabBadge";
 import { TabAutomationBadge } from "./TabAutomationBadge";
 import { TabRecordingBadge } from "@/components/Recording/TabRecordingBadge";
+import { TabTextSizeBadge } from "./TabTextSizeBadge";
+import { useAppStore } from "@/store/appStore";
+import { terminalTextSizeMenuActions } from "@/services/terminalTextSize";
 import type { SessionLogInfo } from "@/store/sessionLoggingState";
 import { TabLoggingBadge } from "./TabLoggingBadge";
 import { isContextMenuShortcut, openContextMenuFromKeyboard } from "@/utils/contextMenuKey";
@@ -116,6 +119,7 @@ interface TabProps {
   onKeyboardActivate?: () => void;
   onClose: () => void;
   onClear?: () => void;
+  onReset?: () => void;
   onSave?: () => void;
   onOpenInEditor?: () => void;
   onCopyToClipboard?: () => void;
@@ -278,6 +282,7 @@ export function Tab({
   onKeyboardActivate,
   onClose,
   onClear,
+  onReset,
   onSave,
   onOpenInEditor,
   onCopyToClipboard,
@@ -374,6 +379,8 @@ export function Tab({
     serviceKind
   );
   const isTerminalTab = tab.contentType === "terminal";
+  // A text size override (#8835): its Reset item and the tab's size badge.
+  const textSizeOverride = useAppStore((s) => (isTerminalTab ? s.tabTextSize[tab.id] : undefined));
   // A saved tunnel's or file server's tab shows its service's state (#6777),
   // with the terminal tabs' marks, and says it in its accessible name.
   const serviceState = useServiceTabState(tab);
@@ -557,6 +564,7 @@ export function Tab({
           <Radio size={ICON_SIZE.xs} aria-hidden />
         </span>
       )}
+      {isTerminalTab && <TabTextSizeBadge tabId={tab.id} />}
       {isRecording && <TabRecordingBadge tabId={tab.id} onStop={onStopRecording} />}
       {logging !== undefined && (
         <TabLoggingBadge tabId={tab.id} transcript={logging} onStop={onStopLogging} />
@@ -693,6 +701,8 @@ export function Tab({
           onOpenInEditor: () => onOpenInEditor?.(),
           onCopyAll: () => onCopyToClipboard?.(),
           onClear: () => onClear?.(),
+          onReset: () => onReset?.(),
+          ...terminalTextSizeMenuActions(tab.id, textSizeOverride),
           horizontalScrolling,
           onToggleHorizontalScrolling: () => onToggleHorizontalScrolling?.(),
         }

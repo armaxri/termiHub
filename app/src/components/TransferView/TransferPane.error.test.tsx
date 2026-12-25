@@ -106,7 +106,8 @@ describe("a transfer pane's listing error (#8389)", () => {
       "Retry won't help until the permissions allow it."
     );
     expect(q("transfer-pane-remote-error-retry")?.textContent).toContain("Retry");
-    expect(q("transfer-pane-remote-error-dismiss")?.textContent).toContain("Close");
+    // Retry won't help here, so staying in the shown folder leads (#8804).
+    expect(q("transfer-pane-remote-error-dismiss")?.textContent).toBe("Stay in “srv”");
   });
 
   it("shows no hint for a cause Retry may fix", async () => {

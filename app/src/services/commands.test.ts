@@ -55,6 +55,20 @@ describe("buildCommands", () => {
     expect(ids).not.toContain("command-palette");
   });
 
+  it("lists the keyboard panel resize commands (#8865)", () => {
+    const commands = buildCommands();
+    for (const [id, label] of [
+      ["grow-panel-width", "Grow panel width"],
+      ["shrink-panel-width", "Shrink panel width"],
+      ["grow-panel-height", "Grow panel height"],
+      ["shrink-panel-height", "Shrink panel height"],
+    ]) {
+      const cmd = commands.find((c) => c.id === id);
+      expect(cmd?.label).toBe(label);
+      expect(cmd?.accelerator).toBe(getActionAccelerator(id));
+    }
+  });
+
   it("runs the matching store action", () => {
     const toggleSidebar = vi.fn();
     useAppStore.setState({ toggleSidebar });

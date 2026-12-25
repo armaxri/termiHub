@@ -13,6 +13,7 @@ import {
 } from "@/types/terminal";
 import { XServerConsentDecision, XServerStatusReport } from "@/types/xserver";
 import type { RemoteDesktopFileChannel } from "@/types/generated/RemoteDesktopFileChannel";
+import type { TrashReceipt } from "@/types/generated/TrashReceipt";
 import type { RemoteDesktopUploadStarted } from "@/types/generated/RemoteDesktopUploadStarted";
 import type { RemoteDesktopFileBrowser } from "@/types/generated/RemoteDesktopFileBrowser";
 import type { FileAttributeOps } from "@/types/generated/FileAttributeOps";
@@ -2480,10 +2481,25 @@ export async function localDelete(path: string, isDirectory: boolean): Promise<v
 /**
  * Move a file or directory on the local filesystem to the OS Trash / Recycle
  * Bin (#8802). Fails with a `not_supported` code when the Trash can't take it
- * there (a network mount, a volume without a Trash).
+ * there (a network mount, a volume without a Trash). The receipt says whether
+ * an Undo can put it back (#8812).
  */
-export async function localMoveToTrash(path: string): Promise<void> {
-  await invoke("local_move_to_trash", { path });
+export async function localMoveToTrash(path: string): Promise<TrashReceipt> {
+  return await invoke<TrashReceipt>("local_move_to_trash", { path });
+}
+
+/**
+ * Put an item moved to the Trash back where it was (#8812). Fails with
+ * `already_exists` when something took its old path, `not_found` when it left
+ * the Trash.
+ */
+export async function localRestoreFromTrash(receipt: TrashReceipt): Promise<void> {
+  await invoke("local_restore_from_trash", { receipt });
+}
+
+/** Open the OS Trash / Recycle Bin in the file manager (#8812). */
+export async function localShowTrash(): Promise<void> {
+  await invoke("local_show_trash");
 }
 
 /**

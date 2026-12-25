@@ -51,9 +51,11 @@ export interface FileConflictDetails {
 
 /**
  * The single-entry writes guarded by {@link FileMoveTransfer.requestWrite} (#5157);
- * "Copy" is the transfer view's copy between its panes (#8039).
+ * "Copy" is the transfer view's copy between its panes (#8039); "Download" is
+ * the file browser's download of one or more entries into a picked folder
+ * (#8801).
  */
-export type FileWriteVerb = "Rename" | "Upload" | "Create" | "Copy";
+export type FileWriteVerb = "Rename" | "Upload" | "Create" | "Copy" | "Download";
 
 /**
  * A rename, upload or New File that would land `name` in `destDir`, routed
@@ -70,6 +72,11 @@ export interface FileWriteRequest {
   isDirectory?: boolean;
   /** Offer "Keep Both" (write under a free name) next to Replace / Skip. */
   allowKeepBoth?: boolean;
+  /**
+   * `destDir` is on this computer whatever the pane shows (a download, #8801):
+   * the exists-check lists the local folder, not the session's.
+   */
+  localDestination?: boolean;
   /**
    * The size and modified time of the entry being written (an upload's local
    * file), shown beside the existing entry's in the conflict prompt (#6621).
@@ -285,9 +292,9 @@ export function useFileMoveTransfer({
   );
 
   const listDestination = useCallback(
-    async (destDir: string): Promise<FileEntry[] | null> => {
+    async (destDir: string, localDestination = false): Promise<FileEntry[] | null> => {
       try {
-        return mode === "session" && sessionId
+        return mode === "session" && sessionId && !localDestination
           ? await sessionListFiles(sessionId, destDir)
           : await localListDir(destDir);
       } catch (err) {
@@ -470,7 +477,7 @@ export function useFileMoveTransfer({
             setPendingConflict((p) => (isWriteConflict(p) ? null : p));
             settlePendingWrite();
           }
-          const listing = await listDestination(request.destDir);
+          const listing = await listDestination(request.destDir, request.localDestination);
           const names = listing?.map((e) => e.name) ?? null;
           const conflicts =
             names === null ? null : names.includes(request.name) ? [request.name] : [];
@@ -549,7 +556,7 @@ export function useFileMoveTransfer({
       const { verb, destDir } = requests[0];
       const total = requests.length;
       const allowKeepBoth = requests.every((r) => r.allowKeepBoth);
-      const listing = await listDestination(destDir);
+      const listing = await listDestination(destDir, requests[0].localDestination);
       const names = listing?.map((e) => e.name) ?? null;
       if (names === null) {
         // Asked once for the whole batch, not once per file.
