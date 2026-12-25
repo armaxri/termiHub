@@ -1,18 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { closeTabsGuarded, tabsToClose } from "@/utils/closeTabs";
 import { SortableContext, horizontalListSortingStrategy } from "@dnd-kit/sortable";
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useAppStore } from "@/store/appStore";
 import { useActivePanelId, useLayoutRenderTree } from "@/store/layoutSelectors";
 import { useProjectedBroadcast } from "@/store/useProjectedBroadcast";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { TerminalTab } from "@/types/terminal";
-import type { WindowInfo } from "@/types/window";
-import { listWindows } from "@/services/api";
 import { focusWindowWithToast } from "@/utils/focusWindowWithToast";
 import { useWindowInfo } from "@/hooks/useWindowInfo";
+import { useMoveToWindowPicker } from "@/hooks/useMoveToWindowPicker";
 import { resolveControllingWindow } from "@/utils/tabOwnership";
-import { frontendLog } from "@/utils/frontendLog";
 import { getAllLeaves } from "@/utils/panelTree";
 import { getTabDisplayTitle } from "@/utils/editorTabTitle";
 import {
@@ -44,7 +41,6 @@ import { useTerminalTabStatusMaps } from "./useTerminalTabStatusMaps";
 import { ColorPickerDialog } from "./ColorPickerDialog";
 import { useTabInlineRename } from "./useTabInlineRename";
 import type { InlineRename } from "@/hooks/useInlineRename";
-import { errorMessage } from "@/utils/errorMessage";
 import { rovingTabIndexFromKey, focusRovingTab } from "@/utils/rovingTablist";
 import { tabListLabel, usePanePosition } from "@/components/SplitView/paneA11y";
 import { panelMoveTargets } from "@/utils/panelTargets";
@@ -76,6 +72,7 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
   const setTabColor = useAppStore((s) => s.setTabColor);
   const setTabPinned = useAppStore((s) => s.setTabPinned);
   const moveTabToWindow = useAppStore((s) => s.moveTabToWindow);
+  const movePanelToWindow = useAppStore((s) => s.movePanelToWindow);
   const reorderTabs = useAppStore((s) => s.reorderTabs);
   const splitPanelWithTab = useAppStore((s) => s.splitPanelWithTab);
   const editorDirtyTabs = useAppStore((s) => s.editorDirtyTabs);
@@ -132,26 +129,13 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
   const [colorPickerTabId, setColorPickerTabId] = useState<string | null>(null);
   const ownRenaming = useTabInlineRename();
   const renaming = renamingProp ?? ownRenaming;
-  // Open native windows for the "Move to window ▸" picker (#1901). Refreshed
-  // each time a tab context menu opens, since windows live in separate JS
-  // contexts and can open/close without notifying this one.
-  const [windows, setWindows] = useState<WindowInfo[]>([]);
-  const currentWindowLabel = useMemo(() => {
-    try {
-      return getCurrentWindow().label;
-    } catch {
-      return null;
-    }
-  }, []);
-
-  // Refresh the window list when a tab context menu opens, so "Move to window ▸"
-  // always reflects the live set of windows.
-  const refreshWindowsOnOpen = (open: boolean) => {
-    if (!open) return;
-    listWindows()
-      .then(setWindows)
-      .catch((err) => frontendLog("multi_window", `listWindows failed: ${errorMessage(err)}`));
-  };
+  // Open native windows for the "Move to window ▸" picker (#1901), read again
+  // each time a tab context menu opens.
+  const {
+    windows,
+    currentWindowLabel,
+    refreshOnOpen: refreshWindowsOnOpen,
+  } = useMoveToWindowPicker();
 
   // Move a tab to a new or existing window through the #1900 handoff seam.
   const handleMoveTabToWindow = (
@@ -366,6 +350,7 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
     contextMenuOpenChange: refreshWindowsOnOpen,
     moveToNewWindow: (tabId) => handleMoveTabToWindow(tabId, { kind: "new" }),
     moveToWindow: (tabId, label) => handleMoveTabToWindow(tabId, { kind: "existing", label }),
+    movePanelToWindow: (target) => void movePanelToWindow(panelId, target),
     moveBy: moveTabBy,
     moveToNewPanel: (tabId) => splitPanelWithTab(tabId, panelId, panelId, "right"),
     moveToPanel: (tabId, toPanelId) => moveTabToPanel(tabId, panelId, toPanelId),
@@ -409,6 +394,7 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
       contextMenuOpenChange: call("contextMenuOpenChange"),
       moveToNewWindow: call("moveToNewWindow"),
       moveToWindow: call("moveToWindow"),
+      movePanelToWindow: call("movePanelToWindow"),
       moveBy: call("moveBy"),
       moveToNewPanel: call("moveToNewPanel"),
       moveToPanel: call("moveToPanel"),

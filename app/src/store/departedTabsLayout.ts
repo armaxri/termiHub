@@ -1,11 +1,13 @@
 /**
- * The layout left behind once some of this window's tabs moved to another
- * window together (#8698, "Move all tabs to window ▸"): every departed tab is
- * dropped from whichever tab group holds it, panels it emptied are pruned, and
- * a group it emptied goes away while another group still holds tabs.
+ * The layout left behind once tabs of this window moved to another window: a
+ * single tab (#1901), a panel or a tab group (#8685), or every tab (#8698).
+ * Every window move goes through it. Each departed tab is dropped from
+ * whichever tab group holds it and panels it emptied are pruned; a group it
+ * emptied goes away too when the caller asks for that.
  */
 import type { PanelNode, TabGroup } from "@/types/terminal";
-import { getAllLeaves, removeLeaf, simplifyTree, updateLeaf } from "@/utils/panelTree";
+import { findLeaf, getAllLeaves, removeLeaf, simplifyTree, updateLeaf } from "@/utils/panelTree";
+import { removeTabFromLeaf } from "./layoutHelpers";
 
 /** The layout fields the removal reads and writes. */
 export interface DepartedTabsLayout {
@@ -15,28 +17,31 @@ export interface DepartedTabsLayout {
   activeTabGroupId: string;
 }
 
+/** How the removal treats the tab groups it emptied. */
+export interface DepartedTabsOptions {
+  /**
+   * Drop each tab group the departure left without tabs (a whole group or
+   * every tab moved). Unless no group would remain: then the shown group
+   * stays, empty, as the window's one group. A one-tab or one-panel move
+   * keeps the group.
+   */
+  dropEmptiedGroups?: boolean;
+}
+
 /** `tree` without the departed tabs; emptied panels are pruned, the last one is kept. */
 function treeWithoutTabs(tree: PanelNode, departed: ReadonlySet<string>): PanelNode {
   let next = tree;
   for (const leaf of getAllLeaves(tree)) {
-    const tabs = leaf.tabs.filter((tab) => !departed.has(tab.id));
-    if (tabs.length === leaf.tabs.length) continue;
-    if (tabs.length === 0 && getAllLeaves(next).length > 1) {
+    const leaving = leaf.tabs.filter((tab) => departed.has(tab.id));
+    if (leaving.length === 0) continue;
+    next = updateLeaf(next, leaf.id, (l) =>
+      leaving.reduce((acc, tab) => removeTabFromLeaf(acc, tab.id), l)
+    );
+    const emptied = findLeaf(next, leaf.id);
+    if (emptied && emptied.tabs.length === 0 && getAllLeaves(next).length > 1) {
       const removed = removeLeaf(next, leaf.id);
-      if (removed) {
-        next = simplifyTree(removed);
-        continue;
-      }
+      if (removed) next = simplifyTree(removed);
     }
-    const activeTabId =
-      leaf.activeTabId && tabs.some((tab) => tab.id === leaf.activeTabId)
-        ? leaf.activeTabId
-        : (tabs[tabs.length - 1]?.id ?? null);
-    next = updateLeaf(next, leaf.id, (l) => ({
-      ...l,
-      tabs: tabs.map((tab) => ({ ...tab, isActive: tab.id === activeTabId })),
-      activeTabId,
-    }));
   }
   return next;
 }
@@ -47,40 +52,41 @@ function isEmptyTree(tree: PanelNode): boolean {
 }
 
 /**
- * `layout` without the tabs in `departed`, across every tab group (the active
- * group's live tree is `rootPanel`). A group left without tabs is dropped,
- * unless no group keeps any: then the active group stays, empty, as the
- * window's one group. Returns `layout` itself when no tab departed.
+ * `layout` without the tabs in `departed`, across every tab group (the shown
+ * group's live tree is `rootPanel`). A group's active panel stays while it
+ * exists, else its first panel takes over. Returns `layout` itself when no tab
+ * departed.
  */
 export function layoutWithoutTabs(
   layout: DepartedTabsLayout,
-  departed: ReadonlySet<string>
+  departed: ReadonlySet<string>,
+  { dropEmptiedGroups = false }: DepartedTabsOptions = {}
 ): DepartedTabsLayout {
   if (departed.size === 0) return layout;
+  const emptied = new Set<string>();
   const groups = layout.tabGroups.map((group) => {
-    const tree = group.id === layout.activeTabGroupId ? layout.rootPanel : group.rootPanel;
+    const isShown = group.id === layout.activeTabGroupId;
+    const tree = isShown ? layout.rootPanel : group.rootPanel;
     const rootPanel = treeWithoutTabs(tree, departed);
+    if (rootPanel === tree) {
+      return isShown ? { ...group, rootPanel, activePanelId: layout.activePanelId } : group;
+    }
+    if (isEmptyTree(rootPanel)) emptied.add(group.id);
     const leaves = getAllLeaves(rootPanel);
-    const activePanelId = leaves.some((leaf) => leaf.id === group.activePanelId)
-      ? group.activePanelId
+    const groupActive = isShown ? layout.activePanelId : group.activePanelId;
+    const activePanelId = leaves.some((leaf) => leaf.id === groupActive)
+      ? groupActive
       : (leaves[0]?.id ?? null);
     return { ...group, rootPanel, activePanelId };
   });
-  const kept = groups.filter((group) => !isEmptyTree(group.rootPanel));
+  const kept = dropEmptiedGroups ? groups.filter((group) => !emptied.has(group.id)) : groups;
   const tabGroups =
     kept.length > 0 ? kept : groups.filter((group) => group.id === layout.activeTabGroupId);
   const active = tabGroups.find((group) => group.id === layout.activeTabGroupId) ?? tabGroups[0];
-  const leaves = getAllLeaves(active.rootPanel);
-  const activePanelId =
-    active.id === layout.activeTabGroupId && leaves.some((leaf) => leaf.id === layout.activePanelId)
-      ? layout.activePanelId
-      : active.activePanelId;
   return {
     rootPanel: active.rootPanel,
-    activePanelId,
-    tabGroups: tabGroups.map((group) =>
-      group.id === active.id ? { ...group, activePanelId } : group
-    ),
+    activePanelId: active.activePanelId,
+    tabGroups,
     activeTabGroupId: active.id,
   };
 }

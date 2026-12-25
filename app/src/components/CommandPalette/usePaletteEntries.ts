@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { getActiveTab, getComposedLayout, useAppStore } from "@/store/appStore";
 import { openTabPlacesIn } from "@/store/openTabPlaces";
 import { otherWindowTabPlaces } from "@/store/otherWindowTabs";
-import { collectWindowLayouts, listWindows } from "@/services/api";
+import { collectWindowLayouts } from "@/services/api";
+import { useMoveToWindowPicker } from "@/hooks/useMoveToWindowPicker";
 import { collectWindowTabs } from "@/store/layoutHelpers";
 import type { MoveWindowTarget, WindowInfo } from "@/types/window";
 import type { WindowLayoutReport } from "@/types/generated/WindowLayoutReport";
@@ -194,31 +195,6 @@ function useWindowLayouts(open: boolean): readonly WindowLayoutReport[] {
 }
 
 /**
- * The open windows (#8698), read each time the palette opens, as the other
- * windows' tabs are (#8683). Empty outside Tauri or when the read fails: the
- * "Move all tabs to window…" picker then offers a new window only.
- */
-function useOpenWindows(open: boolean): readonly WindowInfo[] {
-  const [windows, setWindows] = useState<readonly WindowInfo[]>([]);
-  useEffect(() => {
-    if (!open) return;
-    let live = true;
-    Promise.resolve()
-      .then(() => listWindows())
-      .then((next) => {
-        if (live) setWindows(next ?? []);
-      })
-      .catch((err: unknown) =>
-        frontendLog("command_palette", `open windows unavailable: ${errorMessage(err)}`)
-      );
-    return () => {
-      live = false;
-    };
-  }, [open]);
-  return windows;
-}
-
-/**
  * Every open tab and where it is (#7930), this window's first, then the other
  * windows' (#8683), and the active tab group.
  */
@@ -280,7 +256,9 @@ export function usePaletteEntries(mode: PaletteMode, open: boolean): PaletteEntr
   const { tabPlaces, activeTabGroupId } = useTabPlaces(open, connections);
   const bulkSelection = useBulkEditRequest((s) => s.selection);
   const openBulkEdit = useBulkEditRequest((s) => s.open);
-  const windows = useOpenWindows(open);
+  // The open windows for "Move all tabs to window…" (#8698), read as it opens.
+  const { windows, refreshOnOpen: refreshWindows } = useMoveToWindowPicker();
+  useEffect(() => refreshWindows(open), [open, refreshWindows]);
   const windowLabel = useAppStore((s) => s.windowLabel);
   const canMoveAllTabs = useAppStore((s) => collectWindowTabs(s).length > 0);
   const moveAllTabsToWindow = useAppStore((s) => s.moveAllTabsToWindow);

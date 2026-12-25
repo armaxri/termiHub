@@ -1,6 +1,6 @@
 import { memo } from "react";
 import type { TerminalTab } from "@/types/terminal";
-import type { WindowInfo } from "@/types/window";
+import type { MoveWindowTarget, WindowInfo } from "@/types/window";
 import type { TabStatus } from "@/utils/tabStatus";
 import type { TabActivity } from "./tabActivity";
 import type { SessionEndKind } from "./dropCopy";
@@ -41,6 +41,8 @@ export interface StripTabActions {
   contextMenuOpenChange: (open: boolean) => void;
   moveToNewWindow: (tabId: string) => void;
   moveToWindow: (tabId: string, label: string) => void;
+  /** Move every tab of the strip's panel to a window (#8685). */
+  movePanelToWindow: (target: MoveWindowTarget) => void;
   moveBy: (tabId: string, delta: -1 | 1) => void;
   moveToNewPanel: (tabId: string) => void;
   moveToPanel: (tabId: string, panelId: string) => void;
@@ -153,6 +155,8 @@ export const StripTab = memo(function StripTab({
       onContextMenuOpenChange={actions.contextMenuOpenChange}
       onMoveToNewWindow={can.moveToWindow ? () => actions.moveToNewWindow(id) : undefined}
       onMoveToWindow={can.moveToWindow ? (label) => actions.moveToWindow(id, label) : undefined}
+      // A lone tab's "Move to window" already moves the whole panel.
+      onMovePanelToWindow={alone ? undefined : actions.movePanelToWindow}
       onMoveLeft={first ? undefined : () => actions.moveBy(id, -1)}
       onMoveRight={last ? undefined : () => actions.moveBy(id, 1)}
       onMoveToNewPanel={alone ? undefined : () => actions.moveToNewPanel(id)}

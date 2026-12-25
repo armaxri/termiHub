@@ -99,7 +99,7 @@ export function moveAllTabsEntries(
   currentWindowLabel: string,
   move: (target: MoveWindowTarget) => void
 ): PaletteEntry[] {
-  const others = buildWindowPickerEntries([...windows], currentWindowLabel).filter(
+  const others = buildWindowPickerEntries(windows, currentWindowLabel).filter(
     (entry) => !entry.isCurrent
   );
   return [
