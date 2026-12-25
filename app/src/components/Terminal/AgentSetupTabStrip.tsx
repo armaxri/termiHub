@@ -408,7 +408,7 @@ export function AgentSetupTabStrip({
       variant={`agent-setup-${notice.kind}`}
       tone={TONES[notice.kind]}
       onDismiss={handleDismiss}
-      dismissLabel={exited ? "Dismiss and view scrollback" : "Dismiss setup notice"}
+      dismissLabel={exited ? t("terminal.notice.dismiss") : "Dismiss setup notice"}
       data-testid="terminal-disconnect-overlay"
       dismissTestId="terminal-disconnect-dismiss-btn"
       bodyTestId="agent-setup-tab-strip"
