@@ -409,11 +409,28 @@ example `https://example.com · Cmd+click to open`. Right-click a link for **Ope
 **Copy link address**, which copies the whole address even when the link wraps over several
 lines.
 
-A link opens in your default browser or mail program. Only `http`, `https` and `mailto` links
-open (OSC 8 hyperlinks: `http` and `https` only); anything else (`file:`, `javascript:`, custom
-schemes) is ignored. When an OSC 8 hyperlink's visible text is not its target (text such as
-"docs", or a URL that names another site), termiHub asks first and shows both the text and the
-real target. Links never open inside termiHub.
+A web link opens in your default browser or mail program. Only `http`, `https` and `mailto`
+links open there (OSC 8 hyperlinks: `http` and `https` only); anything else (`javascript:`,
+custom schemes) is ignored. When an OSC 8 hyperlink's visible text is not its target (text such
+as "docs", or a URL that names another site), termiHub asks first and shows both the text and the
+real target. Web links never open inside termiHub.
+
+### File paths
+
+In a local or WSL tab, file paths in the output are links too: compiler and test output
+(`src/main.rs:42:7`, `app/src/foo.ts(12,5)`), `grep -n` hits, `git status` paths and stack
+traces. `Cmd`+click (macOS) or `Ctrl`+click (Windows, Linux) opens the file in termiHub's editor
+with the cursor on that line and column. A relative path is read from the tab's current folder,
+which the shell reports through its shell integration (OSC 7 or OSC 9;9); without it only
+absolute paths open. Hovering a path underlines it only when the file exists, and shows the full
+path and the key that opens it. Right-click a path for **Open file** and **Copy path**, which
+copies the full path.
+
+OSC 8 `file://` hyperlinks (`ls --hyperlink`, `rg --hyperlink-format`, `delta`) open the same
+way when they name a file on this computer. A `file://` link from another host stays plain text.
+A file path never goes to another program: termiHub opens it in its own editor or not at all.
+Paths in SSH and agent tabs are not links yet. A path with spaces opens only through an OSC 8
+link.
 
 ## Syntax Highlighting
 
@@ -702,6 +719,11 @@ which also holds **Copy path**, **Bookmarks**, the **Terminal** pair (**Go to th
 folder** shows the shell's folder here, **cd the terminal here** moves the shell to this folder),
 **Show hidden files**, **Open dual-pane transfer view**, **Sort by**, showing the folder in your
 system's file manager and **Open folder in VS Code**.
+
+**An empty folder** says "This folder is empty" and offers **New file**, **New folder**,
+**Upload files…** (on a connection) and **Paste** (while something is copied). A folder whose
+items are all hidden says "Only hidden items here" with how many, and **Show hidden files** lists
+them. A transfer-view side shows the same, with **New folder**.
 
 **Right-click** a file or folder for its actions (see **Editing** above).
 
@@ -1088,7 +1110,7 @@ Imports from other tools, and import or export of single parts such as connectio
 
 ## Settings
 
-Click the **gear icon** > **Settings** (`Cmd+,` / `Ctrl+,`) to open the settings tab. The list on the left groups the categories under **General**, **Terminal**, **Connections**, **Automation**, **Security and data** and **Advanced** (folded until you open it). **Search settings…** at the top (focused when Settings opens, and on `Cmd+F` / `Ctrl+F`) filters every category by label and description and marks the categories with matches. Changes save automatically; each field briefly shows that it was saved. A setting that follows its built-in default says **Default** beside its label; once changed it shows **Reset to default**, which returns only that setting to the default. Type **changed** (or **modified**) in the search to list only the settings that differ from their default; add words to narrow it, e.g. **changed cursor**. Saved connections can keep their own font family, font size, scrollback buffer, cursor style, cursor blink, line ending and horizontal scrolling; while any do, a line above that setting says how many, and **Show** lists them — click one to open its connection editor.
+Click the **gear icon** > **Settings** (`Cmd+,` / `Ctrl+,`) to open the settings tab. The list on the left groups the categories under **General**, **Terminal**, **Connections**, **Automation**, **Security and data** and **Advanced** (folded until you open it). **Search settings…** at the top (focused when Settings opens, and on `Cmd+F` / `Ctrl+F`) filters every category by label and description and marks the categories with matches. Changes save automatically; each field briefly shows that it was saved. A setting that follows its built-in default says **Default** beside its label; once changed it shows **Reset to default**, which returns only that setting to the default, keeps the keyboard focus on that setting and offers **Undo**. A page with changed settings shows **Reset this page (N changed)** at its top: it returns that page's changed settings to their defaults in one step, with one **Undo**. A setting whose reset also changes something outside the settings file (log verbosity, the auto-lock timeout, native plugins, file-manager integration, the update check) keeps its own **Reset to default**. The **Changed · N** chip beside the search says how many settings and keyboard shortcuts differ from their default; click it to list only those (click again to show everything). Typing **changed** (or **modified**) in the search does the same; add words to narrow it, e.g. **changed cursor**. A search that finds nothing offers **Show what you changed** too. Saved connections can keep their own font family, font size, scrollback buffer, cursor style, cursor blink, line ending and horizontal scrolling; while any do, a line above that setting says how many, and **Show** lists them — click one to open its connection editor.
 
 termiHub stores its configuration in a per-system folder (listed in
 [Privacy](privacy.md#deleting-it-all)). To use another folder, start termiHub from the

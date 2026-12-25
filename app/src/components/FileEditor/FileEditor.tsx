@@ -52,6 +52,7 @@ import { EditorBinaryFile } from "./EditorBinaryFile";
 import { EditorAdvisoryNotice, FTP_EDIT_LIMITS, type EditorAdvisory } from "./EditorAdvisoryNotice";
 import { EditorLargeFileGuard } from "./EditorLargeFileGuard";
 import { EditorLoadingPane } from "./EditorLoadingPane";
+import { revealInEditor, subscribeEditorReveal, takeEditorReveal } from "./editorReveal";
 import { LargeReloadNotice } from "./LargeReloadNotice";
 import {
   detectLineEndings,
@@ -2060,6 +2061,12 @@ export function FileEditor({
     (editor: monaco.editor.IStandaloneCodeEditor) => {
       editorRef.current = editor;
 
+      // A terminal path link asked for a line:col before the file loaded (#8834).
+      if (!meta.isRemote && !meta.scratch) {
+        const reveal = takeEditorReveal(meta.filePath);
+        if (reveal) revealInEditor(editor, reveal);
+      }
+
       // Gate link opens from file content through the scheme allowlist.
       registerSafeMonacoLinkOpener();
 
@@ -2139,11 +2146,22 @@ export function FileEditor({
         moveCursor: (direction, times) => moveEditorCursor(editor, direction, times),
       });
     },
-    [tabId, setEditorStatus, setEditorActions]
+    [tabId, setEditorStatus, setEditorActions, meta.isRemote, meta.scratch, meta.filePath]
   );
 
   // Unregister the editor's commands when it unmounts (#8666).
   useEffect(() => () => unregisterCommandsRef.current?.(), []);
+
+  // A terminal path link on an already-open local file moves its cursor (#8834).
+  useEffect(() => {
+    if (meta.isRemote || meta.scratch || supersededByZoom) return;
+    return subscribeEditorReveal(meta.filePath, (target) => {
+      // Still loading: the editor that mounts next takes the request.
+      if (loading || !editorRef.current) return false;
+      revealInEditor(editorRef.current, target);
+      return true;
+    });
+  }, [meta.isRemote, meta.scratch, meta.filePath, supersededByZoom, loading]);
 
   // Push/clear status when visibility changes
   useEffect(() => {
