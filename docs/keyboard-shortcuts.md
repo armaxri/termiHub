@@ -140,7 +140,8 @@ are occasional actions. Bind them in **Settings → Keyboard** (they
 are listed as "Toggle session logging", "Record automation (start/stop)" and
 "Run automation…"); the "…" menu row and the running-action chip then show the
 binding. All three also run from the command palette. "Run automation…" opens the
-run picker, or stops an automation that is typing keys.
+run picker, or stops the running automation the toolbar chip names: one that is
+typing keys, or a step-by-step run in the active terminal.
 
 ## Serial line control
 
