@@ -1034,6 +1034,10 @@ const en = {
   "connection.heading.reconnecting": "Reconnecting…",
   // A reconnect whose cause is known names it first (#7125).
   "connection.heading.reconnectingCause": "{cause} — reconnecting…",
+  // A session that starts a shell (a local shell, WSL, a shell in a running
+  // container) starts it rather than connecting to it (#8755).
+  "connection.heading.startingTarget": "Starting {target}…",
+  "connection.heading.restartingTarget": "Restarting {target}…",
   "connection.heading.failed": "Connection failed",
   "connection.heading.ended": "Session ended",
   // The verbs, one per state: Abort a connect, Retry a failed one, Stop

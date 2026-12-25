@@ -279,7 +279,7 @@ export function FileBrowserTab({ tabId, isVisible }: FileBrowserTabProps) {
   });
 
   const connectingTarget = title || "the connection";
-  const typeLabel = connectTypeLabel(identity.sessionType);
+  const typeLabel = connectTypeLabel(identity.sessionType, identity.containerRuntime);
   const typeIcon = <FolderOpen size={ICON_SIZE.lg} aria-hidden />;
   const target = identity.target || connectingTarget;
 
