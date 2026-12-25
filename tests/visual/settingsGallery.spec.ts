@@ -161,6 +161,23 @@ const MANY_TRUSTED_HOSTS = [
   ),
 ];
 
+/** Remembered RDP certificates, one host with a renewed certificate (#8648). */
+const RDP_TRUSTED_HOSTS = [
+  {
+    host: "desktop.example.com:3389",
+    fingerprints: [
+      "sha256:3F:A9:11:0C:5B:E2:7D:48:90:AA:16:CF:02:6E:B3:58:D1:44:7A:9E:0B:62:F5:C8:13:27:8D:EE:41:96:BC:05",
+      "sha256:C4:07:6D:E1:92:3B:A8:5F:21:7C:E0:4A:B9:16:D3:68:0F:85:2E:C1:7A:94:3D:B6:58:E2:01:9F:4C:A3:77:D0",
+    ],
+  },
+  {
+    host: "terminal-server.internal:3389",
+    fingerprints: [
+      "sha256:81:5E:F2:39:0A:C6:D7:14:6B:9E:A2:53:E8:0D:47:BC:2F:91:68:D5:0E:A4:7B:C3:16:F9:82:5D:E0:3A:B4:6C",
+    ],
+  },
+];
+
 /** Every state, and what the user wants to do there. */
 const STATES = {
   "nav--general": "Find a setting by browsing: which group holds what?",
@@ -184,6 +201,8 @@ const STATES = {
   "security--trusted-hosts-populated":
     "Revoke the right key among several hosts: which key is which type, trusted when? (#6968)",
   "security--trusted-hosts-filtered": "Find one host in a long list of trusted hosts (#6968)",
+  "security--trusted-hosts-rdp":
+    "Recognise a remembered RDP certificate by the glyph the prompt showed (#8648)",
   "security--password-backup":
     "Back up the passwords saved in the system credential store: where does that happen?",
   "security--password-backup-off": "Passwords are not saved: is there anything to back up?",
@@ -441,6 +460,8 @@ for (const viewport of WINDOWS) {
         );
         // Every key with recorded details shows them; the legacy key has none.
         await expect(page.locator(id("ssh-trust-key-detail"))).toHaveCount(4);
+        // The glyph the host-key prompt drew, beside every key (#8648).
+        await expect(page.locator(id("ssh-trust-fingerprint-glyph"))).toHaveCount(5);
         await expect(page.locator(id("ssh-trust-filter"))).toHaveCount(0);
         await shot(page, "security--trusted-hosts-populated");
       });
@@ -452,6 +473,18 @@ for (const viewport of WINDOWS) {
         await page.locator(id("ssh-trust-filter")).fill("build");
         await expect(page.locator(id("ssh-trust-host"))).toHaveCount(1);
         await shot(page, "security--trusted-hosts-filtered");
+      });
+
+      test("security, trusted RDP certificates", async ({ page }) => {
+        await boot(page, theme, "trusted-hosts", {
+          answers: { rdp_trust_list: RDP_TRUSTED_HOSTS },
+        });
+        const section = page.locator(id("settings-rdp-trust"));
+        await expect(page.locator(id("rdp-trust-host"))).toHaveCount(RDP_TRUSTED_HOSTS.length);
+        // The same list as SSH (#8648): a glyph beside every certificate.
+        await expect(page.locator(id("rdp-trust-fingerprint-glyph"))).toHaveCount(3);
+        await section.scrollIntoViewIfNeeded();
+        await shot(page, "security--trusted-hosts-rdp");
       });
 
       test("security and data", async ({ page }) => {
