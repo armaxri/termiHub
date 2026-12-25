@@ -39,28 +39,13 @@ import type { TerminalTab } from "@/types/terminal";
 import { TerminalTabMenuSection } from "./TerminalTabMenuSection";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
-/**
- * Copy a terminal selection to the OS clipboard, clearing the selection only
- * once the write succeeds. A failed clipboard IPC must not silently drop the
- * selection and let the user believe they copied — it is surfaced via
- * `reportError` with the caught error, matching the other copy paths
- * ({@link reportCopySelectionFailure} raises the toast).
- */
-export async function copyTerminalSelection(
-  selection: string,
-  deps: {
-    writeClipboard: (text: string) => Promise<void>;
-    clearSelection: () => void;
-    reportError: (err: unknown) => void;
-  }
-): Promise<void> {
-  try {
-    await deps.writeClipboard(selection);
-    deps.clearSelection();
-  } catch (err) {
-    deps.reportError(err);
-  }
-}
+import {
+  copyTerminalSelection,
+  reportCopySelectionFailure,
+} from "@/components/Terminal/terminalClipboardFeedback";
+
+// Re-exported for the callers that import them from here (#7012).
+export { copyTerminalSelection, reportCopySelectionFailure };
 
 /**
  * Copy a terminal link's address (its whole target, also when the link wraps
@@ -75,11 +60,6 @@ export async function copyTerminalLinkAddress(uri: string): Promise<void> {
   }
   // toast-policy: no-in-place-surface — the address is on the clipboard
   toast.success("Copied the link address");
-}
-
-/** The toast for a failed terminal selection copy (#7012). */
-export function reportCopySelectionFailure(err: unknown): void {
-  toast.failure({ title: "Couldn't copy selection", reason: err });
 }
 
 /**
