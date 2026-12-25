@@ -1,9 +1,11 @@
 //! Loading the private key for SSH key auth, with a typed failure (#5184).
 //!
 //! A key that cannot be **decrypted** is a credential problem, not a broken
-//! connection: the passphrase is wrong, or there is none. Such a failure is
-//! the typed [`SessionError::AuthFailed`], the same signal as a server that
-//! rejects a password. The frontend then offers to re-enter the passphrase
+//! connection: the passphrase is wrong, or there is none. A wrong passphrase
+//! is the typed [`SessionError::SshAuthFailed`] with the reason
+//! [`PassphraseWrong`](crate::errors::SshAuthFailureReason::PassphraseWrong)
+//! (#8841), told apart from a key the server refused; a missing one is the
+//! plain [`SessionError::AuthFailed`]. The frontend then offers to re-enter the passphrase
 //! (for a key connection the secret to re-enter is the key passphrase), and a
 //! saved passphrase is kept rather than discarded (#5156).
 //!
@@ -25,7 +27,7 @@ use std::path::Path;
 
 use russh::keys::PrivateKey;
 
-use crate::errors::{ConnectFailureKind, SessionError};
+use crate::errors::{ConnectFailureKind, SessionError, SshAuthFailure};
 
 use super::legacy_pem::{self, LegacyPemError};
 
@@ -64,7 +66,7 @@ pub(super) fn load_private_key(
         return legacy_pem::load(&contents, passphrase).map_err(|e| match e {
             // A wrong passphrase decrypts to garbage: the padding or the SEC1
             // parse of the plaintext fails.
-            LegacyPemError::Decrypt | LegacyPemError::UnsupportedCurve => SessionError::AuthFailed,
+            LegacyPemError::Decrypt | LegacyPemError::UnsupportedCurve => passphrase_wrong(),
             LegacyPemError::UnsupportedCipher(cipher) => unsupported_cipher(display, &cipher),
             other => key_unusable(format!("Failed to load key {display}: {other}")),
         });
@@ -105,7 +107,13 @@ pub(super) fn load_private_key(
     }
     // An encrypted key, a passphrase, and a failed decrypt: the passphrase
     // was rejected.
-    Err(SessionError::AuthFailed)
+    Err(passphrase_wrong())
+}
+
+/// A passphrase that does not decrypt the key (#8841): told apart from a key
+/// the server refused, so only this one asks for the passphrase again.
+fn passphrase_wrong() -> SessionError {
+    SessionError::SshAuthFailed(SshAuthFailure::passphrase_wrong())
 }
 
 /// The failure for a PEM key encrypted with a cipher that cannot be decrypted.
@@ -197,6 +205,17 @@ mod tests {
     use crate::backends::ssh::legacy_pem::tests::{P384_AES128, PASSPHRASE};
     use crate::errors::ConnectFailureKind;
 
+    /// Whether `err` says the passphrase does not decrypt the key (#8841),
+    /// never the server-refusal signal.
+    fn is_passphrase_wrong(err: &SessionError) -> bool {
+        matches!(
+            err,
+            SessionError::SshAuthFailed(f)
+                if f.reason == crate::errors::SshAuthFailureReason::PassphraseWrong
+                    && f.accepted_methods.is_empty()
+        )
+    }
+
     /// The passphrase of [`ENCRYPTED_KEY`].
     const ENCRYPTED_KEY_PASSPHRASE: &str = "test-passphrase";
 
@@ -221,13 +240,13 @@ mod tests {
     #[test]
     fn openssh_key_with_wrong_passphrase_is_auth_failed() {
         let err = load(ENCRYPTED_KEY, Some("wrong-passphrase")).expect_err("wrong passphrase");
-        assert!(matches!(err, SessionError::AuthFailed), "got {err:?}");
+        assert!(is_passphrase_wrong(&err), "got {err:?}");
     }
 
     #[test]
     fn openssh_key_with_empty_passphrase_is_auth_failed() {
         let err = load(ENCRYPTED_KEY, Some("")).expect_err("empty passphrase");
-        assert!(matches!(err, SessionError::AuthFailed), "got {err:?}");
+        assert!(is_passphrase_wrong(&err), "got {err:?}");
     }
 
     #[test]
@@ -251,7 +270,7 @@ mod tests {
     fn legacy_pem_ec_key_with_wrong_passphrase_is_auth_failed() {
         assert!(load(P384_AES128, Some(PASSPHRASE)).is_ok());
         let err = load(P384_AES128, Some("wrong-passphrase")).expect_err("wrong passphrase");
-        assert!(matches!(err, SessionError::AuthFailed), "got {err:?}");
+        assert!(is_passphrase_wrong(&err), "got {err:?}");
         let err = load(P384_AES128, None).expect_err("no passphrase");
         assert!(matches!(err, SessionError::AuthFailed), "got {err:?}");
     }
@@ -267,7 +286,7 @@ mod tests {
                    AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n\
                    -----END RSA PRIVATE KEY-----\n";
         let err = load(pem, Some("wrong-passphrase")).expect_err("garbage");
-        assert!(matches!(err, SessionError::AuthFailed), "got {err:?}");
+        assert!(is_passphrase_wrong(&err), "got {err:?}");
     }
 
     #[test]

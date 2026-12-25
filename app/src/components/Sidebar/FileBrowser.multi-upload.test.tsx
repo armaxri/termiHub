@@ -5,6 +5,7 @@
  * session pane with the Tauri IPC mocked.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { open } from "@tauri-apps/plugin-dialog";
 import { act } from "react";
 import { flushAsync } from "@/test/flushAsync";
 import { createRoot, Root } from "react-dom/client";
@@ -142,6 +143,41 @@ describe("FileBrowser — Upload several files at once (#6165)", () => {
       { sessionId: "ssh-1", localPath: "/tmp/a.txt", remotePath: "/srv/a.txt", overwrite: false },
       { sessionId: "ssh-1", localPath: "/tmp/b.txt", remotePath: "/srv/b.txt", overwrite: false },
     ]);
+  });
+
+  it("offers Upload folder…, whose picker picks folders and copies each tree (#8801)", async () => {
+    picked.paths = ["/tmp/photos"];
+    backend.handle({
+      local_stat: () => ({
+        name: "photos",
+        path: "/tmp/photos",
+        isDirectory: true,
+        size: 0,
+        modified: "",
+        permissions: null,
+        writable: null,
+      }),
+      local_list_dir: () => [],
+      session_mkdir: () => undefined,
+      folder_paste_begin: () => "paste-1",
+      folder_paste_end: () => undefined,
+    });
+    await renderSession();
+    const action = (await findFileBrowserAction("file-browser-upload-folder"))!;
+    expect(action.getAttribute("aria-label") ?? action.textContent).toContain("Upload folder…");
+    await click(action);
+    await flushAsync();
+
+    expect(vi.mocked(open)).toHaveBeenCalledWith(
+      expect.objectContaining({ directory: true, multiple: true })
+    );
+    // The folder is created on the host, never uploaded as one file.
+    await vi.waitFor(() =>
+      expect(backend.callsTo("session_mkdir")).toEqual([
+        expect.objectContaining({ sessionId: "ssh-1", path: "/srv/photos" }),
+      ])
+    );
+    expect(uploads()).toEqual([]);
   });
 
   it("asks about the one name that exists, then uploads the next", async () => {

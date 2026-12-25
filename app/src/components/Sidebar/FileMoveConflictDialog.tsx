@@ -40,7 +40,7 @@ function conflictSummary(names: string[]): string {
     .join(", ")} and ${names.length - 3} more`;
 }
 
-/** The dialog's verb ("Move", "Paste", "Rename", "Upload", "Create"). */
+/** The dialog's verb ("Move", "Paste", "Rename", "Upload", "Download", "Create"). */
 function conflictVerb(pending: PendingFileConflict | null): string {
   if (isWriteConflict(pending) || isBatchConflict(pending)) return pending.verb;
   return pending?.fromClipboard ? "Paste" : pending?.operation === "copy" ? "Copy" : "Move";
@@ -67,7 +67,7 @@ function wrapped(message: string) {
 
 /** Whether the request's cancel only leaves this item out ("Skip"). */
 function cancelSkips(write: PendingFileWriteConflict | null): boolean {
-  return write?.verb === "Upload" || write?.verb === "Copy";
+  return write?.verb === "Upload" || write?.verb === "Copy" || write?.verb === "Download";
 }
 
 type BatchChoice = "skip" | "keepBoth" | "replace" | "perItem";

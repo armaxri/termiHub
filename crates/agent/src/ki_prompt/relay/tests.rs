@@ -358,3 +358,20 @@ async fn a_rejected_credential_reaches_the_worker_typed() {
         .expect("a classified connect failure");
     assert_eq!(classified.kind, K::AuthFailed);
 }
+
+/// An SSH auth failure with its cause (#8841, #8842) is still relayed as
+/// `auth_failed`, and its message carries the cause to the desktop.
+#[test]
+fn daemon_relays_an_ssh_auth_failure_with_its_cause() {
+    use termihub_core::errors::{ConnectFailureKind as K, SshAuthFailure, SshAuthFailureReason};
+    let failure = SshAuthFailure {
+        reason: SshAuthFailureReason::MethodNotOffered,
+        accepted_methods: vec!["publickey".to_string()],
+    };
+    let error = SessionError::SshAuthFailed(failure.clone());
+    assert_eq!(relayed_connect_failure_kind(&error), Some(K::AuthFailed));
+    let report = RelayFailure::from_session_error(&error);
+    assert_eq!(report.connect_failure, Some(K::AuthFailed));
+    let message = report.message.expect("a message");
+    assert_eq!(SshAuthFailure::from_message(&message), Some(failure));
+}

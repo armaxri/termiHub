@@ -105,6 +105,7 @@ import {
 import { writeMarkerAbovePrompt } from "./markerLine";
 import { watchAgentInPlaceReopen } from "./agentReopenDivider";
 import { closeTabAfterShellExit } from "@/utils/closeTabOnExit";
+import { sessionUptimeAtExit } from "@/store/sessionUptime";
 import { connectOverlayIdentity } from "@/utils/connectStages";
 import { createTerminalScrollbar, type TerminalScrollbarController } from "./terminalScrollbar";
 import { applyAgentSpawnFailure } from "./agentStateHandlers";
@@ -221,8 +222,11 @@ function setClassifiedSpawnError(tabId: string, err: unknown): void {
     .setTerminalSpawnError(
       tabId,
       parsed.message,
-      connectionErrorKindFromCode(parsed.code),
-      parsed.refusedHostKey
+      connectionErrorKindFromCode(parsed.code, parsed.authFailure),
+      parsed.refusedHostKey,
+      parsed.authFailure?.reason === "methodNotOffered"
+        ? parsed.authFailure.acceptedMethods
+        : undefined
     );
 }
 
@@ -1552,6 +1556,8 @@ export function Terminal({
                 reason,
                 endCause,
                 shellEnd,
+                // A shell that ended at once never started: kept (#8846).
+                uptimeMs: sessionUptimeAtExit(tabId),
               };
               clock.setTimeout(() => closeTabAfterShellExit(tabId, exitFacts), 0);
             });

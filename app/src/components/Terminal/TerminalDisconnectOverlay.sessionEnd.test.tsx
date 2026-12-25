@@ -8,12 +8,19 @@
  * of the slot that publishes its height so the terminal is pushed below it, and
  * one wording per kind of end: a process exit is not a lost connection.
  */
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+// These sessions ran past the start window: an exit right after the start is
+// a shell that never started (#8753, #8846), which the shellStart tests pin.
+vi.mock("@/store/sessionUptime", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/store/sessionUptime")>()),
+  sessionUptimeAtExit: () => 60_000,
+}));
+
 import { TerminalDisconnectOverlay, sessionEndNoticeForTab } from "./TerminalDisconnectOverlay";
 import { TerminalViewModeBanner } from "./TerminalViewModeBanner";
 import { sessionEndNoticeFor } from "./dropCopy";

@@ -114,6 +114,27 @@ describe("TrustPrompt", () => {
     expect(warning?.textContent).toContain("changed");
   });
 
+  it("marks a new identity with the neutral unverified shield, never the checked one (#8844)", () => {
+    renderPrompt({ changed: false });
+    const title = document.querySelector(".ui-trust-prompt__title");
+    expect(title?.querySelector(".lucide-shield-question-mark")).not.toBeNull();
+    expect(title?.querySelector(".lucide-shield-check")).toBeNull();
+    act(() => root.unmount());
+    root = createRoot(container);
+    renderPrompt({ changed: true });
+    const changedTitle = document.querySelector(".ui-trust-prompt__title");
+    expect(changedTitle?.querySelector(".lucide-shield-alert")).not.toBeNull();
+    expect(changedTitle?.querySelector(".lucide-shield-question-mark")).toBeNull();
+  });
+
+  it("renders the verify help under the facts, for either identity (#8844)", () => {
+    renderPrompt({ verifyHelp: <p data-testid="tp-verify-help">check it</p> });
+    const help = document.querySelector('[data-testid="tp-verify-help"]');
+    expect(help).not.toBeNull();
+    const facts = document.querySelector(".ui-trust-prompt__facts")!;
+    expect(facts.compareDocumentPosition(help!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("copies a copyable fact to the clipboard and confirms", async () => {
     const success = vi.spyOn(toast, "success").mockReturnValue("id");
     renderPrompt();

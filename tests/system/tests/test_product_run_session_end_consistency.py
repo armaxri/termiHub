@@ -225,6 +225,8 @@ class TestProductRunSessionEndConsistency(
         tab = self.wait(lambda: self.find_tab(name), what="the local tab")["id"]
         self.switch_to_tab(tab)
         self.wait(lambda: self.driver.read_terminal(tab).strip(), what="the prompt")
+        # An exit inside the start window would keep the tab (#8846).
+        self.wait_past_shell_start_window()
         self.run_command("exit")
         self.wait(
             lambda: self.find_tab(name) is None,

@@ -17,6 +17,8 @@
 
 import type { IpcErrorCode } from "@/types/generated/IpcErrorCode";
 import type { RefusedHostKey } from "@/types/generated/RefusedHostKey";
+import type { SshAuthFailure } from "@/types/generated/SshAuthFailure";
+import type { SshAuthFailureReason } from "@/types/generated/SshAuthFailureReason";
 
 import { errorMessage } from "./errorMessage";
 
@@ -76,6 +78,31 @@ export interface ParsedBackendError {
    * the envelope's `details` (#7859). Absent for every other error.
    */
   refusedHostKey?: RefusedHostKey;
+  /**
+   * Why an SSH sign-in failed and what the server accepts, from the
+   * envelope's `details` (#8841, #8842). Absent for every other error and
+   * for a rejection whose cause is unknown.
+   */
+  authFailure?: SshAuthFailure;
+}
+
+const AUTH_FAILURE_REASONS: ReadonlySet<string> = new Set<SshAuthFailureReason>([
+  "passphraseWrong",
+  "keyRefused",
+  "methodNotOffered",
+]);
+
+/** The `details.authFailure` of a structured envelope, when well-formed. */
+function authFailureOf(details: unknown): SshAuthFailure | undefined {
+  if (typeof details !== "object" || details === null) return undefined;
+  const failure = (details as { authFailure?: unknown }).authFailure;
+  if (typeof failure !== "object" || failure === null) return undefined;
+  const { reason, acceptedMethods } = failure as Partial<Record<keyof SshAuthFailure, unknown>>;
+  if (typeof reason !== "string" || !AUTH_FAILURE_REASONS.has(reason)) return undefined;
+  if (!Array.isArray(acceptedMethods) || !acceptedMethods.every((m) => typeof m === "string")) {
+    return undefined;
+  }
+  return { reason: reason as SshAuthFailureReason, acceptedMethods: acceptedMethods as string[] };
 }
 
 /** The `details.refusedHostKey` of a structured envelope, when well-formed. */
@@ -121,9 +148,13 @@ function isStructuredBackendError(
 export function parseBackendError(error: unknown): ParsedBackendError {
   if (isStructuredBackendError(error)) {
     const refusedHostKey = refusedHostKeyOf(error.details);
-    return refusedHostKey
-      ? { code: error.code, message: error.message, refusedHostKey }
-      : { code: error.code, message: error.message };
+    const authFailure = error.code === AUTH_FAILED_CODE ? authFailureOf(error.details) : undefined;
+    return {
+      code: error.code,
+      message: error.message,
+      ...(refusedHostKey && { refusedHostKey }),
+      ...(authFailure && { authFailure }),
+    };
   }
   const raw = errorMessage(error);
   const match = raw.match(CODE_MARKER_RE);
@@ -139,6 +170,21 @@ export function parseBackendError(error: unknown): ParsedBackendError {
  */
 export function isAuthFailure(error: unknown): boolean {
   return parseBackendError(error).code === AUTH_FAILED_CODE;
+}
+
+/**
+ * True when re-entering the same kind of secret can fix this auth failure
+ * (#8841, #8842): a wrong password, a passphrase that does not unlock the
+ * key, or a rejection whose cause is unknown (an older agent). False when the
+ * server refused the key itself or does not accept the sign-in method — then
+ * no secret can help, so nothing is asked again and nothing saved is marked
+ * as rejected. Also false for any error that is not an auth failure.
+ */
+export function authFailureSecretCanHelp(error: unknown): boolean {
+  const parsed = parseBackendError(error);
+  if (parsed.code !== AUTH_FAILED_CODE) return false;
+  const reason = parsed.authFailure?.reason;
+  return reason !== "keyRefused" && reason !== "methodNotOffered";
 }
 
 /**

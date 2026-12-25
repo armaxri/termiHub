@@ -123,6 +123,126 @@ impl RefusedHostKey {
     }
 }
 
+/// Why an SSH sign-in failed (#8841, #8842), so the frontend offers the fix
+/// that matches the cause instead of guessing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
+#[serde(rename_all = "camelCase")]
+pub enum SshAuthFailureReason {
+    /// The passphrase does not decrypt the private key. Nothing was sent to
+    /// the server; re-entering the passphrase is the fix.
+    PassphraseWrong,
+    /// The key was offered and the server did not accept it, so re-entering
+    /// its passphrase can never help: the server must list the key, or the
+    /// connection must use another one.
+    KeyRefused,
+    /// The server does not accept the connection's sign-in method at all
+    /// (OpenSSH's `Permission denied (publickey)`); no secret for that method
+    /// can work. [`SshAuthFailure::accepted_methods`] lists what it accepts.
+    MethodNotOffered,
+}
+
+/// The detail of an SSH sign-in failure (#8841, #8842): why it failed, and
+/// the methods the server said it accepts in its last `USERAUTH_FAILURE`.
+///
+/// It never holds secret material. Like [`RefusedHostKey`] it travels inside
+/// the failure's message, written by [`message`](Self::message) and read back
+/// by [`from_message`](Self::from_message), so it crosses every text-only
+/// boundary the message already crosses (the agent relay, the desktop's
+/// `TerminalError`). The desktop lifts it into the IPC envelope's `details` as
+/// `{ authFailure: … }`.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
+#[serde(rename_all = "camelCase")]
+pub struct SshAuthFailure {
+    /// Why the sign-in failed.
+    pub reason: SshAuthFailureReason,
+    /// The methods the server accepts, by their SSH names (`publickey`,
+    /// `password`, `keyboard-interactive`, `hostbased`), in its order. Empty
+    /// for a passphrase that did not decrypt the key: the server was not asked.
+    pub accepted_methods: Vec<String>,
+}
+
+impl SshAuthFailure {
+    /// The fixed opening of every message [`message`](Self::message) writes.
+    const PREFIX: &'static str = "Authentication failed: ";
+    /// The sentence for [`SshAuthFailureReason::PassphraseWrong`].
+    const PASSPHRASE_WRONG: &'static str = "the passphrase does not unlock the private key";
+    /// The sentence for [`SshAuthFailureReason::KeyRefused`].
+    const KEY_REFUSED: &'static str = "the server did not accept the key";
+    /// The sentence for [`SshAuthFailureReason::MethodNotOffered`].
+    const METHOD_NOT_OFFERED: &'static str = "the server does not accept this sign-in method";
+    /// The words that introduce the accepted methods.
+    const ACCEPTS: &'static str = ". It accepts: ";
+
+    /// A passphrase that does not decrypt the key.
+    pub fn passphrase_wrong() -> Self {
+        Self {
+            reason: SshAuthFailureReason::PassphraseWrong,
+            accepted_methods: Vec::new(),
+        }
+    }
+
+    /// The failure's message: the reason, then the accepted methods. The
+    /// single format [`from_message`](Self::from_message) reads.
+    pub fn message(&self) -> String {
+        let reason = match self.reason {
+            SshAuthFailureReason::PassphraseWrong => Self::PASSPHRASE_WRONG,
+            SshAuthFailureReason::KeyRefused => Self::KEY_REFUSED,
+            SshAuthFailureReason::MethodNotOffered => Self::METHOD_NOT_OFFERED,
+        };
+        if self.accepted_methods.is_empty() {
+            format!("{}{reason}", Self::PREFIX)
+        } else {
+            format!(
+                "{}{reason}{}{}",
+                Self::PREFIX,
+                Self::ACCEPTS,
+                self.accepted_methods.join(", ")
+            )
+        }
+    }
+
+    /// The failure [`message`](Self::message) wrote into `message`; `None` for
+    /// any other text, such as a plain "Authentication failed" from an older
+    /// agent.
+    pub fn from_message(message: &str) -> Option<Self> {
+        let rest = &message[message.find(Self::PREFIX)? + Self::PREFIX.len()..];
+        let rest = rest.trim_end();
+        let (reason_text, methods) = match rest.split_once(Self::ACCEPTS) {
+            Some((reason, methods)) => (reason, Some(methods)),
+            None => (rest, None),
+        };
+        let reason = match reason_text {
+            Self::PASSPHRASE_WRONG => SshAuthFailureReason::PassphraseWrong,
+            Self::KEY_REFUSED => SshAuthFailureReason::KeyRefused,
+            Self::METHOD_NOT_OFFERED => SshAuthFailureReason::MethodNotOffered,
+            _ => return None,
+        };
+        let token = |s: &str| {
+            !s.is_empty()
+                && s.chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        };
+        let accepted_methods = match methods {
+            Some(list) => {
+                let names: Vec<String> = list.split(", ").map(str::to_string).collect();
+                if !names.iter().all(|name| token(name)) {
+                    return None;
+                }
+                names
+            }
+            None => Vec::new(),
+        };
+        Some(Self {
+            reason,
+            accepted_methods,
+        })
+    }
+}
+
 /// Typed, locale-independent category of a connect/spawn failure.
 ///
 /// Chosen where the failure is detected — from `io::ErrorKind`, a raw OS error
@@ -361,6 +481,17 @@ pub enum SessionError {
     #[error("Authentication failed")]
     AuthFailed,
 
+    /// An SSH sign-in failure whose cause is known (#8841, #8842): a
+    /// passphrase that does not decrypt the key, a key the server refused, or
+    /// a sign-in method the server does not accept.
+    ///
+    /// It is a credential failure exactly like [`AuthFailed`](Self::AuthFailed)
+    /// — consumers test both with [`is_auth_failed`](SessionError::is_auth_failed)
+    /// — and adds the detail, which its message carries (see
+    /// [`SshAuthFailure::message`]).
+    #[error("{}", .0.message())]
+    SshAuthFailed(SshAuthFailure),
+
     /// The user dismissed an interactive authentication prompt (SSH
     /// keyboard-interactive / OTP, #3371).
     ///
@@ -458,6 +589,24 @@ impl SessionError {
             kind,
             message: message.into(),
         }
+    }
+
+    /// Whether the remote rejected the credentials: a plain
+    /// [`AuthFailed`](Self::AuthFailed) or an
+    /// [`SshAuthFailed`](Self::SshAuthFailed) with its cause. The one test every
+    /// consumer uses, so a detailed SSH failure is never mistaken for a
+    /// transport error.
+    #[must_use]
+    pub fn is_auth_failed(&self) -> bool {
+        matches!(self, Self::AuthFailed | Self::SshAuthFailed(_))
+    }
+
+    /// The auth failure a relayed `auth_failed` message describes (#8842):
+    /// an [`SshAuthFailed`](Self::SshAuthFailed) when the message carries a
+    /// [`SshAuthFailure`], else the plain [`AuthFailed`](Self::AuthFailed).
+    #[must_use]
+    pub fn auth_failed_from_message(message: &str) -> Self {
+        SshAuthFailure::from_message(message).map_or(Self::AuthFailed, Self::SshAuthFailed)
     }
 
     /// The typed connect-failure kind, when this error carries one.
@@ -781,6 +930,68 @@ impl FileError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn ssh_failure(reason: SshAuthFailureReason, methods: &[&str]) -> SshAuthFailure {
+        SshAuthFailure {
+            reason,
+            accepted_methods: methods.iter().map(|m| (*m).to_string()).collect(),
+        }
+    }
+
+    /// The cause of an SSH auth failure survives its own message (#8841,
+    /// #8842), so it crosses the agent relay and the desktop's string error.
+    #[test]
+    fn ssh_auth_failure_round_trips_through_its_message() {
+        use SshAuthFailureReason::{KeyRefused, MethodNotOffered, PassphraseWrong};
+        for failure in [
+            SshAuthFailure::passphrase_wrong(),
+            ssh_failure(KeyRefused, &["publickey", "keyboard-interactive"]),
+            ssh_failure(MethodNotOffered, &["publickey"]),
+            ssh_failure(MethodNotOffered, &["password", "gssapi-with-mic"]),
+            ssh_failure(PassphraseWrong, &[]),
+        ] {
+            let message = failure.message();
+            assert_eq!(
+                SshAuthFailure::from_message(&message),
+                Some(failure.clone())
+            );
+            // A relayed message may sit behind a prefix and a code marker.
+            let relayed = format!("[thub-code:auth_failed] SSH error: {message}");
+            assert_eq!(
+                SshAuthFailure::from_message(&relayed),
+                Some(failure.clone())
+            );
+            let err = SessionError::SshAuthFailed(failure.clone());
+            assert!(err.is_auth_failed());
+            assert_eq!(err.to_string(), message);
+            assert!(matches!(
+                SessionError::auth_failed_from_message(&message),
+                SessionError::SshAuthFailed(f) if f == failure
+            ));
+        }
+    }
+
+    #[test]
+    fn plain_auth_failure_text_has_no_cause() {
+        assert_eq!(SshAuthFailure::from_message("Authentication failed"), None);
+        assert_eq!(
+            SshAuthFailure::from_message("Authentication failed: something else"),
+            None
+        );
+        assert_eq!(
+            SshAuthFailure::from_message(
+                "Authentication failed: the server did not accept the key. It accepts: Pass Word"
+            ),
+            None
+        );
+        assert!(matches!(
+            SessionError::auth_failed_from_message("Authentication failed"),
+            SessionError::AuthFailed
+        ));
+        assert!(SessionError::AuthFailed.is_auth_failed());
+        assert!(!SessionError::AuthCancelled.is_auth_failed());
+        assert!(!SessionError::SecondFactorFailed.is_auth_failed());
+    }
 
     #[test]
     fn input_queue_full_is_recognised_and_nothing_else_is() {

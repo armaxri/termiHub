@@ -2195,14 +2195,24 @@ describe("useSessionFileSystem — button + drop transfer contract (#3913)", () 
   });
 });
 
-// #3944: a multi-select Download that includes a folder must never start a
-// single-file `session_download` on the folder path. The folder is copied
-// recursively through the shared engine into a picked target folder instead,
-// with the same pending / success / error feedback and queue rows as a file.
-describe("useSessionFileSystem — folder in a Download selection (#3944)", () => {
+// #3944: a Download that includes a folder must never start a single-file
+// `session_download` on the folder path. The folder is copied recursively
+// through the shared engine into the target folder the file browser picked
+// (#8801), with the same pending / success / error feedback and queue rows as
+// a file.
+describe("useSessionFileSystem — downloading a folder into a picked folder (#3944, #8801)", () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
   const refreshSession = vi.fn(() => Promise.resolve());
+  const sub: FileEntry = {
+    name: "sub",
+    path: "/remote/dir/sub",
+    isDirectory: true,
+    size: 0,
+    modified: "",
+    permissions: null,
+    writable: null,
+  };
   const child: FileEntry = {
     name: "notes.txt",
     path: "/remote/dir/sub/notes.txt",
@@ -2259,24 +2269,15 @@ describe("useSessionFileSystem — folder in a Download selection (#3944)", () =
     return api!;
   }
 
-  async function pickTargetFolder(path: string | null) {
-    const { open } = await import("@tauri-apps/plugin-dialog");
-    vi.mocked(open).mockResolvedValueOnce(path);
-  }
-
   it("queue-capable: copies the folder tree into the picked folder with seeded rows", async () => {
-    const { save, open } = await import("@tauri-apps/plugin-dialog");
+    const { save } = await import("@tauri-apps/plugin-dialog");
     const { localMkdir } = await import("@/services/api");
-    await pickTargetFolder("/local/target");
     const api = await mountHook(true);
     await act(async () => {
-      await api.downloadFile("/remote/dir/sub", "sub", true);
+      await api.downloadEntryTo(sub, "/local/target");
     });
 
-    // A folder picker, never a Save-as for a file.
-    expect(vi.mocked(open)).toHaveBeenCalledWith(
-      expect.objectContaining({ directory: true, multiple: false })
-    );
+    // Never a Save-as for a file.
     expect(vi.mocked(save)).not.toHaveBeenCalled();
     // Never a single-file download of the folder path itself.
     expect(vi.mocked(sessionDownload)).not.toHaveBeenCalledWith(
@@ -2311,10 +2312,9 @@ describe("useSessionFileSystem — folder in a Download selection (#3944)", () =
   });
 
   it("byte-based: writes every file of the folder locally with its own success toast", async () => {
-    await pickTargetFolder("/local/target");
     const api = await mountHook(false);
     await act(async () => {
-      await api.downloadFile("/remote/dir/sub", "sub", true);
+      await api.downloadEntryTo(sub, "/local/target");
     });
     expect(vi.mocked(sessionDownloadToLocalFile)).not.toHaveBeenCalledWith(
       "sess-9",
@@ -2332,10 +2332,9 @@ describe("useSessionFileSystem — folder in a Download selection (#3944)", () =
 
   it("a failure inside the folder names the folder in the error toast", async () => {
     vi.mocked(sessionListFiles).mockRejectedValueOnce(new Error("permission denied"));
-    await pickTargetFolder("/local/target");
     const api = await mountHook(false);
     await act(async () => {
-      await api.downloadFile("/remote/dir/sub", "sub", true);
+      await api.downloadEntryTo(sub, "/local/target");
     });
     expect(vi.mocked(toast.failure)).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -2347,23 +2346,11 @@ describe("useSessionFileSystem — folder in a Download selection (#3944)", () =
     expect(vi.mocked(toast.success)).not.toHaveBeenCalled();
   });
 
-  it("a cancelled folder picker downloads nothing", async () => {
-    await pickTargetFolder(null);
-    const api = await mountHook(true);
-    await act(async () => {
-      await api.downloadFile("/remote/dir/sub", "sub", true);
-    });
-    expect(vi.mocked(sessionDownload)).not.toHaveBeenCalled();
-    expect(vi.mocked(sessionListFiles)).not.toHaveBeenCalled();
-    expect(vi.mocked(toast.loading)).not.toHaveBeenCalled();
-  });
-
   it("records the folder download in the interrupted-paste manifest (#3983)", async () => {
     const { localMkdir, folderPasteLinkTransfer } = await import("@/services/api");
-    await pickTargetFolder("/local/target");
     const api = await mountHook(true);
     await act(async () => {
-      await api.downloadFile("/remote/dir/sub", "sub", true);
+      await api.downloadEntryTo(sub, "/local/target");
     });
 
     // Recorded like a session → local paste (#3912): a local destination has
@@ -2385,24 +2372,62 @@ describe("useSessionFileSystem — folder in a Download selection (#3944)", () =
     expect(vi.mocked(folderPasteEnd)).toHaveBeenCalledWith("paste-1");
   });
 
-  it("keeps the manifest of a folder download whose file fails (#3983)", async () => {
-    vi.mocked(sessionDownload).mockRejectedValueOnce(new Error("connection lost"));
-    await pickTargetFolder("/local/target");
+  it("downloads a file into the picked folder, never over an existing one (#8801)", async () => {
+    const { save } = await import("@tauri-apps/plugin-dialog");
     const api = await mountHook(true);
     await act(async () => {
-      await api.downloadFile("/remote/dir/sub", "sub", true);
+      await api.downloadEntryTo(child, "/local/target");
+    });
+    expect(vi.mocked(save)).not.toHaveBeenCalled();
+    expect(vi.mocked(sessionDownload)).toHaveBeenCalledWith(
+      "sess-9",
+      "/remote/dir/sub/notes.txt",
+      "/local/target/notes.txt",
+      false,
+      expect.any(Function)
+    );
+  });
+
+  it("writes a Keep both name, and replaces only once confirmed (#8801)", async () => {
+    const api = await mountHook(true);
+    await act(async () => {
+      await api.downloadEntryTo(child, "/local/target", {
+        destName: "notes (1).txt",
+        overwrite: true,
+      });
+    });
+    expect(vi.mocked(sessionDownload)).toHaveBeenCalledWith(
+      "sess-9",
+      "/remote/dir/sub/notes.txt",
+      "/local/target/notes (1).txt",
+      true,
+      expect.any(Function)
+    );
+  });
+
+  it("hands an already-exists refusal back to the caller's prompt (#8801)", async () => {
+    vi.mocked(sessionDownload).mockRejectedValueOnce(
+      new Error("/local/target/notes.txt already exists; it was not replaced")
+    );
+    const api = await mountHook(true);
+    let refusal: unknown = null;
+    await act(async () => {
+      await api.downloadEntryTo(child, "/local/target").catch((err: unknown) => {
+        refusal = err;
+      });
+    });
+    expect(String(refusal)).toMatch(/already exists/);
+    expect(vi.mocked(toast.failure)).not.toHaveBeenCalled();
+  });
+
+  it("keeps the manifest of a folder download whose file fails (#3983)", async () => {
+    vi.mocked(sessionDownload).mockRejectedValueOnce(new Error("connection lost"));
+    const api = await mountHook(true);
+    await act(async () => {
+      await api.downloadEntryTo(sub, "/local/target");
     });
     expect(vi.mocked(folderPasteBegin)).toHaveBeenCalledTimes(1);
     expect(vi.mocked(folderPasteEnd)).not.toHaveBeenCalled();
-  });
-
-  it("a cancelled folder picker records no manifest (#3983)", async () => {
-    await pickTargetFolder(null);
-    const api = await mountHook(true);
-    await act(async () => {
-      await api.downloadFile("/remote/dir/sub", "sub", true);
-    });
-    expect(vi.mocked(folderPasteBegin)).not.toHaveBeenCalled();
   });
 });
 
