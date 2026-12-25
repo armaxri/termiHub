@@ -21,7 +21,8 @@ import { TooltipProvider } from "@/components/ui";
 import type { TerminalTab, LeafPanel } from "@/types/terminal";
 import { DEFAULT_AGENT_SETTINGS, type FileEntry } from "@/types/connection";
 
-// The Download pickers (#3944): Save-as for a file, a folder picker for a folder.
+// The Download pickers (#3944, #8801): Save-as for one file, a folder picker
+// for a folder or several entries.
 const saveMock = vi.fn((): Promise<string | null> => Promise.resolve("/local/app.log"));
 const openMock = vi.fn(
   (_options: unknown): Promise<string | null> => Promise.resolve("/local/target")
@@ -268,8 +269,10 @@ describe("FileBrowser — agent-hosted sessions (#3242)", () => {
     await flushAsync();
 
     const downloads = () => backend.callsTo("session_download_to_local_file");
+    // One folder picker for both (#8801), never a Save-as per file.
+    expect(openMock).toHaveBeenCalledTimes(1);
     expect(openMock).toHaveBeenCalledWith(expect.objectContaining({ directory: true }));
-    expect(saveMock).toHaveBeenCalledTimes(1);
+    expect(saveMock).not.toHaveBeenCalled();
     // Folders list first; the folder itself is never copied as one file.
     await vi.waitFor(() =>
       expect(
@@ -277,7 +280,7 @@ describe("FileBrowser — agent-hosted sessions (#3242)", () => {
           .map((d) => `${d.remotePath} -> ${d.localPath}`)
           .sort()
       ).toEqual([
-        "/srv/app.log -> /local/app.log",
+        "/srv/app.log -> /local/target/app.log",
         "/srv/data/inner.txt -> /local/target/data/inner.txt",
       ])
     );

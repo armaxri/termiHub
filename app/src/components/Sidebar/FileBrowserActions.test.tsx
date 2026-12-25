@@ -46,6 +46,7 @@ function input(overrides: Partial<FileBrowserActionsInput> = {}): FileBrowserAct
     onOpenInFileManager: noop,
     onOpenInVscode: noop,
     onUpload: noop,
+    onUploadFolder: noop,
     onPaste: noop,
     onNewFile: noop,
     onNewFolder: noop,
@@ -138,8 +139,27 @@ describe("buildFileBrowserActions", () => {
       "file-browser-refresh",
       "file-browser-new",
       "file-browser-upload",
+      "file-browser-upload-folder",
       "file-browser-paste",
     ]);
+  });
+
+  it("offers files and folders each their own upload picker (#8801)", () => {
+    const onUpload = vi.fn();
+    const onUploadFolder = vi.fn();
+    const actions = buildFileBrowserActions(input({ mode: "session", onUpload, onUploadFolder }));
+    const files = actions.find((a) => a.testId === "file-browser-upload");
+    const folder = actions.find((a) => a.testId === "file-browser-upload-folder");
+    expect(files?.label).toBe("Upload files…");
+    expect(folder?.label).toBe("Upload folder…");
+    files?.onClick?.();
+    folder?.onClick?.();
+    expect(onUpload).toHaveBeenCalledTimes(1);
+    expect(onUploadFolder).toHaveBeenCalledTimes(1);
+    // A local pane has its files already: neither is offered there.
+    const local = buildFileBrowserActions(input({ mode: "local" })).map((a) => a.testId);
+    expect(local).not.toContain("file-browser-upload");
+    expect(local).not.toContain("file-browser-upload-folder");
   });
 
   it("disables Up at a filesystem or drive root", () => {
