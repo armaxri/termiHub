@@ -14,6 +14,7 @@ import type { NetworkToolRun, PingSweepSummary } from "@/types/network";
 import { formatLatencyMs } from "@/utils/formatters";
 import { resolveUiLocale } from "@/utils/locale";
 import { NetworkToolError } from "./NetworkToolError";
+import { TcpFallbackNotice } from "./TcpFallbackNotice";
 import { DiagnosticResultsTable } from "./DiagnosticResultsTable";
 import { hostRowActions } from "@/utils/networkToolActions";
 import { exportNetworkResults, pingSweepResultsTable, tableToCsv } from "./exportResults";
@@ -57,7 +58,8 @@ const sweepRowHost = (r: SweepRow) => r.host;
  *
  * Enumerates the hosts of a CIDR / IP range and ICMP-pings each concurrently,
  * streaming the responders into a live table. Non-responders are tallied and
- * surfaced in the footer. Mirrors the Port Scanner's range input, large-scan
+ * surfaced in the footer. When ICMP isn't allowed and the probes fell back to
+ * a TCP connect on port 80, a note says so (#8814). Mirrors the Port Scanner's range input, large-scan
  * warning, and Stop wiring.
  */
 export function PingSweepPanel({ prefillHost }: PingSweepPanelProps) {
@@ -338,6 +340,7 @@ export function PingSweepPanel({ prefillHost }: PingSweepPanelProps) {
         </div>
       </div>
 
+      {summary?.tcpFallback && <TcpFallbackNotice data-testid="ping-sweep-tcp-fallback" />}
       {error && <NetworkToolError error={error} code={errorCode} tool="ping-sweep" />}
 
       <DiagnosticResultsTable

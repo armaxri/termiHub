@@ -479,7 +479,7 @@ for (const viewport of WINDOWS) {
         await emit(page, "network-sweep-complete", {
           taskId: TASK,
           canceled: false,
-          summary: { total: 254, up: 5, down: 249, elapsedMs: 3120 },
+          summary: { total: 254, up: 5, down: 249, elapsedMs: 3120, tcpFallback: false },
         });
         await expect(page.locator(id("ping-sweep-footer"))).toContainText("5 up, 249 down");
         // #8339: Export beside Copy, and each responder's status as the shared state cell.
