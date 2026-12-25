@@ -468,7 +468,11 @@ Connections, Recent, Workspaces, Automations, Services, Network tools and Plugin
    (`searchHit`, `findMatchRange`, `searchCountLabel`), `MatchText` (`app/src/components/ui/`)
    for marked text, and `TreeMatchLabel` for a row's name and line; `useListFilter` returns a
    list's count and hits, and `TreeListRow` takes a row's `searchHit`. A "Show only" chip in
-   Services still says how many of each group it left ("1 of 2 shown").
+   Services still says how many of each group it left ("1 of 2 shown"). Its keys are the same in
+   every view too (#8576): Enter opens the top hit (each view passes `onActivateTopHit`, the same
+   action as Enter on that row), ArrowDown moves to the first result (a tree row, or a plain row
+   marked `data-sidebar-result`), Escape clears and then leaves the field, and Cmd/Ctrl+F anywhere
+   in the sidebar focuses it (bound by `Sidebar`, so a terminal keeps its find key).
 4. The content. Collapsible sections use the one section header (`SidebarSectionHeader`): one
    chevron, an optional hint and count, responsive actions, collapse wired with `aria-controls`, and
    the collapse state kept in one store for the app session (`sidebarSections.ts`). A Services

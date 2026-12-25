@@ -223,6 +223,8 @@ export function RecentSessionsSidebar() {
         noResultsTestId="recent-sessions-no-results"
         noResultsClearTestId="recent-sessions-clear-search"
         data-testid="recent-sessions-search"
+        // Enter reconnects the top hit, the same as Enter on its row (#8576).
+        onActivateTopHit={() => filtered[0] && handleActivate(filtered[0])}
       />
       {history.length === 0 ? (
         <SidebarEmptyState

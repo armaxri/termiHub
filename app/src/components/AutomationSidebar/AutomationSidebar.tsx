@@ -537,6 +537,8 @@ export function AutomationSidebar() {
         noResultsTestId="automation-no-results"
         noResultsClearTestId="automation-clear-search-btn"
         data-testid="automation-search"
+        // Enter opens the top hit, the same as Enter on its row (#8576).
+        onActivateTopHit={() => nodes[0] && handleActivate(nodes[0])}
       />
       {hasRows && !nothingMatches ? (
         // The list closes to leave its room to the History or Schedules (#6418);

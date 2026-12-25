@@ -372,6 +372,12 @@ export function ServicesSidebar() {
             noResultsTestId="services-none"
             noResultsClearTestId="services-search-clear"
             data-testid="services-search"
+            // Enter opens the top hit, the first service row, the same as
+            // Enter on it (#8576).
+            onActivateTopHit={() => {
+              const top = rows.find((row) => row.type === "service");
+              if (top) activate(top);
+            }}
           />
           {showCounts && (
             <ServiceCounts

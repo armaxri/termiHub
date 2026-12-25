@@ -37,6 +37,8 @@ export function QuickAction({ label, tool, searchHit = NO_SEARCH_HIT }: QuickAct
       style={{ paddingLeft: treeRowPaddingLeft(0) }}
       onClick={() => openNetworkDiagnosticTab(tool)}
       data-testid={`network-quick-action-${tool}`}
+      // The search's ArrowDown lands here: a launcher is a result (#8576).
+      data-sidebar-result
     >
       <Icon size={ICON_SIZE.md} aria-hidden="true" />
       {/* Uncut by the middle cut: a short tool name whose accessible name
