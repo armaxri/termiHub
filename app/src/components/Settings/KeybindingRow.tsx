@@ -11,25 +11,20 @@ import {
   isUnboundCombo,
 } from "@/services/keybindings";
 import { Button, Tooltip } from "@/components/ui";
-import { InlineStatus } from "@/components/ui/InlineStatus";
 import { recordModifierOnlyChord, type ModifierOnlyRejection } from "./modifierOnlyRecorder";
 import { recordedKeyFromEvent } from "./keybindingRecorder";
 import { SettingDefaultMarker } from "./SettingDefaultMarker";
 import { UnsetShortcut } from "@/components/KeyboardShortcuts/UnsetShortcut";
 import { UNSET_SHORTCUT_TEXT } from "@/components/KeyboardShortcuts/unsetShortcutText";
 import { clock } from "@/utils/clock";
+import { KeybindingCollisionNote, type RowCollision } from "./KeybindingCollisionNote";
+import { KeybindingNoticeRow, type RowNotice } from "./KeybindingNoticeRow";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { quoteName } from "@/utils/joinWords";
 /** Why a recording was refused: a modifier-only rule (#4524) or a dead key (#5842). */
 export type RecordRejection = ModifierOnlyRejection | "dead-key";
 
-/** A message shown under one row after recording it (#5842). */
-export interface RowNotice {
-  text: string;
-  /** Set when the new shortcut is taken: the row offers Cancel · Reassign. */
-  conflict?: { combo: KeyCombo | KeyCombo[]; other: KeyBinding };
-}
+export type { RowNotice };
 
 export interface KeybindingRowProps {
   binding: KeyBinding;
@@ -42,6 +37,10 @@ export interface KeybindingRowProps {
   isRecording: boolean;
   /** What the last recording of this row ran into, if anything. */
   notice: RowNotice | null;
+  /** Other actions on this row's key, while there are any (#8910). */
+  collision?: RowCollision | null;
+  /** Go to an other action on this row's key. */
+  onShowCollision?: (other: KeyBinding) => void;
   onStartRecording: () => void;
   onRecordComplete: (combo: KeyCombo | KeyCombo[] | null) => void;
   onRecordRejected: (reason: RecordRejection) => void;
@@ -181,6 +180,8 @@ export function KeybindingRow({
   joinsNext = false,
   isRecording,
   notice,
+  collision = null,
+  onShowCollision,
   onStartRecording,
   onRecordComplete,
   onRecordRejected,
@@ -284,6 +285,8 @@ export function KeybindingRow({
 
   const recording = isRecording ? recordingText(modifierOnly, recordingPreview) : null;
   const recordingHintId = `keybinding-recording-hint-${binding.action}`;
+  // A notice or a recording says more about the key right now (#8910).
+  const showCollision = collision !== null && !recording && !notice;
 
   const accessibleName = isRecording
     ? `Recording shortcut for ${binding.label}`
@@ -295,7 +298,9 @@ export function KeybindingRow({
         className={
           // No divider between a row and its own line under it, nor before
           // its action's second key (#6549).
-          joinsNext || recording || notice ? "keyboard-settings__row--pair-lead" : undefined
+          joinsNext || recording || notice || showCollision
+            ? "keyboard-settings__row--pair-lead"
+            : undefined
         }
         data-testid={`keybinding-row-${binding.action}`}
       >
@@ -433,66 +438,21 @@ export function KeybindingRow({
           </td>
         </tr>
       )}
+      {showCollision && (
+        <KeybindingCollisionNote
+          binding={binding}
+          collision={collision}
+          onShow={() => onShowCollision?.(collision.others[0])}
+          onChange={onStartRecording}
+        />
+      )}
       {notice && (
-        <tr className="keyboard-settings__notice-row">
-          <td colSpan={3}>
-            {/* A refused or taken shortcut is a warning: the shared inline
-                status line, with its glyph, never the colour alone (#8406). */}
-            <div className="keyboard-settings__conflict" data-testid="keyboard-settings-conflict">
-              <InlineStatus
-                kind="warning"
-                role="alert"
-                message={
-                  notice.conflict && onShowConflict ? (
-                    <>
-                      {notice.text}{" "}
-                      <Button
-                        variant="link"
-                        size="sm"
-                        onClick={onShowConflict}
-                        data-testid="keybinding-conflict-show"
-                      >
-                        {`Show ${quoteName(notice.conflict.other.label)}`}
-                      </Button>
-                    </>
-                  ) : (
-                    notice.text
-                  )
-                }
-              />
-              <span className="keyboard-settings__conflict-actions">
-                {notice.conflict ? (
-                  <>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={onDismissNotice}
-                      data-testid="keybinding-conflict-cancel"
-                    >
-                      Cancel
-                    </Button>
-                    <Button
-                      size="sm"
-                      onClick={onReassign}
-                      data-testid="keybinding-conflict-reassign"
-                    >
-                      Reassign
-                    </Button>
-                  </>
-                ) : (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={onDismissNotice}
-                    data-testid="keybinding-notice-close"
-                  >
-                    Close
-                  </Button>
-                )}
-              </span>
-            </div>
-          </td>
-        </tr>
+        <KeybindingNoticeRow
+          notice={notice}
+          onShowConflict={onShowConflict}
+          onReassign={onReassign}
+          onDismiss={onDismissNotice}
+        />
       )}
     </Fragment>
   );
