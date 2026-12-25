@@ -395,7 +395,9 @@
 .th-toast-more {
   position: fixed;
   z-index: var(--z-toast);
-  width: var(--app-toast-width);
+  /* sonner's own toast width (its TOAST_WIDTH), which it sets inline on the
+     toaster's --width; the narrowed column below uses ours. */
+  width: 356px;
   max-width: calc(100vw - var(--spacing-xl) * 2);
   box-shadow: var(--shadow-dropdown);
   border-radius: var(--radius-sm);
@@ -404,4 +406,8 @@
 .th-toast-more__button {
   width: 100%;
   justify-content: center;
+}
+
+:root.th-toast-narrow .th-toast-more {
+  width: var(--app-toast-width);
 }
