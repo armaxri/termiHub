@@ -100,3 +100,21 @@ export function emptySectionsLine(count: number): string {
     ? "1 other kind has nothing saved yet."
     : `${count} other kinds have nothing saved yet.`;
 }
+
+/**
+ * The success toast after a backup: names the file and what went into it, e.g.
+ * "Backup saved to termihub-backup.json — connections, settings and 1 credential."
+ */
+export function backupSavedMessage(
+  fileName: string,
+  sectionLabels: readonly string[],
+  credentialCount: number | null
+): string {
+  const items = sectionLabels.map(midSentence);
+  if (credentialCount !== null) {
+    items.push(`${credentialCount} credential${credentialCount === 1 ? "" : "s"}`);
+  }
+  return items.length > 0
+    ? `Backup saved to ${fileName} — ${joinList(items)}.`
+    : `Backup saved to ${fileName}.`;
+}

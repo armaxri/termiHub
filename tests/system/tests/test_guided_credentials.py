@@ -120,12 +120,14 @@ class TestGuidedCredentials(
         self._open_backup_restore()
         self.manual_step(
             "In Settings > Backup & restore click Back up…, keep Credentials ticked, click "
-            "Next, enter a passphrase twice and click Save backup…. Touch the sensor in the "
-            "system sheet and save the file. Back up again and click Cancel in the system "
-            "sheet. Back up once more and choose Use Password… with your login password.",
-            "A system sheet appears on every backup with Credentials; Touch ID or the login "
-            "password lets the save go through; Cancel shows 'System authentication was "
-            "cancelled' and writes no file.",
+            "Next, enter a passphrase twice and click Save backup…. Choose where to save, "
+            "then touch the sensor in the system sheet. Back up again, choose where to save "
+            "and click Cancel in the system sheet. Back up once more and choose Use "
+            "Password… with your login password.",
+            "The save location is asked first, then a system sheet on every backup with "
+            "Credentials; Touch ID or the login password writes the file; Cancel shows "
+            "'System authentication was cancelled' with a 'Back up without passwords' link "
+            "and writes no file.",
         )
 
     @pytest.mark.manual(platforms=["windows"])
@@ -135,9 +137,10 @@ class TestGuidedCredentials(
         self._open_backup_restore()
         self.manual_step(
             "In Settings > Backup & restore click Back up…, keep Credentials ticked, click "
-            "Next, enter a passphrase twice and click Save backup…. Verify in the Windows "
-            "Hello dialog and save the file. Back up once more the same way.",
-            "The Hello dialog appears in front of termiHub each time and both saves succeed.",
+            "Next, enter a passphrase twice and click Save backup…. Choose where to save, "
+            "then verify in the Windows Hello dialog. Back up once more the same way.",
+            "The save location is asked first; the Hello dialog then appears in front of "
+            "termiHub each time and both saves succeed.",
         )
         self.setup_master_password_store(_MASTER_PASSWORD)
         self.open_settings_category("security")
@@ -157,11 +160,12 @@ class TestGuidedCredentials(
         self._open_backup_restore()
         self.manual_step(
             "In Settings > Backup & restore click Back up…, keep Credentials ticked, click "
-            "Next, enter a passphrase twice and click Save backup…. Enter your own password "
-            "in the polkit dialog and save the file. Back up again and click Cancel in the "
-            "polkit dialog.",
-            "The desktop polkit dialog asks on every backup with Credentials; the backup "
-            "saves after authenticating; Cancel shows 'System authentication was cancelled' "
+            "Next, enter a passphrase twice and click Save backup…. Choose where to save, "
+            "then enter your own password in the polkit dialog. Back up again, choose where "
+            "to save and click Cancel in the polkit dialog.",
+            "The save location is asked first, then the desktop polkit dialog on every "
+            "backup with Credentials; the backup saves after authenticating; Cancel shows "
+            "'System authentication was cancelled' with a 'Back up without passwords' link "
             "and writes no file.",
         )
 
