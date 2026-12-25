@@ -964,7 +964,11 @@ passphrase-locked file and restores it on any computer.
   up**. A restore does not change that line.
 - **Restore…** opens a backup and lets you pick, part by part, whether to restore it and whether
   to merge it with what you have or replace it. Replace removes what is not in the backup.
-  Unless you turn it off, a restore first saves a safety copy of what it changes. After the
+  When a merged part holds items saved differently here, **Which ones differ** names them and
+  you choose **Keep the versions saved here** or **Use the versions in the file**; the second
+  says what it replaces. Restoring passwords from an older export offers the same choice. Picking
+  such an older password export in **Restore…** offers to restore its passwords with the file
+  already chosen, so only its passphrase is left to enter. Unless you turn it off, a restore first saves a safety copy of what it changes. After the
   restart a notice says what was restored and until when you can undo it, with **Keep** and
   **Undo restore**. Once that notice is closed, the same page lists the safety copy with its date
   until it is deleted (at the next restore or after 30 days): **Undo that restore…** puts your
