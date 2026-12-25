@@ -22,6 +22,12 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 import { navHistoryLabel } from "@/utils/fileBrowserNav";
 import { isRootDir } from "@/utils/paths";
 import { historyTooltip } from "./FileBrowserHistoryButtons";
+import { OPEN_TERMINAL_HERE_LABEL } from "./openTerminalHere";
+import { commandIcon } from "@/services/commandIcons";
+
+/** The New terminal glyph, shared by every "Open a terminal here" (#8847). */
+const NewTerminalIcon = commandIcon("new-terminal");
+
 /** What {@link buildFileBrowserActions} needs to know about the browser. */
 export interface FileBrowserActionsInput {
   mode: "local" | "session";
@@ -66,6 +72,12 @@ export interface FileBrowserActionsInput {
   onNavigateUp: () => void;
   onNavigateToCwd: () => void;
   onCdHere: () => void;
+  /**
+   * Open a new terminal in the current folder (#8847), or `undefined` where
+   * the browsed files have no shell that can start there (the entry is then
+   * not offered).
+   */
+  onOpenTerminalHere?: () => void;
   onRefresh: () => void;
   onOpenTransferView: () => void;
   onToggleHidden: () => void;
@@ -394,6 +406,20 @@ export function buildFileBrowserActions(input: FileBrowserActionsInput): FileBro
       testId: "file-browser-cd-here",
       group: "terminal",
     },
+    ...(input.onOpenTerminalHere
+      ? [
+          {
+            // Beside cd-here: this one opens a new terminal there (#8847).
+            id: "open-terminal-here",
+            label: OPEN_TERMINAL_HERE_LABEL,
+            icon: <NewTerminalIcon size={ICON_SIZE.sm} />,
+            onClick: input.onOpenTerminalHere,
+            disabled: noTextPath,
+            testId: "file-browser-open-terminal-here",
+            group: "terminal" as const,
+          },
+        ]
+      : []),
     hiddenFilesAction("file-browser", input.showHiddenFiles, input.onToggleHidden),
     {
       id: "transfer-view",

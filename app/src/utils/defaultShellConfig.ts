@@ -75,3 +75,63 @@ export function newTerminalTarget(shell: LocalShellSettings): NewTerminalTarget 
   }
   return { connectionType: "local", config: { type: "local", config: { ...shell } } };
 }
+
+/**
+ * Settings ▸ General ▸ New terminal starts in (#8847): `"home"` (the home
+ * folder, or the workspace's directory) or `"current"` (the folder of the
+ * current terminal, as Terminal.app opens a new tab).
+ */
+export type NewTerminalStartFolder = "home" | "current";
+
+/** The New terminal starts in value while the setting is unset (#8847). */
+export const DEFAULT_NEW_TERMINAL_START_FOLDER: NewTerminalStartFolder = "current";
+
+/** The effective New terminal starts in value: unset or unknown reads as the default. */
+export function resolveNewTerminalStartFolder(
+  settings: Pick<AppSettings, "newTerminalStartFolder">
+): NewTerminalStartFolder {
+  const value = settings.newTerminalStartFolder;
+  return value === "home" || value === "current" ? value : DEFAULT_NEW_TERMINAL_START_FOLDER;
+}
+
+/** The part of the active tab {@link newTerminalStartingDirectory} reads. */
+export interface NewTerminalSourceTab {
+  connectionType: string;
+  contentType: string;
+  config: ConnectionConfig;
+}
+
+/**
+ * The folder a new terminal for `target` starts in (#8847), or `undefined` to
+ * leave it to the shell's own default (home, or the workspace's directory).
+ *
+ * With "Folder of the current terminal" the new terminal starts where the
+ * active tab's shell is, when that tab is a local or WSL terminal whose
+ * directory is known (`cwd`, from OSC 7 / OSC 9;9 or the backend's probe).
+ * The path is only handed to a shell of the same kind: a local tab's folder to
+ * a local shell, a WSL tab's Linux path to the same WSL distribution. A
+ * native shell never gets a Linux path, nor WSL a Windows one.
+ *
+ * A workspace default directory still wins for a local shell: the backend
+ * fills it in when the new tab names no folder of its own.
+ */
+export function newTerminalStartingDirectory(input: {
+  target: NewTerminalTarget;
+  startFolder: NewTerminalStartFolder;
+  activeTab: NewTerminalSourceTab | null;
+  cwd: string | undefined;
+  workspaceDirectory?: string;
+}): string | undefined {
+  const { target, startFolder, activeTab, workspaceDirectory } = input;
+  const cwd = input.cwd?.trim();
+  if (startFolder !== "current" || !activeTab || !cwd) return undefined;
+  if (activeTab.contentType !== "terminal") return undefined;
+  if (target.connectionType === "local") {
+    if (workspaceDirectory?.trim()) return undefined;
+    return activeTab.connectionType === "local" ? cwd : undefined;
+  }
+  if (activeTab.connectionType !== "wsl") return undefined;
+  const from = activeTab.config.config.distribution;
+  const to = target.config.config.distribution;
+  return typeof from === "string" && from === to ? cwd : undefined;
+}

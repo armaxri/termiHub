@@ -14,7 +14,7 @@ import { useAppStore } from "@/store/appStore";
 import { isWindows } from "@/utils/platform";
 import { shouldOfferGitBashSetup } from "@/utils/gitBashSetup";
 import { EXPERIMENTAL_SETTING_HINT, EXPERIMENTAL_SETTING_LABEL } from "@/utils/experimentalSetting";
-import { Button, Select, SelectItem, Toggle, toast } from "@/components/ui";
+import { Button, Select, SelectItem, Toggle, toast, type SelectOption } from "@/components/ui";
 import { FileText } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { GitBashSetupDialog } from "@/components/OpenConnections/GitBashSetupDialog";
@@ -28,11 +28,21 @@ import { errorMessage } from "@/utils/errorMessage";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { DEFAULT_SHELL_ANCHOR, settingAnchor } from "./settingsAnchors";
 import { isStaleSelectValue, staleSelectLabel, staleSelectMessage } from "@/utils/staleSelectValue";
-import { CUSTOM_SHELL } from "@/utils/defaultShellConfig";
+import {
+  CUSTOM_SHELL,
+  resolveNewTerminalStartFolder,
+  type NewTerminalStartFolder,
+} from "@/utils/defaultShellConfig";
 import { DefaultShellPathField } from "./DefaultShellPathField";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 type FileLogLevel = NonNullable<AppSettings["fileLogLevel"]>;
+
+/** Settings ▸ General ▸ New terminal starts in (#8847). */
+const NEW_TERMINAL_START_FOLDER_OPTIONS: SelectOption[] = [
+  { value: "home", label: "Home folder" },
+  { value: "current", label: "Folder of the current terminal" },
+];
 
 /** The log level used while the setting is unset. */
 
@@ -221,6 +231,35 @@ export function GeneralSettings({ settings, onChange, visibleFields }: GeneralSe
 
         {show("defaultShell") && customDefaultShell && (
           <DefaultShellPathField settings={settings} onChange={onChange} />
+        )}
+
+        {show("newTerminalStartFolder") && (
+          <SettingsField
+            anchor={settingAnchor("newTerminalStartFolder")}
+            label="New terminal starts in"
+            hint="Where a new local terminal starts."
+            help="Folder of the current terminal: when the terminal you are in is a local or WSL shell whose folder termiHub knows, the new terminal starts there; otherwise in the home folder. A workspace's default directory still comes first for a local shell."
+            hintTestId="settings-new-terminal-start-folder-hint"
+            helpTestId="settings-new-terminal-start-folder-help"
+            defaultState={registeredDefaultState(
+              "newTerminalStartFolder",
+              settings,
+              () => onChange((prev) => ({ ...prev, newTerminalStartFolder: undefined })),
+              { options: NEW_TERMINAL_START_FOLDER_OPTIONS }
+            )}
+          >
+            <Select
+              data-testid="settings-new-terminal-start-folder"
+              value={resolveNewTerminalStartFolder(settings)}
+              onChange={(value) =>
+                onChange((prev) => ({
+                  ...prev,
+                  newTerminalStartFolder: value as NewTerminalStartFolder,
+                }))
+              }
+              options={NEW_TERMINAL_START_FOLDER_OPTIONS}
+            />
+          </SettingsField>
         )}
 
         {show("experimentalFeaturesEnabled") && (

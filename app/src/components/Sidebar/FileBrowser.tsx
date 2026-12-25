@@ -131,6 +131,8 @@ import { useFileDragOut } from "@/hooks/useFileDragOut";
 import { useFileBookmarkScope, useFileBrowserOwnerTab } from "@/hooks/useFileBookmarkScope";
 import { fileBrowserHost, remoteHostLabel } from "@/utils/fileBrowserHost";
 import { FileBrowserHostLabel } from "./FileBrowserHostLabel";
+import { OpenTerminalHereMenuItem } from "./OpenTerminalHereMenuItem";
+import { useOpenTerminalHere } from "./openTerminalHere";
 import { useRemoteDesktopBrowseStore } from "@/store/remoteDesktopBrowseStore";
 import { RemoteDesktopBrowseRoute } from "@/components/RemoteDesktop/RemoteDesktopBrowseRoute";
 import "./FileBrowser.css";
@@ -318,6 +320,13 @@ export function FileMenuItems({
           )}
           <MenuSeparator />
         </>
+      )}
+      {entry.isDirectory && (
+        <OpenTerminalHereMenuItem
+          path={entry.path}
+          disabled={blocked("openTerminalHere")}
+          testIdPrefix={testIdPrefix}
+        />
       )}
       {/* A file opens Save as; a folder asks for a target folder (#8801). */}
       <MenuItem
@@ -1363,6 +1372,7 @@ export function FileBrowser() {
   const sessionFileBrowserId = useAppStore((s) => s.sessionFileBrowserId);
   const bookmarkScope = useFileBookmarkScope(mode, sessionFileBrowserId);
   const ownerTab = useFileBrowserOwnerTab(mode, sessionFileBrowserId);
+  const openTerminalHere = useOpenTerminalHere();
   const host = useMemo(() => fileBrowserHost(mode, ownerTab), [mode, ownerTab]);
   // Delete (#8802): on this computer to the Trash, Shift+Delete and every
   // remote delete after a permanent-delete confirmation; one flow with the
@@ -1933,6 +1943,7 @@ export function FileBrowser() {
     onNavigateUp: handleNavigateUp,
     onNavigateToCwd: handleNavigateToCwd,
     onCdHere: cdToCurrentPath,
+    onOpenTerminalHere: openTerminalHere ? () => openTerminalHere(currentPath) : undefined,
     onRefresh: refresh,
     onOpenTransferView: handleOpenTransferView,
     onToggleHidden: () => updateLayoutConfig({ showHiddenFiles: !showHiddenFiles }),
