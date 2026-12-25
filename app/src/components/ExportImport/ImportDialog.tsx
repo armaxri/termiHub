@@ -15,6 +15,7 @@ import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { WrongFileAction } from "@/components/Settings/WrongFileAction";
 import { useOlderPasswordImport } from "@/components/Settings/OlderPasswordImport";
 import { BackupRestoreDialog } from "@/components/Settings/BackupRestoreDialog";
+import type { PickedFile } from "@/components/Settings/CredentialVaultImportDialog";
 import { useToastAfterClose } from "@/hooks/useToastAfterClose";
 import "@/components/Settings/CredentialVault.css";
 import "./ImportDialog.css";
@@ -168,6 +169,7 @@ async function classifyWrongFile(json: string): Promise<WrongFile> {
 export function ImportDialog() {
   const open = useAppStore((s) => s.importDialogOpen);
   const fileContent = useAppStore((s) => s.importFileContent);
+  const fileName = useAppStore((s) => s.importFileName);
   const setImportDialog = useAppStore((s) => s.setImportDialog);
   const loadFromBackend = useAppStore((s) => s.loadFromBackend);
   const announceSavedImport = useAppStore((s) => s.announceSavedImport);
@@ -181,6 +183,8 @@ export function ImportDialog() {
   const [wrongFile, setWrongFile] = useState<WrongFile>(null);
   const [importing, setImporting] = useState(false);
   const [restoreOpen, setRestoreOpen] = useState(false);
+  // The picked backup goes along to the restore, so it is not picked twice (#8746).
+  const [restoreFile, setRestoreFile] = useState<PickedFile | null>(null);
 
   useEffect(() => {
     if (open && fileContent) {
@@ -218,7 +222,7 @@ export function ImportDialog() {
   }, [setImportDialog]);
 
   const handleChooseAnother = useCallback(
-    () => chooseConnectionsFile((json) => setImportDialog(true, json)),
+    () => chooseConnectionsFile((json, name) => setImportDialog(true, json, name)),
     [setImportDialog]
   );
 
@@ -413,6 +417,7 @@ export function ImportDialog() {
               size="sm"
               icon={<MEANING_ICONS.restoreBackup size={ICON_SIZE.sm} />}
               onClick={() => {
+                if (fileContent) setRestoreFile({ name: fileName ?? "", text: fileContent });
                 handleClose();
                 setRestoreOpen(true);
               }}
@@ -428,13 +433,18 @@ export function ImportDialog() {
             passwordsUnavailable={olderImport.reason}
             onImportConnections={() => {}}
             onRestorePasswords={async () => {
+              const picked = fileContent ? { name: fileName ?? "", text: fileContent } : undefined;
               handleClose();
-              await olderImport.openImport();
+              await olderImport.openImport(picked);
             }}
           />
         )}
       </Modal>
-      <BackupRestoreDialog open={restoreOpen} onOpenChange={setRestoreOpen} />
+      <BackupRestoreDialog
+        open={restoreOpen}
+        onOpenChange={setRestoreOpen}
+        initialFile={restoreFile}
+      />
       {olderImport.dialog}
     </>
   );

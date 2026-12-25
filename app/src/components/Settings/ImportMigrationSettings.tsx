@@ -109,7 +109,7 @@ export function ImportMigrationSettings() {
 
   /** Pick a termiHub connections JSON file and open the import preview. */
   const handleImportJson = useCallback(
-    () => chooseConnectionsFile((json) => setImportDialog(true, json)),
+    () => chooseConnectionsFile((json, name) => setImportDialog(true, json, name)),
     [setImportDialog]
   );
 
