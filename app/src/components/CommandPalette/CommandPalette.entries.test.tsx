@@ -447,7 +447,10 @@ describe("CommandPalette", () => {
     typeInto("launch workspace: dev");
     keydown("Enter");
     expect(launchWorkspace).not.toHaveBeenCalled();
-    expect(useAppStore.getState().pendingWorkspaceLaunch).toMatchObject({ id: "ws-1", count: 1 });
+    expect(useAppStore.getState().pendingWorkspaceLaunch).toMatchObject({
+      id: "ws-1",
+      loss: { liveCount: 1 },
+    });
   });
 
   describe("the empty list in parts (#6478)", () => {
