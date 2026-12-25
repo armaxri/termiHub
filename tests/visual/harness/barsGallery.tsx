@@ -14,7 +14,6 @@ import ReactDOM from "react-dom/client";
 import "../../../app/src/styles/global.css";
 import "../../../app/src/components/StatusBar/StatusBar.css";
 import "../../../app/src/components/TransferQueue/TransferQueue.css";
-import "../../../app/src/components/TransferView/TransferView.css";
 import { applyTheme } from "../../../app/src/themes/engine";
 import { TooltipProvider } from "../../../app/src/components/ui";
 import { MonitoringMetricRows } from "../../../app/src/components/StatusBar/MonitoringMetricRows";
@@ -116,7 +115,7 @@ function Transfers() {
           ))}
         </div>
       </div>
-      <div className="transfer-view__transfers bg-sidebar" style={{ width: 300 }}>
+      <div className="bg-compact-transfers bg-sidebar" style={{ width: 300 }}>
         {TRANSFERS.map((entry) => (
           <TransferEntryRow
             key={entry.id}
@@ -162,6 +161,7 @@ const GALLERY_CSS = `
   .bg-panel { background: var(--bg-primary); }
   .bg-panel .transfer-queue__list { max-height: none; }
   .bg-sidebar { background: var(--sidebar-bg); max-height: none; }
+  .bg-compact-transfers { display: flex; flex-direction: column; gap: var(--spacing-xs); padding: var(--spacing-xs) var(--spacing-sm); }
 `;
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(

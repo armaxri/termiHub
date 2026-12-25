@@ -125,6 +125,60 @@ describe("TransferEntryRow", () => {
     expect(container.textContent).toContain("23 KB/s");
   });
 
+  // #8806: rows to /srv/data on two hosts must not look the same.
+  describe("host (#8806)", () => {
+    function renderWithHost(e: TransferEntry, host: string | null, hideHost = false) {
+      act(() => {
+        root.render(
+          <TooltipProvider>
+            <TransferEntryRow entry={e} host={host} hideHost={hideHost} {...handlers()} />
+          </TooltipProvider>
+        );
+      });
+    }
+
+    it("names the host before the folder and in the path's tooltip", () => {
+      renderWithHost(entry({ path: "/srv/data/report.pdf" }), "Build Box");
+      const path = query("transfer-row-path");
+      expect(query("transfer-row-host")?.textContent).toBe("Build Box");
+      expect(path?.textContent).toBe("Build Box · /srv/data");
+      expect(path?.getAttribute("title")).toBe("Build Box · /srv/data/report.pdf");
+    });
+
+    it.each([
+      ["upload", "Upload to Build Box"],
+      ["download", "Download from Build Box"],
+    ] as const)("names the host in the %s arrow", (direction, label) => {
+      renderWithHost(entry({ direction }), "Build Box");
+      const arrow = container.querySelector(".transfer-row__dir");
+      expect(arrow?.getAttribute("aria-label")).toBe(label);
+      expect(arrow?.getAttribute("title")).toBe(label);
+    });
+
+    it("leaves the host out of the column when the panel header names it", () => {
+      renderWithHost(entry({ path: "/srv/data/report.pdf" }), "Build Box", true);
+      expect(query("transfer-row-host")).toBeNull();
+      expect(query("transfer-row-path")?.textContent).toBe("/srv/data");
+      // The arrow still says where the file goes.
+      expect(container.querySelector(".transfer-row__dir")?.getAttribute("aria-label")).toBe(
+        "Download from Build Box"
+      );
+    });
+
+    it("shows the host alone for a row with no path", () => {
+      renderWithHost(entry({ path: undefined }), "Build Box");
+      expect(query("transfer-row-path")?.textContent).toBe("Build Box");
+    });
+
+    it("keeps the plain arrow and column for an unknown host", () => {
+      renderWithHost(entry(), null);
+      expect(query("transfer-row-host")).toBeNull();
+      expect(container.querySelector(".transfer-row__dir")?.getAttribute("aria-label")).toBe(
+        "Download"
+      );
+    });
+  });
+
   it("shows transferred/total byte count and an ETA for an active determinate transfer", () => {
     render(
       entry({

@@ -376,7 +376,7 @@ describe("TransferView", () => {
     expect(engine.copyBetweenPanes).not.toHaveBeenCalled();
   });
 
-  it("shows the remote session's transfers with cancel", async () => {
+  it("leaves the session's transfers to the docked Transfers panel (#8806)", async () => {
     transfers.queue = {
       t1: {
         id: "t1",
@@ -406,17 +406,10 @@ describe("TransferView", () => {
       },
     };
     await render({ remoteTabId: "tab-ssh" });
-    const footer = q("transfer-view-transfers") as HTMLElement;
-    expect(footer.textContent).toContain("big.iso");
-    expect(footer.textContent).not.toContain("elsewhere");
-    // The toast stack keeps clear of the rows' Cancel buttons (#6277).
-    expect(footer.hasAttribute("data-toast-avoid")).toBe(true);
-    const cancel = footer.querySelector('[aria-label*="Cancel"]') as HTMLButtonElement;
-    expect(cancel).not.toBeNull();
-    await act(async () => {
-      cancel.click();
-    });
-    expect(controls.handleCancel).toHaveBeenCalledWith("t1");
+    // #8806: the docked Transfers panel is the one place transfers are
+    // listed; the view no longer repeats its rows in a strip of its own.
+    expect(q("transfer-view-transfers")).toBeNull();
+    expect(q("transfer-view")?.textContent).not.toContain("big.iso");
   });
 
   describe("bookmarks (#3562)", () => {

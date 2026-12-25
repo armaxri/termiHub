@@ -13,6 +13,7 @@ import { formatBytes, formatElapsed } from "@/utils/formatters";
 import { TransferControls } from "./TransferControls";
 import { revealDownload, revealDownloadLabel, revealableDownloadPath } from "./revealDownload";
 import { permanentFailureHint } from "@/utils/permanentFailureHint";
+import { transferDirectionLabel } from "@/utils/transferHost";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { CutName } from "@/components/ui/TruncatedText";
@@ -46,6 +47,18 @@ export interface TransferEntryProps {
    * the part where they differ. Pass a stable array: the row is memoised.
    */
   siblingNames?: readonly string[];
+  /**
+   * The machine the transfer goes to or comes from (#8806), as the file
+   * browser names it (see `transferHostLabels`). The direction arrow names it
+   * ("Upload to Build Box"), and the wide row shows it before the folder.
+   * `null` or absent when the session's owner is unknown.
+   */
+  host?: string | null;
+  /**
+   * Leave the host out of the folder column (#8806): the panel header names
+   * it once when every row shares it. The arrow still names it.
+   */
+  hideHost?: boolean;
 }
 
 /** Human-readable status text for the row's status cell. */
@@ -327,9 +340,13 @@ export const TransferEntryRow = memo(function TransferEntryRow({
   onRetry,
   onRemove,
   siblingNames,
+  host = null,
+  hideHost = false,
 }: TransferEntryProps) {
   const isUpload = entry.direction === "upload";
   const dirTitle = isUpload ? "Upload" : "Download";
+  const dirLabel = transferDirectionLabel(isUpload, host);
+  const shownHost = host && !hideHost ? host : null;
   const status = statusLabel(entry);
   const indeterminate = entry.percent == null && entry.state === "active";
   const state: TransferQueueState = entry.state;
@@ -388,7 +405,7 @@ export const TransferEntryRow = memo(function TransferEntryRow({
         aria-describedby={describedBy}
       >
         <div className="transfer-row__compact-head">
-          <span className="transfer-row__dir" title={dirTitle} aria-label={dirTitle}>
+          <span className="transfer-row__dir" title={dirLabel} aria-label={dirLabel}>
             {isUpload ? <ArrowUp size={ICON_SIZE.xs} /> : <ArrowDown size={ICON_SIZE.xs} />}
           </span>
           <span className="transfer-row__name" data-testid="transfer-row-name">
@@ -429,7 +446,7 @@ export const TransferEntryRow = memo(function TransferEntryRow({
 
   const cells = (
     <>
-      <span className="transfer-row__dir" title={dirTitle} aria-label={dirTitle}>
+      <span className="transfer-row__dir" title={dirLabel} aria-label={dirLabel}>
         {isUpload ? <ArrowUp size={ICON_SIZE.sm} /> : <ArrowDown size={ICON_SIZE.sm} />}
       </span>
 
@@ -437,10 +454,20 @@ export const TransferEntryRow = memo(function TransferEntryRow({
         <CutName text={entry.name} siblings={siblingNames} tooltip />
       </span>
 
-      {location && (
-        <span className="transfer-row__path" title={shownPath} data-testid="transfer-row-path">
-          {location.head && <span className="transfer-row__path-head">{location.head}</span>}
-          <span className="transfer-row__path-tail">{location.tail}</span>
+      {(location || shownHost) && (
+        <span
+          className="transfer-row__path"
+          title={shownHost && shownPath ? `${shownHost} · ${shownPath}` : (shownHost ?? shownPath)}
+          data-testid="transfer-row-path"
+        >
+          {shownHost && (
+            <span className="transfer-row__host" data-testid="transfer-row-host">
+              {shownHost}
+            </span>
+          )}
+          {shownHost && location && <span className="transfer-row__host-sep"> · </span>}
+          {location?.head && <span className="transfer-row__path-head">{location.head}</span>}
+          {location && <span className="transfer-row__path-tail">{location.tail}</span>}
         </span>
       )}
 

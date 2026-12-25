@@ -61,7 +61,7 @@ import { transferCancel, transferPause, transferResume, transferRetry } from "@/
 import { ensureTransfersSubscribed, currentTransfersView } from "@/store/transfersBridge";
 import { seedLayoutState } from "@/test/layoutState";
 import type { TransferEntry } from "@/types/transfer";
-import type { LeafPanel, TerminalTab } from "@/types/terminal";
+import type { LeafPanel, TabContent, TerminalTab } from "@/types/terminal";
 import {
   fakeTransferEntry,
   installTransferHarness,
@@ -162,6 +162,65 @@ describe("TransferQueue panel", () => {
     );
     expect(query("transfer-queue")).not.toBeNull();
     expect(queryAll('[data-testid="transfer-row"]')).toHaveLength(2);
+  });
+
+  describe("hosts (#8806)", () => {
+    function seedHosts() {
+      const sshTab = (id: string, sessionId: string, host: string): TabContent => ({
+        id,
+        sessionId,
+        title: host,
+        connectionType: "ssh",
+        contentType: "terminal",
+        config: { type: "ssh", config: { host, username: "deploy" } },
+      });
+      useAppStore.setState({
+        tabContent: {
+          a: sshTab("a", "sess-a", "build"),
+          b: sshTab("b", "sess-b", "web"),
+        },
+      });
+    }
+
+    function renderPanel() {
+      act(() =>
+        root.render(
+          <TooltipProvider>
+            <TransferQueue />
+          </TooltipProvider>
+        )
+      );
+    }
+
+    it("names each row's host when the rows go to different hosts", () => {
+      seedHosts();
+      seed([
+        entry({ id: "t1", sessionId: "sess-a", path: "/srv/data/file.txt" }),
+        entry({ id: "t2", sessionId: "sess-b", name: "other.bin", path: "/srv/data/other.bin" }),
+      ]);
+      renderPanel();
+      const hosts = queryAll('[data-testid="transfer-row-host"]').map((h) => h.textContent);
+      expect(hosts.sort()).toEqual(["deploy@build (SFTP)", "deploy@web (SFTP)"]);
+      expect(query("transfer-queue-host")).toBeNull();
+    });
+
+    it("names a single host once, in the header", () => {
+      seedHosts();
+      seed([
+        entry({ id: "t1", sessionId: "sess-a" }),
+        entry({ id: "t2", sessionId: "sess-a", name: "other.bin" }),
+      ]);
+      renderPanel();
+      expect(query("transfer-queue-host")?.textContent).toBe("deploy@build (SFTP)");
+      expect(queryAll('[data-testid="transfer-row-host"]')).toHaveLength(0);
+    });
+
+    it("names no host for a session no tab owns", () => {
+      seed([entry({ id: "t1", sessionId: "gone" })]);
+      renderPanel();
+      expect(query("transfer-queue-host")).toBeNull();
+      expect(queryAll('[data-testid="transfer-row-host"]')).toHaveLength(0);
+    });
   });
 
   it("is a named Transfers region with its rows as a list (#6596)", () => {
