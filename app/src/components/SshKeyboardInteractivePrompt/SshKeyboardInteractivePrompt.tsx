@@ -7,7 +7,18 @@ import {
 import { sshKeyboardInteractiveRespond } from "@/services/api";
 import type { SshKeyboardInteractivePromptPayload } from "@/types/sshKeyboardInteractive";
 import { useAppStore } from "@/store/appStore";
+import { collectLiveTabs } from "@/store/layoutHelpers";
+import { promptConnectionName } from "@/utils/promptOwner";
+import { t, tf } from "@/i18n/catalog";
+import { waitingPromptsText } from "@/components/PasswordPrompt/PasswordPrompt";
+import {
+  PromptConnectionLine,
+  PromptNotice,
+  PromptQueueLine,
+} from "@/components/PasswordPrompt/PromptContext";
 import { isTabOpen, promptOwnerTabId, subscribeToTabs } from "./promptOwnerTab";
+import { createRoundTracker, type RoundKind } from "./roundKind";
+import { ServerText } from "./ServerText";
 import "./SshKeyboardInteractivePrompt.css";
 import { isImeComposing } from "@/utils/imeComposition";
 
@@ -41,6 +52,15 @@ function promptLabel(prompt: string, index: number): string {
  *
  * While a tab's own prompt is open, that tab's client-side connect deadline is
  * paused, and it resumes once the prompt is answered or closed (#5243).
+ *
+ * The server's free-form name and instructions are quoted under "The server
+ * says:" (#8843), apart from termiHub's own title and lines, so a server can
+ * never word its text to pass for termiHub asking. The dialog names the
+ * connection and the prompts still waiting with the password prompt's own
+ * pieces (`PromptContext`). A round that repeats the previous round's
+ * questions says the last answer was rejected; a round with new questions
+ * says which step it is. Enter in a field moves to the next empty field and
+ * submits once no later field is empty.
  */
 export function SshKeyboardInteractivePrompt() {
   const [queue, setQueue] = useState<SshKeyboardInteractivePromptPayload[]>([]);
@@ -50,6 +70,17 @@ export function SshKeyboardInteractivePrompt() {
   const promptCount = current?.prompts.length ?? 0;
   // prompt_id → owning tab id, for prompts whose tab was open on arrival.
   const tabOwned = useRef(new Map<string, string>());
+  // prompt_id → how its round relates to the previous one (#8843).
+  const roundKinds = useRef(new Map<string, RoundKind>());
+  const bodyRef = useRef<HTMLDivElement>(null);
+  // The connection behind the prompt: its owning terminal tab's title, as the
+  // host-key prompt resolves it (#5862), else the name the backend connect
+  // gave it — a tunnel, SFTP browser, agent or Test has no tab (#8851).
+  const tabConnectionName = useAppStore((s) =>
+    promptConnectionName(current?.owner, collectLiveTabs(s))
+  );
+  const connectionName = tabConnectionName ?? (current?.connection_name?.trim() || undefined);
+  const roundKind = currentId ? (roundKinds.current.get(currentId) ?? "first") : "first";
 
   useEffect(() => {
     let active = true;
@@ -59,7 +90,10 @@ export function SshKeyboardInteractivePrompt() {
       else fn();
     };
     const owned = tabOwned.current;
+    const kinds = roundKinds.current;
+    const classify = createRoundTracker();
     void onSshKeyboardInteractivePrompt((payload) => {
+      kinds.set(payload.prompt_id, classify(payload));
       const tabId = promptOwnerTabId(payload.owner);
       if (tabId && isTabOpen(tabId)) owned.set(payload.prompt_id, tabId);
       // The owning tab's connect deadline waits while the user answers (#5243).
@@ -68,6 +102,7 @@ export function SshKeyboardInteractivePrompt() {
     }).then(keep);
     void onSshKeyboardInteractivePromptClosed(({ prompt_id }) => {
       owned.delete(prompt_id);
+      kinds.delete(prompt_id);
       useAppStore.getState().resumeConnectDeadlineForPrompt(prompt_id);
       setQueue((q) => q.filter((p) => p.prompt_id !== prompt_id));
     }).then(keep);
@@ -99,6 +134,7 @@ export function SshKeyboardInteractivePrompt() {
     (responses: string[] | null) => {
       if (!current) return;
       tabOwned.current.delete(current.prompt_id);
+      roundKinds.current.delete(current.prompt_id);
       // Answered or cancelled: the connect's own deadline runs again (#5243).
       useAppStore.getState().resumeConnectDeadlineForPrompt(current.prompt_id);
       void sshKeyboardInteractiveRespond(current.prompt_id, responses);
@@ -115,13 +151,24 @@ export function SshKeyboardInteractivePrompt() {
     setAnswers((prev) => prev.map((a, i) => (i === index ? value : a)));
   }, []);
 
+  // Enter moves on to the next empty field and submits only once no later
+  // field is empty (#8843): a password + code round never sends an empty code.
   const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      if (isImeComposing(e)) return;
-      if (e.key === "Enter") handleSubmit();
+    (index: number, e: React.KeyboardEvent) => {
+      if (isImeComposing(e) || e.key !== "Enter") return;
+      const next = answers.findIndex((a, i) => i > index && a === "");
+      if (next < 0) {
+        handleSubmit();
+        return;
+      }
+      e.preventDefault();
+      bodyRef.current
+        ?.querySelector<HTMLInputElement>(`[data-testid="kbd-interactive-input-${next}"]`)
+        ?.focus();
     },
-    [handleSubmit]
+    [answers, handleSubmit]
   );
+  const waiting = Math.max(0, queue.length - 1);
 
   return (
     <Modal
@@ -129,7 +176,7 @@ export function SshKeyboardInteractivePrompt() {
       onOpenChange={(open) => {
         if (!open) handleCancel();
       }}
-      title="SSH authentication"
+      title={t("kbdInteractive.title")}
       footer={
         <>
           <Button variant="secondary" onClick={handleCancel} data-testid="kbd-interactive-cancel">
@@ -145,14 +192,15 @@ export function SshKeyboardInteractivePrompt() {
         // One spacing container (#4710, #7910): the target line, the server's
         // instructions and the fields are separate blocks, so the first field's
         // label never reads as the end of the instruction sentence.
-        <div className="kbd-interactive-prompt__body" data-testid="kbd-interactive-body">
+        <div
+          ref={bodyRef}
+          className="kbd-interactive-prompt__body"
+          data-testid="kbd-interactive-body"
+        >
+          {connectionName && (
+            <PromptConnectionLine name={connectionName} testId="kbd-interactive-connection" />
+          )}
           <p className="kbd-interactive-prompt__target" data-testid="kbd-interactive-target">
-            {current.name && (
-              <span className="kbd-interactive-prompt__name" data-testid="kbd-interactive-name">
-                {current.name}
-                {" — "}
-              </span>
-            )}
             {`${current.username}@${current.host}:${current.port}`}
             {current.via && (
               <span className="kbd-interactive-prompt__via" data-testid="kbd-interactive-via">
@@ -160,13 +208,22 @@ export function SshKeyboardInteractivePrompt() {
               </span>
             )}
           </p>
-          {current.instructions && (
-            <p
-              className="kbd-interactive-prompt__instructions"
-              data-testid="kbd-interactive-instructions"
-            >
-              {current.instructions}
+          {roundKind === "retry" && (
+            <PromptNotice text={t("kbdInteractive.retry")} testId="kbd-interactive-round" />
+          )}
+          {roundKind === "step" && (
+            <p className="kbd-interactive-prompt__step" data-testid="kbd-interactive-round">
+              {tf("kbdInteractive.step", { n: String(current.round) })}
             </p>
+          )}
+          {(current.name || current.instructions) && (
+            <ServerText name={current.name} instructions={current.instructions} />
+          )}
+          {waiting > 0 && (
+            <PromptQueueLine
+              text={waitingPromptsText(waiting, [])}
+              testId="kbd-interactive-queue"
+            />
           )}
           <div className="kbd-interactive-prompt__fields" data-testid="kbd-interactive-fields">
             {current.prompts.map((p, i) => {
@@ -175,7 +232,7 @@ export function SshKeyboardInteractivePrompt() {
               const common = {
                 value: answers[i] ?? "",
                 onChange: (e: React.ChangeEvent<HTMLInputElement>) => setAnswer(i, e.target.value),
-                onKeyDown: handleKeyDown,
+                onKeyDown: (e: React.KeyboardEvent) => handleKeyDown(i, e),
                 autoFocus: i === 0,
                 "data-testid": `kbd-interactive-input-${i}`,
               };

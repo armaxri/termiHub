@@ -251,7 +251,7 @@ impl RelayFailure {
 /// bastion's rejection is never relayed as the target's.
 pub fn relayed_connect_failure_kind(error: &SessionError) -> Option<ConnectFailureKind> {
     match error {
-        SessionError::AuthFailed => Some(ConnectFailureKind::AuthFailed),
+        e if e.is_auth_failed() => Some(ConnectFailureKind::AuthFailed),
         other => other.connect_failure_kind(),
     }
 }

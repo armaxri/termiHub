@@ -259,6 +259,11 @@ function clearActiveTerminal(): void {
   dispatchToActiveTerminal("termihub:clear-terminal");
 }
 
+/** Reset the focused terminal's emulator (#8832); no-op when it is not a terminal. */
+function resetActiveTerminal(): void {
+  dispatchToActiveTerminal("termihub:reset-terminal");
+}
+
 /** Run `fn` with the active terminal tab's id; no-op when it is not a terminal. */
 function withActiveTerminal(fn: (tabId: string) => void): void {
   const tab = activeTerminalTab();
@@ -595,6 +600,11 @@ export const CONTEXT_COMMANDS: Record<string, ContextCommand> = {
   "clear-terminal": {
     isAvailable: () => activeTerminalTab() !== null,
     run: clearActiveTerminal,
+    unavailableReason: NO_TERMINAL,
+  },
+  "reset-terminal": {
+    isAvailable: () => activeTerminalTab() !== null,
+    run: resetActiveTerminal,
     unavailableReason: NO_TERMINAL,
   },
   "find-in-terminal": {

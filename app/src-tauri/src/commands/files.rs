@@ -118,12 +118,47 @@ pub async fn local_delete(path: String, is_directory: bool) -> Result<(), Termin
 /// Move a file or directory on the local filesystem to the operating system's
 /// Trash / Recycle Bin (#8802). A typed `not_supported` failure means the
 /// Trash can't take it there; the file browser then offers a permanent delete.
+/// The receipt says whether an Undo can put it back and how (#8812).
 #[tauri::command]
-pub async fn local_move_to_trash(path: String) -> Result<(), TerminalError> {
+pub async fn local_move_to_trash(
+    path: String,
+) -> Result<crate::files::trash::TrashReceipt, TerminalError> {
     off_main::run("move to the Trash", move || {
-        crate::files::local::move_to_trash(&path)
+        crate::files::trash::move_to_trash(&path)
     })
     .await
+}
+
+/// Put an item moved to the Trash back where it was: the Undo of a local
+/// delete (#8812). Never replaces an item that took its old path since; a
+/// typed `already_exists` / `not_found` says why it stayed in the Trash.
+#[tauri::command]
+pub async fn local_restore_from_trash(
+    receipt: crate::files::trash::TrashReceipt,
+) -> Result<(), TerminalError> {
+    off_main::run("put back from the Trash", move || {
+        crate::files::trash::restore_from_trash(&receipt)
+    })
+    .await
+}
+
+/// Open the operating system's Trash / Recycle Bin in its file manager: the
+/// "Show in Trash" of a local delete that can't be undone here (#8812).
+#[tauri::command]
+pub async fn local_show_trash<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+) -> Result<(), TerminalError> {
+    match crate::files::trash::trash_folder() {
+        Some(folder) => local_open_folder(app, folder.to_string_lossy().into_owned()).await,
+        None => {
+            use tauri_plugin_opener::OpenerExt;
+            app.opener()
+                .open_path("shell:RecycleBinFolder", None::<&str>)
+                .map_err(|e| {
+                    TerminalError::EditorError(format!("could not open the Recycle Bin: {e}"))
+                })
+        }
+    }
 }
 
 /// Rename a file or directory on the local filesystem.

@@ -7,6 +7,7 @@ import { isImeComposing } from "@/utils/imeComposition";
 import { t, tf } from "@/i18n/catalog";
 import { openCredentialStorageSetup } from "@/components/CredentialStorage/openCredentialStorageSetup";
 import { SaveSecretRow, useSaveSecretRowState } from "./SaveSecretRow";
+import { PromptConnectionLine, PromptNotice, PromptQueueLine } from "./PromptContext";
 import { isUnencryptedTransport } from "@/utils/unencryptedSession";
 import { countOf } from "@/utils/joinWords";
 import type { PasswordPromptKind } from "@/store/slices/passwordPromptSlice";
@@ -230,20 +231,8 @@ export function PasswordPrompt() {
       {/* Spacing container (#4710): separate blocks so the input's focus ring
           never overlaps the description above it. */}
       <div className="password-prompt__body" data-testid="password-prompt-body">
-        {label && (
-          <p
-            className="password-prompt__connection"
-            title={label}
-            data-testid="password-prompt-connection"
-          >
-            {tf("passwordPrompt.connection", { name: label })}
-          </p>
-        )}
-        {notice && (
-          <p className="password-prompt__notice" role="alert" data-testid="password-prompt-notice">
-            {notice}
-          </p>
-        )}
+        {label && <PromptConnectionLine name={label} testId="password-prompt-connection" />}
+        {notice && <PromptNotice text={notice} testId="password-prompt-notice" />}
         {/* The store's technical reason stays out of the notice's sentence (#7183). */}
         {notice && noticeDetails && (
           <Disclosure
@@ -271,11 +260,7 @@ export function PasswordPrompt() {
             {t("passwordPrompt.unencrypted")}
           </p>
         )}
-        {waiting > 0 && (
-          <p className="password-prompt__queue" data-testid="password-prompt-queue">
-            {waitingText}
-          </p>
-        )}
+        {waiting > 0 && <PromptQueueLine text={waitingText} testId="password-prompt-queue" />}
         <SecretField
           label={inputLabel}
           value={password}

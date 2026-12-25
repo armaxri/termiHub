@@ -7,8 +7,12 @@
  * Restart runs the same command and fails the same way, so the session-end
  * strip says "Couldn't start the shell", names the program and leads with
  * Edit connection, the way a shell that cannot be found before it spawns does.
+ * A shell that ends with code 0 inside the same window never started either
+ * (#8846): a Default shell path to a program that is not an interactive shell,
+ * or a profile that runs `exit`. Closing its tab would only flash it away.
  */
 import { t, tf } from "@/i18n/catalog";
+import { shellFixInSettings } from "@/utils/connectionErrorHints";
 import type { ConnectOverlayIdentity } from "@/utils/connectStages";
 
 /** How soon after its start an exit counts as a start failure, in milliseconds. */
@@ -36,31 +40,44 @@ export function isStartedShell(
 }
 
 /**
+ * Whether a session that ran `uptimeMs` ended inside the start window
+ * ({@link SHELL_START_WINDOW_MS}). An unknown uptime is not.
+ */
+export function endedInStartWindow(uptimeMs: number | undefined): boolean {
+  return uptimeMs !== undefined && uptimeMs >= 0 && uptimeMs <= SHELL_START_WINDOW_MS;
+}
+
+/**
  * Whether an exit with `code`, `uptimeMs` after the session started, means
- * the shell never started: a "not found / not executable" code within
- * {@link SHELL_START_WINDOW_MS}. An unknown uptime or code is a normal exit.
+ * the shell never started: a "not found / not executable" code, or a clean
+ * code 0 (#8846), within {@link SHELL_START_WINDOW_MS}. An unknown uptime or
+ * code is a normal exit.
  */
 export function isShellStartFailure(exit: {
   code: number | null | undefined;
   uptimeMs: number | undefined;
 }): boolean {
   const { code, uptimeMs } = exit;
-  if (code === null || code === undefined || uptimeMs === undefined) return false;
-  return uptimeMs >= 0 && uptimeMs <= SHELL_START_WINDOW_MS && START_FAILURE_CODES.has(code);
+  if (code === null || code === undefined) return false;
+  return endedInStartWindow(uptimeMs) && (code === 0 || START_FAILURE_CODES.has(code));
 }
 
 /**
  * The hint for a shell that exited at once, naming the program where the
  * connection says it: the Docker Shell setting, the WSL distribution, the local
  * shell. `savedConnection`: the fix is in this connection's settings.
+ * `endedClean`: it ended with code 0, so it ran but is no interactive shell
+ * (#8846).
  */
 export function shellStartFailureHint(
   identity: Pick<
     ConnectOverlayIdentity,
     "sessionType" | "shellProgram" | "containerShell" | "distribution"
   >,
-  savedConnection: boolean
+  savedConnection: boolean,
+  endedClean = false
 ): string {
+  if (endedClean) return cleanStartHint(identity);
   switch (identity.sessionType) {
     case "docker":
       return identity.containerShell
@@ -78,6 +95,40 @@ export function shellStartFailureHint(
       });
     }
   }
+}
+
+/** The hint for a shell that ended with code 0 at once (#8846), naming the program. */
+function cleanStartHint(
+  identity: Pick<ConnectOverlayIdentity, "sessionType" | "shellProgram" | "containerShell">
+): string {
+  const program =
+    identity.sessionType === "docker"
+      ? identity.containerShell
+      : identity.sessionType === "wsl"
+        ? undefined
+        : identity.shellProgram?.trim();
+  if (program) return tf("drop.shellStart.cleanNamed", { program });
+  return identity.sessionType === "local"
+    ? t("drop.shellStart.cleanDefault")
+    : t("drop.shellStart.clean");
+}
+
+/**
+ * Whether the fix for a shell that exited at once is in Settings ▸ General ▸
+ * Default shell (#8846): a local shell, not run through an agent, that is the
+ * default shell or that an unsaved terminal started, so there is no
+ * connection whose Shell setting to edit. The connect screen's rule
+ * ({@link shellFixInSettings}).
+ */
+export function shellStartFixInSettings(
+  identity: Pick<ConnectOverlayIdentity, "sessionType" | "viaAgent" | "shellProgram">,
+  savedConnection: boolean
+): boolean {
+  if (identity.viaAgent || identity.sessionType !== "local") return false;
+  return shellFixInSettings("local", "not-found", {
+    shellProgram: identity.shellProgram,
+    savedConnection,
+  });
 }
 
 /**

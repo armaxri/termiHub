@@ -122,6 +122,22 @@ describe("fileOpError (#6592)", () => {
     expect(listingFailureMessage(new Error("denied"))).toBe("Couldn't open this folder: denied");
   });
 
+  it("names the folder a failed listing tried to open (#8804)", () => {
+    expect(
+      listingFailureMessage(envelope("permission_denied", "Permission denied"), "/srv/secret")
+    ).toBe("Couldn't open “secret”: you don't have permission. Permission denied");
+    expect(listingFailureMessage(new Error("denied"), "C:/Users/me/")).toBe(
+      "Couldn't open “me”: denied"
+    );
+    expect(listingFailureMessage(envelope("too_large", "120000 entries"), "/var/log")).toBe(
+      "Couldn't open “log”: it has too many entries to list here. 120000 entries"
+    );
+    // A root has no name: it is shown whole.
+    expect(listingFailureMessage(envelope("not_found", "gone"), "/")).toBe(
+      "Couldn't open “/”: it no longer exists. gone"
+    );
+  });
+
   it("words a folder too large to list by its entries, not as a file (#7724)", () => {
     const message = listingFailureMessage(
       envelope("too_large", "folder too large to list: 120000 entries")

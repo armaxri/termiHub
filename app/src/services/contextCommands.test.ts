@@ -122,6 +122,8 @@ describe("CONTEXT_COMMANDS registry", () => {
         "move-tab-to-panel-up",
         "move-tab-to-panel-down",
         "merge-panel",
+        // #8832
+        "reset-terminal",
         // #7062
         "even-out-panels",
         "increase-terminal-text",
@@ -706,6 +708,19 @@ describe("clear-terminal / find-in-terminal", () => {
     window.addEventListener("termihub:clear-terminal", listener);
     CONTEXT_COMMANDS["clear-terminal"].run();
     window.removeEventListener("termihub:clear-terminal", listener);
+    expect(events).toHaveLength(1);
+    expect(events[0].detail.tabId).toBe(tabId);
+  });
+
+  it("reset-terminal is available only on a terminal and resets the focused one (#8832)", () => {
+    expect(CONTEXT_COMMANDS["reset-terminal"].isAvailable()).toBe(false);
+    const tabId = addActiveTab("terminal");
+    expect(CONTEXT_COMMANDS["reset-terminal"].isAvailable()).toBe(true);
+    const events: CustomEvent[] = [];
+    const listener = (e: Event) => events.push(e as CustomEvent);
+    window.addEventListener("termihub:reset-terminal", listener);
+    CONTEXT_COMMANDS["reset-terminal"].run();
+    window.removeEventListener("termihub:reset-terminal", listener);
     expect(events).toHaveLength(1);
     expect(events[0].detail.tabId).toBe(tabId);
   });

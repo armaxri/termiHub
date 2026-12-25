@@ -26,6 +26,7 @@ export interface StripTabActions {
   keyboardActivate: (tabId: string) => void;
   close: (tabId: string) => void;
   clear: (tabId: string) => void;
+  reset: (tabId: string) => void;
   save: (tabId: string) => void;
   openInEditor: (tabId: string) => void;
   copyToClipboard: (tabId: string) => void;
@@ -135,6 +136,7 @@ export const StripTab = memo(function StripTab({
       onKeyboardActivate={() => actions.keyboardActivate(id)}
       onClose={() => actions.close(id)}
       onClear={() => actions.clear(id)}
+      onReset={() => actions.reset(id)}
       onSave={() => actions.save(id)}
       onOpenInEditor={() => actions.openInEditor(id)}
       onCopyToClipboard={() => actions.copyToClipboard(id)}

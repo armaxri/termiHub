@@ -317,7 +317,9 @@ impl<S: GraphicalEventSink> Supervisor<S> {
         }?;
         let code = failure_code(&fatal);
         match fatal {
-            SessionError::AuthFailed => Some((GraphicalState::AuthFailed, fatal.to_string(), code)),
+            ref e if e.is_auth_failed() => {
+                Some((GraphicalState::AuthFailed, fatal.to_string(), code))
+            }
             SessionError::ProtocolError(reason) => {
                 Some((GraphicalState::Disconnected, reason, None))
             }
@@ -544,7 +546,7 @@ impl<S: GraphicalEventSink> Supervisor<S> {
                     RECONNECT_DIAL_TIMEOUT.as_secs()
                 )))
             }
-            Ok(Err(e @ SessionError::AuthFailed)) => {
+            Ok(Err(e)) if e.is_auth_failed() => {
                 return Err(DialError::Terminal(
                     GraphicalState::AuthFailed,
                     e.to_string(),

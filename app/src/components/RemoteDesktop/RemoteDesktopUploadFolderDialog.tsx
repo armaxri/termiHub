@@ -69,7 +69,7 @@ export function RemoteDesktopUploadFolderDialog({
       })
       .catch((err: unknown) => {
         if (id === request.current) {
-          setList({ status: "error", target, message: listingFailureMessage(err) });
+          setList({ status: "error", target, message: listingFailureMessage(err, target) });
         }
       });
   }, []);

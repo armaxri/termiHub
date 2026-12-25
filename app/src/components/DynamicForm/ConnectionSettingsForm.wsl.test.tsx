@@ -2,7 +2,8 @@
  * The WSL form (#6991): no distribution installed shows a notice in place of
  * the empty, locked Distribution select; a saved distribution that is gone
  * stays visible and blocks Save; the `${VAR}` note stays off a form whose
- * fields expand nothing.
+ * fields expand nothing. An unreadable list (#8848) shows its own notice and
+ * takes a typed distribution name.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
@@ -49,6 +50,35 @@ function wslSchema(distros: string[]): SettingsSchema {
   } as SettingsSchema;
 }
 
+const UNREADABLE_MESSAGE =
+  "termiHub couldn't list your WSL distributions: The service cannot be started. " +
+  "Check that WSL works (run wsl --status), then refresh, or type the distribution's name.";
+
+/** The WSL schema when the distribution list could not be read (#8848). */
+function unreadableWslSchema(): SettingsSchema {
+  const schema = wslSchema([]);
+  schema.groups[0].fields.splice(
+    0,
+    1,
+    {
+      key: "distributionListUnreadable",
+      label: "",
+      description: UNREADABLE_MESSAGE,
+      fieldType: { type: "notice", severity: "warning" },
+      required: false,
+    },
+    {
+      key: "distribution",
+      label: "Distribution",
+      fieldType: { type: "text" },
+      required: true,
+      placeholder: "e.g. Ubuntu",
+      supportsEnvExpansion: false,
+    }
+  );
+  return schema;
+}
+
 function render(
   schema: SettingsSchema,
   settings: Record<string, unknown>,
@@ -65,6 +95,10 @@ function render(
         emptySelectNotice={{
           key: "distribution",
           node: <p data-testid="no-distros">No WSL distributions are installed.</p>,
+        }}
+        noticeOverride={{
+          key: "distributionListUnreadable",
+          render: (message) => <p data-testid="list-unreadable">{message}</p>,
         }}
       />
     );
@@ -109,6 +143,35 @@ describe("ConnectionSettingsForm — WSL (#6991)", () => {
     ];
     expect(valid).toBe(false);
     expect(errors.distribution).toContain("“Ubuntu-22.04” is not available");
+  });
+
+  it("shows the unreadable notice with its reason, not the none-installed one (#8848)", () => {
+    render(unreadableWslSchema(), {});
+    expect(query("list-unreadable")!.textContent).toBe(UNREADABLE_MESSAGE);
+    expect(query("no-distros")).toBeNull();
+    expect(query("field-distribution")).not.toBeNull();
+  });
+
+  it("accepts a typed distribution name when the list is unreadable (#8848)", async () => {
+    const validity = vi.fn();
+    render(unreadableWslSchema(), { distribution: "Ubuntu" }, validity);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const input = query("field-distribution") as HTMLInputElement;
+    expect(input.value).toBe("Ubuntu");
+    const [valid] = validity.mock.calls[validity.mock.calls.length - 1] as [boolean];
+    expect(valid).toBe(true);
+  });
+
+  it("still requires a name when the list is unreadable (#8848)", async () => {
+    const validity = vi.fn();
+    render(unreadableWslSchema(), {}, validity);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const [valid] = validity.mock.calls[validity.mock.calls.length - 1] as [boolean];
+    expect(valid).toBe(false);
   });
 
   it("shows no ${VAR} note when no field expands variables", () => {

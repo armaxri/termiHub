@@ -1,3 +1,4 @@
+import type { TrashReceipt } from "@/types/generated/TrashReceipt";
 import {
   localDelete,
   localListDir,
@@ -23,8 +24,11 @@ export interface PaneFileOps {
   rename: (oldPath: string, newPath: string) => Promise<void>;
   /** Delete `entry` for good. */
   remove: (entry: FileEntry) => Promise<void>;
-  /** Move `entry` to the OS Trash (#8802); only the local pane has one. */
-  trash?: (entry: FileEntry) => Promise<void>;
+  /**
+   * Move `entry` to the OS Trash (#8802); only the local pane has one. The
+   * receipt lets the delete toast offer Undo (#8812).
+   */
+  trash?: (entry: FileEntry) => Promise<TrashReceipt>;
 }
 
 /** Operations that refuse: the remote pane without a session. */

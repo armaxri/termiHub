@@ -15,6 +15,7 @@ import { TERMINAL_NOTE_EVENT } from "@/services/serialLine";
 
 const registry = {
   clearTerminal: vi.fn(),
+  resetTerminal: vi.fn(),
   focusTerminal: vi.fn(),
   copySelectionToClipboard: vi.fn(() => Promise.resolve()),
   pasteToTerminal: vi.fn(() => Promise.resolve()),
@@ -80,6 +81,11 @@ describe("TerminalCommandBridge", () => {
 
     dispatch("termihub:focus-terminal", "tab-5");
     expect(registry.focusTerminal).toHaveBeenCalledWith("tab-5");
+  });
+
+  it("routes the reset event to the registry's Reset for the tab (#8832)", () => {
+    dispatch("termihub:reset-terminal", "tab-6");
+    expect(registry.resetTerminal).toHaveBeenCalledWith("tab-6");
   });
 
   it("writes a note line, dimmed like the drop markers, into the tab (#6753)", () => {

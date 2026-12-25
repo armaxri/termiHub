@@ -43,6 +43,7 @@ let container: HTMLDivElement;
 let root: Root;
 let openEditor: ReturnType<typeof vi.fn>;
 let reconnect: ReturnType<typeof vi.fn>;
+let openSettings: ReturnType<typeof vi.fn>;
 
 function seedTab(config: TerminalTab["config"], connectionId?: string) {
   const leafId = layoutState().rootPanel.id;
@@ -80,7 +81,9 @@ describe("a shell that exits at once (#8753)", () => {
     root = createRoot(container);
     openEditor = vi.fn();
     reconnect = vi.fn();
+    openSettings = vi.fn();
     useAppStore.setState({
+      openSettingsTab: openSettings as unknown as AppState["openSettingsTab"],
       openConnectionEditorTab: openEditor as unknown as AppState["openConnectionEditorTab"],
       reconnectTerminal: reconnect as unknown as AppState["reconnectTerminal"],
     });
@@ -160,9 +163,58 @@ describe("a shell that exits at once (#8753)", () => {
     expect(q("terminal-disconnect-overlay")?.textContent).toContain("Process exited (code 127)");
     expect(q("terminal-disconnect-edit-btn")).toBeNull();
 
-    uptime.ms = 100;
+    uptime.ms = 5_000;
     await showExit(0);
     expect(q("terminal-disconnect-overlay")?.textContent).toContain("Process exited (code 0)");
     expect(q("terminal-disconnect-edit-btn")).toBeNull();
+  });
+
+  it("offers Change default shell first for an unsaved local tab (#8846)", async () => {
+    seedTab(LOCAL);
+    uptime.ms = 200;
+    await showExit(127);
+    const settings = q("terminal-disconnect-open-settings-btn");
+    const restart = q("terminal-disconnect-reconnect-btn");
+    expect(settings?.textContent).toBe("Change default shell");
+    expect(q("terminal-disconnect-edit-btn")).toBeNull();
+    const buttons = [...container.querySelectorAll("button")].filter((b) =>
+      [settings, restart].includes(b)
+    );
+    expect(buttons).toEqual([settings, restart]);
+    expect(settings?.className).toMatch(/primary/);
+    expect(restart?.className).toMatch(/secondary/);
+
+    act(() => settings?.click());
+    expect(openSettings).toHaveBeenCalledWith({ category: "general", section: "default-shell" });
+  });
+
+  it("offers Change default shell for a saved connection on the default shell", async () => {
+    seedTab({ type: "local", config: {} } as TerminalTab["config"], CONNECTION);
+    uptime.ms = 200;
+    await showExit(127);
+    expect(q("terminal-disconnect-open-settings-btn")?.className).toMatch(/primary/);
+    expect(q("terminal-disconnect-edit-btn")?.className).toMatch(/secondary/);
+  });
+
+  it("does not offer it for a saved connection's own shell or a Docker shell", async () => {
+    seedTab(LOCAL, CONNECTION);
+    uptime.ms = 200;
+    await showExit(127);
+    expect(q("terminal-disconnect-open-settings-btn")).toBeNull();
+
+    seedTab(DOCKER);
+    await showExit(127);
+    expect(q("terminal-disconnect-open-settings-btn")).toBeNull();
+  });
+
+  it("keeps a shell that ended 0 at once on the start-failed strip (#8846)", async () => {
+    seedTab(LOCAL);
+    uptime.ms = 300;
+    await showExit(0);
+    expect(q("terminal-disconnect-overlay")?.textContent).toContain("Couldn't start the shell");
+    expect(q("terminal-disconnect-error-box")?.textContent).toContain(
+      "“/opt/bad.sh” ended as soon as it started (code 0). It may not be an interactive shell."
+    );
+    expect(q("terminal-disconnect-open-settings-btn")).not.toBeNull();
   });
 });

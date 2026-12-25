@@ -37,6 +37,12 @@ const COMMAND_ALIASES: Record<string, string[]> = {
   "play-macro": ["Play macro", "Run macro", "Run workflow"],
   // After Documentation's "Help": it is help on the keys (#8536).
   "show-shortcuts": ["Keys", "Hotkeys", "Key bindings", "Help"],
+  "reset-terminal": ["Garbled terminal", "Stuck mouse mode", "Hidden cursor", "reset"],
+};
+
+/** What a command does, on its row, when its name alone does not say (#8562). */
+const COMMAND_DESCRIPTIONS: Record<string, string> = {
+  "reset-terminal": "Fix garbled text or a stuck mouse mode",
 };
 
 /** The app commands the palette lists under "Services", after each service's own (#8419). */
@@ -72,6 +78,7 @@ function appCommandEntries(stateLabels: Readonly<Record<string, string>>): Palet
     unavailableReason: cmd.unavailableReason,
     aliases: [...(COMMAND_ALIASES[cmd.id] ?? []), ...(cmd.aliases ?? []), cmd.label],
     icon: cmd.icon,
+    ...(COMMAND_DESCRIPTIONS[cmd.id] ? { description: COMMAND_DESCRIPTIONS[cmd.id] } : {}),
     // From the palette, "Go to tab…" is its sub-picker (#7930).
     ...(cmd.id === "go-to-tab" ? { picker: "tabs" as const } : {}),
     // Listed under "Services", after the commands that make one (#8419).
