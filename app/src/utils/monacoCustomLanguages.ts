@@ -41,6 +41,7 @@ import type { ThemeDefinition } from "@/themes";
 import { resetLanguageCache } from "./monacoLanguages";
 import { BUILTIN_PACKAGE_IDS } from "./monacoLanguagePackages";
 import { frontendLog } from "./frontendLog";
+import { HEX_COLOR, getMonacoBase, monacoThemeColors } from "./monacoEditorTheme";
 import { errorMessage } from "@/utils/errorMessage";
 import { quoteName } from "@/utils/joinWords";
 
@@ -77,9 +78,6 @@ export const MONACO_BACKGROUND_COLOR_KEYS = [
   "minimap.background",
 ] as const;
 
-/** Monaco only parses hex colours (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`). */
-const HEX_COLOR = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
-
 /**
  * The Monaco theme data Shiki defined for each theme id, captured during
  * {@link wireShikiToMonaco} so the background patch keeps Shiki's token rules
@@ -98,33 +96,35 @@ function readBackgroundToken(): string | null {
 }
 
 /**
- * Re-define the Monaco theme for the active colour scheme with its editor,
- * gutter and minimap backgrounds resolved from the active theme's
- * {@link MONACO_BACKGROUND_TOKEN}, keeping Shiki's token colours (#4599).
+ * Re-define the Monaco theme for the active colour scheme from the active
+ * termiHub theme's tokens, keeping Shiki's token colours:
+ * - the editor, gutter and minimap backgrounds from
+ *   {@link MONACO_BACKGROUND_TOKEN} (#4599);
+ * - the base (`hc-black` / `hc-light` under a high contrast theme) and the
+ *   find match and find widget colours from `monacoEditorTheme.ts` (#8579).
  *
  * The theme keeps its Shiki id (`dark-plus` / `light-plus`) because
  * `shikiToMonaco`'s `setTheme` wrapper looks the name up in the highlighter.
  * Monaco refreshes open editors when the active theme is re-defined, so a live
- * theme switch or custom-theme edit repaints them in place. A token that is
- * missing or not a hex colour leaves Shiki's background in place.
+ * theme switch or custom-theme edit repaints them in place. A background token
+ * that is missing or not a hex colour leaves Shiki's background in place.
  */
 export function applyMonacoThemeBackground(): void {
-  const themeId = getMonacoTheme(getCurrentTheme());
+  const theme = getCurrentTheme();
+  const themeId = getMonacoTheme(theme);
   const base = shikiThemeData.get(themeId);
   if (!base) return;
+  const colors = { ...base.colors, ...monacoThemeColors(theme) };
   const background = readBackgroundToken();
-  if (!background || !HEX_COLOR.test(background)) {
-    if (background) {
-      frontendLog(
-        "monaco_theme",
-        `${MONACO_BACKGROUND_TOKEN} "${background}" is not a hex colour; keeping ${themeId}'s background`
-      );
-    }
-    return;
+  if (background && HEX_COLOR.test(background)) {
+    for (const key of MONACO_BACKGROUND_COLOR_KEYS) colors[key] = background;
+  } else if (background) {
+    frontendLog(
+      "monaco_theme",
+      `${MONACO_BACKGROUND_TOKEN} "${background}" is not a hex colour; keeping ${themeId}'s background`
+    );
   }
-  const colors = { ...base.colors };
-  for (const key of MONACO_BACKGROUND_COLOR_KEYS) colors[key] = background;
-  monaco.editor.defineTheme(themeId, { ...base, colors });
+  monaco.editor.defineTheme(themeId, { ...base, base: getMonacoBase(theme), colors });
 }
 
 /**
