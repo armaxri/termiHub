@@ -76,18 +76,6 @@
   }
 }
 
-.transfer-view__transfers {
-  display: flex;
-  flex-shrink: 0;
-  flex-direction: column;
-  gap: var(--spacing-xs);
-  max-height: 160px;
-  padding: var(--spacing-xs) var(--spacing-sm);
-  overflow-y: auto;
-  border-top: 1px solid var(--border-secondary);
-  background: var(--bg-secondary);
-}
-
 .transfer-pane {
   display: flex;
   flex: 1;

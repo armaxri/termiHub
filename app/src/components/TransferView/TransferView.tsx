@@ -2,11 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { DndContext, type DragEndEvent } from "@dnd-kit/core";
 import { DND_KEYBOARD_ROUTE, useDndSetup } from "@/components/ui/dndSetup";
 import { Plus } from "lucide-react";
-import { Button, Select, TOAST_AVOID_PROPS } from "@/components/ui";
-import { TransferEntryRow, useTransferSiblingNames } from "@/components/TransferQueue";
+import { Button, Select } from "@/components/ui";
 import { FileMoveConflictDialog } from "@/components/Sidebar/FileMoveConflictDialog";
 import { useFileMoveTransfer, type FileWriteRequest } from "@/hooks/useFileMoveTransfer";
-import { useTransferControls } from "@/hooks/useTransferControls";
 import { sessionSupportsTransferQueue } from "@/services/api";
 import {
   copyBetweenPanes,
@@ -18,7 +16,6 @@ import { useAppStore } from "@/store/appStore";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { currentConnectionsView } from "@/store/connectionsBridge";
 import { useGuardedConnect } from "@/hooks/useGuardedConnect";
-import { useProjectedTransfers } from "@/store/useProjectedTransfers";
 import type { FileEntry, SavedConnection } from "@/types/connection";
 import type { TransferViewMeta } from "@/types/terminal";
 import { caseVariantNames, describeEntries, localNamesIgnoreCase } from "@/utils/fileDragMove";
@@ -83,18 +80,17 @@ const POINTER_SENSOR_OPTIONS = { activationConstraint: { distance: 4 } };
  * The dual-pane local ↔ remote transfer view (#3558). The local disk
  * on the left, one remote session on the right; copy between them with the
  * arrow buttons, F5 in a focused list, or by dragging rows onto the other pane.
- * Copies run through the transfer queue (progress, pause, cancel, retry shown
- * below the panes) and refresh the destination when they finish.
+ * Copies run through the transfer queue and refresh the destination when they
+ * finish. Their progress, pause, cancel and retry show in the docked Transfers
+ * panel, the one place transfers are listed (#8806): the view keeps no strip
+ * of its own, which listed the same rows a second time in another layout.
  */
 export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
   const tabContent = useAppStore((s) => s.tabContent);
   const connectionTypes = useAppStore((s) => s.connectionTypes);
-  const removeTransfer = useAppStore((s) => s.removeTransfer);
   const setTransferViewRemote = useAppStore((s) => s.setTransferViewRemote);
   const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
   const { remoteAgents } = useProjectedAgents();
-  const { queue } = useProjectedTransfers();
-  const { handlePause, handleResume, handleCancel, handleRetry } = useTransferControls();
 
   const options = useMemo(
     () => transferRemoteOptions(Object.values(tabContent), connectionTypes, remoteAgents),
@@ -261,8 +257,6 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
   );
 
   const connected = sessionId !== null;
-  const transfers = sessionId ? Object.values(queue).filter((t) => t.sessionId === sessionId) : [];
-  const transferNames = useTransferSiblingNames(transfers);
   const localToRemote = selectionOf("local");
   const remoteToLocal = selectionOf("remote");
   // Why the arrows are off while the remote pane has no target (#7547).
@@ -378,29 +372,6 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
           </div>
         </FileDragSourceProvider>
       </DndContext>
-      {transfers.length > 0 && (
-        // A toast keep-clear zone like the Transfers panel (#6277): the stack
-        // lifted above that panel otherwise lands on these rows' Cancel buttons.
-        <div
-          className="transfer-view__transfers transfer-grid transfer-grid--compact"
-          data-testid="transfer-view-transfers"
-          {...TOAST_AVOID_PROPS}
-        >
-          {transfers.map((t) => (
-            <TransferEntryRow
-              key={t.id}
-              entry={t}
-              compact
-              siblingNames={transferNames}
-              onPause={handlePause}
-              onResume={handleResume}
-              onCancel={handleCancel}
-              onRetry={handleRetry}
-              onRemove={removeTransfer}
-            />
-          ))}
-        </div>
-      )}
       <FileMoveConflictDialog
         pending={asking.pendingConflict}
         onConfirm={asking.confirmConflict}

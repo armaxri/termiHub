@@ -57,6 +57,22 @@
   white-space: nowrap;
 }
 
+/* The one host every row shares (#8806), named once beside the title. */
+.transfer-queue__host {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xxs);
+  min-width: 0;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.transfer-queue__host-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .transfer-queue__header-actions {
   display: flex;
   align-items: center;
@@ -172,6 +188,20 @@
   color: var(--text-secondary);
   font-size: var(--font-size-xs);
   white-space: nowrap;
+}
+
+/* The row's host (#8806): before the folder, cut before the folder's own name is. */
+.transfer-row__host {
+  flex: 0 1 auto;
+  max-width: 50%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.transfer-row__host-sep {
+  flex: 0 0 auto;
+  white-space: pre;
 }
 
 .transfer-row__path-head {

@@ -27,6 +27,7 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import "./TransferQueue.css";
 import { clock } from "@/utils/clock";
+import { useTransferHosts } from "./useTransferHosts";
 
 /**
  * Where a row sorts in the panel after the rows that need a look (#6599,
@@ -140,7 +141,9 @@ function useAutoCollapse(
  * those, #8312, #8393), Clear finished (drops done, failed
  * and cancelled rows, #8312) and Cancel All (shown only while something can be
  * cancelled, #5625). It is the
- * one place transfers are listed; the file browser only links here (#5625).
+ * one place transfers are listed; the file browser only links here (#5625),
+ * and the transfer view shows no strip of its own (#8806). Each row names its
+ * host; when every row shares one, the header names it once instead (#8806).
  *
  * Renders nothing when the queue is empty or minimized — the minimized state is
  * surfaced by the status-bar `TransferQueueIndicator` instead.
@@ -159,6 +162,7 @@ export function TransferQueue() {
   const hiddenBelow = useRowsBelow(list, undefined, rows);
   const summary = useMemo(() => panelSummaryParts(entries), [entries]);
   const throughput = useMemo(() => summarizeQueueThroughput(entries), [entries]);
+  const { hostOf, sharedHost } = useTransferHosts(rows);
 
   // The per-row control handlers are shared with the file-browser footer so both
   // surfaces drive one control language with honest
@@ -228,6 +232,14 @@ export function TransferQueue() {
       <div className="transfer-queue__header">
         <ArrowDownUp size={ICON_SIZE.xs} />
         <span className="transfer-queue__title">Transfers</span>
+        {sharedHost && (
+          <span className="transfer-queue__host" title={sharedHost}>
+            <MEANING_ICONS.host size={ICON_SIZE.xs} aria-hidden="true" />
+            <span className="transfer-queue__host-label" data-testid="transfer-queue-host">
+              {sharedHost}
+            </span>
+          </span>
+        )}
         <span className="transfer-queue__summary" data-testid="transfer-queue-summary">
           <TransferSummaryParts parts={summary} />
         </span>
@@ -257,6 +269,8 @@ export function TransferQueue() {
             <TransferEntryRow
               entry={entry}
               siblingNames={siblingNames}
+              host={hostOf(entry.sessionId)}
+              hideHost={sharedHost !== null}
               onPause={handlePause}
               onResume={handleResume}
               onCancel={handleCancel}
