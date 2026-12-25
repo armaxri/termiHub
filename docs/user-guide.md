@@ -1109,6 +1109,11 @@ passphrase-locked file and restores it on any computer.
   quitting does, before they end a session that cannot keep running or discard an unsaved editor;
   **Cancel** there changes nothing.
 
+A backup records the system it was made on. Keyboard shortcuts restored from a Mac backup on
+Windows or Linux use **Ctrl** where the Mac used **Cmd** (and the reverse on a Mac), and they get
+the same checks as **Import shortcuts**: unknown actions, keys termiHub refuses and keys another
+action has are skipped. After the restart a notice lists what was converted or skipped.
+
 Imports from other tools, and import or export of single parts such as connections, are on
 **Settings → Import & migration**.
 
