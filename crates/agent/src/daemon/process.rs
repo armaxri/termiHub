@@ -566,6 +566,13 @@ async fn daemon_loop_traced(
     let files_only_settled = wait_files_only(connection.files_only_watch());
     tokio::pin!(files_only_settled);
 
+    // A prompt-driven auto-login that gave up (#8761), as its JSON frame
+    // payload: told to the attached worker when it arrives, and to every
+    // worker that attaches afterwards. Carries no credentials.
+    let mut auto_login_failure: Option<Vec<u8>> = None;
+    let auto_login_settled = wait_auto_login_failure(connection.auto_login_watch());
+    tokio::pin!(auto_login_settled);
+
     // The algorithms the session's SSH transport negotiated (#5896), known
     // once connected. Told to every worker right after Ready.
     let ssh_algorithms = connection
@@ -748,6 +755,15 @@ async fn daemon_loop_traced(
                 if let Some(ref sink) = agent_writer {
                     sink.send(MSG_FILES_ONLY, &[]);
                 }
+            }
+
+            // The backend's auto-login gave up (#8761).
+            payload = &mut auto_login_settled, if auto_login_failure.is_none() => {
+                info!(session_id, "Auto-login gave up; the session stays open");
+                if let Some(ref sink) = agent_writer {
+                    sink.send(MSG_AUTO_LOGIN_FAILURE, &payload);
+                }
+                auto_login_failure = Some(payload);
             }
 
             // New agent connection
@@ -1116,6 +1132,12 @@ async fn daemon_loop_traced(
             sink.send(MSG_FILES_ONLY, &[]);
         }
 
+        // A failed auto-login tells every worker that attaches (#8761), after
+        // Ready like files-only, so a worker of any version can skip it.
+        if let Some(payload) = &auto_login_failure {
+            sink.send(MSG_AUTO_LOGIN_FAILURE, payload);
+        }
+
         // An SSH session tells every worker its negotiated algorithms (#5896),
         // after Ready like files-only, so a worker of any version can skip it.
         if let Some(algorithms) = &ssh_algorithms {
@@ -1182,6 +1204,30 @@ async fn wait_files_only(watch: Option<tokio::sync::watch::Receiver<bool>>) {
         }
     }
     std::future::pending::<()>().await;
+}
+
+/// Resolve with the [`MSG_AUTO_LOGIN_FAILURE`] payload once the backend
+/// reports a failed auto-login (#8761); never for a backend without the
+/// watch, one whose watch closes first, or a report that does not encode.
+async fn wait_auto_login_failure(
+    watch: Option<
+        tokio::sync::watch::Receiver<Option<termihub_core::connection::AutoLoginFailure>>,
+    >,
+) -> Vec<u8> {
+    if let Some(mut watch) = watch {
+        let failure = watch
+            .wait_for(Option::is_some)
+            .await
+            .ok()
+            .and_then(|failure| failure.clone());
+        if let Some(failure) = failure {
+            match serde_json::to_vec(&failure) {
+                Ok(payload) => return payload,
+                Err(e) => warn!("Failed to encode an auto-login report: {e}"),
+            }
+        }
+    }
+    std::future::pending::<Vec<u8>>().await
 }
 
 /// The [`MSG_CAPABILITIES`] flags for a backend with / without a process
@@ -2138,6 +2184,9 @@ pub(crate) mod tests {
 
     /// A files-only session reaches the desktop, end to end (#4081).
     mod files_only_e2e;
+
+    /// A failed auto-login reaches the desktop, end to end (#8761).
+    mod auto_login_e2e;
 
     /// An SSH session's negotiated algorithms reach the worker, end to end (#5896).
     mod ssh_algorithms_e2e;

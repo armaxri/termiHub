@@ -12,7 +12,11 @@ import type { AutoLoginFailure } from "@/types/generated/AutoLoginFailure";
 import { checkA11y } from "@/test/axe";
 import { recordAutoLoginFailure, resetAutoLoginFailures } from "@/store/autoLoginFailureStore";
 import { TooltipProvider } from "@/components/ui";
-import { AutoLoginFailureStrip, autoLoginFailureCopy } from "./AutoLoginFailureStrip";
+import {
+  AutoLoginFailureStrip,
+  autoLoginEditTarget,
+  autoLoginFailureCopy,
+} from "./AutoLoginFailureStrip";
 
 const REJECTED: AutoLoginFailure = { reason: "rejected", timeoutSecs: 10 };
 const NO_PASSWORD_PROMPT: AutoLoginFailure = {
@@ -172,6 +176,43 @@ describe("AutoLoginFailureStrip (#8752)", () => {
     expect(strip()).toBeNull();
   });
 
+  it("opens the agent definition on the field for an agent-hosted tab (#8761)", () => {
+    const openDefinition = vi.fn();
+    const openConnection = vi.fn();
+    useAppStore.setState({
+      openAgentDefinitionEditorTab: openDefinition,
+      openConnectionEditorTab: openConnection,
+    });
+    seedTab({
+      connectionId: undefined,
+      config: {
+        type: "remote-session",
+        config: { agentId: "agent-1", definitionId: "def-7", sessionType: "telnet" },
+      },
+    });
+    render();
+    report(NO_PASSWORD_PROMPT);
+    act(() => byTestId("auto-login-failure-edit-btn")?.click());
+    expect(openDefinition).toHaveBeenCalledWith(
+      "agent-1",
+      "def-7",
+      undefined,
+      expect.objectContaining({ field: "passwordPrompt" })
+    );
+    expect(openConnection).not.toHaveBeenCalled();
+  });
+
+  it("offers no Edit connection for an ad-hoc agent session", () => {
+    seedTab({
+      connectionId: undefined,
+      config: { type: "remote-session", config: { agentId: "agent-1", sessionType: "telnet" } },
+    });
+    render();
+    report(REJECTED);
+    expect(strip()).not.toBeNull();
+    expect(byTestId("auto-login-failure-edit-btn")).toBeNull();
+  });
+
   it("never shows the password", () => {
     seedTab({
       config: {
@@ -182,5 +223,27 @@ describe("AutoLoginFailureStrip (#8752)", () => {
     render();
     report(REJECTED);
     expect(container.textContent).not.toContain("hunter2");
+  });
+});
+
+describe("autoLoginEditTarget (#8761)", () => {
+  it("edits the saved connection of a direct tab", () => {
+    expect(autoLoginEditTarget({ type: "telnet", config: {} }, "conn-1")).toEqual({
+      kind: "connection",
+      connectionId: "conn-1",
+    });
+    expect(autoLoginEditTarget({ type: "telnet", config: {} }, null)).toBeNull();
+  });
+
+  it("edits the agent definition of an agent-hosted tab", () => {
+    const config = {
+      type: "remote-session",
+      config: { agentId: "agent-1", definitionId: "def-7" },
+    } as const;
+    expect(autoLoginEditTarget(config, "ignored")).toEqual({
+      kind: "agent-definition",
+      agentId: "agent-1",
+      definitionId: "def-7",
+    });
   });
 });

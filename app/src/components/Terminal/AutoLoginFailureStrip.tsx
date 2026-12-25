@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import { KeyRound, Pencil } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { dismissAutoLoginFailure, useAutoLoginFailure } from "@/store/autoLoginFailureStore";
@@ -7,6 +7,7 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 import { t, tf } from "@/i18n/catalog";
 import { clock } from "@/utils/clock";
 import type { AutoLoginFailure } from "@/types/generated/AutoLoginFailure";
+import type { ConnectionConfig } from "@/types/terminal";
 import { useCredentialReentry } from "./CredentialReentry";
 import { TerminalPaneNotice } from "./TerminalPaneNotice";
 import "./TerminalDisconnectOverlay.css";
@@ -23,6 +24,37 @@ interface AutoLoginFailureCopy {
   lastOutput: string | null;
   /** The telnet settings field to focus in the connection editor. */
   field: "password" | "loginPrompt" | "passwordPrompt";
+}
+
+/**
+ * Where the strip's Edit connection opens: the saved connection of a direct
+ * tab, or the saved agent definition of an agent-hosted one (#8761).
+ */
+export type AutoLoginEditTarget =
+  | { kind: "connection"; connectionId: string }
+  | { kind: "agent-definition"; agentId: string; definitionId: string };
+
+function text(record: Record<string, unknown>, key: string): string | undefined {
+  const value = record[key];
+  return typeof value === "string" && value.trim() !== "" ? value.trim() : undefined;
+}
+
+/**
+ * The editor that fixes `config`'s auto-login, or `null` for an unsaved tab
+ * (no Edit connection then). An agent-hosted tab edits the agent definition it
+ * was opened from (#8761).
+ */
+export function autoLoginEditTarget(
+  config: ConnectionConfig | undefined,
+  connectionId: string | null
+): AutoLoginEditTarget | null {
+  if (config?.type === "remote-session") {
+    const inner = (config.config ?? {}) as Record<string, unknown>;
+    const agentId = text(inner, "agentId");
+    const definitionId = text(inner, "definitionId");
+    return agentId && definitionId ? { kind: "agent-definition", agentId, definitionId } : null;
+  }
+  return connectionId ? { kind: "connection", connectionId } : null;
 }
 
 /** The strip's copy for a failed auto-login (#8752). */
@@ -68,12 +100,15 @@ export function autoLoginFailureCopy(failure: AutoLoginFailure): AutoLoginFailur
  * save the new password) and **Edit connection** on the password; a timeout
  * offers **Edit connection** on the prompt pattern that did not match, and
  * shows the last line the device printed. Dismissing hides it for the
- * session.
+ * session. An agent-hosted telnet tab shows the same strip (#8761); its Edit
+ * connection opens the agent definition.
  */
 export function AutoLoginFailureStrip({ tabId }: AutoLoginFailureStripProps) {
   const sessionId = useAppStore((s) => s.tabContent[tabId]?.sessionId ?? null);
   const connectionId = useAppStore((s) => s.tabContent[tabId]?.connectionId ?? null);
+  const config = useAppStore((s) => s.tabContent[tabId]?.config);
   const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
+  const openAgentDefinitionEditorTab = useAppStore((s) => s.openAgentDefinitionEditorTab);
   const failure = useAutoLoginFailure(sessionId);
   const copy = failure ? autoLoginFailureCopy(failure) : null;
   const reentry = useCredentialReentry({
@@ -81,10 +116,17 @@ export function AutoLoginFailureStrip({ tabId }: AutoLoginFailureStripProps) {
     shown: failure?.reason === "rejected",
   });
 
+  const edit = useMemo(() => autoLoginEditTarget(config, connectionId), [config, connectionId]);
+
   const handleEdit = useCallback(() => {
-    if (!connectionId || !copy) return;
-    openConnectionEditorTab(connectionId, undefined, { field: copy.field, nonce: clock.now() });
-  }, [connectionId, copy, openConnectionEditorTab]);
+    if (!edit || !copy) return;
+    const focus = { field: copy.field, nonce: clock.now() };
+    if (edit.kind === "agent-definition") {
+      openAgentDefinitionEditorTab(edit.agentId, edit.definitionId, undefined, focus);
+    } else {
+      openConnectionEditorTab(edit.connectionId, undefined, focus);
+    }
+  }, [edit, copy, openConnectionEditorTab, openAgentDefinitionEditorTab]);
 
   if (!failure || !copy || !sessionId) return null;
 
@@ -103,10 +145,10 @@ export function AutoLoginFailureStrip({ tabId }: AutoLoginFailureStripProps) {
       // The session is live and the user may sign in by hand: keep focus.
       autoFocusPrimaryAction={false}
       actions={
-        reentry.openButton || connectionId ? (
+        reentry.openButton || edit ? (
           <>
             {reentry.openButton}
-            {connectionId && (
+            {edit && (
               <Button
                 variant="secondary"
                 size="sm"

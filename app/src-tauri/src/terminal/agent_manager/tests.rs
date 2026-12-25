@@ -3025,6 +3025,74 @@ fn dispatch_agent_notification_preserves_connection_output_order() {
     assert_eq!(drain(&rx2), ["b1", "b2", "b3"]);
 }
 
+/// #8761: the live dispatch routes `connection.autoLoginFailure` to the
+/// session's registered auto-login watch (and to no output channel), drops it
+/// with the session, and ignores a notification it does not know — which is
+/// what an older desktop does with this one.
+#[test]
+fn dispatch_routes_an_auto_login_report_and_ignores_unknown_notifications() {
+    use termihub_core::protocol::methods::CONNECTION_AUTO_LOGIN_FAILURE;
+    let app = tauri::test::mock_app();
+    let b64 = base64::engine::general_purpose::STANDARD;
+    let (out_tx, out_rx) = std::sync::mpsc::channel::<Vec<u8>>();
+    let mut session_outputs: HashMap<String, OutputSender> = HashMap::new();
+    session_outputs.insert("sess-1".to_string(), out_tx.into());
+    let monitoring_outputs: HashMap<String, MonitoringRoute> = HashMap::new();
+    let mut routes = files_only::FilesOnlyRoutes::default();
+    let (report_tx, report_rx) = tokio::sync::watch::channel(None);
+    routes.auto_login.register("sess-1".into(), report_tx);
+    let (gone_tx, gone_rx) = tokio::sync::watch::channel(None);
+    routes.auto_login.register("sess-gone".into(), gone_tx);
+    routes.remove("sess-gone");
+
+    let report = |sid: &str| {
+        json!({
+            "session_id": sid,
+            "failure": { "reason": "noLoginPrompt", "timeoutSecs": 5, "lastOutput": "Hello" },
+        })
+    };
+    let stream = vec![
+        (
+            "connection.someFutureNotice".to_string(),
+            json!({ "session_id": "sess-1" }),
+        ),
+        (
+            CONNECTION_AUTO_LOGIN_FAILURE.to_string(),
+            report("sess-gone"),
+        ),
+        (CONNECTION_AUTO_LOGIN_FAILURE.to_string(), report("sess-1")),
+    ];
+    for (method, params) in &stream {
+        dispatch_agent_notification(
+            app.handle(),
+            "agent-1",
+            method,
+            params,
+            &mut session_outputs,
+            &monitoring_outputs,
+            &mut routes,
+            &mut session_exit::SessionExitRoutes::default(),
+            &b64,
+        );
+    }
+
+    let failure = report_rx
+        .borrow()
+        .clone()
+        .expect("the report reached the route");
+    assert_eq!(failure.timeout_secs, 5);
+    assert_eq!(failure.last_output.as_deref(), Some("Hello"));
+    assert!(
+        gone_rx.borrow().is_none(),
+        "a removed session's route is gone"
+    );
+    assert!(out_rx.try_recv().is_err(), "no notice reaches the terminal");
+    assert!(
+        session_outputs.contains_key("sess-1"),
+        "the session stays open"
+    );
+}
+
 // ── Reconnect state-emit ordering pin (#3794) ──
 
 /// Records every `agents` region diff into a shared, ordered event log.

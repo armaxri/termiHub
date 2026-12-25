@@ -29,6 +29,7 @@ use termihub_core::protocol::methods::{
 };
 use termihub_core::session::serial_trace::{self, TracePoint};
 
+use super::auto_login::route_auto_login_failure_notification;
 use super::files_only::{route_files_only_notification, FilesOnlyRoutes};
 use super::reconnect_notice::handle_session_reconnect_notification;
 use super::session_exit::{route_session_exit_notification, SessionExitRoutes};
@@ -169,6 +170,10 @@ pub(super) fn dispatch_agent_notification<R: Runtime>(
 ) {
     // #4081: a hosted session became files-only — flip its proxy's watch.
     if route_files_only_notification(files_only, agent_id, method, params) {
+        return;
+    }
+    // #8761: a hosted session's auto-login gave up — feed its proxy's watch.
+    if route_auto_login_failure_notification(&mut files_only.auto_login, agent_id, method, params) {
         return;
     }
     // #5732: a hosted session ended on its own with a known cause — record it

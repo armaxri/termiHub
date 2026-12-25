@@ -128,6 +128,7 @@ pub(crate) fn lane_of(cmd: &AgentIoCommand) -> Lane {
         | AgentIoCommand::UnregisterSession { .. }
         | AgentIoCommand::RegisterSessionEnd { .. }
         | AgentIoCommand::RegisterFilesOnly { .. }
+        | AgentIoCommand::RegisterAutoLogin { .. }
         | AgentIoCommand::RegisterMonitoring { .. }
         | AgentIoCommand::RegisterMonitoringStatus { .. }
         | AgentIoCommand::UnregisterMonitoring { .. }
