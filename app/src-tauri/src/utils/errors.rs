@@ -1,5 +1,6 @@
 use termihub_core::errors::{
-    strip_session_error_prefix, FileErrorKind, RefusedHostKey, SessionError, SshAuthFailure,
+    strip_session_error_prefix, FileErrorKind, JumpHostFailure, RefusedHostKey, SessionError,
+    SshAuthFailure,
 };
 use termihub_core::protocol::errors::UpdateRefusal;
 use thiserror::Error;
@@ -734,6 +735,12 @@ impl TerminalError {
         SshAuthFailure::from_message(&self.display_message())
     }
 
+    /// The jump host a connect failed at (#8889), read from the failure's own
+    /// message; `None` for a failure at the target and every other error.
+    pub(crate) fn jump_host_failure(&self) -> Option<JumpHostFailure> {
+        JumpHostFailure::from_message(&self.display_message())
+    }
+
     /// Map a core [`SessionError`] to a [`TerminalError`] for a **direct
     /// terminal connect**, preserving the typed [`SessionError::AuthFailed`] as
     /// [`TerminalError::AuthFailed`] and [`SessionError::ConnectionFailed`] as a
@@ -803,7 +810,9 @@ impl serde::Serialize for TerminalError {
     ///   `{ refusedHostKey: { keyType, fingerprint } }` for a host key revoked
     ///   in known_hosts (#7859), so the failure screen can show and copy it;
     ///   `{ authFailure: { reason, acceptedMethods } }` for an SSH sign-in
-    ///   failure whose cause is known (#8841, #8842).
+    ///   failure whose cause is known (#8841, #8842);
+    ///   `{ jumpHost: { hop, host, port, authRejected } }` for a failure at a
+    ///   jump host of the chain (#8889), next to the failure's own code.
     ///
     /// The frontend `parseBackendError` shim reads both this object shape and the
     /// legacy string during the migration.
@@ -815,13 +824,17 @@ impl serde::Serialize for TerminalError {
         let mut envelope = serializer.serialize_struct("TerminalError", 3)?;
         envelope.serialize_field("code", &self.code())?;
         envelope.serialize_field("message", &self.display_message())?;
-        let details = self
-            .refused_host_key()
-            .map(|key| serde_json::json!({ "refusedHostKey": key }))
-            .or_else(|| {
-                self.ssh_auth_failure()
-                    .map(|failure| serde_json::json!({ "authFailure": failure }))
-            });
+        let mut details = serde_json::Map::new();
+        if let Some(key) = self.refused_host_key() {
+            details.insert("refusedHostKey".into(), serde_json::json!(key));
+        }
+        if let Some(failure) = self.ssh_auth_failure() {
+            details.insert("authFailure".into(), serde_json::json!(failure));
+        }
+        if let Some(hop) = self.jump_host_failure() {
+            details.insert("jumpHost".into(), serde_json::json!(hop));
+        }
+        let details = (!details.is_empty()).then_some(details);
         envelope.serialize_field("details", &details)?;
         envelope.end()
     }
@@ -1293,6 +1306,30 @@ mod tests {
                 "the machine marker must be stripped from the serialized message, got {json}"
             );
         }
+    }
+
+    /// A connect failure at a jump host keeps its kind as the `code` and names
+    /// the hop in `details.jumpHost` (#8889), so the editor points at the
+    /// hop's field instead of the target's.
+    #[test]
+    fn hop_failure_names_its_hop_in_the_envelope_details() {
+        use termihub_core::errors::ConnectFailureKind;
+        let err = TerminalError::from_session_spawn(SessionError::classified(
+            ConnectFailureKind::Refused,
+            "Jump host hop 2 (inner:2222): Connection refused",
+        ));
+        let json = serde_json::to_value(&err).expect("serializes");
+        assert_eq!(json["code"], "refused");
+        assert_eq!(
+            json["details"]["jumpHost"],
+            serde_json::json!({ "hop": 1, "host": "inner", "port": 2222, "authRejected": false })
+        );
+        // A failure at the target names no hop.
+        let target = TerminalError::from_session_spawn(SessionError::classified(
+            ConnectFailureKind::Refused,
+            "Connection refused",
+        ));
+        assert!(serde_json::to_value(&target).expect("serializes")["details"].is_null());
     }
 
     /// The structured IPC envelope carries the stable machine `code` slug and a
