@@ -13,6 +13,8 @@ interface HarnessProps {
   autocomplete?: boolean;
   open?: boolean;
   onClose?: () => void;
+  /** The start option, from the filtered results. */
+  startAt?: (results: string[]) => number;
 }
 
 /** A minimal search picker: filters `items` by the query and wires the hook. */
@@ -26,6 +28,7 @@ function Harness({
   autocomplete,
   open,
   onClose,
+  startAt,
 }: HarnessProps) {
   const [query, setQuery] = useState("");
   const results = items.filter((i) => i.includes(query));
@@ -33,6 +36,7 @@ function Harness({
     items: results,
     onSelect,
     resetKey: query,
+    startIndex: startAt?.(results),
     homeEnd,
     listId,
     getItemKey,
@@ -131,6 +135,18 @@ describe("useComboboxListNav", () => {
     expect(first.getAttribute("role")).toBe("option");
     expect(first.getAttribute("aria-selected")).toBe("true");
     expect(input().getAttribute("aria-activedescendant")).toBe(first.id);
+  });
+
+  it("starts on the start option, and each reset goes back to it (#8733)", () => {
+    const startAt = (results: string[]) => Math.max(0, results.indexOf("b2"));
+    render(<Harness items={["a1", "b1", "b2"]} startAt={startAt} homeEnd />);
+    expect(active()).toBe(2);
+    key("ArrowUp");
+    expect(active()).toBe(1);
+    type("b");
+    expect(active()).toBe(1);
+    key("Home");
+    expect(active()).toBe(0);
   });
 
   it("wraps ArrowDown / ArrowUp around the list", () => {
