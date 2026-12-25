@@ -147,7 +147,7 @@ export const StripTab = memo(function StripTab({
       // Explicit Disconnect is only offered when the tab holds a live
       // session to drop — closing such a tab is the destructive path this
       // action replaces. Persistent tabs (whose close merely detaches) are
-      // excluded by `tabHasLiveSession`.
+      // excluded by `tabHoldsSession`.
       onDisconnect={liveSession ? () => actions.disconnect(id) : undefined}
       onSessionAction={(action) => actions.sessionAction(id, action)}
       onContextMenuOpenChange={actions.contextMenuOpenChange}

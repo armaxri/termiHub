@@ -11,7 +11,11 @@
  * - **non-persistent** sessions (local shell, serial, one-shot SSH, …) would be
  *   **terminated**;
  * - a connection that is still **starting** (#5112) is ended too, so it is
- *   listed with the terminate outcome rather than skipped.
+ *   listed with the terminate outcome rather than skipped;
+ * - by the one close rule (`tabSessionLiveness`, #8643), a direct link that is
+ *   reconnecting and a session that exited end nothing and are left out, and
+ *   an agent session that is reconnecting is ended with an unknown activity
+ *   (the marks from before the drop do not count).
  *
  * The decision surface (`CloseWindowDecisionDialog`) appears only when something
  * would actually be lost — i.e. at least one `terminate`. See
@@ -19,6 +23,7 @@
  */
 
 import type { CommandActivity } from "@/services/commandMarks";
+import type { TabSessionLiveness } from "@/utils/tabLiveSession";
 import { joinWords, quoteName } from "@/utils/joinWords";
 import type { TerminalTab } from "@/types/terminal";
 import type {
@@ -92,11 +97,18 @@ export function windowCloseIsAppWide(mode: WindowCloseMode | undefined): boolean
  * `startingTabIds` it is listed as `starting` with the `terminate` outcome: the
  * close ends it, and a connection that finishes starting afterwards is closed
  * at once. Any other tab without a `sessionId` is ignored (nothing to lose).
+ *
+ * With `livenessOf` (#8643, the store passes `tabSessionLiveness`), a
+ * non-persistent tab is listed by the one close rule the tab and bulk closes
+ * use: `live` is ended with its activity, `agentReconnecting` is ended with an
+ * `unknown` activity, a `connecting` tab only as a starting row, and
+ * `reconnecting` / `none` not at all.
  */
 export function classifyWindowCloseSessions(
   tabs: TerminalTab[],
   startingTabIds: ReadonlySet<string> = new Set(),
-  activityOf?: (tabId: string) => CommandActivity
+  activityOf?: (tabId: string) => CommandActivity,
+  livenessOf?: (tab: TerminalTab) => TabSessionLiveness
 ): WindowCloseSessionRow[] {
   return tabs.flatMap((tab): WindowCloseSessionRow[] => {
     const display = {
@@ -105,9 +117,21 @@ export function classifyWindowCloseSessions(
       connectionType: tab.connectionType,
       contentType: tab.contentType,
     };
-    if (tab.sessionId) {
+    const liveness = !tab.persistentConnectionId ? livenessOf?.(tab) : undefined;
+    if (liveness === "reconnecting" || liveness === "none") return [];
+    if (tab.sessionId && liveness !== "connecting") {
       if (tab.persistentConnectionId) {
         return [{ ...display, sessionId: tab.sessionId, outcome: "detach" }];
+      }
+      if (liveness === "agentReconnecting") {
+        return [
+          {
+            ...display,
+            sessionId: tab.sessionId,
+            outcome: "terminate",
+            ...(activityOf ? { activity: { state: "unknown" as const } } : {}),
+          },
+        ];
       }
       return [
         {
