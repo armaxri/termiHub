@@ -782,6 +782,80 @@ describe("useConnectSavedConnection", () => {
     );
   });
 
+  // #8841: the backend names a passphrase that does not unlock the key, so the
+  // re-prompt says so instead of blaming the server.
+  it("re-prompts for the passphrase when it does not unlock the key (#8841)", async () => {
+    mockedResolveCredential.mockResolvedValue("old-passphrase");
+    mockedCreateTerminal.mockRejectedValue({
+      code: "auth_failed",
+      message: "Authentication failed: the passphrase does not unlock the private key",
+      details: { authFailure: { reason: "passphraseWrong", acceptedMethods: [] } },
+    });
+    const { connect } = await renderHook();
+    await act(async () => {
+      void connect(makeSshConn("key-wrong-pass", "key", true));
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    const state = useAppStore.getState();
+    expect(state.passwordPromptOpen).toBe(true);
+    expect(state.passwordPromptKind).toBe("key_passphrase");
+    expect(state.passwordPromptSavedRejected).toBe(true);
+    expect(state.passwordPromptNotice).toBe(
+      "The saved passphrase doesn't unlock the key. It is kept — enter the passphrase to connect."
+    );
+    expect(addTabSpy).not.toHaveBeenCalled();
+  });
+
+  // #8841: the passphrase was right and the server refused the key. Asking
+  // for the passphrase again could never help, so no prompt opens: the tab
+  // opens on the failure, whose screen offers Edit connection.
+  it("never re-prompts for the passphrase when the server refused the key (#8841)", async () => {
+    mockedResolveCredential.mockResolvedValue("right-passphrase");
+    mockedCreateTerminal.mockRejectedValue({
+      code: "auth_failed",
+      message: "Authentication failed: the server did not accept the key. It accepts: publickey",
+      details: { authFailure: { reason: "keyRefused", acceptedMethods: ["publickey"] } },
+    });
+    const { connect } = await renderHook();
+    await act(async () => {
+      void connect(makeSshConn("key-refused", "key", true));
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    const state = useAppStore.getState();
+    expect(state.passwordPromptOpen).toBe(false);
+    expect(state.passwordPromptNotice).toBe("");
+    expect(addTabSpy).toHaveBeenCalledOnce();
+    expect(mockedStoreCredential).not.toHaveBeenCalled();
+  });
+
+  // #8842: a password connection to a server that accepts public keys only.
+  // No password can work, so it is not asked for again.
+  it("never re-prompts when the server does not accept the sign-in method (#8842)", async () => {
+    mockedResolveCredential.mockResolvedValue("saved-password");
+    mockedCreateTerminal.mockRejectedValue({
+      code: "auth_failed",
+      message:
+        "Authentication failed: the server does not accept this sign-in method. It accepts: publickey",
+      details: { authFailure: { reason: "methodNotOffered", acceptedMethods: ["publickey"] } },
+    });
+    const { connect } = await renderHook();
+    await act(async () => {
+      void connect(makeSshConn("pw-not-offered", "password"));
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    const state = useAppStore.getState();
+    expect(state.passwordPromptOpen).toBe(false);
+    expect(state.passwordPromptSavedRejected).toBe(false);
+    expect(addTabSpy).toHaveBeenCalledOnce();
+    expect(mockedStoreCredential).not.toHaveBeenCalled();
+  });
+
   it("shows no re-prompt notice for an ordinary first-time password prompt", async () => {
     const { connect } = await renderHook();
     await act(async () => {

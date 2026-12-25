@@ -173,6 +173,7 @@ import type { SshKnownHostsReplacePreview } from "@/types/generated/SshKnownHost
 import type { SshNegotiatedAlgorithms } from "@/types/generated/SshNegotiatedAlgorithms";
 import type { SshTrustedHost } from "@/types/generated/SshTrustedHost";
 import type { StoredConnectionSecrets } from "@/types/generated/StoredConnectionSecrets";
+import type { TrashReceipt } from "@/types/generated/TrashReceipt";
 import type { TrustedPublisher } from "@/types/generated/TrustedPublisher";
 import type { UpdateInfo } from "@/types/generated/UpdateInfo";
 import type { VaultImportPreview } from "@/types/generated/VaultImportPreview";
@@ -612,7 +613,7 @@ export interface Commands {
   local_list_dir: { args: { path: string }; result: Array<FileEntry> };
   local_list_drives: { args: undefined; result: Array<LocalDrive> };
   local_mkdir: { args: { path: string }; result: unknown };
-  local_move_to_trash: { args: { path: string }; result: unknown };
+  local_move_to_trash: { args: { path: string }; result: TrashReceipt };
   local_open_folder: { args: { path: string }; result: unknown };
   local_read_file: { args: { path: string }; result: string };
   local_read_file_bytes: { args: { path: string }; result: string };
@@ -620,6 +621,7 @@ export interface Commands {
     args: { oldPath: string; newPath: string; overwrite: undefined | boolean };
     result: unknown;
   };
+  local_restore_from_trash: { args: { receipt: TrashReceipt }; result: unknown };
   local_set_owner: {
     args: {
       path: string;
@@ -631,6 +633,7 @@ export interface Commands {
     result: unknown;
   };
   local_set_permissions: { args: { path: string; mode: number }; result: unknown };
+  local_show_trash: { args: undefined; result: unknown };
   local_stat: { args: { path: string }; result: FileEntry };
   local_write_file: {
     args: { path: string; content: string; exclusive: undefined | boolean };

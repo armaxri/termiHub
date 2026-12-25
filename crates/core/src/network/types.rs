@@ -329,6 +329,12 @@ pub struct WolDevice {
     pub mac: String,
     pub broadcast: String,
     pub port: u16,
+    /// Host name or address of the device, used to offer a follow-up ping
+    /// after a wake (#8818). Optional: devices saved before it existed load
+    /// without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub host: Option<String>,
     /// Unknown fields of this entry in `wol-devices.json`, kept verbatim so an
     /// older build's save does not erase them (#3951). Not part of the
     /// generated TS type; see [`crate::util::entry_extra`].
@@ -349,6 +355,27 @@ impl StoreEntry for WolDevice {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wol_device_without_host_loads_with_none() {
+        let json = r#"{"id":"d1","name":"NAS","mac":"AA:BB:CC:DD:EE:FF","broadcast":"255.255.255.255","port":9}"#;
+        let device: WolDevice = serde_json::from_str(json).unwrap();
+        assert_eq!(device.host, None);
+        assert!(device.extra.is_empty());
+        // A device without a host saves without the key, as before (#8818).
+        let saved = serde_json::to_value(&device).unwrap();
+        assert!(saved.get("host").is_none());
+    }
+
+    #[test]
+    fn wol_device_host_round_trips() {
+        let json = r#"{"id":"d1","name":"NAS","mac":"AA:BB:CC:DD:EE:FF","broadcast":"255.255.255.255","port":9,"host":"nas.local"}"#;
+        let device: WolDevice = serde_json::from_str(json).unwrap();
+        assert_eq!(device.host.as_deref(), Some("nas.local"));
+        assert!(device.extra.is_empty());
+        let saved = serde_json::to_value(&device).unwrap();
+        assert_eq!(saved["host"], "nas.local");
+    }
 
     #[test]
     fn dns_record_type_from_str_is_case_insensitive() {

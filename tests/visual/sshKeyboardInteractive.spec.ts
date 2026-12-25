@@ -5,7 +5,9 @@
  * and two questions (a masked password and a visible code) with the server's
  * instruction text. Each at the default and the minimum window, in dark and
  * light, audited for layout, with the text above the fields kept clear of the
- * first field label (#7910).
+ * first field label (#7910). #8843 quotes the server's text under "The server
+ * says:" and adds a third state: a rejected code asked again, for a named
+ * connection, with another prompt waiting.
  *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts sshKeyboardInteractive --workers=1`.
  * The shots land in `test-results/screens/ssh-keyboard-interactive/`, named
@@ -14,17 +16,26 @@
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { boot, CAPTURE_THEMES, CAPTURE_WINDOWS, CaptureSet, id, restPointer } from "./captureKit";
+import {
+  boot,
+  CAPTURE_THEMES,
+  CAPTURE_WINDOWS,
+  CaptureSet,
+  id,
+  restPointer,
+  store,
+} from "./captureKit";
 import type { SshKeyboardInteractivePromptPayload } from "../../app/src/types/sshKeyboardInteractive";
 
-type State = "otp" | "password-and-code";
+type State = "otp" | "password-and-code" | "retry";
 
 const STATES: Record<State, string> = {
   otp: "My server asks for a one-time code: where do I type it?",
   "password-and-code": "My server asks for my password and a verification code: which goes where?",
+  retry: "My code was wrong: does the dialog say so, and which connection is it for?",
 };
 
-const PROMPTS: Record<State, SshKeyboardInteractivePromptPayload> = {
+const PROMPTS: Record<Exclude<State, "retry">, SshKeyboardInteractivePromptPayload> = {
   otp: {
     prompt_id: "visual-ki-otp",
     host: "bastion.example.com",
@@ -117,9 +128,10 @@ for (const win of CAPTURE_WINDOWS) {
       test("a password and a code", async ({ page }) => {
         await boot(page, { populated: true }, theme);
         await raise(page, PROMPTS["password-and-code"]);
-        await expect(page.locator(id("kbd-interactive-name"))).toContainText(
-          "Duo two-factor login"
+        await expect(page.locator(id("kbd-interactive-server-label"))).toHaveText(
+          "The server says:"
         );
+        await expect(page.locator(id("kbd-interactive-name"))).toHaveText("Duo two-factor login");
         await expect(page.locator(id("kbd-interactive-instructions"))).toHaveText(
           PROMPTS["password-and-code"].instructions
         );
@@ -132,9 +144,37 @@ for (const win of CAPTURE_WINDOWS) {
           "type",
           "password"
         );
-        await expectTextClearOfFirstLabel(page, "kbd-interactive-instructions");
+        await expectTextClearOfFirstLabel(page, "kbd-interactive-server");
         await restPointer(page);
         await CAPTURES.shoot(page, "password-and-code", win, theme, DIALOG);
+      });
+
+      test("a rejected code asked again", async ({ page }) => {
+        await boot(page, { populated: true }, theme);
+        const tabId = (await store(page, "addTab", "prod-db", "ssh", {
+          type: "ssh",
+          config: { host: "bastion.example.com", port: 22, username: "ops" },
+        })) as string;
+        const first = { ...PROMPTS.otp, owner: `${tabId}:0` };
+        await raise(page, first);
+        await page.locator(id("kbd-interactive-input-0")).fill("000000");
+        await page.locator(id("kbd-interactive-submit")).click();
+        await raise(page, { ...first, prompt_id: "visual-ki-otp-2", round: 2 });
+        await page.evaluate(
+          (p) => window.__visual.emit("ssh-keyboard-interactive-prompt", p),
+          PROMPTS["password-and-code"]
+        );
+        await expect(page.locator(id("kbd-interactive-connection"))).toHaveText(
+          "Connection: prod-db"
+        );
+        await expect(page.locator(id("kbd-interactive-round"))).toHaveText(
+          "That answer was not accepted. Try again."
+        );
+        await expect(page.locator(id("kbd-interactive-queue"))).toHaveText("1 more prompt waiting");
+        await expect(page.locator(id("kbd-interactive-input-0"))).toHaveValue("");
+        await expectTextClearOfFirstLabel(page, "kbd-interactive-queue");
+        await restPointer(page);
+        await CAPTURES.shoot(page, "retry", win, theme, DIALOG);
       });
     });
   }

@@ -37,7 +37,7 @@ const WINDOWS_RESERVED_NAMES = new Set([
 const CONTROL_CHARACTER = /[\u0000-\u001f\u007f-\u009f]/;
 
 /** Characters Windows does not allow in a file name (besides the above). */
-const WINDOWS_INVALID_CHARACTER = /[<>:"|?*]/;
+export const WINDOWS_INVALID_CHARACTER = /[<>:"|?*]/;
 
 /** ASCII-only upper-casing, as Rust's `eq_ignore_ascii_case` compares. */
 function asciiUpper(text: string): string {

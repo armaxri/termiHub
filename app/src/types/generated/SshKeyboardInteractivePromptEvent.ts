@@ -33,4 +33,13 @@ via: string | null,
  * tab `${tabId}:${retryCount}`), when known (#3437). Closing that tab
  * cancels the prompt. `null` for a prompt with no owning connect.
  */
-owner: string | null, };
+owner: string | null, 
+/**
+ * The saved name of the connection whose connect raised this prompt — a
+ * terminal tab, a tunnel, the SFTP browser, an agent or the editor's
+ * Test — when the connect named it (#8851), as on the host-key prompt
+ * (#5943). The dialog shows it when no owning terminal tab resolves; a
+ * tab's own title wins over it. Absent when unknown, so the wire shape of
+ * an unnamed prompt is unchanged.
+ */
+connection_name?: string, };

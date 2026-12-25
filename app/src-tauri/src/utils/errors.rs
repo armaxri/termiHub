@@ -1,5 +1,5 @@
 use termihub_core::errors::{
-    strip_session_error_prefix, FileErrorKind, RefusedHostKey, SessionError,
+    strip_session_error_prefix, FileErrorKind, RefusedHostKey, SessionError, SshAuthFailure,
 };
 use termihub_core::protocol::errors::UpdateRefusal;
 use thiserror::Error;
@@ -723,6 +723,17 @@ impl TerminalError {
         RefusedHostKey::from_message(&self.display_message())
     }
 
+    /// The cause of an SSH sign-in failure (#8841, #8842), read from the
+    /// failure's own message; `None` for every other error, and for an auth
+    /// failure whose message names no cause (another backend's, an older
+    /// agent's).
+    pub(crate) fn ssh_auth_failure(&self) -> Option<SshAuthFailure> {
+        if self.code() != IpcErrorCode::AuthFailed {
+            return None;
+        }
+        SshAuthFailure::from_message(&self.display_message())
+    }
+
     /// Map a core [`SessionError`] to a [`TerminalError`] for a **direct
     /// terminal connect**, preserving the typed [`SessionError::AuthFailed`] as
     /// [`TerminalError::AuthFailed`] and [`SessionError::ConnectionFailed`] as a
@@ -731,7 +742,7 @@ impl TerminalError {
     /// `SpawnFailed` representation, so non-auth error text is unchanged.
     pub fn from_session_spawn(err: SessionError) -> Self {
         match err {
-            SessionError::AuthFailed => TerminalError::AuthFailed(err_display(&err)),
+            ref e if e.is_auth_failed() => TerminalError::AuthFailed(err_display(e)),
             // A dismissed keyboard-interactive prompt is a user cancel, never an
             // auth failure — no stored-credential discard (#3371).
             SessionError::AuthCancelled => TerminalError::Cancelled,
@@ -754,7 +765,7 @@ impl TerminalError {
     /// existing `"SSH error: …"` prefix for every non-auth failure).
     pub fn from_session_ssh(err: SessionError) -> Self {
         match err {
-            SessionError::AuthFailed => TerminalError::AuthFailed(err_display(&err)),
+            ref e if e.is_auth_failed() => TerminalError::AuthFailed(err_display(e)),
             SessionError::AuthCancelled => TerminalError::Cancelled,
             SessionError::SecondFactorFailed => TerminalError::SecondFactorFailed,
             SessionError::ConnectionFailed(msg) => TerminalError::unreachable(msg),
@@ -790,7 +801,9 @@ impl serde::Serialize for TerminalError {
     ///   stripped, so frontend paths reading `.message` are unaffected.
     /// - `details` carries a structured payload where one exists, else `null`:
     ///   `{ refusedHostKey: { keyType, fingerprint } }` for a host key revoked
-    ///   in known_hosts (#7859), so the failure screen can show and copy it.
+    ///   in known_hosts (#7859), so the failure screen can show and copy it;
+    ///   `{ authFailure: { reason, acceptedMethods } }` for an SSH sign-in
+    ///   failure whose cause is known (#8841, #8842).
     ///
     /// The frontend `parseBackendError` shim reads both this object shape and the
     /// legacy string during the migration.
@@ -804,7 +817,11 @@ impl serde::Serialize for TerminalError {
         envelope.serialize_field("message", &self.display_message())?;
         let details = self
             .refused_host_key()
-            .map(|key| serde_json::json!({ "refusedHostKey": key }));
+            .map(|key| serde_json::json!({ "refusedHostKey": key }))
+            .or_else(|| {
+                self.ssh_auth_failure()
+                    .map(|failure| serde_json::json!({ "authFailure": failure }))
+            });
         envelope.serialize_field("details", &details)?;
         envelope.end()
     }
@@ -1460,6 +1477,47 @@ mod tests {
         assert_ne!(timed_out.code(), reported);
         assert_ne!(timed_out.code(), closed);
         assert_ne!(reported, closed);
+    }
+
+    /// An SSH sign-in failure with its cause stays `auth_failed` and carries
+    /// the cause in `details`, whether the desktop signed in or an agent did
+    /// and relayed the message (#8841, #8842).
+    #[test]
+    fn an_ssh_auth_failure_carries_its_cause_in_details() {
+        use termihub_core::errors::SshAuthFailureReason;
+        let failure = SshAuthFailure {
+            reason: SshAuthFailureReason::MethodNotOffered,
+            accepted_methods: vec!["publickey".to_string(), "keyboard-interactive".to_string()],
+        };
+        for err in [
+            TerminalError::from_session_ssh(SessionError::SshAuthFailed(failure.clone())),
+            TerminalError::from_session_spawn(SessionError::SshAuthFailed(failure.clone())),
+            // An agent-hosted session: the agent relays the message.
+            TerminalError::AuthFailed(failure.message()),
+        ] {
+            assert_eq!(err.code(), IpcErrorCode::AuthFailed);
+            assert_eq!(err.ssh_auth_failure(), Some(failure.clone()));
+            let value = serde_json::to_value(&err).expect("serialize");
+            assert_eq!(value["code"], "auth_failed");
+            assert_eq!(
+                value["details"]["authFailure"]["reason"],
+                "methodNotOffered"
+            );
+            assert_eq!(
+                value["details"]["authFailure"]["acceptedMethods"],
+                serde_json::json!(["publickey", "keyboard-interactive"])
+            );
+        }
+        // A wrong passphrase is told apart from a refused key.
+        let wrong = TerminalError::from_session_spawn(SessionError::SshAuthFailed(
+            SshAuthFailure::passphrase_wrong(),
+        ));
+        let value = serde_json::to_value(&wrong).expect("serialize");
+        assert_eq!(value["details"]["authFailure"]["reason"], "passphraseWrong");
+        // A plain rejection has no details, as before.
+        let plain = TerminalError::from_session_spawn(SessionError::AuthFailed);
+        assert_eq!(plain.ssh_auth_failure(), None);
+        assert!(serde_json::to_value(&plain).expect("serialize")["details"].is_null());
     }
 
     /// A host key revoked in known_hosts carries the refused key in the

@@ -27,6 +27,7 @@
 
 import { t, tf, type MessageId } from "@/i18n/catalog";
 import type { IpcErrorCode } from "@/types/generated/IpcErrorCode";
+import type { SshAuthFailure } from "@/types/generated/SshAuthFailure";
 import type { Platform } from "@/utils/platform";
 import { sshAgentStartCommand } from "@/utils/sshAgentSetup";
 
@@ -57,6 +58,8 @@ export type BackendFamily =
  */
 export type ConnectionErrorKind =
   | "auth"
+  | "auth-passphrase"
+  | "auth-method"
   | "agent-auth"
   | "timeout"
   | "not-found"
@@ -220,6 +223,9 @@ const HINT_LED_KINDS: ReadonlySet<ConnectionErrorKind> = new Set([
   // The heading names the image and the hint says what to check; the
   // engine's pull error goes behind Details (#8754).
   "image-unavailable",
+  // The heading names the method and the hint what the server accepts; the
+  // backend's sentence goes behind Details (#8842).
+  "auth-method",
 ]);
 
 /**
@@ -319,6 +325,16 @@ export function connectionErrorHeading(
       return family === "ssh" && authMethod === "key"
         ? t("connection.heading.auth.key")
         : t("connection.heading.auth");
+    // The passphrase does not unlock the key (#8841).
+    case "auth-passphrase":
+      return t("connection.heading.auth.passphrase");
+    // The server does not accept the sign-in method at all (#8842).
+    case "auth-method":
+      if (authMethod === "password") return t("connection.heading.auth.methodPassword");
+      if (authMethod === "key" || authMethod === "agent") {
+        return t("connection.heading.auth.methodKey");
+      }
+      return t("connection.heading.auth.method");
     case "refused":
       return t("connection.heading.refused");
     case "unreachable":
@@ -479,10 +495,57 @@ function wslTimeoutHint(context: ConnectionErrorHintContext): ConnectionErrorHin
 /**
  * Map a backend error code (as returned by `parseBackendError(err).code`) to
  * its {@link ConnectionErrorKind}. An absent or unrecognised code is `other`.
+ * An SSH auth failure's `authFailure` cause (#8841, #8842) refines `auth`: a
+ * passphrase that does not unlock the key is `auth-passphrase`, a method the
+ * server does not accept `auth-method`; a refused key stays `auth`.
  */
-export function connectionErrorKindFromCode(code: string | undefined): ConnectionErrorKind {
+export function connectionErrorKindFromCode(
+  code: string | undefined,
+  authFailure?: SshAuthFailure
+): ConnectionErrorKind {
   if (!code) return "other";
-  return CODE_TO_KIND[code as IpcErrorCode] ?? "other";
+  const kind = CODE_TO_KIND[code as IpcErrorCode] ?? "other";
+  if (kind !== "auth" || !authFailure) return kind;
+  switch (authFailure.reason) {
+    case "passphraseWrong":
+      return "auth-passphrase";
+    case "methodNotOffered":
+      return "auth-method";
+    default:
+      return kind;
+  }
+}
+
+/** Whether `kind` is a rejected sign-in a new secret can fix (#8841). */
+export function isSecretRejectionKind(kind: ConnectionErrorKind): boolean {
+  return kind === "auth" || kind === "auth-passphrase";
+}
+
+/** The plain name of each SSH sign-in method (#8842). */
+const AUTH_METHOD_NAMES: Readonly<Record<string, MessageId>> = {
+  publickey: "auth.method.publickey",
+  password: "auth.method.password",
+  "keyboard-interactive": "auth.method.keyboardInteractive",
+  hostbased: "auth.method.hostbased",
+  "gssapi-with-mic": "auth.method.gssapi",
+};
+
+/**
+ * The plain names of SSH sign-in methods, comma-separated (#8842):
+ * "public key, password". An unknown method keeps its SSH name.
+ */
+export function authMethodNames(methods: readonly string[]): string {
+  return methods
+    .map((method) => {
+      const id = AUTH_METHOD_NAMES[method];
+      return id ? t(id) : method;
+    })
+    .join(", ");
+}
+
+/** The file name of a key path, for a hint that names the key (#8841). */
+function keyFileName(path: string): string {
+  return path.split(/[\\/]/).pop() || path;
 }
 
 /**
@@ -565,6 +628,11 @@ export interface ConnectionErrorHintContext {
    * security negotiation says what to set instead (#7108).
    */
   securityMode?: string;
+  /**
+   * The sign-in methods an SSH server said it accepts (#8842), by their SSH
+   * names (`publickey`, `password`, …), for an `auth-method` failure.
+   */
+  acceptedAuthMethods?: readonly string[];
 }
 
 /**
@@ -671,6 +739,25 @@ export function connectionErrorHint(
       return family === "ssh" || family === "unknown"
         ? { text: t("connection.hint.auth.remote") }
         : null;
+    // Only SSH reports these causes (#8841, #8842).
+    case "auth-passphrase": {
+      if (family !== "ssh" && family !== "unknown") return null;
+      const key = context.keyPath?.trim();
+      return {
+        text: key
+          ? tf("connection.hint.auth.passphraseNamed", { key: keyFileName(key) })
+          : t("connection.hint.auth.passphrase"),
+      };
+    }
+    case "auth-method":
+      if (family !== "ssh" && family !== "unknown") return null;
+      return context.acceptedAuthMethods?.length
+        ? {
+            text: tf("connection.hint.auth.methodAccepts", {
+              methods: authMethodNames(context.acceptedAuthMethods),
+            }),
+          }
+        : { text: t("connection.hint.auth.methodNone") };
     case "agent-auth":
       // The ssh-agent remedy is SSH-specific; never leak it onto telnet/serial
       // (#2088).
@@ -843,6 +930,12 @@ export function editFieldsForFailure(
       return ["proxyHost", "sshProxyHost"];
     case "auth":
       return ["username", "sshUsername"];
+    // The sign-in method the server does not accept (#8842).
+    case "auth-method":
+      return ["authMethod", "sshAuthMethod"];
+    // A passphrase that does not unlock the key: the key may be the wrong one.
+    case "auth-passphrase":
+      return ["keyPath", "sshKeyPath"];
     case "runtime-unavailable":
       return family === "docker" ? ["runtime"] : defaultEditFields(family);
     // An image the runtime could not get is fixed in the Image setting (#8754).

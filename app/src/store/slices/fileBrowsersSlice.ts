@@ -9,7 +9,6 @@ import {
 import { currentFileBrowsersView, mirrorFileBrowserIntent } from "@/store/fileBrowsersBridge";
 
 import type { AppState, FileClipboard } from "../appStore";
-import { errorMessage } from "@/utils/errorMessage";
 import { parseBackendError } from "@/utils/backendErrorCode";
 import { listingFailureMessage } from "@/utils/fileOpError";
 import type { IpcErrorCode } from "@/types/generated/IpcErrorCode";
@@ -29,13 +28,14 @@ export const FILES_AGENT_OUTDATED_MESSAGE =
 /**
  * The message a failed session listing shows: an outdated remote agent gets
  * an actionable "update the agent" text, anything else a plain sentence per
- * cause followed by the server's own words (#6592).
+ * cause followed by the server's own words (#6592), naming `path`, the folder
+ * it tried to open (#8804).
  */
-export function sessionListErrorMessage(err: unknown): string {
+export function sessionListErrorMessage(err: unknown, path?: string): string {
   if (parseBackendError(err).code === AGENT_OUTDATED_CODE) {
     return FILES_AGENT_OUTDATED_MESSAGE;
   }
-  return listingFailureMessage(err);
+  return listingFailureMessage(err, path);
 }
 
 // Per-pane monotonic request sequence for the file-browser list operations.
@@ -251,7 +251,7 @@ export const createFileBrowsersSlice: StateCreator<AppState, [], [], FileBrowser
     } catch (err) {
       if (requestSeq !== localFileBrowserRequestSeq) return;
       localPendingPath = null;
-      const message = errorMessage(err);
+      const message = listingFailureMessage(err, normalizedPath);
       mirrorFileBrowserIntent("fileBrowser.loadFailed", { pane: "local", error: message });
     }
   },
@@ -275,7 +275,7 @@ export const createFileBrowsersSlice: StateCreator<AppState, [], [], FileBrowser
     } catch (err) {
       if (requestSeq !== localFileBrowserRequestSeq) return;
       localPendingPath = null;
-      const message = errorMessage(err);
+      const message = listingFailureMessage(err, localCurrentPath);
       mirrorFileBrowserIntent("fileBrowser.loadFailed", { pane: "local", error: message });
     }
   },
@@ -306,7 +306,7 @@ export const createFileBrowsersSlice: StateCreator<AppState, [], [], FileBrowser
       if (requestSeq !== sessionFileBrowserRequestSeq) return;
       sessionPending = null;
       settleLoadMore(get().sessionListingMore, set);
-      const message = sessionListErrorMessage(err);
+      const message = sessionListErrorMessage(err, path);
       mirrorFileBrowserIntent("fileBrowser.loadFailed", { pane: "session", error: message });
     }
   },
@@ -350,7 +350,7 @@ export const createFileBrowsersSlice: StateCreator<AppState, [], [], FileBrowser
       if (requestSeq !== sessionFileBrowserRequestSeq) return;
       sessionPending = null;
       settleLoadMore(get().sessionListingMore, set);
-      const message = sessionListErrorMessage(err);
+      const message = sessionListErrorMessage(err, sessionCurrentPath);
       mirrorFileBrowserIntent("fileBrowser.loadFailed", { pane: "session", error: message });
     }
   },

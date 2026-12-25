@@ -5,7 +5,7 @@
   **Show in folder**; **Settings → Terminal → Session transcripts** has **Open transcripts
   folder**. An automatic per-connection log shows the chip and tab mark like a manual one.
 
-<!-- system-test-gap: #8823 session logging writes a file; the real-app bridge test is tracked there -->
+<!-- system-test: tests/system/tests/test_session_logging.py -->
 
 ### Fixed
 

@@ -96,6 +96,10 @@ const KIND_TO_CATEGORY: Partial<Record<ConnectionErrorKind, AgentErrorCategory>>
   dns: "dns",
   timeout: "timeout",
   auth: "auth-failure",
+  // A wrong key passphrase and a method the server does not accept (#8841,
+  // #8842) are rejected sign-ins too.
+  "auth-passphrase": "auth-failure",
+  "auth-method": "auth-failure",
   "agent-auth": "agent-auth",
   "host-key-rejected": "host-key-rejected",
   "host-key-revoked": "host-key-revoked",
@@ -173,10 +177,12 @@ export function classifyAgentError(error: unknown): ClassifiedAgentError {
         hint: null,
       };
     }
-    const kind = connectionErrorKindFromCode(parsed.code);
+    const kind = connectionErrorKindFromCode(parsed.code, parsed.authFailure);
     const category = KIND_TO_CATEGORY[kind];
     if (category) {
-      const hint = connectionErrorHint("ssh", kind, getPlatform());
+      const hint = connectionErrorHint("ssh", kind, getPlatform(), {
+        ...(parsed.authFailure && { acceptedAuthMethods: parsed.authFailure.acceptedMethods }),
+      });
       return {
         category,
         title: sharedTitle(kind, hint),

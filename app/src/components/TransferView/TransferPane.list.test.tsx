@@ -19,6 +19,7 @@ import { TooltipProvider, toast } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import { setupVirtualListSizing } from "@/test/virtualListSize";
 import { findFileBrowserAction } from "@/test/fileBrowserMenu";
+import { trashReceipt } from "@/test/fileBrowserBackend";
 import { TransferPane } from "./TransferPane";
 import type { PaneListing } from "./usePaneListing";
 
@@ -71,7 +72,10 @@ function makeListing(entries: FileEntry[]): PaneListing {
       rename: vi.fn(() => Promise.resolve()),
       remove: vi.fn(() => Promise.resolve()),
       // Only the local pane has a Trash (#8802).
-      trash: pane.side === "local" ? vi.fn(() => Promise.resolve()) : undefined,
+      trash:
+        pane.side === "local"
+          ? vi.fn((entry: FileEntry) => Promise.resolve(trashReceipt(entry.path)))
+          : undefined,
     },
   };
 }
@@ -125,6 +129,23 @@ async function key(k: string, init: KeyboardEventInit = {}) {
   await act(async () => {
     list.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, ...init }));
   });
+}
+
+/**
+ * Choose the open menu's "New folder". The field opens once the menu has
+ * handed focus back, on Radix's own timer (#8803): that timer is faked so the
+ * hand-over runs inside `act`.
+ */
+async function chooseNewFolder() {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    await click(q(`transfer-pane-${pane.side}-menu-new-folder`));
+    await act(async () => {
+      vi.runOnlyPendingTimers();
+    });
+  } finally {
+    vi.useRealTimers();
+  }
 }
 
 async function type(el: HTMLElement | null, value: string) {
@@ -255,7 +276,6 @@ describe("TransferPane list (#6643)", () => {
     await key("F2");
     const input = q("transfer-pane-local-rename-input") as HTMLInputElement;
     expect(input.value).toBe("a.txt");
-    expect(q("transfer-pane-local-name-dialog")).toBeNull();
     const enter = () =>
       act(async () => {
         input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
@@ -263,6 +283,14 @@ describe("TransferPane list (#6643)", () => {
     await type(input, "docs");
     await enter();
     expect(document.body.textContent).toContain("“docs” already exists here.");
+    // The sidebar's rules (#8803): no separator, no "..".
+    await type(input, "x/b.txt");
+    await enter();
+    expect(q("inline-rename-error")?.textContent).toBe("A name cannot contain / or \\.");
+    await type(input, "..");
+    await enter();
+    expect(q("inline-rename-error")?.textContent).toBe("“..” is not a valid name.");
+    expect(listing.ops.rename).not.toHaveBeenCalled();
     await type(input, "b.txt");
     await enter();
     expect(listing.ops.rename).toHaveBeenCalledWith("/home/a.txt", "/home/b.txt");
@@ -356,13 +384,104 @@ describe("TransferPane list (#6643)", () => {
     for (const item of ["open", "rename", "delete", "delete-permanently", "new-folder"]) {
       expect(q(`transfer-pane-local-menu-${item}`), item).not.toBeNull();
     }
-    await click(q("transfer-pane-local-menu-new-folder"));
-    const input = q("transfer-pane-local-name-dialog-input");
+    await chooseNewFolder();
+    const input = q("transfer-pane-local-new-folder-input");
     expect(input).not.toBeNull();
     await type(input, "fresh");
     await act(async () => {
       input!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     });
     expect(listing.ops.mkdir).toHaveBeenCalledWith("/home/fresh");
+    expect(q("transfer-pane-local-new-folder-input")).toBeNull();
+  });
+
+  describe("new folder names (#8803)", () => {
+    async function openNewFolder() {
+      const row = q(`transfer-pane-${pane.side}-row-docs`)!;
+      await act(async () => {
+        row.dispatchEvent(
+          new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 })
+        );
+      });
+      await chooseNewFolder();
+      const input = q(`transfer-pane-${pane.side}-new-folder-input`) as HTMLInputElement;
+      // The inline row of the list, on the rename field: no dialog.
+      expect(input.closest(".file-list__new-entry")).not.toBeNull();
+      expect(input.closest("[data-inline-rename]")).not.toBeNull();
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+      return input;
+    }
+    async function enter(input: HTMLInputElement, value: string) {
+      await type(input, value);
+      await act(async () => {
+        input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      });
+    }
+
+    it("refuses /, .. and an existing name in the field", async () => {
+      await render(SMALL);
+      const input = await openNewFolder();
+      await enter(input, "a/b");
+      expect(q("inline-rename-error")?.textContent).toBe("A name cannot contain / or \\.");
+      await enter(input, "..");
+      expect(q("inline-rename-error")?.textContent).toBe("“..” is not a valid name.");
+      await enter(input, "docs");
+      expect(q("inline-rename-error")?.textContent).toBe("“docs” already exists here.");
+      expect(listing.ops.mkdir).not.toHaveBeenCalled();
+    });
+
+    describe("on Windows (#8836)", () => {
+      let agent: { mockRestore: () => void };
+      beforeEach(() => {
+        agent = vi
+          .spyOn(window.navigator, "userAgent", "get")
+          .mockReturnValue("Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
+      });
+      afterEach(() => {
+        agent.mockRestore();
+        pane = { side: "local", title: "Local" };
+      });
+
+      it("refuses names Windows can't hold in the local pane", async () => {
+        await render(SMALL);
+        const input = await openNewFolder();
+        await enter(input, "COM1");
+        expect(q("inline-rename-error")?.textContent).toBe(
+          "“COM1” is reserved by Windows. Choose another name."
+        );
+        await enter(input, "a:b");
+        expect(q("inline-rename-error")?.textContent).toBe(
+          'A name on Windows cannot contain < > : " | ? or *.'
+        );
+        await enter(input, "notes.");
+        expect(q("inline-rename-error")?.textContent).toBe(
+          "A name on Windows cannot end with a dot or a space."
+        );
+        expect(listing.ops.mkdir).not.toHaveBeenCalled();
+      });
+
+      it("keeps the POSIX rules in the remote pane", async () => {
+        pane = { side: "remote", title: "host" };
+        await render(SMALL);
+        const input = await openNewFolder();
+        await enter(input, "CON");
+        expect(listing.ops.mkdir).toHaveBeenCalledWith("/home/CON");
+      });
+    });
+
+    it("keeps the field on the typed name when the folder cannot be made", async () => {
+      await render(SMALL);
+      vi.mocked(listing.ops.mkdir).mockRejectedValueOnce(new Error("permission denied"));
+      const input = await openNewFolder();
+      await enter(input, "locked");
+      expect(listing.ops.mkdir).toHaveBeenCalledWith("/home/locked");
+      const field = q("transfer-pane-local-new-folder-input") as HTMLInputElement;
+      expect(field.value).toBe("locked");
+      expect(q("inline-rename-error")?.textContent).toContain("locked");
+      // Fixed and tried again, it closes once the folder exists.
+      await enter(field, "open");
+      expect(listing.ops.mkdir).toHaveBeenCalledWith("/home/open");
+      expect(q("transfer-pane-local-new-folder-input")).toBeNull();
+    });
   });
 });

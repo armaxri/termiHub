@@ -4,7 +4,9 @@ import {
   ContextMenuRoot,
   ContextMenuTrigger,
   EmptyState,
+  MenuAfterCloseContext,
   Spinner,
+  useMenuAfterClose,
 } from "@/components/ui";
 import {
   FileListEmpty,
@@ -171,6 +173,8 @@ export function TransferPane({
   const reducedMotion = usePrefersReducedMotion();
   const [bookmarksManageOpen, setBookmarksManageOpen] = useState(false);
   const actions = usePaneFileActions(side, listing, side === "remote" ? title : null);
+  // The empty space's menu opens the new-folder field once it has closed (#8803).
+  const emptyMenu = useMenuAfterClose();
   const { setNodeRef: setDropRef, highlight: dropHighlight } = useFileDropTarget(
     `transfer-pane-${side}`,
     { type: "file-dest", destDir: path, origin: side }
@@ -413,6 +417,7 @@ export function TransferPane({
           onRetry={listing.retry}
           onDismiss={listing.dismissError}
           testIdPrefix={`transfer-pane-${side}-error`}
+          currentFolder={path}
           data-testid={`transfer-pane-${side}-error`}
         />
       )}
@@ -439,13 +444,14 @@ export function TransferPane({
               >
                 {/* While a listing failed, the last folder's rows are not
                     shown under the error as if they were its contents (#8389). */}
+                {!error && actions.newFolderSlot}
                 {error ? null : loading && listing.entries.length === 0 ? (
                   <div className="transfer-pane__loading">
                     <Spinner size="sm" />
                   </div>
                 ) : entries.length === 0 ? (
                   // A search that hides every row says so under its field (#8572).
-                  nothingMatches ? null : (
+                  nothingMatches || actions.newFolderSlot ? null : (
                     <FileListEmpty />
                   )
                 ) : (
@@ -471,8 +477,10 @@ export function TransferPane({
                 )}
               </div>
             </ContextMenuTrigger>
-            <ContextMenuContent>
-              <PaneNewFolderItem side={side} onNewFolder={actions.newFolder} />
+            <ContextMenuContent onCloseAutoFocus={emptyMenu.onCloseAutoFocus}>
+              <MenuAfterCloseContext.Provider value={emptyMenu}>
+                <PaneNewFolderItem side={side} onNewFolder={actions.newFolder} />
+              </MenuAfterCloseContext.Provider>
             </ContextMenuContent>
           </ContextMenuRoot>
           {selectedIds.size > 1 && (

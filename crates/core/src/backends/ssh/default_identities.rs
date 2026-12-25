@@ -181,7 +181,7 @@ fn load(
     // Never unattended here: an encrypted key without a passphrase was
     // skipped above, so no load below could ask for one.
     super::key_load::load_private_key(path, display, passphrase, false).map_err(|e| match e {
-        SessionError::AuthFailed => TriedOutcome::WrongPassphrase,
+        e if e.is_auth_failed() => TriedOutcome::WrongPassphrase,
         other => TriedOutcome::Unusable(other.to_string()),
     })
 }

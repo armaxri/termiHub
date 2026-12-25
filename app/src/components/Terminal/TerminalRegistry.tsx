@@ -20,7 +20,14 @@ import {
   readText as readClipboard,
   writeText as writeClipboard,
 } from "@tauri-apps/plugin-clipboard-manager";
-import { sendInput } from "@/services/api";
+import { resizeTerminal, sendInput } from "@/services/api";
+import { toast } from "@/components/ui/Toast";
+import {
+  clearKeepingPrompt,
+  nudgeSessionSize,
+  softResetTerminal,
+  wipeTerminal,
+} from "./terminalClearReset";
 import { sendInputDetached } from "@/services/detachedSessionInput";
 import { echoLocalInput } from "@/services/serialLocalEcho";
 import { reserveSessionInputSlot, type SessionInputSlot } from "@/services/sessionInputGate";
@@ -45,6 +52,12 @@ import {
 } from "./terminalSearchSteps";
 import { errorMessage } from "@/utils/errorMessage";
 import { clock } from "@/utils/clock";
+import {
+  copyTerminalOutput,
+  copyTerminalSelection,
+  readClipboardForPaste,
+  reportCopySelectionFailure,
+} from "./terminalClipboardFeedback";
 import { getComposedLayout } from "@/store/layoutHelpers";
 import { findLeafByTab } from "@/utils/panelTree";
 import {
@@ -160,8 +173,20 @@ interface TerminalRegistryContextType {
   getTerminalHandles: (tabId: string) => TerminalHandles | undefined;
   /** Focus the xterm instance for a tab so it receives keyboard input. */
   focusTerminal: (tabId: string) => void;
-  /** Clear the terminal scrollback and screen for a tab. */
-  clearTerminal: (tabId: string) => void;
+  /**
+   * Clear a tab's scrollback and the screen above the prompt line, which moves
+   * to the top (#8832). Leaves a full-screen program's alternate screen alone
+   * and says so. `includeCursorLine` erases the prompt line too, for a terminal
+   * about to be repainted from the session's scrollback (Reclaim).
+   */
+  clearTerminal: (tabId: string, options?: { includeCursorLine?: boolean }) => void;
+  /**
+   * Reset a tab's terminal emulator after a program left it garbled (#8832):
+   * charset, modes, mouse reporting, cursor, alternate screen. Keeps the
+   * scrollback and the session, and nudges the session's size so the program
+   * redraws.
+   */
+  resetTerminal: (tabId: string) => void;
   /**
    * Read a terminal's reconstructed logical-line text, or `undefined` when no
    * terminal is registered for the tab. Used by the in-app test bridge to assert
@@ -186,7 +211,10 @@ interface TerminalRegistryContextType {
   getTerminalViewport: (tabId: string) => { viewportY: number; baseY: number } | undefined;
   /** Save terminal buffer content to a file via native save dialog. */
   saveTerminalToFile: (tabId: string) => Promise<void>;
-  /** Copy terminal buffer content to the clipboard. */
+  /**
+   * Copy terminal buffer content to the clipboard. Confirms with a toast, says
+   * so when there is nothing to copy, and reports a failed write; never rejects.
+   */
   copyTerminalToClipboard: (tabId: string) => Promise<void>;
   /** Open the terminal buffer content in a new unsaved (scratch) editor tab. */
   openTerminalInEditor: (tabId: string, tabTitle: string) => void;
@@ -202,7 +230,10 @@ interface TerminalRegistryContextType {
   isMouseReportingActive: (tabId: string) => boolean;
   /** Select the entire terminal buffer (no-op if the tab has no terminal). */
   selectAllInTerminal: (tabId: string) => void;
-  /** Copy the current text selection to the clipboard (no-op if nothing selected). */
+  /**
+   * Copy the current text selection to the clipboard (no-op if nothing selected).
+   * A failed write raises the "Couldn't copy selection" toast; never rejects.
+   */
   copySelectionToClipboard: (tabId: string) => Promise<void>;
   /**
    * Resolve a tab's live backend session ID, or `undefined` when no session is
@@ -218,7 +249,8 @@ interface TerminalRegistryContextType {
   /**
    * Paste into a terminal by sending it as input. Pastes `text` when given (the
    * Linux primary selection on middle-click, #6755), otherwise the clipboard.
-   * Either way the paste safety checks apply.
+   * Either way the paste safety checks apply. A clipboard that can't be read or
+   * holds no text is reported with a toast; never rejects.
    */
   pasteToTerminal: (tabId: string, text?: string) => Promise<void>;
   /**
@@ -465,23 +497,41 @@ export function TerminalPortalProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const clearTerminal = useCallback((tabId: string) => {
+  const clearTerminal = useCallback((tabId: string, options?: { includeCursorLine?: boolean }) => {
     const xterm = xtermRegistryRef.current.get(tabId);
-    if (xterm) {
-      // \x1b[2J erases the entire viewport including the current line.  Without
-      // this, xterm.js v6's clear() preserves the cursor line as the "new first
-      // line", leaving the shell prompt visible as a ghost element.
-      // \x1b[H moves the cursor to (0,0) so subsequent output starts at the top.
-      // xterm.clear() is called in the write callback so the VT erase is fully
-      // processed before the scrollback is purged.
-      xterm.write("\x1b[2J\x1b[H", () => {
-        xterm.clear();
-        requestAnimationFrame(() => {
-          // Skip an xterm disposed before this frame (see fitTerminal, #5464).
-          if (xtermRegistryRef.current.get(tabId) === xterm) xterm.scrollToBottom();
-        });
+    if (!xterm) return;
+    const scrollToBottomNextFrame = () =>
+      requestAnimationFrame(() => {
+        // Skip an xterm disposed before this frame (see fitTerminal, #5464).
+        if (xtermRegistryRef.current.get(tabId) === xterm) xterm.scrollToBottom();
       });
+    if (options?.includeCursorLine) {
+      wipeTerminal(xterm, scrollToBottomNextFrame);
+      return;
     }
+    clearKeepingPrompt(xterm, (cleared) => {
+      if (cleared) {
+        scrollToBottomNextFrame();
+        return;
+      }
+      // toast-policy: explains-outcome — Clear did nothing, and this says why
+      toast.info("A full-screen program is running, so Clear left its screen alone");
+    });
+  }, []);
+
+  const resetTerminal = useCallback((tabId: string) => {
+    const xterm = xtermRegistryRef.current.get(tabId);
+    if (!xterm) return;
+    softResetTerminal(xterm, () => {
+      if (xtermRegistryRef.current.get(tabId) !== xterm) return;
+      xterm.refresh(0, Math.max(0, xterm.rows - 1));
+      const sessionId = sessionRegistryRef.current.get(tabId);
+      if (!sessionId) return;
+      nudgeSessionSize(xterm, (cols, rows) => resizeTerminal(sessionId, cols, rows)).catch(
+        (err: unknown) =>
+          frontendLog("terminal", `reset: resize nudge failed tab=${tabId}: ${errorMessage(err)}`)
+      );
+    });
   }, []);
 
   const getTerminalContent = useCallback(
@@ -542,12 +592,13 @@ export function TerminalPortalProvider({ children }: { children: ReactNode }) {
   const copyTerminalToClipboard = useCallback(
     async (tabId: string) => {
       const content = getTerminalContent(tabId);
-      if (!content) return;
+      if (content === undefined) return;
 
       // Use the Tauri clipboard plugin (like paste) rather than the web
       // clipboard API: navigator.clipboard.writeText rejects on macOS/WKWebView
-      // when the document isn't focused, silently dropping the copy.
-      await writeClipboard(content);
+      // when the document isn't focused, silently dropping the copy. The
+      // helper confirms the copy, or says why it did not happen (#8833).
+      await copyTerminalOutput(content, writeClipboard);
     },
     [getTerminalContent]
   );
@@ -596,7 +647,13 @@ export function TerminalPortalProvider({ children }: { children: ReactNode }) {
 
       // See copyTerminalToClipboard: route through the OS clipboard so the copy
       // lands even when the window isn't focused (web clipboard rejects there).
-      await writeClipboard(selection);
+      // A failed write raises the same toast as every other selection copy
+      // (#8833); the selection stays, so the user still sees what was copied.
+      await copyTerminalSelection(selection, {
+        writeClipboard,
+        clearSelection: () => {},
+        reportError: reportCopySelectionFailure,
+      });
     },
     [getTerminalSelection]
   );
@@ -682,13 +739,9 @@ export function TerminalPortalProvider({ children }: { children: ReactNode }) {
         recorded?.cancel();
       };
 
-      let text: string;
-      try {
-        text = provided ?? (await readClipboard());
-      } catch (err) {
-        releaseSlots();
-        throw err;
-      }
+      // A clipboard that can't be read or holds no text (an image, copied
+      // files) says so, once per accepted paste (#8833).
+      const text = provided ?? (await readClipboardForPaste(readClipboard));
       if (!text) {
         releaseSlots();
         return;
@@ -892,6 +945,7 @@ export function TerminalPortalProvider({ children }: { children: ReactNode }) {
       focusTerminal,
       fitTerminal,
       clearTerminal,
+      resetTerminal,
       getTerminalContent,
       scrollTerminal,
       getTerminalViewport,
@@ -924,6 +978,7 @@ export function TerminalPortalProvider({ children }: { children: ReactNode }) {
       focusTerminal,
       fitTerminal,
       clearTerminal,
+      resetTerminal,
       getTerminalContent,
       scrollTerminal,
       getTerminalViewport,

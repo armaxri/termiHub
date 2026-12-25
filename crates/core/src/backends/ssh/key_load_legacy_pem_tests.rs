@@ -114,7 +114,15 @@ fn encrypted_legacy_pem_ec_keys_with_a_wrong_passphrase_are_auth_failed() {
     for (name, _) in ENCRYPTED {
         for wrong in ["wrong-passphrase", ""] {
             let err = load(name, Some(wrong)).expect_err(name);
-            assert!(matches!(err, SessionError::AuthFailed), "{name}: {err:?}");
+            // Told apart from a key the server refused (#8841).
+            assert!(
+                matches!(
+                    &err,
+                    SessionError::SshAuthFailed(f)
+                        if f.reason == crate::errors::SshAuthFailureReason::PassphraseWrong
+                ),
+                "{name}: {err:?}"
+            );
         }
     }
 }

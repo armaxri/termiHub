@@ -94,7 +94,7 @@ describe("export helpers", () => {
     startedAt: "2026-09-26T10:00:00Z",
     endedAt: "2026-09-26T10:00:01Z",
     status: "completed",
-    summary: "1 A record(s)",
+    summary: "1 A record",
     result: { columns: ["type", "value"], rows: [["A", "1.2.3.4"]], totalRows: 1 },
   };
 

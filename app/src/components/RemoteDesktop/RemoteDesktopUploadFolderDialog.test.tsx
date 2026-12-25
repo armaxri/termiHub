@@ -115,7 +115,8 @@ describe("RemoteDesktopUploadFolderDialog (#8479)", () => {
     await flushAsync();
     const error = q("remote-desktop-folder-picker-error");
     expect(error?.getAttribute("role")).toBe("alert");
-    expect(error?.textContent).toContain("Couldn't open this folder");
+    // It names the folder it tried (#8804).
+    expect(error?.textContent).toContain("Couldn't open “Desktop”");
     // The folder could not be read: nothing to choose files for.
     expect(submit().disabled).toBe(true);
     // Nothing to go back to, so Retry is the one action.

@@ -1,3 +1,4 @@
+import type { TrashReceipt } from "@/types/generated/TrashReceipt";
 import {
   localDelete,
   localListDir,
@@ -23,8 +24,11 @@ export interface PaneFileOps {
   rename: (oldPath: string, newPath: string) => Promise<void>;
   /** Delete `entry` for good. */
   remove: (entry: FileEntry) => Promise<void>;
-  /** Move `entry` to the OS Trash (#8802); only the local pane has one. */
-  trash?: (entry: FileEntry) => Promise<void>;
+  /**
+   * Move `entry` to the OS Trash (#8802); only the local pane has one. The
+   * receipt lets the delete toast offer Undo (#8812).
+   */
+  trash?: (entry: FileEntry) => Promise<TrashReceipt>;
 }
 
 /** Operations that refuse: the remote pane without a session. */
@@ -54,24 +58,4 @@ export function paneFileOps(side: PaneSide, sessionId: string | null): PaneFileO
     rename: (oldPath, newPath) => sessionRenameFile(sessionId, oldPath, newPath),
     remove: (entry) => sessionDeleteFile(sessionId, entry.path),
   };
-}
-
-/**
- * Why `name` cannot name an entry in a folder holding `existing` (names), or
- * `null` when it can. `current` is the entry's own name on a rename: keeping it
- * is not a clash.
- */
-export function entryNameError(
-  name: string,
-  existing: readonly string[],
-  current?: string
-): string | null {
-  const trimmed = name.trim();
-  if (!trimmed) return "Enter a name.";
-  if (trimmed === "." || trimmed === "..") return `“${trimmed}” is not a valid name.`;
-  if (/[/\\]/.test(trimmed)) return "A name cannot contain / or \\.";
-  if (trimmed !== current && existing.includes(trimmed)) {
-    return `“${trimmed}” already exists here.`;
-  }
-  return null;
 }

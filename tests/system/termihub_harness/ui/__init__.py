@@ -38,6 +38,7 @@ Mixin → concern:
 - :class:`WindowsUi`         — multi-window: open / move a tab into / close a native window
 - :class:`OsInputUi`         — real OS keys / clicks / drags aimed at the test instance's PID
 - :class:`OsDropUi`          — synthetic Tauri OS file-drop events aimed at an element's box
+- :class:`SessionLogUi`      — start / stop session logging, its toasts and the tab mark
 
 The plain name->element store lookups (``find_connection`` / ``find_folder`` /
 testid helpers) stay functions so they remain unit-testable without an app.
@@ -77,6 +78,7 @@ from .passwordprompt import PasswordPromptUi
 from .plugins import PluginsUi
 from .remote_desktop import RemoteDesktopUi
 from .restart_restore import RestartRestoreUi
+from .session_log import SessionLogUi
 from .settings import SETTINGS_REGION, SettingsUi
 from .shell_fs import ShellFsUi
 from .sftp import SftpUi
@@ -109,6 +111,7 @@ __all__ = [
     "FilesUi",
     "TransferPaneUi",
     "EditorUi",
+    "SessionLogUi",
     "SettingsUi",
     "SETTINGS_REGION",
     "ManualUi",
