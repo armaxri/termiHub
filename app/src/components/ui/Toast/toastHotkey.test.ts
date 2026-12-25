@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { toastHotkey } from "./toastHotkey";
+import { toastHotkey, toastHotkeyCombo, toastHotkeyLabel, toastRegionLabel } from "./toastHotkey";
+import { localKeyShortcut } from "@/services/localKeys";
 import { DEFAULT_BINDINGS, serializeCombo } from "@/services/keybindings";
 import type { KeyCombo } from "@/types/keybindings";
 
@@ -40,5 +41,28 @@ describe("toastHotkey (#5316)", () => {
       const first = Array.isArray(combo) ? combo[0] : combo;
       expect(serializeCombo(first).toLowerCase(), binding.action).not.toBe(chord);
     }
+  });
+});
+
+describe("toastHotkeyLabel (#8590)", () => {
+  it("writes the hotkey as the app writes keys, never sonner's raw array", () => {
+    expect(toastHotkeyLabel(true)).toBe("Cmd+Alt+T");
+    expect(toastHotkeyLabel(false)).toBe("Ctrl+Shift+F8");
+    expect(toastRegionLabel(false)).toBe("Notifications (Ctrl+Shift+F8)");
+  });
+
+  it.each([true, false])("describes the same chord sonner listens for (mac=%s)", (mac) => {
+    const combo = toastHotkeyCombo(mac);
+    expect(asCombo(toastHotkey(mac))).toEqual({
+      key: combo.key.toLowerCase(),
+      ctrl: !!combo.ctrl,
+      shift: !!combo.shift,
+      alt: !!combo.alt,
+      meta: !!combo.meta,
+    });
+  });
+
+  it.each([true, false])("is the key the shortcuts overlay lists (mac=%s)", (mac) => {
+    expect(localKeyShortcut("notifications", "focus", 0, mac)).toBe(toastHotkeyLabel(mac));
   });
 });
