@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { Toaster } from "sonner";
 import { CheckCircle2, Info, Loader2, X } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
@@ -11,7 +11,12 @@ import { TOAST_AVOID_INSET_VAR, useToastAvoidInset } from "./toastAvoid";
 import { useDismissOnModalOpen } from "./toastModal";
 import { useToastFocusPause } from "./toastFocusPause";
 import { setToastStackCapacity } from "./toast";
-import { useStackOverflow, VISIBLE_TOASTS } from "./toastStackModel";
+import {
+  setStackExpanded,
+  stackCapacityFor,
+  useStackOverflow,
+  VISIBLE_TOASTS,
+} from "./toastStackModel";
 import { ToastMoreRow } from "./ToastMoreRow";
 import "./toast.css";
 
@@ -84,6 +89,14 @@ import "./toast.css";
  * notifications". Docked or pinned (one compact toast over a dialog or a form)
  * there is no room for the row: the status bar's bell counts the failures out
  * of view instead.
+ *
+ * A short window (#8766) shows one toast and the "+N more" row instead of
+ * three: three toasts stood about 330 px tall over an 800x600 window's 520 px
+ * terminal. The room is measured in layout px, so it follows resize and
+ * interface zoom ({@link stackCapacityFor}). There the row expands the stack
+ * to three in place (it says so in its name and `aria-expanded`), and focus
+ * moves to the newest toast; past three it opens "Recent notifications" as
+ * usual. The stack collapses again once it is empty.
  */
 /** Gap between the toast stack and the window edge (or the banner above it). */
 const TOAST_EDGE = 16;
@@ -122,16 +135,32 @@ const WITH_MORE_OFFSET = {
 const MORE_ROW_STYLE = { right: TOAST_EDGE, bottom: TOAST_OFFSET.bottom };
 
 export function ToastProvider() {
-  const { docked, pinnedTop, dockedSpan } = useToastAvoidInset(TOAST_WIDTH, TOAST_EDGE, DOCKED_TOP);
+  const { docked, pinnedTop, dockedSpan, room } = useToastAvoidInset(
+    TOAST_WIDTH,
+    TOAST_EDGE,
+    DOCKED_TOP
+  );
   useDismissOnModalOpen();
   const focusPause = useToastFocusPause();
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   useToastKeyboard(wrapperRef);
   const pinned = pinnedTop !== null;
   const compact = docked || pinned;
-  const { hidden } = useStackOverflow();
+  const { hidden, expanded } = useStackOverflow();
+  const capacity = stackCapacityFor({ room, compact, expanded });
+  // Short and not expanded yet (#8766): "+N more" shows the rest here.
+  const collapsed = !compact && !expanded && capacity < VISIBLE_TOASTS;
   const withMore = !compact && hidden > 0;
-  useEffect(() => setToastStackCapacity(compact ? 1 : VISIBLE_TOASTS), [compact]);
+  useEffect(() => setToastStackCapacity(capacity), [capacity]);
+  const expand = useCallback(() => {
+    setStackExpanded(true);
+    // The row may go once all fit: keep focus in the stack, on the newest toast.
+    requestAnimationFrame(() => {
+      const wrapper = wrapperRef.current;
+      if (!wrapper || wrapper.contains(document.activeElement)) return;
+      wrapper.querySelector<HTMLElement>("[data-sonner-toast]")?.focus();
+    });
+  }, []);
   // Docked, the toast moves off a dialog's head text and buttons (#6797):
   // anchored top-left at the gap `dockedSpan` found, its width from
   // `--app-toast-docked-width` (toast.css).
@@ -159,7 +188,7 @@ export function ToastProvider() {
       <Toaster
         position={position}
         expand
-        visibleToasts={compact ? 1 : VISIBLE_TOASTS}
+        visibleToasts={capacity}
         gap={8}
         offset={offset}
         mobileOffset={offset}
@@ -183,7 +212,9 @@ export function ToastProvider() {
           close: <X className="th-toast__close-icon" aria-hidden />,
         }}
       />
-      {withMore && <ToastMoreRow style={MORE_ROW_STYLE} />}
+      {withMore && (
+        <ToastMoreRow style={MORE_ROW_STYLE} onExpand={collapsed ? expand : undefined} />
+      )}
     </div>
   );
 }
