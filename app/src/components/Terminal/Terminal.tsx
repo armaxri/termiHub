@@ -126,6 +126,8 @@ import { getRenderedCellWidth, remeasureCharSize } from "./xtermDimensions";
 import { trackUserInput } from "./xtermUserInput";
 import { fanOutBroadcastInput, looksLikeTerminalReply } from "./broadcastInput";
 import { attachTerminalMouseClipboard } from "./terminalMouseClipboard";
+import { attachTerminalWheelZoom } from "./terminalWheelZoom";
+import { stepTerminalTextSize } from "@/services/terminalTextSize";
 import {
   copyTerminalSelection,
   reportCopySelectionFailure,
@@ -2403,6 +2405,14 @@ export function Terminal({
     };
     el.addEventListener("wheel", handleGapWheel, { passive: false });
 
+    // Cmd/Ctrl + wheel and pinch step the text size (#8835), unless the
+    // program has mouse reporting on and the wheel is its.
+    const wheelZoom = attachTerminalWheelZoom(el, {
+      platform: getPlatform(),
+      isMouseReportingActive: () => xterm.modes.mouseTrackingMode !== "none",
+      step: (delta) => stepTerminalTextSize(tabId, delta),
+    });
+
     // ResizeObserver follows the element even when reparented.
     // When the terminal element moves from parking into the visible slot,
     // the observer fires and we re-fit xterm to the real container size.
@@ -2572,6 +2582,7 @@ export function Terminal({
       resizeObserver.disconnect();
       hscrollProbeObserver.disconnect();
       el.removeEventListener("wheel", handleGapWheel);
+      wheelZoom.dispose();
       onScrollDisposable.dispose();
       osc7Disposable.dispose();
       osc9Disposable.dispose();

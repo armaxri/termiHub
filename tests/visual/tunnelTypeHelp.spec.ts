@@ -150,6 +150,10 @@ for (const viewport of [
         const border = (locator: Locator) =>
           locator.evaluate((el) => getComputedStyle(el).borderTopColor);
         const selected = await border(page.locator(id("tunnel-type-local")));
+        // In a narrow editor the cards stack (#8764) and the remote card's help
+        // opens over the local card above it: close it before hovering there.
+        await page.mouse.move(0, 0, { steps: 10 });
+        await expect(page.locator(id("tunnel-type-remote-help"))).toHaveCount(0);
         await hover(page, page.locator(id("tunnel-type-local")));
         await page.locator(id("tunnel-type-local-help")).waitFor();
         expect(await border(page.locator(id("tunnel-type-local")))).toBe(selected);
