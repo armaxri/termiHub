@@ -1240,6 +1240,14 @@ const en = {
     "“{program}” stopped as soon as it started: it is missing, cannot run or is not a shell. Check the path, or choose another shell.",
   "drop.shellStart.localDefault":
     "The default shell stopped as soon as it started. Check the default shell in Settings ▸ General.",
+  // A shell that ended with code 0 right after it started (#8846).
+  "drop.shellStart.cleanNamed":
+    "“{program}” ended as soon as it started (code 0). It may not be an interactive shell.",
+  "drop.shellStart.cleanDefault":
+    "The default shell ended as soon as it started (code 0). It may not be an interactive shell.",
+  "drop.shellStart.clean":
+    "The shell ended as soon as it started (code 0). It may not be an interactive shell.",
+  "drop.shellStart.changeDefaultShell": "Change default shell",
   "drop.end.device": "Device disconnected",
   "drop.end.restart": "Restart",
   // One Enter hint for the strip and the view-mode banner (#5955).

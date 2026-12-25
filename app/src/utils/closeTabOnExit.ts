@@ -15,13 +15,16 @@
  * the tab and its strip, so failures stay visible; so does `exit 3` typed on
  * purpose. Only local shells, WSL shells and Docker shells close: an SSH
  * logout, a serial or telnet session and an agent session keep their tab. The
- * closed tab joins the usual Reopen toast.
+ * closed tab joins the usual Reopen toast. A shell that ended inside the start
+ * window never started, whatever its code (#8846): its tab stays on the
+ * start-failed strip.
  */
 import { useAppStore } from "@/store/appStore";
 import { getLayoutTabGroups } from "@/store/layoutSelectors";
 import { currentSettingsView } from "@/store/settingsBridge";
 import { getAllLeaves } from "@/utils/panelTree";
 import { reopenPayloadForTab, showReopenToast } from "@/utils/reopenTab";
+import { endedInStartWindow } from "@/components/Terminal/shellStartFailure";
 import type { ShellEndState } from "@/services/commandMarks";
 import type { AppSettings } from "@/types/connection";
 import type { ShellExitTabAction } from "@/types/generated/ShellExitTabAction";
@@ -69,6 +72,11 @@ export interface ShellExitFacts {
    * absent without shell integration.
    */
   shellEnd?: ShellEndState | null;
+  /**
+   * How long the session ran before it ended, when known (#8846). An end
+   * inside the start window is a shell that never started, not one ended.
+   */
+  uptimeMs?: number;
 }
 
 /**
@@ -92,6 +100,7 @@ export function endedAtPromptWithLastStatus(
 export function isCleanShellExit(facts: ShellExitFacts): boolean {
   if (facts.reason === "killed" || facts.endCause != null || facts.persistent) return false;
   if (!CLOSE_ON_EXIT_TYPES.has(facts.connectionType)) return false;
+  if (endedInStartWindow(facts.uptimeMs)) return false;
   if (facts.exitCode === 0) return facts.reason === "clean";
   return endedAtPromptWithLastStatus(facts.exitCode, facts.shellEnd);
 }
