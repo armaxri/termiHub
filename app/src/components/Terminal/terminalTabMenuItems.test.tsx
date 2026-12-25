@@ -77,6 +77,7 @@ function makeActions(): StripTabActions {
     keyboardActivate: fn(),
     close: fn(),
     clear: fn(),
+    reset: fn(),
     save: fn(),
     openInEditor: fn(),
     copyToClipboard: fn(),
@@ -194,5 +195,15 @@ describe("the tab menu per session state (#7928)", () => {
     expect(q("tab-context-save")!.textContent?.trim()).toBe("Save to file…");
     expect(q("tab-context-set-color")!.textContent?.trim()).toBe("Set color…");
     expect(q("tab-context-clear")!.querySelector(".ui-menu__shortcut")).not.toBeNull();
+  });
+
+  it("offers Reset terminal right after Clear, acting on the tab (#8832)", () => {
+    const actions = makeActions();
+    renderStripTab(makeTab(SSH), actions, { liveSession: true, sessionAction: null });
+    const reset = q("tab-context-reset")!;
+    expect(reset.textContent?.trim()).toBe("Reset terminal");
+    expect(q("tab-context-clear")!.nextElementSibling).toBe(reset);
+    act(() => reset.click());
+    expect(actions.reset).toHaveBeenCalledWith("t1");
   });
 });

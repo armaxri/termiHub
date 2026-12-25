@@ -299,6 +299,18 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     scope: "terminal",
   },
   {
+    // Un-garbles a terminal a program left broken (#8832): charset, mouse
+    // reporting, hidden cursor, alternate screen. Ships unbound: bind it in
+    // Settings ▸ Keyboard.
+    action: "reset-terminal",
+    label: "Reset terminal",
+    category: "terminal",
+    macDefault: null,
+    winLinuxDefault: null,
+    configurable: true,
+    scope: "terminal",
+  },
+  {
     action: "find-in-terminal",
     label: "Find in terminal",
     formerLabels: ["Find"],

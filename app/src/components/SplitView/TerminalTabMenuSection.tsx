@@ -33,8 +33,13 @@ export function TerminalTabMenuSection({
   onSetColor,
   onClose,
 }: TerminalTabMenuSectionProps) {
-  const { saveTerminalToFile, openTerminalInEditor, copyTerminalToClipboard, clearTerminal } =
-    useTerminalRegistry();
+  const {
+    saveTerminalToFile,
+    openTerminalInEditor,
+    copyTerminalToClipboard,
+    clearTerminal,
+    resetTerminal,
+  } = useTerminalRegistry();
   const setTabPinned = useAppStore((s) => s.setTabPinned);
   const disconnectTerminal = useAppStore((s) => s.disconnectTerminal);
   const { sessionAction, liveSession, automationRunning } = useTerminalTabMenuState(tab);
@@ -54,6 +59,7 @@ export function TerminalTabMenuSection({
     onOpenInEditor: () => openTerminalInEditor(tab.id, tab.title),
     onCopyAll: () => copyTerminalToClipboard(tab.id),
     onClear: () => clearTerminal(tab.id),
+    onReset: () => resetTerminal(tab.id),
     horizontalScrolling,
     onToggleHorizontalScrolling,
     onSetColor,

@@ -27,6 +27,7 @@ async function copyLastCommandOutput(tabId: string): Promise<void> {
 export function TerminalCommandBridge() {
   const {
     clearTerminal,
+    resetTerminal,
     focusTerminal,
     copySelectionToClipboard,
     pasteToTerminal,
@@ -41,6 +42,7 @@ export function TerminalCommandBridge() {
     };
 
     const handleClear = withTabId(clearTerminal);
+    const handleReset = withTabId(resetTerminal);
     const handleFocus = withTabId(focusTerminal);
     const handleCopy = withTabId((tabId) => void copySelectionToClipboard(tabId));
     const handlePaste = withTabId((tabId) => void pasteToTerminal(tabId));
@@ -63,6 +65,7 @@ export function TerminalCommandBridge() {
     };
 
     window.addEventListener("termihub:clear-terminal", handleClear);
+    window.addEventListener("termihub:reset-terminal", handleReset);
     window.addEventListener("termihub:focus-terminal", handleFocus);
     window.addEventListener("termihub:copy-selection", handleCopy);
     window.addEventListener("termihub:paste", handlePaste);
@@ -74,6 +77,7 @@ export function TerminalCommandBridge() {
     window.addEventListener(TERMINAL_NOTE_EVENT, handleNote);
     return () => {
       window.removeEventListener("termihub:clear-terminal", handleClear);
+      window.removeEventListener("termihub:reset-terminal", handleReset);
       window.removeEventListener("termihub:focus-terminal", handleFocus);
       window.removeEventListener("termihub:copy-selection", handleCopy);
       window.removeEventListener("termihub:paste", handlePaste);
@@ -86,6 +90,7 @@ export function TerminalCommandBridge() {
     };
   }, [
     clearTerminal,
+    resetTerminal,
     focusTerminal,
     copySelectionToClipboard,
     pasteToTerminal,

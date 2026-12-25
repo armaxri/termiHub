@@ -116,6 +116,7 @@ interface TabProps {
   onKeyboardActivate?: () => void;
   onClose: () => void;
   onClear?: () => void;
+  onReset?: () => void;
   onSave?: () => void;
   onOpenInEditor?: () => void;
   onCopyToClipboard?: () => void;
@@ -278,6 +279,7 @@ export function Tab({
   onKeyboardActivate,
   onClose,
   onClear,
+  onReset,
   onSave,
   onOpenInEditor,
   onCopyToClipboard,
@@ -693,6 +695,7 @@ export function Tab({
           onOpenInEditor: () => onOpenInEditor?.(),
           onCopyAll: () => onCopyToClipboard?.(),
           onClear: () => onClear?.(),
+          onReset: () => onReset?.(),
           horizontalScrolling,
           onToggleHorizontalScrolling: () => onToggleHorizontalScrolling?.(),
         }

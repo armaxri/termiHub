@@ -4,6 +4,7 @@ import {
   Eraser,
   FileDown,
   FileSearch,
+  ListRestart,
   Play,
   Plus,
   RefreshCw,
@@ -142,6 +143,8 @@ export interface TerminalTabMenuInput extends Pick<
   onOpenInEditor?: () => void;
   onCopyAll?: () => void;
   onClear?: () => void;
+  /** Reset the terminal emulator a program left garbled (#8832). */
+  onReset?: () => void;
   horizontalScrolling?: boolean;
   onToggleHorizontalScrolling?: () => void;
   /** The strip's move items (#4329, #6750, #1901). */
@@ -291,6 +294,15 @@ export function terminalTabMenuItems(input: TerminalTabMenuInput): TabMenuEntry[
       icon: Eraser,
       ...actionMenuEntry("clear-terminal"),
       onSelect: input.onClear,
+    });
+  }
+  if (input.onReset) {
+    entries.push({
+      kind: "item",
+      testId: "tab-context-reset",
+      icon: ListRestart,
+      ...actionMenuEntry("reset-terminal"),
+      onSelect: input.onReset,
     });
   }
 
