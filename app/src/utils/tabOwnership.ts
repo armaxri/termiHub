@@ -69,3 +69,30 @@ export function resolveWindowEviction(params: {
   if (!owner || owner === windowLabel) return null;
   return { label: owner, name: windowDisplayName(owner) };
 }
+
+/**
+ * The tabs whose sessions another window of this app took over (#3368), by
+ * the name of that window: {@link resolveWindowEviction} for every tab. The
+ * tab mark reads it (#8641), so a tab whose pane shows "Taken over by another
+ * window" never reads Connected.
+ */
+export function windowEvictedTabNames(params: {
+  tabContent: Readonly<Record<string, { sessionId?: string | null } | undefined>>;
+  sessionOwners: Record<string, string>;
+  windowLabel: string;
+  movingSessionIds: readonly string[];
+}): Record<string, string> {
+  const { tabContent, sessionOwners, windowLabel, movingSessionIds } = params;
+  const result: Record<string, string> = {};
+  for (const [tabId, content] of Object.entries(tabContent)) {
+    const sessionId = content?.sessionId ?? null;
+    const controller = resolveWindowEviction({
+      sessionId,
+      sessionOwners,
+      windowLabel,
+      moving: sessionId !== null && movingSessionIds.includes(sessionId),
+    });
+    if (controller) result[tabId] = controller.name;
+  }
+  return result;
+}

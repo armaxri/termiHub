@@ -8,8 +8,11 @@ import {
   deriveTabStatusLabel,
   remoteDesktopTabEndKind,
   remoteDesktopTabStatus,
+  terminalConnectPhase,
   type TabStatusMaps,
+  type TerminalConnectPhase,
 } from "./tabStatus";
+import { connectionStateWord } from "./connectionStateCopy";
 
 /** Build a maps object with all lifecycle records empty, then override selectively. */
 function makeMaps(overrides: Partial<TabStatusMaps> = {}): TabStatusMaps {
@@ -313,6 +316,106 @@ describe("deriveTabStatusLabel — reconnecting (#8496)", () => {
       terminalReconnectingTabs: { a: true },
       terminalSessionLost: { a: true },
     });
+    // Its own word is "Session lost" (#8641), never "Reconnecting".
+    expect(deriveTabStatusLabel(maps, "a")).toBe("Session lost");
+  });
+});
+
+describe("the tab mark says what the pane says (#8641)", () => {
+  it("a tab another window took over reads taken over by that window, not Connected", () => {
+    const maps = makeMaps({ terminalWindowEvicted: { a: "Window 2" } });
+    expect(deriveTabStatus(maps, "a")).toBe("evicted");
+    expect(deriveTabStatusLabel(maps, "a")).toBe("Taken over by Window 2");
+    expect(deriveTabMark(maps, "a")).toMatchObject({ status: "evicted" });
+  });
+
+  it("a desktop take-over keeps its own word", () => {
+    const maps = makeMaps({
+      terminalEvicted: { a: true },
+      terminalWindowEvicted: { a: "Window 2" },
+    });
+    expect(deriveTabStatus(maps, "a")).toBe("evicted");
     expect(deriveTabStatusLabel(maps, "a")).toBeUndefined();
+    expect(STATUS_LABELS.evicted).toBe("Taken over by another termiHub");
+  });
+
+  it("an agent-spawn retry reads Reconnecting during its backoff, not Connection failed", () => {
+    // The loop keeps the last attempt's spawn error set while it waits.
+    const maps = makeMaps({
+      terminalSpawnErrors: { a: "Agent not connected" },
+      terminalAutoRetryCount: { a: 2 },
+    });
+    expect(terminalConnectPhase(maps, "a")).toBe("retrying");
+    expect(deriveTabStatus(maps, "a")).toBe("connecting");
+    expect(deriveTabStatusLabel(maps, "a")).toBe(connectionStateWord("reconnecting"));
+  });
+
+  it("waiting for the agent reads Connecting, whatever the failed create left behind", () => {
+    const withError = makeMaps({
+      terminalSpawnErrors: { a: "Agent not connected" },
+      terminalWaitingForAgent: { a: "agent-1" },
+    });
+    const without = makeMaps({ terminalWaitingForAgent: { a: "agent-1" } });
+    for (const maps of [withError, without]) {
+      expect(terminalConnectPhase(maps, "a")).toBe("waitingForAgent");
+      expect(deriveTabStatus(maps, "a")).toBe("connecting");
+      expect(deriveTabStatusLabel(maps, "a")).toBeUndefined();
+      expect(STATUS_LABELS.connecting).toBe(connectionStateWord("connecting"));
+    }
+  });
+
+  it("a reattaching tab reads Restoring session, not Connected", () => {
+    const maps = makeMaps({ terminalReattaching: { a: true } });
+    expect(terminalConnectPhase(maps, "a")).toBe("restoring");
+    expect(deriveTabStatus(maps, "a")).toBe("connecting");
+    expect(deriveTabStatusLabel(maps, "a")).toBe("Restoring session");
+  });
+
+  it("a lost session reads Session lost, not Session ended", () => {
+    const maps = makeMaps({ terminalSessionLost: { a: true }, terminalExitedTabs: { b: true } });
+    expect(deriveTabStatus(maps, "a")).toBe("disconnected");
+    expect(deriveTabStatusLabel(maps, "a")).toBe("Session lost");
+    // A session that ended otherwise keeps "Session ended".
+    expect(deriveTabStatusLabel(maps, "b")).toBeUndefined();
+  });
+
+  it("ranks the connect phases as the overlay does", () => {
+    const all = makeMaps({
+      terminalReattaching: { a: true },
+      terminalWaitingForAgent: { a: "agent-1" },
+      terminalAutoRetryCount: { a: 1 },
+      terminalConnecting: { a: true },
+      terminalSpawnErrors: { a: "boom" },
+    });
+    expect(terminalConnectPhase(all, "a")).toBe("restoring");
+    expect(terminalConnectPhase(makeMaps({ terminalSpawnErrors: { a: "boom" } }), "a")).toBe(
+      "failed"
+    );
+    expect(terminalConnectPhase(makeMaps(), "a")).toBeNull();
+  });
+
+  // For every connect pane phase, with a stale spawn error or not, the mark is
+  // never Connected and is Connection failed only while the pane shows failed.
+  const phases: Array<[TerminalConnectPhase, Partial<TabStatusMaps>]> = [
+    ["restoring", { terminalReattaching: { a: true } }],
+    ["waitingForAgent", { terminalWaitingForAgent: { a: "agent-1" } }],
+    ["retrying", { terminalAutoRetryCount: { a: 3 } }],
+    ["connecting", { terminalConnecting: { a: true } }],
+    ["failed", {}],
+  ];
+  it.each(phases)("the %s pane never shows a contradicting mark", (phase, overrides) => {
+    const spawnErrorCases: Array<Record<string, string>> = [{}, { a: "last attempt failed" }];
+    for (const spawnErrors of spawnErrorCases) {
+      const maps = makeMaps({ ...overrides, terminalSpawnErrors: spawnErrors });
+      const shown = terminalConnectPhase(maps, "a");
+      if (phase === "failed" && Object.keys(spawnErrors).length === 0) {
+        expect(shown).toBeNull();
+        continue;
+      }
+      expect(shown).toBe(phase);
+      const status = deriveTabStatus(maps, "a");
+      expect(status).not.toBe("connected");
+      expect(status === "failed").toBe(phase === "failed");
+    }
   });
 });
