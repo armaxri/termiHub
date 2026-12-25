@@ -1,5 +1,5 @@
 import { Fragment, useId, useRef, type KeyboardEvent, type ReactNode } from "react";
-import { ShieldCheck, ShieldAlert, Copy } from "lucide-react";
+import { ShieldAlert, Copy } from "lucide-react";
 import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
 import { Modal } from "./Modal";
 import { Button } from "./Button";
@@ -8,6 +8,7 @@ import { FingerprintGlyph } from "./FingerprintGlyph";
 import { FingerprintText, fingerprintChunks, fingerprintGroups } from "./FingerprintText";
 import { InlineStatus } from "./InlineStatus";
 import { ICON_SIZE } from "./iconSize";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import "./ui.css";
 
 /**
@@ -63,7 +64,11 @@ export interface TrustPromptProps {
   open: boolean;
   /** `true` for a *changed* identity — the possible-MITM case warned about. */
   changed: boolean;
-  /** Title (+ ShieldCheck) shown for a new / unknown identity. */
+  /**
+   * Title shown for a new / unknown identity, beside the neutral
+   * `MEANING_ICONS.unverifiedIdentity` shield (#8844): nobody has checked the
+   * identity yet, so it never draws the checked shield that means "trusted".
+   */
   unknownTitle: string;
   /** Title (+ ShieldAlert) shown when the identity *changed*. */
   changedTitle: string;
@@ -98,6 +103,12 @@ export interface TrustPromptProps {
   noticeDetail?: string;
   /** `data-testid` for the {@link notice}. */
   noticeTestId?: string;
+  /**
+   * How the user checks the identity on the server (#8844), e.g. the SSH
+   * prompt's "How do I check?" disclosure with the `ssh-keygen -lf` command.
+   * Rendered under the facts, for either identity; nothing when absent.
+   */
+  verifyHelp?: ReactNode;
   /** Reject the identity and abort — also the ESC / scrim / close default. */
   onReject: () => void;
   /** Accept for this session only. */
@@ -179,6 +190,7 @@ export function TrustPrompt({
   notice,
   noticeDetail,
   noticeTestId,
+  verifyHelp,
   onReject,
   onAcceptOnce,
   onAcceptForHost,
@@ -237,7 +249,12 @@ export function TrustPrompt({
               className="ui-trust-prompt__title-icon ui-trust-prompt__title-icon--warn"
             />
           ) : (
-            <ShieldCheck size={ICON_SIZE.md} className="ui-trust-prompt__title-icon" />
+            // Not yet checked (#8844): a neutral shield, never the checked one.
+            <MEANING_ICONS.unverifiedIdentity
+              size={ICON_SIZE.md}
+              className="ui-trust-prompt__title-icon"
+              aria-hidden="true"
+            />
           )}
           {changed ? changedTitle : unknownTitle}
         </span>
@@ -389,6 +406,7 @@ export function TrustPrompt({
             ))}
           </ul>
         )}
+        {verifyHelp}
         <p className="ui-trust-prompt__hint" id={hintId}>
           {changed && changedHint ? (
             changedHint
