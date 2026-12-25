@@ -244,13 +244,20 @@ const en = {
   // words of the pane's heading.
   "terminal.sessionLost.status": "Session lost",
   "terminal.restoring.status": "Restoring session",
-  "terminal.evicted.detail":
-    "This session is still running, but another termiHub now controls it. Input is paused here until you take it back.",
+  "terminal.evicted.detail": "This session is still running, but another termiHub now controls it.",
+  // Every place that says a session is taken over says how to get it back in
+  // the words of the Reclaim button (#8696): the notice, the tab mark and the
+  // toast of both take-over variants share this one sentence.
+  "terminal.evicted.paused": "Input and resize are paused here until you reclaim it.",
   // The same notice when another window of this app took the session over
   // (#3368, #8644): `{window}` is that window's name.
   "terminal.windowEvicted.heading": "Taken over by another window",
   "terminal.windowEvicted.detail":
-    "This session is still running, but {window} is now controlling it. Input and resize are paused here until you reclaim it.",
+    "This session is still running, but {window} is now controlling it.",
+  // The toast a window gets when another window takes its session over.
+  "terminal.windowEvicted.toast": "This session was taken over by another window.",
+  // The tab mark's tooltip (#8696): the pointer shortcut it offers.
+  "terminal.evicted.focusWindow": "Click to focus that window.",
   // The taken-over notice's actions (#8644).
   "terminal.evicted.reclaim": "Reclaim",
   "terminal.evicted.closeTab": "Close tab",
@@ -2134,7 +2141,7 @@ const en = {
   "automation.wait.unchecked":
     "It cannot be told yet whether the terminal asks for a password: it still prints. Look at it first, or the next keys may go into a prompt.",
   "automation.wait.elsewhere":
-    "Another window or computer controls this terminal. Take it back first, then press Continue.",
+    "Another window or computer controls this terminal. Reclaim it first, then press Continue.",
   "automation.wait.note": "Waiting for you",
   "localProcess.terminal": "Terminal",
   "localProcess.terminals": "Terminals",
@@ -2458,7 +2465,7 @@ const en = {
   "runningSessions.holder.other": "Open in another termiHub",
   "runningSessions.holder.none": "Unattached",
   "runningSessions.takeOver.message":
-    "Another termiHub is using this session. Taking it over moves control here; the other termiHub can take it back.",
+    "Another termiHub is using this session. Taking it over moves control here; the other termiHub can reclaim it.",
   // Other termiHubs connected to the same agent during an update (#7127).
   "agent.update.othersTold.one": "1 other termiHub was told. The agent reconnects on its own.",
   "agent.update.othersTold.other":
