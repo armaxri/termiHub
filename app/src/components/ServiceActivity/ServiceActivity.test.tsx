@@ -248,6 +248,57 @@ describe("a failed one", () => {
   });
 });
 
+describe("a failure differs by glyph, not by colour alone (#8788)", () => {
+  it("draws its row's crossed octagon beside Error, and in each Error event", async () => {
+    getServiceEvents.mockResolvedValue([
+      { atMs: 1000, status: "connecting" },
+      { atMs: 2000, status: "error", reason: "Build Box refused the sign-in." },
+    ]);
+    tunnelIn("error", "Build Box refused the sign-in.");
+    await render("tunnel", "db");
+    expect(q("service-activity-state")!.textContent).toBe("Error");
+    const line = container.querySelector(".service-activity__state")!;
+    expect(line.querySelector(".status-dot")).toBeNull();
+    const glyph = q("service-activity-failed")!.querySelector("[data-icon=failure]")!;
+    expect(glyph.getAttribute("class")).toContain("ui-meaning-tone--failure");
+    // The newest first: the Error event has the octagon, Starting keeps its dot.
+    const error = q("service-activity-event-0")!;
+    expect(error.querySelector(".status-dot")).toBeNull();
+    expect(error.querySelector("[data-icon=failure]")).not.toBeNull();
+    expect(q("service-activity-event-1")!.querySelector(".status-dot")).not.toBeNull();
+    expect(container.querySelector(".status-dot--error")).toBeNull();
+    await checkA11y(container);
+  });
+
+  it("keeps the dot for a stopped one", async () => {
+    tunnelIn("disconnected");
+    await render("tunnel", "db");
+    expect(q("service-activity-failed")).toBeNull();
+    expect(container.querySelector(".service-activity__state .status-dot")).not.toBeNull();
+  });
+});
+
+describe("the other next steps are buttons on their own row (#8788)", () => {
+  it("puts the reason alone on its line and each step, with its icon, below it", async () => {
+    tunnelIn("error", "Build Box did not answer in time.", 0, "serverSilent");
+    await render("tunnel", "db");
+    const reason = q("service-activity-reason")!;
+    expect(reason.textContent).toBe("Build Box did not answer in time.");
+    expect(reason.querySelector("button")).toBeNull();
+    const step = q("service-activity-next-openTerminal")!;
+    expect(step.closest("[data-testid=service-activity-steps]")).not.toBeNull();
+    expect(step.querySelector("svg")).not.toBeNull();
+  });
+
+  it("keeps the fix the one secondary button in the header", async () => {
+    tunnelIn("error", "Build Box refused the sign-in.", 0, "signInRefused");
+    await render("tunnel", "db");
+    const fix = q("service-activity-next-editConnection")!;
+    expect(fix.closest(".service-activity__actions")).not.toBeNull();
+    expect(fix.closest("[data-testid=service-activity-steps]")).toBeNull();
+  });
+});
+
 describe("errors with a next step (#6028, slice 10)", () => {
   it("marks the part of the path that fails, and opens a terminal on a silent server", async () => {
     tunnelIn("error", "Build Box did not answer in time.", 0, "serverSilent");

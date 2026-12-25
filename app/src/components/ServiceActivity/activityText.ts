@@ -43,6 +43,8 @@ export interface EventLine {
   time: string;
   label: string;
   reason?: string;
+  /** Its state: an error draws the failure glyph, not its dot (#8788). */
+  state: ServiceState;
   dot: ReturnType<typeof serviceStateDot>;
 }
 
@@ -56,6 +58,7 @@ export function eventLines(kind: ServiceKind, events: readonly ServiceEvent[]): 
         time: formatServiceClock(event.atMs),
         label: serviceStateLabel(state),
         reason: event.reason,
+        state,
         dot: serviceStateDot(state),
       };
     })

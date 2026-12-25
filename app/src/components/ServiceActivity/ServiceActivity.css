@@ -116,13 +116,14 @@
   font-weight: var(--font-weight-medium);
 }
 
-/* A next step reads as a link, as on the row (#6028, slice 10). */
-.service-activity__next {
-  margin-left: var(--spacing-xs);
-  vertical-align: middle;
+/* The other next steps: a row of small buttons under the reason (#8788). */
+.service-activity__steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-xs);
 }
 
-/* It runs but fails (#8499): the warning triangle in the dot's place. */
+/* It runs but fails (#8499) or it failed (#8788): the row's glyph in the dot's place. */
 .service-activity__failing {
   display: inline-flex;
   align-items: center;
