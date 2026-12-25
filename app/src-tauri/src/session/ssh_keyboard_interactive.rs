@@ -37,8 +37,8 @@ use zeroize::Zeroizing;
 
 // The owner scope lives in core (#5243) so the SSH handler can carry it to
 // the host-key check, which runs on russh's session task.
-pub use termihub_core::backends::ssh::prompt_owner::{current_prompt_owner, with_prompt_owner};
 use termihub_core::backends::ssh::prompt_owner::current_prompt_connection_name;
+pub use termihub_core::backends::ssh::prompt_owner::{current_prompt_owner, with_prompt_owner};
 
 /// One prompt in an `ssh-keyboard-interactive-prompt` event.
 #[derive(Debug, Clone, Serialize)]
