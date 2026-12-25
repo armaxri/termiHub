@@ -14,7 +14,10 @@ import { rowTip } from "@/test/sharedRow";
 let container: HTMLDivElement;
 let root: Root;
 
-function render(workspace: WorkspaceSummary) {
+function render(
+  workspace: WorkspaceSummary,
+  extra: { heldImports?: number; active?: boolean } = {}
+) {
   act(() => {
     root.render(
       <TooltipProvider delayDuration={0}>
@@ -25,6 +28,7 @@ function render(workspace: WorkspaceSummary) {
           onRename={vi.fn()}
           onDuplicate={vi.fn()}
           onDelete={vi.fn()}
+          {...extra}
         />
       </TooltipProvider>
     );
@@ -55,6 +59,35 @@ describe("WorkspaceListItem — names, not settings (#5770)", () => {
   it("says only what it opens without a description", () => {
     render({ id: "ws-1", name: "Dev", connectionCount: 1 });
     expect(rowTip("workspace-item-ws-1")).toEqual(["Opens 1 tab"]);
+  });
+
+  it("marks a workspace whose imported tabs wait for confirmation (#8545)", () => {
+    render({ id: "ws-1", name: "Release", connectionCount: 3 }, { heldImports: 2 });
+    const mark = container.querySelector('[data-testid="workspace-held-ws-1"]')!;
+    // The shared "Blocked" mark of every list: its glyph, its words.
+    expect(mark.getAttribute("aria-label")).toBe(
+      "Blocked · 2 imported commands or connections wait for your confirmation"
+    );
+    expect(mark.classList.contains("tree-row-mark--warning")).toBe(true);
+    expect(mark.querySelector("svg")).not.toBeNull();
+    expect(rowTip("workspace-item-ws-1")[0]).toBe(
+      "Blocked · 2 imported commands or connections wait for your confirmation"
+    );
+  });
+
+  it("lets the held mark win over Active, and says both (#8545)", () => {
+    render({ id: "ws-1", name: "Release", connectionCount: 1 }, { heldImports: 1, active: true });
+    expect(container.querySelector('[data-testid="workspace-held-ws-1"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="workspace-active-ws-1"]')).toBeNull();
+    expect(rowTip("workspace-item-ws-1")[0]).toContain(
+      "1 imported command or connection waits for your confirmation"
+    );
+    expect(rowTip("workspace-item-ws-1")[0]).toContain("Active");
+  });
+
+  it("carries no held mark once everything is confirmed", () => {
+    render({ id: "ws-1", name: "Release", connectionCount: 1 }, { heldImports: 0 });
+    expect(container.querySelector('[data-testid="workspace-held-ws-1"]')).toBeNull();
   });
 });
 

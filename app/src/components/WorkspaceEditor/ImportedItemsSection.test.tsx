@@ -80,6 +80,25 @@ describe("ImportedItemsSection (#4434)", () => {
     expect(byTestId("workspace-imported-items")).toBeNull();
   });
 
+  it("scrolls to and focuses the section when the import notice's Review asks (#8545)", () => {
+    const scrollIntoView = vi.fn();
+    const original = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = scrollIntoView;
+    try {
+      const held = groups({ title: "Build", pendingInitialCommand: "make deploy" });
+      act(() => root.render(<ImportedItemsSection tabGroupDefs={held} />));
+      expect(scrollIntoView).not.toHaveBeenCalled();
+      act(() => root.render(<ImportedItemsSection tabGroupDefs={held} reveal={1} />));
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      expect(document.activeElement).toBe(byTestId("workspace-imported-items"));
+      // A new request asks again.
+      act(() => root.render(<ImportedItemsSection tabGroupDefs={held} reveal={2} />));
+      expect(scrollIntoView).toHaveBeenCalledTimes(2);
+    } finally {
+      HTMLElement.prototype.scrollIntoView = original;
+    }
+  });
+
   it("lists an unconfirmed imported command and confirms it on click", async () => {
     act(() =>
       root.render(

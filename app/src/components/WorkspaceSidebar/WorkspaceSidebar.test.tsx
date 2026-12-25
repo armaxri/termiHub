@@ -15,7 +15,7 @@ import {
   renameField,
   typeIn,
 } from "@/test/rowMenuContract";
-import { WorkspaceSummary } from "@/types/workspace";
+import type { WorkspaceDefinition, WorkspaceSummary } from "@/types/workspace";
 import { IMPORT_WORKSPACES_ANCHOR } from "@/components/Settings/settingsAnchors";
 
 vi.mock("@tauri-apps/api/core", () => ({
@@ -47,8 +47,9 @@ vi.mock("@/services/api", async (orig) => ({
 
 const apiExportWorkspaces = vi.fn();
 const apiImportWorkspaces = vi.fn();
-const apiLoadWorkspace = vi.fn((id: string) =>
-  Promise.resolve({ id, name: "Dev Setup", tabGroups: [] })
+const apiLoadWorkspace = vi.fn(
+  (id: string): Promise<WorkspaceDefinition> =>
+    Promise.resolve({ id, name: "Dev Setup", tabGroups: [] })
 );
 vi.mock("@/services/workspaceApi", () => ({
   loadWorkspace: (id: string) => apiLoadWorkspace(id),
@@ -175,6 +176,40 @@ describe("WorkspaceSidebar", () => {
 
     expect(query("workspace-name-ws-1")?.textContent).toBe("Dev Setup");
     expect(query("workspace-name-ws-2")?.textContent).toBe("Production");
+  });
+
+  it("marks a workspace whose imported tabs still wait for confirmation (#8545)", async () => {
+    apiLoadWorkspace.mockImplementation((id: string) =>
+      Promise.resolve({
+        id,
+        name: id,
+        tabGroups:
+          id === "ws-2"
+            ? [
+                {
+                  name: "Main",
+                  layout: { type: "leaf", tabs: [{ pendingInitialCommand: "make deploy" }] },
+                },
+              ]
+            : [],
+      })
+    );
+    useAppStore.setState({ workspaces: sampleWorkspaces });
+
+    act(() => {
+      root.render(withTooltip(<WorkspaceSidebar />));
+    });
+    await vi.waitFor(async () => {
+      await flush();
+      expect(query("workspace-held-ws-2")).not.toBeNull();
+    });
+    expect(query("workspace-held-ws-1")).toBeNull();
+    expect(query("workspace-held-ws-2")!.getAttribute("aria-label")).toBe(
+      "Blocked · 1 imported command or connection waits for your confirmation"
+    );
+    apiLoadWorkspace.mockImplementation((id: string) =>
+      Promise.resolve({ id, name: "Dev Setup", tabGroups: [] })
+    );
   });
 
   it("has a New Workspace button", () => {
