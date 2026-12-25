@@ -77,21 +77,6 @@
   min-height: 0;
 }
 
-/* A full-pane state (#8665): the shared EmptyState card, centred in the pane. */
-.file-editor__state {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 100%;
-  padding: var(--spacing-lg);
-  overflow-wrap: anywhere;
-}
-
-/* One line of a state's description: the reason, then the hint under it. */
-.file-editor__state-line {
-  display: block;
-}
-
 /* Connection state of a remote tab (#7097), in the attention tones. */
 .file-editor__link-badge--notice {
   color: var(--color-notice);
