@@ -2,7 +2,13 @@ import { DEFAULT_FILE_LOG_LEVEL, registeredDefaultState } from "./settingDefault
 import { useCallback, useState, useEffect } from "react";
 import { AppSettings } from "@/types/connection";
 import { ShellType } from "@/types/terminal";
-import { detectAvailableShells } from "@/utils/shell-detection";
+import { getWslDistroName } from "@/utils/shell-detection";
+import {
+  localShellValues,
+  wslUnreadableReason,
+  WSL_UNREADABLE_LABEL,
+} from "@/utils/localShellChoices";
+import { refreshLocalShellSources, useLocalShellSources } from "@/store/localShellChoices";
 import { getShellLabel, shellDisplayName } from "@/utils/shellLabels";
 import { useAppStore } from "@/store/appStore";
 import { isWindows } from "@/utils/platform";
@@ -42,6 +48,9 @@ const FILE_LOG_LEVEL_OPTIONS = [
 /** Sentinel value for the "platform default" shell option (Radix Select forbids empty-string item values). */
 const PLATFORM_DEFAULT_SHELL = "__platform_default__";
 
+/** Sentinel value of the disabled row that stands in for unreadable WSL distributions (#8845). */
+const WSL_UNREADABLE = "__wsl_unreadable__";
+
 /** Sentinel value for the "Git Bash — set up…" row that launches the guided install (#1672). */
 const GIT_BASH_SETUP = "__git_bash_setup__";
 
@@ -60,9 +69,14 @@ interface GeneralSettingsProps {
 }
 
 export function GeneralSettings({ settings, onChange, visibleFields }: GeneralSettingsProps) {
-  const [availableShells, setAvailableShells] = useState<ShellType[]>([]);
+  // The one list of local shells (#8845): the detected shells, then the WSL
+  // distributions, as the new-terminal pickers offer them.
+  const detectedShells = useLocalShellSources((s) => s.shells);
+  const wslListing = useLocalShellSources((s) => s.wsl);
+  const availableShells = localShellValues(detectedShells ?? [], wslListing) as ShellType[];
+  const wslUnreadable = wslUnreadableReason(wslListing);
   // Until the first detection lands, every saved shell would look missing.
-  const [shellsDetected, setShellsDetected] = useState(false);
+  const shellsDetected = detectedShells !== null && wslListing !== null;
   const [gitBashSetupOpen, setGitBashSetupOpen] = useState(false);
   const [logFilePath, setLogFilePath] = useState<string | null>(null);
   const platformDefaultShell = useAppStore((s) => s.defaultShell);
@@ -92,12 +106,7 @@ export function GeneralSettings({ settings, onChange, visibleFields }: GeneralSe
     [onChange]
   );
 
-  const refreshShells = useCallback(() => {
-    detectAvailableShells().then((shells) => {
-      setAvailableShells(shells);
-      setShellsDetected(true);
-    });
-  }, []);
+  const refreshShells = useCallback(() => refreshLocalShellSources(), []);
 
   useEffect(() => {
     refreshShells();
@@ -107,15 +116,25 @@ export function GeneralSettings({ settings, onChange, visibleFields }: GeneralSe
 
   // Windows-only: when no Unix shell is detected, offer a guided Git-for-Windows
   // install instead of silently leaving bash unavailable (#1672).
-  const offerGitBashSetup = shouldOfferGitBashSetup(isWindows(), availableShells);
+  const offerGitBashSetup = shouldOfferGitBashSetup(
+    isWindows(),
+    (detectedShells ?? []) as ShellType[]
+  );
 
   // A saved default shell that is no longer installed shows as
   // "<shell> (not found)" with a line saying so, never as a blank select
   // (#6991).
   const customDefaultShell = settings.defaultShell === CUSTOM_SHELL;
+  // A WSL default is not called missing while the distributions cannot be
+  // read: it is listed as it is (#8845).
+  const unverifiedWslDefault =
+    wslUnreadable !== null &&
+    settings.defaultShell !== undefined &&
+    getWslDistroName(settings.defaultShell as ShellType) !== null;
   const staleDefaultShell: ShellType | undefined =
     shellsDetected &&
     !customDefaultShell &&
+    !unverifiedWslDefault &&
     isStaleSelectValue(
       settings.defaultShell,
       availableShells.map((value) => ({ value }))
@@ -157,6 +176,7 @@ export function GeneralSettings({ settings, onChange, visibleFields }: GeneralSe
               onChange={(value) => {
                 // The "set up…" row launches the guided install rather than
                 // selecting a shell — leave the current default untouched.
+                if (value === WSL_UNREADABLE) return;
                 if (value === GIT_BASH_SETUP) {
                   setGitBashSetupOpen(true);
                   return;
@@ -180,6 +200,16 @@ export function GeneralSettings({ settings, onChange, visibleFields }: GeneralSe
                   {getShellLabel(shell, platformDefaultShell, "platform default")}
                 </SelectItem>
               ))}
+              {unverifiedWslDefault && settings.defaultShell && (
+                <SelectItem value={settings.defaultShell}>
+                  {getShellLabel(settings.defaultShell, platformDefaultShell, "platform default")}
+                </SelectItem>
+              )}
+              {wslUnreadable !== null && (
+                <SelectItem value={WSL_UNREADABLE} disabled description={wslUnreadable}>
+                  {WSL_UNREADABLE_LABEL}
+                </SelectItem>
+              )}
               {offerGitBashSetup && (
                 <SelectItem value={GIT_BASH_SETUP}>Git Bash — set up…</SelectItem>
               )}
