@@ -184,6 +184,8 @@ class TestLocalShell(
         # a readable active buffer is the prompt-printed signal the other terminal
         # suites already gate on.
         self.wait(self.has_terminal, what="the shell to print its prompt")
+        # An exit inside the start window would keep the tab (#8846).
+        self.wait_past_shell_start_window()
         self.run_command("exit")
         # A clean `exit` (code 0) closes a local shell's tab (#6751, default
         # "When a shell exits normally: Close the tab"). The close only fires

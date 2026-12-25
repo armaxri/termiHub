@@ -66,6 +66,7 @@ function input(overrides: Partial<FileBrowserActionsInput> = {}): FileBrowserAct
     onOpenInFileManager: noop,
     onOpenInVscode: noop,
     onUpload: noop,
+    onUploadFolder: noop,
     onPaste: noop,
     onNewFile: noop,
     onNewFolder: noop,

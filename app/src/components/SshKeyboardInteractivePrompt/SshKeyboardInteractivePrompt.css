@@ -1,4 +1,4 @@
-/* Body stack (#4710, #7910): the target line, the server's instructions and the
+/* Body stack (#4710, #7910): the context lines, the server's text and the
    fields are blocks separated by the shared modal field gap, so the first field
    label reads as a label, not as the end of the instruction text. */
 .kbd-interactive-prompt__body {
@@ -13,9 +13,45 @@
   margin: 0;
 }
 
+/* "Step 2" (#8843): a quiet line, the server asked new questions. */
+.kbd-interactive-prompt__step {
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+  margin: 0;
+}
+
+/* The server's own words (#8843): a labelled, quoted block set apart from
+   termiHub's copy, so a server cannot word its text to pass for the app. */
+.kbd-interactive-prompt__server {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  margin: 0;
+  min-width: 0;
+}
+
+.kbd-interactive-prompt__server-label {
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+}
+
+.kbd-interactive-prompt__server-quote {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  margin: 0;
+  padding: var(--spacing-sm) var(--spacing-md);
+  background: var(--bg-tertiary);
+  border-left: 3px solid var(--border-primary);
+  border-radius: var(--radius-sm);
+  overflow-wrap: anywhere;
+}
+
 .kbd-interactive-prompt__name {
+  font-size: var(--font-size-sm);
   font-weight: var(--font-weight-semibold);
   color: var(--text-primary);
+  margin: 0;
 }
 
 .kbd-interactive-prompt__instructions {

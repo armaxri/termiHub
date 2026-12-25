@@ -199,15 +199,23 @@ pub(crate) struct LinkedConnectError {
     pub message: String,
     /// The server rejected the credentials (typed, never parsed from text).
     pub auth_rejected: bool,
+    /// Asking for the secret again cannot help (#8841, #8842): the server
+    /// refused the key itself, or does not accept the sign-in method at all.
+    /// The secret is then kept and not asked for again.
+    pub secret_cannot_help: bool,
 }
 
 impl LinkedConnectError {
     fn of(e: &termihub_core::errors::SessionError) -> Self {
-        use termihub_core::errors::{ConnectFailureKind, SessionError};
+        use termihub_core::errors::{ConnectFailureKind, SessionError, SshAuthFailureReason};
         Self {
             message: e.to_string(),
-            auth_rejected: matches!(e, SessionError::AuthFailed)
+            auth_rejected: e.is_auth_failed()
                 || e.connect_failure_kind() == Some(ConnectFailureKind::AuthFailed),
+            secret_cannot_help: matches!(
+                e,
+                SessionError::SshAuthFailed(f) if f.reason != SshAuthFailureReason::PassphraseWrong
+            ),
         }
     }
 }
@@ -402,8 +410,10 @@ async fn resolve_linked_route(route: &LinkedFileRoute, linked: &LinkedResolver) 
             cache.held = Some((key, conn));
             LinkedRoute::Ready(channel, session)
         }
-        // The user's own secret was rejected: forget it and ask again.
-        Err(e) if e.auth_rejected && target.ask_again.is_some() => {
+        // The user's own secret was rejected: forget it and ask again. Not
+        // when no secret can help (a refused key, a method the server does
+        // not accept, #8841, #8842): the failure says so, and the secret stays.
+        Err(e) if e.auth_rejected && !e.secret_cannot_help && target.ask_again.is_some() => {
             cache.secret = None;
             let ask = target.ask_again.map(|ask| LinkedSecretRequest {
                 rejected: true,

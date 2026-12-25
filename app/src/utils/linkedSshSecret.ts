@@ -18,6 +18,7 @@
  * Retry), never when a session starts; unattended paths never call it. The
  * secret is never logged.
  */
+import { typedSecretRejectedNotice } from "@/utils/authRejectionNotice";
 import { saveAfterStorageChoice } from "@/utils/credentialStorageChoice";
 import { storeCredential } from "@/services/api";
 import { currentConnectionsView } from "@/store/connectionsBridge";
@@ -59,11 +60,9 @@ export async function askLinkedSshSecret(
     return unlocked ? { status: "unlocked" } : { status: "canceled" };
   }
 
-  const notice = request.rejected
-    ? request.kind === "key_passphrase"
-      ? "Passphrase was rejected — please re-enter."
-      : "Password was rejected — please re-enter."
-    : "";
+  // The backend asks again only when a new secret can help (#8841, #8842):
+  // a key the server refused or a method it does not accept never gets here.
+  const notice = request.rejected ? typedSecretRejectedNotice(request.kind) : "";
   // A shared named credential (#3557) is rotated in Settings, never replaced
   // by a per-connection secret, so its prompt offers no Save box.
   // `signal` drops a queued prompt when its tab closes (#4312); the promise

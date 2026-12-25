@@ -281,7 +281,8 @@ fn parse_ssh_algorithms(value: Value) -> Option<SshNegotiatedAlgorithms> {
 /// stringified `SpawnFailed` form (and any `[thub-code:*]` marker in it).
 fn create_error_to_session_error(e: TerminalError) -> SessionError {
     match e {
-        TerminalError::AuthFailed(_) => SessionError::AuthFailed,
+        // The message carries an SSH failure's cause (#8841, #8842).
+        TerminalError::AuthFailed(message) => SessionError::auth_failed_from_message(&message),
         other => SessionError::SpawnFailed(other.to_string()),
     }
 }

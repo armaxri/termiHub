@@ -1,14 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
-import {
-  FileUp,
-  Link,
-  RefreshCw,
-  ShieldAlert,
-  ShieldCheck,
-  ShieldQuestion,
-  Store,
-} from "lucide-react";
+import { FileUp, Link, RefreshCw, ShieldAlert, ShieldCheck, Store } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { downloadPluginFromIndex, fetchPluginIndex } from "@/services/api";
 import type {
   PluginIndexEntryView,
@@ -90,9 +83,9 @@ export function IndexSignatureNotice({ status }: { status: PluginIndexSignatureS
           data-testid="plugin-catalog-signature"
           data-status={status}
         >
-          <ShieldQuestion size={ICON_SIZE.sm} aria-hidden="true" /> Signature not checked — this
-          termiHub build has no plugin-index signing key yet. Every package is still reviewed before
-          install.
+          <MEANING_ICONS.unverifiedIdentity size={ICON_SIZE.sm} aria-hidden="true" /> Signature not
+          checked — this termiHub build has no plugin-index signing key yet. Every package is still
+          reviewed before install.
         </p>
       );
   }

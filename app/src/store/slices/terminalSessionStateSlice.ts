@@ -117,6 +117,12 @@ export interface TerminalSessionStateSlice {
    * screen shows and copies it. Travels with the error, like the kind.
    */
   terminalRefusedHostKeys: Record<string, RefusedHostKey>;
+  /**
+   * Per-tab sign-in methods an SSH server said it accepts when it did not
+   * accept the connection's method (#8842), from the backend's structured
+   * error details: the failure screen names them. Travels with the error.
+   */
+  terminalAuthAcceptedMethods: Record<string, readonly string[]>;
   terminalRetryCounters: Record<string, number>;
   /**
    * Per-tab wall-clock deadline (epoch ms + kind) for the active timed
@@ -129,7 +135,8 @@ export interface TerminalSessionStateSlice {
     tabId: string,
     error: string | null,
     kind?: ConnectionErrorKind,
-    refusedHostKey?: RefusedHostKey
+    refusedHostKey?: RefusedHostKey,
+    acceptedAuthMethods?: readonly string[]
   ) => void;
   retryTerminalSpawn: (tabId: string) => void;
   /**
@@ -363,13 +370,14 @@ export const createTerminalSessionStateSlice: StateCreator<
   terminalSpawnErrors: {},
   terminalSpawnErrorKinds: {},
   terminalRefusedHostKeys: {},
+  terminalAuthAcceptedMethods: {},
   terminalRetryCounters: {},
   terminalConnectDeadline: {},
   terminalStartContainerOnConnect: {},
   terminalAutoRetryCount: {},
   terminalAutoRetryNextAt: {},
   terminalWaitingForAgent: {},
-  setTerminalSpawnError: (tabId, error, kind, refusedHostKey) => {
+  setTerminalSpawnError: (tabId, error, kind, refusedHostKey, acceptedAuthMethods) => {
     // #2205 PR-B: the resilient-reconnect loop is owned by the backend redrive,
     // so a spawn error here is a plain error write — the client no longer feeds a
     // failed attempt into a local `driveAutoReconnect` engine. A genuine drop that
@@ -390,6 +398,11 @@ export const createTerminalSessionStateSlice: StateCreator<
         error === null || refusedHostKey === undefined
           ? omitKey(state.terminalRefusedHostKeys, tabId)
           : { ...state.terminalRefusedHostKeys, [tabId]: refusedHostKey },
+      // And the accepted sign-in methods (#8842).
+      terminalAuthAcceptedMethods:
+        error === null || acceptedAuthMethods === undefined
+          ? omitKey(state.terminalAuthAcceptedMethods, tabId)
+          : { ...state.terminalAuthAcceptedMethods, [tabId]: acceptedAuthMethods },
     }));
   },
   retryTerminalSpawn: (tabId) =>
@@ -397,6 +410,7 @@ export const createTerminalSessionStateSlice: StateCreator<
       terminalSpawnErrors: omitKey(state.terminalSpawnErrors, tabId),
       terminalSpawnErrorKinds: omitKey(state.terminalSpawnErrorKinds, tabId),
       terminalRefusedHostKeys: omitKey(state.terminalRefusedHostKeys, tabId),
+      terminalAuthAcceptedMethods: omitKey(state.terminalAuthAcceptedMethods, tabId),
       terminalAutoRetryCount: omitKey(state.terminalAutoRetryCount, tabId),
       terminalAutoRetryNextAt: omitKey(state.terminalAutoRetryNextAt, tabId),
       terminalWaitingForAgent: omitKey(state.terminalWaitingForAgent, tabId),
@@ -504,6 +518,7 @@ export const createTerminalSessionStateSlice: StateCreator<
             ? { ...state.terminalSpawnErrorKinds, [tabId]: "timeout" as const }
             : omitKey(state.terminalSpawnErrorKinds, tabId),
         terminalRefusedHostKeys: omitKey(state.terminalRefusedHostKeys, tabId),
+        terminalAuthAcceptedMethods: omitKey(state.terminalAuthAcceptedMethods, tabId),
       };
     }),
   abortTerminalConnect: (tabId) =>
@@ -527,6 +542,7 @@ export const createTerminalSessionStateSlice: StateCreator<
         },
         terminalSpawnErrorKinds: omitKey(state.terminalSpawnErrorKinds, tabId),
         terminalRefusedHostKeys: omitKey(state.terminalRefusedHostKeys, tabId),
+        terminalAuthAcceptedMethods: omitKey(state.terminalAuthAcceptedMethods, tabId),
       };
     }),
 

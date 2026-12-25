@@ -129,7 +129,7 @@ export function classifyTestFailure(
   typeId: string,
   settings: Record<string, unknown> = {}
 ): TestFailure {
-  const { code, message } = parseBackendError(error);
+  const { code, message, authFailure } = parseBackendError(error);
   if (isSecondFactorFailure(error)) {
     // A mistyped one-time code after an accepted password (#3376): not a
     // credential problem, so no field to fix.
@@ -141,7 +141,9 @@ export function classifyTestFailure(
       fields: [],
     };
   }
-  const kind = connectionErrorKindFromCode(code);
+  // A wrong passphrase and a method the server does not accept name
+  // themselves, as on the connect overlay (#8841, #8842).
+  const kind = connectionErrorKindFromCode(code, authFailure);
   const family = backendFamilyFromSessionType(typeId);
   const keyPath = text(settings, "keyPath") ?? text(settings, "sshKeyPath");
   // A rejected key gets its own hint (#7075).
@@ -152,9 +154,10 @@ export function classifyTestFailure(
     keyPath,
     authMethod,
     securityMode,
+    ...(authFailure && { acceptedAuthMethods: authFailure.acceptedMethods }),
   });
   return {
-    heading: testFailureHeading(kind, family),
+    heading: testFailureHeading(kind, family, authMethod),
     hint: hint?.text ?? null,
     command: hint?.command ?? null,
     // A test's key or certificate review also ends this way when nobody
@@ -171,7 +174,11 @@ export function classifyTestFailure(
  * same way (#6645). A failure without a heading of its own takes the shared
  * connection-state word (#6159), like every other surface.
  */
-function testFailureHeading(kind: ConnectionErrorKind, family: BackendFamily): string {
+function testFailureHeading(
+  kind: ConnectionErrorKind,
+  family: BackendFamily,
+  authMethod?: string
+): string {
   switch (kind) {
     case "auth":
       return "Authentication failed";
@@ -179,6 +186,8 @@ function testFailureHeading(kind: ConnectionErrorKind, family: BackendFamily): s
       return family === "rdp" ? "Certificate not accepted" : "Host key not accepted";
     case "timeout":
       return restingConnectHeading("timeout", kind);
+    case "auth-method":
+      return connectionErrorHeading(kind, family, false, undefined, undefined, authMethod) ?? "";
     default:
       return connectionErrorHeading(kind) ?? connectionStateHeading("failed");
   }
