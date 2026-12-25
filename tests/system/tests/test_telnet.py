@@ -19,6 +19,7 @@ import pytest
 
 from termihub_harness import (
     ConnectionsUi,
+    PasswordPromptUi,
     SystemTest,
     TabsUi,
     TELNET_HOST,
@@ -219,3 +220,72 @@ class TestTelnetServerDisconnect(TerminalUi, TabsUi, ConnectionsUi, SystemTest):
             what="the tab to reconnect with the overlay gone",
         )
         self._login_and_echo(tab_id, "TH_TELNET_AFTER_RECONNECT_5578")
+
+
+#: The strip a rejected or timed-out auto-login shows above the terminal (#8752).
+AUTO_LOGIN_STRIP = "auto-login-failure-strip"
+#: A wrong password for the in-test server's account (a test constant).
+WRONG_PASSWORD = "telnet-wrong-pw-8752"
+
+
+@pytest.mark.skipif(
+    sys.platform.startswith("win"), reason="the in-test telnet server needs a POSIX pty"
+)
+@pytest.mark.usefixtures("telnet_drop_server")
+class TestTelnetAutoLoginRejected(
+    PasswordPromptUi, TerminalUi, TabsUi, ConnectionsUi, SystemTest
+):
+    """TELNET-05: a rejected auto-login says so above the terminal (#8752).
+
+    The server answers the wrong password with ``Login incorrect`` and asks for
+    the login again. Auto-login must not retry (that could lock the account),
+    keep the session open for a manual sign-in, and show the "Auto-login was
+    rejected" strip with Update credentials, never the password.
+    """
+
+    server: TelnetServer
+
+    def test_wrong_password_shows_the_rejected_strip(self):
+        srv = self.server
+        self.close_all_tabs()
+        name = unique_name("telnet-auto-rejected")
+        self.open_new_connection_editor()
+        self.driver.type("connection-editor-name-input", name)
+        self.select_connection_type("telnet")
+        self.wait(lambda: self.driver.exists("field-host"), what="the telnet fields")
+        self.driver.type("field-host", "127.0.0.1")
+        self.driver.type("field-port", str(srv.port))
+        self.driver.select("field-authMethod", "password")
+        self.wait(lambda: self.driver.exists("field-username"), what="the login fields")
+        self.driver.type("field-username", DROP_USER)
+        # With no credential store chosen yet the form has no Password field:
+        # termiHub asks for it at connect instead.
+        if self.driver.exists("field-password"):
+            self._type_form_password(WRONG_PASSWORD)
+        before = len(srv.sessions)
+        self._click_editor_save(True)
+        asked = self.wait(
+            lambda: "asked" if self.password_prompt_open()
+            else ("tab" if self.find_tab(name) else None),
+            timeout=30.0,
+            what="the password prompt or the tab",
+        )
+        if asked == "asked":
+            self.handle_password_prompt(WRONG_PASSWORD)
+        tab_id = self.wait(lambda: self.find_tab(name), what="the telnet tab")["id"]
+
+        self.wait(
+            lambda: self.driver.exists(AUTO_LOGIN_STRIP),
+            timeout=30.0,
+            what="the auto-login rejected strip",
+        )
+        text = self.driver.get_text(AUTO_LOGIN_STRIP)
+        assert "Auto-login was rejected" in text, text
+        assert self.driver.exists("terminal-credential-reentry-open-btn")
+        assert WRONG_PASSWORD not in text, "the strip showed the password"  # unbound: typed secret
+        assert WRONG_PASSWORD not in self.driver.read_terminal(tab_id), "the password was shown"
+
+        # One attempt, never a retry; the session stays open at the login prompt.
+        session = srv.sessions[before]
+        assert session.logins == [(DROP_USER, False)], session.logins
+        assert self.terminal_session_status(tab_id) == "connected"

@@ -295,6 +295,20 @@ const en = {
   "terminal.serialAdvisory.hostAgent": "the agent's host",
   "terminal.serialAdvisory.showFix": "Show how to fix",
   "terminal.serialAdvisory.dismiss": "Dismiss ModemManager notice",
+  // A telnet auto-login that was rejected or timed out (#8752): the strip
+  // above the terminal. The session stays open for a manual sign-in.
+  "terminal.autoLogin.rejected.heading": "Auto-login was rejected",
+  "terminal.autoLogin.rejected.detail":
+    "The device asked for the login again after termiHub sent the password. Nothing was sent again, so you can sign in by hand.",
+  "terminal.autoLogin.noLoginPrompt.heading":
+    "Auto-login stopped: no login prompt within {seconds} s",
+  "terminal.autoLogin.noPasswordPrompt.heading":
+    "Auto-login stopped: no password prompt within {seconds} s",
+  "terminal.autoLogin.timedOut.detail":
+    "The session is open, so you can sign in by hand. If the device asks with other words, add them to the prompt patterns.",
+  "terminal.autoLogin.lastOutput": "Last line from the device: {line}",
+  "terminal.autoLogin.editConnection": "Edit connection",
+  "terminal.autoLogin.dismiss": "Dismiss auto-login notice",
   "connection.details.show": "Details",
   "connection.details.copy": "Copy error",
   "connection.details.copied": "Error copied to clipboard",

@@ -8,15 +8,25 @@
 //! unexpected happens:
 //!
 //! ```text
-//! AwaitLogin ──login prompt──▶ send username ──▶ AwaitPassword ──password prompt──▶ send password ──▶ Done
-//!     │                                              │
-//!     ├─password prompt (password-only device)──▶ send password ──▶ Done
-//!     └─timeout / no username ──▶ Done              └─timeout / login prompt again (rejected) ──▶ Done
+//! AwaitLogin ──login prompt──▶ send username ──▶ AwaitPassword ──password prompt──▶ send password ──▶ AwaitVerdict
+//!     │                                              │                                                  │
+//!     ├─password prompt (password-only device)──▶ send password ──▶ AwaitVerdict                        │
+//!     ├─timeout ──▶ Done(TimedOut: login)            ├─timeout ──▶ Done(TimedOut: password)             │
+//!     └─no username ──▶ Done(Abandoned)              └─login prompt again ──▶ Done(Rejected)            │
+//!                                                                                                       │
+//!                           login or password prompt again ──▶ Done(Rejected) ◀─────────────────────────┤
+//!                           timeout (no new prompt) ──▶ Done(Completed) ◀───────────────────────────────┘
 //! ```
 //!
+//! After the password goes out, the machine keeps watching for one more prompt
+//! timeout: a device that answers with its login (or password) prompt again
+//! rejected the credentials (#8752). Nothing is re-sent — retrying could lock
+//! the account — and the outcome is reported so the tab can say so.
+//!
 //! The password is sent **in cleartext** — telnet has no encryption. It is
-//! never logged: [`AutoLoginConfig`]'s `Debug` redacts it, and the state
-//! machine drops the whole config (and with it the password) once it is done.
+//! never logged: [`AutoLoginConfig`]'s `Debug` redacts it, the state machine
+//! drops the credentials as soon as the password is sent, and the whole config
+//! once it is done.
 
 use std::fmt;
 use std::time::{Duration, Instant};
@@ -103,16 +113,28 @@ fn parse_prompts(raw: &str, default: &str) -> Vec<String> {
     }
 }
 
+/// The prompt auto-login was waiting for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AwaitedPrompt {
+    /// The login (username) prompt.
+    Login,
+    /// The password prompt, after the username was sent.
+    Password,
+}
+
 /// Why auto-login stopped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
-    /// Username and/or password were sent.
+    /// Username and/or password were sent, and the device did not ask again.
     Completed,
     /// An expected prompt did not appear in time.
-    TimedOut,
-    /// A prompt appeared that auto-login cannot answer (no username/password
-    /// configured, or the login prompt reappeared after sending credentials —
-    /// i.e. the login was rejected; retrying could lock the account).
+    TimedOut(AwaitedPrompt),
+    /// The device asked for the login (or the password) again after the
+    /// credentials were sent: they were rejected. Not retried — retrying
+    /// could lock the account.
+    Rejected,
+    /// A prompt appeared that auto-login cannot answer: no username or no
+    /// password is configured, so the user types it.
     Abandoned,
 }
 
@@ -120,6 +142,8 @@ pub enum Outcome {
 enum Stage {
     AwaitLogin,
     AwaitPassword,
+    /// The password went out; watching whether the device asks again.
+    AwaitVerdict,
     Done(Outcome),
 }
 
@@ -130,20 +154,38 @@ pub struct AutoLogin {
     config: Option<AutoLoginConfig>,
     stage: Stage,
     deadline: Instant,
-    /// Lower-cased tail of recent output used for prompt matching.
+    /// Tail of recent output used for prompt matching (matched
+    /// case-insensitively).
     tail: String,
+    /// The last line the device printed before a timeout (see
+    /// [`AutoLogin::last_output`]).
+    last_output: Option<String>,
+    /// The configured prompt timeout, kept after the config is dropped.
+    timeout: Duration,
 }
 
 impl AutoLogin {
     /// Start waiting for the login prompt at `now`.
     pub fn new(config: AutoLoginConfig, now: Instant) -> Self {
-        let deadline = now + config.timeout;
+        let config_timeout = config.timeout;
+        let deadline = now + config_timeout;
         Self {
             config: Some(config),
             stage: Stage::AwaitLogin,
             deadline,
             tail: String::new(),
+            last_output: None,
+            timeout: config_timeout,
         }
+    }
+
+    /// The last non-empty line the device printed before auto-login timed
+    /// out, without control sequences and at most [`LAST_OUTPUT_LIMIT`]
+    /// characters long. `None` for every other outcome and when the device
+    /// printed nothing. It is server output only: the password is never sent
+    /// before a timeout, so it cannot appear here.
+    pub fn last_output(&self) -> Option<&str> {
+        self.last_output.as_deref()
     }
 
     /// `Some(outcome)` once auto-login has stopped.
@@ -154,18 +196,33 @@ impl AutoLogin {
         }
     }
 
+    /// The configured wait for each prompt.
+    pub fn timeout(&self) -> Duration {
+        self.timeout
+    }
+
     /// Whether auto-login has stopped.
     pub fn is_done(&self) -> bool {
         self.outcome().is_some()
     }
 
-    /// Check the prompt timeout. Returns `true` if auto-login just gave up.
+    /// Check the prompt timeout. Returns `true` if auto-login just stopped.
     pub fn on_tick(&mut self, now: Instant) -> bool {
-        if !self.is_done() && now >= self.deadline {
-            self.finish(Outcome::TimedOut);
-            return true;
+        if now < self.deadline {
+            return false;
         }
-        false
+        let outcome = match self.stage {
+            Stage::AwaitLogin => Outcome::TimedOut(AwaitedPrompt::Login),
+            Stage::AwaitPassword => Outcome::TimedOut(AwaitedPrompt::Password),
+            // No new prompt within the timeout: the login went through.
+            Stage::AwaitVerdict => Outcome::Completed,
+            Stage::Done(_) => return false,
+        };
+        if matches!(outcome, Outcome::TimedOut(_)) {
+            self.last_output = last_line(&self.tail);
+        }
+        self.finish(outcome);
+        true
     }
 
     /// Feed server output. Returns the bytes to send (username or password
@@ -176,15 +233,21 @@ impl AutoLogin {
         }
         self.push_tail(data);
         let config = self.config.as_ref()?;
-        let at_login = ends_with_any(&self.tail, &config.login_prompts);
-        let at_password = ends_with_any(&self.tail, &config.password_prompts);
+        let tail = self.tail.to_lowercase();
+        let at_login = ends_with_any(&tail, &config.login_prompts);
+        let at_password = ends_with_any(&tail, &config.password_prompts);
 
         match (self.stage, at_login, at_password) {
+            // Asked again after the password went out: rejected.
+            (Stage::AwaitVerdict, true, _) | (Stage::AwaitVerdict, _, true) => {
+                self.finish(Outcome::Rejected);
+                None
+            }
             (Stage::AwaitLogin, _, true) | (Stage::AwaitPassword, _, true) => {
                 let line = config.password.as_deref().map(line_bytes);
                 match line {
                     Some(bytes) => {
-                        self.finish(Outcome::Completed);
+                        self.await_verdict(now);
                         Some(bytes)
                     }
                     None => {
@@ -211,11 +274,23 @@ impl AutoLogin {
             }
             // Login prompt again after we sent the username: rejected.
             (Stage::AwaitPassword, true, false) => {
-                self.finish(Outcome::Abandoned);
+                self.finish(Outcome::Rejected);
                 None
             }
             _ => None,
         }
+    }
+
+    /// The password went out: drop the credentials and watch one more prompt
+    /// timeout for the device asking again.
+    fn await_verdict(&mut self, now: Instant) {
+        if let Some(config) = self.config.as_mut() {
+            config.password = None;
+            config.username.clear();
+            self.deadline = now + config.timeout;
+        }
+        self.stage = Stage::AwaitVerdict;
+        self.tail.clear();
     }
 
     fn finish(&mut self, outcome: Outcome) {
@@ -226,8 +301,7 @@ impl AutoLogin {
     }
 
     fn push_tail(&mut self, data: &[u8]) {
-        self.tail
-            .push_str(&String::from_utf8_lossy(data).to_lowercase());
+        self.tail.push_str(&String::from_utf8_lossy(data));
         if self.tail.len() > TAIL_LIMIT {
             let mut cut = self.tail.len() - TAIL_LIMIT;
             while !self.tail.is_char_boundary(cut) {
@@ -242,6 +316,47 @@ impl AutoLogin {
 fn ends_with_any(tail: &str, patterns: &[String]) -> bool {
     let trimmed = tail.trim_end();
     patterns.iter().any(|p| trimmed.ends_with(p.as_str()))
+}
+
+/// The longest [`AutoLogin::last_output`], in characters.
+pub const LAST_OUTPUT_LIMIT: usize = 80;
+
+/// The last non-empty line of `tail`, with escape sequences and other control
+/// characters removed and cut to [`LAST_OUTPUT_LIMIT`] characters.
+fn last_line(tail: &str) -> Option<String> {
+    let clean = strip_controls(tail);
+    let line = clean.lines().map(str::trim).rfind(|l| !l.is_empty())?;
+    let count = line.chars().count();
+    Some(if count > LAST_OUTPUT_LIMIT {
+        // Keep the end: that is where the prompt is.
+        line.chars().skip(count - LAST_OUTPUT_LIMIT).collect()
+    } else {
+        line.to_string()
+    })
+}
+
+/// Drop ANSI escape sequences (CSI `ESC [ … final`, and two-character
+/// `ESC x`) and control characters other than line breaks.
+fn strip_controls(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\u{1b}' {
+            if chars.next_if_eq(&'[').is_some() {
+                // CSI: parameters and intermediates up to a final byte.
+                for c in chars.by_ref() {
+                    if ('@'..='~').contains(&c) {
+                        break;
+                    }
+                }
+            } else {
+                chars.next();
+            }
+        } else if c == '\n' || !c.is_control() {
+            out.push(c);
+        }
+    }
+    out
 }
 
 /// `value` + `CR LF`, IAC-escaped for the telnet stream.

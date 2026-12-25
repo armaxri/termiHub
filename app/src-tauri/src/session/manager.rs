@@ -199,6 +199,10 @@ pub trait EventEmitter: Clone + Send + Sync + 'static {
     /// Default no-op for test emitters.
     fn emit_initial_command_held(&self, _event: &InitialCommandHeldEvent) {}
 
+    /// Emit that a session's auto-login was rejected or timed out (#8752).
+    /// Default no-op for test emitters.
+    fn emit_auto_login_failure(&self, _event: &AutoLoginFailureEvent) {}
+
     /// Fold a genuine-drop session-lifecycle transition **server-side** (#2439).
     ///
     /// Called from the `terminal-exit` source ([`SessionManager::emit_and_cleanup`])
@@ -305,6 +309,10 @@ impl<R: tauri::Runtime> EventEmitter for tauri::AppHandle<R> {
 
     fn emit_initial_command_held(&self, event: &InitialCommandHeldEvent) {
         let _ = self.emit("initial-command-held", event);
+    }
+
+    fn emit_auto_login_failure(&self, event: &AutoLoginFailureEvent) {
+        let _ = self.emit("auto-login-failure", event);
     }
 
     fn fold_session_drop(&self, tab_id: &str, fold: DropFold) {
@@ -1491,6 +1499,8 @@ impl SessionManager {
         // Subscribe to output, and to the backend's files-only verdict (#4078).
         let output_rx = connection.subscribe_output();
         let files_only_watch = connection.files_only_watch();
+        // A failed auto-login (#8752), reported to the tab.
+        let auto_login_watch = connection.auto_login_watch();
         // The hook-free prompt check for the initial command (#5029).
         let prompt_probe = connection.prompt_probe();
         let probe_uncapped = connection.prompt_probe_uncapped();
@@ -1663,6 +1673,17 @@ impl SessionManager {
                 watch,
                 session_id.clone(),
                 tab_id,
+                emitter.clone(),
+                reader_cancel.clone(),
+            ));
+        }
+
+        // Report a rejected or timed-out auto-login (#8752).
+        if let Some(watch) = auto_login_watch {
+            // Not app-owned (#3105): session-scoped, stopped by `reader_cancel`.
+            tokio::spawn(Self::run_auto_login_watch(
+                watch,
+                session_id.clone(),
                 emitter.clone(),
                 reader_cancel.clone(),
             ));
@@ -3240,6 +3261,10 @@ pub(crate) use saved_connections::{SessionOpenedHook, SessionOrigin};
 
 /// Files-only sessions on hosts that refuse the shell (#4078).
 mod files_only;
+
+/// A telnet auto-login that was rejected or timed out (#8752).
+mod auto_login;
+pub use auto_login::AutoLoginFailureEvent;
 
 /// Plugin-process exits for the crash overlay (#4188).
 mod plugin_exit;
