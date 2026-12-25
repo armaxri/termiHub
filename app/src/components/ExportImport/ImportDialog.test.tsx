@@ -289,6 +289,32 @@ describe("ImportDialog", () => {
     expect(query("backup-restore-title")).not.toBeNull();
   });
 
+  it("carries the picked backup into Restore backup, named and read (#8746)", async () => {
+    mockedPreview.mockRejectedValueOnce("Failed to parse import data: missing field `children`");
+    // The import's own check, then the restore dialog reading the same file.
+    vi.mocked(readBackupHeader)
+      .mockResolvedValueOnce({} as never)
+      .mockResolvedValueOnce({
+        createdAt: "2026-12-01T10:00:00Z",
+        appVersion: "0.1.0",
+        encrypted: true,
+        needsPassphrase: true,
+      } as never);
+    useAppStore.setState({ importFileName: "termihub-backup.json" });
+    await open('{"backup":true}');
+
+    await click("import-dialog-restore-backup");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    expect(readBackupHeader).toHaveBeenLastCalledWith('{"backup":true}');
+    expect(query("backup-restore-file-name")?.textContent).toBe("termihub-backup.json");
+    expect(query("backup-restore-header")?.textContent).toContain("encrypted");
+    expect(query("backup-restore-passphrase")).not.toBeNull();
+    expect((query("backup-restore-preview") as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it("offers Restore passwords for an older password export (#8700)", async () => {
     useAppStore.setState({
       credentialStoreStatus: { mode: "keychain", status: "unlocked" } as never,
@@ -299,6 +325,23 @@ describe("ImportDialog", () => {
       "This is a password export from an older termiHub"
     );
     expect(query("backup-restore-wrong-file-passwords")).not.toBeNull();
+  });
+
+  it("carries the picked older export into Restore passwords (#8746)", async () => {
+    useAppStore.setState({
+      credentialStoreStatus: { mode: "keychain", status: "unlocked" } as never,
+      importFileName: "old-passwords.json",
+    });
+    await openUnreadable("vaultExport");
+
+    await click("backup-restore-wrong-file-passwords");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    expect(useAppStore.getState().importDialogOpen).toBe(false);
+    expect(query("vault-import-title")).not.toBeNull();
+    expect(document.body.textContent).toContain("old-passwords.json");
   });
 
   it("shows the wrong-password affordance on a wrongPassword error code", async () => {

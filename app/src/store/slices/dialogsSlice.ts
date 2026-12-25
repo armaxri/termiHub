@@ -71,7 +71,9 @@ export interface DialogsSlice {
   setExportDialogOpen: (open: boolean) => void;
   importDialogOpen: boolean;
   importFileContent: string | undefined;
-  setImportDialog: (open: boolean, content?: string) => void;
+  /** The picked file's name, so a pivot to another dialog can name it (#8746). */
+  importFileName: string | undefined;
+  setImportDialog: (open: boolean, content?: string, fileName?: string) => void;
   /** The one-time MobaXterm import dialog (#4850), opened from Settings or the gear menu. */
   mobaxtermImportOpen: boolean;
   setMobaxtermImportOpen: (open: boolean) => void;
@@ -118,7 +120,9 @@ export const createDialogsSlice: StateCreator<AppState, [], [], DialogsSlice> = 
   setExportDialogOpen: (open) => set({ exportDialogOpen: open }),
   importDialogOpen: false,
   importFileContent: undefined,
-  setImportDialog: (open, content) => set({ importDialogOpen: open, importFileContent: content }),
+  importFileName: undefined,
+  setImportDialog: (open, content, fileName) =>
+    set({ importDialogOpen: open, importFileContent: content, importFileName: fileName }),
   mobaxtermImportOpen: false,
   setMobaxtermImportOpen: (open) => set({ mobaxtermImportOpen: open }),
   puttyImportOpen: false,

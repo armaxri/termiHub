@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useId } from "react";
+import { useState, useEffect, useCallback, useId, useRef } from "react";
 import { open as openFileDialog } from "@/services/nativeDialog";
 import { readTextFile } from "@tauri-apps/plugin-fs";
 import {
@@ -27,6 +27,7 @@ import { startsOfChoice } from "@/utils/restoredStarts";
 import { BackupCredentialsRow } from "./BackupCredentialsRow";
 import { WrongFileAction } from "./WrongFileAction";
 import { useOlderPasswordImport } from "./OlderPasswordImport";
+import type { PickedFile } from "./CredentialVaultImportDialog";
 import { getBasename } from "@/utils/paths";
 import { useAppStore } from "@/store/appStore";
 import { CREDENTIALS_NOT_RESTORED_TEXT } from "@/utils/credentialStorageCopy";
@@ -40,7 +41,16 @@ import "./BackupRestore.css";
 interface BackupRestoreDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /**
+   * A backup file already picked elsewhere, such as the JSON import's
+   * "Restore backup…" pivot (#8746): the dialog opens on it, read and checked
+   * like a fresh pick, so only the passphrase (if any) and Preview are left.
+   */
+  initialFile?: PickedFile | null;
 }
+
+/** What the file line says when a file was handed over without a name (#8746). */
+export const UNNAMED_FILE_TEXT = "Picked file";
 
 /**
  * The warning under a restore that replaces parts (#6811): with a safety copy
@@ -190,7 +200,11 @@ export function buildRestoreRequest(
  * The backend applies the chosen parts all-or-nothing; termiHub then restarts
  * so the restored stores load fresh.
  */
-export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogProps) {
+export function BackupRestoreDialog({
+  open,
+  onOpenChange,
+  initialFile = null,
+}: BackupRestoreDialogProps) {
   const [fileName, setFileName] = useState("");
   const [fileContent, setFileContent] = useState("");
   const [header, setHeader] = useState<BackupHeader | null>(null);
@@ -219,8 +233,47 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
   const storageOff = useAppStore((s) => s.credentialStoreStatus?.mode === "none");
   const requestStorageChoice = useAppStore((s) => s.requestStorageChoice);
 
-  // Drop the file contents and passphrase whenever the dialog opens or closes.
+  // The latest file load; a load the dialog moved on from (closed, reopened or
+  // another file picked) is dropped when it settles.
+  const loadSeq = useRef(0);
+
+  /**
+   * Read and check a picked file (#8746): the one path for the dialog's own
+   * pick and a file handed over by another dialog. A backup shows its header;
+   * a file of another kind offers its own import (#6813).
+   */
+  const loadFile = useCallback(async (file: PickedFile) => {
+    const seq = ++loadSeq.current;
+    setError("");
+    setWrongFile(null);
+    try {
+      const nextHeader = await readBackupHeader(file.text);
+      if (seq !== loadSeq.current) return;
+      setHeader(nextHeader);
+      setFileContent(file.text);
+      setFileName(file.name);
+      setPreview(null);
+    } catch (err) {
+      if (seq !== loadSeq.current) return;
+      setHeader(null);
+      setFileContent("");
+      setError(isVaultError(err) ? err.message : `Could not read the file: ${errorMessage(err)}`);
+      if (isVaultError(err) && err.kind === "invalidFile") {
+        const kind = await withLoggedFallback(
+          classifyBackupFile(file.text),
+          null,
+          "backup_restore",
+          "could not tell what kind of file was picked"
+        );
+        if (kind && seq === loadSeq.current) setWrongFile({ kind, ...file });
+      }
+    }
+  }, []);
+
+  // Drop the file contents and passphrase whenever the dialog opens or closes;
+  // a file handed over on open is read like a fresh pick (#8746).
   useEffect(() => {
+    loadSeq.current++;
     setFileName("");
     setFileContent("");
     setHeader(null);
@@ -231,7 +284,8 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
     setCredentialStrategy("skip");
     setError("");
     setWrongFile(null);
-  }, [open]);
+    if (open && initialFile) void loadFile(initialFile);
+  }, [open, initialFile, loadFile]);
 
   const handleChooseFile = useCallback(async () => {
     setError("");
@@ -241,29 +295,19 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
       filters: [{ name: "termiHub backup", extensions: ["json"] }],
     });
     if (typeof selected !== "string") return;
-    setWrongFile(null);
-    let text: string | null = null;
+    let text: string;
     try {
       text = await readTextFile(selected);
-      setHeader(await readBackupHeader(text));
-      setFileContent(text);
-      setFileName(getBasename(selected));
-      setPreview(null);
     } catch (err) {
+      loadSeq.current++;
+      setWrongFile(null);
       setHeader(null);
       setFileContent("");
-      setError(isVaultError(err) ? err.message : `Could not read the file: ${errorMessage(err)}`);
-      if (text !== null && isVaultError(err) && err.kind === "invalidFile") {
-        const kind = await withLoggedFallback(
-          classifyBackupFile(text),
-          null,
-          "backup_restore",
-          "could not tell what kind of file was picked"
-        );
-        if (kind) setWrongFile({ kind, text, name: getBasename(selected) });
-      }
+      setError(`Could not read the file: ${errorMessage(err)}`);
+      return;
     }
-  }, []);
+    await loadFile({ name: getBasename(selected), text });
+  }, [loadFile]);
 
   const handlePreview = useCallback(async () => {
     const validationError = !header
@@ -499,7 +543,7 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
                 Choose file…
               </Button>
               <span id={fileNameId} data-testid="backup-restore-file-name">
-                {fileName || "No file selected"}
+                {fileName || (header ? UNNAMED_FILE_TEXT : "No file selected")}
               </span>
             </div>
             {header && (
@@ -584,7 +628,7 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
             passwordsUnavailable={olderImport.reason}
             onImportConnections={() => {
               onOpenChange(false);
-              setImportDialog(true, wrongFile.text);
+              setImportDialog(true, wrongFile.text, wrongFile.name);
             }}
             onRestorePasswords={async () => {
               onOpenChange(false);
