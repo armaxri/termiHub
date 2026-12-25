@@ -112,6 +112,13 @@ def test_source_side_covers_widened_forms_via_catalog_alone():
         assert glob in globs, glob
 
 
+def test_source_side_sees_confirm_dialog_secondary_action_ids():
+    # #8693: the Save question's Compare button is a literal source id, so the
+    # harness can bind it exactly (it used to render from a hidden suffix).
+    literals, _, _ = mod.source_testids()
+    assert "file-editor-conflict-save-compare" in literals
+
+
 def test_specific_glob_excludes_pure_wildcards():
     assert mod._specific_glob("file-row-*") is True
     assert mod._specific_glob("*-download") is True

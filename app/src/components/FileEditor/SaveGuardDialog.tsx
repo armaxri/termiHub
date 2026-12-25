@@ -77,7 +77,9 @@ export function SaveGuardDialog({
       confirmVariant="danger"
       confirmOnEnter={false}
       alternateAction={{ label: `Reload from ${location.from}`, onClick: onReload }}
-      secondaryActions={[{ label: "Compare", onClick: onCompare, testIdSuffix: "compare" }]}
+      secondaryActions={[
+        { label: "Compare", onClick: onCompare, testId: "file-editor-conflict-save-compare" },
+      ]}
       onConfirm={onSave}
       onCancel={onCancel}
       size="lg"

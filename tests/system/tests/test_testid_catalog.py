@@ -227,6 +227,27 @@ def test_nested_template_interpolation_collapses_whole():
     assert mod.classify_testid(*found[0])[1] == "fp*-copy"
 
 
+def test_scan_confirm_dialog_secondary_action_literal_ids():
+    # #8693: a ConfirmDialog secondary action names its full id as a literal
+    # `testId`, so the catalog lists it exactly — inline or in a variable.
+    inline = (
+        "<ConfirmDialog secondaryActions={[{ label: \"Compare\", onClick: onCompare, "
+        "testId: \"file-editor-conflict-save-compare\" }]}\n"
+        "  testIdBase=\"file-editor-conflict-save\" />"
+    )
+    assert mod.scan_testids(inline) == [("quoted", "file-editor-conflict-save-compare")]
+    multiline = (
+        "const stripAction = {\n"
+        '  label: "Paste without control characters",\n'
+        '  testId: "large-paste-strip-control",\n'
+        "  onClick: onStrip,\n"
+        "};\n"
+    )
+    found = mod.scan_testids(multiline)
+    assert found == [("quoted", "large-paste-strip-control")]
+    assert mod.classify_testid(*found[0])[:2] == ("literal", "large-paste-strip-control")
+
+
 @pytest.mark.parametrize(
     "text",
     [
@@ -312,3 +333,15 @@ def test_catalog_marks_how_each_template_is_matched():
     assert "appearance" in rows["| `settings-nav-*`"]
     assert "dynamic: file or directory name" in rows["| `file-row-*`"]
     assert "caller stem" in rows["| `*-confirm`"]
+
+
+def test_catalog_lists_confirm_dialog_secondary_action_ids(generated_catalog: str):
+    # #8693: the secondary actions' ids were joined from a suffix at render time
+    # and invisible to the catalog; as literal `testId`s they are listed exactly.
+    for testid in (
+        "file-editor-conflict-save-compare",
+        "file-move-conflict-skip",
+        "large-paste-one-line",
+        "large-paste-strip-control",
+    ):
+        assert f"| `{testid}` |" in generated_catalog, f"{testid} missing from catalog"

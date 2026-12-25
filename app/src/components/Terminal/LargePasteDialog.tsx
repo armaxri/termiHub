@@ -168,7 +168,7 @@ export function LargePasteDialog({
     details && onConfirmOneLine && hasLineBreak(details.text)
       ? {
           label: "Paste as one line",
-          testIdSuffix: "one-line",
+          testId: "large-paste-one-line",
           disabledReason: canPasteAsOneLine(details.text)
             ? undefined
             : `Paste as one line is off: only a paste of up to ${ONE_LINE_PASTE_MAX.toLocaleString(locale)} characters can be joined into one line.`,
@@ -182,7 +182,7 @@ export function LargePasteDialog({
     details && onConfirmWithoutControlChars && hasControlChars(details.text)
       ? {
           label: "Paste without control characters",
-          testIdSuffix: "strip-control",
+          testId: "large-paste-strip-control",
           onClick: onConfirmWithoutControlChars,
         }
       : null;
