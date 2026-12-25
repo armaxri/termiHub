@@ -127,7 +127,7 @@ function renderView(): void {
 
 beforeEach(() => {
   useAppStore.setState(useAppStore.getInitialState());
-  useSessionLoggingStore.setState({ sessions: new Set() });
+  useSessionLoggingStore.setState({ sessions: new Set(), info: new Map() });
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -152,7 +152,7 @@ describe("TerminalView — session logging status sync (#5172)", () => {
     await flush();
     expect(toast.error).toHaveBeenCalledTimes(1);
     expect(vi.mocked(toast.error).mock.calls[0][0]).toBe(
-      "Couldn't write the session log — /tmp/session.log: No space left on device"
+      "Couldn't write the session log “session.log” — No space left on device"
     );
     // Still logging: the next write may succeed again.
     expect(pressed()).toBe("true");
@@ -305,8 +305,9 @@ describe("TerminalView — stopping logging across tabs (#5172)", () => {
       "sess-t2",
       "sess-t3",
     ]);
-    // A stop shows as the released toggle; no success toast (#5859).
-    expect(toast.success).not.toHaveBeenCalled();
+    // Each stop names the saved transcript (#8816): t1 and t3 stopped, t2 did not.
+    expect(toast.success).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(toast.success).mock.calls[0][0]).toBe("Saved the session log “session.log”");
     expect(toast.error).toHaveBeenCalledTimes(1);
     expect(toast.error).toHaveBeenCalledWith("Couldn't stop logging — disk full");
 
@@ -327,7 +328,10 @@ describe("TerminalView — stopping logging across tabs (#5172)", () => {
     await clickToggle();
 
     expect(sessionLoggingStart).toHaveBeenCalledWith("sess-t1", undefined, true);
-    expect(toast.success).toHaveBeenCalledWith("Logging session output to /tmp/session.log");
+    expect(toast.success).toHaveBeenCalledWith(
+      "Logging this session to “session.log”",
+      expect.objectContaining({ description: "/tmp/session.log" })
+    );
     expect(pressed()).toBe("true");
   });
 
