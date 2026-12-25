@@ -1,7 +1,7 @@
 /**
  * Gallery of failed Transfers rows (#6543, after #6522): the real
  * `TransferEntryRow`, wide (the Transfers panel) at a comfortable and a narrow
- * width, and compact (the transfer view and remote-desktop files list), in the
+ * width, and compact (the remote-desktop files list), in the
  * theme named by `?theme=` (`dark` default, `light`, `solarized-dark`,
  * `solarized-light`), with a cancelled row besides (#8316). Audited and
  * screenshotted by
@@ -13,7 +13,6 @@ import ReactDOM from "react-dom/client";
 
 import "../../../app/src/styles/global.css";
 import "../../../app/src/components/TransferQueue/TransferQueue.css";
-import "../../../app/src/components/TransferView/TransferView.css";
 import { applyTheme } from "../../../app/src/themes/engine";
 import { TooltipProvider } from "../../../app/src/components/ui";
 import { TransferEntryRow } from "../../../app/src/components/TransferQueue/TransferEntry";
@@ -45,12 +44,14 @@ const NAMES = ENTRIES.map((e) => e.name);
 const noop = () => {};
 
 function Cell({ cell }: { cell: RowCell }) {
-  const rows = ENTRIES.map((entry) => (
+  const rows = ENTRIES.map((entry, index) => (
     <TransferEntryRow
       key={entry.id}
       entry={entry}
       compact={cell.compact}
       siblingNames={NAMES}
+      // Rows to two hosts name theirs before the folder (#8806).
+      host={index % 2 === 0 ? "deploy@build-box (SFTP)" : "Web server (agent)"}
       onPause={noop}
       onResume={noop}
       onCancel={noop}
@@ -66,7 +67,7 @@ function Cell({ cell }: { cell: RowCell }) {
       <div
         className={
           cell.compact
-            ? "transfer-view__transfers transfer-grid transfer-grid--compact"
+            ? "ftg-compact transfer-grid transfer-grid--compact"
             : "transfer-queue"
         }
         style={{ width: cell.width }}
@@ -82,7 +83,8 @@ const GALLERY_CSS = `
   .ftg { display: flex; flex-direction: column; gap: 20px; padding: 48px 20px 20px; width: max-content; background: var(--bg-primary); }
   .ftg-cell { margin: 0; }
   .ftg-caption { font-size: 12px; color: var(--text-secondary); margin: 0 0 6px; }
-  .ftg-list, .ftg-cell .transfer-view__transfers { max-height: none; }
+  .ftg-list { max-height: none; }
+  .ftg-compact { display: flex; flex-direction: column; gap: var(--spacing-xs); padding: var(--spacing-xs) var(--spacing-sm); background: var(--bg-secondary); }
 `;
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(

@@ -112,7 +112,7 @@ test.describe("failed transfer rows gallery", () => {
                 return got;
               };
               const list = root.querySelector<HTMLElement>(
-                ".transfer-queue, .transfer-view__transfers"
+                ".transfer-queue, .ftg-compact"
               )!;
               return Array.from(root.querySelectorAll<HTMLElement>(sel.reason)).map((reason) => {
                 const cs = getComputedStyle(reason);

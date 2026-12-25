@@ -535,6 +535,11 @@ for (const theme of THEMES) {
       await view.waitFor();
       await expect(view.getByText("deploy.sh")).toBeVisible();
       await expect(view.getByText("nginx.conf").first()).toBeVisible();
+      // One list of transfers (#8806): the docked panel, naming the host once.
+      await expect(page.locator(id("transfer-view-transfers"))).toHaveCount(0);
+      const panel = page.locator(id("transfer-queue"));
+      await expect(panel.getByText("release-2026.12.1.tar.gz")).toBeVisible();
+      await expect(panel.locator(id("transfer-queue-host"))).toBeVisible();
       await shoot(page, "file-transfer", theme);
     });
 
