@@ -28,6 +28,7 @@ const FILE_CONTEXTS: Record<string, LocalKeyContextId[]> = {
   "components/Sidebar/AgentNode/AgentFolderNode.tsx": ["treeRow"],
   "components/Sidebar/AgentNode/AgentHeader.tsx": ["treeRow"],
   "components/Sidebar/ConnectionList.tsx": ["treeRow"],
+  "components/LogViewer/LogViewer.tsx": ["logViewer"],
   "components/Sidebar/FileBrowser.tsx": ["fileList"],
   // The one file list passes each surface's keys through (#7911).
   "components/FileList/FileListRow.tsx": ["fileList", "transferList"],
