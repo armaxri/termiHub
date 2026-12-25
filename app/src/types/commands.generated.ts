@@ -612,6 +612,7 @@ export interface Commands {
   local_mkdir: { args: { path: string }; result: unknown };
   local_open_folder: { args: { path: string }; result: unknown };
   local_read_file: { args: { path: string }; result: string };
+  local_read_file_bytes: { args: { path: string }; result: string };
   local_rename: {
     args: { oldPath: string; newPath: string; overwrite: undefined | boolean };
     result: unknown;

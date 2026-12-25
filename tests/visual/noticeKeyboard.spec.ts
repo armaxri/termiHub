@@ -9,6 +9,9 @@
  *
  * Dark and Light, to `screens/notice-keyboard/`.
  *
+ * - An action toast (#8590) is reached the same way, on its action; Escape
+ *   puts focus back, and the stack's name writes its hotkey as the app does.
+ *
  * The activity bar, where the F6 cycle starts, is one Tab stop (#8594): the
  * arrow keys move inside it and Tab goes straight on to the sidebar.
  */
@@ -181,4 +184,48 @@ test("the activity bar is one Tab stop; the arrows move inside it (#8594)", asyn
   // The window has one h1, naming the app and the active view.
   await expect(page.locator("h1")).toHaveCount(1);
   await expect(page.locator("h1")).toHaveText("termiHub, Connections");
+});
+
+test("F6 reaches an action toast's button; Escape returns focus (#8590)", async ({ page }) => {
+  await boot(page, {});
+  await page.evaluate(async () => {
+    const { toast } = await import("/app/src/components/ui/Toast/toast.ts");
+    toast.error("Could not connect to “prod-db”", {
+      description: "Connection refused.",
+      action: { label: "Retry", onClick: () => {} },
+    });
+  });
+  const stack = page.locator(id("toast-region"));
+  const retry = page.locator("[data-sonner-toast] [data-action]");
+  await expect(retry).toBeVisible();
+  // The stack's name writes the hotkey as the app does, never sonner's raw chord.
+  const name = await stack.locator("section[aria-live]").getAttribute("aria-label");
+  expect(name).toMatch(/^Notifications \((Ctrl\+Shift\+F8|Cmd\+Alt\+T)\)$/);
+  expect(name).not.toMatch(/ctrl\+shift\+F8|meta\+alt\+T/);
+  // The toast is followed by the key that reaches it.
+  await expect(page.locator(id("app-announcer-polite"))).toContainText(/F6 to reach it\./);
+
+  await f6Into(page, stack);
+  await expect(retry).toBeFocused();
+  // The wrapper has no box of its own (sonner positions the list), so shoot the toast.
+  await shoot(page, page.locator("[data-sonner-toast]").first(), "toast-focused");
+
+  await page.keyboard.press("Escape");
+  expect(
+    await page.evaluate(
+      () =>
+        document.activeElement !== document.body &&
+        document.activeElement === (window as unknown as { __prevFocus: Element }).__prevFocus
+    )
+  ).toBe(true);
+  // The toast stays; only focus moved.
+  await expect(retry).toBeVisible();
+
+  // F6 from the toast moves on instead of being pulled back to where it came from.
+  await f6Into(page, stack);
+  await page.keyboard.press("F6");
+  expect(await stack.evaluate((el) => el.contains(document.activeElement))).toBe(false);
+  expect(
+    await page.locator("footer.status-bar").evaluate((el) => el.contains(document.activeElement))
+  ).toBe(true);
 });

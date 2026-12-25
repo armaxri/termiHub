@@ -655,6 +655,20 @@ Double-click a file in the file browser (or right-click > Edit) to open it in a 
   file: on the remote host or on this computer. The opened file stays as it is, and an existing
   file is only replaced after you confirm.
 
+The editor never changes bytes you did not edit:
+
+- A **binary file** (an image, an archive, a program) does not open as text. The tab says it is a
+  binary file and offers **Download** for a remote file or **Show in folder** for a local one, so
+  you can open it with an app that reads it. Double-clicking a file whose name marks it as binary
+  (`.png`, `.zip`, `.tar.gz`, `.exe`, `.pdf` and similar) in the file browser does the same
+  instead of opening the editor.
+- A text file that is **not UTF-8** (Latin-1 / Windows-1252, or UTF-16) opens read-only with a
+  notice, and Save stays off, so its bytes stay intact.
+- A UTF-8 file with a **byte order mark** keeps it when you save; the status bar shows
+  `UTF-8 with BOM`.
+- A file with **mixed line endings** (LF and CRLF) loads unchanged, and a notice says which line
+  ending a save writes once you edit the file.
+
 Over FTP / FTPS the editor shows an **FTP** badge: saves re-upload the whole file and are not
 atomic, so an interrupted save can leave a truncated file on the server, there is no sudo save, and
 **Save a copy…** writes only to this computer. A file the server lists as read-only for your login opens with a **Read-only**

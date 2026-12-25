@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { Copy, ServerCog } from "lucide-react";
 import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
-import { Modal, Button, Field, Input, InlineStatus, Textarea, SecretField } from "@/components/ui";
+import { Modal, Button, Field, Input, InlineStatus, Textarea } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { generateSshKey, sshKeygenDefaults, type GeneratedSshKey } from "@/services/api";
-import { ratePassphrase } from "@/utils/passphraseStrength";
+import { NewSecretFields } from "@/components/CredentialStorage/NewSecretFields";
+import { validateNewSecret } from "@/utils/newSecretRules";
 import { errorMessage } from "@/utils/errorMessage";
 import { withLoggedFallback } from "@/utils/loggedFallback";
 import { generatedPassphraseNote, useKeyPassphraseHandoff } from "./generatedKeyPassphrase";
@@ -75,10 +76,10 @@ export function GenerateSshKeyDialog({
     };
   }, [open]);
 
-  const mismatch = passphrase.length > 0 && confirm.length > 0 && passphrase !== confirm;
+  // Any length is accepted, so the strength meter claims no minimum (#8645).
   const canGenerate =
-    path.trim() !== "" && (passphrase === "" || (confirm === passphrase && !mismatch));
-  const strength = ratePassphrase(passphrase);
+    path.trim() !== "" &&
+    validateNewSecret(passphrase, confirm, { kind: "passphrase", optional: true }) === null;
 
   const handleGenerate = async () => {
     if (!canGenerate) return;
@@ -136,36 +137,22 @@ export function GenerateSshKeyDialog({
           data-testid="generate-ssh-key-path"
         />
       </Field>
-      <SecretField
-        label="Passphrase (optional)"
-        hint={
-          passphrase.length > 0 ? (
-            <span
-              className={`credential-vault__strength credential-vault__strength--${strength.strength}`}
-              data-testid="generate-ssh-key-strength"
-              aria-live="polite"
-            >
-              {strength.hint}
-            </span>
-          ) : (
-            "Without a passphrase, anyone who gets the key file can use it."
-          )
-        }
-        id="generate-ssh-key-passphrase"
-        value={passphrase}
-        onChange={(e) => setPassphrase(e.target.value)}
-        data-testid="generate-ssh-key-passphrase"
+      <NewSecretFields
+        secret={passphrase}
+        confirm={confirm}
+        onSecretChange={setPassphrase}
+        onConfirmChange={setConfirm}
+        kind="passphrase"
+        noun="passphrase"
+        optional
+        strength
+        emptyHint="Without a passphrase, anyone who gets the key file can use it."
+        testIdPrefix="generate-ssh-key-passphrase"
+        inputTestId="generate-ssh-key-passphrase"
+        confirmTestId="generate-ssh-key-confirm"
+        strengthTestId="generate-ssh-key-strength"
+        mismatchTestId="generate-ssh-key-mismatch"
       />
-      {passphrase.length > 0 && (
-        <SecretField
-          label="Repeat passphrase"
-          error={mismatch ? "The passphrases do not match." : undefined}
-          id="generate-ssh-key-confirm"
-          value={confirm}
-          onChange={(e) => setConfirm(e.target.value)}
-          data-testid="generate-ssh-key-confirm"
-        />
-      )}
       <Field
         label="Comment"
         htmlFor="generate-ssh-key-comment"

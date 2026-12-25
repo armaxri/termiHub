@@ -217,6 +217,8 @@ const STATES = {
     "Report a problem or export diagnostics: each row's buttons sit in the same place (#8056).",
   "security--row-actions":
     "Lock the passwords now or change the master password: where are the buttons? (#8056)",
+  "security--change-master-password":
+    "Change the master password: see the minimum and a mismatch while typing, before pressing Change (#8645).",
   "safety--defaults": "See that every confirmation and warning is still at its default (#7897).",
   "safety--changed": "Turn one switched-off warning back on without hunting for it (#7897).",
   "x-server--changed":
@@ -529,6 +531,25 @@ for (const viewport of WINDOWS) {
         await page.locator(id("change-master-password-btn")).scrollIntoViewIfNeeded();
         await expect(page.locator(id("password-lock-now-btn"))).toBeVisible();
         await shot(page, "security--row-actions");
+      });
+
+      test("change master password: the shared new-password fields (#8645)", async ({ page }) => {
+        await boot(page, theme, "security", BACKUP);
+        await page.locator(id("change-master-password-btn")).click();
+        const dialog = page.locator(id("change-password-dialog"));
+        await dialog.waitFor();
+        await expect(page.locator(id("change-master-password-warning"))).toBeVisible();
+        await page.locator(id("change-master-password-current")).fill("old master pw");
+        await page.locator(id("change-master-password-input")).fill("short");
+        await page.locator(id("change-master-password-confirm-input")).fill("shx");
+        await expect(page.locator(id("change-master-password-hint"))).toHaveText(
+          "3 more characters needed (at least 8)."
+        );
+        await expect(page.locator(id("change-master-password-mismatch"))).toHaveText(
+          "Passwords do not match."
+        );
+        await dialog.scrollIntoViewIfNeeded();
+        await shot(page, "security--change-master-password");
       });
 
       test("default markers on selects and switches (#7893)", async ({ page }) => {

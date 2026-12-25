@@ -671,6 +671,50 @@ const en = {
     "Your master password keeps working. You need it again after you change it or your " +
     "{method} enrollment changes.",
 
+  // ── A new secret typed twice (#8645): one wording for every dialog ─────
+  // {noun} is what the secret is ("master password", "backup passphrase").
+  "newSecret.label.new": "New {noun}",
+  "newSecret.label.confirm": "Confirm {noun}",
+  "newSecret.label.optional": "{label} (optional)",
+  "newSecret.mismatch.password": "Passwords do not match.",
+  "newSecret.mismatch.passphrase": "Passphrases do not match.",
+  "newSecret.required.password": "Enter a password.",
+  "newSecret.required.passphrase": "Enter a passphrase.",
+  "newSecret.tooShort.password": "The password must be at least {min} characters.",
+  "newSecret.tooShort.passphrase": "The passphrase must be at least {min} characters.",
+  "newSecret.hint.empty": "Use at least {min} characters. A longer passphrase is stronger.",
+  "newSecret.hint.short.one": "1 more character needed (at least {min}).",
+  "newSecret.hint.short": "{count} more characters needed (at least {min}).",
+  "newSecret.hint.met": "Meets the {min}-character minimum. A longer passphrase is stronger.",
+  // The strength meter's lines; it never claims a minimum the dialog does not
+  // enforce (#8645): below an enforced minimum the requirement hint shows.
+  "newSecret.strength.repeated": "Avoid repeated characters — use several words.",
+  "newSecret.strength.strong": "Strong passphrase.",
+  "newSecret.strength.fair": "Fair — a longer passphrase (4+ words) is stronger.",
+  "newSecret.strength.weak": "Weak — add more words or mix in digits and symbols.",
+
+  // ── The secret that locks an export file (#8646) ─────────────────────
+  // One name on the export, the import and the vault import side, so the
+  // file's secret can be matched months later.
+  "exportPassphrase.label": "Export passphrase",
+  "exportPassphrase.noun": "export passphrase",
+  "exportPassphrase.sameAsMaster":
+    "The export passphrase must be different from your master password.",
+  "exportPassphrase.wrong": "Wrong export passphrase. Please try again.",
+
+  // ── Change master password (#8645) ──────────────────────────────────────
+  "changeMasterPassword.current": "Current master password",
+  "changeMasterPassword.currentRequired": "Enter your current master password.",
+  // Said before the change while unlock with Touch ID / Windows Hello is on.
+  "changeMasterPassword.biometric.note":
+    "Changing the master password turns off unlock with {method}. Right after, " +
+    "termiHub asks for {method} to turn it back on.",
+  "changeMasterPassword.done": "Master password changed",
+  "changeMasterPassword.done.biometricKept":
+    "Master password changed. Unlock with {method} is still on.",
+  "changeMasterPassword.done.biometricOff":
+    "Master password changed. Unlock with {method} was turned off. Turn it on again in Passwords.",
+
   // ── Tunnels whose SSH connection was deleted (#2850) ────────────────────
   "tunnel.editor.missingConnection":
     "The SSH connection this tunnel used was deleted. Choose another SSH connection.",

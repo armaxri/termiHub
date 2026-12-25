@@ -1,15 +1,17 @@
-//! The SSH key details that travel with the trusted-host-keys section (#6976).
+//! The display details that travel with the trust-store sections (#6976,
+//! #8656).
 //!
-//! `ssh_known_hosts.meta.json` (#6968) holds each remembered key's type and
-//! the date it was trusted. The details are display-only — trust never depends
-//! on them — so they ride along **best-effort** in the `sshKnownHosts`
-//! section's [`BackupSection::details`]:
+//! `ssh_known_hosts.meta.json` (#6968) holds each remembered SSH key's type and
+//! the date it was trusted; `rdp_known_hosts.meta.json` (#8656) holds each
+//! remembered RDP certificate's subject and the date it was trusted. The
+//! details are display-only — trust never depends on them — so they ride along
+//! **best-effort** in their section's [`BackupSection::details`]:
 //!
 //! - A missing, unreadable or invalid details file never fails a backup: the
 //!   section is written without details.
 //! - A backup without details (made before this change, or by a machine that
-//!   had none) restores exactly as before; a restored key simply shows no type
-//!   or date until it is trusted again.
+//!   had none) restores exactly as before; a restored key simply shows no
+//!   details until it is trusted again.
 //! - Unusable details in a backup never fail a restore: they are ignored.
 //! - A restore only keeps details of keys the restored trust store holds, so
 //!   the details can never add, drop or change a trusted key.
@@ -25,112 +27,168 @@ use tracing::warn;
 use zeroize::Zeroizing;
 
 use super::{BackupSection, RestoreMode};
-use crate::session::ssh_trust_store::{load_meta, KeyDetails, KeyMeta, META_FILE_NAME};
 
-/// The section whose store has a details file.
-pub const SECTION_ID: &str = "sshKnownHosts";
+/// A section whose store has a details file beside it.
+struct DetailsSpec {
+    /// The backup section id.
+    section_id: &'static str,
+    /// The details file name inside the config directory.
+    file_name: &'static str,
+    /// The detail fields kept for each key; any other field is dropped.
+    fields: &'static [&'static str],
+}
 
-/// The details file name inside the config directory.
-pub const FILE_NAME: &str = META_FILE_NAME;
+/// Every section with a details file.
+const SPECS: &[DetailsSpec] = &[
+    DetailsSpec {
+        section_id: "sshKnownHosts",
+        file_name: crate::session::ssh_trust_store::META_FILE_NAME,
+        fields: &["key_type", "added_at"],
+    },
+    DetailsSpec {
+        section_id: "rdpKnownHosts",
+        file_name: crate::session::rdp_trust_store::META_FILE_NAME,
+        fields: &["subject", "added_at"],
+    },
+];
 
-/// Upper bound on a key type or timestamp kept from a backup.
-const MAX_DETAIL_LEN: usize = 256;
+/// Upper bound on a detail value (key type, subject, timestamp) kept.
+const MAX_DETAIL_LEN: usize = 1024;
 
-/// Whether `file` is the details file (a file a staged restore may write).
+/// `host:port` → fingerprint → field → value.
+type Details = BTreeMap<String, BTreeMap<String, BTreeMap<String, String>>>;
+
+fn spec_for(section_id: &str) -> Option<&'static DetailsSpec> {
+    SPECS.iter().find(|s| s.section_id == section_id)
+}
+
+/// Whether `file` is a details file (a file a staged restore may write).
 pub fn is_details_file(file: &str) -> bool {
-    file == FILE_NAME
+    SPECS.iter().any(|s| s.file_name == file)
+}
+
+/// The usable details in `doc`: only the spec's fields, as non-empty strings
+/// of a sane length. Anything else is dropped, never an error.
+fn sanitize(doc: &Value, spec: &DetailsSpec) -> Details {
+    let mut out = Details::new();
+    let Some(hosts) = doc.as_object() else {
+        return out;
+    };
+    for (host, keys) in hosts {
+        let Some(keys) = keys.as_object() else {
+            continue;
+        };
+        for (fp, fields) in keys {
+            let Some(fields) = fields.as_object() else {
+                continue;
+            };
+            let kept: BTreeMap<String, String> = spec
+                .fields
+                .iter()
+                .filter_map(|&name| {
+                    let value = fields.get(name)?.as_str()?;
+                    (!value.is_empty() && value.len() <= MAX_DETAIL_LEN)
+                        .then(|| (name.to_string(), value.to_string()))
+                })
+                .collect();
+            if !kept.is_empty() {
+                out.entry(host.clone())
+                    .or_default()
+                    .insert(fp.clone(), kept);
+            }
+        }
+    }
+    out
+}
+
+/// The details file of `spec` on this machine, or empty when it is missing or
+/// unreadable. Never fails.
+fn load(spec: &DetailsSpec, config_dir: &Path) -> Details {
+    let path = config_dir.join(spec.file_name);
+    let bytes = match std::fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Details::new(),
+        Err(e) => {
+            warn!(path = %path.display(), error = %e, "cannot read trusted key details");
+            return Details::new();
+        }
+    };
+    match serde_json::from_slice::<Value>(&bytes) {
+        Ok(doc) => sanitize(&doc, spec),
+        Err(e) => {
+            warn!(path = %path.display(), error = %e, "ignoring unreadable trusted key details");
+            Details::new()
+        }
+    }
 }
 
 /// The details to back up with section `section_id`, or `None` when it has no
 /// details file or the file is missing, unreadable or empty. Never fails.
 pub(super) fn read(section_id: &str, config_dir: &Path) -> Option<Value> {
-    if section_id != SECTION_ID {
+    let spec = spec_for(section_id)?;
+    let details = load(spec, config_dir);
+    if details.is_empty() {
         return None;
     }
-    let meta = load_meta(&config_dir.join(FILE_NAME));
-    if meta.is_empty() {
-        return None;
-    }
-    serde_json::to_value(meta)
-        .map_err(|e| warn!(error = %e, "could not back up the SSH key details"))
+    serde_json::to_value(details)
+        .map_err(|e| warn!(error = %e, "could not back up the trusted key details"))
         .ok()
 }
 
-/// A backup's details, or empty when it has none or they are unusable.
-fn backup_details(section: &BackupSection) -> KeyMeta {
-    let Some(details) = &section.details else {
-        return KeyMeta::new();
-    };
-    serde_json::from_value(details.clone()).unwrap_or_else(|e| {
-        warn!(error = %e, "ignoring unreadable SSH key details in the backup");
-        KeyMeta::new()
-    })
-}
-
-/// Drop a field that is too long to be a real key type or timestamp.
-fn sanitize(details: &KeyDetails) -> KeyDetails {
-    let keep = |field: &Option<String>| {
-        field
-            .as_ref()
-            .filter(|v| !v.is_empty() && v.len() <= MAX_DETAIL_LEN)
-            .cloned()
-    };
-    KeyDetails {
-        key_type: keep(&details.key_type),
-        added_at: keep(&details.added_at),
-    }
-}
-
-/// The details file to stage with the restored trust store whose final
-/// content is `final_trust` (the staged `ssh_known_hosts.json` text).
+/// The details file to stage with the restored trust store of `section`,
+/// whose final content is `final_trust` (the staged trust file's text), as
+/// `(file name, content)`.
 ///
 /// Each restored key takes its details from the backup or from this machine:
 /// a Replace prefers the backup's, a Merge (which always keeps this machine's
 /// keys) prefers this machine's. Details of keys the restored store does not
-/// trust are dropped. `None` when there is nothing to write (no details and no
-/// details file here) or the trust text cannot be read — never an error.
+/// trust are dropped. `None` when the section has no details file, there is
+/// nothing to write (no details and no details file here) or the trust text
+/// cannot be read — never an error.
 pub(super) fn prepare(
     section: &BackupSection,
     final_trust: &str,
     mode: RestoreMode,
     config_dir: &Path,
-) -> Option<Zeroizing<String>> {
+) -> Option<(&'static str, Zeroizing<String>)> {
+    let spec = spec_for(&section.id)?;
     let trust: BTreeMap<String, Vec<String>> = match serde_json::from_str(final_trust) {
         Ok(trust) => trust,
         Err(e) => {
-            warn!(error = %e, "not restoring SSH key details: unexpected trust store shape");
+            warn!(error = %e, "not restoring trusted key details: unexpected trust store shape");
             return None;
         }
     };
-    let path = config_dir.join(FILE_NAME);
-    let here = load_meta(&path);
-    let backup = backup_details(section);
+    let here = load(spec, config_dir);
+    let backup = section
+        .details
+        .as_ref()
+        .map(|d| sanitize(d, spec))
+        .unwrap_or_default();
     let (first, second) = match mode {
         RestoreMode::Replace => (&backup, &here),
         RestoreMode::Merge => (&here, &backup),
     };
-    let mut out = KeyMeta::new();
+    let mut out = Details::new();
     for (host, fingerprints) in &trust {
         for fp in fingerprints {
             let found = [first, second]
                 .into_iter()
-                .filter_map(|meta| meta.get(host).and_then(|keys| keys.get(fp)))
-                .map(sanitize)
-                .find(|d| d.key_type.is_some() || d.added_at.is_some());
+                .find_map(|details| details.get(host).and_then(|keys| keys.get(fp)));
             if let Some(details) = found {
                 out.entry(host.clone())
                     .or_default()
-                    .insert(fp.clone(), details);
+                    .insert(fp.clone(), details.clone());
             }
         }
     }
-    if out.is_empty() && !path.exists() {
+    if out.is_empty() && !config_dir.join(spec.file_name).exists() {
         return None;
     }
     match serde_json::to_string_pretty(&out) {
-        Ok(text) => Some(Zeroizing::new(text)),
+        Ok(text) => Some((spec.file_name, Zeroizing::new(text))),
         Err(e) => {
-            warn!(error = %e, "not restoring SSH key details");
+            warn!(error = %e, "not restoring trusted key details");
             None
         }
     }

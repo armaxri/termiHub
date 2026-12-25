@@ -1,17 +1,12 @@
-import { useState, useCallback, useId } from "react";
+import { useState, useCallback } from "react";
 import { LockOpen } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
-import { Modal, Button, Checkbox, SecretField, Disclosure, TruncatedText } from "@/components/ui";
+import { Modal, Button, SecretField, Disclosure, TruncatedText } from "@/components/ui";
 import "./PasswordPrompt.css";
 import { isImeComposing } from "@/utils/imeComposition";
 import { t, tf } from "@/i18n/catalog";
 import { openCredentialStorageSetup } from "@/components/CredentialStorage/openCredentialStorageSetup";
-import {
-  CREDENTIAL_STORAGE_CHOOSE_HINT,
-  TURN_ON_SAVING_LABEL,
-  storageOffPromptText,
-} from "@/utils/credentialStorageCopy";
-import { credentialStorageNeedsChoice } from "@/utils/credentialStorageChoice";
+import { SaveSecretRow, useSaveSecretRowState } from "./SaveSecretRow";
 import { isUnencryptedTransport } from "@/utils/unencryptedSession";
 import { countOf } from "@/utils/joinWords";
 import type { PasswordPromptKind } from "@/store/slices/passwordPromptSlice";
@@ -113,7 +108,6 @@ export function PasswordPrompt() {
   const kind = useAppStore((s) => s.passwordPromptKind);
   const submitPassword = useAppStore((s) => s.submitPassword);
   const dismissPasswordPrompt = useAppStore((s) => s.dismissPasswordPrompt);
-  const credentialStoreStatus = useAppStore((s) => s.credentialStoreStatus);
 
   const allowSave = useAppStore((s) => s.passwordPromptAllowSave);
   const saveDefault = useAppStore((s) => s.passwordPromptSaveDefault);
@@ -133,14 +127,10 @@ export function PasswordPrompt() {
       .join(",")
   );
 
-  const storeActive = credentialStoreStatus != null && credentialStoreStatus.mode !== "none";
-  const showSave = storeActive && allowSave;
-  // No storage choice yet (#5187): the save box is live, and ticking it asks
-  // where to keep passwords first.
-  const showChoose = credentialStorageNeedsChoice(credentialStoreStatus) && allowSave;
-  // Storage off by choice (#5186): show the save row disabled with a way to
-  // enable storage, so the user can discover that saving exists.
-  const showStorageOff = credentialStoreStatus?.mode === "none" && allowSave && !showChoose;
+  // Active store, no choice yet (#5187), or storage off by choice (#5186):
+  // the shared save row's three states (#8651).
+  const saveRowState = useSaveSecretRowState(allowSave);
+  const { showSave, saveable } = saveRowState;
 
   // A key passphrase unlocks a private key file — it is not the remote account
   // password, so label the prompt accordingly.
@@ -177,15 +167,12 @@ export function PasswordPrompt() {
     ? `The saved ${secretNoun} is kept. Ticked, it is replaced once this one connects.`
     : `Saved once the connection succeeds.`;
 
-  const saveHintId = useId();
   const [password, setPassword] = useState("");
   // The box starts as the connection's own Save choice (#6963).
   const initialSave = showSave && saveDefault;
   const [savePassword, setSavePassword] = useState(initialSave);
   const [shownRequestId, setShownRequestId] = useState<number | null>(null);
   const [shownShowSave, setShownShowSave] = useState(showSave);
-  // A live box: an active store, or none chosen yet (asked after connecting, #5867).
-  const saveable = showSave || showChoose;
 
   // Reset the fields whenever a new request is shown (the dialog opening, or
   // the queue advancing to the next request, #4312), and default "save" to
@@ -298,52 +285,19 @@ export function PasswordPrompt() {
           data-testid="password-prompt-input"
           fieldTestId="password-prompt-field"
         />
-        {saveable && (
-          <label className="password-prompt__save-label" data-testid="password-prompt-save-label">
-            <Checkbox
-              checked={savePassword}
-              onCheckedChange={setSavePassword}
-              aria-label={saveLabel}
-              aria-describedby={saveHintId}
-              data-testid="password-prompt-save-checkbox"
-            />
-            <span>{saveLabel}</span>
-          </label>
-        )}
-        {showSave && (
-          <p
-            id={saveHintId}
-            className="password-prompt__save-hint"
-            data-testid="password-prompt-save-hint"
-          >
-            {saveHint}
-          </p>
-        )}
-        {showChoose && (
-          <p
-            id={saveHintId}
-            className="password-prompt__save-hint"
-            data-testid="password-prompt-save-choose-hint"
-          >
-            {CREDENTIAL_STORAGE_CHOOSE_HINT}
-          </p>
-        )}
-        {showStorageOff && (
-          <p className="password-prompt__storage-off" data-testid="password-prompt-storage-off">
-            {storageOffPromptText(secretNoun)}{" "}
-            <button
-              type="button"
-              className="password-prompt__link"
-              onClick={() => {
-                dismissPasswordPrompt();
-                openCredentialStorageSetup();
-              }}
-              data-testid="password-prompt-enable-storage"
-            >
-              {TURN_ON_SAVING_LABEL}
-            </button>
-          </p>
-        )}
+        <SaveSecretRow
+          state={saveRowState}
+          checked={savePassword}
+          onCheckedChange={setSavePassword}
+          secretNoun={secretNoun}
+          label={saveLabel}
+          hint={saveHint}
+          onTurnOnSaving={() => {
+            dismissPasswordPrompt();
+            openCredentialStorageSetup();
+          }}
+          testIdPrefix="password-prompt"
+        />
       </div>
     </Modal>
   );

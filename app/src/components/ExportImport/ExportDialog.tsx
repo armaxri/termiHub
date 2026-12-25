@@ -9,6 +9,10 @@ import "./ExportDialog.css";
 import { errorMessage } from "@/utils/errorMessage";
 import type { PickItem } from "@/utils/exportPick";
 import { ExportPicker } from "./ExportPicker";
+import { NewSecretFields } from "@/components/CredentialStorage/NewSecretFields";
+import { validateNewSecret } from "@/utils/newSecretRules";
+import { MIN_EXPORT_PASSPHRASE_LENGTH } from "@/utils/passphraseStrength";
+import { t } from "@/i18n/catalog";
 import { useExportPick } from "./useExportPick";
 
 const CONNECTION_NOUN = { one: "connection", many: "connections" };
@@ -76,18 +80,18 @@ export function ExportDialog() {
   // by the OS in the backend instead.
   const needsMasterPassword = mode === "encrypted" && storeMode === "master_password";
 
+  // The backup's rules (#8646), mirrored from the backend: at least
+  // MIN_EXPORT_PASSPHRASE_LENGTH characters and not the master password. The
+  // length shows live under the first field; so does the master-password clash.
+  const sameAsMaster = needsMasterPassword && password.length > 0 && password === masterPassword;
   const passwordValid =
     mode === "plain" ||
-    (password.length >= 8 &&
-      password === confirmPassword &&
+    (validateNewSecret(password, confirmPassword, {
+      kind: "passphrase",
+      min: MIN_EXPORT_PASSPHRASE_LENGTH,
+    }) === null &&
+      !sameAsMaster &&
       (!needsMasterPassword || masterPassword.length > 0));
-
-  const passwordError = (() => {
-    if (mode === "plain") return "";
-    if (password.length > 0 && password.length < 8) return "Password must be at least 8 characters";
-    if (confirmPassword.length > 0 && password !== confirmPassword) return "Passwords do not match";
-    return "";
-  })();
 
   const handleExport = useCallback(async () => {
     if (!passwordValid) return;
@@ -138,6 +142,8 @@ export function ExportDialog() {
             variant="primary"
             onClick={handleExport}
             disabled={!passwordValid || exporting || nothingPicked}
+            pendingLabel="Exporting…"
+            errorToast={false}
             data-testid="export-submit"
           >
             Export
@@ -182,8 +188,8 @@ export function ExportDialog() {
             label: "With credentials (encrypted)",
             description: (
               <span data-testid="export-encrypted-hint">
-                Passwords and shared credentials go into the file, locked with a password you
-                choose.
+                Passwords and shared credentials go into the file, locked with an export passphrase
+                you choose.
               </span>
             ),
             "data-testid": "export-mode-encrypted",
@@ -194,8 +200,8 @@ export function ExportDialog() {
       {mode === "encrypted" && (
         <div className="export-dialog__password-section">
           <p className="export-dialog__warning" data-testid="export-warning">
-            The credentials are encrypted with AES-256-GCM. You need this password to import them on
-            another machine.
+            The credentials are encrypted with AES-256-GCM. You need this export passphrase to
+            import them on another machine.
           </p>
           {needsMasterPassword && (
             <SecretField
@@ -206,21 +212,22 @@ export function ExportDialog() {
               data-testid="export-master-password"
             />
           )}
-          <SecretField
-            label="Encryption password"
-            hint="At least 8 characters."
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
+          <NewSecretFields
+            secret={password}
+            confirm={confirmPassword}
+            onSecretChange={setPassword}
+            onConfirmChange={setConfirmPassword}
+            kind="passphrase"
+            noun={t("exportPassphrase.noun")}
+            min={MIN_EXPORT_PASSPHRASE_LENGTH}
+            strength
+            secretError={sameAsMaster ? t("exportPassphrase.sameAsMaster") : undefined}
+            secretErrorTestId="export-password-same-as-master"
             autoFocus={!needsMasterPassword}
-            data-testid="export-password"
-          />
-          <SecretField
-            label="Confirm password"
-            value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
-            error={passwordError || undefined}
-            errorTestId="export-password-error"
-            data-testid="export-confirm-password"
+            testIdPrefix="export-password"
+            inputTestId="export-password"
+            confirmTestId="export-confirm-password"
+            mismatchTestId="export-password-error"
           />
         </div>
       )}

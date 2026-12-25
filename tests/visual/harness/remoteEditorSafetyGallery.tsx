@@ -3,7 +3,8 @@
  * an editor frame: `?state=reconnecting` / `ended` (the toolbar badge and the
  * connection banner), `save-error` (the save-error banner) and `load-error`
  * (the view in place of a file that could not be read: a lost connection) and
- * `load-permission` (a file the user may not read). `?theme=` is `dark`
+ * `load-permission` (a file the user may not read), and `binary-remote` /
+ * `binary-local` (the pane in place of a binary file, #8661). `?theme=` is `dark`
  * (default) or `light`. Audited by tests/visual/remoteEditorSafety.spec.ts.
  */
 
@@ -19,6 +20,7 @@ import { ICON_SIZE } from "../../../app/src/components/ui/iconSize";
 import { EditorLinkBadge } from "../../../app/src/components/FileEditor/EditorLinkBadge";
 import { EditorLinkBanner } from "../../../app/src/components/FileEditor/EditorLinkBanner";
 import { EditorLoadError } from "../../../app/src/components/FileEditor/EditorLoadError";
+import { EditorBinaryFile } from "../../../app/src/components/FileEditor/EditorBinaryFile";
 import { EditorFilePath } from "../../../app/src/components/FileEditor/EditorFilePath";
 import { SaveErrorBanner } from "../../../app/src/components/FileEditor/SaveErrorBanner";
 import {
@@ -85,6 +87,18 @@ function Frame({ link, children }: { link: RemoteLink; children?: React.ReactNod
 }
 
 function Gallery(): React.ReactElement {
+  if (state === "binary-remote" || state === "binary-local") {
+    return (
+      <div className="file-editor" data-testid="remote-editor-frame">
+        <EditorBinaryFile
+          fileName="release-2026.12.tar.gz"
+          onDownload={state === "binary-remote" ? noop : undefined}
+          onShowInFolder={state === "binary-local" ? noop : undefined}
+          onClose={noop}
+        />
+      </div>
+    );
+  }
   if (state === "load-error") {
     return (
       <div className="file-editor" data-testid="remote-editor-frame">

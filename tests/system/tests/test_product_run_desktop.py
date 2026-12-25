@@ -115,8 +115,8 @@ NUMERIC_SETTINGS = (
 #: The backup export dialog's password fields and their visible labels (#5613).
 #: The master password has its own last step, only in master-password mode (#5847).
 BACKUP_PASSWORD_LABELS = (
-    ("backup-export-passphrase", "Backup passphrase"),
-    ("backup-export-confirm", "Repeat backup passphrase"),
+    ("backup-export-passphrase", "New backup passphrase"),
+    ("backup-export-confirm", "Confirm backup passphrase"),
     ("backup-export-master-password", "Master password"),
 )
 

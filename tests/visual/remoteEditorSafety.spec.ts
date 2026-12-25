@@ -2,7 +2,8 @@
  * #7097: the remote file editor's safety states, rendered from the real
  * components (harness/remote-editor-safety.html) at the minimum window and the
  * usual one, in dark and light: the toolbar badge and banner while the session
- * reconnects or has ended, the save-error banner and the load-error view. The
+ * reconnects or has ended, the save-error banner, the load-error view and the
+ * binary-file pane (#8661). The
  * layout is audited and a screenshot of each lands in
  * `test-results/screens/remote-editor-safety/`.
  *
@@ -67,6 +68,17 @@ const STATES = [
       "Close tab",
     ],
   },
+  {
+    state: "binary-remote",
+    shows: id("file-editor-binary"),
+    // A binary file is never editable text: Download and Close tab, no Retry (#8661).
+    text: ["release-2026.12.tar.gz is a binary file", "Download", "Close tab"],
+  },
+  {
+    state: "binary-local",
+    shows: id("file-editor-binary"),
+    text: ["release-2026.12.tar.gz is a binary file", "Show in folder", "Close tab"],
+  },
 ] as const;
 
 for (const viewport of WINDOWS) {
@@ -86,6 +98,13 @@ for (const viewport of WINDOWS) {
           // Close tab, not Retry, is the primary action of a permanent failure.
           await expect(page.locator(id("file-editor-error-close"))).toHaveClass(/primary/);
           await expect(page.locator(id("file-editor-error-retry"))).not.toHaveClass(/primary/);
+        }
+        if (state === "binary-remote" || state === "binary-local") {
+          // One primary way to the system, Close tab secondary, and nothing to retry.
+          const primary = state === "binary-remote" ? "download" : "show-folder";
+          await expect(page.locator(id(`file-editor-binary-${primary}`))).toHaveClass(/primary/);
+          await expect(page.locator(id("file-editor-binary-close"))).not.toHaveClass(/primary/);
+          await expect(page.locator(id("file-editor-error-retry"))).toHaveCount(0);
         }
         if (state === "save-error") {
           // Reconnect and retry replaces a Retry over the dead link (#8391).
