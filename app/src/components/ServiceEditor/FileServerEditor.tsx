@@ -22,6 +22,7 @@ import { useRevealOnSave } from "@/hooks/useRevealedErrors";
 import { useServiceContext } from "@/hooks/useServiceContext";
 import { useZodEditorForm } from "@/hooks/useZodEditorForm";
 import { StillNeededMessage } from "@/components/ui/StillNeededMessage";
+import { leaveUnsavedDialog, unsavedSaveBlocked } from "@/components/ui/unsavedSaveBlocked";
 import { saveUnlessRefused, useRefusedSave } from "@/components/ui/useRefusedSave";
 import { t, tf } from "@/i18n/catalog";
 import { open as openFolderDialog } from "@/services/nativeDialog";
@@ -707,14 +708,19 @@ export function FileServerEditor({ tabId, meta, isVisible }: FileServerEditorPro
           tab.stopAsking();
           tab.close();
         }}
-        onSaveAndClose={
-          canSave
-            ? async () => {
-                await save("close");
-                tab.stopAsking();
-              }
-            : undefined
-        }
+        onSaveAndClose={async () => {
+          // Nothing can be saved yet (#8893): leave the prompt and go to the
+          // problem, as the connection editor does (#8886).
+          if (!canSave) return leaveUnsavedDialog(tab.stopAsking, refuse);
+          await save("close");
+          tab.stopAsking();
+        }}
+        saveBlocked={unsavedSaveBlocked(stillNeeded, (key) =>
+          leaveUnsavedDialog(tab.stopAsking, () => {
+            refusedSave.markRefused();
+            goToField(key);
+          })
+        )}
       />
     </ServiceEditorShell>
   );

@@ -35,6 +35,8 @@ import { findLeafByTab } from "@/utils/panelTree";
 import { rovingTabIndexFromKey, focusRovingTab } from "@/utils/rovingTablist";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { leaveUnsavedDialog, unsavedSaveBlocked } from "@/components/ui/unsavedSaveBlocked";
+import { t } from "@/i18n/catalog";
 interface WorkspaceEditorProps {
   tabId: string;
   meta: WorkspaceEditorMeta;
@@ -270,7 +272,7 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
   }, [name]);
 
   const handleSave = useCallback(async () => {
-    // From the unsaved-changes prompt: its Button toasts this and stays open.
+    // Callers check the name first; a missing one never saves as "Untitled".
     if (flagMissingName()) throw new Error(NAME_REQUIRED);
     // Throws a user-facing message on an invalid override; the async Button toasts it.
     const normalizedSettings = normalizeWorkspaceSettings(settings);
@@ -362,6 +364,7 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
     closeThisTab();
   }, [rootPanel, tabId, setPendingCloseRequest, closeThisTab]);
 
+  const stopAsking = () => setPendingCloseRequest(null);
   // Rendered on every branch, including while hidden: a tab-bar close request
   // can target this tab when it is not the visible one.
   const unsavedDialog = (
@@ -369,17 +372,24 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
       open={pendingCloseRequest?.tabId === tabId}
       subject="workspace"
       name={name.trim() || undefined}
-      onCancel={() => setPendingCloseRequest(null)}
+      onCancel={stopAsking}
       onJustClose={() => {
-        setPendingCloseRequest(null);
+        stopAsking();
         closeThisTab();
       }}
       onSaveAndClose={async () => {
+        // No name yet (#8893): leave the prompt and go to the name field, as
+        // the connection editor does (#8886), instead of an error toast.
+        if (!name.trim()) return leaveUnsavedDialog(stopAsking, flagMissingName);
         // Save closes the tab on success; on failure it throws, the Button
         // toasts the error and the prompt stays up.
         await handleSave();
-        setPendingCloseRequest(null);
+        stopAsking();
       }}
+      saveBlocked={unsavedSaveBlocked(
+        name.trim() ? [] : [{ key: "name", label: t("server.editor.missing.name") }],
+        () => leaveUnsavedDialog(stopAsking, flagMissingName)
+      )}
     />
   );
 

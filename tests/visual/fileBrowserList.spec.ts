@@ -62,6 +62,11 @@ const STATES = {
     "Name a new folder after one that exists: is it clear why it is refused, and where?",
   "transfer-new-folder-invalid":
     "Name a new folder with a slash in the transfer view: does it look like the sidebar's field?",
+  "empty-folder": "Open an empty folder: is it clear it is empty, and what can I do here?",
+  "hidden-only":
+    "Open a folder of only dotfiles with hidden files off: is it clear it is not empty?",
+  "transfer-empty":
+    "In the transfer view, one side holds only hidden items, the other nothing: do both say so?",
 } as const;
 type State = keyof typeof STATES;
 
@@ -110,6 +115,9 @@ const DRAG_PREVIEW_OVER_TARGET: ByDesign = {
 };
 
 const row = (name: string) => id(`file-row-${name}`);
+
+/** A folder of only dotfiles (#8805): `~/.ssh`-like, empty while hidden files are off. */
+const HIDDEN_ONLY = (dir: string) => listingIn(dir).filter((e) => e.name.startsWith("."));
 
 /** Boot with a local terminal and show its listing in the Files sidebar. */
 async function openFiles(page: Page, theme: string, path?: string): Promise<void> {
@@ -284,9 +292,23 @@ async function holdDragOver(page: Page, from: string, to: string): Promise<void>
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 12 });
 }
 
-/** Open the transfer view on an SSH terminal's session and wait for both panes. */
-async function openTransferView(page: Page, theme: string): Promise<void> {
-  await boot(page, TRANSFER_SCENARIO, theme);
+/**
+ * Open the transfer view on an SSH terminal's session and wait for both panes.
+ * `empty` lists only hidden items on the local side and nothing on the remote
+ * side, with hidden files off (#8805).
+ */
+async function openTransferView(page: Page, theme: string, empty = false): Promise<void> {
+  await boot(
+    page,
+    empty
+      ? {
+          ...TRANSFER_SCENARIO,
+          answers: { local_list_dir: HIDDEN_ONLY(LOCAL_DIR), session_list_files: [] },
+        }
+      : TRANSFER_SCENARIO,
+    theme
+  );
+  if (empty) await store(page, "updateLayoutConfig", { showHiddenFiles: false });
   await store(
     page,
     "addTab",
@@ -319,6 +341,7 @@ async function openTransferView(page: Page, theme: string): Promise<void> {
   });
   const view = page.locator(TRANSFER_VIEW);
   await view.waitFor();
+  if (empty) return;
   await expect(view.getByText(LISTING_NAMES.notes)).toHaveCount(2);
 }
 
@@ -507,6 +530,49 @@ for (const win of CAPTURE_WINDOWS) {
         );
         await restPointer(page);
         await CAPTURES.shoot(page, "transfer-new-folder-invalid", win, theme, TRANSFER_VIEW);
+      });
+
+      test("an empty folder and a folder of only hidden items (#8805)", async ({ page }) => {
+        const openFolder = async (entries: unknown[], hideDotfiles: boolean) => {
+          await boot(page, { ...SCENARIO, answers: { local_list_dir: entries } }, theme);
+          if (hideDotfiles) await store(page, "updateLayoutConfig", { showHiddenFiles: false });
+          await store(
+            page,
+            "addTab",
+            "Shell",
+            "local",
+            { type: "local", config: {} },
+            {
+              contentType: "terminal",
+            }
+          );
+          await showSidebar(page, "files");
+          await page.locator(id("file-browser-empty")).waitFor();
+        };
+        const title = (scope: string) => page.locator(`${scope} .ui-empty__title`);
+
+        await openFolder([], false);
+        await expect(title(id("file-browser-empty"))).toHaveText("This folder is empty");
+        for (const action of ["new-file", "new-folder"]) {
+          await expect(page.locator(id(`file-browser-empty-${action}`))).toBeVisible();
+        }
+        await restPointer(page);
+        await CAPTURES.shoot(page, "empty-folder", win, theme, SIDEBAR);
+
+        await openFolder(HIDDEN_ONLY(LOCAL_DIR), true);
+        await expect(title(id("file-browser-empty"))).toHaveText("Only hidden items here");
+        await expect(page.locator(id("file-browser-empty"))).toContainText("2 hidden items");
+        await restPointer(page);
+        await CAPTURES.shoot(page, "hidden-only", win, theme, SIDEBAR);
+        await page.locator(id("file-browser-empty-show-hidden")).click();
+        await expect(page.locator(row(LISTING_NAMES.hiddenFile))).toBeVisible();
+
+        await openTransferView(page, theme, true);
+        await expect(title(id("transfer-pane-local-empty"))).toHaveText("Only hidden items here");
+        await expect(title(id("transfer-pane-remote-empty"))).toHaveText("This folder is empty");
+        await expect(page.locator(id("transfer-pane-remote-empty-new-folder"))).toBeVisible();
+        await restPointer(page);
+        await CAPTURES.shoot(page, "transfer-empty", win, theme, TRANSFER_VIEW);
       });
 
       test("a drag shows the shared move-into look (#7993)", async ({ page }) => {

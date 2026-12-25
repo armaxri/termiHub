@@ -142,13 +142,32 @@ describe("Terminal — OSC 8 link handler (#7759)", () => {
 
   afterEach(() => answerTerminalLinkConfirm(false));
 
-  it("sets a linkHandler that refuses non-http links", async () => {
+  it("keeps OSC 8 links of unknown schemes and other hosts plain text (#8834)", async () => {
     renderTerminal();
     await settle();
 
     const handler = xtermInstances[0].options.linkHandler as ILinkHandler | undefined;
     expect(handler).toBeDefined();
-    expect(handler?.allowNonHttpProtocols).toBe(false);
+    // file:// links reach the handler; the OSC 8 filter decides which become links.
+    expect(handler?.allowNonHttpProtocols).toBe(true);
+    const calls = xtermInstances[0].parser.registerOscHandler.mock.calls as unknown as [
+      number,
+      (data: string) => boolean,
+    ][];
+    const filter = calls.find(([id]) => id === 8)?.[1];
+    expect(filter).toBeDefined();
+    // `true` swallows the sequence before xterm makes a link of it.
+    expect(filter!(";javascript:alert(1)")).toBe(true);
+    expect(filter!(";file://build-server/etc/hosts")).toBe(true);
+    expect(filter!(";https://example.com")).toBe(false);
+    expect(filter!(";file:///etc/hosts")).toBe(false);
+    expect(filter!(";")).toBe(false);
+  });
+
+  it("registers a path link provider (#8834)", async () => {
+    renderTerminal();
+    await settle();
+    expect(xtermInstances[0].registerLinkProvider).toHaveBeenCalledTimes(1);
   });
 
   it("asks about a link with the real target instead of calling window.open", async () => {
