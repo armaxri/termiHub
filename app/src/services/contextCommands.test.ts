@@ -88,6 +88,8 @@ describe("CONTEXT_COMMANDS registry", () => {
         "prev-tab-group",
         "select-all",
         "toggle-session-logging",
+        // #8734
+        "toggle-broadcast",
         "jump-prev-prompt",
         "jump-next-prompt",
         "select-last-command-output",
@@ -194,10 +196,21 @@ describe("move tab to panel / merge panel (#6750)", () => {
 describe("move-tab-to-new-window", () => {
   const cmd = CONTEXT_COMMANDS["move-tab-to-new-window"];
 
-  it("is available only when the active tab is a terminal", () => {
+  /** Make `tabId` the active tab of its panel. */
+  function activate(tabId: string): void {
+    const panel = getAllLeaves(layoutState().rootPanel).find((p) =>
+      p.tabs.some((t) => t.id === tabId)
+    )!;
+    useAppStore.getState().setActivePanel(panel.id);
+    useAppStore.getState().setActiveTab(tabId, panel.id);
+  }
+
+  it("is available for any tab the tab menu can move (#8734)", () => {
     expect(cmd.isAvailable()).toBe(false);
+    // An editor without a file to reopen cannot be handed off.
     addActiveTab("editor");
     expect(cmd.isAvailable()).toBe(false);
+    expect(cmd.unavailableReason).toBe("This tab can't move to another window");
     addActiveTab("terminal");
     expect(cmd.isAvailable()).toBe(true);
   });
@@ -210,11 +223,50 @@ describe("move-tab-to-new-window", () => {
     expect(spy).toHaveBeenCalledWith(tabId, panelId, { kind: "new" });
   });
 
-  it("run() is inert on a non-terminal tab", () => {
+  it("moves a file editor tab to a new window (#8734)", () => {
+    useAppStore.getState().openEditorTab("/home/me/notes.md", false);
+    const tab = getActiveTab(useAppStore.getState())!;
+    expect(tab.contentType).toBe("editor");
+    activate(tab.id);
+    const spy = vi.spyOn(useAppStore.getState(), "moveTabToWindow").mockResolvedValue(undefined);
+    expect(cmd.isAvailable()).toBe(true);
+    cmd.run();
+    expect(spy).toHaveBeenCalledWith(tab.id, activeLeaf()!.id, { kind: "new" });
+  });
+
+  it("moves a remote desktop tab to a new window (#8734)", () => {
+    const tabId = addActiveTab("remote-desktop");
+    const spy = vi.spyOn(useAppStore.getState(), "moveTabToWindow").mockResolvedValue(undefined);
+    expect(cmd.isAvailable()).toBe(true);
+    cmd.run();
+    expect(spy).toHaveBeenCalledWith(tabId, activeLeaf()!.id, { kind: "new" });
+  });
+
+  it("run() is inert on a tab that cannot move", () => {
     addActiveTab("editor");
     const spy = vi.spyOn(useAppStore.getState(), "moveTabToWindow").mockResolvedValue(undefined);
     cmd.run();
     expect(spy).not.toHaveBeenCalled();
+  });
+});
+
+describe("toggle-broadcast (#8734)", () => {
+  const cmd = CONTEXT_COMMANDS["toggle-broadcast"];
+
+  it("is unavailable, with its reason, without a terminal tab", () => {
+    expect(cmd.isAvailable()).toBe(false);
+    addActiveTab("editor");
+    expect(cmd.isAvailable()).toBe(false);
+    expect(cmd.unavailableReason).toBe("No terminal tab selected");
+    addActiveTab("terminal");
+    expect(cmd.isAvailable()).toBe(true);
+  });
+
+  it("runs the store's toggle, the same as its key", () => {
+    addActiveTab("terminal");
+    const spy = vi.spyOn(useAppStore.getState(), "toggleBroadcast").mockImplementation(() => {});
+    cmd.run();
+    expect(spy).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -3,7 +3,8 @@
  *
  * Covers `toggleBroadcast`: starting broadcast against the active terminal with
  * the remembered scope (skipping the dropdown), stopping on a second press
- * regardless of focus, the "custom" → "all" fallback, and the no-terminal hint.
+ * regardless of focus, a remembered "custom" scope opening the scope dialog
+ * instead of widening (#8734), and the no-terminal hint.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
@@ -42,6 +43,10 @@ import { installBroadcastHarness } from "@/test/broadcastHarness";
 import { toast } from "@/components/ui";
 import type { LeafPanel, TerminalTab, TabContentType } from "@/types/terminal";
 import { seedLayoutState } from "@/test/layoutState";
+import {
+  OPEN_BROADCAST_SCOPE_EVENT,
+  type OpenBroadcastScopeDetail,
+} from "@/utils/broadcastScopeRequest";
 
 // Spy on the real toast (avoids mocking the whole UI barrel, which the store's
 // import graph also pulls from) to assert the no-terminal hint fires.
@@ -128,20 +133,23 @@ describe("appStore — toggleBroadcast (#1958, region-authoritative #2206)", () 
     expect(v.targetTabIds).toHaveLength(0);
   });
 
-  it("falls back to 'all' when the remembered scope is 'custom'", () => {
+  it("opens the scope dialog, never widening, when the remembered scope is 'custom' (#8734)", () => {
     seedTabs([makeTab({ id: "src" }), makeTab({ id: "t2" })]);
     // Custom selection can only be built via the picker, so the shortcut cannot
-    // reconstruct it — it must degrade to "all".
+    // reconstruct it: it asks for the scope rather than broadcast to all.
     useAppStore.getState().startBroadcast("custom", "src", ["src"]);
     useAppStore.getState().stopBroadcast();
     expect(currentBroadcastView().lastScope).toBe("custom");
+    const requests: OpenBroadcastScopeDetail[] = [];
+    const listener = (e: Event) =>
+      requests.push((e as CustomEvent<OpenBroadcastScopeDetail>).detail);
+    window.addEventListener(OPEN_BROADCAST_SCOPE_EVENT, listener);
 
     useAppStore.getState().toggleBroadcast();
+    window.removeEventListener(OPEN_BROADCAST_SCOPE_EVENT, listener);
 
-    const v = currentBroadcastView();
-    expect(v.active).toBe(true);
-    expect(v.scope).toBe("all");
-    expect([...v.targetTabIds].sort()).toEqual(["src", "t2"]);
+    expect(currentBroadcastView().active).toBe(false);
+    expect(requests).toEqual([{ sourceTabId: "src" }]);
   });
 
   it("does nothing but hint when the active tab is not a terminal", () => {

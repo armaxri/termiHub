@@ -7,6 +7,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
+import { useSessionLoggingStore } from "@/store/sessionLoggingState";
 import { toast } from "@/components/ui";
 import { sessionLoggingStart } from "@/services/api";
 
@@ -51,6 +52,7 @@ function loggingButton(): HTMLButtonElement {
 describe("TerminalView — session logging button (#1960)", () => {
   beforeEach(() => {
     useAppStore.setState(useAppStore.getInitialState());
+    useSessionLoggingStore.setState({ sessions: new Set() });
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);

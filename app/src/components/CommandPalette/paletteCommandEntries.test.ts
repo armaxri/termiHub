@@ -1,9 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
-import { commandEntries, recordLabelOf, type PaletteCommandContext } from "./paletteCommandEntries";
+import { commandEntries, type PaletteCommandContext } from "./paletteCommandEntries";
 
 function context(overrides: Partial<PaletteCommandContext> = {}): PaletteCommandContext {
   return {
-    recordLabel: "Open a terminal and record",
+    stateLabels: {},
     canBrowseFiles: false,
     canToggleFavorite: false,
     canMoveAllTabs: false,
@@ -16,19 +16,30 @@ function context(overrides: Partial<PaletteCommandContext> = {}): PaletteCommand
 const byKey = (ctx: PaletteCommandContext, key: string) =>
   commandEntries(ctx).find((entry) => entry.key === key);
 
-describe("recordLabelOf", () => {
-  it("says what the record command does now", () => {
-    expect(recordLabelOf(true, "bash")).toBe("Stop recording");
-    expect(recordLabelOf(false, null)).toBe("Open a terminal and record");
-    expect(recordLabelOf(false, "bash")).toBe("Start recording in bash");
-  });
-});
-
 describe("commandEntries", () => {
-  it("labels the record command with the given label", () => {
-    expect(
-      byKey(context({ recordLabel: "Stop recording" }), "command:toggle-macro-recording")
-    ).toMatchObject({ label: "Stop recording" });
+  it("labels each toggle with what it does now (#8734)", () => {
+    const stateLabels = {
+      "toggle-macro-recording": "Stop recording",
+      "toggle-broadcast": "Stop broadcasting input",
+      "toggle-pin-tab": "Unpin tab",
+    };
+    expect(byKey(context({ stateLabels }), "command:toggle-macro-recording")).toMatchObject({
+      label: "Stop recording",
+    });
+    expect(byKey(context({ stateLabels }), "command:toggle-broadcast")).toMatchObject({
+      label: "Stop broadcasting input",
+    });
+    // Its binding's name still finds it.
+    expect(byKey(context({ stateLabels }), "command:toggle-pin-tab")).toMatchObject({
+      label: "Unpin tab",
+      aliases: expect.arrayContaining(["Pin or unpin tab"]),
+    });
+  });
+
+  it("keeps the binding's label for a command without a state label", () => {
+    expect(byKey(context(), "command:toggle-pin-tab")).toMatchObject({
+      label: "Pin or unpin tab",
+    });
   });
 
   it("offers the sub-pickers only when they have something to pick (#7099, #7230)", () => {
