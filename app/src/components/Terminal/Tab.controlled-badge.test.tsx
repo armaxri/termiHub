@@ -73,6 +73,11 @@ describe("Tab — controlled-by-another-window badge (#2872)", () => {
     const badge = document.querySelector('[data-testid="tab-controlled-badge-t1"]');
     expect(badge).not.toBeNull();
     expect(badge?.getAttribute("aria-label")).toContain("Window 2");
+    // #8696: the mark says how to get the session back in the Reclaim
+    // button's verb, as the tab's notice does.
+    expect(badge?.getAttribute("aria-label")).toBe(
+      "Taken over by Window 2. Input and resize are paused here until you reclaim it."
+    );
   });
 
   it("does not render the badge when this window controls the session", () => {

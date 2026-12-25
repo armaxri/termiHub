@@ -467,6 +467,10 @@ running: nothing reconnects, and the scrollback comes along.
   **Cancel** keeps the window. Unsaved editors move with their changes; typed passwords and
   passphrases never move to another window. A window with nothing to lose closes at once.
 - **Quitting** termiHub asks the same question for every window that would lose something.
+- **Taken over**: only one window, or one termiHub, controls a session at a time. When another
+  one takes it over, the tab says so in a strip above the session ("Input and resize are paused
+  here until you reclaim it."), and a window mark on the tab names the window that has it.
+  **Reclaim** takes control back; **Close tab** closes the tab.
 - On macOS, `Cmd+W` closes the tab, not the window. Close a window with its red title-bar button
   or **Close Window** in the menu.
 

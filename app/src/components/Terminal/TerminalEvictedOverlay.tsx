@@ -8,6 +8,7 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 import { t, tf } from "@/i18n/catalog";
 import { findLeafByTab } from "@/utils/panelTree";
 import { TerminalPaneNotice } from "./TerminalPaneNotice";
+import { withReclaimHint } from "./takenOverCopy";
 
 interface TerminalEvictedOverlayProps {
   tabId: string;
@@ -51,7 +52,7 @@ export function TerminalEvictedOverlay({
       tabId={tabId}
       evictedBy="desktop"
       heading={t("terminal.evicted.heading")}
-      subheading={t("terminal.evicted.detail")}
+      subheading={withReclaimHint(t("terminal.evicted.detail"))}
       onReclaim={handleReclaim}
       isActive={isActive}
     />
@@ -98,7 +99,9 @@ export function TerminalWindowEvictedOverlay({
       tabId={tabId}
       evictedBy="window"
       heading={t("terminal.windowEvicted.heading")}
-      subheading={tf("terminal.windowEvicted.detail", { window: controllingWindowName })}
+      subheading={withReclaimHint(
+        tf("terminal.windowEvicted.detail", { window: controllingWindowName })
+      )}
       onReclaim={handleReclaim}
       isActive={isActive}
     />

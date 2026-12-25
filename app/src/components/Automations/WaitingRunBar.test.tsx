@@ -278,10 +278,10 @@ describe("Continue", () => {
     click("automation-wait-continue-a");
     await flushAsync();
     expect(wait.result).toBeUndefined();
-    expect(query("automation-wait-message-a")?.textContent).toContain("Take it back first");
+    expect(query("automation-wait-message-a")?.textContent).toContain("Reclaim it first");
     act(() => emitSessions({ a: { status: "connected" } }));
     act(() => store().recheckWaitingPrompts());
-    expect(query("automation-wait-message-a")?.textContent).not.toContain("Take it back");
+    expect(query("automation-wait-message-a")?.textContent).not.toContain("Reclaim it first");
     click("automation-wait-continue-a");
     await flushAsync();
     expect(wait.result).toBe("continued");
