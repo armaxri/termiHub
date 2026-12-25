@@ -37,6 +37,7 @@ import {
   SearchInput,
   Spinner,
   EmptyState,
+  SidebarEmptyState,
   toast,
   ContextMenuContent,
   ContextMenuRoot,
@@ -75,6 +76,7 @@ import { useLocalDirWatch } from "@/hooks/useLocalDirWatch";
 import { ConfirmDeleteDialog } from "@/components/ui/ConfirmDeleteDialog";
 import { deleteConfirmCopy } from "@/utils/deleteConfirmCopy";
 import {
+  FILE_BROWSER_PURPOSE,
   fileBrowserPlaceholderTitle,
   resolveFileBrowserPlaceholder,
 } from "./fileBrowserPlaceholder";
@@ -1773,12 +1775,23 @@ export function FileBrowser() {
   if (mode === "none") {
     return (
       <div className="file-browser">
-        <EmptyState
-          icon={<MonitorOff size={ICON_SIZE.md} aria-hidden />}
-          title={fileBrowserPlaceholderTitle(placeholder)}
-          action={placeholder.kind === "no-tab" ? <FileBrowserEmptyActions /> : undefined}
-          data-testid="file-browser-placeholder"
-        />
+        {placeholder.kind === "no-tab" ? (
+          // The one sidebar first-use empty state (#6579, #8539): the area's
+          // icon, a "No … yet" title, what it is for, then the ways in.
+          <SidebarEmptyState
+            icon={FolderOpen}
+            title="No files to browse yet"
+            purpose={FILE_BROWSER_PURPOSE}
+            choices={<FileBrowserEmptyActions />}
+            data-testid="file-browser-placeholder"
+          />
+        ) : (
+          <EmptyState
+            icon={<MonitorOff size={ICON_SIZE.md} aria-hidden />}
+            title={fileBrowserPlaceholderTitle(placeholder)}
+            data-testid="file-browser-placeholder"
+          />
+        )}
       </div>
     );
   }
