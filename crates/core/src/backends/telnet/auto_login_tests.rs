@@ -30,9 +30,67 @@ fn full_login_sends_username_then_password() {
         al.on_output(b"Password: ", t0),
         Some(format!("{SECRET}\r\n").into_bytes())
     );
+    // Watching for one more timeout whether the device asks again.
+    assert_eq!(al.outcome(), None);
+    assert_eq!(
+        al.on_output(b"\r\nLast login: today\r\nswitch-1# ", t0),
+        None
+    );
+    assert!(!al.on_tick(t0 + Duration::from_secs(4)));
+    assert!(al.on_tick(t0 + Duration::from_secs(5)));
     assert_eq!(al.outcome(), Some(Outcome::Completed));
+    assert_eq!(al.last_output(), None);
     // Done: later prompts are ignored.
     assert_eq!(al.on_output(b"login: ", t0), None);
+    assert_eq!(al.outcome(), Some(Outcome::Completed));
+}
+
+#[test]
+fn login_prompt_after_the_password_is_a_rejection() {
+    let t0 = Instant::now();
+    let mut al = AutoLogin::new(config("admin", Some(SECRET)), t0);
+    assert!(al.on_output(b"login: ", t0).is_some());
+    assert!(al.on_output(b"Password: ", t0).is_some());
+    // The device says no and asks for the login again: nothing is re-sent.
+    assert_eq!(
+        al.on_output(b"\r\nLogin incorrect\r\nswitch-1 login: ", t0),
+        None
+    );
+    assert_eq!(al.outcome(), Some(Outcome::Rejected));
+    assert_eq!(al.last_output(), None);
+}
+
+#[test]
+fn password_prompt_after_the_password_is_a_rejection() {
+    let t0 = Instant::now();
+    let mut al = AutoLogin::new(config("", Some(SECRET)), t0);
+    assert!(al.on_output(b"Password: ", t0).is_some());
+    // A password-only device asks again ("% Bad passwords").
+    assert_eq!(al.on_output(b"\r\n% Bad passwords\r\nPassword: ", t0), None);
+    assert_eq!(al.outcome(), Some(Outcome::Rejected));
+}
+
+#[test]
+fn the_password_prompt_just_answered_is_not_a_rejection() {
+    let t0 = Instant::now();
+    let mut al = AutoLogin::new(config("", Some(SECRET)), t0);
+    assert!(al.on_output(b"Password: ", t0).is_some());
+    // Only the line break the device echoes for the hidden password.
+    assert_eq!(al.on_output(b"\r\n", t0), None);
+    assert_eq!(al.outcome(), None);
+}
+
+#[test]
+fn verdict_window_starts_when_the_password_is_sent() {
+    let t0 = Instant::now();
+    let mut al = AutoLogin::new(config("admin", Some(SECRET)), t0);
+    let t1 = t0 + Duration::from_secs(4);
+    assert!(al.on_output(b"login: ", t0).is_some());
+    assert!(al.on_output(b"Password: ", t1).is_some());
+    // Past the password stage's deadline, within the verdict window.
+    assert!(!al.on_tick(t1 + Duration::from_secs(4)));
+    assert_eq!(al.on_output(b"login: ", t1 + Duration::from_secs(4)), None);
+    assert_eq!(al.outcome(), Some(Outcome::Rejected));
 }
 
 #[test]
@@ -53,6 +111,7 @@ fn password_only_device_gets_password_at_first_prompt() {
         al.on_output(b"User Access Verification\r\n\r\nPassword: ", t0),
         Some(format!("{SECRET}\r\n").into_bytes())
     );
+    assert!(al.on_tick(t0 + Duration::from_secs(5)));
     assert_eq!(al.outcome(), Some(Outcome::Completed));
 }
 
@@ -88,7 +147,7 @@ fn rejected_login_is_not_retried() {
     al.on_output(b"login: ", t0);
     // The server re-prompts for the login instead of asking for a password.
     assert_eq!(al.on_output(b"\r\nLogin incorrect\r\nlogin: ", t0), None);
-    assert_eq!(al.outcome(), Some(Outcome::Abandoned));
+    assert_eq!(al.outcome(), Some(Outcome::Rejected));
 }
 
 #[test]
@@ -97,7 +156,7 @@ fn times_out_waiting_for_login_prompt() {
     let mut al = AutoLogin::new(config("admin", Some(SECRET)), t0);
     assert!(!al.on_tick(t0 + Duration::from_secs(4)));
     assert!(al.on_tick(t0 + Duration::from_secs(5)));
-    assert_eq!(al.outcome(), Some(Outcome::TimedOut));
+    assert_eq!(al.outcome(), Some(Outcome::TimedOut(AwaitedPrompt::Login)));
     // A late prompt no longer triggers anything — the session is interactive.
     assert_eq!(al.on_output(b"login: ", t0 + Duration::from_secs(6)), None);
 }
@@ -120,7 +179,7 @@ fn late_output_after_deadline_times_out_instead_of_sending() {
     let t0 = Instant::now();
     let mut al = AutoLogin::new(config("admin", Some(SECRET)), t0);
     assert_eq!(al.on_output(b"login: ", t0 + Duration::from_secs(10)), None);
-    assert_eq!(al.outcome(), Some(Outcome::TimedOut));
+    assert_eq!(al.outcome(), Some(Outcome::TimedOut(AwaitedPrompt::Login)));
 }
 
 #[test]
@@ -141,7 +200,9 @@ fn custom_prompts_are_used() {
     );
     assert!(al.on_output(b"ACCOUNT>", t0).is_some());
     assert!(al.on_output(b"kennwort:", t0).is_some());
-    assert_eq!(al.outcome(), Some(Outcome::Completed));
+    // A custom prompt seen again is a rejection too.
+    assert_eq!(al.on_output(b"\r\nBenutzer:", t0), None);
+    assert_eq!(al.outcome(), Some(Outcome::Rejected));
 }
 
 #[test]
@@ -191,7 +252,48 @@ fn credentials_are_dropped_once_done() {
     let mut al = AutoLogin::new(config("admin", Some(SECRET)), t0);
     al.on_output(b"login: ", t0);
     al.on_output(b"Password: ", t0);
-    assert!(al.config.is_none(), "password must not outlive the login");
+    let kept = al.config.as_ref().expect("prompts kept for the verdict");
+    assert!(
+        kept.password.is_none(),
+        "password must not outlive sending it"
+    );
+    assert!(kept.username.is_empty());
+    assert!(!format!("{al:?}").contains(SECRET));
+    al.on_tick(t0 + Duration::from_secs(5));
+    assert!(al.config.is_none(), "config dropped once done");
+}
+
+#[test]
+fn password_prompt_timeout_keeps_the_last_line_seen() {
+    let t0 = Instant::now();
+    let mut al = AutoLogin::new(config("admin", Some(SECRET)), t0);
+    assert!(al.on_output(b"login: ", t0).is_some());
+    // The device asks with a prompt the patterns do not cover.
+    al.on_output(b"admin\r\n\x1b[1mPasscode:\x1b[0m ", t0);
+    assert!(al.on_tick(t0 + Duration::from_secs(5)));
+    assert_eq!(
+        al.outcome(),
+        Some(Outcome::TimedOut(AwaitedPrompt::Password))
+    );
+    assert_eq!(al.last_output(), Some("Passcode:"));
+}
+
+#[test]
+fn login_prompt_timeout_without_output_has_no_last_line() {
+    let t0 = Instant::now();
+    let mut al = AutoLogin::new(config("admin", Some(SECRET)), t0);
+    assert!(al.on_tick(t0 + Duration::from_secs(5)));
+    assert_eq!(al.last_output(), None);
+}
+
+#[test]
+fn last_line_is_bounded_and_keeps_its_end() {
+    let long = format!("{}Name>", "x".repeat(200));
+    let line = last_line(&long).expect("a line");
+    assert_eq!(line.chars().count(), LAST_OUTPUT_LIMIT);
+    assert!(line.ends_with("Name>"));
+    assert_eq!(last_line("\r\n  \r\n"), None);
+    assert_eq!(last_line("a\x07b\x1b=c"), Some("abc".to_string()));
 }
 
 #[test]
