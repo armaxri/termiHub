@@ -417,20 +417,25 @@ real target. Web links never open inside termiHub.
 
 ### File paths
 
-In a local or WSL tab, file paths in the output are links too: compiler and test output
-(`src/main.rs:42:7`, `app/src/foo.ts(12,5)`), `grep -n` hits, `git status` paths and stack
+In local, WSL, SSH and agent tabs, file paths in the output are links too: compiler and test
+output (`src/main.rs:42:7`, `app/src/foo.ts(12,5)`), `grep -n` hits, `git status` paths and stack
 traces. `Cmd`+click (macOS) or `Ctrl`+click (Windows, Linux) opens the file in termiHub's editor
-with the cursor on that line and column. A relative path is read from the tab's current folder,
-which the shell reports through its shell integration (OSC 7 or OSC 9;9); without it only
-absolute paths open. Hovering a path underlines it only when the file exists, and shows the full
-path and the key that opens it. Right-click a path for **Open file** and **Copy path**, which
-copies the full path.
+with the cursor on that line and column. A folder path opens the file browser at that folder. A
+relative path is read from the tab's current folder, which the shell reports through its shell
+integration (OSC 7 or OSC 9;9); without it only absolute paths open. Hovering a path underlines it
+only when the file or folder exists, and shows the full path and the key that opens it.
+Right-click a path for **Open file**, **Reveal in file browser** (the folder holding the file, or
+the folder itself) and **Copy path**, which copies the full path.
+
+In an SSH or agent tab the path is on the remote host. termiHub checks and opens it through that
+session's own file access, the same one its file browser uses, so the editor saves back to the
+remote file. A `~/` path is not a link there.
 
 OSC 8 `file://` hyperlinks (`ls --hyperlink`, `rg --hyperlink-format`, `delta`) open the same
-way when they name a file on this computer. A `file://` link from another host stays plain text.
-A file path never goes to another program: termiHub opens it in its own editor or not at all.
-Paths in SSH and agent tabs are not links yet. A path with spaces opens only through an OSC 8
-link.
+way when they name a file or folder on the tab's machine: no host, `localhost`, or the host the
+shell reports. A `file://` link from another host stays plain text. A file path never goes to
+another program: termiHub opens it in its own editor or file browser, or not at all. A path with
+spaces opens only through an OSC 8 link.
 
 ## Syntax Highlighting
 
