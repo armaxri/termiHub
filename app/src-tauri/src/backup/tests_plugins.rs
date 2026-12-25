@@ -319,6 +319,7 @@ fn merge_skip_keeps_installed_plugins_and_overwrite_replaces_them() {
         ),
         (1, 1, 2)
     );
+    assert_eq!(preview.conflict_names, vec![THEME_ID.to_string()]);
     assert!(!preview.conflicts_keep_existing);
 
     restore_and_boot(

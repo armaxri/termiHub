@@ -89,6 +89,12 @@ function q(testid: string): HTMLElement | null {
   return container.querySelector(`[data-testid="${testid}"]`);
 }
 
+/** Open a row's "?" help (#8704) and return the text it shows. */
+function openHelp(testid: string): string {
+  act(() => q(testid)!.click());
+  return document.querySelector(`[data-testid="${testid}-content"]`)?.textContent ?? "";
+}
+
 setupSettingsRegion();
 
 describe("ImportMigrationSettings", () => {
@@ -135,11 +141,29 @@ describe("ImportMigrationSettings", () => {
   });
 
   function mobaxtermDescription(): string {
-    return (
-      container.querySelector('[data-testid="import-migration-mobaxterm"] .import-migration__line')
-        ?.textContent ?? ""
-    );
+    return openHelp("import-migration-mobaxterm-help");
   }
+
+  it("keeps each importer's hint to the found line plus one sentence (#8704)", async () => {
+    mockedDiscover.mockResolvedValue([]);
+    await renderSettings();
+    for (const section of ["mobaxterm", "putty", "ssh-config", "inventory"]) {
+      const lines = container.querySelectorAll(
+        `[data-testid="import-migration-${section}"] .import-migration__line`
+      );
+      expect(lines, section).toHaveLength(1);
+      expect(lines[0].textContent!.length, section).toBeLessThanOrEqual(80);
+    }
+    expect(q("import-migration-csv-format")).toBeNull();
+  });
+
+  it("puts the PuTTY details behind the help tip (#8704)", async () => {
+    mockedDiscover.mockResolvedValue([]);
+    await renderSettings();
+    const help = openHelp("import-migration-putty-help");
+    expect(help).toContain(".reg file");
+    expect(help).toContain("Passwords are never imported.");
+  });
 
   it("does not name RDP or VNC while experimental features are off (#5365)", async () => {
     mockedDiscover.mockResolvedValue([]);
@@ -308,7 +332,10 @@ describe("ImportMigrationSettings", () => {
   it("names the accepted inventory format on the page (#6813)", async () => {
     mockedDiscover.mockResolvedValue([]);
     await renderSettings();
-    expect(q("import-migration-csv-format")?.textContent).toBe(INVENTORY_FORMAT_HINT);
+    openHelp("import-migration-csv-help");
+    expect(document.querySelector('[data-testid="import-migration-csv-format"]')?.textContent).toBe(
+      INVENTORY_FORMAT_HINT
+    );
   });
 
   it("shows and logs why an inventory file could not be read (#6813)", async () => {

@@ -1,19 +1,19 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useId } from "react";
 import { open as openFileDialog } from "@/services/nativeDialog";
 import { readTextFile } from "@tauri-apps/plugin-fs";
 import { importCredentialVault, isVaultError, previewCredentialVaultImport } from "@/services/api";
 import type {
-  VaultConflict,
   VaultConflictStrategy,
   VaultImportPreview,
   VaultImportResult,
 } from "@/types/credential";
-import { Modal, Button, InlineStatus, RadioGroup, SecretField, toast } from "@/components/ui";
+import { Modal, Button, InlineStatus, SecretField, toast } from "@/components/ui";
 import { errorMessage } from "@/utils/errorMessage";
 import { t } from "@/i18n/catalog";
 import { getBasename } from "@/utils/paths";
 import { useToastAfterClose } from "@/hooks/useToastAfterClose";
 import { countOf } from "./storedData";
+import { ConflictChoice, vaultConflictName } from "./ConflictChoice";
 import "./CredentialVault.css";
 
 interface CredentialVaultImportDialogProps {
@@ -21,20 +21,17 @@ interface CredentialVaultImportDialogProps {
   onOpenChange: (open: boolean) => void;
   /** Display label of the active store mode, for the dialog copy. */
   modeLabel: string;
+  /**
+   * A file already picked elsewhere (Restore backup's wrong-file pivot,
+   * #8702): the dialog opens with it, so only the passphrase is left.
+   */
+  initialFile?: PickedFile | null;
 }
 
-const CREDENTIAL_TYPE_LABELS: Record<string, string> = {
-  password: "Password",
-  key_passphrase: "Key passphrase",
-  sudo_password: "Sudo password",
-  field_secrets: "Other saved secrets",
-};
-
-/** Human label for one conflicting credential. */
-function conflictLabel(conflict: VaultConflict): string {
-  const owner = conflict.ownerName ?? conflict.connectionId;
-  const type = CREDENTIAL_TYPE_LABELS[conflict.credentialType] ?? conflict.credentialType;
-  return `${owner} — ${type}`;
+/** An export file already read: its name and text. */
+export interface PickedFile {
+  name: string;
+  text: string;
 }
 
 /** Pluralize "credential". */
@@ -64,6 +61,7 @@ export function CredentialVaultImportDialog({
   open,
   onOpenChange,
   modeLabel,
+  initialFile = null,
 }: CredentialVaultImportDialogProps) {
   const [fileName, setFileName] = useState("");
   const [fileContent, setFileContent] = useState("");
@@ -74,16 +72,18 @@ export function CredentialVaultImportDialog({
   // A result raised while the dialog is open lands in its status line and
   // vanishes with it (#5830), so it is raised once the dialog closed (#6718).
   const afterClose = useToastAfterClose(open);
+  const fileNameId = useId();
 
-  // Drop the file contents and passphrase whenever the dialog opens or closes.
+  // Drop the file contents and passphrase whenever the dialog opens or closes;
+  // a file picked elsewhere is taken over on open (#8702).
   useEffect(() => {
-    setFileName("");
-    setFileContent("");
+    setFileName(open ? (initialFile?.name ?? "") : "");
+    setFileContent(open ? (initialFile?.text ?? "") : "");
     setPassphrase("");
     setPreview(null);
     setStrategy("skip");
     setError("");
-  }, [open]);
+  }, [open, initialFile]);
 
   const handleChooseFile = useCallback(async () => {
     setError("");
@@ -161,6 +161,11 @@ export function CredentialVaultImportDialog({
           variant="primary"
           onClick={handlePreview}
           errorToast={false}
+          // One rule with Restore backup (#8702): off until a file is chosen,
+          // which the file line beside Choose file says; the passphrase is
+          // checked on click.
+          disabled={!fileContent}
+          aria-describedby={fileContent ? undefined : fileNameId}
           pendingLabel="Decrypting…"
           data-testid="vault-import-preview"
         >
@@ -192,7 +197,9 @@ export function CredentialVaultImportDialog({
             >
               Choose file…
             </Button>
-            <span data-testid="vault-import-file-name">{fileName || "No file selected"}</span>
+            <span id={fileNameId} data-testid="vault-import-file-name">
+              {fileName || "No file selected"}
+            </span>
           </div>
           <SecretField
             label={t("exportPassphrase.label")}
@@ -223,49 +230,15 @@ export function CredentialVaultImportDialog({
             </p>
           )}
           {preview.conflictCount > 0 && (
-            <>
-              <div className="credential-vault__conflicts-group">
-                <p className="credential-vault__conflicts-label" id="vault-import-conflicts-label">
-                  Saved differently here:
-                </p>
-                <ul
-                  className="credential-vault__conflicts"
-                  aria-labelledby="vault-import-conflicts-label"
-                  data-testid="vault-import-conflicts"
-                >
-                  {preview.conflicts.map((c) => (
-                    <li key={`${c.connectionId}:${c.credentialType}`}>{conflictLabel(c)}</li>
-                  ))}
-                </ul>
-              </div>
-              <RadioGroup
-                className="credential-vault__form"
-                value={strategy}
-                onValueChange={(v) => setStrategy(v as VaultConflictStrategy)}
-                aria-label="When a credential already exists"
-                options={[
-                  {
-                    value: "skip",
-                    label: "Keep my existing credentials",
-                    "data-testid": "vault-import-strategy-skip",
-                  },
-                  {
-                    value: "overwrite",
-                    label: "Replace them with the imported ones",
-                    "data-testid": "vault-import-strategy-overwrite",
-                  },
-                ]}
-              />
-              {strategy === "overwrite" && (
-                <p
-                  className="credential-vault__warning"
-                  data-testid="vault-import-overwrite-warning"
-                >
-                  {credentials(preview.conflictCount)} saved on this machine will be replaced. This
-                  cannot be undone.
-                </p>
-              )}
-            </>
+            // The one conflict choice (#8702), as in Restore backup.
+            <ConflictChoice
+              count={preview.conflictCount}
+              names={preview.conflicts.map(vaultConflictName)}
+              value={strategy}
+              onChange={setStrategy}
+              subject="credentials"
+              testIdBase="vault-import-conflicts"
+            />
           )}
         </div>
       )}

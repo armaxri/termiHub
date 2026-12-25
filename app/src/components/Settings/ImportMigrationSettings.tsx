@@ -1,7 +1,6 @@
 import { useCallback, useState } from "react";
 import { FileDown, FileInput, FileSpreadsheet, Network } from "lucide-react";
 import { ExportIcon, ImportIcon } from "@/components/ui/transferIcons";
-import { readTextFile } from "@tauri-apps/plugin-fs";
 import { BreakableToken, Button, toast } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
@@ -14,6 +13,7 @@ import { errorMessage } from "@/utils/errorMessage";
 import { useExperimentalFeatures } from "@/hooks/useExperimentalFeatures";
 import { BulkSshImportDialog } from "@/components/Sidebar/BulkSshImportDialog";
 import { FleetOnboardDialog } from "@/components/Sidebar/FleetOnboardDialog";
+import { chooseConnectionsFile } from "@/components/ExportImport/chooseConnectionsFile";
 import { isHostTemplate } from "@/services/fleetOnboard";
 import { INVENTORY_FORMAT_HINT, noHostsText, readFailureTitle } from "./importFileMessages";
 import "./ImportMigrationSettings.css";
@@ -108,23 +108,10 @@ export function ImportMigrationSettings() {
   }, []);
 
   /** Pick a termiHub connections JSON file and open the import preview. */
-  const handleImportJson = useCallback(async () => {
-    let filePath: string | null = null;
-    try {
-      const picked = await openFileDialog({
-        multiple: false,
-        filters: [{ name: "JSON", extensions: ["json"] }],
-      });
-      if (typeof picked !== "string") return;
-      filePath = picked;
-      const json = await readTextFile(filePath);
-      setImportDialog(true, json);
-    } catch (err) {
-      // Record the read failure in the user-openable LogViewer.
-      frontendError("import_migration", `failed to read import file: ${errorMessage(err)}`);
-      toast.failure({ title: readFailureTitle(filePath), reason: err });
-    }
-  }, [setImportDialog]);
+  const handleImportJson = useCallback(
+    () => chooseConnectionsFile((json) => setImportDialog(true, json)),
+    [setImportDialog]
+  );
 
   const mobaxtermFound = discovery.status === "found";
   const sshHostsFound = sshHostCount !== null && sshHostCount > 0;
@@ -154,13 +141,18 @@ export function ImportMigrationSettings() {
                 "No MobaXterm configuration was found on this computer. You can pick a MobaXterm.ini or an exported .mxtsessions file."}
             </span>
             <span className="import-migration__line">
-              Bring your saved MobaXterm sessions into termiHub, folders included: SSH (with keys
-              and jump hosts), Telnet, Serial, {experimental && "RDP, VNC, "}FTP, local shell and
-              WSL sessions. You see a preview and choose what to import. Passwords are never
-              imported.
+              Brings sessions and folders over. You pick what to import.
             </span>
           </>
         }
+        help={
+          <>
+            Imports SSH (with keys and jump hosts), Telnet, Serial, {experimental && "RDP, VNC, "}
+            FTP, local shell and WSL sessions, folders included. You see a preview first. Passwords
+            are never imported.
+          </>
+        }
+        helpTestId="import-migration-mobaxterm-help"
         actions={
           <Button
             variant="secondary"
@@ -196,14 +188,19 @@ export function ImportMigrationSettings() {
                 "No saved PuTTY sessions were found on this computer. You can pick a .reg export of PuTTY's settings."}
             </span>
             <span className="import-migration__line">
-              Bring your saved PuTTY sessions into termiHub: SSH (with key files, proxies and jump
-              hosts), Telnet and Serial sessions, plus the SSH host keys PuTTY accepted. On Windows
-              they are read from this computer; anywhere else, export PuTTY&apos;s registry key to a
-              .reg file on the old computer and pick it here. You see a preview and choose what to
-              import. Passwords are never imported.
+              Brings sessions and accepted host keys over. You pick what to import.
             </span>
           </>
         }
+        help={
+          <>
+            Imports SSH (with key files, proxies and jump hosts), Telnet and Serial sessions, plus
+            the SSH host keys PuTTY accepted. On Windows they are read from this computer. Anywhere
+            else, export PuTTY&apos;s registry key to a .reg file on the old computer and pick it
+            here. You see a preview first. Passwords are never imported.
+          </>
+        }
+        helpTestId="import-migration-putty-help"
         actions={
           <Button
             variant="secondary"
@@ -240,8 +237,7 @@ export function ImportMigrationSettings() {
               </span>
             )}
             <span className="import-migration__line">
-              Create saved SSH connections from the hosts in your OpenSSH client config, including
-              keys and jump-host chains. You choose which hosts to import and the target folder.
+              Creates SSH connections from its hosts. You pick the hosts and the folder.
             </span>
           </>
         }
@@ -271,11 +267,7 @@ export function ImportMigrationSettings() {
         hint={
           <>
             <span className="import-migration__line">
-              Create many saved connections at once from a CSV, TSV or plain-text inventory file,
-              based on an existing connection as a template.
-            </span>
-            <span className="import-migration__line" data-testid="import-migration-csv-format">
-              {INVENTORY_FORMAT_HINT}
+              Creates many connections at once from a CSV, TSV or text file.
             </span>
             {!hasFleetTemplate && (
               <span
@@ -288,6 +280,13 @@ export function ImportMigrationSettings() {
             )}
           </>
         }
+        help={
+          <>
+            Each host copies the settings of an existing SSH or Telnet connection.{" "}
+            <span data-testid="import-migration-csv-format">{INVENTORY_FORMAT_HINT}</span>
+          </>
+        }
+        helpTestId="import-migration-csv-help"
         actions={
           <>
             <Button

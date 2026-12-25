@@ -21,7 +21,7 @@ import type { VaultConflictStrategy } from "@/types/credential";
 import { Modal, Button, Checkbox, InlineStatus, SecretField, toast } from "@/components/ui";
 import { errorMessage } from "@/utils/errorMessage";
 import { withLoggedFallback } from "@/utils/loggedFallback";
-import { BackupSectionRow, type SectionChoice } from "./BackupSectionRow";
+import { BackupSectionRow, isNothingNew, type SectionChoice } from "./BackupSectionRow";
 import { BackupSwitchedOff } from "./BackupSwitchedOff";
 import { startsOfChoice } from "@/utils/restoredStarts";
 import { BackupCredentialsRow } from "./BackupCredentialsRow";
@@ -55,6 +55,12 @@ export function replaceWarningText(labels: string[], safetyCopy: boolean): strin
 
 /** Why Restore is unavailable while nothing is ticked (#6695), beside the button. */
 const NOTHING_CHOSEN_TEXT = "Tick at least one thing to restore.";
+
+/**
+ * Why Restore is unavailable while only parts that would change nothing are
+ * ticked (#8701): no restore, so no restart for nothing.
+ */
+export const NOTHING_CHANGES_TEXT = "Nothing would change: the ticked parts match what you have.";
 
 /** Whether a previewed section can be restored at all. */
 function isRestorable(section: BackupSectionPreview): boolean {
@@ -106,15 +112,42 @@ export function replacedSectionsText(labels: string[]): string {
 }
 
 /**
+ * Whether restoring a section the chosen way would change anything (#8701).
+ * Merge adds new items and, on "Use backup", overwrites differing ones (a
+ * section with a note may bring more, so it always counts);
+ * Replace changes the store unless it already holds exactly the backup's
+ * items. A choice that changes nothing is left out of the restore, so it never
+ * restarts termiHub.
+ */
+export function choiceChangesSection(
+  section: BackupSectionPreview,
+  choice: SectionChoice
+): boolean {
+  if (section.id === "settings") return true;
+  if (choice.mode === "replace") {
+    return !isNothingNew(section) || section.currentCount !== section.unchangedCount;
+  }
+  return (
+    section.newCount > 0 ||
+    section.notes.length > 0 ||
+    (section.conflictCount > 0 &&
+      choice.conflicts === "overwrite" &&
+      !section.conflictsKeepExisting)
+  );
+}
+
+/**
  * The initial choice for each previewed section. Safe by default (#5824):
  * sections that can merge start ticked on Merge; a section that can only be
  * replaced (Settings) starts unticked, so Replace is always a deliberate pick.
+ * A section with nothing new starts unticked too (#8701): ticking it would
+ * restore nothing.
  */
 export function defaultChoices(preview: BackupRestorePreview): Record<string, SectionChoice> {
   const choices: Record<string, SectionChoice> = {};
   for (const s of preview.sections) {
     choices[s.id] = {
-      include: isRestorable(s) && s.supportsMerge && !isEmptyInBackup(s),
+      include: isRestorable(s) && s.supportsMerge && !isEmptyInBackup(s) && !isNothingNew(s),
       mode: s.supportsMerge ? "merge" : "replace",
       conflicts: "skip",
     };
@@ -128,7 +161,10 @@ export function backupOriginText(createdAt: string, appVersion: string): string 
   return appVersion ? `${created} · termiHub ${appVersion}` : created;
 }
 
-/** Build the restore request from the dialog's choices. */
+/**
+ * Build the restore request from the dialog's choices. A ticked section whose
+ * choice would change nothing is left out (#8701).
+ */
 export function buildRestoreRequest(
   preview: BackupRestorePreview,
   choices: Record<string, SectionChoice>,
@@ -136,7 +172,13 @@ export function buildRestoreRequest(
 ): BackupRestoreRequest {
   return {
     sections: preview.sections
-      .filter((s) => isRestorable(s) && !isEmptyInBackup(s) && choices[s.id]?.include)
+      .filter(
+        (s) =>
+          isRestorable(s) &&
+          !isEmptyInBackup(s) &&
+          !!choices[s.id]?.include &&
+          choiceChangesSection(s, choices[s.id])
+      )
       .map((s) => ({ id: s.id, mode: choices[s.id].mode, conflicts: choices[s.id].conflicts })),
     credentials,
   };
@@ -159,11 +201,16 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
   const [credentialStrategy, setCredentialStrategy] = useState<VaultConflictStrategy>("skip");
   const [error, setError] = useState("");
   const nothingChosenId = useId();
+  const fileNameId = useId();
   // Save what the restore changes first, so it can be undone (#6811).
   const [safetyCopy, setSafetyCopy] = useState(true);
   // A connections export or an older password export picked here by mistake:
   // the dialog offers its own import instead (#6813).
-  const [wrongFile, setWrongFile] = useState<{ kind: OtherFileKind; text: string } | null>(null);
+  const [wrongFile, setWrongFile] = useState<{
+    kind: OtherFileKind;
+    text: string;
+    name: string;
+  } | null>(null);
   const olderImport = useOlderPasswordImport();
   const setImportDialog = useAppStore((s) => s.setImportDialog);
   // A result raised while the dialog is open lands in its status line and
@@ -213,7 +260,7 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
           "backup_restore",
           "could not tell what kind of file was picked"
         );
-        if (kind) setWrongFile({ kind, text });
+        if (kind) setWrongFile({ kind, text, name: getBasename(selected) });
       }
     }
   }, []);
@@ -263,14 +310,21 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
     ? buildRestoreRequest(preview, choices, restoreCredentials ? credentialStrategy : null)
     : null;
   const nothingChosen = !request || (request.sections.length === 0 && !request.credentials);
+  // Something is ticked, yet none of it would change anything (#8701).
+  const nothingChanges =
+    nothingChosen &&
+    !!preview?.sections.some(
+      (s) => isRestorable(s) && !isEmptyInBackup(s) && choices[s.id]?.include
+    );
+  const nothingChosenText = nothingChanges ? NOTHING_CHANGES_TEXT : NOTHING_CHOSEN_TEXT;
   const replacing = preview?.sections.filter(
     (s) => isRestorable(s) && choices[s.id]?.include && choices[s.id]?.mode === "replace"
   );
 
   const handleRestore = useCallback(async () => {
     if (!request || nothingChosen) {
-      setError(NOTHING_CHOSEN_TEXT);
-      throw new Error(NOTHING_CHOSEN_TEXT);
+      setError(nothingChosenText);
+      throw new Error(nothingChosenText);
     }
     setError("");
     try {
@@ -299,6 +353,7 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
   }, [
     request,
     nothingChosen,
+    nothingChosenText,
     fileContent,
     passphrase,
     safetyCopy,
@@ -309,6 +364,16 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
 
   const setChoice = useCallback((id: string, patch: Partial<SectionChoice>) => {
     setChoices((prev) => ({ ...prev, [id]: { ...prev[id], ...patch } }));
+  }, []);
+
+  // Back to the file step (#8701): the file and passphrase stay, so a retry or
+  // another passphrase needs no new pick; the preview and its choices go.
+  const handleBack = useCallback(() => {
+    setPreview(null);
+    setChoices({});
+    setRestoreCredentials(false);
+    setCredentialStrategy("skip");
+    setError("");
   }, []);
 
   // Connections first, then Credentials (security-relevant, so never below the
@@ -330,10 +395,16 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
       choice={choices[s.id]}
       restorable={isRestorable(s)}
       onChange={(patch) => setChoice(s.id, patch)}
+      undoable={safetyCopy}
     />
   );
 
   const willRestart = (request?.sections.length ?? 0) > 0;
+  // Only the parts the restore really changes bring back entries switched off.
+  const restoredIds = new Set(request?.sections.map((s) => s.id));
+  const restoredChoices = Object.fromEntries(
+    Object.entries(choices).map(([id, c]) => [id, { ...c, include: restoredIds.has(id) }])
+  );
   // The backup carries credentials this restore leaves behind: say so beside
   // the primary action, so continuing is an informed choice (#5631).
   const credentialsSkipped = !!preview?.credentials && !preview.credentials.available;
@@ -345,7 +416,7 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
         <span className="ui-modal__foot-note backup-restore__footer-notes">
           {showNothingChosen && (
             <span id={nothingChosenId} data-testid="backup-restore-nothing-chosen">
-              {NOTHING_CHOSEN_TEXT}
+              {nothingChosenText}
             </span>
           )}
           {credentialsSkipped && (
@@ -355,9 +426,16 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
           )}
         </span>
       )}
-      <Button variant="secondary" onClick={() => onOpenChange(false)}>
-        Cancel
-      </Button>
+      {/* Back replaces Cancel past the first step, as in Back up (#8701). */}
+      {!preview ? (
+        <Button variant="secondary" onClick={() => onOpenChange(false)}>
+          Cancel
+        </Button>
+      ) : (
+        <Button variant="secondary" onClick={handleBack} data-testid="backup-restore-back">
+          Back
+        </Button>
+      )}
       {preview ? (
         <Button
           // A fresh Button: never inherit the Preview button's success state,
@@ -384,7 +462,11 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
           variant="primary"
           onClick={handlePreview}
           errorToast={false}
+          // One rule with the older-export import (#8702): off until a file is
+          // chosen, which the file line beside Choose file says; the
+          // passphrase is checked on click.
           disabled={!header}
+          aria-describedby={header ? undefined : fileNameId}
           pendingLabel="Reading backup…"
           data-testid="backup-restore-preview"
         >
@@ -416,7 +498,9 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
               >
                 Choose file…
               </Button>
-              <span data-testid="backup-restore-file-name">{fileName || "No file selected"}</span>
+              <span id={fileNameId} data-testid="backup-restore-file-name">
+                {fileName || "No file selected"}
+              </span>
             </div>
             {header && (
               <p className="credential-vault__note" data-testid="backup-restore-header">
@@ -451,6 +535,7 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
                   onIncludeChange={setRestoreCredentials}
                   onStrategyChange={setCredentialStrategy}
                   onSetUpStorage={storageOff ? () => void handleSetUpStorage() : undefined}
+                  undoable={safetyCopy}
                 />
               )}
               {otherSections.map(renderSection)}
@@ -463,7 +548,7 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
                 {emptyInBackupLine(emptyKinds)}
               </p>
             )}
-            <BackupSwitchedOff entries={startsOfChoice(preview.switchedOff, choices)} />
+            <BackupSwitchedOff entries={startsOfChoice(preview.switchedOff, restoredChoices)} />
             <label className="backup-restore__safety-copy">
               <Checkbox
                 checked={safetyCopy}
@@ -503,7 +588,8 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
             }}
             onRestorePasswords={async () => {
               onOpenChange(false);
-              await olderImport.openImport();
+              // The picked file goes along: only the passphrase is left (#8702).
+              await olderImport.openImport({ name: wrongFile.name, text: wrongFile.text });
             }}
           />
         )}

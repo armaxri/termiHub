@@ -34,7 +34,7 @@ termiHub uses a VS Code-inspired three-column layout:
 
 **Folders** — Create folders via the toolbar icon. Drag and drop connections between folders. Deleting a folder moves children to the parent.
 
-**Import & Export** — Imports are one-time steps, so they all live on **Settings → Import & migration**: import hosts from your `~/.ssh/config`, onboard hosts from a CSV / host inventory, import or export connections as a JSON file, and migrate from **MobaXterm** or **PuTTY** (described in [Importing from MobaXterm](#importing-from-mobaxterm) and [Importing from PuTTY](#importing-from-putty) below). **Import or export…**, last in the toolbar's **⋯** menu of Connections, Workspaces and Automations, opens that page at the list's own section. **Export connections…**, **Export automations…** and **Export workspaces…** each open a list of what goes into the file, in its folders, with everything ticked: untick what should stay out (a folder's box ticks or unticks all that is in it, the box at the top all of them). An export of part of the connections takes only the folders those connections are in; the connection export still asks whether credentials go into the file, encrypted. To move all app data to a new machine, use **Settings → Backup & restore**. In the connection editor, **Fill from ~/.ssh/config…** fills in the SSH connection you are editing from one host of your OpenSSH config. Two common `ProxyCommand` forms are taken over: `ssh -W %h:%p bastion` (also with `-q`, `-p`, `-l`, `-i`, `-J` or `user@bastion`) becomes a jump host, resolved through the same config like a `ProxyJump`, and `nc -X 5|4|connect -x proxy:port %h %p` (or `ncat --proxy proxy:port --proxy-type socks5|socks4|http %h %p`) fills in the connection's **Proxy** settings; the host's row shows the route (`via bastion`, `via SOCKS5 proxy proxy:1080`). Both list, under each host, the settings termiHub cannot take over: any other `ProxyCommand` (the connection then goes directly to the host: such hosts start unselected and **Select all** leaves them out, and **Fill from ~/.ssh/config…** asks before taking one), a `HostKeyAlias` or a separate known-hosts file (you may be asked to trust the host key again), and any `IdentityFile` after the first.
+**Import & Export** — Imports are one-time steps, so they all live on **Settings → Import & migration**: import hosts from your `~/.ssh/config`, onboard hosts from a CSV / host inventory, import or export connections as a JSON file, and migrate from **MobaXterm** or **PuTTY** (described in [Importing from MobaXterm](#importing-from-mobaxterm) and [Importing from PuTTY](#importing-from-putty) below). **Import or export…**, last in the toolbar's **⋯** menu of Connections, Workspaces and Automations, opens that page at the list's own section. **Export connections…**, **Export automations…** and **Export workspaces…** each open a list of what goes into the file, in its folders, with everything ticked: untick what should stay out (a folder's box ticks or unticks all that is in it, the box at the top all of them). An export of part of the connections takes only the folders those connections are in; the connection export still asks whether credentials go into the file, encrypted. **Import connections…** first says how many connections in the file are new and names the ones already here, which are skipped; the result toast offers **Show** and **Undo**. A file that is not a connections export says so and offers **Choose another file…**, or **Restore backup…** for a backup. To move all app data to a new machine, use **Settings → Backup & restore**. In the connection editor, **Fill from ~/.ssh/config…** fills in the SSH connection you are editing from one host of your OpenSSH config. Two common `ProxyCommand` forms are taken over: `ssh -W %h:%p bastion` (also with `-q`, `-p`, `-l`, `-i`, `-J` or `user@bastion`) becomes a jump host, resolved through the same config like a `ProxyJump`, and `nc -X 5|4|connect -x proxy:port %h %p` (or `ncat --proxy proxy:port --proxy-type socks5|socks4|http %h %p`) fills in the connection's **Proxy** settings; the host's row shows the route (`via bastion`, `via SOCKS5 proxy proxy:1080`). Both list, under each host, the settings termiHub cannot take over: any other `ProxyCommand` (the connection then goes directly to the host: such hosts start unselected and **Select all** leaves them out, and **Fill from ~/.ssh/config…** asks before taking one), a `HostKeyAlias` or a separate known-hosts file (you may be asked to trust the host key again), and any `IdentityFile` after the first.
 
 **External connection files** — Load shared connection configs from external JSON files (e.g., from a git repo). Add them under **Settings → External files → External connection files**. External connections appear read-only with a git-folder icon.
 
@@ -466,12 +466,16 @@ running: nothing reconnects, and the scrollback comes along.
 - **Right-click a tab → Move to new window** moves it into a new window. With more than one window
   open, **Move to window** lists the other windows as destinations, each with its active tab and
   tab count.
+- **Merge a window into another**: **Move all tabs to window** in the gear menu, or
+  **Move all tabs to window…** in the command palette, moves every tab of this window into a new
+  window or one of the other windows, listed the same way.
 - **Drag a tab out of the window**: released over another termiHub window, it moves into that
   window; released over the desktop, it opens in a new window at the pointer.
 - After a move, the window the tab went to comes to the front with the tab shown. Moving the
   last tab out of an extra window, by menu or by dragging, closes that window; the main window
   stays open. If a move fails, for example because the other window just closed, the tab stays
-  where it was and a message offers Retry.
+  where it was and a message offers Retry. When only some tabs of a merge arrive, the others stay
+  and one message offers Retry.
 - In **Open Connections**, a session's window chip ("Window 2") brings that window to the front
   and shows the session's tab.
 - **Closing a window** that holds sessions which would end, or an editor with unsaved changes,
@@ -983,12 +987,16 @@ passphrase-locked file and restores it on any computer.
   up**. A restore does not change that line.
 - **Restore…** opens a backup and lets you pick, part by part, whether to restore it and whether
   to merge it with what you have or replace it. Replace removes what is not in the backup.
-  Unless you turn it off, a restore first saves a safety copy of what it changes. After the
+  When a merged part holds items saved differently here, **Which ones differ** names them and
+  you choose **Keep the versions saved here** or **Use the versions in the file**; the second
+  says what it replaces. Restoring passwords from an older export offers the same choice. Picking
+  such an older password export in **Restore…** offers to restore its passwords with the file
+  already chosen, so only its passphrase is left to enter. Unless you turn it off, a restore first saves a safety copy of what it changes. After the
   restart a notice says what was restored and until when you can undo it, with **Keep** and
-  **Undo restore**. Once that notice is closed, the same page lists the safety copy with its date
-  until it is deleted (at the next restore or after 30 days): **Undo that restore…** puts your
-  previous setup back and restarts termiHub, **Show safety copy** opens its folder, and **Delete
-  safety copy…** removes it. Both undo buttons first ask the same "Undo restore?" question, with
+  **Undo restore**. Once that notice is closed, the same page shows a **Safety copy** row with its
+  date until it is deleted (at the next restore or after 30 days): **Undo that restore…** puts
+  your previous setup back and restarts termiHub, **Show** opens its folder, and **Delete…**
+  removes it after asking. Both undo buttons first ask the same "Undo restore?" question, with
   **Cancel** and **Undo and restart**. **Restore and restart** and **Undo and restart** ask, as
   quitting does, before they end a session that cannot keep running or discard an unsaved editor;
   **Cancel** there changes nothing.

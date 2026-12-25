@@ -8,9 +8,7 @@ use zeroize::Zeroizing;
 use crate::connection::config::{
     ConnectionFolder, ImportPreview, SavedConnection, SavedRemoteAgent,
 };
-use crate::connection::manager::{
-    self, ConnectionManager, DuplicatedConnection, SettingsUpdateError,
-};
+use crate::connection::manager::{ConnectionManager, DuplicatedConnection, SettingsUpdateError};
 use crate::connection::recovery::RecoveryWarning;
 use crate::connection::settings::AppSettings;
 use crate::credential::crypto::DecryptError;
@@ -750,11 +748,18 @@ pub async fn export_connections_encrypted(
 
 /// Preview the contents of an import file without performing the import.
 #[tauri::command]
-pub fn preview_import(json: String) -> Result<ImportPreview, TerminalError> {
-    let mut preview = manager::preview_import_json(&json).map_err(config_error)?;
-    // Sealed shared-credential secrets (#3564) need the password as well.
-    preview.has_encrypted_credentials |= transfer::has_sealed_secrets(&json);
-    Ok(preview)
+pub fn preview_import(
+    json: String,
+    manager: State<'_, ConnectionManager>,
+) -> Result<ImportPreview, TerminalError> {
+    let preview = manager.preview_import(&json).map_err(config_error)?;
+    Ok(with_sealed_secrets(preview, &json))
+}
+
+/// Sealed shared-credential secrets (#3564) need the password as well.
+fn with_sealed_secrets(mut preview: ImportPreview, json: &str) -> ImportPreview {
+    preview.has_encrypted_credentials |= transfer::has_sealed_secrets(json);
+    preview
 }
 
 /// A structured import failure surfaced to the frontend.
@@ -823,6 +828,11 @@ pub struct ConnectionImportResult {
     /// Notes for the user (a renamed or secret-less shared credential, or
     /// references dropped because credential storage is off).
     pub warnings: Vec<String>,
+    /// The ids of the connections this import added (#8700), for the result's
+    /// Show and Undo.
+    pub imported_connection_ids: Vec<String>,
+    /// The ids of the folders this import created, parents first (#8700).
+    pub created_folder_ids: Vec<String>,
 }
 
 /// Import connections with optional credential decryption.
@@ -873,6 +883,8 @@ pub async fn import_connections_with_credentials<R: Runtime>(
         agents_skipped: result.agents_skipped,
         shared_credentials_imported: prepared.imported_count,
         warnings: prepared.warnings,
+        imported_connection_ids: result.imported_connection_ids,
+        created_folder_ids: result.created_folder_ids,
     })
 }
 
@@ -1090,17 +1102,18 @@ mod tests {
     fn preview_flags_sealed_shared_credential_secrets() {
         let json = r#"{"version":"2","children":[],"agents":[],
             "$namedCredentialSecrets":{"version":1}}"#;
-        assert!(
-            preview_import(json.to_string())
-                .unwrap()
-                .has_encrypted_credentials
-        );
+        let blank = || ImportPreview {
+            connection_count: 0,
+            folder_count: 0,
+            agent_count: 0,
+            has_encrypted_credentials: false,
+            connections_present: 0,
+            present_connection_names: Vec::new(),
+            agents_present: 0,
+        };
+        assert!(with_sealed_secrets(blank(), json).has_encrypted_credentials);
         let plain = r#"{"version":"2","children":[],"agents":[]}"#;
-        assert!(
-            !preview_import(plain.to_string())
-                .unwrap()
-                .has_encrypted_credentials
-        );
+        assert!(!with_sealed_secrets(blank(), plain).has_encrypted_credentials);
     }
 
     #[test]

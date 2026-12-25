@@ -211,11 +211,14 @@ describe("OlderPasswordImport (#5860)", () => {
       expect(query("vault-import-count-conflicts")?.textContent).toBe(
         "1 differs from what is saved here"
       );
-      expect(query("vault-import-preview-panel")?.textContent).toContain("Saved differently here:");
+      // The shared conflict choice (#8702): its names list sits behind "Which one differs".
+      expect(query("vault-import-conflicts-names")?.querySelector("summary")?.textContent).toBe(
+        "Which one differs"
+      );
       expect(mockedImport).not.toHaveBeenCalled();
 
-      await click("vault-import-strategy-overwrite");
-      expect(query("vault-import-overwrite-warning")).not.toBeNull();
+      await click("vault-import-conflicts-overwrite");
+      expect(query("vault-import-conflicts-warning")).not.toBeNull();
       await click("vault-import-submit");
 
       expect(mockedImport).toHaveBeenCalledWith(VAULT_JSON, PASSPHRASE, "overwrite");

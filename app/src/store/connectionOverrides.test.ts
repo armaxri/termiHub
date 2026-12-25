@@ -66,6 +66,13 @@ describe("connectionsOverriding", () => {
     expect(connectionsOverriding("cursorBlink", connections, EMPTY_AGENTS_VIEW)).toHaveLength(1);
   });
 
+  it("lists connections with their own line height (#8720)", () => {
+    const connections = [saved("a", "Alpha", { lineHeight: 1.4 }), saved("b", "Beta", {})];
+    expect(connectionsOverriding("lineHeight", connections, EMPTY_AGENTS_VIEW)).toEqual([
+      { kind: "saved", id: "a", name: "Alpha" },
+    ]);
+  });
+
   it("ignores an empty font family, which means the global one", () => {
     const connections = [saved("a", "Alpha", { fontFamily: "" })];
     expect(connectionsOverriding("fontFamily", connections, EMPTY_AGENTS_VIEW)).toEqual([]);
