@@ -358,7 +358,12 @@ use termihub_core::monitoring::{
 /// address (a path that is not valid UTF-8, by its bytes) and send its bytes
 /// to the server. An older agent does not advertise it, and the desktop never
 /// copies such a name onto its SSH sessions.
-const AGENT_PROTOCOL_VERSION: &str = "0.63.0";
+/// Bumped to 0.64.0 for the additive `connection.autoLoginFailure`
+/// notification (#8761): an agent-hosted telnet session whose auto-login was
+/// rejected or timed out says so, and the desktop shows the same strip as for
+/// a direct session. An older desktop ignores it; an older agent never sends
+/// it, and the tab shows no strip.
+const AGENT_PROTOCOL_VERSION: &str = "0.64.0";
 
 /// The chmod / chown / symlink operations the agent host's own file system
 /// performs (#4601) — exactly what [`LocalFileBrowser`] answers, which backs
@@ -4598,7 +4603,8 @@ mod tests {
     /// `requestCancel` capability (#7397), 0.60.0 the `createId` of a
     /// relayed prompt round (#7409), 0.61.0 a `service.stop` that cancels
     /// a start in flight (#7429), 0.62.0 the serial `serial_advisory`
-    /// (#7497), and 0.63.0 the `sshRawPaths` capability (#7946).
+    /// (#7497), and 0.63.0 the `sshRawPaths` capability (#7946), and 0.64.0
+    /// the `connection.autoLoginFailure` notification (#8761).
     /// #7497: only a serial session's port is checked for the ModemManager
     /// advisory.
     #[test]
@@ -4614,7 +4620,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_protocol_version_advertises_the_coordinated_update() {
-        assert_eq!(AGENT_PROTOCOL_VERSION, "0.63.0");
+        assert_eq!(AGENT_PROTOCOL_VERSION, "0.64.0");
     }
 
     /// #3051: a 0.24.0+ client gets the camelCase `initialize` envelope and
