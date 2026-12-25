@@ -270,7 +270,8 @@ import of a type's glyph.
 | An agent's running sessions: a connected agent's Running sessions… (never the shell glyph New shell session draws)                                                                                | `layout-list`                                    | `MEANING_ICONS.runningSessions`    |
 | A dropped link: a terminal's and a remote desktop's "Session ended" for a lost link, "Session lost", the tab mark of either, a remote editor's lost link                                          | `wifi-off`                                       | `SESSION_END_ICONS.link`           |
 | Power on or off: Shut down agent…, Wake, switching a plugin or a schedule on or off                                                                                                               | `power`                                          | direct import                      |
-| Restart, Reset to default, Reload and Run again (a session, plugin, service, monitor or app update; a setting, layout or zoom; a crashed window or a changed file; a past run, "Set up again")    | `rotate-ccw`                                     | direct import, listed in the guard |
+| Restart, Reset to default and Reload (a session, plugin, service, monitor or app update; a setting, layout or zoom; a crashed window or a changed file; "Set up again")                           | `rotate-ccw`                                     | direct import, listed in the guard |
+| Run again, a past run once more: a History run's Run again… in its details and row menu, a network tool's Re-run (#8585)                                                                          | `rotate-ccw`                                     | `MEANING_ICONS.runAgain`           |
 
 `utils/meaningIcons.guard.test.ts` fails when a production file imports a built-in connection
 type's glyph (SSH, local shell, serial, Telnet, Docker, VNC, RDP or agent) outside the type map and
@@ -328,6 +329,9 @@ not own it alone; instead the guard lists each Retry surface and fails when an a
 beside a Retry. The clockwise arrow (`rotate-cw`) is not drawn at all. The counter-clockwise arrow
 means Restart, Reset to default, Reload or Run again, never Retry, and only the files the guard
 lists for those import it.
+Run again draws `MEANING_ICONS.runAgain`, that arrow, wherever it is offered: a past automation
+run's Run again… in its History details and row menu, and a network tool's Re-run (#8585). It is
+never Connect's play triangle; the guard lists each Run again surface.
 The octagon is red and the triangle amber on every surface (#8238). A banner keeps its text in
 `--text-primary` for contrast, so a glyph drawn in one carries its meaning's tone class,
 `MEANING_TONE_CLASS.failure` / `.warning` (`utils/meaningIcons.ts`, rules in `ui/ui.css`), instead

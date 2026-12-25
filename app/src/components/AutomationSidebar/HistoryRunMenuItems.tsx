@@ -1,4 +1,4 @@
-import { ChevronRight, Play } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { EditMenuItem, MenuItem } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -71,7 +71,7 @@ export function HistoryRunMenuItems({ run, expanded, onToggle }: HistoryRunMenuI
             testId={`automation-run-menu-edit-${run.id}`}
           />
           <MenuItem
-            icon={<Play size={ICON_SIZE.sm} />}
+            icon={<MEANING_ICONS.runAgain size={ICON_SIZE.sm} />}
             onSelect={() => openRunPicker(automation.id)}
             data-testid={`automation-run-menu-again-${run.id}`}
           >
