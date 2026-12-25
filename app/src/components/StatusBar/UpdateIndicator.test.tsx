@@ -121,6 +121,18 @@ describe("UpdateIndicator — live state only (#5559)", () => {
     await render(RELEASE);
     expect(chip()?.tagName).toBe("BUTTON");
   });
+
+  it("ranks as a warning only while there is an update to take (#8717)", async () => {
+    useAppStore.setState({ updateCheckState: "available", updateInfo: UPDATE });
+    await render(RELEASE);
+    expect(chip()?.getAttribute("data-status-warning")).toBe("true");
+  });
+
+  it("lets a bare develop badge leave the bar early: no warning (#8717)", async () => {
+    useAppStore.setState({ updateCheckState: "up-to-date", updateInfo: null });
+    await render({ ...RELEASE, buildBranch: "develop" });
+    expect(container.querySelector("[data-status-warning]")).toBeNull();
+  });
 });
 
 describe("UpdateIndicator — follows the update (#6899)", () => {

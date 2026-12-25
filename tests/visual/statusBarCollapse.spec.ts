@@ -393,17 +393,55 @@ for (const viewport of WINDOWS) {
       // No stray space after a "…" in the bar (#6405, #6415).
       expect.soft(await page.evaluate(middleEllipsisProblems), "gaps after …").toEqual([]);
       // Below 800px no fragment of the head shows (#6415): the SSH chip keeps
-      // the domain end, the host chip beside it the same host, as its icon.
+      // the domain end.
       if (viewport.width < 800) {
-        const [ssh, host] = await hostTails(page);
+        const [ssh] = await hostTails(page);
         if (ssh.shown && ssh.labelShown) {
           expect.soft(ssh.tail, "SSH shows the domain end").toBe("example.com:22");
           // Its head shows readably, or not at all (the short form's "…").
           const head = ssh.headWidth ?? 0;
           expect.soft(head === 0 || head >= 48, `SSH head is no fragment (${head}px)`).toBe(true);
         }
-        if (host.shown)
-          expect.soft(host.labelShown, "the host merges into the SSH chip").toBe(false);
+      }
+      // The host shows once (#8717): beside the SSH chip for the same machine
+      // the host-stats item is its icon alone at every width, its name in its
+      // tooltip and accessible name.
+      const [, hostChip] = await hostTails(page);
+      if (hostChip.shown) {
+        expect.soft(hostChip.labelShown, "the host merges into the SSH chip").toBe(false);
+        const hostNames = await page.evaluate(
+          (name) =>
+            Array.from(
+              document.querySelectorAll<HTMLElement>("[data-testid=status-bar] .status-bar__item")
+            )
+              .filter((el) => !el.closest("[data-testid=status-bar-overflow-panel]"))
+              .filter((el) => el.checkVisibility({ visibilityProperty: true }))
+              .filter((el) => (el.innerText ?? "").includes(name)).length,
+          "example.com"
+        );
+        expect.soft(hostNames, "the host's name is seen once in the bar").toBe(1);
+      }
+      // At 800x600 the busy bar keeps CPU, Mem and the notification bell
+      // (#8717): lower-ranked items (Swap, Net, neutral counts, the develop
+      // badge) leave first.
+      if (viewport.width === 800) {
+        const kept = await page.evaluate(() =>
+          ["monitoring-cpu", "monitoring-mem", "notification-bell"].filter((testId) => {
+            const el = document.querySelector<HTMLElement>(
+              `[data-testid=status-bar] [data-testid="${testId}"]`
+            );
+            return (
+              !!el &&
+              !el.closest("[data-testid=status-bar-overflow-panel]") &&
+              el.checkVisibility({ visibilityProperty: true })
+            );
+          })
+        );
+        expect(kept, "CPU, Mem and Notifications stay in the bar").toEqual([
+          "monitoring-cpu",
+          "monitoring-mem",
+          "notification-bell",
+        ]);
       }
       // Every icon-only item names itself whole, for hover and screen readers.
       for (const item of await iconOnlyNames(page)) {
