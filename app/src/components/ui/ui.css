@@ -1836,7 +1836,7 @@ label[data-disabled] {
    the label text past the box. */
 .ui-confirm__ask-again-hint {
   margin: var(--spacing-xs) 0 0;
-  padding-left: calc(14px + var(--spacing-sm));
+  padding-left: calc(var(--icon-sm) + var(--spacing-sm));
   font-size: var(--font-size-sm);
   color: var(--text-secondary);
 }
