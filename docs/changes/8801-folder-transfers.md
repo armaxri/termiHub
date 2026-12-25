@@ -5,7 +5,7 @@
 - The file browser header has **Upload folder…** next to **Upload files…**, so a
   folder can be uploaded without dragging it from the system file manager.
 
-<!-- system-test-gap: #8853 needs a stubbed folder picker against the SFTP fixture; covered by vitest FileBrowser multi-download, agent-session, multi-upload and useSessionFileSystem tests -->
+<!-- system-test: tests/system/tests/test_file_browser_folder_transfers_live.py -->
 
 ### Changed
 

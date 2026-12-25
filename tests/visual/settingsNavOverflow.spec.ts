@@ -58,15 +58,19 @@ async function openSettings(page: Page, category: string): Promise<void> {
   await settle(page);
 }
 
-/** Narrow the Settings tab to about `width` px by widening the sidebar. */
-async function narrowSettingsTo(page: Page, width: number): Promise<void> {
+/**
+ * Narrow the Settings tab to about `width` px by widening the sidebar. The
+ * sidebar stops where the terminal area keeps 320 px (#8762), so a narrower tab
+ * needs a split (`panels` 2): then each px of sidebar takes half a px off the tab.
+ */
+async function narrowSettingsTo(page: Page, width: number, panels = 1): Promise<void> {
   const tab = (await page.locator(SETTINGS_PANEL).boundingBox())?.width ?? 0;
   const sidebar = (await page.locator("[data-testid=sidebar]").boundingBox())?.width ?? 0;
   await page.evaluate(
     (w) => {
       window.__visual.store.getState().setSidebarWidth(w);
     },
-    Math.round(sidebar + tab - width)
+    Math.round(sidebar + (tab - width) * panels)
   );
   await settle(page);
   const narrowed = (await page.locator(SETTINGS_PANEL).boundingBox())?.width ?? 0;
@@ -303,8 +307,10 @@ test.describe("compact settings strip in a narrow settings tab", () => {
 
   test("an unlabelled icon names itself in a tooltip on keyboard focus", async ({ page }) => {
     await boot(page);
+    // The settings tab opens in the new right-hand panel of the split.
+    await page.evaluate(() => window.__visual.store.getState().splitPanel("horizontal"));
     await openSettings(page, "general");
-    await narrowSettingsTo(page, VERY_NARROW_SETTINGS);
+    await narrowSettingsTo(page, VERY_NARROW_SETTINGS, 2);
     await page.locator(`${SETTINGS_PANEL} [data-testid=settings-nav-general]`).focus();
     await page.keyboard.press("ArrowRight");
     const tab = page.locator(`${SETTINGS_PANEL} [data-testid=settings-nav-appearance]`);
