@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { X, Shield, ScrollText } from "lucide-react";
+import { X, Shield } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { Button, StatusDot, TOAST_AVOID_PROPS, toast } from "@/components/ui";
@@ -21,11 +21,33 @@ import {
 import { AppUpdateInstallActions } from "./AppUpdateInstallActions";
 import { AppUpdateFailureLine } from "./AppUpdateFailureLine";
 import { inAppInstallRuledOut, isInAppUpdate } from "./installRoute";
+import { ReleaseNotes } from "./ReleaseNotes";
+import { ReleaseNotesToggle } from "./ReleaseNotesToggle";
+import { useUpdatePageOnScreen } from "./updatePageOnScreen";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./UpdateNotification.css";
 
 /** Announcer key of the update popup's announcement (dedupes repeats). */
 const ANNOUNCE_KEY = "update-available";
+
+/** Id of the popup's release-notes box (the toggle's `aria-controls`). */
+const NOTES_ID = "update-notification-notes";
+
+/** Where the popup's update stands: offered, downloading, or ready to install. */
+export type UpdatePopupStage = "available" | "downloading" | "ready";
+
+/**
+ * The popup's headline (#8575): it follows the update from "is available" to
+ * "is ready to install" once the download is verified.
+ */
+export function updatePopupTitle(info: UpdateInfo, stage: UpdatePopupStage): string {
+  if (isDevelopUpdate(info)) return DEVELOP_UPDATE_TITLE;
+  const security = info.isSecurity ? "Security update: " : "";
+  if (stage === "ready") return `${security}termiHub v${info.latestVersion} is ready to install`;
+  return info.isSecurity
+    ? `Security update: termiHub v${info.latestVersion}`
+    : `termiHub v${info.latestVersion} is available`;
+}
 
 /**
  * The sentence the app announcer speaks when the popup appears (#7172).
@@ -34,13 +56,29 @@ const ANNOUNCE_KEY = "update-available";
  * is there — and how to reach it: `reachKeys` is the binding of "Focus next
  * region (also from terminal)", which works even while a terminal has focus.
  */
-export function updateAnnouncement(info: UpdateInfo, reachKeys: string | null): string {
+export function updateAnnouncement(
+  info: UpdateInfo,
+  reachKeys: string | null,
+  stage: UpdatePopupStage = "available"
+): string {
   const what = isDevelopUpdate(info)
     ? `${DEVELOP_UPDATE_TITLE}.`
-    : info.isSecurity
-      ? `Security update: termiHub v${info.latestVersion} is available. Updating is strongly recommended.`
-      : `termiHub v${info.latestVersion} is available.`;
+    : stage === "ready"
+      ? `${updatePopupTitle(info, stage)}. Restart termiHub to finish.`
+      : info.isSecurity
+        ? `Security update: termiHub v${info.latestVersion} is available. Updating is strongly recommended.`
+        : `termiHub v${info.latestVersion} is available.`;
   return reachKeys ? `${what} Press ${reachKeys} to reach it.` : what;
+}
+
+/** Which stage the popup shows for `info`, from the in-app install state. */
+function popupStage(
+  info: UpdateInfo | null,
+  install: { phase: string; version: string | null }
+): UpdatePopupStage {
+  if (!info || !isInAppUpdate(info) || install.version !== info.latestVersion) return "available";
+  if (install.phase === "ready" || install.phase === "restarting") return "ready";
+  return install.phase === "downloading" ? "downloading" : "available";
 }
 
 /**
@@ -71,6 +109,13 @@ function returnFocus(popup: Element, previous: HTMLElement | null): void {
  * Where the signed in-app updater applies (#5758), "Download and install" and
  * then "Restart to update" come first; each needs its own click.
  *
+ * The title and actions follow the update (#8575): while it downloads there is
+ * no Skip (the updater can't cancel a download); once it is verified the popup
+ * says "is ready to install" and offers only "Restart to update" and "Later".
+ * Release notes render in place through {@link ReleaseNotes}, the same view
+ * Settings ▸ Updates uses. The popup stays away while Settings ▸ Updates is on
+ * screen: the page shows the same actions.
+ *
  * Semantics (#7172): a non-modal named region, not an `alertdialog`. It
  * appears while the user may be typing in a terminal, so it must not steal
  * focus — and an `alertdialog` that takes no focus and ignores Escape tells a
@@ -87,6 +132,8 @@ export function UpdateNotification() {
   const skipUpdate = useAppStore((s) => s.skipUpdate);
   const undoSkipUpdate = useAppStore((s) => s.undoSkipUpdate);
   const failure = useAppStore((s) => s.appUpdateFailure);
+  const install = useAppStore((s) => s.appUpdateInstall);
+  const updatePageOnScreen = useUpdatePageOnScreen();
   const settings = useProjectedSettings();
 
   const [showNotes, setShowNotes] = useState(false);
@@ -101,13 +148,17 @@ export function UpdateNotification() {
   const visible = updateInfo?.available === true && !updateNotificationDismissed;
   // For non-security updates: don't show the popup if the user already
   // skipped this exact version (the dot still appears).
+  // Settings ▸ Updates shows the same actions, so the popup stays away while
+  // the page is on screen (#8575).
   const shown =
     visible &&
+    !updatePageOnScreen &&
     !!updateInfo &&
     (updateInfo.isSecurity || settings.updates?.skippedVersion !== updateInfo.latestVersion);
+  const stage = popupStage(updateInfo, install);
   const announcement =
     shown && updateInfo
-      ? updateAnnouncement(updateInfo, formatActionBindings("focus-next-region-anywhere"))
+      ? updateAnnouncement(updateInfo, formatActionBindings("focus-next-region-anywhere"), stage)
       : null;
 
   // Announce once when the popup appears (or offers a different version).
@@ -149,6 +200,10 @@ export function UpdateNotification() {
   // A refused signature, or an install that can't update itself, leaves the
   // downloads page as the only way on (#6898).
   const rejected = inAppInstallRuledOut(failure, updateInfo.latestVersion);
+  const ready = stage === "ready";
+  const notesLabel = isDevelop
+    ? "What's new in this build"
+    : `What's new in v${updateInfo.latestVersion}`;
 
   const handleOpenDownloads = async () => {
     let opened = false;
@@ -199,11 +254,7 @@ export function UpdateNotification() {
             <StatusDot tone="notice" />
           )}
           <span id="update-notification-title" className="update-notification__title">
-            {isDevelop
-              ? DEVELOP_UPDATE_TITLE
-              : isSecurity
-                ? `Security update: termiHub v${updateInfo.latestVersion}`
-                : `termiHub v${updateInfo.latestVersion} is available`}
+            {updatePopupTitle(updateInfo, stage)}
           </span>
         </div>
         <button
@@ -217,7 +268,15 @@ export function UpdateNotification() {
       </div>
 
       <div className="update-notification__body">
-        {isDevelop ? (
+        {ready ? (
+          <p
+            id="update-notification-message"
+            className="update-notification__message"
+            data-testid="update-notification-ready"
+          >
+            Downloaded and verified. Restart termiHub to finish installing it.
+          </p>
+        ) : isDevelop ? (
           <p
             id="update-notification-message"
             className="update-notification__message"
@@ -236,8 +295,13 @@ export function UpdateNotification() {
         )}
 
         {showNotes && updateInfo.releaseNotes && (
-          <div className="update-notification__notes" data-testid="update-notification-notes">
-            <pre className="update-notification__notes-body">{updateInfo.releaseNotes}</pre>
+          <div className="update-notification__notes">
+            <ReleaseNotes
+              id={NOTES_ID}
+              notes={updateInfo.releaseNotes}
+              label={notesLabel}
+              data-testid="update-notification-notes"
+            />
           </div>
         )}
 
@@ -252,29 +316,42 @@ export function UpdateNotification() {
       </div>
 
       <div className="update-notification__actions">
-        {updateInfo.releaseNotes && (
+        {inApp && <AppUpdateInstallActions testIdPrefix="update-notification-install" />}
+        {/* Once verified, only the restart is left (#8575): no downloads page. */}
+        {!ready && (
+          <Button
+            variant={inApp && !rejected ? "secondary" : "primary"}
+            size="sm"
+            onClick={handleOpenDownloads}
+            // The F6 entry point while no primary install action shows (#7172).
+            data-landmark-entry
+            data-testid="update-notification-open-downloads"
+          >
+            {isDevelop ? "Open download page" : "Open downloads page"}
+          </Button>
+        )}
+        {ready && (
           <Button
             variant="ghost"
             size="sm"
-            icon={<ScrollText size={ICON_SIZE.xs} />}
-            onClick={() => setShowNotes((v) => !v)}
-            data-testid="update-notification-whats-new"
+            onClick={dismissUpdateNotification}
+            data-testid="update-notification-later"
           >
-            {showNotes ? "Hide" : "What's new"}
+            Later
           </Button>
         )}
-        {inApp && <AppUpdateInstallActions testIdPrefix="update-notification-install" />}
-        <Button
-          variant={inApp && !rejected ? "secondary" : "primary"}
-          size="sm"
-          onClick={handleOpenDownloads}
-          // The F6 entry point while no primary install action shows (#7172).
-          data-landmark-entry
-          data-testid="update-notification-open-downloads"
-        >
-          {isDevelop ? "Open download page" : "Open downloads page"}
-        </Button>
-        {!isSecurity && (
+        {updateInfo.releaseNotes && (
+          <ReleaseNotesToggle
+            expanded={showNotes}
+            onToggle={() => setShowNotes((v) => !v)}
+            label="What's new"
+            controls={NOTES_ID}
+            data-testid="update-notification-whats-new"
+          />
+        )}
+        {/* No Skip while downloading (the updater can't cancel it) or once
+            ready: the choice then is restart now or later (#8575). */}
+        {!isSecurity && stage === "available" && (
           <Button
             variant="ghost"
             size="sm"

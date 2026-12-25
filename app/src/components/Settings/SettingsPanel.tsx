@@ -918,7 +918,7 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
     portable: () => <PortableModeSettings />,
     updates: (fields) => (
       <>
-        <UpdateSettings visibleFields={fields} />
+        <UpdateSettings visibleFields={fields} onScreen={isVisible} />
         <AboutSettingsLink visibleFields={fields} />
       </>
     ),
