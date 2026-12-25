@@ -53,6 +53,14 @@ panel chord plus Shift. On Windows/Linux it ships unbound:
 `Ctrl+Alt+Shift+<Arrow>` moves the window to another workspace on GNOME and KDE.
 Bind it in Settings → Keyboard if you want it.
 
+**Grow / Shrink panel width / height** resize the active panel by 24 px, down
+to the panel's smallest size. On macOS they are `Cmd+Ctrl+<Arrow>`: Right and
+Left grow and shrink the width, Down and Up grow and shrink the height. On
+Windows/Linux they ship unbound: `Alt+Shift+<Arrow>` is Focus panel,
+`Ctrl+Shift+<Arrow>` is Jump to prompt and word selection, and
+`Ctrl+Alt+<Arrow>` switches workspaces. Bind them in Settings → Keyboard or run
+them from the command palette.
+
 ### Chords termiHub keeps clear of
 
 - **Close tab group is `Ctrl+Shift+F4`** on Windows/Linux, not `Ctrl+Shift+Q`.
@@ -87,6 +95,13 @@ terminal**; the same keys with <kbd>Shift</kbd> change the **interface size**
   The new size shows briefly in the terminal's bottom-right corner, above the
   **Latest output** pill when that is shown. While the size differs from the
   setting, it also names the reset key ("Text 15 px · Ctrl+0 resets").
+- `Cmd`+wheel (macOS), `Ctrl`+wheel (Windows, Linux) and a trackpad pinch over a
+  terminal step its text size the same way: wheel up or pinch out for bigger. While
+  the program in the terminal has mouse reporting on (tmux, vim with mouse on), the
+  wheel stays the program's. The tab and terminal menus offer the same three
+  actions, Reset only while the size differs.
+- While a tab's text size differs from the setting, the tab shows it ("13 px")
+  after the corner level has faded; click it to reset.
 - The interface size is saved as Settings → Accessibility → Interface size. While
   it is not 100 %, the status bar shows it ("Interface 120 %"); click it for a menu of sizes
   with the current one ticked, **Increase interface size**, **Decrease interface size** and **Reset interface size**.
@@ -325,10 +340,12 @@ context menu, listing that agent's folders and its top level.
 
 ## Links in terminal output
 
-| Action                        | macOS                | Windows / Linux      |
-| ----------------------------- | -------------------- | -------------------- |
-| Open a link                   | `Cmd`+click          | `Ctrl`+click         |
-| Open link / Copy link address | Right-click the link | Right-click the link |
+| Action                         | macOS                | Windows / Linux      |
+| ------------------------------ | -------------------- | -------------------- |
+| Open a link                    | `Cmd`+click          | `Ctrl`+click         |
+| Open link / Copy link address  | Right-click the link | Right-click the link |
+| Open a file path in the editor | `Cmd`+click          | `Ctrl`+click         |
+| Open file / Copy path          | Right-click the path | Right-click the path |
 
 A plain click on a link does not open it. Hovering a link shows its address and
 the key that opens it.
@@ -527,6 +544,12 @@ strip. The toolbar's layout buttons name it: **Close panel 2 of 3**, **Split
 panel 2 of 3 right**.
 
 - Double-click a divider to give the two panels beside it the same size.
+- **Grow panel width**, **Shrink panel width**, **Grow panel height** and
+  **Shrink panel height** (the command palette; `Cmd+Ctrl+<Arrow>` on macOS)
+  resize the active panel by 24 px from the keyboard, even while a terminal
+  has focus. They act on the nearest split around the panel in that direction,
+  and a screen reader hears the panel's new share.
+- A focused divider also takes the arrow keys.
 - **Even out panels** (in the toolbar's "…" menu and the command palette) gives
   every panel of each split the same size.
 - A panel can't be dragged narrower than 160 px or lower than 96 px, so its tab
@@ -937,7 +960,14 @@ or <kbd>Tab</kbd> to it and press <kbd>Enter</kbd> or <kbd>Space</kbd> — to
   loses it, with an Undo toast); **Cancel** keeps both unchanged.
 - Each row's **Clear shortcut** button (×) unbinds the action and offers Undo.
   An unchanged row reads **Default**; once you change it, that becomes a
-  **Reset to default** button that restores the built-in binding.
+  **Reset to default** button that restores the built-in binding. When another
+  action holds that default by now, the reset asks first, with the same line,
+  **Reassign** and **Cancel** as a recording.
+- A row whose key another action also has (left by an update's new default, an
+  import or a restored backup) keeps a line under it: "Also used by …. Only …
+  runs." Only the first declared action fires on a shared key. **Show** goes to
+  the other row; **Change** records a new key. While any key is shared, the
+  **Keyboard** entry of the Settings nav carries an attention dot.
 - Screen readers hear when recording starts and what the binding became
   (set, cleared, reset or canceled); a conflict or a refused key is announced
   as an alert and leaves the binding unchanged.

@@ -14,6 +14,7 @@ import { SearchAddon } from "@xterm/addon-search";
 import { SerializeAddon } from "@xterm/addon-serialize";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { WebLinksAddon } from "@xterm/addon-web-links";
+import { forgetTabHost, pathLinkContextFor, rememberTabHost } from "./terminalPathLinks";
 import {
   createInlineImagesController,
   registerInlineImagesController,
@@ -89,7 +90,9 @@ import {
 } from "@/services/serialLocalEcho";
 import {
   clearHoveredTerminalLink,
+  createOsc8LinkFilter,
   createTerminalLinkHandler,
+  createTerminalPathLinkProvider,
   createWebLinkCallbacks,
 } from "./terminalLinks";
 import { getAllTabsAcrossGroupTrees } from "@/store/layoutSelectors";
@@ -126,6 +129,8 @@ import { getRenderedCellWidth, remeasureCharSize } from "./xtermDimensions";
 import { trackUserInput } from "./xtermUserInput";
 import { fanOutBroadcastInput, looksLikeTerminalReply } from "./broadcastInput";
 import { attachTerminalMouseClipboard } from "./terminalMouseClipboard";
+import { attachTerminalWheelZoom } from "./terminalWheelZoom";
+import { stepTerminalTextSize } from "@/services/terminalTextSize";
 import {
   copyTerminalSelection,
   reportCopySelectionFailure,
@@ -505,6 +510,9 @@ export function Terminal({
   // rename (#6594).
   const titleRef = useRef(title);
   titleRef.current = title;
+  // The latest connection config, for the path links' context (#8834).
+  const configRef = useRef(config);
+  configRef.current = config;
   // A fit deferred while the terminal was off screen (#4863). A hidden terminal
   // draws with the DOM renderer, whose cell differs from WebGL's, so fitting it
   // there and again on show cost its PTY two resizes per container change. The
@@ -1989,7 +1997,19 @@ export function Terminal({
     // native confirm() and window.open(), skipping the scheme allowlist below.
     // This handler routes them through safeOpenExternal and, when the link text
     // is not its target, asks first with the real target.
-    xterm.options.linkHandler = createTerminalLinkHandler(xterm, tabId);
+    // File paths and OSC 8 file:// links (#8834) open in termiHub's editor, in
+    // local and WSL tabs only; the context is read at hover time.
+    const pathLinkContext = () => pathLinkContextFor(tabId, configRef.current);
+    xterm.options.linkHandler = createTerminalLinkHandler(xterm, tabId, pathLinkContext);
+    // Runs before xterm's own OSC 8 handler: a link that may not open (another
+    // host's file://, an unknown scheme) stays plain text.
+    const osc8FilterDisposable = xterm.parser.registerOscHandler(
+      8,
+      createOsc8LinkFilter(tabId, pathLinkContext)
+    );
+    const pathLinksDisposable = xterm.registerLinkProvider(
+      createTerminalPathLinkProvider(xterm, tabId, pathLinkContext)
+    );
 
     const fitAddon = new FitAddon();
     xterm.loadAddon(fitAddon);
@@ -2259,6 +2279,8 @@ export function Terminal({
       const cwd = parseOsc7Cwd(data);
       if (cwd !== null) {
         useAppStore.getState().setTabCwd(tabId, cwd);
+        // The host names this machine for OSC 8 file:// links (#8834).
+        rememberTabHost(tabId, data);
       }
       return true;
     });
@@ -2402,6 +2424,14 @@ export function Terminal({
       }
     };
     el.addEventListener("wheel", handleGapWheel, { passive: false });
+
+    // Cmd/Ctrl + wheel and pinch step the text size (#8835), unless the
+    // program has mouse reporting on and the wheel is its.
+    const wheelZoom = attachTerminalWheelZoom(el, {
+      platform: getPlatform(),
+      isMouseReportingActive: () => xterm.modes.mouseTrackingMode !== "none",
+      step: (delta) => stepTerminalTextSize(tabId, delta),
+    });
 
     // ResizeObserver follows the element even when reparented.
     // When the terminal element moves from parking into the visible slot,
@@ -2572,6 +2602,7 @@ export function Terminal({
       resizeObserver.disconnect();
       hscrollProbeObserver.disconnect();
       el.removeEventListener("wheel", handleGapWheel);
+      wheelZoom.dispose();
       onScrollDisposable.dispose();
       osc7Disposable.dispose();
       osc9Disposable.dispose();
@@ -2638,7 +2669,10 @@ export function Terminal({
       // Dispose the web-links addon alongside the other addons so its link
       // provider is removed deterministically before the terminal.
       webLinksAddon.dispose();
+      pathLinksDisposable.dispose();
+      osc8FilterDisposable.dispose();
       clearHoveredTerminalLink(tabId);
+      forgetTabHost(tabId);
       // Remove the native-paste suppressor before disposing xterm so the listener
       // never outlives its textarea (StrictMode double-invoke teardown, #2595).
       xtermTextarea?.removeEventListener("paste", suppressNativePaste, true);
