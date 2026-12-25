@@ -5,6 +5,7 @@ import { failureReason } from "./failureReason";
 import { Disclosure } from "../Disclosure";
 import { frontendError } from "@/utils/frontendLog";
 import { recordToast, type ToastHistoryKind } from "./toastHistory";
+import { toastGlyphIcon, type ToastGlyph } from "./toastGlyphs";
 import {
   getStackCapacity,
   getStackEntries,
@@ -19,6 +20,7 @@ import {
 import { t } from "@/i18n/catalog";
 
 export { FAILURE_REASON_MAX, failureReason } from "./failureReason";
+export { TOAST_GLYPHS, type ToastGlyph } from "./toastGlyphs";
 
 /**
  * A single inline action button rendered on a toast (a token-styled skin over
@@ -104,6 +106,12 @@ export interface ToastOptions {
    * only repeats what another one in the history already says.
    */
   history?: false;
+  /**
+   * A meaning glyph drawn in place of the kind's (#8561), in the toast and in
+   * its Recent notifications row: `"blocked"` for something held back, such
+   * as a plugin request the sandbox blocked. Only {@link TOAST_GLYPHS} names.
+   */
+  glyph?: ToastGlyph;
 }
 
 /**
@@ -494,6 +502,7 @@ function recorded<T extends ToastOptions & { id: string | number }>(
     message,
     description: withDetailsText(opts.description, opts.details),
     action: opts.action,
+    glyph: opts.glyph,
   });
   return action ? { ...opts, action } : opts;
 }
@@ -533,6 +542,7 @@ function raisePersistent(
   show(message, {
     id: sonnerId,
     description: descriptionNode(opts.description, opts.details, opts.testId),
+    ...toastGlyphIcon(opts.glyph),
     duration: opts.duration ?? PERSIST_DURATION,
     action: sonnerAction(forgetting(opts.action, off)),
     cancel: sonnerAction(forgetting(opts.cancel, off)),
@@ -711,6 +721,7 @@ function showTransient(spec: TransientSpec): string | number {
   show(spec.message, {
     id: sonnerId,
     description: spec.opts.description,
+    ...toastGlyphIcon(spec.opts.glyph),
     duration: spec.opts.duration,
     // Pressing either button closes the toast without sonner's onDismiss, so
     // forget it here too: otherwise it would count as on screen for good.

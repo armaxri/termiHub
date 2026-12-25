@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { clock } from "@/utils/clock";
 import type { ToastAction } from "./toast";
+import type { ToastGlyph } from "./toastGlyphs";
 import { onStackVisibility } from "./toastStackModel";
 
 /**
@@ -42,6 +43,8 @@ export interface ToastHistoryEntry {
   at: number;
   /** Its button, until it was pressed (from the toast or from the history). */
   action?: ToastAction;
+  /** The meaning glyph it drew in place of its kind's (#8561), drawn in its row too. */
+  glyph?: ToastGlyph;
   /** Raised while the window was in the background, and not yet seen. */
   missed: boolean;
   /**
@@ -138,6 +141,7 @@ export interface ToastRecord {
   message: string;
   description?: string;
   action?: ToastAction;
+  glyph?: ToastGlyph;
 }
 
 /**
@@ -157,6 +161,7 @@ export function recordToast(record: ToastRecord): ToastAction | undefined {
     description: record.description,
     at: clock.now(),
     action: record.action,
+    ...(record.glyph ? { glyph: record.glyph } : {}),
     missed: !snapshot.open && windowInBackground(),
     seen: snapshot.open,
   };
