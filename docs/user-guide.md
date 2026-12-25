@@ -655,6 +655,23 @@ Double-click a file in the file browser (or right-click > Edit) to open it in a 
   right-click menu, and **Settings → Keyboard → File editor** rebinds them (see
   [File editor keys](keyboard-shortcuts.md#file-editor-keys))
 - Status bar shows cursor position, language, EOL type, tab size, and encoding
+- **Save a copy…** in the toolbar writes your current text, unsaved changes included, to another
+  file: on the remote host or on this computer. The opened file stays as it is, and an existing
+  file is only replaced after you confirm.
+
+When the open file changes outside the editor, a clean buffer shows the new text. With unsaved
+edits, a banner says the file changed **on disk** (or **on** the host, for a remote file) and keeps
+your edits. **Compare** shows the other version next to your text, **Reload** loads it (Ctrl+Z /
+Cmd+Z brings your edits back) and **Keep my changes** dismisses the banner. A Save while the banner
+is up asks first: **Overwrite**, **Reload** or **Compare**. When the file is deleted or moved, a
+banner says so and offers **Save to recreate it**, **Save a copy…** and **Close tab**; a Save asks
+before it re-creates the file. A reload that cannot read the file says why, with **Retry**. When
+the reason says Retry won't help (no permission, no free space, a missing path), **Retry** is not
+offered.
+
+A file you cannot write opens with a **Read-only** badge and a banner that names the way to save
+your changes. For a file on this computer Save is disabled and the banner points to
+**Save a copy…**.
 
 The editor never changes bytes you did not edit:
 
@@ -671,8 +688,8 @@ The editor never changes bytes you did not edit:
   ending a save writes once you edit the file.
 
 Over FTP / FTPS the editor shows an **FTP** badge: saves re-upload the whole file and are not
-atomic, so an interrupted save can leave a truncated file on the server, and there is no sudo save
-or **Save a copy…**. A file the server lists as read-only for your login opens with a **Read-only**
+atomic, so an interrupted save can leave a truncated file on the server, there is no sudo save, and
+**Save a copy…** writes only to this computer. A file the server lists as read-only for your login opens with a **Read-only**
 badge and Save disabled. Read-only remote files and saving with sudo are described in
 [SSH configuration](ssh.md#read-only-files-and-saving-with-sudo).
 

@@ -5,6 +5,7 @@ import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manage
 import { TooltipProvider } from "@/components/ui";
 import { byTestId, typeInto } from "@/test/dirtyDismiss";
 import { flushAsync } from "@/test/flushAsync";
+import { t } from "@/i18n/catalog";
 import { InstallSshKeyDialog } from "./InstallSshKeyDialog";
 import type { SshKeyInstallTarget } from "./sshKeyInstall";
 
@@ -155,7 +156,23 @@ describe("InstallSshKeyDialog (#7076)", () => {
     expect(byTestId("install-ssh-key-outcome")!.textContent).toContain("no POSIX shell");
     await click("install-ssh-key-copy");
     expect(writeClipboard).toHaveBeenCalledWith("ssh-ed25519 AAAA me@box");
-    expect(byTestId("install-ssh-key-copy-status")!.getAttribute("data-kind")).toBe("success");
+    const status = byTestId("install-ssh-key-copy-status")!;
+    expect(status.getAttribute("data-kind")).toBe("success");
+    expect(status.textContent).toContain(t("connection.publicKey.copied"));
+  });
+
+  it("says why Copy public key failed, in the shared wording (#8650)", async () => {
+    api.installSshPublicKey.mockResolvedValue({ kind: "noPosixShell" });
+    api.readSshPublicKey.mockRejectedValue("No id_ed25519_termihub.pub next to the key file");
+    render({ settings: SETTINGS });
+    typeInto("install-ssh-key-password", "pw");
+    await click("install-ssh-key-submit");
+    await click("install-ssh-key-copy");
+    expect(writeClipboard).not.toHaveBeenCalled();
+    const status = byTestId("install-ssh-key-copy-status")!;
+    expect(status.getAttribute("data-kind")).toBe("error");
+    expect(status.textContent).toContain(t("connection.publicKey.copyFailed"));
+    expect(status.textContent).toContain("No id_ed25519_termihub.pub next to the key file");
   });
 
   it("offers to switch a password connection to the key", async () => {

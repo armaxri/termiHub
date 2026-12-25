@@ -5,6 +5,7 @@ import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manage
 import { TooltipProvider } from "@/components/ui";
 import { byTestId, typeInto } from "@/test/dirtyDismiss";
 import { flushAsync } from "@/test/flushAsync";
+import { t } from "@/i18n/catalog";
 import { GenerateSshKeyDialog } from "./GenerateSshKeyDialog";
 
 const api = vi.hoisted(() => ({
@@ -129,6 +130,23 @@ describe("GenerateSshKeyDialog (#6967)", () => {
     });
     await flushAsync();
     expect(writeClipboard).toHaveBeenCalledWith(KEY.publicKey);
-    expect(byTestId("generate-ssh-key-copy-status")?.textContent).toContain("copied");
+    const status = byTestId("generate-ssh-key-copy-status");
+    expect(status?.getAttribute("data-kind")).toBe("success");
+    expect(status?.textContent).toContain(t("connection.publicKey.copied"));
+  });
+
+  it("says why the copy failed, in the shared wording (#8650)", async () => {
+    vi.mocked(writeClipboard).mockRejectedValueOnce(new Error("Clipboard unavailable"));
+    await renderOpen();
+    await clickSubmit();
+    await act(async () => {
+      byTestId("generate-ssh-key-copy")!.click();
+    });
+    await flushAsync();
+    const status = byTestId("generate-ssh-key-copy-status");
+    expect(status?.getAttribute("data-kind")).toBe("error");
+    expect(status?.textContent).toContain(t("connection.publicKey.copyFailed"));
+    expect(status?.textContent).toContain("Clipboard unavailable");
+    expect(status?.textContent).not.toContain("Could not copy");
   });
 });

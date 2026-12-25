@@ -53,6 +53,13 @@ vi.mock("@monaco-editor/react", () => {
         getOptions: () => ({ tabSize: 4, insertSpaces: true }),
         getLanguageId: () => "plaintext",
         getEOL: () => "\n",
+        pushEOL: () => {},
+        getFullModelRange: () => ({
+          startLineNumber: 1,
+          startColumn: 1,
+          endLineNumber: 1,
+          endColumn: 1,
+        }),
         updateOptions: () => {},
         setEOL: () => {},
       };
@@ -65,6 +72,12 @@ vi.mock("@monaco-editor/react", () => {
         saveViewState: () => ({}),
         restoreViewState: () => {},
         setValue: (v: string) => fakeModel.setValue(v),
+        // The undoable reload (#8663) replaces the text as one edit.
+        pushUndoStop: () => true,
+        executeEdits: (_source: string, edits: { text: string | null }[]) => {
+          fakeModel.setValue(edits[0]?.text ?? "");
+          return true;
+        },
       };
       onMount?.(fakeEditor);
       // eslint-disable-next-line react-hooks/exhaustive-deps

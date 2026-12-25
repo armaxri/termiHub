@@ -1,10 +1,12 @@
-import { useEffect, useState } from "react";
-import { Copy, KeyRound, ServerCog } from "lucide-react";
-import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
-import { Button, InlineStatus } from "@/components/ui";
+import { useState } from "react";
+import { KeyRound, ServerCog } from "lucide-react";
+import { Button } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { readSshPublicKey } from "@/services/api";
-import { errorMessage } from "@/utils/errorMessage";
+import {
+  CopyPublicKeyButton,
+  CopyPublicKeyResult,
+  useCopyPublicKey,
+} from "@/components/CopyPublicKey";
 import { GenerateSshKeyDialog } from "./GenerateSshKeyDialog";
 import { InstallSshKeyDialog } from "./InstallSshKeyDialog";
 import { useSshKeyInstallTarget } from "./sshKeyInstall";
@@ -30,37 +32,14 @@ export function SshKeyActions({ keyPath, onKeyPathChange, testIdPrefix }: SshKey
   const [dialogOpen, setDialogOpen] = useState(false);
   const [installOpen, setInstallOpen] = useState(false);
   const installTarget = useSshKeyInstallTarget();
-  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const copy = useCopyPublicKey({ keyPath });
   const prefix = testIdPrefix ? `${testIdPrefix}-` : "";
   const hasPath = keyPath.trim() !== "";
-
-  // A result belongs to the key it was read from.
-  useEffect(() => setStatus(null), [keyPath]);
-
-  const handleCopy = async () => {
-    try {
-      const publicKey = await readSshPublicKey(keyPath);
-      await writeClipboard(publicKey);
-      setStatus({ ok: true, text: "Public key copied to the clipboard." });
-    } catch (err) {
-      setStatus({ ok: false, text: errorMessage(err) });
-    }
-  };
 
   return (
     <>
       <div className="ssh-key-actions">
-        <Button
-          variant="secondary"
-          size="sm"
-          icon={<Copy size={ICON_SIZE.sm} aria-hidden="true" />}
-          onClick={handleCopy}
-          errorToast={false}
-          disabled={!hasPath}
-          data-testid={`${prefix}key-path-copy-public`}
-        >
-          Copy public key
-        </Button>
+        <CopyPublicKeyButton action={copy} size="sm" testId={`${prefix}key-path-copy-public`} />
         {installTarget && (
           <Button
             variant="secondary"
@@ -83,13 +62,7 @@ export function SshKeyActions({ keyPath, onKeyPathChange, testIdPrefix }: SshKey
           Generate new key…
         </Button>
       </div>
-      {status && (
-        <InlineStatus
-          kind={status.ok ? "success" : "error"}
-          message={status.text}
-          testId={`${prefix}key-path-copy-status`}
-        />
-      )}
+      <CopyPublicKeyResult status={copy.status} testId={`${prefix}key-path-copy-status`} />
       <GenerateSshKeyDialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}

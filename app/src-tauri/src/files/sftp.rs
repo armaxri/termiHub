@@ -706,7 +706,7 @@ mod tests {
     // ── Read-only detection (#1325) and the SFTP-only fallback (#1330) ─────
     //
     // The editor's read-only badge/banner is driven by the `check_writable`
-    // write-open probe, and the SFTP-only fallback (no "Edit with sudo"; offer
+    // write-open probe, and the SFTP-only fallback (no "Save with sudo…"; offer
     // "Save a copy" instead) by `has_exec_capability`. These drive both against
     // the real fixtures; the badge and banner rendering itself is UI.
 
@@ -770,7 +770,7 @@ mod tests {
 
     /// The fixture's root-owned file is detected read-only and an exec-capable
     /// host reports exec capability, which is what makes the editor offer
-    /// "Edit with sudo" rather than the SFTP-only fallback.
+    /// "Save with sudo…" rather than the SFTP-only fallback.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     #[serial(elevated_save)]
     async fn sudo_host_reports_exec_capability_so_no_fallback_is_needed() {
@@ -812,7 +812,7 @@ mod tests {
                 .has_exec_capability()
                 .await
                 .expect("probe exec capability"),
-            "an SFTP-only host must not be exec-capable (no Edit with sudo)"
+            "an SFTP-only host must not be exec-capable (no Save with sudo…)"
         );
         assert_eq!(
             browser
