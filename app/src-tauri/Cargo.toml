@@ -229,6 +229,10 @@ objc2-foundation = { version = "0.3", features = [
     # LocalAuthentication reply errors and the biometric domain state (#3433).
     "NSError",
     "NSData",
+    # Move a local delete to the Trash and learn where it went, so Undo can put
+    # it back (#8812). The `trash` crate already enables both.
+    "NSFileManager",
+    "NSURL",
 ] }
 # Native Cocoa Services provider for the app-level "Open in termiHub"
 # Services-menu entry (#1409): register on NSApp.servicesProvider and read the

@@ -705,15 +705,18 @@ starts a public image must take its reference from these modules.
 
 ECR Public has no anonymous pull limit, but it has a data limit: it answers
 `500: error from registry: Data limit exceeded` when that is used up. The Rust
-helpers therefore walk an ordered list of sources, `LIBRARY_MIRRORS`:
+and Python helpers therefore walk an ordered list of sources, `LIBRARY_MIRRORS`:
 `public.ecr.aws/docker/library`, then `mirror.gcr.io/library`, then
-`docker.io/library`. Each source gets 3 attempts (2 s and 4 s apart). A quota
+`docker.io/library`. The list is defined in `crates/core/src/test_images.rs`; unit
+tests keep the copies in `container_images.py` and `registry-mirror.sh` equal to it.
+Each source gets 3 attempts (2 s and 4 s apart). A quota
 error moves on to the next source at once. A mirror's copy is re-tagged as the
 reference the test asked for, so tests keep naming `ALPINE_3`. When every
 source fails, the pull reports one message that lists each registry and its
 error, then skips, or fails under `TERMIHUB_REQUIRE_DOCKER`. `ensure_image`
 caps each attempt at 30 s and the whole walk at 120 s, so the message arrives
-well before the 180 s test timeout.
+well before the 180 s test timeout. The Python `pull_image` caps each attempt at
+120 s and re-tags with `docker tag` / `podman tag`.
 
 **Test image cache.** `.github/test-images.txt` lists the public images the
 Rust tests start. A unit test keeps it equal to `TEST_IMAGES` in

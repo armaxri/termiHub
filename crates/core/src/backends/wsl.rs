@@ -41,7 +41,7 @@ use crate::monitoring::{
     ProcessCommandOutput, ProcessExecSource, ProcessManager, MONITORING_COMMAND,
 };
 use crate::session::shell::{
-    detect_wsl_distros, list_wsl_distros, osc7_setup_command, shell_to_command,
+    list_wsl_distros, osc7_setup_command, shell_to_command, WslDistroList,
 };
 use crate::session::shell_start::missing_directory_notice;
 
@@ -1178,7 +1178,7 @@ impl ConnectionType for Wsl {
     }
 
     fn settings_schema(&self) -> SettingsSchema {
-        wsl_schema::settings_schema(&detect_wsl_distros())
+        wsl_schema::settings_schema_for(&list_wsl_distros())
     }
 
     fn capabilities(&self) -> Capabilities {
@@ -1203,10 +1203,10 @@ impl ConnectionType for Wsl {
         // A distribution that was unregistered or renamed fails here with a
         // typed not-found, before `wsl.exe` prints its own error into the
         // terminal (#6991). An unreadable list never blocks the spawn.
-        let installed = tokio::task::spawn_blocking(list_wsl_distros)
+        let listing = tokio::task::spawn_blocking(list_wsl_distros)
             .await
-            .unwrap_or(None);
-        check_distribution(&config.distribution, installed.as_deref())?;
+            .unwrap_or_else(|e| WslDistroList::Unreadable(e.to_string()));
+        check_distribution(&config.distribution, listing.installed())?;
 
         // Resolve the WSL command via the shared shell helper.
         let shell_key = format!("wsl:{}", config.distribution);

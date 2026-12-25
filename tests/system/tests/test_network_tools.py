@@ -41,7 +41,14 @@ class TestNetworkTools(NetworkToolsUi, SidebarUi, SettingsUi, TabsUi, SystemTest
         actions, and New monitor in its toolbar (#8145)."""
         self.open_network_tools_sidebar()
         assert self.driver.exists("network-tools-sidebar")
-        for tool in ("ping", "port-scanner", "dns-lookup", "wol", "open-ports", "traceroute"):
+        for tool in (
+            "ping",
+            "port-scanner",
+            "dns-lookup",
+            "wol",
+            "open-ports",
+            "traceroute",
+        ):
             assert self.driver.exists(f"network-quick-action-{tool}"), tool
         assert self.driver.exists("network-new-monitor")
 
@@ -80,6 +87,40 @@ class TestNetworkTools(NetworkToolsUi, SidebarUi, SettingsUi, TabsUi, SystemTest
         assert self.driver.exists("wol-mac")
         assert self.driver.exists("wol-send")
         assert self.is_disabled("wol-send")
+
+    def test_wol_send_is_neutral_and_offers_ping_for_a_saved_host(self):
+        """NT-07b (#8818): a saved device can hold a host; a send to its MAC says
+        only that the packet was sent (no reply comes) and offers "Ping <host>",
+        which opens Ping prefilled. The packet goes to loopback, so no network."""
+        mac = "02:00:5E:88:18:01"
+        host = "wol-8818.invalid"
+        self.open_tool_panel("wol", "wol-panel")
+        self.driver.type("wol-mac", mac)
+        self.driver.type("wol-broadcast", "127.0.0.1")
+
+        # Save the device with a host.
+        self.driver.click("wol-save-device")
+        self.wait(lambda: self.driver.exists("wol-save-host"), what="the save dialog")
+        self.driver.type("wol-save-name", "NT-07b device")
+        self.driver.type("wol-save-host", host)
+        self.driver.click("confirm-dialog-confirm")
+        self.wait(
+            lambda: not self.driver.exists("wol-save-modal"), what="the save to finish"
+        )
+
+        self.driver.click("wol-send")
+        self.wait(lambda: self.driver.exists("wol-sent"), what="the sent line")
+        assert self.driver.get_attribute("wol-sent", "data-kind") == "info"
+        sent = self.driver.get_text("wol-sent") or ""
+        assert f"Packet sent to {mac}" in sent, sent
+        assert "no reply" in sent, sent
+        assert (self.driver.get_text("wol-sent-ping") or "").strip() == f"Ping {host}"
+
+        self.driver.click("wol-sent-ping")
+        self.wait(lambda: self.driver.exists("ping-panel"), what="the Ping panel")
+        self.wait(
+            lambda: self.driver.get_value("ping-host") == host, what="Ping prefilled"
+        )
 
     def test_http_monitor_panel_opens_with_controls(self):
         """NT-08: HTTP Monitor (via New Monitor) — URL input + Start button."""

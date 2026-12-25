@@ -91,8 +91,14 @@ export function PaneNewFolderItem({
   side: PaneSide;
   onNewFolder: () => void;
 }) {
+  // The name field opens once the menu has closed: opened at once, the menu's
+  // focus return would end it (#8803).
+  const afterClose = useRunAfterMenuClose();
   return (
-    <MenuItem onSelect={onNewFolder} data-testid={`transfer-pane-${side}-menu-new-folder`}>
+    <MenuItem
+      onSelect={() => afterClose(onNewFolder)}
+      data-testid={`transfer-pane-${side}-menu-new-folder`}
+    >
       <FolderPlus size={ICON_SIZE.sm} /> New folder
     </MenuItem>
   );

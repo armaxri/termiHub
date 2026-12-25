@@ -21,12 +21,7 @@ import {
 import { FileEntry } from "@/types/connection";
 import type { FileAttributeOps } from "@/types/generated/FileAttributeOps";
 import { frontendLog } from "@/utils/frontendLog";
-import {
-  runButtonLeg,
-  runMaybeTrackedTransfer,
-  pickPathOrReport,
-  pickPathsOrReport,
-} from "./transferFeedback";
+import { runButtonLeg, runMaybeTrackedTransfer, pickPathsOrReport } from "./transferFeedback";
 import { downloadSessionFile } from "./sessionFileDownload";
 import { errorMessage } from "@/utils/errorMessage";
 import {
@@ -45,7 +40,8 @@ import {
   uploadLocalFolderToSession,
   type PasteTransport,
 } from "./sessionFolderPaste";
-import { probeKeepsRawNames, uploadLocalFile } from "@/services/paneTransfer";
+import { downloadToLocal, probeKeepsRawNames, uploadLocalFile } from "@/services/paneTransfer";
+import { entryAddress } from "@/utils/undecodableName";
 import { localKeepsRawNames, RemoteNameGuard } from "@/services/remoteNameGuard";
 import { getBasename, joinPath, joinRemotePath, normalizeDirPath, parentDir } from "@/utils/paths";
 import { appendToName, isRawAddress, joinEntryName } from "@/utils/rawPath";
@@ -232,58 +228,80 @@ export function useSessionFileSystem() {
   // progress, pause, cancel, retry; also an agent session with ranged slices),
   // a byte round-trip otherwise.
   //
-  // A folder (only reachable from a multi-select Download) is never handed to a
-  // single-file `session_download` (#3944): the user picks a target folder and
-  // the engine copies the tree into it, one queued or byte leg per file. Both
-  // folder directions are recorded in the interrupted-paste manifest (#3983).
-  const downloadFolder = useCallback(
-    async (sessionId: string, remotePath: string, folderName: string) => {
-      const label = `Download ${quoteName(folderName)}`;
-      const targetDir = await pickPathOrReport(label, async () => {
-        const { open } = await import("@/services/nativeDialog");
-        return open({
-          title: `Download folder ${quoteName(folderName)} to…`,
-          directory: true,
-          multiple: false,
-        });
-      });
-      if (!targetDir) return;
-      const remote = { sessionId, queueCapable: transferQueueCapable };
-      // Recorded in the interrupted-paste manifest like a session → local
-      // paste (#3983), so a download cut short by a quit is listed and
-      // resumable after a restart.
-      // A folder name that is not valid UTF-8 keeps its bytes where this
-      // computer can hold them (#7853); elsewhere it lands under its text.
-      const destPath = localKeepsRawNames()
-        ? joinEntryName(targetDir, { name: folderName, path: remotePath }, joinPath)
-        : joinPath(targetDir, folderName);
-      const download = async (): Promise<void> => {
-        await runMaybeTrackedTransfer(
-          label,
-          () => pasteRemoteFolderToLocal("copy", remote, remotePath, destPath),
-          {
-            loading: `Downloading ${folderName}…`,
-            success: `Downloaded ${folderName}`,
-            retry: () => void download(),
-          }
-        );
-      };
-      await download();
-    },
-    [transferQueueCapable]
-  );
-
+  // A single file keeps its Save-as dialog. A folder — and every entry of a
+  // multi-select Download — is copied into a local folder the user picked once
+  // (#8801), see `downloadEntryTo`.
   const downloadFile = useCallback(
-    async (remotePath: string, fileName: string, isDirectory = false) => {
+    async (remotePath: string, fileName: string) => {
       if (!sessionFileBrowserId) return;
-      if (isDirectory) {
-        await downloadFolder(sessionFileBrowserId, remotePath, fileName);
-        return;
-      }
       const remote = { sessionId: sessionFileBrowserId, queueCapable: transferQueueCapable };
       await downloadSessionFile(remote, remotePath, fileName);
     },
-    [sessionFileBrowserId, transferQueueCapable, downloadFolder]
+    [sessionFileBrowserId, transferQueueCapable]
+  );
+
+  // Download one entry into the local folder `targetDir` (#8801). A folder is
+  // never handed to a single-file `session_download` (#3944): the engine
+  // copies its tree, one queued or byte leg per file, recorded in the
+  // interrupted-paste manifest (#3983) so a download cut short by a quit is
+  // listed and resumable after a restart.
+  //
+  // The conflict check happens before this is called (the file browser's
+  // `requestWriteBatch`); `options.destName` is its "Keep both" name. Only
+  // `options.overwrite` — the user's confirmed Replace — writes over an
+  // existing entry; without it a refusal is handed back so the prompt can ask.
+  const downloadEntryTo = useCallback(
+    async (entry: FileEntry, targetDir: string, options?: UploadTargetOptions) => {
+      if (!sessionFileBrowserId) return;
+      const overwrite = !!options?.overwrite;
+      let refusal: unknown = null;
+      const noClobber =
+        <T>(leg: () => Promise<T>) =>
+        async (): Promise<T> => {
+          try {
+            return await leg();
+          } catch (err) {
+            if (overwrite || !isAlreadyExistsError(err)) throw err;
+            refusal = err;
+            // Quiet: the caller re-opens its prompt instead.
+            throw new TransferTerminalError("cancelled", errorMessage(err));
+          }
+        };
+      const name = options?.destName ?? entry.name;
+      const remotePath = entryAddress(entry);
+      // A name that is not valid UTF-8 keeps its bytes where this computer can
+      // hold them (#7853); elsewhere it lands under its text.
+      const destPath =
+        options?.destName || !localKeepsRawNames()
+          ? joinPath(targetDir, name)
+          : joinEntryName(targetDir, { name, path: remotePath }, joinPath);
+      const remote = { sessionId: sessionFileBrowserId, queueCapable: transferQueueCapable };
+      const label = `Download ${quoteName(name)}`;
+      if (entry.isDirectory) {
+        const download = async (): Promise<boolean> =>
+          runMaybeTrackedTransfer(
+            label,
+            noClobber(() =>
+              pasteRemoteFolderToLocal("copy", remote, remotePath, destPath, false, overwrite)
+            ),
+            {
+              loading: `Downloading ${name}…`,
+              success: `Downloaded ${name}`,
+              retry: () => void download(),
+            }
+          );
+        await download();
+      } else {
+        await runButtonLeg(
+          transferQueueCapable,
+          "Download",
+          name,
+          noClobber(() => downloadToLocal(remote, remotePath, destPath, overwrite))
+        );
+      }
+      if (refusal !== null) throw refusal;
+    },
+    [sessionFileBrowserId, transferQueueCapable]
   );
 
   // A dropped local folder (#3966) is copied into the current folder by the
@@ -382,12 +400,16 @@ export function useSessionFileSystem() {
   // browser passes its conflict-checked batch upload (#5157, #6521), which asks
   // one question for all existing names. Several files can be picked (#6165):
   // without `uploadMany` each is uploaded as its own transfer, in turn.
+  // `folders` picks folders instead of files (#8801); a picked folder takes
+  // the same path as a dropped one, its tree copied into the current folder.
   const uploadFile = useCallback(
-    async (uploadMany?: (localPaths: string[]) => Promise<void>) => {
+    async (uploadMany?: (localPaths: string[]) => Promise<void>, folders = false) => {
       if (!sessionFileBrowserId) return;
       const localPaths = await pickPathsOrReport("Upload", async () => {
         const { open } = await import("@/services/nativeDialog");
-        return open({ title: "Select files to upload", multiple: true });
+        return folders
+          ? open({ title: "Select folders to upload", directory: true, multiple: true })
+          : open({ title: "Select files to upload", multiple: true });
       });
       if (localPaths.length === 0) return;
       if (uploadMany) {
@@ -660,6 +682,7 @@ export function useSessionFileSystem() {
     refresh,
     dismissError,
     downloadFile,
+    downloadEntryTo,
     uploadFile,
     uploadFileFromPath,
     createDirectory,

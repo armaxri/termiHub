@@ -365,6 +365,11 @@ export interface SessionEndNotice {
    * the notice reads "Couldn't start the shell" and leads with Edit connection.
    */
   startFailed?: true;
+  /**
+   * The shell that never started ended with code 0 (#8846): it ran, but is
+   * not an interactive shell.
+   */
+  startEndedClean?: true;
 }
 
 /**
@@ -391,19 +396,22 @@ export function sessionEndNoticeFor(
   const local = transport === "other";
   const line = disconnectCauseLine(cause ?? "lost", { code, device, transport });
   // A shell that exited at once with "not found / not executable" never
-  // started (#8753): Restart would fail the same way.
+  // started (#8753): Restart would fail the same way. So did one that ended
+  // with code 0 at once (#8846): its tab is kept on this strip, not closed.
   if (
     local &&
     details.startsShell &&
-    cause === "exited" &&
+    (cause === "exited" || cause === "ended") &&
     isShellStartFailure({ code, uptimeMs: details.uptimeMs })
   ) {
     return {
       kind: "exited",
       heading: t("connection.heading.shellStart"),
-      causeLine: line,
+      // "The process exited with code 0.", not "ended normally": it never started.
+      causeLine: cause === "ended" ? disconnectCauseLine("exited", { code, transport }) : line,
       action: "restart",
       startFailed: true,
+      ...(code === 0 ? { startEndedClean: true as const } : {}),
     };
   }
   // A local process that ended on its own reads one way whatever its code

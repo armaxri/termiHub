@@ -61,6 +61,7 @@ import { currentSettingsView } from "@/store/settingsBridge";
 import { forgetTabActivity, markTabActivitySeen, watchTabActivity } from "./tabActivity";
 import { createBellFlash, resolveTerminalBell, ringTerminalBell } from "./terminalBell";
 import { wireTerminalLeaveHint } from "./terminalLeaveKeys";
+import { wireTerminalMouseModeHint } from "./terminalMouseMode";
 import { currentEffectiveSettings, useEffectiveSettings } from "@/services/workspaceSettings";
 import { getXtermTheme } from "@/themes";
 import { fireAndForget, frontendLog } from "@/utils/frontendLog";
@@ -104,6 +105,7 @@ import {
 import { writeMarkerAbovePrompt } from "./markerLine";
 import { watchAgentInPlaceReopen } from "./agentReopenDivider";
 import { closeTabAfterShellExit } from "@/utils/closeTabOnExit";
+import { sessionUptimeAtExit } from "@/store/sessionUptime";
 import { connectOverlayIdentity } from "@/utils/connectStages";
 import { createTerminalScrollbar, type TerminalScrollbarController } from "./terminalScrollbar";
 import { applyAgentSpawnFailure } from "./agentStateHandlers";
@@ -220,8 +222,11 @@ function setClassifiedSpawnError(tabId: string, err: unknown): void {
     .setTerminalSpawnError(
       tabId,
       parsed.message,
-      connectionErrorKindFromCode(parsed.code),
-      parsed.refusedHostKey
+      connectionErrorKindFromCode(parsed.code, parsed.authFailure),
+      parsed.refusedHostKey,
+      parsed.authFailure?.reason === "methodNotOffered"
+        ? parsed.authFailure.acceptedMethods
+        : undefined
     );
 }
 
@@ -1551,6 +1556,8 @@ export function Terminal({
                 reason,
                 endCause,
                 shellEnd,
+                // A shell that ended at once never started: kept (#8846).
+                uptimeMs: sessionUptimeAtExit(tabId),
               };
               clock.setTimeout(() => closeTabAfterShellExit(tabId, exitFacts), 0);
             });
@@ -1974,6 +1981,10 @@ export function Terminal({
         appSettings.strongerTerminalContrast,
         isHighContrastThemeActive()
       ),
+      // Option+drag selects text on macOS while a program has mouse reporting
+      // on (#8831), as Shift+drag does elsewhere. Only Option+click changes:
+      // Option+key still types its character (German "@" is Option+L).
+      macOptionClickForcesSelection: true,
       allowProposedApi: true,
     });
     // OSC 8 hyperlinks (#7759): without a linkHandler xterm opens them with a
@@ -2071,6 +2082,9 @@ export function Terminal({
     const scrollAreaAlign = keepScrollAreaAligned(xterm);
     // Name the way out (Cmd/Ctrl+F6) on every focus, and show it once (#8497).
     const stopLeaveHint = wireTerminalLeaveHint(xterm, tabId);
+    // The first time a program here turns mouse reporting on, say how to
+    // select and open the menu anyway (#8831).
+    const stopMouseModeHint = wireTerminalMouseModeHint(xterm, tabId);
     // Mark the tab while it is not shown and prints output or rings (#8360);
     // a bell also flashes the shown terminal and asks an unfocused window for
     // attention, per Settings ▸ Terminal ▸ Bell (#8495).
@@ -2549,6 +2563,7 @@ export function Terminal({
       activityWatch.dispose();
       bellFlash.dispose();
       stopLeaveHint();
+      stopMouseModeHint();
       if (typeof document !== "undefined") {
         document.fonts?.removeEventListener?.("loadingdone", onFontsLoaded);
       }

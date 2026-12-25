@@ -1,16 +1,18 @@
 import { useCallback, useState } from "react";
 import { toast } from "@/components/ui";
+import { FileNewEntrySlot } from "@/components/FileList";
+import { FileEntryIcon } from "@/components/Sidebar/FileRowCells";
 import { useFileDelete } from "@/hooks/useFileDelete";
 import type { PaneSide } from "@/services/paneTransfer";
 import type { FileEntry } from "@/types/connection";
 import { describeEntries } from "@/utils/fileDragMove";
+import { entryNameError, nameTargetFor } from "@/utils/fileNameRules";
+import { describeFileOpFailure, hasSeparateDetail } from "@/utils/fileOpError";
 import { frontendLog } from "@/utils/frontendLog";
 import { joinPath } from "@/utils/paths";
-import { PaneNameDialog } from "./PaneNameDialog";
-import { entryNameError } from "./paneFileOps";
 import type { PaneListing } from "./usePaneListing";
 
-/** The row actions of one pane and the dialogs they open. */
+/** The row actions of one pane, the new-folder field and the delete dialog. */
 export interface PaneFileActions {
   /** Rename `entry` to `name` (the list's inline rename field confirmed it). */
   rename: (entry: FileEntry, name: string) => Promise<void>;
@@ -22,17 +24,27 @@ export interface PaneFileActions {
    * `permanent` and in the remote pane (#8802).
    */
   remove: (entries: FileEntry[], options?: { permanent?: boolean }) => void;
+  /** Open the new-folder name field at the top of the list. */
   newFolder: () => void;
-  /** The new-folder / delete dialogs; render them once in the pane. */
+  /**
+   * The new-folder name field (#8803), an inline row at the top of the list,
+   * or `null` while it is closed; the pane renders it above its listbox.
+   */
+  newFolderSlot: React.ReactNode;
+  /** The delete dialog; render it once in the pane. */
   dialogs: React.ReactNode;
 }
 
 /**
  * Rename, delete and new-folder for a transfer-view pane (#6643), so the
  * destination can be tidied without leaving the view. A rename is the file
- * list's inline field (#7911); a new folder asks for its name in a dialog.
- * Each runs on the pane's own side (`listing.ops`) and re-lists the folder after; the changed listing
- * is the feedback, a failure is a toast. Delete is the sidebar's flow
+ * list's inline field (#7911); a new folder is named in an inline row at the
+ * top of the list, the sidebar's field (#8803), which stays open on the typed
+ * name with the reason when the folder cannot be made. Both check the name
+ * with the shared rules (`entryNameError`), the local pane with this computer's
+ * (#8836). Each runs on the pane's own side
+ * (`listing.ops`) and re-lists the folder after; the changed listing is the
+ * feedback, a failed rename is a toast. Delete is the sidebar's flow
  * ({@link useFileDelete}, #8802): every item settles on its own and a partial
  * failure names the items that stayed. `host` names the remote machine in
  * the delete confirmation (#7100); leave it out for this computer.
@@ -59,10 +71,24 @@ export function usePaneFileActions(
     [side, refresh]
   );
 
-  const createFolder = (name: string) => {
-    setNewFolderOpen(false);
-    if (!path) return;
-    void run(`create folder “${name}”`, () => ops.mkdir(joinPath(path, name)));
+  const names = entries.map((e) => e.name);
+  // The local pane follows this computer's naming rules (#8836).
+  const nameTarget = nameTargetFor(side === "local");
+
+  // `null` once the folder exists, else why not (shown under the field).
+  const createFolder = async (name: string): Promise<string | null> => {
+    if (!path) return null;
+    frontendLog("transfer_view", `${side} pane: create folder “${name}”`);
+    try {
+      await ops.mkdir(joinPath(path, name));
+      return null;
+    } catch (err) {
+      const failure = describeFileOpFailure("create folder", name, err);
+      frontendLog("transfer_view", `${side} pane: create folder failed: ${failure.detail}`);
+      return hasSeparateDetail(failure) ? `${failure.title} ${failure.detail}` : failure.title;
+    } finally {
+      void refresh();
+    }
   };
 
   const fileDelete = useFileDelete<FileEntry>({
@@ -72,21 +98,16 @@ export function usePaneFileActions(
   });
   const requestDelete = fileDelete.request;
 
-  const dialogs = (
-    <>
-      <PaneNameDialog
-        open={newFolderOpen}
-        title="New folder"
-        confirmLabel="Create"
-        initialName=""
-        existingNames={entries.map((e) => e.name)}
-        onSubmit={createFolder}
-        onCancel={() => setNewFolderOpen(false)}
-        testIdBase={`transfer-pane-${side}-name-dialog`}
-      />
-      {fileDelete.dialog}
-    </>
-  );
+  const newFolderSlot = newFolderOpen ? (
+    <FileNewEntrySlot
+      kind="folder"
+      icon={<FileEntryIcon entry={{ isDirectory: true }} />}
+      validate={(name) => entryNameError(name, names, { target: nameTarget })}
+      onCreate={createFolder}
+      onClose={() => setNewFolderOpen(false)}
+      testId={`transfer-pane-${side}-new-folder-input`}
+    />
+  ) : null;
 
   return {
     rename: useCallback(
@@ -101,9 +122,9 @@ export function usePaneFileActions(
         entryNameError(
           name,
           entries.map((e) => e.name),
-          entry.name
+          { current: entry.name, target: nameTarget }
         ),
-      [entries]
+      [entries, nameTarget]
     ),
     remove: useCallback(
       (targets: FileEntry[], options?: { permanent?: boolean }) => {
@@ -115,6 +136,7 @@ export function usePaneFileActions(
       [side, requestDelete, refresh]
     ),
     newFolder: useCallback(() => setNewFolderOpen(true), []),
-    dialogs,
+    newFolderSlot,
+    dialogs: fileDelete.dialog,
   };
 }

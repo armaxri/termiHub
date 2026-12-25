@@ -15,6 +15,7 @@ import type { IpcErrorCode } from "@/types/generated/IpcErrorCode";
 
 import { parseBackendError } from "./backendErrorCode";
 import { quoteName } from "@/utils/joinWords";
+import { getBasename } from "@/utils/paths";
 
 /** Why a file operation failed, as the file browser words and recovers it. */
 export type FileOpFailureKind =
@@ -111,12 +112,18 @@ export function hasSeparateDetail(failure: FileOpFailure): boolean {
 /**
  * The single-line message of a failed folder listing (the file browser's
  * error banner): the plain sentence followed by the server's words.
+ *
+ * `path` is the folder the listing tried to open. A failed listing keeps the
+ * previous folder on screen, so the message names the one that failed
+ * ("Couldn't open “secret”: …", #8804) rather than "this folder".
  */
-export function listingFailureMessage(err: unknown): string {
-  const failure = describeFileOpFailure("open this folder", null, err);
+export function listingFailureMessage(err: unknown, path?: string): string {
+  const target = path ? getBasename(path) : null;
+  const failure = describeFileOpFailure(target === null ? "open this folder" : "open", target, err);
   // A listing is too large by its entries, not as a file (#7724).
   if (failure.kind === "too_large") {
-    const title = "Couldn't open this folder: it has too many entries to list here.";
+    const what = target === null ? "this folder" : quoteName(target);
+    const title = `Couldn't open ${what}: it has too many entries to list here.`;
     return failure.detail ? `${title} ${failure.detail}` : title;
   }
   return hasSeparateDetail(failure) ? `${failure.title} ${failure.detail}` : failure.title;

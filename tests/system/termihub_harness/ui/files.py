@@ -254,10 +254,8 @@ class FilesUi(FileBrowserPathReads):
     FILTER_CLEAR = "file-browser-filter-clear"
     NEW_FILE = "file-browser-new-file"
     NEW_FILE_INPUT = "file-browser-new-file-input"
-    NEW_FILE_CONFIRM = "file-browser-new-file-confirm"
     NEW_FOLDER = "file-browser-new-folder"
     NEW_FOLDER_INPUT = "file-browser-new-folder-input"
-    NEW_FOLDER_CONFIRM = "file-browser-new-folder-confirm"
     #: The header's "New ▾" menu button (#5832): New file / New folder are its entries.
     NEW_MENU = "file-browser-new"
     FILE_BROWSER_MENU_BUTTON_OF = {NEW_FILE: NEW_MENU, NEW_FOLDER: NEW_MENU}
@@ -536,14 +534,15 @@ class FilesUi(FileBrowserPathReads):
         """Create a file through the New File inline input and wait for its row."""
         self.open_new_file_input()
         self.driver.type(self.NEW_FILE_INPUT, name)
-        self.driver.click(self.NEW_FILE_CONFIRM)
+        # The inline row's field (#8803): Enter creates.
+        self.driver.press_key("Enter", self.NEW_FILE_INPUT)
         self.wait_for_file_row(name)
 
     def create_folder_via_browser(self, name: str) -> None:
         """Create a folder through the New Folder inline input and wait for its row."""
         self.open_new_folder_input()
         self.driver.type(self.NEW_FOLDER_INPUT, name)
-        self.driver.click(self.NEW_FOLDER_CONFIRM)
+        self.driver.press_key("Enter", self.NEW_FOLDER_INPUT)
         self.wait_for_file_row(name)
 
     # -- context menu ------------------------------------------------------------

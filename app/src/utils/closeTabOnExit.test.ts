@@ -60,6 +60,30 @@ describe("isCleanShellExit", () => {
   });
 });
 
+describe("an exit inside the start window (#8846)", () => {
+  it("never closes, whatever the code", () => {
+    expect(isCleanShellExit({ ...CLEAN, uptimeMs: 0 })).toBe(false);
+    expect(isCleanShellExit({ ...CLEAN, uptimeMs: 300 })).toBe(false);
+    expect(isCleanShellExit({ ...CLEAN, uptimeMs: 2_000 })).toBe(false);
+    const atPrompt = { lastStatus: 1, pending: null };
+    expect(
+      isCleanShellExit({
+        ...CLEAN,
+        exitCode: 1,
+        reason: "dropped",
+        shellEnd: atPrompt,
+        uptimeMs: 50,
+      })
+    ).toBe(false);
+  });
+
+  it("closes after the window, and when the uptime is unknown", () => {
+    expect(isCleanShellExit({ ...CLEAN, uptimeMs: 2_001 })).toBe(true);
+    expect(isCleanShellExit({ ...CLEAN, uptimeMs: 5_000 })).toBe(true);
+    expect(isCleanShellExit({ ...CLEAN, uptimeMs: undefined })).toBe(true);
+  });
+});
+
 describe("an exit with the last command's status (#6992)", () => {
   const atPrompt = (lastStatus: number) => ({ lastStatus, pending: null });
   const typed = (lastStatus: number, line: string | null) => ({
@@ -161,6 +185,21 @@ describe("closeTabAfterShellExit", () => {
     const tabId = openShellTab();
     expect(closeTabAfterShellExit(tabId, { ...CLEAN, exitCode: 2, reason: "dropped" })).toBe(false);
     expect(tabIds()).toContain(tabId);
+  });
+
+  it("keeps the tab when the shell exited 0 inside the start window (#8846)", () => {
+    seedSettings({});
+    const tabId = openShellTab();
+    expect(closeTabAfterShellExit(tabId, { ...CLEAN, uptimeMs: 300 })).toBe(false);
+    expect(tabIds()).toContain(tabId);
+    expect(toastInfo).not.toHaveBeenCalled();
+  });
+
+  it("still closes a shell that exited 0 after the start window (#8846)", () => {
+    seedSettings({});
+    const tabId = openShellTab();
+    expect(closeTabAfterShellExit(tabId, { ...CLEAN, uptimeMs: 5_000 })).toBe(true);
+    expect(tabIds()).not.toContain(tabId);
   });
 
   it("leaves a tab that is already gone alone", () => {

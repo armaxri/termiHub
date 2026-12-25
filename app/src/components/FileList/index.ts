@@ -3,6 +3,8 @@ export type { FileListRowProps } from "./FileListRow";
 export { FileListEmpty } from "./FileListEmpty";
 export { FileRenameSlot } from "./FileRenameSlot";
 export type { FileRenameSlotProps } from "./FileRenameSlot";
+export { FileNewEntrySlot } from "./FileNewEntrySlot";
+export type { FileNewEntryKind, FileNewEntrySlotProps } from "./FileNewEntrySlot";
 export { useFileList } from "./useFileList";
 export type { FileList, FileListOptions, FileListKeyContext } from "./useFileList";
 export {

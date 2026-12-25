@@ -12,6 +12,11 @@ import { createRoot, Root } from "react-dom/client";
 import { Terminal } from "./Terminal";
 import { TerminalPortalProvider } from "./TerminalRegistry";
 import { terminalLeaveDescription } from "./terminalLeaveKeys";
+import {
+  __resetTerminalMouseModeHintForTest,
+  currentTerminalMouseModeHint,
+  hideTerminalMouseModeHint,
+} from "./terminalMouseMode";
 import { useAppStore } from "@/store/appStore";
 // The shared mock records every constructed instance in `mockXtermInstances`,
 // each seeding `options` from its constructor args so the ctor-provided
@@ -116,6 +121,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   useAppStore.setState(useAppStore.getInitialState());
   xtermInstances.length = 0;
+  __resetTerminalMouseModeHintForTest();
   mockCreateTerminal.mockClear();
   mockCreateTerminal.mockResolvedValue("session-1");
   container = document.createElement("div");
@@ -264,5 +270,48 @@ describe("Terminal — the input names the keys that leave it (#8497)", () => {
     const description = xtermInstances[0].element.querySelector(`[id="${id}"]`);
     expect(description?.textContent).toBe(terminalLeaveDescription());
     expect(description?.textContent).toMatch(/^Press (Cmd|Ctrl)\+F6 to move to the next area/);
+  });
+});
+
+describe("Terminal — selecting while a program uses the mouse (#8831)", () => {
+  type CsiCallback = (params: (number | number[])[]) => boolean;
+
+  /** Feed `CSI ? <params> h` through the DECSET handler the terminal wired. */
+  function decset(...params: number[]): boolean {
+    const register = xtermInstances[0].parser.registerCsiHandler as unknown as {
+      mock: { calls: [{ prefix?: string; final: string }, CsiCallback][] };
+    };
+    const call = register.mock.calls.find(([id]) => id.prefix === "?" && id.final === "h");
+    if (!call) throw new Error("no DECSET handler registered");
+    return call[1](params);
+  }
+
+  it("turns on Option+drag selection for macOS", async () => {
+    renderTerminal();
+    await act(async () => {
+      await wait(20);
+    });
+
+    expect(xtermInstances[0].options.macOptionClickForcesSelection).toBe(true);
+    // Option+key still types its character (German "@" is Option+L).
+    expect(xtermInstances[0].options.macOptionIsMeta).toBeUndefined();
+  });
+
+  it("offers the mouse-mode chip once, the first time the program turns reporting on", async () => {
+    renderTerminal();
+    await act(async () => {
+      await wait(20);
+    });
+    expect(currentTerminalMouseModeHint("tab-1")).toBeNull();
+
+    expect(decset(1000, 1006)).toBe(false);
+    expect(currentTerminalMouseModeHint("tab-1")).toMatch(/^This program uses the mouse\./);
+
+    // The chip times out; the program turning reporting on again (tmux
+    // re-attach, vim re-entered) does not bring it back.
+    act(() => hideTerminalMouseModeHint("tab-1"));
+    decset(1000);
+    decset(1003);
+    expect(currentTerminalMouseModeHint("tab-1")).toBeNull();
   });
 });

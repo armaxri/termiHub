@@ -26,6 +26,7 @@ import {
   connectionErrorHeading,
   connectionErrorHint,
   isHintLedErrorKind,
+  isSecretRejectionKind,
   isSelfExplainingErrorKind,
   serialPortInTabCopy,
   shellFixInSettings,
@@ -190,6 +191,7 @@ export function TerminalConnectionOverlay({
   // — the only input, with the backend family, to hint selection.
   const errorKind = useAppStore((s) => s.terminalSpawnErrorKinds[tabId] ?? "other");
   const refusedHostKey = useAppStore((s) => s.terminalRefusedHostKeys[tabId]);
+  const acceptedAuthMethods = useAppStore((s) => s.terminalAuthAcceptedMethods[tabId]);
   // Edit connection and where a Ping host / Look up host step runs (#6878),
   // the same as on the session-end strips (#8496); `null`: no step can run.
   const { canEdit, networkStepRunLocation: stepRunLocation } = terminalFailureSteps({
@@ -300,12 +302,14 @@ export function TerminalConnectionOverlay({
   const reentryTarget = useCredentialReentryTarget(tabId);
   const hintContext = {
     authMethod: reentryTarget?.authMethod,
-    keyPath,
+    // The key a wrong passphrase did not unlock is named from the tab too (#8841).
+    keyPath: keyPath ?? (reentryTarget?.keyPath || undefined),
     containerName,
     containerRuntime,
     shellProgram,
     distribution,
     savedConnection: connectionId !== undefined,
+    acceptedAuthMethods,
   };
   // A stopped container attached to by name can be started from here; after
   // a start was asked for, a container still not running means the engine
@@ -328,16 +332,23 @@ export function TerminalConnectionOverlay({
   const showOpenSettings = !viaAgent && shellFixInSettings(backendFamily, errorKind, hintContext);
   // Whether "Update credentials" shows after a rejected sign-in (#6485).
   const canReenter = reentryTarget !== null;
-  // A rejected sign-in on the resting screen (an abort is not one).
-  const authFailure = errorKind === "auth" && error !== ABORTED_CONNECT_MESSAGE;
+  // A rejected sign-in a new secret can fix, on the resting screen (an abort
+  // is not one): a rejected password or key, or a passphrase that does not
+  // unlock the key (#8841). A method the server does not accept is not: no
+  // secret can fix it (#8842).
+  const authFailure = isSecretRejectionKind(errorKind) && error !== ABORTED_CONNECT_MESSAGE;
   // After a rejected sign-in the fix is new credentials, so "Update
   // credentials" is the primary, focused action and Retry, which would send
   // the same ones again, is secondary (#6485).
   const reentryPrimary = authFailure && canReenter;
   // A key on this computer that the server rejected: offer its public key
-  // (#7075). An agent-hosted key lives on the agent's host.
+  // (#7075). An agent-hosted key lives on the agent's host. Not for a
+  // passphrase that does not unlock it: the server never saw it (#8841).
   const copyKeyPath =
-    authFailure && reentryTarget?.authMethod === "key" && !reentryTarget.agentHosted
+    authFailure &&
+    errorKind === "auth" &&
+    reentryTarget?.authMethod === "key" &&
+    !reentryTarget.agentHosted
       ? reentryTarget.keyPath
       : "";
   // The server rejected the sign-in (typed `auth_failed` kind): offer to enter
@@ -350,7 +361,7 @@ export function TerminalConnectionOverlay({
     // Copy public key shows once, beside the hint, not again in the form.
     copyPublicKey: copyKeyPath === "",
     shown:
-      errorKind === "auth" &&
+      isSecretRejectionKind(errorKind) &&
       !isReattaching &&
       !waitingForAgent &&
       autoRetryCount === 0 &&
@@ -553,7 +564,10 @@ export function TerminalConnectionOverlay({
   // A missing key file is fixed in the connection, never by retrying the same
   // path: Edit connection (which focuses Key path, #6589) is the primary,
   // focused action and Retry is secondary (#7900).
-  const editPrimary = phase === "failed" && errorKind === "key-missing" && canEdit;
+  // A sign-in method the server does not accept is fixed the same way
+  // (#8842): Edit connection opens the editor at the auth method.
+  const editPrimary =
+    phase === "failed" && (errorKind === "key-missing" || errorKind === "auth-method") && canEdit;
   const hostKeyRejected = phase === "failed" && errorKind === "host-key-rejected";
   // A host key revoked in known_hosts is refused on every attempt and has no
   // prompt to review (#7818): no Review key and no Retry. The refused key is
