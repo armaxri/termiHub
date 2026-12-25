@@ -280,8 +280,9 @@ def test_grade_not_installed_steps():
 
 def test_grade_connected_actions():
     row = _row(buttons=[_button("New connection"), _button(f"More actions for {NAME}")])
-    entries = ["New folder", "Refresh sessions", "DisconnectBackground sessions keep running.",
-               "Shut down agent…"]
+    entries = ["New folder", "Refresh sessions",
+               "DisconnectOnly this termiHub disconnects; the agent keeps running.",
+               "Shut down agent…Stops the agent on the host."]
     assert connected_actions_problems(row, entries) == []
     four = _row(buttons=[_button(x) for x in
                          ("New folder", "New connection", "Disconnect", "Shut down")])
@@ -532,8 +533,9 @@ class TestProductRunAgentRows(
             "connections yet. New connection' (#5851)",
             expect="#5851: the connected 'Rows connected …' row, pointed at, with a green dot, "
             "'+' and '…' at the end of the name line (the '+' shows on hover, #8042); under "
-            "it 'No connections yet. New connection' as a link; the open '…' menu lists New folder, Refresh sessions, Running sessions, "
-            "Disconnect, Shut down agent…",
+            "it 'No connections yet. New connection' as a link; the open '…' menu lists New "
+            "shell session first, New folder, Running sessions, Refresh sessions, then "
+            "Disconnect, Shut down agent… (#8522)",
         ):
             self._close_dialogs()
             agent = self.deploy_and_connect_agent(f"Rows connected {self.tag}",

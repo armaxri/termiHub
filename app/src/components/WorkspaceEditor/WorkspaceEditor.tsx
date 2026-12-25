@@ -14,21 +14,13 @@ import {
 } from "@/types/workspace";
 import { loadWorkspace } from "@/services/workspaceApi";
 import { getWorkspaceLeaves, countWorkspaceTabs } from "@/utils/workspaceLayout";
-import {
-  Button,
-  Input,
-  Field,
-  Tooltip,
-  UnsavedChangesDialog,
-  TOAST_AVOID_PROPS,
-  TOAST_AVOID_FORM_PROPS,
-  toast,
-} from "@/components/ui";
+import { Button, Input, Field, Tooltip, UnsavedChangesDialog, toast } from "@/components/ui";
 import { showUndoToast } from "@/utils/undoableDelete";
 import { frontendLog } from "@/utils/frontendLog";
 import { LayoutDesigner } from "./LayoutDesigner";
 import { WorkspaceSettingsSection } from "./WorkspaceSettingsSection";
 import { ImportedItemsSection } from "./ImportedItemsSection";
+import { ServiceEditorShell } from "@/components/ServiceEditor/ServiceEditorShell";
 import { normalizeWorkspaceSettings } from "@/services/workspaceSettings";
 import { newId } from "@/services/transport/ids";
 import { useConnectionIdChanges } from "@/hooks/useFollowConnectionIdChanges";
@@ -413,14 +405,29 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
     : `${totalLeaves} ${totalLeaves === 1 ? "panel" : "panels"}, ${totalTabs} ${totalTabs === 1 ? "tab" : "tabs"}`;
 
   return (
-    <div className="workspace-editor" data-testid="workspace-editor">
-      <div className="workspace-editor__header">
-        <h2 className="workspace-editor__title">
-          {meta.workspaceId ? "Edit workspace" : "New workspace"}
-        </h2>
-      </div>
-
-      <div className="workspace-editor__form" {...TOAST_AVOID_FORM_PROPS}>
+    // The editor shell the service editors use (#8544): only the fields scroll,
+    // so Cancel and Save stay on screen in a small window.
+    <>
+      <ServiceEditorShell
+        testId="workspace-editor"
+        isVisible
+        title={meta.workspaceId ? "Edit workspace" : "New workspace"}
+        actions={
+          <>
+            <Button variant="secondary" onClick={handleCancel} data-testid="workspace-cancel-btn">
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              // A missing name is shown on the field, not as an error toast.
+              onClick={() => (flagMissingName() ? undefined : handleSave())}
+              data-testid="workspace-save-btn"
+            >
+              Save
+            </Button>
+          </>
+        }
+      >
         <Field
           label="Name"
           htmlFor="ws-name"
@@ -617,22 +624,8 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
               : undefined
           }
         />
-      </div>
-
-      <div className="workspace-editor__actions" {...TOAST_AVOID_PROPS}>
-        <Button variant="secondary" onClick={handleCancel} data-testid="workspace-cancel-btn">
-          Cancel
-        </Button>
-        <Button
-          variant="primary"
-          // A missing name is shown on the field, not as an error toast.
-          onClick={() => (flagMissingName() ? undefined : handleSave())}
-          data-testid="workspace-save-btn"
-        >
-          Save
-        </Button>
-      </div>
+      </ServiceEditorShell>
       {unsavedDialog}
-    </div>
+    </>
   );
 }

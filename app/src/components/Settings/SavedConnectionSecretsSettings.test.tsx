@@ -136,7 +136,7 @@ describe("SavedConnectionSecretsSettings (#6965)", () => {
 
     expect(vi.mocked(toast.failure)).toHaveBeenCalledTimes(1);
     const shown = vi.mocked(toast.failure).mock.calls[0][0];
-    expect(shown.title).toBe("Couldn't forget the saved secrets of Web");
+    expect(shown.title).toBe("Couldn't forget the saved secrets of “Web”");
     expect(errorMessage(shown.reason)).toContain("store is locked");
     expect(query("saved-connection-secret-conn-a")).toBeTruthy();
   });

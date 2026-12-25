@@ -32,7 +32,7 @@ vi.mock("@/components/ui/Toast", async (importOriginal) => {
       success: vi.fn(),
       error,
       // A failure toast reads as "title — reason" through the error spy (#7012).
-      failure: (f: Parameters<typeof failureTo>[1]) => failureTo(error, f),
+      failure: vi.fn((f: Parameters<typeof failureTo>[1]) => failureTo(error, f)),
       info: vi.fn(),
       loading: vi.fn(),
       dismiss: vi.fn(),
@@ -199,12 +199,13 @@ describe("UpdateAgentDialog", () => {
     expect(props.onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  it("renders the confirm button with its leading ArrowUp icon (via ConfirmDialog)", () => {
+  it("draws the confirm button with the one update glyph (#8521)", () => {
     render(<UpdateAgentDialog {...baseProps()} />);
     const confirm = document.querySelector('[data-testid="update-agent-confirm"]');
     expect(confirm).not.toBeNull();
-    // The migration must preserve the confirm-button glyph.
-    expect(confirm!.querySelector("svg.lucide-arrow-up")).toBeTruthy();
+    // MEANING_ICONS.update, as the agent row, badge and strip draw it.
+    expect(confirm!.querySelector("svg.lucide-circle-arrow-up")).toBeTruthy();
+    expect(confirm!.querySelector("svg.lucide-arrow-up")).toBeNull();
   });
 
   it("confirms when Enter is pressed while Cancel is not focused (ConfirmDialog safe default)", async () => {
@@ -269,12 +270,16 @@ describe("UpdateAgentDialog", () => {
     expect(onUpdated).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "rolledBack", restoredVersion: "0.2.1" })
     );
-    // Not a success: the dialog stays open and the error names the kept version.
-    expect(props.onOpenChange).not.toHaveBeenCalledWith(false);
+    // Not a success, and updating again would install the same binary: the
+    // dialog closes rather than offer an Update that repeats it (#8521), and
+    // the error names the kept version.
+    expect(props.onOpenChange).toHaveBeenCalledWith(false);
+    // The parent closes it; the failure toast follows the close (#6718).
+    render(<UpdateAgentDialog {...props} open={false} />);
     expect(toast.success).not.toHaveBeenCalled();
     expect(toast.error).toHaveBeenCalledWith(
       expect.stringMatching(
-        /^Couldn't update the agent on prod-server-1 — The new version did not start; v0\.2\.1 is running again\./
+        /^Couldn't update the agent on “prod-server-1” — The new version did not start; v0\.2\.1 is running again\./
       )
     );
     // Raised once, in its own words: never the Button's generic fallback.
@@ -292,7 +297,9 @@ describe("UpdateAgentDialog", () => {
     await act(async () => {
       (document.querySelector('[data-testid="update-agent-confirm"]') as HTMLElement).click();
     });
-    expect(props.onOpenChange).not.toHaveBeenCalledWith(false);
+    expect(props.onOpenChange).toHaveBeenCalledWith(false);
+    // The parent closes it; the failure toast follows the close (#6718).
+    render(<UpdateAgentDialog {...props} open={false} />);
     expect(toast.success).not.toHaveBeenCalled();
     expect(toast.error).toHaveBeenCalledWith(
       expect.stringMatching(/^Couldn't .* — .*does not start/)
@@ -315,11 +322,13 @@ describe("UpdateAgentDialog", () => {
     expect(onUpdated).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "versionMismatch", installedVersion: "0.2.9" })
     );
-    expect(props.onOpenChange).not.toHaveBeenCalledWith(false);
+    expect(props.onOpenChange).toHaveBeenCalledWith(false);
+    // The parent closes it; the failure toast follows the close (#6718).
+    render(<UpdateAgentDialog {...props} open={false} />);
     expect(toast.success).not.toHaveBeenCalled();
     expect(toast.error).toHaveBeenCalledWith(
       expect.stringMatching(
-        /^Couldn't update the agent on prod-server-1 — The agent now reports v0\.2\.9 instead of v0\.3\.0\./
+        /^Couldn't update the agent on “prod-server-1” — The agent now reports v0\.2\.9 instead of v0\.3\.0\./
       )
     );
     expect(toast.error).toHaveBeenCalledTimes(1);
@@ -336,7 +345,9 @@ describe("UpdateAgentDialog", () => {
     await act(async () => {
       (document.querySelector('[data-testid="update-agent-confirm"]') as HTMLElement).click();
     });
-    expect(props.onOpenChange).not.toHaveBeenCalledWith(false);
+    expect(props.onOpenChange).toHaveBeenCalledWith(false);
+    // The parent closes it; the failure toast follows the close (#6718).
+    render(<UpdateAgentDialog {...props} open={false} />);
     expect(toast.success).not.toHaveBeenCalled();
     expect(toast.error).toHaveBeenCalledWith(
       expect.stringMatching(/reports v0\.2\.9 instead of v0\.3\.0/)
@@ -524,11 +535,8 @@ describe("UpdateAgentDialog", () => {
         legacyServiceCommand: LEGACY_COMMAND,
       });
       await confirm();
-      // The dialog stays open for the failure; the note waits for it to close.
-      expect(toast.info).not.toHaveBeenCalled();
-      await act(async () => {
-        (document.querySelector('[data-testid="update-agent-cancel"]') as HTMLElement).click();
-      });
+      // The failure closes the dialog (#8521); the note follows it.
+      expect(document.querySelector('[data-testid="update-agent-dialog"]')).toBeNull();
       expect(toast.info).toHaveBeenCalledWith(
         "A root service from an earlier setup is still running on prod-server-1",
         expect.objectContaining({ id: "agent-legacy-service-agent-1" })
@@ -538,22 +546,82 @@ describe("UpdateAgentDialog", () => {
     it.each([
       [
         "update_signature_rejected",
-        /^Couldn't verify the update for prod-server-1 — .*signature check/,
+        /^Couldn't verify the update for “prod-server-1” — .*signature check/,
       ],
-      ["update_unauthorized", /^Couldn't update the agent on prod-server-1 — .*isn't allowed/],
-    ])("words a %s refusal and keeps the dialog open (#7126)", async (code, pattern) => {
+      ["update_unauthorized", /^Couldn't update the agent on “prod-server-1” — .*isn't allowed/],
+    ])("words a %s refusal and closes the dialog (#7126, #8521)", async (code, pattern) => {
       mockedUpdateAgent.mockRejectedValue({
         code,
         message: "Remote agent error: refused",
         details: null,
       });
       await confirm();
-      expect(document.querySelector('[data-testid="update-agent-dialog"]')).not.toBeNull();
+      // Updating again would be refused the same way: no Update to press again.
+      expect(document.querySelector('[data-testid="update-agent-dialog"]')).toBeNull();
       expect(toast.error).toHaveBeenCalledTimes(1);
       expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(pattern));
       expect(toast.error).not.toHaveBeenCalledWith(
         expect.stringContaining("Couldn't complete that action")
       );
+    });
+
+    it.each([
+      [
+        "rolled back",
+        { kind: "rolledBack", reason: "did not start", restoredVersion: "0.2.1" },
+        "rolledBack",
+        true,
+      ],
+      [
+        "not starting",
+        { kind: "deployed", success: false, installedVersion: null },
+        "notStarting",
+        false,
+      ],
+    ] as const)(
+      "closes after a %s update and offers Set up agent… on the toast (#8521)",
+      async (_name, result, kind, exportsLog) => {
+        mockedUpdateAgent.mockResolvedValue(result as never);
+        const onSetupAgent = vi.fn();
+        await confirm({ onSetupAgent });
+        expect(document.querySelector('[data-testid="update-agent-dialog"]')).toBeNull();
+        expect(toast.failure).toHaveBeenCalledTimes(1);
+        const failure = vi.mocked(toast.failure).mock.calls[0][0];
+        expect(failure.testId).toBe(`update-agent-error-agent-1-${kind}`);
+        // Retrying would repeat it: no Retry.
+        expect(failure.retry).toBeUndefined();
+        // The next step the toast names is its button, the strip's "Set up agent…".
+        expect(failure.action?.label).toBe("Set up agent…");
+        expect(failure.action?.testId).toBe("update-agent-error-agent-1-setup");
+        failure.action?.onClick();
+        expect(onSetupAgent).toHaveBeenCalledTimes(1);
+        // The log stays one click away where it helps.
+        expect(failure.cancel?.testId).toBe(
+          exportsLog ? "update-agent-error-agent-1-diagnostics" : undefined
+        );
+      }
+    );
+
+    it("keeps the dialog open after an unexplained failure, so Update tries again", async () => {
+      mockedUpdateAgent.mockRejectedValue({
+        code: "remote_error",
+        message: "Remote agent error: Failed to apply update: Connection reset by peer",
+        details: null,
+      });
+      await confirm({ onSetupAgent: vi.fn() });
+      expect(document.querySelector('[data-testid="update-agent-dialog"]')).not.toBeNull();
+      const failure = vi.mocked(toast.failure).mock.calls[0][0];
+      expect(failure.action).toBeUndefined();
+    });
+
+    it("keeps the dialog open after a full disk: once space is freed, Update can work", async () => {
+      mockedUpdateAgent.mockRejectedValue({
+        code: "disk_full",
+        message: "No space left on device",
+        details: null,
+      });
+      await confirm();
+      expect(document.querySelector('[data-testid="update-agent-dialog"]')).not.toBeNull();
     });
 
     it("tells a refused downgrade there is nothing to do, not a failure (#8244)", async () => {
@@ -563,7 +631,8 @@ describe("UpdateAgentDialog", () => {
         details: null,
       });
       await confirm();
-      expect(document.querySelector('[data-testid="update-agent-dialog"]')).not.toBeNull();
+      // Nothing to do: the dialog closes rather than offer the same update again.
+      expect(document.querySelector('[data-testid="update-agent-dialog"]')).toBeNull();
       expect(toast.error).not.toHaveBeenCalled();
       expect(toast.info).toHaveBeenCalledWith(
         "No update needed on prod-server-1",

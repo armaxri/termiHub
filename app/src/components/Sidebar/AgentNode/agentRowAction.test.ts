@@ -3,7 +3,7 @@
  * that needs an update before it works offers Update agent… (#8268).
  */
 import { describe, expect, it } from "vitest";
-import { AGENT_ROW_ACTIONS, agentRowActionKind } from "./agentRowAction";
+import { AGENT_CONNECTED_ITEMS, AGENT_ROW_ACTIONS, agentRowActionKind } from "./agentRowAction";
 import type { AgentRowPresentation } from "./agentRowPresentation";
 
 const CONNECTED: AgentRowPresentation = { tone: "connected", label: "Connected", action: null };
@@ -38,5 +38,25 @@ describe("agentRowActionKind", () => {
       rowPresentation: { tone: "disabled", label: "Not connected", action: "connect" } as const,
     };
     expect(agentRowActionKind(view)).toBe("connect");
+  });
+});
+
+describe("AGENT_CONNECTED_ITEMS (#8522)", () => {
+  it("draws Running sessions… and New shell session apart", () => {
+    expect(AGENT_CONNECTED_ITEMS.runningSessions.Icon).not.toBe(
+      AGENT_CONNECTED_ITEMS.newShell.Icon
+    );
+  });
+
+  it("gives every item its own glyph", () => {
+    const icons = Object.values(AGENT_CONNECTED_ITEMS).map((item) => item.Icon);
+    expect(new Set(icons).size).toBe(icons.length);
+  });
+
+  it("says how Disconnect and Shut down agent… differ", () => {
+    const { disconnect, shutdown } = AGENT_CONNECTED_ITEMS;
+    expect(disconnect.description).toMatch(/agent keeps running/);
+    expect(shutdown.description).toMatch(/Stops the agent on the host/);
+    expect(disconnect.description).not.toBe(shutdown.description);
   });
 });

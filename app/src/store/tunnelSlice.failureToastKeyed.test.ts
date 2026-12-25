@@ -158,7 +158,7 @@ describe("tunnelSlice — the start-failure toast belongs to its tunnel (#6248)"
     const t1 = makeTunnel("t1", "db");
     pushView({ t1: makeState("t1", "disconnected") }, [t1]);
     await failStart("t1", [t1]);
-    expect(toastMock.error).toHaveBeenCalledWith("Couldn't start db — refused", {
+    expect(toastMock.error).toHaveBeenCalledWith("Couldn't start “db” — refused", {
       id: "loading-1",
     });
 

@@ -129,7 +129,7 @@ describe("useAgentUpdateOutcome (#7126)", () => {
     expect(toastMocks.failure).toHaveBeenCalledTimes(1);
     const raised = toastMocks.failure.mock.calls[0][0];
     expect(raised.id).toBe(TOAST_ID);
-    expect(raised.title).toBe("Couldn't update the agent on prod-box");
+    expect(raised.title).toBe("Couldn't update the agent on “prod-box”");
     expect(raised.reason).toContain("v0.3.0 is running again");
     expect(useAppStore.getState().agentUpdatesWaiting[AGENT_ID]).toBeUndefined();
     // The strip stops offering the version that did not start (#7882).

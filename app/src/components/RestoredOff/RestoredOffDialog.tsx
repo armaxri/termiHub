@@ -4,6 +4,7 @@ import {
   Button,
   Disclosure,
   Modal,
+  PickAllHeader,
   PickList,
   PickRow,
   pickActionLabel,
@@ -41,6 +42,7 @@ function stepLines(automation: Automation | undefined, library: readonly Automat
 /**
  * What the last restore left switched off (#6056): each entry with what would start it
  * and what it does, nothing ticked, and one action that turns on what was read.
+ * The shared {@link PickAllHeader} over the rows ticks or clears them all (#8547).
  */
 export function RestoredOffDialog({ open, entries, onLater, onDone }: RestoredOffDialogProps) {
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
@@ -159,6 +161,13 @@ export function RestoredOffDialog({ open, entries, onLater, onDone }: RestoredOf
           These would start by themselves, so the restore switched them off on this computer. Tick
           what you want to run here; the rest stays off.
         </p>
+        <PickAllHeader
+          total={rows.length}
+          ticked={rows.filter((r) => chosen.has(r.key)).length}
+          onCheckedChange={(on) => setChosen(new Set(on ? rows.map((r) => r.key) : []))}
+          noun={{ one: "entry", many: "entries" }}
+          testIdPrefix="restored-off"
+        />
         <PickList>
           {rows.map(({ entry, key, hosts, gone, connects, steps }) => {
             const reason = errors.get(key);

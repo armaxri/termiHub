@@ -7,10 +7,13 @@ import { showSchedulesInSidebar } from "@/components/AutomationSidebar/automatio
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { BLOCKED_WORD } from "@/components/Sidebar/wordMark";
 import { t } from "@/i18n/catalog";
+import { schedulesBlockedCount } from "@/utils/attention";
+import { countOf } from "@/utils/joinWords";
 import { StatusBarCount } from "./StatusBarLabel";
 /**
  * Status-bar indicator for scheduled runs: "N schedules on"
- * while any schedule is enabled — scheduled runs type into remote hosts
+ * while any schedule is enabled ("1 of 3 schedules blocked" when some cannot
+ * start, #8539) — scheduled runs type into remote hosts
  * unattended, so their existence must always be visible — or "Schedules
  * paused" under the global pause. Clicking it opens the Schedules section of
  * the Automations sidebar, where the schedules are managed. Renders nothing when no schedule is enabled.
@@ -27,13 +30,15 @@ export function ScheduleStatus() {
   // Something is blocked: the bar says so first, in the warning colour
   // (#6390), so its short form is that colour and the warning count (#6421).
   const warning = !paused && (blocked > 0 || !!concern);
-  const onText = `${enabled} schedule${enabled === 1 ? "" : "s"} on${running ? " · running" : ""}`;
+  const runningText = running ? " · running" : "";
+  const onText = `${countOf(enabled, "schedule")} on${runningText}`;
   const label = paused
     ? "Schedules paused"
     : blocked > 0
-      ? `${blocked} schedule${blocked === 1 ? "" : "s"} ${t(BLOCKED_WORD).toLowerCase()} · ${enabled} on${
-          running ? " · running" : ""
-        }${concern ? ` · ${concern}` : ""}`
+      ? // Each schedule counted once (#8539): "1 of 3 schedules blocked".
+        `${schedulesBlockedCount(blocked, enabled, t(BLOCKED_WORD).toLowerCase())}${runningText}${
+          concern ? ` · ${concern}` : ""
+        }`
       : concern
         ? `${concern} · ${onText}`
         : onText;

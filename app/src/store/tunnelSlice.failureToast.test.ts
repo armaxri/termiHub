@@ -136,7 +136,7 @@ describe("tunnelSlice — first-connect failure toast (#2169)", () => {
 
     pushView({ t1: makeState("t1", "error", "connection refused") }, [t1]);
     expect(toastMock.error).toHaveBeenCalledTimes(1);
-    expect(toastMock.error.mock.calls[0][0]).toContain("Couldn't start db");
+    expect(toastMock.error.mock.calls[0][0]).toContain("Couldn't start “db”");
     expect(toastMock.error.mock.calls[0][0]).toContain("connection refused");
   });
 
@@ -190,7 +190,7 @@ describe("tunnelSlice — first-connect failure toast (#2169)", () => {
     pushView({ t1: makeState("t1", "connecting") }, [t1]);
     pushView({ t1: makeState("t1", "error", "auth failed") }, [t1]);
     expect(toastMock.error).toHaveBeenCalledTimes(1);
-    expect(toastMock.error.mock.calls[0][0]).toContain("Couldn't reconnect db");
+    expect(toastMock.error.mock.calls[0][0]).toContain("Couldn't reconnect “db”");
   });
 
   it("scopes the watch to the current session — a re-subscribe clears pending watches", async () => {

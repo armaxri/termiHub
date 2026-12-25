@@ -311,6 +311,39 @@ describe("ConfirmDialog", () => {
     expect(onChange).toHaveBeenCalledTimes(1);
   });
 
+  it("says under the opt-out what it does from now on when given a hint (#8547)", () => {
+    render(
+      <ConfirmDialog
+        open
+        title="T"
+        message="M"
+        dontAskAgain={{ checked: false, onChange: vi.fn(), hint: "From now on, X." }}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    );
+    const hint = document.querySelector(
+      '[data-testid="confirm-dialog-dont-ask-again-hint"]'
+    ) as HTMLElement;
+    expect(hint.textContent).toBe("From now on, X.");
+    expect(dontAskAgain().getAttribute("aria-describedby")).toBe(hint.id);
+  });
+
+  it("draws no hint line without a hint", () => {
+    render(
+      <ConfirmDialog
+        open
+        title="T"
+        message="M"
+        dontAskAgain={{ checked: false, onChange: vi.fn() }}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    );
+    expect(document.querySelector('[data-testid="confirm-dialog-dont-ask-again-hint"]')).toBeNull();
+    expect(dontAskAgain().hasAttribute("aria-describedby")).toBe(false);
+  });
+
   // The opt-out takes effect on Confirm, so it must read as a checkbox and not
   // as a switch — a switch tells the user it applied the moment it was flipped.
   it("exposes the don't-ask-again opt-out as a checkbox, not a switch", () => {

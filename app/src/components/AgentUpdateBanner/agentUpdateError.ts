@@ -1,11 +1,12 @@
 import { Info } from "lucide-react";
-import { toast } from "@/components/ui";
+import { toast, type ToastFailure } from "@/components/ui";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import type { IpcErrorCode } from "@/types/generated/IpcErrorCode";
 import { backendErrorMessage, parseBackendError } from "@/utils/backendErrorCode";
 import { useDiagnosticsDialogStore } from "@/components/Diagnostics/diagnosticsDialogStore";
 import { t, tf } from "@/i18n/catalog";
 import type { AgentUpdateFailureKind } from "./agentUpdateFailureKind";
+import { quoteName } from "@/utils/joinWords";
 
 export type { AgentUpdateFailureKind } from "./agentUpdateFailureKind";
 export { AGENT_UPDATE_FAILURE_KINDS } from "./agentUpdateFailureKind";
@@ -138,13 +139,13 @@ export function describeAgentUpdateFailure(
     targetVersion,
   }: AgentUpdateFailureContext
 ): AgentUpdateFailureCopy {
-  const title = `Couldn't update the agent on ${agentName}`;
+  const title = `Couldn't update the agent on ${quoteName(agentName)}`;
   switch (kind) {
     case "signature":
       return {
         // The name is in the title, so the reason keeps its next step within
         // the toast's length cap however long the name is (#8259).
-        title: `Couldn't verify the update for ${agentName}`,
+        title: `Couldn't verify the update for ${quoteName(agentName)}`,
         summary: "The new version failed its signature check. Nothing was changed.",
         nextStep: refusedNextStep("signature"),
         retryable: false,
@@ -323,6 +324,37 @@ function refusedNextStep(kind: AgentUpdateFailureKind): string {
   return t((REFUSED_STRIP[kind] ?? REFUSED_STRIP.signature!).next);
 }
 
+/**
+ * Kinds whose next step is setting the agent up again (#8521): the refused
+ * kinds whose strip offers "Set up agent…", and a new version that does not
+ * start or reports another version, whose next step names it too. Their
+ * toast offers the same "Set up agent…" the strip does, so the next step it
+ * names is one click away.
+ */
+const SETUP_KINDS: ReadonlySet<AgentUpdateFailureKind> = new Set([
+  ...(Object.keys(REFUSED_STRIP) as AgentUpdateFailureKind[]).filter(
+    (kind) => REFUSED_STRIP[kind]?.action === "setup"
+  ),
+  "notStarting",
+  "versionMismatch",
+]);
+
+/** Whether the next step for a failure of `kind` is setting the agent up again (#8521). */
+export function offersSetup(kind: AgentUpdateFailureKind): boolean {
+  return SETUP_KINDS.has(kind);
+}
+
+/**
+ * Whether updating again would end the same way (#8521): a refused version, a
+ * new version that does not start or that reports another version. The
+ * Update agent dialog then closes instead of offering Update again; only a
+ * full disk (once space is freed) and an unexplained failure (Retry) can go
+ * another way.
+ */
+export function updateAgainRepeats(kind: AgentUpdateFailureKind): boolean {
+  return isRefusedKind(kind) || kind === "notStarting" || kind === "versionMismatch";
+}
+
 /** The strip copy for a version refused with `kind` (see {@link isRefusedKind}). */
 export function describeRefusedUpdate(
   kind: AgentUpdateFailureKind,
@@ -355,20 +387,34 @@ function plainReason(reason: string | undefined): string | undefined {
   return text ? text.charAt(0).toUpperCase() + text.slice(1) : undefined;
 }
 
+/** How {@link reportAgentUpdateFailure} raises its toast. */
+export interface AgentUpdateFailureOptions {
+  /** Test id base: the toast is `<testId>-<kind>`, its buttons `<testId>-retry|setup|diagnostics`. */
+  testId: string;
+  /** Explicit toast id, to replace a progress toast in place. */
+  id?: string;
+  /** Run the update again; offered as "Retry" only where the kind allows it. */
+  onRetry?: () => void;
+  /** Open the agent's setup; offered as "Set up agent…" where that is the next step (#8521). */
+  onSetupAgent?: () => void;
+}
+
 /**
  * Raise an agent update that did not happen (#7126) in its kind's meaning
  * ({@link agentUpdateOutcomeMeaning}, #8244). A failure is a
  * {@link toast.failure}: the kind's "Couldn't …" title, its sentence and next
  * step as the reason, and "Retry" (calling `onRetry`) only where the kind
- * allows it. A kind whose next step reads the agent's log offers "Export
- * diagnostics…", which bundles it (#7882). Never the async Button's generic
+ * allows it. A kind whose next step is setting the agent up again offers
+ * "Set up agent…" (calling `onSetupAgent`, #8521), the strip's own action. A
+ * kind whose next step reads the agent's log offers "Export diagnostics…",
+ * which bundles it (#7882), beside "Set up agent…" when both apply. Never the async Button's generic
  * "Couldn't complete that action". An info outcome (a downgrade: nothing to
  * do) is a neutral {@link toast.info} with its sentence and next step.
  */
 export function reportAgentUpdateFailure(
   kind: AgentUpdateFailureKind,
   context: AgentUpdateFailureContext,
-  options: { testId: string; id?: string; onRetry?: () => void }
+  options: AgentUpdateFailureOptions
 ): void {
   const copy = describeAgentUpdateFailure(kind, context);
   if (agentUpdateOutcomeMeaning(kind) === "info") {
@@ -380,6 +426,21 @@ export function reportAgentUpdateFailure(
     });
     return;
   }
+  const setup: ToastFailure["action"] =
+    options.onSetupAgent && offersSetup(kind)
+      ? {
+          label: t("agent.update.refused.setup"),
+          onClick: options.onSetupAgent,
+          testId: `${options.testId}-setup`,
+        }
+      : undefined;
+  const diagnostics: ToastFailure["action"] = LOG_KINDS.has(kind)
+    ? {
+        label: t("agent.update.exportDiagnostics"),
+        onClick: () => useDiagnosticsDialogStore.getState().setExportOpen(true),
+        testId: `${options.testId}-diagnostics`,
+      }
+    : undefined;
   toast.failure({
     id: options.id,
     title: copy.title,
@@ -387,13 +448,9 @@ export function reportAgentUpdateFailure(
     testId: `${options.testId}-${kind}`,
     retry: copy.retryable ? options.onRetry : undefined,
     retryTestId: `${options.testId}-retry`,
-    action: LOG_KINDS.has(kind)
-      ? {
-          label: t("agent.update.exportDiagnostics"),
-          onClick: () => useDiagnosticsDialogStore.getState().setExportOpen(true),
-          testId: `${options.testId}-diagnostics`,
-        }
-      : undefined,
+    // The next step's own action leads; the log is the secondary one.
+    action: setup ?? diagnostics,
+    cancel: setup ? diagnostics : undefined,
   });
 }
 
@@ -401,7 +458,7 @@ export function reportAgentUpdateFailure(
 export function reportAgentUpdateError(
   err: unknown,
   context: AgentUpdateFailureContext,
-  options: { testId: string; id?: string; onRetry?: () => void }
+  options: AgentUpdateFailureOptions
 ): AgentUpdateFailureKind {
   const kind = agentUpdateFailureKind(err);
   reportAgentUpdateFailure(kind, { ...context, reason: backendErrorMessage(err) }, options);

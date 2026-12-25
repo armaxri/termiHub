@@ -1,6 +1,8 @@
 import { toastingSaveFailure } from "@/utils/credentialSaveFailure";
 import { toastConnectCanceledNotice } from "@/utils/connectCanceledToast";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
+import { t } from "@/i18n/catalog";
+import { useConnectAgent } from "@/hooks/useConnectAgent";
 import { useState, useCallback, useEffect, useRef, useMemo, useId } from "react";
 import { confirmOnceSaved } from "@/services/savedConnectionTrust";
 import { announceSessionsOnOldSettings } from "@/store/savedConnectionSessions";
@@ -151,6 +153,7 @@ import { partitionConnectionTypes } from "@/utils/pluginConnectionTypes";
 import { isWindows } from "@/utils/platform";
 import "./ConnectionEditor.css";
 import { errorMessage } from "@/utils/errorMessage";
+import { connectFailureTitle } from "@/utils/failureTitles";
 import { requestRemoteAgentReveal } from "@/components/Sidebar/remoteAgentReveal";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -339,6 +342,8 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   const isPortableMode = useAppStore((s) => s.isPortableMode);
   const setEditorDirty = useAppStore((s) => s.setEditorDirty);
   const renameTab = useAppStore((s) => s.renameTab);
+  // The Agent page's Connect agent, as on the agent's row (#8518).
+  const connectAgent = useConnectAgent();
   const retargetConnectionEditorFolder = useAppStore((s) => s.retargetConnectionEditorFolder);
   const pendingCloseRequest = useAppStore((s) => s.pendingCloseRequest);
   const setPendingCloseRequest = useAppStore((s) => s.setPendingCloseRequest);
@@ -771,6 +776,18 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     // Runs on the resolved record changing only; the draft values are read as of then.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [existingConnection]);
+
+  // A remote agent renamed while its editor is open (F2 on its row, #8468):
+  // the tab keeps naming it, as a saved connection's does (#8517).
+  const followedAgentNameRef = useRef(existingAgent?.name);
+  useEffect(() => {
+    const prevName = followedAgentNameRef.current;
+    followedAgentNameRef.current = existingAgent?.name;
+    if (isAgentDefinitionMode || !existingAgent || prevName === undefined) return;
+    if (prevName === existingAgent.name) return;
+    const tab = useAppStore.getState().tabContent[tabId];
+    if (tab?.title === `Edit: ${prevName}`) renameTab(tabId, `Edit: ${existingAgent.name}`);
+  }, [existingAgent, isAgentDefinitionMode, renameTab, tabId]);
 
   // A new agent connection opened before the agent reported its own session
   // types could only offer this computer's tunnelled VNC/RDP types, so it
@@ -1723,7 +1740,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       if (!(err instanceof PromptCanceledError) && !(err instanceof AlreadyReportedError)) {
         frontendLog("connection_editor", `Save and connect failed: ${errorMessage(err)}`);
         toast.failure({
-          title: `Couldn't connect “${name.trim() || "the connection"}”`,
+          title: connectFailureTitle(name),
           reason: err,
         });
       }
@@ -2572,6 +2589,8 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
             settings={agentSettings}
             onChange={agentSettingsField.onChange}
             capabilities={existingAgent?.capabilities}
+            agent={existingAgent}
+            onConnect={existingAgent ? () => void connectAgent(existingAgent.id) : undefined}
           />
         );
     }
@@ -2632,7 +2651,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
             : "New agent connection"
           : isAgentTransportMode
             ? existingAgent
-              ? "Edit remote agent"
+              ? t("agent.action.edit")
               : "New remote agent"
             : existingConnection
               ? "Edit connection"

@@ -142,6 +142,23 @@ export const CHECKED_TITLES: Record<string, Record<string, string>> = {
   "store/slices/macrosSlice.ts": {
     "summary.message": "macroFanout.test.ts checks every describeMacroFanoutOutcome error title",
   },
+  // The one connect / reconnect failure title (#8558).
+  "components/ConnectionEditor/ConnectionEditor.tsx": {
+    "connectFailureTitle(name)": "failureTitles.test.ts checks connectFailureTitle",
+  },
+  "components/Sidebar/AgentNode/useAgentConnection.ts": {
+    "connectFailureTitle(agent.name)": "failureTitles.test.ts checks connectFailureTitle",
+  },
+  "hooks/useConnectAgent.ts": {
+    "connectFailureTitle(agent.name)": "failureTitles.test.ts checks connectFailureTitle",
+  },
+  "store/slices/agentsSlice.ts": {
+    "reconnectFailureTitle(agentDisplayName(agentId))":
+      "failureTitles.test.ts checks reconnectFailureTitle",
+  },
+  "utils/connectSavedConnection.ts": {
+    "connectFailureTitle(connection.name)": "failureTitles.test.ts checks connectFailureTitle",
+  },
   "components/ui/Toast/toast.ts": {
     // `toast.failure` hands its own title on; the guard reads it at each call.
     title: "toast.failure's title, read at every toast.failure call",

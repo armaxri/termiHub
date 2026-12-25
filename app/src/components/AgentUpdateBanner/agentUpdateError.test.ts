@@ -8,7 +8,9 @@ import {
   describeAgentUpdateFailure,
   describeRefusedUpdate,
   isRefusedKind,
+  offersSetup,
   reportAgentUpdateFailure,
+  updateAgainRepeats,
 } from "./agentUpdateError";
 import { useDiagnosticsDialogStore } from "@/components/Diagnostics/diagnosticsDialogStore";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
@@ -91,7 +93,7 @@ describe("describeAgentUpdateFailure (#7126)", () => {
 
   it("keeps a refused signature distinct and never offers to retry it", () => {
     const copy = describeAgentUpdateFailure("signature", CTX);
-    expect(copy.title).toBe("Couldn't verify the update for prod-box");
+    expect(copy.title).toBe("Couldn't verify the update for “prod-box”");
     expect(copy.summary).toContain("signature");
     expect(copy.summary).toContain("Nothing was changed.");
     expect(copy.retryable).toBe(false);
@@ -243,6 +245,61 @@ describe("reportAgentUpdateFailure (#7882)", () => {
       expect(raised.retry).toBeUndefined();
       expect(raised.action).toBeUndefined();
     }
+  });
+
+  it.each([
+    "signature",
+    "unauthorized",
+    "noWriteAccess",
+    "rolledBack",
+    "notStarting",
+    "versionMismatch",
+  ] as const)("offers Set up agent… after %s, the next step it names (#8521)", (kind) => {
+    const onSetupAgent = vi.fn();
+    reportAgentUpdateFailure(kind, CTX, { testId: "t", onRetry: () => {}, onSetupAgent });
+    const raised = toastMocks.failure.mock.calls[0][0];
+    expect(raised.retry).toBeUndefined();
+    // The strip's own label: one action, one name.
+    expect(raised.action.label).toBe("Set up agent…");
+    expect(raised.action.testId).toBe("t-setup");
+    raised.action.onClick();
+    expect(onSetupAgent).toHaveBeenCalledTimes(1);
+    // The log, where its next step reads it, is the secondary button.
+    if (kind === "rolledBack" || kind === "versionMismatch") {
+      expect(raised.cancel.testId).toBe("t-diagnostics");
+    } else {
+      expect(raised.cancel).toBeUndefined();
+    }
+    // The reason names setting the agent up again, which the button does.
+    expect(raised.reason).toMatch(/set the agent up again/i);
+  });
+
+  it("offers Set up agent… only where setting up again is the next step (#8521)", () => {
+    expect(AGENT_UPDATE_FAILURE_KINDS.filter(offersSetup)).toEqual([
+      "signature",
+      "unauthorized",
+      "noWriteAccess",
+      "rolledBack",
+      "notStarting",
+      "versionMismatch",
+    ]);
+    for (const kind of ["diskFull", "failed"] as const) {
+      toastMocks.failure.mockClear();
+      reportAgentUpdateFailure(kind, CTX, { testId: "t", onSetupAgent: () => {} });
+      expect(toastMocks.failure.mock.calls[0][0].action).toBeUndefined();
+    }
+  });
+
+  it("names the outcomes that updating again would repeat (#8521)", () => {
+    expect(AGENT_UPDATE_FAILURE_KINDS.filter(updateAgainRepeats)).toEqual([
+      "signature",
+      "downgrade",
+      "unauthorized",
+      "noWriteAccess",
+      "rolledBack",
+      "notStarting",
+      "versionMismatch",
+    ]);
   });
 
   it("offers Retry for an unexplained failure", () => {

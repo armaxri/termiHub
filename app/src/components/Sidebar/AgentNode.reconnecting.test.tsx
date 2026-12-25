@@ -179,7 +179,9 @@ describe("AgentNode — a reconnecting agent row (#7125)", () => {
     await act(async () => (byTestId(`agent-stop-reconnecting-${AGENT_ID}`) as HTMLElement).click());
     await flush();
     await flush();
-    expect(toastError).toHaveBeenCalledWith("Couldn't stop reconnecting to Build box — agent hung");
+    expect(toastError).toHaveBeenCalledWith(
+      "Couldn't stop reconnecting to “Build box” — agent hung"
+    );
   });
 
   it.each(["connected", "connecting", "disconnected"] as const)(
@@ -253,7 +255,7 @@ describe("AgentNode — a reconnecting agent row (#7125)", () => {
     await act(async () => (byTestId(`agent-cancel-connect-${AGENT_ID}`) as HTMLElement).click());
     await flush();
     expect(toastError).toHaveBeenCalledWith(
-      "Couldn't abort the connect to Build box — no connect in flight"
+      "Couldn't abort the connect to “Build box” — no connect in flight"
     );
   });
 });

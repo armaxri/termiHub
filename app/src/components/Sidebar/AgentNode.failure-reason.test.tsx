@@ -133,7 +133,7 @@ describe("AgentNode — a failed agent says why in its row (#6160)", () => {
   it("shows the reason and its next step under the header, without hovering", () => {
     renderAgent(makeAgent({ lastError: "[thub-code:unreachable] connect timed out" }));
     expect(reasonRow()?.textContent).toContain("Host unreachable: edge.example.");
-    expect(q(`agent-reason-step-edit-${AGENT_ID}`)?.textContent).toBe("Edit connection");
+    expect(q(`agent-reason-step-edit-${AGENT_ID}`)?.textContent).toBe("Edit remote agent");
     expect(q(`agent-reason-step-details-${AGENT_ID}`)?.textContent).toBe("Show error");
   });
 

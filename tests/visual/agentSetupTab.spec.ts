@@ -9,6 +9,7 @@
  * #8282: the setup tab's mark draws what its notice draws: the failure octagon
  * for a failed setup, the stop glyph for a cancelled one, as soon as the strip
  * says it, while the shell is still open (#8285) and once it ended.
+ * #8520: once the setup has its outcome, no loading toast spins beside it.
  * At the default and the minimum window, in dark and light, audited for layout.
  *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts agentSetupTab.spec --workers=1`.
@@ -69,6 +70,10 @@ async function installAgent(
   // The dialog steps aside: the setup tab under it is what this shows.
   await page.keyboard.press("Escape");
   await expect(page.locator("[role=dialog]")).toHaveCount(0);
+  // #8520: the setup has its outcome, so no "Setting up the agent…" toast spins beside it.
+  await expect(
+    page.locator("[data-sonner-toast]", { hasText: "Setting up the agent" })
+  ).toHaveCount(0);
 }
 
 /** The lucide glyph (`lucide-octagon-x`) the first svg under `selector` draws. */
