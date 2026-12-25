@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useCloseEllipsisGap } from "@/hooks/useCloseEllipsisGap";
 import { hasDottedNumber } from "@/utils/networkToolTabTitle";
+import { rectToLayoutScale, toLayoutPx } from "@/utils/interfaceZoom";
 import { textMeasurer } from "@/utils/textMeasure";
 import {
   TAB_STRIP_MIN_TABS,
@@ -82,18 +83,26 @@ export function TabTitle({ title: shown, tabId, otherTitles = "", onFloorChange 
       const head = headRef.current;
       const tab = titleEl.parentElement;
       if (!head || !tab) return;
-      const box = titleEl.getBoundingClientRect();
+      // Rects are viewport px; the strip's width and the text measurer are
+      // layout px, which the interface zoom scales (#8738).
+      const scale = rectToLayoutScale();
+      const box = toLayoutPx(titleEl.getBoundingClientRect(), scale);
       // The counter's own slot (#6736): the name is cut to the room beside it,
       // and the tab is that much wider than its twin.
-      const counterWidth = counterRef.current?.getBoundingClientRect().width ?? 0;
+      const counterWidth = toLayoutPx(
+        counterRef.current?.getBoundingClientRect().width ?? 0,
+        scale
+      );
       const reserve = counterWidth > 0 ? Math.ceil(counterWidth) : 0;
       // The room from the title's start, up to the counter (or the title's end).
-      const available = box.right - head.getBoundingClientRect().left - counterWidth;
+      const available =
+        box.right - toLayoutPx(head.getBoundingClientRect().left, scale) - counterWidth;
       // Twins compare names alone, so both cut the name the same way (#6736).
       const others = otherNames(otherTitles);
       // Everything in the tab besides the title text and the counter: icons,
       // padding, close.
-      const chrome = tab.getBoundingClientRect().width - available - counterWidth;
+      const chrome =
+        toLayoutPx(tab.getBoundingClientRect().width, scale) - available - counterWidth;
       // A full strip should still hold a few whole tabs (#6403 review).
       // A pinned tab (#7073) sits outside the scroller: it measures the strip.
       const strip =

@@ -4,7 +4,7 @@ import { DndContext, DragEndEvent } from "@dnd-kit/core";
 import { DND_KEYBOARD_ROUTE, useDndSetup } from "@/components/ui/dndSetup";
 import { pointerDragAttributes } from "@/components/ui/dragAttributes";
 import { SortableContext, horizontalListSortingStrategy, useSortable } from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
+import { sortableTransform } from "@/components/ui/sortableTransform";
 import { useAppStore } from "@/store/appStore";
 import { useActiveTabGroupId, useLayoutTabGroups } from "@/store/layoutSelectors";
 import { TabGroup } from "@/types/terminal";
@@ -28,6 +28,7 @@ import "./TabGroupChips.css";
 import { CutName } from "@/components/ui/TruncatedText";
 import { useEdgeOverflowMarks } from "@/hooks/useEdgeOverflowMarks";
 import { cutNameMinWidth } from "@/utils/ellipsisGap";
+import { rectToLayoutScale, toLayoutPx } from "@/utils/interfaceZoom";
 import { chipsInView } from "@/utils/chipOverflow";
 import { TabGroupOverflowMenu } from "./TabGroupOverflowMenu";
 import { MoveLeftRightItems, TabManagementColor } from "./TabManagementMenu";
@@ -234,10 +235,13 @@ function useChipOverflow(
         prev.length === next.length && prev.every((id, i) => id === next[i]) ? prev : next
       );
     if (!strip || !showChips) return update([]);
+    // Rects are viewport px; the strip's width, padding and a chip's written
+    // min-width are layout px, which the interface zoom scales (#8738).
+    const scale = rectToLayoutScale();
     for (const chip of strip.querySelectorAll<HTMLElement>(".tab-group-chip[data-tab-group-id]")) {
       const id = chip.dataset.tabGroupId ?? "";
       const min = parseFloat(chip.style.minWidth);
-      const width = min > 0 ? min : chip.getBoundingClientRect().width;
+      const width = min > 0 ? min : toLayoutPx(chip.getBoundingClientRect().width, scale);
       widths.current.set(id, {
         name: chip.dataset.tabGroupName ?? "",
         mark: chip.dataset.tabGroupActivity ?? "",
@@ -245,7 +249,10 @@ function useChipOverflow(
       });
     }
     const more = strip.querySelector<HTMLElement>(".tab-group-chips__more");
-    if (more) moreWidth.current = more.getBoundingClientRect().width || moreWidth.current;
+    if (more) {
+      moreWidth.current =
+        toLayoutPx(more.getBoundingClientRect().width, scale) || moreWidth.current;
+    }
     const known = tabGroups.map((g) => {
       const w = widths.current.get(g.id);
       const mark = activityByGroup.get(g.id)?.mark ?? "";
@@ -260,7 +267,7 @@ function useChipOverflow(
       strip.clientWidth -
       px(style.paddingLeft) -
       px(style.paddingRight) -
-      (add ? add.getBoundingClientRect().width + gap : 0);
+      (add ? toLayoutPx(add.getBoundingClientRect().width, scale) + gap : 0);
     const inView = chipsInView({
       widths: known as number[],
       activeIndex: tabGroups.findIndex((g) => g.id === activeId),
@@ -307,7 +314,12 @@ function chipChrome(chip: HTMLElement, name: HTMLElement): number {
     px(style.paddingRight) +
     px(style.borderLeftWidth) +
     px(style.borderRightWidth);
-  return others.reduce((sum, c) => sum + c.getBoundingClientRect().width, box + gaps);
+  // Rects are viewport px; the result is written as a layout-px min-width (#8738).
+  const scale = rectToLayoutScale();
+  return others.reduce(
+    (sum, c) => sum + toLayoutPx(c.getBoundingClientRect().width, scale),
+    box + gaps
+  );
 }
 
 /** The actions a tab-group chip's menu is built from (#8362). */
@@ -518,7 +530,7 @@ function TabGroupChip({
   }, [group.name, siblingKey, renaming, activity?.mark]);
 
   const style: React.CSSProperties = {
-    transform: CSS.Transform.toString(transform),
+    transform: sortableTransform(transform),
     transition,
     opacity: isDragging ? 0.5 : undefined,
   };

@@ -8,6 +8,7 @@ import React, {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { layoutRectOf } from "@/utils/interfaceZoom";
 import {
   computeStatusBarCollapse,
   type CollapseResult,
@@ -120,11 +121,15 @@ function own<T extends Element>(home: HTMLElement, selector: string): T[] {
   );
 }
 
-/** An item's width without the status items nested in it (host stats' metrics). */
+/**
+ * An item's width without the status items nested in it (host stats' metrics).
+ * Every width here is layout px, the units of the bar's `clientWidth`, so a
+ * zoomed bar fills up before items move into "+N" (#8738).
+ */
 function ownWidth(home: HTMLElement): number {
-  let width = home.getBoundingClientRect().width;
+  let width = layoutRectOf(home).width;
   for (const nested of own<HTMLElement>(home, SLOT_SELECTOR)) {
-    const w = nested.getBoundingClientRect().width;
+    const w = layoutRectOf(nested).width;
     if (w > 0) width -= w + gapOf(nested.parentElement?.parentElement ?? null);
   }
   return Math.max(0, width);
@@ -147,7 +152,7 @@ function shortHostHeadWidth(head: HTMLElement): number {
 function hostHeadDelta(label: HTMLElement, compact: boolean): number {
   const head = label.querySelector<HTMLElement>(".ui-truncate__head");
   if (!head) return 0;
-  const shown = head.getBoundingClientRect().width;
+  const shown = layoutRectOf(head).width;
   // An estimate until the bar has shown it whole: the layout keeps that width.
   if (compact) return Math.max(0, head.scrollWidth - shown);
   return Math.max(0, shown - shortHostHeadWidth(head));
@@ -161,7 +166,7 @@ function hostHeadDelta(label: HTMLElement, compact: boolean): number {
 function labelsDelta(home: HTMLElement, compact: boolean): number {
   let delta = 0;
   for (const label of own<HTMLElement>(home, ".status-bar__label")) {
-    const shown = label.getBoundingClientRect().width;
+    const shown = layoutRectOf(label).width;
     if (label.classList.contains("status-bar__label--host")) {
       delta += hostHeadDelta(label, compact);
     } else if (label.classList.contains("status-bar__label--shrink")) {
@@ -284,12 +289,11 @@ export function useStatusBarCollapse(
       bar.clientWidth -
       (parseFloat(style.paddingLeft) || 0) -
       (parseFloat(style.paddingRight) || 0) -
-      (centerRef.current?.getBoundingClientRect().width ?? 0) -
+      (centerRef.current ? layoutRectOf(centerRef.current).width : 0) -
       1;
     const button = overflowButtonRef.current;
-    if (button && button.getBoundingClientRect().width > 0) {
-      overflowWidth.current = button.getBoundingClientRect().width;
-    }
+    const buttonWidth = button ? layoutRectOf(button).width : 0;
+    if (buttonWidth > 0) overflowWidth.current = buttonWidth;
 
     const all = inBarOrder(Array.from(entries.current.values()));
     const slots = all

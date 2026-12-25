@@ -8,7 +8,7 @@ import {
   useSortable,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
+import { sortableTransform } from "@/components/ui/sortableTransform";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
@@ -445,7 +445,7 @@ function SortableEntryRow({
   });
 
   const style: React.CSSProperties = {
-    transform: CSS.Transform.toString(transform),
+    transform: sortableTransform(transform),
     transition,
     opacity: isDragging ? 0.5 : undefined,
   };

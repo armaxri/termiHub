@@ -2,6 +2,7 @@ import { afterEach, describe, it, expect } from "vitest";
 import {
   FLOATING_ZOOM_VAR,
   floatingZoomCompensation,
+  layoutRectOf,
   rectToLayoutScale,
   toLayoutPx,
   toViewportPx,
@@ -128,5 +129,40 @@ describe("rectToLayoutScale / toLayoutPx (#8728)", () => {
     const zoom = 1.25;
     const left = toLayoutPx(500, zoom);
     expect(left * zoom).toBe(500);
+  });
+});
+
+describe("layoutRectOf (#8738)", () => {
+  afterEach(() => {
+    document.documentElement.style.removeProperty(FLOATING_ZOOM_VAR);
+  });
+
+  const source = (x: number, y: number, w: number, h: number) => ({
+    getBoundingClientRect: () => new DOMRect(x, y, w, h),
+  });
+
+  it("reads a rect in layout px with the published ratio", () => {
+    const el = source(125, 25, 250, 50);
+    expect(layoutRectOf(el).width).toBe(250);
+    document.documentElement.style.setProperty(FLOATING_ZOOM_VAR, "1.25");
+    expect(layoutRectOf(el)).toEqual({
+      left: 100,
+      top: 20,
+      right: 300,
+      bottom: 60,
+      width: 200,
+      height: 40,
+    });
+  });
+
+  it("takes an explicit ratio for many reads in one pass", () => {
+    expect(layoutRectOf(source(0, 0, 300, 30), 1.5).width).toBe(200);
+  });
+
+  it("makes a rect comparable with a layout width at 150 %", () => {
+    // An item 120 layout px wide in a bar 120 layout px wide fits: its rect
+    // reads 180 viewport px, which compared raw would not.
+    const item = source(0, 0, 180, 20);
+    expect(layoutRectOf(item, 1.5).width <= 120).toBe(true);
   });
 });

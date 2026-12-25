@@ -21,6 +21,8 @@
  * Everything else is measured with the probe, as before.
  */
 
+import { layoutRectOf } from "./interfaceZoom";
+
 /** One CSS pixel in layout units: the browser lays boxes out in 1/64 px. */
 const LAYOUT_UNIT = 64;
 
@@ -29,14 +31,18 @@ export function ceilToLayoutUnit(px: number): number {
   return Math.ceil(px * LAYOUT_UNIT - 1e-6) / LAYOUT_UNIT;
 }
 
-/** The width of `text` laid out in a hidden probe in `el` (one forced reflow). */
+/**
+ * The width of `text` laid out in a hidden probe in `el` (one forced reflow),
+ * in layout px like a canvas advance and `clientWidth` (#8738): the rect is
+ * viewport px, which the interface zoom scales.
+ */
 export function domTextWidthIn(el: HTMLElement, text: string): number {
   const probe = document.createElement("span");
   probe.textContent = text;
   probe.style.cssText =
     "position:absolute;visibility:hidden;white-space:pre;left:0;top:0;pointer-events:none";
   el.appendChild(probe);
-  const width = probe.getBoundingClientRect().width;
+  const width = layoutRectOf(probe).width;
   probe.remove();
   return width;
 }

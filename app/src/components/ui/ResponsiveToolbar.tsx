@@ -1,6 +1,7 @@
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, MoreHorizontal } from "lucide-react";
 import { useElementWidth } from "@/hooks/useElementWidth";
+import { layoutRectOf, rectToLayoutScale } from "@/utils/interfaceZoom";
 import { Button } from "./Button";
 import {
   DropdownMenuContent,
@@ -311,11 +312,14 @@ export function ResponsiveToolbar({
     const root = rootRef.current;
     const nodes = measure ? Array.from(measure.children) : [];
     const iconNode = nodes[nodes.length - 1];
-    const measuredIcon = iconNode?.getBoundingClientRect().width ?? 0;
+    // Layout px, the units of the observed width they are fitted into (#8738).
+    const scale = rectToLayoutScale();
+    const measuredIcon = iconNode ? layoutRectOf(iconNode, scale).width : 0;
     const iconWidth = measuredIcon > 0 ? measuredIcon : FALLBACK_ICON_WIDTH;
     const fullWidths = actions.map((action, i) => {
       if (action.iconOnly) return iconWidth;
-      const w = nodes[i]?.getBoundingClientRect().width ?? 0;
+      const node = nodes[i];
+      const w = node ? layoutRectOf(node, scale).width : 0;
       return w > 0 ? w : estimateFullWidth(action);
     });
     const gapValue = root ? parseFloat(getComputedStyle(root).columnGap) : NaN;

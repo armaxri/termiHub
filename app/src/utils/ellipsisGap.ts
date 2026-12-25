@@ -13,6 +13,7 @@
  * the longest prefix of the head's text that leaves room for the ellipsis.
  */
 
+import { layoutRectOf, rectToLayoutScale } from "./interfaceZoom";
 import { firstTailWithHeadRoom, tailLeavesHeadRoom } from "./middleTruncation";
 import { ceilToLayoutUnit, textMeasurer, textWidthIn } from "./textMeasure";
 
@@ -94,8 +95,9 @@ export function headOverflows(head: HTMLElement): boolean {
   if (length === 0) return true;
   range.setStart(node, 0);
   range.setEnd(node, length);
-  const box = head.getBoundingClientRect();
-  return range.getBoundingClientRect().right - box.left > box.width + OVERFLOW_SLACK;
+  const scale = rectToLayoutScale();
+  const box = layoutRectOf(head, scale);
+  return layoutRectOf(range, scale).right - box.left > box.width + OVERFLOW_SLACK;
 }
 
 /**
@@ -110,7 +112,8 @@ export function ellipsisGap(head: HTMLElement): number {
   if (typeof document.createRange !== "function") return 0;
   const range = document.createRange();
   if (typeof range.getBoundingClientRect !== "function") return 0;
-  const box = head.getBoundingClientRect();
+  const scale = rectToLayoutScale();
+  const box = layoutRectOf(head, scale);
   const ellipsis = ellipsisWidthIn(head);
   const room = box.width - ellipsis;
   if (room <= 0) return 0;
@@ -119,7 +122,7 @@ export function ellipsisGap(head: HTMLElement): number {
   const prefixWidth = (end: number) => {
     range.setStart(node, 0);
     range.setEnd(node, end);
-    return range.getBoundingClientRect().right - box.left;
+    return layoutRectOf(range, scale).right - box.left;
   };
   // Binary search: the longest prefix whose width leaves room for "…".
   let lo = 0;
@@ -154,7 +157,7 @@ export function headTooNarrowForEllipsis(head: HTMLElement): boolean {
   const text = node.textContent ?? "";
   if (text === "") return false;
   const first = codePointEnds(text)[0];
-  const width = head.getBoundingClientRect().width;
+  const width = layoutRectOf(head).width;
   return prefixMeter(head, node)(first) + ellipsisWidthIn(head) > width + 0.01;
 }
 
@@ -212,12 +215,13 @@ export function snapHeadEnd(text: string, fits: number): number {
  */
 function prefixMeter(head: HTMLElement, node: Node): (end: number) => number {
   const range = document.createRange();
-  const left = head.getBoundingClientRect().left;
+  const scale = rectToLayoutScale();
+  const left = layoutRectOf(head, scale).left;
   return (end) => {
     if (end === 0) return 0;
     range.setStart(node, 0);
     range.setEnd(node, end);
-    return range.getBoundingClientRect().right - left;
+    return layoutRectOf(range, scale).right - left;
   };
 }
 
@@ -277,13 +281,13 @@ function measureHeadCut(head: HTMLElement): HeadCut | null {
   const ends = codePointEnds(text);
   const prefixWidth = prefixMeter(head, node);
   const ellipsisWidth = ellipsisWidthIn(head);
-  const fits = fitsIn(ends, prefixWidth, ellipsisWidth, head.getBoundingClientRect().width);
+  const fits = fitsIn(ends, prefixWidth, ellipsisWidth, layoutRectOf(head).width);
   // A label too narrow for the head's first word and the whole tail gives the
   // head less (#6439): the tail, the name's distinguishing end (a file's
   // extension), is never pushed out of the label.
   const tail = head.nextElementSibling;
   const room = head.parentElement?.clientWidth ?? 0;
-  const tailWidth = tail instanceof HTMLElement ? tail.getBoundingClientRect().width : 0;
+  const tailWidth = tail instanceof HTMLElement ? layoutRectOf(tail).width : 0;
   const squeezed = prefixWidth(minHeadEnd(text)) + ellipsisWidth + tailWidth > room + 0.5;
   const end = squeezed ? snapHeadEnd(text.slice(0, fits), fits) : snapHeadEnd(text, fits);
   const needed = ceilToLayoutUnit(prefixWidth(end) + ellipsisWidth);
@@ -310,7 +314,7 @@ function writeHeadCut(cut: HeadCut): void {
  * enough. Reads layout, never writes it.
  */
 function headRecut(cut: HeadCut): string | null {
-  const given = cut.head.getBoundingClientRect().width;
+  const given = layoutRectOf(cut.head).width;
   if (cut.needed <= given + 0.01) return null;
   const prefixWidth = prefixMeter(cut.head, cut.node);
   const refit = fitsIn(cut.ends, prefixWidth, cut.ellipsisWidth, given);
@@ -578,7 +582,7 @@ export function cutNameMinWidth(label: HTMLElement): number {
   const head = label.querySelector<HTMLElement>(".ui-truncate__head");
   const tail = head?.nextElementSibling;
   if (!head || !(tail instanceof HTMLElement)) return 0;
-  const tailWidth = tail.getBoundingClientRect().width;
+  const tailWidth = layoutRectOf(tail).width;
   if (tailWidth <= 0) return 0;
   const start = Array.from(head.textContent ?? "")
     .slice(0, GIVE_WAY_HEAD_CHARS)
