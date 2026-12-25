@@ -125,6 +125,11 @@ describe("CONTEXT_COMMANDS registry", () => {
         "increase-terminal-text",
         "decrease-terminal-text",
         "reset-terminal-text",
+        // #8666
+        "editor-save",
+        "editor-find",
+        "editor-replace",
+        "editor-go-to-line",
         ...Array.from({ length: 9 }, (_, i) => `switch-to-tab-${i + 1}`),
       ].sort()
     );

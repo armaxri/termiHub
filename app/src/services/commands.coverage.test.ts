@@ -12,6 +12,26 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { buildCommands } from "./commands";
 import { getDefaultBindings, clearOverrides, RELEASE_CHORD_ACTION } from "./keybindings";
 import { useAppStore } from "@/store/appStore";
+import { registerEditorCommandTarget } from "./editorCommands";
+import { getAllLeaves } from "@/utils/panelTree";
+import { layoutState } from "@/test/layoutState";
+
+/**
+ * Make a file editor tab active, with an editor behind it: the editor's
+ * commands are listed only then (#8666). Returns the unregister call.
+ */
+function activateEditorTab(): () => void {
+  const id = useAppStore.getState().addTab("File", "local", undefined, { contentType: "editor" });
+  const panel = getAllLeaves(layoutState().rootPanel).find((p) => p.tabs.some((t) => t.id === id))!;
+  useAppStore.getState().setActiveTab(id, panel.id);
+  return registerEditorCommandTarget({
+    tabId: id,
+    getDomNode: () => null,
+    isSuperseded: () => false,
+    runMonacoCommand: () => {},
+    save: () => {},
+  });
+}
 
 /**
  * Keybinding actions deliberately left out of the command palette, with the
@@ -64,7 +84,9 @@ describe("command palette action coverage", () => {
     useAppStore.setState({
       credentialStoreStatus: { mode: "master_password", status: "unlocked" },
     });
+    const unregister = activateEditorTab();
     const surfaced = new Set(buildCommands().map((c) => c.id));
+    unregister();
     const missing = getDefaultBindings()
       .map((b) => b.action)
       .filter((action) => !surfaced.has(action) && !PALETTE_EXCLUDED_ACTIONS.has(action));

@@ -227,7 +227,7 @@ fn compare(backup: &ValidatedPlugins, current: &Current) -> Comparison {
             {
                 cmp.unchanged_count += 1
             }
-            Some(_) => cmp.conflict_count += 1,
+            Some(_) => cmp.add_conflict(|| pkg.id.clone()),
         }
     }
     cmp
@@ -280,6 +280,7 @@ fn refused(
         current_count: 0,
         new_count: 0,
         conflict_count: 0,
+        conflict_names: Vec::new(),
         unchanged_count: 0,
         conflicts_keep_existing: false,
         notes: Vec::new(),
@@ -332,6 +333,7 @@ pub fn preview(
         current_count: cmp.current_count,
         new_count: cmp.new_count,
         conflict_count: cmp.conflict_count,
+        conflict_names: cmp.conflict_names,
         unchanged_count: cmp.unchanged_count,
         conflicts_keep_existing: false,
         notes: restore_notes(&backup),

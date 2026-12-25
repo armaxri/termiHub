@@ -93,8 +93,11 @@ import { registerEditorBuffer, takeCarriedBuffer } from "@/utils/editorBufferReg
 import "./FileEditor.css";
 import { errorMessage } from "@/utils/errorMessage";
 import { getBasename } from "@/utils/paths";
+import { withActionAccelerator } from "@/services/keybindings";
+import { registerEditorCommandTarget, type EditorCommandTarget } from "@/services/editorCommands";
+import { createEditorCommandTarget, releaseMonacoKeys } from "./editorCommandTarget";
+import { EditorContextMenu } from "./EditorContextMenu";
 import { showFileInFolder } from "@/utils/showFileInFolder";
-import { modKeyAccelerator } from "@/services/keybindings";
 import { clock } from "@/utils/clock";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -504,6 +507,8 @@ export function FileEditor({
 
   const saveRef = useRef<() => void>(() => {});
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
+  const commandTargetRef = useRef<EditorCommandTarget | null>(null);
+  const unregisterCommandsRef = useRef<(() => void) | null>(null);
   // Once the user chooses "Open anyway" for an over-threshold file, the guard is
   // bypassed for that file identity (re-armed when the tab points at a different
   // file). A ref, not state, so the load effect can consult it without depending
@@ -2064,14 +2069,16 @@ export function FileEditor({
       tagMonacoInput(editor.getDomNode());
       tagMonacoSurface(editor.getDomNode());
 
-      editor.addAction({
-        id: "termihub-save",
-        label: "Save file",
-        keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS],
-        run: () => {
-          saveRef.current();
-        },
+      // Save, Find, Replace and Go to line are app actions with rebindable keys,
+      // in the palette and the context menu (#8666); Monaco's keys for them and
+      // its F1 palette are off.
+      releaseMonacoKeys();
+      unregisterCommandsRef.current?.();
+      commandTargetRef.current = createEditorCommandTarget(tabId, editor, {
+        save: () => void saveRef.current(),
+        isSuperseded: () => supersededRef.current,
       });
+      unregisterCommandsRef.current = registerEditorCommandTarget(commandTargetRef.current);
 
       // A dormant (zoom-superseded) instance never drives the global status bar —
       // the authoritative zoom-overlay copy owns it. The cursor listener
@@ -2129,8 +2136,11 @@ export function FileEditor({
         moveCursor: (direction, times) => moveEditorCursor(editor, direction, times),
       });
     },
-    [setEditorStatus, setEditorActions]
+    [tabId, setEditorStatus, setEditorActions]
   );
+
+  // Unregister the editor's commands when it unmounts (#8666).
+  useEffect(() => () => unregisterCommandsRef.current?.(), []);
 
   // Push/clear status when visibility changes
   useEffect(() => {
@@ -2407,7 +2417,10 @@ export function FileEditor({
                       ? `${fileName} was deleted or moved — saving asks before re-creating it`
                       : diskChangedWhileDirty
                         ? `This file changed ${location.on} — saving asks before overwriting`
-                        : `${isUnsavedScratch ? "Save as…" : "Save"} (${modKeyAccelerator("S")})`
+                        : withActionAccelerator(
+                            isUnsavedScratch ? "Save as…" : "Save",
+                            "editor-save"
+                          )
             }
             data-testid="file-editor-save"
           >
@@ -2647,7 +2660,11 @@ export function FileEditor({
         testIdBase="save-copy-replace"
         data-testid="save-copy-replace-dialog"
       />
-      <div className="file-editor__editor-container">
+      <EditorContextMenu
+        className="file-editor__editor-container"
+        getEditor={() => editorRef.current}
+        getTarget={() => commandTargetRef.current}
+      >
         <Editor
           defaultValue={content ?? ""}
           path={monacoPath}
@@ -2662,6 +2679,9 @@ export function FileEditor({
             fontSize: 13,
             wordWrap: "on",
             scrollBeyondLastLine: false,
+            // The app's context menu replaces Monaco's, whose "Command Palette"
+            // item opened a second palette (#8666).
+            contextmenu: false,
             // Text that is not UTF-8 stays untouched (#8661).
             readOnly: encodingReadonly,
             // Under the test bridge, force Monaco's classic textarea input so the
@@ -2670,7 +2690,7 @@ export function FileEditor({
             ...testInputEditorOptions(isTestBridgeEnabled()),
           }}
         />
-      </div>
+      </EditorContextMenu>
     </div>
   );
 }

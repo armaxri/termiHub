@@ -839,6 +839,47 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     scope: "file-browser",
   },
 
+  // File editor (#8666). Scoped to a focused file editor, which matches these
+  // keys itself before Monaco sees them, so they never reach a terminal: Ctrl+S
+  // (XOFF), Ctrl+F, Ctrl+H and Ctrl+G stay with the shell there. The defaults
+  // are the editor keys people know: Monaco's and VS Code's.
+  {
+    action: "editor-save",
+    label: "Save file",
+    category: "editor",
+    macDefault: { key: "s", meta: true },
+    winLinuxDefault: { key: "s", ctrl: true },
+    configurable: true,
+    scope: "editor",
+  },
+  {
+    action: "editor-find",
+    label: "Find in file",
+    category: "editor",
+    macDefault: { key: "f", meta: true },
+    winLinuxDefault: { key: "f", ctrl: true },
+    configurable: true,
+    scope: "editor",
+  },
+  {
+    action: "editor-replace",
+    label: "Replace in file",
+    category: "editor",
+    macDefault: { key: "f", meta: true, alt: true },
+    winLinuxDefault: { key: "h", ctrl: true },
+    configurable: true,
+    scope: "editor",
+  },
+  {
+    action: "editor-go-to-line",
+    label: "Go to line",
+    category: "editor",
+    macDefault: { key: "g", ctrl: true },
+    winLinuxDefault: { key: "g", ctrl: true },
+    configurable: true,
+    scope: "editor",
+  },
+
   // Remote desktop
   {
     action: RELEASE_CHORD_ACTION,
@@ -1328,6 +1369,8 @@ export function findMatchingAction(event: KeyboardEvent): string | null {
   let best: string | null = null;
   let bestQuality: number = MATCH.NONE;
   for (const binding of DEFAULT_BINDINGS) {
+    // Matched by their own view only (#8666): a terminal keeps their keys.
+    if (firesOnlyInItsOwnView(binding.scope ?? "global")) continue;
     const quality = singleBindingMatchQuality(event, binding.action);
     if (quality > bestQuality) {
       best = binding.action;
@@ -1493,8 +1536,11 @@ export function checkConflict(
   const candidateSeq = normalizeSequence(candidate);
   if (candidateSeq.length === 0) return null;
 
+  const candidateScope = excludeAction ? getActionScope(excludeAction) : null;
   for (const binding of DEFAULT_BINDINGS) {
     if (binding.action === excludeAction) continue;
+    // A file editor key may also be a terminal's: one never sees the other's (#8666).
+    if (candidateScope && scopesAreDisjoint(candidateScope, binding.scope ?? "global")) continue;
 
     const collides = getEffectiveBindings(binding.action).some((effective) =>
       bindingsCollide(candidateSeq, normalizeSequence(effective))
@@ -1595,6 +1641,31 @@ export function withActionAccelerator(label: string, action: string): string {
  */
 export function modKeyAccelerator(key: string): string {
   return formatComboForDisplay(isMac() ? { key, meta: true } : { key, ctrl: true });
+}
+
+/**
+ * Whether actions of `scope` are matched only by the view that owns them, never
+ * by the global shortcut engine or a terminal's key router: the remote-desktop
+ * canvas (#4524), a focused file browser or transfer pane (#5540) and a focused
+ * file editor (#8666). Their keys therefore never leave a terminal program.
+ */
+export function firesOnlyInItsOwnView(scope: ShortcutScope): boolean {
+  return scope === "remote-desktop" || scope === "file-browser" || scope === "editor";
+}
+
+/**
+ * Whether two actions can never answer to the same key press, because each
+ * fires only in a surface the other never does: a focused file editor and a
+ * terminal, file browser or remote desktop (#8666). Such actions may share a
+ * key, as Find in file and Find in terminal share Cmd+F.
+ */
+export function scopesAreDisjoint(a: ShortcutScope, b: ShortcutScope): boolean {
+  const ELSEWHERE: ReadonlySet<ShortcutScope> = new Set([
+    "terminal",
+    "file-browser",
+    "remote-desktop",
+  ]);
+  return (a === "editor" && ELSEWHERE.has(b)) || (b === "editor" && ELSEWHERE.has(a));
 }
 
 /**

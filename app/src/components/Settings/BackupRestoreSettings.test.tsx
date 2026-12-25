@@ -110,6 +110,7 @@ function sectionPreview(overrides: Partial<BackupSectionPreview>): BackupSection
     currentCount: 1,
     newCount: 1,
     conflictCount: 1,
+    conflictNames: ["Production"],
     unchangedCount: 0,
     conflictsKeepExisting: false,
     notes: [],
@@ -509,13 +510,12 @@ describe("BackupRestoreSettings", () => {
       credentialCount: 4,
       warnings: [],
     });
-    vi.mocked(save).mockResolvedValue(null);
+    vi.mocked(save).mockResolvedValue("/tmp/backup.json");
     setInputValue("backup-export-master-password", "master-pw");
     await click("backup-export-submit");
     expect(vi.mocked(exportBackup).mock.calls[0][0].includeCredentials).toBe(true);
     expect(vi.mocked(exportBackup).mock.calls[0][2]).toBe("master-pw");
-    // Cancelling the save dialog writes nothing.
-    expect(saveBackupFile).not.toHaveBeenCalled();
+    expect(saveBackupFile).toHaveBeenCalledWith("/tmp/backup.json", BACKUP_JSON);
     expect(writeTextFile).not.toHaveBeenCalled();
   });
 

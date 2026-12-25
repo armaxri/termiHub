@@ -60,6 +60,7 @@ import { errorMessage } from "@/utils/errorMessage";
 import { clampToPinGroup, isPinned } from "@/utils/pinnedTabs";
 import { quoteName } from "@/utils/joinWords";
 import { finishTabMove, describeMoveTarget } from "../tabMoveFeedback";
+import { moveAllTabsToWindow } from "../moveAllTabsToWindow";
 import {
   deliverCarriedFormDraft,
   stashCarriedBuffer,
@@ -150,6 +151,13 @@ export interface TabGroupsSlice {
    * The tab re-attaches to its live backend session and replays scrollback.
    */
   hydrateHandoffTab: (record: TabHandoffRecord) => void;
+
+  /**
+   * Merge this window into another one (#8698): hand every tab that can move to
+   * `target`, focus it, and close this window when it is a secondary one left
+   * without tabs. A part-way failure keeps the rest here with one Retry toast.
+   */
+  moveAllTabsToWindow: (target: MoveWindowTarget) => Promise<void>;
 
   /**
    * Drain and hydrate the tab groups a restore-spawned secondary window was
@@ -606,6 +614,8 @@ export const createTabGroupsSlice: StateCreator<AppState, [], [], TabGroupsSlice
       ]);
       await finishTabMove(get, target);
     },
+
+    moveAllTabsToWindow: (target) => moveAllTabsToWindow({ get, set, setAndReseed }, target),
 
     hydrateHandoffTab: (record) => {
       const h = record.tab;

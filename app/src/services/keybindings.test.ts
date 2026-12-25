@@ -24,6 +24,7 @@ import {
   getOverrides,
   UNBOUND_COMBO,
   getActionScope,
+  scopesAreDisjoint,
 } from "./keybindings";
 import { KeyBinding, KeyCombo } from "@/types/keybindings";
 
@@ -696,6 +697,9 @@ describe("getDefaultBindings", () => {
       // focused file browser / transfer pane matches them, never a terminal
       // (Ctrl+L edits the path there, #5540, and still clears a shell).
       if (binding.scope === "file-browser") continue;
+      // Nor do `editor` actions: a focused file editor matches them (#8666),
+      // so a terminal keeps Ctrl+S, Ctrl+F, Ctrl+H and Ctrl+G.
+      if (binding.scope === "editor") continue;
       const single = Array.isArray(combo) ? combo[0] : combo;
       // Simulate the modifier state that a key event would carry for this combo.
       const fakeEvent = {
@@ -1108,6 +1112,8 @@ describe("default bindings never collide (#5316)", () => {
       const clashes: string[] = [];
       DEFAULT_BINDINGS.forEach((a, i) => {
         DEFAULT_BINDINGS.slice(i + 1).forEach((b) => {
+          // Surfaces that never see each other's keys may share one (#8666).
+          if (scopesAreDisjoint(a.scope ?? "global", b.scope ?? "global")) return;
           for (const ca of platformBindings(a, platform)) {
             for (const cb of platformBindings(b, platform)) {
               if (clash(ca, cb)) {

@@ -20,6 +20,7 @@ const CATEGORY_LABELS: Record<ShortcutCategory, string> = {
   terminal: "Terminal",
   navigation: "Navigation / Split",
   "tab-groups": "Tab Groups",
+  editor: "File Editor",
   "remote-desktop": "Remote Desktop",
 };
 
@@ -29,6 +30,7 @@ const CATEGORY_ORDER: ShortcutCategory[] = [
   "terminal",
   "navigation",
   "tab-groups",
+  "editor",
   "remote-desktop",
 ];
 
