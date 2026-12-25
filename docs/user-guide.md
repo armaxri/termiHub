@@ -650,7 +650,16 @@ Double-click a file in the file browser (or right-click > Edit) to open it in a 
 - Syntax highlighting with automatic language detection
 - Search and replace (Ctrl+F / Ctrl+H)
 - Save with Ctrl+S / Cmd+S, unsaved changes shown as a red dot
-- Status bar shows cursor position, language, EOL type, tab size, and encoding
+- Status bar shows cursor position, tab size, encoding, line endings and language. Each one but
+  the position opens a menu with the current value ticked:
+  - **Encoding** shows how the file was read. The encoding comes from the file's bytes, so the
+    menu offers no reopening in another one; a file that is not UTF-8 stays read-only.
+  - **Line endings** offers **LF (Unix/macOS)** and **CRLF (Windows)** and says which one a save
+    writes. A file that mixes both shows **Mixed** and offers to convert every line to one of them.
+    Choosing changes the file, so the tab shows unsaved changes.
+  - **Language** changes the highlighting of this tab. **Always open \*.ext as …** at the bottom
+    keeps the choice for every file with that extension (or that name, for a file without one) in
+    Settings ▸ Editor ▸ File type mappings.
 
 The editor never changes bytes you did not edit:
 
