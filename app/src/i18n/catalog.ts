@@ -121,6 +121,8 @@ const en = {
   "connection.action.copyPublicKey": "Copy public key",
   "connection.publicKey.copied":
     "Public key copied. Add it to the server's ~/.ssh/authorized_keys.",
+  // The one failure wording of every Copy public key (#8650); the reason follows.
+  "connection.publicKey.copyFailed": "Couldn't copy the public key",
   "connection.action.openSettings": "Open Settings",
   // The user rejected the server's host key in the trust prompt (#5185).
   "connection.heading.hostKeyRejected": "You rejected the host key",
