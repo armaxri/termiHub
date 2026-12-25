@@ -2684,6 +2684,7 @@ impl SessionManager {
         let output_rx = proxy.subscribe_output();
         // A files-only session (#4081) reports it again on this attach.
         let files_only_watch = proxy.files_only_watch();
+        let auto_login_watch = proxy.auto_login_watch();
 
         // Deterministic-teardown handle for the re-attached session's output
         // reader, mirroring the create path.
@@ -2743,6 +2744,17 @@ impl SessionManager {
                 watch,
                 session_id.clone(),
                 tab_id.to_string(),
+                emitter.clone(),
+                reader_cancel.clone(),
+            ));
+        }
+
+        // And a failed auto-login (#8761): the agent repeats it on attach.
+        if let Some(watch) = auto_login_watch {
+            // Not app-owned (#3105): session-scoped, stopped by `reader_cancel`.
+            tokio::spawn(Self::run_auto_login_watch(
+                watch,
+                session_id.clone(),
                 emitter.clone(),
                 reader_cancel.clone(),
             ));

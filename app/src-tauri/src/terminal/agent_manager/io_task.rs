@@ -571,6 +571,9 @@ pub(super) async fn agent_io_task<R: Runtime>(
                         AgentIoCommand::RegisterFilesOnly { session_id, files_only_tx } => {
                             files_only_routes.register(session_id, files_only_tx);
                         }
+                        AgentIoCommand::RegisterAutoLogin { session_id, auto_login_tx } => {
+                            files_only_routes.auto_login.register(session_id, auto_login_tx);
+                        }
                         AgentIoCommand::RegisterMonitoring { session_id, monitoring_tx } => {
                             monitoring_outputs.insert(session_id, monitoring_tx.into());
                         }

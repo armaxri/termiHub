@@ -48,8 +48,9 @@ use serde_json::Value;
 use tracing::{debug, warn};
 
 use termihub_core::connection::{
-    Capabilities, ConnectionType, DirectoryFallback, OutputReceiver, OutputReplay, SerialLine,
-    SerialPortAdvisory, SessionEndCause, SettingsSchema, SshNegotiatedAlgorithms,
+    AutoLoginFailure, Capabilities, ConnectionType, DirectoryFallback, OutputReceiver,
+    OutputReplay, SerialLine, SerialPortAdvisory, SessionEndCause, SettingsSchema,
+    SshNegotiatedAlgorithms,
 };
 use termihub_core::errors::{CoreError, FileError, SessionError};
 use termihub_core::files::paste_guard::PathCanonicalizer;
@@ -68,6 +69,7 @@ use termihub_core::protocol::methods::{
 use termihub_core::session::serial_trace::{self, TracePoint};
 
 use crate::session::ssh_keyboard_interactive::current_prompt_owner;
+use crate::terminal::agent_manager::auto_login::AutoLoginSender;
 use crate::terminal::agent_manager::{AgentRpcClient, SessionEndSlot};
 use crate::terminal::backend::{OutputPosition, OutputSender, OUTPUT_CHANNEL_CAPACITY};
 use crate::utils::errors::TerminalError;
@@ -104,6 +106,11 @@ pub struct RemoteProxy {
     /// SSH host refused the shell but serves files. Read through
     /// [`files_only_watch`](ConnectionType::files_only_watch).
     files_only: tokio::sync::watch::Sender<bool>,
+    /// The remote session's auto-login report (#8761): set by the agent
+    /// manager when the agent reports `connection.autoLoginFailure` — the
+    /// session's telnet auto-login was rejected or timed out. Read through
+    /// [`auto_login_watch`](ConnectionType::auto_login_watch).
+    auto_login: AutoLoginSender,
     /// How the remote session ended on its own: recorded by the agent manager
     /// when the agent's `connection.exit` carries an `end_cause` (#5732) or a
     /// real `exit_status` (#5742), read through
@@ -151,6 +158,7 @@ impl RemoteProxy {
             monitoring_proxy: None,
             process_proxy: None,
             files_only: tokio::sync::watch::channel(false).0,
+            auto_login: tokio::sync::watch::channel(None).0,
             end_cause: SessionEndSlot::new(),
             directory_fallback: None,
             serial_advisory: None,
@@ -204,6 +212,9 @@ impl RemoteProxy {
         // A files-only session (#4081) says so again on this attach.
         let files_only = tokio::sync::watch::channel(false).0;
         register_files_only(&*agent_manager, &agent_id, &remote_session_id, &files_only);
+        // So does a failed auto-login (#8761).
+        let auto_login = tokio::sync::watch::channel(None).0;
+        register_auto_login(&*agent_manager, &agent_id, &remote_session_id, &auto_login);
         let end_cause = SessionEndSlot::new();
         register_session_end(&*agent_manager, &agent_id, &remote_session_id, &end_cause);
 
@@ -241,6 +252,7 @@ impl RemoteProxy {
             monitoring_proxy: None,
             process_proxy: None,
             files_only,
+            auto_login,
             end_cause,
             // A re-attach is not a start: the strip was shown when it started.
             directory_fallback: None,
@@ -562,6 +574,14 @@ impl ConnectionType for RemoteProxy {
         Some(self.files_only.subscribe())
     }
 
+    /// The agent's auto-login report for the remote session (#8761), so the
+    /// session manager emits `auto-login-failure` for an agent-hosted telnet
+    /// tab exactly as for a direct one. Stays `None` on an agent that never
+    /// reports it (older than protocol 0.64.0) and for every other backend.
+    fn auto_login_watch(&self) -> Option<tokio::sync::watch::Receiver<Option<AutoLoginFailure>>> {
+        Some(self.auto_login.subscribe())
+    }
+
     /// Why the remote session ended on its own (#5732), as the agent reported
     /// it on `connection.exit`. `None` while it runs, for an agent older than
     /// protocol 0.38.0, and when the agent's backend could not tell — the tab
@@ -623,6 +643,25 @@ fn register_files_only(
         warn!(
             agent_id,
             remote_session_id, "files-only route not registered: {e}"
+        );
+    }
+}
+
+/// Register `auto_login` as the route of the remote session's auto-login
+/// report (#8761). Best-effort: without the route the tab simply shows no
+/// strip, as with an agent that does not report it.
+fn register_auto_login(
+    agent_manager: &dyn AgentRpcClient,
+    agent_id: &str,
+    remote_session_id: &str,
+    auto_login: &AutoLoginSender,
+) {
+    if let Err(e) =
+        agent_manager.register_auto_login(agent_id, remote_session_id, auto_login.clone())
+    {
+        warn!(
+            agent_id,
+            remote_session_id, "auto-login route not registered: {e}"
         );
     }
 }
@@ -814,6 +853,15 @@ impl RemoteProxy {
             self.agent_id(),
             &remote_sid,
             &self.files_only,
+        );
+        // And its auto-login report (#8761), on a fresh watch: the session
+        // manager's watcher of a previous connect must not see this one's.
+        self.auto_login = tokio::sync::watch::channel(None).0;
+        register_auto_login(
+            &*self.agent_manager,
+            self.agent_id(),
+            &remote_sid,
+            &self.auto_login,
         );
         // Route why the session ends to us (#5732); a fresh slot per session.
         self.end_cause = SessionEndSlot::new();
@@ -4046,6 +4094,9 @@ mod tests {
 
     /// A hosted local shell's directory fallback (#6757).
     mod directory_fallback_tests;
+
+    /// A hosted telnet session's failed auto-login (#8761).
+    mod auto_login_tests;
 
     /// Serial line control of agent-hosted serial sessions (#6761).
     mod serial_line_tests;

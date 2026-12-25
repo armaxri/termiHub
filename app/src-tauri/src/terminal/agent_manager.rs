@@ -105,6 +105,7 @@ use notifications::{
 /// [`agent_io_task`] and emits through [`emit_agent_state`].
 mod agent_stderr;
 mod alive;
+pub(crate) mod auto_login;
 mod backoff_clock;
 mod capabilities;
 pub(crate) mod files_only;
@@ -426,6 +427,12 @@ pub(crate) enum AgentIoCommand {
     RegisterFilesOnly {
         session_id: String,
         files_only_tx: tokio::sync::watch::Sender<bool>,
+    },
+    /// Register the watch a session's proxy reads its auto-login report from
+    /// (#8761), set by the agent's `connection.autoLoginFailure` notification.
+    RegisterAutoLogin {
+        session_id: String,
+        auto_login_tx: auto_login::AutoLoginSender,
     },
     /// Register a monitoring sender for a session.
     RegisterMonitoring {
@@ -984,6 +991,19 @@ pub trait AgentRpcClient: Send + Sync + 'static {
         _agent_id: &str,
         _remote_session_id: &str,
         _files_only_tx: tokio::sync::watch::Sender<bool>,
+    ) -> Result<(), TerminalError> {
+        Ok(())
+    }
+
+    /// Register the watch a remote session's auto-login report is delivered
+    /// on (#8761): set when the agent reports that the session's telnet
+    /// auto-login was rejected or timed out. Dropped with the session's output
+    /// route. The default does nothing, so the watch never fires.
+    fn register_auto_login(
+        &self,
+        _agent_id: &str,
+        _remote_session_id: &str,
+        _auto_login_tx: auto_login::AutoLoginSender,
     ) -> Result<(), TerminalError> {
         Ok(())
     }
@@ -2944,6 +2964,31 @@ impl<R: Runtime> AgentConnectionManager<R> {
             .map_err(|_| TerminalError::RemoteError("Agent I/O task gone".to_string()))
     }
 
+    /// Register a remote session's auto-login watch on the agent's I/O task
+    /// (#8761).
+    pub fn register_auto_login(
+        &self,
+        agent_id: &str,
+        remote_session_id: &str,
+        auto_login_tx: auto_login::AutoLoginSender,
+    ) -> Result<(), TerminalError> {
+        let agents = self
+            .agents
+            .lock()
+            .map_err(|e| TerminalError::RemoteError(format!("Lock failed: {}", e)))?;
+
+        let conn = agents.get(agent_id).ok_or_else(|| {
+            TerminalError::RemoteError(format!("Agent {} not connected", agent_id))
+        })?;
+
+        conn.command_tx
+            .send(AgentIoCommand::RegisterAutoLogin {
+                session_id: remote_session_id.to_string(),
+                auto_login_tx,
+            })
+            .map_err(|_| TerminalError::RemoteError("Agent I/O task gone".to_string()))
+    }
+
     /// Register a remote session's end-cause slot on the agent's I/O task
     /// (#5732).
     pub fn register_session_end(
@@ -3695,6 +3740,20 @@ impl<R: Runtime> AgentRpcClient for AgentConnectionManager<R> {
             agent_id,
             remote_session_id,
             files_only_tx,
+        )
+    }
+
+    fn register_auto_login(
+        &self,
+        agent_id: &str,
+        remote_session_id: &str,
+        auto_login_tx: auto_login::AutoLoginSender,
+    ) -> Result<(), TerminalError> {
+        AgentConnectionManager::register_auto_login(
+            self,
+            agent_id,
+            remote_session_id,
+            auto_login_tx,
         )
     }
 

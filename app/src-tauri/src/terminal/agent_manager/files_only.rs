@@ -22,6 +22,8 @@ use tracing::{info, warn};
 
 use termihub_core::protocol::methods::{ConnectionFilesOnlyNotification, CONNECTION_FILES_ONLY};
 
+use super::auto_login::AutoLoginRoutes;
+
 /// Bound on remembered verdicts for sessions with no route (yet), so a
 /// misbehaving agent can never grow the set without limit. Far above the
 /// agent's own session cap.
@@ -33,6 +35,9 @@ pub(crate) struct FilesOnlyRoutes {
     routes: HashMap<String, watch::Sender<bool>>,
     /// Sessions reported files-only before their proxy registered a route.
     early: HashSet<String>,
+    /// The sessions' auto-login reports (#8761): the same per-session routes
+    /// with the same lifecycle, so they are dropped and pruned together.
+    pub(crate) auto_login: AutoLoginRoutes,
 }
 
 impl FilesOnlyRoutes {
@@ -49,12 +54,14 @@ impl FilesOnlyRoutes {
     pub(crate) fn remove(&mut self, session_id: &str) {
         self.routes.remove(session_id);
         self.early.remove(session_id);
+        self.auto_login.remove(session_id);
     }
 
     /// Keep only the sessions in `live_ids` (reconnect reconciliation).
     pub(crate) fn retain(&mut self, live_ids: &HashSet<String>) {
         self.routes.retain(|id, _| live_ids.contains(id));
         self.early.retain(|id| live_ids.contains(id));
+        self.auto_login.retain(live_ids);
     }
 
     /// Record that `session_id` is files-only.
