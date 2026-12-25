@@ -1,8 +1,11 @@
 /**
  * Rename, New File and OS drop never replace an existing entry without asking
  * (#5157): each goes through the same exists-check and "{Verb} and replace?"
- * dialog as move/paste, and an upload also offers Keep both / Skip. Driven
- * through the real FileBrowser on the local pane with the Tauri IPC mocked.
+ * dialog as move/paste, and an upload also offers Keep both / Skip. A rename
+ * or New File to a name the folder lists is refused in the field (#8803, the
+ * one clash rule); the prompt covers a name the listing did not show yet.
+ * Driven through the real FileBrowser on the local pane with the Tauri IPC
+ * mocked.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
@@ -56,6 +59,16 @@ const entries = [
   { name: "report.pdf", path: "/home/report.pdf", isDirectory: false, size: 10, modified: "" },
   { name: "notes.txt", path: "/home/notes.txt", isDirectory: false, size: 4, modified: "" },
 ];
+// A file that appears after the browser listed the folder (another program
+// made it): the field cannot know it, the write's exists-check does.
+const late = {
+  name: "late.txt",
+  path: "/home/late.txt",
+  isDirectory: false,
+  size: 1,
+  modified: "",
+};
+let listing = entries;
 
 function setActiveTab() {
   const tab: TerminalTab = {
@@ -144,8 +157,9 @@ describe("FileBrowser — confirm before replacing an existing entry (#5157)", (
     root = createRoot(container);
     dragDropHandler = null;
     useAppStore.setState(useAppStore.getInitialState());
+    listing = entries;
     mockedInvoke.mockImplementation((cmd: string) => {
-      if (cmd === "local_list_dir") return Promise.resolve(entries);
+      if (cmd === "local_list_dir") return Promise.resolve(listing);
       if (cmd === "local_stat") return Promise.reject(new Error("not found"));
       return Promise.resolve(null);
     });
@@ -169,25 +183,36 @@ describe("FileBrowser — confirm before replacing an existing entry (#5157)", (
       });
     });
 
-    it("asks 'Rename and replace?' for an existing name and replaces on confirm", async () => {
+    it("refuses a listed name in the field, with no prompt (#8803)", async () => {
       await renderLocal();
       await renameReportTo("notes.txt");
       expect(callsTo("local_rename")).toHaveLength(0);
+      expect(dialog()).toBeNull();
+      expect(byTestId("inline-rename-error").textContent).toBe("“notes.txt” already exists here.");
+      expect((byTestId("file-row-rename-input") as HTMLInputElement).value).toBe("notes.txt");
+    });
+
+    it("asks 'Rename and replace?' for a name added since the listing", async () => {
+      await renderLocal();
+      listing = [...entries, late];
+      await renameReportTo("late.txt");
+      expect(callsTo("local_rename")).toHaveLength(0);
       expect(dialog().textContent).toContain("Rename and replace?");
-      expect(dialog().textContent).toContain("“notes.txt” already exists in /home");
+      expect(dialog().textContent).toContain("“late.txt” already exists in /home");
       // Rename offers no Keep both.
       expect(byTestId("file-move-conflict-alternate")).toBeNull();
       await click(byTestId("file-move-conflict-confirm"));
       expect(mockedInvoke).toHaveBeenCalledWith("local_rename", {
         oldPath: "/home/report.pdf",
-        newPath: "/home/notes.txt",
+        newPath: "/home/late.txt",
         overwrite: true,
       });
     });
 
     it("renames nothing when the prompt is cancelled", async () => {
       await renderLocal();
-      await renameReportTo("notes.txt");
+      listing = [...entries, late];
+      await renameReportTo("late.txt");
       await click(byTestId("file-move-conflict-cancel"));
       expect(callsTo("local_rename")).toHaveLength(0);
       expect(dialog()).toBeNull();
@@ -206,14 +231,23 @@ describe("FileBrowser — confirm before replacing an existing entry (#5157)", (
       });
     });
 
-    it("asks 'Create and replace?' for an existing name and replaces on confirm", async () => {
+    it("refuses a listed name in the field, with no prompt (#8803)", async () => {
       await renderLocal();
       await createFile("notes.txt");
+      expect(callsTo("local_write_file")).toHaveLength(0);
+      expect(dialog()).toBeNull();
+      expect(byTestId("inline-rename-error").textContent).toBe("“notes.txt” already exists here.");
+    });
+
+    it("asks 'Create and replace?' for a name added since the listing", async () => {
+      await renderLocal();
+      listing = [...entries, late];
+      await createFile("late.txt");
       expect(callsTo("local_write_file")).toHaveLength(0);
       expect(dialog().textContent).toContain("Create and replace?");
       await click(byTestId("file-move-conflict-confirm"));
       expect(mockedInvoke).toHaveBeenCalledWith("local_write_file", {
-        path: "/home/notes.txt",
+        path: "/home/late.txt",
         content: "",
         exclusive: false,
       });
@@ -221,7 +255,8 @@ describe("FileBrowser — confirm before replacing an existing entry (#5157)", (
 
     it("writes nothing when the prompt is cancelled", async () => {
       await renderLocal();
-      await createFile("notes.txt");
+      listing = [...entries, late];
+      await createFile("late.txt");
       await click(byTestId("file-move-conflict-cancel"));
       expect(callsTo("local_write_file")).toHaveLength(0);
     });

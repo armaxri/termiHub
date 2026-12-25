@@ -21,8 +21,13 @@ export interface InlineRenameInputProps {
   initialName: string;
   /** Accessible name of the field, e.g. "Rename web-01". */
   ariaLabel: string;
-  /** Save a trimmed, changed, valid name. */
-  onConfirm: (name: string) => void;
+  /**
+   * Save a trimmed, changed, valid name. A promise keeps the field open while
+   * it runs; resolving to a message refuses the name (shown under the field,
+   * which keeps what was typed), so a create that failed can be fixed and
+   * tried again (#8803).
+   */
+  onConfirm: (name: string) => void | Promise<string | null | void>;
   /** Leave without saving. */
   onCancel: (reason: InlineRenameCancelReason) => void;
   /**
@@ -104,14 +109,32 @@ export function InlineRenameInput({
 
   const finish = (trimmed: string | null, reason: InlineRenameCancelReason) => {
     doneRef.current = true;
-    if (trimmed === null || trimmed === initialName) onCancel(reason);
-    else onConfirm(trimmed);
+    if (trimmed === null || trimmed === initialName) {
+      onCancel(reason);
+      return;
+    }
+    const result = onConfirm(trimmed);
+    if (!result) return;
+    // An answer that comes later: the field waits for it, and a refusal opens
+    // it again on what was typed.
+    void result.then(
+      (problem) => {
+        if (!problem) return;
+        doneRef.current = false;
+        setError(problem);
+      },
+      () => {
+        doneRef.current = false;
+      }
+    );
   };
 
   // The name the field stands for: what was typed, or the automatic name.
   const typed = () => name.trim() || (emptyName?.trim() ?? "");
 
   const submit = () => {
+    // Saved or cancelled already, or waiting for a save's answer.
+    if (doneRef.current) return;
     const trimmed = typed();
     if (trimmed === initialName && unchangedError) {
       setError(unchangedError);
@@ -150,7 +173,7 @@ export function InlineRenameInput({
       submit();
     } else if (e.key === "Escape") {
       e.preventDefault();
-      finish(null, "escape");
+      if (!doneRef.current) finish(null, "escape");
     }
   };
 
@@ -207,7 +230,7 @@ export function InlineRenameInput({
             icon={<X size={ICON_SIZE.sm} />}
             onMouseDown={(e) => {
               e.preventDefault();
-              finish(null, "button");
+              if (!doneRef.current) finish(null, "button");
             }}
             aria-label="Cancel"
             data-testid="inline-rename-cancel"

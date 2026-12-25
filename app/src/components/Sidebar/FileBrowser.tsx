@@ -30,9 +30,6 @@ import { currentFileBrowsersView } from "@/store/fileBrowsersBridge";
 import { sessionPaneShowsOtherSession } from "@/store/slices/fileBrowsersSlice";
 import { findAgentConnectionType } from "@/utils/agentSessionType";
 import {
-  Button,
-  Tooltip,
-  Input,
   SidebarSearch,
   Spinner,
   EmptyState,
@@ -43,6 +40,7 @@ import {
   ContextMenuTrigger,
   MenuItem,
   MenuSeparator,
+  useMenuAfterClose,
 } from "@/components/ui";
 import { TransferSummaryChip } from "@/components/TransferQueue";
 import { useFileBrowser } from "@/hooks/useFileBrowser";
@@ -111,6 +109,8 @@ import {
   FileListEmpty,
   FileListRow,
   FileRenameSlot,
+  FileNewEntrySlot,
+  type FileNewEntryKind,
   useFileList,
   type FileListKeyContext,
 } from "@/components/FileList";
@@ -132,12 +132,12 @@ import { FileBrowserHostLabel } from "./FileBrowserHostLabel";
 import { useRemoteDesktopBrowseStore } from "@/store/remoteDesktopBrowseStore";
 import { RemoteDesktopBrowseRoute } from "@/components/RemoteDesktop/RemoteDesktopBrowseRoute";
 import "./FileBrowser.css";
-import { isImeComposing } from "@/utils/imeComposition";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { useElementWidth } from "@/hooks/useElementWidth";
 import { errorMessage } from "@/utils/errorMessage";
 import { FileBrowserErrorActions, FileListingError } from "./FileListingError";
 import { describeFileOpFailure, hasSeparateDetail } from "@/utils/fileOpError";
+import { entryNameError } from "@/utils/fileNameRules";
 import {
   agentChangesUnavailableReason,
   agentIdOfTab,
@@ -1101,8 +1101,11 @@ export function FileBrowser() {
   const fileClipboard = useProjectedFileBrowsers().clipboard;
   const openServerEditorTab = useAppStore((s) => s.openServerEditorTab);
   const setSidebarView = useAppStore((s) => s.setSidebarView);
-  const [newDirName, setNewDirName] = useState<string | null>(null);
-  const [newFileName, setNewFileName] = useState<string | null>(null);
+  // The kind of entry whose inline name field is open (#8803), or `null`.
+  const [newEntry, setNewEntry] = useState<FileNewEntryKind | null>(null);
+  // The empty space's menu opens that field once it has closed: opened at
+  // once, the menu's focus return would end it.
+  const emptyMenu = useMenuAfterClose();
   const [permissionsTarget, setPermissionsTarget] = useState<FileEntry | null>(null);
   const [ownerTarget, setOwnerTarget] = useState<FileEntry | null>(null);
   const [symlinkTarget, setSymlinkTarget] = useState<FileEntry | null>(null);
@@ -1142,12 +1145,16 @@ export function FileBrowser() {
   // The one file list (#7911), shared with the Transfer panes: virtualized
   // rows, roving keyboard focus, the tree selection, type-ahead and inline
   // rename. Its callbacks run on events, after the handlers below exist.
+  const listedNames = useMemo(() => fileEntries.map((e) => e.name), [fileEntries]);
   const list = useFileList({
     entries: displayEntries,
     keyOf: entryAddress,
     onActivate: (entry) => activateEntry(entry),
     onNavigateUp: () => handleNavigateUp(),
     onRename: (entry, name) => handleRenameSubmit(entry, name),
+    // The shared name rules (#8803), against every listed name: a hidden
+    // entry's name is taken too.
+    validateRename: (entry, name) => entryNameError(name, listedNames, entry.name),
     onKey: (e, context) => handleEditKey(e, context),
   });
   const { listRef, virtualizer: rowVirtualizer, reset } = list;
@@ -1710,29 +1717,42 @@ export function FileBrowser() {
     [fileClipboard, handlePaste, handleContextAction, handleMultiAction]
   );
 
-  const handleCreateDir = useCallback(() => {
-    if (newDirName && newDirName.trim()) {
-      const name = newDirName.trim();
-      // The new row is the confirmation (#5859).
-      createDirectory(name).catch((err: unknown) => showFileOpFailure("create folder", name, err));
-      setNewDirName(null);
-    }
-  }, [newDirName, createDirectory, showFileOpFailure]);
+  // Why a create failed, in the words of the toast it used to be: shown
+  // under the name field, which stays open on the typed name (#8803).
+  const createFailure = useCallback((action: string, name: string, err: unknown) => {
+    const failure = describeFileOpFailure(action, name, err);
+    frontendLog("file_browser", `${action} "${name}" failed (${failure.kind}): ${failure.detail}`);
+    return hasSeparateDetail(failure) ? `${failure.title} ${failure.detail}` : failure.title;
+  }, []);
 
-  const handleCreateFile = useCallback(() => {
-    if (newFileName && newFileName.trim()) {
-      const name = newFileName.trim();
-      // Same exists-check and "Create and Replace?" prompt as a move (#5157).
-      void requestWrite({
+  // Create the entry the inline field named; `null` once it exists, else why
+  // not. The new row is the confirmation (#5859).
+  const handleCreateEntry = useCallback(
+    async (kind: FileNewEntryKind, name: string): Promise<string | null> => {
+      if (kind === "folder") {
+        try {
+          await createDirectory(name);
+          return null;
+        } catch (err) {
+          return createFailure("create folder", name, err);
+        }
+      }
+      let failure: string | null = null;
+      // Same exists-check and "Create and Replace?" prompt as a move (#5157),
+      // for a name the listing did not show (added since, or not loaded yet).
+      await requestWrite({
         verb: "Create",
         destDir: currentPath,
         name,
         run: (fileName, overwrite) => createFile(fileName, { overwrite }),
-        onError: (err) => showFileOpFailure("create file", name, err),
+        onError: (err) => {
+          failure = createFailure("create file", name, err);
+        },
       });
-      setNewFileName(null);
-    }
-  }, [newFileName, createFile, requestWrite, currentPath, showFileOpFailure]);
+      return failure;
+    },
+    [createDirectory, createFile, requestWrite, currentPath, createFailure]
+  );
 
   // A move or copy inside the agent's host, by drag or from Move to… / Copy
   // to…: refused while the agent reconnects (#7346).
@@ -1788,9 +1808,9 @@ export function FileBrowser() {
     onOpenInVscode: handleOpenFolderInVscode,
     onUpload: handleUploadClick,
     onPaste: handlePaste,
-    onNewFile: () => setNewFileName(""),
+    onNewFile: () => setNewEntry("file"),
     onNewFolder: () => {
-      if (!refuseAgentChangeWhileReconnecting(changesBlocked)) setNewDirName("");
+      if (!refuseAgentChangeWhileReconnecting(changesBlocked)) setNewEntry("folder");
     },
     changesUnavailable: changesBlocked ? agentChangesUnavailableReason() : null,
     textPathUnavailable: currentFolderNote,
@@ -1970,62 +1990,6 @@ export function FileBrowser() {
             />
           )}
 
-          {newFileName !== null && (
-            <div className="file-browser__new-dir">
-              <Input
-                size="sm"
-                placeholder="File name"
-                value={newFileName}
-                onChange={(e) => setNewFileName(e.target.value)}
-                onKeyDown={(e) => {
-                  if (isImeComposing(e)) return;
-                  if (e.key === "Enter") handleCreateFile();
-                  if (e.key === "Escape") setNewFileName(null);
-                }}
-                autoFocus
-                data-testid="file-browser-new-file-input"
-              />
-              <Tooltip content="Create" side="top">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  icon={<FilePlus size={ICON_SIZE.sm} />}
-                  onClick={handleCreateFile}
-                  aria-label="Create file"
-                  data-testid="file-browser-new-file-confirm"
-                />
-              </Tooltip>
-            </div>
-          )}
-
-          {newDirName !== null && (
-            <div className="file-browser__new-dir">
-              <Input
-                size="sm"
-                placeholder="Folder name"
-                value={newDirName}
-                onChange={(e) => setNewDirName(e.target.value)}
-                onKeyDown={(e) => {
-                  if (isImeComposing(e)) return;
-                  if (e.key === "Enter") handleCreateDir();
-                  if (e.key === "Escape") setNewDirName(null);
-                }}
-                autoFocus
-                data-testid="file-browser-new-folder-input"
-              />
-              <Tooltip content="Create" side="top">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  icon={<FolderPlus size={ICON_SIZE.sm} />}
-                  onClick={handleCreateDir}
-                  aria-label="Create folder"
-                  data-testid="file-browser-new-folder-confirm"
-                />
-              </Tooltip>
-            </div>
-          )}
-
           <ContextMenuRoot>
             <ContextMenuTrigger asChild>
               {isLoading && fileEntries.length === 0 ? (
@@ -2045,6 +2009,17 @@ export function FileBrowser() {
                   // Clicking empty space (never a row) clears the selection.
                   onClick={list.onEmptyClick}
                 >
+                  {newEntry && (
+                    <FileNewEntrySlot
+                      key={newEntry}
+                      kind={newEntry}
+                      icon={<FileEntryIcon entry={{ isDirectory: newEntry === "folder" }} />}
+                      validate={(name) => entryNameError(name, listedNames)}
+                      onCreate={(name) => handleCreateEntry(newEntry, name)}
+                      onClose={() => setNewEntry(null)}
+                      testId={`file-browser-new-${newEntry}-input`}
+                    />
+                  )}
                   {displayEntries.length === 0 ? (
                     filterQuery && listingMore ? (
                       <EmptyState
@@ -2063,7 +2038,7 @@ export function FileBrowser() {
                       />
                     ) : (
                       // A search that hides every row says so under its field (#8572).
-                      !nothingMatches && <FileListEmpty />
+                      !nothingMatches && !newEntry && <FileListEmpty />
                     )
                   ) : (
                     <div
@@ -2129,7 +2104,7 @@ export function FileBrowser() {
                 </div>
               )}
             </ContextMenuTrigger>
-            <ContextMenuContent>
+            <ContextMenuContent onCloseAutoFocus={emptyMenu.onCloseAutoFocus}>
               <MenuItem
                 disabled={!fileClipboard}
                 onSelect={handlePaste}
@@ -2139,10 +2114,16 @@ export function FileBrowser() {
                 <ClipboardPaste size={ICON_SIZE.sm} /> Paste
               </MenuItem>
               <MenuSeparator />
-              <MenuItem onSelect={() => setNewFileName("")} data-testid="context-bg-new-file">
+              <MenuItem
+                onSelect={() => emptyMenu.defer(() => setNewEntry("file"))}
+                data-testid="context-bg-new-file"
+              >
                 <FilePlus size={ICON_SIZE.sm} /> New file
               </MenuItem>
-              <MenuItem onSelect={() => setNewDirName("")} data-testid="context-bg-new-folder">
+              <MenuItem
+                onSelect={() => emptyMenu.defer(() => setNewEntry("folder"))}
+                data-testid="context-bg-new-folder"
+              >
                 <FolderPlus size={ICON_SIZE.sm} /> New folder
               </MenuItem>
             </ContextMenuContent>
