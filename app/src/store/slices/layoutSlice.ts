@@ -9,6 +9,7 @@ import {
   createTab,
   currentLayoutSnapshot,
   generateGroupId,
+  getActiveTab,
   getComposedLayout,
   patchTabContentEntry,
   postLayoutSnapshot,
@@ -65,9 +66,13 @@ import { currentSettingsView } from "@/store/settingsBridge";
 import {
   localShellProgram,
   newTerminalShell,
+  newTerminalStartingDirectory,
   newTerminalTarget,
+  resolveNewTerminalStartFolder,
   type LocalShellSettings,
 } from "@/utils/defaultShellConfig";
+import { windowsToWslPath } from "@/utils/shell-detection";
+import { getActiveWorkspace } from "@/services/workspaceSettings";
 import { createLayoutCommit } from "./layoutCommit";
 import { numberedTabTitle } from "@/utils/defaultTabTitle";
 import { shellDisplayName } from "@/utils/shellLabels";
@@ -148,7 +153,9 @@ export interface LayoutSlice {
    * Open a local shell tab with the default shell, named after the shell and
    * numbered when that name is taken (`zsh`, `zsh 2`, #5829). `shell` opens
    * one of the local shell choices instead (#8845); a WSL distribution, as
-   * the choice or as the default, opens a WSL tab.
+   * the choice or as the default, opens a WSL tab. It starts in
+   * `startingDirectory` when given, else in the current terminal's folder per
+   * Settings ▸ General ▸ New terminal starts in (#8847).
    * @returns The id of the created tab.
    */
   addLocalShellTab: (options?: AddTabOptions & { shell?: LocalShellSettings }) => string;
@@ -593,6 +600,7 @@ export const createLayoutSlice: StateCreator<AppState, [], [], LayoutSlice> = (s
         besideSibling,
         numberTitle,
         heldUntilConfirmed,
+        startingDirectory,
       } = options ?? {};
       const prev = get();
       const tabTitle = numberTitle
@@ -615,10 +623,18 @@ export const createLayoutSlice: StateCreator<AppState, [], [], LayoutSlice> = (s
         const defaultConfig: ConnectionConfig =
           config ??
           newTerminalTarget(newTerminalShell(currentSettingsView(), state.defaultShell)).config;
+        // A start folder for a local or WSL shell (#8847).
+        const tabConfig: ConnectionConfig =
+          startingDirectory && (defaultConfig.type === "local" || defaultConfig.type === "wsl")
+            ? {
+                ...defaultConfig,
+                config: { ...defaultConfig.config, startingDirectory },
+              }
+            : defaultConfig;
         const baseTab = createTab(
           tabTitle,
           connectionType,
-          defaultConfig,
+          tabConfig,
           targetPanelId,
           contentType,
           sessionId ?? null,
@@ -699,15 +715,33 @@ export const createLayoutSlice: StateCreator<AppState, [], [], LayoutSlice> = (s
     },
 
     addLocalShellTab: (options) => {
-      const { shell, ...tabOptions } = options ?? {};
-      const chosen = shell ?? newTerminalShell(currentSettingsView(), get().defaultShell);
+      const { shell, startingDirectory: folder, ...tabOptions } = options ?? {};
+      const settings = currentSettingsView();
+      const chosen = shell ?? newTerminalShell(settings, get().defaultShell);
       const target = newTerminalTarget(chosen);
       const title = shellDisplayName(localShellProgram(chosen));
+      // Where it starts (#8847): a folder the caller names ("Open a terminal
+      // here" hands a path of this computer, which WSL reads in its /mnt/
+      // form), else the current terminal's folder per Settings ▸ General ▸
+      // New terminal starts in. Nothing known leaves the shell's own default.
+      const activeTab = getActiveTab(get());
+      const startingDirectory = folder
+        ? target.connectionType === "wsl"
+          ? windowsToWslPath(folder)
+          : folder
+        : newTerminalStartingDirectory({
+            target,
+            startFolder: resolveNewTerminalStartFolder(settings),
+            activeTab,
+            cwd: activeTab ? get().tabCwds[activeTab.id] : undefined,
+            workspaceDirectory: getActiveWorkspace()?.settings?.defaultWorkingDirectory,
+          });
       // The default shell leaves the config to addTab's own default, as before,
       // so a plain New terminal is not written to the session history.
       return get().addTab(title, target.connectionType, shell ? target.config : undefined, {
         ...tabOptions,
         numberTitle: true,
+        ...(startingDirectory ? { startingDirectory } : {}),
       });
     },
 
