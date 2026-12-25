@@ -95,6 +95,13 @@ terminal**; the same keys with <kbd>Shift</kbd> change the **interface size**
   The new size shows briefly in the terminal's bottom-right corner, above the
   **Latest output** pill when that is shown. While the size differs from the
   setting, it also names the reset key ("Text 15 px · Ctrl+0 resets").
+- `Cmd`+wheel (macOS), `Ctrl`+wheel (Windows, Linux) and a trackpad pinch over a
+  terminal step its text size the same way: wheel up or pinch out for bigger. While
+  the program in the terminal has mouse reporting on (tmux, vim with mouse on), the
+  wheel stays the program's. The tab and terminal menus offer the same three
+  actions, Reset only while the size differs.
+- While a tab's text size differs from the setting, the tab shows it ("13 px")
+  after the corner level has faded; click it to reset.
 - The interface size is saved as Settings → Accessibility → Interface size. While
   it is not 100 %, the status bar shows it ("Interface 120 %"); click it for a menu of sizes
   with the current one ticked, **Increase interface size**, **Decrease interface size** and **Reset interface size**.

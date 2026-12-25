@@ -450,6 +450,20 @@
   color: var(--text-primary);
 }
 
+/* A terminal tab whose text size differs from the setting (#8835). */
+.tab__text-size-badge {
+  flex-shrink: 0;
+  margin-left: var(--spacing-xs);
+  padding: 0 var(--spacing-xs);
+  font-size: var(--font-size-xs);
+  line-height: 1.4;
+  border-radius: var(--radius-full);
+  color: var(--text-secondary);
+  background: var(--bg-tertiary);
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+
 .tab__spawned-badge {
   flex-shrink: 0;
   margin-left: var(--spacing-xs);

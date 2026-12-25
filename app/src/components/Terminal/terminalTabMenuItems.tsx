@@ -16,6 +16,7 @@ import { t } from "@/i18n/catalog";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { actionMenuEntry } from "@/services/actionLabel";
+import { commandIcon } from "@/services/commandIcons";
 import type { TerminalTab } from "@/types/terminal";
 import type { TabStatus } from "@/utils/tabStatus";
 import { endSessionMenuLabel, isLocalProcessTab, sessionEndActionLabel } from "./dropCopy";
@@ -145,6 +146,12 @@ export interface TerminalTabMenuInput extends Pick<
   onClear?: () => void;
   /** Reset the terminal emulator a program left garbled (#8832). */
   onReset?: () => void;
+  /** Make this terminal's text 1 px bigger, for this session (#8835). */
+  onIncreaseTextSize?: () => void;
+  /** Make this terminal's text 1 px smaller, for this session (#8835). */
+  onDecreaseTextSize?: () => void;
+  /** Back to the setting's text size; given only while the tab differs from it. */
+  onResetTextSize?: () => void;
   horizontalScrolling?: boolean;
   onToggleHorizontalScrolling?: () => void;
   /** The strip's move items (#4329, #6750, #1901). */
@@ -303,6 +310,25 @@ export function terminalTabMenuItems(input: TerminalTabMenuInput): TabMenuEntry[
       icon: ListRestart,
       ...actionMenuEntry("reset-terminal"),
       onSelect: input.onReset,
+    });
+  }
+
+  // Text size (#8835): the Cmd/Ctrl + = / - / 0 actions, named and keyed as in
+  // the palette. Reset only while the tab differs from the setting.
+  sep();
+  const textSizeRows: [string, string, (() => void) | undefined][] = [
+    ["tab-context-text-bigger", "increase-terminal-text", input.onIncreaseTextSize],
+    ["tab-context-text-smaller", "decrease-terminal-text", input.onDecreaseTextSize],
+    ["tab-context-text-reset", "reset-terminal-text", input.onResetTextSize],
+  ];
+  for (const [testId, action, onSelect] of textSizeRows) {
+    if (!onSelect) continue;
+    entries.push({
+      kind: "item",
+      testId,
+      icon: commandIcon(action),
+      ...actionMenuEntry(action),
+      onSelect,
     });
   }
 

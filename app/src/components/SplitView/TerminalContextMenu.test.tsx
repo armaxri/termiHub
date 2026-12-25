@@ -50,6 +50,7 @@ const store = {
   disconnectTerminal: vi.fn(),
   setTerminalSearchVisible: vi.fn(),
   setActivePanel: vi.fn(),
+  tabTextSize: {} as Record<string, number>,
 };
 vi.mock("@/store/appStore", () => ({
   useAppStore: <T,>(selector: (s: typeof store) => T) => selector(store),
@@ -241,6 +242,9 @@ describe("TerminalContextMenu", () => {
       "Copy all",
       "Clear terminal",
       "Reset terminal",
+      "|",
+      "Increase terminal text size",
+      "Decrease terminal text size",
       "|",
       "Horizontal scrolling",
       "|",
