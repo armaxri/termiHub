@@ -403,11 +403,28 @@ example `https://example.com · Cmd+click to open`. Right-click a link for **Ope
 **Copy link address**, which copies the whole address even when the link wraps over several
 lines.
 
-A link opens in your default browser or mail program. Only `http`, `https` and `mailto` links
-open (OSC 8 hyperlinks: `http` and `https` only); anything else (`file:`, `javascript:`, custom
-schemes) is ignored. When an OSC 8 hyperlink's visible text is not its target (text such as
-"docs", or a URL that names another site), termiHub asks first and shows both the text and the
-real target. Links never open inside termiHub.
+A web link opens in your default browser or mail program. Only `http`, `https` and `mailto`
+links open there (OSC 8 hyperlinks: `http` and `https` only); anything else (`javascript:`,
+custom schemes) is ignored. When an OSC 8 hyperlink's visible text is not its target (text such
+as "docs", or a URL that names another site), termiHub asks first and shows both the text and the
+real target. Web links never open inside termiHub.
+
+### File paths
+
+In a local or WSL tab, file paths in the output are links too: compiler and test output
+(`src/main.rs:42:7`, `app/src/foo.ts(12,5)`), `grep -n` hits, `git status` paths and stack
+traces. `Cmd`+click (macOS) or `Ctrl`+click (Windows, Linux) opens the file in termiHub's editor
+with the cursor on that line and column. A relative path is read from the tab's current folder,
+which the shell reports through its shell integration (OSC 7 or OSC 9;9); without it only
+absolute paths open. Hovering a path underlines it only when the file exists, and shows the full
+path and the key that opens it. Right-click a path for **Open file** and **Copy path**, which
+copies the full path.
+
+OSC 8 `file://` hyperlinks (`ls --hyperlink`, `rg --hyperlink-format`, `delta`) open the same
+way when they name a file on this computer. A `file://` link from another host stays plain text.
+A file path never goes to another program: termiHub opens it in its own editor or not at all.
+Paths in SSH and agent tabs are not links yet. A path with spaces opens only through an OSC 8
+link.
 
 ## Syntax Highlighting
 
