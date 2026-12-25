@@ -131,7 +131,7 @@ pub fn registry_of(image: &str) -> &str {
 /// (transient) failure instead of eating the test's timeout (#8809).
 pub const PULL_ATTEMPT_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// Upper bound on [`ensure_image`]'s whole mirror walk: past it the pull
+/// Upper bound on `ensure_image`'s whole mirror walk: past it the pull
 /// fails with an explicit message, well before the 180 s test timeout (#8809).
 pub const MIRROR_WALK_BUDGET: Duration = Duration::from_secs(120);
 
