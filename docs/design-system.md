@@ -123,6 +123,12 @@ keystroke. Explanations go in `hint`, mismatches in `error`. Only the editor fie
 "saved" marker for a stored secret compose `PasswordInput` directly;
 `app/src/components/ui/secretFieldGuard.test.ts` enforces this.
 
+The tunnel and file-server editors put how a service starts under one labelled "Start" group,
+`StartGroup` with a `StartCheck` per option and `StartHint` for a hint
+(`app/src/components/ServiceEditor/StartOptions.tsx`, #8790). A placeholder that shows a sample
+value says it is one ("e.g. 10.0.0.5", "e.g. Dev database"), so an empty field never reads as
+filled in.
+
 A secret the user makes up and types twice uses `NewSecretFields`
 (`app/src/components/CredentialStorage/`): the master password setup and change, the encrypted
 export, the backup, a generated SSH key and a shared credential. It renders one label pair ("New
@@ -558,6 +564,9 @@ Connections, Recent, Workspaces, Automations, Services, Network tools and Plugin
   by itself, and `warningMark()` for a running one that does not work (its target refuses, or its
   chained pair does not work on this computer). The green dot is only ever plain "Running"; the
   service's tab follows with the warning triangle (`degraded`).
+  A folder shared for now, which is removed when termiHub closes, shows "Temporary" at rest
+  (#8791): beside its green dot while it runs, alone while it is stopped. Its other states keep
+  their own mark, and every tooltip says once that it is removed when termiHub closes.
   That running-but-failing service is one model state, `health: "failing"` (#8499), and every
   surface reads it: its Activity draws the warning triangle and "Failing" in the dot's place, Open
   connections an amber "Failing" chip with the triangle, sorted after the errors and before the
