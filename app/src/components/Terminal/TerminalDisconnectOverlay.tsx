@@ -72,7 +72,7 @@ const SessionLostIcon = SESSION_END_ICONS.link;
 const DISMISS_TESTID = "terminal-disconnect-dismiss-btn";
 
 /** What the dismiss "x" does: the notice goes, the scrollback stays. */
-const DISMISS_LABEL = "Dismiss and view scrollback";
+const DISMISS_LABEL = t("terminal.notice.dismiss");
 
 /** The connection editor's Auto-reconnect switch. */
 const AUTO_RECONNECT_FIELD = "autoReconnect";
@@ -428,7 +428,7 @@ export function TerminalDisconnectOverlay({
       cause={cause ?? "lost"}
       tone={SESSION_END_TONES[notice.kind]}
       onDismiss={handleDismiss}
-      dismissLabel="Dismiss disconnect notice and view scrollback"
+      dismissLabel={DISMISS_LABEL}
       data-testid={NOTICE_TESTID}
       dismissTestId={DISMISS_TESTID}
       icon={

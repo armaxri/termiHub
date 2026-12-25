@@ -216,12 +216,23 @@ const en = {
   "connection.hint.shellFix.default": "Check the default shell in Settings ▸ General.",
   "connection.hint.shellFix.named": "Check the path, or choose another shell.",
   // A session another termiHub took over (#7168): the tab's status
-  // mark and the overlay over the terminal. "another termiHub", never
+  // mark and the notice above the terminal. "another termiHub", never
   // "another desktop" (#7127).
   "terminal.evicted.status": "Taken over by another termiHub",
   "terminal.evicted.heading": "Taken over by another termiHub",
   "terminal.evicted.detail":
     "This session is still running, but another termiHub now controls it. Input is paused here until you take it back.",
+  // The same notice when another window of this app took the session over
+  // (#3368, #8644): `{window}` is that window's name.
+  "terminal.windowEvicted.heading": "Taken over by another window",
+  "terminal.windowEvicted.detail":
+    "This session is still running, but {window} is now controlling it. Input and resize are paused here until you reclaim it.",
+  // The taken-over notice's actions (#8644).
+  "terminal.evicted.reclaim": "Reclaim",
+  "terminal.evicted.closeTab": "Close tab",
+  // The dismiss "x" of every session notice (#8644): the notice goes, the
+  // scrollback stays.
+  "terminal.notice.dismiss": "Dismiss and view scrollback",
   // A local shell that started in home because its starting directory is
   // missing (#6757): the strip above the terminal.
   "terminal.directoryFallback.heading": "Starting directory not found",

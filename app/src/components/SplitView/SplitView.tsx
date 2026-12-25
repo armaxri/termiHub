@@ -1359,6 +1359,7 @@ export function TerminalSlot({ tabId, isVisible }: { tabId: string; isVisible: b
         // itself once this window controls the session again (it missed the
         // output emitted to the other window meanwhile).
         <TerminalWindowEvictedOverlay
+          tabId={tabId}
           sessionId={windowEvictedSessionId}
           controllingWindowName={windowEviction.name}
           isActive={isVisible}
