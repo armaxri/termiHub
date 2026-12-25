@@ -262,6 +262,7 @@ export function PluginCatalogSettings({
             )}
             {visible.length === 0 ? (
               <EmptyState
+                announce={entries.length > 0}
                 title={
                   entries.length === 0
                     ? "This index lists no plugins yet."

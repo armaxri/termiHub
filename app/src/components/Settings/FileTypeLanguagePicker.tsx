@@ -137,7 +137,11 @@ export const FileTypeLanguagePicker = forwardRef<HTMLButtonElement, FileTypeLang
               </MenuItem>
             ))}
             {filtered.length === 0 && (
-              <EmptyState title="No matching languages" data-testid="file-type-language-no-match" />
+              <EmptyState
+                announce
+                title="No matching languages"
+                data-testid="file-type-language-no-match"
+              />
             )}
           </div>
         </DropdownMenuContent>

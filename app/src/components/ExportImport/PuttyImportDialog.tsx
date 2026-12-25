@@ -280,7 +280,7 @@ export function PuttyImportDialog({
             icon={<MEANING_ICONS.failure size={ICON_SIZE.lg} aria-hidden />}
             title="Could not read the PuTTY sessions."
             description={state.message}
-            role="alert"
+            announce="alert"
             data-testid="putty-import-error"
           />
         )}

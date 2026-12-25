@@ -24,6 +24,7 @@ export function PaletteNoMatch({
   const { offerSettingsSearch, offerNewConnection, newConnection, searchSettings } = fallbacks;
   return (
     <EmptyState
+      announce
       title={mode === "root" ? `Nothing matches “${query.trim()}”.` : PICKERS[mode].empty}
       action={
         offerSettingsSearch ? (

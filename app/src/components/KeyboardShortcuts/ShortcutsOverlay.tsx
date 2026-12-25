@@ -255,6 +255,7 @@ export function ShortcutsOverlay({ open, onOpenChange }: ShortcutsOverlayProps) 
             <tr data-testid="shortcuts-overlay-empty">
               <td colSpan={2}>
                 <EmptyState
+                  announce
                   title={`No shortcut matches “${query.trim()}”.`}
                   action={
                     <Button

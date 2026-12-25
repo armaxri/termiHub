@@ -334,6 +334,7 @@ export function FileTypeSettings({ visibleFields }: FileTypeSettingsProps) {
                 {visibleBuiltIns.length === 0 ? (
                   <EmptyState
                     variant="panel"
+                    announce
                     title="No built-in mapping matches this filter."
                     data-testid="file-type-builtin-no-match"
                   />

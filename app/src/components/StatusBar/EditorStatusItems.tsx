@@ -193,7 +193,7 @@ export function LanguageSelector({
               )}
             </MenuItem>
           ))}
-          {filtered.length === 0 && <EmptyState title="No matching languages" />}
+          {filtered.length === 0 && <EmptyState announce title="No matching languages" />}
         </div>
       </DropdownMenuContent>
     </DropdownMenuRoot>

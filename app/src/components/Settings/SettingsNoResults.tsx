@@ -33,6 +33,7 @@ export function SettingsNoResults({
     return (
       <EmptyState
         variant="panel"
+        announce
         className="settings-panel__no-results"
         data-testid="settings-no-results"
         title={
@@ -57,6 +58,7 @@ export function SettingsNoResults({
   return (
     <EmptyState
       variant="panel"
+      announce
       className="settings-panel__no-results"
       data-testid="settings-no-results"
       title={`No settings or shortcuts match “${query.trim()}”.`}

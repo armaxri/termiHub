@@ -212,6 +212,7 @@ export function ServerAccessLog({ serverId, live, hostAgent }: Props) {
   if (!stats && error) {
     return panel(
       <EmptyState
+        announce
         title={t("server.activity.unavailable")}
         description={error}
         action={retryButton}
@@ -269,6 +270,7 @@ export function ServerAccessLog({ serverId, live, hostAgent }: Props) {
       {error && <span className="server-access-log__error">{error}</span>}
       {visible.length === 0 ? (
         <EmptyState
+          announce={view.entries.length > 0}
           title={view.entries.length === 0 ? "No requests yet" : "No entries match the filter"}
           data-testid={`server-activity-empty-${serverId}`}
         />

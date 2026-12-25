@@ -7,5 +7,10 @@ import { t } from "@/i18n/catalog";
  * Transfer panes.
  */
 export function FileListEmpty({ filtered }: { filtered: boolean }) {
-  return <EmptyState title={t(filtered ? "files.list.noMatch" : "files.list.empty")} />;
+  return (
+    <EmptyState
+      announce={filtered}
+      title={t(filtered ? "files.list.noMatch" : "files.list.empty")}
+    />
+  );
 }

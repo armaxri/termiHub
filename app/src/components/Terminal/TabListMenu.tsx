@@ -335,7 +335,7 @@ export function TabListMenu({
           {groups.inView.map(row)}
         </MenuRadioGroup>
         {groups.pinned.length + groups.hidden.length + groups.inView.length === 0 && (
-          <EmptyState title="No matching tabs" />
+          <EmptyState announce title="No matching tabs" />
         )}
       </DropdownMenuContent>
     </DropdownMenuRoot>

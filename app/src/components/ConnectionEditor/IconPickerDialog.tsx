@@ -90,7 +90,7 @@ export function IconPickerDialog({
             <IconByName name={entry.name} size={ICON_SIZE.lg} />
           </button>
         ))}
-        {filtered.length === 0 && <EmptyState title="No icons match your search." />}
+        {filtered.length === 0 && <EmptyState announce title="No icons match your search." />}
         {filtered.length > 200 && (
           <div className="icon-picker__hint">
             Showing 200 of {filtered.length} results. Refine your search.

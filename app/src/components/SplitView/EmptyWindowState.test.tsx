@@ -211,6 +211,10 @@ describe("EmptyWindowState (#1902)", () => {
     expect(q("empty-window-state")).not.toBeNull();
     expect(container.textContent).toContain("This window is empty");
     expect(q("empty-window-new-terminal")).not.toBeNull();
+    // A persistent call to action, not a live region (#8591).
+    expect(container.querySelectorAll("[role='status'], [role='alert'], [aria-live]")).toHaveLength(
+      0
+    );
   });
 
   it("launches a local shell into this window via New terminal", () => {
@@ -474,6 +478,10 @@ describe("EmptyWindowState (#1902)", () => {
       expect(q("empty-window-new-connection")).toBeNull();
       // The palette hint is the window's, not the panel's (#7199).
       expect(q("empty-window-palette-hint")).toBeNull();
+      // After a split the empty panel stays silent (#8591).
+      expect(
+        container.querySelectorAll("[role='status'], [role='alert'], [aria-live]")
+      ).toHaveLength(0);
     });
 
     it("opens a new terminal in this panel", () => {
