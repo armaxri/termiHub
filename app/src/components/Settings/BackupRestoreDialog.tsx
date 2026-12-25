@@ -201,11 +201,16 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
   const [credentialStrategy, setCredentialStrategy] = useState<VaultConflictStrategy>("skip");
   const [error, setError] = useState("");
   const nothingChosenId = useId();
+  const fileNameId = useId();
   // Save what the restore changes first, so it can be undone (#6811).
   const [safetyCopy, setSafetyCopy] = useState(true);
   // A connections export or an older password export picked here by mistake:
   // the dialog offers its own import instead (#6813).
-  const [wrongFile, setWrongFile] = useState<{ kind: OtherFileKind; text: string } | null>(null);
+  const [wrongFile, setWrongFile] = useState<{
+    kind: OtherFileKind;
+    text: string;
+    name: string;
+  } | null>(null);
   const olderImport = useOlderPasswordImport();
   const setImportDialog = useAppStore((s) => s.setImportDialog);
   // A result raised while the dialog is open lands in its status line and
@@ -255,7 +260,7 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
           "backup_restore",
           "could not tell what kind of file was picked"
         );
-        if (kind) setWrongFile({ kind, text });
+        if (kind) setWrongFile({ kind, text, name: getBasename(selected) });
       }
     }
   }, []);
@@ -390,6 +395,7 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
       choice={choices[s.id]}
       restorable={isRestorable(s)}
       onChange={(patch) => setChoice(s.id, patch)}
+      undoable={safetyCopy}
     />
   );
 
@@ -456,7 +462,11 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
           variant="primary"
           onClick={handlePreview}
           errorToast={false}
+          // One rule with the older-export import (#8702): off until a file is
+          // chosen, which the file line beside Choose file says; the
+          // passphrase is checked on click.
           disabled={!header}
+          aria-describedby={header ? undefined : fileNameId}
           pendingLabel="Reading backup…"
           data-testid="backup-restore-preview"
         >
@@ -488,7 +498,9 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
               >
                 Choose file…
               </Button>
-              <span data-testid="backup-restore-file-name">{fileName || "No file selected"}</span>
+              <span id={fileNameId} data-testid="backup-restore-file-name">
+                {fileName || "No file selected"}
+              </span>
             </div>
             {header && (
               <p className="credential-vault__note" data-testid="backup-restore-header">
@@ -523,6 +535,7 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
                   onIncludeChange={setRestoreCredentials}
                   onStrategyChange={setCredentialStrategy}
                   onSetUpStorage={storageOff ? () => void handleSetUpStorage() : undefined}
+                  undoable={safetyCopy}
                 />
               )}
               {otherSections.map(renderSection)}
@@ -575,7 +588,8 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
             }}
             onRestorePasswords={async () => {
               onOpenChange(false);
-              await olderImport.openImport();
+              // The picked file goes along: only the passphrase is left (#8702).
+              await olderImport.openImport({ name: wrongFile.name, text: wrongFile.text });
             }}
           />
         )}
