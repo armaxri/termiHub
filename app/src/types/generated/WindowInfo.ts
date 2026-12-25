@@ -10,7 +10,7 @@
  */
 export type WindowInfo = { 
 /**
- * The window's runtime label (`main`, `win-1`, …).
+ * The window's runtime label (`main`, `win-2`, …).
  */
 label: string, 
 /**

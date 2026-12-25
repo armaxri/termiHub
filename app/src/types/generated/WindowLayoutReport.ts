@@ -8,7 +8,7 @@ import type { WorkspaceWindowGeometry } from "./WorkspaceWindowGeometry";
  */
 export type WindowLayoutReport = { 
 /**
- * The reporting window's runtime label (`main`, `win-1`, …).
+ * The reporting window's runtime label (`main`, `win-2`, …).
  */
 label: string, 
 /**
