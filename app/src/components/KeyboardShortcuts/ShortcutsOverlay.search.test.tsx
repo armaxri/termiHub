@@ -122,7 +122,7 @@ describe("ShortcutsOverlay — search by key, empty state, scope hints (#6905)",
     it("names the search when nothing matches and offers to clear it", () => {
       render();
       search("zzzz nothing");
-      expect(empty()?.textContent).toContain("No shortcut matches “zzzz nothing”");
+      expect(empty()?.textContent).toContain("No shortcuts match “zzzz nothing”.");
       expect(rowIds()).toEqual([]);
 
       const clear = document.querySelector<HTMLElement>(

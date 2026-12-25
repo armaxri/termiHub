@@ -189,3 +189,43 @@ describe("CutName among siblings (#6452)", () => {
     expect(label.querySelector(".ui-truncate__tail")?.textContent).toBe("cluster");
   });
 });
+
+describe("CutName highlight (#8603)", () => {
+  const highlights = new Map<string, { ranges: Range[] }>();
+
+  function painted(): string[] {
+    return (highlights.get("tree-filter-match")?.ranges ?? []).map((r) => r.toString());
+  }
+
+  afterEach(() => {
+    highlights.clear();
+    vi.unstubAllGlobals();
+  });
+
+  it("marks a search's match in a short name with the shared MatchText", () => {
+    const label = render(<CutName text="notes.md" highlight={{ start: 0, end: 5 }} />);
+    expect(label.querySelector("mark.search-match")?.textContent).toBe("notes");
+    expect(label.textContent).toBe("notes.md");
+  });
+
+  it("paints a search's match across a cut name's head and tail, keeping the cut", async () => {
+    vi.stubGlobal(
+      "Highlight",
+      class {
+        ranges: Range[];
+        constructor(...ranges: Range[]) {
+          this.ranges = ranges;
+        }
+      }
+    );
+    vi.stubGlobal("CSS", { highlights });
+    const name = "quarterly-report-for-the-datacenter-final.pdf";
+    const at = name.indexOf("report");
+    const label = await renderMeasured(
+      <CutName text={name} highlight={{ start: at, end: at + "report".length }} />
+    );
+    expect(label.querySelector(".ui-truncate__head")).not.toBeNull();
+    expect(label.querySelector("mark")).toBeNull();
+    expect(painted()).toEqual(["report"]);
+  });
+});

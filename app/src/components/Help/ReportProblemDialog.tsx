@@ -1,4 +1,5 @@
-import { ExternalLink, FileArchive, FolderOpen } from "lucide-react";
+import { ExternalLink, FolderOpen } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { openDiagnosticsExport } from "@/components/Diagnostics/diagnosticsDialogStore";
 import { revealDownload, revealDownloadLabel } from "@/components/TransferQueue/revealDownload";
 import { Button, Modal } from "@/components/ui";
@@ -161,7 +162,7 @@ export function ReportProblemModal({
         <Button
           variant="secondary"
           size="sm"
-          icon={<FileArchive size={ICON_SIZE.xs} />}
+          icon={<MEANING_ICONS.exportDiagnostics size={ICON_SIZE.xs} />}
           onClick={onExportDiagnostics}
           data-testid="report-problem-export-diagnostics"
         >

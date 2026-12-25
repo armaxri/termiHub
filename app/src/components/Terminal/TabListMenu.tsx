@@ -31,6 +31,7 @@ import { TabActivityMark } from "./TabActivityMark";
 import type { TabActivity } from "./tabActivity";
 import { CutName } from "@/components/ui/TruncatedText";
 import { isPinned } from "@/utils/pinnedTabs";
+import { noResultsLabel, searchPlaceholder } from "@/utils/searchHighlight";
 
 /** Props for {@link TabListMenu}. */
 export interface TabListMenuProps {
@@ -287,8 +288,8 @@ export function TabListMenu({
           <div className="tab-list-menu__filter">
             <SearchInput
               size="sm"
-              placeholder="Filter tabs…"
-              aria-label="Filter tabs"
+              placeholder={searchPlaceholder("tabs")}
+              aria-label={searchPlaceholder("tabs")}
               value={query}
               onValueChange={setQuery}
               // Typing goes to the field, not the menu's type-ahead; Down
@@ -335,7 +336,7 @@ export function TabListMenu({
           {groups.inView.map(row)}
         </MenuRadioGroup>
         {groups.pinned.length + groups.hidden.length + groups.inView.length === 0 && (
-          <EmptyState announce title="No matching tabs" />
+          <EmptyState announce title={noResultsLabel("tabs", query)} />
         )}
       </DropdownMenuContent>
     </DropdownMenuRoot>

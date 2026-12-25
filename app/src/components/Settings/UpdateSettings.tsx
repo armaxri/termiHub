@@ -1,5 +1,4 @@
-import { useState } from "react";
-import { ScrollText } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { setUpdateAutoCheck } from "@/services/api";
@@ -23,17 +22,27 @@ import {
 import { AppUpdateFailureLine } from "@/components/UpdateNotification/AppUpdateFailureLine";
 import { UpdateFailureNotice } from "@/components/UpdateNotification/UpdateFailureNotice";
 import { CHECK_FAILED_COPY } from "@/components/UpdateNotification/appUpdateError";
+import { ReleaseNotes } from "@/components/UpdateNotification/ReleaseNotes";
+import { ReleaseNotesToggle } from "@/components/UpdateNotification/ReleaseNotesToggle";
+import { useMarkUpdatePageOnScreen } from "@/components/UpdateNotification/updatePageOnScreen";
 import "./UpdateSettings.css";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { SettingsField } from "./SettingsField";
 import { registeredDefaultState } from "./settingDefaultRules";
 import { CheckForUpdatesButton } from "./CheckForUpdatesButton";
 
-import { ICON_SIZE } from "@/components/ui/iconSize";
+/** Id of the page's release-notes box (the toggle's `aria-controls`). */
+const NOTES_ID = "update-settings-notes";
+
 interface UpdateSettingsProps {
   visibleFields?: Set<string>;
   /** Off in the Updates dialog, whose title already says "Updates" (#8409). */
   showHeading?: boolean;
+  /**
+   * Whether the page is on screen (a hidden Settings tab keeps it mounted).
+   * While it is, the update popup stays away (#8575).
+   */
+  onScreen?: boolean;
 }
 
 /** "Last checked" in the same format as the build date above it (#7040). */
@@ -43,7 +52,11 @@ function formatCheckTime(iso?: string): string {
 }
 
 /** Settings page section for update configuration and status. */
-export function UpdateSettings({ visibleFields, showHeading = true }: UpdateSettingsProps) {
+export function UpdateSettings({
+  visibleFields,
+  showHeading = true,
+  onScreen = true,
+}: UpdateSettingsProps) {
   const updateCheckState = useAppStore((s) => s.updateCheckState);
   const updateInfo = useAppStore((s) => s.updateInfo);
   const failureReason = useAppStore((s) => s.updateCheckFailureReason);
@@ -53,6 +66,7 @@ export function UpdateSettings({ visibleFields, showHeading = true }: UpdateSett
   const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
 
   const [savingAutoCheck, setSavingAutoCheck] = useState(false);
+  const [showNotes, setShowNotes] = useState(false);
 
   const autoCheck = settings.updates?.autoCheck ?? true;
   const lastCheckTime = settings.updates?.lastCheckTime;
@@ -77,8 +91,18 @@ export function UpdateSettings({ visibleFields, showHeading = true }: UpdateSett
   const manual = showUpdateActions && updateInfo && (!inApp || refusedInPlace);
   const installHint = manual ? manualInstallHint(updateInfo) : null;
   const hasNotes = showUpdateActions && !!updateInfo?.releaseNotes?.trim();
+  const notesLabel = isDevelop
+    ? "What's new in this build"
+    : `What's new in v${updateInfo?.latestVersion ?? ""}`;
 
   const show = (field: string) => !visibleFields || visibleFields.has(field);
+  const statusShown = show("updateStatus");
+  useMarkUpdatePageOnScreen(onScreen && statusShown);
+
+  // Notes start folded for each offered version, as in the popup.
+  useEffect(() => {
+    setShowNotes(false);
+  }, [updateInfo?.latestVersion]);
 
   const handleAutoCheckToggle = async (enabled: boolean) => {
     setSavingAutoCheck(true);
@@ -115,23 +139,17 @@ export function UpdateSettings({ visibleFields, showHeading = true }: UpdateSett
     }
   };
 
-  const handleOpenReleaseNotes = async () => {
-    if (!updateInfo?.releaseUrl) return;
-    const opened = await safeOpenExternal(updateInfo.releaseUrl);
-    if (!opened) throw new Error("Could not open the release notes in your browser.");
-  };
-
   const handleClearSkipped = async () => {
     await clearSkippedUpdateVersion();
   };
 
-  if (!show("updateAutoCheck") && !show("updateStatus")) return null;
+  if (!show("updateAutoCheck") && !statusShown) return null;
 
   return (
     <div className="settings-panel__category" data-testid="update-settings">
       {showHeading && <SettingsSectionHeading>Updates</SettingsSectionHeading>}
 
-      {show("updateStatus") && (
+      {statusShown && (
         <div className="settings-panel__section">
           <BuildInfoBlock
             data-testid="update-build-info"
@@ -225,17 +243,25 @@ export function UpdateSettings({ visibleFields, showHeading = true }: UpdateSett
               </Button>
             )}
             {hasNotes && (
-              <Button
-                variant="link"
-                size="sm"
-                icon={<ScrollText size={ICON_SIZE.xs} />}
-                onClick={handleOpenReleaseNotes}
+              <ReleaseNotesToggle
+                expanded={showNotes}
+                onToggle={() => setShowNotes((v) => !v)}
+                label={notesLabel}
+                controls={NOTES_ID}
                 data-testid="update-whats-new"
-              >
-                What&apos;s new in {isDevelop ? "this build" : `v${updateInfo?.latestVersion}`}
-              </Button>
+              />
             )}
           </div>
+          {hasNotes && showNotes && updateInfo?.releaseNotes && (
+            <div className="update-settings__notes">
+              <ReleaseNotes
+                id={NOTES_ID}
+                notes={updateInfo.releaseNotes}
+                label={notesLabel}
+                data-testid="update-whats-new-notes"
+              />
+            </div>
+          )}
           {inApp && updateInfo && (
             <div className="update-settings__failure">
               <AppUpdateFailureLine

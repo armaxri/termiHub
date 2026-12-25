@@ -1,6 +1,7 @@
 import { forwardRef, useCallback } from "react";
 import { SearchInput } from "@/components/ui";
 import { isImeComposing } from "@/utils/imeComposition";
+import { searchPlaceholder } from "@/utils/searchHighlight";
 
 interface SettingsSearchProps {
   query: string;
@@ -31,8 +32,8 @@ export const SettingsSearch = forwardRef<HTMLInputElement, SettingsSearchProps>(
           value={query}
           onValueChange={onQueryChange}
           onKeyDown={handleKeyDown}
-          placeholder="Search settings…"
-          aria-label="Search settings"
+          placeholder={searchPlaceholder("settings")}
+          aria-label={searchPlaceholder("settings")}
           aria-keyshortcuts="Control+F Meta+F"
           clearLabel="Clear search"
           data-testid="settings-search-input"

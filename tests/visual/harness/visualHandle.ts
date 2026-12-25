@@ -11,6 +11,11 @@ export interface VisualHandle {
   store: { getState(): VisualStoreState; setState(partial: Record<string, unknown>): void };
   /** The plugin update-check store (#6901): seed its `indexOffers`. */
   pluginUpdates: { setState(partial: Record<string, unknown>): void };
+  /**
+   * What startup did with the tabs from last time (#8573): seed its `outcome`
+   * to show the crash notice's tabs line for a restore mode.
+   */
+  startupRestore: { setState(partial: Record<string, unknown>): void };
   /** Emit a backend event to the app's mocked listeners (terminal output, #4949). */
   emit(event: string, payload: unknown): Promise<void>;
   /** Apply a theme setting (`"dark"`, `"light"`, …) without a settings round trip. */

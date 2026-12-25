@@ -8,7 +8,7 @@ import {
   enableBiometricUnlock,
   isBiometricUnlockError,
 } from "@/services/api";
-import { Button, SecretField, Toggle, toast } from "@/components/ui";
+import { Button, InlineStatus, SecretField, Toggle, toast } from "@/components/ui";
 import { SettingsField } from "./SettingsField";
 import { errorMessage } from "@/utils/errorMessage";
 import { t, tf } from "@/i18n/catalog";
@@ -181,9 +181,12 @@ export function BiometricUnlockSettings() {
             data-testid="biometric-unlock-password"
           />
           {error && (
-            <p className="settings-panel__inline-dialog-error" data-testid="biometric-unlock-error">
-              {error}
-            </p>
+            <InlineStatus
+              kind="error"
+              role="alert"
+              message={error}
+              testId="biometric-unlock-error"
+            />
           )}
           <div className="settings-panel__inline-dialog-actions">
             <Button variant="secondary" size="sm" onClick={() => setEnabling(false)}>

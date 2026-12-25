@@ -6,6 +6,7 @@ import { t } from "@/i18n/catalog";
 import type { FileEntry } from "@/types/connection";
 import { isHiddenEntry } from "@/utils/fileBrowserNav";
 import { formatAbsoluteTime, formatBytes, formatCompactAge } from "@/utils/formatters";
+import { findMatchRange } from "@/utils/searchHighlight";
 import { isUndecodableEntry, undecodableNameExplanation } from "@/utils/undecodableName";
 import { FileRowSymlinkTarget } from "./FileRowSymlinkTarget";
 import "./FileBrowser.css";
@@ -58,10 +59,22 @@ export function FileEntryIcon({ entry }: { entry: FileEntry }) {
  * The cells of one file row: glyph, name (with a symlink's "→ target" hint and
  * an undecodable name's warning), Modified and Size, aligned under the list's
  * column headers. The one row look of a file listing (#8315): the sidebar file
- * browser and both transfer-view panes draw their rows through this.
+ * browser and both transfer-view panes draw their rows through this. While the
+ * list is searched, the part of the name the search matched is highlighted
+ * the way every sidebar list marks it (#8603).
  */
-export function FileRowCells({ entry, columns }: { entry: FileEntry; columns: FileListColumns }) {
+export function FileRowCells({
+  entry,
+  columns,
+  query = "",
+}: {
+  entry: FileEntry;
+  columns: FileListColumns;
+  /** The list's search; its match in the name is highlighted (#8603). */
+  query?: string;
+}) {
   const undecodable = isUndecodableEntry(entry);
+  const nameMatch = findMatchRange(entry.name, query);
   // Files show a real byte size; directories show none. `formatBytes` returns an
   // empty string when the size is missing/invalid, so a file whose backend never
   // populated `size` gets a blank cell instead of the old "NaN GB" (#2798).
@@ -84,6 +97,7 @@ export function FileRowCells({ entry, columns }: { entry: FileEntry; columns: Fi
           >
             <CutName
               text={entry.name}
+              highlight={nameMatch}
               tooltip={
                 undecodable
                   ? `${entry.name} — ${undecodableNameExplanation(entry)}`

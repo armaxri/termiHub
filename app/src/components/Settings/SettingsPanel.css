@@ -259,12 +259,6 @@
   font-weight: var(--font-weight-semibold);
 }
 
-.settings-panel__file-error {
-  flex-shrink: 0;
-  display: flex;
-  color: var(--color-warning);
-}
-
 /* === Spin animation for reload === */
 .settings-panel__spin {
   animation: th-spin 0.8s linear infinite;
@@ -423,12 +417,6 @@
   box-shadow: var(--shadow-focus);
 }
 
-.settings-panel__inline-dialog-error {
-  font-size: var(--font-size-xs);
-  color: var(--color-error);
-  margin: 0;
-}
-
 /* === Migration result === */
 .settings-panel__migration-result {
   padding: var(--spacing-sm) var(--spacing-md);
@@ -543,12 +531,6 @@
 .settings-panel__add-row .settings-panel__create-input {
   flex: 1;
   margin: 0;
-}
-
-.settings-panel__error {
-  font-size: var(--font-size-xs);
-  color: var(--color-error);
-  margin: var(--spacing-xs) 0 0;
 }
 
 /* === Field spacing (Security settings) === */

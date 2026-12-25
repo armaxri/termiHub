@@ -85,3 +85,9 @@
 .build-info + .update-settings__failure {
   margin-top: var(--spacing-sm);
 }
+
+/* The release notes, in place under the actions (#8575; same view as the popup). */
+.update-settings__notes {
+  max-width: 60ch;
+  margin-top: var(--spacing-sm);
+}

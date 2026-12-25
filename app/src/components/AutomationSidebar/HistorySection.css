@@ -356,6 +356,30 @@
   overflow: hidden;
 }
 
+/* What a run's program printed last (#8584): the output panel's lines, on
+ * the terminal background, scrolled internally past a few lines. */
+.automation-history__output {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xxs);
+  padding-top: var(--spacing-xs);
+}
+
+.automation-history__output-label {
+  color: var(--text-secondary);
+}
+
+.automation-history__output-lines {
+  max-height: 8rem;
+  overflow-y: auto;
+  padding: var(--spacing-xs) var(--spacing-sm);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-sm);
+  background: var(--bg-primary);
+  font-family: var(--font-mono);
+  line-height: 1.5;
+}
+
 .automation-history__actions {
   display: flex;
   flex-wrap: wrap;

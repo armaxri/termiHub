@@ -11,6 +11,7 @@ import { ClearDataButton } from "./ClearDataButton";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { noResultsLabel, searchPlaceholder } from "@/utils/searchHighlight";
 interface SshTrustSettingsProps {
   visibleFields?: Set<string>;
 }
@@ -121,8 +122,8 @@ export function SshTrustSettings({ visibleFields }: SshTrustSettingsProps) {
           <SearchInput
             size="sm"
             className="settings-panel__trust-filter"
-            placeholder="Filter hosts…"
-            aria-label="Filter remembered hosts"
+            placeholder={searchPlaceholder("remembered hosts")}
+            aria-label={searchPlaceholder("remembered hosts")}
             value={query}
             onValueChange={setQuery}
             clearLabel="Clear host filter"
@@ -143,7 +144,7 @@ export function SshTrustSettings({ visibleFields }: SshTrustSettingsProps) {
           <EmptyState
             variant="panel"
             announce
-            title="No remembered host matches the filter."
+            title={noResultsLabel("remembered hosts", query)}
             data-testid="ssh-trust-no-match"
           />
         ) : (

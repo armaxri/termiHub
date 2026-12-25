@@ -586,6 +586,11 @@ shells and other connections start fresh; programs that were running are not res
 scrollback is not kept. Background sessions on a remote agent kept running and their tabs
 reattach. Tabs that can no longer connect show as disconnected.
 
+After a crash, the next start says **termiHub quit unexpectedly last time** and what happened to
+the tabs: reopened (Always), waiting in **Reopen your tabs from before the crash?** (Ask), or not
+reopened (Never). **View report** opens the crash report, titled with its date and the version
+that crashed. **Settings → General → Crash reports** lists past reports the same way.
+
 ## Files
 
 termiHub works with files on this computer and on your servers (SSH/SFTP, FTP/FTPS, Docker containers, WSL and connections on a remote agent):
@@ -747,7 +752,8 @@ The details:
 - **Error handling** — Per step, retry a failing step (up to 10 retries, fixed or exponential back-off) and/or mark it _continue on error_ so the run carries on past an expected failure; tolerated failures are shown in the run toast and history
 - **Run on many terminals** — "Run on…" runs an automation on a chosen set of connected terminals (this split, if there is one, all terminals of the tab group, the current broadcast set or a saved broadcast group) after a confirmation that names every terminal with its machine, and what is typed, in parallel (up to 8 at a time, or one after another), with per-terminal progress, per-terminal or all-at-once Stop, and a per-terminal summary
 - **Import and export** — Automations as portable JSON, under **Settings → Import & migration → Export automations…** (**Import or export…** in the toolbar's **⋯** menu opens it), like connections and workspaces; a row has no export of its own. The export lists every automation in its folders, all ticked: untick the ones to leave out. Ticking an automation also ticks the automations it runs, directly or through another one, and a line names any it runs that you unticked (**Add them** ticks them again), since without them that step does not work on the other computer. Folders come along: an import puts each automation into the folder it was in, using a folder of the same name in the same place and creating the missing ones (an export of everything also brings the empty folders). Imported automations arrive with their triggers off, and the result says per automation what was imported, left out, refused or switched off; one that was imported in part says so on its row until you have saved it once
-- **History** — One list of every run, and of every scheduled time at which nothing ran: how it ended, when and where; an opened one names the step that failed, why, what to do, and who or what started it; its **Edit step N** opens the editor on the step that failed, opened and focused, with why at its top until you change it (the failure toast offers it too)
+- **Program output** — What a _Run local process_ step's program prints shows at the foot of the Automations view, headed by the automation and its step ("Build the release · step 1") and how it ended (Running, Completed, Stopped or Failed with its exit code). From any other view, **Show output** on the run's toast brings it back, and so does the run's History entry while the output is still shown; **Dismiss** takes it away
+- **History** — One list of every run, and of every scheduled time at which nothing ran: how it ended, when and where; an opened one names the step that failed, why, what to do, and who or what started it; its **Edit step N** opens the editor on the step that failed, opened and focused, with why at its top until you change it (the failure toast offers it too); a run whose step started a program also keeps the last 20 lines it printed
 - **Schedules** — Run an automation every N minutes, daily, or on chosen weekdays at a local time (DST-aware) on chosen saved connections or a broadcast group, while termiHub is open. Schedules are saved off, or with **Save and switch on…**; the first time one is switched on you confirm the target hosts and what is typed there, the status bar shows how many are active, and one button pauses them all. The **Schedules** section of the Automations view, which the status-bar indicator and **Settings → Automation → Schedules** open, lists every schedule and lets you create, edit and delete one, turn one off, or pause them all. A scheduled run only types into terminals that are already connected, never prompts, never overlaps its previous run, and is recorded in the run history as `scheduled`; runs missed while termiHub was closed or the computer slept are skipped (or made up once, per schedule), and the History says what to do
 
 The **Schedules** section of the Automations view shows every scheduled automation run with its
@@ -982,10 +988,14 @@ On macOS and Windows, use the full path, or add the folder to your `PATH`.
 
 termiHub checks for a new release on startup and every 24 hours (**Settings → Updates → Check
 for updates automatically**; **Check for updates** always works, here and in **About**). A new
-version shows in the status bar with **What's new**. termiHub never installs an update on its own:
-where the release carries the signed in-app updater (Windows MSI, macOS app, Linux AppImage), click **Download and install**,
-then **Restart to update**; other installs open the downloads page. **Skip this version** hides a
-regular update; a security update is always shown. When the restart would end a local shell, a
+version shows in the status bar and in a popup. **What's new** shows its release notes in place,
+the same way in the popup and in **Settings → Updates**; links in them open in your browser.
+termiHub never installs an update on its own: where the release carries the signed in-app updater
+(Windows MSI, macOS app, Linux AppImage), click **Download and install**, then **Restart to
+update**; other installs open the downloads page. Once the download is verified, the popup says
+the version is ready to install and offers **Restart to update** or **Later**. **Skip this
+version** hides a regular update that isn't downloading; a security update is always shown. The
+popup stays out of the way while **Settings → Updates** is open. When the restart would end a local shell, a
 serial session or another session that cannot keep running, or discard an unsaved editor,
 termiHub first lists them, as quitting does; **Cancel** keeps everything open.
 

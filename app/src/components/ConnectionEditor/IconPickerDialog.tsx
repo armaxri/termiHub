@@ -4,6 +4,7 @@ import { useListFilter, type ListFilterFields } from "@/hooks/useListFilter";
 import { getIconCatalog, IconByName, type IconCatalogEntry } from "@/utils/connectionIcons";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./IconPickerDialog.css";
+import { noResultsLabel, searchPlaceholder } from "@/utils/searchHighlight";
 
 interface IconPickerDialogProps {
   open: boolean;
@@ -72,7 +73,8 @@ export function IconPickerDialog({
       <SearchInput
         value={query}
         onValueChange={setQuery}
-        placeholder="Search icons…"
+        placeholder={searchPlaceholder("icons")}
+        aria-label={searchPlaceholder("icons")}
         clearLabel="Clear icon search"
         autoFocus
         data-testid="icon-picker-search"
@@ -90,7 +92,7 @@ export function IconPickerDialog({
             <IconByName name={entry.name} size={ICON_SIZE.lg} />
           </button>
         ))}
-        {filtered.length === 0 && <EmptyState announce title="No icons match your search." />}
+        {filtered.length === 0 && <EmptyState announce title={noResultsLabel("icons", query)} />}
         {filtered.length > 200 && (
           <div className="icon-picker__hint">
             Showing 200 of {filtered.length} results. Refine your search.

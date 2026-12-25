@@ -191,6 +191,8 @@ interface FileRowProps {
   dragEntries: FileEntry[];
   /** Which data columns the listing shows (#5623); a column never shows without data. */
   columns: FileListColumns;
+  /** The list's search, whose match the row's name highlights (#8603). */
+  query: string;
 }
 
 /**
@@ -594,6 +596,7 @@ function FileRow({
   top,
   dragEntries,
   columns,
+  query,
 }: FileRowProps) {
   // A name that is not valid UTF-8 cannot be addressed, so it never drags
   // (#7735); the move it would start would be refused anyway.
@@ -658,7 +661,7 @@ function FileRow({
       menuLabel="File actions"
       menuTestId={`file-row-menu-${entry.name}`}
     >
-      <FileRowCells entry={entry} columns={columns} />
+      <FileRowCells entry={entry} columns={columns} query={query} />
     </FileListRow>
   );
 }
@@ -2079,6 +2082,7 @@ export function FileBrowser() {
                             rowRef={list.getRowRef(index)}
                             top={virtualRow.start}
                             columns={columns}
+                            query={filterQuery}
                             dragEntries={list.dragEntriesOf(entry)}
                           />
                         );

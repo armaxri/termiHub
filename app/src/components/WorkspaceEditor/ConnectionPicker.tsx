@@ -8,6 +8,7 @@ import { itemMatchesQuery } from "@/hooks/useListFilter";
 import { useComboboxListNav } from "@/hooks/useComboboxListNav";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { noResultsLabel, searchPlaceholder } from "@/utils/searchHighlight";
 interface ConnectionPickerProps {
   onSelect: (tab: WorkspaceTabDef) => void;
   onCancel: () => void;
@@ -133,9 +134,9 @@ export function ConnectionPicker({ onSelect, onCancel }: ConnectionPickerProps) 
           className="connection-picker__search"
           value={search}
           onValueChange={setSearch}
-          placeholder="Search connections…"
+          placeholder={searchPlaceholder("connections")}
           clearLabel="Clear connection search"
-          aria-label="Search connections"
+          aria-label={searchPlaceholder("connections")}
           {...nav.inputProps}
           aria-expanded
           ref={searchRef}
@@ -293,14 +294,14 @@ export function ConnectionPicker({ onSelect, onCancel }: ConnectionPickerProps) 
         {!hasConnections && !hasAgents && (
           <EmptyState
             announce
-            title="No connections match your search."
+            title={noResultsLabel("connections", search)}
             data-testid="connection-picker-empty"
           />
         )}
         {!hasConnections && connections.length > 0 && hasAgents && (
           <EmptyState
             announce
-            title="No saved connections match your search."
+            title={noResultsLabel("saved connections", search)}
             data-testid="connection-picker-empty"
           />
         )}

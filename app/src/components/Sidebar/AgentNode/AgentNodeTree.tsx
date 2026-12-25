@@ -17,6 +17,7 @@ import type { AgentTree } from "./useAgentTree";
 import type { AgentSessionGroups as SessionGroups } from "../splitAgentSessions";
 import { AgentSessionGroups } from "./AgentSessionGroups";
 import { AgentSectionLabel } from "./AgentSectionLabel";
+import { noResultsLabel } from "@/utils/searchHighlight";
 
 /** Props of {@link AgentNodeTree}. */
 export interface AgentNodeTreeProps {
@@ -233,7 +234,7 @@ export function AgentNodeTree({
       {/* No-match state while filtering */}
       {filter && !hasFilterMatches && agentSessions.length === 0 && (
         <p className="agent-node__hint" role="status">
-          No connections match “{filter.query}”.
+          {noResultsLabel("connections", filter.query)}
         </p>
       )}
 

@@ -207,13 +207,17 @@ describe("LogViewer polish (#7019)", () => {
     vi.mocked(save).mockResolvedValue("/tmp/made-up.txt");
     vi.mocked(writeTextFile).mockResolvedValue(undefined);
     await renderViewer();
-    const search = container.querySelector<HTMLInputElement>("input[aria-label='Search logs']");
+    const search = container.querySelector<HTMLInputElement>(
+      "input[aria-label='Search log entries']"
+    );
     await act(async () => {
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
       setter.call(search, "warning");
       search!.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await flush();
+    // While searching, the count is the one search count (#8578).
+    expect(byTestId("log-viewer-count")?.textContent).toBe("1 match");
 
     await click(byTestId("log-viewer-save"));
 

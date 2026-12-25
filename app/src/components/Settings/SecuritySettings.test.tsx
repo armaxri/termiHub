@@ -177,7 +177,10 @@ describe("SecuritySettings", () => {
     await render();
 
     const notice = query("os-keychain-unavailable");
-    expect(notice?.getAttribute("role")).toBe("alert");
+    // Its failure line is the alert, with the failure glyph (#8616).
+    const line = notice?.querySelector('.ui-inline-status[data-kind="error"]');
+    expect(line?.getAttribute("role")).toBe("alert");
+    expect(line?.querySelector("svg")).not.toBeNull();
     expect(notice?.textContent).toContain("termiHub can't reach the Secret Service keyring");
     await act(async () => {
       (query("os-keychain-unavailable-use-master-password") as HTMLButtonElement).click();

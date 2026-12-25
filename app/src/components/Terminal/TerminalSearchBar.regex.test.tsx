@@ -161,7 +161,7 @@ describe("terminal search with an incomplete regex (#6527)", () => {
     expect(countText()).not.toBe("Invalid pattern");
     expect(input().getAttribute("aria-invalid")).not.toBe("true");
     // The addon matched both "foo" and "bar" in the buffer.
-    expect(countText()).toMatch(/\/2$/);
+    expect(countText()).toMatch(/ of 2$/);
   });
 
   it("Enter / Shift+Enter on an invalid pattern do not crash", async () => {
@@ -185,7 +185,7 @@ describe("terminal search with an incomplete regex (#6527)", () => {
     await renderBar();
     await typeQuery("(");
     expect(panelCrashed()).toBe(false);
-    expect(countText()).toBe("No results");
+    expect(countText()).toBe("No matches");
   });
 });
 
@@ -332,7 +332,7 @@ describe("count slot keeps its width (#6544)", () => {
     );
   });
 
-  it("the count element keeps the width-reserving class across count, No results and Invalid pattern", async () => {
+  it("the count element keeps the width-reserving class across count, No matches and Invalid pattern", async () => {
     await renderBar();
     const count = () => container.querySelector('[role="status"]')!;
 
@@ -341,7 +341,7 @@ describe("count slot keeps its width (#6544)", () => {
     expect(element.classList.contains("terminal-search-bar__count")).toBe(true);
 
     await typeQuery("nothing-matches-this");
-    expect(count().textContent).toBe("No results");
+    expect(count().textContent).toBe("No matches");
     expect(count()).toBe(element);
     expect(element.classList.contains("terminal-search-bar__count")).toBe(true);
 

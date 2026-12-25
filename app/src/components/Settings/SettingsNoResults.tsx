@@ -1,5 +1,6 @@
 import { Button, EmptyState } from "@/components/ui";
 import { isChangedFilterQuery, searchWords } from "./settingsRegistry";
+import { noResultsLabel } from "@/utils/searchHighlight";
 
 /** Props for {@link SettingsNoResults}. */
 export interface SettingsNoResultsProps {
@@ -39,7 +40,7 @@ export function SettingsNoResults({
         title={
           isChangedFilterQuery(query) && searchWords(query).length === 1
             ? "Every setting is at its default."
-            : `No changed settings match “${query.trim()}”.`
+            : noResultsLabel("changed settings", query)
         }
         description="A setting you change shows Reset to default and is listed here."
         action={
@@ -61,7 +62,7 @@ export function SettingsNoResults({
       announce
       className="settings-panel__no-results"
       data-testid="settings-no-results"
-      title={`No settings or shortcuts match “${query.trim()}”.`}
+      title={noResultsLabel("settings or shortcuts", query)}
       description="Try fewer or other words, or look for it elsewhere."
       action={
         <div className="settings-panel__no-results-actions">

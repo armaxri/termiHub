@@ -29,6 +29,11 @@ export interface InlineStatusProps {
   /** `data-testid` for the line. */
   testId?: string;
   /**
+   * `id` of the line, so the control it is about can point its
+   * `aria-describedby` at it (a field's failure, #8616).
+   */
+  id?: string;
+  /**
    * `status` (default): a polite live region. `alert`: announced at once, for
    * a failure the user has to notice (a failed "Load more" page, #7822).
    */
@@ -48,11 +53,13 @@ export function InlineStatus({
   message,
   detail,
   testId,
+  id,
   role = "status",
 }: InlineStatusProps) {
   const Icon = INLINE_STATUS_ICONS[kind];
   return (
     <div
+      id={id}
       className="ui-inline-status"
       role={role}
       aria-live={role === "status" ? "polite" : undefined}

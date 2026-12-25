@@ -27,6 +27,21 @@
   gap: var(--spacing-sm);
 }
 
+.crash-reports__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
 .crash-reports__time {
   color: var(--text-primary);
+}
+
+.crash-reports__build,
+.crash-reports__name {
+  color: var(--text-secondary);
+}
+
+.crash-reports__name {
+  font-size: var(--font-size-xs);
 }

@@ -1,0 +1,49 @@
+/* #8575: the one release-notes view (update popup and Settings ▸ Updates). */
+.release-notes {
+  max-height: 160px;
+  overflow-y: auto;
+  padding: var(--spacing-xs-sm) var(--spacing-sm);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-sm);
+  background: var(--bg-primary);
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.release-notes > :first-child {
+  margin-top: 0;
+}
+
+.release-notes > :last-child {
+  margin-bottom: 0;
+}
+
+.release-notes__heading {
+  margin: var(--spacing-sm) 0 var(--spacing-xxs);
+  color: var(--text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.release-notes__heading--minor {
+  color: var(--text-secondary);
+}
+
+.release-notes__paragraph {
+  margin: var(--spacing-xs) 0;
+}
+
+.release-notes__list {
+  margin: var(--spacing-xxs) 0 var(--spacing-xs);
+  padding-left: var(--spacing-lg);
+}
+
+.release-notes__code {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+}
+
+.release-notes__link {
+  color: var(--text-link);
+}

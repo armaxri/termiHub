@@ -38,10 +38,10 @@ import {
 } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
 import { subscribeGuarded } from "@/hooks/useTauriListener";
-import { findMatchRange } from "@/utils/searchHighlight";
+import { findMatchRange, matchCountLabel, searchPlaceholder } from "@/utils/searchHighlight";
 import { isImeComposing } from "@/utils/imeComposition";
 import { isMac } from "@/utils/platform";
-import { isSettingsFindKey as isFindKey } from "@/components/Settings/settingsSearchA11y";
+import { isFindKey } from "@/utils/findKey";
 import { MASKED_IDENTIFIERS_NOTE, redactForExport } from "@/utils/exportRedaction";
 import { displayTimestamp, exportTimestamp, mergeChronological } from "./logTime";
 import {
@@ -364,8 +364,8 @@ export function LogViewer({ isVisible }: LogViewerProps) {
           ref={searchRef}
           className="log-viewer__search"
           size="sm"
-          placeholder="Search logs…"
-          aria-label="Search logs"
+          placeholder={searchPlaceholder("log entries")}
+          aria-label={searchPlaceholder("log entries")}
           aria-keyshortcuts="Escape Control+F Meta+F"
           value={search}
           onValueChange={setSearch}
@@ -418,9 +418,13 @@ export function LogViewer({ isVisible }: LogViewerProps) {
           />
         </div>
         <span className="log-viewer__count" data-testid="log-viewer-count">
-          {scope.filtered
-            ? `${filteredEntries.length} of ${entriesNoun(entries.length)}`
-            : entriesNoun(entries.length)}
+          {searchLower !== ""
+            ? // The one search count while searching (#8578); the level chips
+              // alone narrow the list, which the count says against the total.
+              matchCountLabel(filteredEntries.length)
+            : scope.filtered
+              ? `${filteredEntries.length} of ${entriesNoun(entries.length)}`
+              : entriesNoun(entries.length)}
         </span>
       </div>
       {truncated && (

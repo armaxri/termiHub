@@ -13,6 +13,7 @@ import { isAgentHost } from "@/utils/runLocation";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { CurrentTransfers } from "./CurrentTransfers";
 import "./ServerAccessLog.css";
+import { noResultsLabel, searchPlaceholder } from "@/utils/searchHighlight";
 
 /** The agent a server is hosted on, when it runs on one (#3453). */
 export interface ActivityHostAgent {
@@ -240,8 +241,8 @@ export function ServerAccessLog({ serverId, live, hostAgent }: Props) {
           size="sm"
           value={filter}
           onValueChange={setFilter}
-          placeholder="Filter requests"
-          aria-label="Filter requests"
+          placeholder={searchPlaceholder("requests")}
+          aria-label={searchPlaceholder("requests")}
           data-testid={`server-activity-filter-${serverId}`}
         />
         <Button
@@ -271,7 +272,7 @@ export function ServerAccessLog({ serverId, live, hostAgent }: Props) {
       {visible.length === 0 ? (
         <EmptyState
           announce={view.entries.length > 0}
-          title={view.entries.length === 0 ? "No requests yet" : "No entries match the filter"}
+          title={view.entries.length === 0 ? "No requests yet" : noResultsLabel("requests", filter)}
           data-testid={`server-activity-empty-${serverId}`}
         />
       ) : (

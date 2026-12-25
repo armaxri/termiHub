@@ -203,6 +203,11 @@ const ACTION_MEANINGS: IconMeaning[] = [
   "update",
   // Running sessions… drew the shell `>_` beside New shell session (#8522).
   "runningSessions",
+  // Report a problem drew the bug in the gear menu, Settings and the viewer but
+  // a speech bubble on the crash screens; Export diagnostics had no glyph in
+  // the crash viewer (#8573). Each now draws its one glyph from the map.
+  "reportProblem",
+  "exportDiagnostics",
 ];
 
 describe("one action glyph, one meaning (#8177)", () => {
@@ -554,8 +559,6 @@ const TONED_INDIRECTLY: Record<string, string> = {
   // A run's outcome on its row, a missed schedule's row and the Last line (#8585).
   [path.join("components", "AutomationSidebar", "RunOutcomeIcon.tsx")]:
     ".automation-history__outcome-icon[data-tone]",
-  [path.join("components", "WorkflowSidebar", "WorkflowRunOutput.tsx")]:
-    ".workflow-run-output--failed .workflow-run-output__status",
 };
 
 /** The opening tag of the JSX element that starts at `start` (`<Name …>`), braces and quotes respected. */
@@ -781,10 +784,9 @@ describe("stopping has one glyph, apart from Blocked (#8245)", () => {
         path.join("components", "TransferQueue", "TransferQueue.tsx"),
         /icon=\{<MEANING_ICONS\.stop size=\{ICON_SIZE\.sm\} \/>\}\s*data-testid="transfer-cancel-all"/,
       ],
-      [
-        path.join("components", "WorkflowSidebar", "WorkflowRunOutput.tsx"),
-        /Icon:\s*MEANING_ICONS\.stop\b/,
-      ],
+      // A stopped run's output panel draws the History's outcome mark, by its
+      // neutral tone (#8584, #8585).
+      [path.join("components", "AutomationSidebar", "runStateGlyph.tsx"), /cancelled:\s*"neutral"/],
       [
         // A cancelled run's outcome mark, by its neutral tone (#8585).
         path.join("components", "AutomationSidebar", "RunOutcomeIcon.tsx"),

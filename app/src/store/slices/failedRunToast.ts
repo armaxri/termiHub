@@ -5,7 +5,7 @@
  * and the next step come from {@link describeFailedRun}, and the buttons from
  * {@link failedRunActions}.
  */
-import { toast } from "@/components/ui";
+import { toast, type ToastOptions } from "@/components/ui";
 import { stepFullLabel, stepLabel } from "@/components/AutomationEditor/stepText";
 import { describeFailedRun } from "@/components/AutomationSidebar/runFailureText";
 import type { WorkflowRunResult } from "@/services/workflowRunner";
@@ -57,6 +57,8 @@ export interface FailedRunToast {
    * failed"). Its toast names the terminals that failed.
    */
   summary?: string;
+  /** A link under the description, such as **Show output** to its program's output (#8584). */
+  link?: ToastOptions["link"];
 }
 
 /**
@@ -115,7 +117,14 @@ function failedAt(steps: readonly AutomationStep[] | undefined, result: FailedRu
  * offers it; **Run again…** then picks only the terminals that failed. The
  * failure stays until dismissed, and asks for attention in a background window.
  */
-export function toastFailedRun({ name, id, automation, failed, summary }: FailedRunToast): void {
+export function toastFailedRun({
+  name,
+  id,
+  automation,
+  failed,
+  summary,
+  link,
+}: FailedRunToast): void {
   const automationId = typeof automation === "string" ? automation : automation?.id;
   const steps = typeof automation === "string" ? undefined : automation?.steps;
   const at = failed.map((f) => failedAt(steps, f.result));
@@ -185,6 +194,7 @@ export function toastFailedRun({ name, id, automation, failed, summary }: Failed
     details: stepDetails(shared?.step),
     id,
     ...actions,
+    ...(link ? { link } : {}),
   });
   keepWorkflowRunFailure(id);
   noticeRunFailed();

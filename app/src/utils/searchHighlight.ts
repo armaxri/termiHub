@@ -1,3 +1,4 @@
+import { t, tf } from "@/i18n/catalog";
 import type { MatchRange } from "@/utils/textHighlight";
 
 export type { MatchRange } from "@/utils/textHighlight";
@@ -43,10 +44,42 @@ export function findMatchRange(text: string, query: string): MatchRange | null {
   return { start: starts[at], end: ends[at + folded.length - 1] };
 }
 
+/**
+ * The one search wording (#8578, docs/design-system.md ▸ "Search wording"):
+ * every search field, no-results line and count in the app says it the same
+ * way, from these helpers and their catalog keys. `searchWordingGuard.test.ts`
+ * rejects a hand-written placeholder or no-results line elsewhere.
+ */
+
+/** `"Search <things>"`: every search field's placeholder and label (#8578). */
+export function searchPlaceholder(things: string): string {
+  return tf("sidebar.search.placeholder", { things });
+}
+
+/**
+ * `No <things> match “<query>”.`: every search's no-results line (#8578), as
+ * plain text. `SidebarNoResults` renders the same words with the query cut in
+ * its middle when it does not fit.
+ */
+export function noResultsLabel(things: string, query: string): string {
+  return `${tf("sidebar.noResults", { things })} ${tf("sidebar.noResults.query", {
+    query: query.trim(),
+  })}`;
+}
+
 /** `"1 match"`, `"3 matches"`, `"No matches"`: every search's count (#6840). */
 export function matchCountLabel(count: number): string {
-  if (count === 0) return "No matches";
-  return count === 1 ? "1 match" : `${count} matches`;
+  if (count === 0) return t("search.count.none");
+  return count === 1 ? t("search.count.one") : tf("search.count", { count: String(count) });
+}
+
+/**
+ * A find bar's place among its matches (#8578): `"2 of 7"` (1-based), the
+ * way the editor's find says it; {@link matchCountLabel} at zero.
+ */
+export function matchPositionLabel(index: number, count: number): string {
+  if (count === 0) return matchCountLabel(0);
+  return tf("search.position", { index: String(index), count: String(count) });
 }
 
 /**

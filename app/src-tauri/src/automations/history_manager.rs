@@ -21,6 +21,12 @@ pub const MAX_TARGET_LABELS: usize = 10;
 /// Longest target label / error string kept, in characters.
 pub const MAX_TEXT_CHARS: usize = 200;
 
+/// At most this many output lines of a run's program are kept (#8584), the last.
+pub const MAX_RUN_OUTPUT_LINES: usize = 20;
+
+/// Longest output line kept, in characters.
+pub const MAX_RUN_OUTPUT_LINE_CHARS: usize = 500;
+
 /// Largest failure kind (as JSON) kept; a larger one is dropped and the
 /// record's `error` text stands in for it (#7158).
 pub const MAX_FAILURE_CHARS: usize = 2048;
@@ -149,6 +155,13 @@ fn bounded(mut run: AutomationRun) -> AutomationRun {
         .failure
         .filter(|f| f.to_string().chars().count() <= MAX_FAILURE_CHARS);
     run.started_by_name = run.started_by_name.map(truncate);
+    let skip = run.output.len().saturating_sub(MAX_RUN_OUTPUT_LINES);
+    run.output.drain(..skip);
+    for line in &mut run.output {
+        if line.text.chars().count() > MAX_RUN_OUTPUT_LINE_CHARS {
+            line.text = line.text.chars().take(MAX_RUN_OUTPUT_LINE_CHARS).collect();
+        }
+    }
     run
 }
 
