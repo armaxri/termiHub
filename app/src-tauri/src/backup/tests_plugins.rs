@@ -477,6 +477,7 @@ fn container(sections: Vec<BackupSection>, encrypt: bool) -> String {
         format_version: BACKUP_FORMAT_VERSION,
         created_at: "t".into(),
         app_version: "v".into(),
+        platform: None,
         encrypted: encrypt,
         envelope,
         contents,
