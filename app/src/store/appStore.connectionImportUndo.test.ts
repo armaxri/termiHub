@@ -318,7 +318,9 @@ describe("appStore — result of an import the backend saved (#8700)", () => {
 
     const toast = resultToast();
     expect(toast.message).toBe("Imported 1 connection into Work / Lab, skipped 2");
-    const opts = toastMock.success.mock.calls.at(-1)?.[1] as { details?: string[] };
+    const opts = toastMock.success.mock.calls[toastMock.success.mock.calls.length - 1]?.[1] as {
+      details?: string[];
+    };
     expect(opts.details).toEqual(["A note"]);
 
     toast.undo();
