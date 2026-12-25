@@ -116,11 +116,12 @@ mod tests {
         );
         let json = serde_json::to_value(WslDistributionListing::NoneInstalled).unwrap();
         assert_eq!(json, serde_json::json!({ "state": "noneInstalled" }));
-        let json = serde_json::to_value(WslDistributionListing::Unreadable {
-            reason: "x".into(),
-        })
-        .unwrap();
-        assert_eq!(json, serde_json::json!({ "state": "unreadable", "reason": "x" }));
+        let json = serde_json::to_value(WslDistributionListing::Unreadable { reason: "x".into() })
+            .unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!({ "state": "unreadable", "reason": "x" })
+        );
     }
 
     #[cfg(not(windows))]
