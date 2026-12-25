@@ -1,4 +1,4 @@
-import { Button, PANE_NOTICE_ICON_SIZE, type PaneNoticeTone } from "@/components/ui";
+import { Button, PANE_NOTICE_ICON_SIZE, PaneNotice, type PaneNoticeTone } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { SESSION_END_ICONS } from "@/components/Terminal/sessionEndIcons";
 import { connectionLostReason, type RemoteLink } from "@/components/FileEditor/remoteEditorSafety";
@@ -9,6 +9,8 @@ import { MEANING_ICONS } from "@/utils/meaningIcons";
  * reconnecting: the remote file editor's banner (#7097, #8314) and the sidebar
  * file browser's line (#8930) draw the same glyph, heading, tone and Reconnect
  * button from here, so a dropped session reads and recovers the same in both.
+ * The file browser and the transfer view's remote pane (#8938) show the whole
+ * line as {@link SessionLinkLine}.
  */
 
 /** The terminal's icon for a dropped link. */
@@ -72,4 +74,51 @@ export function sessionLinkChangesUnavailable(
   const next =
     link === "reconnecting" ? "Changes wait until it is back." : "Reconnect to make changes.";
   return `${sessionLinkHeading(link, host)} ${next}`;
+}
+
+/** Props for {@link SessionLinkLine}. */
+export interface SessionLinkLineProps {
+  /** The session's link; the line shows only while it is not `up`. */
+  link: Exclude<RemoteLink, "up">;
+  /** The host the session reaches, named in the heading. */
+  host: string | null;
+  /** Reconnect the session; `null` offers no button (reconnecting, or lost for good). */
+  reconnect: (() => void) | null;
+  /** Root of the line's test ids (`<prefix>-link-banner`, `<prefix>-link-reconnect`). */
+  testIdPrefix: string;
+}
+
+/**
+ * The line a file listing shows under its toolbar while its session is down
+ * or reconnecting (#8930, #8938): "Reconnecting to box…" or "The connection to
+ * box was lost.", what the list shows meanwhile, and Reconnect. The sidebar
+ * file browser and the transfer view's remote pane render this one line.
+ */
+export function SessionLinkLine({ link, host, reconnect, testIdPrefix }: SessionLinkLineProps) {
+  return (
+    <PaneNotice
+      placement="stacked"
+      {...sessionLinkTone(link)}
+      data-testid={`${testIdPrefix}-link-banner`}
+      icon={<SessionLinkIcon testId={`${testIdPrefix}-link-banner-icon`} />}
+      heading={sessionLinkHeading(link, host)}
+      subheading={
+        link === "reconnecting"
+          ? "Changes wait until it is back."
+          : "The list shows the last known contents. Reconnect to browse and make changes."
+      }
+      announce="polite"
+      liveTestId={`${testIdPrefix}-link-banner-live`}
+      autoFocusPrimaryAction={false}
+      actions={
+        reconnect && (
+          <SessionReconnectButton
+            onClick={reconnect}
+            title="Reconnect the session so you can browse and make changes"
+            testId={`${testIdPrefix}-link-reconnect`}
+          />
+        )
+      }
+    />
+  );
 }
