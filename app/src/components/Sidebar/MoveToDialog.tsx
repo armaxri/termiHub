@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Modal, Button, Input } from "@/components/ui";
+import { Modal, Button, InlineStatus, Input } from "@/components/ui";
 import type { FileEntry } from "@/types/connection";
 import { describeEntries, type FileTransferOperation } from "@/utils/fileDragMove";
 import { isImeComposing } from "@/utils/imeComposition";
@@ -128,14 +128,13 @@ export function MoveToDialog({ request, currentPath, onSubmit, onClose }: MoveTo
           />
         </div>
         {error && (
-          <p
-            id="move-to-error"
-            className="move-to-dialog__error"
+          <InlineStatus
+            kind="error"
             role="alert"
-            data-testid="move-to-error"
-          >
-            {error}
-          </p>
+            id="move-to-error"
+            message={error}
+            testId="move-to-error"
+          />
         )}
       </div>
     </Modal>

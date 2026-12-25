@@ -6,7 +6,7 @@ import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { registerCustomGrammars } from "@/utils/monacoCustomLanguages";
 import type { CustomLanguageGrammar } from "@/types/connection";
-import { Button, Input, Tooltip, EmptyState } from "@/components/ui";
+import { Button, InlineStatus, Input, Tooltip, EmptyState } from "@/components/ui";
 import { errorMessage } from "@/utils/errorMessage";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
@@ -196,15 +196,21 @@ export function CustomGrammarsSettings({ visibleFields }: CustomGrammarsSettings
             </p>
 
             {importError && (
-              <p className="settings-panel__file-error" data-testid="custom-grammar-import-error">
-                {importError}
-              </p>
+              <InlineStatus
+                kind="error"
+                role="alert"
+                message={importError}
+                testId="custom-grammar-import-error"
+              />
             )}
 
             {registerError && (
-              <p className="settings-panel__file-error" data-testid="custom-grammar-register-error">
-                {registerError}
-              </p>
+              <InlineStatus
+                kind="error"
+                role="alert"
+                message={registerError}
+                testId="custom-grammar-register-error"
+              />
             )}
 
             {/* Draft confirmation form */}
@@ -251,12 +257,12 @@ export function CustomGrammarsSettings({ visibleFields }: CustomGrammarsSettings
                   </Button>
                 </div>
                 {draft.error && (
-                  <p
-                    className="settings-panel__file-error"
-                    data-testid="custom-grammar-draft-error"
-                  >
-                    {draft.error}
-                  </p>
+                  <InlineStatus
+                    kind="error"
+                    role="alert"
+                    message={draft.error}
+                    testId="custom-grammar-draft-error"
+                  />
                 )}
               </div>
             )}

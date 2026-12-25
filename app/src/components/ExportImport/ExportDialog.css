@@ -20,12 +20,6 @@
   line-height: 1.4;
 }
 
-.export-dialog__error {
-  font-size: var(--font-size-xs);
-  color: var(--color-error);
-  margin: 0;
-}
-
 .export-dialog__scope {
   font-size: var(--font-size-sm);
   color: var(--text-primary);

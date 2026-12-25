@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Modal, Button, Input } from "@/components/ui";
+import { Modal, Button, InlineStatus, Input } from "@/components/ui";
 import type { FileEntry } from "@/types/connection";
 import {
   describeOwner,
@@ -163,9 +163,13 @@ function OwnerField({
         />
       </div>
       {error && (
-        <p className="owner-dialog__error" id={errorId} data-testid={`${words.testId}-error`}>
-          {error}
-        </p>
+        <InlineStatus
+          kind="error"
+          role="alert"
+          id={errorId}
+          message={error}
+          testId={`${words.testId}-error`}
+        />
       )}
     </div>
   );

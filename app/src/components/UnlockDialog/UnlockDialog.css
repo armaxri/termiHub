@@ -21,12 +21,6 @@
   overflow-wrap: break-word;
 }
 
-.unlock-dialog__error {
-  font-size: var(--font-size-sm);
-  color: var(--color-error);
-  margin: 0;
-}
-
 /* Footer (#5188): the actions row, then the tertiary reset link under it. */
 .unlock-dialog__footer {
   flex: 1;
