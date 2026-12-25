@@ -14,7 +14,12 @@ import {
 import { t, tf } from "@/i18n/catalog";
 import type { AutomationRun } from "@/types/generated/AutomationRun";
 import type { ScheduleView } from "@/types/schedule";
-import { automationRunStatusLabel, automationRunTone, historyRowTime } from "./historyFormat";
+import {
+  automationRunRowOutcome,
+  automationRunRowTone,
+  automationRunTone,
+  historyRowTime,
+} from "./historyFormat";
 
 /** What the schedule that started a run says about it. */
 export interface RunSchedule {
@@ -196,11 +201,13 @@ export function lastHistorySummary(
   }
   if (!run) return null;
   return {
+    // Its outcome as its row says and marks it: a run that completed with
+    // failed steps is a warning here too (#8585).
     text: tf("automationHistory.last", {
-      outcome: automationRunStatusLabel(run.status),
+      outcome: automationRunRowOutcome(run),
       time: historyRowTime(run.endedAt, now),
     }),
-    tone: automationRunTone(run.status),
+    tone: automationRunRowTone(run),
     failed: failedRuns.filter((r) => r !== run).length + failedGaps.length,
   };
 }

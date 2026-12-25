@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { History } from "lucide-react";
-import { Button, ConfirmDialog } from "@/components/ui";
+import { Button, ConfirmDialog, InlineStatus } from "@/components/ui";
 import { UndoRestoreConfirm, undoRestoreAndRestart } from "../RestoreSafety/UndoRestoreConfirm";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import {
@@ -127,9 +127,7 @@ export function KeptSafetyCopy() {
         </Button>
       </div>
       {error && (
-        <p className="backup-restore__kept-error" role="alert" data-testid="backup-kept-error">
-          {error}
-        </p>
+        <InlineStatus kind="error" role="alert" message={error} testId="backup-kept-error" />
       )}
       <UndoRestoreConfirm
         open={confirmUndo}

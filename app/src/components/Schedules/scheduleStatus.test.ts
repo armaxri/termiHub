@@ -5,6 +5,9 @@ import {
   attemptTone,
   lastRunAttention,
   lastRunText,
+  earliestNextRun,
+  scheduleChipDetails,
+  scheduleConcerns,
   scheduleState,
   summarizeAttempt,
 } from "./scheduleStatus";
@@ -111,5 +114,30 @@ describe("lastRunAttention", () => {
     expect(of({ outcome: "cancelled" })).toBeNull();
     expect(of({ outcome: "failed" }, false)).toBeNull();
     expect(lastRunAttention(view())).toBeNull();
+  });
+});
+
+describe("the status-bar chip's details (#8586)", () => {
+  it("picks the earliest next run and skips one without a time", () => {
+    const first = view({ name: "First", nextRunAt: at(2, 2) });
+    const picked = earliestNextRun([view({ name: "Later", nextRunAt: at(5, 2) }), view({}), first]);
+    expect(picked).toBe(first);
+    expect(earliestNextRun([view({})])).toBeNull();
+  });
+
+  it("says the next run, then the failures, then what did not run", () => {
+    const concerns = scheduleConcerns([
+      view({ name: "Nightly", lastResult: result({ outcome: "skipped", missedDueAt: at(2) }) }),
+      view({ name: "Archive", lastResult: result({ outcome: "failed", startedAt: at(1) }) }),
+      view({ name: "Fine", lastResult: result({}) }),
+      view({ name: "Off", enabled: false, lastResult: result({ outcome: "failed" }) }),
+    ]);
+    const next = { name: "Nightly", at: at(2, 2), targets: "Build Box" };
+    expect(scheduleChipDetails(next, concerns, NOW)).toEqual([
+      "Next: “Nightly” tomorrow 02:00 on Build Box.",
+      "Failed: “Archive” today 01:00.",
+      "Missed: “Nightly” today 02:00.",
+    ]);
+    expect(scheduleChipDetails(null, [], NOW)).toEqual([]);
   });
 });

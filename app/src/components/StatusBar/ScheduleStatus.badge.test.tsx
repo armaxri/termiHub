@@ -17,6 +17,8 @@ vi.mock("@/components/Schedules/useScheduleTrouble", () => ({
     on: Array.from({ length: trouble.on }, (_, i) => ({ id: `s${i}` }) as ScheduleView),
     blocked: trouble.blocked,
     concern: trouble.concern,
+    concerns: [],
+    next: null,
   }),
 }));
 

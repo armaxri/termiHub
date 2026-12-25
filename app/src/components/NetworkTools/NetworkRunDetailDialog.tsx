@@ -1,4 +1,5 @@
-import { Braces, RotateCcw } from "lucide-react";
+import { Braces } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { ExportIcon } from "@/components/ui/transferIcons";
 import { Button, Modal } from "@/components/ui";
 import type { NetworkToolRun } from "@/types/network";
@@ -98,7 +99,7 @@ export function NetworkRunDetailDialog({
             <Button
               variant="primary"
               size="sm"
-              icon={<RotateCcw size={ICON_SIZE.sm} />}
+              icon={<MEANING_ICONS.runAgain size={ICON_SIZE.sm} />}
               onClick={() => {
                 onRerun(run);
                 onClose();

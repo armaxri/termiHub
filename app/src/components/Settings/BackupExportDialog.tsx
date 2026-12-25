@@ -11,7 +11,7 @@ import { useAppStore } from "@/store/appStore";
 import type { BackupSectionInfo } from "@/types/backup";
 import type { CredentialStorageMode, OsAuthInfo } from "@/types/credential";
 import { useOsAuthInfo } from "@/hooks/useOsAuthInfo";
-import { Modal, Button, Checkbox, toast, SecretField } from "@/components/ui";
+import { Modal, Button, Checkbox, InlineStatus, toast, SecretField } from "@/components/ui";
 import type { ToastOptions } from "@/components/ui";
 import { MIN_EXPORT_PASSPHRASE_LENGTH, ratePassphrase } from "@/utils/passphraseStrength";
 import { errorMessage } from "@/utils/errorMessage";
@@ -528,9 +528,7 @@ export function BackupExportDialog({ open, onOpenChange, onSaved }: BackupExport
         {step === "passphrase" && passphraseStep}
         {step === "masterPassword" && masterPasswordStep}
         {error && (
-          <p className="credential-vault__error" role="alert" data-testid="backup-export-error">
-            {error}
-          </p>
+          <InlineStatus kind="error" role="alert" message={error} testId="backup-export-error" />
         )}
       </form>
     </Modal>
