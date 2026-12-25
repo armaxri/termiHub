@@ -55,7 +55,7 @@ describe("credential lock (#7141)", () => {
     vi.mocked(lockCredentialStore).mockRejectedValue(new Error("busy"));
     await expect(lockPasswordsNow()).resolves.toBe(false);
     expect(toast.error).toHaveBeenCalledWith(
-      expect.stringContaining("Couldn't lock credential store")
+      expect.stringContaining("Couldn't lock saved passwords")
     );
   });
 

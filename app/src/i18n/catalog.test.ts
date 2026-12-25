@@ -42,3 +42,44 @@ describe("catalog copy quotes names with curly quotes (#8440)", () => {
     expect(ids.filter((id) => singleQuoted.test(t(id)))).toEqual([]);
   });
 });
+
+describe("catalog copy names the store one way: saved passwords (#8647)", () => {
+  /** The store's retired user-facing names (docs/copy-style.md, Glossary). */
+  const RETIRED = [/\bcredential stor(e|es|age)\b/i, /\bvaults?\b/i];
+
+  /**
+   * Messages that must keep a retired name, each with why. Message ids, not
+   * text, so a reworded exception has to be looked at again.
+   */
+  const ALLOWED: Partial<Record<MessageId, string>> = {
+    "savedPasswords.olderExport.hint":
+      "names Export vault, the menu item of older termiHub versions, so the user finds the file",
+    "savedPasswords.olderExport.lead":
+      "names Export vault, the menu item of older termiHub versions, so the user finds the file",
+    "savedPasswords.olderExport.searchDescription":
+      "names Export vault, the menu item of older termiHub versions, so a search for it finds the row",
+  };
+
+  const ids = messageIds();
+  const usesRetired = (id: MessageId) => RETIRED.some((name) => name.test(t(id)));
+
+  it("uses no retired name for the store", () => {
+    expect(ids.filter((id) => !(id in ALLOWED) && usesRetired(id))).toEqual([]);
+  });
+
+  it("keeps each exception only while it still needs one", () => {
+    for (const id of Object.keys(ALLOWED) as MessageId[]) {
+      expect(ids).toContain(id);
+      expect(usesRetired(id)).toBe(true);
+    }
+  });
+
+  it("recognizes the retired names", () => {
+    const flagged = (text: string) => RETIRED.some((name) => name.test(text));
+    expect(flagged("Lock the credential store")).toBe(true);
+    expect(flagged("Credential storage")).toBe(true);
+    expect(flagged("your master-password vault")).toBe(true);
+    expect(flagged("Unlock saved passwords")).toBe(false);
+    expect(flagged("Windows Credential Manager")).toBe(false);
+  });
+});

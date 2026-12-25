@@ -152,9 +152,7 @@ describe("useCredentialStoreEvents", () => {
       lockedHandler?.(true);
     });
 
-    expect(mockedToast.success).toHaveBeenCalledWith(
-      "Credential store auto-locked after inactivity"
-    );
+    expect(mockedToast.success).toHaveBeenCalledWith("Saved passwords locked after inactivity");
   });
 
   it("does NOT toast when the store is manually locked (auto=false)", async () => {

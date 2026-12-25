@@ -55,7 +55,7 @@ describe("credential read errors (#6964)", () => {
     );
     const locked = { ...denied, kind: "locked" as const, store: "master_password" as const };
     expect(credentialReadNotice(locked)).toBe(
-      "The saved password couldn't be read: the master-password store is locked. Enter the password to connect, or unlock the store and connect again."
+      "The saved password couldn't be read: saved passwords are locked. Enter the password to connect, or unlock them and connect again."
     );
     const failed = { ...denied, kind: "failed" as const, reason: "" };
     expect(credentialReadNotice(failed)).toBe(

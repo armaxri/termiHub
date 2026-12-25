@@ -7,7 +7,7 @@ The UI review of run ``20261123T215628Z`` found:
    the user had just acted on.
 2. The chooser's Cancel and × did not say what happens to the
    Save credentials tick.
-3. Create vault was greyed out with no reason, and Back sat
+3. Set master password was greyed out with no reason, and Back sat
    beside Cancel with near-equal weight.
 
 The grades are pure functions (:mod:`termihub_harness.product_run.credential_chooser`);
@@ -64,7 +64,7 @@ def test_a_choice_named_in_place_passes():
     assert (
         chosen_in_place_problems(
             "master_password",
-            note_text="Passwords will be stored in your master-password vault.",
+            note_text="Passwords will be stored in termiHub (Master password).",
             note_rect=_rect(0, 430, 300, 16),
             toggle_rect=_rect(500, 400, 32, 18),
             footer_top=600,
@@ -106,7 +106,7 @@ def test_a_clipped_toggle_or_line_is_named():
 def test_a_wrong_store_name_is_named():
     problems = chosen_in_place_problems(
         "os_keychain",
-        note_text="Passwords will be stored in your master-password vault.",
+        note_text="Passwords will be stored in termiHub (Master password).",
         note_rect=_rect(0, 430, 300, 16),
         toggle_rect=_rect(500, 400, 32, 18),
         footer_top=600,
@@ -128,7 +128,7 @@ def test_back_alone_at_the_left_edge_passes():
 
 
 def test_the_old_cancel_back_create_footer_is_named():
-    # Before #5825: Cancel · Back · Create vault, Back secondary beside Cancel.
+    # Before #5825: Cancel · Back · Set master password, Back secondary beside Cancel.
     old = _footer(back_x=240, back_class="ui-btn ui-btn--secondary ui-btn--md")
     old["dismiss"]["rect"] = _rect(160, 500, 70)
     problems = vault_footer_problems(old)
@@ -241,7 +241,7 @@ class TestProductRunCredentialChooser(ProductRunUi, ConnectionsUi, SidebarUi, Sy
             "chooser.vault-step",
             "The vault step: Back at the left edge, a live checklist under the fields",
             expect="#5825: 'Set a master password' with both checklist items met, Back alone "
-            "on the left, 'Not for this connection' and Create vault on the right",
+            "on the left, 'Not for this connection' and Set master password on the right",
         ):
             self.require("chooser.dismiss")
             self._open_editor_and_tick()
@@ -263,9 +263,9 @@ class TestProductRunCredentialChooser(ProductRunUi, ConnectionsUi, SidebarUi, Sy
     def test_30_choice_shown_in_place(self):
         with self.step(
             "chooser.in-place",
-            "Create vault closes the chooser; the store is named under Save credentials, no toast",
+            "Set master password closes the chooser; the store is named under Save credentials, no toast",
             expect="#5825: the SSH editor with Save credentials on and 'Passwords will be stored "
-            "in your master-password vault.' under it, clear of the footer, no toast",
+            "in termiHub (Master password).' under it, clear of the footer, no toast",
         ):
             self.require("chooser.vault-step")
             self.driver.click(CONTINUE)

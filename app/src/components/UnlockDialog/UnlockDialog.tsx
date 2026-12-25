@@ -1,3 +1,4 @@
+import { t, tf } from "@/i18n/catalog";
 import { useState, useCallback, useEffect, useRef } from "react";
 import { Fingerprint } from "lucide-react";
 import {
@@ -74,8 +75,9 @@ const RESET_BACKUP_NAME = "credentials.enc.reset-…";
 
 /** The message after a reset, naming the kept backup when there was one. */
 function resetDoneMessage(backupPath: string | null): string {
-  const kept = backupPath ? ` The old file was kept as ${backupPath}.` : "";
-  return `Credential store reset.${kept} Set a new master password to start over.`;
+  return backupPath
+    ? tf("savedPasswords.reset.doneKept", { path: backupPath })
+    : t("savedPasswords.reset.done");
 }
 
 /**
@@ -214,9 +216,7 @@ export function UnlockDialog({
       if (hasStoreErrorFlag(err, "corrupted")) {
         frontendLog("credential", "Unlock failed: credentials file is corrupt");
         setCorrupt(true);
-        setError(
-          "The credential store is corrupted and cannot be unlocked. Reset it to start over — the old file is kept as a backup next to it."
-        );
+        setError(t("savedPasswords.unlock.corrupted"));
       } else {
         setError("Incorrect master password.");
       }
@@ -248,7 +248,7 @@ export function UnlockDialog({
     } catch (err) {
       const message = errorMessage(err);
       frontendLog("credential", `Failed to reset credential store: ${message}`);
-      toast.failure({ title: `Couldn't reset credential store`, reason: message });
+      toast.failure({ title: t("savedPasswords.reset.failed"), reason: message });
     } finally {
       setResetting(false);
     }
@@ -271,7 +271,7 @@ export function UnlockDialog({
       open={open}
       onOpenChange={onOpenChange}
       dismissTransientToasts
-      title="Unlock credential store"
+      title={t("savedPasswords.unlock.title")}
       footer={
         <div className="unlock-dialog__footer" data-testid="unlock-dialog-footer">
           <div className="unlock-dialog__actions">
@@ -295,7 +295,7 @@ export function UnlockDialog({
                 disabled={resetting}
                 data-testid="unlock-dialog-reset"
               >
-                {resetting ? "Resetting…" : "Reset store"}
+                {resetting ? t("savedPasswords.reset.pending") : t("savedPasswords.reset.action")}
               </Button>
             ) : (
               <Button
@@ -369,17 +369,17 @@ export function UnlockDialog({
       </div>
       <ConfirmDialog
         open={confirmReset}
-        title="Reset credential store?"
+        title={t("savedPasswords.reset.confirmTitle")}
         message={
           <p className="unlock-dialog__description">
-            Resetting the credential store{" "}
-            <strong>removes all saved passwords and passphrases</strong> from termiHub. You&apos;ll
-            set a new master password and type each password again the next time you connect. The
-            old encrypted file is kept next to it as <BreakableToken text={RESET_BACKUP_NAME} />, so
-            it can still be opened with the old master password.
+            Starting over <strong>removes all saved passwords and passphrases</strong> from
+            termiHub. You&apos;ll set a new master password and type each password again the next
+            time you connect. The old encrypted file is kept next to it as{" "}
+            <BreakableToken text={RESET_BACKUP_NAME} />, so it can still be opened with the old
+            master password.
           </p>
         }
-        confirmLabel={resetting ? "Resetting…" : "Remove all saved passwords"}
+        confirmLabel={resetting ? t("savedPasswords.reset.pending") : "Remove all saved passwords"}
         cancelLabel="Keep saved passwords"
         confirmVariant="danger"
         onConfirm={handleReset}

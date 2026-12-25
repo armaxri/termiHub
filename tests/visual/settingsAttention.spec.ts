@@ -6,7 +6,7 @@
  *   dot, and each tab's name says the mark;
  * - Settings ▸ Passwords in master password mode says Locked / Unlocked with
  *   Lock now / Unlock…;
- * - the palette lists "Lock passwords" in master password mode.
+ * - the palette lists "Lock saved passwords" in master password mode.
  *
  * Dark and Light, to `screens/settings-attention/`.
  */
@@ -189,7 +189,9 @@ test("Passwords says the lock state with Lock now / Unlock…", async ({ page },
   await shoot(page, line.locator(".."), "passwords-locked", testInfo);
 });
 
-test('the palette offers "Lock passwords" in master password mode', async ({ page }, testInfo) => {
+test('the palette offers "Lock saved passwords" in master password mode', async ({
+  page,
+}, testInfo) => {
   await boot(page, {
     populated: true,
     credentialStore: { mode: "master_password", status: "unlocked" },
@@ -203,6 +205,6 @@ test('the palette offers "Lock passwords" in master password mode', async ({ pag
   await page.locator(id("command-palette-input")).fill("lock passwords");
   const row = page.locator(id("command-palette-item-command:lock-passwords"));
   await expect(row).toBeVisible();
-  await expect(row).toContainText("Lock passwords");
+  await expect(row).toContainText("Lock saved passwords");
   await shoot(page, page.locator(id("command-palette")), "palette-lock", testInfo);
 });

@@ -187,7 +187,7 @@ describe("ConnectionEditor — credential hint", () => {
 
     expect(
       container.querySelector('[data-testid="field-password-secret-saved"]')?.textContent
-    ).toBe("Password saved in credential store");
+    ).toBe("Password saved");
     expect(backend.callsTo("list_stored_connection_secrets")[0]).toEqual({
       connectionId: EXISTING_CONN.id,
       sourceFile: null,

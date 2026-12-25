@@ -157,7 +157,7 @@ describe("ConnectionEditor — unticking an agent's Save credentials (#6977)", (
     const updateRemoteAgent = await renderAndSave(true, true);
 
     expect(updateRemoteAgent).not.toHaveBeenCalled();
-    expect(toastInfo).toHaveBeenCalledWith(expect.stringContaining("unlock the credential store"));
+    expect(toastInfo).toHaveBeenCalledWith(expect.stringContaining("unlock saved passwords"));
   });
 
   it("needs no unlock when the flag is not being turned off", async () => {

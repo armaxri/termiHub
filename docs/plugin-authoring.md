@@ -441,7 +441,7 @@ Mark every secret in your `configSchema` — a password, token or passphrase —
 ```
 
 The host renders the field masked and treats it as a secret: it keeps the value
-in the credential store, never writes it to `connections.json`, an external
+with the saved passwords, never writes it to `connections.json`, an external
 connection file, an export or a backup, and puts it back into the config your
 backend receives at session creation. A secret you do not mark is stored in
 plain text like any other setting.

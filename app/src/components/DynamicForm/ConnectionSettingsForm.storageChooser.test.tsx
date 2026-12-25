@@ -209,7 +209,7 @@ describe("ConnectionSettingsForm first-use storage chooser (#5187)", () => {
       });
       render({ savePassword: true }, false);
       expect(query("field-savePassword-storage-chosen")!.textContent).toBe(
-        "Passwords will be stored in your master-password vault."
+        "Passwords will be stored in termiHub (Master password)."
       );
       await toggleOn(); // a click on the ticked toggle turns it off
       expect(lastSettings.savePassword).toBe(false);

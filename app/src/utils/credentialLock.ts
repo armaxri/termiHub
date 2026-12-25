@@ -1,8 +1,9 @@
 /**
  * Lock and unlock the master-password store from every place that offers it
  * (#7141): the status-bar lock button, Settings ▸ Passwords and the palette's
- * "Lock passwords". One handler, so each says a failed lock the same way.
+ * "Lock saved passwords". One handler, so each says a failed lock the same way.
  */
+import { t } from "@/i18n/catalog";
 import { useAppStore } from "@/store/appStore";
 import { lockCredentialStore } from "@/services/api";
 import { toast } from "@/components/ui";
@@ -21,7 +22,7 @@ export function canLockPasswords(status: CredentialStoreStatusInfo | null | unde
 }
 
 /**
- * Lock the store now. A failure toasts "Couldn't lock credential store" with
+ * Lock the store now. A failure toasts "Couldn't lock saved passwords" with
  * its reason; resolves `true` when the lock went through.
  */
 export async function lockPasswordsNow(): Promise<boolean> {
@@ -29,7 +30,7 @@ export async function lockPasswordsNow(): Promise<boolean> {
     await lockCredentialStore();
     return true;
   } catch (err) {
-    toast.failure({ title: `Couldn't lock credential store`, reason: err });
+    toast.failure({ title: t("savedPasswords.lock.failed"), reason: err });
     return false;
   }
 }

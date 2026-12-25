@@ -1,3 +1,4 @@
+import { t } from "@/i18n/catalog";
 import { useAppStore } from "@/store/appStore";
 import type { CredentialStorageMode } from "@/types/credential";
 import { credentialStorageOffText } from "@/utils/credentialStorageCopy";
@@ -14,7 +15,7 @@ export function passwordBackupText(mode: CredentialStorageMode): string | null {
     mode === "os_keychain"
       ? `Passwords saved in ${credentialStoreName().place}`
       : mode === "master_password"
-        ? "Passwords in your master-password vault"
+        ? t("savedPasswords.masterPassword.backupLink")
         : null;
   return where === null
     ? null

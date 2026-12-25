@@ -666,7 +666,7 @@ export const CONTEXT_COMMANDS: Record<string, ContextCommand> = {
       if (!canLockPasswords(useAppStore.getState().credentialStoreStatus)) return;
       void lockPasswordsNow();
     },
-    unavailableReason: "Passwords are locked",
+    unavailableReason: "Saved passwords are locked",
   },
   ...SERIAL_LINE_COMMANDS,
   // The palette on its open tabs, from any panel or tab group (#7930).

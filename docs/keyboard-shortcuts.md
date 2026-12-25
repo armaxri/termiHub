@@ -772,8 +772,8 @@ name the count and act on the whole selection. A selection only ever holds rows 
 the filter or a collapsed folder drop out of it.
 
 A duplicate appears right after its original, selected and focused, so <kbd>F2</kbd>
-renames it at once. It keeps the original's saved password and passphrase; when the
-credential store is locked, a message says the password was not copied. **Copy** holds
+renames it at once. It keeps the original's saved password and passphrase; when saved
+passwords are locked, a message says the password was not copied. **Copy** holds
 the connections, and **Paste** (in a folder's or the tree's menu, or with
 <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>V</kbd>) adds copies of them to that folder under
 their own names, for example to keep the same host in both "Prod" and "Customer A".

@@ -159,7 +159,7 @@ describe("StoredDataSettings (#6814)", () => {
     expect(q("stored-data-ssh-host-keys-hint")?.textContent).toBe("Remembered for 2 hosts.");
     expect(q("stored-data-imported-confirmations-hint")?.textContent).toContain("2 imported items");
     expect(q("stored-data-passwords-hint")?.textContent).toBe(
-      "5 passwords and passphrases in termiHub's vault (Master password)."
+      "5 passwords and passphrases in termiHub (Master password)."
     );
     expect(q("stored-data-skipped-update-hint")?.textContent).toBe("Version 1.4.0 is skipped.");
     expect(q("stored-data-reset-settings")).not.toBeNull();

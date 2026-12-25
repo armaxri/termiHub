@@ -356,7 +356,7 @@ class TestProductRunChecklist(
         return self.driver.measure_element(test_id)["rect"]["y"]
 
     def test_02_chooser_states(self):
-        """The chooser's selection, spacing and Create vault state (#5630).
+        """The chooser's selection, spacing and Set master password state (#5630).
 
         Runs before the checklist chooser steps and cancels, so nothing is
         chosen and :meth:`test_02_credential_chooser` still sees a fresh chooser.
@@ -386,15 +386,15 @@ class TestProductRunChecklist(
             assert set(ringed) <= {"master_password"}, f"a second card is ringed: {ringed}"
         with self.step(
             "checklist.chooser.vault-step-states",
-            "Vault step: Create vault disabled when empty, even spacing, no empty band (#5630)",
-            expect="the 'Set a master password' step, evenly spaced, Create vault greyed out",
+            "Vault step: Set master password disabled when empty, even spacing, no empty band (#5630)",
+            expect="the 'Set a master password' step, evenly spaced, Set master password greyed out",
         ):
             self.require("checklist.chooser.one-emphasis")
             self.driver.click(CHOOSER_CONTINUE)
             self.wait(lambda: self.driver.exists(f"{CHOOSER_MP}-input"), what="the vault step")
             disabled = self.driver.get_attribute(CHOOSER_CONTINUE, "disabled")
-            self.evidence(f"Create vault disabled attribute: {disabled!r}")
-            assert disabled is not None, "Create vault is enabled with both fields empty"
+            self.evidence(f"Set master password disabled attribute: {disabled!r}")
+            assert disabled is not None, "Set master password is enabled with both fields empty"
             warning_gap = self._top(f"{CHOOSER_MP}-field") - self._bottom(f"{CHOOSER_MP}-warning")
             field_gap = self._top(f"{CHOOSER_MP}-confirm-field") - self._bottom(
                 f"{CHOOSER_MP}-field"
@@ -476,13 +476,13 @@ class TestProductRunChecklist(
             assert "Recommended" in keychain, f"no Recommended badge: {keychain!r}"
             hint = self.driver.get_text(CHOOSER_HINT).strip()
             # #6677 split Security into Passwords / Trusted hosts / Local programs.
-            want = "You can change this any time under Settings ▸ Passwords ▸ Credential storage."
+            want = "You can change this any time under Settings ▸ Passwords ▸ Saved passwords."
             assert hint == want, f"hint reads {hint!r}"
         with self.step(
             "checklist.chooser.master-password",
-            "Master password: dismiss·Continue, then Back … dismiss·Create vault (#5825)",
+            "Master password: dismiss·Continue, then Back … dismiss·Set master password (#5825)",
             expect="the 'Set a master password' step with Back on the left, 'Don't save this "
-            "password' and Create vault on the right",
+            "password' and Set master password on the right",
         ):
             self.require("checklist.chooser.opens")
             self.driver.click(CHOOSER_OPTION + "master_password")
@@ -500,7 +500,7 @@ class TestProductRunChecklist(
                 self.driver.get_text(t).strip() for t in (CHOOSER_BACK, CHOOSER_CANCEL, CHOOSER_CONTINUE)
             ]
             self.evidence(f"footer: {' · '.join(labels)}")
-            assert labels == ["Back", "Not for this connection", "Create vault"], labels
+            assert labels == ["Back", "Not for this connection", "Set master password"], labels
         with self.step(
             "checklist.chooser.back",
             "Back returns to the storage choice",
@@ -809,7 +809,7 @@ class TestProductRunChecklist(
                 assert not text.isupper(), f"{group} heading is ALL CAPS: {text!r}"
         with self.step(
             "checklist.settings.security",
-            "Passwords: 'Credential storage' heading, OS Keychain selected",
+            "Passwords: 'Saved passwords' heading, OS Keychain selected",
             expect="Settings ▸ Passwords with OS Keychain selected",
         ):
             self.open_settings_category("security")
@@ -818,7 +818,7 @@ class TestProductRunChecklist(
             text = self.driver.get_text(title).strip()
             transform = self.driver.get_computed_style("text-transform", title)
             self.evidence(f"heading {text!r} text-transform={transform}")
-            assert text == "Credential storage" and transform != "uppercase", text
+            assert text == "Saved passwords" and transform != "uppercase", text
             self.require("checklist.chooser.os-keychain")
             option = "storage-mode-os-keychain"
             checked = (

@@ -1,3 +1,4 @@
+import { t } from "@/i18n/catalog";
 import { useEffect, useMemo, useState } from "react";
 import {
   chooseCredentialStorageForSave,
@@ -299,7 +300,7 @@ export function SaveAsConnectionDialog({
             disabled={!credentialStoreActive && !needsStorageChoice}
             data-testid="save-as-connection-save-password"
           />
-          <span>Save password to credential store</span>
+          <span>{t("savedPasswords.saveAsConnection.label")}</span>
         </label>
         {savePassword && credentialStoreActive && storageChosenNote && (
           <span
@@ -321,7 +322,7 @@ export function SaveAsConnectionDialog({
         )}
         {!credentialStoreActive && !needsStorageChoice && (
           <span className="recent-sessions__save-password-hint">
-            Set up a credential store in Settings to save passwords.
+            {t("savedPasswords.saveAsConnection.storageOff")}
           </span>
         )}
       </div>

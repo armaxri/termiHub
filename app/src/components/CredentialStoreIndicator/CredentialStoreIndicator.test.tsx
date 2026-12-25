@@ -250,7 +250,7 @@ describe("CredentialStoreIndicator", () => {
     expect(indicator.tagName).toBe("BUTTON");
     expect(indicator.getAttribute("type")).toBe("button");
     expect(indicator.getAttribute("data-state")).toBe("unlocked");
-    expect(indicator.getAttribute("aria-label")).toBe("Unlocked, lock the credential store now");
+    expect(indicator.getAttribute("aria-label")).toBe("Unlocked, lock saved passwords now");
     // Normal-contrast outlined control, not the muted status text.
     expect(indicator.className).toContain("credential-indicator--button");
     expect(indicator.className).toContain("credential-indicator--unlocked");
@@ -266,7 +266,7 @@ describe("CredentialStoreIndicator", () => {
 
     const indicator = query("credential-store-indicator")!;
     expect(indicator.getAttribute("data-state")).toBe("locked");
-    expect(indicator.getAttribute("aria-label")).toBe("Locked, unlock the credential store");
+    expect(indicator.getAttribute("aria-label")).toBe("Locked, unlock saved passwords");
     expect(indicator.textContent).toBe("Locked");
     expect(indicator.className).toContain("credential-indicator--locked");
   });

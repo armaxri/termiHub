@@ -4,6 +4,12 @@ Decision record: [ADR-6](../architecture.md#adr-6-credential-storage-modes).
 
 ## Storage modes
 
+The UI calls what is stored **saved passwords**, in every mode and on every surface ("Unlock saved
+passwords", "Lock saved passwords", Settings ▸ Passwords ▸ Saved passwords), and names a mode by
+its option card (**OS Keychain**, **Master password**). "Credential store" and "vault" are code
+names only; `app/src/i18n/catalog.test.ts` rejects them in catalog copy, and the copy-style lint's
+glossary check rejects them in other UI text.
+
 termiHub provides optional credential storage with three modes (`StorageMode` in
 `app/src-tauri/src/credential/types.rs`):
 
@@ -85,7 +91,7 @@ saving one never overwrites the other. Secrets never reach `connections.json` or
 
 A new installation starts in **None** mode without a storage choice. The first attempt to save
 a secret — ticking "Save password" in the connect-time prompt or in credential re-entry, turning
-on the editor's "Save credentials" toggle, or "Save password to credential store" when saving a
+on the editor's "Save credentials" toggle, or "Save password" when saving a
 recent session as a connection — opens a one-time chooser, "Where should termiHub keep
 passwords?", with the system store (named per platform, e.g. **macOS Keychain**) pre-selected,
 **Master password** and **Don't save passwords**

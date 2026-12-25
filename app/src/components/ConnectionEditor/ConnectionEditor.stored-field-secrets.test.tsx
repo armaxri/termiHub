@@ -243,7 +243,7 @@ describe("ConnectionEditor — stored field secrets (#4431)", () => {
     const token = query("field-apiToken") as HTMLInputElement;
     expect(token.value).toBe("");
     expect(token.placeholder).toBe("Saved — leave empty to keep");
-    expect(query("field-apiToken-secret-saved")?.textContent).toBe("Saved in credential store");
+    expect(query("field-apiToken-secret-saved")?.textContent).toBe("Saved");
     expect(query("field-apiToken-secret-clear")).toBeTruthy();
     expect(query("field-pin-stored-secret")).toBeNull();
     expect((query("field-pin") as HTMLInputElement).placeholder).not.toContain("Saved");

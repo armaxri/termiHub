@@ -309,13 +309,13 @@ async function takeStored(
 ): Promise<StoredFieldSecrets | FieldSecretsResult> {
   const gate = { authMethod: "", fieldSecrets: true };
   if (opts.unattended && credentialStoreNeedsUnlock(gate)) {
-    return { status: "refused", reason: "The credential store is locked." };
+    return { status: "refused", reason: t("savedPasswords.locked") };
   }
   const waiting = opts.label ? { waitingConnection: { name: opts.label } } : {};
   if (!(await ensureCredentialStoreUnlocked({ ...gate, ...waiting }))) {
     return {
       status: "canceled",
-      reason: "Connect canceled — the credential store stayed locked.",
+      reason: t("savedPasswords.connect.stayedLocked"),
     };
   }
   try {
