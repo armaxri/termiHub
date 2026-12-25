@@ -318,7 +318,11 @@ describe("MobaxtermImportDialog", () => {
     renderDialog();
     await flush();
 
+    // The shared select-all header (#8564): tri-state box and a counted noun.
+    expect(q("mobaxterm-import-count")?.textContent).toBe("2 of 2 sessions selected");
+    expect(q("mobaxterm-import-select-all")?.getAttribute("aria-checked")).toBe("true");
     await click("mobaxterm-import-select-all");
+    expect(q("mobaxterm-import-count")?.textContent).toBe("0 of 2 sessions selected");
     expect(q("mobaxterm-import-submit")?.textContent).toBe("Import");
     expect((q("mobaxterm-import-submit") as HTMLButtonElement).disabled).toBe(true);
     await click("mobaxterm-import-select-all");

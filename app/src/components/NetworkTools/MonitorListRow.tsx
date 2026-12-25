@@ -28,6 +28,7 @@ import { useReorderRow } from "@/hooks/useListReorder";
 import { t, tf } from "@/i18n/catalog";
 import { localKeyShortcut } from "@/services/localKeys";
 import type { HttpMonitorState } from "@/types/network";
+import type { SearchHit } from "@/utils/searchHighlight";
 import type { HostChoice } from "@/utils/hostChoice";
 import {
   monitorNextSteps,
@@ -78,6 +79,8 @@ export interface MonitorRowProps {
   canMove?: (delta: -1 | 1) => boolean;
   /** It was just saved from the monitor page: the shared just-saved mark (#8029). */
   justSaved?: boolean;
+  /** Why the row matched the search (#8570); nothing while none runs. */
+  searchHit?: SearchHit;
 }
 
 /**
@@ -145,6 +148,7 @@ export function MonitorRow({
   onMove,
   canMove,
   justSaved = false,
+  searchHit,
 }: MonitorRowProps) {
   const { config } = monitor;
   const id = config.id;
@@ -318,6 +322,7 @@ export function MonitorRow({
       menu={menu}
       name={label}
       siblingNames={siblingNames}
+      searchHit={searchHit}
       icon={<HeartPulse size={ICON_SIZE.md} aria-hidden="true" />}
       mark={mark}
       action={runAction}

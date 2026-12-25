@@ -50,6 +50,7 @@ export type LocalKeyContextId =
   | "transferList"
   | "terminalSearch"
   | "settings"
+  | "sidebarSearch"
   | "workspaceGroupTab";
 
 /** Shift+F10 or the Menu key: open the focused item's context menu. */
@@ -334,6 +335,36 @@ export const LOCAL_KEY_CONTEXTS: readonly LocalKeyContext[] = [
         action: "Focus the settings search and select its text",
       },
       { id: "clear", keys: ["Escape"], action: "In the search field: clear the search" },
+    ],
+  },
+  {
+    id: "sidebarSearch",
+    label: "Sidebar search",
+    docsSection: "Sidebar search keys",
+    // One contract in the shared sidebar search, the same in every view
+    // (#8576). Cmd/Ctrl+F is bound by the sidebar itself, so a terminal keeps
+    // its own find key.
+    keys: [
+      {
+        id: "focus-search",
+        keys: ["Mod+F"],
+        action: "Anywhere in the sidebar: focus its search and select its text",
+      },
+      {
+        id: "open-top-hit",
+        keys: ["Enter"],
+        action: "In the search field: open the top hit, the same as Enter on its row",
+      },
+      {
+        id: "to-results",
+        keys: ["ArrowDown"],
+        action: "In the search field: move to the first result",
+      },
+      {
+        id: "clear",
+        keys: ["Escape"],
+        action: "In the search field: clear the search; on an empty field, leave it",
+      },
     ],
   },
   {

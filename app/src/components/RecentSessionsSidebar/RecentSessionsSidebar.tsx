@@ -83,7 +83,7 @@ export function RecentSessionsSidebar() {
       ?.focus();
   }, [quickConnectOpen]);
 
-  const { query, setQuery, filtered } = useListFilter(history, entryFields);
+  const { query, setQuery, filtered, countLabel, hitOf } = useListFilter(history, entryFields);
 
   // Reconnect through the one unsaved-connection open (#8467), shared with
   // the Connections search's "Connect to <host>".
@@ -217,10 +217,14 @@ export function RecentSessionsSidebar() {
         hasItems={history.length > 0}
         value={query}
         onValueChange={setQuery}
+        matchCount={countLabel}
+        countTestId="recent-sessions-search-count"
         nothingMatches={history.length > 0 && filtered.length === 0}
         noResultsTestId="recent-sessions-no-results"
         noResultsClearTestId="recent-sessions-clear-search"
         data-testid="recent-sessions-search"
+        // Enter reconnects the top hit, the same as Enter on its row (#8576).
+        onActivateTopHit={() => filtered[0] && handleActivate(filtered[0])}
       />
       {history.length === 0 ? (
         <SidebarEmptyState
@@ -257,6 +261,7 @@ export function RecentSessionsSidebar() {
                 onRemove={handleRemove}
                 siblingNames={titles}
                 rowProps={nav.getRowProps(index)}
+                searchHit={hitOf(entry)}
               />
             );
           })}

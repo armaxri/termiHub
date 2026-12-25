@@ -157,6 +157,8 @@ export { EmptyState } from "./EmptyState";
 export type { EmptyStateProps, EmptyStateVariant } from "./EmptyState";
 export { SidebarEmptyState } from "./SidebarEmptyState";
 export type { SidebarEmptyStateProps, SidebarEmptyAction } from "./SidebarEmptyState";
+export { MatchText } from "./MatchText";
+export type { MatchTextProps } from "./MatchText";
 export { SidebarSearch } from "./SidebarSearch";
 export type { SidebarSearchProps } from "./SidebarSearch";
 export { SidebarNoResults } from "./SidebarNoResults";
@@ -220,7 +222,20 @@ export type { FingerprintTextProps } from "./FingerprintText";
 
 export { StopIcon } from "./StopIcon";
 
-export { PickList, PickRow, pickActionLabel } from "./PickList";
-export type { PickListProps, PickRowProps, PickRowStatus } from "./PickList";
+export {
+  PickList,
+  PickRow,
+  PickAllHeader,
+  pickActionLabel,
+  pickCountLabel,
+  countedNoun,
+} from "./PickList";
+export type {
+  PickListProps,
+  PickRowProps,
+  PickRowStatus,
+  PickAllHeaderProps,
+  PickNoun,
+} from "./PickList";
 export { MoreBelow } from "./MoreBelow";
 export type { MoreBelowProps } from "./MoreBelow";

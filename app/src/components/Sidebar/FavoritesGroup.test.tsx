@@ -282,7 +282,7 @@ describe("FavoritesGroup — a favorite kept while its agent is offline (#7237)"
     expect(toastFailure).toHaveBeenCalledTimes(1);
     expect(toastFailure).toHaveBeenCalledWith(
       expect.objectContaining({
-        title: "Couldn't connect to Lab",
+        title: "Couldn't connect to “Lab”",
         action: expect.objectContaining({ label: "Show agent" }),
       })
     );
@@ -296,7 +296,7 @@ describe("FavoritesGroup — a favorite kept while its agent is offline (#7237)"
     await act(async () => chooseMenuItem("context-favorite-edit"));
     expect(store.openAgentDefinitionEditorTab).not.toHaveBeenCalled();
     expect(toastFailure).toHaveBeenCalledWith(
-      expect.objectContaining({ title: "Couldn't connect to Lab" })
+      expect.objectContaining({ title: "Couldn't connect to “Lab”" })
     );
   });
 

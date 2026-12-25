@@ -9,6 +9,7 @@ import { toast } from "@/components/ui";
 import { isSetupOutcome } from "@/store/agentSetupStatus";
 import type { AgentSetupFailureKind } from "@/types/generated/AgentSetupFailureKind";
 import { setupFailureToast } from "./agentSetupProgress";
+import { quoteName } from "@/utils/joinWords";
 
 /** The toast id of an agent's setup, so every report about it replaces the last. */
 export function agentSetupToastId(agentId: string): string {
@@ -58,7 +59,11 @@ export function settleBackgroundSetupToast(
       return true;
     case "cancelled":
       // An outcome title (docs/copy-style.md): the setup stopped, it did not fail.
-      toast.failure({ title: `Agent setup on ${agentName} was canceled`, reason: message, id });
+      toast.failure({
+        title: `Agent setup on ${quoteName(agentName)} was canceled`,
+        reason: message,
+        id,
+      });
       return true;
     case "unknown":
       // toast-policy: background — checked on the host after the setup dialog closed

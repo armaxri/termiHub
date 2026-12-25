@@ -187,7 +187,7 @@ export interface LayoutPersistenceSlice {
   /**
    * Passive dismissal of the restore prompt (Escape / backdrop click): close
    * the prompt without deciding anything (#5155). The stored session is kept,
-   * "Remember my choice" is ignored, and the user is asked again on the next
+   * "Don't ask again" is ignored, and the user is asked again on the next
    * launch. Sets {@link lastSessionHeld} so an empty-layout auto-save cannot
    * wipe the deferred snapshot; the first save with real tabs replaces it.
    */

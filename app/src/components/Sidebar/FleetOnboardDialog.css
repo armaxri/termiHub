@@ -2,14 +2,6 @@
    (.bulk-ssh-import__*, .ssh-config-import__*) and adds the template/preview
    specifics. */
 
-.fleet-onboard__dedupe {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-sm-md);
-  padding: var(--spacing-xxs) var(--spacing-xxs);
-  cursor: pointer;
-}
-
 /* Rows use the shared preview row (.bulk-ssh-import__row) with a checkbox,
    like the ssh-config and MobaXterm importers (import-1, #7524). */
 

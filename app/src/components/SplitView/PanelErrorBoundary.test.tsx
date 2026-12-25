@@ -100,7 +100,7 @@ describe("PanelErrorBoundary", () => {
       </PanelErrorBoundary>
     );
     expect(byTestId("panel-error-boundary")!.textContent).toContain(
-      "The panel with ‘prod-db’ crashed"
+      "The panel with “prod-db” crashed"
     );
     expect(byTestId("panel-error-boundary-hint")!.textContent).toBe(
       "Your other sessions are still running."
@@ -146,6 +146,6 @@ describe("panelCrashTitle", () => {
   it("falls back to a plain title without a tab name", () => {
     expect(panelCrashTitle(undefined)).toBe("This panel crashed");
     expect(panelCrashTitle("  ")).toBe("This panel crashed");
-    expect(panelCrashTitle("logs")).toBe("The panel with ‘logs’ crashed");
+    expect(panelCrashTitle("logs")).toBe("The panel with “logs” crashed");
   });
 });

@@ -13,6 +13,7 @@ import {
 } from "./workflowRunToasts";
 import { describeFailedRun } from "@/components/AutomationSidebar/runFailureText";
 import { failedRunActions } from "./automationRunActions";
+import { noticeRunFailed, noticeRunFinished } from "./runFinishedNotice";
 import type { WorkflowRunResult } from "@/services/workflowRunner";
 
 import type { AppState } from "../appStore";
@@ -141,6 +142,9 @@ function terminalCount(n: number): string {
  * skipped. A failure offers what a single run's does (#7164): **Run again…**
  * when running it again can help every failed terminal, else **Edit**, and
  * **History** beside either; `automationId` names the automation they open.
+ * A clean run the user watched on every terminal (`watched`, see `watchingRun`)
+ * says nothing, and a failure in a background window asks for attention: the
+ * rule every run follows (#8582).
  */
 export function toastFanoutSummary(
   workflowName: string,
@@ -148,7 +152,8 @@ export function toastFanoutSummary(
   targetCount: number,
   skipped: number,
   toastId: string,
-  automationId?: string
+  automationId?: string,
+  watched = false
 ): void {
   const count = (status: WorkflowRunResult["status"]) =>
     outcomes.filter((o) => o.result.status === status).length;
@@ -187,6 +192,7 @@ export function toastFanoutSummary(
       ...(automationId ? failedRunActions(automationId, again) : {}),
     });
     keepWorkflowRunFailure(toastId);
+    noticeRunFailed();
   } else if (cancelled) {
     // Keys a stopped target typed may be left at its prompt (#6926).
     const left = outcomes
@@ -206,10 +212,10 @@ export function toastFanoutSummary(
     });
     keepWorkflowRunFailure(toastId);
   } else {
-    // toast-policy: background — the run spans several terminals, most of them off-screen
-    toast.success(`Ran automation “${workflowName}” on ${terminalCount(completed)}`, {
+    noticeRunFinished({
       id: toastId,
+      watched,
+      title: `Ran automation “${workflowName}” on ${terminalCount(completed)}`,
     });
-    collapseWorkflowRunOutcome(toastId);
   }
 }

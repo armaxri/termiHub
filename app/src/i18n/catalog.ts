@@ -1066,6 +1066,8 @@ const en = {
   "automation.stop.allLabel": "Stop {name} on every terminal",
   "automation.stop.all": "Stop all ({count})",
   "automation.stop.target": "Stop on {target}",
+  "automation.toast.stop": "Stop",
+  "automation.toast.hide": "Hide",
   "automation.triggers.on": "Triggers on · {triggers}",
   "automation.triggers.off": "Triggers off · {triggers}",
   "automation.triggers.blocked": "Triggers are on but cannot start it · {triggers}",
@@ -1151,6 +1153,7 @@ const en = {
   "automation.running.typed": "in {tab}, {percent} % typed",
   "automation.running.waiting": "in {tab}, step {step} of {total} waits for you",
   "automation.running.show": "Show {tab}",
+  "automation.finished.ranIn": "Ran “{name}” in {tab}",
   "automation.running.onTerminals": "On {count} terminals",
   "automation.marker.running": "Running",
   "automation.marker.runningCount": "Running {count}",
@@ -1874,8 +1877,7 @@ const en = {
   "agent.palette.kind": "Remote agent",
   "agent.palette.words": "remote agent server",
   "agent.palette.updateRequired": "Update required",
-  "agent.palette.disconnect": "Disconnect remote agent: {name}",
-  "agent.palette.newShell": "New shell session: {name}",
+  "agent.palette.item": "{item}: {name}",
   "agent.palette.edit": "Edit remote agent: {name}",
   "agent.palette.new": "New remote agent",
   "agent.palette.on": "On {agent}",
@@ -1983,6 +1985,7 @@ const en = {
   "terminalToolbar.record.stop": "Stop recording",
   "terminalToolbar.play.start": "Run automation…",
   "terminalToolbar.play.stop": "Stop automation ({percent} % typed)",
+  "terminalToolbar.play.stopRun": "Stop automation ({progress})",
   "terminalToolbar.chip.broadcast": "Broadcasting",
   "terminalToolbar.chip.logging": "Logging",
   "terminalToolbar.chip.recording": "Stop recording",
@@ -2000,6 +2003,7 @@ const en = {
   "terminalToolbar.chip.recordingStopping": "Stopping…",
   "terminalToolbar.chip.playback": "Stop “{name}” ({percent} % typed)",
   "terminalToolbar.chip.playbackSeveral": "Stop “{name}” in {count} terminals",
+  "terminalToolbar.chip.run": "Stop “{name}” ({progress})",
   // ── What a bare-word choice means (choiceHelp.ts, #6036) ────────────────
   // Same shape as the tunnel types: a summary for the line under the choice,
   // then what it is, how it works and when to pick it.
@@ -2163,6 +2167,15 @@ const en = {
   "restore.prompt.nothingChosen": "Tick at least one tab to reopen it.",
   "restore.prompt.cancel": "Start fresh",
   "restore.prompt.tabCheckbox": "Reopen {title}",
+  // What "Don't ask again" stores is said under it (#8547): Reopen stores
+  // "Always", which reopens every tab, not the ticked subset.
+  "restore.prompt.remember": "Don't ask again",
+  "restore.prompt.rememberHint.all":
+    "With Reopen, termiHub reopens all tabs at every start without asking. With Start fresh, it never reopens them.",
+  "restore.prompt.rememberHint.partial":
+    "With Reopen, termiHub reopens all tabs at every start, not only the ticked ones. With Start fresh, it never reopens them.",
+  "restore.prompt.selectAll.one": "tab",
+  "restore.prompt.selectAll.many": "tabs",
   "restore.setting.label": "Reopen last tabs on startup",
   "restore.setting.hint":
     "What happens to the tabs and layout from last time when termiHub starts.",
@@ -2312,7 +2325,7 @@ const en = {
   "agent.update.stopNow.lead.other": "These sessions end, then the agent restarts into v{version}:",
   "agent.update.stopNow.item": "{name} · {holder}",
   "agent.update.stopNow.confirm": "Stop sessions and update",
-  "agent.update.stopNow.listFailed": "Couldn't list the sessions on {agent}",
+  "agent.update.stopNow.listFailed": "Couldn't list the sessions on “{agent}”",
   "agent.update.stopNow.unsupported":
     "This agent is too old to list its sessions. Stop them from their tabs, then update.",
   // What a waiting update waits for (#7883): "Waits for 2 sessions (1
