@@ -1,0 +1,117 @@
+/**
+ * #8667: the file editor's status-bar items — indentation, encoding, line
+ * endings and language — are one menu each, with the current value ticked.
+ * The shots show the bar with an editor's status, each menu open, a mixed
+ * file's "Mixed" line endings with the offer to convert, and a read-only
+ * (non-UTF-8) file whose choices are disabled with the reason. Each at the
+ * default and the minimum window, in dark and light, audited for layout.
+ *
+ * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts editorStatusMenus --workers=1`.
+ * The shots land in `test-results/screens/editor-status/`, named
+ * `<state>--<window>--<theme>.png`, with `index.json` beside them.
+ */
+
+import { expect, test, type Page } from "@playwright/test";
+
+import { boot, CAPTURE_THEMES, CAPTURE_WINDOWS, CaptureSet, id } from "./captureKit";
+
+const STATES = {
+  bar: "An editor tab is open: can I read its position, indentation, encoding, line endings and language?",
+  "encoding-menu": "Which encoding was the file read as, and why can't I pick another one here?",
+  "eol-menu": "Which line endings does a save write, and how do I switch them?",
+  "eol-mixed": "The file mixes LF and CRLF: does the bar say so, and can I convert it?",
+  "eol-readonly":
+    "A file that isn't UTF-8 is read-only: are the line-ending choices off, and is it clear why?",
+  "language-menu": "Which language is this file shown as, and can I keep it for every *.conf file?",
+} as const;
+
+const CAPTURES = new CaptureSet("editor-status", STATES);
+
+/** An editor's status as FileEditor pushes it (#8661, #8667). */
+function editorStatus(overrides: Record<string, unknown> = {}) {
+  return {
+    line: 12,
+    column: 5,
+    language: "ini",
+    availableLanguages: [
+      { id: "plaintext", name: "Plain Text" },
+      { id: "ini", name: "INI" },
+      { id: "json", name: "JSON" },
+      { id: "shell", name: "Shell Script" },
+      { id: "yaml", name: "YAML" },
+    ],
+    eol: "LF",
+    tabSize: 4,
+    insertSpaces: true,
+    encoding: "UTF-8 with BOM",
+    encodingEditable: true,
+    mixedEol: false,
+    fileName: "nginx.conf",
+    ...overrides,
+  };
+}
+
+test.beforeAll(() => CAPTURES.writeIndex());
+
+/** Show `status` in the bar, as a focused editor tab does. */
+async function showStatus(page: Page, status: Record<string, unknown>): Promise<void> {
+  await page.evaluate((s) => {
+    window.__visual.store.getState().setEditorStatus(s as never);
+  }, status);
+  await expect(page.locator(id("status-bar-language"))).toBeVisible();
+}
+
+/** Open the status-bar menu behind `trigger` and wait for `row`. */
+async function openMenu(page: Page, trigger: string, row: string): Promise<void> {
+  await page.locator(id(trigger)).click();
+  await expect(page.locator(id(row))).toBeVisible();
+}
+
+for (const win of CAPTURE_WINDOWS) {
+  for (const theme of CAPTURE_THEMES) {
+    test.describe(`editor status menus at ${win.width}x${win.height}, ${theme}`, () => {
+      test.use({ viewport: win });
+
+      test("each status item opens its menu with the current value ticked", async ({ page }) => {
+        await boot(page, {}, theme);
+
+        await showStatus(page, editorStatus());
+        await CAPTURES.shoot(page, "bar", win, theme, "body");
+
+        await openMenu(page, "status-bar-encoding", "encoding-current");
+        await expect(page.locator(id("encoding-current"))).toHaveAttribute("aria-checked", "true");
+        await CAPTURES.shoot(page, "encoding-menu", win, theme, "body");
+        await page.keyboard.press("Escape");
+
+        await openMenu(page, "status-bar-eol", "eol-lf");
+        await expect(page.locator(id("eol-lf"))).toHaveAttribute("aria-checked", "true");
+        await CAPTURES.shoot(page, "eol-menu", win, theme, "body");
+        await page.keyboard.press("Escape");
+
+        await openMenu(page, "status-bar-language", "lang-ini");
+        await expect(page.locator(id("lang-ini"))).toHaveAttribute("aria-checked", "true");
+        await expect(page.locator(id("lang-always-open"))).toHaveText("Always open *.conf as INI");
+        await CAPTURES.shoot(page, "language-menu", win, theme, "body");
+        await page.keyboard.press("Escape");
+
+        await showStatus(page, editorStatus({ mixedEol: true, eol: "CRLF", encoding: "UTF-8" }));
+        await expect(page.locator(id("status-bar-eol"))).toHaveText("Mixed");
+        await openMenu(page, "status-bar-eol", "eol-crlf");
+        await CAPTURES.shoot(page, "eol-mixed", win, theme, "body");
+        await page.keyboard.press("Escape");
+
+        await showStatus(
+          page,
+          editorStatus({
+            encoding: "Windows-1252",
+            encodingEditable: false,
+            fileName: "legacy.conf",
+          })
+        );
+        await openMenu(page, "status-bar-eol", "eol-lf");
+        await expect(page.locator(id("eol-lf"))).toHaveAttribute("aria-disabled", "true");
+        await CAPTURES.shoot(page, "eol-readonly", win, theme, "body");
+      });
+    });
+  }
+}

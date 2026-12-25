@@ -11,8 +11,8 @@ rather than scraping Monaco's canvas:
   close-confirm dialog.
 
 Monaco renders to a canvas with no test-addressable text input, so an "edit" is
-made through a real user gesture that mutates the model: toggling the EOL via the
-status bar (``status-bar-eol``). That is a genuine model change, so it dirties the
+made through a real user gesture that mutates the model: switching the EOL in the
+status bar's line-ending menu (``status-bar-eol``). That is a genuine model change, so it dirties the
 buffer exactly like typing — without needing to inject keystrokes into Monaco.
 
 Suites combine this with :class:`~termihub_harness.ui.FilesUi` (to open the file),
@@ -39,6 +39,9 @@ class EditorUi(HarnessMixin):
     ERROR = "file-editor-error"
     STATUS_TAB_SIZE = "status-bar-tab-size"
     STATUS_EOL = "status-bar-eol"
+    #: The line-ending menu's choices (#8667).
+    EOL_LF = "eol-lf"
+    EOL_CRLF = "eol-crlf"
     STATUS_LANGUAGE = "status-bar-language"
     LANG_SEARCH = "lang-menu-search"
     #: The Monaco hidden input, tagged in FileEditor so pressKey can target it.
@@ -272,9 +275,12 @@ class EditorUi(HarnessMixin):
         self.driver.click(item)
 
     def toggle_eol(self) -> str:
-        """Click the EOL indicator to flip LF↔CRLF; return the resulting EOL."""
+        """Pick the other line ending in the EOL menu (#8667); return the resulting EOL."""
         before = (self.editor_status() or {}).get("eol")
         self.driver.click(self.STATUS_EOL)
+        item = self.EOL_LF if before == "CRLF" else self.EOL_CRLF
+        self.wait(lambda: self.driver.exists(item), what=f"the {item} line-ending option")
+        self.driver.click(item)
         return self.wait(
             lambda: (lambda eol: eol if eol and eol != before else None)(
                 (self.editor_status() or {}).get("eol")

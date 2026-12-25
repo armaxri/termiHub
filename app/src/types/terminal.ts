@@ -682,7 +682,20 @@ export interface EditorStatus {
   eol: "LF" | "CRLF";
   tabSize: number;
   insertSpaces: boolean;
+  /** The encoding the file was read as (#8661), e.g. "UTF-8 with BOM". */
   encoding: string;
+  /**
+   * Whether saving can keep that encoding byte for byte. `false` for text that
+   * is not UTF-8: the editor opens it read-only (#8661). Absent means editable.
+   */
+  encodingEditable?: boolean;
+  /**
+   * The file on disk mixes LF and CRLF and the buffer has not been converted
+   * yet, so `eol` is only what a save after an edit would write (#8667).
+   */
+  mixedEol?: boolean;
+  /** The bare file name, for "Always open *.ext as …" (#8667); absent for a scratch buffer. */
+  fileName?: string;
 }
 
 /** A caret-movement direction the editor status bar reflects (Ln/Col). */
@@ -691,6 +704,11 @@ export type EditorCursorDirection = "up" | "down" | "left" | "right";
 export interface EditorActions {
   setIndent: (tabSize: number, insertSpaces: boolean) => void;
   toggleEol: () => void;
+  /**
+   * Write every line ending as `eol` (#8667). Converts a mixed file and marks
+   * the buffer dirty; absent while no editor can take it.
+   */
+  setEol?: (eol: "LF" | "CRLF") => void;
   setLanguage: (languageId: string) => void;
   /**
    * Move the caret one step in `direction`, `times` times, through Monaco's
