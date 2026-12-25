@@ -165,13 +165,22 @@ before it acts (`isScopeCompatible`, `app/src/utils/activeContext.ts`):
 | `yields-to-terminal` | Everywhere except a focused terminal, which keeps the key for its program (F6, Shift+F6)            |
 | `file-browser`       | Only inside the focused file browser or transfer pane, which handles it itself                      |
 | `remote-desktop`     | Never globally; the remote-desktop canvas handles it                                                |
+| `editor`             | Only inside the focused file editor, matched in the capture phase before Monaco sees the key        |
 
 The active context (`terminal`, `editor`, `form`, `other`) is derived from the active tab's content
 type through an exhaustive map, so a new tab type does not compile until it is placed. When an
 action does not fit, the handler steps aside without `preventDefault`, so the focused widget (for
-example Monaco's Find on Cmd+F / Ctrl+F) gets the key. Settings → Keyboard → **Let editor tabs
+example an input's own Select all) gets the key. Settings → Keyboard → **Let editor tabs
 handle their own editing shortcuts** (`editorShortcutDelegation`, on by default) turns the check
 off. Zoom panel is handled in the capture phase, before any widget.
+
+The file editor's Save, Find, Replace and Go to line are `editor` actions (`editorCommands.ts`).
+Each mounted editor registers a command target; the capture-phase handler runs the action bound to
+a key pressed inside an editor, and the command palette and the editor's context menu run the same
+actions on the active tab's editor. Monaco's own keys for those commands and its F1 palette are
+removed with `addKeybindingRules`, and its context menu is off, so a rebinding is the only key.
+Actions matched by their own view (`file-browser`, `editor`, `remote-desktop`) are never app
+shortcuts for a terminal's key router, and an `editor` key may repeat a `terminal` one.
 
 ## Terminal rendering
 

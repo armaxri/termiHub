@@ -667,6 +667,28 @@ In the terminal's search bar:
 | <kbd>Shift</kbd>+<kbd>Enter</kbd> | Go to the previous match |
 | <kbd>Esc</kbd>                    | Close the search bar     |
 
+## File editor keys
+
+While a file editor has focus, these keys save the file and open Monaco's
+find, replace and go-to-line boxes. They are app shortcuts: the command palette
+lists them while a file editor tab is active, the editor's right-click menu
+shows them, and **Settings → Keyboard → File editor** rebinds them. They work
+only inside a file editor, so a focused terminal keeps
+<kbd>Ctrl</kbd>+<kbd>S</kbd>, <kbd>Ctrl</kbd>+<kbd>F</kbd>,
+<kbd>Ctrl</kbd>+<kbd>H</kbd> and <kbd>Ctrl</kbd>+<kbd>G</kbd> for its programs.
+On macOS the <kbd>Alt</kbd> key is <kbd>Option</kbd>.
+
+| Action          | macOS                                      | Windows / Linux              |
+| --------------- | ------------------------------------------ | ---------------------------- |
+| Save file       | <kbd>Cmd</kbd>+<kbd>S</kbd>                | <kbd>Ctrl</kbd>+<kbd>S</kbd> |
+| Find in file    | <kbd>Cmd</kbd>+<kbd>F</kbd>                | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
+| Replace in file | <kbd>Cmd</kbd>+<kbd>Alt</kbd>+<kbd>F</kbd> | <kbd>Ctrl</kbd>+<kbd>H</kbd> |
+| Go to line      | <kbd>Ctrl</kbd>+<kbd>G</kbd>               | <kbd>Ctrl</kbd>+<kbd>G</kbd> |
+
+Monaco's own command palette and right-click menu are off, so the app's palette
+and menu are the only ones; <kbd>F1</kbd> in the editor shows the keyboard
+shortcuts, as it does everywhere outside a terminal.
+
 ## Log Viewer search keys
 
 The Log Viewer's search answers to:
