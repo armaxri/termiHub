@@ -14,7 +14,10 @@ import type { EditorTabMeta } from "@/types/terminal";
 // The editor's commands are app actions (#8666): Monaco's F1 palette and its
 // context menu are off, and Save runs on the app's (rebindable) key.
 
-vi.mock("@/services/events", () => ({
+vi.mock("@/services/events", async () => ({
+  // The real base64 helpers: the editor's byte reads decode with them.
+  base64ToBytes: (await vi.importActual<typeof import("@/services/events")>("@/services/events"))
+    .base64ToBytes,
   onLocalFileChanged: vi.fn(() => Promise.resolve(() => {})),
 }));
 
