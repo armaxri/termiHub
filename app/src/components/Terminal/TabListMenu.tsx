@@ -336,7 +336,7 @@ export function TabListMenu({
           {groups.inView.map(row)}
         </MenuRadioGroup>
         {groups.pinned.length + groups.hidden.length + groups.inView.length === 0 && (
-          <EmptyState title={noResultsLabel("tabs", query)} />
+          <EmptyState announce title={noResultsLabel("tabs", query)} />
         )}
       </DropdownMenuContent>
     </DropdownMenuRoot>

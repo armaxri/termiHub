@@ -853,3 +853,8 @@ line written by hand outside these pieces.
   (`No log entries match “<query>”.` with Clear search). "Show all levels" sits before Clear
   search while the level chips also narrow the list; with no search, the level chips alone
   hiding everything show "N entries hidden by the current filters" with Show all levels.
+- **Announcing** (#8591): an `EmptyState` is silent by default. Only a state the user caused
+  opts in with `announce` (a search or filter with no matches, a failed load; `announce="alert"`
+  for a failure that blocks the task). The announcement is the title and description only,
+  never the buttons. Persistent empties (first use, the empty window and split panel, settings
+  lists with nothing configured) stay silent. `emptyStateLive.guard.test.tsx` checks it.

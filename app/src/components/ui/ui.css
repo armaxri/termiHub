@@ -2065,6 +2065,13 @@ label[data-disabled] {
   color: var(--text-secondary);
 }
 
+/* The announced text block of an empty state with actions (#8591): it carries
+   the live role so the buttons stay out of the announcement, and takes no box
+   of its own, so the title and description lay out as before. */
+.ui-empty__text {
+  display: contents;
+}
+
 .ui-empty__description {
   margin: 0;
   font-size: var(--font-size-sm);

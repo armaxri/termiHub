@@ -124,8 +124,6 @@ export function SidebarEmptyState({
   return (
     <EmptyState
       variant="sidebar"
-      // A persistent call to action, not a live announcement.
-      role={null}
       icon={compact ? undefined : <Icon size={ICON_SIZE.md} aria-hidden />}
       title={title}
       description={purpose}

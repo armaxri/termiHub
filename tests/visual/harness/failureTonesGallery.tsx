@@ -52,7 +52,7 @@ function Gallery() {
           tone="failure"
           icon={<MEANING_ICONS.failure size={ICON_SIZE.md} aria-hidden />}
           title="Couldn't connect to build.example.com: the connection was refused."
-          role="alert"
+          announce="alert"
           action={
             <Button size="sm" onClick={noop}>
               Retry

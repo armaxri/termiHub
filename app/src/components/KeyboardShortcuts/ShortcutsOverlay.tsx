@@ -257,6 +257,7 @@ export function ShortcutsOverlay({ open, onOpenChange }: ShortcutsOverlayProps) 
             <tr data-testid="shortcuts-overlay-empty">
               <td colSpan={2}>
                 <EmptyState
+                  announce
                   title={noResultsLabel("shortcuts", query)}
                   action={
                     <Button

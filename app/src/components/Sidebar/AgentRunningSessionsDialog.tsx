@@ -196,6 +196,7 @@ export function AgentRunningSessionsDialog({
   } else if (state.kind === "error") {
     body = (
       <EmptyState
+        announce
         title={t("runningSessions.listFailed")}
         description={state.message}
         action={

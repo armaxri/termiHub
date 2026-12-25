@@ -25,6 +25,7 @@ export function PaletteNoMatch({
   const { offerSettingsSearch, offerNewConnection, newConnection, searchSettings } = fallbacks;
   return (
     <EmptyState
+      announce
       title={noResultsLabel(mode === "root" ? "results" : PICKERS[mode].things, query)}
       action={
         offerSettingsSearch ? (
