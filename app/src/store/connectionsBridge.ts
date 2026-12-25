@@ -146,6 +146,8 @@ let lastView: ConnectionsView = EMPTY_VIEW;
 // strictly older than the last applied is a stale, out-of-order delivery and is
 // ignored, so it can never clobber a newer view.
 const versionGuard = makeVersionGuard();
+/** Whether an authoritative view has arrived since start (or the last reset). */
+let baseLoaded = false;
 
 /** One in-flight optimistic overlay awaiting its persist result. */
 interface PendingOverlay {
@@ -179,6 +181,7 @@ function resetViewState(): void {
   baseSavedAs = {};
   overlays = [];
   lastView = EMPTY_VIEW;
+  baseLoaded = false;
   versionGuard.reset();
 }
 
@@ -211,6 +214,7 @@ function commitConnectionsView(
   if (!versionGuard.shouldApply(version)) return;
   baseView = view;
   baseSavedAs = savedAs;
+  baseLoaded = true;
   recomputeAndEmit();
 }
 
@@ -271,6 +275,14 @@ export function currentConnectionsView(): ConnectionsView {
 }
 
 /**
+ * Whether the saved connections have arrived from the backend, so a missing
+ * connection is really gone rather than not loaded yet (#8665).
+ */
+export function connectionsViewLoaded(): boolean {
+  return baseLoaded;
+}
+
+/**
  * Test-only: synchronously commit a projected view at an explicit region `version`
  * through the same guarded path a real diff takes, so a test can drive the
  * stale-drop / apply behaviour without standing up a transport double. Never call
@@ -291,6 +303,7 @@ export function __emitConnectionsViewForTest(view: ConnectionsView, version: num
  */
 export function setConnectionsViewForTest(view: ConnectionsView): void {
   baseView = { folders: view.folders, connections: view.connections };
+  baseLoaded = true;
   recomputeAndEmit();
 }
 

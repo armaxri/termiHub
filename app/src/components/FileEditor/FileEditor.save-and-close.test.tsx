@@ -10,6 +10,7 @@ import type { ElevatedWriteResult } from "@/types/generated/ElevatedWriteResult"
 import type { FileEntry } from "@/types/generated/FileEntry";
 import { fakeBackend, type CommandHandlers } from "@/test/fakeBackend";
 import { utf8Base64 } from "@/test/fileBytes";
+import { withTooltip } from "@/test/tooltip";
 
 // Render Monaco as a plain textarea so the editor mounts in jsdom and we can
 // drive content changes through its onChange (mirrors FileEditor.test.tsx).
@@ -98,7 +99,7 @@ let root: Root;
 
 function render(meta: EditorTabMeta) {
   act(() => {
-    root.render(<FileEditor tabId={TAB_ID} meta={meta} isVisible={true} />);
+    root.render(withTooltip(<FileEditor tabId={TAB_ID} meta={meta} isVisible={true} />));
   });
 }
 

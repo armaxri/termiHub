@@ -14,6 +14,7 @@ import type { ElevatedWriteResult } from "@/types/generated/ElevatedWriteResult"
 import type { Writability } from "@/types/generated/Writability";
 import type { Commands } from "@/types/commands.generated";
 import { utf8Base64 } from "@/test/fileBytes";
+import { withTooltip } from "@/test/tooltip";
 
 // Render Monaco as a plain textarea so the editor mounts in jsdom and we can
 // drive content changes through its onChange.
@@ -111,7 +112,7 @@ let root: Root;
 
 function render(meta: EditorTabMeta = REMOTE_META) {
   act(() => {
-    root.render(<FileEditor tabId={TAB_ID} meta={meta} isVisible={true} />);
+    root.render(withTooltip(<FileEditor tabId={TAB_ID} meta={meta} isVisible={true} />));
   });
 }
 
@@ -1100,7 +1101,7 @@ describe("FileEditor — toolbar composes shared UI primitives (#1358)", () => {
     expect(saveBtn.classList.contains("ui-btn")).toBe(true);
   });
 
-  it("renders the save-error dismiss as a shared Button primitive", async () => {
+  it("renders the save-error dismiss as the shared pane notice's dismiss (#8665)", async () => {
     installBackend({
       session_read_file: () => toB64("data\n"),
       session_write_file: () => {
@@ -1118,7 +1119,7 @@ describe("FileEditor — toolbar composes shared UI primitives (#1358)", () => {
 
     const dismiss = query("file-editor-save-error-dismiss") as HTMLButtonElement;
     expect(dismiss).not.toBeNull();
-    expect(dismiss.classList.contains("ui-btn")).toBe(true);
+    expect(dismiss.classList.contains("ui-pane-notice__dismiss")).toBe(true);
   });
 });
 

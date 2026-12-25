@@ -12,6 +12,7 @@ import { FileEditor } from "./FileEditor";
 import type { EditorTabMeta } from "@/types/terminal";
 import { fakeBackend, type CommandHandlers, type FakeBackend } from "@/test/fakeBackend";
 import type { FileEntry } from "@/types/generated/FileEntry";
+import { withTooltip } from "@/test/tooltip";
 
 vi.mock("@monaco-editor/react", () => ({
   default: ({
@@ -80,7 +81,7 @@ function install(handlers: CommandHandlers): FakeBackend {
 
 async function renderEditor(meta: EditorTabMeta): Promise<void> {
   act(() => {
-    root.render(<FileEditor tabId={TAB_ID} meta={meta} isVisible={true} />);
+    root.render(withTooltip(<FileEditor tabId={TAB_ID} meta={meta} isVisible={true} />));
   });
   for (let i = 0; i < 3; i++) {
     await act(async () => {
@@ -126,8 +127,12 @@ describe("FileEditor — local read-only file (#8664)", () => {
 
     expect(query("file-editor-readonly-badge")).not.toBeNull();
     const banner = query("file-editor-readonly-banner");
-    expect(banner?.textContent).toBe(
-      "This file is read-only for you. Use Save a copy… to keep your changes."
+    // The shared pane notice (#8665): what is true, then how to keep the changes.
+    expect(banner?.querySelector(".ui-pane-notice__heading")?.textContent).toBe(
+      "This file is read-only for you."
+    );
+    expect(banner?.querySelector(".ui-pane-notice__subheading")?.textContent).toBe(
+      "Use Save a copy… to keep your changes."
     );
     expect(query("file-editor-save-copy")).not.toBeNull();
 
@@ -195,5 +200,24 @@ describe("FileEditor — read-only for its encoding and its permissions", () => 
     const save = query("file-editor-save") as HTMLButtonElement;
     expect(save.disabled).toBe(true);
     expect(save.title).toContain("isn't UTF-8");
+  });
+});
+
+describe("FileEditor — notices on the shared pane notice (#8665)", () => {
+  it("shows one advisory at a time: read-only first, line endings once it is dismissed", async () => {
+    install({
+      local_stat: ({ path }) => entry(path, false),
+      local_read_file_bytes: () => btoa("one\r\ntwo\n"),
+    });
+    await renderEditor(LOCAL_META);
+
+    const readOnly = query("file-editor-readonly-banner")!;
+    expect(readOnly.classList.contains("ui-pane-notice")).toBe(true);
+    expect(readOnly.classList.contains("ui-pane-notice--stacked")).toBe(true);
+    expect(query("file-editor-eol-banner")).toBeNull();
+
+    act(() => (query("file-editor-readonly-banner-dismiss") as HTMLButtonElement).click());
+    expect(query("file-editor-readonly-banner")).toBeNull();
+    expect(query("file-editor-eol-banner")?.classList.contains("ui-pane-notice")).toBe(true);
   });
 });

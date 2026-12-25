@@ -103,6 +103,7 @@ describe("RemoteEditorGate (#7070)", () => {
   });
 
   it("waits for the connection without loading the file", () => {
+    seedConnectionsRegion({ connections: [savedConn("ssh-1", "ssh", { host: "prod" })] });
     seed([waiting]);
     render();
     expect(q("body")).toBeNull();
@@ -115,6 +116,7 @@ describe("RemoteEditorGate (#7070)", () => {
       title: "notes.txt",
       editorMeta: { filePath: RAW_FILE, isRemote: true, connectionId: "ssh-1" },
     });
+    seedConnectionsRegion({ connections: [savedConn("ssh-1", "ssh", { host: "prod" })] });
     seed([raw]);
     render();
     const text = q("remote-editor-waiting-ed")?.textContent ?? "";
@@ -171,6 +173,29 @@ describe("RemoteEditorGate (#7070)", () => {
     clickConnect();
     expect(document.querySelector('[data-testid="insecure-ftp-warning"]')).toBeNull();
     expect(connectSavedConnection).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers Close tab while it waits, which closes the tab (#8665)", () => {
+    seedConnectionsRegion({ connections: [savedConn("ssh-1", "ssh", { host: "prod" })] });
+    seed([waiting]);
+    render();
+    const close = q("remote-editor-close-ed") as HTMLButtonElement;
+    expect(close.textContent).toBe("Close tab");
+    act(() => close.click());
+    expect(q("remote-editor-waiting-ed")).toBeNull();
+  });
+
+  it("says a tab whose connection was deleted can't reopen, with Close tab (#8665)", () => {
+    seed([waiting]);
+    render();
+    expect(q("remote-editor-waiting-ed")).toBeNull();
+    const orphaned = q("remote-editor-orphaned-ed");
+    expect(orphaned?.textContent).toContain(
+      "/etc/app.conf can't reopen: its connection was deleted"
+    );
+    // No Connect: there is nothing left to connect.
+    const labels = Array.from(container.querySelectorAll("button")).map((b) => b.textContent);
+    expect(labels).toEqual(["Close tab"]);
   });
 
   it("renders any other editor straight through", () => {

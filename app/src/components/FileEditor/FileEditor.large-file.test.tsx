@@ -7,6 +7,7 @@ import { FileEditor, LARGE_FILE_THRESHOLD_BYTES } from "./FileEditor";
 import type { EditorTabMeta } from "@/types/terminal";
 import { fakeBackend, type CommandHandlers } from "@/test/fakeBackend";
 import { utf8Base64 } from "@/test/fileBytes";
+import { withTooltip } from "@/test/tooltip";
 
 // The large-file guard stats a file before reading it
 // and refuses to load blindly above LARGE_FILE_THRESHOLD_BYTES. These tests
@@ -84,7 +85,7 @@ let root: Root;
 
 function render(meta: EditorTabMeta) {
   act(() => {
-    root.render(<FileEditor tabId="tab-lf-1" meta={meta} isVisible={true} />);
+    root.render(withTooltip(<FileEditor tabId="tab-lf-1" meta={meta} isVisible={true} />));
   });
 }
 
@@ -203,5 +204,90 @@ describe("FileEditor — large-file guard", () => {
     expect(query("file-editor-large-file-guard")).toBeNull();
     expect(query("mock-monaco")).not.toBeNull();
     expect(readCalled()).toBe(true);
+  });
+
+  it("offers a way on from the guard: Show in folder and Close tab for a local file (#8665)", async () => {
+    fakeBackend({ ...MOUNT, local_stat: () => entry(OVER) });
+
+    render(LOCAL_META);
+    await flush();
+
+    const guard = query("file-editor-large-file-guard")!;
+    // The shared empty-state card, not a hand-built pane.
+    expect(guard.classList.contains("ui-empty--card")).toBe(true);
+    const labels = Array.from(guard.querySelectorAll("button")).map((b) => b.textContent);
+    expect(labels).toEqual(["Open anyway", "Show in folder", "Close tab"]);
+    expect(query("file-editor-large-file-download")).toBeNull();
+  });
+
+  it("offers Download on the guard of a remote file (#8665)", async () => {
+    fakeBackend({
+      ...MOUNT,
+      session_stat: () => entry(OVER),
+      session_realpath: ({ path }) => path,
+      session_check_writable: () => "writable",
+    });
+
+    render(REMOTE_META);
+    await flush();
+
+    expect(query("file-editor-large-file-download")?.textContent).toBe("Download");
+    expect(query("file-editor-large-file-show-folder")).toBeNull();
+    expect(query("file-editor-large-file-close")).not.toBeNull();
+  });
+});
+
+describe("FileEditor — loading pane (#8665)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    useAppStore.setState({ ...useAppStore.getInitialState() });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    vi.clearAllMocks();
+  });
+
+  it("shows the shared loading card with Cancel and Close tab while the read runs", async () => {
+    fakeBackend({ ...MOUNT, local_stat: () => new Promise(() => {}) });
+
+    render(LOCAL_META);
+    await flush();
+
+    const loading = query("file-editor-loading")!;
+    expect(loading.classList.contains("ui-empty--card")).toBe(true);
+    expect(loading.textContent).toContain("Loading huge.log…");
+    expect(query("file-editor-loading-cancel")?.textContent).toBe("Cancel");
+    expect(query("file-editor-loading-close")?.textContent).toBe("Close tab");
+  });
+
+  it("Cancel stops waiting and shows the failed open with Retry", async () => {
+    let reads = 0;
+    fakeBackend({
+      ...MOUNT,
+      local_stat: () => {
+        reads += 1;
+        return reads === 1 ? new Promise(() => {}) : entry(UNDER);
+      },
+      local_read_file_bytes: () => utf8Base64("contents"),
+    });
+
+    render(LOCAL_META);
+    await flush();
+    act(() => (query("file-editor-loading-cancel") as HTMLButtonElement).click());
+    await flush();
+
+    expect(query("file-editor-loading")).toBeNull();
+    expect(query("file-editor-error-title")?.textContent).toBe("Couldn't open huge.log");
+    expect(query("file-editor-error-reason")?.textContent).toBe("You cancelled opening it.");
+
+    act(() => (query("file-editor-error-retry") as HTMLButtonElement).click());
+    await flush();
+    expect(query("file-editor-error")).toBeNull();
+    expect(query("mock-monaco")).not.toBeNull();
   });
 });
