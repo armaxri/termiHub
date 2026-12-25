@@ -1551,16 +1551,31 @@ for (const viewport of WINDOWS) {
         await bootWithTerminals(page, theme, 1, {
           automationData: building,
           localProgramsOn: true,
-          localProcess: { status: "allowed" },
+          answers: { check_local_process: { status: "allowed", path: "/usr/bin/make" } },
         });
         await holdProgram(page);
         await rowAction(page, "automation-start-prog", "prog");
         const panel = page.locator(id("workflow-run-output"));
         const status = page.locator(id("workflow-run-output-status"));
+        const region = page.locator(id("toast-region"));
         await printFromProgram(page, buildLog(30));
         await expect(status).toHaveAttribute("data-status", "running");
+        // Whose output it is: the automation and its step.
+        await expect(page.locator(id("workflow-run-output-title"))).toHaveText(
+          "Build the release · step 1"
+        );
+        // The running toast offers the output.
+        await expect(region.locator(id("automation-show-output"))).toBeVisible();
+        // The list keeps about eight rows beside the panel at the minimum window.
+        const listRows = await page.evaluate(() => {
+          const list = document.querySelector<HTMLElement>("[data-testid='automation-list']");
+          const row = document.querySelector<HTMLElement>("[data-testid^='automation-item-']");
+          return list && row ? list.clientHeight / row.getBoundingClientRect().height : 0;
+        });
+        expect.soft(listRows, "rows the list keeps").toBeGreaterThanOrEqual(7.5);
+        await shot(page, "run--program-output", SIDEBAR);
         await endProgram(page, 2);
-        await expect(page.locator(id("toast-region"))).toContainText("failed at step 1");
+        await expect(region).toContainText("failed at step 1");
         // The panel ends with the run: Failed and its exit code, no spinner or Stop.
         await expect(status).toHaveAttribute("data-status", "failed");
         await expect(status).toContainText("Failed");
@@ -1568,6 +1583,30 @@ for (const viewport of WINDOWS) {
         await expect(panel.locator(".motion-essential-spinner")).toHaveCount(0);
         await expect(page.locator(id("workflow-run-output-stop"))).toHaveCount(0);
         await shot(page, "run--program-output-failed", SIDEBAR);
+        // From another view, the failure toast's "Show output" brings it back.
+        await page.evaluate(() =>
+          (window.__visual.store.getState() as unknown as GalleryState).setSidebarView(
+            "connections"
+          )
+        );
+        await expect(panel).toHaveCount(0);
+        await region.locator(id("automation-show-output")).click();
+        await expect(panel).toBeFocused();
+        // The History keeps the last lines after the run, and offers the panel.
+        await page.locator(id("automation-history-toggle")).click();
+        await page.locator("[data-testid^='automation-run-toggle-']").first().click();
+        const output = page.locator("[data-testid^='automation-run-output-']").first();
+        await expect(output).toContainText("Compiling crate-30 v0.30.0");
+        await expect(output).not.toContainText("crate-10 ");
+        await expect(page.locator("[data-testid^='automation-run-show-output-']")).toBeVisible();
+        // Dismissed, the panel takes its output and the entry its "Show output"; the
+        // last lines stay in the History.
+        await page.locator(id("workflow-run-output-dismiss")).click();
+        await expect(page.locator("[data-testid^='automation-run-show-output-']")).toHaveCount(0);
+        await page.locator(".th-toast [data-close-button]").first().click();
+        await output.scrollIntoViewIfNeeded();
+        await expect(output).toBeInViewport();
+        await shot(page, "run--program-output-history", SIDEBAR);
       });
 
       test("editor", async ({ page }) => {

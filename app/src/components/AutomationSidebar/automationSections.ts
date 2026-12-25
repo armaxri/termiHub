@@ -71,6 +71,12 @@ export interface AutomationSectionsState {
    * the status bar), so it marks itself as what changed (#5860).
    */
   schedulesRevealed: number;
+  /**
+   * Counts the times a run's program output was asked for from elsewhere (a
+   * toast's or History entry's "Show output"), so the panel comes into view
+   * and takes the focus (#8584).
+   */
+  outputRevealed: number;
   /** Mark a schedule's row as just saved. */
   markScheduleSaved: (scheduleId: string) => void;
   /** Mark an automation's row as just saved. */
@@ -99,6 +105,7 @@ export const useAutomationSections = create<AutomationSectionsState>((set) => ({
   },
   savedSchedule: null,
   schedulesRevealed: 0,
+  outputRevealed: 0,
   markScheduleSaved: (id) =>
     set((s) => ({ savedSchedule: { id, seq: (s.savedSchedule?.seq ?? 0) + 1 } })),
   setListOpen: (open) => storeOpen("list", open),
@@ -131,6 +138,12 @@ export function showSchedulesInSidebar(): void {
   useAutomationSections.getState().setSchedulesOpen(true);
   useAutomationSections.setState((s) => ({ schedulesRevealed: s.schedulesRevealed + 1 }));
   showAutomationsView();
+}
+
+/** Show the Automations view with the output panel of a run's program in view (#8584). */
+export function showRunOutputInSidebar(): void {
+  showAutomationsView();
+  useAutomationSections.setState((s) => ({ outputRevealed: s.outputRevealed + 1 }));
 }
 
 /** Show the Automations view with the History of one automation open (#6024). */

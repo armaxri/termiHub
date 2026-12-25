@@ -549,8 +549,10 @@ const TONED_INDIRECTLY: Record<string, string> = {
   [path.join("components", "Terminal", "agentSetupOutcomeIcons.ts")]: "SETUP_OUTCOME_TONES",
   [path.join("components", "AutomationSidebar", "HistoryRunRow.tsx")]:
     ".automation-history__outcome-icon[data-tone]",
-  [path.join("components", "WorkflowSidebar", "WorkflowRunOutput.tsx")]:
-    ".workflow-run-output--failed .workflow-run-output__status",
+  // The one run-state glyph (#8584), toned where it is drawn: the History
+  // row's outcome icon and the output panel's status.
+  [path.join("components", "AutomationSidebar", "runStateGlyph.tsx")]:
+    ".automation-history__outcome-icon[data-tone] / .workflow-run-output--failed .workflow-run-output__status",
 };
 
 /** The opening tag of the JSX element that starts at `start` (`<Name …>`), braces and quotes respected. */
@@ -776,12 +778,9 @@ describe("stopping has one glyph, apart from Blocked (#8245)", () => {
         path.join("components", "TransferQueue", "TransferQueue.tsx"),
         /icon=\{<MEANING_ICONS\.stop size=\{ICON_SIZE\.sm\} \/>\}\s*data-testid="transfer-cancel-all"/,
       ],
+      // A stopped run's History row and output panel read one table (#8584).
       [
-        path.join("components", "WorkflowSidebar", "WorkflowRunOutput.tsx"),
-        /Icon:\s*MEANING_ICONS\.stop\b/,
-      ],
-      [
-        path.join("components", "AutomationSidebar", "HistoryRunRow.tsx"),
+        path.join("components", "AutomationSidebar", "runStateGlyph.tsx"),
         /cancelled:\s*MEANING_ICONS\.stop\b/,
       ],
     ];

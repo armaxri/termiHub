@@ -10,7 +10,7 @@
  */
 import { markAutomationInput } from "@/services/automationTypingMarks";
 import { stepFullLabel, stepLabel } from "@/components/AutomationEditor/stepText";
-import { toast } from "@/components/ui";
+import { toast, type ToastOptions } from "@/components/ui";
 import {
   claimWorkflowRunToast,
   collapseWorkflowRunOutcome,
@@ -78,12 +78,15 @@ import {
   dispatchWorkflowStepAdvanced,
   ensureWorkflowSubscribed,
   openWorkflowOutputContent,
+  runOutputHeld,
+  runOutputTail,
   setWorkflowOutputProcessResult,
 } from "../workflowRunBridge";
 import {
   automationStepAt,
   failedRunActions,
   failedStepPath,
+  showRunOutputLink,
   stepPathNumber,
 } from "./automationRunActions";
 import { describeFailedRun } from "@/components/AutomationSidebar/runFailureText";
@@ -238,7 +241,9 @@ export function toastRunOutcome(
   /** Brings that terminal to the front; absent when it is gone. */
   showTerminal?: () => void,
   /** The user watched it: its terminal is on screen in a focused window ({@link watchingRun}). */
-  watched = false
+  watched = false,
+  /** "Show output" of the program it started, while that output is held (#8584). */
+  showOutput?: NonNullable<ToastOptions["link"]>
 ): void {
   const tolerated = result.continuedFailures ?? [];
   if (result.status === "completed" && tolerated.length === 0) {
@@ -328,6 +333,7 @@ export function toastRunOutcome(
       details: result.notStarted ? undefined : stepDetails(step),
       id: toastId,
       ...actions,
+      ...(showOutput ? { link: showOutput } : {}),
     });
     keepWorkflowRunFailure(toastId);
     noticeRunFailed();
@@ -617,7 +623,9 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
     // (dispatched below); its streamed lines/exitCode/timedOut are frontend-
     // owned and live in the bridge's content store (#2206 reducer-removal).
     let lineSeq = 0;
-    openWorkflowOutputContent(workflowId, runId);
+    // The step that started it names the panel; the History record shows its
+    // last lines (#8584).
+    openWorkflowOutputContent(workflowId, runId, { step: completedSteps + 1, historyRunId });
     await dispatchWorkflowOutputOpened({
       runId,
       workflowId,
@@ -625,6 +633,8 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
       program,
       args,
     });
+    // The progress toast offers "Show output" from now on (#8584).
+    if (!fanout) showProgress(stepNote(completedSteps));
 
     // Reuse the exact streamed-output events #1857 already emits (keyed by
     // run id): each line lands in the LogViewer AND the inline surface.
@@ -776,6 +786,7 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
     id: toastId,
     title: `Running automation “${workflow.name}”…`,
     onStop: () => stopRunningAutomation(get(), { kind: "workflow", runId }),
+    link: () => (runOutputHeld(runId) ? showRunOutputLink() : undefined),
   });
   // Captured at the start so the persisted history record carries the
   // real run duration; `triggeredBy` defaults to a manual launch.
@@ -939,6 +950,9 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
       targetLabel: targetLabel || undefined,
       origin: triggeredBy,
     };
+    // What its program printed last, so its History can say it (#8584).
+    const output = runOutputTail(runId);
+    if (output.length > 0) runRecord.output = output;
     for (const nested of nestedRuns.values()) recordAutomationRun(set, nested, "workflow");
     recordAutomationRun(set, runRecord, "workflow");
 
@@ -964,7 +978,8 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
         automation,
         tabTitle,
         terminalShower(get, targetTabId),
-        watchingRun(get(), [targetTabId])
+        watchingRun(get(), [targetTabId]),
+        runOutputHeld(runId) ? showRunOutputLink() : undefined
       );
     }
     return { ...result, historyRunId: runRecord.id };

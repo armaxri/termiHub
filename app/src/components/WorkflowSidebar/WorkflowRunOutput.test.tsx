@@ -4,6 +4,7 @@ import { createRoot, Root } from "react-dom/client";
 import { WorkflowRunOutput } from "./WorkflowRunOutput";
 import { withTooltip } from "@/test/tooltip";
 import { useAppStore, type WorkflowRunOutputState } from "@/store/appStore";
+import { showRunOutputInSidebar } from "@/components/AutomationSidebar/automationSections";
 import {
   setWorkflowOutputContentForTest,
   setWorkflowRunViewForTest,
@@ -82,6 +83,7 @@ describe("WorkflowRunOutput", () => {
       });
       setWorkflowOutputContentForTest({
         workflowId: run.workflowId,
+        ...(run.step !== undefined ? { step: run.step } : {}),
         lines: run.lines,
         exitCode: run.exitCode,
         timedOut: run.timedOut,
@@ -177,6 +179,41 @@ describe("WorkflowRunOutput", () => {
       query("workflow-run-output-dismiss")?.click();
     });
     expect(dismissWorkflowRunOutput).toHaveBeenCalledTimes(1);
+  });
+
+  it("names the automation and the step whose program it is (#8584)", () => {
+    render();
+    setRun(makeRun({ workflowName: "Build the release", step: 1 }));
+    expect(query("workflow-run-output-title")?.textContent).toBe("Build the release · step 1");
+    expect(query("workflow-run-output")?.getAttribute("aria-label")).toBe(
+      "Output of Build the release · step 1"
+    );
+  });
+
+  it("leaves Running once the run finished: Failed, its exit code, no spinner or Stop (#8584)", () => {
+    render();
+    setRun(makeRun({ workflowName: "Build the release", step: 1 }));
+    expect(query("workflow-run-output-status")?.textContent).toBe("Running");
+    expect(
+      document.querySelector("[data-testid='workflow-run-output'] .ui-spinner")
+    ).not.toBeNull();
+
+    setRun(makeRun({ workflowName: "Build the release", step: 1, status: "failed", exitCode: 2 }));
+    expect(query("workflow-run-output-status")?.textContent).toBe("Failed");
+    expect(query("workflow-run-output-outcome")?.textContent).toBe("Exit code 2");
+    expect(document.querySelector("[data-testid='workflow-run-output'] .ui-spinner")).toBeNull();
+    expect(query("workflow-run-output-stop")).toBeNull();
+    // The rows' failure glyph, not one of its own.
+    expect(
+      query("workflow-run-output-status")?.querySelector("[data-icon='failure']")
+    ).not.toBeNull();
+  });
+
+  it("comes into view and takes the focus when its output is asked for (#8584)", () => {
+    render();
+    setRun(makeRun({ status: "failed", exitCode: 2 }));
+    act(() => showRunOutputInSidebar());
+    expect(document.activeElement).toBe(query("workflow-run-output"));
   });
 
   it("shows a waiting placeholder when running with no output yet", () => {

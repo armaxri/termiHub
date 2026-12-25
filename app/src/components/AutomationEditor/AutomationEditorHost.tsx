@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { RunTargetsDialog } from "@/components/Automations/RunTargetsDialog";
 import {
   showHistoryInSidebar,
+  showRunOutputInSidebar,
   useAutomationSections,
 } from "@/components/AutomationSidebar/automationSections";
 import { toast } from "@/components/ui";
@@ -10,6 +11,7 @@ import {
   EDIT_AUTOMATION_EVENT,
   RUN_AUTOMATION_AGAIN_EVENT,
   SHOW_AUTOMATION_RUNS_EVENT,
+  SHOW_RUN_OUTPUT_EVENT,
   type AutomationEventDetail,
 } from "@/store/slices/automationRunActions";
 import { AutomationEditorDialog, type AutomationSaveRequest } from "./AutomationEditorDialog";
@@ -52,7 +54,10 @@ export function AutomationEditorHost() {
     window.addEventListener(RUN_AUTOMATION_AGAIN_EVENT, onAgain);
     window.addEventListener(EDIT_AUTOMATION_EVENT, onEdit);
     window.addEventListener(SHOW_AUTOMATION_RUNS_EVENT, onRuns);
+    // A run's "Show output" asks for its program's output panel (#8584).
+    window.addEventListener(SHOW_RUN_OUTPUT_EVENT, showRunOutputInSidebar);
     return () => {
+      window.removeEventListener(SHOW_RUN_OUTPUT_EVENT, showRunOutputInSidebar);
       window.removeEventListener(RUN_AUTOMATION_AGAIN_EVENT, onAgain);
       window.removeEventListener(EDIT_AUTOMATION_EVENT, onEdit);
       window.removeEventListener(SHOW_AUTOMATION_RUNS_EVENT, onRuns);
