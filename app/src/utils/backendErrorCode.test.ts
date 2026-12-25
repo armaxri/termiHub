@@ -252,3 +252,42 @@ describe("backendErrorCode — SSH auth failure cause", () => {
     expect(authFailureSecretCanHelp({ code: "timeout", message: "x" })).toBe(false);
   });
 });
+
+// #8889: the jump host a connect failed at rides in the envelope details.
+describe("backendErrorCode — failing jump host", () => {
+  const envelope = (jumpHost: unknown, code = "refused") => ({
+    code,
+    message: "Jump host hop 1 (bastion:22): refused",
+    details: { jumpHost },
+  });
+
+  it("reads a well-formed hop next to the failure's own code", () => {
+    const parsed = parseBackendError(
+      envelope({ hop: 0, host: "bastion", port: 22, authRejected: false })
+    );
+    expect(parsed.code).toBe("refused");
+    expect(parsed.jumpHost).toEqual({ hop: 0, host: "bastion", port: 22, authRejected: false });
+  });
+
+  it("never makes a hop's rejected sign-in the target's auth failure", () => {
+    const error = envelope(
+      { hop: 0, host: "bastion", port: 22, authRejected: true },
+      "spawn_failed"
+    );
+    expect(parseBackendError(error).jumpHost?.authRejected).toBe(true);
+    expect(isAuthFailure(error)).toBe(false);
+  });
+
+  it("ignores a malformed hop", () => {
+    for (const bad of [
+      { hop: -1, host: "b", port: 22 },
+      { hop: 0.5, host: "b", port: 22 },
+      { hop: 0, port: 22 },
+      { hop: 0, host: "b" },
+      null,
+      "bastion",
+    ]) {
+      expect(parseBackendError(envelope(bad)).jumpHost).toBeUndefined();
+    }
+  });
+});

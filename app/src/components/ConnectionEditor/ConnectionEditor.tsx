@@ -115,7 +115,7 @@ import { deriveConnectionName, uniqueName } from "./derivedName";
 import { TestFailureActions } from "./TestFailureActions";
 import {
   classifyTestFailure,
-  schemaFieldLabel,
+  testFailureFieldLabel,
   testReachedText,
   type TestFailure,
 } from "./testResultCopy";
@@ -1863,7 +1863,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   // what the system harness reads. Cleared while a new test runs.
   const [testOutcome, setTestOutcome] = useState<"success" | "failed" | "canceled" | null>(null);
   // What the last successful test reached, for the footer's result line
-  // (#6645): the target ("Reached ops@db:22"), not the connection's name.
+  // (#6645): the target ("Signed in as ops on db:22"), not the connection's name.
   const [testReached, setTestReached] = useState("");
   // How the last failed test failed, shown in the same place (#6645).
   const [testFailure, setTestFailure] = useState<TestFailure | null>(null);
@@ -1979,7 +1979,15 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
         reviewCert: unlistenCertPrompt !== null,
         connectionName: name,
       });
-      setTestReached(testReachedText(selectedType, connSettings, name));
+      // A jump host that references a saved connection is named by it (#8889).
+      setTestReached(
+        testReachedText(
+          selectedType,
+          connSettings,
+          name,
+          (id) => connections.find((c) => c.id === id)?.name
+        )
+      );
       setTestFailure(null);
       setTestOutcome("success");
     } catch (err) {
@@ -2011,12 +2019,13 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     name,
     formConfigKey,
     generatedKey,
+    connections,
   ]);
 
   // A failed test's line and its "Go to <field>" step (#6645).
   const shownFailure = testOutcome === "failed" ? testFailure : null;
   const failureFieldLabel = shownFailure
-    ? schemaFieldLabel(currentTypeInfo?.schema, shownFailure.fields)
+    ? testFailureFieldLabel(currentTypeInfo?.schema, shownFailure)
     : null;
 
   // The user's verdict on the test's certificate review (#4510): close the

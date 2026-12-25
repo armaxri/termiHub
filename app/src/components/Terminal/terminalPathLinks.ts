@@ -1,35 +1,39 @@
 /**
- * File paths in terminal output (#8834).
+ * File paths in terminal output (#8834, #8872).
  *
  * Compiler and test output (`src/main.rs:42:7`, `app/src/foo.ts(12,5)`),
- * `grep -n` hits and stack traces name files. In a local or WSL tab such a
- * path becomes a link: Cmd+click (macOS) or Ctrl+click opens the file in
- * termiHub's own editor at that line and column. A path never goes to the OS
- * opener ({@link import("@/utils/safeOpenExternal").safeOpenExternal} allows
- * only http, https and mailto).
+ * `grep -n` hits and stack traces name files. In a local, WSL, SSH or agent
+ * tab such a path becomes a link: Cmd+click (macOS) or Ctrl+click opens the
+ * file in termiHub's own editor at that line and column, and a folder in the
+ * file browser. A path never goes to the OS opener
+ * ({@link import("@/utils/safeOpenExternal").safeOpenExternal} allows only
+ * http, https and mailto).
  *
  * Output is never scanned eagerly. xterm asks the link provider for the one
  * row under the pointer; only then are that row's path-like tokens resolved
  * against the tab's tracked working directory (OSC 7 / OSC 9;9) and checked
- * with a cached, throttled local stat. Only a path that names an existing
- * file is underlined.
+ * with a cached, throttled stat. Only a path that names an existing file or
+ * folder is underlined.
+ *
+ * An SSH or agent tab's paths live on the remote host (#8872). They resolve
+ * against the cwd the remote shell reports in OSC 7 (only absolute paths are
+ * links while it reports none) and are checked and opened through that
+ * session's own file access, the one its file browser uses.
  *
  * OSC 8 `file://` hyperlinks (`ls --hyperlink`, `rg --hyperlink-format`,
- * `delta`) open the same way when they name a file on this machine. A
- * `file://` link from another host stays plain text. SSH and agent tabs are
- * out of scope: their paths live on the remote host.
+ * `delta`) open the same way when they name a file on the tab's machine: no
+ * host, `localhost` or the host its shell reports in OSC 7. A `file://` link
+ * from another host stays plain text.
  */
 
 import type { IBufferLine, ILink, ILinkProvider, Terminal as XTerm } from "@xterm/xterm";
 import type { ConnectionConfig } from "@/types/terminal";
 import { useAppStore } from "@/store/appStore";
-import { getHomeDir, localStat } from "@/services/api";
-import { toast } from "@/components/ui";
-import { fireAndForget, frontendLog } from "@/utils/frontendLog";
-import { errorMessage } from "@/utils/errorMessage";
+import { getHomeDir } from "@/services/api";
+import { fireAndForget } from "@/utils/frontendLog";
 import { isWindows } from "@/utils/platform";
-import { clock } from "@/utils/clock";
 import { getWslDistroName } from "@/utils/shell-detection";
+import { statPathKind } from "./terminalPathStat";
 import {
   findPathCandidates,
   resolveTerminalPath,
@@ -40,7 +44,13 @@ import {
 } from "./terminalPathMatch";
 
 import { isLocalConnectionConfig, isWslConnectionConfig } from "@/utils/typedConnectionConfig";
-import { requestEditorReveal } from "@/components/FileEditor/editorReveal";
+
+export { clearPathStatCache, statPathKind } from "./terminalPathStat";
+export {
+  formatFileTarget,
+  openTerminalFileTarget,
+  revealTerminalFileTarget,
+} from "./terminalPathOpen";
 
 /** The WSL distribution of a local/WSL tab config, or `null` for a plain local shell. */
 function wslDistroOf(config: ConnectionConfig): string | null {
@@ -52,10 +62,16 @@ function wslDistroOf(config: ConnectionConfig): string | null {
   return null;
 }
 
-/** Whether paths in a tab of `config` can be opened: local and WSL tabs only (#8834). */
-function supportsPathLinks(config: ConnectionConfig | null | undefined): boolean {
+/** Whether paths in a tab of `config` are on this machine: local and WSL tabs (#8834). */
+function isLocalPathTab(config: ConnectionConfig): boolean {
   return isLocalConnectionConfig(config) || isWslConnectionConfig(config);
 }
+
+/**
+ * Connection types whose shell paths live on a remote host reachable through
+ * the session's own file access (#8872): SSH (SFTP-backed) and agent sessions.
+ */
+const REMOTE_PATH_TYPES: ReadonlySet<string> = new Set(["ssh", "remote-session"]);
 
 let homeDir: string | null = null;
 let homeDirLoading = false;
@@ -76,124 +92,35 @@ function cachedHomeDir(): string | null {
   return homeDir;
 }
 
-/** The path-link context of tab `tabId` with connection `config`, or `null` when it has none. */
+/**
+ * The path-link context of tab `tabId` with connection `config` and live
+ * session `sessionId`, or `null` when its paths cannot be opened. An SSH or
+ * agent tab needs its session: its paths are read through it (#8872).
+ */
 export function pathLinkContextFor(
   tabId: string,
-  config: ConnectionConfig | null | undefined
+  config: ConnectionConfig | null | undefined,
+  sessionId?: string | null
 ): PathLinkContext | null {
-  if (!config || !supportsPathLinks(config)) return null;
+  if (!config) return null;
   const cwd = useAppStore.getState().tabCwds[tabId] ?? null;
+  if (REMOTE_PATH_TYPES.has(config.type)) {
+    if (!sessionId) return null;
+    const session = { sessionId, connectionType: config.type };
+    return { flavor: "remote", cwd, home: null, session, tabId };
+  }
+  if (!isLocalPathTab(config)) return null;
   const distro = wslDistroOf(config);
-  if (distro) return { flavor: "wsl", cwd, home: null, distro };
-  return { flavor: isWindows() ? "windows" : "posix", cwd, home: cachedHomeDir() };
+  if (distro) return { flavor: "wsl", cwd, home: null, distro, tabId };
+  return { flavor: isWindows() ? "windows" : "posix", cwd, home: cachedHomeDir(), tabId };
 }
 
-// --- Existence checks: lazy, cached, throttled ------------------------------
-
-/** What a stat said about a path. */
-type PathKind = "file" | "dir" | "missing";
-
-interface CacheEntry {
-  kind: PathKind;
-  at: number;
-}
-
-/** How long a stat result is trusted. */
-const PATH_CACHE_TTL_MS = 10_000;
-/** How many paths the cache keeps. */
-const PATH_CACHE_MAX = 512;
-/** How many stats run at once; the rest wait their turn. */
-const MAX_CONCURRENT_STATS = 4;
-
-const statCache = new Map<string, CacheEntry>();
-const inFlight = new Map<string, Promise<PathKind>>();
-const waiting: (() => void)[] = [];
-let running = 0;
-
-function runThrottled<T>(task: () => Promise<T>): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const start = () => {
-      running++;
-      task()
-        .then(resolve, reject)
-        .finally(() => {
-          running--;
-          waiting.shift()?.();
-        });
-    };
-    if (running < MAX_CONCURRENT_STATS) start();
-    else waiting.push(start);
-  });
-}
-
-/** Forget every cached stat (tests). */
-export function clearPathStatCache(): void {
-  statCache.clear();
-  inFlight.clear();
-}
-
-/**
- * Whether `path` is a file, a folder or missing on this machine. Results are
- * cached for {@link PATH_CACHE_TTL_MS}, a check already running is shared,
- * and at most {@link MAX_CONCURRENT_STATS} run at once.
- */
-export function statPathKind(path: string): Promise<PathKind> {
-  const now = clock.now();
-  const cached = statCache.get(path);
-  if (cached && now - cached.at < PATH_CACHE_TTL_MS) return Promise.resolve(cached.kind);
-  const running = inFlight.get(path);
-  if (running) return running;
-  const check = runThrottled(() => localStat(path))
-    .then((entry): PathKind => (entry.isDirectory ? "dir" : "file"))
-    .catch((err: unknown): PathKind => {
-      // A path that does not exist is the common case: no link, no noise.
-      frontendLog("terminal_path_links", `no file at ${path}: ${errorMessage(err)}`);
-      return "missing";
-    })
-    .then((kind) => {
-      statCache.delete(path);
-      statCache.set(path, { kind, at: clock.now() });
-      if (statCache.size > PATH_CACHE_MAX) {
-        const oldest = statCache.keys().next().value;
-        if (oldest !== undefined) statCache.delete(oldest);
-      }
-      inFlight.delete(path);
-      return kind;
-    });
-  inFlight.set(path, check);
-  return check;
-}
-
-// --- Opening ------------------------------------------------------------------
-
-/** `path:line:col` as shown in a tooltip and copied by Copy path's caller. */
-export function formatFileTarget(target: TerminalFileTarget): string {
-  if (target.line === undefined) return target.path;
-  return target.col === undefined
-    ? `${target.path}:${target.line}`
-    : `${target.path}:${target.line}:${target.col}`;
-}
-
-/**
- * Open `target` in termiHub's editor at its line and column. The file is
- * checked first: a missing file or a folder says so instead of opening an
- * empty editor. Resolves `true` when an editor tab was opened.
- */
-export async function openTerminalFileTarget(target: TerminalFileTarget): Promise<boolean> {
-  const kind = await statPathKind(target.path);
-  if (kind === "missing") {
-    toast.failure({ title: "Couldn't open the file", reason: `${target.path} doesn't exist` });
-    return false;
-  }
-  if (kind === "dir") {
-    toast.failure({ title: "Couldn't open the file", reason: `${target.path} is a folder` });
-    return false;
-  }
-  if (target.line !== undefined) {
-    requestEditorReveal(target.path, { line: target.line, col: target.col });
-  }
-  useAppStore.getState().openEditorTab(target.path, false);
-  return true;
+/** The parts of a target that come from the tab: its session and its id. */
+function targetOrigin(ctx: PathLinkContext): Pick<TerminalFileTarget, "session" | "tabId"> {
+  return {
+    ...(ctx.session ? { session: ctx.session } : {}),
+    ...(ctx.tabId !== undefined ? { tabId: ctx.tabId } : {}),
+  };
 }
 
 // --- OSC 8 file:// links ------------------------------------------------------
@@ -217,8 +144,9 @@ export function forgetTabHost(tabId: string): void {
 }
 
 /**
- * Whether a `file://` link from `host` names this machine for tab `tabId`:
- * no host, `localhost`, or the host the tab's own shell reports in OSC 7.
+ * Whether a `file://` link from `host` names the machine of tab `tabId`'s
+ * shell: no host, `localhost`, or the host the tab's own shell reports in
+ * OSC 7. In an SSH or agent tab that machine is the remote host (#8872).
  */
 export function isLocalFileHost(tabId: string, host: string): boolean {
   const h = host.toLowerCase();
@@ -259,7 +187,10 @@ export function fileTargetFromUri(
   let path: string | null;
   if (/^\/[A-Za-z]:\//.test(pathname)) {
     // file:///C:/x on Windows.
-    path = ctx.flavor === "posix" ? null : pathname.slice(1).replace(/\//g, "\\");
+    path =
+      ctx.flavor === "posix" || ctx.flavor === "remote"
+        ? null
+        : pathname.slice(1).replace(/\//g, "\\");
   } else {
     path = resolveTerminalPath(pathname, {
       ...ctx,
@@ -268,12 +199,17 @@ export function fileTargetFromUri(
     if (ctx.flavor === "windows") path = null; // a POSIX path from a Windows shell is not local
   }
   if (!path) return null;
-  return { path, ...(line !== undefined ? { line } : {}), ...(col !== undefined ? { col } : {}) };
+  return {
+    path,
+    ...(line !== undefined ? { line } : {}),
+    ...(col !== undefined ? { col } : {}),
+    ...targetOrigin(ctx),
+  };
 }
 
 /**
  * Whether the OSC 8 link `uri` may become a link in tab `tabId`: http(s) as
- * before (#7759), and a `file://` link naming this machine in a tab
+ * before (#7759), and a `file://` link naming the tab's machine in a tab
  * whose paths can be opened. Anything else stays plain text.
  */
 export function osc8LinkAllowed(uri: string, tabId: string, ctx: PathLinkContext | null): boolean {
@@ -331,7 +267,8 @@ export interface PathLinkCallbacks {
  * The xterm link provider for file paths in `term`. `getContext` names the
  * tab's path context at the time of the hover (`null` for a tab whose paths
  * cannot be opened). Only the hovered row is read, and only paths a stat
- * confirms as existing files become links.
+ * confirms as existing files or folders become links: through the tab's
+ * session for an SSH or agent tab (#8872).
  */
 export function createPathLinkProvider(
   term: XTerm,
@@ -364,10 +301,11 @@ export function createPathLinkProvider(
         return;
       }
       fireAndForget(
-        Promise.all(resolved.map(({ path }) => statPathKind(path))).then((kinds) => {
+        Promise.all(resolved.map(({ path }) => statPathKind(path, ctx.session))).then((kinds) => {
           const links: ILink[] = [];
           resolved.forEach(({ c, path }, i) => {
-            if (kinds[i] !== "file") return;
+            const kind = kinds[i];
+            if (kind !== "file" && kind !== "dir") return;
             const startCell = logical.cells[c.start];
             const endCell = logical.cells[c.end - 1];
             const text = logical.text.slice(c.start, c.end);
@@ -375,6 +313,8 @@ export function createPathLinkProvider(
               path,
               ...(c.line !== undefined ? { line: c.line } : {}),
               ...(c.col !== undefined ? { col: c.col } : {}),
+              kind,
+              ...targetOrigin(ctx),
             };
             links.push({
               range: { start: startCell, end: endCell },

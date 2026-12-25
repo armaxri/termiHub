@@ -3,6 +3,7 @@
  * successful test reached, and the label of the field a failure points at.
  */
 import type { SettingsSchema } from "@/types/schema";
+import type { JumpHostFailure } from "@/types/generated/JumpHostFailure";
 import {
   SECOND_FACTOR_FAILED_MESSAGE,
   isSecondFactorFailure,
@@ -14,12 +15,14 @@ import {
   connectionErrorHint,
   connectionErrorKindFromCode,
   editFieldsForFailure,
+  hopEditFieldForFailure,
   type BackendFamily,
   type ConnectionErrorKind,
 } from "@/utils/connectionErrorHints";
 import { restingConnectHeading } from "@/components/Terminal/ConnectFailure";
 import { connectionStateHeading } from "@/utils/connectionStateCopy";
 import { getPlatform } from "@/utils/platform";
+import { hopFieldLabel, hopFieldTestId, hopLabelPrefix } from "./jumpHostFields";
 
 /** A non-empty trimmed string setting, or `undefined`. */
 function text(settings: Record<string, unknown>, key: string): string | undefined {
@@ -43,18 +46,59 @@ function hostTarget(settings: Record<string, unknown>, host: string): string {
   return `${user ? `${user}@` : ""}${host}${p !== undefined ? `:${p}` : ""}`;
 }
 
+/** The jump-host hops of an SSH form, in chain order. */
+function hopsOf(settings: Record<string, unknown>): Record<string, unknown>[] {
+  const hops = settings.proxyJump;
+  return Array.isArray(hops)
+    ? hops.filter((h): h is Record<string, unknown> => typeof h === "object" && h !== null)
+    : [];
+}
+
+/** A hop's saved-connection id, when it references one. */
+function hopConnectionId(hop: Record<string, unknown>): string | undefined {
+  return text(hop, "connectionId");
+}
+
+/**
+ * " via bastion" for one jump host — a saved one by its connection's name —
+ * " via 2 jump hosts" for a chain, and nothing without one (#8889).
+ */
+function viaText(
+  settings: Record<string, unknown>,
+  savedHopName?: (connectionId: string) => string | undefined
+): string {
+  const hops = hopsOf(settings);
+  if (hops.length === 0) return "";
+  if (hops.length > 1) return ` via ${hops.length} jump hosts`;
+  const id = hopConnectionId(hops[0]);
+  const name = (id ? savedHopName?.(id) : undefined) ?? text(hops[0], "host");
+  return ` via ${name ?? "a jump host"}`;
+}
+
 /**
  * The success line of a Test: what it reached, named by the connection's
- * target rather than its name (#6645) — "Reached ops@build.example.com:22",
- * "Opened /dev/ttyUSB0", "Found container web-1". A form without a target
- * setting falls back to the connection's name.
+ * target rather than its name (#6645) — "Opened /dev/ttyUSB0", "Found
+ * container web-1". An SSH Test signs in, so it says so and names the route:
+ * "Signed in as ops on db:22 via bastion" (#8889). A form without a target
+ * setting falls back to the connection's name. `savedHopName` names a jump
+ * host that references a saved connection.
  */
 export function testReachedText(
   typeId: string,
   settings: Record<string, unknown>,
-  name: string
+  name: string,
+  savedHopName?: (connectionId: string) => string | undefined
 ): string {
   switch (typeId) {
+    case "ssh": {
+      const host = text(settings, "host");
+      if (!host) break;
+      const user = text(settings, "username");
+      const p = port(settings);
+      const where = `${host}${p !== undefined ? `:${p}` : ""}`;
+      const lead = user ? `Signed in as ${user} on ${where}` : `Signed in to ${where}`;
+      return `${lead}${viaText(settings, savedHopName)}`;
+    }
     case "serial": {
       const device = text(settings, "port");
       if (device) return `Opened ${device}`;
@@ -116,7 +160,38 @@ export interface TestFailure {
   raw: string;
   /** The form fields the failure points at, most likely first; empty for none. */
   fields: readonly string[];
+  /**
+   * The jump host the failure happened at and the hop field it points at
+   * (#8889); absent for a failure at the target. `fields` then holds that
+   * field's test id.
+   */
+  hop?: { index: number; total: number; field: string };
 }
+
+/**
+ * The label of the field a failed Test's "Go to …" step focuses (#6645), or
+ * `null` when the form shows none: a hop field reads like its card label,
+ * "Jump host port" or "Hop 2 address" (#8889).
+ */
+export function testFailureFieldLabel(
+  schema: SettingsSchema | undefined,
+  failure: TestFailure
+): string | null {
+  const { hop } = failure;
+  if (!hop) return schemaFieldLabel(schema, failure.fields);
+  const label = schemaFieldLabel(schema, [hop.field]) ?? HOP_FIELD_FALLBACK_LABEL[hop.field];
+  return hopFieldLabel(hopLabelPrefix(hop.index, hop.total), hop.field, label ?? hop.field);
+}
+
+/** Labels for hop fields the target's schema does not have. */
+const HOP_FIELD_FALLBACK_LABEL: Record<string, string> = {
+  connectionId: "Connection",
+  host: "Host",
+  port: "Port",
+  username: "Username",
+  authMethod: "Authentication method",
+  keyPath: "SSH key",
+};
 
 /**
  * Classify a failed Test with the connect overlay's copy (#6645): the shared
@@ -129,7 +204,7 @@ export function classifyTestFailure(
   typeId: string,
   settings: Record<string, unknown> = {}
 ): TestFailure {
-  const { code, message, authFailure } = parseBackendError(error);
+  const { code, message, authFailure, jumpHost } = parseBackendError(error);
   if (isSecondFactorFailure(error)) {
     // A mistyped one-time code after an accepted password (#3376): not a
     // credential problem, so no field to fix.
@@ -141,6 +216,8 @@ export function classifyTestFailure(
       fields: [],
     };
   }
+  // A failure at a jump host names the hop and points at its fields (#8889).
+  if (jumpHost) return classifyHopFailure(jumpHost, code, message, settings);
   // A wrong passphrase and a method the server does not accept name
   // themselves, as on the connect overlay (#8841, #8842).
   const kind = connectionErrorKindFromCode(code, authFailure);
@@ -165,6 +242,72 @@ export function classifyTestFailure(
     raw: message,
     fields: kind === "other" ? [] : editFieldsForFailure(kind, family),
   };
+}
+
+/**
+ * A Test that failed at a jump host (#8889): headed with that hop, the hint
+ * for its kind with the hop's own key and method, and "Go to …" on the hop's
+ * field — its connection picker when the hop references a saved connection.
+ * A hop's rejected sign-in never carries the `auth_failed` code (that would
+ * discard the target's saved credential), so `authRejected` says it.
+ */
+function classifyHopFailure(
+  jumpHost: JumpHostFailure,
+  code: string | undefined,
+  message: string,
+  settings: Record<string, unknown>
+): TestFailure {
+  const index = jumpHost.hop;
+  const hops = hopsOf(settings);
+  const hop = hops[index] ?? {};
+  const total = Math.max(hops.length, index + 1);
+  const kind: ConnectionErrorKind = jumpHost.authRejected
+    ? "auth"
+    : connectionErrorKindFromCode(code);
+  const authMethod = text(hop, "authMethod");
+  const hint = connectionErrorHint("ssh", kind, getPlatform(), {
+    keyPath: text(hop, "keyPath"),
+    authMethod,
+  });
+  const where = `${hopLabelPrefix(index, total)} ${jumpHost.host}:${jumpHost.port}`;
+  const key = hopEditFieldForFailure(kind);
+  const field = key && hopConnectionId(hop) ? "connectionId" : key;
+  const fieldId =
+    field === "connectionId"
+      ? `jump-host-connection-${index}`
+      : field && hopFieldTestId(index, field);
+  return {
+    heading: hopFailureHeading(kind, where, authMethod),
+    hint: hint?.text ?? null,
+    command: hint?.command ?? null,
+    raw: message,
+    fields: fieldId ? [fieldId] : [],
+    ...(field && { hop: { index, total, field } }),
+  };
+}
+
+/**
+ * The heading of a Test that failed at the jump host `where` ("Jump host
+ * bastion:22", "Hop 2 inner:22", #8889): "… refused the connection", "…
+ * rejected the sign-in", else the target's heading "at" the hop.
+ */
+function hopFailureHeading(kind: ConnectionErrorKind, where: string, authMethod?: string): string {
+  switch (kind) {
+    case "refused":
+      return `${where} refused the connection`;
+    case "auth":
+      return `${where} rejected the sign-in`;
+    case "timeout":
+      return `${where} timed out`;
+    case "dns":
+      return `${where} not found`;
+    case "unreachable":
+      return `${where} is unreachable`;
+    default: {
+      const heading = testFailureHeading(kind, "ssh", authMethod);
+      return `${heading} at ${where.charAt(0).toLowerCase()}${where.slice(1)}`;
+    }
+  }
 }
 
 /**

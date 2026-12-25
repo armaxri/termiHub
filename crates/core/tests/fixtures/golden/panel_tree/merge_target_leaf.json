@@ -1,0 +1,280 @@
+{
+  "operation": "mergeTargetLeaf",
+  "cases": [
+    {
+      "name": "is null for a sole root leaf",
+      "input": { "type": "leaf", "id": "a", "tabs": [], "activeTabId": null },
+      "args": { "leafId": "a" },
+      "expected": null
+    },
+    {
+      "name": "is null for an absent leaf",
+      "input": {
+        "type": "split",
+        "id": "row",
+        "direction": "horizontal",
+        "sizes": [60, 20, 20],
+        "children": [
+          { "type": "leaf", "id": "a", "tabs": [], "activeTabId": null },
+          { "type": "leaf", "id": "b", "tabs": [], "activeTabId": null },
+          { "type": "leaf", "id": "c", "tabs": [], "activeTabId": null }
+        ]
+      },
+      "args": { "leafId": "zz" },
+      "expected": null
+    },
+    {
+      "name": "the first child merges into the next",
+      "input": {
+        "type": "split",
+        "id": "row",
+        "direction": "horizontal",
+        "sizes": [60, 20, 20],
+        "children": [
+          { "type": "leaf", "id": "a", "tabs": [], "activeTabId": null },
+          { "type": "leaf", "id": "b", "tabs": [], "activeTabId": null },
+          { "type": "leaf", "id": "c", "tabs": [], "activeTabId": null }
+        ]
+      },
+      "args": { "leafId": "a" },
+      "expected": { "type": "leaf", "id": "b", "tabs": [], "activeTabId": null }
+    },
+    {
+      "name": "a middle child merges into the previous",
+      "input": {
+        "type": "split",
+        "id": "row",
+        "direction": "horizontal",
+        "sizes": [60, 20, 20],
+        "children": [
+          { "type": "leaf", "id": "a", "tabs": [], "activeTabId": null },
+          { "type": "leaf", "id": "b", "tabs": [], "activeTabId": null },
+          { "type": "leaf", "id": "c", "tabs": [], "activeTabId": null }
+        ]
+      },
+      "args": { "leafId": "b" },
+      "expected": { "type": "leaf", "id": "a", "tabs": [], "activeTabId": null }
+    },
+    {
+      "name": "the last child merges into the previous",
+      "input": {
+        "type": "split",
+        "id": "row",
+        "direction": "horizontal",
+        "sizes": [60, 20, 20],
+        "children": [
+          { "type": "leaf", "id": "a", "tabs": [], "activeTabId": null },
+          { "type": "leaf", "id": "b", "tabs": [], "activeTabId": null },
+          { "type": "leaf", "id": "c", "tabs": [], "activeTabId": null }
+        ]
+      },
+      "args": { "leafId": "c" },
+      "expected": { "type": "leaf", "id": "b", "tabs": [], "activeTabId": null }
+    },
+    {
+      "name": "2x2 grid: tl merges into its row neighbour tr",
+      "input": {
+        "type": "split",
+        "id": "grid",
+        "direction": "vertical",
+        "sizes": [40, 60],
+        "children": [
+          {
+            "type": "split",
+            "id": "top",
+            "direction": "horizontal",
+            "sizes": [50, 50],
+            "children": [
+              { "type": "leaf", "id": "tl", "tabs": [], "activeTabId": null },
+              { "type": "leaf", "id": "tr", "tabs": [], "activeTabId": null }
+            ]
+          },
+          {
+            "type": "split",
+            "id": "bottom",
+            "direction": "horizontal",
+            "sizes": [50, 50],
+            "children": [
+              { "type": "leaf", "id": "bl", "tabs": [], "activeTabId": null },
+              { "type": "leaf", "id": "br", "tabs": [], "activeTabId": null }
+            ]
+          }
+        ]
+      },
+      "args": { "leafId": "tl" },
+      "expected": { "type": "leaf", "id": "tr", "tabs": [], "activeTabId": null }
+    },
+    {
+      "name": "2x2 grid: tr merges into its row neighbour tl",
+      "input": {
+        "type": "split",
+        "id": "grid",
+        "direction": "vertical",
+        "sizes": [40, 60],
+        "children": [
+          {
+            "type": "split",
+            "id": "top",
+            "direction": "horizontal",
+            "sizes": [50, 50],
+            "children": [
+              { "type": "leaf", "id": "tl", "tabs": [], "activeTabId": null },
+              { "type": "leaf", "id": "tr", "tabs": [], "activeTabId": null }
+            ]
+          },
+          {
+            "type": "split",
+            "id": "bottom",
+            "direction": "horizontal",
+            "sizes": [50, 50],
+            "children": [
+              { "type": "leaf", "id": "bl", "tabs": [], "activeTabId": null },
+              { "type": "leaf", "id": "br", "tabs": [], "activeTabId": null }
+            ]
+          }
+        ]
+      },
+      "args": { "leafId": "tr" },
+      "expected": { "type": "leaf", "id": "tl", "tabs": [], "activeTabId": null }
+    },
+    {
+      "name": "2x2 grid: bl merges into its row neighbour br",
+      "input": {
+        "type": "split",
+        "id": "grid",
+        "direction": "vertical",
+        "sizes": [40, 60],
+        "children": [
+          {
+            "type": "split",
+            "id": "top",
+            "direction": "horizontal",
+            "sizes": [50, 50],
+            "children": [
+              { "type": "leaf", "id": "tl", "tabs": [], "activeTabId": null },
+              { "type": "leaf", "id": "tr", "tabs": [], "activeTabId": null }
+            ]
+          },
+          {
+            "type": "split",
+            "id": "bottom",
+            "direction": "horizontal",
+            "sizes": [50, 50],
+            "children": [
+              { "type": "leaf", "id": "bl", "tabs": [], "activeTabId": null },
+              { "type": "leaf", "id": "br", "tabs": [], "activeTabId": null }
+            ]
+          }
+        ]
+      },
+      "args": { "leafId": "bl" },
+      "expected": { "type": "leaf", "id": "br", "tabs": [], "activeTabId": null }
+    },
+    {
+      "name": "2x2 grid: br merges into its row neighbour bl",
+      "input": {
+        "type": "split",
+        "id": "grid",
+        "direction": "vertical",
+        "sizes": [40, 60],
+        "children": [
+          {
+            "type": "split",
+            "id": "top",
+            "direction": "horizontal",
+            "sizes": [50, 50],
+            "children": [
+              { "type": "leaf", "id": "tl", "tabs": [], "activeTabId": null },
+              { "type": "leaf", "id": "tr", "tabs": [], "activeTabId": null }
+            ]
+          },
+          {
+            "type": "split",
+            "id": "bottom",
+            "direction": "horizontal",
+            "sizes": [50, 50],
+            "children": [
+              { "type": "leaf", "id": "bl", "tabs": [], "activeTabId": null },
+              { "type": "leaf", "id": "br", "tabs": [], "activeTabId": null }
+            ]
+          }
+        ]
+      },
+      "args": { "leafId": "br" },
+      "expected": { "type": "leaf", "id": "bl", "tabs": [], "activeTabId": null }
+    },
+    {
+      "name": "a neighbour split is entered at its last-focused leaf",
+      "input": {
+        "type": "split",
+        "id": "outer",
+        "direction": "horizontal",
+        "children": [
+          {
+            "type": "split",
+            "id": "inner",
+            "direction": "vertical",
+            "sizes": [50, 50],
+            "children": [
+              { "type": "leaf", "id": "i1", "tabs": [], "activeTabId": null },
+              { "type": "leaf", "id": "i2", "tabs": [], "activeTabId": null }
+            ],
+            "lastActiveLeafId": "i1"
+          },
+          { "type": "leaf", "id": "x", "tabs": [], "activeTabId": null },
+          { "type": "leaf", "id": "y", "tabs": [], "activeTabId": null }
+        ]
+      },
+      "args": { "leafId": "x" },
+      "expected": { "type": "leaf", "id": "i1", "tabs": [], "activeTabId": null }
+    },
+    {
+      "name": "a neighbour split without memory is entered at its near edge",
+      "input": {
+        "type": "split",
+        "id": "outer",
+        "direction": "horizontal",
+        "children": [
+          {
+            "type": "split",
+            "id": "inner",
+            "direction": "vertical",
+            "sizes": [50, 50],
+            "children": [
+              { "type": "leaf", "id": "i1", "tabs": [], "activeTabId": null },
+              { "type": "leaf", "id": "i2", "tabs": [], "activeTabId": null }
+            ]
+          },
+          { "type": "leaf", "id": "x", "tabs": [], "activeTabId": null }
+        ]
+      },
+      "args": { "leafId": "x" },
+      "expected": { "type": "leaf", "id": "i2", "tabs": [], "activeTabId": null }
+    },
+    {
+      "name": "a leaf inside a nested split merges within that split",
+      "input": {
+        "type": "split",
+        "id": "outer",
+        "direction": "horizontal",
+        "children": [
+          {
+            "type": "split",
+            "id": "inner",
+            "direction": "vertical",
+            "sizes": [50, 50],
+            "children": [
+              { "type": "leaf", "id": "i1", "tabs": [], "activeTabId": null },
+              { "type": "leaf", "id": "i2", "tabs": [], "activeTabId": null }
+            ],
+            "lastActiveLeafId": "i1"
+          },
+          { "type": "leaf", "id": "x", "tabs": [], "activeTabId": null },
+          { "type": "leaf", "id": "y", "tabs": [], "activeTabId": null }
+        ]
+      },
+      "args": { "leafId": "i2" },
+      "expected": { "type": "leaf", "id": "i1", "tabs": [], "activeTabId": null }
+    }
+  ]
+}

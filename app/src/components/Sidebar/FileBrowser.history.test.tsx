@@ -17,6 +17,7 @@ import { currentFileBrowsersView } from "@/store/fileBrowsersBridge";
 import { flushAsync } from "@/test/flushAsync";
 import { resetSidebarNavHistories } from "@/hooks/sidebarNavHistory";
 import { FileBrowser } from "./FileBrowser";
+import { findFileBrowserAction } from "@/test/fileBrowserMenu";
 import { TooltipProvider } from "@/components/ui";
 import type { LeafPanel, TerminalTab } from "@/types/terminal";
 import { seedLayoutState } from "@/test/layoutState";
@@ -160,5 +161,22 @@ describe("FileBrowser back / forward (#7101)", () => {
     expect(el("file-browser-back").getAttribute("aria-label")).toBe("Back to user");
     await run(() => el("file-browser-back").click());
     expect(path()).toBe("/home/user");
+  });
+
+  it("adds no Back entry for 'Go to the terminal's folder' when already there (#8929)", async () => {
+    await renderLocalAt("/home/user");
+    const go = await findFileBrowserAction("file-browser-go-to-cwd");
+    await run(() => go!.click());
+    expect(path()).toBe("/home/user");
+    expect(el<HTMLButtonElement>("file-browser-back").disabled).toBe(true);
+  });
+
+  it("returns with Back after 'Go to the terminal's folder' from elsewhere", async () => {
+    await renderLocalAt("/home/user");
+    await run(() => el("file-browser-crumb-/").click());
+    const go = await findFileBrowserAction("file-browser-go-to-cwd");
+    await run(() => go!.click());
+    expect(path()).toBe("/home/user");
+    expect(el("file-browser-back").getAttribute("aria-label")).toBe("Back to /");
   });
 });

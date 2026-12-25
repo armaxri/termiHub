@@ -1722,6 +1722,77 @@ describe("FileBrowser – Go to Terminal CWD button", () => {
 
     expect(currentFileBrowsersView().local.path).toBe("/home/user/projects");
   });
+
+  /** An SSH tab (a session browser) whose shell reported `cwd`, rendered. */
+  async function renderSshTab(cwd?: string) {
+    installBackend({
+      session_has_exec_capability: () => true,
+      session_list_files: () => [],
+    });
+    setActiveTab(
+      makeTab({
+        connectionType: "ssh",
+        sessionId: "ssh-sess-1",
+        config: { type: "ssh", config: { host: "example.com", port: 22, username: "root" } },
+      })
+    );
+    useAppStore.setState({
+      sidebarView: "files",
+      tabCwds: cwd ? { "tab-1": cwd } : {},
+      connectionTypes: [
+        {
+          typeId: "ssh",
+          displayName: "SSH",
+          icon: "folder",
+          schema: { groups: [] },
+          capabilities: { monitoring: false, fileBrowser: true, resize: false, persistent: false },
+        },
+      ],
+    });
+    await act(async () => {
+      root.render(
+        <TooltipProvider delayDuration={0}>
+          <FileBrowser />
+        </TooltipProvider>
+      );
+    });
+    await flushAsync();
+    await flushAsync();
+  }
+
+  it("navigates a remote (session) browser back to the terminal's folder (#8929)", async () => {
+    await renderSshTab("/srv/app");
+    expect(currentFileBrowsersView().mode).toBe("session");
+    expect(currentFileBrowsersView().session.path).toBe("/srv/app");
+
+    // Browse away from the shell's folder.
+    await act(async () => {
+      await useAppStore.getState().navigateSession("ssh-sess-1", "/etc");
+    });
+    await flushAsync();
+    expect(currentFileBrowsersView().session.path).toBe("/etc");
+
+    const btn = await findFileBrowserAction("file-browser-go-to-cwd");
+    expect(isActionDisabled(btn!)).toBe(false);
+    await act(async () => {
+      btn!.click();
+    });
+    await flushAsync();
+
+    expect(currentFileBrowsersView().session.path).toBe("/srv/app");
+    expect(backend.callsTo("session_list_files")).toContainEqual(
+      expect.objectContaining({ sessionId: "ssh-sess-1", path: "/srv/app" })
+    );
+  });
+
+  it("disables the entry with its reason when the shell reported no folder (#8929)", async () => {
+    await renderSshTab();
+    const btn = await findFileBrowserAction("file-browser-go-to-cwd");
+    expect(isActionDisabled(btn!)).toBe(true);
+    expect(btn!.textContent?.trim()).toBe(
+      "Go to the terminal's folder (the terminal hasn't reported its folder)"
+    );
+  });
 });
 
 // (Removed in #2421) The SFTP failed-connect recovery UI (S1) tests covered the

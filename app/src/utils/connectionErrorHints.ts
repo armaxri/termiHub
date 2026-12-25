@@ -956,6 +956,34 @@ export function editFieldsForFailure(
   }
 }
 
+/**
+ * The jump-host field a failure at a hop of the chain points at (#8889), by
+ * its hop key: the hop refused → its port, a rejected sign-in → its username,
+ * an unusable key → its key path, anything about reaching it → its host.
+ * `null` when the hop has no field to fix: the connection's own proxy failed
+ * (only the first hop is dialled through it, and the proxy is the
+ * connection's setting), or the cause is unknown.
+ */
+export function hopEditFieldForFailure(kind: ConnectionErrorKind): string | null {
+  switch (kind) {
+    case "refused":
+      return "port";
+    case "auth":
+      return "username";
+    case "auth-method":
+      return "authMethod";
+    case "auth-passphrase":
+    case "key-unusable":
+    case "key-missing":
+      return "keyPath";
+    case "proxy-failed":
+    case "other":
+      return null;
+    default:
+      return "host";
+  }
+}
+
 /** The field that names the target of a `family` connection. */
 function defaultEditFields(family: BackendFamily): readonly string[] {
   switch (family) {
