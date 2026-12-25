@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { ArrowRightLeft, Pencil, KeyRound, Settings, Play } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Button } from "@/components/ui/Button";
@@ -59,7 +59,13 @@ import {
 } from "@/utils/connectionStateCopy";
 import { clock } from "@/utils/clock";
 import { terminalConnectPhase } from "@/utils/tabStatus";
-import { focusRequestForFailure, terminalFailureSteps } from "@/utils/connectFailureActions";
+import {
+  focusRequestForFailure,
+  focusRequestForHopFailure,
+  jumpHostConnectFailure,
+  terminalFailureSteps,
+} from "@/utils/connectFailureActions";
+import type { JumpHostConfig } from "@/types/connection";
 import { slowConnectHint } from "@/utils/slowConnectHint";
 
 interface TerminalConnectionOverlayProps {
@@ -82,6 +88,11 @@ interface TerminalConnectionOverlayProps {
   target?: string;
   /** Detail chips (port, jump host, baud rate). */
   details?: string[];
+  /**
+   * The tab's jump-host chain: names the hop a connect failed at when the tab
+   * has no saved connection to read it from (#8925).
+   */
+  jumpHosts?: readonly JumpHostConfig[];
   /**
    * Id of the saved connection the tab was opened from, when known. Enables
    * the failure screen's **Edit connection** action (#5183).
@@ -147,6 +158,7 @@ export function TerminalConnectionOverlay({
   agentId,
   target,
   details = [],
+  jumpHosts,
   connectionId,
   keyPath,
   containerName,
@@ -192,6 +204,17 @@ export function TerminalConnectionOverlay({
   const errorKind = useAppStore((s) => s.terminalSpawnErrorKinds[tabId] ?? "other");
   const refusedHostKey = useAppStore((s) => s.terminalRefusedHostKeys[tabId]);
   const acceptedAuthMethods = useAppStore((s) => s.terminalAuthAcceptedMethods[tabId]);
+  // The jump host the connect failed at (#8925): named in the heading, its
+  // hint shown and its field focused by Edit connection, the same words and
+  // field as the editor's Test (#8889).
+  const jumpHostFailure = useAppStore((s) => s.terminalJumpHostFailures[tabId]);
+  const hopFailure = useMemo(
+    () =>
+      jumpHostFailure
+        ? jumpHostConnectFailure(jumpHostFailure, errorKind, error, connectionId, jumpHosts)
+        : null,
+    [jumpHostFailure, errorKind, error, connectionId, jumpHosts]
+  );
   // Edit connection and where a Ping host / Look up host step runs (#6878),
   // the same as on the session-end strips (#8496); `null`: no step can run.
   const { canEdit, networkStepRunLocation: stepRunLocation } = terminalFailureSteps({
@@ -273,14 +296,16 @@ export function TerminalConnectionOverlay({
   // likely needs fixing — the port for a refused connect, the key path for an
   // unusable key, the serial port or container for a device failure (#5183,
   // #6589).
+  // A failure at a jump host opens it on that hop's field instead (#8925).
   const handleEdit = useCallback(() => {
     if (!connectionId) return;
     openConnectionEditorTab(
       connectionId,
       undefined,
-      focusRequestForFailure(errorKind, backendFamilyFromSessionType(sessionType))
+      (hopFailure && focusRequestForHopFailure(hopFailure)) ??
+        focusRequestForFailure(errorKind, backendFamilyFromSessionType(sessionType))
     );
-  }, [connectionId, errorKind, sessionType, openConnectionEditorTab]);
+  }, [connectionId, errorKind, sessionType, openConnectionEditorTab, hopFailure]);
 
   // Retry now (waiting-for-agent): stop parking on the agent and re-run the
   // spawn immediately. retryTerminalSpawn already clears the waiting flag.
@@ -325,9 +350,15 @@ export function TerminalConnectionOverlay({
   );
   const switchToHolder = useSwitchToHolderTab();
   const inTabCopy = serialHolder ? serialPortInTabCopy(serialHolder.title) : null;
+  // A jump host's failure is hinted with the hop's own key and method (#8925).
+  const hopHint = hopFailure?.hint
+    ? { text: hopFailure.hint, ...(hopFailure.command ? { command: hopFailure.command } : {}) }
+    : null;
   const hint = startFailed
     ? { text: t("connection.hint.startFailed.docker") }
-    : (inTabCopy?.hint ?? connectionErrorHint(backendFamily, errorKind, platform, hintContext));
+    : hopFailure
+      ? hopHint
+      : (inTabCopy?.hint ?? connectionErrorHint(backendFamily, errorKind, platform, hintContext));
   // The default shell cannot start: its fix is in Settings (#6757).
   const showOpenSettings = !viaAgent && shellFixInSettings(backendFamily, errorKind, hintContext);
   // Whether "Update credentials" shows after a rejected sign-in (#6485).
@@ -590,7 +621,8 @@ export function TerminalConnectionOverlay({
     // does a missing container or serial port (#6631).
     failed: startFailed
       ? t("connection.heading.startFailed")
-      : (inTabCopy?.heading ??
+      : (hopFailure?.heading ??
+        inTabCopy?.heading ??
         connectionErrorHeading(
           errorKind,
           backendFamily,
@@ -601,7 +633,7 @@ export function TerminalConnectionOverlay({
           containerImage
         ) ??
         connectionStateHeading("failed")),
-    timeout: restingConnectHeading("timeout", errorKind),
+    timeout: hopFailure?.heading ?? restingConnectHeading("timeout", errorKind),
     aborted: restingConnectHeading("aborted", errorKind),
     // A terminal's ended session rests on its own notice, never this overlay.
     ended: connectionStateHeading("ended"),
@@ -675,7 +707,8 @@ export function TerminalConnectionOverlay({
         {stepRunLocation !== null && (
           <NetworkStepButton
             errorKind={errorKind}
-            host={target}
+            // A jump host that is not there is the one to check (#8925).
+            host={jumpHostFailure ? jumpHostFailure.host : target}
             connectionId={connectionId}
             runLocation={stepRunLocation}
             testId="terminal-connection-network-step-btn"
