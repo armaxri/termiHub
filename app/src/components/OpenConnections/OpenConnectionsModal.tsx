@@ -1,4 +1,4 @@
-import { focusWindowWithToast } from "@/utils/focusWindowWithToast";
+import { showTabInWindow } from "@/utils/showTabInWindow";
 import { Fragment, useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { ServiceRemedies } from "@/components/ServiceActivity/ServiceRemedies";
 import { serviceFails, serviceLeadStep, type ServiceModel } from "@/utils/serviceModel";
@@ -562,11 +562,11 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
     return { label, name: windowDisplayName(label) };
   };
 
-  // Bring an owning window to the foreground (#1926). Focusing the current window
-  // is a harmless no-op.
-  // The shared focus helper reports a failure with a Retry toast (#8682).
-  const handleFocusWindow = async (label: string) => {
-    await focusWindowWithToast(label);
+  // Bring an owning window to the foreground (#1926) and show the session's tab
+  // in it (#8683). The current window just shows the tab. The shared focus
+  // helper reports a failure with a Retry toast (#8682).
+  const handleFocusWindow = async (label: string, sessionId: string) => {
+    await showTabInWindow(label, { sessionId });
   };
 
   const handleKillLocal = async (id: string) => {
@@ -1141,7 +1141,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
                 }
                 badge={s.alive ? "alive" : "dead"}
                 owningWindow={resolveOwningWindow(s.id)}
-                onFocusWindow={handleFocusWindow}
+                onFocusWindow={(label) => handleFocusWindow(label, s.id)}
                 onKill={guardPersistentStop(s.title, isPersistentSession(s.id), () =>
                   handleKillLocal(s.id)
                 )}
@@ -1168,7 +1168,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
                 title={s.title}
                 badge={s.alive ? "spawned" : "dead"}
                 owningWindow={resolveOwningWindow(s.id)}
-                onFocusWindow={handleFocusWindow}
+                onFocusWindow={(label) => handleFocusWindow(label, s.id)}
                 onKill={() => handleKillLocal(s.id)}
               />
             ))}
@@ -1259,7 +1259,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
                   title={s.title}
                   badge={s.alive ? "alive" : "dead"}
                   owningWindow={resolveOwningWindow(s.id)}
-                  onFocusWindow={handleFocusWindow}
+                  onFocusWindow={(label) => handleFocusWindow(label, s.id)}
                   onKill={guardPersistentStop(s.title, isPersistentSession(s.id), () =>
                     handleKillProxy(a.id, s.id)
                   )}
@@ -1895,7 +1895,7 @@ export interface ConnectionRowProps {
    * single-window mode or an unclaimed session — the row then shows no chip.
    */
   owningWindow?: OwningWindow | null;
-  /** Bring the owning window to the foreground (#1926). */
+  /** Bring the owning window to the foreground and show the row's tab (#1926, #8683). */
   onFocusWindow?: (label: string) => void | Promise<void>;
   /** When omitted, no per-row kill button is rendered. */
   onKill?: () => void | Promise<void>;
@@ -1975,14 +1975,14 @@ export function ConnectionRow({
       )}
       {meta}
       {owningWindow && (
-        <Tooltip content={`Focus ${owningWindow.name}`} side="top">
+        <Tooltip content={`Go to its tab in ${owningWindow.name}`} side="top">
           <Button
             variant="ghost"
             size="sm"
             className="oc-row__window"
             icon={<AppWindow size={ICON_SIZE.xs} />}
             onClick={() => onFocusWindow?.(owningWindow.label)}
-            aria-label={`Focus ${owningWindow.name}`}
+            aria-label={`Go to its tab in ${owningWindow.name}`}
             data-testid="oc-row-window"
           >
             {owningWindow.name}

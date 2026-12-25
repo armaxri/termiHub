@@ -1,6 +1,6 @@
 import { useCallback, type ReactNode } from "react";
 import { useAppStore } from "@/store/appStore";
-import { showTerminal } from "@/utils/showTerminal";
+import { showTabPlace } from "@/utils/showTabInWindow";
 import { openRunPicker } from "@/services/contextCommands";
 import { useConnectSavedConnection } from "@/hooks/useConnectSavedConnection";
 import { useGuardedConnect } from "@/hooks/useGuardedConnect";
@@ -53,8 +53,9 @@ function runPaletteEntry(
   if (entry.kind === "command") {
     entry.run();
   } else if (entry.kind === "tab") {
-    // Its group, panel and tab come to the front, and a terminal takes focus.
-    showTerminal(entry.place.tab.id);
+    // Its group, panel and tab come to the front, and a terminal takes focus;
+    // a tab of another window brings that window to the front (#8683).
+    showTabPlace(entry.place);
   } else if (entry.kind === "automation") {
     // Without a terminal there is nothing to type into: ask where.
     if (run.runTarget === null) openRunPicker(entry.automationId);
@@ -90,8 +91,9 @@ function runPaletteEntry(
     const conn = entry.connection;
     browseFilesOf(openTabOfConnection(conn.id), (then) => void run.guardedConnect(conn, then));
   } else if (entry.openTab && !newSession) {
-    // Already open: go there rather than opening a second session (#7930).
-    showTerminal(entry.openTab.tab.id);
+    // Already open, here or in another window (#8683): go there rather than
+    // opening a second session (#7930).
+    showTabPlace(entry.openTab);
   } else {
     void run.connect(entry.connection);
   }
