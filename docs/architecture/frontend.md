@@ -144,6 +144,12 @@ coordinates them (`WindowManager`, `app/src-tauri/src/window/mod.rs`):
   move left without tabs closes; the main window stays. The backend refuses a hand-off to a window
   that is gone or hidden by the close flow, and the source keeps the tab and shows a failure toast
   with Retry.
+- **Merging windows.** "Move all tabs to window" (gear menu, command palette) runs
+  `moveAllTabsToWindow` (`app/src/store/moveAllTabsToWindow.ts`) over `handOffWindowTabs`, the bulk
+  hand-off the close dialog's **Move tabs** uses. The tabs that arrived leave every tab group
+  (`departedTabsLayout.ts`), and the move ends in `finishTabMove`. A part-way failure keeps the rest
+  and shows one toast with Retry, aimed at a new window that already took the first tabs. The gear
+  submenu and the tab menu's **Move to window** render the same `WindowPickerItems` rows.
 - **Tabs of other windows.** Every window, the session saver included, reports its layout slice
   (`report_window_layout`). The command palette reads all slices (`collect_window_layouts`) when it
   opens and lists the other windows' tabs after its own (`app/src/store/otherWindowTabs.ts`), built
