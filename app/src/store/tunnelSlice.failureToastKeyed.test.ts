@@ -226,6 +226,35 @@ describe("tunnelSlice — the start-failure toast belongs to its tunnel (#6248)"
     expect(toastMock.error).toHaveBeenCalledTimes(1);
   });
 
+  it("does not toast a failure the narrow window's open drawer shows on the row (#8777)", async () => {
+    // The drawer is what shows the sidebar here; `sidebarCollapsed` is the
+    // wide layout's and says nothing about it.
+    useAppStore.setState({
+      sidebarView: "services",
+      sidebarCollapsed: true,
+      sidebarNarrow: true,
+      sidebarDrawerOpen: true,
+    });
+    const t1 = makeTunnel("t1", "db");
+    pushView({ t1: makeState("t1", "disconnected") }, [t1]);
+    await failStart("t1", [t1]);
+    expect(toastMock.error).not.toHaveBeenCalled();
+    expect(toastMock.dismiss).toHaveBeenCalledWith("loading-1");
+  });
+
+  it("toasts the failure while the narrow window's drawer is closed (#8777)", async () => {
+    useAppStore.setState({
+      sidebarView: "services",
+      sidebarCollapsed: false,
+      sidebarNarrow: true,
+      sidebarDrawerOpen: false,
+    });
+    const t1 = makeTunnel("t1", "db");
+    pushView({ t1: makeState("t1", "disconnected") }, [t1]);
+    await failStart("t1", [t1]);
+    expect(toastMock.error).toHaveBeenCalledTimes(1);
+  });
+
   it("does not toast a failure the tunnel's open Activity shows", async () => {
     const t1 = makeTunnel("t1", "db");
     pushView({ t1: makeState("t1", "disconnected") }, [t1]);
