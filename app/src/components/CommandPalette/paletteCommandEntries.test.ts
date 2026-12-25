@@ -6,6 +6,7 @@ function context(overrides: Partial<PaletteCommandContext> = {}): PaletteCommand
     recordLabel: "Open a terminal and record",
     canBrowseFiles: false,
     canToggleFavorite: false,
+    canMoveAllTabs: false,
     bulkSelection: [],
     openBulkEdit: () => {},
     ...overrides,
@@ -54,5 +55,19 @@ describe("commandEntries", () => {
 
   it("makes Go to tab… open its sub-picker (#7930)", () => {
     expect(byKey(context(), "command:go-to-tab")).toMatchObject({ picker: "tabs" });
+  });
+
+  it("offers Move all tabs to window as a picker while this window has tabs (#8698)", () => {
+    expect(
+      byKey(context({ canMoveAllTabs: true }), "command:move-all-tabs-to-window")
+    ).toMatchObject({
+      label: "Move all tabs to window…",
+      available: true,
+      picker: "move-all-tabs",
+    });
+    expect(byKey(context(), "command:move-all-tabs-to-window")).toMatchObject({
+      available: false,
+      unavailableReason: "This window has no tabs",
+    });
   });
 });

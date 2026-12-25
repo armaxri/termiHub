@@ -465,12 +465,16 @@ running: nothing reconnects, and the scrollback comes along.
 - **Right-click a tab → Move to new window** moves it into a new window. With more than one window
   open, **Move to window** lists the other windows as destinations, each with its active tab and
   tab count.
+- **Merge a window into another**: **Move all tabs to window** in the gear menu, or
+  **Move all tabs to window…** in the command palette, moves every tab of this window into a new
+  window or one of the other windows, listed the same way.
 - **Drag a tab out of the window**: released over another termiHub window, it moves into that
   window; released over the desktop, it opens in a new window at the pointer.
 - After a move, the window the tab went to comes to the front with the tab shown. Moving the
   last tab out of an extra window, by menu or by dragging, closes that window; the main window
   stays open. If a move fails, for example because the other window just closed, the tab stays
-  where it was and a message offers Retry.
+  where it was and a message offers Retry. When only some tabs of a merge arrive, the others stay
+  and one message offers Retry.
 - In **Open Connections**, a session's window chip ("Window 2") brings that window to the front
   and shows the session's tab.
 - **Closing a window** that holds sessions which would end, or an editor with unsaved changes,

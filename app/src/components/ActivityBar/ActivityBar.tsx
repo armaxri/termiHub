@@ -45,6 +45,11 @@ import { getActionAccelerator } from "@/services/keybindings";
 import { quitApp } from "@/services/quitApp";
 import { isMac } from "@/utils/platform";
 import { ActivityBarItem } from "./ActivityBarItem";
+import { MoveAllTabsSubmenu } from "./MoveAllTabsSubmenu";
+import { listWindows } from "@/services/api";
+import type { WindowInfo } from "@/types/window";
+import { errorMessage } from "@/utils/errorMessage";
+import { frontendLog } from "@/utils/frontendLog";
 import { downMonitorLabel, useDownMonitorCount } from "@/components/NetworkTools/monitorDownAlerts";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { OPTIONAL_ITEMS, REQUIRED_ITEMS, isViewOffBySetting } from "./activityBarItems";
@@ -111,6 +116,16 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
   // Shift+Tab cross the bar in one press and come back to the active view.
   const rovingKeys = [...visibleItems.map((item) => item.view), LOGS_KEY, SETTINGS_KEY];
   const [focusedKey, setFocusedKey] = useState<string | null>(null);
+  // Open windows for "Move all tabs to window ▸" (#8698), read as the gear menu opens.
+  const [windows, setWindows] = useState<WindowInfo[]>([]);
+  const refreshWindowsOnOpen = (open: boolean) => {
+    if (!open) return;
+    listWindows()
+      .then(setWindows)
+      .catch((err: unknown) =>
+        frontendLog("multi_window", `listWindows failed: ${errorMessage(err)}`)
+      );
+  };
   const activeKey = sidebarCollapsed
     ? undefined
     : visibleItems.find((i) => i.view === sidebarView)?.view;
@@ -194,7 +209,7 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
                 <FileText size={ICON_SIZE.xl} strokeWidth={1.5} />
               </button>
             </Tooltip>
-            <DropdownMenuRoot>
+            <DropdownMenuRoot onOpenChange={refreshWindowsOnOpen}>
               <Tooltip content={settingsName} side={horizontal ? "bottom" : "right"}>
                 <DropdownMenuTrigger asChild>
                   <button
@@ -330,6 +345,7 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
                   <AppWindow size={ICON_SIZE.sm} />
                   New window
                 </MenuItem>
+                <MoveAllTabsSubmenu windows={windows} />
                 {showQuit && (
                   <MenuItem
                     onSelect={quitApp}
