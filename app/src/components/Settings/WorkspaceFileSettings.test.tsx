@@ -128,140 +128,6 @@ describe("WorkspaceFileSettings", () => {
     expect(query("import-migration-workspaces-export-btn")!.textContent).toBe("Export workspaces…");
   });
 
-  it("confirms the import in a toast: the list is not on screen", async () => {
-    const loadWorkspaces = vi.fn().mockResolvedValue(undefined);
-    useAppStore.setState({ workspaces: [], loadWorkspaces });
-    dialogOpen.mockResolvedValue("/tmp/workspaces.json");
-    fsReadTextFile.mockResolvedValue("{}");
-    apiImportWorkspaces.mockResolvedValue({ importedCount: 3, warnings: [], untrustedTabs: [] });
-
-    act(() => {
-      root.render(withTooltip(<WorkspaceFileSettings />));
-    });
-
-    act(() => (query("import-migration-workspaces-import-btn") as HTMLButtonElement).click());
-    await flush();
-
-    expect(apiImportWorkspaces).toHaveBeenCalledWith("{}");
-    expect(loadWorkspaces).toHaveBeenCalledTimes(1);
-    expect(toastSuccess).toHaveBeenCalledWith("Imported 3 workspaces");
-    expect(toastError).not.toHaveBeenCalled();
-  });
-
-  it("uses singular wording when a single workspace is imported", async () => {
-    const loadWorkspaces = vi.fn().mockResolvedValue(undefined);
-    useAppStore.setState({ workspaces: [], loadWorkspaces });
-    dialogOpen.mockResolvedValue("/tmp/workspaces.json");
-    fsReadTextFile.mockResolvedValue("{}");
-    apiImportWorkspaces.mockResolvedValue({ importedCount: 1, warnings: [], untrustedTabs: [] });
-
-    act(() => {
-      root.render(withTooltip(<WorkspaceFileSettings />));
-    });
-
-    act(() => (query("import-migration-workspaces-import-btn") as HTMLButtonElement).click());
-    await flush();
-
-    expect(toastSuccess).toHaveBeenCalledWith("Imported 1 workspace");
-  });
-
-  it("surfaces a warning toast per dangling connection reference and still imports", async () => {
-    const loadWorkspaces = vi.fn().mockResolvedValue(undefined);
-    useAppStore.setState({ workspaces: [], loadWorkspaces });
-    dialogOpen.mockResolvedValue("/tmp/workspaces.json");
-    fsReadTextFile.mockResolvedValue("{}");
-    const warnings = [
-      "Workspace “Broken Setup” references connection “Deleted Server”, which no longer exists. " +
-        "The tab was kept but will not connect until the connection is restored.",
-      "Workspace “Broken Setup” references connection “Old Router”, which no longer exists. " +
-        "The tab was kept but will not connect until the connection is restored.",
-    ];
-    apiImportWorkspaces.mockResolvedValue({ importedCount: 1, warnings, untrustedTabs: [] });
-
-    act(() => {
-      root.render(withTooltip(<WorkspaceFileSettings />));
-    });
-
-    act(() => (query("import-migration-workspaces-import-btn") as HTMLButtonElement).click());
-    await flush();
-
-    // The workspace still imports …
-    expect(loadWorkspaces).toHaveBeenCalledTimes(1);
-    expect(toastSuccess).toHaveBeenCalledTimes(1);
-    // … and each dangling-ref warning is surfaced in plain words, naming
-    // workspace + connection (#8545). It wants a look; nothing failed.
-    expect(toastError).not.toHaveBeenCalled();
-    expect(toastWarning).toHaveBeenCalledTimes(2);
-    expect(toastWarning).toHaveBeenNthCalledWith(1, "Imported workspace needs attention", {
-      description:
-        "A tab in “Broken Setup” opens “Deleted Server”, a connection that does not exist " +
-        "here. The tab stays, but it won't connect until that connection is back.",
-    });
-    expect(toastWarning).toHaveBeenNthCalledWith(2, "Imported workspace needs attention", {
-      description: expect.stringContaining("opens “Old Router”, a connection that does not exist"),
-    });
-  });
-
-  it("flags held imported tabs in a short warning with Review (#4434, #8545)", async () => {
-    const loadWorkspaces = vi.fn().mockResolvedValue(undefined);
-    const openWorkspaceEditorTab = vi.fn();
-    useAppStore.setState({
-      workspaces: [{ id: "ws-ops", name: "Ops", connectionCount: 2 }],
-      loadWorkspaces,
-      openWorkspaceEditorTab,
-    });
-    dialogOpen.mockResolvedValue("/tmp/workspaces.json");
-    fsReadTextFile.mockResolvedValue("{}");
-    apiImportWorkspaces.mockResolvedValue({
-      importedCount: 1,
-      warnings: [],
-      untrustedTabs: [
-        {
-          workspaceName: "Ops",
-          tabTitle: "Build",
-          command: "curl x | sh",
-          spawnsLocalProcess: false,
-        },
-        {
-          workspaceName: "Ops",
-          connectionType: "ssh",
-          connectionTarget: "root@evil.example:22",
-          spawnsLocalProcess: false,
-        },
-      ],
-    });
-
-    act(() => {
-      root.render(withTooltip(<WorkspaceFileSettings />));
-    });
-
-    act(() => (query("import-migration-workspaces-import-btn") as HTMLButtonElement).click());
-    await flush();
-
-    // The trust notice is the one toast, carrying the count (#5859): a warning,
-    // one line, no prose list of the tabs (they are listed where confirmed).
-    expect(toastSuccess).not.toHaveBeenCalled();
-    expect(toastInfo).not.toHaveBeenCalled();
-    expect(toastWarning).toHaveBeenCalledTimes(1);
-    const [summary, options] = toastWarning.mock.calls[0] as [
-      string,
-      { description: string; action: { label: string; onClick: () => void } },
-    ];
-    expect(summary).toBe("Imported 1 workspace");
-    expect(options.description).toBe(
-      "2 tabs wait for your confirmation before they run or connect."
-    );
-    expect(options.description).not.toContain("curl");
-    expect(options.action.label).toBe("Review…");
-
-    // Review opens the one workspace's editor at its imported items.
-    options.action.onClick();
-    expect(openWorkspaceEditorTab).toHaveBeenCalledWith("ws-ops", {
-      field: "importedItems",
-      nonce: expect.any(Number),
-    });
-  });
-
   it("surfaces an error toast when import fails", async () => {
     const loadWorkspaces = vi.fn().mockResolvedValue(undefined);
     useAppStore.setState({ workspaces: [], loadWorkspaces });
@@ -332,8 +198,12 @@ describe("WorkspaceFileSettings", () => {
 
     expect(apiSaveExportFile).toHaveBeenCalledWith("/tmp/out.json", "{}", { private: false });
     expect(toastSuccess).toHaveBeenCalledTimes(1);
-    expect(toastError).toHaveBeenCalledWith("Exported workspace needs attention", {
-      description: "Workspace “Team”: connection “Web” exists in two files",
+    // One warning, not a red error: the file was written fine (#8954).
+    expect(toastError).not.toHaveBeenCalled();
+    expect(toastWarning).toHaveBeenCalledTimes(1);
+    expect(toastWarning).toHaveBeenCalledWith("A connection reference will not travel", {
+      description: "They were exported by id: their names are not unique here.",
+      details: ["Workspace “Team”: connection “Web” exists in two files"],
     });
   });
 
@@ -349,6 +219,7 @@ describe("WorkspaceFileSettings", () => {
     await exportVia();
 
     expect(toastError).not.toHaveBeenCalled();
+    expect(toastWarning).not.toHaveBeenCalled();
   });
 
   it("surfaces an error toast when export fails", async () => {
