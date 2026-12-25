@@ -132,6 +132,11 @@ coordinates them (`WindowManager`, `app/src-tauri/src/window/mod.rs`):
 - **Gestures.** Tab ▸ **Move to window** and **Move to new window**, and dragging a tab out of the
   window: `window_at_drop_point` / `move_window_to_drop_point` (`commands/window_drop.rs`) drop it
   into the termiHub window under the pointer or open one there, clamped onto a visible monitor.
+  Every one-tab gesture ends in `moveTabToWindow` (`app/src/store/tabMoveFeedback.ts`): it focuses
+  an existing destination through the shared `focusWindowWithToast`, and a secondary window the
+  move left without tabs closes; the main window stays. The backend refuses a hand-off to a window
+  that is gone or hidden by the close flow, and the source keeps the tab and shows a failure toast
+  with Retry.
 - **Closing a window** with live tabs (`app/src/utils/windowClose.ts`): background and agent sessions
   detach and keep running; every other live session, including one still connecting, would end,
   so `CloseWindowDecisionDialog` asks first. It appears only when something would end.

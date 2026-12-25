@@ -460,6 +460,10 @@ running: nothing reconnects, and the scrollback comes along.
   open, **Move to window** lists the other windows (with their tab counts) as destinations.
 - **Drag a tab out of the window**: released over another termiHub window, it moves into that
   window; released over the desktop, it opens in a new window at the pointer.
+- After a move, the window the tab went to comes to the front with the tab shown. Moving the
+  last tab out of an extra window, by menu or by dragging, closes that window; the main window
+  stays open. If a move fails, for example because the other window just closed, the tab stays
+  where it was and a message offers Retry.
 - **Closing a window** that holds sessions which would end, or an editor with unsaved changes,
   asks first. It lists each session and what happens to it: sessions that run in the background
   (such as sessions on a remote agent) keep running, the others end. **Move tabs** moves
