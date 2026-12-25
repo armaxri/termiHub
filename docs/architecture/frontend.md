@@ -149,7 +149,10 @@ coordinates them (`WindowManager`, `app/src-tauri/src/window/mod.rs`):
   dialog's **Move tabs** uses (`app/src/store/handoffBatch.ts`). Sending stops at the first
   refusal; the tabs already sent leave this window through the same departure as a one-tab move,
   the rest stay with one failure toast and a Retry for them, and the move ends like a one-tab
-  move. All three menus render the one `MoveToWindowSubmenu`.
+  move. All three menus render the one `MoveToWindowSubmenu`. A group move stamps every record
+  with the group's name, color and panel tree (`moveGroup`, `app/src/store/movedGroupHandoff.ts`);
+  the destination's `hydrateHandoffTab` places each tab in the group that move built there,
+  adding a panel once one of its tabs arrived. Records without it land in the active panel.
 - **Closing a window** with live tabs (`app/src/utils/windowClose.ts`): background and agent sessions
   detach and keep running; every other live session, including one still connecting, would end,
   so `CloseWindowDecisionDialog` asks first. It appears only when something would end.

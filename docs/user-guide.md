@@ -470,8 +470,9 @@ running: nothing reconnects, and the scrollback comes along.
 - **Move several tabs at once**: right-click a tab group's chip and choose **Move group to
   window**, or right-click a tab and choose **Move all to window** to move every tab of its panel.
   Both offer **New window** and the other open windows. A group that moves out closes in the
-  window it left. If some tabs cannot move, the ones that did stay moved and one message says how
-  many did not, with Retry for those.
+  window it left and opens in the other window as a group with the same name, color and split
+  panels, even when that window already has a group with that name. If some tabs cannot move, the
+  ones that did stay moved and one message says how many did not, with Retry for those.
 - After a move, the window the tab went to comes to the front with the tab shown. Moving the
   last tab out of an extra window, by menu or by dragging, closes that window; the main window
   stays open. If a move fails, for example because the other window just closed, the tab stays
