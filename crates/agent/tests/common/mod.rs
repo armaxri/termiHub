@@ -351,11 +351,13 @@ pub async fn connect_daemon_socket(socket_path: &Path) -> tokio::net::UnixStream
     }
 }
 
-/// Pull `image` with the `docker` CLI, retrying a rate-limited (429) or
-/// transient registry error with backoff (#7210). Use the mirrored references
-/// from [`termihub_core::test_images`] (e.g. `ALPINE_LATEST`), which avoid
-/// Docker Hub's anonymous pull limit. `Err` names the registry and, for a
-/// throttled pull, the rate limit. Already-present images return at once.
+/// Pull `image` with the `docker` CLI from the first working test image
+/// source (#7210, #8809): ECR Public, then `mirror.gcr.io`, then Docker Hub
+/// ([`termihub_core::test_images::LIBRARY_MIRRORS`]), each retried with backoff
+/// on a rate-limited or transient error. A mirror's copy is tagged as `image`,
+/// so callers keep using `image`. Use the references from
+/// [`termihub_core::test_images`] (e.g. `ALPINE_LATEST`). `Err` lists every
+/// source and its registry error. Already-present images return at once.
 ///
 /// Forks under [`fork_guard`] and waits outside it, like every fork site here.
 #[allow(
@@ -364,7 +366,7 @@ pub async fn connect_daemon_socket(socket_path: &Path) -> tokio::net::UnixStream
 )]
 pub fn pull_test_image(image: &str) -> Result<(), String> {
     use std::process::{Command, Stdio};
-    use termihub_core::test_images::{pull_with_retry_blocking, PullPolicy};
+    use termihub_core::test_images::{pull_from_mirrors_blocking, PullPolicy};
 
     let run = |args: &[&str]| -> Result<std::process::Output, String> {
         let child = {
@@ -379,20 +381,26 @@ pub fn pull_test_image(image: &str) -> Result<(), String> {
             .and_then(|c| c.wait_with_output())
             .map_err(|e| format!("could not run docker {}: {e}", args.join(" ")))
     };
-    if run(&["image", "inspect", image]).is_ok_and(|out| out.status.success()) {
+    let run_ok = |args: &[&str]| -> Result<(), String> {
+        let out = run(args)?;
+        if out.status.success() {
+            Ok(())
+        } else {
+            Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+        }
+    };
+    if run_ok(&["image", "inspect", image]).is_ok() {
         return Ok(());
     }
-    pull_with_retry_blocking(
+    let pulled = pull_from_mirrors_blocking(
         image,
-        &PullPolicy::default(),
-        || {
-            let out = run(&["pull", image])?;
-            if out.status.success() {
-                Ok(())
-            } else {
-                Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
-            }
-        },
+        &PullPolicy::per_source(),
+        |source| run_ok(&["pull", source]),
         std::thread::sleep,
-    )
+    )?;
+    if pulled != image {
+        run_ok(&["tag", &pulled, image])
+            .map_err(|e| format!("pulled {pulled} but could not tag it as {image}: {e}"))?;
+    }
+    Ok(())
 }

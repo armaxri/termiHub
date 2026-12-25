@@ -1,0 +1,7 @@
+# Public images the Rust tests start (#8809). One reference per line; `#` starts
+# a comment. Must equal TEST_IMAGES in crates/core/src/test_images.rs (a unit
+# test checks it). CI keys its Docker image cache on this file and pre-pulls it
+# through scripts/internal/registry-mirror.sh test-images (ordered mirror
+# fallback: public.ecr.aws, mirror.gcr.io, docker.io).
+public.ecr.aws/docker/library/alpine:3
+public.ecr.aws/docker/library/alpine:latest
