@@ -81,7 +81,7 @@ fn live_distro() -> Option<String> {
         .map(|d| d.trim().to_string())
         .filter(|d| !d.is_empty())
         .or_else(|| {
-            detect_wsl_distros()
+            crate::session::shell::detect_wsl_distros()
                 .into_iter()
                 .find(|d| !d.starts_with("docker-desktop"))
         });
