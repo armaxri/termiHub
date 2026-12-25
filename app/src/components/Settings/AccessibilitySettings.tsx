@@ -25,6 +25,7 @@ import { DefaultNumberInput } from "./DefaultNumberInput";
 import { SettingDefaultMarker } from "./SettingDefaultMarker";
 import { SettingsField } from "./SettingsField";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
+import { INTERFACE_ZOOM_ANCHOR } from "./settingsAnchors";
 
 /** Visible label of each Reduce motion choice. */
 export const REDUCE_MOTION_LABELS: Record<ReduceMotionChoice, string> = {
@@ -206,6 +207,7 @@ export function AccessibilitySettings({
           {show("interfaceZoom") && (
             <SettingsField
               label="Interface size"
+              anchor={INTERFACE_ZOOM_ANCHOR}
               hint={`Zoom for the whole window. ${zoomShortcutText()}`}
               hintTestId="settings-interface-zoom-hint"
               error={zoomError}

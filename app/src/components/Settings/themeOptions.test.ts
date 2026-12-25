@@ -19,6 +19,12 @@ describe("themeOptions (#6680)", () => {
     expect(options.filter((o) => o.plugin).map((o) => o.label)).toEqual(["Deep Ocean"]);
   });
 
+  it("lists System first and says what it switches between (#8720)", () => {
+    expect(BUILTIN_THEME_OPTIONS[0]).toEqual({ value: "system", label: "System (dark or light)" });
+    expect(buildThemeOptions()[0].value).toBe("system");
+    expect(themeLabel("system")).toBe("System (dark or light)");
+  });
+
   it("labels built-in, custom and plugin settings", () => {
     expect(themeLabel("solarized-dark")).toBe("Solarized Dark");
     expect(themeLabel("custom:mine", [custom])).toBe("My theme");

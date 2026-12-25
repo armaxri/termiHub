@@ -36,6 +36,7 @@ const CUSTOM = {
   terminalOptions: {
     fontFamily: "Menlo",
     fontSize: 18,
+    lineHeight: 1.4,
     scrollbackBuffer: 5000,
     cursorStyle: "bar",
     cursorBlink: false,
@@ -79,6 +80,14 @@ describe("connection override notices on the Settings pages (#7894)", () => {
     );
   });
 
+  it("flags line height on Appearance (#8720)", () => {
+    setConnectionsViewForTest({ folders: [], connections: [CUSTOM] });
+    act(() => root.render(<AppearanceSettings settings={BASE} onChange={vi.fn()} />));
+    expect(q("connection-override-lineHeight")?.textContent).toContain(
+      "1 connection uses its own line height"
+    );
+  });
+
   it("flags scrollback, cursor, line ending and horizontal scrolling on Terminal", () => {
     setConnectionsViewForTest({ folders: [], connections: [CUSTOM] });
     act(() => root.render(<TerminalSettings settings={BASE} onChange={vi.fn()} />));
@@ -100,6 +109,7 @@ describe("connection override notices on the Settings pages (#7894)", () => {
   it.each([
     ["Appearance", "fontFamily", "Font family"],
     ["Appearance", "fontSize", "Font size"],
+    ["Appearance", "lineHeight", "Line height"],
     ["Terminal", "horizontalScrolling", "Default horizontal scrolling"],
     ["Terminal", "scrollbackBuffer", "Scrollback buffer"],
     ["Terminal", "cursorStyle", "Cursor style"],

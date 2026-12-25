@@ -57,7 +57,7 @@ describe("filterSettings with several words (#7139)", () => {
   });
 
   it("matches a word in the description, another in a keyword", () => {
-    // "Application color theme" (description) + "palette" (keyword).
-    expect(ids("application palette")).toContain("theme");
+    // "Colors of the app and the terminal" (description) + "palette" (keyword).
+    expect(ids("app palette")).toContain("theme");
   });
 });

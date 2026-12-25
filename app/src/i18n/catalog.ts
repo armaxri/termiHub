@@ -2588,6 +2588,7 @@ const en = {
   "settings.connectionOverride.openLabel": "Edit connection {name}",
   "settings.connectionOverride.setting.fontFamily": "font family",
   "settings.connectionOverride.setting.fontSize": "font size",
+  "settings.connectionOverride.setting.lineHeight": "line height",
   "settings.connectionOverride.setting.scrollbackBuffer": "scrollback buffer",
   "settings.connectionOverride.setting.cursorStyle": "cursor style",
   "settings.connectionOverride.setting.cursorBlink": "cursor blink",

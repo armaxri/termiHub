@@ -2,7 +2,7 @@
  * Which saved connections keep their own value for a terminal setting (#7894).
  *
  * A saved connection (local or hosted on a remote agent) can set its own font,
- * scrollback, cursor, line ending and horizontal scrolling. Settings lists them
+ * line height, scrollback, cursor, line ending and horizontal scrolling. Settings lists them
  * so a global change that does not reach those connections is not a surprise.
  */
 
@@ -19,6 +19,7 @@ export type ConnectionOverridableKey = keyof Pick<
   TerminalOptions,
   | "fontFamily"
   | "fontSize"
+  | "lineHeight"
   | "scrollbackBuffer"
   | "cursorStyle"
   | "cursorBlink"
