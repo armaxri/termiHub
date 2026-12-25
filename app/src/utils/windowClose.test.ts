@@ -13,6 +13,8 @@ import {
 } from "./windowClose";
 import type { TerminalTab } from "@/types/terminal";
 import type { WindowCloseSessionRow } from "@/types/window";
+import type { CommandActivity } from "@/services/commandMarks";
+import type { TabSessionLiveness } from "@/utils/tabLiveSession";
 
 /** Build a minimal terminal tab for classification tests. */
 function tab(overrides: Partial<TerminalTab>): TerminalTab {
@@ -85,6 +87,83 @@ describe("classifyWindowCloseSessions (#1903)", () => {
       connectionType: "ssh",
       contentType: "terminal",
     });
+  });
+});
+
+describe("classifyWindowCloseSessions — the one close rule (#8643)", () => {
+  const liveness: Record<string, TabSessionLiveness> = {
+    up: "live",
+    dropped: "reconnecting",
+    agent: "agentReconnecting",
+    dialing: "connecting",
+    gone: "none",
+  };
+  const livenessOf = (t: TerminalTab) => liveness[t.id] ?? "live";
+  const running = (): CommandActivity => ({ state: "running", command: "tail" });
+
+  it("ends a live session with its activity and leaves a reconnecting link out", () => {
+    const rows = classifyWindowCloseSessions(
+      [tab({ id: "up", sessionId: "s-up" }), tab({ id: "dropped", sessionId: "s-dropped" })],
+      new Set(),
+      running,
+      livenessOf
+    );
+    expect(rows.map((r) => [r.tabId, r.outcome, r.activity])).toEqual([
+      ["up", "terminate", { state: "running", program: "tail" }],
+    ]);
+  });
+
+  it("ends a reconnecting agent session with an unknown activity, not the stale marks", () => {
+    const rows = classifyWindowCloseSessions(
+      [tab({ id: "agent", sessionId: "s-agent" })],
+      new Set(),
+      running,
+      livenessOf
+    );
+    expect(rows).toMatchObject([
+      { tabId: "agent", outcome: "terminate", activity: { state: "unknown" } },
+    ]);
+  });
+
+  it("lists a connect only as a starting row, and an exited session not at all", () => {
+    const rows = classifyWindowCloseSessions(
+      [tab({ id: "dialing", sessionId: "s-old" }), tab({ id: "gone", sessionId: "s-gone" })],
+      new Set(["dialing", "gone"]),
+      running,
+      livenessOf
+    );
+    expect(rows).toMatchObject([{ tabId: "dialing", sessionId: null, starting: true }]);
+  });
+
+  it("a connect that is not starting here ends nothing", () => {
+    const rows = classifyWindowCloseSessions(
+      [tab({ id: "dialing", sessionId: "s-old" })],
+      new Set(),
+      running,
+      livenessOf
+    );
+    expect(rows).toEqual([]);
+  });
+
+  it("still detaches a background session", () => {
+    const rows = classifyWindowCloseSessions(
+      [tab({ id: "dropped", sessionId: "s1", persistentConnectionId: "pc" })],
+      new Set(),
+      running,
+      livenessOf
+    );
+    expect(rows).toMatchObject([{ tabId: "dropped", outcome: "detach" }]);
+  });
+
+  it("counts only the sessions the close ends in the button label", () => {
+    const rows = classifyWindowCloseSessions(
+      ["up", "dropped", "agent", "gone"].map((id) => tab({ id, sessionId: `s-${id}` })),
+      new Set(),
+      running,
+      livenessOf
+    );
+    const ended = rows.filter((r) => r.outcome === "terminate").length;
+    expect(windowCloseEndLabel("close", ended, 0)).toBe("Close and end 2 sessions");
   });
 });
 

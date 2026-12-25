@@ -1,4 +1,6 @@
 import { isMac } from "@/utils/platform";
+import { formatComboForDisplay } from "@/services/keybindings";
+import type { KeyCombo } from "@/types/keybindings";
 
 /**
  * The chord that moves focus into the toast list (sonner's `hotkey`, #5316).
@@ -19,4 +21,22 @@ import { isMac } from "@/utils/platform";
  */
 export function toastHotkey(mac: boolean = isMac()): string[] {
   return mac ? ["metaKey", "altKey", "KeyT"] : ["ctrlKey", "shiftKey", "F8"];
+}
+
+/** {@link toastHotkey} as the keybinding service's combo, for display. */
+export function toastHotkeyCombo(mac: boolean = isMac()): KeyCombo {
+  return mac ? { key: "T", meta: true, alt: true } : { key: "F8", ctrl: true, shift: true };
+}
+
+/**
+ * The toast hotkey as the rest of the app writes keys (#8590): `Cmd+Alt+T` on
+ * macOS, `Ctrl+Shift+F8` elsewhere — never sonner's raw `ctrl+shift+F8`.
+ */
+export function toastHotkeyLabel(mac: boolean = isMac()): string {
+  return formatComboForDisplay(toastHotkeyCombo(mac), mac);
+}
+
+/** The toast section's accessible name: "Notifications (Ctrl+Shift+F8)" (#8590). */
+export function toastRegionLabel(mac: boolean = isMac()): string {
+  return `Notifications (${toastHotkeyLabel(mac)})`;
 }

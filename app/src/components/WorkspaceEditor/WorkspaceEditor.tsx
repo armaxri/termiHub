@@ -608,12 +608,21 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
           <LayoutDesigner layout={activeGroup.layout} onChange={updateActiveGroupLayout} />
         </div>
 
-        <ImportedItemsSection tabGroupDefs={tabGroupDefs} />
+        <ImportedItemsSection
+          tabGroupDefs={tabGroupDefs}
+          reveal={
+            meta.focusRequest?.field === "importedItems" ? meta.focusRequest.nonce : undefined
+          }
+        />
 
         <WorkspaceSettingsSection
           value={settings}
           onChange={setSettings}
-          focusDefaultDirectory={meta.focusRequest?.nonce}
+          focusDefaultDirectory={
+            meta.focusRequest?.field === "defaultWorkingDirectory"
+              ? meta.focusRequest.nonce
+              : undefined
+          }
         />
       </ServiceEditorShell>
       {unsavedDialog}

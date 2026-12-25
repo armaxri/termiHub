@@ -227,8 +227,9 @@ them (the preview says so) when credential storage is off.
   hand-edited file cannot inject a key). A **merge** is a union by host, but a host already trusted
   here always keeps exactly its current keys — whatever conflict strategy is picked — and the
   preview lists those hosts; only **replace** adopts the backup's keys.
-- **SSH key details** — the display-only `ssh_known_hosts.meta.json` (each key's type and
-  trusted-on date) rides **best-effort** in the SSH section's optional `details` field
+- **Key and certificate details** — the display-only `ssh_known_hosts.meta.json` (each SSH key's
+  type and trusted-on date) and `rdp_known_hosts.meta.json` (each RDP certificate's subject and
+  trusted-on date) ride **best-effort** in their section's optional `details` field
   (`app/src-tauri/src/backup/key_details.rs`). A missing or unreadable file is backed up as no details;
   unusable or missing details in a backup are ignored. On
   restore the details file is staged with the trust store and keeps only details of keys the

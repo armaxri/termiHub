@@ -97,6 +97,7 @@ export function ThirdPartyNoticesDialog({ open, onOpenChange }: ThirdPartyNotice
       )}
       {state.kind === "error" && (
         <EmptyState
+          announce
           title="Could not load the license notices"
           description={state.message}
           data-testid="third-party-notices-error"

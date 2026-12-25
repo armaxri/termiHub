@@ -73,6 +73,7 @@ import {
 } from "./editorInput";
 import { isTestBridgeEnabled } from "@/testbridge/testMode";
 import { fireAndForget, frontendLog, frontendError } from "@/utils/frontendLog";
+import { saveAfterStorageChoice } from "@/utils/credentialStorageChoice";
 import { registerEditorBuffer, takeCarriedBuffer } from "@/utils/editorBufferRegistry";
 import "./FileEditor.css";
 import { errorMessage } from "@/utils/errorMessage";
@@ -393,6 +394,15 @@ export function FileEditor({
   const [sudoDialogOpen, setSudoDialogOpen] = useState(false);
   const [sudoAttempt, setSudoAttempt] = useState(1);
   const [sudoBusy, setSudoBusy] = useState(false);
+  // The attempt counter and the in-flight guard as refs (#8651): a second
+  // submit that arrives before React re-renders must neither start a second
+  // sudo try nor read a stale attempt number, so the count never skips.
+  const sudoAttemptRef = useRef(1);
+  const sudoInFlightRef = useRef(false);
+  const setSudoAttemptBoth = useCallback((n: number) => {
+    sudoAttemptRef.current = n;
+    setSudoAttempt(n);
+  }, []);
 
   // SFTP-only read-only fallback (#1330). When the file is read-only and the
   // connection has no exec channel, sudo elevation is impossible; the user may
@@ -400,6 +410,8 @@ export function FileEditor({
   // it locally.
   const [saveCopyDialogOpen, setSaveCopyDialogOpen] = useState(false);
   const [saveCopyBusy, setSaveCopyBusy] = useState(false);
+  // One copy write at a time (#8651): a repeated submit is ignored while one runs.
+  const saveCopyInFlightRef = useRef(false);
   // Connecting user's resolved remote home directory, used to pre-fill the
   // "Save a copy…" dialog with a likely-writable destination (#1535). Null
   // until resolved (or if resolution fails / the file is local).
@@ -1323,7 +1335,7 @@ export function FileEditor({
     // and the write only happens when the user authorizes it. The confirmed
     // success (and any deferred "Save and close") is therefore handled in
     // handleSudoSubmit, not here.
-    setSudoAttempt(1);
+    setSudoAttemptBoth(1);
     setSudoDialogOpen(true);
     return "prompting";
   }, [
@@ -1333,30 +1345,47 @@ export function FileEditor({
     hostLabel,
     attemptElevatedWrite,
     applyElevatedSuccess,
+    setSudoAttemptBoth,
   ]);
 
   // Handle a password submitted from the sudo prompt: verify it, then persist /
   // cache / re-prompt / give up per the outcome and the 3-attempt limit.
   const handleSudoSubmit = useCallback(
     async (password: string, opts: SudoAuthorizeOptions) => {
-      if (content === null) return;
+      if (content === null || sudoInFlightRef.current) return;
+      sudoInFlightRef.current = true;
       const bufferContent = content;
       setSudoBusy(true);
       setSaveError(null);
-      const outcome = await attemptElevatedWrite(password, bufferContent);
-      setSudoBusy(false);
+      let outcome: Awaited<ReturnType<typeof attemptElevatedWrite>>;
+      try {
+        outcome = await attemptElevatedWrite(password, bufferContent);
+      } finally {
+        sudoInFlightRef.current = false;
+        setSudoBusy(false);
+      }
 
       if (outcome === "success") {
         applyElevatedSuccess(bufferContent, password, opts.rememberForSession);
-        if (opts.persistToStore && credentialStoreUnlocked && hostLabel) {
+        if (opts.persistToStore && hostLabel) {
+          // Saved only once the write succeeded, as the connect prompt saves
+          // only once the connect succeeded: ask where to store it when no
+          // store is chosen yet, and ask to unlock a locked store (#8651).
           try {
-            await storeCredential(hostLabel, "sudo_password", password);
+            await saveAfterStorageChoice(async () => {
+              const status = useAppStore.getState().credentialStoreStatus;
+              if (status?.status === "locked" && !(await useAppStore.getState().requestUnlock())) {
+                frontendLog("file_editor", "sudo password not saved: store left locked");
+                return;
+              }
+              await storeCredential(hostLabel, "sudo_password", password);
+            });
           } catch (err) {
             frontendLog("file_editor", `failed to persist sudo password: ${errorMessage(err)}`);
           }
         }
         setSudoDialogOpen(false);
-        setSudoAttempt(1);
+        setSudoAttemptBoth(1);
         // The elevated write actually landed — only now honour a deferred
         // "Save and close" that opened this prompt.
         const closeReq = pendingSudoCloseRef.current;
@@ -1368,14 +1397,15 @@ export function FileEditor({
         // Non-password failure: dismiss the prompt, keep the buffer, show banner.
         // The save did not happen, so drop any deferred close and keep the tab.
         setSudoDialogOpen(false);
-        setSudoAttempt(1);
+        setSudoAttemptBoth(1);
         pendingSudoCloseRef.current = null;
         return;
       }
       // Wrong password: re-prompt until the attempt limit, then fall to #969.
-      if (sudoAttempt >= MAX_SUDO_ATTEMPTS) {
+      const attempt = sudoAttemptRef.current;
+      if (attempt >= MAX_SUDO_ATTEMPTS) {
         setSudoDialogOpen(false);
-        setSudoAttempt(1);
+        setSudoAttemptBoth(1);
         // Give up without a write: keep the buffer and drop any deferred close.
         pendingSudoCloseRef.current = null;
         setSaveError({
@@ -1388,15 +1418,14 @@ export function FileEditor({
         });
         return;
       }
-      setSudoAttempt((n) => n + 1);
+      setSudoAttemptBoth(attempt + 1);
     },
     [
       content,
       attemptElevatedWrite,
       applyElevatedSuccess,
-      credentialStoreUnlocked,
       hostLabel,
-      sudoAttempt,
+      setSudoAttemptBoth,
       closeTab,
       fileName,
     ]
@@ -1404,20 +1433,22 @@ export function FileEditor({
 
   const handleSudoCancel = useCallback(() => {
     setSudoDialogOpen(false);
-    setSudoAttempt(1);
+    setSudoAttemptBoth(1);
     // Cancelling the prompt means no write happened — abandon any deferred
     // "Save and close" so the tab (and its unsaved buffer) stays open.
     pendingSudoCloseRef.current = null;
-  }, []);
+  }, [setSudoAttemptBoth]);
 
   // Write the current buffer to a user-chosen writable remote path (#1330). The
   // original read-only file is untouched — this creates a separate copy, so the
   // buffer's dirty state is intentionally left as-is.
   const handleSaveCopySubmit = useCallback(
     async (destPath: string) => {
-      if (content === null || !advancedOps) return;
+      if (content === null || !advancedOps || saveCopyInFlightRef.current) return;
       // Retry writes the same buffer to the same path again (#7098).
       const writeCopy = async (): Promise<void> => {
+        if (saveCopyInFlightRef.current) return;
+        saveCopyInFlightRef.current = true;
         setSaveCopyBusy(true);
         const toastId = toast.loading(`Saving a copy to ${destPath}…`);
         try {
@@ -1438,6 +1469,7 @@ export function FileEditor({
             `save a copy of ${meta.filePath} failed: ${errorMessage(err)}`
           );
         } finally {
+          saveCopyInFlightRef.current = false;
           setSaveCopyBusy(false);
         }
       };
@@ -2131,7 +2163,6 @@ export function FileEditor({
         targetPath={meta.filePath}
         attempt={sudoAttempt}
         maxAttempts={MAX_SUDO_ATTEMPTS}
-        credentialStoreUnlocked={credentialStoreUnlocked}
         busy={sudoBusy}
         onSubmit={handleSudoSubmit}
         onCancel={handleSudoCancel}

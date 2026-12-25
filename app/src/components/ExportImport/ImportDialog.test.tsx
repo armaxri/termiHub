@@ -200,8 +200,25 @@ describe("ImportDialog", () => {
       await vi.advanceTimersByTimeAsync(0);
     });
 
-    expect(document.body.textContent).toContain("Wrong password. Please try again.");
+    expect(document.body.textContent).toContain("Wrong export passphrase. Please try again.");
     expect(document.body.textContent).not.toContain("Entschlüsselung fehlgeschlagen");
+  });
+
+  // #8646: the same name as the export dialog's "New export passphrase".
+  it("asks for the export passphrase by the export's name for it", async () => {
+    mockedPreview.mockResolvedValueOnce({
+      connectionCount: 1,
+      folderCount: 0,
+      agentCount: 0,
+      hasEncryptedCredentials: true,
+    });
+
+    await open("{}");
+
+    const labels = [...document.querySelectorAll(".ui-modal label")].map((l) => l.textContent);
+    expect(labels).toEqual(expect.arrayContaining([expect.stringContaining("Export passphrase")]));
+    expect(document.body.textContent).toContain("Enter the export passphrase to import them.");
+    expect(document.body.textContent).not.toContain("Export password");
   });
 
   it("shows the backend message on a non-password (other) error code", async () => {
@@ -225,7 +242,7 @@ describe("ImportDialog", () => {
     });
 
     expect(document.body.textContent).toContain("Failed to parse import data");
-    expect(document.body.textContent).not.toContain("Wrong password. Please try again.");
+    expect(document.body.textContent).not.toContain("Wrong export passphrase. Please try again.");
   });
 });
 

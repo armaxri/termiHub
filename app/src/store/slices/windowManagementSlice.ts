@@ -14,7 +14,13 @@ import {
 } from "../windowHelpers";
 import { newId } from "@/services/transport/ids";
 import { collectWindowTabs, getComposedLayout, withComposedLayout } from "../layoutHelpers";
-import { dirtyEditorTabs, tabCommandActivity } from "@/utils/tabLiveSession";
+import {
+  dirtyEditorTabs,
+  tabCommandActivity,
+  tabSessionLiveness,
+  type TabSessionLiveness,
+} from "@/utils/tabLiveSession";
+import { currentSessionView, effectiveExitedMap } from "@/store/sessionBridge";
 import { probeTabsActivity } from "@/utils/foregroundProbe";
 import { resolveCloseConfirm } from "@/utils/closeConfirm";
 import { currentSettingsView } from "@/store/settingsBridge";
@@ -383,6 +389,21 @@ function startingTabIds(state: AppState): Set<string> {
 }
 
 /**
+ * The one close rule (#8643) over the store's current maps, for the window
+ * close rows: a direct link that is reconnecting ends nothing, an agent
+ * session that is reconnecting may still run there.
+ */
+function windowTabLiveness(state: AppState): (tab: TerminalTab) => TabSessionLiveness {
+  const sessions = currentSessionView();
+  const maps = {
+    terminalExitedTabs: effectiveExitedMap(sessions),
+    terminalSpawnErrors: state.terminalSpawnErrors,
+    sessions,
+  };
+  return (tab) => tabSessionLiveness(tab, maps);
+}
+
+/**
  * Resolve once no create is in flight any more, or after `timeoutMs` (#5112).
  * Polls the store: a create settles when its {@link Terminal} clears it.
  */
@@ -538,11 +559,16 @@ export const createWindowManagementSlice: StateCreator<AppState, [], [], WindowM
     const starting = startingTabIds(get());
     // What runs in each session the close would end (#6805): the shell's marks,
     // else the local foreground probe (#6804), bounded by its timeout.
+    const livenessOf = windowTabLiveness(get());
     const probed = await probeTabsActivity(
-      tabs.filter((tab) => !tab.persistentConnectionId && !starting.has(tab.id))
+      tabs.filter((tab) => livenessOf(tab) === "live" && !starting.has(tab.id))
     );
-    const sessions = classifyWindowCloseSessions(tabs, starting, (tabId) =>
-      tabCommandActivity(tabId, probed)
+    const sessions = classifyWindowCloseSessions(
+      tabs,
+      starting,
+      (tabId) => tabCommandActivity(tabId, probed),
+      // The re-read after the probe: a session may have dropped meanwhile.
+      windowTabLiveness(get())
     );
     // Unsaved editors carry no session, so the session classification never
     // sees them; a dirty editor alone must still stop the close.
@@ -573,7 +599,10 @@ export const createWindowManagementSlice: StateCreator<AppState, [], [], WindowM
       return "prompt";
     }
     if (sessions.length === 0) {
-      // Empty window (no live sessions) — nothing to decide, just close.
+      // Nothing a close would end — nothing to decide, just close. A link
+      // that is reconnecting ends nothing (#8643) but may still hold a backend
+      // id: tear it down quietly, as a confirmed close would.
+      await get().endWindowSessions();
       return "proceed";
     }
     if (!windowCloseWouldLoseData(sessions)) {
@@ -607,8 +636,11 @@ export const createWindowManagementSlice: StateCreator<AppState, [], [], WindowM
     // Asked about once, in the window that owns them (#6028).
     const services = ownsServices ? servicesField(get()) : {};
     // The quit decides synchronously, so only the shells' marks name what runs.
-    const sessions = classifyWindowCloseSessions(tabs, startingTabIds(get()), (tabId) =>
-      tabCommandActivity(tabId)
+    const sessions = classifyWindowCloseSessions(
+      tabs,
+      startingTabIds(get()),
+      (tabId) => tabCommandActivity(tabId),
+      windowTabLiveness(get())
     );
     const dirtyEditors = dirtyEditorRows(tabs, get().editorDirtyTabs);
     const recording = recordingField(get());

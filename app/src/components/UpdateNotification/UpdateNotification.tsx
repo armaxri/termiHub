@@ -10,7 +10,7 @@ import { errorMessage } from "@/utils/errorMessage";
 import { showUndoToast } from "@/utils/undoableDelete";
 import { announce } from "@/services/announcer";
 import { formatActionBindings } from "@/services/keybindings";
-import { focusLandmarkRegion } from "@/services/landmarkFocus";
+import { reachSentence, returnFocusFrom } from "@/services/noticeFocus";
 import type { UpdateInfo } from "@/types/connection";
 import {
   DEVELOP_UPDATE_TITLE,
@@ -68,7 +68,8 @@ export function updateAnnouncement(
       : info.isSecurity
         ? `Security update: termiHub v${info.latestVersion} is available. Updating is strongly recommended.`
         : `termiHub v${info.latestVersion} is available.`;
-  return reachKeys ? `${what} Press ${reachKeys} to reach it.` : what;
+  const reach = reachSentence(reachKeys);
+  return reach ? `${what} ${reach}` : what;
 }
 
 /** Which stage the popup shows for `info`, from the in-app install state. */
@@ -79,20 +80,6 @@ function popupStage(
   if (!info || !isInAppUpdate(info) || install.version !== info.latestVersion) return "available";
   if (install.phase === "ready" || install.phase === "restarting") return "ready";
   return install.phase === "downloading" ? "downloading" : "available";
-}
-
-/**
- * Put focus back where it was before it entered the popup (#7172): `previous`
- * when it still stands, else the terminal area's entry point. Runs before the
- * popup unmounts, so focus is never dropped on the body.
- */
-function returnFocus(popup: Element, previous: HTMLElement | null): void {
-  if (previous && previous.isConnected && !popup.contains(previous)) {
-    previous.focus();
-    if (document.activeElement === previous) return;
-  }
-  const main = document.querySelector("main.terminal-view");
-  if (main) focusLandmarkRegion("terminal", main);
 }
 
 /**
@@ -180,7 +167,7 @@ export function UpdateNotification() {
       if (e.key !== "Escape" || e.defaultPrevented) return;
       e.preventDefault();
       e.stopPropagation();
-      returnFocus(popup, previous);
+      returnFocusFrom(popup, previous);
       previous = null;
       dismissUpdateNotification();
     };

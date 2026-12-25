@@ -143,6 +143,7 @@ export function SshTrustSettings({ visibleFields }: SshTrustSettingsProps) {
         ) : shown.length === 0 ? (
           <EmptyState
             variant="panel"
+            announce
             title={noResultsLabel("remembered hosts", query)}
             data-testid="ssh-trust-no-match"
           />

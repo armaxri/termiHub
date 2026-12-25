@@ -194,7 +194,9 @@ export function LanguageSelector({
               )}
             </MenuItem>
           ))}
-          {filtered.length === 0 && <EmptyState title={noResultsLabel("languages", search)} />}
+          {filtered.length === 0 && (
+            <EmptyState announce title={noResultsLabel("languages", search)} />
+          )}
         </div>
       </DropdownMenuContent>
     </DropdownMenuRoot>

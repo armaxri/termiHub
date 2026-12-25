@@ -342,6 +342,7 @@ export function FileTypeSettings({ visibleFields }: FileTypeSettingsProps) {
                 {visibleBuiltIns.length === 0 ? (
                   <EmptyState
                     variant="panel"
+                    announce
                     title={noResultsLabel("built-in mappings", builtInQuery)}
                     data-testid="file-type-builtin-no-match"
                   />

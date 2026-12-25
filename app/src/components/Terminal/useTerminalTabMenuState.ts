@@ -4,7 +4,7 @@ import { openRunPicker } from "@/services/contextCommands";
 import type { TerminalTab } from "@/types/terminal";
 import { runningAutomationOnTab } from "@/utils/automationTabBadge";
 import { deriveTabStatus } from "@/utils/tabStatus";
-import { tabHasLiveSession } from "@/utils/tabLiveSession";
+import { tabHoldsSession } from "@/utils/tabLiveSession";
 import { sessionMenuActionFor, type SessionMenuAction } from "./terminalTabMenuItems";
 import { useTerminalTabStatusMaps } from "./useTerminalTabStatusMaps";
 
@@ -32,7 +32,7 @@ export function useTerminalTabMenuState(
   const status = deriveTabStatus(maps, tab.id);
   return {
     sessionAction: sessionMenuActionFor(tab, status, !!maps.terminalSessionLost?.[tab.id]),
-    liveSession: tabHasLiveSession(tab, maps),
+    liveSession: tabHoldsSession(tab, maps),
     automationRunning: runningAutomationOnTab(macroPlayback, workflowRuns, tab.id) !== null,
   };
 }

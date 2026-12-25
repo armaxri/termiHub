@@ -310,8 +310,8 @@ describe("SecuritySettings", () => {
     });
 
     expect(query("change-master-password-current")).not.toBeNull();
-    expect(query("change-master-password-new")).not.toBeNull();
-    expect(query("change-master-password-confirm")).not.toBeNull();
+    expect(query("change-master-password-input")).not.toBeNull();
+    expect(query("change-master-password-confirm-input")).not.toBeNull();
     expect(query("change-master-password-confirm-btn")).not.toBeNull();
   });
 
@@ -472,8 +472,11 @@ describe("SecuritySettings", () => {
 
     await act(async () => {
       setInputValue(query("change-master-password-current") as HTMLInputElement, "oldpass12");
-      setInputValue(query("change-master-password-new") as HTMLInputElement, "newpass123");
-      setInputValue(query("change-master-password-confirm") as HTMLInputElement, "newpass123");
+      setInputValue(query("change-master-password-input") as HTMLInputElement, "newpass123");
+      setInputValue(
+        query("change-master-password-confirm-input") as HTMLInputElement,
+        "newpass123"
+      );
     });
 
     const confirmBtn = query("change-master-password-confirm-btn") as HTMLElement;
@@ -663,8 +666,11 @@ describe("SecuritySettings", () => {
 
     await act(async () => {
       setInputValue(query("change-master-password-current") as HTMLInputElement, "wrongpass1");
-      setInputValue(query("change-master-password-new") as HTMLInputElement, "newpass123");
-      setInputValue(query("change-master-password-confirm") as HTMLInputElement, "newpass123");
+      setInputValue(query("change-master-password-input") as HTMLInputElement, "newpass123");
+      setInputValue(
+        query("change-master-password-confirm-input") as HTMLInputElement,
+        "newpass123"
+      );
     });
 
     const confirmBtn = query("change-master-password-confirm-btn") as HTMLElement;

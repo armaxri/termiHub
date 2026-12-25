@@ -191,7 +191,6 @@ export function WorkflowRunOutput() {
         {lineCount === 0 ? (
           <EmptyState
             title={isRunning ? "Waiting for output…" : "No output"}
-            role={null}
             data-testid="workflow-run-output-empty"
           />
         ) : (

@@ -1,16 +1,6 @@
-import { useId } from "react";
-import { Check, Circle } from "lucide-react";
-import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
-import { InlineStatus, SecretField } from "@/components/ui";
-import {
-  MASTER_PASSWORD_MISMATCH_TEXT,
-  MIN_MASTER_PASSWORD_LENGTH,
-  masterPasswordRequirementHint,
-  showMasterPasswordMismatch,
-} from "@/utils/masterPasswordValidation";
+import { MIN_MASTER_PASSWORD_LENGTH } from "@/utils/masterPasswordValidation";
 import { MASTER_PASSWORD_NOT_RECOVERABLE_TEXT } from "@/utils/credentialStorageCopy";
-import { ICON_SIZE } from "@/components/ui/iconSize";
-import "./CredentialStorageChooser.css";
+import { NewSecretFields } from "./NewSecretFields";
 
 interface MasterPasswordSetupFieldsProps {
   password: string;
@@ -23,27 +13,18 @@ interface MasterPasswordSetupFieldsProps {
   inputClassName: string;
   /** Prefix of the inputs' test ids: `<prefix>-input` / `<prefix>-confirm-input`. */
   testIdPrefix?: string;
-  /**
-   * Show one live checklist under the second field — enough characters,
-   * passwords match — instead of the hint under the first field and the
-   * mismatch line (#5825). For a host whose submit stays disabled until both
-   * are met, so the list says why.
-   */
+  /** One live checklist under the second field instead of the hint and mismatch line (#5825). */
   checklist?: boolean;
+  /** Focus the new password (default). Off where another field comes first. */
+  autoFocus?: boolean;
 }
 
 /**
- * The master-password setup inputs — new password, confirmation, inline error —
- * shared by Settings ▸ Passwords and the first-use storage chooser (#5187), so
- * both set up the vault the same way.
- *
- * A one-line warning callout leads the inputs: a forgotten master password
- * cannot be recovered, and that must not hide in a grey paragraph (#5560).
- *
- * Each input has a persistent label (not a placeholder that disappears once
- * typed into), the first carries a live requirements hint, and the second an
- * inline mismatch error (#5552). With `checklist`, both requirements are one
- * live checklist under the second field instead (#5825).
+ * A new master password: the shared {@link NewSecretFields} with the master
+ * password's noun, its 8-character minimum and the warning that a forgotten
+ * master password cannot be recovered (#5560). Used by the first-use storage
+ * chooser and by Settings ▸ Passwords to set up and to change it (#5187,
+ * #8645), so all three ask for it the same way.
  */
 export function MasterPasswordSetupFields({
   password,
@@ -54,107 +35,23 @@ export function MasterPasswordSetupFields({
   inputClassName,
   testIdPrefix = "master-password",
   checklist = false,
+  autoFocus = true,
 }: MasterPasswordSetupFieldsProps) {
-  const baseId = useId();
-  const passwordId = `${baseId}-password`;
-  const confirmId = `${baseId}-confirm`;
-  const hintId = `${baseId}-hint`;
-  const checklistId = `${baseId}-checklist`;
-  const requirement = masterPasswordRequirementHint(password);
-  const mismatch = !checklist && showMasterPasswordMismatch(password, confirm);
-  // The live mismatch line already says it; do not repeat it as the submit error.
-  const submitError =
-    error && !((mismatch || checklist) && error === MASTER_PASSWORD_MISMATCH_TEXT) ? error : "";
-  const longEnough = password.length >= MIN_MASTER_PASSWORD_LENGTH;
-  const matches = password.length > 0 && password === confirm;
-
   return (
-    <>
-      <p className="credential-storage-warning" role="note" data-testid={`${testIdPrefix}-warning`}>
-        <MEANING_ICONS.warning
-          size={ICON_SIZE.sm}
-          className={`credential-storage-warning__icon ${MEANING_TONE_CLASS.warning}`}
-          aria-hidden="true"
-        />
-        <span>{MASTER_PASSWORD_NOT_RECOVERABLE_TEXT}</span>
-      </p>
-      <SecretField
-        label="Master password"
-        hint={
-          checklist ? undefined : (
-            <span
-              id={hintId}
-              data-testid={`${testIdPrefix}-hint`}
-              data-met={requirement.met || undefined}
-            >
-              {requirement.text}
-            </span>
-          )
-        }
-        fieldTestId={`${testIdPrefix}-field`}
-        id={passwordId}
-        inputClassName={inputClassName}
-        value={password}
-        onChange={(e) => onPasswordChange(e.target.value)}
-        aria-describedby={checklist ? checklistId : hintId}
-        autoFocus
-        data-testid={`${testIdPrefix}-input`}
-      />
-      <SecretField
-        label="Confirm password"
-        error={mismatch ? MASTER_PASSWORD_MISMATCH_TEXT : undefined}
-        errorTestId={`${testIdPrefix}-mismatch`}
-        fieldTestId={`${testIdPrefix}-confirm-field`}
-        id={confirmId}
-        inputClassName={inputClassName}
-        value={confirm}
-        onChange={(e) => onConfirmChange(e.target.value)}
-        aria-describedby={checklist ? checklistId : undefined}
-        data-testid={`${testIdPrefix}-confirm-input`}
-      />
-      {checklist && (
-        <ul
-          id={checklistId}
-          className="master-password-checklist"
-          aria-label="Master password requirements"
-          data-testid={`${testIdPrefix}-checklist`}
-        >
-          <ChecklistItem
-            met={longEnough}
-            text={`At least ${MIN_MASTER_PASSWORD_LENGTH} characters`}
-            testId={`${testIdPrefix}-checklist-length`}
-          />
-          <ChecklistItem
-            met={matches}
-            text="Passwords match"
-            testId={`${testIdPrefix}-checklist-match`}
-          />
-        </ul>
-      )}
-      {submitError && (
-        <InlineStatus
-          kind="error"
-          role="alert"
-          message={submitError}
-          testId={`${testIdPrefix}-error`}
-        />
-      )}
-    </>
-  );
-}
-
-/** One live requirement of {@link MasterPasswordSetupFields}' checklist (#5825). */
-function ChecklistItem({ met, text, testId }: { met: boolean; text: string; testId: string }) {
-  const Icon = met ? Check : Circle;
-  return (
-    <li
-      className="master-password-checklist__item"
-      data-met={met || undefined}
-      data-testid={testId}
-    >
-      <Icon size={ICON_SIZE.xs} className="master-password-checklist__icon" aria-hidden="true" />
-      <span>{text}</span>
-      <span className="sr-only">{met ? " (done)" : " (not yet)"}</span>
-    </li>
+    <NewSecretFields
+      secret={password}
+      confirm={confirm}
+      onSecretChange={onPasswordChange}
+      onConfirmChange={onConfirmChange}
+      kind="password"
+      noun="master password"
+      min={MIN_MASTER_PASSWORD_LENGTH}
+      warning={MASTER_PASSWORD_NOT_RECOVERABLE_TEXT}
+      checklist={checklist}
+      error={error}
+      autoFocus={autoFocus}
+      inputClassName={inputClassName}
+      testIdPrefix={testIdPrefix}
+    />
   );
 }

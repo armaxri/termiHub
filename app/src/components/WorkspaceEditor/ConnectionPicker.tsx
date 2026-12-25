@@ -293,12 +293,14 @@ export function ConnectionPicker({ onSelect, onCancel }: ConnectionPickerProps) 
 
         {!hasConnections && !hasAgents && (
           <EmptyState
+            announce
             title={noResultsLabel("connections", search)}
             data-testid="connection-picker-empty"
           />
         )}
         {!hasConnections && connections.length > 0 && hasAgents && (
           <EmptyState
+            announce
             title={noResultsLabel("saved connections", search)}
             data-testid="connection-picker-empty"
           />

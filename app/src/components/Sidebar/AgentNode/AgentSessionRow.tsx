@@ -119,6 +119,7 @@ export function AgentSessionRow({
             <OpenSessionMarker
               sessionId={session.sessionId}
               status={tabMark?.status ?? "connected"}
+              label={tabMark?.label}
             />
           )}
           {ended && (

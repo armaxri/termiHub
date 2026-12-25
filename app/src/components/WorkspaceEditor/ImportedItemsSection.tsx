@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ShieldAlert, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
@@ -16,6 +16,11 @@ import "./ImportedItemsSection.css";
 interface ImportedItemsSectionProps {
   /** The workspace's tab groups as currently edited. */
   tabGroupDefs: WorkspaceTabGroupDef[];
+  /**
+   * Scroll the section into view and focus it; a new value asks again. Set by
+   * the import notice's Review (#8545).
+   */
+  reveal?: number;
 }
 
 /**
@@ -26,7 +31,7 @@ interface ImportedItemsSectionProps {
  * it later needs a new confirmation. Renders nothing for a workspace with no
  * imported items, so locally created workspaces are unaffected.
  */
-export function ImportedItemsSection({ tabGroupDefs }: ImportedItemsSectionProps) {
+export function ImportedItemsSection({ tabGroupDefs, reveal }: ImportedItemsSectionProps) {
   const settings = useProjectedSettings();
   const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
   const items = useMemo(() => collectImportedItems(tabGroupDefs), [tabGroupDefs]);
@@ -51,6 +56,17 @@ export function ImportedItemsSection({ tabGroupDefs }: ImportedItemsSectionProps
     };
   }, [items]);
 
+  // The import notice's Review asked for this section (#8545). It waits for the
+  // loaded workspace: the section renders only once it has items.
+  const sectionRef = useRef<HTMLElement>(null);
+  const hasItems = items.length > 0;
+  useEffect(() => {
+    if (reveal === undefined || !hasItems) return;
+    const section = sectionRef.current;
+    section?.scrollIntoView?.({ block: "start" });
+    section?.focus();
+  }, [reveal, hasItems]);
+
   if (items.length === 0) return null;
 
   const confirm = async (item: ImportedItem) => {
@@ -63,7 +79,13 @@ export function ImportedItemsSection({ tabGroupDefs }: ImportedItemsSectionProps
   };
 
   return (
-    <section className="imported-items" data-testid="workspace-imported-items">
+    <section
+      ref={sectionRef}
+      className="imported-items"
+      data-testid="workspace-imported-items"
+      tabIndex={-1}
+      aria-label="Imported commands and connections"
+    >
       <div className="imported-items__header">
         <span className="workspace-editor__label">Imported commands and connections</span>
         <span className="imported-items__hint">

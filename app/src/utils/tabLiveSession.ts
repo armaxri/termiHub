@@ -1,10 +1,12 @@
 import { TerminalTab } from "@/types/terminal";
 import { getCommandMarkTracker, type CommandActivity } from "@/services/commandMarks";
+import { regionExited, type ProjectedSessionLifecycle } from "@/store/sessionBridge";
+import { connectOverlayIdentity } from "@/utils/connectStages";
 
 /**
  * The subset of the app store's tab-lifecycle maps needed to decide whether a
- * tab still holds a *live* backend session. Each is a `Record<tabId, …>`;
- * presence of the key is what matters.
+ * tab still holds a backend session. Each is a `Record<tabId, …>`; presence of
+ * the key is what matters.
  */
 export interface LiveSessionMaps {
   /** True when a tab's terminal session has exited. */
@@ -14,19 +16,102 @@ export interface LiveSessionMaps {
 }
 
 /**
- * Whether closing this tab would tear down a *live* session (SSH/serial/local
- * shell/telnet) — the destructive case that warrants a close confirmation.
+ * The maps the close rule ({@link tabSessionLiveness}) reads: the exit and
+ * spawn-error maps, plus each tab's projected `session-lifecycle` record
+ * (`currentSessionView()`), which says whether the link is up, still
+ * connecting or reconnecting (#8643).
+ */
+export interface CloseSessionMaps extends LiveSessionMaps {
+  sessions: Readonly<Record<string, ProjectedSessionLifecycle | undefined>>;
+}
+
+/** The tab fields the session rules read. */
+export type SessionTab = Pick<TerminalTab, "id" | "contentType" | "persistentConnectionId"> &
+  Partial<Pick<TerminalTab, "config">>;
+
+/**
+ * What closing a tab would end (#8643), the one rule every close confirm reads:
+ * the single-tab close, the bulk closes and the window close.
  *
- * A tab is considered live when it is a terminal tab that has not exited and did
- * not fail to spawn. Non-terminal tabs (editors, settings, log viewer, …) never
- * hold a session. Tabs attached to a *persistent* background session are also
- * excluded: closing them merely detaches the tab, leaving the backend process
- * running, so nothing is destroyed.
+ * - `none`: nothing. Not a terminal, a background session that only detaches,
+ *   or a session that exited or failed to start.
+ * - `connecting`: the first connect is still running. No session exists yet;
+ *   closing cancels the connect.
+ * - `reconnecting`: a direct link (SSH, Telnet, serial, local) dropped and the
+ *   reconnect runs. The far side's shell and its programs went with the link
+ *   (the strip says "Running programs are lost"); closing cancels the loop.
+ * - `agentReconnecting`: a session on a termiHub remote agent is reconnecting.
+ *   The agent reattaches it if it still runs, so the shell may still be alive
+ *   there, and closing ends it.
+ * - `live`: the session is up.
+ */
+export type TabSessionLiveness =
+  | "none"
+  | "connecting"
+  | "reconnecting"
+  | "agentReconnecting"
+  | "live";
+
+/**
+ * The close rule (#8643, see {@link TabSessionLiveness}). Only `live` and
+ * `agentReconnecting` hold a session a close would end
+ * ({@link livenessEndsSession}).
  *
  * @param tab  The tab to test.
- * @param maps The lifecycle maps (typically a slice of the app store).
+ * @param maps The lifecycle maps (a slice of the app store plus the projected
+ *             session view).
  */
-export function tabHasLiveSession(
+export function tabSessionLiveness(tab: SessionTab, maps: CloseSessionMaps): TabSessionLiveness {
+  if (!tabHoldsSession(tab, maps)) return "none";
+  const life = maps.sessions[tab.id];
+  if (regionExited(life)) return "none";
+  if (life && linkReconnecting(life)) {
+    return tab.config && connectOverlayIdentity(tab.config).viaAgent
+      ? "agentReconnecting"
+      : "reconnecting";
+  }
+  if (life?.status === "connecting") return "connecting";
+  return "live";
+}
+
+/** The link is down and a reconnect runs (status or the backoff loop). */
+function linkReconnecting(life: ProjectedSessionLifecycle): boolean {
+  return (
+    life.status === "reconnecting" ||
+    life.reconnect.phase === "waiting" ||
+    life.reconnect.phase === "connecting"
+  );
+}
+
+/** Whether a tab in this state holds a session that closing would end. */
+export function livenessEndsSession(liveness: TabSessionLiveness): boolean {
+  return liveness === "live" || liveness === "agentReconnecting";
+}
+
+/**
+ * Whether closing this tab would end a session (#8643): the destructive case
+ * that warrants a close confirmation. See {@link tabSessionLiveness}.
+ */
+export function tabHasLiveSession(tab: SessionTab, maps: CloseSessionMaps): boolean {
+  return livenessEndsSession(tabSessionLiveness(tab, maps));
+}
+
+/**
+ * Count how many tabs in a list hold a session a close would end, for the
+ * count-aware panel and tab-group close confirmations.
+ */
+export function countLiveSessions(tabs: ReadonlyArray<SessionTab>, maps: CloseSessionMaps): number {
+  return tabs.reduce((n, tab) => (tabHasLiveSession(tab, maps) ? n + 1 : n), 0);
+}
+
+/**
+ * Whether a terminal tab still holds a backend session at all, whatever its
+ * link is doing: a terminal tab that has not exited, did not fail to spawn and
+ * is not a background session. The tab menus offer Disconnect / End session
+ * by it, since that also cancels a connect or a reconnect. Close confirms use
+ * {@link tabSessionLiveness} instead.
+ */
+export function tabHoldsSession(
   tab: Pick<TerminalTab, "id" | "contentType" | "persistentConnectionId">,
   maps: LiveSessionMaps
 ): boolean {
@@ -38,22 +123,14 @@ export function tabHasLiveSession(
 }
 
 /**
- * Count how many tabs in a list hold a live session — used to make panel/tab
- * close confirmations count-aware.
- */
-export function countLiveSessions(
-  tabs: ReadonlyArray<Pick<TerminalTab, "id" | "contentType" | "persistentConnectionId">>,
-  maps: LiveSessionMaps
-): number {
-  return tabs.reduce((n, tab) => (tabHasLiveSession(tab, maps) ? n + 1 : n), 0);
-}
-
-/**
  * What runs in a tab's session (#6751), from its shell's OSC 133 command marks,
  * else from the local foreground-process probe's answer in `probed` (#6804, see
  * `withProbedActivity` in `@/utils/foregroundProbe`). `unknown` when neither
  * tells: no mounted terminal, a shell that does not report running commands
  * and no probe answer. Callers treat that like `running` (the safe default).
+ *
+ * This reads the marks whatever the link does; a close confirm reads
+ * {@link tabSessionActivity}, which ignores marks recorded before a drop.
  */
 export function tabCommandActivity(
   tabId: string,
@@ -62,6 +139,25 @@ export function tabCommandActivity(
   const marks = getCommandMarkTracker(tabId)?.commandActivity() ?? { state: "unknown" };
   if (marks.state !== "unknown") return marks;
   return probed?.get(tabId) ?? marks;
+}
+
+const UNKNOWN_ACTIVITY: CommandActivity = { state: "unknown" };
+
+/**
+ * What runs in a tab's session for a close confirm (#8643): the command marks
+ * and probe answer ({@link tabCommandActivity}) while the session is `live`.
+ * While an agent session reconnects, the marks date from before the drop and
+ * the probe cannot see the agent, so the answer is `unknown` (a close asks).
+ * A tab with no session to end runs nothing: `idle`.
+ */
+export function tabSessionActivity(
+  tabId: string,
+  liveness: TabSessionLiveness,
+  probed?: ReadonlyMap<string, CommandActivity>
+): CommandActivity {
+  if (liveness === "live") return tabCommandActivity(tabId, probed);
+  if (liveness === "agentReconnecting") return UNKNOWN_ACTIVITY;
+  return { state: "idle" };
 }
 
 /**

@@ -547,7 +547,9 @@ Open the **Workspaces** view in the Activity Bar.
   Import / export workspaces**; **Import or export…** in the toolbar's **⋯** menu opens it.
   **Export workspaces…** lists every workspace, all ticked; untick the ones to leave out.
   Commands and inline connections in an imported workspace are never run until you confirm them
-  on this computer (in the workspace editor, under **Imported commands and connections**).
+  on this computer (in the workspace editor, under **Imported commands and connections**). After
+  an import, a notice says how many tabs wait; its **Review…** opens that list. Until everything
+  is confirmed, the workspace's row carries the **Blocked** mark.
 - **Leave workspace** stops using the active workspace: its theme, font, default directory and
   environment variables stop applying, the global settings return and no row is marked
   **Active**. The open tabs stay open. It is in the active workspace's right-click menu, in the

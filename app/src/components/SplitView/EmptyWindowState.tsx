@@ -184,7 +184,6 @@ export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
     >
       <EmptyState
         variant="card"
-        role={undefined}
         icon={
           compact ? undefined : welcome ? (
             <Network size={ICON_SIZE.xl} strokeWidth={1.5} />

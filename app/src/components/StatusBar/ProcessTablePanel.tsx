@@ -200,6 +200,7 @@ export function ProcessTablePanel({
           />
         ) : error && processes.length === 0 ? (
           <EmptyState
+            announce
             title="Couldn't list processes"
             description={error}
             action={

@@ -220,10 +220,13 @@ export interface WorkspaceEditorMeta {
   focusRequest?: WorkspaceEditorFocusRequest;
 }
 
-/** A request to focus one field of the workspace editor (#6757). */
+/** A request to focus one field or section of the workspace editor (#6757, #8545). */
 export interface WorkspaceEditorFocusRequest {
-  /** The workspace setting, e.g. `defaultWorkingDirectory`. */
-  field: "defaultWorkingDirectory";
+  /**
+   * The workspace setting `defaultWorkingDirectory`, or `importedItems`: the
+   * imported commands and connections that wait for confirmation (#8545).
+   */
+  field: "defaultWorkingDirectory" | "importedItems";
   /** Distinguishes repeat requests for the same field. */
   nonce: number;
 }
@@ -569,6 +572,12 @@ export type SessionCloseConfirmRequest =
        * running". Absent when the tab is idle or its activity is unknown.
        */
       running?: { program: string | null };
+      /**
+       * Set when the tab's session runs on a termiHub remote agent and its link
+       * is reconnecting (#8643): the shell may still run on the agent, so the
+       * dialog says closing ends it there.
+       */
+      agentReconnecting?: boolean;
     }
   | {
       kind: "panel";

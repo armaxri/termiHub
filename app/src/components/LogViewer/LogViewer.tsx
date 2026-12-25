@@ -456,6 +456,7 @@ export function LogViewer({ isVisible }: LogViewerProps) {
           />
         ) : nothingShown && entries.length > 0 ? (
           <EmptyState
+            announce
             title={`${entriesNoun(entries.length)} hidden by the current filters`}
             action={showAllLevelsButton(showAllLevels)}
             data-testid="log-viewer-filtered-empty"

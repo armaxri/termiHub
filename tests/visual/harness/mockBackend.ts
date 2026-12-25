@@ -68,6 +68,11 @@ export interface VisualScenario {
    * them, and one more key matches no saved workspace.
    */
   importConfirmations?: boolean;
+  /**
+   * `ws-1` is the imported workspace with its two commands still held, none
+   * confirmed (#8545): its row carries the held mark.
+   */
+  importHeld?: boolean;
   /** The `tunnels` and `services` regions (#6028): servicesGallery.spec.ts. */
   serviceData?: { tunnels: unknown; services: unknown };
   /** Answer `list_network_interfaces` with these instead of one LAN address. */
@@ -1972,7 +1977,8 @@ export function handleCommand(cmd: string, args: Args): unknown {
       return populated ? WORKSPACES : [];
     case "load_workspace": {
       const id = String(args?.workspaceId ?? "");
-      if (id === IMPORTED_WORKSPACE.id && scenario.importConfirmations) return IMPORTED_WORKSPACE;
+      if (id === IMPORTED_WORKSPACE.id && (scenario.importConfirmations || scenario.importHeld))
+        return IMPORTED_WORKSPACE;
       const summary = WORKSPACES.find((ws) => ws.id === id);
       return summary ? { id, name: summary.name, tabGroups: [] } : null;
     }
