@@ -1,4 +1,5 @@
 use crate::utils::errors::TerminalError;
+use termihub_core::errors::FileErrorKind;
 use termihub_core::files::FileEntry;
 use termihub_core::util::quote_name::quote_name;
 

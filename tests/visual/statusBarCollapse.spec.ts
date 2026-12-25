@@ -115,7 +115,9 @@ async function boot(page: Page): Promise<void> {
   });
   await page.goto("/tests/visual/harness/index.html");
   await page.waitForFunction(() => window.__visual !== undefined);
-  await page.locator("[data-testid=sidebar]").waitFor();
+  // Under about 570 px the sidebar is a closed drawer (#8770), so wait for the
+  // status bar this spec grades, not the sidebar.
+  await page.locator("[data-testid=status-bar]").waitFor();
   await page.evaluate(
     ({ host, sessionId }) => {
       const [user, name] = host.split("@");
