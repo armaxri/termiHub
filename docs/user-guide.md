@@ -581,6 +581,11 @@ shells and other connections start fresh; programs that were running are not res
 scrollback is not kept. Background sessions on a remote agent kept running and their tabs
 reattach. Tabs that can no longer connect show as disconnected.
 
+After a crash, the next start says **termiHub quit unexpectedly last time** and what happened to
+the tabs: reopened (Always), waiting in **Reopen your tabs from before the crash?** (Ask), or not
+reopened (Never). **View report** opens the crash report, titled with its date and the version
+that crashed. **Settings → General → Crash reports** lists past reports the same way.
+
 ## Files
 
 termiHub works with files on this computer and on your servers (SSH/SFTP, FTP/FTPS, Docker containers, WSL and connections on a remote agent):
