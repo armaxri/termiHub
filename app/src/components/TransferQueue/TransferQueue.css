@@ -190,10 +190,10 @@
   white-space: nowrap;
 }
 
-/* The row's host (#8806): before the folder, cut before the folder's own name is. */
+/* The row's host (#8806): before the folder. The folder's parent gives way
+   first, then the host; the folder's own name is never cut. */
 .transfer-row__host {
   flex: 0 1 auto;
-  max-width: 50%;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -204,7 +204,16 @@
   white-space: pre;
 }
 
+/* A narrow panel keeps the host and the folder's own name, and drops the
+   folder's parent: the cell's tooltip still holds the whole path. */
+@container transfer-queue (max-width: 999px) {
+  .transfer-row__host-sep ~ .transfer-row__path-head {
+    display: none;
+  }
+}
+
 .transfer-row__path-head {
+  flex-shrink: 1000;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
