@@ -32,6 +32,7 @@ use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, warn};
 
 use crate::config::{ContainerMode, ContainerRuntime, DockerConfig, VolumeMount};
+use crate::connection::shared_fields;
 use crate::connection::{
     Capabilities, Condition, ConnectionType, FieldType, OutputReceiver, OutputSender, SelectOption,
     SettingsField, SettingsGroup, SettingsSchema,
@@ -60,7 +61,7 @@ pub use self::transfer::{
 use self::file_browser::DockerFileBrowser;
 use self::monitoring::docker_monitoring_provider;
 use self::process::docker_process_manager;
-use self::shell::{shell_command, AUTO_SHELL_LABEL};
+use self::shell::{shell_command, shell_suggestions, AUTO_SHELL_LABEL};
 
 use crate::output::early::EarlyOutput;
 
@@ -788,10 +789,11 @@ impl ConnectionType for Docker {
                     fields: vec![
                         SettingsField {
                             key: "containerMode".to_string(),
-                            label: "Container".to_string(),
+                            // Not "Container": that is the group's heading (#8757).
+                            label: "Start from".to_string(),
                             description: Some(
-                                "Start a new container from an image, or connect to a \
-                                 container that is already running"
+                                "Start a new container from an image, or connect to an \
+                                 existing container or Compose service"
                                     .to_string(),
                             ),
                             help_text: None,
@@ -804,7 +806,7 @@ impl ConnectionType for Docker {
                                     },
                                     SelectOption {
                                         value: "existing".to_string(),
-                                        label: "Existing (running) container".to_string(),
+                                        label: "Existing container".to_string(),
                                         description: None,
                                     },
                                     SelectOption {
@@ -822,11 +824,47 @@ impl ConnectionType for Docker {
                             visible_when: None,
                         },
                         SettingsField {
+                            key: "runtime".to_string(),
+                            label: "Runtime".to_string(),
+                            description: Some(
+                                "Container runtime to use (Auto detects Docker or Podman)"
+                                    .to_string(),
+                            ),
+                            help_text: None,
+                            field_type: FieldType::Select {
+                                options: vec![
+                                    SelectOption {
+                                        value: "auto".to_string(),
+                                        label: "Auto (detect)".to_string(),
+                                        description: None,
+                                    },
+                                    SelectOption {
+                                        value: "docker".to_string(),
+                                        label: "Docker".to_string(),
+                                        description: None,
+                                    },
+                                    SelectOption {
+                                        value: "podman".to_string(),
+                                        label: "Podman".to_string(),
+                                        description: None,
+                                    },
+                                ],
+                            },
+                            required: false,
+                            default: Some(serde_json::json!("auto")),
+                            placeholder: None,
+                            supports_env_expansion: false,
+                            supports_tilde_expansion: false,
+                            // Right under the mode: the container lists below
+                            // are fetched from this runtime (#8757).
+                            visible_when: None,
+                        },
+                        SettingsField {
                             key: "existingContainer".to_string(),
                             label: "Existing container".to_string(),
                             description: Some(
-                                "Name or ID of the already-running container to open a \
-                                 shell in — pick one of the listed containers or type it"
+                                "Name or ID of the container to open a shell in — pick one \
+                                 of the listed containers or type it"
                                     .to_string(),
                             ),
                             help_text: None,
@@ -897,12 +935,16 @@ impl ConnectionType for Docker {
                             key: "shell".to_string(),
                             label: "Shell".to_string(),
                             description: Some(
-                                "Shell to use inside the container. Empty: bash when the \
-                                 container has it, else sh"
+                                "Shell to run inside the container. Pick one or type a \
+                                 path. Empty: bash when the container has it, else sh"
                                     .to_string(),
                             ),
                             help_text: None,
-                            field_type: FieldType::Text,
+                            // Suggestions, not a closed list: any shell the image
+                            // has can be typed (#8757).
+                            field_type: FieldType::Combobox {
+                                options: shell_suggestions(),
+                            },
                             required: false,
                             default: None,
                             // The placeholder says what an empty field does, so it
@@ -913,19 +955,12 @@ impl ConnectionType for Docker {
                             visible_when: None,
                         },
                         SettingsField {
-                            key: "workingDirectory".to_string(),
-                            label: "Working directory".to_string(),
-                            description: Some(
-                                "Initial working directory inside the container".to_string(),
-                            ),
-                            help_text: None,
+                            // A path inside the container: typed, no host file
+                            // chooser. The key stays `workingDirectory` (#8757).
                             field_type: FieldType::Text,
-                            required: false,
-                            default: None,
                             placeholder: Some("/workspace".to_string()),
                             supports_env_expansion: false,
-                            supports_tilde_expansion: true,
-                            visible_when: None,
+                            ..shared_fields::starting_directory("workingDirectory")
                         },
                         SettingsField {
                             key: "removeOnExit".to_string(),
@@ -946,40 +981,6 @@ impl ConnectionType for Docker {
                             // instead of claiming it would remove it (#6644).
                             visible_when: Some(new_container_mode_only()),
                         },
-                        SettingsField {
-                            key: "runtime".to_string(),
-                            label: "Runtime".to_string(),
-                            description: Some(
-                                "Container runtime to use (Auto detects Docker or Podman)"
-                                    .to_string(),
-                            ),
-                            help_text: None,
-                            field_type: FieldType::Select {
-                                options: vec![
-                                    SelectOption {
-                                        value: "auto".to_string(),
-                                        label: "Auto (detect)".to_string(),
-                                        description: None,
-                                    },
-                                    SelectOption {
-                                        value: "docker".to_string(),
-                                        label: "Docker".to_string(),
-                                        description: None,
-                                    },
-                                    SelectOption {
-                                        value: "podman".to_string(),
-                                        label: "Podman".to_string(),
-                                        description: None,
-                                    },
-                                ],
-                            },
-                            required: false,
-                            default: Some(serde_json::json!("auto")),
-                            placeholder: None,
-                            supports_env_expansion: false,
-                            supports_tilde_expansion: false,
-                            visible_when: None,
-                        },
                     ],
                 },
                 SettingsGroup {
@@ -987,21 +988,7 @@ impl ConnectionType for Docker {
                     key: "environment".to_string(),
                     label: "Environment".to_string(),
                     fields: vec![
-                        SettingsField {
-                            key: "envVars".to_string(),
-                            label: "Variables".to_string(),
-                            description: Some(
-                                "Environment variables to set inside the container".to_string(),
-                            ),
-                            help_text: None,
-                            field_type: FieldType::KeyValueList,
-                            required: false,
-                            default: None,
-                            placeholder: None,
-                            supports_env_expansion: true,
-                            supports_tilde_expansion: false,
-                            visible_when: None,
-                        },
+                        shared_fields::environment_variables("envVars"),
                         SettingsField {
                             key: "volumes".to_string(),
                             label: "Volumes".to_string(),
@@ -1808,14 +1795,72 @@ mod tests {
             keys,
             vec![
                 "containerMode",
+                "runtime",
                 "existingContainer",
                 "composeService",
                 "image",
                 "shell",
                 "workingDirectory",
                 "removeOnExit",
-                "runtime"
             ]
+        );
+    }
+
+    #[test]
+    fn schema_runtime_comes_right_after_the_mode() {
+        // The container lists are fetched from the runtime, so it is picked
+        // before them (#8757).
+        let schema = Docker::new().settings_schema();
+        let keys: Vec<&str> = schema.groups[0]
+            .fields
+            .iter()
+            .map(|f| f.key.as_str())
+            .collect();
+        assert_eq!(&keys[..2], &["containerMode", "runtime"]);
+    }
+
+    #[test]
+    fn schema_mode_label_does_not_repeat_the_group_heading() {
+        let schema = Docker::new().settings_schema();
+        let group = &schema.groups[0];
+        let mode = group
+            .fields
+            .iter()
+            .find(|f| f.key == "containerMode")
+            .unwrap();
+        assert_ne!(mode.label, group.label);
+        assert_eq!(mode.label, "Start from");
+    }
+
+    #[test]
+    fn schema_shared_fields_use_the_shared_labels() {
+        use crate::connection::shared_fields::{
+            ENVIRONMENT_VARIABLES_DESCRIPTION, ENVIRONMENT_VARIABLES_LABEL,
+            STARTING_DIRECTORY_DESCRIPTION, STARTING_DIRECTORY_LABEL,
+        };
+        let schema = Docker::new().settings_schema();
+        let field = |key: &str| {
+            schema
+                .groups
+                .iter()
+                .flat_map(|g| g.fields.iter())
+                .find(|f| f.key == key)
+                .unwrap()
+                .clone()
+        };
+        let wd = field("workingDirectory");
+        assert_eq!(wd.label, STARTING_DIRECTORY_LABEL);
+        assert_eq!(
+            wd.description.as_deref(),
+            Some(STARTING_DIRECTORY_DESCRIPTION)
+        );
+        // A path inside the container: typed, not a host file chooser.
+        assert!(matches!(wd.field_type, FieldType::Text));
+        let env = field("envVars");
+        assert_eq!(env.label, ENVIRONMENT_VARIABLES_LABEL);
+        assert_eq!(
+            env.description.as_deref(),
+            Some(ENVIRONMENT_VARIABLES_DESCRIPTION)
         );
     }
 
@@ -2015,7 +2060,14 @@ mod tests {
             .find(|f| f.key == "shell")
             .unwrap();
         assert!(!shell.required);
-        assert!(matches!(shell.field_type, FieldType::Text));
+        // A combobox: Auto plus the common shells, any other typed (#8757).
+        match &shell.field_type {
+            FieldType::Combobox { options } => {
+                let values: Vec<&str> = options.iter().map(|o| o.value.as_str()).collect();
+                assert_eq!(values, vec!["", "bash", "sh", "zsh", "ash"]);
+            }
+            other => panic!("expected a combobox, got {other:?}"),
+        }
         // The placeholder says what an empty field does (#6644, #6994).
         assert_eq!(shell.placeholder.as_deref(), Some("Auto (bash, else sh)"));
         assert!(shell.description.as_deref().unwrap().contains("bash"));

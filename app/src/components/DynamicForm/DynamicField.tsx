@@ -11,10 +11,12 @@ import type { DockerContainerInfo } from "@/services/api";
 import {
   composeServicesFromContainers,
   groupContainersByComposeProject,
+  runningFirst,
 } from "./dockerContainerGroups";
 import { PasswordInput } from "@/components/PasswordInput/PasswordInput";
 import {
   Button,
+  Chip,
   Field,
   HelpTip,
   Input,
@@ -29,6 +31,7 @@ import { fieldPlatformLimitation } from "@/utils/platformFieldSupport";
 import { SavedConnectionField, type SavedConnectionContext } from "./SavedConnectionField";
 import { SerialPortField } from "./SerialPortField";
 import { BaudRateField } from "./BaudRateField";
+import { ComboboxField } from "./ComboboxField";
 import { EnableCredentialStorageButton } from "@/components/CredentialStorage";
 import {
   STORAGE_OFF_TEXT,
@@ -490,6 +493,17 @@ function renderFieldInput(
     case "baudRate":
       return (
         <BaudRateField
+          field={field}
+          value={value}
+          onChange={onChange}
+          options={fieldType.options}
+          a11y={a11y}
+          testIdBase={testIdBase}
+        />
+      );
+    case "combobox":
+      return (
+        <ComboboxField
           field={field}
           value={value}
           onChange={onChange}
@@ -1245,7 +1259,10 @@ function DockerContainerField({
   // they can switch, rather than filtering it down to the single match.
   const exact = containers.some((c) => c.name === currentValue || c.id === currentValue);
   const shown = exact ? containers : containers.filter((c) => containerMatches(c, currentValue));
-  const groups = groupContainersByComposeProject(shown);
+  // Running containers first, so the ones a shell can open in right away
+  // lead the list; stopped ones follow, marked (#8757).
+  const groups = runningFirst(groupContainersByComposeProject(shown));
+  const picked = containers.find((c) => c.name === currentValue || c.id === currentValue);
 
   const renderOption = (c: DockerContainerInfo) => {
     const selected = c.name === currentValue || c.id === currentValue;
@@ -1275,9 +1292,15 @@ function DockerContainerField({
             )}
           </span>
           <span className="settings-form__container-meta">
+            {!c.running && (
+              <Chip
+                label={t("connection.containerList.stopped")}
+                data-testid={`${testIdBase}-stopped-${c.name}`}
+              />
+            )}
             {c.image}
             {c.image && " · "}
-            {c.running ? c.status || "running" : `not running (${c.status || c.state})`}
+            {c.running ? c.status || "running" : c.status || c.state}
           </span>
         </button>
       </li>
@@ -1287,6 +1310,13 @@ function DockerContainerField({
   return (
     <>
       {header}
+      {picked && !picked.running && (
+        // A stopped pick still works: connecting offers "Start container and
+        // connect" (#8757), so say so instead of letting it look broken.
+        <p className="settings-form__hint" role="status" data-testid={`${testIdBase}-stopped-hint`}>
+          {t("connection.containerList.stoppedPicked")}
+        </p>
+      )}
       {list.status === "loaded" && containers.length === 0 && (
         <p className="settings-form__hint" data-testid={`${testIdBase}-empty`}>
           No containers found.
