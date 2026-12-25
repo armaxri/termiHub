@@ -20,8 +20,8 @@ use support::golden::{from, run_golden_suite};
 use termihub_core::layout::panel_tree::{
     count_tabs_in_tree, edge_to_split, find_adjacent_leaf, find_leaf, find_leaf_by_tab,
     get_all_leaves, get_panel_active_session_id, is_window_empty, mark_active_leaf,
-    normalize_sizes, remove_leaf, simplify_tree, split_leaf, Direction, DropEdge, FocusDirection,
-    LeafPanel, PanelNode, Position, TabGroup,
+    merge_target_leaf, normalize_sizes, remove_leaf, simplify_tree, split_leaf, Direction,
+    DropEdge, FocusDirection, LeafPanel, PanelNode, Position, TabGroup,
 };
 
 fn leaf_opt_to_value(leaf: Option<&LeafPanel>) -> Value {
@@ -78,6 +78,10 @@ fn run_case(operation: &str, case: &Value) -> Value {
         "removeLeaf" => {
             let root: PanelNode = from(input);
             node_opt_to_value(remove_leaf(&root, args["leafId"].as_str().unwrap()))
+        }
+        "mergeTargetLeaf" => {
+            let root: PanelNode = from(input);
+            leaf_opt_to_value(merge_target_leaf(&root, args["leafId"].as_str().unwrap()))
         }
         "splitLeaf" => {
             let root: PanelNode = from(input);

@@ -195,11 +195,107 @@ fn remove_leaf_redistributes_sizes() {
     match result {
         PanelNode::Split(s) => {
             assert_eq!(s.children.len(), 2);
-            let total: f64 = s.sizes.as_ref().unwrap().iter().sum();
-            assert!((total - 100.0).abs() < 1e-9);
+            // The next sibling takes the whole removed share (#8863).
+            assert_eq!(s.sizes.as_deref(), Some(&[75.0, 25.0][..]));
         }
         _ => panic!("expected split"),
     }
+}
+
+/// A 60/20/20 row of leaves `a | b | c`.
+fn sized_row() -> PanelNode {
+    PanelNode::Split(SplitContainer {
+        sizes: Some(vec![60.0, 20.0, 20.0]),
+        ..make_split(
+            "row",
+            Direction::Horizontal,
+            vec![
+                leaf_node("a", &[]),
+                leaf_node("b", &[]),
+                leaf_node("c", &[]),
+            ],
+        )
+    })
+}
+
+fn sizes_after_removing(root: &PanelNode, leaf_id: &str) -> Vec<f64> {
+    match remove_leaf(root, leaf_id) {
+        Some(PanelNode::Split(s)) => s.sizes.expect("sizes kept"),
+        other => panic!("expected split, got {other:?}"),
+    }
+}
+
+#[test]
+fn remove_leaf_gives_the_freed_share_to_the_merge_neighbour_only() {
+    let row = sized_row();
+    assert_eq!(sizes_after_removing(&row, "a"), [80.0, 20.0]);
+    assert_eq!(sizes_after_removing(&row, "b"), [80.0, 20.0]);
+    assert_eq!(sizes_after_removing(&row, "c"), [60.0, 40.0]);
+}
+
+#[test]
+fn remove_leaf_gives_a_nested_neighbour_split_the_whole_share_in_its_slot() {
+    let inner = PanelNode::Split(SplitContainer {
+        sizes: Some(vec![50.0, 50.0]),
+        ..make_split(
+            "inner",
+            Direction::Vertical,
+            vec![leaf_node("i1", &[]), leaf_node("i2", &[])],
+        )
+    });
+    let root = PanelNode::Split(SplitContainer {
+        sizes: Some(vec![30.0, 30.0, 40.0]),
+        ..make_split(
+            "outer",
+            Direction::Horizontal,
+            vec![inner.clone(), leaf_node("x", &[]), leaf_node("y", &[])],
+        )
+    });
+    let PanelNode::Split(result) = remove_leaf(&root, "x").unwrap() else {
+        panic!("expected split");
+    };
+    assert_eq!(result.sizes.as_deref(), Some(&[60.0, 40.0][..]));
+    assert_eq!(
+        result.children[0], inner,
+        "the neighbour split itself is untouched"
+    );
+}
+
+#[test]
+fn merge_target_leaf_is_the_neighbour_before_else_after() {
+    let row = sized_row();
+    let target = |id: &str| merge_target_leaf(&row, id).map(|l| l.id.clone());
+    assert_eq!(target("a").as_deref(), Some("b"));
+    assert_eq!(target("b").as_deref(), Some("a"));
+    assert_eq!(target("c").as_deref(), Some("b"));
+    assert_eq!(target("absent"), None);
+    assert!(merge_target_leaf(&leaf_node("solo", &[]), "solo").is_none());
+}
+
+#[test]
+fn merge_target_leaf_enters_a_neighbour_split_at_its_last_focused_leaf() {
+    let inner = PanelNode::Split(SplitContainer {
+        last_active_leaf_id: Some("i1".to_string()),
+        ..make_split(
+            "inner",
+            Direction::Vertical,
+            vec![leaf_node("i1", &[]), leaf_node("i2", &[])],
+        )
+    });
+    let root = split_node(
+        "outer",
+        Direction::Horizontal,
+        vec![inner, leaf_node("x", &[])],
+    );
+    assert_eq!(
+        merge_target_leaf(&root, "x").map(|l| l.id.as_str()),
+        Some("i1")
+    );
+    // A leaf inside the nested split merges within it.
+    assert_eq!(
+        merge_target_leaf(&root, "i2").map(|l| l.id.as_str()),
+        Some("i1")
+    );
 }
 
 #[test]
