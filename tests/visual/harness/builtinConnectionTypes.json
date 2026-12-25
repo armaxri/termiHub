@@ -1115,6 +1115,30 @@
               "supportsTildeExpansion": false
             },
             {
+              "description": "Docker image to use (e.g., ubuntu:22.04)",
+              "fieldType": {
+                "type": "text"
+              },
+              "key": "image",
+              "label": "Image",
+              "placeholder": "ubuntu:22.04",
+              "required": true,
+              "supportsEnvExpansion": true,
+              "supportsTildeExpansion": false,
+              "visibleWhen": {
+                "allOf": [
+                  {
+                    "equals": "compose",
+                    "field": "containerMode",
+                    "negate": true
+                  }
+                ],
+                "equals": "existing",
+                "field": "containerMode",
+                "negate": true
+              }
+            },
+            {
               "default": "auto",
               "description": "Container runtime to use (Auto detects Docker or Podman)",
               "fieldType": {
@@ -1170,30 +1194,6 @@
               "visibleWhen": {
                 "equals": "compose",
                 "field": "containerMode"
-              }
-            },
-            {
-              "description": "Docker image to use (e.g., ubuntu:22.04)",
-              "fieldType": {
-                "type": "text"
-              },
-              "key": "image",
-              "label": "Image",
-              "placeholder": "ubuntu:22.04",
-              "required": true,
-              "supportsEnvExpansion": true,
-              "supportsTildeExpansion": false,
-              "visibleWhen": {
-                "allOf": [
-                  {
-                    "equals": "compose",
-                    "field": "containerMode",
-                    "negate": true
-                  }
-                ],
-                "equals": "existing",
-                "field": "containerMode",
-                "negate": true
               }
             },
             {

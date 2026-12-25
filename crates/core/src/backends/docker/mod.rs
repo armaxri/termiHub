@@ -824,6 +824,27 @@ impl ConnectionType for Docker {
                             visible_when: None,
                         },
                         SettingsField {
+                            key: "image".to_string(),
+                            label: "Image".to_string(),
+                            description: Some(
+                                "Docker image to use (e.g., ubuntu:22.04)".to_string(),
+                            ),
+                            help_text: None,
+                            field_type: FieldType::Text,
+                            // Required, but only shown (and so only required) in
+                            // New container mode: an existing container or Compose
+                            // service needs no image (#6644). A saved connection
+                            // without `containerMode` is New mode, which is what the
+                            // parser does too, so it still shows its image.
+                            // `validate_docker_config` still enforces it at connect.
+                            required: true,
+                            default: None,
+                            placeholder: Some("ubuntu:22.04".to_string()),
+                            supports_env_expansion: true,
+                            supports_tilde_expansion: false,
+                            visible_when: Some(new_container_mode_only()),
+                        },
+                        SettingsField {
                             key: "runtime".to_string(),
                             label: "Runtime".to_string(),
                             description: Some(
@@ -855,8 +876,11 @@ impl ConnectionType for Docker {
                             placeholder: None,
                             supports_env_expansion: false,
                             supports_tilde_expansion: false,
-                            // Right under the mode: the container lists below
-                            // are fetched from this runtime (#8757).
+                            // Above the container lists, which are fetched from
+                            // this runtime: in Existing and Compose mode it sits
+                            // right under the mode (#8757). New mode's Image
+                            // (no list) stays first, in the editor's first view
+                            // (#7912).
                             visible_when: None,
                         },
                         SettingsField {
@@ -909,27 +933,6 @@ impl ConnectionType for Docker {
                                 equals: serde_json::json!("compose"),
                                 ..Default::default()
                             }),
-                        },
-                        SettingsField {
-                            key: "image".to_string(),
-                            label: "Image".to_string(),
-                            description: Some(
-                                "Docker image to use (e.g., ubuntu:22.04)".to_string(),
-                            ),
-                            help_text: None,
-                            field_type: FieldType::Text,
-                            // Required, but only shown (and so only required) in
-                            // New container mode: an existing container or Compose
-                            // service needs no image (#6644). A saved connection
-                            // without `containerMode` is New mode, which is what the
-                            // parser does too, so it still shows its image.
-                            // `validate_docker_config` still enforces it at connect.
-                            required: true,
-                            default: None,
-                            placeholder: Some("ubuntu:22.04".to_string()),
-                            supports_env_expansion: true,
-                            supports_tilde_expansion: false,
-                            visible_when: Some(new_container_mode_only()),
                         },
                         SettingsField {
                             key: "shell".to_string(),
@@ -1795,10 +1798,10 @@ mod tests {
             keys,
             vec![
                 "containerMode",
+                "image",
                 "runtime",
                 "existingContainer",
                 "composeService",
-                "image",
                 "shell",
                 "workingDirectory",
                 "removeOnExit",
@@ -1807,16 +1810,24 @@ mod tests {
     }
 
     #[test]
-    fn schema_runtime_comes_right_after_the_mode() {
+    fn schema_runtime_comes_right_after_the_mode_in_the_list_modes() {
         // The container lists are fetched from the runtime, so it is picked
-        // before them (#8757).
+        // before them (#8757): in Existing and Compose mode the first two
+        // visible fields are the mode and the runtime.
         let schema = Docker::new().settings_schema();
-        let keys: Vec<&str> = schema.groups[0]
-            .fields
-            .iter()
-            .map(|f| f.key.as_str())
-            .collect();
-        assert_eq!(&keys[..2], &["containerMode", "runtime"]);
+        for mode in ["existing", "compose"] {
+            let settings = serde_json::json!({ "containerMode": mode })
+                .as_object()
+                .cloned()
+                .unwrap();
+            let keys: Vec<&str> = schema.groups[0]
+                .fields
+                .iter()
+                .filter(|f| crate::connection::schema_defaults::is_field_visible(f, &settings))
+                .map(|f| f.key.as_str())
+                .collect();
+            assert_eq!(&keys[..2], &["containerMode", "runtime"], "{mode}");
+        }
     }
 
     #[test]
