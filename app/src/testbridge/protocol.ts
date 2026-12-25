@@ -833,7 +833,7 @@ export interface CloseWindowCommand {
 
 /**
  * List the app's open native windows from the backend window registry
- * (`list_windows`, #1900): `[{ label, tabCount? }, …]`, main first.
+ * (`list_windows`, #1900): `[{ label, tabCount?, activeTabTitle? }, …]`, main first.
  *
  * Complements the runner's own view (which windows have a bridge connection):
  * this is the backend's authoritative set, so a test can assert that a window

@@ -19,12 +19,17 @@ import { MAIN_WINDOW_LABEL } from "@/types/window";
 import type { WorkspaceTabGroupDef, WorkspaceWindowDef } from "@/types/workspace";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
+  focusWindow,
   openWindow,
   reportWindowLayout,
   collectWindowLayouts,
   restoreWindowGeometry,
 } from "@/services/api";
-import { assembleWindowedGroups, promoteSaverToMain } from "@/utils/windowPersistence";
+import {
+  assembleWindowedGroups,
+  promoteSaverToMain,
+  restoreFocusWindowId,
+} from "@/utils/windowPersistence";
 import type { CapturedWindowLayout, WindowRestorePlanEntry } from "@/utils/windowPersistence";
 import { fireAndForget, frontendLog } from "@/utils/frontendLog";
 import type { AppState } from "./appStore";
@@ -71,6 +76,7 @@ export async function captureAllWindows(
         windowId: r.label,
         tabGroups: r.tabGroups,
         ...(r.geometry ? { geometry: r.geometry } : {}),
+        ...(r.focused ? { focused: true } : {}),
       }));
     }
   } catch (err) {
@@ -90,21 +96,27 @@ export async function captureAllWindows(
  * spawns an empty window so the #1902 empty-window state round-trips.
  *
  * Best-effort per window: a single window's spawn failure is logged and skipped
- * rather than aborting the whole restore.
+ * rather than aborting the whole restore. Returns each spawned window's runtime
+ * label by its logical window id.
  */
-async function spawnPlanSecondaryWindows(plan: WindowRestorePlanEntry[]): Promise<void> {
+async function spawnPlanSecondaryWindows(
+  plan: WindowRestorePlanEntry[]
+): Promise<Map<string, string>> {
+  const spawned = new Map<string, string>();
   for (const entry of plan) {
     if (entry.isMain) continue;
     try {
       // The window opens where it was saved (#7057), clamped onto a monitor.
       const restore = entry.tabGroups.length > 0 ? { tabGroups: entry.tabGroups } : undefined;
+      let label: string;
       if (entry.geometry) {
-        await openWindow(undefined, restore, undefined, entry.geometry);
+        label = await openWindow(undefined, restore, undefined, entry.geometry);
       } else if (restore) {
-        await openWindow(undefined, restore);
+        label = await openWindow(undefined, restore);
       } else {
-        await openWindow();
+        label = await openWindow();
       }
+      spawned.set(entry.windowId, label);
     } catch (err) {
       frontendLog(
         "multi_window",
@@ -112,18 +124,39 @@ async function spawnPlanSecondaryWindows(plan: WindowRestorePlanEntry[]): Promis
       );
     }
   }
+  return spawned;
+}
+
+/**
+ * Give focus back to the window that had it when the session was saved
+ * (#8684). Each spawned window takes focus as it opens, so without this the
+ * first keystroke after a restore lands in the last window spawned. Falls back
+ * to this (main) window when the saved one is unknown or did not open.
+ */
+async function focusRestoredWindow(
+  plan: WindowRestorePlanEntry[],
+  spawned: ReadonlyMap<string, string>
+): Promise<void> {
+  if (spawned.size === 0) return;
+  const label = spawned.get(restoreFocusWindowId(plan)) ?? currentWindowLabel();
+  try {
+    await focusWindow(label);
+  } catch (err) {
+    frontendLog("multi_window", `focus restored window ${label} failed: ${errorMessage(err)}`);
+  }
 }
 
 /**
  * Restore a windowed layout (#1925): spawn + hydrate the saved secondary windows
  * and return the tab group defs that belong in **this** (main) window, in saved
  * order. A legacy save with no window dimension yields a single main entry, so
- * this returns every group and spawns nothing — the back-compat path.
+ * this returns every group and spawns nothing — the back-compat path. Once the
+ * windows are open, the one saved as focused gets focus again (#8684).
  */
 export async function restoreWindowedLayout(
   plan: WindowRestorePlanEntry[]
 ): Promise<WorkspaceTabGroupDef[]> {
-  await spawnPlanSecondaryWindows(plan);
+  const spawned = await spawnPlanSecondaryWindows(plan);
   const mainEntry = plan.find((entry) => entry.isMain);
   // The main window goes back to its saved position and size (#7057).
   if (mainEntry?.geometry) {
@@ -133,6 +166,7 @@ export async function restoreWindowedLayout(
       frontendLog("multi_window", `restore main window geometry failed: ${errorMessage(err)}`);
     }
   }
+  await focusRestoredWindow(plan, spawned);
   return mainEntry ? mainEntry.tabGroups : plan.flatMap((entry) => entry.tabGroups);
 }
 

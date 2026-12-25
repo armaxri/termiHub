@@ -1170,10 +1170,12 @@ mod tests {
             WorkspaceWindowDef {
                 id: "main".to_string(),
                 geometry: None,
+                focused: false,
             },
             WorkspaceWindowDef {
                 id: "win-1".to_string(),
                 geometry: None,
+                focused: false,
             },
         ]);
         mgr.save_workspace(def).unwrap();

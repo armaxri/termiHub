@@ -453,11 +453,18 @@ sessions in a hidden group keep running, so switching groups never disconnects a
 termiHub can show tabs in several windows. Moving a tab between windows keeps its session
 running: nothing reconnects, and the scrollback comes along.
 
-- **New window** (gear menu, `Cmd+Shift+N` / `Ctrl+Shift+N`) opens an empty window. An empty
-  window offers a new terminal and your most recently opened connections, and the sidebar works
+- **New window** (gear menu, `Cmd+Shift+N` / `Ctrl+Shift+N`, or **File ▸ New Window** on macOS)
+  opens an empty window. An empty window offers a new terminal and your most recently opened connections, and the sidebar works
   as usual, so a connection you open there lands in that window.
+- **Window names.** The first window is the "Main window"; the others are "Window 2",
+  "Window 3", and so on. A new window takes the lowest free number, so closing Window 2 and
+  opening another window gives you Window 2 again. With more than one window open, each window's
+  title shows its name after the active tab ("build-server — Window 2 — termiHub"), so the macOS
+  Window menu, Mission Control, Alt+Tab and the taskbar tell the windows apart. The status bar
+  shows the name too.
 - **Right-click a tab → Move to new window** moves it into a new window. With more than one window
-  open, **Move to window** lists the other windows (with their tab counts) as destinations.
+  open, **Move to window** lists the other windows as destinations, each with its active tab and
+  tab count.
 - **Drag a tab out of the window**: released over another termiHub window, it moves into that
   window; released over the desktop, it opens in a new window at the pointer.
 - **Move several tabs at once**: right-click a tab group's chip and choose **Move group to
@@ -595,7 +602,10 @@ from last time: **Never**, **Ask each time** (choose which tabs to reopen, or **
 **Always**. The layout is saved continuously, so a crash loses at most the last moment. Reopened
 shells and other connections start fresh; programs that were running are not restarted, and
 scrollback is not kept. Background sessions on a remote agent kept running and their tabs
-reattach. Tabs that can no longer connect show as disconnected.
+reattach. Tabs that can no longer connect show as disconnected. With several windows open, every
+window comes back where it was; **Ask each time** lists the tabs under one heading per window,
+whose box ticks or clears that window's tabs. A window whose tabs you all untick does not open,
+and the window you last worked in gets the focus again.
 
 After a crash, the next start says **termiHub quit unexpectedly last time** and what happened to
 the tabs: reopened (Always), waiting in **Reopen your tabs from before the crash?** (Ask), or not
@@ -660,6 +670,23 @@ Double-click a file in the file browser (or right-click > Edit) to open it in a 
 - Search and replace (Ctrl+F / Ctrl+H)
 - Save with Ctrl+S / Cmd+S, unsaved changes shown as a red dot
 - Status bar shows cursor position, language, EOL type, tab size, and encoding
+- **Save a copy…** in the toolbar writes your current text, unsaved changes included, to another
+  file: on the remote host or on this computer. The opened file stays as it is, and an existing
+  file is only replaced after you confirm.
+
+When the open file changes outside the editor, a clean buffer shows the new text. With unsaved
+edits, a banner says the file changed **on disk** (or **on** the host, for a remote file) and keeps
+your edits. **Compare** shows the other version next to your text, **Reload** loads it (Ctrl+Z /
+Cmd+Z brings your edits back) and **Keep my changes** dismisses the banner. A Save while the banner
+is up asks first: **Overwrite**, **Reload** or **Compare**. When the file is deleted or moved, a
+banner says so and offers **Save to recreate it**, **Save a copy…** and **Close tab**; a Save asks
+before it re-creates the file. A reload that cannot read the file says why, with **Retry**. When
+the reason says Retry won't help (no permission, no free space, a missing path), **Retry** is not
+offered.
+
+A file you cannot write opens with a **Read-only** badge and a banner that names the way to save
+your changes. For a file on this computer Save is disabled and the banner points to
+**Save a copy…**.
 
 The editor never changes bytes you did not edit:
 
@@ -676,8 +703,8 @@ The editor never changes bytes you did not edit:
   ending a save writes once you edit the file.
 
 Over FTP / FTPS the editor shows an **FTP** badge: saves re-upload the whole file and are not
-atomic, so an interrupted save can leave a truncated file on the server, and there is no sudo save
-or **Save a copy…**. A file the server lists as read-only for your login opens with a **Read-only**
+atomic, so an interrupted save can leave a truncated file on the server, there is no sudo save, and
+**Save a copy…** writes only to this computer. A file the server lists as read-only for your login opens with a **Read-only**
 badge and Save disabled. Read-only remote files and saving with sudo are described in
 [SSH configuration](ssh.md#read-only-files-and-saving-with-sudo).
 

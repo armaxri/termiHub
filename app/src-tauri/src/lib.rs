@@ -1324,14 +1324,10 @@ pub fn run() -> anyhow::Result<()> {
             {
                 if app_handle.webview_windows().is_empty() {
                     info!("Reopen with no windows; recreating a window (#1903)");
-                    if let Some(wm) = app_handle.try_state::<window::WindowManager>() {
-                        let label = wm.next_label();
-                        // macOS-only, so the Windows WebView2 sync-creation
-                        // deadlock (#4024) cannot apply to this event handler.
-                        if let Err(e) = commands::window::build_app_window(app_handle, &label, None)
-                        {
-                            tracing::error!("Failed to recreate window on reopen: {e}");
-                        }
+                    // macOS-only, so the Windows WebView2 sync-creation
+                    // deadlock (#4024) cannot apply to this event handler.
+                    if let Err(e) = commands::window::open_blank_window(app_handle) {
+                        tracing::error!("Failed to recreate window on reopen: {e}");
                     }
                 }
             }
@@ -1379,6 +1375,10 @@ pub fn run() -> anyhow::Result<()> {
                     // "Move to Window ▸" picker never lists a stale count for a
                     // window that no longer exists.
                     wm.forget_tab_count(label);
+                    // Free the window's number so the next new window reuses
+                    // it (#8681): two open windows read "Main window" and
+                    // "Window 2", never "Window 7".
+                    wm.release_label(label);
                     // Drop the window's reported layout slice (#1925) so an
                     // assembled last-session / workspace document never carries a
                     // window that no longer exists. A surviving window's next

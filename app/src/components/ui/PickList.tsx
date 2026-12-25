@@ -42,6 +42,11 @@ export function pickCountLabel(ticked: number, total: number, noun: PickNoun): s
   return `${ticked} of ${countedNoun(total, noun)} selected`;
 }
 
+/** The tri-state of a box over `total` rows of which `ticked` are ticked. */
+function pickBoxState(ticked: number, total: number): boolean | "indeterminate" {
+  return ticked === 0 ? false : ticked === total ? true : "indeterminate";
+}
+
 /** Props for {@link PickAllHeader}. */
 export interface PickAllHeaderProps {
   /** How many rows the box ticks; at zero the box is disabled. */
@@ -91,7 +96,7 @@ export function PickAllHeader({
     <div className="ui-pick-all" data-testid={`${testIdPrefix}-select-all-row`}>
       <Checkbox
         id={boxId}
-        checked={ticked === 0 ? false : ticked === total ? true : "indeterminate"}
+        checked={pickBoxState(ticked, total)}
         // From indeterminate a click ticks everything.
         onCheckedChange={onCheckedChange}
         disabled={total === 0}
@@ -108,6 +113,68 @@ export function PickAllHeader({
         {label ?? pickCountLabel(ticked, total, noun)}
       </label>
     </div>
+  );
+}
+
+/** Props for {@link PickGroup}. */
+export interface PickGroupProps {
+  /** The group's heading, e.g. "Main window · 4 tabs". */
+  label: ReactNode;
+  /** How many rows the group holds. */
+  total: number;
+  /** How many of them are ticked. */
+  ticked: number;
+  /** Ticks (`true`) or clears (`false`) every row of the group. */
+  onCheckedChange: (checked: boolean) => void;
+  /** Accessible name of the group's box. */
+  checkboxLabel: string;
+  /** The group's {@link PickRow}s. */
+  children: ReactNode;
+  /**
+   * Prefix of the test ids: `<prefix>` on the `<li>`, `<prefix>-check` on the
+   * box, `<prefix>-label` on the heading.
+   */
+  testIdPrefix: string;
+}
+
+/**
+ * A titled group of {@link PickRow}s inside a {@link PickList} (#8684), e.g.
+ * the tabs of one window in the reopen-tabs prompt. Its box works like the
+ * {@link PickAllHeader}'s, for the group's rows only: tri-state, ticking it
+ * ticks every row of the group, with all ticked it clears them.
+ */
+export function PickGroup({
+  label,
+  total,
+  ticked,
+  onCheckedChange,
+  checkboxLabel,
+  children,
+  testIdPrefix,
+}: PickGroupProps) {
+  const boxId = useId();
+  return (
+    <li className="ui-pick-group" data-testid={testIdPrefix}>
+      <div className="ui-pick-group__head">
+        <Checkbox
+          id={boxId}
+          checked={pickBoxState(ticked, total)}
+          onCheckedChange={onCheckedChange}
+          disabled={total === 0}
+          aria-label={checkboxLabel}
+          data-testid={`${testIdPrefix}-check`}
+        />
+        <label
+          htmlFor={boxId}
+          className="ui-pick-group__label"
+          data-disabled={total === 0 || undefined}
+          data-testid={`${testIdPrefix}-label`}
+        >
+          {label}
+        </label>
+      </div>
+      <ul className="ui-pick-list">{children}</ul>
+    </li>
   );
 }
 

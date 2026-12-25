@@ -364,9 +364,11 @@ export interface WindowCloseOtherTab {
 }
 
 /**
- * A friendly display name for a window label (`main` → "Main window",
- * `win-3` → "Window 3"). The richer window picker is #1901/#1902; this is the
- * minimal label formatter the close-decision dialog needs.
+ * The one name every surface gives a window (#8681): `main` → "Main window",
+ * `win-N` → "Window N" (secondary windows are numbered from 2, so the second
+ * window is "Window 2"); anything else falls back to its raw label so an
+ * unexpected label is still addressable. Sentence case, per the copy style.
+ * `@/utils/windowPicker` re-exports it for the picker surfaces.
  */
 export function windowDisplayName(label: string): string {
   if (label === MAIN_WINDOW_LABEL) return "Main window";

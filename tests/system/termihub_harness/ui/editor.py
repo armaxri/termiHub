@@ -48,15 +48,26 @@ class EditorUi(HarnessMixin):
     READONLY_BADGE = "file-editor-readonly-badge"
     READONLY_BANNER = "file-editor-readonly-banner"
     READONLY_BANNER_DISMISS = "file-editor-readonly-banner-dismiss"
-    EDIT_WITH_SUDO = "file-editor-edit-with-sudo"
+    SAVE_WITH_SUDO = "file-editor-save-with-sudo"
     SUDO_BADGE = "file-editor-sudo-badge"
     SAVE_ERROR = "file-editor-save-error"
     SAVE_COPY = "file-editor-save-copy"
-    DOWNLOAD = "file-editor-download"
     SUDO_DIALOG = "sudo-prompt-dialog"
     SUDO_INPUT = "sudo-prompt-input"
     SUDO_SUBMIT = "sudo-prompt-submit"
     SUDO_ERROR = "sudo-prompt-error"
+    #: External-change affordances (#8663): the changed / deleted banners, the
+    #: question a Save asks, and the Compare diff.
+    DISK_CHANGED_BANNER = "file-editor-disk-changed-banner"
+    CONFLICT_SAVE_DIALOG = "file-editor-conflict-save-dialog"
+    CONFLICT_SAVE_OVERWRITE = "file-editor-conflict-save-confirm"
+    CONFLICT_SAVE_RELOAD = "file-editor-conflict-save-alternate"
+    DISK_CHANGED_COMPARE = "file-editor-disk-changed-compare"
+    COMPARE_DIALOG = "file-editor-compare-dialog"
+    COMPARE_KEEP = "file-editor-compare-keep"
+    GONE_BANNER = "file-editor-gone-banner"
+    GONE_SAVE_DIALOG = "file-editor-gone-save-dialog"
+    GONE_SAVE_RECREATE = "file-editor-gone-save-confirm"
 
     if TYPE_CHECKING:  # provided by FilesUi / TabsUi, with which suites combine this
         def wait_for_file_row(self, name: str, *, timeout: float = ...) -> None: ...
@@ -136,6 +147,102 @@ class EditorUi(HarnessMixin):
     def save_editor(self) -> None:
         """Click the toolbar Save button (clears the dirty flag)."""
         self.driver.click(self.SAVE)
+
+    # -- external change (#8663) ------------------------------------------------
+    def wait_for_disk_changed_banner(self) -> str:
+        """Wait for the "changed on disk" banner; return its text.
+
+        The OS watcher (local files, #1620) fires on the outside write, the
+        editor re-reads the file and, with unsaved edits in the buffer, raises
+        this banner instead of reloading.
+        """
+        self.wait(
+            lambda: self.driver.exists(self.DISK_CHANGED_BANNER),
+            what="the changed-on-disk banner",
+        )
+        return self.driver.get_text(self.DISK_CHANGED_BANNER)
+
+    def wait_for_disk_changed_banner_cleared(self) -> None:
+        """Wait until the changed-on-disk banner is gone."""
+        self.wait(
+            lambda: not self.driver.exists(self.DISK_CHANGED_BANNER),
+            what="the changed-on-disk banner to clear",
+        )
+
+    def wait_for_gone_banner(self) -> str:
+        """Wait for the deleted-or-moved banner; return its text."""
+        self.wait(
+            lambda: self.driver.exists(self.GONE_BANNER), what="the deleted-or-moved banner"
+        )
+        return self.driver.get_text(self.GONE_BANNER)
+
+    def wait_for_gone_banner_cleared(self) -> None:
+        """Wait until the deleted-or-moved banner is gone."""
+        self.wait(
+            lambda: not self.driver.exists(self.GONE_BANNER),
+            what="the deleted-or-moved banner to clear",
+        )
+
+    def save_expecting_conflict_question(self) -> None:
+        """Click Save and wait for the Overwrite / Reload / Compare question."""
+        self.save_editor()
+        self.wait(
+            lambda: self.driver.exists(self.CONFLICT_SAVE_DIALOG),
+            what="the save conflict question",
+        )
+
+    def conflict_question_open(self) -> bool:
+        """Whether the Overwrite / Reload / Compare question is showing."""
+        return self.driver.exists(self.CONFLICT_SAVE_DIALOG)
+
+    def answer_overwrite(self) -> None:
+        """Answer the conflict question with **Overwrite**."""
+        self.driver.click(self.CONFLICT_SAVE_OVERWRITE)
+
+    def answer_reload(self) -> None:
+        """Answer the conflict question with **Reload from disk**."""
+        self.driver.click(self.CONFLICT_SAVE_RELOAD)
+
+    def compare_from_banner(self) -> None:
+        """Click **Compare** in the changed-on-disk banner; wait for the diff.
+
+        The banner's button, not the Save question's: that one's id is built
+        from a ``testIdSuffix`` the static testid catalog cannot see, so the
+        harness could not bind it to the app.
+        """
+        self.driver.click(self.DISK_CHANGED_COMPARE)
+        self.wait(lambda: self.driver.exists(self.COMPARE_DIALOG), what="the compare dialog")
+
+    def keep_changes_in_compare(self) -> None:
+        """Click **Keep my changes** in the Compare diff; wait for it to close."""
+        self.driver.click(self.COMPARE_KEEP)
+        self.wait(
+            lambda: not self.driver.exists(self.COMPARE_DIALOG),
+            what="the compare dialog to close",
+        )
+
+    def save_expecting_recreate_question(self) -> None:
+        """Click Save and wait for the Re-create question of a deleted file."""
+        self.save_editor()
+        self.wait(
+            lambda: self.driver.exists(self.GONE_SAVE_DIALOG), what="the re-create question"
+        )
+
+    def answer_recreate(self) -> None:
+        """Answer the deleted-file question with **Re-create**."""
+        self.driver.click(self.GONE_SAVE_RECREATE)
+
+    def undo_via_keybinding(self) -> None:
+        """Press Monaco's **Undo** chord (``Cmd+Z`` on macOS, else ``Ctrl+Z``).
+
+        Like :meth:`save_via_keybinding`, the chord goes to the tagged hidden
+        input; ``pressKey`` focuses it and dispatches the ``focus`` event that
+        sets Monaco's text focus in the textarea input mode the bridge forces.
+        """
+        if sys.platform == "darwin":
+            self.driver.press_key("z", self.INPUT, meta=True)
+        else:
+            self.driver.press_key("z", self.INPUT, ctrl=True)
 
     # -- remote permissions (read-only / sudo / SFTP-only fallback) -------------
     def wait_for_readonly(self) -> None:

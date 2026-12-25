@@ -116,9 +116,16 @@ termiHub can open several native windows and move a live tab between them withou
 backend session. Each window is a separate JavaScript context with its own store, so the backend
 coordinates them (`WindowManager`, `app/src-tauri/src/window/mod.rs`):
 
-- **Labels.** The first window is `main`; new ones are `win-1`, `win-2`, …. Windows are built only
-  from async commands (`open_window`), because building one in a sync IPC callback deadlocks
-  WebView2; a build-time guard test enforces it.
+- **Labels.** The first window is `main`; new ones are `win-2`, `win-3`, …, each taking the
+  lowest free number (`next_label`), freed again when the window is destroyed. The frontend's
+  one `windowDisplayName` (`app/src/types/window.ts`) turns them into "Main window" and
+  "Window 2". Windows are built only from async commands (`open_window`), because building one
+  in a sync IPC callback deadlocks WebView2; a build-time guard test enforces it. The macOS
+  File ▸ New Window item and the Dock reopen build one on the main thread (`open_blank_window`,
+  macOS only).
+- **Telling windows apart.** Each window reports its tab count and active tab title
+  (`report_window_tab_count`); `list_windows` hands both back for the window pickers' hints.
+  With more than one window open, the native title carries the window name.
 - **Ownership map.** One `session_id → window` entry per session is the only record of which
   window shows it, so two owners are impossible. Windows `claim_session` and `release_session`;
   a session without an entry is unclaimed. The map is keyed by session, not by tab group.

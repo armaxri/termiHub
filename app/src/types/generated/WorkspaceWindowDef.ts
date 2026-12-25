@@ -22,4 +22,11 @@ id: string,
  * Where the window was and how big it was (#7057). Absent on older saves
  * and when the geometry could not be read; the OS places the window then.
  */
-geometry?: WorkspaceWindowGeometry, };
+geometry?: WorkspaceWindowGeometry, 
+/**
+ * This window had focus when the layout was saved (#8684), so a restore
+ * focuses it again once every window is open. Written only when true;
+ * older saves carry no window with it set, and the restore then focuses
+ * the main window.
+ */
+focused?: boolean, };

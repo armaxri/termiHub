@@ -121,6 +121,8 @@ const en = {
   "connection.action.copyPublicKey": "Copy public key",
   "connection.publicKey.copied":
     "Public key copied. Add it to the server's ~/.ssh/authorized_keys.",
+  // The one failure wording of every Copy public key (#8650); the reason follows.
+  "connection.publicKey.copyFailed": "Couldn't copy the public key",
   "connection.action.openSettings": "Open Settings",
   // The user rejected the server's host key in the trust prompt (#5185).
   "connection.heading.hostKeyRejected": "You rejected the host key",
@@ -2262,6 +2264,7 @@ const en = {
   "restore.prompt.nothingChosen": "Tick at least one tab to reopen it.",
   "restore.prompt.cancel": "Start fresh",
   "restore.prompt.tabCheckbox": "Reopen {title}",
+  "restore.prompt.windowCheckbox": "Reopen the tabs of {window}",
   // After a crash the prompt says why the tabs closed (#8573).
   "restore.prompt.crash.title": "Reopen your tabs from before the crash?",
   "restore.prompt.crash.message.one": "termiHub quit unexpectedly with 1 tab open:",

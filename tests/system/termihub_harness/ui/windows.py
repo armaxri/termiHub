@@ -104,11 +104,13 @@ class WindowsUi(HarnessMixin):
 
         Drives the real keybinding (Ctrl+Shift+N, Cmd+Shift+N on macOS) rather
         than a store action, so the app's shortcut → ``openNewWindow`` path runs.
+        A new window may reuse a closed window's label (#8681), so it is told
+        apart by its new bridge connection, not by its label.
         """
-        before = set(self.driver.windows())
+        before = self.driver.window_connections()
         modifier = {"meta": True} if sys.platform == "darwin" else {"ctrl": True}
         self.driver.press_key("N", SHORTCUT_FOCUS_TARGET, shift=True, **modifier)
-        return self.driver.wait_for_window(lambda label: label not in before)
+        return self.driver.wait_for_window(newer_than=before)
 
     def secondary_window(self) -> Optional[Driver]:
         """A driver for some already-open non-main window, or ``None``."""

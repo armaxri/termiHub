@@ -20,6 +20,7 @@ vi.mock("@/services/api", async (importOriginal) => ({
   localListDir: () => Promise.resolve([]),
 }));
 
+import { t } from "@/i18n/catalog";
 import { useAppStore } from "@/store/appStore";
 import { withTooltip } from "@/test/tooltip";
 import {
@@ -123,9 +124,11 @@ describe("rejected key sign-in (#7075)", () => {
     await renderRejected(sshTab(KEY));
     await click("terminal-connection-copy-public-key");
     expect(writeClipboard).not.toHaveBeenCalled();
-    expect(q("terminal-connection-copy-public-key-status")?.textContent).toContain(
-      "No public key next to the key file"
-    );
+    const status = q("terminal-connection-copy-public-key-status");
+    expect(status?.getAttribute("data-kind")).toBe("error");
+    // The one failure wording (#8650), then the reason.
+    expect(status?.textContent).toContain(t("connection.publicKey.copyFailed"));
+    expect(status?.textContent).toContain("No public key next to the key file");
   });
 
   it("shows it once on the overlay, not again in its re-entry form", async () => {

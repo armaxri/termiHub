@@ -24,6 +24,7 @@ import { buildTransferAwareHandoff, restoreWindowedLayout } from "./windowHelper
 
 const api = vi.hoisted(() => ({
   openWindow: vi.fn(),
+  focusWindow: vi.fn(),
   restoreWindowGeometry: vi.fn(),
   listSerialPorts: vi.fn(),
   probeTargetReachable: vi.fn(),
@@ -32,6 +33,7 @@ const api = vi.hoisted(() => ({
 vi.mock("@/services/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/api")>()),
   openWindow: api.openWindow,
+  focusWindow: api.focusWindow,
   restoreWindowGeometry: api.restoreWindowGeometry,
   listSerialPorts: api.listSerialPorts,
 }));
@@ -46,6 +48,7 @@ let offLog: (() => void) | null = null;
 
 beforeEach(() => {
   api.openWindow.mockReset().mockResolvedValue(undefined);
+  api.focusWindow.mockReset().mockResolvedValue(undefined);
   api.restoreWindowGeometry.mockReset().mockResolvedValue(undefined);
   api.listSerialPorts.mockReset().mockResolvedValue(["/dev/ttyUSB0"]);
   api.probeTargetReachable.mockReset().mockResolvedValue(true);
@@ -263,5 +266,58 @@ describe("restoreWindowedLayout window geometry (#7057)", () => {
       restoreWindowedLayout([{ windowId: "main", isMain: true, tabGroups: [], geometry }])
     ).resolves.toEqual([]);
     expect(logs.some((l) => l.message.includes("no monitor"))).toBe(true);
+  });
+});
+
+describe("restoreWindowedLayout focus (#8684)", () => {
+  const group = (name: string): WorkspaceTabGroupDef => ({ name }) as WorkspaceTabGroupDef;
+
+  beforeEach(() => {
+    let n = 0;
+    api.openWindow.mockImplementation(async () => `win-${++n}`);
+  });
+
+  it("focuses the window that had focus once every window is open", async () => {
+    await restoreWindowedLayout([
+      { windowId: "main", isMain: true, tabGroups: [group("m")] },
+      { windowId: "win-4", isMain: false, tabGroups: [group("a")], focused: true },
+      { windowId: "win-7", isMain: false, tabGroups: [group("b")] },
+    ]);
+    // win-4 was saved focused and reopened as win-1, before win-7 (win-2).
+    expect(api.focusWindow).toHaveBeenCalledTimes(1);
+    expect(api.focusWindow).toHaveBeenCalledWith("win-1");
+    const lastOpen = Math.max(...api.openWindow.mock.invocationCallOrder);
+    expect(api.focusWindow.mock.invocationCallOrder[0]).toBeGreaterThan(lastOpen);
+  });
+
+  it("gives focus back to the main window when it had focus", async () => {
+    await restoreWindowedLayout([
+      { windowId: "main", isMain: true, tabGroups: [group("m")], focused: true },
+      { windowId: "win-4", isMain: false, tabGroups: [group("a")] },
+    ]);
+    expect(api.focusWindow).toHaveBeenCalledWith("main");
+  });
+
+  it("falls back to the main window for a session saved without focus", async () => {
+    await restoreWindowedLayout([
+      { windowId: "main", isMain: true, tabGroups: [group("m")] },
+      { windowId: "win-4", isMain: false, tabGroups: [group("a")] },
+    ]);
+    expect(api.focusWindow).toHaveBeenCalledWith("main");
+  });
+
+  it("falls back to the main window when the focused window failed to open", async () => {
+    api.openWindow.mockRejectedValueOnce(new Error("window limit"));
+    await restoreWindowedLayout([
+      { windowId: "main", isMain: true, tabGroups: [group("m")] },
+      { windowId: "win-4", isMain: false, tabGroups: [group("a")], focused: true },
+      { windowId: "win-7", isMain: false, tabGroups: [group("b")] },
+    ]);
+    expect(api.focusWindow).toHaveBeenCalledWith("main");
+  });
+
+  it("moves no focus when no window was spawned", async () => {
+    await restoreWindowedLayout([{ windowId: "main", isMain: true, tabGroups: [group("m")] }]);
+    expect(api.focusWindow).not.toHaveBeenCalled();
   });
 });

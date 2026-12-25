@@ -22,7 +22,7 @@ import {
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { MoveWindowTarget, WindowInfo } from "@/types/window";
 import type { PanelMoveTarget } from "@/utils/panelTargets";
-import { buildWindowPickerEntries, hasOtherWindows, tabCountHint } from "@/utils/windowPicker";
+import { buildWindowPickerEntries, hasOtherWindows, windowPickerHint } from "@/utils/windowPicker";
 import { keepsPinnedHint } from "@/utils/pinnedTabs";
 import { getActionAccelerator } from "@/services/keybindings";
 import { localKeyShortcut } from "@/services/localKeys";
@@ -322,8 +322,8 @@ export function MoveToWindowSubmenu({
             {entry.isCurrent ? (
               <span className="ui-menu__hint">current</span>
             ) : (
-              tabCountHint(entry.tabCount) && (
-                <span className="ui-menu__hint">{tabCountHint(entry.tabCount)}</span>
+              windowPickerHint(entry) && (
+                <span className="ui-menu__hint">{windowPickerHint(entry)}</span>
               )
             )}
           </MenuItem>

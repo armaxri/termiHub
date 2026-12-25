@@ -8,7 +8,7 @@ import type { WorkspaceWindowGeometry } from "./WorkspaceWindowGeometry";
  */
 export type WindowLayoutReport = { 
 /**
- * The reporting window's runtime label (`main`, `win-1`, …).
+ * The reporting window's runtime label (`main`, `win-2`, …).
  */
 label: string, 
 /**
@@ -24,4 +24,9 @@ activeGroupIndex: number,
  * `collect_window_layouts` command. `None` when it cannot be read (e.g.
  * the window is minimized).
  */
-geometry?: WorkspaceWindowGeometry, };
+geometry?: WorkspaceWindowGeometry, 
+/**
+ * This window had focus last (#8684), so the saved session can focus it
+ * again on restore. Only present when true.
+ */
+focused?: boolean, };

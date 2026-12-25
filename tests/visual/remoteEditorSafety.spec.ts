@@ -2,8 +2,9 @@
  * #7097: the remote file editor's safety states, rendered from the real
  * components (harness/remote-editor-safety.html) at the minimum window and the
  * usual one, in dark and light: the toolbar badge and banner while the session
- * reconnects or has ended, the save-error banner, the load-error view and the
- * binary-file pane (#8661). The
+ * reconnects or has ended, the save-error banner, the load-error view, the
+ * external-change banners (#8663): changed on the server, deleted or moved, and
+ * a reload that failed, and the binary-file pane (#8661). The
  * layout is audited and a screenshot of each lands in
  * `test-results/screens/remote-editor-safety/`.
  *
@@ -50,6 +51,32 @@ const STATES = [
       "Reconnect and retry",
       "Save a copy on this computer…",
     ],
+  },
+  {
+    state: "conflict",
+    shows: id("file-editor-disk-changed-banner"),
+    // Named by where it changed, one dismiss, and a Compare (#8663).
+    text: [
+      "This file changed on build.example.com",
+      "Compare",
+      "Reload from build.example.com",
+      "Keep my changes",
+    ],
+  },
+  {
+    state: "gone",
+    shows: id("file-editor-gone-banner"),
+    text: [
+      "build.example.com.conf was deleted or moved on build.example.com",
+      "Save to recreate it",
+      "Save a copy…",
+      "Close tab",
+    ],
+  },
+  {
+    state: "reload-error",
+    shows: id("file-editor-save-error"),
+    text: ["Couldn't reload build.example.com.conf", "you don't have read access", "Retry"],
   },
   {
     state: "load-error",

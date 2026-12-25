@@ -4,6 +4,7 @@ import { getActiveTab, useAppStore } from "@/store/appStore";
 import { getCurrentTheme, onThemeChange, themeFollowsSystem } from "@/themes/engine";
 import { isMac } from "@/utils/platform";
 import { windowColorScheme, windowTitle } from "@/utils/windowChrome";
+import { useWindowInfo } from "@/hooks/useWindowInfo";
 import { frontendLog } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
 
@@ -22,32 +23,32 @@ function applyAppearance(last: { key: string | null }): void {
 }
 
 /**
- * Windows and Linux window chrome (#7187), mounted once per window:
+ * Window chrome (#7187, #8681), mounted once per window:
  *
- * - the native title bar follows the app theme (and the OS for "System"),
- *   re-applied on every theme change;
- * - the window title names the active tab, or the active workspace, and
- *   updates live.
- *
- * macOS keeps its own chrome and the plain "termiHub" title.
+ * - Windows and Linux: the native title bar follows the app theme (and the OS
+ *   for "System"), re-applied on every theme change. macOS keeps its own.
+ * - Every platform: the window title names the active tab, or the active
+ *   workspace, and updates live. With more than one window open it also
+ *   carries the window's name ("Window 2"), so the macOS Window menu, Mission
+ *   Control, Alt+Tab and the taskbar list windows the pickers can be matched to.
  */
 export function useWindowChrome(): void {
-  const enabled = !isMac();
+  const themed = !isMac();
+  const { name, count } = useWindowInfo();
   const title = useAppStore((s) =>
-    windowTitle(getActiveTab(s)?.title ?? null, s.activeWorkspaceName)
+    windowTitle(getActiveTab(s)?.title ?? null, s.activeWorkspaceName, count > 1 ? name : null)
   );
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!themed) return;
     const last = { key: null as string | null };
     applyAppearance(last);
     return onThemeChange(() => applyAppearance(last));
-  }, [enabled]);
+  }, [themed]);
 
   useEffect(() => {
-    if (!enabled) return;
     setWindowTitle(title).catch((err) => {
       frontendLog("window_chrome", `setWindowTitle failed: ${errorMessage(err)}`);
     });
-  }, [enabled, title]);
+  }, [title]);
 }
