@@ -23,7 +23,13 @@ import {
   requestTabGroupCloseConfirm,
 } from "@/utils/tabGroupCloseGuard";
 import { mergePanel, moveTabToPanel, panelMergeTarget } from "@/utils/panelMove";
-import { requestEvenOutPanels, splitIds } from "@/components/SplitView/evenPanels";
+import {
+  panelResizeTarget,
+  requestEvenOutPanels,
+  requestResizePanel,
+  splitIds,
+  type ResizeAxis,
+} from "@/components/SplitView/evenPanels";
 import { requestTabClose } from "@/utils/tabCloseFlow";
 import { isPinned } from "@/utils/pinnedTabs";
 import { settingsAskBeforeClose } from "@/utils/closeConfirm";
@@ -342,6 +348,36 @@ function evenOutPanels(): void {
   requestEvenOutPanels(splitIds(root));
 }
 
+/** The split a resize of the active panel along `axis` changes (#8865). */
+function activeResizeTarget(axis: ResizeAxis) {
+  return panelResizeTarget(getLayoutRenderTree(), getActivePanelId(), axis);
+}
+
+/**
+ * Grow or shrink the active panel along `axis` by one step (#8865): its
+ * innermost split along that axis applies it to the live group, which persists
+ * it like a divider drag or Even out panels.
+ */
+function resizeActivePanel(axis: ResizeAxis, grow: boolean): void {
+  const target = activeResizeTarget(axis);
+  if (target) requestResizePanel(target, grow);
+}
+
+/** The four keyboard resize commands (#8865), keyed by action. */
+const RESIZE_PANEL_COMMANDS: Record<string, ContextCommand> = Object.fromEntries(
+  (["width", "height"] as const).flatMap((axis) =>
+    ([true, false] as const).map((grow) => [
+      `${grow ? "grow" : "shrink"}-panel-${axis}`,
+      {
+        isAvailable: () => activeResizeTarget(axis) !== null,
+        run: () => resizeActivePanel(axis, grow),
+        unavailableReason:
+          axis === "width" ? "No panel beside it to give space" : "No panel above or below it",
+      },
+    ])
+  )
+);
+
 /**
  * Window event the terminal view listens for to toggle session output logging
  * of the active terminal (#5779). The logging state lives in the terminal view,
@@ -597,6 +633,7 @@ export const CONTEXT_COMMANDS: Record<string, ContextCommand> = {
     run: evenOutPanels,
     unavailableReason: "Only one panel open",
   },
+  ...RESIZE_PANEL_COMMANDS,
   "clear-terminal": {
     isAvailable: () => activeTerminalTab() !== null,
     run: clearActiveTerminal,
