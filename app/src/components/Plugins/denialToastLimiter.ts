@@ -1,8 +1,8 @@
 /**
  * Rate limiting and copy for the plugin-denial toasts: when the host refuses
  * a plugin request, the user sees **at most one toast per plugin per 30 s**;
- * later denials in the window fold into "and N more". Every denial is already
- * logged by the host under the `plugin` log target (the Log Viewer entry).
+ * later denials in the window fold into "Also blocked N more requests". Every
+ * denial is also logged by the host under the `plugin` log target.
  *
  * Pure and clock-injected, so the whole policy is unit-tested without timers.
  */
@@ -18,6 +18,11 @@ export interface DenialToast {
   pluginId: string;
   title: string;
   description: string;
+}
+
+/** "request" or "requests", for `n` of them. */
+function requests(n: number): string {
+  return n === 1 ? "request" : "requests";
 }
 
 /** How many denials an entry stands for (`count` folds identical ones). */
@@ -127,7 +132,7 @@ export class DenialToastLimiter {
       toasts.push({
         pluginId,
         title: "Blocked plugin requests",
-        description: `termiHub blocked ${n} more ${n === 1 ? "request" : "requests"} from ${quoteName(nameOf(pluginId))}. Details are in the Log Viewer.`,
+        description: `termiHub blocked ${n} more ${requests(n)} from ${quoteName(nameOf(pluginId))}.`,
       });
     }
     return toasts;
@@ -145,11 +150,13 @@ export class DenialToastLimiter {
   }
 
   private toast(pluginId: string, name: string, denial: PluginDenial, folded: number): DenialToast {
-    const more = folded > 0 ? ` (and ${folded} more)` : "";
+    // The toast's "Show plugin" button is the way onward (#8556), so the copy
+    // no longer points at a place it offers no way to.
+    const more = folded > 0 ? ` Also blocked ${folded} more ${requests(folded)}.` : "";
     return {
       pluginId,
       title: "Blocked a plugin request",
-      description: `${describeDenial(name, denial)}${more} Details are in the Log Viewer.`,
+      description: `${describeDenial(name, denial)}${more}`,
     };
   }
 }
