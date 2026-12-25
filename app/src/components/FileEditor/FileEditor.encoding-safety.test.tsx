@@ -34,6 +34,8 @@ vi.mock("@monaco-editor/react", () => ({
     React.createElement("textarea", {
       "data-testid": "mock-monaco",
       "data-readonly": options?.readOnly ? "true" : "false",
+      // A textarea folds CRLF into LF; the attribute shows the exact buffer.
+      "data-buffer": defaultValue,
       defaultValue,
       onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => onChange?.(e.target.value),
     }),
@@ -70,6 +72,7 @@ const MOUNT: CommandHandlers = {
   watch_local_file: () => undefined,
   unwatch_local_file: () => undefined,
   session_has_exec_capability: () => false,
+  session_check_writable: () => "writable",
 };
 
 /** Base64 of raw bytes — the shape both byte reads return over IPC. */
@@ -253,20 +256,20 @@ describe("FileEditor — a round trip never corrupts a file (#8661)", () => {
     it("keeps the BOM when a remote UTF-8 file is saved", async () => {
       const backend = fakeBackend({
         ...MOUNT,
-        session_read_file: () => b64([...BOM, ...utf8("a=1\r\n")]),
+        session_read_file: () => b64([...BOM, ...utf8("a=1\n")]),
         session_write_file: () => undefined,
       });
       render(remoteMeta("/srv/app.ini"));
       await flush();
 
       const editor = query("mock-monaco") as HTMLTextAreaElement;
-      expect(editor.value).toBe("a=1\r\n");
-      editContent("a=2\r\n");
+      expect(editor.dataset.buffer).toBe("a=1\n");
+      editContent("a=2\n");
       await clickSave();
 
       const writes = backend.callsTo("session_write_file");
       expect(writes).toHaveLength(1);
-      expect(fromB64(writes[0].data)).toEqual([...BOM, ...utf8("a=2\r\n")]);
+      expect(fromB64(writes[0].data)).toEqual([...BOM, ...utf8("a=2\n")]);
     });
 
     it("keeps the BOM when a local UTF-8 file is saved", async () => {
@@ -314,7 +317,7 @@ describe("FileEditor — a round trip never corrupts a file (#8661)", () => {
       await flush();
 
       // The buffer holds the file's own line endings; nothing is dirty.
-      expect((query("mock-monaco") as HTMLTextAreaElement).value).toBe(raw);
+      expect((query("mock-monaco") as HTMLTextAreaElement).dataset.buffer).toBe(raw);
       expect((query("file-editor-save") as HTMLButtonElement).disabled).toBe(true);
       expect(useAppStore.getState().editorDirtyTabs[TAB_ID]).toBeFalsy();
       // The warning is up before any edit, naming what a save would do.

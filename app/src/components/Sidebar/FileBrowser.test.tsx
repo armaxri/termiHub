@@ -2287,6 +2287,42 @@ describe("FileBrowser – session-layer editor tabs (#1557)", () => {
       sessionBrowser: { sessionId: "ftp-sess-1", connectionType: "ftp" },
     });
   });
+
+  it("shows a double-clicked local binary file in its folder instead of opening the editor (#8661)", async () => {
+    installBackend({
+      local_list_dir: () => [],
+      session_list_files: () => [],
+      local_open_folder: () => undefined,
+    });
+    setActiveTab(makeTab({}));
+    await renderBrowser();
+    expect(currentFileBrowsersView().mode).toBe("local");
+
+    const entry: FileEntry = {
+      ...BLANK_ENTRY,
+      name: "logo.png",
+      path: "/home/me/pics/logo.png",
+      size: 2048,
+    };
+    act(() => {
+      seedFileBrowsers({
+        local: { path: "/home/me/pics", entries: [entry], loading: false, error: null },
+      });
+    });
+
+    const row = container.querySelector('[data-testid="file-row-logo.png"]') as HTMLElement;
+    expect(row).not.toBeNull();
+    act(() => {
+      row.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    });
+    await flushAsync();
+
+    expect(backend.callsTo("local_open_folder")).toEqual([{ path: "/home/me/pics" }]);
+    const editorTab = (layoutState().rootPanel as LeafPanel).tabs.find(
+      (t) => t.contentType === "editor"
+    );
+    expect(editorTab).toBeUndefined();
+  });
 });
 
 describe("FileBrowser – failed-listing recovery controls", () => {

@@ -6,6 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useAppStore } from "@/store/appStore";
 import { FileEditor } from "./FileEditor";
 import type { EditorTabMeta } from "@/types/terminal";
+import { utf8Base64 } from "@/test/fileBytes";
 
 // (part 2): while a file tab is zoomed, the zoom overlay mounts the
 // authoritative FileEditor and the in-panel copy stays mounted (to own the
@@ -13,7 +14,10 @@ import type { EditorTabMeta } from "@/types/terminal";
 // must not run a second OS file watch, and must not fight the overlay for the
 // singleton editor status bar.
 
-vi.mock("@/services/events", () => ({
+vi.mock("@/services/events", async () => ({
+  // The real base64 helpers: the editor's byte reads decode with them.
+  base64ToBytes: (await vi.importActual<typeof import("@/services/events")>("@/services/events"))
+    .base64ToBytes,
   onLocalFileChanged: vi.fn(() => Promise.resolve(() => {})),
 }));
 
@@ -125,7 +129,7 @@ describe("FileEditor — dormant while superseded by zoom", () => {
     root = createRoot(container);
     useAppStore.setState({ ...useAppStore.getInitialState() });
     mockedInvoke.mockImplementation((cmd) => {
-      if (cmd === "local_read_file") return Promise.resolve(INITIAL);
+      if (cmd === "local_read_file_bytes") return Promise.resolve(utf8Base64(INITIAL));
       return Promise.resolve(undefined);
     });
   });
