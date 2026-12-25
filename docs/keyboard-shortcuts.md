@@ -458,6 +458,19 @@ and tabs** group, for the platform you are running on. The sections below list
 the same keys; both come from one table in the code (`app/src/services/localKeys.ts`),
 which is also what the widgets announce to screen readers.
 
+## Activity bar keys
+
+The activity bar has one Tab stop: the active view's item (the first item while
+the sidebar is collapsed). <kbd>Tab</kbd> from it goes straight to the sidebar,
+and <kbd>F6</kbd> lands on it as before. When an item has focus:
+
+| Key                                 | Action                                                    |
+| ----------------------------------- | --------------------------------------------------------- |
+| <kbd>↑</kbd> / <kbd>↓</kbd>         | Move to the item above / below, in a bar at the side      |
+| <kbd>←</kbd> / <kbd>→</kbd>         | Move to the item on the left / right, in a bar at the top |
+| <kbd>Home</kbd> / <kbd>End</kbd>    | Move to the first / last item                             |
+| <kbd>Enter</kbd> / <kbd>Space</kbd> | Show the item's view, or open the Settings menu           |
+
 ## Session tab keys
 
 The tab strip has one Tab stop: the active tab. When a tab has focus:

@@ -232,10 +232,12 @@ export const SidebarSectionHeader = React.forwardRef<HTMLElement, SidebarSection
       </h3>
     );
 
+    // The header only groups the heading and its tools; `role="none"` keeps it
+    // out of the landmark list, where an unnamed header is noise (#8594).
     const hasMenu = menuEntries !== undefined && menuEntries.length > 0;
     if (Array.isArray(actions) || hasMenu) {
       return (
-        <header ref={ref} className={classes} data-testid={testId}>
+        <header ref={ref} role="none" className={classes} data-testid={testId}>
           <ResponsiveToolbar
             className="sidebar-section-header__toolbar"
             aria-label={actionsLabel ?? "Section actions"}
@@ -251,7 +253,7 @@ export const SidebarSectionHeader = React.forwardRef<HTMLElement, SidebarSection
       );
     }
     return (
-      <header ref={ref} className={classes} data-testid={testId}>
+      <header ref={ref} role="none" className={classes} data-testid={testId}>
         {heading}
         {actions != null && <span className="sidebar-section-header__actions">{actions}</span>}
       </header>

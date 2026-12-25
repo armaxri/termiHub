@@ -21,6 +21,11 @@ interface ActivityBarItemProps {
    * monitors down; `notice` (amber) for what is offered, such as updates.
    */
   badgeTone?: AttentionTone;
+  /**
+   * The bar is one Tab stop (#8594): `0` for the item that holds it, `-1` for
+   * the rest, which the arrow keys reach.
+   */
+  tabIndex?: number;
 }
 
 export function ActivityBarItem({
@@ -33,6 +38,7 @@ export function ActivityBarItem({
   badge,
   badgeLabel,
   badgeTone = "error",
+  tabIndex,
 }: ActivityBarItemProps) {
   const counted = badge !== undefined && badge > 0;
   const name = counted && badgeLabel ? `${label}, ${badgeLabel}` : label;
@@ -48,6 +54,7 @@ export function ActivityBarItem({
         }}
         aria-label={name}
         aria-current={isActive ? "page" : undefined}
+        tabIndex={tabIndex}
         data-testid={`activity-bar-${label.toLowerCase().replace(/\s+/g, "-")}`}
         data-icon={iconName}
         data-view={view}

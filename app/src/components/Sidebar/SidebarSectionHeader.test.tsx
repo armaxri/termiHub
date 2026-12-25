@@ -168,3 +168,22 @@ describe("SidebarSectionHeader — the section's own tools in one '…' (#8180)"
     expect(container.querySelector('[data-testid="h-overflow"]')).toBeNull();
   });
 });
+
+describe("SidebarSectionHeader — no landmark (#8594)", () => {
+  it("keeps its header out of the landmark list, with or without a tools menu", () => {
+    act(() => root.render(<SidebarSectionHeader title="Saved" data-testid="plain" />));
+    expect(container.querySelector("[data-testid=plain]")?.getAttribute("role")).toBe("none");
+    act(() =>
+      root.render(
+        withTooltip(
+          <SidebarSectionHeader
+            title="History"
+            data-testid="menu"
+            menuEntries={[{ id: "clear", label: "Clear", onSelect: () => {} }]}
+          />
+        )
+      )
+    );
+    expect(container.querySelector("[data-testid=menu]")?.getAttribute("role")).toBe("none");
+  });
+});
