@@ -398,6 +398,7 @@ export function TransferPane({
           side={side}
           filterQuery={filterQuery}
           onFilterChange={setFilterQuery}
+          onActivateTopHit={() => open(entries[0])}
           hasItems={visibleEntries.length > 0 || filterQuery !== ""}
           nothingMatches={nothingMatches}
           sort={sort}

@@ -27,13 +27,14 @@ import { failureTo } from "@/test/toastFailure";
 const toastSuccess = vi.fn();
 const toastError = vi.fn();
 
-// Mock the Toast module itself (not the @/components/ui barrel): the barrel
-// re-exports `toast` from here AND the async Button imports it directly from
-// "./Toast", so mocking here captures both the editor's success toast and the
-// Button's error-path toast that fires when handleSave rejects.
-vi.mock("@/components/ui/Toast", async () => {
-  const actual =
-    await vi.importActual<typeof import("@/components/ui/Toast")>("@/components/ui/Toast");
+// Mock the module that defines `toast` (not a barrel): both barrels re-export
+// it from here AND the async Button imports it directly from "./Toast/toast",
+// so mocking here captures both the editor's success toast and the Button's
+// error-path toast that fires when handleSave rejects.
+vi.mock("@/components/ui/Toast/toast", async () => {
+  const actual = await vi.importActual<typeof import("@/components/ui/Toast/toast")>(
+    "@/components/ui/Toast/toast"
+  );
   return {
     ...actual,
     toast: {

@@ -250,7 +250,10 @@ mod tests {
 
         let result = storage.load_with_recovery().unwrap();
         assert_eq!(result.warnings.len(), 1);
-        assert!(result.warnings[0].message.contains("newer version"));
+        assert_eq!(
+            result.warnings[0].kind,
+            crate::connection::recovery::RecoveryWarningKind::NewerVersion
+        );
         assert!(result.data.tunnels.is_empty());
 
         let err = storage.save(&TunnelStore::default()).unwrap_err();

@@ -20,10 +20,11 @@ vi.mock("@/services/openExternalUrl", () => ({
   openExternalUrl: vi.fn(() => Promise.resolve()),
 }));
 
-// Button surfaces async rejections through the ./Toast module directly.
-vi.mock("@/components/ui/Toast", async () => {
-  const actual =
-    await vi.importActual<typeof import("@/components/ui/Toast")>("@/components/ui/Toast");
+// Button surfaces async rejections through the ./Toast/toast module directly.
+vi.mock("@/components/ui/Toast/toast", async () => {
+  const actual = await vi.importActual<typeof import("@/components/ui/Toast/toast")>(
+    "@/components/ui/Toast/toast"
+  );
   const { failureTo } = await import("@/test/toastFailure");
   const error = vi.fn();
   return {

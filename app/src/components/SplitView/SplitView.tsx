@@ -16,10 +16,8 @@ import {
   DragMoveEvent,
   DragStartEvent,
   DragOverlay,
-  useSensor,
-  useSensors,
 } from "@dnd-kit/core";
-import { ReleaseScopedPointerSensor } from "@/utils/releaseScopedPointerSensor";
+import { DND_KEYBOARD_ROUTE, useDndSetup } from "@/components/ui/dndSetup";
 import { ClipboardCopy, Eraser, FileDown, FileInput, Palette, Pencil } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedBroadcast } from "@/store/useProjectedBroadcast";
@@ -329,7 +327,16 @@ export function SplitView() {
   );
   useEffect(() => () => dwell.cancel(), [dwell]);
 
-  const sensors = useSensors(useSensor(ReleaseScopedPointerSensor, POINTER_SENSOR_OPTIONS));
+  // A tab moves from the keyboard through its menu (Move left/right, Move to
+  // window); the announcements name it by its title (#8589).
+  const dnd = useDndSetup({
+    pointer: POINTER_SENSOR_OPTIONS,
+    keyboardRoute: DND_KEYBOARD_ROUTE.menu,
+    nameOf: (item) => {
+      const tabId = dndId(item.id);
+      return findLeafByTab(rootPanel, tabId)?.tabs.find((t) => t.id === tabId)?.title;
+    },
+  });
 
   const handleDragStart = useCallback(
     (event: DragStartEvent) => {
@@ -478,7 +485,7 @@ export function SplitView() {
                 (SortableContext in TabBar, useDroppable in PanelDropZone) but
                 receive no events since their container is display:none. */}
             <DndContext
-              sensors={sensors}
+              {...dnd}
               onDragStart={isActive ? handleDragStart : undefined}
               onDragMove={ownsDrag ? handleDragMove : undefined}
               onDragEnd={ownsDrag ? handleDragEnd : undefined}

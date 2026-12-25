@@ -17,13 +17,15 @@ export function denialToastId(pluginId: string): string {
  * warning, which stays until dismissed and lands in Recent notifications.
  * "Show plugin" opens the plugin's page, where its permissions are listed and
  * it can be switched off. One toast per plugin: a later one replaces it, so a
- * plugin that keeps being refused never fills the stack.
+ * plugin that keeps being refused never fills the stack. It draws the Blocked
+ * "no" sign, as every Blocked mark does, not the warning triangle (#8561).
  */
 function show(t: DenialToast): void {
   toast.warning(t.title, {
     id: denialToastId(t.pluginId),
     description: t.description,
     testId: `plugin-denial-toast-${t.pluginId}`,
+    glyph: "blocked",
     action: {
       label: "Show plugin",
       onClick: () => useAppStore.getState().selectPlugin(t.pluginId),

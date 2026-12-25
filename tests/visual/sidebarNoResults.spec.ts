@@ -360,3 +360,59 @@ for (const [width, height] of [
     });
   }
 }
+
+/**
+ * #8576: every view's search answers to the same keys in the real browser:
+ * Cmd/Ctrl+F from inside the sidebar focuses it, ArrowDown moves to the first
+ * result, Escape clears (explicitly, not by the browser's own search-field
+ * clear) and then leaves the field. Enter is checked per view in vitest.
+ */
+test("every view's search answers to the same keys (#8576)", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.addInitScript((s) => {
+    window.__VISUAL_SCENARIO__ = s;
+  }, SCENARIO);
+  await page.goto("/tests/visual/harness/index.html");
+  await page.waitForFunction(() => window.__visual !== undefined);
+  await page.locator("[data-testid=sidebar]").waitFor();
+
+  const field = page.locator("[data-testid=sidebar] .sidebar-search input").first();
+  const fieldFocused = () => field.evaluate((el) => el === document.activeElement);
+  const problems: string[] = [];
+  for (const { view } of VIEWS) {
+    await showView(page, view);
+    await search(page, "");
+
+    // Cmd/Ctrl+F from the view's toolbar lands in its search, text selected.
+    // The harness runs as Desktop Chrome (a Windows user agent): Ctrl.
+    await page.locator("[data-testid=sidebar] .sidebar-toolbar button").first().focus();
+    await search(page, "a");
+    await page.locator("[data-testid=sidebar] .sidebar-toolbar button").first().focus();
+    await page.keyboard.press("Control+F");
+    if (!(await fieldFocused())) problems.push(`${view}: Cmd/Ctrl+F does not focus the search`);
+    const selected = await field.evaluate(
+      (el) => (el as HTMLInputElement).selectionEnd! - (el as HTMLInputElement).selectionStart!
+    );
+    if (selected !== 1) problems.push(`${view}: Cmd/Ctrl+F does not select the query`);
+
+    // Escape clears, and on the empty field leaves it.
+    await page.keyboard.press("Escape");
+    if ((await field.inputValue()) !== "") problems.push(`${view}: Escape does not clear`);
+    if (!(await fieldFocused())) problems.push(`${view}: the first Escape leaves the field`);
+    await page.keyboard.press("Escape");
+    if (await fieldFocused()) problems.push(`${view}: the second Escape stays in the field`);
+
+    // ArrowDown moves to the first result.
+    await field.focus();
+    await page.keyboard.press("ArrowDown");
+    const onResult = await page.evaluate(() => {
+      const el = document.activeElement;
+      return (
+        !!el?.closest("[data-testid=sidebar]") &&
+        !!el?.matches('[role="treeitem"], [data-sidebar-result]')
+      );
+    });
+    if (!onResult) problems.push(`${view}: ArrowDown does not reach the first result`);
+  }
+  expect(problems).toEqual([]);
+});

@@ -268,8 +268,19 @@ describe("both kinds in one list", () => {
     await search(text);
     expect(items().filter((item) => item.dataset.testid?.includes("-item-"))).toHaveLength(1);
     expect(q(`${kind}-item-${kind === "tunnel" ? "a" : "s"}`)).not.toBeNull();
-    expect(q("services-shown")?.textContent).toBe("1 of 2 shown");
+    // The one count beside the field, as every view's (#8570).
+    expect(q("services-search-count")?.textContent).toBe("1 match");
+    expect(q("services-shown")).toBeNull();
     expect(q("services-counts")).toBeNull();
+  });
+
+  it("shows the text a search matched under the name, when not the name (#8570)", async () => {
+    seed([[tunnel("a"), "disconnected"]], [[server("s"), "error"]]);
+    await render();
+    await search("ssh -L");
+    const line = q("search-hit-tunnel-item-a");
+    expect(line?.querySelector("mark.search-match")?.textContent?.toLowerCase()).toBe("ssh -l");
+    expect(q("tunnel-item-a")?.className).toContain("connection-tree__item--described");
   });
 
   it("the search goes with a number", async () => {
@@ -283,7 +294,9 @@ describe("both kinds in one list", () => {
     await render();
     await click("service-count-error");
     await search("tunnel b");
-    expect(q("services-shown")?.textContent).toBe("Only errors.1 of 3 shownShow all");
+    expect(q("services-shown")?.textContent).toBe("Only errors.Show all");
+    expect(q("services-search-count")?.textContent).toBe("1 match");
+    expect(q("service-group-tunnels")?.textContent).toContain("1 of 2 shown");
   });
 
   it("the search finds in both, and says when there is nothing", async () => {

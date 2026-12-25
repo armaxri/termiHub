@@ -1879,6 +1879,7 @@ export function FileBrowser() {
             things="files"
             value={filterQuery}
             onValueChange={setFilterQuery}
+            onActivateTopHit={() => displayEntries[0] && activateEntry(displayEntries[0])}
             hasItems={visibleEntries.length > 0 || filterQuery !== ""}
             nothingMatches={nothingMatches}
             data-testid="file-browser-filter"

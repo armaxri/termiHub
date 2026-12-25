@@ -15,13 +15,15 @@ import { fireAndForget } from "@/utils/frontendLog";
 import { toast } from "@/components/ui";
 import { t, tf, type MessageId } from "@/i18n/catalog";
 import type { PaletteEntry } from "./paletteEntry";
+import { quoteName } from "@/utils/joinWords";
 
 /** Start a service from the palette. A failure is said, and stays on its row. */
 function startService({ kind, id, name }: ServiceModel): Promise<void> {
   const store = useAppStore.getState();
   const start = kind === "tunnel" ? store.startTunnel(id) : store.startEmbeddedServer(id);
   return start.catch(
-    (err: unknown) => void toast.failure({ title: `Couldn't start ${name}`, reason: err })
+    (err: unknown) =>
+      void toast.failure({ title: `Couldn't start ${quoteName(name)}`, reason: err })
   );
 }
 
@@ -30,7 +32,8 @@ function restartService({ kind, id, name }: ServiceModel): Promise<void> {
   const store = useAppStore.getState();
   const restart = kind === "tunnel" ? store.reconnectTunnel(id) : store.restartEmbeddedServer(id);
   return restart.catch(
-    (err: unknown) => void toast.failure({ title: `Couldn't restart ${name}`, reason: err })
+    (err: unknown) =>
+      void toast.failure({ title: `Couldn't restart ${quoteName(name)}`, reason: err })
   );
 }
 
@@ -39,7 +42,7 @@ function stopService({ kind, id, name }: ServiceModel): Promise<void> {
   const store = useAppStore.getState();
   const stop = kind === "tunnel" ? store.stopTunnel(id) : store.stopEmbeddedServer(id);
   return stop.catch(
-    (err: unknown) => void toast.failure({ title: `Couldn't stop ${name}`, reason: err })
+    (err: unknown) => void toast.failure({ title: `Couldn't stop ${quoteName(name)}`, reason: err })
   );
 }
 

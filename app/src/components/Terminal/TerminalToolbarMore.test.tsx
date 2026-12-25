@@ -38,9 +38,9 @@ function props(overrides: Partial<TerminalToolbarMoreProps> = {}): TerminalToolb
     recordingLabel: null,
     recording: (overrides.recordingLabel ?? null) !== null,
     onToggleRecording: vi.fn(),
-    playback: null,
+    run: null,
     onRunAutomation: vi.fn(),
-    onStopPlayback: vi.fn(),
+    onStopRun: vi.fn(),
     ...overrides,
   };
 }
@@ -143,7 +143,15 @@ describe("TerminalToolbarMore (#5756)", () => {
   it("names the bound shortcut on the logging and playback chips (#5779)", () => {
     setOverride("toggle-session-logging", { key: "L", alt: true, shift: true });
     setOverride("play-macro", { key: "F5", ctrl: true });
-    render(props({ loggingActive: true, playback: { macroName: "Deploy", played: 1, total: 3 } }));
+    render(
+      props({
+        loggingActive: true,
+        run: {
+          chipLabel: "Stop “Deploy” (33 % typed)",
+          menuLabel: "Stop automation (33 % typed)",
+        },
+      })
+    );
     expect(q("terminal-view-active-logging")!.getAttribute("aria-label")).toBe(
       "Stop logging output (Shift+Alt+L)"
     );
@@ -245,7 +253,10 @@ describe("TerminalToolbarMore (#5756)", () => {
         broadcastActive: true,
         loggingActive: true,
         recordingLabel: "Stop recording",
-        playback: { macroName: "Deploy", played: 2, total: 4 },
+        run: {
+          chipLabel: "Stop “Deploy” (50 % typed)",
+          menuLabel: "Stop automation (50 % typed)",
+        },
       })
     );
     const chips = Array.from(
@@ -259,6 +270,25 @@ describe("TerminalToolbarMore (#5756)", () => {
       "Logging",
     ]);
     expect(q("terminal-view-more-actions")!.getAttribute("data-active-count")).toBe("4");
+  });
+
+  it("stops a step-by-step run from its chip and its menu row (#8581)", async () => {
+    const p = props({
+      run: {
+        chipLabel: "Stop “Health check” (step 2 of 3)",
+        menuLabel: "Stop automation (step 2 of 3)",
+      },
+    });
+    render(p);
+    expect(q("terminal-view-active-playback")!.textContent).toBe(
+      "Stop “Health check” (step 2 of 3)"
+    );
+    act(() => q("terminal-view-active-playback")!.click());
+    expect(p.onStopRun).toHaveBeenCalledTimes(1);
+    await openMenu();
+    expect(q("terminal-view-run-automation")!.textContent).toContain(
+      "Stop automation (step 2 of 3)"
+    );
   });
 
   it("stops an action from its chip", () => {

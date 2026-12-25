@@ -100,7 +100,8 @@ export interface AttentionWindow {
   request: () => Promise<void>;
 }
 
-const tauriAttentionWindow: AttentionWindow = {
+/** termiHub's own window: its focus and its OS attention request. */
+export const defaultAttentionWindow: AttentionWindow = {
   isFocused: () => typeof document === "undefined" || document.hasFocus(),
   request: () => getCurrentWindow().requestUserAttention(UserAttentionType.Informational),
 };
@@ -109,7 +110,7 @@ const tauriAttentionWindow: AttentionWindow = {
  * Ask the OS for attention when the window is not focused, at most once per
  * {@link BELL_ATTENTION_INTERVAL_MS}. A focused window asks nothing.
  */
-export function requestBellAttention(win: AttentionWindow = tauriAttentionWindow): void {
+export function requestBellAttention(win: AttentionWindow = defaultAttentionWindow): void {
   if (win.isFocused()) return;
   const now = clock.monotonic();
   if (lastAttention !== undefined && now - lastAttention < BELL_ATTENTION_INTERVAL_MS) return;

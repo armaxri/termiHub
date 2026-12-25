@@ -70,6 +70,7 @@ import {
   type UnattendedConnector,
 } from "./scheduledConnect";
 import { activeWorkflowRunCount, runWorkflowOnTarget } from "./slices/workflowRunOnTarget";
+import { watchingRun } from "./slices/runFinishedNotice";
 
 /** The store access a scheduled run needs. */
 export interface ScheduledRunStore {
@@ -181,7 +182,18 @@ async function runScheduledWorkflow(
   results.forEach((result, index) => {
     if (result) outcomes.push({ title: targets[index].title, result });
   });
-  toastFanoutSummary(workflow.name, outcomes, targets.length, 0, toastId, workflow.id);
+  toastFanoutSummary(
+    workflow.name,
+    outcomes,
+    targets.length,
+    0,
+    toastId,
+    workflow.id,
+    watchingRun(
+      store.getState(),
+      targets.map((x) => x.id)
+    )
+  );
   const runIds = outcomes.flatMap((o) => (o.result.historyRunId ? [o.result.historyRunId] : []));
   const ids = runIds.length > 0 ? { runIds } : {};
 

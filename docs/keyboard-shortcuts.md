@@ -140,7 +140,8 @@ are occasional actions. Bind them in **Settings → Keyboard** (they
 are listed as "Toggle session logging", "Record automation (start/stop)" and
 "Run automation…"); the "…" menu row and the running-action chip then show the
 binding. All three also run from the command palette. "Run automation…" opens the
-run picker, or stops an automation that is typing keys.
+run picker, or stops the running automation the toolbar chip names: one that is
+typing keys, or a step-by-step run in the active terminal.
 
 ## Serial line control
 
@@ -668,6 +669,23 @@ in Settings:
 The key belongs to Settings, so a focused terminal keeps <kbd>Cmd</kbd>+<kbd>F</kbd>
 for its own find. While you type, a screen reader hears how many settings and
 shortcuts match.
+
+## Sidebar search keys
+
+Every sidebar view with a search (Connections, Services, Workspaces,
+Automations, Recent sessions, Network tools and Plugins) answers to the same
+keys:
+
+| Key                                         | Action                                                              |
+| ------------------------------------------- | ------------------------------------------------------------------- |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>F</kbd> | Anywhere in the sidebar: focus its search and select its text       |
+| <kbd>Enter</kbd>                            | In the search field: open the top hit, the same as Enter on its row |
+| <kbd>↓</kbd>                                | In the search field: move to the first result                       |
+| <kbd>Esc</kbd>                              | In the search field: clear the search; on an empty field, leave it  |
+
+The find key belongs to the sidebar, so a focused terminal keeps
+<kbd>Cmd</kbd>+<kbd>F</kbd> for its own find. From the first result, the
+list's own keys take over.
 
 ## Workspace editor keys
 

@@ -65,7 +65,7 @@ use super::store_name::system_store_name;
 use super::types::{CredentialKey, CredentialStoreStatus, CredentialType, StorageMode};
 use super::CredentialStore;
 use crate::connection::config::{SavedConnection, SavedRemoteAgent};
-use crate::connection::recovery::RecoveryWarning;
+use crate::connection::recovery::{RecoveryWarning, RecoveryWarningKind};
 use crate::utils::fs::write_atomic;
 use crate::utils::migrate::{
     guard_not_newer, load_store_with_recovery, salvage_list_store, Salvage, VersionedStore,
@@ -349,6 +349,7 @@ impl NamedCredentialRegistry {
                     (
                         NamedCredentialStore::default(),
                         vec![RecoveryWarning {
+                            kind: RecoveryWarningKind::Recovered,
                             file_name: FILE_NAME.to_string(),
                             message: "Could not load shared credentials.".to_string(),
                             details: Some(e.to_string()),

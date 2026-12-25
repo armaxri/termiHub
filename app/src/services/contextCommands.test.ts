@@ -14,6 +14,7 @@ import {
 } from "./contextCommands";
 import { useServicesView } from "@/components/ServicesSidebar/servicesView";
 import { useAppStore, getActiveTab } from "@/store/appStore";
+import { setWorkflowRunViewForTest } from "@/store/workflowRunBridge";
 import { getActiveTabGroupId } from "@/store/layoutSelectors";
 import { getAllLeaves } from "@/utils/panelTree";
 import {
@@ -597,6 +598,36 @@ describe("play-macro (#5779)", () => {
     });
     expect(captureEvents(OPEN_RUN_AUTOMATION_EVENT, cmd.run)).toHaveLength(0);
     expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
+  describe("with a step-by-step run (#8581)", () => {
+    const run = (tabId: string) => ({
+      runId: "run-1",
+      workflowId: "wf-1",
+      workflowName: "Health check",
+      tabId,
+      total: 3,
+      completed: 1,
+    });
+    afterEach(() => setWorkflowRunViewForTest({ run: null, output: null, runs: [] }));
+
+    it("stops the run in the active terminal instead of opening the picker", () => {
+      const tabId = addActiveTab("terminal");
+      const cancel = vi.fn();
+      useAppStore.setState({ macroPlayback: null, cancelWorkflowRun: cancel });
+      setWorkflowRunViewForTest({ run: null, output: null, runs: [run(tabId)] });
+      expect(captureEvents(OPEN_RUN_AUTOMATION_EVENT, cmd.run)).toHaveLength(0);
+      expect(cancel).toHaveBeenCalledWith("run-1");
+    });
+
+    it("leaves a run in another terminal alone and opens the picker", () => {
+      addActiveTab("terminal");
+      const cancel = vi.fn();
+      useAppStore.setState({ macroPlayback: null, cancelWorkflowRun: cancel });
+      setWorkflowRunViewForTest({ run: null, output: null, runs: [run("elsewhere")] });
+      expect(captureEvents(OPEN_RUN_AUTOMATION_EVENT, cmd.run)).toHaveLength(1);
+      expect(cancel).not.toHaveBeenCalled();
+    });
   });
 });
 

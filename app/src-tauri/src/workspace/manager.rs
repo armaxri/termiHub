@@ -14,7 +14,7 @@ use super::import_trust::{collect_untrusted_tabs, mark_groups_untrusted};
 use super::settings::{ActiveWorkspaceInfo, WorkspaceSettings};
 use super::storage::WorkspaceStorage;
 use crate::connection::id_changes::ConnectionIdRemap;
-use crate::connection::recovery::RecoveryWarning;
+use crate::connection::recovery::{RecoveryWarning, RecoveryWarningKind};
 use crate::utils::errors::TerminalError;
 use crate::utils::reorder::reorder_by_ids;
 
@@ -569,6 +569,7 @@ fn record_dangling_ref_warnings(
     if let Ok(mut warnings) = recovery_warnings.lock() {
         for message in messages.iter() {
             warnings.push(RecoveryWarning {
+                kind: RecoveryWarningKind::Recovered,
                 file_name: "workspaces.json".to_string(),
                 message: message.clone(),
                 details: None,

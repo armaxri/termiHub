@@ -103,6 +103,8 @@ const STATES = {
   "run--target-picker": "Choose where to run.",
   "run--confirmation": "About to type into several terminals: check which.",
   "run--running": "The automation types into this terminal: see progress, stop it.",
+  "run--running-steps":
+    "A step-by-step run in this terminal: stop it from the toolbar or its toast (#8581).",
   "run--program": "A step wants to start a program on this computer: allow it or not.",
   "run--program-refused": "The program was not allowed: what became of the run?",
   "run--stopped": "A run was stopped: how far did it get?",
@@ -1215,6 +1217,23 @@ for (const viewport of WINDOWS) {
         // Only the terminal shows it: the sidebar is on something else.
         await page.locator(id("activity-bar-connections")).click();
         await shot(page, "run--running", id("terminal-view-toolbar-actions"));
+      });
+
+      test("running step by step: the same Stop (#8581)", async ({ page }) => {
+        await bootWithTerminals(page, theme, 1, { automationData: running });
+        await rowAction(page, "automation-start-health", "health");
+        const chip = page.locator(id("terminal-view-active-playback"));
+        await expect(chip).toHaveText("Stop “Health check” (step 2 of 3)");
+        // The progress toast offers Stop and Hide; a loading toast has no close.
+        const region = page.locator(id("toast-region"));
+        await expect(region.locator(id("automation-progress-stop"))).toBeVisible();
+        await expect(region.locator(id("automation-progress-hide"))).toBeVisible();
+        await page.locator(id("activity-bar-connections")).click();
+        await shot(page, "run--running-steps", id("terminal-view-toolbar-actions"));
+        // The chip stops it, as the row would, and says how far it got.
+        await chip.click();
+        await expect(chip).toHaveCount(0);
+        await expect(region).toContainText("stopped");
       });
 
       test("running elsewhere, two at once", async ({ page }) => {

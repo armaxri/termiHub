@@ -2,7 +2,7 @@ import { useCallback } from "react";
 import { useAppStore } from "@/store/appStore";
 import { RemoteAgentDefinition } from "@/types/connection";
 import { AgentSessionInfo, AgentDefinitionInfo } from "@/services/api";
-import { focusTabAnywhere } from "../openAgentSessionTabs";
+import { focusTabAnywhere } from "@/store/focusTab";
 import { markTerminalRefocusPending } from "@/components/Terminal/terminalRefocus";
 import { openAgentShellSession } from "./openAgentShellSession";
 import { sessionBoundDefinition, type OpenableAgentSession } from "@/utils/sessionBoundDefinition";

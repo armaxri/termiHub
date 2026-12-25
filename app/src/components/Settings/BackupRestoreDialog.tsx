@@ -33,6 +33,7 @@ import { CREDENTIALS_NOT_RESTORED_TEXT } from "@/utils/credentialStorageCopy";
 import { formatDateTime } from "@/utils/formatters";
 import { midSentence } from "./backupExportForm";
 import { useToastAfterClose } from "@/hooks/useToastAfterClose";
+import { confirmAppRestart } from "@/utils/appRestartGuard";
 import "./CredentialVault.css";
 import "./BackupRestore.css";
 
@@ -273,6 +274,11 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
     }
     setError("");
     try {
+      // A restore of any part restarts termiHub: ask every window first, as a
+      // quit does (#8569). Cancel restores nothing and keeps everything open.
+      if (request.sections.length > 0 && !(await confirmAppRestart("restoreAndRestart"))) {
+        return;
+      }
       const result = await applyBackupRestore(fileContent, passphrase || null, request, {
         safetyCopy,
         source: fileName || null,
@@ -361,6 +367,8 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
           variant={replacing && replacing.length > 0 && !safetyCopy ? "danger" : "primary"}
           onClick={handleRestore}
           errorToast={false}
+          // A restart cancelled in the close decision restores nothing (#8569).
+          successFlash={false}
           disabled={nothingChosen}
           aria-describedby={showNothingChosen ? nothingChosenId : undefined}
           pendingLabel="Restoring…"
@@ -477,7 +485,7 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
             )}
             {willRestart && (
               <p className="credential-vault__note">
-                termiHub restarts to finish the restore. Save any open work first.
+                termiHub restarts to finish the restore, and asks first if open work would end.
               </p>
             )}
           </div>

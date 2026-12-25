@@ -37,7 +37,7 @@ use crate::automations::config::LegacySource;
 use crate::automations::convert::MISSING_MACRO_PREFIX;
 use crate::automations::legacy::backup_once;
 use crate::automations::store::{AutomationStore, LegacyFileRecord};
-use crate::connection::recovery::RecoveryWarning;
+use crate::connection::recovery::{RecoveryWarning, RecoveryWarningKind};
 use crate::schedules::config::ScheduleStore;
 use crate::utils::fs::write_atomic;
 use crate::utils::migrate::{
@@ -242,6 +242,7 @@ pub struct SchedulesReport {
 pub fn failure_warning(report: &SchedulesReport) -> Option<RecoveryWarning> {
     let details = report.error.clone()?;
     Some(RecoveryWarning {
+        kind: RecoveryWarningKind::Recovered,
         file_name: SCHEDULES_FILE.to_string(),
         message: "Could not update all schedules to automations. The update runs again on the \
                   next start."

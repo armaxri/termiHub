@@ -34,8 +34,8 @@ describe("workflow run outcome toasts (#5675)", () => {
     resetWorkflowRunToasts();
   });
 
-  it("raises no success toast for a clean single-target run (#5859)", () => {
-    toastRunOutcome("deploy", OK, 3, "workflow-run-w1-t1");
+  it("raises no success toast for a clean single-target run the user watched (#5859, #8582)", () => {
+    toastRunOutcome("deploy", OK, 3, "workflow-run-w1-t1", undefined, "bash", undefined, true);
     // The terminal output and the run history show it; its loading toast goes.
     expect(mocks.toast.success).not.toHaveBeenCalled();
     expect(mocks.toast.dismiss.mock.calls).toEqual([["workflow-run-w1-t1"]]);

@@ -47,6 +47,7 @@ describe("TerminalPluginExitOverlay (#4188)", () => {
   const reconnectTerminal = vi.fn();
   const closeTab = vi.fn();
   const openSettingsTab = vi.fn();
+  const selectPlugin = vi.fn();
 
   beforeEach(() => {
     container = document.createElement("div");
@@ -55,9 +56,16 @@ describe("TerminalPluginExitOverlay (#4188)", () => {
     transport = new FakeSessionTransport();
     setSessionTransportForTest(transport);
     mockSandbox = { plugins: {} };
-    useAppStore.setState({ terminalViewMode: {}, reconnectTerminal, closeTab, openSettingsTab });
+    useAppStore.setState({
+      terminalViewMode: {},
+      reconnectTerminal,
+      closeTab,
+      openSettingsTab,
+      selectPlugin,
+    });
     reconnectTerminal.mockReset();
     openSettingsTab.mockReset();
+    selectPlugin.mockReset();
     closeTab.mockReset();
   });
 
@@ -147,17 +155,16 @@ describe("TerminalPluginExitOverlay (#4188)", () => {
     await renderWith(pluginExit("crashed", "plugin process exited"));
     expect(q("terminal-plugin-exit")!.textContent).toContain("Switched off after 3 crashes");
     expect(q("terminal-plugin-exit")!.textContent).toContain(
-      "Switch it on in Settings ▸ Plugins to use it again."
+      "Switch it on from its page in Plugins to use it again."
     );
     expect(q("terminal-plugin-exit-restart-btn")).toBeNull();
     const reenable = q("terminal-plugin-exit-reenable-btn") as HTMLButtonElement;
     expect(reenable.textContent).toBe("Switch on…");
     expect(reenable.disabled).toBe(false);
     act(() => reenable.click());
-    expect(openSettingsTab).toHaveBeenCalledWith({
-      category: "plugins",
-      section: "native-plugin-trust-acme",
-    });
+    // The plugin's own page, where its Switch on button is (#8557).
+    expect(selectPlugin).toHaveBeenCalledWith("acme");
+    expect(openSettingsTab).not.toHaveBeenCalled();
   });
 
   it("keeps the generic overlay for a session without a plugin exit", async () => {

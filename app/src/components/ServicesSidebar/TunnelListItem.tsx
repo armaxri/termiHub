@@ -2,6 +2,7 @@ import { useServiceNextStep } from "@/hooks/useServiceNextStep";
 import { ServiceListItem, type ServiceRowAction } from "@/components/ServiceListItem";
 import type { TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
 import type { InlineRenameInputProps } from "@/components/ui";
+import type { SearchHit } from "@/utils/searchHighlight";
 import type { TunnelConfig, TunnelState } from "@/types/tunnel";
 import { tunnelModel, withoutAgent, type ServiceContext } from "@/utils/serviceModel";
 import {
@@ -39,6 +40,8 @@ interface TunnelListItemProps {
   rowProps?: TreeListRowRoving;
   /** The names of the services beside it, for the shared name cut (#8114). */
   siblingNames?: readonly string[];
+  /** Why the row matched the search (#8570); nothing while none runs. */
+  searchHit?: SearchHit;
   /** Rename it in place (F2, the menu's Rename, #7908). */
   onRename?: () => void;
   /** The inline rename field while the row is being renamed. */
@@ -85,6 +88,7 @@ export function TunnelListItem({
   onUsePort,
   rowProps,
   siblingNames,
+  searchHit,
   onRename,
   rename,
   justSaved = false,
@@ -168,6 +172,7 @@ export function TunnelListItem({
       className={nested ? "tunnel-item--nested" : undefined}
       rowProps={rowProps}
       siblingNames={siblingNames}
+      searchHit={searchHit}
       onRename={onRename}
       rename={rename}
       justSaved={justSaved}

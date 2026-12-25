@@ -7,9 +7,13 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
  * last toasts. While notifications arrived with the window in the background
  * and have not been seen, it shows how many; its accessible name says so too
  * ("Recent notifications, 2 missed"), so a screen reader hears the count.
+ * A failure or warning the toast stack holds out of view, never seen, counts
+ * too, also with the window in front (#8553). With a failure among them the
+ * bell takes the failure tone, otherwise the warning tone.
  */
 export function NotificationBell() {
-  const { missed } = useToastHistory();
+  const { missed, missedFailures } = useToastHistory();
+  const tone = missedFailures > 0 ? " status-bar__item--failure" : " status-bar__item--warning";
   const label =
     missed > 0
       ? `Recent notifications, ${missed} missed — click to open`
@@ -19,13 +23,14 @@ export function NotificationBell() {
     <button
       type="button"
       className={`status-bar__item status-bar__item--interactive status-bar__item--with-icon${
-        missed > 0 ? " status-bar__item--warning" : ""
+        missed > 0 ? tone : ""
       }`}
       aria-label={label}
       title={label}
       aria-haspopup="dialog"
       data-testid="notification-bell"
       data-missed={missed > 0 ? String(missed) : undefined}
+      data-missed-failures={missedFailures > 0 ? String(missedFailures) : undefined}
       onClick={openNotificationHistory}
     >
       <Icon size={ICON_SIZE.xs} aria-hidden />

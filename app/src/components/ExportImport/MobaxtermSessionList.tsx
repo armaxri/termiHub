@@ -1,6 +1,6 @@
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { BLOCKED_GLYPH } from "@/components/Sidebar/wordMark";
-import { Button, Checkbox } from "@/components/ui";
+import { Button, Checkbox, PickAllHeader, type PickNoun } from "@/components/ui";
 import type { MobaxtermSession } from "@/types/connection";
 import { folderLabel } from "@/services/mobaxtermImport";
 import { PRESENT_COPY_LABEL, PRESENT_SKIPPED_LABEL } from "@/services/importPresence";
@@ -31,6 +31,9 @@ interface MobaxtermSessionListProps {
 }
 
 const EMPTY: Set<string> = new Set();
+
+/** The noun of the session pick list. */
+const SESSIONS: PickNoun = { one: "session", many: "sessions" };
 
 /** `SSH · netops@10.0.0.1 · Lab / Switches`, leaving out empty parts. */
 function metaLine(session: MobaxtermSession): string {
@@ -94,24 +97,20 @@ export function MobaxtermSessionList({
   testIdPrefix = "mobaxterm-import",
 }: MobaxtermSessionListProps) {
   const copies = [...present].filter((key) => selected.has(key)).length;
-  const allSelected = importable.length > 0 && selected.size === importable.length;
-  const someSelected = selected.size > 0 && !allSelected;
 
   return (
     <div className="mobaxterm-import__lists">
       {importable.length > 0 && (
         <>
-          <div className="bulk-ssh-import__selectall">
-            <Checkbox
-              checked={allSelected ? true : someSelected ? "indeterminate" : false}
-              onCheckedChange={onToggleAll}
-              aria-label="Select all sessions"
-              data-testid={`${testIdPrefix}-select-all`}
-            />
-            <span className="bulk-ssh-import__selectall-label">
-              {selected.size} of {importable.length} selected
-            </span>
-          </div>
+          <PickAllHeader
+            total={importable.length}
+            ticked={selected.size}
+            // The box reads ticked only with every session ticked, so a
+            // toggle is "tick all" from mixed or empty and "clear" from full.
+            onCheckedChange={() => onToggleAll()}
+            noun={SESSIONS}
+            testIdPrefix={testIdPrefix}
+          />
           {onSessionsChange && (
             <MissingKeyFilesFix
               sessions={importable}

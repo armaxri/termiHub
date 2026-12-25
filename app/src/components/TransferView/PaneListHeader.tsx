@@ -9,6 +9,8 @@ export interface PaneListHeaderProps {
   side: PaneSide;
   filterQuery: string;
   onFilterChange: (query: string) => void;
+  /** Enter in the search opens the top row, as a double-click would (#8576). */
+  onActivateTopHit: () => void;
   /** The folder lists rows (hidden files already left out): the search shows. */
   hasItems: boolean;
   /** The search hides every row: its one no-results block shows under it. */
@@ -29,6 +31,7 @@ export function PaneListHeader({
   side,
   filterQuery,
   onFilterChange,
+  onActivateTopHit,
   hasItems,
   nothingMatches,
   sort,
@@ -52,6 +55,7 @@ export function PaneListHeader({
         things="files"
         value={filterQuery}
         onValueChange={onFilterChange}
+        onActivateTopHit={onActivateTopHit}
         hasItems={hasItems}
         nothingMatches={nothingMatches}
         data-testid={`${prefix}-filter`}

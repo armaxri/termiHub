@@ -6,12 +6,12 @@ use tauri::{AppHandle, Runtime};
 
 use super::config::{EmbeddedServerConfig, EmbeddedServerStore};
 use super::secrets::strip_store;
-use crate::connection::recovery::{RecoveryResult, RecoveryWarning};
+use crate::connection::recovery::RecoveryResult;
 use crate::utils::config_paths::resolve_app_config_dir;
 use crate::utils::fs::write_atomic;
 use crate::utils::migrate::{
-    guard_not_newer, load_versioned, recover_corrupt_store, release_unbacked_corrupt,
-    salvage_list_store, LoadOutcome, Salvage, VersionedStore,
+    guard_not_newer, load_versioned, newer_version_warning, recover_corrupt_store,
+    release_unbacked_corrupt, salvage_list_store, LoadOutcome, Salvage, VersionedStore,
 };
 
 const FILE_NAME: &str = "embedded_servers.json";
@@ -96,16 +96,7 @@ impl EmbeddedServerStorage {
                 tracing::error!("{err}");
                 return Ok(RecoveryResult {
                     data: EmbeddedServerStore::default(),
-                    warnings: vec![RecoveryWarning {
-                        file_name: FILE_NAME.to_string(),
-                        message: format!(
-                            "This file was written by a newer version of termiHub (schema v{}). \
-                             It was left unchanged to avoid data loss; changes made now will not \
-                             be saved over it. Update termiHub to use this data.",
-                            err.found
-                        ),
-                        details: Some(err.to_string()),
-                    }],
+                    warnings: vec![newer_version_warning(FILE_NAME, &err)],
                 });
             }
             LoadOutcome::Corrupt(detail) => detail,
@@ -469,7 +460,10 @@ mod tests {
         let loaded = storage.load_with_recovery().unwrap();
         assert!(loaded.data.servers.is_empty());
         assert_eq!(loaded.warnings.len(), 1);
-        assert!(loaded.warnings[0].message.contains("newer version"));
+        assert_eq!(
+            loaded.warnings[0].kind,
+            crate::connection::recovery::RecoveryWarningKind::NewerVersion
+        );
         assert!(!storage.file_path.with_extension("json.bak").exists());
 
         assert!(storage.save(&loaded.data).is_err(), "save must refuse");
@@ -491,7 +485,10 @@ mod tests {
 
         let loaded = storage.load_with_recovery().unwrap();
         assert_eq!(loaded.warnings.len(), 1);
-        assert!(loaded.warnings[0].message.contains("newer version"));
+        assert_eq!(
+            loaded.warnings[0].kind,
+            crate::connection::recovery::RecoveryWarningKind::NewerVersion
+        );
         assert_eq!(fs::read_to_string(&storage.file_path).unwrap(), newer);
         assert!(!storage.file_path.with_extension("json.bak").exists());
     }

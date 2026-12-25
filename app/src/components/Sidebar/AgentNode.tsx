@@ -30,7 +30,7 @@ import {
   type FocusTarget,
 } from "@/utils/treeRowKeys";
 import { useOpenAfterMenuClose } from "./useOpenAfterMenuClose";
-import { findMatchRange } from "@/utils/connectionSearch";
+import { findMatchRange } from "@/utils/searchHighlight";
 import { useAgentReconnectCause } from "@/store/agentReconnectCause";
 import {
   AGENT_ROW_SELECTOR,

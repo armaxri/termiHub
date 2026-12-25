@@ -4,7 +4,7 @@ import { createRoot, Root } from "react-dom/client";
 
 // Mock the toast hub so we can assert error toasts without real DOM toasts.
 const toastError = vi.fn((_failure: unknown) => undefined);
-vi.mock("./Toast", () => ({
+vi.mock("./Toast/toast", () => ({
   toast: {
     failure: (failure: unknown) => toastError(failure),
   },

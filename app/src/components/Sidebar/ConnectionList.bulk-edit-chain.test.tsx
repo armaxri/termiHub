@@ -245,7 +245,7 @@ describe("Edit N connections… against the store and the persist path (#7325)",
     expect(stored("cache").username).toBe("ops");
     expect(backend.current!.regionView()).toEqual(backend.current!.diskView());
     expect(toastMock.failure).toHaveBeenCalledWith(
-      expect.objectContaining({ title: "Couldn't save db" })
+      expect.objectContaining({ title: "Couldn't save “db”" })
     );
 
     const toast = undoToast();
