@@ -539,6 +539,10 @@ for (const viewport of WINDOWS) {
             row
           ).toHaveCount(1);
         }
+        // Your preferences move from here too (#8914).
+        for (const row of ["settings-only", "shortcuts", "themes"]) {
+          await expect(page.locator(id(`import-migration-${row}`)), row).toBeVisible();
+        }
         await shot(page, "data--import");
         await page.locator(id("import-migration-putty-help")).click();
         await expect(page.locator(id("import-migration-putty-help-content"))).toContainText(
