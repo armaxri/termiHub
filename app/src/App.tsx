@@ -83,6 +83,7 @@ import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { getCliWorkspace } from "@/services/workspaceApi";
 import { CLI_WORKSPACE_REQUESTED_EVENT, launchWorkspaceByName } from "@/utils/cliWorkspace";
 import { resolveRestoreMode } from "@/utils/restoreMode";
+import { runStartupRestore } from "@/store/startupRestoreRun";
 import { destroyWindowSafely } from "@/utils/destroyWindow";
 import { MAIN_WINDOW_LABEL } from "@/types/window";
 import { isSessionSaver, listWindows } from "@/services/api";
@@ -95,6 +96,7 @@ import { errorMessage } from "@/utils/errorMessage";
 import { flushDebouncedWrites } from "@/utils/debouncedWrites";
 import { flushPendingDeletes } from "@/utils/undoableDelete";
 import { clock } from "@/utils/clock";
+import { AppHeading } from "@/components/AppHeading";
 
 function App() {
   useKeyboardShortcuts();
@@ -258,19 +260,8 @@ function App() {
         frontendLog("app", `CLI workspace lookup unavailable: ${errorMessage(err)}`);
       }
 
-      const store = useAppStore.getState();
-      const restoreMode = await resolveRestoreMode(currentSettingsView());
-      if (restoreMode === "never") {
-        // Never restore: drop any stale stored session from a previous run.
-        await store.clearLastSession();
-      } else if (!handledByCli) {
-        if (restoreMode === "always") {
-          await store.restoreLastSession();
-        } else {
-          // "ask": raise the restore dialog when a session is stored.
-          await store.promptRestore();
-        }
-      }
+      // Apply the restore mode and record what it did with the tabs (#8573).
+      await runStartupRestore(await resolveRestoreMode(currentSettingsView()), handledByCli);
 
       // Always observe layout changes; saveLastSession itself honors the current
       // setting, so toggling it at runtime takes effect without a restart.
@@ -413,6 +404,7 @@ function App() {
     <ErrorBoundary fallback={renderRootCrash}>
       <TooltipProvider>
         <div className="app">
+          <AppHeading />
           {layoutConfig.activityBarPosition === "top" && <ActivityBar horizontal />}
           <div className={`app__main app__main--ab-${layoutConfig.activityBarPosition}`}>
             {layoutConfig.activityBarPosition === "left" && <ActivityBar />}

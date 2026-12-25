@@ -15,7 +15,7 @@ import type {
   PluginIndexResult,
   PluginIndexSignatureStatus,
 } from "@/types/plugin";
-import { Button, EmptyState, SearchInput, toast } from "@/components/ui";
+import { Button, EmptyState, InlineStatus, SearchInput, toast } from "@/components/ui";
 import { PluginInstallDialog } from "@/components/Plugins/PluginInstallDialog";
 import { reviewDownloadedPackage } from "@/components/Plugins/pluginDownloadReview";
 import { errorMessage } from "@/utils/errorMessage";
@@ -31,6 +31,8 @@ import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { PLUGIN_BROWSE_ANCHOR } from "./settingsAnchors";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { quoteName } from "@/utils/joinWords";
+import { noResultsLabel, searchPlaceholder } from "@/utils/searchHighlight";
 type LoadState =
   | { phase: "idle" }
   | { phase: "loading" }
@@ -158,7 +160,11 @@ export function PluginCatalogSettings({
         setPending(review);
       } catch (err) {
         frontendLog("plugin_catalog", `Download of ${view.entry.id} failed: ${errorMessage(err)}`);
-        toast.failure({ title: `Couldn't download ${view.entry.name}`, reason: err, id: toastId });
+        toast.failure({
+          title: `Couldn't download ${quoteName(view.entry.name)}`,
+          reason: err,
+          id: toastId,
+        });
       }
     },
     [setPending]
@@ -237,9 +243,12 @@ export function PluginCatalogSettings({
 
         {load.phase === "loading" && <EmptyState loading title="Loading plugin index…" />}
         {load.phase === "error" && (
-          <p className="plugin-catalog__error" role="alert" data-testid="plugin-catalog-error">
-            {load.error}
-          </p>
+          <InlineStatus
+            kind="error"
+            role="alert"
+            message={load.error}
+            testId="plugin-catalog-error"
+          />
         )}
         {load.phase === "loaded" && (
           <>
@@ -247,8 +256,8 @@ export function PluginCatalogSettings({
             {entries.length > 0 && (
               <SearchInput
                 size="sm"
-                placeholder="Search the plugin index…"
-                aria-label="Search the plugin index"
+                placeholder={searchPlaceholder("plugins")}
+                aria-label={searchPlaceholder("plugins")}
                 value={query}
                 onValueChange={setQuery}
                 clearLabel="Clear plugin index search"
@@ -260,7 +269,7 @@ export function PluginCatalogSettings({
                 title={
                   entries.length === 0
                     ? "This index lists no plugins yet."
-                    : "No plugins match your search."
+                    : noResultsLabel("plugins", query)
                 }
                 data-testid="plugin-catalog-empty"
               />

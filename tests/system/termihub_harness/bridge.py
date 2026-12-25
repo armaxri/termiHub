@@ -808,20 +808,25 @@ class Driver:
         return self._call({"action": "getTerminalViewport", "tabId": tab_id})
 
     def inspect_terminal(self, tab_id: Optional[str] = None) -> dict[str, Any]:
-        """Read a terminal's OSC 133 marks, inline-image store and selection.
+        """Read a terminal's OSC 133 marks, inline images, selection and input.
 
-        All three are invisible in the reconstructed text (#4013, #6267). Returns::
+        All four are invisible in the reconstructed text (#4013, #6267, #8513).
+        Returns::
 
             {"commandMarks": {"commands": [{"state", "exitCode"}, ...],
                               "lastCommandOutput": str | None} | None,
              "inlineImages": {"active": bool, "storageUsage": float} | None,
-             "selection": str | None}
+             "selection": str | None,
+             "input": {"describedBy": str | None, "description": str | None,
+                       "focused": bool} | None}
 
         ``commands`` lists the tracked prompts oldest first (empty when the shell
         emits no OSC 133); ``lastCommandOutput`` is exactly what "Copy Last
         Command Output" copies; ``storageUsage`` is above 0 once the image addon
         stored an image; ``selection`` is xterm's selected text (``None`` when
-        nothing is selected). Active tab unless ``tab_id`` is given.
+        nothing is selected); ``input`` is xterm's hidden input: its
+        ``aria-describedby``, the text of the element it names and whether it
+        has focus. Active tab unless ``tab_id`` is given.
         """
         return self._call({"action": "inspectTerminal", "tabId": tab_id})
 

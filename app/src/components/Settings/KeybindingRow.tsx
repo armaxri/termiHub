@@ -15,6 +15,8 @@ import { InlineStatus } from "@/components/ui/InlineStatus";
 import { recordModifierOnlyChord, type ModifierOnlyRejection } from "./modifierOnlyRecorder";
 import { recordedKeyFromEvent } from "./keybindingRecorder";
 import { SettingDefaultMarker } from "./SettingDefaultMarker";
+import { UnsetShortcut } from "@/components/KeyboardShortcuts/UnsetShortcut";
+import { UNSET_SHORTCUT_TEXT } from "@/components/KeyboardShortcuts/unsetShortcutText";
 import { clock } from "@/utils/clock";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -248,7 +250,7 @@ export function KeybindingRow({
   const isUnbound = !combo || isUnboundCombo(combo);
   const isCustomized = isActionCustomized(binding.action);
   // Alternate defaults are listed too, e.g. "Cmd+P / Cmd+Shift+P" (#5084).
-  const displayStr = formatActionBindings(binding.action) ?? "(unbound)";
+  const displayStr = formatActionBindings(binding.action) ?? UNSET_SHORTCUT_TEXT;
   const defaultCombo = getDefaultCombo(binding.action);
   const defaultText =
     defaultCombo && !isUnboundCombo(defaultCombo)
@@ -285,7 +287,7 @@ export function KeybindingRow({
 
   const accessibleName = isRecording
     ? `Recording shortcut for ${binding.label}`
-    : `Change shortcut for ${binding.label}, currently ${isUnbound ? "unbound" : displayStr}`;
+    : `Change shortcut for ${binding.label}, currently ${isUnbound ? UNSET_SHORTCUT_TEXT.toLowerCase() : displayStr}`;
 
   return (
     <Fragment>
@@ -353,7 +355,14 @@ export function KeybindingRow({
               className="keyboard-settings__binding-keys"
               data-testid={`keybinding-keys-${binding.action}`}
             >
-              {recording ? recording.label : displayStr}
+              {recording ? (
+                recording.label
+              ) : isUnbound ? (
+                // The overlay's own "Not set", not a key in a key cap (#8538).
+                <UnsetShortcut />
+              ) : (
+                displayStr
+              )}
             </span>
             {!isRecording && (
               <span

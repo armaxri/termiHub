@@ -1,16 +1,21 @@
 import {
   Activity,
+  ArchiveRestore,
   Asterisk,
   BellRing,
+  Bug,
   ChartColumn,
   ChevronsRight,
+  CircleArrowUp,
   CircleSmall,
   ClipboardType,
   Code,
   CopyPlus,
   CopySlash,
   CornerLeftUp,
+  FileArchive,
   FileClock,
+  LayoutList,
   Link2Off,
   MonitorCloud,
   OctagonX,
@@ -19,6 +24,7 @@ import {
   Plug,
   RadioTower,
   RefreshCw,
+  RotateCcw,
   SaveAll,
   ShieldEllipsis,
   Signal,
@@ -153,6 +159,35 @@ import { StopIcon } from "@/components/ui/StopIcon";
  *   dots, so it is not the keyboard, which the toolbar's keyboard chip draws
  *   for where the keystrokes go.
  *
+ * - `restoreBackup`: restoring a termiHub backup file (#8537): the start
+ *   screen's and the palette's "Restore from backup…" and Settings ▸ Backup &
+ *   restore's "Restore…". The archive with an arrow, so it is not the import
+ *   glyph, which "Import from another tool…" draws beside it.
+ *
+ * - `update`: updating something to a newer version, and an update that is
+ *   available (#8521): an agent row's "Update agent…" action, its version
+ *   badge, the agent update strip, the Update agent dialog's Update button,
+ *   and a plugin's update notice and Update button. The circled up arrow, so
+ *   it is not the straight up arrow, which means an upload or "Move up".
+ *
+ * - `runningSessions`: the list of an agent's running sessions (#8522): a
+ *   connected agent's "Running sessions…" menu item. A list, so it is not the
+ *   shell `>_` that "New shell session" draws beside it, nor the tree list
+ *   that the status bar's "View processes" draws.
+ *
+ * - `reportProblem`: Report a problem…, the hub that helps file a bug report
+ *   (#8573): the gear menu, Settings ▸ General and About, the palette, the
+ *   crash screens and the crash report viewer. The bug, so it is not the
+ *   warning's triangle.
+ * - `exportDiagnostics`: Export diagnostics…, saving the redacted logs and
+ *   crash reports as a zip (#8573): the gear menu, Settings ▸ General, the
+ *   palette, the crash screens, the crash report viewer and Report a problem.
+ * - `runAgain`: Run again, running a past run once more (#8585): a past
+ *   automation run's "Run again…" in its History details and its row menu,
+ *   and a past network-tool run's Re-run. The counter-clockwise arrow, so it
+ *   is not Connect's play triangle nor Retry's circling arrows. The arrow also
+ *   means Restart, Reset to default and Reload, which import it directly.
+ *
  * `meaningIcons.guard.test.ts` fails when a production file imports a
  * connection-type glyph for anything but its type, when two meanings share a
  * glyph, or when a file other than this map imports one of the action glyphs
@@ -188,6 +223,12 @@ export const MEANING_ICONS = {
   clearData: Trash2,
   duplicate: CopyPlus,
   ctrlAltDel: ShieldEllipsis,
+  restoreBackup: ArchiveRestore,
+  update: CircleArrowUp,
+  runningSessions: LayoutList,
+  reportProblem: Bug,
+  exportDiagnostics: FileArchive,
+  runAgain: RotateCcw,
 } as const satisfies Record<string, LucideIcon>;
 
 /** A key of {@link MEANING_ICONS}. */

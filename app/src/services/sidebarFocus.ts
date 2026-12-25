@@ -10,29 +10,7 @@
  */
 import { useAppStore, type SidebarView } from "@/store/appStore";
 import { focusLandmarkRegion } from "@/services/landmarkFocus";
-
-/**
- * How many animation frames to wait for the view to render and for a closing
- * palette to let go of focus before giving up (about half a second).
- */
-const MAX_FRAMES = 30;
-
-/** Whether a modal surface is open: it owns focus, so nothing is moved. */
-function modalIsOpen(): boolean {
-  return (
-    document.querySelector("[role='dialog'][aria-modal='true'], [role='alertdialog']") !== null
-  );
-}
-
-/** Retry `attempt` once per frame until it reports done or the frames run out. */
-function onEachFrame(attempt: () => boolean): void {
-  let frames = 0;
-  const step = (): void => {
-    if (attempt()) return;
-    if (++frames < MAX_FRAMES) requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
-}
+import { modalIsOpen, onEachFrame } from "@/services/frameFocus";
 
 /**
  * Move focus into the sidebar once it renders `view` (or whatever view it

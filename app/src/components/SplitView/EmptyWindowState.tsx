@@ -1,6 +1,5 @@
 import { useId, useState } from "react";
-import { AppWindow, Plus, Network, X } from "lucide-react";
-import { ImportIcon } from "@/components/ui/transferIcons";
+import { AppWindow, Network, X } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
@@ -28,10 +27,14 @@ import type { PanelNode, TabGroup } from "@/types/terminal";
 import { getActionAccelerator, withActionAccelerator } from "@/services/keybindings";
 import { t } from "@/i18n/catalog";
 import { FirstRunImportActions } from "./FirstRunImportActions";
+import { FIRST_STEP_ACTIONS } from "@/utils/firstStepActions";
 import "./EmptyWindowState.css";
 
 /** How many connections the compact state of an empty panel lists. */
 const COMPACT_RECENT = 3;
+
+/** One label and glyph per first step, shared with the sidebar and the palette (#8537). */
+const { newConnection, newTerminal, restoreFromBackup } = FIRST_STEP_ACTIONS;
 
 /** The welcome of a window with no saved connections yet (#6578). */
 export const WELCOME_TITLE = "Start with a connection";
@@ -216,31 +219,31 @@ export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
                   <Button
                     variant="primary"
                     size="sm"
-                    icon={<Network size={ICON_SIZE.sm} />}
+                    icon={<newConnection.icon size={ICON_SIZE.sm} />}
                     onClick={() => openConnectionEditorTab("new")}
                     data-testid="empty-window-new-connection"
                   >
-                    New connection
+                    {newConnection.label}
                   </Button>
                   <Button
                     variant="secondary"
                     size="sm"
-                    icon={<Plus size={ICON_SIZE.sm} />}
+                    icon={<newTerminal.icon size={ICON_SIZE.sm} />}
                     onClick={() => {
                       addLocalShellTab();
                     }}
                     data-testid="empty-window-new-terminal"
                   >
-                    New terminal
+                    {newTerminal.label}
                   </Button>
                   <Button
                     variant="secondary"
                     size="sm"
-                    icon={<ImportIcon size={ICON_SIZE.sm} />}
+                    icon={<restoreFromBackup.icon size={ICON_SIZE.sm} />}
                     onClick={() => setRestoreOpen(true)}
                     data-testid="empty-window-restore"
                   >
-                    Restore from backup…
+                    {restoreFromBackup.label}
                   </Button>
                 </div>
                 <FirstRunImportActions />
@@ -250,14 +253,14 @@ export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
                 <Button
                   variant="primary"
                   size="sm"
-                  icon={<Plus size={ICON_SIZE.sm} />}
+                  icon={<newTerminal.icon size={ICON_SIZE.sm} />}
                   onClick={() => {
                     if (panelId !== undefined) addLocalShellTab({ panelId });
                     else addLocalShellTab();
                   }}
                   data-testid="empty-window-new-terminal"
                 >
-                  New terminal
+                  {newTerminal.label}
                 </Button>
                 {panelId !== undefined && close?.kind === "panel" && (
                   <Tooltip content={closePanelTitle} side="bottom">

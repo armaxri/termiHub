@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, GripVertical, Pencil, Plus, Trash2 } from "lucide-react";
-import { DndContext, DragEndEvent, KeyboardSensor, useSensor, useSensors } from "@dnd-kit/core";
-import { ReleaseScopedPointerSensor } from "@/utils/releaseScopedPointerSensor";
+import { DndContext, DragEndEvent } from "@dnd-kit/core";
+import { useDndSetup } from "@/components/ui/dndSetup";
 import {
   SortableContext,
   sortableKeyboardCoordinates,
@@ -91,10 +91,11 @@ export function ShellIntegrationSettings() {
   // The grip is a drag-only button, so it also takes the keyboard sensor
   // (Space to lift, arrows to move, Space to drop); the Move up/down buttons are
   // the simpler keyboard path (#4329).
-  const sensors = useSensors(
-    useSensor(ReleaseScopedPointerSensor, POINTER_SENSOR_OPTIONS),
-    useSensor(KeyboardSensor, KEYBOARD_SENSOR_OPTIONS)
-  );
+  const dnd = useDndSetup({
+    pointer: POINTER_SENSOR_OPTIONS,
+    keyboard: KEYBOARD_SENSOR_OPTIONS,
+    nameOf: (item) => si.entries.find((e) => e.id === item.id)?.name,
+  });
   const platform = getPlatform();
   const place = fileManagerPlace(platform);
 
@@ -287,7 +288,7 @@ export function ShellIntegrationSettings() {
           No quick-access entries yet. Add one to show it in the right-click menu in {place}.
         </p>
       ) : (
-        <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
+        <DndContext {...dnd} onDragEnd={handleDragEnd}>
           <SortableContext
             items={si.entries.map((e) => e.id)}
             strategy={verticalListSortingStrategy}

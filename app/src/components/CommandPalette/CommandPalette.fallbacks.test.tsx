@@ -36,15 +36,14 @@ describe("settings in the palette (#6675)", () => {
   const searchSettings = () =>
     document.querySelector<HTMLButtonElement>('[data-testid="command-palette-search-settings"]');
 
-  it("finds a setting by its label, with its page, in a part of its own", () => {
+  it("finds a setting by its label, with its page, ranked in with the rest", () => {
     typeInto("scrollback");
     const setting = row("setting:scrollbackBuffer");
     expect(setting?.textContent).toContain("Scrollback buffer");
     expect(setting?.textContent).toContain("Terminal");
     expect(setting?.querySelector(".command-palette__type")?.textContent).toBe("Setting");
-    expect(
-      document.querySelector('[data-testid="command-palette-section-settings"]')
-    ).not.toBeNull();
+    // One ranked list (#8536): no part of their own.
+    expect(document.querySelector('[data-testid="command-palette-section-settings"]')).toBeNull();
   });
 
   it("finds a setting by its keywords and description", () => {
@@ -52,13 +51,14 @@ describe("settings in the palette (#6675)", () => {
     expect(optionKeys()).toContain("setting:fontSize");
   });
 
-  it("lists the settings after the commands and connections that match", () => {
+  it("ranks a setting named the query above scattered-letter commands (#8536)", () => {
     typeInto("theme");
     const keys = optionKeys();
-    const firstSetting = keys.findIndex((k) => k?.startsWith("setting:"));
-    expect(firstSetting).toBeGreaterThan(0);
-    expect(keys.slice(firstSetting).every((k) => k?.startsWith("setting:"))).toBe(true);
-    expect(keys).toContain("setting:theme");
+    expect(keys[0]).toBe("setting:theme");
+    // A New service row only has t-h-e-m-e scattered: after every setting.
+    const lastSetting = keys.reduce((last, k, i) => (k?.startsWith("setting:") ? i : last), -1);
+    const firstNewService = keys.findIndex((k) => k?.startsWith("command:new-service-"));
+    expect(firstNewService).toBeGreaterThan(lastSetting);
   });
 
   it("does not list settings while nothing is typed", () => {
@@ -84,7 +84,7 @@ describe("settings in the palette (#6675)", () => {
 
   it("names what was searched when nothing matches, without the shortcut hint", () => {
     typeInto("zzzz-nothing-matches-this");
-    expect(empty()?.textContent).toContain("Nothing matches “zzzz-nothing-matches-this”.");
+    expect(empty()?.textContent).toContain("No results match “zzzz-nothing-matches-this”.");
     expect(empty()?.textContent).not.toContain("Open this list any time");
   });
 

@@ -30,6 +30,7 @@ import { getComposedLayout } from "@/store/layoutHelpers";
 import type { AppState } from "../appStore";
 import { errorMessage } from "@/utils/errorMessage";
 import { resetSettingsMessage } from "@/utils/pluginResetSettings";
+import { quoteName } from "@/utils/joinWords";
 
 /**
  * Project the connection-type selector's plugin-backend entries from the
@@ -278,7 +279,7 @@ export const createPluginsSlice: StateCreator<AppState, [], [], PluginsSlice> = 
       await get().loadPlugins();
       toast.dismiss(toastId);
     } catch (err) {
-      toast.failure({ title: `Couldn't uninstall ${name}`, reason: err, id: toastId });
+      toast.failure({ title: `Couldn't uninstall ${quoteName(name)}`, reason: err, id: toastId });
       throw err;
     }
     closePluginDetailTabs(get, pluginId);
@@ -295,7 +296,7 @@ export const createPluginsSlice: StateCreator<AppState, [], [], PluginsSlice> = 
       await get().loadPlugins();
       toast.dismiss(toastId);
     } catch (err) {
-      toast.failure({ title: `Couldn't enable ${name}`, reason: err, id: toastId });
+      toast.failure({ title: `Couldn't enable ${quoteName(name)}`, reason: err, id: toastId });
       throw err;
     }
   },
@@ -308,7 +309,7 @@ export const createPluginsSlice: StateCreator<AppState, [], [], PluginsSlice> = 
       await get().loadPlugins();
       toast.dismiss(toastId);
     } catch (err) {
-      toast.failure({ title: `Couldn't disable ${name}`, reason: err, id: toastId });
+      toast.failure({ title: `Couldn't disable ${quoteName(name)}`, reason: err, id: toastId });
       throw err;
     }
   },
@@ -332,7 +333,7 @@ export const createPluginsSlice: StateCreator<AppState, [], [], PluginsSlice> = 
     try {
       await apiUpdatePluginSettings(pluginId, settings);
     } catch (err) {
-      toast.failure({ title: `Couldn't save ${name} settings`, reason: err });
+      toast.failure({ title: `Couldn't save ${quoteName(name)} settings`, reason: err });
       throw err;
     }
   },

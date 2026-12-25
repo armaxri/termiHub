@@ -9,7 +9,9 @@ import { getDefaultBindings, formatActionBindings } from "@/services/keybindings
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { LocalKeysRows, matchingLocalKeyRows } from "./LocalKeysRows";
 import { shortcutMatchesQuery } from "./shortcutSearch";
+import { UnsetShortcut } from "./UnsetShortcut";
 import "./ShortcutsOverlay.css";
+import { noResultsLabel, searchPlaceholder } from "@/utils/searchHighlight";
 
 /**
  * Whether a keybinding matches the search: by its label, action id and
@@ -191,7 +193,8 @@ export function ShortcutsOverlay({ open, onOpenChange }: ShortcutsOverlayProps) 
       <div className="shortcuts-overlay__search">
         <SearchInput
           ref={searchRef}
-          placeholder="Search shortcuts…"
+          placeholder={searchPlaceholder("shortcuts")}
+          aria-label={searchPlaceholder("shortcuts")}
           value={query}
           onValueChange={setQuery}
           data-testid="shortcuts-overlay-search"
@@ -228,7 +231,7 @@ export function ShortcutsOverlay({ open, onOpenChange }: ShortcutsOverlayProps) 
                     <td className="shortcuts-overlay__binding">
                       {keys.length === 0 ? (
                         // Plain text, not a key cap: no key is called "Not set" (#6478).
-                        <span className="shortcuts-overlay__unset">Not set</span>
+                        <UnsetShortcut data-testid={`shortcut-unset-${binding.action}`} />
                       ) : (
                         keys.map((key) => (
                           <span
@@ -254,7 +257,7 @@ export function ShortcutsOverlay({ open, onOpenChange }: ShortcutsOverlayProps) 
             <tr data-testid="shortcuts-overlay-empty">
               <td colSpan={2}>
                 <EmptyState
-                  title={`No shortcut matches “${query.trim()}”.`}
+                  title={noResultsLabel("shortcuts", query)}
                   action={
                     <Button
                       variant="link"

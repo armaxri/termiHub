@@ -34,9 +34,10 @@ import {
   Button,
   Tooltip,
   Input,
-  SearchInput,
+  SidebarSearch,
   Spinner,
   EmptyState,
+  SidebarEmptyState,
   toast,
   ContextMenuContent,
   ContextMenuRoot,
@@ -75,6 +76,7 @@ import { useLocalDirWatch } from "@/hooks/useLocalDirWatch";
 import { ConfirmDeleteDialog } from "@/components/ui/ConfirmDeleteDialog";
 import { deleteConfirmCopy } from "@/utils/deleteConfirmCopy";
 import {
+  FILE_BROWSER_PURPOSE,
   fileBrowserPlaceholderTitle,
   resolveFileBrowserPlaceholder,
 } from "./fileBrowserPlaceholder";
@@ -189,6 +191,8 @@ interface FileRowProps {
   dragEntries: FileEntry[];
   /** Which data columns the listing shows (#5623); a column never shows without data. */
   columns: FileListColumns;
+  /** The list's search, whose match the row's name highlights (#8603). */
+  query: string;
 }
 
 /**
@@ -592,6 +596,7 @@ function FileRow({
   top,
   dragEntries,
   columns,
+  query,
 }: FileRowProps) {
   // A name that is not valid UTF-8 cannot be addressed, so it never drags
   // (#7735); the move it would start would be refused anyway.
@@ -656,7 +661,7 @@ function FileRow({
       menuLabel="File actions"
       menuTestId={`file-row-menu-${entry.name}`}
     >
-      <FileRowCells entry={entry} columns={columns} />
+      <FileRowCells entry={entry} columns={columns} query={query} />
     </FileListRow>
   );
 }
@@ -1111,6 +1116,11 @@ export function FileBrowser() {
   // (#7747): filter, sort and count then cover only those, and say so (#7822).
   const sessionMore = useSessionListingMore(currentPath);
   const listingMore = mode === "session" ? sessionMore : null;
+  // The search hides every row the folder lists (#8572): the one sidebar
+  // no-results block shows under the field. A paged folder only holds its first
+  // pages, so a miss there may sit further on and keeps its own state (#7822).
+  const nothingMatches =
+    filterQuery !== "" && visibleEntries.length > 0 && displayEntries.length === 0 && !listingMore;
 
   // The one file list (#7911), shared with the Transfer panes: virtualized
   // rows, roving keyboard focus, the tree selection, type-ahead and inline
@@ -1773,12 +1783,23 @@ export function FileBrowser() {
   if (mode === "none") {
     return (
       <div className="file-browser">
-        <EmptyState
-          icon={<MonitorOff size={ICON_SIZE.md} aria-hidden />}
-          title={fileBrowserPlaceholderTitle(placeholder)}
-          action={placeholder.kind === "no-tab" ? <FileBrowserEmptyActions /> : undefined}
-          data-testid="file-browser-placeholder"
-        />
+        {placeholder.kind === "no-tab" ? (
+          // The one sidebar first-use empty state (#6579, #8539): the area's
+          // icon, a "No … yet" title, what it is for, then the ways in.
+          <SidebarEmptyState
+            icon={FolderOpen}
+            title="No files to browse yet"
+            purpose={FILE_BROWSER_PURPOSE}
+            choices={<FileBrowserEmptyActions />}
+            data-testid="file-browser-placeholder"
+          />
+        ) : (
+          <EmptyState
+            icon={<MonitorOff size={ICON_SIZE.md} aria-hidden />}
+            title={fileBrowserPlaceholderTitle(placeholder)}
+            data-testid="file-browser-placeholder"
+          />
+        )}
       </div>
     );
   }
@@ -1857,53 +1878,57 @@ export function FileBrowser() {
             onNavigate={handleNavigatePath}
           />
 
-          <div className="file-browser__subbar">
-            <SearchInput
-              size="sm"
-              value={filterQuery}
-              onValueChange={setFilterQuery}
-              placeholder="Filter"
-              aria-label="Filter files"
-              data-testid="file-browser-filter"
-              clearLabel="Clear filter"
-              clearTestId="file-browser-filter-clear"
-            />
-            <div className="file-browser__columns">
-              <SortHeader
-                label="Name"
-                col="name"
-                activeKey={sort.key}
-                direction={sort.dir}
-                onToggle={toggleSort}
-              >
-                {sort.key !== "name" && (
-                  <SortedByHint
-                    sortKey={sort.key}
+          <SidebarSearch
+            things="files"
+            value={filterQuery}
+            onValueChange={setFilterQuery}
+            onActivateTopHit={() => displayEntries[0] && activateEntry(displayEntries[0])}
+            hasItems={visibleEntries.length > 0 || filterQuery !== ""}
+            nothingMatches={nothingMatches}
+            data-testid="file-browser-filter"
+            clearTestId="file-browser-filter-clear"
+            noResultsTestId="file-browser-no-results"
+            noResultsClearTestId="file-browser-no-results-clear"
+          />
+          {!nothingMatches && (
+            <div className="file-browser__subbar">
+              <div className="file-browser__columns">
+                <SortHeader
+                  label="Name"
+                  col="name"
+                  activeKey={sort.key}
+                  direction={sort.dir}
+                  onToggle={toggleSort}
+                >
+                  {sort.key !== "name" && (
+                    <SortedByHint
+                      sortKey={sort.key}
+                      direction={sort.dir}
+                      always={!columns[sort.key]}
+                    />
+                  )}
+                </SortHeader>
+                {columns.modified && (
+                  <SortHeader
+                    label="Modified"
+                    col="modified"
+                    activeKey={sort.key}
                     direction={sort.dir}
-                    always={!columns[sort.key]}
+                    onToggle={toggleSort}
                   />
                 )}
-              </SortHeader>
-              {columns.modified && (
-                <SortHeader
-                  label="Modified"
-                  col="modified"
-                  activeKey={sort.key}
-                  direction={sort.dir}
-                  onToggle={toggleSort}
-                />
-              )}
-              {columns.size && (
-                <SortHeader
-                  label="Size"
-                  col="size"
-                  activeKey={sort.key}
-                  direction={sort.dir}
-                  onToggle={toggleSort}
-                />
-              )}
+                {columns.size && (
+                  <SortHeader
+                    label="Size"
+                    col="size"
+                    activeKey={sort.key}
+                    direction={sort.dir}
+                    onToggle={toggleSort}
+                  />
+                )}
+              </div>
             </div>
-          </div>
+          )}
 
           {changesBlocked && (
             <p
@@ -2015,7 +2040,8 @@ export function FileBrowser() {
                         data-testid="file-browser-filter-partial-empty"
                       />
                     ) : (
-                      <FileListEmpty filtered={!!filterQuery} />
+                      // A search that hides every row says so under its field (#8572).
+                      !nothingMatches && <FileListEmpty />
                     )
                   ) : (
                     <div
@@ -2055,6 +2081,7 @@ export function FileBrowser() {
                             rowRef={list.getRowRef(index)}
                             top={virtualRow.start}
                             columns={columns}
+                            query={filterQuery}
                             dragEntries={list.dragEntriesOf(entry)}
                           />
                         );

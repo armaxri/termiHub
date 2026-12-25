@@ -116,7 +116,9 @@ export function WorkspaceSettingsSection({
         </Field>
         <Field
           label="Terminal font family"
-          hint={fontWarning || (value.fontFamily ? undefined : globalFont)}
+          // The select already says what an empty field inherits (#8544): the
+          // hint only warns about an override font.
+          hint={fontWarning || undefined}
           hintVariant={fontWarning ? "warning" : "default"}
           hintTestId="workspace-settings-font-family-hint"
         >

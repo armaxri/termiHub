@@ -21,7 +21,7 @@ use super::{
     init_tunnels_with,
 };
 use crate::app_tasks::AppTasks;
-use crate::connection::recovery::RecoveryWarning;
+use crate::connection::recovery::{RecoveryWarning, RecoveryWarningKind};
 use crate::network::NetworkManager;
 use crate::utils::config_paths::ConfigDirOverride;
 
@@ -323,6 +323,7 @@ fn unusable_secondary_storage_warns_per_manager_and_boot_continues() {
 
 fn warning(file_name: &str) -> RecoveryWarning {
     RecoveryWarning {
+        kind: RecoveryWarningKind::Recovered,
         file_name: file_name.to_string(),
         message: format!("{file_name} was recovered"),
         details: None,

@@ -122,6 +122,18 @@ pub struct LayoutConfig {
     pub show_hidden_files: Option<bool>,
 }
 
+/// When this machine last saved a backup, and to which file (#8577).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[serde(rename_all = "camelCase")]
+pub struct LastBackup {
+    /// ISO 8601 time the backup file was written and verified.
+    pub time: String,
+    /// The file's name, without its folder.
+    pub file_name: String,
+}
+
 /// Persisted state for the update checker.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -931,6 +943,14 @@ pub struct AppSettings {
     #[serde(default, with = "lenient", skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional, type = "Array<string>"))]
     pub favorites_order: Option<Vec<String>>,
+    /// The last backup this machine saved (#8577), so Settings ▸ Backup &
+    /// restore can say when the setup was last protected. Stamped by the
+    /// backend after a backup file is written and verified (`save_backup_file`);
+    /// `None` → never backed up. This machine's own record: backups leave it
+    /// out and a restore keeps it (`backup::sections`).
+    #[serde(default, with = "lenient", skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(as = "Option<LastBackup>", optional))]
+    pub last_backup: Option<LastBackup>,
     /// Forward-compatibility catch-all (#2311).
     ///
     /// Preserves any field the frontend `AppSettings` interface
@@ -1058,6 +1078,7 @@ impl Default for AppSettings {
             palette_recents: None,
             serial_device_memory: None,
             favorites_order: None,
+            last_backup: None,
             extra: serde_json::Map::new(),
         }
     }
@@ -3526,6 +3547,27 @@ mod tests {
         )
         .unwrap();
         assert!(settings.serial_device_memory.is_none());
+    }
+
+    #[test]
+    fn last_backup_reads_back_and_malformed_reads_as_never() {
+        let settings: AppSettings = serde_json::from_str(
+            r#"{ "version": "1", "lastBackup": { "time": "2026-12-20T09:30:00Z",
+                 "fileName": "termihub-backup.json" } }"#,
+        )
+        .unwrap();
+        assert_eq!(
+            settings.last_backup,
+            Some(LastBackup {
+                time: "2026-12-20T09:30:00Z".to_string(),
+                file_name: "termihub-backup.json".to_string(),
+            })
+        );
+        // `lenient`: a broken record must not fail the whole settings load (#8577).
+        let broken: AppSettings =
+            serde_json::from_str(r#"{ "version": "1", "lastBackup": "yesterday" }"#).unwrap();
+        assert!(broken.last_backup.is_none());
+        assert!(AppSettings::default().last_backup.is_none());
     }
 
     #[test]

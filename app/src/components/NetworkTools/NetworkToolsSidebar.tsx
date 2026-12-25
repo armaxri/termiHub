@@ -6,9 +6,10 @@ import { useAppStore } from "@/store/appStore";
 import type { HttpMonitorState } from "@/types/network";
 import { SidebarSearch } from "@/components/ui";
 import { itemMatchesQuery, useListFilter, type ListFilterFields } from "@/hooks/useListFilter";
+import { searchCountLabel, searchHit } from "@/utils/searchHighlight";
 import { useMonitorDelete, useShownMonitors } from "./monitorDelete";
 import { rescueMonitorFocus } from "./monitorDeleteFocus";
-import { openNewMonitor } from "./monitorShowRequest";
+import { openMonitor, openNewMonitor } from "./monitorShowRequest";
 import { monitorRowName } from "./monitorRow";
 import { MonitorsSection } from "./MonitorsSection";
 import { QuickAction } from "./NetworkQuickAction";
@@ -60,6 +61,7 @@ export function NetworkToolsSidebar() {
     query,
     setQuery: setFilterQuery,
     filtered: shownMonitors,
+    hitOf: monitorHitOf,
   } = useListFilter(httpMonitors, monitorSearchFields);
   // The same query filters the launchers (#8342).
   const searching = query.trim() !== "";
@@ -75,6 +77,8 @@ export function NetworkToolsSidebar() {
   const monitorsHidden = searching && shownMonitors.length === 0;
   const launchersHidden = shownLaunchers.length === 0;
   const nothingMatches = monitorsHidden && launchersHidden;
+  // One count over both sections (#8570), as the one search filters both.
+  const countLabel = searchCountLabel(query, shownMonitors.length + shownLaunchers.length);
   // The sections fold like every view's and keep their state in the one
   // sections store (#8162).
   const quickSection = useSidebarSection(NETWORK_SECTIONS.quick);
@@ -99,6 +103,22 @@ export function NetworkToolsSidebar() {
     },
     [setFilterQuery, httpMonitors, openQuick, openMonitors]
   );
+
+  // Enter in the search opens the top hit (#8576), in the order the sidebar
+  // shows them: the first launcher shown, else the first monitor.
+  const openNetworkDiagnosticTab = useAppStore((s) => s.openNetworkDiagnosticTab);
+  const openTopHit = useCallback(() => {
+    const launcher = quickSection.open ? shownLaunchers[0] : undefined;
+    const monitor = monitorsSection.open ? shownMonitors[0] : undefined;
+    if (launcher) openNetworkDiagnosticTab(launcher.tool);
+    else if (monitor) openMonitor(monitor.config.id);
+  }, [
+    quickSection.open,
+    shownLaunchers,
+    monitorsSection.open,
+    shownMonitors,
+    openNetworkDiagnosticTab,
+  ]);
 
   const monitorsRef = useRef<HTMLDivElement>(null);
   /**
@@ -134,10 +154,13 @@ export function NetworkToolsSidebar() {
         hasItems
         value={query}
         onValueChange={setQuery}
+        matchCount={countLabel}
+        countTestId="network-tools-search-count"
         nothingMatches={nothingMatches}
         noResultsTestId="network-tools-no-results"
         noResultsClearTestId="network-tools-clear-search"
         data-testid="network-tools-search"
+        onActivateTopHit={openTopHit}
       />
       {/* Quick Actions: every tool's launcher, open ports included (#8342). */}
       <div
@@ -158,8 +181,13 @@ export function NetworkToolsSidebar() {
         {quickSection.open && (
           <div id={QUICK_CONTENT_ID}>
             {/* The palette offers the same list (#7089). */}
-            {shownLaunchers.map(({ tool, label }) => (
-              <QuickAction key={tool} label={label} tool={tool} />
+            {shownLaunchers.map((action) => (
+              <QuickAction
+                key={action.tool}
+                label={action.label}
+                tool={action.tool}
+                searchHit={searchHit(launcherSearchFields(action), query)}
+              />
             ))}
           </div>
         )}
@@ -172,6 +200,7 @@ export function NetworkToolsSidebar() {
         section={monitorsSection}
         sectionRef={monitorsRef}
         requestDelete={monitorDelete.request}
+        hitOf={monitorHitOf}
       />
 
       {monitorDelete.dialog}

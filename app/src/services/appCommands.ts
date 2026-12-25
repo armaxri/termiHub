@@ -9,24 +9,25 @@
  * problem (#6900). Each network tool the Network tools view opens has an
  * entry of its own (#7089), so "ping", "dns" or "port" finds the tool.
  * The transfer view and the Transfers panel have entries too (#7099).
+ * The start screen's "Import from another tool…" and "Restore from backup…"
+ * have entries too (#8535); like every one-time action they open Settings.
  */
 import {
   ArrowDownUp,
   Bell,
   BookOpen,
-  Bug,
   Columns2,
-  FileArchive,
   FileText,
   Info,
   LayoutDashboard,
   type LucideIcon,
-  Plus,
   Puzzle,
   RefreshCw,
   ScrollText,
 } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { FIRST_STEP_ACTIONS } from "@/utils/firstStepActions";
+import { IMPORT_FROM_TOOL_ANCHOR } from "@/components/Settings/settingsAnchors";
 import { openDiagnosticsExport } from "@/components/Diagnostics/diagnosticsDialogStore";
 import { openNotificationHistory } from "@/components/ui/Toast/toastHistory";
 import { useServicesView } from "@/components/ServicesSidebar/servicesView";
@@ -84,31 +85,35 @@ function gearCommands(): AppCommand[] {
     {
       id: "export-diagnostics",
       label: "Export diagnostics…",
-      icon: FileArchive,
+      icon: MEANING_ICONS.exportDiagnostics,
       run: () => openDiagnosticsExport(),
     },
     {
       id: "documentation",
       label: "Documentation",
       icon: BookOpen,
+      aliases: ["Help", "Docs", "Manual", "Guide"],
       run: () => runHelpAction(openDocumentation),
     },
     {
       id: "release-notes",
       label: "Release notes for this version",
       icon: ScrollText,
+      aliases: ["Changelog", "What's new"],
       run: () => runHelpAction(() => openReleaseNotes()),
     },
     {
       id: "report-problem",
       label: "Report a problem…",
-      icon: Bug,
+      icon: MEANING_ICONS.reportProblem,
+      aliases: ["Bug", "Feedback", "Issue"],
       run: () => openReportProblem(),
     },
     {
       id: "about",
       label: "About termiHub",
       icon: Info,
+      aliases: ["Version"],
       run: () => store().openOverlayView("about"),
     },
     {
@@ -188,15 +193,43 @@ function transferCommands(): AppCommand[] {
   ];
 }
 
+/**
+ * The start screen's ways to bring data in (#8535), with its labels and glyphs (#8537):
+ * Settings ▸ Import & migration ▸ From another tool, and Settings ▸ Backup &
+ * restore, where one-time actions live.
+ */
+function importCommands(): AppCommand[] {
+  const store = () => useAppStore.getState();
+  return [
+    {
+      id: "import-from-tool",
+      label: FIRST_STEP_ACTIONS.importFromTool.commandLabel,
+      icon: FIRST_STEP_ACTIONS.importFromTool.icon,
+      aliases: ["Import", "Migrate", "MobaXterm", "PuTTY", "ssh config", "CSV"],
+      run: () => store().openSettingsTab({ category: "import", section: IMPORT_FROM_TOOL_ANCHOR }),
+    },
+    {
+      id: "restore-backup",
+      label: FIRST_STEP_ACTIONS.restoreFromBackup.commandLabel,
+      icon: FIRST_STEP_ACTIONS.restoreFromBackup.icon,
+      aliases: ["Restore", "Backup", "Move to a new computer"],
+      run: () => store().openSettingsTab({ category: "backup" }),
+    },
+  ];
+}
+
 /** Every palette command without a key binding. */
 export function buildAppCommands(): AppCommand[] {
   return [
     {
       id: "new-connection",
-      label: "New connection…",
-      icon: Plus,
+      label: FIRST_STEP_ACTIONS.newConnection.commandLabel,
+      icon: FIRST_STEP_ACTIONS.newConnection.icon,
+      // What a connection can be, so "ssh" or "serial" finds it (#8536).
+      aliases: ["SSH", "Telnet", "Serial", "RDP", "VNC", "Host", "Server", "Add connection"],
       run: () => useAppStore.getState().openConnectionEditorTab("new"),
     },
+    ...importCommands(),
     ...viewCommands(),
     ...networkToolCommands(),
     ...transferCommands(),

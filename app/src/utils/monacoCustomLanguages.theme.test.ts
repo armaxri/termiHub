@@ -190,10 +190,65 @@ describe("Monaco theme background from theme tokens (#4599)", () => {
     const { themes, mod } = await freshModules();
     themes.applyTheme("dark");
     await mod.registerCustomMonacoLanguages();
-    const before = rec.defined.length;
 
     document.documentElement.style.setProperty("--terminal-bg", "rgb(1, 2, 3)");
     mod.applyMonacoThemeBackground();
-    expect(rec.defined.length).toBe(before);
+    const data = lastDefinition("dark-plus");
+    expect(data.colors["editor.background"]).toBe("#1e1e1e");
+    expect(data.colors["editorGutter.background"]).toBeUndefined();
+  });
+});
+
+// #8579: the High contrast app themes run the editor on Monaco's own high
+// contrast base, with the find colours the terminal's find uses.
+describe("Monaco high contrast base and find colours (#8579)", () => {
+  beforeEach(() => {
+    vi.resetModules();
+  });
+
+  it.each([
+    ["high-contrast-dark", "dark-plus", "hc-black"],
+    ["high-contrast-light", "light-plus", "hc-light"],
+    ["dark", "dark-plus", "vs-dark"],
+    ["light", "light-plus", "vs"],
+  ])("%s selects the %s editor theme on the %s base", async (appTheme, editorTheme, base) => {
+    const { themes, mod } = await freshModules();
+    themes.applyTheme(appTheme);
+    await mod.registerCustomMonacoLanguages();
+
+    const data = lastDefinition(editorTheme);
+    expect(data.base).toBe(base);
+    expect(data.rules).toEqual(SHIKI_THEMES[editorTheme].rules);
+    expect(rec.setThemeCalls[rec.setThemeCalls.length - 1]).toBe(editorTheme);
+  });
+
+  it("switches to and from the high contrast base on a live theme change", async () => {
+    const { themes, mod } = await freshModules();
+    themes.applyTheme("dark");
+    await mod.registerCustomMonacoLanguages();
+    expect(lastDefinition("dark-plus").base).toBe("vs-dark");
+
+    themes.applyTheme("high-contrast-dark");
+    expect(lastDefinition("dark-plus").base).toBe("hc-black");
+    expect(lastDefinition("dark-plus").colors.contrastBorder).toBe(
+      themes.getCurrentTheme().colors.borderPrimary
+    );
+
+    themes.applyTheme("dark");
+    expect(lastDefinition("dark-plus").base).toBe("vs-dark");
+    expect(lastDefinition("dark-plus").colors.contrastBorder).toBeUndefined();
+  });
+
+  it("paints the terminal's find colours into the editor theme", async () => {
+    const { themes, mod } = await freshModules();
+    const { terminalSearchColors } = await import("@/components/Terminal/terminalSearchColors");
+    themes.applyTheme("high-contrast-dark");
+    await mod.registerCustomMonacoLanguages();
+
+    const find = terminalSearchColors(themes.getCurrentTheme());
+    const colors = lastDefinition("dark-plus").colors;
+    expect(colors["editor.findMatchBackground"]).toBe(find.activeMatchBackground);
+    expect(colors["editor.findMatchBorder"]).toBe(find.activeMatchBorder);
+    expect(colors["editor.findMatchHighlightBorder"]).toBe(find.matchBorder);
   });
 });

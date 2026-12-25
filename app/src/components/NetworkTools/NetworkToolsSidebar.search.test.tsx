@@ -129,6 +129,26 @@ describe("NetworkToolsSidebar — the one sidebar search (#8161)", () => {
     expect(rowOrder()).toEqual(["api", "docs"]);
   });
 
+  it("says why and how many matched, over both sections (#8570)", async () => {
+    await render(MONITORS);
+    expect(el("network-tools-search-count")?.textContent).toBe("");
+    // A launcher found by its other name shows that name under its label.
+    type("netstat");
+    expect(el("network-tools-search-count")?.textContent).toBe("1 match");
+    const word = el("search-hit-network-quick-action-open-ports");
+    expect(word?.textContent).toBe("netstat");
+    expect(word?.querySelector("mark.search-match")?.textContent).toBe("netstat");
+    // A monitor found by its web address shows the address, its match marked.
+    type("example.com");
+    expect(el("network-tools-search-count")?.textContent).toBe("2 matches");
+    const url = el("search-hit-monitor-row-api");
+    expect(url?.textContent).toBe("https://api.example.com/health");
+    expect(url?.querySelector("mark.search-match")?.textContent).toBe("example.com");
+    // A name match is highlighted in the name: no second line.
+    type("shop");
+    expect(el("search-hit-monitor-row-shop")).toBeNull();
+  });
+
   it("hides Quick actions when only monitors match, and Monitors when only tools do", async () => {
     await render(MONITORS);
     type("shop");

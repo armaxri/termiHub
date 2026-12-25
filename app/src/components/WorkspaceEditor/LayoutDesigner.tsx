@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { SquareSplitHorizontal, SquareSplitVertical, Plus, X, RotateCcw } from "lucide-react";
+import { SquareSplitHorizontal, SquareSplitVertical, SquareX, Plus, RotateCcw } from "lucide-react";
 import { Button, NumberInput, Tooltip, EmptyState, toast } from "@/components/ui";
 import { showUndoToast } from "@/utils/undoableDelete";
 import { WorkspaceLayoutNode, WorkspaceSplitNode, WorkspaceTabDef } from "@/types/workspace";
@@ -17,7 +17,8 @@ import { ConnectionPicker } from "./ConnectionPicker";
 import { isImeComposing } from "@/utils/imeComposition";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { CutName } from "@/components/ui/TruncatedText";
+import { t } from "@/i18n/catalog";
+import { LayoutTabRow, useHeldTabs } from "./LayoutTabRow";
 /**
  * Build a map from leaf node reference to its depth-first index.
  * This is computed once per layout change and passed through the tree,
@@ -40,6 +41,7 @@ export function LayoutDesigner({ layout, onChange }: LayoutDesignerProps) {
   const [pickerLeafIdx, setPickerLeafIdx] = useState<number | null>(null);
   const leafIndexMap = useMemo(() => buildLeafIndexMap(layout), [layout]);
   const leafCount = leafIndexMap.size;
+  const heldTabs = useHeldTabs(layout);
 
   const handleSplit = useCallback(
     (leafIdx: number, direction: "horizontal" | "vertical") => {
@@ -152,6 +154,7 @@ export function LayoutDesigner({ layout, onChange }: LayoutDesignerProps) {
           leafIndexMap={leafIndexMap}
           selectedLeaf={selectedLeaf}
           leafCount={leafCount}
+          heldTabs={heldTabs}
           onSelectLeaf={setSelectedLeaf}
           onRemoveTab={handleRemoveTab}
           onRemoveLeaf={handleRemoveLeaf}
@@ -177,6 +180,7 @@ interface LayoutNodePreviewProps {
   leafIndexMap: Map<WorkspaceLayoutNode, number>;
   selectedLeaf: number;
   leafCount: number;
+  heldTabs: ReadonlySet<WorkspaceTabDef>;
   onSelectLeaf: (idx: number) => void;
   onRemoveTab: (leafIdx: number, tabIdx: number) => void;
   onRemoveLeaf: (leafIdx: number) => void;
@@ -191,6 +195,7 @@ function LayoutNodePreview({
   leafIndexMap,
   selectedLeaf,
   leafCount,
+  heldTabs,
   onSelectLeaf,
   onRemoveTab,
   onRemoveLeaf,
@@ -208,6 +213,7 @@ function LayoutNodePreview({
         idx={idx}
         isSelected={idx === selectedLeaf}
         leafCount={leafCount}
+        heldTabs={heldTabs}
         onSelect={() => onSelectLeaf(idx)}
         onRemoveTab={(tabIdx) => onRemoveTab(idx, tabIdx)}
         onRemove={() => onRemoveLeaf(idx)}
@@ -218,7 +224,10 @@ function LayoutNodePreview({
     );
   }
 
-  const directionLabel = node.direction === "horizontal" ? "Horizontal" : "Vertical";
+  // Plain words in sentence case, never the axis name (#8544).
+  const directionLabel = t(
+    node.direction === "horizontal" ? "workspace.layout.sideBySide" : "workspace.layout.stacked"
+  );
   const DirectionIcon =
     node.direction === "horizontal" ? SquareSplitHorizontal : SquareSplitVertical;
   const hasSizes = !!node.sizes;
@@ -285,6 +294,7 @@ function LayoutNodePreview({
                 leafIndexMap={leafIndexMap}
                 selectedLeaf={selectedLeaf}
                 leafCount={leafCount}
+                heldTabs={heldTabs}
                 onSelectLeaf={onSelectLeaf}
                 onRemoveTab={onRemoveTab}
                 onRemoveLeaf={onRemoveLeaf}
@@ -386,6 +396,7 @@ interface LeafPanelProps {
   idx: number;
   isSelected: boolean;
   leafCount: number;
+  heldTabs: ReadonlySet<WorkspaceTabDef>;
   onSelect: () => void;
   onRemoveTab: (tabIdx: number) => void;
   onRemove: () => void;
@@ -399,6 +410,7 @@ function LeafPanel({
   idx,
   isSelected,
   leafCount,
+  heldTabs,
   onSelect,
   onRemoveTab,
   onRemove,
@@ -409,6 +421,9 @@ function LeafPanel({
   const className = ["layout-leaf", isSelected && "layout-leaf--selected"]
     .filter(Boolean)
     .join(" ");
+  const removePanelLabel = t(
+    node.tabs.length > 0 ? "workspace.layout.removePanelAndTabs" : "workspace.layout.removePanel"
+  );
 
   return (
     // A named group of the panel's controls. Focus entering it selects the
@@ -468,17 +483,18 @@ function LeafPanel({
           </Tooltip>
         </div>
         {leafCount > 1 && (
-          <Tooltip content="Remove panel" side="top">
+          // Its own glyph, so it is not read as the first tab's remove ✕ below it (#8544).
+          <Tooltip content={removePanelLabel} side="top">
             <button
               className="layout-leaf__remove"
               onClick={(e) => {
                 e.stopPropagation();
                 onRemove();
               }}
-              aria-label="Remove panel"
+              aria-label={removePanelLabel}
               data-testid={`layout-remove-leaf-${idx}`}
             >
-              <X size={ICON_SIZE.xs} />
+              <SquareX size={ICON_SIZE.xs} aria-hidden />
             </button>
           </Tooltip>
         )}
@@ -492,24 +508,14 @@ function LeafPanel({
           />
         ) : (
           node.tabs.map((tab, tabIdx) => (
-            <div key={tabIdx} className="layout-tab">
-              <span className="layout-tab__name">
-                <CutName text={tab.title ?? tab.connectionRef ?? "Inline connection"} tooltip />
-              </span>
-              <Tooltip content="Remove tab" side="top">
-                <button
-                  className="layout-tab__remove"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onRemoveTab(tabIdx);
-                  }}
-                  aria-label="Remove tab"
-                  data-testid={`layout-remove-tab-${idx}-${tabIdx}`}
-                >
-                  <X size={ICON_SIZE.xs} />
-                </button>
-              </Tooltip>
-            </div>
+            <LayoutTabRow
+              key={tabIdx}
+              tab={tab}
+              held={heldTabs.has(tab)}
+              onRemove={() => onRemoveTab(tabIdx)}
+              testId={`layout-tab-${idx}-${tabIdx}`}
+              removeTestId={`layout-remove-tab-${idx}-${tabIdx}`}
+            />
           ))
         )}
       </div>

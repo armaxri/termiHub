@@ -34,6 +34,7 @@ const INSPECTION: TerminalInspection = {
   commandMarks: { commands: [{ state: "finished", exitCode: 0 }], lastCommandOutput: "1" },
   inlineImages: { active: true, storageUsage: 0.5 },
   selection: null,
+  input: null,
 };
 
 describe("dispatchCommand inspectTerminal", () => {
@@ -135,6 +136,7 @@ describe("inspectTerminal (real registries)", () => {
       commandMarks: null,
       inlineImages: { active: true, storageUsage: 0.25 },
       selection: null,
+      input: null,
     });
   });
 
@@ -149,7 +151,7 @@ describe("inspectTerminal (real registries)", () => {
     });
     await new Promise<void>((resolve) => term.write("SELA one\r\nSELB two\r\n", resolve));
 
-    expect(inspectTerminal("tab-sel", term)).toEqual({
+    expect(inspectTerminal("tab-sel", term)).toMatchObject({
       commandMarks: null,
       inlineImages: null,
       selection: null,
@@ -162,5 +164,33 @@ describe("inspectTerminal (real registries)", () => {
 
     term.clearSelection();
     expect(inspectTerminal("tab-sel", term)?.selection).toBeNull();
+  });
+
+  it("reports the input's description and focus (#8513)", () => {
+    const term = new XTerm({ cols: 40, rows: 10, allowProposedApi: true });
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    term.open(host);
+    cleanups.push(() => {
+      term.dispose();
+      host.remove();
+    });
+    expect(inspectTerminal("tab-in", term)?.input).toEqual({
+      describedBy: null,
+      description: null,
+      focused: false,
+    });
+
+    const span = document.createElement("span");
+    span.id = "leave-keys-tab-in";
+    span.textContent = "Press Ctrl+F6 to move to the next area.";
+    host.appendChild(span);
+    term.textarea?.setAttribute("aria-describedby", span.id);
+    term.focus();
+    expect(inspectTerminal("tab-in", term)?.input).toEqual({
+      describedBy: "leave-keys-tab-in",
+      description: "Press Ctrl+F6 to move to the next area.",
+      focused: true,
+    });
   });
 });

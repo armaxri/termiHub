@@ -32,7 +32,7 @@ const KINDS = [
   {
     kind: "panel",
     testId: "panel-error-boundary",
-    title: "The panel with ‘prod-db’ crashed",
+    title: "The panel with “prod-db” crashed",
     action: "Retry",
     glyph: "lucide-refresh-cw",
   },
@@ -54,6 +54,11 @@ for (const theme of THEMES) {
       for (const suffix of ["copy", "report", "export"]) {
         await expect(page.locator(id(`${testId}-${suffix}`))).toBeVisible();
       }
+      // One glyph per action (#8573): the same as the viewer, Settings and the menu.
+      await expect(page.locator(`${id(`${testId}-report`)} svg.lucide-bug`)).toHaveCount(1);
+      await expect(page.locator(`${id(`${testId}-export`)} svg.lucide-file-archive`)).toHaveCount(
+        1
+      );
       // The stack is behind the disclosure, not dumped first.
       await expect(page.getByText("TerminalToolbar.tsx:142:31")).toBeHidden();
       if (kind === "panel") await expect(page.locator(id("healthy-panel"))).toBeVisible();

@@ -32,6 +32,11 @@ export interface RowReasonLineProps<Id extends string> {
   stepsTestId: string;
   /** A step button's test id. */
   stepTestId: (step: Id) => string;
+  /**
+   * Whether Tab reaches the steps. In a roving tree they are reached from
+   * their row only, while it is the tree's Tab stop (#8593). Default `true`.
+   */
+  tabbable?: boolean;
 }
 
 /**
@@ -64,6 +69,7 @@ export function RowReasonLine<Id extends string>({
   testId,
   stepsTestId,
   stepTestId,
+  tabbable = true,
 }: RowReasonLineProps<Id>) {
   return (
     <p
@@ -85,6 +91,7 @@ export function RowReasonLine<Id extends string>({
                 type="button"
                 className="service-row__next"
                 onClick={() => onStep(step.id)}
+                tabIndex={tabbable ? undefined : -1}
                 data-testid={stepTestId(step.id)}
               >
                 {step.label}

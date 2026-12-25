@@ -4,7 +4,15 @@ import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { BUILT_IN_FILENAME_MAPPINGS, BUILT_IN_EXTENSION_MAPPINGS } from "@/utils/languageMapping";
 import { getAvailableLanguages } from "@/utils/monacoLanguages";
-import { Button, ConfirmDialog, Input, SearchInput, Tooltip, EmptyState } from "@/components/ui";
+import {
+  Button,
+  ConfirmDialog,
+  InlineStatus,
+  Input,
+  SearchInput,
+  Tooltip,
+  EmptyState,
+} from "@/components/ui";
 import { compareNames } from "@/utils/locale";
 import { isImeComposing } from "@/utils/imeComposition";
 import { itemMatchesQuery } from "@/hooks/useListFilter";
@@ -16,6 +24,7 @@ import { FileTypeBuiltInTable, type BuiltInRow } from "./FileTypeBuiltInTable";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./FileTypeSettings.css";
 import { quoteName } from "@/utils/joinWords";
+import { noResultsLabel, searchPlaceholder } from "@/utils/searchHighlight";
 
 const ALL_BUILT_IN_ROWS: BuiltInRow[] = [
   ...Object.entries(BUILT_IN_FILENAME_MAPPINGS).map(([pattern, language]) => ({
@@ -231,14 +240,13 @@ export function FileTypeSettings({ visibleFields }: FileTypeSettingsProps) {
               </Button>
             </div>
             {addError && (
-              <p
-                id={addErrorId}
-                className="settings-panel__file-error"
+              <InlineStatus
+                kind="error"
                 role="alert"
-                data-testid="file-type-add-error"
-              >
-                {addError}
-              </p>
+                id={addErrorId}
+                message={addError}
+                testId="file-type-add-error"
+              />
             )}
 
             {/* Existing overrides */}
@@ -324,8 +332,8 @@ export function FileTypeSettings({ visibleFields }: FileTypeSettingsProps) {
                 <SearchInput
                   size="sm"
                   className="file-type-settings__builtin-filter"
-                  placeholder="Filter by file or language"
-                  aria-label="Filter built-in mappings"
+                  placeholder={searchPlaceholder("built-in mappings")}
+                  aria-label={searchPlaceholder("built-in mappings")}
                   value={builtInQuery}
                   onValueChange={setBuiltInQuery}
                   clearLabel="Clear built-in mapping filter"
@@ -334,7 +342,7 @@ export function FileTypeSettings({ visibleFields }: FileTypeSettingsProps) {
                 {visibleBuiltIns.length === 0 ? (
                   <EmptyState
                     variant="panel"
-                    title="No built-in mapping matches this filter."
+                    title={noResultsLabel("built-in mappings", builtInQuery)}
                     data-testid="file-type-builtin-no-match"
                   />
                 ) : (

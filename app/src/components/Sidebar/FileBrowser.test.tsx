@@ -1919,6 +1919,54 @@ describe("FileBrowser – navigation UX (#1361)", () => {
     expect(container.querySelector('[data-testid="file-row-small.txt"]')).toBeNull();
   });
 
+  it("uses the one sidebar search: Search files, and the shared no-results state (#8572)", async () => {
+    await renderLocalAt("/home");
+    const filter = container.querySelector(
+      '[data-testid="file-browser-filter"]'
+    ) as HTMLInputElement;
+    expect(filter.placeholder).toBe("Search files");
+    expect(filter.getAttribute("aria-label")).toBe("Search files");
+    expect(filter.closest(".sidebar-search")).toBeTruthy();
+    await act(async () => {
+      setInputValue(filter, "zzqx");
+    });
+    await flushAsync();
+    const block = container.querySelector('[data-testid="file-browser-no-results"]');
+    expect(block?.textContent).toContain("No files match");
+    expect(block?.textContent).toContain("zzqx");
+    expect(container.textContent).not.toContain("This folder is empty");
+    // The sort headers give way to the block, which sits right under the field.
+    expect(container.querySelector(".file-browser__columns")).toBeNull();
+    expect(filter.closest(".sidebar-search")?.nextElementSibling).toBe(block);
+    await act(async () => {
+      (
+        container.querySelector('[data-testid="file-browser-no-results-clear"]') as HTMLElement
+      ).click();
+    });
+    await flushAsync();
+    expect(filter.value).toBe("");
+    expect(container.querySelector('[data-testid="file-browser-no-results"]')).toBeNull();
+    expect(container.querySelector('[data-testid="file-row-adir"]')).toBeTruthy();
+  });
+
+  it("highlights the search's match in a file row's name (#8603)", async () => {
+    await renderLocalAt("/home");
+    const filter = container.querySelector(
+      '[data-testid="file-browser-filter"]'
+    ) as HTMLInputElement;
+    await act(async () => {
+      setInputValue(filter, "DIR");
+    });
+    await flushAsync();
+    const row = container.querySelector('[data-testid="file-row-adir"]');
+    expect(row?.querySelector("mark.search-match")?.textContent).toBe("dir");
+    await act(async () => {
+      setInputValue(filter, "");
+    });
+    await flushAsync();
+    expect(container.querySelector('[data-testid="file-row-adir"] mark')).toBeNull();
+  });
+
   it("opens the focused directory with ArrowDown + Enter", async () => {
     await renderLocalAt("/home");
     const list = container.querySelector('[data-testid="file-browser-list"]') as HTMLElement;

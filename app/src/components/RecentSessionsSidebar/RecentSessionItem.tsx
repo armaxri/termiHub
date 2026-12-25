@@ -15,6 +15,7 @@ import { formatRelativeTime } from "@/utils/formatters";
 import { sessionTypeBadge } from "@/utils/sessionHistoryTitle";
 import { rowTooltip } from "@/utils/rowTooltip";
 import type { SessionHistoryEntry } from "@/types/sessionHistory";
+import type { SearchHit } from "@/utils/searchHighlight";
 import { t, tf } from "@/i18n/catalog";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -51,6 +52,8 @@ interface RecentSessionItemProps {
   siblingNames?: readonly string[];
   /** The list's roving props for the row (ref included); a lone focusable row without. */
   rowProps?: TreeListRowRoving;
+  /** Why the row matched the search (#8570); nothing while none runs. */
+  searchHit?: SearchHit;
 }
 
 /**
@@ -71,6 +74,7 @@ export function RecentSessionItem({
   onRemove,
   siblingNames,
   rowProps,
+  searchHit,
 }: RecentSessionItemProps) {
   const key = entry.dedupKey;
   const menu = (
@@ -141,6 +145,7 @@ export function RecentSessionItem({
       menu={menu}
       name={entry.title}
       siblingNames={siblingNames}
+      searchHit={searchHit}
       icon={<ConnectionIcon config={entry.config} size={ICON_SIZE.md} />}
       mark={
         entry.pinned ? (

@@ -1,4 +1,4 @@
-import { memo, useState, useCallback, useEffect, useMemo, useRef } from "react";
+import { memo, useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useSiblingNames } from "@/hooks/useSiblingNames";
 import { useStableCallback } from "@/hooks/useStableCallback";
 import { JustSavedRowsContext, useIsJustSavedRow } from "@/hooks/useJustSavedRow";
@@ -24,7 +24,7 @@ import {
   DragOverEvent,
   DragStartEvent,
 } from "@dnd-kit/core";
-import { useReorderSensors } from "@/components/ui/ReorderList";
+import { useReorderDnd } from "@/components/ui/ReorderList";
 import { FolderPlus, Plus, Server, Route, Link, Puzzle, Palette, ArrowDownAZ } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { connectionCountsByFolder } from "@/utils/connectionTreeTools";
@@ -63,6 +63,7 @@ import { useGuardedConnect } from "@/hooks/useGuardedConnect";
 import { useSectionResize } from "@/hooks/useSectionResize";
 import { useTreeSelection } from "@/hooks/useTreeSelection";
 import { SelectionCountLine } from "./SelectionCountLine";
+import { TreeMatchLabel } from "./TreeMatchLabel";
 import { useConnectionClipboard } from "./useConnectionClipboard";
 import {
   bulkCountFor,
@@ -84,10 +85,9 @@ import { pluginConnectionIssue } from "@/utils/pluginConnectionTypes";
 import {
   connectionMatchField,
   filterConnectionTree,
-  findMatchRange,
-  matchCountLabel,
   type ConnectionTreeFilter,
 } from "@/utils/connectionSearch";
+import { findMatchRange, matchCountLabel } from "@/utils/searchHighlight";
 import { connectionConfigHost } from "@/utils/connectionConfigFields";
 import { connectionConfigFields } from "@/utils/connectionConfigFields";
 import {
@@ -117,6 +117,11 @@ import {
 import { folderDeleteDetails } from "./folderDeleteMessage";
 import { AgentNode } from "./AgentNode";
 import { AGENT_FOLDER_DRAG_TYPE, isAgentDragType } from "./AgentNode/agentTreeModel";
+import {
+  AgentSectionRovingContext,
+  createAgentSectionRoving,
+} from "./AgentNode/agentSectionRoving";
+import { focusFirstAgentRow, SAVED_TREE_ATTRIBUTE } from "./AgentNode/agentSectionKeys";
 import { subscribeRemoteAgentReveal } from "./remoteAgentReveal";
 import { ConnectionPathDialog } from "./ConnectionPathDialog";
 import {
@@ -136,7 +141,6 @@ import { useFolderRename, type FolderRenameActions } from "@/hooks/useFolderRena
 import {
   TreeFolderRow,
   TreeItemRow,
-  TreeLabel,
   treeItemPaddingLeft,
   treeItemRowClassName,
   treeRowPaddingLeft,
@@ -152,7 +156,6 @@ import { connectionsNewAction } from "./ConnectionsNewMenu";
 import { folderTreeMenuEntries } from "./FolderTreeMenu";
 import { useExperimentalFeatures } from "@/hooks/useExperimentalFeatures";
 import "./ConnectionList.css";
-import { isImeComposing } from "@/utils/imeComposition";
 import { resolveConnectionDrop } from "@/utils/connectionDropTarget";
 import { startSavedPersistentSession } from "@/utils/startSavedPersistentSession";
 import { ConfirmStopSessionDialog } from "./ConfirmStopSessionDialog";
@@ -895,40 +898,18 @@ const ConnectionItem = memo(function ConnectionItem({
                   size={ICON_SIZE.md}
                   testId={`connection-icon-${connection.id}`}
                 />
-                {filterHit.subline ? (
-                  <span className="connection-tree__text">
-                    <TreeLabel siblings={siblingNames} highlight={filterHit.nameMatch}>
-                      {connection.name}
-                    </TreeLabel>
-                    <span
-                      className="connection-tree__description"
-                      data-testid={
-                        filterHit.onHost
-                          ? `connection-host-match-${connection.id}`
-                          : `connection-description-${connection.id}`
-                      }
-                    >
-                      {filterHit.sublineMatch ? (
-                        <>
-                          {filterHit.subline.slice(0, filterHit.sublineMatch.start)}
-                          <mark className="connection-tree__match">
-                            {filterHit.subline.slice(
-                              filterHit.sublineMatch.start,
-                              filterHit.sublineMatch.end
-                            )}
-                          </mark>
-                          {filterHit.subline.slice(filterHit.sublineMatch.end)}
-                        </>
-                      ) : (
-                        filterHit.subline
-                      )}
-                    </span>
-                  </span>
-                ) : (
-                  <TreeLabel siblings={siblingNames} highlight={filterHit.nameMatch}>
-                    {connection.name}
-                  </TreeLabel>
-                )}
+                <TreeMatchLabel
+                  name={connection.name}
+                  siblings={siblingNames}
+                  nameMatch={filterHit.nameMatch}
+                  line={filterHit.subline}
+                  lineMatch={filterHit.sublineMatch}
+                  lineTestId={
+                    filterHit.onHost
+                      ? `connection-host-match-${connection.id}`
+                      : `connection-description-${connection.id}`
+                  }
+                />
                 {pluginIssue && (
                   <Tooltip content={pluginIssue.message} side="top">
                     <span
@@ -1124,8 +1105,9 @@ function ConnectionListView() {
   const moveAgentDefToFolder = useAppStore((s) => s.moveAgentDefToFolder);
   const bulkMoveAgentDefsToFolder = useAppStore((s) => s.bulkMoveAgentDefsToFolder);
 
-  // The drag sensors every reorderable list shares (#7906).
-  const sensors = useReorderSensors();
+  // The drag setup every reorderable list shares (#7906, #8589). A remote
+  // agent's drag data has no name, so it is looked up by its id.
+  const dnd = useReorderDnd((item) => remoteAgents.find((a) => a.id === item.id)?.name);
 
   const rootFolders = useMemo(() => folders.filter((f) => f.parentId === null), [folders]);
   const rootConnections = useMemo(
@@ -1504,6 +1486,19 @@ function ConnectionListView() {
         })
       )
         return;
+      // Down from the last row goes on to the Remote agents (#8593).
+      if (
+        event.key === "ArrowDown" &&
+        !event.shiftKey &&
+        !event.altKey &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        index === treeNodes.length - 1 &&
+        focusFirstAgentRow(event.currentTarget)
+      ) {
+        event.preventDefault();
+        return;
+      }
       switch (event.key) {
         case " ": {
           event.preventDefault();
@@ -1532,24 +1527,13 @@ function ConnectionListView() {
   // Sync the roving active index when a row gains DOM focus (Tab, click).
   const handleRowFocus = useCallback((index: number) => setActiveIndex(index), [setActiveIndex]);
 
-  const handleFilterKeyDown = useCallback(
-    (event: React.KeyboardEvent<HTMLInputElement>) => {
-      if (isImeComposing(event)) return;
-      if (event.key === "Enter") {
-        event.preventDefault();
-        // Top hit = first connection row in filter-aware visual order.
-        const topHitId = flatVisibleConnectionIds[0];
-        if (topHitId) {
-          const target = connections.find((c) => c.id === topHitId);
-          if (target) handleConnect(target);
-        }
-      } else if (event.key === "Escape") {
-        event.preventDefault();
-        setFilterQuery("");
-      }
-    },
-    [flatVisibleConnectionIds, connections, handleConnect]
-  );
+  // Enter in the search opens the top hit (#8576): the first connection row in
+  // filter-aware visual order. The search owns the other keys.
+  const handleOpenTopHit = useCallback(() => {
+    const topHitId = flatVisibleConnectionIds[0];
+    const target = topHitId ? connections.find((c) => c.id === topHitId) : undefined;
+    if (target) handleConnect(target);
+  }, [flatVisibleConnectionIds, connections, handleConnect]);
 
   const handleEdit = useCallback(
     (connectionId: string) => {
@@ -2052,6 +2036,11 @@ function ConnectionListView() {
         : remoteAgents,
     [normalizedAgentQuery, remoteAgents, agentNameMatches, agentTreeFilters]
   );
+  // The Remote agents section is one roving tree with one Tab stop (#8593).
+  const [agentRoving] = useState(createAgentSectionRoving);
+  useLayoutEffect(() => {
+    agentRoving.setAgents(visibleAgents.map((a) => a.id));
+  }, [agentRoving, visibleAgents]);
 
   // Keyboard / menu alternative to dragging an agent node (#4641): move it one
   // place up or down among the agents the sidebar shows, through the same
@@ -2135,7 +2124,7 @@ function ConnectionListView() {
         hasItems={hasItems}
         value={filterQuery}
         onValueChange={setFilterQuery}
-        onKeyDown={handleFilterKeyDown}
+        onActivateTopHit={handleOpenTopHit}
         matchCount={matchCount === null ? null : matchCountLabel(matchCount)}
         nothingMatches={nothingMatches}
         noResultsActions={<HostQueryNoResultsActions query={filterQuery} />}
@@ -2152,7 +2141,7 @@ function ConnectionListView() {
         folders={folders}
       />
       <DndContext
-        sensors={sensors}
+        {...dnd}
         collisionDetection={pointerWithin}
         onDragStart={handleDragStart}
         onDragOver={handleDragOver}
@@ -2297,8 +2286,12 @@ function ConnectionListView() {
                       className="connection-list__agents-scroll"
                       data-testid="remote-agents-scroll"
                       data-agent-list
+                      // One roving tree of the agents and their rows (#8593).
+                      role={visibleAgents.length > 0 ? "tree" : undefined}
+                      aria-label={visibleAgents.length > 0 ? "Remote agents" : undefined}
                     >
-                      {/*
+                      <AgentSectionRovingContext.Provider value={agentRoving}>
+                        {/*
                       Every agent renders at its natural content height so the
                       whole list overflows and scrolls in this container — an
                       expanded agent's tree is not squeezed into a flex slice
@@ -2306,21 +2299,22 @@ function ConnectionListView() {
                       scroll while clipping expanded content), it just makes the
                       list taller and reachable by scrolling (#2116).
                     */}
-                      {visibleAgents.map((agent) => (
-                        <AgentNode
-                          key={agent.id}
-                          agent={agent}
-                          // A name-matched agent shows its full tree (no content
-                          // filter); one surfaced only by a child match keeps the
-                          // query so just the matching connections show (#2485).
-                          filterQuery={agentNameMatches(agent) ? "" : filterQuery}
-                          // Every row the query matches shows the matched text,
-                          // a name-matched agent's too (#6848).
-                          highlightQuery={normalizedAgentQuery}
-                          canMoveBy={canMoveAgentBy}
-                          onMoveBy={moveAgentBy}
-                        />
-                      ))}
+                        {visibleAgents.map((agent) => (
+                          <AgentNode
+                            key={agent.id}
+                            agent={agent}
+                            // A name-matched agent shows its full tree (no content
+                            // filter); one surfaced only by a child match keeps the
+                            // query so just the matching connections show (#2485).
+                            filterQuery={agentNameMatches(agent) ? "" : filterQuery}
+                            // Every row the query matches shows the matched text,
+                            // a name-matched agent's too (#6848).
+                            highlightQuery={normalizedAgentQuery}
+                            canMoveBy={canMoveAgentBy}
+                            onMoveBy={moveAgentBy}
+                          />
+                        ))}
+                      </AgentSectionRovingContext.Provider>
                       {!normalizedAgentQuery && remoteAgents.length === 0 && (
                         // The empty section names its action (#5851).
                         <SidebarEmptyState
@@ -2530,6 +2524,7 @@ function RootDropZone({
           role="tree"
           aria-label="Connections"
           aria-multiselectable="true"
+          {...{ [SAVED_TREE_ATTRIBUTE]: "saved" }}
         >
           {isCreatingFolder && (
             <InlineFolderInput

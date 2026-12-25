@@ -36,6 +36,8 @@ export type PaletteEntry =
       aliases: string[];
       /** Its glyph; the generic command glyph when it has none (#6158). */
       icon?: LucideIcon;
+      /** What it does, on its row, when its name alone does not say (#8562). */
+      description?: string;
       /** A service's action, making one or stopping all: listed under "Services" (#6676, #8419). */
       service?: boolean;
       /** A remote agent's action, or making one: listed under "Remote agents" (#8516). */
@@ -174,32 +176,46 @@ export type PaletteEntry =
     };
 
 /** The palette's sub-picker, or `"root"` for the root command list. */
-export type PaletteMode = "root" | "broadcast" | "browse-files" | "favorite" | "tabs";
+export type PaletteMode =
+  | "root"
+  | "broadcast"
+  | "browse-files"
+  | "favorite"
+  | "tabs"
+  | "new-service";
 
-/** A sub-picker's back button, search hint and empty line. */
+/**
+ * A sub-picker's back button, search hint and what it lists, plural and
+ * lowercase, for its no-results line ("No tabs match “x”.", #8578).
+ */
 export const PICKERS: Record<
   Exclude<PaletteMode, "root">,
-  { title: string; placeholder: string; empty: string }
+  { title: string; placeholder: string; things: string }
 > = {
   broadcast: {
     title: "Run automation on broadcast group",
     placeholder: "Pick an automation to run on the broadcast group…",
-    empty: "No matching automations.",
+    things: "automations",
   },
   "browse-files": {
     title: "Browse files on…",
     placeholder: "Pick a connection to browse its files…",
-    empty: "No matching connections.",
+    things: "connections",
   },
   favorite: {
     title: "Toggle favorite…",
     placeholder: "Pick a connection to add to or remove from favorites…",
-    empty: "No matching connections.",
+    things: "connections",
   },
   tabs: {
     title: "Go to tab…",
     placeholder: "Type part of an open tab's name…",
-    empty: "No matching tabs.",
+    things: "tabs",
+  },
+  "new-service": {
+    title: "New service…",
+    placeholder: "Pick what the new service does…",
+    things: "kinds of service",
   },
 };
 

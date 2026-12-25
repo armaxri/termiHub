@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useMemo } from "react";
+import { useState, useCallback, useEffect, useId, useMemo } from "react";
 import { RotateCcw, Download } from "lucide-react";
 import { ExportIcon, ImportIcon } from "@/components/ui/transferIcons";
 import { useAppStore } from "@/store/appStore";
@@ -49,9 +49,11 @@ import "./KeyboardSettings.css";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { containsEveryWord, searchWords } from "./settingsRegistry";
 import { SHORTCUT_CATEGORY_LABELS } from "./shortcutSearch";
+import { UNSET_SHORTCUT_TEXT } from "@/components/KeyboardShortcuts/unsetShortcutText";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { quoteName } from "@/utils/joinWords";
+import { searchPlaceholder } from "@/utils/searchHighlight";
 /**
  * Searchable text of a keybinding: its label, action id, category, and its
  * currently-effective combo string. Module-level so the {@link useListFilter}
@@ -60,8 +62,9 @@ import { quoteName } from "@/utils/joinWords";
 const keybindingFields: ListFilterFields<KeyBinding> = (binding) => {
   const effective = getEffectiveCombo(binding.action);
   const combo = effective ?? binding.winLinuxDefault;
+  // "unbound" stays findable as an alias of the word the row shows (#8538).
   const comboStr = isUnboundCombo(effective)
-    ? "unbound"
+    ? `${UNSET_SHORTCUT_TEXT} unbound`
     : effective
       ? (formatActionBindings(binding.action) ?? "")
       : combo
@@ -90,9 +93,9 @@ const CATEGORY_ORDER: ShortcutCategory[] = [
 const RECORDING_INSTRUCTIONS =
   "Press the new key combination. Escape cancels, Backspace clears, Tab leaves.";
 
-/** Human-readable effective binding of `action` ("unbound" when it has none). */
+/** Human-readable effective binding of `action` ("not set" when it has none). */
 function describeEffective(action: string): string {
-  return formatActionBindings(action) ?? "unbound";
+  return formatActionBindings(action) ?? UNSET_SHORTCUT_TEXT.toLowerCase();
 }
 
 interface KeyboardSettingsProps {
@@ -143,6 +146,7 @@ export function KeyboardSettings({
   // Remote Desktop shortcuts are listed only while VNC/RDP are ungated (#5365).
   const experimental = useExperimentalFeatures();
   const [query, setQuery] = useState("");
+  const searchId = useId();
   const filteredBindings = useMemo(() => filterBindings(bindings, query), [bindings, query]);
   useEffect(() => {
     if (requestedQuery === null) return;
@@ -408,17 +412,26 @@ export function KeyboardSettings({
     <div className="settings-panel__category">
       <SettingsSectionHeading>Keyboard shortcuts</SettingsSectionHeading>
 
-      <div className="keyboard-settings__search">
+      <KeyboardBehaviourFields />
+
+      {/* The table's own search, labelled and placed right above the table, so
+          it never reads as a second copy of the Settings search over the page
+          (#8538). */}
+      <Field
+        label="Find a shortcut by name or key"
+        htmlFor={searchId}
+        className="keyboard-settings__search"
+        labelTestId="keyboard-settings-search-label"
+      >
         <SearchInput
-          placeholder="Search shortcuts…"
+          id={searchId}
+          placeholder={searchPlaceholder("shortcuts")}
           value={query}
           onValueChange={setQuery}
           clearLabel="Clear shortcut search"
           data-testid="keyboard-settings-search"
         />
-      </div>
-
-      <KeyboardBehaviourFields />
+      </Field>
 
       <div
         className="sr-only"

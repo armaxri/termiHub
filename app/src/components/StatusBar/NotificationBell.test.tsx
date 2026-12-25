@@ -7,6 +7,12 @@ import {
   recordToast,
   resetToastHistory,
 } from "@/components/ui/Toast/toastHistory";
+import {
+  setStackCapacity,
+  stackClear,
+  stackShow,
+  VISIBLE_TOASTS,
+} from "@/components/ui/Toast/toastStackModel";
 import { NotificationBell } from "./NotificationBell";
 
 let container: HTMLDivElement;
@@ -56,5 +62,30 @@ describe("NotificationBell (#6904)", () => {
     );
     act(() => bell()?.click());
     expect(container.querySelector('[data-testid="notification-bell-count"]')).toBeNull();
+  });
+
+  it("counts a failure held out of view on the stack, in front too, in the failure tone (#8553)", () => {
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    try {
+      act(() => {
+        recordToast({ id: "a", kind: "error", message: "Couldn't connect" });
+        setStackCapacity(1);
+        stackShow({ sonnerId: "a", id: "a", kind: "failure" });
+        recordToast({ id: "b", kind: "warning", message: "Tabs not restored" });
+        stackShow({ sonnerId: "b", id: "b", kind: "failure" });
+      });
+      expect(container.querySelector('[data-testid="notification-bell-count"]')?.textContent).toBe(
+        "1"
+      );
+      expect(bell()?.className).toContain("status-bar__item--failure");
+      expect(bell()?.getAttribute("data-missed-failures")).toBe("1");
+      act(() => bell()?.click());
+      expect(container.querySelector('[data-testid="notification-bell-count"]')).toBeNull();
+    } finally {
+      act(() => {
+        stackClear();
+        setStackCapacity(VISIBLE_TOASTS);
+      });
+    }
   });
 });

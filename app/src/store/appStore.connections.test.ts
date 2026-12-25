@@ -43,7 +43,9 @@ import {
 } from "@/services/storage";
 import type { LeafPanel } from "@/types/terminal";
 import { findLeaf, getAllLeaves } from "@/utils/panelTree";
-import type { SavedConnection, ConnectionFolder } from "@/types/connection";
+import type { SavedConnection, ConnectionFolder, RemoteAgentDefinition } from "@/types/connection";
+import { DEFAULT_AGENT_SETTINGS } from "@/types/connection";
+import { EMPTY_AGENTS_VIEW, setAgentsViewForTest } from "./agentsBridge";
 import { seedConnectionsRegion, setupConnectionsRegion } from "@/test/connectionsHarness";
 
 // The connections tree is region-authoritative (#2401): seed the `connections`
@@ -522,6 +524,35 @@ describe("appStore — connections, folders, and special tabs", () => {
       expect(leaf.tabs[0].contentType).toBe("connection-editor");
       expect(leaf.tabs[0].title).toBe("New remote agent");
       expect(leaf.tabs[0].connectionEditorMeta?.connectionId).toBe("new-remote-agent");
+    });
+
+    it("titles a remote agent's editor 'Edit: <agent>', one tab per agent (#8517)", () => {
+      const agent = (id: string, name: string): RemoteAgentDefinition => ({
+        id,
+        name,
+        config: { host: `${id}.example.com`, port: 22, username: "pi", authMethod: "agent" },
+        isExpanded: false,
+        connectionState: "connected",
+        agentSettings: DEFAULT_AGENT_SETTINGS,
+      });
+      setAgentsViewForTest({
+        ...EMPTY_AGENTS_VIEW,
+        remoteAgents: [agent("agent-lab", "lab"), agent("agent-edge", "edge")],
+      });
+      try {
+        useAppStore.getState().openConnectionEditorTab("agent-lab");
+        useAppStore.getState().openConnectionEditorTab("agent-edge");
+        useAppStore.getState().openConnectionEditorTab("agent-lab");
+
+        const state = layoutState();
+        const editorTabs = getAllLeaves(state.rootPanel).flatMap((l) =>
+          l.tabs.filter((t) => t.contentType === "connection-editor")
+        );
+        expect(editorTabs.map((t) => t.title)).toEqual(["Edit: lab", "Edit: edge"]);
+        expect(editorTabs.find((t) => t.isActive)?.title).toBe("Edit: lab");
+      } finally {
+        setAgentsViewForTest(EMPTY_AGENTS_VIEW);
+      }
     });
 
     it("reuses the new-remote-agent tab when opened twice", () => {

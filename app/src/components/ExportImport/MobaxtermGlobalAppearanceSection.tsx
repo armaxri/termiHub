@@ -43,13 +43,13 @@ export function MobaxtermGlobalAppearanceSection({
       <h3 className="mobaxterm-import__skipped-title">Global appearance</h3>
       {colors && (
         <>
-          <label className="bulk-ssh-import__selectall">
+          <label className="bulk-ssh-import__option">
             <Checkbox
               checked={optIn.theme}
               onCheckedChange={(v) => onOptInChange({ ...optIn, theme: v === true })}
               data-testid="mobaxterm-import-theme-optin"
             />
-            <span className="bulk-ssh-import__selectall-label">
+            <span className="bulk-ssh-import__option-label">
               Create the theme “{themeName}” from MobaXterm’s colors and use it
             </span>
           </label>
@@ -74,13 +74,13 @@ export function MobaxtermGlobalAppearanceSection({
       )}
       {changes.length > 0 && (
         <>
-          <label className="bulk-ssh-import__selectall">
+          <label className="bulk-ssh-import__option">
             <Checkbox
               checked={optIn.appearance}
               onCheckedChange={(v) => onOptInChange({ ...optIn, appearance: v === true })}
               data-testid="mobaxterm-import-appearance-optin"
             />
-            <span className="bulk-ssh-import__selectall-label">
+            <span className="bulk-ssh-import__option-label">
               Use MobaXterm’s terminal font and cursor
             </span>
           </label>

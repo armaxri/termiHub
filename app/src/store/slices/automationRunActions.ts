@@ -13,6 +13,25 @@ export const SHOW_AUTOMATION_RUNS_EVENT = "termihub:show-automation-runs";
 /** Ask where to run an automation again. `AutomationEditorHost` does it. */
 export const RUN_AUTOMATION_AGAIN_EVENT = "termihub:run-automation-again";
 
+/** A toast's button or link. */
+type ToastAction = NonNullable<ToastOptions["action"]>;
+
+/** Show a run's program output in the Automations view. `AutomationEditorHost` does it. */
+export const SHOW_RUN_OUTPUT_EVENT = "termihub:show-run-output";
+
+/**
+ * The "Show output" link of a run's toast (#8584): it brings the Automations
+ * view to the front with the output of the program the run started. Offer it
+ * only while that output is still held ({@link import("@/store/workflowRunBridge").runOutputHeld}).
+ */
+export function showRunOutputLink(): ToastAction {
+  return {
+    label: "Show output",
+    testId: "automation-show-output",
+    onClick: () => window.dispatchEvent(new CustomEvent(SHOW_RUN_OUTPUT_EVENT)),
+  };
+}
+
 /** The step a failed run stopped at, for its editor to open on (#8295). */
 export interface FailedStep {
   /** Its path, as the editor's rows name it (`2`, `2-then-1`). */
@@ -26,10 +45,16 @@ export interface AutomationEventDetail {
   automationId: string;
   /** For the editor: the step to open on. */
   step?: FailedStep;
+  /** For Run again…: the terminals to pick, the ones a run failed in (#8583). */
+  targetTabIds?: string[];
 }
 
-function ask(event: string, automationId: string, step?: FailedStep): void {
-  const detail: AutomationEventDetail = step ? { automationId, step } : { automationId };
+function ask(
+  event: string,
+  automationId: string,
+  extra: Omit<AutomationEventDetail, "automationId"> = {}
+): void {
+  const detail: AutomationEventDetail = { automationId, ...extra };
   window.dispatchEvent(new CustomEvent(event, { detail }));
 }
 
@@ -99,6 +124,11 @@ export interface FailedRunOffer {
    * takes the place of History, which the sidebar still shows.
    */
   fixInStep?: boolean;
+  /**
+   * The terminals it failed in, of a run on several: Run again… picks only
+   * them (#8583).
+   */
+  targets?: readonly string[];
 }
 
 /**
@@ -114,18 +144,24 @@ export function failedRunActions(
     again = false,
     step,
     fixInStep = false,
+    targets,
   } = typeof offer === "boolean" ? { again: offer } : offer;
   const edit = {
     label: editStepLabel(step),
     testId: "automation-failed-edit",
-    onClick: () => ask(EDIT_AUTOMATION_EVENT, automationId, step),
+    onClick: () => ask(EDIT_AUTOMATION_EVENT, automationId, step ? { step } : {}),
   };
   return {
     action: again
       ? {
           label: "Run again…",
           testId: "automation-failed-again",
-          onClick: () => ask(RUN_AUTOMATION_AGAIN_EVENT, automationId),
+          onClick: () =>
+            ask(
+              RUN_AUTOMATION_AGAIN_EVENT,
+              automationId,
+              targets?.length ? { targetTabIds: [...targets] } : {}
+            ),
         }
       : edit,
     cancel:

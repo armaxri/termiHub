@@ -1,6 +1,6 @@
 import { registeredDefaultState } from "./settingDefaultRules";
 import { useEffect, useState } from "react";
-import { FileArchive } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import type { AppSettings } from "@/types/connection";
 import type { LocalCrashReport } from "@/types/diagnostics";
 import { Button, Toggle } from "@/components/ui";
@@ -8,9 +8,9 @@ import {
   openDiagnosticsExport,
   useDiagnosticsDialogStore,
 } from "@/components/Diagnostics/diagnosticsDialogStore";
-import { listCrashReports } from "@/services/api";
-import { crashReportTime } from "@/utils/crashReportName";
-import { formatAbsoluteTime } from "@/utils/formatters";
+import { listCrashReports, readCrashReport } from "@/services/api";
+import { withLoggedFallback } from "@/utils/loggedFallback";
+import { crashReportLabel, crashReportMeta } from "@/utils/crashReportName";
 import { SettingsField } from "./SettingsField";
 import type { SettingsUpdate } from "./GeneralSettings";
 
@@ -25,13 +25,63 @@ interface CrashDiagnosticsFieldsProps {
 const SHOWN_CRASH_REPORTS = 5;
 
 /**
+ * One past crash report (#8573): when it happened, in the local date and time,
+ * and the version that crashed, both read from the report's own header (the
+ * time falls back to the file name's). The file name is the secondary line.
+ * "View report" is the crash notice's wording for the same action.
+ */
+interface CrashReportRowProps {
+  /** The report's file name. */
+  name: string;
+}
+
+function CrashReportRow({ name }: CrashReportRowProps) {
+  const [text, setText] = useState<string | null>(null);
+  const setViewedReport = useDiagnosticsDialogStore((s) => s.setViewedReport);
+
+  useEffect(() => {
+    let cancelled = false;
+    // Unreadable: the row keeps the file name's time and no version.
+    void withLoggedFallback(readCrashReport(name), null, "crash_report", `read ${name}`).then(
+      (t) => {
+        if (!cancelled) setText(t);
+      }
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [name]);
+
+  const meta = crashReportMeta(name, text);
+  const label = crashReportLabel(name, meta);
+  return (
+    <li className="crash-reports__row">
+      <span className="crash-reports__text">
+        <span className="crash-reports__time" data-testid={`settings-crash-report-time-${name}`}>
+          {label}
+          {meta.version && <span className="crash-reports__build"> · Version {meta.version}</span>}
+        </span>
+        {label !== name && <span className="crash-reports__name">{name}</span>}
+      </span>
+      <Button
+        variant="link"
+        size="sm"
+        onClick={() => setViewedReport(name)}
+        data-testid={`settings-crash-report-view-${name}`}
+      >
+        View report
+      </Button>
+    </li>
+  );
+}
+
+/**
  * The local crash reports, newest first (#7020). The next-start notice is shown
  * once; this list keeps every report on this computer reachable afterwards.
  */
 function LocalCrashReportsField() {
   const [reports, setReports] = useState<LocalCrashReport[] | null>(null);
   const [failed, setFailed] = useState(false);
-  const setViewedReport = useDiagnosticsDialogStore((s) => s.setViewedReport);
 
   useEffect(() => {
     let cancelled = false;
@@ -70,24 +120,9 @@ function LocalCrashReportsField() {
         </span>
         {count > 0 && (
           <ul className="crash-reports__list">
-            {reports!.slice(0, SHOWN_CRASH_REPORTS).map((r) => {
-              const time = crashReportTime(r.name);
-              return (
-                <li key={r.name} className="crash-reports__row">
-                  <span className="crash-reports__time" title={r.name}>
-                    {time ? formatAbsoluteTime(time) : r.name}
-                  </span>
-                  <Button
-                    variant="link"
-                    size="sm"
-                    onClick={() => setViewedReport(r.name)}
-                    data-testid={`settings-crash-report-view-${r.name}`}
-                  >
-                    View
-                  </Button>
-                </li>
-              );
-            })}
+            {reports!.slice(0, SHOWN_CRASH_REPORTS).map((r) => (
+              <CrashReportRow key={r.name} name={r.name} />
+            ))}
           </ul>
         )}
       </div>
@@ -132,7 +167,7 @@ export function CrashDiagnosticsFields({ settings, onChange }: CrashDiagnosticsF
           <Button
             variant="secondary"
             size="sm"
-            icon={<FileArchive size={ICON_SIZE.sm} />}
+            icon={<MEANING_ICONS.exportDiagnostics size={ICON_SIZE.sm} />}
             onClick={() => openDiagnosticsExport()}
             data-testid="settings-export-diagnostics"
           >

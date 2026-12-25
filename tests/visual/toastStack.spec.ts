@@ -15,6 +15,10 @@
  *   title line (#6693).
  * - The result a dialog raises as it closes itself (#6718): it shows as a toast
  *   once the dialog has gone, instead of vanishing with the dialog.
+ * - Five toasts at once (#8553): two failures followed by three info toasts
+ *   keep both failures in view, the info toasts held back and counted by a
+ *   "+N more" row; and when an undo offer keeps a failure out of view, the
+ *   row says how many failed, the bell counts it and the row opens the history.
  * - The status bar bell with the count of notifications that came while the
  *   window was in the background, and the "Recent notifications" panel it
  *   opens (#6904): each notification with its time and the button still on
@@ -64,6 +68,13 @@ const STATES = {
   "dialog-result":
     "A shared password was changed and its dialog closed itself: the confirmation shows as a " +
     "toast after the dialog has gone.",
+  "five-held":
+    "Two connects failed, then three background events came: both failures stay in view with " +
+    "the newest event, and a '+2 more' row under the stack says two are held back.",
+  "five-hidden-failure":
+    "Two failures, a warning, an undo offer and a plugin notice came: the stack shows three, " +
+    "the row under it says '+2 more, 1 failed' with the failure glyph, and the bell counts the " +
+    "failure out of view. Is it clear that a failure is hidden, and where to find it?",
   "history-bell":
     "Three notifications came while termiHub was in the background: they are in the toast " +
     "stack, and the bell at the right of the status bar shows '3' (its name says '3 missed'). " +
@@ -333,6 +344,80 @@ for (const viewport of WINDOWS) {
         await expectNoOverlap(page, 3, "stack-grown");
         await expect(page.locator(id("visual-toast-retry"))).toBeVisible();
         await shot(page, "stack-grown");
+      });
+
+      test("five toasts: failures stay in view, the rest is counted (#8553)", async ({ page }) => {
+        await boot(page, theme);
+        await page.evaluate(async () => {
+          const { toast } = await import("/app/src/components/ui/Toast/toast.ts");
+          toast.failure({
+            title: "Couldn't connect to “prod-db”",
+            reason: "Connection refused by 10.0.4.12:22.",
+            retry: () => {},
+          });
+          toast.failure({
+            title: "Couldn't save “notes.md”",
+            reason: "The disk is full.",
+            retry: () => {},
+          });
+          for (const message of ["Transfer finished", "Reconnected to “db”", "Job “backup” ran"]) {
+            // toast-policy: background — a visual fixture
+            toast.info(message, { duration: Infinity });
+          }
+        });
+        const more = page.locator(id("toast-more-button"));
+        await expect(more).toHaveText("+2 more");
+        // sonner frees the slots of the held-back toasts once their exit ends.
+        await expect
+          .poll(async () => (await visibleToasts(page)).map((t) => t.text).join(" | "))
+          .toMatch(
+            /Couldn't connect to “prod-db”.*\| .*Couldn't save “notes.md”|Couldn't save “notes.md”.*\| .*Couldn't connect to “prod-db”/
+          );
+        await settle(page);
+        const held = await visibleToasts(page);
+        await expectNoOverlap(page, 3, "five-held");
+        const row = (await more.boundingBox())!;
+        expect(row.y + row.height, "five-held: the row is in the window").toBeLessThanOrEqual(
+          viewport.height
+        );
+        for (const t of held) {
+          expect(overlaps(t.box, row), `five-held: the row covers "${t.text}"`).toBe(false);
+        }
+        // The row lines up with the toasts above it.
+        expect(Math.abs(row.x - held[0].box.x), "five-held: the row's left edge").toBeLessThan(1);
+        expect(
+          Math.abs(row.x + row.width - (held[0].box.x + held[0].box.width)),
+          "five-held: the row's right edge"
+        ).toBeLessThan(1);
+        await shot(page, "five-held");
+
+        await page.evaluate(async () => {
+          const { toast } = await import("/app/src/components/ui/Toast/toast.ts");
+          toast.dismiss();
+          toast.failure({ title: "Couldn't connect to “prod-db”", retry: () => {} });
+          toast.failure({ title: "Couldn't save “notes.md”", retry: () => {} });
+          toast.warning("2 tabs were not restored");
+          // toast-policy: undo — a visual fixture
+          toast.info("Closed 3 tabs", {
+            duration: Infinity,
+            action: { label: "Reopen all", onClick: () => {} },
+          });
+          // toast-policy: explains-outcome — a visual fixture
+          toast.info("Blocked a plugin request", { duration: Infinity });
+        });
+        await expect(more).toHaveText("+2 more, 1 failed");
+        await expect(more.locator("svg.lucide-octagon-x")).toHaveCount(1);
+        await expect(page.locator(id("notification-bell-count"))).toHaveText("1");
+        await expect
+          .poll(async () => (await visibleToasts(page)).map((t) => t.text).join(" | "))
+          .not.toContain("Blocked a plugin request");
+        await expect.poll(async () => (await visibleToasts(page)).length).toBe(3);
+        await settle(page);
+        await expectNoOverlap(page, 3, "five-hidden-failure");
+        await shot(page, "five-hidden-failure");
+        await more.click();
+        await expect(page.locator(id("notification-history"))).toBeVisible();
+        await expect(page.locator(id("notification-bell-count"))).toHaveCount(0);
       });
 
       test("the bell and the recent notifications panel (#6904)", async ({ page }) => {

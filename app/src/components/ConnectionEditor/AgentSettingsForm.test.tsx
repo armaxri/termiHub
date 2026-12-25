@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { AgentSettingsForm } from "./AgentSettingsForm";
-import { DEFAULT_AGENT_SETTINGS, AgentSettings } from "@/types/connection";
+import { DEFAULT_AGENT_SETTINGS, AgentCapabilities, AgentSettings } from "@/types/connection";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -67,5 +67,94 @@ describe("AgentSettingsForm — persistent scrollback buffer", () => {
     for (const call of onChange.mock.calls) {
       expect(call[0].persistentScrollbackBufferSizeMb).not.toBe(1);
     }
+  });
+});
+
+describe("AgentSettingsForm — Default shell by the agent's real state (#8518)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    vi.clearAllMocks();
+  });
+
+  type State = "connected" | "disconnected" | "connecting" | "reconnecting";
+  function renderAgent(state: State | null, shells?: string[], onConnect = vi.fn()) {
+    act(() => {
+      root.render(
+        <AgentSettingsForm
+          settings={DEFAULT_AGENT_SETTINGS}
+          onChange={vi.fn()}
+          capabilities={
+            shells ? ({ availableShells: shells } as unknown as AgentCapabilities) : undefined
+          }
+          agent={state ? { name: "lab", connectionState: state } : undefined}
+          onConnect={onConnect}
+        />
+      );
+    });
+    return onConnect;
+  }
+  const q = (testId: string) => container.querySelector(`[data-testid="${testId}"]`);
+  const shellField = () =>
+    Array.from(container.querySelectorAll(".settings-form__label"))
+      .find((l) => l.textContent === "Default shell")
+      ?.closest(".settings-form__field") as HTMLElement;
+
+  it("offers the listed shells of a connected agent, with no connect hint", () => {
+    renderAgent("connected", ["/bin/bash", "/bin/zsh"]);
+    expect(q("agent-settings-shell-offline")).toBeNull();
+    expect(shellField().querySelector("input[type=text]")).toBeNull();
+    expect(container.textContent).not.toContain("Connect");
+  });
+
+  it("tells a connected agent without a shell list to type one, never to connect", () => {
+    renderAgent("connected", []);
+    expect(q("agent-settings-shell-offline")).toBeNull();
+    expect(shellField().textContent).toContain(
+      "This agent lists no shells; type one or leave Auto-detect."
+    );
+    expect(container.textContent).not.toContain("Connect");
+  });
+
+  it("shows an offline agent the shared warning with a working Connect agent", () => {
+    const onConnect = renderAgent("disconnected");
+    const notice = q("agent-settings-shell-offline") as HTMLElement;
+    expect(notice).not.toBeNull();
+    expect(notice.classList).toContain("ui-pane-notice--warning");
+    expect(notice.querySelector('[data-icon="warning"]')).not.toBeNull();
+    expect(q("agent-settings-shell-offline-status")?.textContent).toBe("lab is offline.");
+    const connect = q("agent-settings-shell-connect") as HTMLButtonElement;
+    expect(connect.textContent).toBe("Connect agent");
+    act(() => connect.click());
+    expect(onConnect).toHaveBeenCalledTimes(1);
+    // The text field is described by why it is free text.
+    const input = shellField().querySelector("input[type=text]") as HTMLInputElement;
+    const why = document.getElementById(input.getAttribute("aria-describedby")!);
+    expect(why?.textContent).toBe("Connect the agent to list its shells.");
+  });
+
+  it("shows a connecting agent as busy, without Connect", () => {
+    renderAgent("reconnecting");
+    expect(q("agent-settings-shell-offline-status")?.textContent).toBe("Connecting to lab…");
+    expect(q("agent-settings-shell-connect")).toBeNull();
+  });
+
+  it("keeps no text ⚠ or native title in the form, and titles in sentence case", () => {
+    for (const state of ["disconnected", "connected", null] as const) {
+      renderAgent(state, []);
+      expect(container.textContent).not.toContain("⚠");
+      expect(container.querySelector("[title]")).toBeNull();
+    }
+    const titles = Array.from(container.querySelectorAll(".settings-panel__category-title")).map(
+      (h) => h.textContent
+    );
+    expect(titles).toContain("Session defaults");
+    expect(titles).not.toContain("Session Defaults");
   });
 });

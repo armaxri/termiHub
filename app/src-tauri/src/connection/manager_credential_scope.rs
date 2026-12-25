@@ -16,7 +16,7 @@ use crate::connection::credential_scope::{
 };
 use crate::connection::jump_host_resolver::{chain_has_reference, inline_hop_has_password};
 use crate::connection::placement::PlaceMode;
-use crate::connection::recovery::RecoveryWarning;
+use crate::connection::recovery::{RecoveryWarning, RecoveryWarningKind};
 use crate::connection::secret_fields::{
     has_plaintext_field_secrets, may_have_field_secrets, read_field_secrets, remove_field_secrets,
     restore_saved_field_secrets, store_field_secrets, stored_field_secret_keys,
@@ -591,6 +591,7 @@ fn file_label(path: &str) -> String {
 
 fn notice_warning(notice: ScopeNotice) -> RecoveryWarning {
     RecoveryWarning {
+        kind: RecoveryWarningKind::Recovered,
         file_name: file_label(&notice.file_path),
         message: format!(
             "Saved passwords are now kept separately per connection file. These connections \

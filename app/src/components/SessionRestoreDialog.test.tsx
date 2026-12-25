@@ -25,6 +25,7 @@ vi.mock("@/store/appStore", () => ({
 }));
 
 import { SessionRestoreDialog } from "./SessionRestoreDialog";
+import { useStartupRestoreStore } from "@/utils/startupRestore";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -45,6 +46,7 @@ describe("SessionRestoreDialog", () => {
     document.body.appendChild(container);
     root = createRoot(container);
     storeState.restorePrompt = null;
+    useStartupRestoreStore.setState({ outcome: null, crashedLastTime: false });
     vi.clearAllMocks();
   });
 
@@ -94,6 +96,32 @@ describe("SessionRestoreDialog", () => {
     expect(byTestId("session-restore-tab-background-1")).toBeNull();
   });
 
+  it("says the crash was why the tabs closed after a crash (#8573)", async () => {
+    useStartupRestoreStore.setState({ crashedLastTime: true });
+    storeState.restorePrompt = {
+      tabCount: 3,
+      tabs: [
+        { title: "a", typeLabel: "Local" },
+        { title: "b", typeLabel: "Local" },
+        { title: "c", typeLabel: "Local" },
+      ],
+    };
+    await render();
+    const text = byTestId("session-restore-dialog")?.textContent;
+    expect(text).toContain("Reopen your tabs from before the crash?");
+    expect(text).toContain("termiHub quit unexpectedly with 3 tabs open:");
+    expect(text).not.toContain("Reopen your last tabs?");
+  });
+
+  it("uses the singular 'tab' after a crash too (#8573)", async () => {
+    useStartupRestoreStore.setState({ crashedLastTime: true });
+    storeState.restorePrompt = { tabCount: 1, tabs: [{ title: "Shell", typeLabel: "Local" }] };
+    await render();
+    expect(byTestId("session-restore-dialog")?.textContent).toContain(
+      "termiHub quit unexpectedly with 1 tab open:"
+    );
+  });
+
   it("uses the singular 'tab' for a single stored tab", async () => {
     storeState.restorePrompt = { tabCount: 1, tabs: [{ title: "Shell", typeLabel: "Local" }] };
     await render();
@@ -138,6 +166,53 @@ describe("SessionRestoreDialog", () => {
     });
 
     expect(confirmRestorePrompt).toHaveBeenCalledWith(true, [0]);
+  });
+
+  describe("select-all header and what 'Don't ask again' stores (#8547)", () => {
+    const three: RestorePrompt = {
+      tabCount: 3,
+      tabs: [
+        { title: "a", typeLabel: "SSH" },
+        { title: "b", typeLabel: "SSH" },
+        { title: "c", typeLabel: "Serial", reachability: "unreachable" },
+      ],
+    };
+
+    it("counts the ticked tabs and ticks or clears them all", async () => {
+      storeState.restorePrompt = three;
+      await render();
+      // The unreachable tab starts unticked.
+      expect(byTestId("session-restore-count")?.textContent).toBe("2 of 3 tabs selected");
+
+      act(() => (byTestId("session-restore-select-all") as HTMLElement).click());
+      expect(byTestId("session-restore-count")?.textContent).toBe("3 of 3 tabs selected");
+      expect(byTestId("session-restore-confirm")?.textContent).toBe("Reopen");
+
+      act(() => (byTestId("session-restore-select-all") as HTMLElement).click());
+      expect(byTestId("session-restore-count")?.textContent).toBe("0 of 3 tabs selected");
+      expect((byTestId("session-restore-confirm") as HTMLButtonElement).disabled).toBe(true);
+
+      act(() => (byTestId("session-restore-tab-checkbox-1") as HTMLElement).click());
+      await act(async () => {
+        (byTestId("session-restore-confirm") as HTMLElement).click();
+      });
+      expect(confirmRestorePrompt).toHaveBeenCalledWith(false, [1]);
+    });
+
+    it("says a partial pick is not what is remembered", async () => {
+      storeState.restorePrompt = three;
+      await render();
+      expect(byTestId("session-restore-dialog")?.textContent).toContain("Don't ask again");
+      expect(byTestId("session-restore-dialog")?.textContent).not.toContain("Remember my choice");
+      expect(byTestId("session-restore-remember-hint")?.textContent).toBe(
+        "With Reopen, termiHub reopens all tabs at every start, not only the ticked ones. With Start fresh, it never reopens them."
+      );
+
+      act(() => (byTestId("session-restore-select-all") as HTMLElement).click());
+      expect(byTestId("session-restore-remember-hint")?.textContent).toBe(
+        "With Reopen, termiHub reopens all tabs at every start without asking. With Start fresh, it never reopens them."
+      );
+    });
   });
 
   describe("names the tabs, not the session (#7078)", () => {

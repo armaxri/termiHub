@@ -1,7 +1,7 @@
 import { useCallback } from "react";
 import { Hand, Keyboard, ListOrdered, Play, ZapOff } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
-import { Button, Spinner, Tooltip, type InlineRenameInputProps, StopIcon } from "@/components/ui";
+import { Button, Tooltip, type InlineRenameInputProps, StopIcon } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import {
   ROW_ACTION_BUTTON_SIZE,
@@ -12,19 +12,15 @@ import { TREE_ROW_MARK_WORD_CLASS } from "@/components/Sidebar/TreeListRow";
 import { TreeItemRenameRow, TreeRowMenu } from "@/components/Sidebar/TreeRowMenu";
 import { TreeRowActions } from "@/components/Sidebar/TreeRowActions";
 import { TreeRowMark } from "@/components/Sidebar/TreeListRow";
-import {
-  BLOCKED_WORD,
-  blockedMark,
-  failureGlyph,
-  warningGlyph,
-} from "@/components/Sidebar/wordMark";
+import { BLOCKED_WORD, blockedMark, warningGlyph } from "@/components/Sidebar/wordMark";
 import {
   TreeItemRow,
-  TreeLabel,
   treeItemPaddingLeft,
   treeItemRowClassName,
   treeRowPaddingLeft,
 } from "@/components/Sidebar/TreeRow";
+import { TreeMatchLabel, searchHitLabelProps } from "@/components/Sidebar/TreeMatchLabel";
+import { NO_SEARCH_HIT, type SearchHit } from "@/utils/searchHighlight";
 import type { FlatRovingRowProps } from "@/hooks/useFlatRovingNav";
 import { useReorderRow } from "@/hooks/useListReorder";
 import { t, tf } from "@/i18n/catalog";
@@ -33,7 +29,7 @@ import { modKeyAccelerator } from "@/services/keybindings";
 import { isMacroShaped } from "@/store/slices/automationViews";
 import type { Automation } from "@/types/generated/Automation";
 import { runToneClass } from "@/utils/automationRunTone";
-import { blockedReasonParts, missingCalleeStep } from "@/utils/runBlocked";
+import { blockedByMissingCallee, blockedReasonParts, missingCalleeStep } from "@/utils/runBlocked";
 import {
   automationRowTooltip,
   triggerState,
@@ -42,6 +38,7 @@ import {
   type TriggerState,
 } from "./automationRowInfo";
 import { AutomationRowMenu, type AutomationRowActions } from "./AutomationRowMenu";
+import { runStateGlyph } from "./runStateGlyph";
 import { AUTOMATION_REORDER_TYPE } from "./useAutomationTree";
 
 /** One terminal an automation is running on. */
@@ -93,6 +90,8 @@ export interface AutomationRowProps {
   rename?: InlineRenameInputProps;
   /** Its depth in the folder tree (#7907); 0 at the top level. */
   depth?: number;
+  /** Why the row matched the search (#8570); nothing while none runs. */
+  searchHit?: SearchHit;
 }
 
 /**
@@ -148,6 +147,7 @@ export function AutomationRow({
   siblingNames,
   rename,
   depth = 0,
+  searchHit = NO_SEARCH_HIT,
 }: AutomationRowProps) {
   const { id, name } = automation;
   const folderId = depth > 0 ? (automation.folderId ?? null) : null;
@@ -180,7 +180,12 @@ export function AutomationRow({
   });
   const failed = !running && runs?.failed === true;
   const importedInPart = automation.importedInPart ?? [];
-  const calleeStep = missingCalleeStep(automation, resolve);
+  // A row held back by that very step says so in its "Blocked" reason, which
+  // names the step: it is not said a second time (#8587).
+  const calleeStep =
+    blocked !== null && blockedByMissingCallee(automation, resolve)
+      ? null
+      : missingCalleeStep(automation, resolve);
   const mark: RowMark | null = waiting
     ? "waiting"
     : running
@@ -308,10 +313,8 @@ export function AutomationRow({
         >
           {mark === "waiting" ? (
             <Hand size={ICON_SIZE.xs} aria-hidden="true" />
-          ) : mark === "running" ? (
-            <Spinner size={ICON_SIZE.xs} label={null} />
-          ) : mark === "failed" ? (
-            failureGlyph()
+          ) : mark === "running" || mark === "failed" ? (
+            runStateGlyph(mark)
           ) : mark === "triggers-off" ? (
             <span aria-hidden="true">{t("automation.marker.triggersOff")}</span>
           ) : (
@@ -413,6 +416,7 @@ export function AutomationRow({
             ariaSelected={selected}
             selected={selected}
             unavailable={blocked !== null && !running}
+            described={searchHit.line !== null}
             dragging={reorder.dragging}
             reorderOver={reorder.reorderOver}
             dragAttributes={reorder.attributes}
@@ -428,9 +432,13 @@ export function AutomationRow({
             onDoubleClick={() => actions.onEdit(id)}
           >
             {icon}
-            <TreeLabel siblings={siblingNames} testId={`automation-name-${id}`}>
-              {name}
-            </TreeLabel>
+            <TreeMatchLabel
+              name={name}
+              siblings={siblingNames}
+              testId={`automation-name-${id}`}
+              {...searchHitLabelProps(searchHit)}
+              lineTestId={`search-hit-automation-item-${id}`}
+            />
             {markNode}
           </TreeItemRow>
           {/* Beside the row button, not in it: a button holds no other. */}

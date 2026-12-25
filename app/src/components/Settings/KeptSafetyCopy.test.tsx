@@ -10,6 +10,8 @@ vi.mock("@/services/api", async (importOriginal) => {
     deleteRestoreSafetyCopy: vi.fn(),
     undoBackupRestore: vi.fn(),
     restartAfterBackupRestore: vi.fn(),
+    // Every window agrees to the restart unless a test says otherwise (#8569).
+    requestRestartConsent: vi.fn(() => Promise.resolve(true)),
     localOpenFolder: vi.fn(),
   };
 });
@@ -172,6 +174,12 @@ describe("KeptSafetyCopy", () => {
     await click("undo-restore-confirm");
     expect(restartAfterBackupRestore).not.toHaveBeenCalled();
     expect(query("backup-kept-error")?.textContent).toMatch(/safety copy/);
+    // A failure line through InlineStatus, with the failure glyph (#8577).
+    expect(query("backup-kept-error")?.getAttribute("data-kind")).toBe("error");
+    expect(query("backup-kept-error")?.getAttribute("role")).toBe("alert");
+    expect(
+      query("backup-kept-error")?.querySelector("svg.ui-inline-status__icon")?.getAttribute("class")
+    ).toContain("octagon");
     expect(query("backup-kept-safety-copy")).not.toBeNull();
   });
 

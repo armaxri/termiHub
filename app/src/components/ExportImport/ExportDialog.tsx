@@ -4,7 +4,7 @@ import { exportConnectionsEncrypted, saveExportFile } from "@/services/api";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
-import { Modal, Button, RadioGroup, SecretField } from "@/components/ui";
+import { Modal, Button, InlineStatus, RadioGroup, SecretField } from "@/components/ui";
 import "./ExportDialog.css";
 import { errorMessage } from "@/utils/errorMessage";
 import type { PickItem } from "@/utils/exportPick";
@@ -218,21 +218,14 @@ export function ExportDialog() {
             label="Confirm password"
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
+            error={passwordError || undefined}
+            errorTestId="export-password-error"
             data-testid="export-confirm-password"
           />
-          {passwordError && (
-            <p className="export-dialog__error" data-testid="export-password-error">
-              {passwordError}
-            </p>
-          )}
         </div>
       )}
 
-      {error && (
-        <p className="export-dialog__error" role="alert" data-testid="export-error">
-          {error}
-        </p>
-      )}
+      {error && <InlineStatus kind="error" role="alert" message={error} testId="export-error" />}
     </Modal>
   );
 }

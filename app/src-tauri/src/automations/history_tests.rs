@@ -9,9 +9,12 @@ use tempfile::TempDir;
 
 use super::history::{
     from_macro_run, from_workflow_run, merge_runs, AutomationRun, AutomationRunHistoryStore,
-    AutomationRunOrigin, AutomationRunStatus, MAX_AUTOMATION_RUNS, MAX_AUTOMATION_RUN_AGE_DAYS,
+    AutomationRunOrigin, AutomationRunOutputLine, AutomationRunOutputStream, AutomationRunStatus,
+    MAX_AUTOMATION_RUNS, MAX_AUTOMATION_RUN_AGE_DAYS,
 };
-use super::history_manager::AutomationRunHistoryManager;
+use super::history_manager::{
+    AutomationRunHistoryManager, MAX_RUN_OUTPUT_LINES, MAX_RUN_OUTPUT_LINE_CHARS,
+};
 use super::migrate_runs::migrate_runs;
 use super::storage::StoreFile;
 use crate::macros::history::{MacroRun, MacroRunOrigin, MacroRunStatus};
@@ -382,4 +385,46 @@ fn manager_drops_an_oversized_failed_step_path() {
     let by_id = |id: &str| listed.iter().find(|r| r.id == id).unwrap().clone();
     assert_eq!(by_id("small").failed_step_path.as_deref(), Some("2-body-0"));
     assert_eq!(by_id("big").failed_step_path, None);
+}
+
+#[test]
+fn a_run_keeps_the_last_lines_its_program_printed_and_round_trips() {
+    // The History answers "what did it print?" after the run (#8584): the
+    // last lines, each bounded; a run without a program writes no field.
+    let dir = TempDir::new().unwrap();
+    let manager = AutomationRunHistoryManager::with_storage(StoreFile::in_dir(dir.path())).unwrap();
+    let printed = (0..30)
+        .map(|i| AutomationRunOutputLine {
+            stream: if i % 7 == 6 {
+                AutomationRunOutputStream::Stderr
+            } else {
+                AutomationRunOutputStream::Stdout
+            },
+            text: if i == 29 {
+                "z".repeat(900)
+            } else {
+                format!("line {i}")
+            },
+        })
+        .collect();
+    let built = AutomationRun {
+        output: printed,
+        ..run("built", &at(0, 0))
+    };
+    let listed = manager.record_at(built, now()).unwrap();
+    let kept = &listed[0].output;
+    assert_eq!(kept.len(), MAX_RUN_OUTPUT_LINES);
+    assert_eq!(kept[0].text, "line 10", "the oldest lines go first");
+    assert_eq!(kept[3].stream, AutomationRunOutputStream::Stderr);
+    assert_eq!(kept[19].text.chars().count(), MAX_RUN_OUTPUT_LINE_CHARS);
+
+    let json = serde_json::to_value(&listed[0]).unwrap();
+    assert_eq!(
+        json["output"][3],
+        json!({ "stream": "stderr", "text": "line 13" })
+    );
+    let back: AutomationRun = serde_json::from_value(json).unwrap();
+    assert_eq!(back, listed[0]);
+    let plain = serde_json::to_value(run("plain", &at(0, 0))).unwrap();
+    assert!(plain.get("output").is_none());
 }

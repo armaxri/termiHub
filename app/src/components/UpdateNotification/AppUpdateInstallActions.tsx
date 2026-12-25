@@ -54,7 +54,6 @@ export function AppUpdateInstallActions({ testIdPrefix }: AppUpdateInstallAction
         icon={<RotateCcw size={ICON_SIZE.xs} />}
         onClick={handleRestart}
         disabled={install.phase === "restarting"}
-        title="termiHub restarts on the new version; open sessions are closed."
         data-testid={`${testIdPrefix}-restart`}
       >
         {install.phase === "restarting" ? "Restarting…" : "Restart to update"}

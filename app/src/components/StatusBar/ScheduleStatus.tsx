@@ -5,19 +5,28 @@ import { useScheduleTrouble } from "@/components/Schedules/useScheduleTrouble";
 import { showSchedulesInSidebar } from "@/components/AutomationSidebar/automationSections";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { BLOCKED_WORD } from "@/components/Sidebar/wordMark";
+import { scheduleChipDetails } from "@/components/Schedules/scheduleStatus";
+import { BLOCKED_WORD, failureGlyph, warningGlyph } from "@/components/Sidebar/wordMark";
 import { t } from "@/i18n/catalog";
+import { schedulesBlockedCount } from "@/utils/attention";
+import { countOf } from "@/utils/joinWords";
+import { MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { StatusBarCount } from "./StatusBarLabel";
 /**
  * Status-bar indicator for scheduled runs: "N schedules on"
- * while any schedule is enabled — scheduled runs type into remote hosts
+ * while any schedule is enabled ("1 of 3 schedules blocked" when some cannot
+ * start, #8539) — scheduled runs type into remote hosts
  * unattended, so their existence must always be visible — or "Schedules
  * paused" under the global pause. Clicking it opens the Schedules section of
  * the Automations sidebar, where the schedules are managed. Renders nothing when no schedule is enabled.
+ * Its tooltip and accessible name also say what runs next and which schedules
+ * failed or did not run (#8586); a failed last run draws the failure glyph in
+ * the failure tone, one that did not run the warning triangle, the marks the
+ * schedule's own row shows.
  */
 export function ScheduleStatus() {
   // One that is blocked is on, but nothing starts.
-  const { on, blocked, concern } = useScheduleTrouble();
+  const { on, blocked, concern, concerns, next } = useScheduleTrouble();
   const enabled = on.length;
   const running = useAppStore((s) => s.schedules.some((x) => x.running));
   const paused = useAppStore((s) => s.schedulesPaused);
@@ -26,35 +35,45 @@ export function ScheduleStatus() {
 
   // Something is blocked: the bar says so first, in the warning colour
   // (#6390), so its short form is that colour and the warning count (#6421).
-  const warning = !paused && (blocked > 0 || !!concern);
-  const onText = `${enabled} schedule${enabled === 1 ? "" : "s"} on${running ? " · running" : ""}`;
+  // A blocked schedule waits for the user; a failed run is not amber (#8586).
+  const warning = !paused && blocked > 0;
+  const failed = !paused && concerns.some((c) => c.tone === "error");
+  const notRun = !paused && !failed && concerns.length > 0;
+  const runningText = running ? " · running" : "";
+  const onText = `${countOf(enabled, "schedule")} on${runningText}`;
   const label = paused
     ? "Schedules paused"
     : blocked > 0
-      ? `${blocked} schedule${blocked === 1 ? "" : "s"} ${t(BLOCKED_WORD).toLowerCase()} · ${enabled} on${
-          running ? " · running" : ""
-        }${concern ? ` · ${concern}` : ""}`
+      ? // Each schedule counted once (#8539): "1 of 3 schedules blocked".
+        `${schedulesBlockedCount(blocked, enabled, t(BLOCKED_WORD).toLowerCase())}${runningText}${
+          concern ? ` · ${concern}` : ""
+        }`
       : concern
         ? `${concern} · ${onText}`
         : onText;
+  // Under the global pause nothing runs next; what went wrong still stands.
+  const details = scheduleChipDetails(paused ? null : next, concerns);
   const tooltip = paused
     ? "All schedules are paused — no scheduled run fires. Click to manage schedules."
     : "Scheduled automations send input to their target hosts automatically. Click to manage schedules.";
+  const said = [`${label}.`, ...details, tooltip].join(" ");
 
   return (
-    <Tooltip content={`${label}. ${tooltip}`} side="top">
+    <Tooltip content={said} side="top">
       <button
         className={`status-bar__item status-bar__item--interactive status-bar__item--with-icon${
           warning ? " status-bar__item--warning" : ""
         }`}
         // The state first (#6415): its short form shows only the count.
-        aria-label={`${label}. ${tooltip}`}
+        aria-label={said}
         data-testid="schedule-status"
-        data-status-warning={warning ? "true" : undefined}
+        data-status-warning={warning || failed || notRun ? "true" : undefined}
         onClick={showSchedulesInSidebar}
       >
         <CalendarClock size={ICON_SIZE.xs} />
         <StatusBarCount text={label} />
+        {failed && failureGlyph(`status-bar__attention-dot ${MEANING_TONE_CLASS.failure}`)}
+        {notRun && warningGlyph(`status-bar__attention-dot ${MEANING_TONE_CLASS.warning}`)}
       </button>
     </Tooltip>
   );

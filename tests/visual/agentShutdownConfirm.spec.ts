@@ -1,9 +1,10 @@
 /**
  * #7123: an agent's teardown actions say what they do. The "…" menu reads
- * "Disconnect" (with "Background sessions keep running.") and "Shut down
- * agent…", and Shut down asks first with the counts of what really happens:
- * the tunnels and services that stop, and the background sessions that keep
- * running. 1280x800, dark and light. Screenshots land in
+ * "Disconnect" (with "Only this termiHub disconnects; the agent keeps
+ * running.") and "Shut down agent…" (with "Stops the agent on the host.",
+ * #8522), last in the menu's work part, and Shut down asks first: the agent
+ * stops on the host, then the counts of what really happens: the tunnels and
+ * services that stop, and the background sessions that keep running. 1280x800, dark and light. Screenshots land in
  * screens/agent-shutdown-confirm/ for review.
  */
 
@@ -85,9 +86,19 @@ for (const theme of ["dark", "light"]) {
     const menu = page.locator(id(`agent-more-menu-${AGENT}`));
     await expect(menu).toBeVisible();
     await expect(page.locator(id(`agent-disconnect-${AGENT}`))).toHaveText(
-      "DisconnectBackground sessions keep running."
+      "DisconnectOnly this termiHub disconnects; the agent keeps running."
     );
-    await expect(page.locator(id(`agent-shutdown-${AGENT}`))).toHaveText("Shut down agent…");
+    await expect(page.locator(id(`agent-shutdown-${AGENT}`))).toHaveText(
+      "Shut down agent…Stops the agent on the host."
+    );
+    // The work leads; Disconnect and Shut down follow it (#8522).
+    const items = await menu
+      .locator('[role="menuitem"]')
+      .evaluateAll((els) => els.map((el) => el.getAttribute("data-testid") ?? ""));
+    const at = (name: string) => items.findIndex((t) => t.startsWith(`agent-${name}-`));
+    expect(at("new-shell")).toBe(0);
+    expect(at("new-shell")).toBeLessThan(at("disconnect"));
+    expect(at("disconnect")).toBe(at("shutdown") - 1);
     await expect(menu).not.toContainText("(");
     await settle(page);
     await page.screenshot({ path: join(DIR, `menu-${theme}.png`) });
@@ -96,6 +107,7 @@ for (const theme of ["dark", "light"]) {
     const dialog = page.locator(id("confirm-agent-shutdown-dialog"));
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText("Shut down the agent on");
+    await expect(dialog).toContainText("This stops the agent on the host.");
     await expect(dialog).toContainText(
       "3 background sessions keep running and reattach when you connect again."
     );

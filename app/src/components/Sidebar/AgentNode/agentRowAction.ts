@@ -5,8 +5,9 @@
  * "Reconnect" with the refresh glyph and a plain offline one both say
  * "Connect" with the Connect glyph.
  */
-import { ArrowUpCircle, Plus, RefreshCw, Upload, type LucideIcon } from "lucide-react";
+import { Plus, Power, RefreshCw, Terminal, Upload, type LucideIcon } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { t } from "@/i18n/catalog";
 import { connectionVerb } from "@/utils/connectionStateCopy";
 import { resolveAgentUpdateState, type AgentUpdateState } from "@/utils/agentVersion";
 import type { RemoteAgentDefinition } from "@/types/connection";
@@ -64,7 +65,7 @@ export const AGENT_ROW_ACTIONS: Readonly<Record<AgentRowActionKind, AgentRowActi
   // (#8268). Its row action's hook differs from the menu item's `agent-update-<id>`.
   update: {
     label: "Update agent…",
-    Icon: ArrowUpCircle,
+    Icon: MEANING_ICONS.update,
     testId: (id) => `agent-update-required-${id}`,
   },
   // After a failure (#1236): the same deed as Connect, named for the retry.
@@ -74,6 +75,39 @@ export const AGENT_ROW_ACTIONS: Readonly<Record<AgentRowActionKind, AgentRowActi
   // A host without an agent (#5851).
   setup: { label: "Set up agent…", Icon: Upload, testId: (id) => `agent-setup-${id}` },
 };
+
+/** One item of a connected agent's menu that is not a row action (#8522). */
+export interface AgentMenuItemSpec {
+  /** Its words. */
+  label: string;
+  /** Its glyph: one per meaning, so no two items beside each other share one. */
+  Icon: LucideIcon;
+  /** Its second line, when the label alone does not say what it does. */
+  description?: string;
+}
+
+/**
+ * A connected agent's own items (#8522), by name: one set of words and glyphs
+ * for its row menu and the palette's agent commands. New shell session draws
+ * the shell `>_` (an agent shell session shares the local-shell glyph) and
+ * Running sessions… a list. Disconnect and Shut down agent… say how they
+ * differ: Disconnect leaves the agent running, Shut down stops it on the host.
+ */
+export const AGENT_CONNECTED_ITEMS = {
+  newShell: { label: "New shell session", Icon: Terminal },
+  runningSessions: { label: "Running sessions…", Icon: MEANING_ICONS.runningSessions },
+  refresh: { label: "Refresh sessions", Icon: RefreshCw },
+  disconnect: {
+    label: t("agent.disconnect.label"),
+    Icon: MEANING_ICONS.disconnect,
+    description: t("agent.disconnect.description"),
+  },
+  shutdown: {
+    label: t("agent.shutdown.label"),
+    Icon: Power,
+    description: t("agent.shutdown.description"),
+  },
+} as const satisfies Record<string, AgentMenuItemSpec>;
 
 /**
  * The action an agent header offers in its state (#8251): Abort while it

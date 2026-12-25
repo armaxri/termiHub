@@ -1,8 +1,11 @@
 import { stopAllServices } from "@/components/ServicesSidebar/servicesView";
 import { showSidebarView } from "@/services/sidebarFocus";
+import { focusActivePanelWhenShown } from "@/services/panelFocus";
 import { hasClosedTab } from "@/utils/closedTabStack";
 import { reopenLastClosedTab } from "@/utils/reopenTab";
 import { useAppStore, getActiveTab } from "@/store/appStore";
+import { currentWorkflowRunView } from "@/store/workflowRunBridge";
+import { activeTerminalRun, stopRunningAutomation } from "@/utils/automationTabBadge";
 import { collectWindowTabs } from "@/store/layoutHelpers";
 import {
   getActivePanelId,
@@ -207,6 +210,9 @@ function focusPanel(dir: FocusDirection): void {
       new CustomEvent("termihub:focus-terminal", { detail: { tabId: target.activeTabId } })
     );
   }
+  // An empty neighbour, or one showing a non-terminal tab, takes focus too
+  // (#8592): its selected tab or its empty state's first next step.
+  focusActivePanelWhenShown(target.id);
 }
 
 /** The active panel's active tab and the panel next to it in `dir`, when both exist. */
@@ -320,13 +326,19 @@ export const TOGGLE_SESSION_LOGGING_EVENT = "termihub:toggle-session-logging";
 export const OPEN_RUN_AUTOMATION_EVENT = "termihub:open-run-automation";
 
 /**
- * Run automation…, as the "…" menu row does it: stop a running playback, otherwise
- * open the run picker.
+ * Run automation…, as the "…" menu row does it: stop the running automation the
+ * toolbar chip names — a playback that types keys, or the step-by-step run in the
+ * active terminal (#8581) — otherwise open the run picker.
  */
 function runOrStopAutomation(): void {
   const state = useAppStore.getState();
-  if (state.macroPlayback) {
-    state.cancelMacroPlayback();
+  const run = activeTerminalRun(
+    state.macroPlayback,
+    currentWorkflowRunView().runs,
+    getActiveTab(state)?.id
+  );
+  if (run) {
+    stopRunningAutomation(state, run.stop);
     return;
   }
   openRunPicker();

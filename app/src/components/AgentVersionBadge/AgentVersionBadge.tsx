@@ -1,4 +1,4 @@
-import { CheckCircle2, ArrowUpCircle, Loader2 } from "lucide-react";
+import { CheckCircle2, Loader2 } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import type { AgentUpdateState } from "@/utils/agentVersion";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
@@ -19,7 +19,7 @@ const STATE_META: Record<
     describe: (v) => `Agent up to date (v${v})`,
   },
   "update-available": {
-    Icon: ArrowUpCircle,
+    Icon: MEANING_ICONS.update,
     label: "Update available",
     describe: (v) => `Update available — agent v${v}, a newer version is available`,
   },

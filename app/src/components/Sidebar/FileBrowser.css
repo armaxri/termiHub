@@ -366,7 +366,7 @@
   margin-top: var(--spacing-xs);
 }
 
-/* Filter + sort sub-bar (issue 1361) */
+/* Sort sub-bar (issue 1361), under the one sidebar search (#8572). */
 .file-browser__subbar {
   display: flex;
   flex-direction: column;
@@ -658,15 +658,6 @@
 .move-to-dialog__field .ui-input,
 .symlink-dialog__field .ui-input {
   flex: 1;
-}
-
-/* A destination refused because it could name a lossy twin (#7866), and an
-   owner field that is not an id or a name (#8318). */
-.move-to-dialog__error,
-.owner-dialog__error {
-  margin: 0;
-  font-size: var(--font-size-sm);
-  color: var(--color-error);
 }
 
 /* ── Bookmarks (#3558) ───────────────────────────────────────────────────── */

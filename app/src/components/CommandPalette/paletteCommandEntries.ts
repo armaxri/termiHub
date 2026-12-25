@@ -1,4 +1,4 @@
-import { FolderOpen, Pencil, Star } from "lucide-react";
+import { FolderOpen, Pencil, Plus, Star } from "lucide-react";
 import { buildCommands } from "@/services/commands";
 import { ADD_TO_FAVORITES, REMOVE_FROM_FAVORITES } from "@/utils/connectionFavorites";
 import { bulkEditLabel } from "@/components/Sidebar/bulkEditRequest";
@@ -28,6 +28,8 @@ const COMMAND_ALIASES: Record<string, string[]> = {
   "lock-passwords": ["Lock credential store", "Lock master password", "Lock now"],
   "toggle-macro-recording": ["Record macro"],
   "play-macro": ["Play macro", "Run macro", "Run workflow"],
+  // After Documentation's "Help": it is help on the keys (#8536).
+  "show-shortcuts": ["Keys", "Hotkeys", "Key bindings", "Help"],
 };
 
 /** The app commands the palette lists under "Services", after each service's own (#8419). */
@@ -72,7 +74,7 @@ function appCommandEntries(recordLabel: string): PaletteEntry[] {
   }));
 }
 
-/** The commands only the palette offers: two sub-pickers and the bulk editor. */
+/** The commands only the palette offers: three sub-pickers and the bulk editor. */
 function paletteOnlyEntries(context: PaletteCommandContext): PaletteEntry[] {
   const { bulkSelection, openBulkEdit } = context;
   return [
@@ -100,6 +102,20 @@ function paletteOnlyEntries(context: PaletteCommandContext): PaletteEntry[] {
       aliases: ["Favourite", "Star", "Unstar", ADD_TO_FAVORITES, REMOVE_FROM_FAVORITES],
       icon: Star,
       picker: "favorite",
+      run: () => {},
+    },
+    // "New service…" picks a kind of service, as the Services view's New
+    // buttons do (#8535): one row for "Get started" instead of each kind.
+    {
+      kind: "command",
+      key: "command:new-service",
+      label: PICKERS["new-service"].title,
+      accelerator: null,
+      available: true,
+      aliases: ["Add service", "Tunnel", "File server", "Share a folder"],
+      icon: Plus,
+      service: true,
+      picker: "new-service",
       run: () => {},
     },
     // "Edit N connections…" for the tree's multi-selection (#7231).

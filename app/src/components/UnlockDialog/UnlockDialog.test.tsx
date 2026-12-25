@@ -97,7 +97,15 @@ describe("UnlockDialog", () => {
     await act(async () => {
       query("unlock-dialog-unlock")!.click();
     });
-    expect(query("unlock-dialog-error")!.parentElement).toBe(query("unlock-dialog-body"));
+    // The failure is the password field's own error line (with the failure
+    // glyph, #8616), stacked under the input inside the field, which is one
+    // block of the body stack.
+    const field = query("unlock-dialog-field");
+    expect(query("unlock-dialog-error")!.parentElement).toBe(field);
+    expect(field!.parentElement).toBe(query("unlock-dialog-body"));
+    expect(query("unlock-dialog-error")!.querySelector("svg")).not.toBeNull();
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    expect(input.getAttribute("aria-describedby")).toContain("unlock-dialog-password-error");
   });
 
   it("renders correctly when open", async () => {

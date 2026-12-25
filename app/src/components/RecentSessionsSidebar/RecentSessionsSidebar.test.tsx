@@ -145,6 +145,25 @@ describe("RecentSessionsSidebar", () => {
     expect(query("recent-session-ssh:admin@prod:22")).toBeNull();
   });
 
+  it("says why and how many matched, as every sidebar search (#8570)", async () => {
+    useAppStore.setState({ sessionHistory: entries });
+    await render();
+    const serial = "serial:/dev/ttyUSB0:115200";
+    expect(query("recent-sessions-search-count")?.textContent).toBe("");
+    // The name matched: no second line.
+    type("recent-sessions-search", "ttyusb");
+    expect(query("recent-sessions-search-count")?.textContent).toBe("1 match");
+    expect(query(`search-hit-recent-session-${serial}`)).toBeNull();
+    // A hidden field matched: it shows under the name, its match marked.
+    type("recent-sessions-search", "115200");
+    const line = query(`search-hit-recent-session-${serial}`);
+    expect(line?.textContent).toBe(serial);
+    expect(line?.querySelector("mark.search-match")?.textContent).toBe("115200");
+    expect(query(`recent-session-${serial}`)?.className).toContain(
+      "connection-tree__item--described"
+    );
+  });
+
   it("shows a no-results state when nothing matches", async () => {
     useAppStore.setState({ sessionHistory: entries });
     await render();

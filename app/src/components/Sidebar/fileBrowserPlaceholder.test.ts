@@ -34,9 +34,6 @@ describe("resolveFileBrowserPlaceholder (#5299)", () => {
   it("reports no-tab when nothing is open", () => {
     const p = resolveFileBrowserPlaceholder(input({ hasActiveTab: false }));
     expect(p).toEqual({ kind: "no-tab" });
-    expect(fileBrowserPlaceholderTitle(p)).toBe(
-      "Open a terminal or connection to browse its files"
-    );
   });
 
   it("treats a Settings tab like no connection tab", () => {
@@ -46,7 +43,9 @@ describe("resolveFileBrowserPlaceholder (#5299)", () => {
   it("names an unsupported type by its display label", () => {
     const p = resolveFileBrowserPlaceholder(input({ connectionType: "serial" }));
     expect(p).toEqual({ kind: "unsupported", typeLabel: "Serial" });
-    expect(fileBrowserPlaceholderTitle(p)).toBe("Serial connections have no file system");
+    expect(fileBrowserPlaceholderTitle({ kind: "unsupported", typeLabel: "Serial" })).toBe(
+      "Serial connections have no file system"
+    );
   });
 
   it("falls back to the type id when the type is unregistered", () => {

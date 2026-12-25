@@ -18,7 +18,7 @@ class FakeTerminal implements LatestOutputTerminal {
   baseY = 0;
   scrollToBottomCalls = 0;
   private lineFeedListeners = new Set<() => void>();
-  protected scrollListeners = new Set<() => void>();
+  private scrollListeners = new Set<() => void>();
 
   get buffer() {
     return { active: { viewportY: this.viewportY, baseY: this.baseY } };
@@ -58,38 +58,6 @@ class FakeTerminal implements LatestOutputTerminal {
 
   get listenerCount() {
     return this.lineFeedListeners.size + this.scrollListeners.size;
-  }
-}
-
-/**
- * A stand-in for xterm 6's viewport (#8507): `scrollToBottom()` moves a DOM
- * scroll area by a relative pixel amount from its last `scrollTop`, and the
- * row then follows `scrollTop / rowHeight`. A text size change alters the row
- * height but leaves `scrollTop` at the old row height's pixels, so the first
- * relative jump after it stops short.
- */
-class PixelScrollTerminal extends FakeTerminal {
-  rowHeight = 17;
-  scrollTop = 0;
-
-  /** The user scrolls to `y`; the scroll area follows at the current row height. */
-  override scrollTo(y: number) {
-    super.scrollTo(y);
-    this.scrollTop = this.viewportY * this.rowHeight;
-  }
-
-  /** A text size change: new row height, `scrollTop` untouched. */
-  changeRowHeight(rowHeight: number) {
-    this.rowHeight = rowHeight;
-  }
-
-  override scrollToBottom() {
-    this.scrollToBottomCalls += 1;
-    const max = this.baseY * this.rowHeight;
-    const target = this.scrollTop + (this.baseY - this.viewportY) * this.rowHeight;
-    this.scrollTop = Math.max(0, Math.min(max, target));
-    this.viewportY = Math.round(this.scrollTop / this.rowHeight);
-    this.scrollListeners.forEach((l) => l());
   }
 }
 
@@ -201,29 +169,21 @@ describe("trackLatestOutput", () => {
     expect(last()).toEqual({ visible: false, newLines: 0 });
   });
 
-  it("jumpToLatest lands at the bottom right after a text size change (#8507)", () => {
-    const pixel = new PixelScrollTerminal();
-    pixel.writeLines(200);
-    const tracker = trackLatestOutput(pixel, (s) => states.push(s), frames);
-    pixel.scrollTo(120);
-    pixel.writeLines(30);
+  it("jumpToLatest jumps once and trusts the scroll area to be aligned (#8515)", () => {
+    // The stale-scrollTop case of #8507 is fixed in scrollAreaAlign.ts, so the
+    // tracker no longer re-jumps; the end-to-end proof is the visual specs
+    // tests/visual/latestOutputPill.spec.ts and scrollAfterTextSize.spec.ts.
+    const tracker = track();
+    term.scrollTo(40);
+    term.writeLines(5);
     frames.flush();
-    expect(last()).toEqual({ visible: true, newLines: 30 });
-    pixel.changeRowHeight(21);
+    const stopShort = () => {
+      term.scrollToBottomCalls += 1;
+      term.viewportY = term.baseY - 1;
+    };
+    term.scrollToBottom = stopShort;
     tracker.jumpToLatest();
-    expect(pixel.viewportY).toBe(pixel.baseY);
-    expect(last()).toEqual({ visible: false, newLines: 0 });
-  });
-
-  it("jumpToLatest lands at the bottom after the text size shrinks (#8507)", () => {
-    const pixel = new PixelScrollTerminal();
-    pixel.writeLines(200);
-    const tracker = trackLatestOutput(pixel, (s) => states.push(s), frames);
-    pixel.scrollTo(20);
-    pixel.writeLines(30);
-    pixel.changeRowHeight(12);
-    tracker.jumpToLatest();
-    expect(pixel.viewportY).toBe(pixel.baseY);
+    expect(term.scrollToBottomCalls).toBe(1);
   });
 
   it("ignores a viewport that reads as scrolled up only after the frame ran", () => {

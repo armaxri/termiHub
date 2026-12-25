@@ -5,9 +5,22 @@ import { failureReason } from "./failureReason";
 import { Disclosure } from "../Disclosure";
 import { frontendError } from "@/utils/frontendLog";
 import { recordToast, type ToastHistoryKind } from "./toastHistory";
+import { toastGlyphIcon, type ToastGlyph } from "./toastGlyphs";
+import {
+  getStackCapacity,
+  getStackEntries,
+  holdBackCandidate,
+  setStackCapacity,
+  setStackHeldCount,
+  stackClear,
+  stackRemove,
+  stackShow,
+  type StackKind,
+} from "./toastStackModel";
 import { t } from "@/i18n/catalog";
 
 export { FAILURE_REASON_MAX, failureReason } from "./failureReason";
+export { TOAST_GLYPHS, type ToastGlyph } from "./toastGlyphs";
 
 /**
  * A single inline action button rendered on a toast (a token-styled skin over
@@ -77,6 +90,13 @@ export interface ToastOptions {
    */
   cancel?: ToastAction;
   /**
+   * A link under the description to where the toast's subject shows, such as
+   * a run's "Show output" (#8584), for a toast whose two buttons are taken.
+   * Pressing it leaves the toast up. Only the error, warning and loading
+   * toasts draw it.
+   */
+  link?: ToastAction;
+  /**
    * `data-testid` rendered on the toast element, so a system test can assert a
    * specific toast appeared (e.g. the external-spawn outcome toasts, #4010).
    */
@@ -93,6 +113,12 @@ export interface ToastOptions {
    * only repeats what another one in the history already says.
    */
   history?: false;
+  /**
+   * A meaning glyph drawn in place of the kind's (#8561), in the toast and in
+   * its Recent notifications row: `"blocked"` for something held back, such
+   * as a plugin request the sandbox blocked. Only {@link TOAST_GLYPHS} names.
+   */
+  glyph?: ToastGlyph;
 }
 
 /**
@@ -128,6 +154,8 @@ export interface ToastFailure {
   action?: ToastAction;
   /** A secondary button beside the recovery one ("History"). */
   cancel?: ToastAction;
+  /** A link under the description, see {@link ToastOptions.link}. */
+  link?: ToastAction;
   /** Test id of the Retry button, so a system test can press it. */
   retryTestId?: string;
   /** Explicit id, to replace a loading toast or an earlier failure in place. */
@@ -229,6 +257,7 @@ function dismissById(id: string | number): void {
   cancelRedismiss(id);
   shownTransient.delete(id);
   const sonnerId = sonnerIdOf(id);
+  unstack(sonnerId);
   retireSonnerId(id);
   sonnerToast.dismiss(sonnerId);
   pendingRedismiss.set(
@@ -309,6 +338,101 @@ const MAX_DEFERRED = 10;
 /** Whether success/info toasts are deferred right now (#5715). */
 let deferring = false;
 
+/** A plain success/info toast held back so a failure stays in view (#8553). */
+interface HeldToast {
+  spec: TransientSpec;
+  /** When its lifetime runs out (`clock.now()` time; `Infinity` if it persists). */
+  until: number;
+  timer: ReturnType<typeof setTimeout> | undefined;
+}
+
+/**
+ * Plain success/info toasts taken off the stack because a failure would have
+ * been out of view behind them (#8553), oldest first. Each comes back once
+ * the stack has room, with the lifetime it has left; one whose lifetime runs
+ * out while held is dropped (it is in the notification history).
+ */
+const heldBack = new Map<string | number, HeldToast>();
+
+/** Whether {@link rebalance} is running, so the changes it makes do not re-enter it. */
+let rebalancing = false;
+
+/** Put a toast shown under `sonnerId` on the stack mirror, then rebalance. */
+function stack(sonnerId: string | number, id: string | number, kind: StackKind): void {
+  stackShow({ sonnerId, id, kind });
+  rebalance();
+}
+
+/** Take the toast shown under `sonnerId` off the stack mirror, then rebalance. */
+function unstack(sonnerId: string | number): void {
+  stackRemove(sonnerId);
+  rebalance();
+}
+
+/** Forget the held-back copy of `id` (it is shown again, replaced or dismissed). */
+function dropHeld(id: string | number): void {
+  const held = heldBack.get(id);
+  if (!held) return;
+  if (held.timer !== undefined) clock.clearTimeout(held.timer);
+  heldBack.delete(id);
+  setStackHeldCount(heldBack.size);
+}
+
+/** Take the plain toast `id` off the stack and hold it back (#8553). */
+function holdBack(id: string | number): void {
+  const spec = shownTransient.get(id);
+  if (!spec) {
+    // Not a toast this module shows any more: drop it from the mirror.
+    stackRemove(sonnerIdOf(id));
+    return;
+  }
+  const remaining = remainingLifetime(spec);
+  dismissById(id);
+  const timer = Number.isFinite(remaining)
+    ? clock.setTimeout(() => dropHeld(id), Math.max(0, remaining))
+    : undefined;
+  heldBack.set(id, { spec, until: clock.now() + remaining, timer });
+  setStackHeldCount(heldBack.size);
+}
+
+/**
+ * Keep failures in view (#8553): while a failure or warning is out of view and
+ * a plain success/info toast is in view, hold that toast back; while the stack
+ * has room, show the held toasts again, oldest first.
+ */
+function rebalance(): void {
+  if (rebalancing) return;
+  rebalancing = true;
+  try {
+    for (;;) {
+      const candidate = holdBackCandidate(getStackEntries(), getStackCapacity());
+      if (candidate) {
+        holdBack(candidate.id);
+        continue;
+      }
+      const oldest = heldBack.entries().next().value;
+      if (!oldest || getStackEntries().length >= getStackCapacity()) break;
+      const [id, held] = oldest;
+      dropHeld(id);
+      const remaining = held.until - clock.now();
+      if (remaining <= 0) continue;
+      const duration = Number.isFinite(remaining) ? remaining : held.spec.opts.duration;
+      showTransient({ ...held.spec, opts: { ...held.spec.opts, duration } });
+    }
+  } finally {
+    rebalancing = false;
+  }
+}
+
+/**
+ * How many toasts the stack shows at once (#8553): called by the toast hub
+ * as it docks, pins or goes back to the usual bottom-right stack.
+ */
+export function setToastStackCapacity(capacity: number): void {
+  setStackCapacity(capacity);
+  rebalance();
+}
+
 /**
  * sonner's lifetime for a toast raised without a duration (its
  * `TOAST_LIFETIME`; the `Toaster` sets none of its own).
@@ -341,33 +465,49 @@ function withDetailsText(
 }
 
 /**
- * What a toast shows under its title: the description, and its details behind
+ * What a toast shows under its title: the description, its details behind
  * the shared, keyboard-operable "Details" disclosure when there are any
- * (#7197, #8120).
+ * (#7197, #8120), and its link (#8584).
  */
 function descriptionNode(
   description: string | undefined,
   details: readonly string[] | undefined,
-  testId: string | undefined
+  testId: string | undefined,
+  link?: ToastAction
 ): ReactNode {
-  if (!details || details.length === 0) return description;
+  const hasDetails = details !== undefined && details.length > 0;
+  if (!hasDetails && !link) return description;
   return createElement(
     Fragment,
     null,
     description && createElement("span", { className: "th-toast__summary" }, description),
-    createElement(
-      Disclosure,
-      {
-        className: "th-toast__details",
-        "data-testid": testId ? `${testId}-details` : undefined,
-        summary: t("toast.details"),
-      },
+    hasDetails &&
       createElement(
-        "ul",
-        null,
-        details.map((line, i) => createElement("li", { key: i }, line))
+        Disclosure,
+        {
+          className: "th-toast__details",
+          "data-testid": testId ? `${testId}-details` : undefined,
+          summary: t("toast.details"),
+        },
+        createElement(
+          "ul",
+          null,
+          details.map((line, i) => createElement("li", { key: i }, line))
+        )
+      ),
+    link &&
+      // The shared link button's look (`Button variant="link" size="xs"`); the
+      // primitive itself is not imported, since it raises toasts (a cycle).
+      createElement(
+        "button",
+        {
+          type: "button",
+          className: "ui-btn ui-btn--link ui-btn--xs th-toast__link",
+          "data-testid": link.testId,
+          onClick: link.onClick,
+        },
+        link.label
       )
-    )
   );
 }
 
@@ -387,6 +527,7 @@ function recorded<T extends ToastOptions & { id: string | number }>(
     message,
     description: withDetailsText(opts.description, opts.details),
     action: opts.action,
+    glyph: opts.glyph,
   });
   return action ? { ...opts, action } : opts;
 }
@@ -418,18 +559,26 @@ function raisePersistent(
   forgetTransientSpec(given?.id);
   // One without an id gets one, so its history entry can dismiss it.
   const opts = recorded(kind, message, withActionMinimum(withId(given), PERSIST_DURATION));
+  dropHeld(opts.id);
   const show = kind === "error" ? sonnerToast.error : sonnerToast.warning;
+  const sonnerId = sonnerIdOf(opts.id);
+  // Its close button, a button and a timer all take it off the stack mirror.
+  const off = () => unstack(sonnerId);
   show(message, {
-    id: sonnerIdOf(opts.id),
-    description: descriptionNode(opts.description, opts.details, opts.testId),
+    id: sonnerId,
+    description: descriptionNode(opts.description, opts.details, opts.testId, opts.link),
+    ...toastGlyphIcon(opts.glyph),
     duration: opts.duration ?? PERSIST_DURATION,
-    action: sonnerAction(opts.action),
-    cancel: sonnerAction(opts.cancel),
+    action: sonnerAction(forgetting(opts.action, off)),
+    cancel: sonnerAction(forgetting(opts.cancel, off)),
     testId: opts.testId,
+    onDismiss: off,
+    onAutoClose: off,
   });
   const { id } = opts;
   trackTransient(id, false);
   trackModalStale(id, opts.dismissOnModal);
+  stack(sonnerId, id, "failure");
   return id;
 }
 
@@ -560,6 +709,7 @@ function withId(opts: ToastOptions | undefined): ToastOptions & { id: string | n
 function showTransient(spec: TransientSpec): string | number {
   const { id } = spec.opts;
   cancelRedismiss(id);
+  dropHeld(id);
   trackTransient(id, true);
   trackModalStale(id, spec.opts.dismissOnModal);
   const hidden = hiddenOffers.get(id);
@@ -587,13 +737,16 @@ function showTransient(spec: TransientSpec): string | number {
   }
   const shown: TransientSpec = { ...spec, shownAt: clock.now() };
   shownTransient.set(id, shown);
+  const sonnerId = sonnerIdOf(id);
   const forget = () => {
     if (shownTransient.get(id) === shown) shownTransient.delete(id);
+    unstack(sonnerId);
   };
   const show = spec.kind === "success" ? sonnerToast.success : sonnerToast.info;
   show(spec.message, {
-    id: sonnerIdOf(id),
+    id: sonnerId,
     description: spec.opts.description,
+    ...toastGlyphIcon(spec.opts.glyph),
     duration: spec.opts.duration,
     // Pressing either button closes the toast without sonner's onDismiss, so
     // forget it here too: otherwise it would count as on screen for good.
@@ -603,6 +756,7 @@ function showTransient(spec: TransientSpec): string | number {
     onDismiss: forget,
     onAutoClose: forget,
   });
+  stack(sonnerId, id, offersAction(spec) ? "offer" : "plain");
   return id;
 }
 
@@ -613,6 +767,7 @@ function forgetTransientSpec(id: string | number | undefined): void {
   deferredTransient.delete(id);
   shownTransient.delete(id);
   hiddenOffers.delete(id);
+  dropHeld(id);
 }
 
 /**
@@ -758,8 +913,8 @@ export interface ToastApi {
   dismissTransient(): void;
   /**
    * Whether the success/info toast `id` is still on screen, queued to show
-   * while the stack is docked (#5715), or an undo offer hidden while a dialog
-   * is open (#5914). False once it auto-closed or was dismissed (by its close
+   * while the stack is docked (#5715), an undo offer hidden while a dialog
+   * is open (#5914), or held back so a failure stays in view (#8553). False once it auto-closed or was dismissed (by its close
    * button, by id, or — not being an offer — by a dialog opening).
    */
   isActive(id: string | number): boolean;
@@ -781,7 +936,7 @@ export const toast: ToastApi = {
     return raisePersistent("warning", message, given);
   },
 
-  failure({ title, reason, next, details, retry, action, cancel, retryTestId, id, testId }) {
+  failure({ title, reason, next, details, retry, action, cancel, link, retryTestId, id, testId }) {
     const { description, full } = failureReason(reason);
     if (full !== undefined) frontendError("toast", `${title}: ${full}`);
     const recovery: ToastAction | undefined = retry
@@ -795,6 +950,7 @@ export const toast: ToastApi = {
       details,
       action: recovery,
       cancel,
+      link,
       id,
       testId,
     });
@@ -807,23 +963,34 @@ export const toast: ToastApi = {
   loading(message, opts) {
     cancelRedismiss(opts?.id);
     forgetTransientSpec(opts?.id);
+    const given = sonnerIdOf(opts?.id);
+    // Filled in once sonner gave the toast its id (when the caller gave none).
+    let sonnerId = given;
+    const off = () => {
+      if (sonnerId !== undefined) unstack(sonnerId);
+    };
     const shown = sonnerToast.loading(message, {
-      id: sonnerIdOf(opts?.id),
-      description: opts?.description,
+      id: given,
+      description: descriptionNode(opts?.description, undefined, undefined, opts?.link),
       duration: opts?.duration ?? PERSIST_DURATION,
-      action: sonnerAction(opts?.action),
-      cancel: sonnerAction(opts?.cancel),
+      action: sonnerAction(forgetting(opts?.action, off)),
+      cancel: sonnerAction(forgetting(opts?.cancel, off)),
       testId: opts?.testId,
+      onDismiss: off,
+      onAutoClose: off,
     });
     // Callers keep using their own id; sonner's own only when they gave none.
     const id = opts?.id ?? adoptSonnerId(shown);
+    sonnerId = given ?? shown;
     trackTransient(id, false);
     trackModalStale(id, opts?.dismissOnModal);
+    stack(sonnerId, id, "loading");
     return id;
   },
 
   promise<T>(promise: Promise<T>, messages: ToastPromiseMessages<T>): Promise<T> {
     const id = adoptSonnerId(sonnerToast.loading(messages.loading));
+    stack(id, id, "loading");
     promise.then(
       (value) => {
         const msg =
@@ -833,7 +1000,15 @@ export const toast: ToastApi = {
       (error: unknown) => {
         const msg = typeof messages.error === "function" ? messages.error(error) : messages.error;
         recordToast({ id, kind: "error", message: msg });
-        sonnerToast.error(msg, { id: sonnerIdOf(id), duration: PERSIST_DURATION });
+        const sonnerId = sonnerIdOf(id);
+        const off = () => unstack(sonnerId);
+        sonnerToast.error(msg, {
+          id: sonnerId,
+          duration: PERSIST_DURATION,
+          onDismiss: off,
+          onAutoClose: off,
+        });
+        stack(sonnerId, id, "failure");
       }
     );
     return promise;
@@ -846,6 +1021,11 @@ export const toast: ToastApi = {
       deferredTransient.clear();
       shownTransient.clear();
       hiddenOffers.clear();
+      for (const held of heldBack.values()) {
+        if (held.timer !== undefined) clock.clearTimeout(held.timer);
+      }
+      heldBack.clear();
+      stackClear();
       clearInline();
       sonnerToast.dismiss();
       return;
@@ -860,6 +1040,7 @@ export const toast: ToastApi = {
     const ids = Array.from(transientIds).filter((id) => !isOffer(id));
     for (const id of ids) transientIds.delete(id);
     deferredTransient.clear();
+    for (const id of Array.from(heldBack.keys())) dropHeld(id);
     clearInline();
     for (const id of ids) dismissById(id);
   },
@@ -869,6 +1050,7 @@ export const toast: ToastApi = {
       shownTransient.has(id) ||
       deferredTransient.has(id) ||
       hiddenOffers.has(id) ||
+      heldBack.has(id) ||
       inlineShown?.id === id
     );
   },

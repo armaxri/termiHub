@@ -242,7 +242,7 @@ describe("connectionTree — addConnection error branch", () => {
     await flush();
 
     expect(toastMock.error).toHaveBeenCalledWith(
-      expect.stringContaining("Couldn't save prod-gateway — no space")
+      expect.stringContaining("Couldn't save “prod-gateway” — no space")
     );
   });
 });
@@ -329,7 +329,7 @@ describe("connectionTree — updateConnection error branch", () => {
     await flush();
 
     expect(toastMock.error).toHaveBeenCalledWith(
-      expect.stringContaining("Couldn't save renamed — read-only")
+      expect.stringContaining("Couldn't save “renamed” — read-only")
     );
   });
 });
@@ -353,7 +353,7 @@ describe("connectionTree — deleteConnection guard + error branches", () => {
     await flush();
 
     expect(toastMock.error).toHaveBeenCalledWith(
-      expect.stringContaining("Couldn't delete connection — busy")
+      expect.stringContaining("Couldn't delete the connection — busy")
     );
   });
 
@@ -393,7 +393,7 @@ describe("connectionTree — addFolder error branch", () => {
     useAppStore.getState().addFolder(makeFolder());
     await flush();
     expect(toastMock.error).toHaveBeenCalledWith(
-      expect.stringContaining("Couldn't create folder servers — io")
+      expect.stringContaining("Couldn't create folder “servers” — io")
     );
   });
 
@@ -402,7 +402,7 @@ describe("connectionTree — addFolder error branch", () => {
     useAppStore.getState().addFolder(makeFolder());
     await flush();
     expect(toastMock.error).toHaveBeenCalledWith(
-      expect.stringContaining("Couldn't create folder servers — io-str")
+      expect.stringContaining("Couldn't create folder “servers” — io-str")
     );
   });
 });
@@ -438,7 +438,7 @@ describe("connectionTree — duplicateConnection error branch", () => {
     await flush();
 
     expect(toastMock.error).toHaveBeenCalledWith(
-      expect.stringContaining("Couldn't duplicate prod-gateway — no room")
+      expect.stringContaining("Couldn't duplicate “prod-gateway” — no room")
     );
   });
 });
@@ -463,7 +463,7 @@ describe("connectionTree — moveConnectionToFile guards + error branch", () => 
     await useAppStore.getState().moveConnectionToFile("conn-1", "team.json");
 
     expect(toastMock.error).toHaveBeenCalledWith(
-      expect.stringContaining("Couldn't move prod-gateway — denied")
+      expect.stringContaining("Couldn't move “prod-gateway” — denied")
     );
   });
 
@@ -474,7 +474,7 @@ describe("connectionTree — moveConnectionToFile guards + error branch", () => 
     await useAppStore.getState().moveConnectionToFile("conn-1", "team.json");
 
     expect(toastMock.error).toHaveBeenCalledWith(
-      expect.stringContaining("Couldn't move prod-gateway — denied-str")
+      expect.stringContaining("Couldn't move “prod-gateway” — denied-str")
     );
   });
 });
@@ -505,7 +505,7 @@ describe("connectionTree — saveConnectionToFile (#3590)", () => {
 
     expect(saved).toBeNull();
     expect(toastMock.error).toHaveBeenCalledWith(
-      expect.stringContaining("Couldn't save renamed — denied")
+      expect.stringContaining("Couldn't save “renamed” — denied")
     );
     expect(currentConnectionsView().connections).toEqual([original]);
   });
@@ -525,7 +525,7 @@ describe("connectionTree — moveConnectionToFolder guard + error branch", () =>
     await flush();
 
     expect(toastMock.error).toHaveBeenCalledWith(
-      expect.stringContaining("Couldn't move prod-gateway — io")
+      expect.stringContaining("Couldn't move “prod-gateway” — io")
     );
   });
 
@@ -537,7 +537,7 @@ describe("connectionTree — moveConnectionToFolder guard + error branch", () =>
     await flush();
 
     expect(toastMock.error).toHaveBeenCalledWith(
-      expect.stringContaining("Couldn't move prod-gateway — io-str")
+      expect.stringContaining("Couldn't move “prod-gateway” — io-str")
     );
   });
 });

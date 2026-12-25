@@ -592,11 +592,11 @@
   flex-shrink: 0;
 }
 
-.type-keys__error {
+/* A key row's failure line (InlineStatus, #8616), under the row's keys. */
+.type-keys__row-group > .ui-inline-status {
+  align-self: flex-start;
   margin: 0 0 var(--spacing-xxs);
   padding-left: calc(var(--type-keys-index-width) + var(--spacing-xs-sm));
-  color: var(--color-error);
-  font-size: var(--font-size-xs);
 }
 
 .type-keys__actions {

@@ -203,7 +203,12 @@ describe("useCredentialStoreEvents", () => {
   });
 
   it("shows warnings produced by the unlock, like the per-file credential notice (#3591)", async () => {
-    const warning = { fileName: "team.json", message: "copied", details: null };
+    const warning = {
+      fileName: "team.json",
+      message: "copied",
+      details: null,
+      kind: "recovered" as const,
+    };
     vi.mocked(getRecoveryWarnings).mockResolvedValueOnce([warning]);
     useAppStore.setState({ recoveryWarnings: [], recoveryDialogOpen: false });
     await act(async () => {
@@ -219,7 +224,12 @@ describe("useCredentialStoreEvents", () => {
   });
 
   it("shows a store recovered while the app runs as soon as it is announced (#7336)", async () => {
-    const warning = { fileName: "connections.json", message: "recovered", details: null };
+    const warning = {
+      fileName: "connections.json",
+      message: "recovered",
+      details: null,
+      kind: "recovered" as const,
+    };
     useAppStore.setState({ recoveryWarnings: [], recoveryDialogOpen: false });
     await act(async () => {
       root.render(createElement(HookConsumer));

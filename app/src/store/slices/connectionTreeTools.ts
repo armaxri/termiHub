@@ -91,18 +91,18 @@ export function sortLevelByName(parentId: string | null): void {
   const { folders, connections } = currentConnectionsView();
   const before = currentLevelOrder(folders, connections, parentId);
   const target = sortedLevelOrder(folders, connections, parentId);
-  const name = levelName(parentId);
+  const level = levelName(parentId);
   frontendLog("connection_sync", `sortLevelByName: ${parentId ?? "<root>"}`);
   applyLevelOrder(parentId, target)
     .then((changed) => {
       if (!changed) {
         // toast-policy: explains-outcome — nothing moved, so the screen itself shows no change
-        toast.info(`${capitalise(name)} is already sorted by name`, {
+        toast.info(`${capitalise(level)} is already sorted by name`, {
           testId: "sort-by-name-noop-toast",
         });
         return;
       }
-      showUndoToast(`Sorted ${name} by name`, {
+      showUndoToast(`Sorted ${level} by name`, {
         testId: "sort-by-name-undo-toast",
         onUndo: () => {
           applyLevelOrder(parentId, before).catch((err) => {
@@ -114,7 +114,7 @@ export function sortLevelByName(parentId: string | null): void {
     })
     .catch((err) => {
       frontendLog("app_store", `Failed to sort by name: ${errorMessage(err)}`);
-      toast.failure({ title: `Couldn't sort ${name} by name`, reason: err });
+      toast.failure({ title: `Couldn't sort ${level} by name`, reason: err });
     });
 }
 

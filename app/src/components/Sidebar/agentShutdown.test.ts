@@ -145,22 +145,26 @@ describe("agentShutdownMessage", () => {
     expect(
       agentShutdownMessage({ openTabs: 2, tunnels: 1, services: 1, backgroundSessions: 3 })
     ).toBe(
-      "2 open tabs on it end. Its 1 tunnel and 1 service stop. " +
+      "This stops the agent on the host. " +
+        "2 open tabs on it end. Its 1 tunnel and 1 service stop. " +
         "3 background sessions keep running and reattach when you connect again."
     );
   });
 
   it("uses singular verbs for one of a kind", () => {
     expect(agentShutdownMessage({ ...none, openTabs: 1, tunnels: 1, backgroundSessions: 1 })).toBe(
-      "1 open tab on it ends. Its 1 tunnel stops. " +
+      "This stops the agent on the host. " +
+        "1 open tab on it ends. Its 1 tunnel stops. " +
         "1 background session keeps running and reattaches when you connect again."
     );
-    expect(agentShutdownMessage({ ...none, services: 2 })).toBe("Its 2 services stop.");
+    expect(agentShutdownMessage({ ...none, services: 2 })).toBe(
+      "This stops the agent on the host. Its 2 services stop."
+    );
   });
 
   it("says so when nothing runs on the agent", () => {
     expect(agentShutdownMessage(none)).toBe(
-      "No tabs, tunnels, services or background sessions run on it."
+      "This stops the agent on the host. No tabs, tunnels, services or background sessions run on it."
     );
   });
 

@@ -6,6 +6,7 @@ import { useAppStore } from "@/store/appStore";
 import * as api from "@/services/api";
 import { CrashReportNotice } from "./CrashReportNotice";
 import { useDiagnosticsDialogStore } from "./diagnosticsDialogStore";
+import { useStartupRestoreStore, type StartupRestore } from "@/utils/startupRestore";
 
 vi.mock("@/themes", () => ({
   applyTheme: vi.fn(),
@@ -53,6 +54,7 @@ describe("CrashReportNotice", () => {
     root = createRoot(container);
     useAppStore.setState(useAppStore.getInitialState());
     useDiagnosticsDialogStore.setState({ exportOpen: false, viewedReport: null });
+    useStartupRestoreStore.setState({ outcome: null, crashedLastTime: false });
     mockedApi.getCrashReportNotice.mockResolvedValue(NOTICE);
     mockedApi.acknowledgeCrashReports.mockResolvedValue(undefined);
   });
@@ -150,5 +152,46 @@ describe("CrashReportNotice", () => {
     expect(mockedApi.saveSettings).toHaveBeenCalledWith(
       expect.objectContaining({ showCrashReportNotice: false })
     );
+  });
+  it("says plainly that termiHub quit unexpectedly (#8573)", async () => {
+    await render();
+    const text = byTestId("crash-report-notice")?.textContent;
+    expect(text).toContain("termiHub quit unexpectedly last time.");
+    expect(text).toContain("Nothing was sent anywhere.");
+  });
+
+  it("records the crash for the reopen prompt (#8573)", async () => {
+    await render();
+    expect(useStartupRestoreStore.getState().crashedLastTime).toBe(true);
+  });
+
+  it("does not record a crash when nothing crashed (#8573)", async () => {
+    mockedApi.getCrashReportNotice.mockResolvedValue(null);
+    await render();
+    expect(useStartupRestoreStore.getState().crashedLastTime).toBe(false);
+  });
+
+  it.each<[StartupRestore, string]>([
+    [{ kind: "reopened", tabCount: 3 }, "Your 3 tabs were reopened; shells started fresh."],
+    [{ kind: "reopened", tabCount: 1 }, "Your tab was reopened; its shell started fresh."],
+    [
+      { kind: "asked", tabCount: 3 },
+      "Choose which of your 3 tabs from before the crash to reopen.",
+    ],
+    [
+      { kind: "notReopened", tabCount: 2 },
+      "Your 2 tabs from last time were not reopened, as set in Settings ▸ Sessions.",
+    ],
+  ])("says what happened to the tabs: %o (#8573)", async (outcome, line) => {
+    useStartupRestoreStore.setState({ outcome });
+    await render();
+    expect(byTestId("crash-report-notice-tabs")?.textContent?.trim()).toBe(line);
+  });
+
+  it("says nothing about tabs when there were none (#8573)", async () => {
+    useStartupRestoreStore.setState({ outcome: { kind: "none" } });
+    await render();
+    expect(byTestId("crash-report-notice")).not.toBeNull();
+    expect(byTestId("crash-report-notice-tabs")).toBeNull();
   });
 });

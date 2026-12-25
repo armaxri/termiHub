@@ -14,6 +14,8 @@ vi.mock("@/services/api", async (importOriginal) => {
     deleteRestoreSafetyCopy: vi.fn(),
     undoBackupRestore: vi.fn(),
     restartAfterBackupRestore: vi.fn(),
+    // Every window agrees to the restart unless a test says otherwise (#8569).
+    requestRestartConsent: vi.fn(() => Promise.resolve(true)),
   };
 });
 
@@ -22,6 +24,7 @@ import {
   dismissRestoreSafetyNotice,
   getRestoreSafetyNotice,
   restartAfterBackupRestore,
+  requestRestartConsent,
   undoBackupRestore,
 } from "@/services/api";
 import type { RestoreSafetyNotice } from "@/types/backup";
@@ -172,6 +175,18 @@ describe("RestoreSafetyNoticeHost", () => {
     expect(query("restore-safety-undo")).not.toBeNull();
   });
 
+  it("asks every window before the undo, and a cancel there undoes nothing (#8569)", async () => {
+    vi.mocked(getRestoreSafetyNotice).mockResolvedValue(RESTORED);
+    vi.mocked(requestRestartConsent).mockResolvedValueOnce(false);
+    await render();
+    await click("restore-safety-undo");
+    await click("undo-restore-confirm");
+    expect(requestRestartConsent).toHaveBeenCalledWith("undoRestoreAndRestart");
+    expect(undoBackupRestore).not.toHaveBeenCalled();
+    expect(restartAfterBackupRestore).not.toHaveBeenCalled();
+    expect(query("restore-safety-undo")).not.toBeNull();
+  });
+
   it("reports the undo in place when no restart is needed", async () => {
     vi.mocked(getRestoreSafetyNotice)
       .mockResolvedValueOnce(RESTORED)
@@ -203,6 +218,14 @@ describe("RestoreSafetyNoticeHost", () => {
     await click("restore-safety-undo");
     await click("undo-restore-confirm");
     expect(query("restore-safety-error")?.textContent).toMatch(/Unlock the credential store/);
+    // A failure line through InlineStatus, with the failure glyph (#8577).
+    expect(query("restore-safety-error")?.getAttribute("data-kind")).toBe("error");
+    expect(query("restore-safety-error")?.getAttribute("role")).toBe("alert");
+    expect(
+      query("restore-safety-error")
+        ?.querySelector("svg.ui-inline-status__icon")
+        ?.getAttribute("class")
+    ).toContain("octagon");
     expect(restartAfterBackupRestore).not.toHaveBeenCalled();
     // The question closes; the notice stays with its Undo restore for a retry.
     expect(query("undo-restore-dialog")).toBeNull();
@@ -225,6 +248,15 @@ describe("RestoreSafetyNoticeHost", () => {
     // Show / Delete safety copy live on Settings ▸ Backup & restore (KeptSafetyCopy).
     expect(query("restore-safety-show-file")).toBeNull();
     expect(query("restore-safety-delete")).toBeNull();
+  });
+
+  it("marks a finished restore with the success glyph, like other completed actions (#8577)", async () => {
+    vi.mocked(getRestoreSafetyNotice).mockResolvedValue(RESTORED);
+    await render();
+    const icon = query("restore-safety-icon");
+    expect(icon?.getAttribute("class")).toContain("restore-safety__icon");
+    expect(icon?.getAttribute("class")).toMatch(/circle-check|check-circle/);
+    expect(icon?.getAttribute("class")).not.toContain("history");
   });
 
   it("dismisses on Keep, keeping the safety copy", async () => {

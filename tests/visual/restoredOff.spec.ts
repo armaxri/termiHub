@@ -282,6 +282,10 @@ for (const viewport of WINDOWS) {
         });
         const dialog = id("restored-off-dialog");
         await page.locator(dialog).waitFor();
+        // The export picker's select-all header, nothing ticked yet (#8547).
+        await expect(page.locator(id("restored-off-count"))).toHaveText(
+          `0 of ${SWITCHED_OFF.length} entries selected`
+        );
         await shot(page, "asked", dialog);
         for (const testId of ["restored-off-keep", "restored-off-turn-on"]) {
           const box = (await page.locator(id(testId)).boundingBox())!;
@@ -293,6 +297,10 @@ for (const viewport of WINDOWS) {
         await page.locator(dialog).getByText("Rotate the logs").scrollIntoViewIfNeeded();
         // The button counts what it acts on, like "Reopen 4 selected" (#8366).
         await expect(page.locator(id("restored-off-turn-on"))).toHaveText("Turn on 2 selected");
+        await expect(page.locator(id("restored-off-select-all"))).toHaveAttribute(
+          "aria-checked",
+          "mixed"
+        );
         await shot(page, "asked-read", dialog);
         await page.locator(id("restored-off-turn-on")).click();
         // The failure sits on the Firmware images row, with the failure glyph (#8366).

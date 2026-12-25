@@ -27,7 +27,7 @@ interface Group {
   id: string;
   open: boolean;
   models: readonly ServiceModel[];
-  /** How many of them are shown, when something was asked for. */
+  /** How many of them a "Show only" chip left shown (#8570); not for a search alone. */
   shown?: number;
 }
 
@@ -81,7 +81,11 @@ function unitsOf(entries: readonly ServiceEntry[]): Unit[] {
   return units;
 }
 
-const fieldsOf = ({ model, texts }: ServiceEntry): (string | undefined)[] => [
+/**
+ * What the search looks at in a service (#8570): its name first, then what its
+ * row and tooltip say. A row matched on another text shows it under its name.
+ */
+export const serviceSearchFields = ({ model, texts }: ServiceEntry): (string | undefined)[] => [
   model.name,
   model.description,
   model.what,
@@ -151,7 +155,8 @@ export function serviceRows({
   const asked = searching || filter !== null;
   const matches = (unit: Unit) =>
     (filter === null || unit.some((entry) => entry.model.health === filter)) &&
-    (!searching || unit.some((entry) => itemMatchesQuery(entry, fieldsOf, query.trim())));
+    (!searching ||
+      unit.some((entry) => itemMatchesQuery(entry, serviceSearchFields, query.trim())));
 
   const units = unitsOf(entries);
   // The agents that are offline: one of their services asks to connect them.
@@ -177,7 +182,9 @@ export function serviceRows({
       // What was asked for is shown, also in a closed group.
       open: asked || !closed.has(id),
       models,
-      ...(asked ? { shown: shown.flat().length } : {}),
+      // A "Show only" chip says how many of the group it left (#8570); a
+      // search says its count once, beside the field.
+      ...(filter !== null ? { shown: shown.flat().length } : {}),
     };
     return { line, shown: line.open ? ordered(shown, held) : [] };
   };

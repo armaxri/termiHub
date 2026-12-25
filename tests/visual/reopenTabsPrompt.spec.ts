@@ -125,6 +125,12 @@ for (const viewport of WINDOWS) {
         );
         // The unreachable serial port starts unchecked, so six are selected.
         await expect(page.locator(id("session-restore-confirm"))).toHaveText("Reopen 6 selected");
+        // The export picker's select-all header, and what "Don't ask again"
+        // stores after a partial pick (#8547).
+        await expect(page.locator(id("session-restore-count"))).toHaveText("6 of 7 tabs selected");
+        await expect(page.locator(id("session-restore-remember-hint"))).toContainText(
+          "not only the ticked ones"
+        );
 
         await page.mouse.move(viewport.width - 2, viewport.height / 2);
         await page.evaluate(
@@ -146,6 +152,27 @@ for (const viewport of WINDOWS) {
         expect.soft(box.x).toBeGreaterThanOrEqual(0);
         expect.soft(box.x + box.width).toBeLessThanOrEqual(viewport.width);
         expect.soft(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+      });
+
+      // #8573: after a crash the prompt says the crash was why the tabs closed.
+      test("after a crash", async ({ page }) => {
+        await boot(page, theme);
+        await page.evaluate(() =>
+          window.__visual.startupRestore.setState({ crashedLastTime: true })
+        );
+        const dialog = page.locator(ROOT);
+        await expect(dialog).toContainText("Reopen your tabs from before the crash?");
+        await expect(dialog).toContainText("termiHub quit unexpectedly with 7 tabs open:");
+
+        await page.mouse.move(viewport.width - 2, viewport.height / 2);
+        const path = join(DIR, `after-crash--${viewport.width}x${viewport.height}--${theme}.png`);
+        await page.screenshot({ path });
+        await test.info().attach("after-crash", { path, contentType: "image/png" });
+        const issues = await page.evaluate(auditLayout, {
+          root: ROOT,
+          styledClasses: STYLED_CLASSES,
+        });
+        expect.soft(issues).toEqual([]);
       });
 
       // #8439: nothing ticked reads "Reopen selected", greyed, with its reason —
