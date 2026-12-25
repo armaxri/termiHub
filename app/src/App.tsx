@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { initActiveWorkspaceSync } from "@/services/workspaceSettings";
 import { ActivityBar } from "@/components/ActivityBar";
 import { Sidebar } from "@/components/Sidebar";
+import { SidebarDrawer } from "@/components/Sidebar/SidebarDrawer";
 import { StatusBar } from "@/components/StatusBar";
 import { TransferQueue } from "@/components/TransferQueue";
 import { FileManagerOffer } from "@/components/FileManagerOffer";
@@ -127,7 +128,11 @@ function App() {
   useAccessibilityPreferences(settings);
   const layoutConfig = useAppStore((s) => s.layoutConfig);
   const sidebarCollapsed = useAppStore((s) => s.sidebarCollapsed);
-  const { sidebarWidth, handleProps, isResizing } = useSidebarResize(layoutConfig.sidebarPosition);
+  // In a window too narrow for the sidebar beside the terminal, it opens as a
+  // drawer over the terminal instead (#8770).
+  const { sidebarWidth, handleProps, isResizing, narrow } = useSidebarResize(
+    layoutConfig.sidebarPosition
+  );
   const unlockDialogOpen = useAppStore((s) => s.unlockDialogOpen);
   const setUnlockDialogOpen = useAppStore((s) => s.setUnlockDialogOpen);
   const unlockConnectFallback = useAppStore((s) => s.unlockConnectFallback);
@@ -418,7 +423,10 @@ function App() {
           {layoutConfig.activityBarPosition === "top" && <ActivityBar horizontal />}
           <div className={`app__main app__main--ab-${layoutConfig.activityBarPosition}`}>
             {layoutConfig.activityBarPosition === "left" && <ActivityBar />}
-            {layoutConfig.sidebarPosition === "left" && layoutConfig.sidebarVisible && (
+            {layoutConfig.sidebarPosition === "left" && layoutConfig.sidebarVisible && narrow && (
+              <SidebarDrawer side="left" width={sidebarWidth} />
+            )}
+            {layoutConfig.sidebarPosition === "left" && layoutConfig.sidebarVisible && !narrow && (
               <>
                 <Sidebar width={sidebarWidth} />
                 {!sidebarCollapsed && (
@@ -431,7 +439,10 @@ function App() {
               </>
             )}
             <TerminalView />
-            {layoutConfig.sidebarPosition === "right" && layoutConfig.sidebarVisible && (
+            {layoutConfig.sidebarPosition === "right" && layoutConfig.sidebarVisible && narrow && (
+              <SidebarDrawer side="right" width={sidebarWidth} />
+            )}
+            {layoutConfig.sidebarPosition === "right" && layoutConfig.sidebarVisible && !narrow && (
               <>
                 {!sidebarCollapsed && (
                   <div

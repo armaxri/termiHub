@@ -28,6 +28,20 @@ export interface UiChromeSlice {
   setSidebarView: (view: SidebarView) => void;
   toggleSidebar: () => void;
   setSidebarWidth: (width: number) => void;
+  /**
+   * The window is too narrow for the sidebar beside the terminal (#8770),
+   * derived from the window width by `useSidebarResize`. Runtime only: while it
+   * holds, the sidebar is not drawn in the row, and `setSidebarView` /
+   * `toggleSidebar` open and close {@link sidebarDrawerOpen} instead of writing
+   * `sidebarCollapsed`, so the user's layout comes back when the window grows.
+   */
+  sidebarNarrow: boolean;
+  /** In a narrow window, the sidebar shows as a drawer over the terminal (#8770). */
+  sidebarDrawerOpen: boolean;
+  /** Set by `useSidebarResize` as the window crosses the narrow width; closes the drawer. */
+  setSidebarNarrow: (narrow: boolean) => void;
+  /** Close the narrow window's sidebar drawer (Escape, a click outside it). */
+  closeSidebarDrawer: () => void;
 
   // Layout
   layoutConfig: LayoutConfig;
@@ -60,12 +74,33 @@ function persistLayout(get: () => AppState, layout: LayoutConfig): void {
   );
 }
 
+/**
+ * Whether the sidebar shows (#8770): in a narrow window while its drawer is
+ * open, otherwise while it is not collapsed.
+ */
+export function sidebarShown(
+  s: Pick<UiChromeSlice, "sidebarNarrow" | "sidebarDrawerOpen" | "sidebarCollapsed">
+): boolean {
+  return s.sidebarNarrow ? s.sidebarDrawerOpen : !s.sidebarCollapsed;
+}
+
 export const createUiChromeSlice: StateCreator<AppState, [], [], UiChromeSlice> = (set, get) => ({
   // Sidebar
   sidebarView: "connections",
   sidebarCollapsed: false,
   sidebarWidth: 260,
   setSidebarView: (view) => {
+    const before = get();
+    if (before.sidebarNarrow) {
+      // The drawer opens the view, or closes when it already shows it; the
+      // user's collapsed state is left as it is (#8770).
+      set({
+        sidebarView: view,
+        sidebarDrawerOpen: !(before.sidebarDrawerOpen && before.sidebarView === view),
+      });
+      if (before.sidebarView !== view) before.updateLayoutConfig({ sidebarView: view });
+      return;
+    }
     set((state) => ({
       sidebarView: view,
       sidebarCollapsed: state.sidebarView === view && !state.sidebarCollapsed ? true : false,
@@ -74,11 +109,23 @@ export const createUiChromeSlice: StateCreator<AppState, [], [], UiChromeSlice> 
     updateLayoutConfig({ sidebarView: view, sidebarCollapsed });
   },
   toggleSidebar: () => {
+    if (get().sidebarNarrow) {
+      set((state) => ({ sidebarDrawerOpen: !state.sidebarDrawerOpen }));
+      return;
+    }
     set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed }));
     const { sidebarView, sidebarCollapsed, updateLayoutConfig } = get();
     updateLayoutConfig({ sidebarView, sidebarCollapsed });
   },
   setSidebarWidth: (width) => set({ sidebarWidth: width }),
+  sidebarNarrow: false,
+  sidebarDrawerOpen: false,
+  setSidebarNarrow: (narrow) => {
+    if (get().sidebarNarrow !== narrow) set({ sidebarNarrow: narrow, sidebarDrawerOpen: false });
+  },
+  closeSidebarDrawer: () => {
+    if (get().sidebarDrawerOpen) set({ sidebarDrawerOpen: false });
+  },
 
   // Layout
   layoutConfig: DEFAULT_LAYOUT,
@@ -109,13 +156,23 @@ export const createUiChromeSlice: StateCreator<AppState, [], [], UiChromeSlice> 
     const updated = { ...layoutConfig, hiddenActivityBarViews: updatedHidden };
     // If hiding the currently active view, collapse the sidebar
     const shouldCollapse = !isCurrentlyHidden && sidebarView === view && !sidebarCollapsed;
-    set({ layoutConfig: updated, ...(shouldCollapse ? { sidebarCollapsed: true } : {}) });
+    set({
+      layoutConfig: updated,
+      ...(shouldCollapse ? { sidebarCollapsed: true } : {}),
+      // A drawer showing the view it hides closes too (#8770).
+      ...(!isCurrentlyHidden && sidebarView === view ? { sidebarDrawerOpen: false } : {}),
+    });
     persistLayout(get, updated);
   },
 
   resetLayoutToDefaults: () => {
     cancelDebouncedWrite(LAYOUT_WRITE);
     // The same state startup gives a document without a layout (#5010).
-    set({ layoutConfig: DEFAULT_LAYOUT, sidebarView: "connections", sidebarCollapsed: false });
+    set({
+      layoutConfig: DEFAULT_LAYOUT,
+      sidebarView: "connections",
+      sidebarCollapsed: false,
+      sidebarDrawerOpen: false,
+    });
   },
 });

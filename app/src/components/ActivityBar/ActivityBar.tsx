@@ -23,6 +23,7 @@ import { openDocumentation, openReleaseNotes, runHelpAction } from "@/services/h
 import { releaseNotesLabel } from "@/services/helpLinks";
 import { openDiagnosticsExport } from "@/components/Diagnostics/diagnosticsDialogStore";
 import { useAppStore } from "@/store/appStore";
+import { sidebarShown } from "@/store/slices/uiChromeSlice";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { OpenConnectionsModal } from "@/components/OpenConnections/OpenConnectionsModal";
 import {
@@ -92,7 +93,8 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
   const connectionsModalOpen = useServicesView((s) => s.openConnections);
   const setConnectionsModalOpen = useServicesView((s) => s.setOpenConnections);
   const sidebarView = useAppStore((s) => s.sidebarView);
-  const sidebarCollapsed = useAppStore((s) => s.sidebarCollapsed);
+  // Collapsed, or a narrow window's drawer closed (#8770): no item is active.
+  const sidebarHidden = useAppStore((s) => !sidebarShown(s));
   const setSidebarView = useAppStore((s) => s.setSidebarView);
   const openSettingsTab = useAppStore((s) => s.openSettingsTab);
   const openLogViewerTab = useAppStore((s) => s.openLogViewerTab);
@@ -201,7 +203,7 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
   const [focusedKey, setFocusedKey] = useState<string | null>(null);
   // Open windows for "Move all tabs to window ▸" (#8698), read as the gear menu opens.
   const { windows, refreshOnOpen: refreshWindowsOnOpen } = useMoveToWindowPicker();
-  const activeKey = sidebarCollapsed
+  const activeKey = sidebarHidden
     ? undefined
     : visibleItems.find((i) => i.view === sidebarView)?.view;
   const stopKey =
@@ -243,7 +245,7 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
                 iconName={item.iconName}
                 label={item.label}
                 view={item.view}
-                isActive={sidebarView === item.view && !sidebarCollapsed}
+                isActive={sidebarView === item.view && !sidebarHidden}
                 tabIndex={tabIndexOf(item.view)}
                 onClick={() => setSidebarView(item.view)}
                 {...badgeOf(item.view)}

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useAppStore } from "@/store/appStore";
+import { sidebarShown } from "@/store/slices/uiChromeSlice";
 import { isFindKey } from "@/utils/findKey";
 import { isMac } from "@/utils/platform";
 import { ConnectionList } from "./ConnectionList";
@@ -22,7 +23,8 @@ interface SidebarProps {
 
 export function Sidebar({ width }: SidebarProps) {
   const sidebarView = useAppStore((s) => s.sidebarView);
-  const sidebarCollapsed = useAppStore((s) => s.sidebarCollapsed);
+  // Collapsed, or in a narrow window with its drawer closed (#8770).
+  const hidden = useAppStore((s) => !sidebarShown(s));
   const asideRef = useRef<HTMLElement>(null);
 
   // Cmd/Ctrl+F anywhere in the sidebar focuses the shown view's search and
@@ -43,9 +45,9 @@ export function Sidebar({ width }: SidebarProps) {
     };
     aside.addEventListener("keydown", onKeyDown);
     return () => aside.removeEventListener("keydown", onKeyDown);
-  }, [sidebarCollapsed]);
+  }, [hidden]);
 
-  if (sidebarCollapsed) return null;
+  if (hidden) return null;
 
   return (
     // Complementary landmark named after the active view.

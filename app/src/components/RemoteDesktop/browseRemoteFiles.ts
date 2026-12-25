@@ -11,6 +11,7 @@ import {
   sessionListFiles,
 } from "@/services/api";
 import { useAppStore } from "@/store/appStore";
+import { sidebarShown } from "@/store/slices/uiChromeSlice";
 import { useRemoteDesktopBrowseStore } from "@/store/remoteDesktopBrowseStore";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
@@ -19,8 +20,9 @@ import type { FileEntry } from "@/types/connection";
 
 /** Show the Files sidebar (expanding it if collapsed) without toggling it shut. */
 function showFilesSidebar(): void {
-  const { sidebarView, sidebarCollapsed, setSidebarView } = useAppStore.getState();
-  if (sidebarView !== "files" || sidebarCollapsed) setSidebarView("files");
+  const { sidebarView, setSidebarView } = useAppStore.getState();
+  const sidebarHidden = !sidebarShown(useAppStore.getState());
+  if (sidebarView !== "files" || sidebarHidden) setSidebarView("files");
 }
 
 /**
