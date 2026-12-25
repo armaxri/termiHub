@@ -155,6 +155,11 @@ describe("layoutRectOf (#8738)", () => {
     });
   });
 
+  it("converts each field of a partial rect on its own", () => {
+    const stub = { getBoundingClientRect: () => ({ width: 90 }) as DOMRect };
+    expect(layoutRectOf(stub, 1.5).width).toBe(60);
+  });
+
   it("takes an explicit ratio for many reads in one pass", () => {
     expect(layoutRectOf(source(0, 0, 300, 30), 1.5).width).toBe(200);
   });

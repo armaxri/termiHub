@@ -151,5 +151,17 @@ export interface RectSource {
  * content collapses or is cut before its box is full.
  */
 export function layoutRectOf(target: RectSource, scale?: number): LayoutBox<DOMRect> {
-  return toLayoutPx(target.getBoundingClientRect(), scale);
+  const rect = target.getBoundingClientRect();
+  const s = scale ?? rectToLayoutScale();
+  // Each edge and size on its own, so a partial rect (a stub) converts too:
+  // a field it lacks stays missing.
+  const px = (v: number) => (typeof v === "number" ? toLayoutPx(v, s) : v);
+  return {
+    left: px(rect.left),
+    top: px(rect.top),
+    right: px(rect.right),
+    bottom: px(rect.bottom),
+    width: px(rect.width),
+    height: px(rect.height),
+  };
 }
