@@ -19,7 +19,16 @@ import {
   DragOverlay,
 } from "@dnd-kit/core";
 import { DND_KEYBOARD_ROUTE, useDndSetup } from "@/components/ui/dndSetup";
-import { ClipboardCopy, Eraser, FileDown, FileInput, Palette, Pencil } from "lucide-react";
+import {
+  ClipboardCopy,
+  Eraser,
+  FileDown,
+  FileInput,
+  ListRestart,
+  Palette,
+  Pencil,
+} from "lucide-react";
+import { actionLabel } from "@/services/actionLabel";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedBroadcast } from "@/store/useProjectedBroadcast";
 import {
@@ -283,7 +292,8 @@ export function SplitView() {
   const setTabColorZoom = useAppStore((s) => s.setTabColor);
   const renameTabZoom = useAppStore((s) => s.renameTabByUser);
 
-  const { clearTerminal, saveTerminalToFile, copyTerminalToClipboard } = useTerminalRegistry();
+  const { clearTerminal, resetTerminal, saveTerminalToFile, copyTerminalToClipboard } =
+    useTerminalRegistry();
 
   const [zoomColorPickerOpen, setZoomColorPickerOpen] = useState(false);
   const [zoomRenameOpen, setZoomRenameOpen] = useState(false);
@@ -553,6 +563,12 @@ export function SplitView() {
                     data-testid="zoom-context-clear"
                   >
                     <Eraser size={ICON_SIZE.sm} /> Clear terminal
+                  </MenuItem>
+                  <MenuItem
+                    onSelect={() => resetTerminal(zoomedTabId)}
+                    data-testid="zoom-context-reset"
+                  >
+                    <ListRestart size={ICON_SIZE.sm} /> {actionLabel("reset-terminal")}
                   </MenuItem>
                   <MenuSeparator />
                   <MenuCheckboxItem
@@ -1371,7 +1387,8 @@ export function TerminalSlot({ tabId, isVisible }: { tabId: string; isVisible: b
         <TerminalEvictedOverlay
           tabId={tabId}
           isActive={isVisible}
-          onBeforeReclaim={() => clearTerminal(tabId)}
+          // The repaint replays the prompt line: erase it too, or it shows twice.
+          onBeforeReclaim={() => clearTerminal(tabId, { includeCursorLine: true })}
         />
       )}
       {!isDesktopEvicted && windowEviction && windowEvictedSessionId && (

@@ -120,6 +120,7 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
   };
   const {
     clearTerminal,
+    resetTerminal,
     saveTerminalToFile,
     copyTerminalToClipboard,
     openTerminalInEditor,
@@ -328,6 +329,7 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
     },
     close: handleCloseTab,
     clear: (tabId) => clearTerminal(tabId),
+    reset: (tabId) => resetTerminal(tabId),
     save: (tabId) => saveTerminalToFile(tabId),
     openInEditor: (tabId) => {
       const tab = tabs.find((t) => t.id === tabId);
@@ -379,6 +381,7 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
       keyboardActivate: call("keyboardActivate"),
       close: call("close"),
       clear: call("clear"),
+      reset: call("reset"),
       save: call("save"),
       openInEditor: call("openInEditor"),
       copyToClipboard: call("copyToClipboard"),
