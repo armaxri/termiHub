@@ -395,7 +395,8 @@ describe("FileEditor — Reload from disk is undoable (#8663)", () => {
 describe("FileEditor — a failed reload says so (#8663)", () => {
   it("Reload from disk that cannot read shows Couldn't reload with Retry", async () => {
     await openConflict();
-    readError = { code: "permission_denied", message: "Permission denied" };
+    // A cause Retry can fix: a permission refusal would hide Retry (#8664).
+    readError = { code: "operation_failed", message: "Read interrupted" };
 
     await click("file-editor-disk-changed-reload");
 

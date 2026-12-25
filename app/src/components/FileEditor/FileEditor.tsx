@@ -56,6 +56,7 @@ import { FileGoneBanner } from "./FileGoneBanner";
 import { CompareDialog } from "./CompareDialog";
 import { SaveGuardDialog, type SaveGuardKind } from "./SaveGuardDialog";
 import { fileLocation, isFileGoneFailure } from "./externalChange";
+import { readOnlyBannerText, readOnlyRoute, saveWithSudoTitle } from "./readOnly";
 import { EditorLoadError } from "./EditorLoadError";
 import { EditorBinaryFile } from "./EditorBinaryFile";
 import {
@@ -877,31 +878,30 @@ export function FileEditor({
   // A byte-based session backend (FTP / Docker / remote-agent) has no write
   // probe, so its tab falls back to the listing's coarse `writable` hint from
   // `session_stat`: for FTP that is the MLSD `perm` fact (the login's
-  // own rights) or the LIST mode bits. `false` → read-only (Save disabled);
-  // `true` / `null` / a failed stat → as before.
+  // own rights) or the LIST mode bits. A local file asks `local_stat`, which
+  // checks the user's own write access (#8664). `false` → read-only (Save
+  // disabled); `true` / `null` / a failed stat → as before.
   useEffect(() => {
     let cancelled = false;
     setReadonlyBannerDismissed(false);
     if (!advancedOps) {
       setWritable("unknown");
       const sessionId = meta.isRemote && !meta.scratch ? meta.sessionBrowser?.sessionId : undefined;
-      if (!sessionId) return;
+      const local = !meta.isRemote && !meta.scratch;
+      if (!sessionId && !local) return;
       const hintPath = meta.filePath;
-      sessionStat(sessionId, hintPath)
+      (sessionId ? sessionStat(sessionId, hintPath) : localStat(hintPath))
         .then((entry) => {
           if (cancelled) return;
           const hint = entry?.writable;
           setWritable(typeof hint === "boolean" ? hint : "unknown");
-          frontendLog(
-            "file_editor",
-            `listing writability hint for ${hintPath}: ${hint ?? "unknown"}`
-          );
+          frontendLog("file_editor", `writability hint for ${hintPath}: ${hint ?? "unknown"}`);
         })
         .catch((err) => {
           if (cancelled) return;
           frontendLog(
             "file_editor",
-            `listing writability hint failed for ${hintPath}: ${errorMessage(err)}`
+            `writability hint failed for ${hintPath}: ${errorMessage(err)}`
           );
         });
       return () => {
@@ -939,21 +939,25 @@ export function FileEditor({
   // which runs after commit, always sees the current value.
   dirtyRef.current = isDirty;
 
-  // Whether the primary toolbar action should be "Edit with sudo" instead of
-  // "Save": a remote file the probe reported read-only, on an exec-capable
-  // (shell) connection, before the session has been elevated. Once elevated the
-  // normal Save button returns (it routes through the sudo path).
-  const offerEditWithSudo = !!advancedOps && writable === false && execCapable && !elevated;
+  // The way on for a read-only file (#8664), one rule for the toolbar button
+  // and the banner: "sudo" swaps Save for "Save with sudo…" (a shell exists and
+  // the session is not elevated yet); "elevated" keeps Save, which now routes
+  // through sudo; "copy" (a local file, an SFTP-only host #1330, or a session
+  // backend whose listing says read-only) disables Save and offers
+  // "Save a copy…" instead of letting the write fail.
+  // Text that is not UTF-8 (#8661) is read-only for every route, sudo
+  // included, so its encoding banner alone explains it: the permission route
+  // stays null rather than offering a sudo save that could not run.
+  const readOnly = encodingReadonly
+    ? null
+    : readOnlyRoute({
+        writable,
+        advanced: !!advancedOps,
+        execCapable,
+        elevated,
+      });
   // Whether a failed direct save can be retried with sudo (a shell exists).
   const canRetryWithSudo = !!advancedOps && execCapable && !elevated;
-  // SFTP-only read-only file (#1330): read-only on a connection with no exec
-  // channel, so no sudo path exists. The direct Save stays disabled; the user is
-  // offered "Save a copy" (to a writable remote path or this computer).
-  const sftpOnlyReadonly = !!advancedOps && writable === false && !execCapable;
-  // Byte-based session backend (FTP / Docker / agent) whose listing reports the
-  // file read-only. There is no probe, sudo, or copy path here, so
-  // the direct Save is disabled rather than left to fail at write time.
-  const listingReadonly = !advancedOps && !!meta.sessionBrowser && writable === false;
   // FTP editing limits note: whole-file re-upload, no atomic save,
   // no elevated save. Shown as a banner while writability is unknown; the
   // toolbar badge carries the same text as a tooltip otherwise.
@@ -2295,7 +2299,7 @@ export function FileEditor({
             Save a copy…
           </Button>
         )}
-        {offerEditWithSudo ? (
+        {readOnly === "sudo" ? (
           <Button
             variant="secondary"
             size="sm"
@@ -2304,10 +2308,10 @@ export function FileEditor({
             disabled={!isDirty}
             pendingLabel="Saving…"
             errorToast={false}
-            title="Save this read-only file with sudo"
-            data-testid="file-editor-edit-with-sudo"
+            title={saveWithSudoTitle(linkHost)}
+            data-testid="file-editor-save-with-sudo"
           >
-            Edit with sudo
+            Save with sudo…
           </Button>
         ) : (
           <Button
@@ -2315,9 +2319,7 @@ export function FileEditor({
             size="sm"
             icon={<Save size={ICON_SIZE.sm} />}
             onClick={handleSaveClick}
-            disabled={
-              !isDirty || sftpOnlyReadonly || listingReadonly || remoteLinkDown || encodingReadonly
-            }
+            disabled={!isDirty || readOnly === "copy" || remoteLinkDown || encodingReadonly}
             pendingLabel="Saving…"
             errorToast={false}
             title={
@@ -2327,15 +2329,13 @@ export function FileEditor({
                   : "Save is unavailable: the connection was lost"
                 : encodingReadonly
                   ? "This file isn't UTF-8 — saving is off to keep its bytes intact"
-                  : sftpOnlyReadonly
+                  : readOnly === "copy"
                     ? "This file is read-only — use “Save a copy…”"
-                    : listingReadonly
-                      ? "This file is read-only on the server — saving is disabled"
-                      : fileGone
-                        ? `${fileName} was deleted or moved — saving asks before re-creating it`
-                        : diskChangedWhileDirty
-                          ? `This file changed ${location.on} — saving asks before overwriting`
-                          : `${isUnsavedScratch ? "Save as…" : "Save"} (${modKeyAccelerator("S")})`
+                    : fileGone
+                      ? `${fileName} was deleted or moved — saving asks before re-creating it`
+                      : diskChangedWhileDirty
+                        ? `This file changed ${location.on} — saving asks before overwriting`
+                        : `${isUnsavedScratch ? "Save as…" : "Save"} (${modKeyAccelerator("S")})`
             }
             data-testid="file-editor-save"
           >
@@ -2354,7 +2354,7 @@ export function FileEditor({
           }}
         />
       )}
-      {writable === false && !readonlyBannerDismissed && (
+      {readOnly && !readonlyBannerDismissed && (
         <div
           className="file-editor__readonly-banner"
           role="status"
@@ -2362,11 +2362,7 @@ export function FileEditor({
         >
           <Lock size={ICON_SIZE.sm} />
           <span className="file-editor__readonly-banner-text">
-            {sftpOnlyReadonly
-              ? "This file is read-only and sudo elevation isn't available on this connection. Use Save a copy to write your text to another file, here or on this computer."
-              : listingReadonly
-                ? "The server reports this file as read-only for your login, and this connection has no elevated (sudo) save. Saving is disabled."
-                : "This file is read-only — you don't have permission to write to it. Saving directly will fail."}
+            {readOnlyBannerText(readOnly, { remote: meta.isRemote, host: linkHost })}
           </span>
           <Button
             variant="ghost"

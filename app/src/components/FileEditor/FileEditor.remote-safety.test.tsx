@@ -669,7 +669,7 @@ describe("FileEditor — save error on a lost link (#8391)", () => {
     expect(useAppStore.getState().editorDirtyTabs[TAB_ID]).toBe(true);
   });
 
-  it("keeps plain Retry and the won't-help hint for a permanent cause", async () => {
+  it("shows the won't-help hint and no Retry for a permanent cause (#8664)", async () => {
     writeError = new Error("Permission denied");
     render();
     await flush();
@@ -685,7 +685,7 @@ describe("FileEditor — save error on a lost link (#8391)", () => {
       "Retry won't help until the permissions allow it."
     );
     expect(query("file-editor-save-error-reconnect")).toBeNull();
-    expect(query("file-editor-save-error-retry")).not.toBeNull();
+    expect(query("file-editor-save-error-retry")).toBeNull();
   });
 });
 

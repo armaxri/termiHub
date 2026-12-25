@@ -111,7 +111,8 @@ describe("SaveErrorBanner reconnect (#8391)", () => {
     expect(container.querySelector('[data-testid="file-editor-save-error-retry"]')).not.toBeNull();
   });
 
-  it("keeps Retry and shows the won't-help hint for a cause that is not the link", () => {
+  // #8664: the hint and the button never disagree.
+  it("hides Retry and shows the won't-help hint for a cause that is not the link", () => {
     act(() => {
       root.render(
         <SaveErrorBanner
@@ -124,15 +125,20 @@ describe("SaveErrorBanner reconnect (#8391)", () => {
           }}
           onRetry={() => {}}
           onReconnect={() => {}}
+          onSaveLocalCopy={() => {}}
           onDismiss={() => {}}
         />
       );
     });
     expect(container.querySelector('[data-testid="file-editor-save-error-reconnect"]')).toBeNull();
-    expect(container.querySelector('[data-testid="file-editor-save-error-retry"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="file-editor-save-error-retry"]')).toBeNull();
     expect(
       container.querySelector('[data-testid="file-editor-save-error-hint"]')?.textContent
     ).toBe("Retry won't help until the permissions allow it.");
+    // The ways that can still help stay.
+    expect(
+      container.querySelector('[data-testid="file-editor-save-error-save-local"]')
+    ).not.toBeNull();
   });
 });
 

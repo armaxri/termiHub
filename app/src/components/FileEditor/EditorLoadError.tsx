@@ -5,7 +5,7 @@ import { Button } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 
 import { ReconnectAndRetryButton } from "./ReconnectAndRetryButton";
-import { reconnectActionFor, type EditorFailure } from "./remoteEditorSafety";
+import { reconnectActionFor, retryCanHelp, type EditorFailure } from "./remoteEditorSafety";
 
 /** Props for {@link EditorLoadError}. */
 export interface EditorLoadErrorProps {
@@ -31,8 +31,8 @@ export interface EditorLoadErrorProps {
  */
 export function EditorLoadError({ failure, onRetry, onClose, onReconnect }: EditorLoadErrorProps) {
   const reconnect = reconnectActionFor(failure, onReconnect);
-  // Retry alone would only fail again while the link is down.
-  const retryPrimary = failure.hint === null;
+  // A "Retry won't help…" hint demotes Retry below Close tab.
+  const retryPrimary = retryCanHelp(failure);
   return (
     <div className="file-editor__error" role="alert" data-testid="file-editor-error">
       <MEANING_ICONS.failure

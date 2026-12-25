@@ -134,6 +134,12 @@ same SSH connection.
   `session_check_writable`, which opens the file for writing without truncating it and closes it
   again. A denied open marks the file read-only (badge and banner); an unknown result keeps the
   normal save, which offers **Retry with sudo** if the write fails.
+- **Local files.** `local_stat` asks the OS whether the current user may write the file
+  (`access(2)` with `W_OK` on Unix, the read-only attribute on Windows), so a local read-only file
+  gets the same badge and banner before Save. Listings leave `writable` unset.
+- **One route.** `readOnlyRoute` (`app/src/components/FileEditor/readOnly.ts`) decides the way on
+  for a read-only file, and both the toolbar button and the banner read it: **Save with sudo…** when
+  a shell can elevate, Save through sudo once elevated, else Save disabled and **Save a copy…**.
 - **Capability.** `session_has_exec_capability` reports whether the connection can open an exec
   channel. SFTP-only and relayed connections cannot, so they get no sudo option. FTP has no
   elevated save.

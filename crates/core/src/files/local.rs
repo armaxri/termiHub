@@ -114,6 +114,31 @@ fn get_permissions(_metadata: &std::fs::Metadata) -> Option<String> {
     None
 }
 
+/// Whether the current user may write `path` (#8664): `access(2)` with
+/// `W_OK`, which follows a symlink and accounts for the owner, the groups,
+/// ACLs and a read-only mount. `Some(false)` only for a definite refusal
+/// (`EACCES`, `EPERM`, `EROFS`); `None` when the check itself fails (a
+/// dangling link, a path that vanished).
+#[cfg(unix)]
+fn local_writable(path: &Path, _metadata: &std::fs::Metadata) -> Option<bool> {
+    let c = c_path(path).ok()?;
+    // SAFETY: `c` is a NUL-terminated path that outlives the call.
+    if unsafe { libc::access(c.as_ptr(), libc::W_OK) } == 0 {
+        return Some(true);
+    }
+    match std::io::Error::last_os_error().raw_os_error() {
+        Some(libc::EACCES) | Some(libc::EPERM) | Some(libc::EROFS) => Some(false),
+        _ => None,
+    }
+}
+
+/// Off Unix only the read-only attribute is known (#8664): it says
+/// `Some(false)`; otherwise `None`, since an ACL may still refuse the write.
+#[cfg(not(unix))]
+fn local_writable(_path: &Path, metadata: &std::fs::Metadata) -> Option<bool> {
+    metadata.permissions().readonly().then_some(false)
+}
+
 /// Whether the entry's Windows attributes mark it hidden (#7185); see
 /// [`hidden_from_attributes`](super::utils::hidden_from_attributes).
 #[cfg(windows)]
@@ -311,8 +336,10 @@ pub fn stat_sync(path: &str) -> Result<FileEntry, FileError> {
         size: metadata.len(),
         modified,
         permissions,
-        // Writability is derived only for the desktop SFTP browser (#1324).
-        writable: None,
+        // A single stat asks the OS whether this user may write the file, so
+        // the editor marks a local read-only file before Save fails (#8664).
+        // Listings leave it unset: one access check per entry is not worth it.
+        writable: local_writable(p, &metadata),
         is_symlink,
         symlink_target,
         hidden,
@@ -1855,3 +1882,8 @@ mod raw_folder_tests;
 #[cfg(test)]
 #[path = "local_undecodable_name_tests.rs"]
 mod undecodable_name_tests;
+
+/// The single-file stat reports whether the user may write the file (#8664).
+#[cfg(test)]
+#[path = "local_writable_tests.rs"]
+mod writable_tests;

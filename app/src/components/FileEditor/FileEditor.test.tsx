@@ -402,7 +402,7 @@ describe("FileEditor — read-only badge + banner (#1325)", () => {
     expect(query("file-editor-readonly-banner")).toBeNull();
   });
 
-  it("does not probe writability for a local file and renders no badge/banner", async () => {
+  it("runs no remote probe for a local file; an unknown local stat shows no badge/banner", async () => {
     const backend = mockWritability("readOnly");
     render(LOCAL_META);
     await flush();
@@ -479,22 +479,22 @@ describe("FileEditor — elevated (sudo) edit mode (#1329)", () => {
     return { elevatedCalls };
   }
 
-  it("offers 'Edit with sudo' only when the file is read-only and exec-capable", async () => {
+  it("offers 'Save with sudo…' only when the file is read-only and exec-capable", async () => {
     mockBackend({ readOnly: true, execCapable: true });
     render(REMOTE_RO_META);
     await flush();
 
-    expect(query("file-editor-edit-with-sudo")).not.toBeNull();
+    expect(query("file-editor-save-with-sudo")).not.toBeNull();
     // The plain Save button is replaced by the sudo entry point.
     expect(query("file-editor-save")).toBeNull();
   });
 
-  it("does not offer 'Edit with sudo' when the connection is not exec-capable", async () => {
+  it("does not offer 'Save with sudo…' when the connection is not exec-capable", async () => {
     mockBackend({ readOnly: true, execCapable: false });
     render(REMOTE_RO_META);
     await flush();
 
-    expect(query("file-editor-edit-with-sudo")).toBeNull();
+    expect(query("file-editor-save-with-sudo")).toBeNull();
     expect(query("file-editor-save")).not.toBeNull();
   });
 
@@ -511,7 +511,7 @@ describe("FileEditor — elevated (sudo) edit mode (#1329)", () => {
     await flush();
 
     await act(async () => {
-      (query("file-editor-edit-with-sudo") as HTMLButtonElement).click();
+      (query("file-editor-save-with-sudo") as HTMLButtonElement).click();
     });
     await flush();
 
@@ -545,7 +545,7 @@ describe("FileEditor — elevated (sudo) edit mode (#1329)", () => {
     await flush();
 
     await act(async () => {
-      (query("file-editor-edit-with-sudo") as HTMLButtonElement).click();
+      (query("file-editor-save-with-sudo") as HTMLButtonElement).click();
     });
     await flush();
 
@@ -576,7 +576,7 @@ describe("FileEditor — elevated (sudo) edit mode (#1329)", () => {
     editContent("127.0.0.1 localhost\nedited\n");
     await flush();
     await act(async () => {
-      (query("file-editor-edit-with-sudo") as HTMLButtonElement).click();
+      (query("file-editor-save-with-sudo") as HTMLButtonElement).click();
     });
     await flush();
 
@@ -605,7 +605,7 @@ describe("FileEditor — elevated (sudo) edit mode (#1329)", () => {
     await flush();
 
     await act(async () => {
-      (query("file-editor-edit-with-sudo") as HTMLButtonElement).click();
+      (query("file-editor-save-with-sudo") as HTMLButtonElement).click();
     });
     await flush();
     typeInto(docQuery("sudo-prompt-input") as HTMLInputElement, "pw");
@@ -631,7 +631,7 @@ describe("FileEditor — elevated (sudo) edit mode (#1329)", () => {
     await flush();
 
     await act(async () => {
-      (query("file-editor-edit-with-sudo") as HTMLButtonElement).click();
+      (query("file-editor-save-with-sudo") as HTMLButtonElement).click();
     });
     await flush();
     typeInto(docQuery("sudo-prompt-input") as HTMLInputElement, "cached-pw");
@@ -837,7 +837,7 @@ describe("FileEditor — sudo host label from the session (#2424 / #2426)", () =
     editContent("127.0.0.1 localhost\nedited\n");
     await flush();
     await act(async () => {
-      (query("file-editor-edit-with-sudo") as HTMLButtonElement).click();
+      (query("file-editor-save-with-sudo") as HTMLButtonElement).click();
     });
     await flush();
 
@@ -855,7 +855,7 @@ describe("FileEditor — sudo host label from the session (#2424 / #2426)", () =
     editContent("127.0.0.1 localhost\nedited\n");
     await flush();
     await act(async () => {
-      (query("file-editor-edit-with-sudo") as HTMLButtonElement).click();
+      (query("file-editor-save-with-sudo") as HTMLButtonElement).click();
     });
     await flush();
 
@@ -873,7 +873,7 @@ describe("FileEditor — sudo host label from the session (#2424 / #2426)", () =
     editContent("127.0.0.1 localhost\nedited\n");
     await flush();
     await act(async () => {
-      (query("file-editor-edit-with-sudo") as HTMLButtonElement).click();
+      (query("file-editor-save-with-sudo") as HTMLButtonElement).click();
     });
     await flush();
 
@@ -916,7 +916,7 @@ describe("FileEditor — sudo host label from the session (#2424 / #2426)", () =
     editContent("127.0.0.1 localhost\nedited\n");
     await flush();
     await act(async () => {
-      (query("file-editor-edit-with-sudo") as HTMLButtonElement).click();
+      (query("file-editor-save-with-sudo") as HTMLButtonElement).click();
     });
     await flush();
 
@@ -982,7 +982,7 @@ describe("FileEditor — sudo host label from the session (#2424 / #2426)", () =
     editContent("127.0.0.1 localhost\nedited\n");
     await flush();
     await act(async () => {
-      (query("file-editor-edit-with-sudo") as HTMLButtonElement).click();
+      (query("file-editor-save-with-sudo") as HTMLButtonElement).click();
     });
     await flush();
     typeInto(docQuery("sudo-prompt-input") as HTMLInputElement, SUDO_PW);
@@ -1035,7 +1035,7 @@ describe("FileEditor — sudo host label from the session (#2424 / #2426)", () =
     editContent("127.0.0.1 localhost\nedited\n");
     await flush();
     await act(async () => {
-      (query("file-editor-edit-with-sudo") as HTMLButtonElement).click();
+      (query("file-editor-save-with-sudo") as HTMLButtonElement).click();
     });
     await flush();
 
@@ -1061,7 +1061,7 @@ describe("FileEditor — sudo host label from the session (#2424 / #2426)", () =
     editContent("127.0.0.1 localhost\nedited\n");
     await flush();
     await act(async () => {
-      (query("file-editor-edit-with-sudo") as HTMLButtonElement).click();
+      (query("file-editor-save-with-sudo") as HTMLButtonElement).click();
     });
     await flush();
 
@@ -1190,7 +1190,7 @@ describe("FileEditor — SFTP-only read-only fallback (#1330)", () => {
     return { writeCalls, downloadCalls, backend };
   }
 
-  it("shows the fallback banner, disables Save, and offers Save a copy without Edit-with-sudo", async () => {
+  it("shows the fallback banner, disables Save, and offers Save a copy without Save-with-sudo", async () => {
     mockSftpOnlyReadonly();
     render(REMOTE_RO_META);
     await flush();
@@ -1198,10 +1198,10 @@ describe("FileEditor — SFTP-only read-only fallback (#1330)", () => {
     // The fallback banner explains that sudo elevation is unavailable.
     const banner = query("file-editor-readonly-banner");
     expect(banner).not.toBeNull();
-    expect(banner?.textContent ?? "").toMatch(/sudo elevation isn't available/i);
+    expect(banner?.textContent ?? "").toMatch(/can't save with sudo/i);
 
     // No sudo entry point on an SFTP-only connection.
-    expect(query("file-editor-edit-with-sudo")).toBeNull();
+    expect(query("file-editor-save-with-sudo")).toBeNull();
 
     // Save is present but disabled — even after an edit (a direct save can't succeed).
     const saveBtn = query("file-editor-save") as HTMLButtonElement;
@@ -1317,7 +1317,7 @@ describe("FileEditor — SFTP-only read-only fallback (#1330)", () => {
     await flush();
 
     // The #1329 path is intact: the sudo entry point shows, the fallback notice does not.
-    expect(query("file-editor-edit-with-sudo")).not.toBeNull();
+    expect(query("file-editor-save-with-sudo")).not.toBeNull();
     expect(query("file-editor-readonly-banner")?.textContent ?? "").not.toMatch(
       /sudo elevation isn't available/i
     );
@@ -1451,7 +1451,7 @@ describe("FileEditor — session-layer backed tabs (#1557)", () => {
     // no remote "save a copy" destination, no SFTP download.
     expect(query("file-editor-remote-badge")).not.toBeNull();
     expect(query("file-editor-readonly-badge")).toBeNull();
-    expect(query("file-editor-edit-with-sudo")).toBeNull();
+    expect(query("file-editor-save-with-sudo")).toBeNull();
     expect(query("file-editor-download")).toBeNull();
     // Save a copy still works, to this computer: no remote-path dialog opens.
     await act(async () => {
@@ -1583,13 +1583,13 @@ describe("FileEditor — SFTP-backed session tab reaches SFTP parity (#2420)", (
     expect(badge?.getAttribute("title") ?? "").toContain("rw-r--r--");
   });
 
-  it("offers 'Edit with sudo' for a read-only file on an exec-capable session", async () => {
+  it("offers 'Save with sudo…' for a read-only file on an exec-capable session", async () => {
     mockSessionSftp({ execCapable: true, writable: "readOnly" });
     render(SESSION_SSH_META);
     await flush();
     await flush();
 
-    expect(query("file-editor-edit-with-sudo")).not.toBeNull();
+    expect(query("file-editor-save-with-sudo")).not.toBeNull();
     expect(query("file-editor-save")).toBeNull();
   });
 
@@ -1607,7 +1607,7 @@ describe("FileEditor — SFTP-backed session tab reaches SFTP parity (#2420)", (
     await flush();
 
     await act(async () => {
-      (query("file-editor-edit-with-sudo") as HTMLButtonElement).click();
+      (query("file-editor-save-with-sudo") as HTMLButtonElement).click();
     });
     await flush();
 
@@ -1632,8 +1632,8 @@ describe("FileEditor — SFTP-backed session tab reaches SFTP parity (#2420)", (
     await flush();
 
     const banner = query("file-editor-readonly-banner");
-    expect(banner?.textContent ?? "").toMatch(/sudo elevation isn't available/i);
-    expect(query("file-editor-edit-with-sudo")).toBeNull();
+    expect(banner?.textContent ?? "").toMatch(/can't save with sudo/i);
+    expect(query("file-editor-save-with-sudo")).toBeNull();
     expect((query("file-editor-save") as HTMLButtonElement).disabled).toBe(true);
     expect(query("file-editor-save-copy")).not.toBeNull();
     expect(query("file-editor-download")).toBeNull();
@@ -1737,7 +1737,7 @@ describe("FileEditor — FTP writability hint + editing limits", () => {
     expect(banner?.textContent).toContain("read-only for your login");
     expect((query("file-editor-save") as HTMLButtonElement).disabled).toBe(true);
     // No SFTP-only affordances on a byte-based backend.
-    expect(query("file-editor-edit-with-sudo")).toBeNull();
+    expect(query("file-editor-save-with-sudo")).toBeNull();
     // The unknown-writability note is not shown once the answer is known.
     expect(query("file-editor-ftp-note")).toBeNull();
     expect(query("file-editor-ftp-badge")).not.toBeNull();
