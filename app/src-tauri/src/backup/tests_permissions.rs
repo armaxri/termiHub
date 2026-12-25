@@ -298,3 +298,37 @@ fn serial_device_memory_is_left_out_of_a_backup_and_kept_on_restore() {
     assert_eq!(doc["theme"], "dark", "the rest is restored");
     assert_eq!(doc["serialDeviceMemory"], memory);
 }
+
+/// #8577: when this machine last backed up is its own record. A backup leaves
+/// it out, and restoring an older file never turns back "Last backup".
+#[test]
+fn last_backup_is_left_out_of_a_backup_and_kept_on_restore() {
+    let last = json!({ "time": "2026-12-20T09:30:00Z",
+                       "fileName": "termihub-backup-2026-12-20.json" });
+    let mine = json!({
+        "version": <AppSettings as VersionedStore>::CURRENT_VERSION.to_string(),
+        "theme": "light",
+        "lastBackup": last,
+    });
+
+    let dir = tempfile::tempdir().unwrap();
+    write_doc(dir.path(), "settings.json", &mine);
+    let spec = sections::spec("settings").unwrap();
+    let mut warnings = Vec::new();
+    let exported = export::read_section(spec, dir.path(), &mut warnings)
+        .unwrap()
+        .unwrap();
+    assert!(exported.data.get("lastBackup").is_none());
+
+    let mut foreign = generous();
+    foreign.data["lastBackup"] = json!({ "time": "2025-01-01T00:00:00Z",
+                                         "fileName": "termihub-backup-old.json" });
+    restore_and_boot(
+        &raw_backup(vec![foreign], BACKUP_FORMAT_VERSION),
+        dir.path(),
+        &replace("settings"),
+    );
+    let doc = settings(dir.path());
+    assert_eq!(doc["theme"], "dark", "the rest is restored");
+    assert_eq!(doc["lastBackup"], last);
+}

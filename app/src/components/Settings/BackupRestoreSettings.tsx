@@ -8,6 +8,7 @@ import { BackupExportDialog, type BackupSaved } from "./BackupExportDialog";
 import { BackupRestoreDialog } from "./BackupRestoreDialog";
 import { BackupSavedLine } from "./BackupSavedLine";
 import { KeptSafetyCopy } from "./KeptSafetyCopy";
+import { LastBackupLine } from "./LastBackupLine";
 import { OlderPasswordImport } from "./OlderPasswordImport";
 import "./CredentialVault.css";
 import { SettingsField } from "./SettingsField";
@@ -80,8 +81,12 @@ export function BackupRestoreSettings({ visibleFields }: BackupRestoreSettingsPr
               </>
             }
           >
-            {/* The saved backup shows here, not in a toast over the page (#8117). */}
-            <BackupSavedLine saved={saved} />
+            <div className="backup-restore__status">
+              {/* Whether the setup is protected, at a glance (#8577). */}
+              <LastBackupLine />
+              {/* The saved backup shows here, not in a toast over the page (#8117). */}
+              <BackupSavedLine saved={saved} />
+            </div>
           </SettingsField>
           {/* The narrower moves live on the other page; say so, with a way there (#6480). */}
           <p

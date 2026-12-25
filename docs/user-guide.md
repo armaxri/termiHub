@@ -903,7 +903,9 @@ passphrase-locked file and restores it on any computer.
 - **Back up…** chooses what goes in (connections, settings, themes, keyboard shortcuts,
   workspaces, automations and schedules, tunnels and servers, network tools, trusted host keys and
   certificates, installed plugins and, if you want, the saved passwords) and the backup
-  passphrase.
+  passphrase. Under the button, the page says when this computer last saved a backup and to
+  which file (**Last backup: Dec 20, 2026, 9:30 AM · termihub-backup-….json**), or **Never backed
+  up**. A restore does not change that line.
 - **Restore…** opens a backup and lets you pick, part by part, whether to restore it and whether
   to merge it with what you have or replace it. Replace removes what is not in the backup.
   Unless you turn it off, a restore first saves a safety copy of what it changes. After the

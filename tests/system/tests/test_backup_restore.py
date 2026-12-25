@@ -160,6 +160,12 @@ class TestBackupRestore(ConnectionsUi, SidebarUi, SettingsUi, TabsUi, SystemTest
             what="the backup dialog to close after saving",
         )
         assert not self.driver.exists("backup-export-error")
+        # The Backup row now says when and to which file (#8577).
+        self.wait(
+            lambda: (self.driver.get_text("backup-last") or "").startswith("Last backup: ")
+            and (self.driver.get_text("backup-last") or "").endswith(f"· {target.name}"),
+            what="the Backup row to name the last backup",
+        )
 
     def _restore(self, target: Path) -> None:
         """Pick the backup (stubbed Open), preview it, and Restore and restart."""
@@ -252,6 +258,9 @@ class TestBackupRestore(ConnectionsUi, SidebarUi, SettingsUi, TabsUi, SystemTest
             what=f"the restored {_BACKED_UP_THEME!r} theme after the restart",
         )
         assert self.persisted_settings().get("theme") == _BACKED_UP_THEME
+        # The restore kept this machine's last-backup record (#8577).
+        last = self.persisted_settings().get("lastBackup") or {}
+        assert last.get("fileName") == target.name, f"the restore lost the last backup: {last!r}"
 
     # ── #6056 ────────────────────────────────────────────────────────────────
     def _stored(self, file_name: str, field: str, item_id: str) -> dict:
