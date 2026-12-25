@@ -2419,6 +2419,11 @@ const en = {
   // ── Failure toasts that list what failed (#7197) ─────────────────────────
   // The disclosure under the description that lists each item and its reason.
   "toast.details": "Details",
+  // ── The row under a toast stack that holds toasts out of view (#8553) ────
+  "toast.more": "+{count} more",
+  "toast.more.failed": "+{count} more, {failed} failed",
+  "toast.more.label.one": "1 more notification — click to open Recent notifications",
+  "toast.more.label.other": "{count} more notifications — click to open Recent notifications",
   // The names shown in the description before the rest go behind Details.
   "failureList.more": "{names} and {count} more",
   // A connection import where some connections were saved and some were not:

@@ -1,6 +1,6 @@
 import React, { forwardRef, useCallback, useEffect, useRef, useState } from "react";
 import { frontendLog } from "@/utils/frontendLog";
-import { toast } from "./Toast";
+import { toast } from "./Toast/toast";
 import "./ui.css";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { clock } from "@/utils/clock";

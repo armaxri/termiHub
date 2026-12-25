@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { clock } from "@/utils/clock";
 import type { ToastAction } from "./toast";
+import { onStackVisibility } from "./toastStackModel";
 
 /**
  * The session's notification history (#6904): the last toasts that reached the
@@ -15,6 +16,11 @@ import type { ToastAction } from "./toast";
  * the toast stack (background events and undo offers, #5859). Feedback a dialog
  * shows in its own status line and loading toasts are not recorded; a loading
  * toast is recorded once it resolves into a result.
+ *
+ * The bell counts what nobody saw (#8553): entries raised while the window was
+ * in the background, and failures and warnings the toast stack holds out of
+ * view (past its visible limit), also with the window in front. Opening the
+ * panel counts everything as seen.
  */
 
 /** At most this many notifications are kept; the oldest go first. */
@@ -38,26 +44,66 @@ export interface ToastHistoryEntry {
   action?: ToastAction;
   /** Raised while the window was in the background, and not yet seen. */
   missed: boolean;
+  /**
+   * The panel was open when it came or has been opened since (#8553): a
+   * failure out of view on the toast stack no longer counts as unseen.
+   */
+  seen: boolean;
 }
 
 /** What {@link useToastHistory} returns. */
 export interface ToastHistorySnapshot {
   /** Newest first. */
   entries: readonly ToastHistoryEntry[];
-  /** How many entries arrived while the window was in the background, unseen. */
+  /**
+   * How many entries nobody saw: those that arrived while the window was in
+   * the background, and failures/warnings held out of view on the toast stack
+   * since the panel was last opened (#8553).
+   */
   missed: number;
+  /** How many of {@link missed} are failures (errors), for the bell's tone. */
+  missedFailures: number;
   /** Whether the history panel is open. */
   open: boolean;
 }
 
-let snapshot: ToastHistorySnapshot = { entries: [], missed: 0, open: false };
+let snapshot: ToastHistorySnapshot = { entries: [], missed: 0, missedFailures: 0, open: false };
 const listeners = new Set<() => void>();
 let nextKey = 0;
+/** Ids of the failures/warnings the toast stack holds out of view (#8553). */
+let hiddenFailureIds: ReadonlySet<string | number> = new Set();
 
-function publish(next: Omit<ToastHistorySnapshot, "missed">): void {
-  snapshot = { ...next, missed: next.entries.filter((e) => e.missed).length };
+/** Whether nobody saw `entry`: missed in the background, or a failure held out of view. */
+function unseen(entry: ToastHistoryEntry): boolean {
+  return entry.missed || (!entry.seen && hiddenFailureIds.has(entry.id));
+}
+
+function publish(next: Omit<ToastHistorySnapshot, "missed" | "missedFailures">): void {
+  const missed = next.entries.filter(unseen);
+  snapshot = {
+    ...next,
+    missed: missed.length,
+    missedFailures: missed.filter((e) => e.kind === "error").length,
+  };
   for (const listener of Array.from(listeners)) listener();
 }
+
+/**
+ * The failures/warnings the toast stack holds out of view changed (#8553):
+ * they count as unseen until the panel is opened.
+ */
+function syncHiddenFailures(hiddenFailures: readonly (string | number)[]): void {
+  if (
+    hiddenFailures.length === hiddenFailureIds.size &&
+    hiddenFailures.every((id) => hiddenFailureIds.has(id))
+  ) {
+    return;
+  }
+  hiddenFailureIds = new Set(hiddenFailures);
+  publish(snapshot);
+}
+
+onStackVisibility(syncHiddenFailures);
 
 /** Whether the user is likely not looking at this window right now. */
 function windowInBackground(): boolean {
@@ -112,6 +158,7 @@ export function recordToast(record: ToastRecord): ToastAction | undefined {
     at: clock.now(),
     action: record.action,
     missed: !snapshot.open && windowInBackground(),
+    seen: snapshot.open,
   };
   const rest = snapshot.entries.filter((e) => e.id !== record.id);
   publish({ ...snapshot, entries: [entry, ...rest].slice(0, MAX_HISTORY) });
@@ -134,7 +181,9 @@ export function runHistoryAction(key: number): void {
 export function openNotificationHistory(): void {
   publish({
     open: true,
-    entries: snapshot.entries.map((e) => (e.missed ? { ...e, missed: false } : e)),
+    entries: snapshot.entries.map((e) =>
+      e.missed || !e.seen ? { ...e, missed: false, seen: true } : e
+    ),
   });
 }
 
@@ -152,6 +201,7 @@ export function clearToastHistory(): void {
 /** Reset everything, the panel included (tests). */
 export function resetToastHistory(): void {
   nextKey = 0;
+  hiddenFailureIds = new Set();
   publish({ entries: [], open: false });
 }
 
