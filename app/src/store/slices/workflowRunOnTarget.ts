@@ -9,7 +9,6 @@
  * and surfaces progress, retries, and the outcome as a toast.
  */
 import { markAutomationInput } from "@/services/automationTypingMarks";
-import { stepFullLabel, stepLabel } from "@/components/AutomationEditor/stepText";
 import { toast } from "@/components/ui";
 import {
   claimWorkflowRunToast,
@@ -51,7 +50,6 @@ import {
   type WorkflowParamValues,
 } from "@/services/workflowRunner";
 import type { Automation } from "@/types/generated/Automation";
-import type { AutomationStep } from "@/types/generated/AutomationStep";
 import type { AutomationRun } from "@/types/generated/AutomationRun";
 import type { AutomationRunOrigin } from "@/types/generated/AutomationRunOrigin";
 import type { Workflow } from "@/types/workflow";
@@ -80,12 +78,8 @@ import {
   openWorkflowOutputContent,
   setWorkflowOutputProcessResult,
 } from "../workflowRunBridge";
-import {
-  automationStepAt,
-  failedRunActions,
-  failedStepPath,
-  stepPathNumber,
-} from "./automationRunActions";
+import { failedRunActions } from "./automationRunActions";
+import { ranBefore, stepWhat, toastFailedRun } from "./failedRunToast";
 import { describeFailedRun } from "@/components/AutomationSidebar/runFailureText";
 import { automationForRun, recordAutomationRun } from "./automationStoreState";
 import { collectNestedRun, nestedRunRecord, workflowToAutomation } from "./automationViews";
@@ -95,13 +89,7 @@ import { activeWorkflowRunCount, forgetWorkflowRun, holdWorkflowRun } from "./wo
 import { clock } from "@/utils/clock";
 import { stopRunningAutomation } from "@/utils/automationTabBadge";
 import { runProgressToast } from "./runProgressToast";
-import {
-  noticeRunFailed,
-  noticeRunFinished,
-  ranInTerminal,
-  terminalShower,
-  watchingRun,
-} from "./runFinishedNotice";
+import { noticeRunFinished, ranInTerminal, terminalShower, watchingRun } from "./runFinishedNotice";
 import { quoteName } from "@/utils/joinWords";
 
 /**
@@ -201,27 +189,6 @@ export interface WorkflowTargetRun {
 }
 
 /**
- * " (Run command: make)": what a step is, so the user need not count in the
- * editor. Short (#8082): a local process by its program, a long summary cut.
- */
-function stepWhat(step: AutomationStep): string {
-  return ` (${stepLabel(step)})`;
-}
-
-/** The whole step for a toast's details, when {@link stepWhat} had to shorten it (#8082). */
-function stepDetails(step: AutomationStep | undefined): string[] | undefined {
-  if (!step) return undefined;
-  const full = stepFullLabel(step);
-  return full === stepLabel(step) ? undefined : [full];
-}
-
-/** "Step 1 was run." / "Steps 1 to 3 were run.": what a failed run did before. */
-function ranBefore(failedIndex: number, result: WorkflowRunResult): string {
-  if (result.notStarted || failedIndex === 0) return "";
-  return failedIndex === 1 ? "Step 1 was run." : `Steps 1 to ${failedIndex} were run.`;
-}
-
-/**
  * Show the terminal toast for a single-target run's outcome. A clean outcome
  * replaces the previous run's clean outcome; a failure stays (#5675). A clean
  * finish the user watched says nothing, and a failure in a background window
@@ -296,41 +263,22 @@ export function toastRunOutcome(
     if (left !== undefined) keepWorkflowRunFailure(toastId);
     else collapseWorkflowRunOutcome(toastId);
   } else {
-    const index = result.failedStepIndex ?? result.stepsCompleted;
-    // Inside a conditional or loop, the step in it (#8326).
-    const path = automation
-      ? failedStepPath(automation.steps, index, result.failedStepPath)
-      : undefined;
-    const step = automation && path ? automationStepAt(automation.steps, path) : undefined;
-    // What the step is, so the user need not count in the editor (#6026).
-    const what = step ? stepWhat(step) : "";
-    // One wording of why and what next, shared with the History (#7158).
-    const words = describeFailedRun(result);
-    // Run again… when nothing in the automation needs changing; else its editor,
-    // opened at the step that failed (#8295).
-    const actions = automation
-      ? failedRunActions(automation.id, {
-          again: words?.retryable === true,
-          fixInStep: words?.fixInStep === true,
-          step:
-            step && !result.notStarted
-              ? { path: path ?? String(index), ...(words?.reason ? { note: words.reason } : {}) }
-              : undefined,
-        })
-      : {};
-    toast.failure({
-      title: result.notStarted
-        ? `“${workflowName}” was not run`
-        : `“${workflowName}” failed at step ${path ? stepPathNumber(path) : index + 1}${what}`,
-      reason: [ranBefore(index, result), words?.reason].filter(Boolean).join(" ") || undefined,
-      next: words?.next ?? undefined,
-      // The whole command line, which the title names by its program only.
-      details: result.notStarted ? undefined : stepDetails(step),
+    // The one failed-run toast every run shows (#8583). Without the automation,
+    // the step it got to stands for the step that failed.
+    toastFailedRun({
+      name: workflowName,
       id: toastId,
-      ...actions,
+      automation,
+      failed: [
+        {
+          result: {
+            ...result,
+            failedStepIndex: result.failedStepIndex ?? result.stepsCompleted,
+          },
+          ...(where ? { title: where } : {}),
+        },
+      ],
     });
-    keepWorkflowRunFailure(toastId);
-    noticeRunFailed();
   }
 }
 

@@ -6,9 +6,11 @@
  * whole macro on its own; one that disconnects or stops accepting input ends
  * only its own run, and the others keep going. Before every chunk the target
  * is re-checked, so a tab that dropped or was taken over is never typed into.
- * These helpers bind the per-target input seam and summarise the outcomes.
+ * These helpers bind the per-target input seam and fold the outcomes into the
+ * results the one run summary reads (#8583).
  */
 import type { MacroPlaybackStatus, TerminalInputInjector } from "@/services/macroPlayback";
+import type { WorkflowRunResult } from "@/services/workflowRunner";
 import { withLoggedFallback } from "@/utils/loggedFallback";
 
 import type { MacroTargetOutcome } from "./macroKeysPlayback";
@@ -61,80 +63,25 @@ export function tallyMacroTargets(outcomes: readonly MacroTargetOutcome[]): Macr
   };
 }
 
-/** Inputs to {@link describeMacroFanoutOutcome}. */
-export interface MacroFanoutOutcome {
-  /** How the scheduler run ended. */
-  status: MacroPlaybackStatus;
-  /** Number of terminals the user asked to play into. */
-  requested: number;
-  /** Terminals still receiving at the end (got every played step). */
-  delivered: number;
-  /** Terminals dropped mid-run (disconnected / taken over). */
-  dropped: number;
-  /** Terminals skipped up front because they were not connected. */
-  skipped: number;
-  /** Steps played before the run ended. */
-  stepsPlayed: number;
-  /** Steps in the macro. */
-  totalSteps: number;
-}
-
-/** The summary toast for a finished multi-target run. */
-export interface MacroFanoutSummary {
-  /** `success` only when every requested terminal got the whole macro. */
-  kind: "success" | "info" | "error";
-  /**
-   * The toast title. An `error` one is the error toast title, so it names the
-   * outcome or says "Couldn't …" (#7012); macroFanout.test.ts checks each.
-   */
-  message: string;
-  description?: string;
-}
-
-function plural(n: number, word: string): string {
-  return `${n} ${word}${n === 1 ? "" : "s"}`;
-}
-
 /**
- * Summarise a multi-target run. Anything short of "every requested terminal got
- * every step" is reported as an error toast (which persists until dismissed), so
- * a partially-applied fleet change is never mistaken for a clean run.
+ * A typed-keys run's end as the result a step-by-step run reports, for the
+ * one run summary and failed-run toast (#8583): a terminal that stopped
+ * accepting input failed with the `disconnected` kind, after the parts it
+ * typed; one never started (`undefined`) or stopped was canceled. A **pure** helper.
  */
-export function describeMacroFanoutOutcome(
-  macroName: string,
-  o: MacroFanoutOutcome
-): MacroFanoutSummary {
-  const problems: string[] = [];
-  if (o.skipped > 0) problems.push(`${o.skipped} skipped (not connected)`);
-  if (o.dropped > 0) problems.push(`${o.dropped} stopped early (disconnected while it ran)`);
-  const detail = problems.length > 0 ? problems.join(" · ") : undefined;
-
-  if (o.status === "cancelled") {
+export function typedKeysResult(
+  status: MacroPlaybackStatus | undefined,
+  outcome: { stepsPlayed: number },
+  total: number
+): WorkflowRunResult {
+  if (status === "completed") return { status: "completed", stepsCompleted: outcome.stepsPlayed };
+  if (status === "error") {
     return {
-      // A dropped terminal is a failure and stays visible as one.
-      kind: o.dropped > 0 ? "error" : "info",
-      message: `“${macroName}” stopped`,
-      description: [`Finished on ${o.delivered} of ${plural(o.requested, "terminal")}`, detail]
-        .filter(Boolean)
-        .join(" · "),
+      status: "failed",
+      stepsCompleted: 0,
+      error: "The terminal stopped accepting input",
+      failure: { kind: "disconnected", typed: outcome.stepsPlayed, total },
     };
   }
-  if (o.status === "error") {
-    return {
-      kind: "error",
-      message: `Couldn't finish “${macroName}”: no target terminal is still connected`,
-      description: detail,
-    };
-  }
-  if (problems.length === 0 && o.delivered === o.requested) {
-    return {
-      kind: "success",
-      message: `Ran automation “${macroName}” on ${plural(o.delivered, "terminal")}`,
-    };
-  }
-  return {
-    kind: "error",
-    message: `Ran automation “${macroName}” on ${o.delivered} of ${plural(o.requested, "terminal")}`,
-    description: detail,
-  };
+  return { status: "cancelled", stepsCompleted: 0 };
 }
