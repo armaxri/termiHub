@@ -14,6 +14,7 @@ import {
 } from "@/utils/middleTruncation";
 import { headOverflows } from "@/utils/ellipsisGap";
 import { splitNameAmongSiblingsCached } from "@/utils/siblingSplitCache";
+import { MatchText } from "./MatchText";
 import {
   matchHiddenInHead,
   paintMatch,
@@ -21,6 +22,8 @@ import {
   type MatchRange,
 } from "@/utils/textHighlight";
 import "./ui.css";
+// The highlight a `highlight` prop paints (#6840, #8570).
+import "./MatchText.css";
 
 /** Props for {@link TruncatedText}. */
 export interface TruncatedTextProps {
@@ -140,6 +143,7 @@ export function MiddleCutText({
   keepEnd = MIDDLE_TRUNCATION_TAIL_CHARS,
   tailStart,
   siblings,
+  highlight = null,
 }: {
   text: string;
   keepEnd?: number;
@@ -150,15 +154,37 @@ export function MiddleCutText({
    * sharing their start keeps the word where it parts from them (#6452).
    */
   siblings?: readonly string[];
+  /**
+   * Part of the name a search matched (#8603): painted over the head and tail
+   * with the shared highlight, as {@link TruncatedText}'s `highlight`, so the
+   * cut keeps its DOM; a name too short to cut is marked with `MatchText`.
+   */
+  highlight?: MatchRange | null;
 }): React.ReactElement {
   const { parts, tailRoom } = useNameSplit(text, keepEnd, tailStart, siblings);
   const { head, tail } = parts;
   // The tail starts right at the drawn "…" (#6405).
   const closeGap = useCloseEllipsisGap(tail ? `${head}|${tail}` : "", tailRoom);
-  if (!tail) return <>{text}</>;
+  // Re-painted whenever the cut changes: the ranges point into the head and
+  // tail text nodes; the cut's own box (the head's parent) holds both.
+  const headRef = useRef<HTMLSpanElement | null>(null);
+  const highlightStart = highlight?.start;
+  const highlightEnd = highlight?.end;
+  useLayoutEffect(() => {
+    if (highlightStart === undefined || highlightEnd === undefined || !tail) return undefined;
+    const owner = {};
+    paintMatch(owner, headRef.current?.parentElement ?? null, {
+      start: highlightStart,
+      end: highlightEnd,
+    });
+    return () => paintMatch(owner, null, null);
+  }, [highlightStart, highlightEnd, head, tail]);
+  if (!tail) return <MatchText text={text} match={highlight} />;
   return (
     <>
-      <span className="ui-truncate__head">{head}</span>
+      <span ref={headRef} className="ui-truncate__head">
+        {head}
+      </span>
       <span className="ui-truncate__tail" data-cut="word" ref={closeGap}>
         {tail}
       </span>
@@ -194,6 +220,11 @@ export interface CutNameProps {
    * (#6493). A name in a strip of chips passes `"top"`.
    */
   side?: TooltipSide | "row";
+  /**
+   * Part of the name a search matched (#8603), highlighted the way every
+   * search marks its match (`MatchText`'s look) without touching the cut.
+   */
+  highlight?: MatchRange | null;
 }
 
 /** The rows whose focus shows a cut name's tooltip: menu items and list options. */
@@ -232,6 +263,7 @@ export function CutName({
   siblings,
   tooltip = false,
   side = "row",
+  highlight = null,
 }: CutNameProps): React.ReactElement {
   const ref = useRef<HTMLSpanElement | null>(null);
   const [armed, setArmed] = useState(false);
@@ -285,7 +317,8 @@ export function CutName({
   const shownSide = side === "row" ? (placement?.side ?? "right") : side;
   // Too short to split: the label cuts it at its end if at all, and a plain
   // `title` still names it in full then.
-  if (!cut) return tooltip === false ? <>{text}</> : <span title={content}>{text}</span>;
+  const plain = <MatchText text={text} match={highlight} />;
+  if (!cut) return tooltip === false ? plain : <span title={content}>{plain}</span>;
   const name = (
     <span
       ref={ref}
@@ -294,7 +327,13 @@ export function CutName({
       data-full-text-tooltip={tooltip !== false ? "" : undefined}
       onPointerEnter={tooltip !== false ? handlePointerEnter : undefined}
     >
-      <MiddleCutText text={text} keepEnd={keepEnd} tailStart={tailStart} siblings={siblings} />
+      <MiddleCutText
+        text={text}
+        keepEnd={keepEnd}
+        tailStart={tailStart}
+        siblings={siblings}
+        highlight={highlight}
+      />
     </span>
   );
   if (!armed) return name;

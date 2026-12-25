@@ -182,7 +182,7 @@ for (const viewport of [
 
         await input.fill("zzzz-nothing");
         const empty = page.locator(id("command-palette-empty"));
-        await expect(empty).toContainText("Nothing matches “zzzz-nothing”.");
+        await expect(empty).toContainText("No results match “zzzz-nothing”.");
         await expect(empty).not.toContainText("Open this list any time");
         await expect(page.locator(id("command-palette-search-settings"))).toHaveText(
           "Search settings for “zzzz-nothing”"
@@ -320,7 +320,7 @@ for (const viewport of [
 
         await input.fill("zzzz-nothing");
         const empty = page.locator(id("shortcuts-overlay-empty"));
-        await expect(empty).toContainText("No shortcut matches “zzzz-nothing”.");
+        await expect(empty).toContainText("No shortcuts match “zzzz-nothing”.");
         await expect(page.locator(id("shortcuts-overlay-clear-search"))).toHaveText("Clear search");
         await audit(page, OVERLAY, "shortcuts-no-match");
         await shoot(page, "shortcuts-no-match");

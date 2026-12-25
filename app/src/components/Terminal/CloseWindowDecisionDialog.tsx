@@ -33,8 +33,10 @@ import {
   windowCloseActivityLabel,
   windowCloseActivitySentence,
   windowCloseEndLabel,
+  windowCloseIsAppWide,
   windowCloseOutcomeSentence,
   windowCloseRowOutcome,
+  windowCloseWords,
 } from "@/utils/windowClose";
 import { servicesAtQuitSentence } from "@/utils/servicesAtQuit";
 import { QuitServiceRows } from "./QuitServiceRows";
@@ -81,6 +83,11 @@ import { CutName } from "@/components/ui/TruncatedText";
  * request's `mode` is `"quit"`. Then "Quit" tells the backend this window
  * agrees (the backend exits the app once every window has), "Cancel" cancels
  * the whole quit, and moving tabs is not offered since every window is going.
+ *
+ * A restart termiHub starts ("Restart to update", "Restore and restart", "Undo
+ * and restart", #8569) asks the same question as a quit, in every window, with
+ * the words of that restart: "Restart termiHub to update?" and a red "Restart
+ * and update, end 1 session". Cancel keeps everything and calls the restart off.
  */
 export function CloseWindowDecisionDialog() {
   const request = useAppStore((s) => s.pendingWindowClose);
@@ -105,7 +112,9 @@ export function CloseWindowDecisionDialog() {
   const selected = targetLabel ?? others[0]?.label;
   const canMove = others.length > 0 && Boolean(selected);
 
-  const isQuit = request.mode === "quit";
+  // A quit and a restart termiHub starts (#8569) answer for the whole app.
+  const isQuit = windowCloseIsAppWide(request.mode);
+  const words = windowCloseWords(request.mode);
   const runs = request.runs ?? [];
   const services = request.services ?? [];
 
@@ -244,7 +253,7 @@ export function CloseWindowDecisionDialog() {
   ).length;
   // The destructive button names everything it destroys (#6889): the sessions
   // it ends and the unsaved editors it discards.
-  const endLabel = windowCloseEndLabel(isQuit, endedCount, dirtyCount);
+  const endLabel = windowCloseEndLabel(request.mode ?? "close", endedCount, dirtyCount);
 
   return (
     <Modal
@@ -252,14 +261,14 @@ export function CloseWindowDecisionDialog() {
       onOpenChange={(isOpen) => {
         if (!isOpen) void handleCancel();
       }}
-      title={isQuit ? "Quit termiHub?" : "Close this window?"}
+      title={words.title}
       description={
         count === 0 && dirtyCount === 0 && services.length > 0
-          ? `What ${isQuit ? "quitting" : "closing"} does to the services.`
+          ? `What ${words.doing} does to the services.`
           : count > 0
-            ? `What ${isQuit ? "quitting" : "closing"} does to this window's live sessions.`
+            ? `What ${words.doing} does to this window's live sessions.`
             : `This window has unsaved ${dirtyCount > 0 ? "editors" : "input"} that ${
-                isQuit ? "quitting" : "closing it"
+                isQuit ? words.doing : "closing it"
               } would discard.`
       }
       moreBelowRows=".close-window-decision__row, .oc-row"
@@ -286,12 +295,12 @@ export function CloseWindowDecisionDialog() {
             {recording ? (
               <>
                 <Trash2 className="li close-window-decision__button-icon" aria-hidden="true" />{" "}
-                {isQuit ? "Quit" : "Close"} without saving
+                {words.verb} without saving
               </>
             ) : count === 0 && dirtyCount === 0 && services.length > 0 ? (
               <>
                 <Power className="li close-window-decision__button-icon" aria-hidden="true" />{" "}
-                {isQuit ? "Quit" : "Close"} &amp; stop services
+                {words.verb} &amp; stop services
               </>
             ) : endedCount > 0 ? (
               <>
@@ -307,9 +316,9 @@ export function CloseWindowDecisionDialog() {
                 )}{" "}
                 {endLabel ??
                   (runs.length > 0
-                    ? `${isQuit ? "Quit" : "Close"} and stop ${automationCount(runs.length)}`
+                    ? `${words.verb}${words.verb.includes(" and ") ? "," : " and"} stop ${automationCount(runs.length)}`
                     : isQuit
-                      ? "Quit"
+                      ? words.verb
                       : "Close window")}
               </>
             )}
@@ -352,7 +361,11 @@ export function CloseWindowDecisionDialog() {
           )}
           {count > 0 && (
             <p data-testid="close-window-decision-lead-close">
-              {windowCloseOutcomeSentence(request.sessions, showMove ? 0 : runs.length, isQuit)}
+              {windowCloseOutcomeSentence(
+                request.sessions,
+                showMove ? 0 : runs.length,
+                request.mode ?? "close"
+              )}
             </p>
           )}
           {dirtyCount > 0 && (
@@ -427,7 +440,7 @@ export function CloseWindowDecisionDialog() {
             {rowAction === "move"
               ? `If you move the tabs to ${destination}:`
               : isQuit
-                ? "If you quit:"
+                ? `If you ${words.verb.toLowerCase()}:`
                 : "If you close the window:"}
           </p>
         )}

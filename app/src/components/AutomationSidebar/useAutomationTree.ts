@@ -37,12 +37,14 @@ export const AUTOMATION_ROOT_DROP_ID = "automation-root";
 /** One rendered row of the Automations tree. */
 export type AutomationTreeNode = FolderTreeNode<Automation>;
 
+/** What the search looks at in an automation (#8570): its name first, its description and tags. */
+export function automationSearchFields(automation: Automation): string[] {
+  return [automation.name, automation.description ?? "", ...automation.tags];
+}
+
 /** Whether an automation matches the (normalized) search by name, description or tag. */
 function automationMatches(automation: Automation, query: string): boolean {
-  return textFieldsMatchQuery(
-    [automation.name, automation.description ?? "", ...automation.tags],
-    query
-  );
+  return textFieldsMatchQuery(automationSearchFields(automation), query);
 }
 
 /** What {@link useAutomationTree} gives the Automations list. */

@@ -7,7 +7,6 @@ import {
   RowMenu,
   rowActionsClassName,
   rowClassName,
-  StatusDot,
   TruncatedText,
 } from "@/components/ui";
 import { attemptLabel, attemptTone } from "@/components/Schedules/scheduleStatus";
@@ -17,6 +16,7 @@ import { formatAbsoluteTime, formatDayTime } from "@/utils/formatters";
 import { openRunPicker } from "@/services/contextCommands";
 import { useAppStore } from "@/store/appStore";
 import { nextStepAfterGap } from "./historyFormat";
+import { RunOutcomeIcon } from "./RunOutcomeIcon";
 import { useRevealWhenOpened } from "./useRevealWhenOpened";
 import type { ScheduleGap } from "./historyEntries";
 
@@ -114,7 +114,7 @@ export function HistoryGapRow({ gap, expanded, onToggle, rowRef, rowProps }: His
                     <span className="automation-history__sep" aria-hidden="true">
                       ·
                     </span>
-                    <StatusDot tone={attemptTone(summary.kind)} size="sm" ariaHidden />
+                    <RunOutcomeIcon tone={attemptTone(summary.kind)} />
                     <span className="automation-history__outcome">{label}</span>
                   </span>
                   <span className="automation-history__part" data-part="time">

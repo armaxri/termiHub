@@ -117,3 +117,88 @@ export function concernText(failed: number, notRun: number): string {
     .filter(Boolean)
     .join(", ");
 }
+
+/** The schedule that runs next, as the status bar names it (#8586). */
+export interface NextScheduledRun {
+  name: string;
+  /** ISO time of the run. */
+  at: string;
+  /** Where it runs: the connections' names, or the group's. */
+  targets: string;
+}
+
+/**
+ * The schedule among `schedules` whose next run comes first, or `null` when
+ * none has one. The caller passes only those that can run.
+ */
+export function earliestNextRun<T extends Pick<ScheduleView, "nextRunAt">>(
+  schedules: readonly T[]
+): T | null {
+  let first: T | null = null;
+  let firstAt = Number.POSITIVE_INFINITY;
+  for (const s of schedules) {
+    const at = s.nextRunAt ? Date.parse(s.nextRunAt) : Number.NaN;
+    if (!Number.isNaN(at) && at < firstAt) {
+      first = s;
+      firstAt = at;
+    }
+  }
+  return first;
+}
+
+/** A schedule that is on whose last run needs a look, as the status bar names it. */
+export interface ScheduleConcern {
+  name: string;
+  kind: AttemptKind;
+  /** ISO time it ran, or was due. */
+  when: string;
+  tone: "error" | "warning";
+}
+
+/**
+ * The schedules behind the status bar's "1 failed, 1 not run" (#8586), the
+ * failures first, from the same {@link lastRunAttention} that counts them.
+ */
+export function scheduleConcerns(on: readonly ScheduleView[]): ScheduleConcern[] {
+  const concerns = on.flatMap((s): ScheduleConcern[] => {
+    const tone = lastRunAttention(s);
+    if (!tone || !s.lastResult) return [];
+    const { kind, when } = summarizeAttempt(s.lastResult);
+    return [{ name: s.name, kind, when, tone }];
+  });
+  return [
+    ...concerns.filter((c) => c.tone === "error"),
+    ...concerns.filter((c) => c.tone === "warning"),
+  ];
+}
+
+/**
+ * What the status-bar chip says beyond its count (#8586): what runs next, and
+ * which schedules failed or did not run. "Next: “Nightly” tomorrow 02:00 on
+ * Build Box." The time and the targets are written as the editor's footer
+ * writes them ({@link formatDayTime}, the targets' label).
+ */
+export function scheduleChipDetails(
+  next: NextScheduledRun | null,
+  concerns: readonly ScheduleConcern[],
+  now?: Date
+): string[] {
+  return [
+    ...(next
+      ? [
+          tf("schedule.chip.next", {
+            name: next.name,
+            when: formatDayTime(next.at, now),
+            targets: next.targets,
+          }),
+        ]
+      : []),
+    ...concerns.map((c) =>
+      tf("schedule.chip.attempt", {
+        outcome: attemptLabel(c.kind),
+        name: c.name,
+        when: formatDayTime(c.when, now),
+      })
+    ),
+  ];
+}

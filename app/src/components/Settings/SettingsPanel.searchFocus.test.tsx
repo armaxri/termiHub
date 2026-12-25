@@ -227,7 +227,7 @@ describe("SettingsPanel — reaching the search and hearing it (#7174)", () => {
       await search("zzqqxx-nothing");
       await advance(SETTINGS_SEARCH_ANNOUNCE_DELAY_MS);
       expect(mockedAnnounce).toHaveBeenCalledWith(
-        "No settings or shortcuts match “zzqqxx-nothing”",
+        "No settings or shortcuts match “zzqqxx-nothing”.",
         "polite",
         expect.anything()
       );

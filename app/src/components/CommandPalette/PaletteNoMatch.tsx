@@ -3,6 +3,7 @@ import { Button, EmptyState } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { PICKERS, type PaletteMode } from "./paletteEntry";
 import type { PaletteFallbacks } from "./usePaletteFallbacks";
+import { noResultsLabel } from "@/utils/searchHighlight";
 
 /** Props of {@link PaletteNoMatch}. */
 interface PaletteNoMatchProps {
@@ -24,7 +25,7 @@ export function PaletteNoMatch({
   const { offerSettingsSearch, offerNewConnection, newConnection, searchSettings } = fallbacks;
   return (
     <EmptyState
-      title={mode === "root" ? `Nothing matches “${query.trim()}”.` : PICKERS[mode].empty}
+      title={noResultsLabel(mode === "root" ? "results" : PICKERS[mode].things, query)}
       action={
         offerSettingsSearch ? (
           <>

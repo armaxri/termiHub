@@ -134,6 +134,14 @@ describe("DiagnosticsExportDialog", () => {
     await renderOpen();
     await clickSave();
     expect(byTestId("diagnostics-export-error")?.textContent).toContain("disk full");
+    // A failure line through InlineStatus, with the failure glyph (#8577).
+    expect(byTestId("diagnostics-export-error")?.getAttribute("data-kind")).toBe("error");
+    expect(byTestId("diagnostics-export-error")?.getAttribute("role")).toBe("alert");
+    expect(
+      byTestId("diagnostics-export-error")
+        ?.querySelector("svg.ui-inline-status__icon")
+        ?.getAttribute("class")
+    ).toContain("octagon");
   });
 
   describe("remote agent crash reports (#3574)", () => {

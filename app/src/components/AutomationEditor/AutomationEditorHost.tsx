@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { RunTargetsDialog } from "@/components/Automations/RunTargetsDialog";
 import {
   showHistoryInSidebar,
+  showRunOutputInSidebar,
   useAutomationSections,
 } from "@/components/AutomationSidebar/automationSections";
 import { toast } from "@/components/ui";
@@ -10,6 +11,7 @@ import {
   EDIT_AUTOMATION_EVENT,
   RUN_AUTOMATION_AGAIN_EVENT,
   SHOW_AUTOMATION_RUNS_EVENT,
+  SHOW_RUN_OUTPUT_EVENT,
   type AutomationEventDetail,
 } from "@/store/slices/automationRunActions";
 import { AutomationEditorDialog, type AutomationSaveRequest } from "./AutomationEditorDialog";
@@ -28,6 +30,8 @@ export function AutomationEditorHost() {
   const openScheduleEditor = useAppStore((s) => s.openScheduleEditor);
   // "Save and run" without an active terminal asks where, as the row's Run does.
   const [runOnId, setRunOnId] = useState<string | null>(null);
+  // Run again… of a run that failed on some terminals picks only those (#8583).
+  const [runOnPick, setRunOnPick] = useState<string[] | undefined>(undefined);
   const runOnItems = useMemo(() => {
     const automation = automations.find((a) => a.id === runOnId);
     return automation
@@ -48,11 +52,17 @@ export function AutomationEditorHost() {
       else toast.failure({ title: "Couldn't open the automation", reason: "It no longer exists." });
     };
     const onRuns = (e: Event) => showHistoryInSidebar(idOf(e));
-    const onAgain = (e: Event) => setRunOnId(idOf(e));
+    const onAgain = (e: Event) => {
+      setRunOnPick((e as CustomEvent<AutomationEventDetail>).detail.targetTabIds);
+      setRunOnId(idOf(e));
+    };
     window.addEventListener(RUN_AUTOMATION_AGAIN_EVENT, onAgain);
     window.addEventListener(EDIT_AUTOMATION_EVENT, onEdit);
     window.addEventListener(SHOW_AUTOMATION_RUNS_EVENT, onRuns);
+    // A run's "Show output" asks for its program's output panel (#8584).
+    window.addEventListener(SHOW_RUN_OUTPUT_EVENT, showRunOutputInSidebar);
     return () => {
+      window.removeEventListener(SHOW_RUN_OUTPUT_EVENT, showRunOutputInSidebar);
       window.removeEventListener(RUN_AUTOMATION_AGAIN_EVENT, onAgain);
       window.removeEventListener(EDIT_AUTOMATION_EVENT, onEdit);
       window.removeEventListener(SHOW_AUTOMATION_RUNS_EVENT, onRuns);
@@ -83,6 +93,7 @@ export function AutomationEditorHost() {
         } else if (active?.contentType === "terminal") {
           void runAutomation(id);
         } else {
+          setRunOnPick(undefined);
           setRunOnId(id);
         }
       }
@@ -107,6 +118,7 @@ export function AutomationEditorHost() {
         open={runOnId !== null}
         automations={runOnItems}
         emptyText="This automation no longer exists."
+        pickTabIds={runOnPick}
         onOpenChange={(open) => {
           if (!open) setRunOnId(null);
         }}

@@ -8,7 +8,7 @@ import type {
   VaultImportPreview,
   VaultImportResult,
 } from "@/types/credential";
-import { Modal, Button, RadioGroup, SecretField, toast } from "@/components/ui";
+import { Modal, Button, InlineStatus, RadioGroup, SecretField, toast } from "@/components/ui";
 import { errorMessage } from "@/utils/errorMessage";
 import { getBasename } from "@/utils/paths";
 import { useToastAfterClose } from "@/hooks/useToastAfterClose";
@@ -269,9 +269,7 @@ export function CredentialVaultImportDialog({
         </div>
       )}
       {error && (
-        <p className="credential-vault__error" role="alert" data-testid="vault-import-error">
-          {error}
-        </p>
+        <InlineStatus kind="error" role="alert" message={error} testId="vault-import-error" />
       )}
     </Modal>
   );

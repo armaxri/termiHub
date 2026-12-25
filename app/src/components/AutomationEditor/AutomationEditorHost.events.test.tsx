@@ -76,4 +76,12 @@ describe("the buttons of a failed run's toast", () => {
       reason: "It no longer exists.",
     });
   });
+
+  it("Run again… of a run that failed on some terminals asks with only those picked (#8583)", () => {
+    act(() => failedRunActions("a", { again: true, targets: ["t2"] }).action?.onClick());
+    const dialog = document.querySelector('[data-testid="run-targets-dialog"]');
+    expect(dialog).not.toBeNull();
+    const pick = document.querySelector('[data-testid="run-targets-target-pick"]');
+    expect(pick?.getAttribute("aria-checked")).toBe("true");
+  });
 });

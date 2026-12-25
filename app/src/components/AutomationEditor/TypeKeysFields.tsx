@@ -3,7 +3,7 @@ import { escapeMacroStepData, parseMacroStepText } from "./keysFormat";
 import type React from "react";
 import { flushSync } from "react-dom";
 import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Keyboard, Plus, Trash2 } from "lucide-react";
-import { Button, Field, Input, NumberInput, Select } from "@/components/ui";
+import { Button, Field, InlineStatus, Input, NumberInput, Select } from "@/components/ui";
 import { DEFAULT_FIXED_DELAY_MS, MAX_STEP_DELAY_MS } from "@/services/macroPlayback";
 import type { TypingSpeed } from "@/types/generated/TypingSpeed";
 import { isImeComposing } from "@/utils/imeComposition";
@@ -420,14 +420,13 @@ function KeyRow({
         )}
       </div>
       {error && (
-        <p
-          className="type-keys__error"
-          id={errorId}
+        <InlineStatus
+          kind="error"
           role="alert"
-          data-testid={`automation-editor-keys-error-${id}`}
-        >
-          {error}
-        </p>
+          id={errorId}
+          message={error}
+          testId={`automation-editor-keys-error-${id}`}
+        />
       )}
     </div>
   );

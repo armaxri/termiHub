@@ -389,6 +389,8 @@ const en = {
   "schedule.state.paused": "Paused",
   "schedule.state.next": "Next run {when}",
   "schedule.state.none": "No next run",
+  "schedule.chip.next": "Next: “{name}” {when} on {targets}.",
+  "schedule.chip.attempt": "{outcome}: “{name}” {when}.",
   "schedule.row.what": "{action} on {targets}",
   "schedule.row.whatPrefix": "{action} on",
   "schedule.action.deleted": "Deleted automation",
@@ -1066,6 +1068,8 @@ const en = {
   "automation.stop.allLabel": "Stop {name} on every terminal",
   "automation.stop.all": "Stop all ({count})",
   "automation.stop.target": "Stop on {target}",
+  "automation.toast.stop": "Stop",
+  "automation.toast.hide": "Hide",
   "automation.triggers.on": "Triggers on · {triggers}",
   "automation.triggers.off": "Triggers off · {triggers}",
   "automation.triggers.blocked": "Triggers are on but cannot start it · {triggers}",
@@ -1151,6 +1155,7 @@ const en = {
   "automation.running.typed": "in {tab}, {percent} % typed",
   "automation.running.waiting": "in {tab}, step {step} of {total} waits for you",
   "automation.running.show": "Show {tab}",
+  "automation.finished.ranIn": "Ran “{name}” in {tab}",
   "automation.running.onTerminals": "On {count} terminals",
   "automation.marker.running": "Running",
   "automation.marker.runningCount": "Running {count}",
@@ -1408,7 +1413,6 @@ const en = {
   "service.counts.reconnecting": "{count} reconnecting",
   "service.counts.waiting": "{count} waiting",
   "service.counts.label": "Show only",
-  "service.counts.shown": "{shown} of {total} shown",
   "service.only.running": "Only running services.",
   "service.only.error": "Only errors.",
   "service.only.failing": "Only what runs but fails.",
@@ -1603,6 +1607,13 @@ const en = {
   // middle when it does not fit (#8175): "No {things} match" + "“{query}”.".
   "sidebar.noResults": "No {things} match",
   "sidebar.noResults.query": "“{query}”.",
+  // The one search count (#6840, #8578): beside a list's search, and in a
+  // find bar's count slot at zero. A find bar that steps through its matches
+  // says where it is the way the editor's find does: "2 of 7".
+  "search.count.none": "No matches",
+  "search.count.one": "1 match",
+  "search.count": "{count} matches",
+  "search.position": "{index} of {count}",
   // A Connections search that reads as a host it has not saved (#8467): the
   // no-results block offers the quick connect and a prefilled new connection.
   "sidebar.noResults.connectTo": "Connect to {target}",
@@ -1992,6 +2003,7 @@ const en = {
   "terminalToolbar.record.stop": "Stop recording",
   "terminalToolbar.play.start": "Run automation…",
   "terminalToolbar.play.stop": "Stop automation ({percent} % typed)",
+  "terminalToolbar.play.stopRun": "Stop automation ({progress})",
   "terminalToolbar.chip.broadcast": "Broadcasting",
   "terminalToolbar.chip.logging": "Logging",
   "terminalToolbar.chip.recording": "Stop recording",
@@ -2009,6 +2021,7 @@ const en = {
   "terminalToolbar.chip.recordingStopping": "Stopping…",
   "terminalToolbar.chip.playback": "Stop “{name}” ({percent} % typed)",
   "terminalToolbar.chip.playbackSeveral": "Stop “{name}” in {count} terminals",
+  "terminalToolbar.chip.run": "Stop “{name}” ({progress})",
   // ── What a bare-word choice means (choiceHelp.ts, #6036) ────────────────
   // Same shape as the tunnel types: a summary for the line under the choice,
   // then what it is, how it works and when to pick it.
@@ -2172,6 +2185,23 @@ const en = {
   "restore.prompt.nothingChosen": "Tick at least one tab to reopen it.",
   "restore.prompt.cancel": "Start fresh",
   "restore.prompt.tabCheckbox": "Reopen {title}",
+  // After a crash the prompt says why the tabs closed (#8573).
+  "restore.prompt.crash.title": "Reopen your tabs from before the crash?",
+  "restore.prompt.crash.message.one": "termiHub quit unexpectedly with 1 tab open:",
+  "restore.prompt.crash.message.other": "termiHub quit unexpectedly with {count} tabs open:",
+  // ── Crash notice on the next start (CrashReportNotice, #8573) ──────────
+  // It says plainly what happened and what became of the tabs, per restore mode.
+  "crash.notice.title": "termiHub quit unexpectedly last time.",
+  "crash.notice.saved": "A crash report was saved on this computer. Nothing was sent anywhere.",
+  "crash.notice.tabs.reopened.one": "Your tab was reopened; its shell started fresh.",
+  "crash.notice.tabs.reopened.other": "Your {count} tabs were reopened; shells started fresh.",
+  "crash.notice.tabs.asked.one": "Choose whether to reopen your tab from before the crash.",
+  "crash.notice.tabs.asked.other":
+    "Choose which of your {count} tabs from before the crash to reopen.",
+  "crash.notice.tabs.notReopened.one":
+    "Your tab from last time was not reopened, as set in Settings ▸ Sessions.",
+  "crash.notice.tabs.notReopened.other":
+    "Your {count} tabs from last time were not reopened, as set in Settings ▸ Sessions.",
   // What "Don't ask again" stores is said under it (#8547): Reopen stores
   // "Always", which reopens every tab, not the ticked subset.
   "restore.prompt.remember": "Don't ask again",
@@ -2424,6 +2454,11 @@ const en = {
   // ── Failure toasts that list what failed (#7197) ─────────────────────────
   // The disclosure under the description that lists each item and its reason.
   "toast.details": "Details",
+  // ── The row under a toast stack that holds toasts out of view (#8553) ────
+  "toast.more": "+{count} more",
+  "toast.more.failed": "+{count} more, {failed} failed",
+  "toast.more.label.one": "1 more notification — click to open Recent notifications",
+  "toast.more.label.other": "{count} more notifications — click to open Recent notifications",
   // The names shown in the description before the rest go behind Details.
   "failureList.more": "{names} and {count} more",
   // A connection import where some connections were saved and some were not:
@@ -2524,8 +2559,7 @@ const en = {
   "files.paged.partialOrder": "Sort and filter cover only the loaded entries.",
   // The one file list's empty states (#7911): the File browser and the Transfer panes.
   "files.list.empty": "This folder is empty",
-  "files.list.noMatch": "No files match the filter",
-  "files.paged.noMatch.title": "No match in the first {count} entries",
+  "files.paged.noMatch.title": "No files match in the first {count} entries",
   "files.paged.noMatch.description": "The rest of this folder isn't loaded yet.",
   "files.paged.loadMore": "Load more",
   "files.paged.loading": "Loading…",

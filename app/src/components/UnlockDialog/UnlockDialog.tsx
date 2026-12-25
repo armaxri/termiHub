@@ -344,21 +344,12 @@ export function UnlockDialog({
           onChange={(e) => setPassword(e.target.value)}
           onKeyDown={handleKeyDown}
           autoFocus={!biometricAvailable}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? UNLOCK_ERROR_ID : undefined}
+          error={error || undefined}
+          errorId={UNLOCK_ERROR_ID}
+          errorTestId="unlock-dialog-error"
           data-testid="unlock-dialog-input"
           fieldTestId="unlock-dialog-field"
         />
-        {error && (
-          <p
-            className="unlock-dialog__error"
-            id={UNLOCK_ERROR_ID}
-            role="alert"
-            data-testid="unlock-dialog-error"
-          >
-            {error}
-          </p>
-        )}
       </div>
       <ConfirmDialog
         open={confirmReset}

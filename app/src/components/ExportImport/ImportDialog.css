@@ -17,12 +17,6 @@
   line-height: 1.4;
 }
 
-.import-dialog__error {
-  font-size: var(--font-size-xs);
-  color: var(--color-error);
-  margin: 0;
-}
-
 .import-dialog__success {
   font-size: var(--font-size-sm);
   color: var(--color-success, var(--text-primary));

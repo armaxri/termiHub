@@ -9,7 +9,8 @@ import { isWindows } from "@/utils/platform";
 import { shouldOfferGitBashSetup } from "@/utils/gitBashSetup";
 import { EXPERIMENTAL_SETTING_HINT, EXPERIMENTAL_SETTING_LABEL } from "@/utils/experimentalSetting";
 import { Button, Select, SelectItem, Toggle, toast } from "@/components/ui";
-import { Bug, FileText } from "lucide-react";
+import { FileText } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { GitBashSetupDialog } from "@/components/OpenConnections/GitBashSetupDialog";
 import { setFileLogLevel, getLogFilePath } from "@/services/api";
 import { openReportProblem } from "@/components/Help/reportProblemStore";
@@ -255,7 +256,7 @@ export function GeneralSettings({ settings, onChange, visibleFields }: GeneralSe
                     <Button
                       variant="secondary"
                       size="sm"
-                      icon={<Bug size={ICON_SIZE.sm} />}
+                      icon={<MEANING_ICONS.reportProblem size={ICON_SIZE.sm} />}
                       onClick={openReportProblem}
                       data-testid="settings-report-problem"
                     >

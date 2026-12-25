@@ -1,0 +1,20 @@
+/* The part of a text a search matched (#6840, #8570), the same in every
+   search: a cut name is painted with the CSS Custom Highlight API, so its
+   middle cut keeps its DOM; any other text uses <mark> (MatchText). */
+::highlight(tree-filter-match),
+.search-match {
+  background-color: color-mix(in srgb, var(--accent-color) 35%, transparent);
+  color: inherit;
+}
+
+.search-match {
+  border-radius: var(--radius-xs);
+}
+
+@media (forced-colors: active) {
+  ::highlight(tree-filter-match),
+  .search-match {
+    background-color: Mark;
+    color: MarkText;
+  }
+}

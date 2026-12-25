@@ -93,6 +93,8 @@ describe("appStore — multi-target macro playback", () => {
   const harness = installSessionLifecycleHarness();
 
   beforeEach(() => {
+    // The user is at the window: a finished run in its shown terminal stays quiet (#8582).
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
     useAppStore.setState(useAppStore.getInitialState());
     injected = [];
     registerTerminalInputInjector(async (tabId, data) => {
@@ -141,9 +143,10 @@ describe("appStore — multi-target macro playback", () => {
 
     expect(injected.map(([id]) => id)).toEqual(["a", "b"]);
     expect(toast.success).not.toHaveBeenCalled();
-    expect(toast.error).toHaveBeenCalledWith(
-      "Ran automation “Macro m1” on 2 of 3 terminals",
-      expect.objectContaining({ description: "1 skipped (not connected)" })
+    // The summary a step-by-step run on several terminals shows (#8583).
+    expect(toast.info).toHaveBeenCalledWith(
+      "Ran automation “Macro m1” on 2 terminals",
+      expect.objectContaining({ description: "2 of 2 completed, 1 skipped (not connected)" })
     );
   });
 
@@ -176,9 +179,14 @@ describe("appStore — multi-target macro playback", () => {
       ["b", "one"],
       ["a", "two"],
     ]);
+    // The failed-run toast every run shows (#8583): Run again… and History.
     expect(toast.error).toHaveBeenCalledWith(
-      "Ran automation “Macro m1” on 1 of 2 terminals",
-      expect.objectContaining({ description: "1 stopped early (disconnected while it ran)" })
+      "“Macro m1” failed on title-b",
+      expect.objectContaining({
+        description: expect.stringContaining("1 of 2 completed, 1 failed."),
+        action: expect.objectContaining({ label: "Run again…" }),
+        cancel: expect.objectContaining({ label: "History" }),
+      })
     );
   });
 
@@ -481,8 +489,11 @@ describe("appStore — multi-target macro playback", () => {
     await useAppStore.getState().playMacro("m1", { targetTabIds: ["b"] });
 
     expect(injected).toEqual([["b", "x"]]);
-    // One visible terminal: the typed output is the feedback (#5859).
-    expect(toast.success).not.toHaveBeenCalled();
+    // A single-terminal run: "b" is not the tab in front, so it says where it
+    // ran, not "on 1 terminal" (#8582).
+    expect(vi.mocked(toast.success).mock.calls.map(([title]) => title)).toEqual([
+      "Ran “Macro m1” in title-b",
+    ]);
   });
 });
 
@@ -549,9 +560,6 @@ describe("appStore — multi-target playback drops a target whose injection fail
       "three",
     ]);
     expect(injected.filter(([id]) => id === "b").map(([, d]) => d)).toEqual(["one"]);
-    expect(toast.error).toHaveBeenCalledWith(
-      "Ran automation “Macro m1” on 1 of 2 terminals",
-      expect.anything()
-    );
+    expect(toast.error).toHaveBeenCalledWith("“Macro m1” failed on title-b", expect.anything());
   });
 });

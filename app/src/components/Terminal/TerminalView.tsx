@@ -10,6 +10,8 @@ import {
   useLayoutTabGroups,
 } from "@/store/layoutSelectors";
 import { useProjectedBroadcast } from "@/store/useProjectedBroadcast";
+import { useProjectedWorkflowRun } from "@/store/useProjectedWorkflowRun";
+import { activeTerminalRun, stopRunningAutomation } from "@/utils/automationTabBadge";
 import { TerminalTab } from "@/types/terminal";
 import { getAllLeaves } from "@/utils/panelTree";
 import { closePanelGuarded } from "@/utils/tabGroupCloseGuard";
@@ -36,6 +38,7 @@ import { sessionLoggingStart, sessionLoggingStop, sessionLoggingStatus } from "@
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendWarn } from "@/utils/frontendLog";
 import { withActionAccelerator } from "@/services/keybindings";
+import { splitActivePanel } from "@/services/panelFocus";
 import {
   OPEN_RUN_AUTOMATION_EVENT,
   type OpenRunPickerDetail,
@@ -87,7 +90,6 @@ export function TerminalView() {
   );
 
   const addLocalShellTab = useAppStore((s) => s.addLocalShellTab);
-  const splitPanel = useAppStore((s) => s.splitPanel);
   const rootPanel = useLayoutRenderTree();
   const activePanelId = useActivePanelId();
   const toggleSidebar = useAppStore((s) => s.toggleSidebar);
@@ -103,6 +105,13 @@ export function TerminalView() {
   const macroPlayback = useAppStore((s) => s.macroPlayback);
   const runAutomation = useAppStore((s) => s.runAutomation);
   const cancelMacroPlayback = useAppStore((s) => s.cancelMacroPlayback);
+  const cancelMacroPlaybackOnTab = useAppStore((s) => s.cancelMacroPlaybackOnTab);
+  const cancelWorkflowRun = useAppStore((s) => s.cancelWorkflowRun);
+  // The automation the toolbar stops (#8581): the playback that types keys, or
+  // the step-by-step run in the active terminal; both stop the one shared way.
+  const { workflowRuns } = useProjectedWorkflowRun();
+  const activeTabId = useAppStore((s) => getActiveTab(s)?.id ?? null);
+  const toolbarRun = activeTerminalRun(macroPlayback, workflowRuns, activeTabId);
   // Open for one automation (the palette, without a terminal) or to pick one.
   const [runDialog, setRunDialog] = useState<OpenRunPickerDetail | null>(null);
   const runItems = useMemo(
@@ -129,7 +138,6 @@ export function TerminalView() {
     const tab = getActiveTab(s);
     return isSerialTerminalTab(tab, serialLineStates) ? tab.sessionId : null;
   });
-  const activeSerialTabId = useAppStore((s) => getActiveTab(s)?.id ?? null);
   // From the keybinding service so the hint shows the platform default and any
   // user override (#4374) — never a hand-built, platform-sniffed string.
   const sidebarToggleTitle = withActionAccelerator(
@@ -277,11 +285,11 @@ export function TerminalView() {
   };
 
   const handleSplitHorizontal = () => {
-    splitPanel("horizontal");
+    splitActivePanel("horizontal");
   };
 
   const handleSplitVertical = () => {
-    splitPanel("vertical");
+    splitActivePanel("vertical");
   };
 
   const handleClosePanel = () => {
@@ -408,12 +416,18 @@ export function TerminalView() {
               recordingLabel={recordingLabel}
               recording={recording !== null}
               onToggleRecording={toggleRecording}
-              playback={macroPlayback}
+              run={toolbarRun}
               onRunAutomation={() => setRunDialog({})}
-              onStopPlayback={cancelMacroPlayback}
+              onStopRun={() =>
+                toolbarRun &&
+                stopRunningAutomation(
+                  { cancelWorkflowRun, cancelMacroPlayback, cancelMacroPlaybackOnTab },
+                  toolbarRun.stop
+                )
+              }
               serialTab={
-                activeSerialSessionId && activeSerialTabId
-                  ? { id: activeSerialTabId, sessionId: activeSerialSessionId }
+                activeSerialSessionId && activeTabId
+                  ? { id: activeTabId, sessionId: activeSerialSessionId }
                   : null
               }
             />

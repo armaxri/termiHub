@@ -60,7 +60,32 @@ pub enum AutomationRunOrigin {
     RunByAutomation,
 }
 
-/// One persisted, metadata-only record of a finished run on one terminal.
+/// Which stream a program printed a line of its [`AutomationRun::output`] on.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[serde(rename_all = "lowercase")]
+pub enum AutomationRunOutputStream {
+    /// Standard output.
+    Stdout,
+    /// Standard error.
+    Stderr,
+}
+
+/// One line a "Run local process" step's program printed (#8584).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[serde(rename_all = "camelCase")]
+pub struct AutomationRunOutputLine {
+    /// The stream it was printed on.
+    pub stream: AutomationRunOutputStream,
+    /// The line, without its newline.
+    pub text: String,
+}
+
+/// One persisted record of a finished run on one terminal: its metadata and
+/// the last lines a "Run local process" step's program printed (#8584).
 /// Never stores the typed input or the terminal output.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -135,6 +160,11 @@ pub struct AutomationRun {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub started_by_name: Option<String>,
+    /// For a run whose step started a local program: the last lines it
+    /// printed, oldest first (#8584). Empty when it started none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(test, ts(as = "Option<Vec<AutomationRunOutputLine>>", optional))]
+    pub output: Vec<AutomationRunOutputLine>,
 }
 
 /// What the migration last saw of one legacy run-history file.
@@ -229,6 +259,7 @@ pub fn from_macro_run(run: &MacroRun, macro_ids: &HashMap<String, String>) -> Au
         },
         started_by_run_id: None,
         started_by_name: None,
+        output: Vec::new(),
     }
 }
 
@@ -267,6 +298,7 @@ pub fn from_workflow_run(run: &WorkflowRun) -> AutomationRun {
         },
         started_by_run_id: None,
         started_by_name: None,
+        output: Vec::new(),
     }
 }
 

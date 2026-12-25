@@ -1,8 +1,8 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { DndContext, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import { DndContext, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { Button } from "@/components/ui";
-import { ReleaseScopedPointerSensor } from "@/utils/releaseScopedPointerSensor";
+import { DND_KEYBOARD_ROUTE, useDndSetup } from "@/components/ui/dndSetup";
 import { AddStepMenu } from "./AddStepMenu";
 import { duplicateStepDraft, toStepDraft, type StepDraft } from "./automationDraft";
 import { useStepEditor, type StepListProps } from "./stepEditorContext";
@@ -19,11 +19,6 @@ const FOCUS_SELECTOR: Record<PendingFocus["target"], string> = {
   grip: ".automation-step__grip",
   toggle: ".automation-step__toggle",
   field: ".automation-step__body :is(input, textarea, button):not(.type-keys__more)",
-};
-
-/** Drag instructions for a screen reader: the handle reorders with the arrows. */
-const DRAG_INSTRUCTIONS = {
-  draggable: "Press the Up or Down arrow key to move the step.",
 };
 
 /** The pointer sensor's options, one object for every render: dnd-kit memoises a sensor on its
@@ -47,7 +42,11 @@ export function StepList({ steps, onChange, nested }: StepListProps) {
   const [gap, setGap] = useState<{ at: number; below?: string } | null>(null);
   // That row, until the menu has closed: its focus goes back there.
   const askedBy = useRef<string | null>(null);
-  const sensors = useSensors(useSensor(ReleaseScopedPointerSensor, POINTER_SENSOR_OPTIONS));
+  // The arrow keys on a step's handle move it (#8589).
+  const dnd = useDndSetup({
+    pointer: POINTER_SENSOR_OPTIONS,
+    keyboardRoute: DND_KEYBOARD_ROUTE.stepArrows,
+  });
   const ids = useMemo(() => steps.map((s) => s.uid), [steps]);
   const base = nested ? `${nested.parent}-${nested.list}` : undefined;
 
@@ -190,11 +189,7 @@ export function StepList({ steps, onChange, nested }: StepListProps) {
         </span>
       )}
       {steps.length > 0 && (
-        <DndContext
-          sensors={sensors}
-          onDragEnd={handleDragEnd}
-          accessibility={{ screenReaderInstructions: DRAG_INSTRUCTIONS }}
-        >
+        <DndContext {...dnd} onDragEnd={handleDragEnd}>
           <SortableContext items={ids} strategy={verticalListSortingStrategy}>
             <ul
               className="automation-steps__list"

@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 // Mock the toast hub so we can assert the aggregate restore summary without real DOM toasts.
 const toastSuccess = vi.fn((_message: unknown, _opts?: unknown) => undefined);
 const toastError = vi.fn((_message: unknown, _opts?: unknown) => undefined);
+const toastWarning = vi.fn((_message: unknown, _opts?: unknown) => undefined);
 const toastInfo = vi.fn((_message: unknown, _opts?: unknown) => undefined);
 vi.mock("@/components/ui", () => ({
   toast: {
@@ -10,8 +11,9 @@ vi.mock("@/components/ui", () => ({
       opts === undefined ? toastSuccess(message) : toastSuccess(message, opts),
     error: (message: unknown, opts?: unknown) =>
       opts === undefined ? toastError(message) : toastError(message, opts),
-    info: (message: unknown, opts?: unknown) =>
-      opts === undefined ? toastInfo(message) : toastInfo(message, opts),
+    warning: (message: unknown, opts?: unknown) =>
+      opts === undefined ? toastWarning(message) : toastWarning(message, opts),
+    info: (m: unknown, o?: unknown) => (o === undefined ? toastInfo(m) : toastInfo(m, o)),
     loading: vi.fn(() => "toast-id"),
     dismiss: vi.fn(),
   },
@@ -120,24 +122,29 @@ describe("partial-restore summary", () => {
 
     // No summary until every tab in the cohort has settled.
     expect(toastSuccess).not.toHaveBeenCalled();
-    expect(toastInfo).not.toHaveBeenCalled();
+    expect(toastWarning).not.toHaveBeenCalled();
 
     // Two connect, one fails.
     useAppStore.getState().setTabSessionId(ids[0], "sess-a");
     useAppStore.getState().setTabSessionId(ids[1], "sess-b");
-    expect(toastInfo).not.toHaveBeenCalled();
+    expect(toastWarning).not.toHaveBeenCalled();
     expect(toastSuccess).not.toHaveBeenCalled();
 
     useAppStore.getState().setTerminalDisconnectWithError(ids[2], "connection refused");
     await restore.flush();
 
-    // Exactly one aggregate summary, and it is the partial (info) variant.
-    expect(toastInfo).toHaveBeenCalledTimes(1);
+    // Exactly one aggregate summary, and it is the partial (warning) variant.
+    expect(toastWarning).toHaveBeenCalledTimes(1);
     expect(toastSuccess).not.toHaveBeenCalled();
-    const msg = String(toastInfo.mock.calls[0][0]);
+    const msg = String(toastWarning.mock.calls[0][0]);
     expect(msg).toContain("2"); // restored count (M - K)
     expect(msg).toContain("3"); // total
     expect(msg).toContain("1"); // failed count
+    // It names the failed tab (#8555), and never shows as a vanishing info toast.
+    expect(toastInfo).not.toHaveBeenCalled();
+    const opts = toastWarning.mock.calls[0][1] as { description?: string; duration?: number };
+    expect(opts.description).toBe("“Shell C”");
+    expect(opts.duration).toBeUndefined();
   });
 
   it("raises one success summary when every restored tab connects", async () => {
@@ -152,7 +159,7 @@ describe("partial-restore summary", () => {
     await restore.flush();
 
     expect(toastSuccess).toHaveBeenCalledTimes(1);
-    expect(toastInfo).not.toHaveBeenCalled();
+    expect(toastWarning).not.toHaveBeenCalled();
     expect(String(toastSuccess.mock.calls[0][0])).toContain("3");
   });
 
@@ -173,7 +180,7 @@ describe("partial-restore summary", () => {
     await restore.flush();
 
     expect(toastSuccess).toHaveBeenCalledTimes(1);
-    expect(toastInfo).not.toHaveBeenCalled();
+    expect(toastWarning).not.toHaveBeenCalled();
   });
 
   it("does not summarize session-id changes that are outside a restore cohort", async () => {
@@ -187,6 +194,6 @@ describe("partial-restore summary", () => {
     await restore.flush();
 
     expect(toastSuccess).not.toHaveBeenCalled();
-    expect(toastInfo).not.toHaveBeenCalled();
+    expect(toastWarning).not.toHaveBeenCalled();
   });
 });

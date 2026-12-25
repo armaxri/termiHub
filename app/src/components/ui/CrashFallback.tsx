@@ -1,4 +1,4 @@
-import { Copy, FileArchive, MessageSquareWarning } from "lucide-react";
+import { Copy } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { Disclosure } from "./Disclosure";
 import { useState } from "react";
@@ -157,7 +157,7 @@ export function CrashFallback({
           {onReport && (
             <Button
               variant="secondary"
-              icon={<MessageSquareWarning size={ICON_SIZE.xs} />}
+              icon={<MEANING_ICONS.reportProblem size={ICON_SIZE.xs} />}
               onClick={onReport}
               data-testid={`${testId}-report`}
             >
@@ -167,7 +167,7 @@ export function CrashFallback({
           {onExportDiagnostics && (
             <Button
               variant="secondary"
-              icon={<FileArchive size={ICON_SIZE.xs} />}
+              icon={<MEANING_ICONS.exportDiagnostics size={ICON_SIZE.xs} />}
               onClick={onExportDiagnostics}
               errorToast={false}
               successFlash={false}

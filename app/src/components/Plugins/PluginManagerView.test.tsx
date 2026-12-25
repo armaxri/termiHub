@@ -255,6 +255,29 @@ describe("PluginManagerView (#1997)", () => {
     expect(search.getAttribute("placeholder")).toBe("Search plugins");
   });
 
+  it("says why and how many matched, as every sidebar search (#8570)", () => {
+    useAppStore.setState({
+      plugins: [
+        plugin("k8s", "Kubernetes Exec", "1.2.0", "active"),
+        plugin("aws", "AWS Tools", "1.0.0", "active"),
+      ],
+    });
+    render();
+    const search = container.querySelector<HTMLInputElement>('[data-testid="plugin-search"]')!;
+    const setter = Object.getOwnPropertyDescriptor(
+      window.HTMLInputElement.prototype,
+      "value"
+    )!.set!;
+    act(() => {
+      setter.call(search, "kube");
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const count = container.querySelector('[data-testid="plugin-search-count"]');
+    expect(count?.textContent).toBe("1 match");
+    // The name matched: no second line under it.
+    expect(container.querySelector('[data-testid="search-hit-plugin-row-k8s"]')).toBeNull();
+  });
+
   it("says no plugin matches, with its own test id and Clear search (#7904)", () => {
     useAppStore.setState({ plugins: [plugin("k8s", "Kubernetes Exec", "1.2.0", "active")] });
     render();

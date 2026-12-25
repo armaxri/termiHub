@@ -1,7 +1,8 @@
 import { useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { Layers, X } from "lucide-react";
-import { DndContext, DragEndEvent, useSensor, useSensors } from "@dnd-kit/core";
-import { ReleaseScopedPointerSensor } from "@/utils/releaseScopedPointerSensor";
+import { DndContext, DragEndEvent } from "@dnd-kit/core";
+import { DND_KEYBOARD_ROUTE, useDndSetup } from "@/components/ui/dndSetup";
+import { pointerDragAttributes } from "@/components/ui/dragAttributes";
 import { SortableContext, horizontalListSortingStrategy, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useAppStore } from "@/store/appStore";
@@ -103,7 +104,12 @@ export function TabGroupChips() {
     return tabGroups.filter((g) => !hidden.has(g.id));
   }, [tabGroups, hiddenIds]);
 
-  const sensors = useSensors(useSensor(ReleaseScopedPointerSensor, POINTER_SENSOR_OPTIONS));
+  // A chip moves from the keyboard through its menu's Move left/right (#8589).
+  const dnd = useDndSetup({
+    pointer: POINTER_SENSOR_OPTIONS,
+    keyboardRoute: DND_KEYBOARD_ROUTE.menu,
+    nameOf: (item) => tabGroups.find((g) => g.id === item.id)?.name,
+  });
 
   const handleDragEnd = useCallback(
     (event: DragEndEvent) => {
@@ -128,7 +134,7 @@ export function TabGroupChips() {
   return (
     <div className="tab-group-chips" data-testid="tab-group-chips" ref={setStrip}>
       {showChips && (
-        <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
+        <DndContext {...dnd} onDragEnd={handleDragEnd}>
           <SortableContext
             items={visibleGroups.map((g) => g.id)}
             strategy={horizontalListSortingStrategy}
@@ -543,7 +549,7 @@ function TabGroupChip({
           <button
             ref={setNodeRef}
             style={style}
-            {...attributes}
+            {...pointerDragAttributes(attributes)}
             {...listeners}
             className={`tab-group-chip${isActive ? " tab-group-chip--active" : ""}${isDropTarget ? " tab-group-chip--drop-target" : ""}`}
             onClick={onClick}

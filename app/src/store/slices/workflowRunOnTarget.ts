@@ -9,8 +9,7 @@
  * and surfaces progress, retries, and the outcome as a toast.
  */
 import { markAutomationInput } from "@/services/automationTypingMarks";
-import { stepFullLabel, stepLabel } from "@/components/AutomationEditor/stepText";
-import { toast } from "@/components/ui";
+import { toast, type ToastOptions } from "@/components/ui";
 import {
   claimWorkflowRunToast,
   collapseWorkflowRunOutcome,
@@ -51,7 +50,6 @@ import {
   type WorkflowParamValues,
 } from "@/services/workflowRunner";
 import type { Automation } from "@/types/generated/Automation";
-import type { AutomationStep } from "@/types/generated/AutomationStep";
 import type { AutomationRun } from "@/types/generated/AutomationRun";
 import type { AutomationRunOrigin } from "@/types/generated/AutomationRunOrigin";
 import type { Workflow } from "@/types/workflow";
@@ -67,8 +65,7 @@ import {
 import { t, tf } from "@/i18n/catalog";
 import { LOCAL_PROCESS_REASON } from "@/utils/localProcessGate";
 import type { AppState } from "../appStore";
-import { collectLiveTabs, getComposedLayout } from "../layoutHelpers";
-import { findLeafByTab } from "@/utils/panelTree";
+import { collectLiveTabs } from "../layoutHelpers";
 import { currentSettingsView } from "../settingsBridge";
 import {
   appendWorkflowOutputLine,
@@ -79,14 +76,12 @@ import {
   dispatchWorkflowStepAdvanced,
   ensureWorkflowSubscribed,
   openWorkflowOutputContent,
+  runOutputHeld,
+  runOutputTail,
   setWorkflowOutputProcessResult,
 } from "../workflowRunBridge";
-import {
-  automationStepAt,
-  failedRunActions,
-  failedStepPath,
-  stepPathNumber,
-} from "./automationRunActions";
+import { failedRunActions, showRunOutputLink } from "./automationRunActions";
+import { ranBefore, stepWhat, toastFailedRun } from "./failedRunToast";
 import { describeFailedRun } from "@/components/AutomationSidebar/runFailureText";
 import { automationForRun, recordAutomationRun } from "./automationStoreState";
 import { collectNestedRun, nestedRunRecord, workflowToAutomation } from "./automationViews";
@@ -94,6 +89,9 @@ import type { LocalProcessAuthDecision, WorkflowRunOutputLine } from "./workflow
 import { notRunBecause, stepProgress } from "@/utils/runProgress";
 import { activeWorkflowRunCount, forgetWorkflowRun, holdWorkflowRun } from "./workflowRunRegistry";
 import { clock } from "@/utils/clock";
+import { stopRunningAutomation } from "@/utils/automationTabBadge";
+import { runProgressToast } from "./runProgressToast";
+import { noticeRunFinished, ranInTerminal, terminalShower, watchingRun } from "./runFinishedNotice";
 import { quoteName } from "@/utils/joinWords";
 
 /**
@@ -193,29 +191,10 @@ export interface WorkflowTargetRun {
 }
 
 /**
- * " (Run command: make)": what a step is, so the user need not count in the
- * editor. Short (#8082): a local process by its program, a long summary cut.
- */
-function stepWhat(step: AutomationStep): string {
-  return ` (${stepLabel(step)})`;
-}
-
-/** The whole step for a toast's details, when {@link stepWhat} had to shorten it (#8082). */
-function stepDetails(step: AutomationStep | undefined): string[] | undefined {
-  if (!step) return undefined;
-  const full = stepFullLabel(step);
-  return full === stepLabel(step) ? undefined : [full];
-}
-
-/** "Step 1 was run." / "Steps 1 to 3 were run.": what a failed run did before. */
-function ranBefore(failedIndex: number, result: WorkflowRunResult): string {
-  if (result.notStarted || failedIndex === 0) return "";
-  return failedIndex === 1 ? "Step 1 was run." : `Steps 1 to ${failedIndex} were run.`;
-}
-
-/**
  * Show the terminal toast for a single-target run's outcome. A clean outcome
- * replaces the previous run's clean outcome; a failure stays (#5675).
+ * replaces the previous run's clean outcome; a failure stays (#5675). A clean
+ * finish the user watched says nothing, and a failure in a background window
+ * asks for attention: the rule every run follows ({@link noticeRunFinished}, #8582).
  */
 export function toastRunOutcome(
   workflowName: string,
@@ -226,12 +205,21 @@ export function toastRunOutcome(
   /** The terminal it ran in. */
   where?: string,
   /** Brings that terminal to the front; absent when it is gone. */
-  showTerminal?: () => void
+  showTerminal?: () => void,
+  /** The user watched it: its terminal is on screen in a focused window ({@link watchingRun}). */
+  watched = false,
+  /** "Show output" of the program it started, while that output is held (#8584). */
+  showOutput?: NonNullable<ToastOptions["link"]>
 ): void {
   const tolerated = result.continuedFailures ?? [];
   if (result.status === "completed" && tolerated.length === 0) {
-    // The terminal output and the run history show it (#5859).
-    toast.dismiss(toastId);
+    // Watched, the terminal output shows it (#5859); else a toast says so (#8582).
+    noticeRunFinished({
+      id: toastId,
+      watched,
+      title: ranInTerminal(workflowName, where ?? "the terminal"),
+      ...(where && showTerminal ? { show: { where, onClick: showTerminal } } : {}),
+    });
   } else if (result.status === "completed") {
     // Completed, but some steps failed and were tolerated via continue-on-error
     // — say so rather than reporting a clean success.
@@ -279,58 +267,25 @@ export function toastRunOutcome(
     if (left !== undefined) keepWorkflowRunFailure(toastId);
     else collapseWorkflowRunOutcome(toastId);
   } else {
-    const index = result.failedStepIndex ?? result.stepsCompleted;
-    // Inside a conditional or loop, the step in it (#8326).
-    const path = automation
-      ? failedStepPath(automation.steps, index, result.failedStepPath)
-      : undefined;
-    const step = automation && path ? automationStepAt(automation.steps, path) : undefined;
-    // What the step is, so the user need not count in the editor (#6026).
-    const what = step ? stepWhat(step) : "";
-    // One wording of why and what next, shared with the History (#7158).
-    const words = describeFailedRun(result);
-    // Run again… when nothing in the automation needs changing; else its editor,
-    // opened at the step that failed (#8295).
-    const actions = automation
-      ? failedRunActions(automation.id, {
-          again: words?.retryable === true,
-          fixInStep: words?.fixInStep === true,
-          step:
-            step && !result.notStarted
-              ? { path: path ?? String(index), ...(words?.reason ? { note: words.reason } : {}) }
-              : undefined,
-        })
-      : {};
-    toast.failure({
-      title: result.notStarted
-        ? `“${workflowName}” was not run`
-        : `“${workflowName}” failed at step ${path ? stepPathNumber(path) : index + 1}${what}`,
-      reason: [ranBefore(index, result), words?.reason].filter(Boolean).join(" ") || undefined,
-      next: words?.next ?? undefined,
-      // The whole command line, which the title names by its program only.
-      details: result.notStarted ? undefined : stepDetails(step),
+    // The one failed-run toast every run shows (#8583). Without the automation,
+    // the step it got to stands for the step that failed.
+    toastFailedRun({
+      name: workflowName,
       id: toastId,
-      ...actions,
+      automation,
+      failed: [
+        {
+          result: {
+            ...result,
+            failedStepIndex: result.failedStepIndex ?? result.stepsCompleted,
+          },
+          ...(where ? { title: where } : {}),
+        },
+      ],
+      // Its program's output, when the run held some (#8584).
+      ...(showOutput ? { link: showOutput } : {}),
     });
-    keepWorkflowRunFailure(toastId);
   }
-}
-
-/** Brings `tabId` to the front of its panel; `undefined` when it is not in the layout. */
-function terminalShower(get: () => AppState, tabId: string): (() => void) | undefined {
-  const leafOf = () => {
-    try {
-      return findLeafByTab(getComposedLayout(get()).rootPanel, tabId);
-    } catch {
-      // No layout to look in (headless tests): nothing to show.
-      return null;
-    }
-  };
-  if (!leafOf()) return undefined;
-  return () => {
-    const leaf = leafOf();
-    if (leaf) get().setActiveTab(tabId, leaf.id);
-  };
 }
 
 /**
@@ -531,7 +486,7 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
     });
     set({ localProcessPrompt: null });
     if (!fanout && decision !== "cancel") {
-      toast.loading(`Running automation “${workflow.name}”…`, { id: toastId });
+      showProgress();
     }
 
     if (decision === "cancel") {
@@ -616,7 +571,9 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
     // (dispatched below); its streamed lines/exitCode/timedOut are frontend-
     // owned and live in the bridge's content store (#2206 reducer-removal).
     let lineSeq = 0;
-    openWorkflowOutputContent(workflowId, runId);
+    // The step that started it names the panel; the History record shows its
+    // last lines (#8584).
+    openWorkflowOutputContent(workflowId, runId, { step: completedSteps + 1, historyRunId });
     await dispatchWorkflowOutputOpened({
       runId,
       workflowId,
@@ -624,6 +581,8 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
       program,
       args,
     });
+    // The progress toast offers "Show output" from now on (#8584).
+    if (!fanout) showProgress(stepNote(completedSteps));
 
     // Reuse the exact streamed-output events #1857 already emits (keyed by
     // run id): each line lands in the LogViewer AND the inline surface.
@@ -770,6 +729,13 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
     targetLabel || collectLiveTabs(get()).find((x) => x.id === targetTabId)?.title || "Terminal";
   const stepNote = (completed: number): string =>
     `${stepProgress(completed, total)} in ${tabTitle}`;
+  // The progress toast (#8581): Stop takes the one path every Stop takes.
+  const showProgress = runProgressToast({
+    id: toastId,
+    title: `Running automation “${workflow.name}”…`,
+    onStop: () => stopRunningAutomation(get(), { kind: "workflow", runId }),
+    link: () => (runOutputHeld(runId) ? showRunOutputLink() : undefined),
+  });
   // Captured at the start so the persisted history record carries the
   // real run duration; `triggeredBy` defaults to a manual launch.
   let startedAt = "";
@@ -802,10 +768,7 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
     const beside = activeWorkflowRunCount() > 0;
     if (!fanout) {
       claimWorkflowRunToast(toastId);
-      toast.loading(`Running automation “${workflow.name}”…`, {
-        id: toastId,
-        description: stepNote(0),
-      });
+      showProgress(stepNote(0));
       // Clear any prior run's frontend-owned streamed content when a fresh run
       // starts; a new panel is created lazily only if this run spawns a local
       // process (#1865). The projected panel is reset by `runStarted` below. A
@@ -861,10 +824,7 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
         fanout.onProgress?.(completed);
         return;
       }
-      toast.loading(`Running automation “${workflow.name}”…`, {
-        id: toastId,
-        description: stepNote(completed),
-      });
+      showProgress(stepNote(completed));
     },
     // Per-step error handling: surface each retry in the progress
     // toast and the LogViewer, and log every tolerated failure.
@@ -882,10 +842,7 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
         fanout.onProgress?.(event.stepIndex, retryNote);
         return;
       }
-      toast.loading(`Running automation “${workflow.name}”…`, {
-        id: toastId,
-        description: retryNote,
-      });
+      showProgress(retryNote);
     },
     // A `run-automation` step's callee gets its own history record, labeled
     // "Run by another automation", on the same terminal (#5818, slice 9).
@@ -941,6 +898,9 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
       targetLabel: targetLabel || undefined,
       origin: triggeredBy,
     };
+    // What its program printed last, so its History can say it (#8584).
+    const output = runOutputTail(runId);
+    if (output.length > 0) runRecord.output = output;
     for (const nested of nestedRuns.values()) recordAutomationRun(set, nested, "workflow");
     recordAutomationRun(set, runRecord, "workflow");
 
@@ -965,7 +925,9 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
         toastId,
         automation,
         tabTitle,
-        result.lineLeftAt === undefined ? undefined : terminalShower(get, targetTabId)
+        terminalShower(get, targetTabId),
+        watchingRun(get(), [targetTabId]),
+        runOutputHeld(runId) ? showRunOutputLink() : undefined
       );
     }
     return { ...result, historyRunId: runRecord.id };

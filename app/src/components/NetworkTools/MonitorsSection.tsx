@@ -7,6 +7,7 @@ import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { useAppStore } from "@/store/appStore";
 import { networkHttpMonitorUpdate } from "@/services/networkApi";
 import type { HttpMonitorState } from "@/types/network";
+import type { SearchHit } from "@/utils/searchHighlight";
 import { SidebarEmptyState, toast } from "@/components/ui";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
 import { useInlineRename } from "@/hooks/useInlineRename";
@@ -50,6 +51,8 @@ interface MonitorsSectionProps {
   sectionRef: Ref<HTMLDivElement>;
   /** Start the one delete flow for a monitor (#7909). */
   requestDelete: (monitor: HttpMonitorState) => void;
+  /** Why a monitor matched the sidebar search (#8570). */
+  hitOf: (monitor: HttpMonitorState) => SearchHit;
 }
 
 /**
@@ -64,6 +67,7 @@ export function MonitorsSection({
   section: monitorsSection,
   sectionRef,
   requestDelete: requestMonitorDelete,
+  hitOf,
 }: MonitorsSectionProps) {
   // The monitor just saved on the monitor page shows the shared mark (#8029).
   const justSaved = useJustSavedRowOf("monitors", (id) =>
@@ -268,6 +272,7 @@ export function MonitorsSection({
                         onEdit={handleEditMonitor}
                         runsOn={runsOnOf(m)}
                         siblingNames={monitorNames}
+                        searchHit={hitOf(m)}
                       />
                     );
                   })}

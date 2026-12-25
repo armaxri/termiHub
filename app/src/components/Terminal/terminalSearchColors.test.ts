@@ -45,7 +45,7 @@ describe("terminalSearchColors", () => {
 
       it("returns solid #rrggbb colours only (an xterm decoration requirement)", () => {
         for (const [key, value] of Object.entries(colors)) {
-          if (key === "minContrast" || value === undefined) continue;
+          if (key === "minContrast" || key === "matchTintShare" || value === undefined) continue;
           expect(value, key).toMatch(/^#[0-9a-f]{6}$/);
         }
       });

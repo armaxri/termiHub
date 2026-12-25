@@ -7,6 +7,7 @@ import type { RestoreTabInfo } from "@/utils/restoreMode";
 import { KEEPS_IN_BACKGROUND } from "@/utils/windowClose";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { t, tf } from "@/i18n/catalog";
+import { useStartupRestoreStore } from "@/utils/startupRestore";
 import "./SessionRestoreDialog.css";
 import { CutName } from "@/components/ui/TruncatedText";
 
@@ -55,6 +56,9 @@ function isTabChecked(tab: RestoreTabInfo, override: boolean | undefined): boole
  * Composes the shared {@link ConfirmDialog}: "Reopen" is the primary confirm,
  * "Start fresh" is the cancel, and the opt-out rides the `dontAskAgain` slot.
  *
+ * After a crash (#8573) the title and the message say so: "Reopen your tabs
+ * from before the crash?" and "termiHub quit unexpectedly with 3 tabs open".
+ *
  * Escape / backdrop click are a *defer*, not "Start fresh" (#5155): they route
  * to `deferRestorePrompt`, which keeps the stored session, ignores "Don't ask
  * again", and asks again on the next launch.
@@ -64,6 +68,7 @@ export function SessionRestoreDialog(): React.ReactElement | null {
   const confirmRestorePrompt = useAppStore((s) => s.confirmRestorePrompt);
   const dismissRestorePrompt = useAppStore((s) => s.dismissRestorePrompt);
   const deferRestorePrompt = useAppStore((s) => s.deferRestorePrompt);
+  const crashed = useStartupRestoreStore((s) => s.crashedLastTime);
   const [remember, setRemember] = useState(false);
   const [overrides, setOverrides] = useState<Record<number, boolean>>({});
 
@@ -78,15 +83,19 @@ export function SessionRestoreDialog(): React.ReactElement | null {
       : selectedCount === 0
         ? t("restore.prompt.confirmNone")
         : tf("restore.prompt.confirmSelected", { count: selectedCount });
-  const message =
-    tabCount === 1
+  // #8573: after a crash the prompt says the crash was why the tabs closed.
+  const message = crashed
+    ? tabCount === 1
+      ? t("restore.prompt.crash.message.one")
+      : tf("restore.prompt.crash.message.other", { count: tabCount })
+    : tabCount === 1
       ? t("restore.prompt.message.one")
       : tf("restore.prompt.message.other", { count: tabCount });
 
   return (
     <ConfirmDialog
       open
-      title={t("restore.prompt.title")}
+      title={t(crashed ? "restore.prompt.crash.title" : "restore.prompt.title")}
       description={t("restore.prompt.description")}
       message={message}
       confirmLabel={confirmLabel}

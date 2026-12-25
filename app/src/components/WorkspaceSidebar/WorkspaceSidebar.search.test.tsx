@@ -73,6 +73,18 @@ describe("WorkspaceSidebar — the one sidebar search (#8161)", () => {
     expect(el("workspace-search")).toBeNull();
   });
 
+  it("says why and how many matched, as every sidebar search (#8570)", () => {
+    render(workspaces);
+    type("production");
+    expect(el("workspace-search-count")?.textContent).toBe("2 matches");
+    // "Production" matched on its name: no second line.
+    expect(el("search-hit-workspace-item-ws-1")).toBeNull();
+    // "Lab" matched on its description, which shows with its match marked.
+    const line = el("search-hit-workspace-item-ws-3");
+    expect(line?.textContent).toBe("Production mirror");
+    expect(line?.querySelector("mark.search-match")?.textContent).toBe("Production");
+  });
+
   it("finds workspaces by name and description, in the user's order", () => {
     render(workspaces);
     type("production");
@@ -114,5 +126,19 @@ describe("WorkspaceSidebar — the one sidebar search (#8161)", () => {
       );
     });
     expect(document.activeElement).toBe(el("workspace-item-ws-3"));
+  });
+
+  it("ArrowDown in the search moves to the first shown row (#8576)", () => {
+    render(workspaces);
+    type("lab");
+    const search = el("workspace-search") as HTMLInputElement;
+    search.focus();
+    act(() => {
+      search.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true })
+      );
+    });
+    expect(document.activeElement).toBe(el("workspace-item-ws-3"));
+    expect(el("workspace-item-ws-3")!.getAttribute("tabindex")).toBe("0");
   });
 });

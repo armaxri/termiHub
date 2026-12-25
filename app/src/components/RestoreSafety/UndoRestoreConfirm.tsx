@@ -3,6 +3,7 @@ import { ConfirmDialog } from "@/components/ui";
 import { restartAfterBackupRestore, undoBackupRestore } from "@/services/api";
 import type { RestoreSafetyNotice as Notice } from "@/types/backup";
 import { undoConfirmText } from "./restoreSafetyText";
+import { confirmAppRestart } from "@/utils/appRestartGuard";
 
 /** The one title of the undo-restore question, wherever it is asked. */
 export const UNDO_RESTORE_TITLE = "Undo restore?";
@@ -10,11 +11,16 @@ export const UNDO_RESTORE_TITLE = "Undo restore?";
 export const UNDO_RESTORE_CONFIRM = "Undo and restart";
 
 /**
- * Runs the sealed, all-or-nothing undo of the last restore and restarts
- * termiHub when the undo needs it; otherwise `afterUndoInPlace` refreshes the
- * caller. Throws what the undo or the restart throws, for the caller to show.
+ * Asks every window whether termiHub may restart (#8569), then runs the
+ * sealed, all-or-nothing undo of the last restore and restarts termiHub when
+ * the undo needs it; otherwise `afterUndoInPlace` refreshes the caller. A
+ * cancel in the close decision undoes nothing. Throws what the undo or the
+ * restart throws, for the caller to show.
  */
 export async function undoRestoreAndRestart(afterUndoInPlace: () => Promise<void>): Promise<void> {
+  // The undo is followed by a restart: ask every window first, as a quit does
+  // (#8569). Cancel undoes nothing and keeps everything open.
+  if (!(await confirmAppRestart("undoRestoreAndRestart"))) return;
   const result = await undoBackupRestore();
   if (result.restartRequired) {
     await restartAfterBackupRestore();

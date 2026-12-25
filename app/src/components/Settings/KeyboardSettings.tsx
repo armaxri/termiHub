@@ -53,6 +53,7 @@ import { UNSET_SHORTCUT_TEXT } from "@/components/KeyboardShortcuts/unsetShortcu
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { quoteName } from "@/utils/joinWords";
+import { searchPlaceholder } from "@/utils/searchHighlight";
 /**
  * Searchable text of a keybinding: its label, action id, category, and its
  * currently-effective combo string. Module-level so the {@link useListFilter}
@@ -424,7 +425,7 @@ export function KeyboardSettings({
       >
         <SearchInput
           id={searchId}
-          placeholder="Search shortcuts…"
+          placeholder={searchPlaceholder("shortcuts")}
           value={query}
           onValueChange={setQuery}
           clearLabel="Clear shortcut search"

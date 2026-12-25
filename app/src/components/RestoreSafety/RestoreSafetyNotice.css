@@ -27,24 +27,15 @@
   font-weight: var(--font-weight-semibold);
 }
 
-.restore-safety__message,
-.restore-safety__error {
-  margin: 0;
-  font-size: var(--font-size-sm);
-  overflow-wrap: anywhere;
+.restore-safety__icon {
+  flex-shrink: 0;
+  color: var(--color-success);
 }
 
 .restore-safety__message {
-  color: var(--text-secondary);
-}
-
-.restore-safety__error {
   margin: 0;
   font-size: var(--font-size-sm);
   overflow-wrap: anywhere;
-}
-
-.restore-safety__message {
   color: var(--text-secondary);
 }
 
@@ -52,10 +43,6 @@
   margin: 0;
   font-size: var(--font-size-xs);
   color: var(--text-secondary);
-}
-
-.restore-safety__error {
-  color: var(--color-error);
 }
 
 .restore-safety__actions {

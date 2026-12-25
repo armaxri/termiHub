@@ -87,6 +87,8 @@ describe("appStore — macro playback slice (#1675)", () => {
   installSessionLifecycleHarness();
 
   beforeEach(() => {
+    // The user is at the window: a finished run in its shown terminal stays quiet (#8582).
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
     useAppStore.setState(useAppStore.getInitialState());
     injected = [];
     registerTerminalInputInjector(async (_tabId, data) => {
@@ -260,7 +262,16 @@ describe("appStore — macro playback slice (#1675)", () => {
     await useAppStore.getState().playMacro("m1");
 
     expect(injected).toEqual([]);
-    expect(toast.error).toHaveBeenCalled();
+    // The failed-run toast every run shows (#8583): a lost terminal needs no
+    // edit, so Run again… and History, never Edit.
+    expect(toast.error).toHaveBeenCalledWith(
+      expect.stringMatching(/^“.*” failed in /),
+      expect.objectContaining({
+        description: expect.stringContaining("The terminal stopped accepting input after 0 of 1"),
+        action: expect.objectContaining({ label: "Run again…" }),
+        cancel: expect.objectContaining({ label: "History" }),
+      })
+    );
     expect(useAppStore.getState().macroPlayback).toBeNull();
   });
 

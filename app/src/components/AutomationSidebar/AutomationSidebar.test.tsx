@@ -672,7 +672,7 @@ describe("markers", () => {
     await render([{ ...steps, steps: [{ kind: "run-automation", automationId: "gone" }] }]);
     const item = query("automation-item-workflow-1")!;
     expect(item.getAttribute("aria-description")).toContain(
-      "Step 1 runs an automation that is not in your library"
+      "Step 1 runs an automation that was deleted"
     );
     // The run would stop there, so it cannot run (#6925): "Blocked", no Run.
     expect(query("automation-start-workflow-1")).toBeNull();
@@ -683,6 +683,27 @@ describe("markers", () => {
     expect(useAutomationEditor.getState().editing).not.toBeNull();
   });
 
+  it("says a blocked row's deleted automation once (#8587)", async () => {
+    // The gallery's "Deploy and check": step 2 runs a deleted automation.
+    await render([
+      {
+        ...steps,
+        name: "Deploy and check",
+        steps: [
+          { kind: "send-command", command: "make deploy" },
+          { kind: "run-automation", automationId: "deleted" },
+        ],
+      },
+    ]);
+    const description = query("automation-item-workflow-1")!.getAttribute("aria-description")!;
+    expect(description).toContain(
+      "Blocked · Step 2 runs an automation that was deleted, so the run would stop there. " +
+        "Choose another one in the step."
+    );
+    expect(description.match(/Step 2 /g)).toHaveLength(1);
+    expect(description).not.toContain("not in your library");
+  });
+
   it("still runs one whose deleted automation is tolerated, and marks it (#6925)", async () => {
     await render([
       {
@@ -691,6 +712,10 @@ describe("markers", () => {
       },
     ]);
     expect(query("automation-attention-workflow-1")).not.toBeNull();
+    // Not held back, so the step is named by its own mark (#8587).
+    expect(query("automation-item-workflow-1")!.getAttribute("aria-description")).toContain(
+      "Step 1 runs an automation that is not in your library"
+    );
     expect(query("automation-start-workflow-1")).not.toBeNull();
     expect(query("automation-blocked-workflow-1")).toBeNull();
   });
@@ -1168,6 +1193,22 @@ describe("sections", () => {
     expect(query("automation-list")).toBeNull();
     click("automation-list-toggle");
     expect(rowIds()).toHaveLength(3);
+  });
+
+  it("says why and how many matched, as every sidebar search (#8570)", async () => {
+    await render([
+      { ...typed, id: "tagged", name: "Nightly", tags: ["backup"] },
+      { ...typed, id: "named", name: "Backup now", tags: [] },
+    ]);
+    expect(query("automation-search-count")?.textContent).toBe("");
+    setSearch("backup");
+    expect(query("automation-search-count")?.textContent).toBe("2 matches");
+    // The name matched: no second line.
+    expect(query("search-hit-automation-item-named")).toBeNull();
+    // A tag matched: it shows under the name, its match marked.
+    const line = query("search-hit-automation-item-tagged");
+    expect(line?.textContent).toBe("backup");
+    expect(line?.querySelector("mark.search-match")?.textContent).toBe("backup");
   });
 
   it("searches a closed list from the search above its header (#6431, #7904)", async () => {

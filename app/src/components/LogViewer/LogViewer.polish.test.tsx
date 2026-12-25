@@ -207,13 +207,17 @@ describe("LogViewer polish (#7019)", () => {
     vi.mocked(save).mockResolvedValue("/tmp/made-up.txt");
     vi.mocked(writeTextFile).mockResolvedValue(undefined);
     await renderViewer();
-    const search = container.querySelector<HTMLInputElement>("input[aria-label='Search logs']");
+    const search = container.querySelector<HTMLInputElement>(
+      "input[aria-label='Search log entries']"
+    );
     await act(async () => {
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
       setter.call(search, "warning");
       search!.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await flush();
+    // While searching, the count is the one search count (#8578).
+    expect(byTestId("log-viewer-count")?.textContent).toBe("1 match");
 
     await click(byTestId("log-viewer-save"));
 
@@ -228,7 +232,7 @@ describe("LogViewer polish (#7019)", () => {
     });
   });
 
-  it("explains a fully filtered view and Show all brings every entry back", async () => {
+  it("explains a fully filtered view and Show all levels brings every entry back", async () => {
     await renderViewer();
     for (const level of ["ERROR", "WARN", "INFO", "DEBUG"]) await click(chip(level));
 
@@ -239,7 +243,7 @@ describe("LogViewer polish (#7019)", () => {
     expect(byTestId<HTMLButtonElement>("log-viewer-save")?.disabled).toBe(true);
 
     const showAll = Array.from(empty!.querySelectorAll("button")).find(
-      (b) => b.textContent === "Show all"
+      (b) => b.textContent === "Show all levels"
     );
     await click(showAll ?? null);
 

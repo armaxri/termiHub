@@ -140,7 +140,8 @@ are occasional actions. Bind them in **Settings → Keyboard** (they
 are listed as "Toggle session logging", "Record automation (start/stop)" and
 "Run automation…"); the "…" menu row and the running-action chip then show the
 binding. All three also run from the command palette. "Run automation…" opens the
-run picker, or stops an automation that is typing keys.
+run picker, or stops the running automation the toolbar chip names: one that is
+typing keys, or a step-by-step run in the active terminal.
 
 ## Serial line control
 
@@ -457,6 +458,19 @@ and tabs** group, for the platform you are running on. The sections below list
 the same keys; both come from one table in the code (`app/src/services/localKeys.ts`),
 which is also what the widgets announce to screen readers.
 
+## Activity bar keys
+
+The activity bar has one Tab stop: the active view's item (the first item while
+the sidebar is collapsed). <kbd>Tab</kbd> from it goes straight to the sidebar,
+and <kbd>F6</kbd> lands on it as before. When an item has focus:
+
+| Key                                 | Action                                                    |
+| ----------------------------------- | --------------------------------------------------------- |
+| <kbd>↑</kbd> / <kbd>↓</kbd>         | Move to the item above / below, in a bar at the side      |
+| <kbd>←</kbd> / <kbd>→</kbd>         | Move to the item on the left / right, in a bar at the top |
+| <kbd>Home</kbd> / <kbd>End</kbd>    | Move to the first / last item                             |
+| <kbd>Enter</kbd> / <kbd>Space</kbd> | Show the item's view, or open the Settings menu           |
+
 ## Session tab keys
 
 The tab strip has one Tab stop: the active tab. When a tab has focus:
@@ -653,6 +667,19 @@ In the terminal's search bar:
 | <kbd>Shift</kbd>+<kbd>Enter</kbd> | Go to the previous match |
 | <kbd>Esc</kbd>                    | Close the search bar     |
 
+## Log Viewer search keys
+
+The Log Viewer's search answers to:
+
+| Key                                         | Action                                                           |
+| ------------------------------------------- | ---------------------------------------------------------------- |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>F</kbd> | Anywhere in the Log Viewer: focus its search and select its text |
+| <kbd>Esc</kbd>                              | In the search field: clear the search                            |
+
+The key belongs to the Log Viewer, so a focused terminal keeps
+<kbd>Cmd</kbd>+<kbd>F</kbd> for its own find. The part of each entry the
+search matched is highlighted, the same as in every other search.
+
 ## Settings search keys
 
 Opening Settings with its shortcut (<kbd>Cmd</kbd>+<kbd>,</kbd> /
@@ -668,6 +695,23 @@ in Settings:
 The key belongs to Settings, so a focused terminal keeps <kbd>Cmd</kbd>+<kbd>F</kbd>
 for its own find. While you type, a screen reader hears how many settings and
 shortcuts match.
+
+## Sidebar search keys
+
+Every sidebar view with a search (Connections, Services, Workspaces,
+Automations, Recent sessions, Network tools and Plugins) answers to the same
+keys:
+
+| Key                                         | Action                                                              |
+| ------------------------------------------- | ------------------------------------------------------------------- |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>F</kbd> | Anywhere in the sidebar: focus its search and select its text       |
+| <kbd>Enter</kbd>                            | In the search field: open the top hit, the same as Enter on its row |
+| <kbd>↓</kbd>                                | In the search field: move to the first result                       |
+| <kbd>Esc</kbd>                              | In the search field: clear the search; on an empty field, leave it  |
+
+The find key belongs to the sidebar, so a focused terminal keeps
+<kbd>Cmd</kbd>+<kbd>F</kbd> for its own find. From the first result, the
+list's own keys take over.
 
 ## Workspace editor keys
 

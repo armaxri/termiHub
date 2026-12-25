@@ -23,6 +23,7 @@ import { BLOCKED_WORD, blockedMark, wordMark } from "@/components/Sidebar/wordMa
 import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
 import { useReorderRow } from "@/hooks/useListReorder";
 import { WorkspaceSummary } from "@/types/workspace";
+import type { SearchHit } from "@/utils/searchHighlight";
 import { t, tf } from "@/i18n/catalog";
 import { localKeyShortcut } from "@/services/localKeys";
 import { rowTooltip } from "@/utils/rowTooltip";
@@ -109,6 +110,8 @@ interface WorkspaceListItemProps {
   onMove?: (workspaceId: string, delta: -1 | 1) => void;
   /** Whether it can move up / down (the first / last row cannot). */
   canMove?: (workspaceId: string, delta: -1 | 1) => boolean;
+  /** Why the row matched the search (#8570); nothing while none runs. */
+  searchHit?: SearchHit;
 }
 
 /** The drag type of a workspace row (#7906). */
@@ -136,6 +139,7 @@ export function WorkspaceListItem({
   rename,
   onMove,
   canMove,
+  searchHit,
 }: WorkspaceListItemProps) {
   const id = workspace.id;
   // The shared reorder row (#7906): drag it onto another workspace to put it
@@ -210,6 +214,7 @@ export function WorkspaceListItem({
       menu={menu}
       name={workspace.name}
       siblingNames={siblingNames}
+      searchHit={searchHit}
       icon={<LayoutGrid size={ICON_SIZE.md} aria-hidden="true" />}
       mark={
         heldImports > 0 ? (

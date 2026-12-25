@@ -18,6 +18,7 @@ import { TooltipProvider } from "@/components/ui";
 import { chooseMenuItem, rightClick } from "@/test/rowMenuContract";
 import { reorderFavorites } from "@/services/api";
 import type { SavedConnection, RemoteAgentDefinition } from "@/types/connection";
+import { expectPointerDraggable } from "@/test/dragDescription";
 
 vi.mock("@/services/api", () => ({
   listAvailableShells: vi.fn(() => Promise.resolve([])),
@@ -98,7 +99,7 @@ describe("ConnectionList — the user's order of the favorites (#7977)", () => {
 
   it("makes every favorite row draggable, like a connection row", async () => {
     await render(["a", "b"]);
-    expect(q("favorite-item-saved:a")!.getAttribute("aria-roledescription")).toBe("draggable");
+    expectPointerDraggable(q("favorite-item-saved:a")!);
   });
 
   it("moves a row with Ctrl+Shift+ArrowUp, keeps it focused and stores the order", async () => {

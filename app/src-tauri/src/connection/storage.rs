@@ -6,13 +6,14 @@ use anyhow::{Context, Result};
 use tauri::{AppHandle, Runtime};
 
 use super::config::{ConnectionStore, ConnectionTreeNode, FlatConnectionStore, SavedRemoteAgent};
-use super::recovery::{RecoveryResult, RecoveryWarning};
+use super::recovery::{RecoveryResult, RecoveryWarning, RecoveryWarningKind};
 use super::tree::flatten_tree;
 use crate::utils::config_paths::resolve_app_config_dir;
 use crate::utils::fs::write_atomic;
 use crate::utils::migrate::{
-    guard_not_newer, keep_lossy_store, load_versioned, read_store_text, read_unknown_fields,
-    recover_corrupt_store, release_unbacked_corrupt, LoadOutcome, Salvage, VersionedStore,
+    guard_not_newer, keep_lossy_store, load_versioned, newer_version_warning, read_store_text,
+    read_unknown_fields, recover_corrupt_store, release_unbacked_corrupt, LoadOutcome, Salvage,
+    VersionedStore,
 };
 
 const FILE_NAME: &str = "connections.json";
@@ -108,16 +109,7 @@ impl ConnectionStorage {
                         folders: Vec::new(),
                         agents: Vec::new(),
                     },
-                    warnings: vec![RecoveryWarning {
-                        file_name: FILE_NAME.to_string(),
-                        message: format!(
-                            "This connections file was written by a newer version of termiHub \
-                             (schema v{}). It was left unchanged to avoid data loss; changes made \
-                             now will not be saved over it. Update termiHub to use this data.",
-                            err.found
-                        ),
-                        details: Some(err.to_string()),
-                    }],
+                    warnings: vec![newer_version_warning(FILE_NAME, &err)],
                 });
             }
             // Genuinely unparseable at/below the current version: the shared
@@ -261,6 +253,7 @@ pub(crate) fn salvage_connection_store(
                         .and_then(|v| v.as_str())
                         .unwrap_or("unknown");
                     warnings.push(RecoveryWarning {
+                        kind: RecoveryWarningKind::Recovered,
                         file_name: file_name.to_string(),
                         message: format!(
                             "Removed corrupt agent entry at index {i} ({name}).",
@@ -277,6 +270,7 @@ pub(crate) fn salvage_connection_store(
     // If no per-entry warnings, the top-level structure itself was broken
     if warnings.is_empty() {
         warnings.push(RecoveryWarning {
+            kind: RecoveryWarningKind::Recovered,
             file_name: file_name.to_string(),
             message: "Connections file had an invalid structure and has been repaired.".to_string(),
             details: None,
@@ -373,6 +367,7 @@ fn recover_nodes_recursive(
                     Ok(node) => recovered.push(node),
                     Err(e) => {
                         warnings.push(RecoveryWarning {
+                            kind: RecoveryWarningKind::Recovered,
                             file_name: FILE_NAME.to_string(),
                             message: format!(
                                 "Removed corrupt connection at index {i} ({node_path}).",
@@ -388,6 +383,7 @@ fn recover_nodes_recursive(
             }
             _ => {
                 warnings.push(RecoveryWarning {
+                    kind: RecoveryWarningKind::Recovered,
                     file_name: FILE_NAME.to_string(),
                     message: format!(
                         "Removed unrecognized entry at index {i} ({node_path}).",
@@ -468,6 +464,30 @@ mod tests {
             "a failed save must leave the previous connections fully intact"
         );
         serde_json::from_str::<ConnectionStore>(&after).expect("preserved store still parses");
+    }
+
+    /// A connections file a newer termiHub wrote is left intact, and its warning
+    /// is the newer-version kind, so the startup dialog never calls it repaired
+    /// (#8571).
+    #[test]
+    fn load_with_recovery_newer_file_is_a_newer_version_warning() {
+        let dir = TempDir::new().unwrap();
+        let storage = create_test_storage(&dir);
+        let newer = r#"{"version":"99","children":[{"future":true}]}"#;
+        std::fs::write(&storage.file_path, newer).unwrap();
+
+        let result = storage.load_with_recovery().unwrap();
+        assert!(result.data.connections.is_empty());
+        assert_eq!(result.warnings.len(), 1);
+        let warning = &result.warnings[0];
+        assert_eq!(warning.kind, RecoveryWarningKind::NewerVersion);
+        assert_eq!(warning.file_name, "connections.json");
+        assert!(warning
+            .message
+            .starts_with("Saved by a newer termiHub (data format v99"));
+        assert!(!warning.message.contains("corrupt"), "{}", warning.message);
+        assert_eq!(std::fs::read_to_string(&storage.file_path).unwrap(), newer);
+        assert!(!storage.file_path.with_extension("json.bak").exists());
     }
 
     #[test]

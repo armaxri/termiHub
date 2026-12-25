@@ -221,6 +221,14 @@
 .th-toast__details li + li {
   margin-top: var(--spacing-xs);
 }
+/* A link to where the toast's subject shows ("Show output", #8584): the shared
+ * link button, on its own line under the description. */
+.th-toast .th-toast__link {
+  display: flex;
+  width: fit-content;
+  margin-top: var(--spacing-xs);
+}
+
 /* The one-line compact toast keeps the summary; the list waits for the full stack. */
 :root.th-toast-docked .th-toast__details,
 :root.th-toast-pinned .th-toast__details {
@@ -385,4 +393,29 @@
   /* The loading toast's spinner is an essential progress cue — it carries
      `.motion-essential-spinner`, so it renders static here beside the toast's
      steady message text (see animations.css, #4039). */
+}
+
+/*
+ * The "+N more" row under the bottom-right stack (#8553): toasts are out of
+ * view, so it says how many (and how many failed) and opens Recent
+ * notifications. It takes the stack's width and layer; the stack sits above it.
+ */
+.th-toast-more {
+  position: fixed;
+  z-index: var(--z-toast);
+  /* sonner's own toast width (its TOAST_WIDTH), which it sets inline on the
+     toaster's --width; the narrowed column below uses ours. */
+  width: 356px;
+  max-width: calc(100vw - var(--spacing-xl) * 2);
+  box-shadow: var(--shadow-dropdown);
+  border-radius: var(--radius-sm);
+}
+
+.th-toast-more__button {
+  width: 100%;
+  justify-content: center;
+}
+
+:root.th-toast-narrow .th-toast-more {
+  width: var(--app-toast-width);
 }

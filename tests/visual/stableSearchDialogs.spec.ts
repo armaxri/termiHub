@@ -122,7 +122,7 @@ for (const viewport of [
         },
         {
           text: "zzzz-nothing",
-          ready: () => expect(dialog).toContainText("No icons match your search."),
+          ready: () => expect(dialog).toContainText("No icons match"),
         },
       ]);
     });

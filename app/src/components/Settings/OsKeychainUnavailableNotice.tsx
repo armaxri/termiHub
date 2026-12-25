@@ -1,4 +1,4 @@
-import { Button } from "@/components/ui";
+import { Button, InlineStatus } from "@/components/ui";
 import { t, tf } from "@/i18n/catalog";
 import { credentialStoreName } from "@/utils/platform";
 
@@ -23,17 +23,15 @@ export function OsKeychainUnavailableNotice({
   // This platform's store and its own next step, never Linux advice elsewhere (#7183).
   const store = credentialStoreName();
   return (
-    <div
-      className="settings-panel__inline-dialog"
-      role="alert"
-      data-testid="os-keychain-unavailable"
-    >
-      <p className="settings-panel__inline-dialog-error">
-        {tf("credentialStore.osKeychain.unavailable", {
+    <div className="settings-panel__inline-dialog" data-testid="os-keychain-unavailable">
+      <InlineStatus
+        kind="error"
+        role="alert"
+        message={tf("credentialStore.osKeychain.unavailable", {
           store: store.place,
           hint: store.unavailableHint,
         })}
-      </p>
+      />
       <div className="settings-panel__inline-dialog-actions">
         <Button
           variant="secondary"

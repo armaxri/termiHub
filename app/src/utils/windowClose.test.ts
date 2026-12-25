@@ -4,6 +4,8 @@ import {
   windowCloseActivityLabel,
   windowCloseActivitySentence,
   windowCloseEndLabel,
+  windowCloseIsAppWide,
+  windowCloseWords,
   windowCloseEndsOnlyIdleSessions,
   windowCloseOutcomeSentence,
   windowCloseRowOutcome,
@@ -235,6 +237,26 @@ describe("window close wording (#6889)", () => {
     expect(windowCloseEndLabel(false, 2, 0)).toBe("Close and end 2 sessions");
     expect(windowCloseEndLabel(true, 0, 3)).toBe("Quit and discard 3 editors");
     expect(windowCloseEndLabel(false, 0, 0)).toBeNull();
+  });
+
+  it("words a restart termiHub starts like a quit, with its own verb (#8569)", () => {
+    expect(windowCloseWords("restartToUpdate").title).toBe("Restart termiHub to update?");
+    expect(windowCloseWords("restoreAndRestart").title).toBe("Restore and restart termiHub?");
+    expect(windowCloseWords("quit").title).toBe("Quit termiHub?");
+    expect(windowCloseWords(undefined).title).toBe("Close this window?");
+    expect(windowCloseEndLabel("restartToUpdate", 1, 0)).toBe("Restart and update, end 1 session");
+    expect(windowCloseEndLabel("restoreAndRestart", 1, 2)).toBe(
+      "Restore and restart, end 1 session and discard 2 editors"
+    );
+    expect(windowCloseEndLabel("undoRestoreAndRestart", 0, 1)).toBe(
+      "Undo and restart, discard 1 editor"
+    );
+    expect(windowCloseEndLabel("quit", 2, 0)).toBe("Quit and end 2 sessions");
+    expect(windowCloseOutcomeSentence([row({})], 0, "restartToUpdate")).toBe("Restarting ends it.");
+    expect(windowCloseIsAppWide("restartToUpdate")).toBe(true);
+    expect(windowCloseIsAppWide("quit")).toBe(true);
+    expect(windowCloseIsAppWide("close")).toBe(false);
+    expect(windowCloseIsAppWide(undefined)).toBe(false);
   });
 
   it("says per row what closing does to it", () => {

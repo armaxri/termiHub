@@ -149,9 +149,7 @@ export function InstallSshKeyDialog({
         />
       )}
       {error && (
-        <p className="credential-vault__error" role="alert" data-testid="install-ssh-key-error">
-          {error}
-        </p>
+        <InlineStatus kind="error" role="alert" message={error} testId="install-ssh-key-error" />
       )}
     </form>
   );

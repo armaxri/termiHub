@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { createTargetInjector, describeMacroFanoutOutcome, tallyMacroTargets } from "./macroFanout";
+import { createTargetInjector, tallyMacroTargets, typedKeysResult } from "./macroFanout";
 
 describe("createTargetInjector (#5818 slice 5)", () => {
   it("types into a target only while it is still connected", async () => {
@@ -70,86 +70,22 @@ describe("tallyMacroTargets (#5818 slice 5)", () => {
   });
 });
 
-describe("describeMacroFanoutOutcome", () => {
-  const base = {
-    requested: 3,
-    delivered: 3,
-    dropped: 0,
-    skipped: 0,
-    stepsPlayed: 4,
-    totalSteps: 4,
-  };
-
-  it("is a success only when every requested terminal got the whole macro", () => {
-    expect(describeMacroFanoutOutcome("M", { ...base, status: "completed" })).toEqual({
-      kind: "success",
-      message: "Ran automation “M” on 3 terminals",
+describe("typedKeysResult (#8583)", () => {
+  it("is a disconnected failure after the parts it typed when the terminal stopped accepting input", () => {
+    expect(typedKeysResult("error", { stepsPlayed: 2 }, 5)).toEqual({
+      status: "failed",
+      stepsCompleted: 0,
+      error: "The terminal stopped accepting input",
+      failure: { kind: "disconnected", typed: 2, total: 5 },
     });
   });
 
-  it("reports skipped and dropped targets as an error", () => {
-    const s = describeMacroFanoutOutcome("M", {
-      ...base,
+  it("completes, and is canceled when stopped or never started", () => {
+    expect(typedKeysResult("completed", { stepsPlayed: 5 }, 5)).toEqual({
       status: "completed",
-      delivered: 1,
-      dropped: 1,
-      skipped: 1,
+      stepsCompleted: 5,
     });
-    expect(s.kind).toBe("error");
-    expect(s.message).toBe("Ran automation “M” on 1 of 3 terminals");
-    expect(s.description).toBe(
-      "1 skipped (not connected) · 1 stopped early (disconnected while it ran)"
-    );
-  });
-
-  it("says how many terminals a stopped run finished on", () => {
-    const s = describeMacroFanoutOutcome("M", {
-      ...base,
-      status: "cancelled",
-      delivered: 2,
-      stepsPlayed: 1,
-      skipped: 1,
-    });
-    expect(s.kind).toBe("info");
-    expect(s.description).toBe("Finished on 2 of 3 terminals · 1 skipped (not connected)");
-  });
-
-  it("never hides a dropped terminal behind a stopped run", () => {
-    const s = describeMacroFanoutOutcome("M", {
-      ...base,
-      status: "cancelled",
-      delivered: 0,
-      dropped: 1,
-    });
-    expect(s.kind).toBe("error");
-    expect(s.description).toContain("1 stopped early (disconnected while it ran)");
-  });
-
-  it("reports an errored run when no target is left", () => {
-    const s = describeMacroFanoutOutcome("M", {
-      ...base,
-      status: "error",
-      delivered: 0,
-      dropped: 3,
-    });
-    expect(s.kind).toBe("error");
-    expect(s.message).toBe("Couldn't finish “M”: no target terminal is still connected");
-  });
-
-  it("titles every error outcome by what happened, never the old phrasing (#7012)", () => {
-    // macrosSlice raises an error summary's message as its error toast title;
-    // the error toast guard (errorToastCopy.test.ts, CHECKED_TITLES) relies on this.
-    const outcomes = [
-      { ...base, status: "completed" as const, delivered: 1, dropped: 1, skipped: 1 },
-      { ...base, status: "cancelled" as const, delivered: 0, dropped: 1 },
-      { ...base, status: "error" as const, delivered: 0, dropped: 3 },
-    ];
-    const titles = outcomes.map((o) => describeMacroFanoutOutcome("M", o));
-    expect(titles.map((s) => s.kind)).toEqual(["error", "error", "error"]);
-    expect(titles.map((s) => s.message)).toEqual([
-      "Ran automation “M” on 1 of 3 terminals",
-      "“M” stopped",
-      "Couldn't finish “M”: no target terminal is still connected",
-    ]);
+    expect(typedKeysResult("cancelled", { stepsPlayed: 1 }, 5).status).toBe("cancelled");
+    expect(typedKeysResult(undefined, { stepsPlayed: 0 }, 5).status).toBe("cancelled");
   });
 });

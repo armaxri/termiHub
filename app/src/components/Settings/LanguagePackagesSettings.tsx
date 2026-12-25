@@ -13,6 +13,7 @@ import { useListFilter, type ListFilterFields } from "@/hooks/useListFilter";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { noResultsLabel, searchPlaceholder } from "@/utils/searchHighlight";
 interface LanguagePackagesSettingsProps {
   visibleFields?: Set<string>;
 }
@@ -195,7 +196,8 @@ export function LanguagePackagesSettings({ visibleFields }: LanguagePackagesSett
               <SearchInput
                 value={searchQuery}
                 onValueChange={setSearchQuery}
-                placeholder="Search languages…"
+                placeholder={searchPlaceholder("language packages")}
+                aria-label={searchPlaceholder("language packages")}
                 clearLabel="Clear language search"
                 data-testid="lang-pkg-search"
               />
@@ -243,7 +245,10 @@ export function LanguagePackagesSettings({ visibleFields }: LanguagePackagesSett
                 );
               })}
               {filteredPackages.length === 0 && (
-                <EmptyState variant="panel" title="No packages match your search." />
+                <EmptyState
+                  variant="panel"
+                  title={noResultsLabel("language packages", searchQuery)}
+                />
               )}
             </ul>
           </div>

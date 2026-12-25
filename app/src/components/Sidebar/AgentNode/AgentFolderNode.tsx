@@ -20,7 +20,7 @@ import { EmptyFolderHint } from "../EmptyFolderHint";
 import { FolderRowMenuItems } from "../FolderRowMenuItems";
 import type { FolderMoveActions } from "../FolderMoveMenuItems";
 import { folderDeleteDetails } from "../folderDeleteMessage";
-import { findMatchRange } from "@/utils/connectionSearch";
+import { findMatchRange } from "@/utils/searchHighlight";
 import { useSiblingNames } from "@/hooks/useSiblingNames";
 import { useFolderRowDnd } from "@/hooks/useFolderRowDnd";
 import type { FolderRenameActions } from "@/hooks/useFolderRename";
@@ -241,7 +241,7 @@ export const AgentFolderNode = memo(function AgentFolderNode({
                 testId={`agent-folder-toggle-${folder.id}`}
                 expanded={expanded}
                 indentPx={treeRowPaddingLeft(depth)}
-                ariaLevel={depth}
+                ariaLevel={depth + 1}
                 tabIndex={rowIndex === activeIndex ? 0 : -1}
                 dropOver={takesDrop}
                 dropRefused={folderDragRefused}

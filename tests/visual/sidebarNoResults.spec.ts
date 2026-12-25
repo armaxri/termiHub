@@ -7,7 +7,9 @@
  * line cut in its middle, and every section the search filters to zero is
  * hidden; the sections it does not search stay. Checked in all seven views at
  * 800x600 with the sidebar at its minimum width and at 1280x800, dark and
- * light (docs/design-system.md, "Empty and no results").
+ * light (docs/design-system.md, "Empty and no results"). The File browser's
+ * search is the same one (#8572): it reads "Search files" and its no-results
+ * block sits where the Connections one does.
  *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts
  * sidebarNoResults --workers=1`. The shots land in
@@ -18,6 +20,7 @@ import { join } from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
 
+import { LISTING_NAMES, listingIn } from "./harness/fileListing";
 import type { VisualScenario } from "./harness/mockBackend";
 import { RECENT_SESSIONS } from "./harness/recentSessions";
 import type { VisualHandle } from "./harness/visualHandle";
@@ -287,3 +290,129 @@ for (const [width, height] of [
     });
   }
 }
+
+/** A live local terminal gives the File browser a listing to search (#8572). */
+const FILES_SCENARIO: VisualScenario = {
+  ...SCENARIO,
+  terminal: true,
+  fileListing: true,
+  answers: { ...SCENARIO.answers, local_list_dir: listingIn("/home/visual") },
+};
+
+for (const [width, height] of [
+  [800, 600],
+  [1280, 800],
+] as const) {
+  for (const theme of ["dark", "light"] as const) {
+    test(`the File browser search is the one sidebar search (${width}x${height}, ${theme})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await page.addInitScript((s) => {
+        window.__VISUAL_SCENARIO__ = s;
+      }, FILES_SCENARIO);
+      await page.goto("/tests/visual/harness/index.html");
+      await page.waitForFunction(() => window.__visual !== undefined);
+      await page.locator("[data-testid=sidebar]").waitFor();
+      await page.evaluate((t) => window.__visual.applyTheme(t), theme);
+      if (width === 800) await sizeSidebarToMin(page);
+
+      // Where the Connections block sits, to compare with.
+      await showView(page, "connections");
+      await search(page, NO_MATCH);
+      const reference = await read(page);
+      expect(reference, "the Connections block").not.toBeNull();
+      await page.locator("[data-testid=sidebar] .sidebar-no-results button").click();
+
+      await page.evaluate(() =>
+        (
+          window.__visual.store.getState() as unknown as {
+            addTab(...args: unknown[]): void;
+          }
+        ).addTab("Shell", "local", { type: "local", config: {} }, { contentType: "terminal" })
+      );
+      await showView(page, "files");
+      await page.locator(`[data-testid="file-row-${LISTING_NAMES.notes}"]`).waitFor();
+      const field = page.locator("[data-testid=file-browser-filter]");
+      await expect(field).toHaveAttribute("placeholder", "Search files");
+
+      await search(page, NO_MATCH);
+      await page
+        .locator("[data-testid=sidebar]")
+        .screenshot({ path: join(DIR, `files-${width}-${theme}.png`) });
+      const r = await read(page);
+      expect(r, "the File browser block").not.toBeNull();
+      expect(r!.underSearch, "the block follows the search").toBe(true);
+      expect(r!.title).toBe(`No files match “${NO_MATCH}”.`);
+      expect(r!.clear).toBe("Clear search");
+      expect(r!.fieldCut).toBe(false);
+      expect({ gap: r!.gap, textLeft: r!.textLeft }).toEqual({
+        gap: reference!.gap,
+        textLeft: reference!.textLeft,
+      });
+      expect(r!.fieldWidth).toBe(reference!.fieldWidth);
+
+      await page.locator("[data-testid=sidebar] .sidebar-no-results button").click();
+      await settle(page);
+      await expect(page.locator("[data-testid=sidebar] .sidebar-no-results")).toHaveCount(0);
+      await expect(field).toHaveValue("");
+      await expect(page.locator(`[data-testid="file-row-${LISTING_NAMES.notes}"]`)).toBeVisible();
+    });
+  }
+}
+
+/**
+ * #8576: every view's search answers to the same keys in the real browser:
+ * Cmd/Ctrl+F from inside the sidebar focuses it, ArrowDown moves to the first
+ * result, Escape clears (explicitly, not by the browser's own search-field
+ * clear) and then leaves the field. Enter is checked per view in vitest.
+ */
+test("every view's search answers to the same keys (#8576)", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.addInitScript((s) => {
+    window.__VISUAL_SCENARIO__ = s;
+  }, SCENARIO);
+  await page.goto("/tests/visual/harness/index.html");
+  await page.waitForFunction(() => window.__visual !== undefined);
+  await page.locator("[data-testid=sidebar]").waitFor();
+
+  const field = page.locator("[data-testid=sidebar] .sidebar-search input").first();
+  const fieldFocused = () => field.evaluate((el) => el === document.activeElement);
+  const problems: string[] = [];
+  for (const { view } of VIEWS) {
+    await showView(page, view);
+    await search(page, "");
+
+    // Cmd/Ctrl+F from the view's toolbar lands in its search, text selected.
+    // The harness runs as Desktop Chrome (a Windows user agent): Ctrl.
+    await page.locator("[data-testid=sidebar] .sidebar-toolbar button").first().focus();
+    await search(page, "a");
+    await page.locator("[data-testid=sidebar] .sidebar-toolbar button").first().focus();
+    await page.keyboard.press("Control+F");
+    if (!(await fieldFocused())) problems.push(`${view}: Cmd/Ctrl+F does not focus the search`);
+    const selected = await field.evaluate(
+      (el) => (el as HTMLInputElement).selectionEnd! - (el as HTMLInputElement).selectionStart!
+    );
+    if (selected !== 1) problems.push(`${view}: Cmd/Ctrl+F does not select the query`);
+
+    // Escape clears, and on the empty field leaves it.
+    await page.keyboard.press("Escape");
+    if ((await field.inputValue()) !== "") problems.push(`${view}: Escape does not clear`);
+    if (!(await fieldFocused())) problems.push(`${view}: the first Escape leaves the field`);
+    await page.keyboard.press("Escape");
+    if (await fieldFocused()) problems.push(`${view}: the second Escape stays in the field`);
+
+    // ArrowDown moves to the first result.
+    await field.focus();
+    await page.keyboard.press("ArrowDown");
+    const onResult = await page.evaluate(() => {
+      const el = document.activeElement;
+      return (
+        !!el?.closest("[data-testid=sidebar]") &&
+        !!el?.matches('[role="treeitem"], [data-sidebar-result]')
+      );
+    });
+    if (!onResult) problems.push(`${view}: ArrowDown does not reach the first result`);
+  }
+  expect(problems).toEqual([]);
+});

@@ -8,6 +8,9 @@
  * - The restore-safety notice is reached the same way, on its first action.
  *
  * Dark and Light, to `screens/notice-keyboard/`.
+ *
+ * The activity bar, where the F6 cycle starts, is one Tab stop (#8594): the
+ * arrow keys move inside it and Tab goes straight on to the sidebar.
  */
 
 import { join } from "node:path";
@@ -149,4 +152,33 @@ test("F6 reaches the restore-safety notice", async ({ page }) => {
   // F6 lands on the primary action, Undo restore (#7524).
   await expect(page.locator(id("restore-safety-undo"))).toBeFocused();
   await shoot(page, notice, "restore-notice-focused");
+});
+
+test("the activity bar is one Tab stop; the arrows move inside it (#8594)", async ({ page }) => {
+  await boot(page, {});
+  const bar = page.locator("nav.activity-bar");
+  const active = page.locator(id("activity-bar-connections"));
+  // F6 from the sidebar backwards lands on the active item, the bar's one Tab stop.
+  await page.locator(id("sidebar")).locator("button").first().focus();
+  await page.keyboard.press("Shift+F6");
+  await expect(active).toBeFocused();
+  await expect(bar.locator('[tabindex="0"]')).toHaveCount(1);
+
+  // Down moves to the next item, Home back to the first.
+  await page.keyboard.press("ArrowDown");
+  await expect(bar.locator(".activity-bar__item").nth(1)).toBeFocused();
+  await page.keyboard.press("Home");
+  await expect(active).toBeFocused();
+
+  // Tab leaves the bar in one press, and Shift+Tab comes back to the active item.
+  await page.keyboard.press("Tab");
+  expect(
+    await page.locator(id("sidebar")).evaluate((el) => el.contains(document.activeElement))
+  ).toBe(true);
+  await page.keyboard.press("Shift+Tab");
+  await expect(active).toBeFocused();
+
+  // The window has one h1, naming the app and the active view.
+  await expect(page.locator("h1")).toHaveCount(1);
+  await expect(page.locator("h1")).toHaveText("termiHub, Connections");
 });

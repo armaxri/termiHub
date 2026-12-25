@@ -20,6 +20,7 @@ import { BLOCKED_GLYPH } from "@/components/Sidebar/wordMark";
 import { SESSION_END_ICONS } from "@/components/Terminal/sessionEndIcons";
 import { STATUS_ICON } from "@/components/Terminal/tabStatusIcons";
 import { pluginStateMark } from "@/components/Plugins/pluginStateMark";
+import { runOutcomeGlyph } from "@/components/AutomationSidebar/RunOutcomeIcon";
 import { deriveTabStatus, type TabStatusMaps } from "./tabStatus";
 
 const SRC = fileURLToPath(new URL("..", import.meta.url));
@@ -194,11 +195,19 @@ const ACTION_MEANINGS: IconMeaning[] = [
   // Send Ctrl+Alt+Del drew the keyboard beside the remote desktop toolbar's
   // keyboard chip, which says where the keystrokes go (#8477).
   "ctrlAltDel",
+  // Restore from backup drew the import glyph beside "Import from another
+  // tool…" on the start screen (#8537): it now takes its own.
+  "restoreBackup",
   // Update drew the circled up arrow on the agent row, badge and strip and the
   // straight up arrow on the Update agent dialog's button (#8521).
   "update",
   // Running sessions… drew the shell `>_` beside New shell session (#8522).
   "runningSessions",
+  // Report a problem drew the bug in the gear menu, Settings and the viewer but
+  // a speech bubble on the crash screens; Export diagnostics had no glyph in
+  // the crash viewer (#8573). Each now draws its one glyph from the map.
+  "reportProblem",
+  "exportDiagnostics",
 ];
 
 describe("one action glyph, one meaning (#8177)", () => {
@@ -547,10 +556,9 @@ const TONED_INDIRECTLY: Record<string, string> = {
   // The setup outcome's icon, drawn by the strip and the tab mark (#8282),
   // toned by SETUP_OUTCOME_TONES / the tab status's tone.
   [path.join("components", "Terminal", "agentSetupOutcomeIcons.ts")]: "SETUP_OUTCOME_TONES",
-  [path.join("components", "AutomationSidebar", "HistoryRunRow.tsx")]:
+  // A run's outcome on its row, a missed schedule's row and the Last line (#8585).
+  [path.join("components", "AutomationSidebar", "RunOutcomeIcon.tsx")]:
     ".automation-history__outcome-icon[data-tone]",
-  [path.join("components", "WorkflowSidebar", "WorkflowRunOutput.tsx")]:
-    ".workflow-run-output--failed .workflow-run-output__status",
 };
 
 /** The opening tag of the JSX element that starts at `start` (`<Name …>`), braces and quotes respected. */
@@ -776,13 +784,13 @@ describe("stopping has one glyph, apart from Blocked (#8245)", () => {
         path.join("components", "TransferQueue", "TransferQueue.tsx"),
         /icon=\{<MEANING_ICONS\.stop size=\{ICON_SIZE\.sm\} \/>\}\s*data-testid="transfer-cancel-all"/,
       ],
+      // A stopped run's output panel draws the History's outcome mark, by its
+      // neutral tone (#8584, #8585).
+      [path.join("components", "AutomationSidebar", "runStateGlyph.tsx"), /cancelled:\s*"neutral"/],
       [
-        path.join("components", "WorkflowSidebar", "WorkflowRunOutput.tsx"),
-        /Icon:\s*MEANING_ICONS\.stop\b/,
-      ],
-      [
-        path.join("components", "AutomationSidebar", "HistoryRunRow.tsx"),
-        /cancelled:\s*MEANING_ICONS\.stop\b/,
+        // A cancelled run's outcome mark, by its neutral tone (#8585).
+        path.join("components", "AutomationSidebar", "RunOutcomeIcon.tsx"),
+        /default:\s*return MEANING_ICONS\.stop\b/,
       ],
     ];
     const missing = uses.filter(([file, use]) => !use.test(sourceOf(file))).map(([f]) => f);
@@ -1000,9 +1008,9 @@ const ROTATE_CCW_ALLOWED: string[] = [
   path.join("components", "CrashScreens", "RootCrashScreen.tsx"),
   path.join("components", "ui", "ErrorBoundary.tsx"),
   path.join("components", "FileEditor", "FileEditor.tsx"),
-  // Run again: a past network-tool run, the agent setup's "Set up again".
-  path.join("components", "NetworkTools", "NetworkRunDetailDialog.tsx"),
-  path.join("components", "NetworkTools", "NetworkToolHistory.tsx"),
+  // Run again is MEANING_ICONS.runAgain (#8585), so the meaning map imports it.
+  MEANING_MAP,
+  // Set up again: the agent setup's "Set up again".
   path.join("components", "Terminal", "AgentSetupTabStrip.tsx"),
   // Reset to default: settings, file types, keys, the plugin index, a layout,
   // the zoom, the terminal text and a serial line pulse.
@@ -1459,5 +1467,80 @@ describe("Send Ctrl+Alt+Del has its own glyph (#8477)", () => {
     const text = read(toolbar);
     expect(text).toContain("MEANING_ICONS.ctrlAltDel");
     expect(lucideImports(text)).not.toContain("Keyboard");
+  });
+});
+
+/**
+ * Run again drew Connect's play triangle in the History details and a run
+ * row's menu (#8585), while a past network-tool run's Re-run drew the
+ * counter-clockwise arrow. Every Run again now draws `MEANING_ICONS.runAgain`.
+ */
+const RUN_AGAIN_SURFACES: string[] = [
+  path.join("components", "AutomationSidebar", "HistoryRunDetails.tsx"),
+  path.join("components", "AutomationSidebar", "HistoryRunMenuItems.tsx"),
+  path.join("components", "NetworkTools", "NetworkRunDetailDialog.tsx"),
+  path.join("components", "NetworkTools", "NetworkToolHistory.tsx"),
+];
+
+describe("Run again has one glyph (#8585)", () => {
+  it("is the counter-clockwise arrow, not Connect's triangle nor Retry's arrows", () => {
+    expect(MEANING_ICONS.runAgain).toBe(lucide.RotateCcw);
+    expect(MEANING_ICONS.runAgain).not.toBe(MEANING_ICONS.connect);
+    expect(MEANING_ICONS.runAgain).not.toBe(MEANING_ICONS.retry);
+  });
+
+  it("draws Run again from the meaning map on every surface that offers it", () => {
+    const missing = RUN_AGAIN_SURFACES.filter(
+      (f) => !/<MEANING_ICONS\.runAgain\b/.test(sourceOf(f))
+    );
+    expect(missing).toEqual([]);
+  });
+
+  it("no Run again surface imports the play triangle or the arrow itself", () => {
+    const offenders = RUN_AGAIN_SURFACES.filter((file) =>
+      (SOURCES.find((s) => s.file === file)?.imports ?? []).some(
+        (n) => LUCIDE[n] === lucide.Play || LUCIDE[n] === lucide.RotateCcw
+      )
+    );
+    // Draw it as MEANING_ICONS.runAgain.
+    expect(offenders).toEqual([]);
+  });
+});
+
+/**
+ * A run summary drew a colour-only dot beside rows that draw the meaning marks
+ * (#8585): the Schedules' "1 failed, 1 not run", the closed History's "Last: …"
+ * and a missed schedule's History row. Each now draws its rows' glyph.
+ */
+describe("a run summary draws its rows' mark, never a dot (#8585)", () => {
+  const historyFile = (name: string) => path.join("components", "AutomationSidebar", name);
+
+  it("picks one glyph per outcome, by its shape", () => {
+    expect(runOutcomeGlyph("success")).toBe(lucide.CheckCircle2);
+    expect(runOutcomeGlyph("error")).toBe(MEANING_ICONS.failure);
+    expect(runOutcomeGlyph("warning")).toBe(MEANING_ICONS.warning);
+    expect(runOutcomeGlyph("neutral")).toBe(MEANING_ICONS.stop);
+  });
+
+  it("the History's run rows, gap rows and Last line draw the one outcome mark", () => {
+    const missing = ["HistoryRunRow.tsx", "HistoryGapRow.tsx", "HistorySection.tsx"].filter(
+      (f) => !/<RunOutcomeIcon\b/.test(sourceOf(historyFile(f)))
+    );
+    expect(missing).toEqual([]);
+  });
+
+  it("the Schedules' trouble line draws the toned failure and warning glyphs", () => {
+    const text = sourceOf(path.join("components", "Schedules", "SchedulesSection.tsx"));
+    expect(text).toMatch(/failureGlyph\(MEANING_TONE_CLASS\.failure\)/);
+    expect(text).toMatch(/warningGlyph\(MEANING_TONE_CLASS\.warning\)/);
+  });
+
+  it("no run summary draws a status dot", () => {
+    const offenders = [
+      path.join("components", "Schedules", "SchedulesSection.tsx"),
+      historyFile("HistorySection.tsx"),
+      historyFile("HistoryGapRow.tsx"),
+    ].filter((f) => /<StatusDot\b/.test(sourceOf(f)));
+    expect(offenders).toEqual([]);
   });
 });

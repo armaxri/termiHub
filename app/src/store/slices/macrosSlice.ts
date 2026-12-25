@@ -14,12 +14,16 @@ import { frontendLog } from "@/utils/frontendLog";
 
 import { currentSessionView, regionExited } from "../sessionBridge";
 
+import { runProgressToast } from "./runProgressToast";
+import { noticeRunFinished, ranInTerminal, terminalShower, watchingRun } from "./runFinishedNotice";
+import { stopRunningAutomation } from "@/utils/automationTabBadge";
 import type { AppState } from "../appStore";
-import { failedRunActions } from "./automationRunActions";
+import { toastFailedRun } from "./failedRunToast";
 import { collectLiveTabs, getActiveTab } from "../layoutHelpers";
 import { filterConnectedTerminalTabIds } from "../tabQueries";
 import { automationToMacro, isMacroShaped } from "./automationViews";
-import { createTargetInjector, describeMacroFanoutOutcome, tallyMacroTargets } from "./macroFanout";
+import { createTargetInjector, tallyMacroTargets, typedKeysResult } from "./macroFanout";
+import { toastFanoutSummary } from "./workflowFanout";
 import {
   playAutomationKeys,
   playAutomationKeysOnTargets,
@@ -226,7 +230,13 @@ export const createMacrosSlice: StateCreator<AppState, [], [], MacrosSlice> = (s
     const total = macro.steps.length;
     const title = `Running automation “${macro.name}” on ${targets.length} terminals…`;
     const progress: Record<string, number> = Object.fromEntries(targets.map((id) => [id, 0]));
-    toast.loading(title, { id: toastId, description: typedProgress(0, total) });
+    // Its Stop stops every terminal it types into, as the toolbar chip does (#8581).
+    const showProgress = runProgressToast({
+      id: toastId,
+      title,
+      onStop: () => stopRunningAutomation(get(), { kind: "macro" }),
+    });
+    showProgress(typedProgress(0, total));
     set({
       macroPlayback: {
         macroId: macro.id,
@@ -268,10 +278,7 @@ export const createMacrosSlice: StateCreator<AppState, [], [], MacrosSlice> = (s
                 }
               : {}
           );
-          toast.loading(title, {
-            id: toastId,
-            description: typedProgress(furthest, total),
-          });
+          showProgress(typedProgress(furthest, total));
         },
         // A target whose run ended (finished, stopped or dropped) loses its
         // tab-strip "running automation" badge at once (#3446).
@@ -298,24 +305,21 @@ export const createMacrosSlice: StateCreator<AppState, [], [], MacrosSlice> = (s
     }
 
     const tally = tallyMacroTargets(outcomes);
-    const summary = describeMacroFanoutOutcome(macro.name, {
-      status: tally.status,
-      requested: requested.length,
-      delivered: tally.delivered,
-      dropped: tally.dropped,
+    // The summary every run on several terminals shows (#8583): a terminal that
+    // stopped accepting input failed there, as a step-by-step run's would.
+    toastFanoutSummary(
+      macro.name,
+      outcomes.map((outcome) => ({
+        title: targetLabels[targets.indexOf(outcome.tabId)],
+        tabId: outcome.tabId,
+        result: typedKeysResult(outcome.queued ? undefined : outcome.status, outcome, total),
+      })),
+      targets.length,
       skipped,
-      stepsPlayed: tally.stepsPlayed,
-      totalSteps: total,
-    });
-    if (summary.kind === "success") {
-      // toast-policy: background — the run spans several terminals, most of them off-screen
-      toast.success(summary.message, { id: toastId, description: summary.description });
-    } else if (summary.kind === "info") {
-      // toast-policy: explains-outcome — says how far the canceled playback got
-      toast.info(summary.message, { id: toastId, description: summary.description });
-    } else {
-      toast.error(summary.message, { id: toastId, description: summary.description });
-    }
+      toastId,
+      macro.id,
+      watchingRun(get(), requested)
+    );
     // One history record per terminal (#5818): each target was its own run, with
     // its own outcome. One stopped before its turn says it never started, and why
     // (#6133).
@@ -401,10 +405,12 @@ export const createMacrosSlice: StateCreator<AppState, [], [], MacrosSlice> = (s
       const total = macro.steps.length;
       const targetLabel = tab.title || "Terminal";
       const startedAt = new Date();
-      toast.loading(`Running automation “${macro.name}”…`, {
+      const showProgress = runProgressToast({
         id: toastId,
-        description: `${typedProgress(0, total)} in ${targetLabel}`,
+        title: `Running automation “${macro.name}”…`,
+        onStop: () => stopRunningAutomation(get(), { kind: "macro" }, targetTabId),
       });
+      showProgress(`${typedProgress(0, total)} in ${targetLabel}`);
       set({
         macroPlayback: {
           macroId,
@@ -424,10 +430,7 @@ export const createMacrosSlice: StateCreator<AppState, [], [], MacrosSlice> = (s
               ? { macroPlayback: { ...s.macroPlayback, played } }
               : {}
           );
-          toast.loading(`Running automation “${macro.name}”…`, {
-            id: toastId,
-            description: `${typedProgress(played, stepTotal)} in ${targetLabel}`,
-          });
+          showProgress(`${typedProgress(played, stepTotal)} in ${targetLabel}`);
         },
       });
       activePlayback = { kind: "single", tabId: targetTabId, handle };
@@ -442,7 +445,14 @@ export const createMacrosSlice: StateCreator<AppState, [], [], MacrosSlice> = (s
       }
 
       if (result.status === "completed") {
-        toast.dismiss(toastId);
+        // The one rule every run follows (#8582): quiet when watched, else a toast.
+        const show = terminalShower(get, targetTabId);
+        noticeRunFinished({
+          id: toastId,
+          watched: watchingRun(get(), [targetTabId]),
+          title: ranInTerminal(macro.name, targetLabel),
+          ...(show ? { show: { where: targetLabel, onClick: show } } : {}),
+        });
       } else if (result.status === "cancelled") {
         // toast-policy: explains-outcome — says how far the canceled playback got
         toast.info(`“${macro.name}” stopped`, {
@@ -450,10 +460,18 @@ export const createMacrosSlice: StateCreator<AppState, [], [], MacrosSlice> = (s
           description: `${typedProgress(result.stepsPlayed, total)} in ${targetLabel}`,
         });
       } else {
-        toast.error(`“${macro.name}” failed: the terminal is no longer connected`, {
+        // The one failed-run toast every run shows (#8583).
+        toastFailedRun({
+          name: macro.name,
           id: toastId,
-          description: `${typedProgress(result.stepsPlayed, total)} in ${targetLabel}`,
-          ...failedRunActions(macroId),
+          automation: macroId,
+          failed: [
+            {
+              title: targetLabel,
+              tabId: targetTabId,
+              result: typedKeysResult(result.status, result, total),
+            },
+          ],
         });
       }
       const record = buildMacroRun({

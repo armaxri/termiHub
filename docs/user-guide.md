@@ -588,6 +588,11 @@ shells and other connections start fresh; programs that were running are not res
 scrollback is not kept. Background sessions on a remote agent kept running and their tabs
 reattach. Tabs that can no longer connect show as disconnected.
 
+After a crash, the next start says **termiHub quit unexpectedly last time** and what happened to
+the tabs: reopened (Always), waiting in **Reopen your tabs from before the crash?** (Ask), or not
+reopened (Never). **View report** opens the crash report, titled with its date and the version
+that crashed. **Settings → General → Crash reports** lists past reports the same way.
+
 ## Files
 
 termiHub works with files on this computer and on your servers (SSH/SFTP, FTP/FTPS, Docker containers, WSL and connections on a remote agent):
@@ -730,6 +735,8 @@ The details:
 
 - **One place** — The Automations view lists every automation, searchable by name, description and tag. Each row shows its name and description and says what starts it by itself (its hotkeys, triggers and next scheduled run), or what does not start it, and why (its triggers are off, or it waits for you and nobody would be there), in which terminal it runs and at which step, that it waits for you, that its last run failed, or why it cannot run. Run, always visible, types into the active terminal (Ctrl/Cmd+Enter on the selected row); a double-click or Enter opens the editor. Edit, Run on…, Schedule…, Recent runs, Duplicate and Delete are in the row's menu (the … button or a right-click)
 - **Record what you type** — **Record automation** (the Automations view, the terminal's … menu, the command palette or a shortcut) records the keys, pastes and dropped paths of one terminal with their timing, until you click its Stop recording chip. Stopping offers a new automation or adding to one you have; closing that dialog keeps the recording. What you type at a password prompt is left out unless you choose to store it unencrypted; the automation then waits there until you have typed it yourself and press **Continue**, which is only offered while that terminal shows, and ends if you do not within 5 minutes
+- **Stop a run** — Every running automation, step by step or typing keys, stops the same way: the Stop chip in the terminal toolbar ("Stop “Health check” (step 2 of 3)"), **Run automation…** in the … menu or the command palette, the **Stop** of its "Running automation…" toast, its row in the Automations view, or its tab's menu. **Hide** takes the toast off screen while the run goes on; how it ended still shows
+- **When a run ends** — Every run, on one terminal or several, started by hand or by a schedule, follows one rule. A run that finishes while you watch its terminal (shown, and termiHub's window in front) says nothing: the terminal shows it. One that finishes in a terminal you are not looking at, or while the window is in the background, says so in a short toast ("Ran “Deploy” in Bash 2", with **Show Bash 2**). A run that fails while the window is in the background also asks for attention the way the terminal bell does (the dock icon bounces once, the taskbar button flashes)
 - **Make one in the editor** — **New ▾ ▸ Automation…** (or **New automation** in the empty view) opens the editor with no steps yet; add named, ordered steps there, or use **Record steps** to type the next step in a terminal you choose
 - **Typed keystrokes** — Or write the keys by hand in a _Type keys_ step (Enter adds `⏎`; other keys via `\t` Tab, `\e` Esc, `\xHH`) and choose the typing speed: as recorded, the same delay everywhere, or no delay
 - **Step types** — _Type keys_, _Run command_, _Run script_ (stream a multi-line script), _Run automation_ (run another one in the same terminal), _Wait_, _Wait for you_ (stop until you press Continue, e.g. to type a password), _Run local process_ (run a program on this computer — read the warning under [Automations in Features](features.md#automations) first), plus three control-flow steps:
@@ -747,7 +754,8 @@ The details:
 - **Error handling** — Per step, retry a failing step (up to 10 retries, fixed or exponential back-off) and/or mark it _continue on error_ so the run carries on past an expected failure; tolerated failures are shown in the run toast and history
 - **Run on many terminals** — "Run on…" runs an automation on a chosen set of connected terminals (this split, if there is one, all terminals of the tab group, the current broadcast set or a saved broadcast group) after a confirmation that names every terminal with its machine, and what is typed, in parallel (up to 8 at a time, or one after another), with per-terminal progress, per-terminal or all-at-once Stop, and a per-terminal summary
 - **Import and export** — Automations as portable JSON, under **Settings → Import & migration → Export automations…** (**Import or export…** in the toolbar's **⋯** menu opens it), like connections and workspaces; a row has no export of its own. The export lists every automation in its folders, all ticked: untick the ones to leave out. Ticking an automation also ticks the automations it runs, directly or through another one, and a line names any it runs that you unticked (**Add them** ticks them again), since without them that step does not work on the other computer. Folders come along: an import puts each automation into the folder it was in, using a folder of the same name in the same place and creating the missing ones (an export of everything also brings the empty folders). Imported automations arrive with their triggers off, and the result says per automation what was imported, left out, refused or switched off; one that was imported in part says so on its row until you have saved it once
-- **History** — One list of every run, and of every scheduled time at which nothing ran: how it ended, when and where; an opened one names the step that failed, why, what to do, and who or what started it; its **Edit step N** opens the editor on the step that failed, opened and focused, with why at its top until you change it (the failure toast offers it too)
+- **Program output** — What a _Run local process_ step's program prints shows at the foot of the Automations view, headed by the automation and its step ("Build the release · step 1") and how it ended (Running, Completed, Stopped or Failed with its exit code). From any other view, **Show output** on the run's toast brings it back, and so does the run's History entry while the output is still shown; **Dismiss** takes it away
+- **History** — One list of every run, and of every scheduled time at which nothing ran: how it ended, when and where; an opened one names the step that failed, why, what to do, and who or what started it; its **Edit step N** opens the editor on the step that failed, opened and focused, with why at its top until you change it (the failure toast offers it too); a run whose step started a program also keeps the last 20 lines it printed
 - **Schedules** — Run an automation every N minutes, daily, or on chosen weekdays at a local time (DST-aware) on chosen saved connections or a broadcast group, while termiHub is open. Schedules are saved off, or with **Save and switch on…**; the first time one is switched on you confirm the target hosts and what is typed there, the status bar shows how many are active, and one button pauses them all. The **Schedules** section of the Automations view, which the status-bar indicator and **Settings → Automation → Schedules** open, lists every schedule and lets you create, edit and delete one, turn one off, or pause them all. A scheduled run only types into terminals that are already connected, never prompts, never overlaps its previous run, and is recorded in the run history as `scheduled`; runs missed while termiHub was closed or the computer slept are skipped (or made up once, per schedule), and the History says what to do
 
 The **Schedules** section of the Automations view shows every scheduled automation run with its
@@ -903,7 +911,9 @@ passphrase-locked file and restores it on any computer.
 - **Back up…** chooses what goes in (connections, settings, themes, keyboard shortcuts,
   workspaces, automations and schedules, tunnels and servers, network tools, trusted host keys and
   certificates, installed plugins and, if you want, the saved passwords) and the backup
-  passphrase.
+  passphrase. Under the button, the page says when this computer last saved a backup and to
+  which file (**Last backup: Dec 20, 2026, 9:30 AM · termihub-backup-….json**), or **Never backed
+  up**. A restore does not change that line.
 - **Restore…** opens a backup and lets you pick, part by part, whether to restore it and whether
   to merge it with what you have or replace it. Replace removes what is not in the backup.
   Unless you turn it off, a restore first saves a safety copy of what it changes. After the
@@ -912,7 +922,9 @@ passphrase-locked file and restores it on any computer.
   until it is deleted (at the next restore or after 30 days): **Undo that restore…** puts your
   previous setup back and restarts termiHub, **Show safety copy** opens its folder, and **Delete
   safety copy…** removes it. Both undo buttons first ask the same "Undo restore?" question, with
-  **Cancel** and **Undo and restart**.
+  **Cancel** and **Undo and restart**. **Restore and restart** and **Undo and restart** ask, as
+  quitting does, before they end a session that cannot keep running or discard an unsaved editor;
+  **Cancel** there changes nothing.
 
 Imports from other tools, and import or export of single parts such as connections, are on
 **Settings → Import & migration**.
@@ -978,10 +990,16 @@ On macOS and Windows, use the full path, or add the folder to your `PATH`.
 
 termiHub checks for a new release on startup and every 24 hours (**Settings → Updates → Check
 for updates automatically**; **Check for updates** always works, here and in **About**). A new
-version shows in the status bar with **What's new**. termiHub never installs an update on its own:
-where the release carries the signed in-app updater (Windows MSI, macOS app, Linux AppImage), click **Download and install**,
-then **Restart to update**; other installs open the downloads page. **Skip this version** hides a
-regular update; a security update is always shown.
+version shows in the status bar and in a popup. **What's new** shows its release notes in place,
+the same way in the popup and in **Settings → Updates**; links in them open in your browser.
+termiHub never installs an update on its own: where the release carries the signed in-app updater
+(Windows MSI, macOS app, Linux AppImage), click **Download and install**, then **Restart to
+update**; other installs open the downloads page. Once the download is verified, the popup says
+the version is ready to install and offers **Restart to update** or **Later**. **Skip this
+version** hides a regular update that isn't downloading; a security update is always shown. The
+popup stays out of the way while **Settings → Updates** is open. When the restart would end a local shell, a
+serial session or another session that cannot keep running, or discard an unsaved editor,
+termiHub first lists them, as quitting does; **Cancel** keeps everything open.
 
 ## Tips and Tricks
 

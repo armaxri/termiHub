@@ -49,7 +49,10 @@ export function WorkspaceSidebar() {
     itemId
   );
   // The one sidebar search (#8161): it keeps the user's order.
-  const { query, setQuery, filtered } = useListFilter(workspaces, workspaceSearchFields);
+  const { query, setQuery, filtered, countLabel, hitOf } = useListFilter(
+    workspaces,
+    workspaceSearchFields
+  );
   // Imported tabs that wait for confirmation keep their workspace marked (#8545).
   const heldImports = useHeldImports(workspaces);
   const deleteWorkspace = useAppStore((s) => s.deleteWorkspaceFromBackend);
@@ -214,10 +217,14 @@ export function WorkspaceSidebar() {
         hasItems={workspaces.length > 0}
         value={query}
         onValueChange={setQuery}
+        matchCount={countLabel}
+        countTestId="workspace-search-count"
         nothingMatches={workspaces.length > 0 && filtered.length === 0}
         noResultsTestId="workspace-list-no-results"
         noResultsClearTestId="workspace-clear-search"
         data-testid="workspace-search"
+        // Enter launches the top hit, the same as Enter on its row (#8576).
+        onActivateTopHit={() => filtered[0] && handleActivate(filtered[0])}
       />
       {workspaces.length === 0 ? (
         <WorkspacesEmptyState
@@ -259,6 +266,7 @@ export function WorkspaceSidebar() {
                   siblingNames={workspaceNames}
                   onMove={moves.moveBy}
                   canMove={moves.canMoveBy}
+                  searchHit={hitOf(workspace)}
                 />
               );
             })}

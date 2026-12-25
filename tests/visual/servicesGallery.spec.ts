@@ -1605,6 +1605,10 @@ for (const viewport of WINDOWS) {
             case "services--search":
               await page.locator(id("services-search")).fill("15003");
               await expect(page.locator(".service-row")).toHaveCount(1);
+              // #8570: why it matched, under its name, with the match marked.
+              await expect(page.locator(".service-row [data-testid^=search-hit-] mark")).toHaveText(
+                "15003"
+              );
               break;
             case "services--search-word":
               await page.locator(id("services-search")).fill("file server");

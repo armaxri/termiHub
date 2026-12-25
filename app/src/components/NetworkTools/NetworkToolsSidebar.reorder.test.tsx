@@ -13,6 +13,7 @@ import { withTooltip } from "@/test/tooltip";
 import { openMenu } from "@/test/automationRowMenu";
 import { NetworkToolsSidebar } from "./NetworkToolsSidebar";
 import { useDeletedMonitors } from "./monitorDelete";
+import { expectPointerDraggable } from "@/test/dragDescription";
 
 vi.mock("@/services/networkApi", () => ({
   networkHttpMonitorList: vi.fn(() => Promise.resolve([])),
@@ -72,7 +73,7 @@ describe("NetworkToolsSidebar — the user's order of the monitors (#7977)", () 
 
   it("makes every monitor row draggable, like a connection row", async () => {
     await render(["a", "b"]);
-    expect(el("monitor-row-a").getAttribute("aria-roledescription")).toBe("draggable");
+    expectPointerDraggable(el("monitor-row-a"));
   });
 
   it("moves a row with Ctrl+Shift+ArrowUp, keeps it focused and stores the order", async () => {

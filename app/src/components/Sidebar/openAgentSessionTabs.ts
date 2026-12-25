@@ -2,10 +2,8 @@ import { useEffect, useState } from "react";
 import { agentSessionIds } from "@/services/api";
 import { agentSessionlessTabIds, agentTabSessions } from "@/store/agentHostedSessions";
 import { useAppStore } from "@/store/appStore";
-import { getComposedLayout } from "@/store/layoutHelpers";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
-import { findLeafByTab } from "@/utils/panelTree";
 
 /** The open tabs showing one of an agent's sessions (#5960, #7452). */
 export interface AgentSessionTabs {
@@ -83,26 +81,4 @@ export function useAgentSessionTabs(agentId: string, refreshKey: unknown): Agent
   }, [agentId, key, refreshKey]);
 
   return tabs;
-}
-
-/**
- * Bring `tabId` to the front: switch to its tab group when needed and focus it
- * in its panel (#5960). Returns false when the tab is gone.
- */
-export function focusTabAnywhere(tabId: string): boolean {
-  const state = useAppStore.getState();
-  const layout = getComposedLayout(state);
-  const active = findLeafByTab(layout.rootPanel, tabId);
-  if (active) {
-    state.setActiveTab(tabId, active.id);
-    return true;
-  }
-  for (const group of layout.tabGroups) {
-    const leaf = findLeafByTab(group.rootPanel, tabId);
-    if (!leaf) continue;
-    state.setActiveTabGroup(group.id);
-    useAppStore.getState().setActiveTab(tabId, leaf.id);
-    return true;
-  }
-  return false;
 }
