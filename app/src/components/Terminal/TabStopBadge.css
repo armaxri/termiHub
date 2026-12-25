@@ -1,0 +1,19 @@
+/* ── A tab's capture mark (#5818 slice 8, #8817) ─────────────────────────
+   One look for every "this tab is captured" badge: recording and session
+   logging. Each kind gives only its colour. */
+.tab__stop-badge {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+/* Logging is a quiet, lasting state: the secondary text colour, so it never
+   reads like the red recording mark. */
+.tab__logging-badge {
+  color: var(--text-secondary);
+}
+
+/* The transcript can no longer be written: output is being lost. */
+.tab__logging-badge--failing {
+  color: var(--color-error);
+}

@@ -146,6 +146,11 @@ export interface VisualScenario {
   sshType?: boolean;
   /** Answer these commands with these values (#6056, #6057). */
   answers?: Record<string, unknown>;
+  /**
+   * Why writing every session transcript fails now (#8817), as the backend's
+   * `session_logging_status` reports it; unset while writes succeed.
+   */
+  sessionLogWriteError?: string;
   /** More saved connections for the `connections` region (#6461). */
   extraConnections?: unknown[];
   /** More folders for the `connections` region (#6842). */
@@ -1668,6 +1673,14 @@ function activitySince(activity: unknown, since: number): unknown {
   return { ...rest, entries: entries.filter((entry) => entry.seq > since) };
 }
 
+/** The sessions logging their output, by id, with their transcript (#8816, #8817). */
+const sessionLogs = new Map<string, string>();
+
+/** Like the backend: the transcript a session's log is written to. */
+function sessionLogPath(): string {
+  return `/Users/me/Library/Logs/termiHub/sessions/Local Shell-20261225-12000${sessionLogs.size}.log`;
+}
+
 /** Answer one IPC command. Unknown commands resolve to `null` and are recorded. */
 export function handleCommand(cmd: string, args: Args): unknown {
   const scenario = window.__VISUAL_SCENARIO__ ?? {};
@@ -1825,6 +1838,24 @@ export function handleCommand(cmd: string, args: Args): unknown {
     }
 
     // ── app / window ──
+    // ── session logging (#8816, #8817) ──
+    case "session_logging_start": {
+      const sid = String(args?.sessionId);
+      if (!sessionLogs.has(sid)) sessionLogs.set(sid, sessionLogPath());
+      return sessionLogs.get(sid);
+    }
+    case "session_logging_stop": {
+      const sid = String(args?.sessionId);
+      const path = sessionLogs.get(sid) ?? null;
+      sessionLogs.delete(sid);
+      return path;
+    }
+    case "session_logging_status": {
+      const path = sessionLogs.get(String(args?.sessionId));
+      if (!path) return null;
+      const writeError = scenario.sessionLogWriteError;
+      return writeError ? { path, timestamps: true, writeError } : { path, timestamps: true };
+    }
     case "get_settings":
       return settingsFor(scenario);
     case "get_app_info":

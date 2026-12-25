@@ -535,11 +535,23 @@ the tab closes. The file holds whatever the session showed, including passwords,
 that a command printed, so treat it like the session itself.
 
 - **Log one session** — choose **Log session output** from the toolbar's **More terminal actions**
-  menu (or bind a shortcut to **Log session output**). While it runs, the toolbar shows a
-  **Logging** chip; click it to stop. The toolbar-started log prefixes each line with a timestamp.
+  menu (or bind a shortcut to **Log session output**). A notice names the transcript and offers
+  **Show in folder** (worded **Reveal in Finder** or **Show in File Explorer** on those systems).
+  While it runs, the toolbar shows a **Stop logging** chip, whose tooltip names the file; click it
+  to stop. The toolbar-started log prefixes each line with a timestamp.
+- **See which terminals log** — every logging terminal carries a scroll mark on its tab, also
+  while another tab is shown. Click the mark, or choose **Stop logging output** in the tab's
+  context menu, to stop.
+- **Stop and find the file** — when logging stops, a notice names the saved transcript with
+  **Open** (in termiHub's editor) and **Show in folder**. **Open transcripts folder** under
+  **Settings → Terminal → Session transcripts** opens the `sessions` folder at any time.
+- **When writing fails** — if the transcript can no longer be written (the disk is full, the file
+  was deleted), termiHub says so within a couple of seconds, on whichever tab you are. The chip
+  reads **Stop logging (writes failing)** and the tab's mark turns red until writes succeed again;
+  output printed meanwhile is missing from the file.
 - **Log a connection every time** — turn on **Log session output** in the connection's terminal
-  settings. Each connect then starts a new transcript; **Timestamp each line** adds the time to
-  each line.
+  settings. Each connect then starts a new transcript, and the tab is marked as for a manual log;
+  **Timestamp each line** adds the time to each line.
 - **Where it goes** — new transcripts are named `<connection>-<YYYYMMDD-HHMMSS>.log` and saved in
   the `sessions` folder of the log folder (see
   [Logs and troubleshooting](logs-and-troubleshooting.md#the-persistent-log-file)). A transcript
