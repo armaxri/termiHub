@@ -74,7 +74,7 @@ describe("BackupRestoreDialog with the wrong kind of file (#6813)", () => {
     expect(classifyBackupFile).toHaveBeenCalledWith(CONNECTIONS_JSON);
     await click("backup-restore-wrong-file-connections");
     expect(onOpenChange).toHaveBeenCalledWith(false);
-    expect(setImportDialog).toHaveBeenCalledWith(true, CONNECTIONS_JSON);
+    expect(setImportDialog).toHaveBeenCalledWith(true, CONNECTIONS_JSON, "connections.json");
   });
 
   it("names an older password export and offers to restore its passwords", async () => {
