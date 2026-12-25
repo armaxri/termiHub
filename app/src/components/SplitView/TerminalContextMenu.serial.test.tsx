@@ -144,8 +144,12 @@ describe("TerminalContextMenu serial section", () => {
     await flush();
 
     expect(api.getSerialLineState).toHaveBeenCalledWith("s1");
-    expect(q("terminal-context-serial-break")!.textContent).toContain("Send break");
-    expect(q("terminal-context-serial-pulse-dtr")!.textContent).toContain("Pulse DTR");
+    expect(q("terminal-context-serial-break")!.textContent).toContain("Send serial break");
+    expect(q("terminal-context-serial-pulse-dtr")!.textContent).toContain(
+      "Pulse DTR (reset board)"
+    );
+    expect(q("terminal-context-serial-dtr")!.textContent).toContain("Assert DTR");
+    expect(q("terminal-context-serial-rts")!.textContent).toContain("Assert RTS");
     expect(q("terminal-context-serial-dtr")!.getAttribute("aria-checked")).toBe("true");
     expect(q("terminal-context-serial-rts")!.getAttribute("aria-checked")).toBe("false");
     expect(q("terminal-context-serial-rts")!.hasAttribute("data-disabled")).toBe(false);

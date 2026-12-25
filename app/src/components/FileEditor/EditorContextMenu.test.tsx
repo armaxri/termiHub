@@ -118,6 +118,15 @@ describe("EditorContextMenu (#8666)", () => {
     expect(q("editor-context-paste")).not.toBeNull();
   });
 
+  it("names each row as the palette and Settings ▸ Keyboard do (#8743)", () => {
+    render(fakeEditor("abc", ""), target());
+    openMenu();
+    expect(q("editor-context-find")!.textContent).toContain("Find in file");
+    expect(q("editor-context-replace")!.textContent).toContain("Replace in file");
+    expect(q("editor-context-go-to-line")!.textContent).toContain("Go to line…");
+    expect(q("editor-context-save")!.textContent).toContain("Save file");
+  });
+
   it("runs Find and Save through the editor's commands", async () => {
     const commands = target();
     render(fakeEditor("abc", ""), commands);

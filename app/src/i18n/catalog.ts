@@ -1082,10 +1082,6 @@ const en = {
   "drop.separator.reconnectedTelnet":
     "— reconnected {time} — new telnet session; the remote state was not restored",
   // ── Serial line control (#6753): menu rows and scrollback markers ──────
-  "serialLine.sendBreak": "Send break",
-  "serialLine.dtr": "DTR",
-  "serialLine.rts": "RTS",
-  "serialLine.pulseDtr": "Pulse DTR (reset board)",
   "serialLine.rtsFlowControlled": "Hardware flow control drives RTS",
   "serialLine.marker.break": "— break sent {time} —",
   "serialLine.marker.dtrOn": "— DTR on {time} —",
@@ -1110,7 +1106,6 @@ const en = {
   "serialLine.baudRate.dialogConfirm": "Switch",
   "serialLine.marker.baudRate": "— baud rate {rate} {time} —",
   // ── Serial local echo and line ending (#7110) ─────────────────────────
-  "serialLine.localEcho": "Local echo",
   "serialLine.localEcho.hint": "Show what you type; leave off if the device echoes",
   "serialLine.lineEnding.current": "Line ending: {ending}",
   "serialLine.lineEnding.cr": "CR",
