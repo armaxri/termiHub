@@ -47,3 +47,28 @@ export function transferDirectionLabel(upload: boolean, host: string | null | un
   if (!host) return upload ? "Upload" : "Download";
   return upload ? `Upload to ${host}` : `Download from ${host}`;
 }
+
+/** What a failed transfer was doing: the verb of its failure toast. */
+export type TransferVerb = "upload" | "download" | "copy";
+
+/**
+ * Where a failed transfer's toast says it went (#8810): ` to deploy@build
+ * (SFTP)` for an upload, ` from …` for a download, with the label its Transfers
+ * row shows, so the title reads `Couldn't upload “x” to deploy@build (SFTP)`.
+ * A local copy, or a transfer whose session no open tab owns any more, names no
+ * host: the phrase is empty.
+ */
+export function transferHostPhrase(verb: TransferVerb, host: string | null | undefined): string {
+  if (!host || verb === "copy") return "";
+  return ` ${verb === "upload" ? "to" : "from"} ${host}`;
+}
+
+/**
+ * The status-bar transfer summary's tooltip (#8810): `Show transfers`, with the
+ * host when every transfer is on one server (`Show transfers with deploy@build
+ * (SFTP)`), and how many failed.
+ */
+export function transferIndicatorTooltip(host: string | null, failed: number): string {
+  const base = host ? `Show transfers with ${host}` : "Show transfers";
+  return failed > 0 ? `${base} (${failed} failed)` : base;
+}

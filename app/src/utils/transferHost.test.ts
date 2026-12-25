@@ -1,6 +1,12 @@
 import { describe, it, expect } from "vitest";
 import type { TabContent } from "@/types/terminal";
-import { sharedTransferHost, transferDirectionLabel, transferHostLabels } from "./transferHost";
+import {
+  sharedTransferHost,
+  transferDirectionLabel,
+  transferHostLabels,
+  transferHostPhrase,
+  transferIndicatorTooltip,
+} from "./transferHost";
 
 function tab(overrides: Partial<TabContent>): TabContent {
   return {
@@ -68,5 +74,31 @@ describe("transferDirectionLabel (#8806)", () => {
     expect(transferDirectionLabel(false, "Build Box")).toBe("Download from Build Box");
     expect(transferDirectionLabel(true, null)).toBe("Upload");
     expect(transferDirectionLabel(false, undefined)).toBe("Download");
+  });
+});
+
+describe("transferHostPhrase (#8810)", () => {
+  it("names the host the way the Transfers row does", () => {
+    expect(transferHostPhrase("upload", "deploy@build (SFTP)")).toBe(" to deploy@build (SFTP)");
+    expect(transferHostPhrase("download", "Build Box (agent)")).toBe(" from Build Box (agent)");
+  });
+
+  it("names no host for a local copy or an unknown session", () => {
+    expect(transferHostPhrase("copy", "deploy@build (SFTP)")).toBe("");
+    expect(transferHostPhrase("upload", null)).toBe("");
+    expect(transferHostPhrase("download", undefined)).toBe("");
+  });
+});
+
+describe("transferIndicatorTooltip (#8810)", () => {
+  it("names the one host every transfer is on, and how many failed", () => {
+    expect(transferIndicatorTooltip("deploy@build (SFTP)", 0)).toBe(
+      "Show transfers with deploy@build (SFTP)"
+    );
+    expect(transferIndicatorTooltip("deploy@build (SFTP)", 2)).toBe(
+      "Show transfers with deploy@build (SFTP) (2 failed)"
+    );
+    expect(transferIndicatorTooltip(null, 0)).toBe("Show transfers");
+    expect(transferIndicatorTooltip(null, 1)).toBe("Show transfers (1 failed)");
   });
 });

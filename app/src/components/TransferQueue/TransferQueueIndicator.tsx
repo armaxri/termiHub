@@ -5,6 +5,8 @@ import { useProjectedTransfers } from "@/store/useProjectedTransfers";
 import { isTransferSummaryShown, useTransferSummariesVersion } from "./transferSummaryVisibility";
 import { countTransfers, indicatorSummaryParts } from "./transferSummary";
 import { TransferSummaryParts } from "./TransferSummaryParts";
+import { useTransferHosts } from "./useTransferHosts";
+import { transferIndicatorTooltip } from "@/utils/transferHost";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /**
@@ -21,6 +23,9 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
  *
  * A failure always shows (#8310): "1 transferring · 2 failed", "1 finished ·
  * 2 failed", with the failure glyph, and the tooltip says how many failed.
+ *
+ * When every transfer is on one server, the tooltip names it with the label the
+ * Transfers rows show ("Show transfers with deploy@build (SFTP)", #8810).
  */
 export function TransferQueueIndicator() {
   // Render from the authoritative `transfers` region (#2229).
@@ -30,12 +35,13 @@ export function TransferQueueIndicator() {
   useTransferSummariesVersion();
 
   const entries = Object.values(transferQueue);
+  const { sharedHost } = useTransferHosts(entries);
   if (!minimized || entries.length === 0) return null;
   if (entries.every((e) => isTransferSummaryShown(e.sessionId))) return null;
 
   const { pending, failed } = countTransfers(entries);
   const count = pending > 0 ? pending : entries.length;
-  const tooltip = failed > 0 ? `Show transfers (${failed} failed)` : "Show transfers";
+  const tooltip = transferIndicatorTooltip(sharedHost, failed);
 
   return (
     <Tooltip content={tooltip} side="top">
