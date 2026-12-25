@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { History } from "lucide-react";
 import { Button, ConfirmDialog, InlineStatus } from "@/components/ui";
 import { UndoRestoreConfirm, undoRestoreAndRestart } from "../RestoreSafety/UndoRestoreConfirm";
-import { ICON_SIZE } from "@/components/ui/iconSize";
 import {
   deleteRestoreSafetyCopy,
   getKeptRestoreSafetyCopy,
@@ -14,14 +12,15 @@ import { errorMessage } from "@/utils/errorMessage";
 import { formatCalendarDate } from "@/utils/formatters";
 import { frontendLog } from "@/utils/frontendLog";
 import { DELETE_CONFIRM_TEXT } from "../RestoreSafety/RestoreSafetyNotice";
+import { SettingsField } from "./SettingsField";
 
-/** "Safety copy from before restoring old-laptop.json on Dec 7, 2026 · kept until Jan 6, 2027". */
+/** "From before restoring old-laptop.json on Dec 7, 2026 · kept until Jan 6, 2027". */
 export function keptSafetyCopyText(kept: Kept): string {
   const created = formatCalendarDate(kept.record.createdAt);
   const until = formatCalendarDate(kept.expiresAt);
   const on = created ? ` on ${created}` : "";
   const keptUntil = until ? ` · kept until ${until}` : "";
-  return `Safety copy from before restoring ${kept.record.source}${on}${keptUntil}`;
+  return `From before restoring ${kept.record.source}${on}${keptUntil}`;
 }
 
 /** The kept copy, or `null` for anything that is not one. */
@@ -95,40 +94,45 @@ export function KeptSafetyCopy() {
   if (!kept) return null;
   return (
     <div className="backup-restore__kept" data-testid="backup-kept-safety-copy">
-      <div className="backup-restore__kept-line">
-        <History size={ICON_SIZE.sm} aria-hidden />
-        <span data-testid="backup-kept-safety-copy-text">{keptSafetyCopyText(kept)}</span>
-      </div>
-      <div className="backup-restore__kept-actions">
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() => setConfirmUndo(true)}
-          data-testid="backup-kept-safety-copy-undo"
-        >
-          Undo that restore…
-        </Button>
-        <Button
-          variant="link"
-          size="sm"
-          onClick={handleShowFile}
-          errorToast={false}
-          data-testid="backup-kept-safety-copy-show"
-        >
-          Show safety copy
-        </Button>
-        <Button
-          variant="danger"
-          size="sm"
-          onClick={() => setConfirmDelete(true)}
-          data-testid="backup-kept-safety-copy-delete"
-        >
-          Delete safety copy…
-        </Button>
-      </div>
-      {error && (
-        <InlineStatus kind="error" role="alert" message={error} testId="backup-kept-error" />
-      )}
+      {/* The same settings row as "Restored, still off" and the older export (#8704). */}
+      <SettingsField
+        label="Safety copy"
+        hint={keptSafetyCopyText(kept)}
+        hintTestId="backup-kept-safety-copy-text"
+        actions={
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setConfirmUndo(true)}
+              data-testid="backup-kept-safety-copy-undo"
+            >
+              Undo that restore…
+            </Button>
+            <Button
+              variant="link"
+              size="sm"
+              onClick={handleShowFile}
+              errorToast={false}
+              data-testid="backup-kept-safety-copy-show"
+            >
+              Show
+            </Button>
+            {/* A link, not a red button: the danger confirm behind it asks first. */}
+            <Button
+              variant="link"
+              size="sm"
+              onClick={() => setConfirmDelete(true)}
+              data-testid="backup-kept-safety-copy-delete"
+            >
+              Delete…
+            </Button>
+            {error && (
+              <InlineStatus kind="error" role="alert" message={error} testId="backup-kept-error" />
+            )}
+          </>
+        }
+      />
       <UndoRestoreConfirm
         open={confirmUndo}
         notice={kept}
