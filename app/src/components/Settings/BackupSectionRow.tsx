@@ -1,6 +1,7 @@
 import type { BackupSectionPreview, RestoreMode } from "@/types/backup";
 import type { VaultConflictStrategy } from "@/types/credential";
-import { Checkbox, Select } from "@/components/ui";
+import { BreakableToken, Checkbox, Disclosure, Select } from "@/components/ui";
+import { showExactly } from "@/utils/showExactly";
 import { t } from "@/i18n/catalog";
 import { countOf } from "./storedData";
 
@@ -20,16 +21,45 @@ interface BackupSectionRowProps {
 }
 
 /**
+ * Whether the backup holds nothing a merge would add or change (#8701): no
+ * new items, none that differ and no note about what a restore would bring
+ * (moved passwords, publisher keys). Settings has no items to count, so it
+ * never counts as unchanged.
+ */
+export function isNothingNew(section: BackupSectionPreview): boolean {
+  return (
+    section.id !== "settings" &&
+    section.newCount === 0 &&
+    section.conflictCount === 0 &&
+    section.notes.length === 0
+  );
+}
+
+/**
  * One-line summary of a previewed section's items against the current store.
  * Settings has no items to count: say that the backup holds them, not "not
  * included" (#7248). What Replace does is said once, under the list (#7956).
  */
 export function sectionSummary(section: BackupSectionPreview): string {
   if (section.id === "settings") return t("backupRestore.settings.inBackup");
+  // Nothing a merge would add or change (#8701): say so, not "0 new".
+  if (isNothingNew(section)) {
+    return `${section.itemCount} in backup · nothing new`;
+  }
   const parts = [`${section.itemCount} in backup`, `${section.newCount} new`];
   if (section.conflictCount > 0) parts.push(countOf(section.conflictCount, "differs", "differ"));
   if (section.unchangedCount > 0) parts.push(`${section.unchangedCount} unchanged`);
   return parts.join(" · ");
+}
+
+/**
+ * The differing items by name (#8701), with "and N more" for those the
+ * preview counts but does not name.
+ */
+export function differingNames(section: BackupSectionPreview): string[] {
+  const names = section.conflictNames;
+  const more = section.conflictCount - names.length;
+  return more > 0 ? [...names, `and ${more} more`] : names;
 }
 
 /**
@@ -103,6 +133,24 @@ export function BackupSectionRow({ section, choice, restorable, onChange }: Back
             </div>
           )}
         </div>
+        {restorable && section.conflictCount > 0 && (
+          // Which items differ, so Keep mine / Use backup is no blind pick (#8701).
+          // The shared disclosure, as "restored switched off" below the list.
+          <Disclosure
+            className="backup-restore__off"
+            data-testid={`backup-restore-differ-${section.id}`}
+            summary={`Which ${section.conflictCount === 1 ? "one differs" : "ones differ"}`}
+          >
+            <ul>
+              {differingNames(section).map((name, i) => (
+                // Two items may share a name: the position keeps them apart.
+                <li key={i}>
+                  <BreakableToken className="backup-restore__name" text={showExactly(name)} />
+                </li>
+              ))}
+            </ul>
+          </Disclosure>
+        )}
         {restorable && !section.supportsMerge && !included && (
           <p className="backup-restore__detail" data-testid={`backup-restore-keep-${section.id}`}>
             {keepCurrentText(section)}
