@@ -1,5 +1,5 @@
 import { X } from "lucide-react";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 
 import { Button } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -38,7 +38,14 @@ export function EditorLoadError({ failure, onRetry, onClose, onReconnect }: Edit
   return (
     <EditorStatePane
       data-testid="file-editor-error"
-      icon={<MEANING_ICONS.failure size={ICON_SIZE.xl} aria-hidden="true" data-icon="failure" />}
+      icon={
+        <MEANING_ICONS.failure
+          size={ICON_SIZE.xl}
+          className={MEANING_TONE_CLASS.failure}
+          aria-hidden="true"
+          data-icon="failure"
+        />
+      }
       tone="failure"
       announce="alert"
       title={<span data-testid="file-editor-error-title">{failure.title}</span>}
