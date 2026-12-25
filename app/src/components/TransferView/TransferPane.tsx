@@ -284,7 +284,7 @@ export function TransferPane({
           menuLabel={tf("rowMenu.more", { name: entry.name })}
           menuTestId={`transfer-pane-${side}-actions-${entry.name}`}
         >
-          <FileRowCells entry={entry} columns={columns} />
+          <FileRowCells entry={entry} columns={columns} query={filterQuery} />
         </FileListRow>
       );
     });

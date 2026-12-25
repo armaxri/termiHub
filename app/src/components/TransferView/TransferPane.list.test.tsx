@@ -194,6 +194,14 @@ describe("TransferPane list (#6643)", () => {
     expect(rowNames()).toHaveLength(3);
   });
 
+  it("highlights the search's match in a row's name (#8603)", async () => {
+    await render(SMALL);
+    await type(q("transfer-pane-local-filter"), "ISO");
+    const row = q("transfer-pane-local-row-big.iso");
+    expect(row?.querySelector("mark.search-match")?.textContent).toBe("iso");
+    expect(row?.textContent).toContain("big.iso");
+  });
+
   it("uses the one sidebar search, Search files (#8572)", async () => {
     await render(SMALL);
     const field = q("transfer-pane-local-filter") as HTMLInputElement;

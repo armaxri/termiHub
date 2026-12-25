@@ -3,7 +3,10 @@
  * results"): the File browser and the Transfer panes search with the one
  * sidebar search, `SidebarSearch`, and a search that hides every row shows its
  * one no-results block (the query and Clear search), never a hand-made field or
- * a "No files match the filter" line of their own.
+ * a "No files match the filter" line of their own. Their rows highlight the
+ * search's match in the name the way every sidebar list does (#8603): the one
+ * row look, `FileRowCells`, takes the list's query and marks its
+ * `findMatchRange` with the shared highlight, and every list passes it down.
  */
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "fs";
@@ -36,5 +39,21 @@ describe("the file lists use the one sidebar search (#8572)", () => {
   it("the empty file list has no filtered wording of its own", () => {
     const src = code("FileList/FileListEmpty.tsx");
     expect(src).not.toMatch(/noMatch|filtered/);
+  });
+
+  it("the one file row highlights the search's match in its name (#8603)", () => {
+    const src = code("Sidebar/FileRowCells.tsx");
+    expect(src).toMatch(/findMatchRange\(entry\.name, query\)/);
+    const name = /<CutName\b[\s\S]*?\/>/.exec(src)?.[0] ?? "";
+    expect(name).toMatch(/\bhighlight=\{nameMatch\}/);
+    expect(src, "a highlight of its own").not.toMatch(/<mark\b/);
+  });
+
+  // Every list that draws file rows while it is searched.
+  const SEARCHED_ROWS = ["Sidebar/FileBrowser.tsx", "TransferView/TransferPane.tsx"];
+  it.each(SEARCHED_ROWS)("%s passes its search to every FileRowCells (#8603)", (file) => {
+    const tags = code(file).match(/<FileRowCells\b[\s\S]*?\/>/g) ?? [];
+    expect(tags.length).toBeGreaterThan(0);
+    for (const tag of tags) expect(tag).toMatch(/\bquery=\{/);
   });
 });
