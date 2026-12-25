@@ -4,6 +4,8 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::connection::recovery::RecoveryWarningKind;
+
 use super::*;
 
 /// A [`BootPhases`] that records each call (and what it was handed) in order.
@@ -17,6 +19,7 @@ struct Recorder {
 
 fn warn(warnings: &mut Vec<RecoveryWarning>, phase: &str) {
     warnings.push(RecoveryWarning {
+        kind: RecoveryWarningKind::Recovered,
         file_name: phase.to_string(),
         message: format!("from {phase}"),
         details: None,

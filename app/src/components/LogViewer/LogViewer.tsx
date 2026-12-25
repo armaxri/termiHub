@@ -23,8 +23,10 @@ import {
   ContextMenuContent,
   ContextMenuRoot,
   ContextMenuTrigger,
+  MatchText,
   MenuItem,
   MenuSeparator,
+  SidebarNoResults,
 } from "@/components/ui";
 import { getLogs, clearLogs, getLogFilePath } from "@/services/api";
 import { onLogEntry } from "@/services/events";
@@ -36,6 +38,10 @@ import {
 } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
 import { subscribeGuarded } from "@/hooks/useTauriListener";
+import { findMatchRange } from "@/utils/searchHighlight";
+import { isImeComposing } from "@/utils/imeComposition";
+import { isMac } from "@/utils/platform";
+import { isSettingsFindKey as isFindKey } from "@/components/Settings/settingsSearchA11y";
 import { MASKED_IDENTIFIERS_NOTE, redactForExport } from "@/utils/exportRedaction";
 import { displayTimestamp, exportTimestamp, mergeChronological } from "./logTime";
 import {
@@ -109,6 +115,28 @@ export function LogViewer({ isVisible }: LogViewerProps) {
   const [truncated, setTruncated] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  // Cmd/Ctrl+F anywhere in the Log Viewer focuses its search and selects its
+  // text (#8574), as in Settings and the sidebar. Bound here, not globally, so
+  // a focused terminal keeps the key for its own find.
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || !isFindKey(e, isMac())) return;
+      const input = searchRef.current;
+      if (!input) return;
+      e.preventDefault();
+      // Keep the global shortcut handler (window) from also seeing the key.
+      e.stopPropagation();
+      input.focus();
+      input.select();
+    };
+    root.addEventListener("keydown", onKeyDown);
+    return () => root.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   // Load buffered logs and subscribe to real-time events
   useEffect(() => {
@@ -272,8 +300,18 @@ export function LogViewer({ isVisible }: LogViewerProps) {
     hidden: entries.length - filteredEntries.length,
   };
 
-  const showAll = useCallback(() => {
-    setActiveLevels(new Set(LEVELS));
+  // Restoring the levels and clearing the search are separate ways back
+  // (#8574): Show all levels keeps the search, Clear search keeps the levels.
+  const showAllLevels = useCallback(() => setActiveLevels(new Set(LEVELS)), []);
+  const clearSearch = useCallback(() => setSearch(""), []);
+  const levelsNarrowed = activeLevels.size < LEVELS.length;
+
+  // Escape in the field clears the search, explicitly rather than by the
+  // WebView's own clear of a search field (#8574), as in Settings.
+  const handleSearchKeyDown = useCallback((e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (isImeComposing(e) || e.key !== "Escape") return;
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
     setSearch("");
   }, []);
 
@@ -297,7 +335,7 @@ export function LogViewer({ isVisible }: LogViewerProps) {
   const nothingShown = filteredEntries.length === 0;
 
   return (
-    <div className={`log-viewer ${!isVisible ? "log-viewer--hidden" : ""}`}>
+    <div ref={rootRef} className={`log-viewer ${!isVisible ? "log-viewer--hidden" : ""}`}>
       <div className="log-viewer__toolbar">
         <div className="log-viewer__level-filters" role="group" aria-label="Show log levels">
           {LEVELS.map((level) => {
@@ -323,13 +361,17 @@ export function LogViewer({ isVisible }: LogViewerProps) {
           })}
         </div>
         <SearchInput
+          ref={searchRef}
           className="log-viewer__search"
           size="sm"
           placeholder="Search logs…"
           aria-label="Search logs"
+          aria-keyshortcuts="Escape Control+F Meta+F"
           value={search}
           onValueChange={setSearch}
+          onKeyDown={handleSearchKeyDown}
           clearLabel="Clear log search"
+          data-testid="log-viewer-search"
         />
         <div className="log-viewer__actions">
           <Button
@@ -396,14 +438,22 @@ export function LogViewer({ isVisible }: LogViewerProps) {
         </div>
       )}
       <div className="log-viewer__list" ref={listRef}>
-        {nothingShown && entries.length > 0 ? (
+        {nothingShown && entries.length > 0 && search !== "" ? (
+          // The search hides everything: the shared no-results state names the
+          // query and offers Clear search (#8574), plus Show all levels while
+          // the level chips also narrow the list.
+          <SidebarNoResults
+            things="log entries"
+            query={search}
+            onClear={clearSearch}
+            actions={levelsNarrowed ? showAllLevelsButton(showAllLevels) : undefined}
+            data-testid="log-viewer-no-match"
+            clearTestId="log-viewer-no-match-clear"
+          />
+        ) : nothingShown && entries.length > 0 ? (
           <EmptyState
             title={`${entriesNoun(entries.length)} hidden by the current filters`}
-            action={
-              <Button variant="secondary" size="sm" onClick={showAll}>
-                Show all
-              </Button>
-            }
+            action={showAllLevelsButton(showAllLevels)}
             data-testid="log-viewer-filtered-empty"
           />
         ) : nothingShown ? (
@@ -415,12 +465,17 @@ export function LogViewer({ isVisible }: LogViewerProps) {
                 <div className="log-viewer__entry">
                   <span className="log-viewer__timestamp">{displayTimestamp(entry)}</span>
                   <span className={`log-viewer__level log-viewer__level--${entry.level}`}>
-                    {entry.level}
+                    <MatchText text={entry.level} match={findMatchRange(entry.level, search)} />
                   </span>
                   <span className="log-viewer__target" title={displayTarget(entry)}>
-                    {displayTarget(entry)}
+                    <MatchText
+                      text={displayTarget(entry)}
+                      match={findMatchRange(displayTarget(entry), search)}
+                    />
                   </span>
-                  <span className="log-viewer__message">{entry.message}</span>
+                  <span className="log-viewer__message">
+                    <MatchText text={entry.message} match={findMatchRange(entry.message, search)} />
+                  </span>
                 </div>
               </ContextMenuTrigger>
               <ContextMenuContent>
@@ -453,6 +508,20 @@ export function LogViewer({ isVisible }: LogViewerProps) {
         testIdBase="log-viewer-clear"
       />
     </div>
+  );
+}
+
+/** Turns every level chip back on; the search stays (#8574). */
+function showAllLevelsButton(onClick: () => void): React.ReactElement {
+  return (
+    <Button
+      variant="secondary"
+      size="sm"
+      onClick={onClick}
+      data-testid="log-viewer-show-all-levels"
+    >
+      Show all levels
+    </Button>
   );
 }
 

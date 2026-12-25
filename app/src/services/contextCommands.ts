@@ -1,5 +1,6 @@
 import { stopAllServices } from "@/components/ServicesSidebar/servicesView";
 import { showSidebarView } from "@/services/sidebarFocus";
+import { focusActivePanelWhenShown } from "@/services/panelFocus";
 import { hasClosedTab } from "@/utils/closedTabStack";
 import { reopenLastClosedTab } from "@/utils/reopenTab";
 import { useAppStore, getActiveTab } from "@/store/appStore";
@@ -209,6 +210,9 @@ function focusPanel(dir: FocusDirection): void {
       new CustomEvent("termihub:focus-terminal", { detail: { tabId: target.activeTabId } })
     );
   }
+  // An empty neighbour, or one showing a non-terminal tab, takes focus too
+  // (#8592): its selected tab or its empty state's first next step.
+  focusActivePanelWhenShown(target.id);
 }
 
 /** The active panel's active tab and the panel next to it in `dir`, when both exist. */

@@ -17,6 +17,7 @@ import {
   subscribeLayoutRegion,
 } from "@/store/layoutBridge";
 import {
+  currentSessionView,
   ensureSessionSubscribed,
   logSessionBridgeFallback,
   onSessionView,
@@ -34,6 +35,7 @@ import {
 } from "./layoutHelpers";
 import { createDepartedWatcher, shownIds } from "./departedState";
 import { raiseRestoreSummary } from "./restoreHelpers";
+import { focusTabAnywhere } from "./focusTab";
 import { clock } from "@/utils/clock";
 
 // The region reconnect observer is wired exactly once (it reads the live store,
@@ -226,7 +228,10 @@ function seedLayoutRegion(): void {
  * settlement `seq` by the restore-cohort bridge. The store owns this render because
  * it needs the tab registry: the region keeps the raw retry set, and the summary's
  * bulk "Reconnect failed tabs" action is offered only for tabs that still exist as
- * live terminals (the live-terminal filter, exactly as before).
+ * live terminals (the live-terminal filter, exactly as before). The registry also
+ * names the failed tabs (#8555): the region's failed set, then — for the tabs
+ * that failed before the cohort began and have no id there — the agent-error
+ * placeholders the restore placed.
  */
 function renderProjectedRestoreSummary(settlement: ProjectedSettlement): void {
   const { total, restored, failed, retryTabIds, toastId } = settlement;
@@ -234,14 +239,31 @@ function renderProjectedRestoreSummary(settlement: ProjectedSettlement): void {
     "workspace_restore",
     `restore cohort settled: ${restored}/${total} connected, ${failed} failed`
   );
+  const liveTabs = collectLiveTabs(useAppStore.getState());
+  const byId = new Map(liveTabs.map((t) => [t.id, t]));
   const liveTerminalIds = new Set(
-    collectLiveTabs(useAppStore.getState())
-      .filter((t) => t.contentType === "terminal")
-      .map((t) => t.id)
+    liveTabs.filter((t) => t.contentType === "terminal").map((t) => t.id)
   );
   const filtered = retryTabIds.filter((id) => liveTerminalIds.has(id));
-  raiseRestoreSummary({ total, restored, failed, toastId: toastId ?? undefined }, filtered, () =>
-    useAppStore.getState().reconnectFailedRestoreTabs()
+  const sessions = currentSessionView();
+  const failedTerminals = retryTabIds.flatMap((id) => {
+    const tab = byId.get(id);
+    return tab ? [{ id, title: tab.title, reason: sessions[id]?.error }] : [];
+  });
+  const preFailed = Math.max(0, failed - retryTabIds.length);
+  const agentErrors = liveTabs
+    .filter((t) => t.contentType === "agent-error")
+    .slice(0, preFailed)
+    .map((t) => ({ id: t.id, title: t.title, reason: t.agentErrorMeta?.error }));
+  const failedTabs = [...failedTerminals, ...agentErrors];
+  raiseRestoreSummary(
+    { total, restored, failed, toastId: toastId ?? undefined },
+    {
+      retryTabIds: filtered,
+      onReconnect: () => useAppStore.getState().reconnectFailedRestoreTabs(),
+      failedTabs: failedTabs.map(({ title, reason }) => ({ title, reason })),
+      onShow: failedTabs.length > 0 ? () => focusTabAnywhere(failedTabs[0].id) : undefined,
+    }
   );
 }
 

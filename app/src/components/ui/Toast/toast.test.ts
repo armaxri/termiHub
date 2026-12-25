@@ -39,6 +39,7 @@ import {
   toast,
   type InlineStatus,
 } from "./toast";
+import { TOAST_GLYPHS } from "./toastGlyphs";
 import { getToastHistory, resetToastHistory } from "./toastHistory";
 
 describe("toast API", () => {
@@ -83,6 +84,20 @@ describe("toast API", () => {
     expect(dismiss).not.toHaveBeenCalledWith(sonnerId(String(id)));
   });
 
+  it("draws a TOAST_GLYPHS glyph in place of the kind's and records it (#8561)", () => {
+    resetToastHistory();
+    toast.warning("Blocked a plugin request", { glyph: "blocked" });
+    const opts = warning.mock.calls[0][1] as { icon?: { type: unknown; props: object } };
+    expect(opts.icon?.type).toBe(TOAST_GLYPHS.blocked);
+    expect(opts.icon?.props).toMatchObject({ className: "th-toast__icon-svg" });
+    expect(getToastHistory().entries[0]).toMatchObject({ kind: "warning", glyph: "blocked" });
+
+    warning.mockClear();
+    toast.warning("Couldn't reopen “Untitled”");
+    expect(warning.mock.calls[0][1]).not.toHaveProperty("icon");
+    expect(getToastHistory().entries[0]).not.toHaveProperty("glyph");
+  });
+
   it("passes a testId through so system tests can target a toast (#4010)", () => {
     toast.success("Ok", { testId: "spawn-toast-success" });
     toast.error("Bad", { testId: "spawn-toast-error" });
@@ -123,8 +138,11 @@ describe("toast API", () => {
     toast.loading("Working", { action: { label: "Cancel", onClick } });
     expect(loading).toHaveBeenCalledWith(
       "Working",
-      expect.objectContaining({ action: { label: "Cancel", onClick } })
+      expect.objectContaining({ action: expect.objectContaining({ label: "Cancel" }) })
     );
+    // The button is wrapped to take the toast off the stack mirror (#8553).
+    (loading.mock.calls[0][1] as { action: { onClick: () => void } }).action.onClick();
+    expect(onClick).toHaveBeenCalledTimes(1);
   });
 
   it("tags an action's label with its testId so a system test can press it", () => {
@@ -175,7 +193,10 @@ describe("toast API", () => {
     ).rejects.toThrow("nope");
 
     expect(loading).toHaveBeenCalledWith("Load");
-    expect(error).toHaveBeenCalledWith("Failed", { id: "toast-id", duration: Infinity });
+    expect(error).toHaveBeenCalledWith(
+      "Failed",
+      expect.objectContaining({ id: "toast-id", duration: Infinity })
+    );
     expect(success).not.toHaveBeenCalled();
   });
 
@@ -194,7 +215,10 @@ describe("toast API", () => {
         error: (e) => `boom: ${(e as Error).message}`,
       })
       .catch(() => {});
-    expect(error).toHaveBeenCalledWith("boom: x", { id: "toast-id", duration: Infinity });
+    expect(error).toHaveBeenCalledWith(
+      "boom: x",
+      expect.objectContaining({ id: "toast-id", duration: Infinity })
+    );
   });
 
   describe("dismiss by id (#4812)", () => {

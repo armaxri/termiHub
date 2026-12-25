@@ -1,6 +1,7 @@
 import { FolderPlus, Plus } from "lucide-react";
 import type { ToolbarAction } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { FIRST_STEP_ACTIONS } from "@/utils/firstStepActions";
 
 /** Handlers of {@link connectionsNewAction}. */
 export interface ConnectionsNewMenuProps {
@@ -36,8 +37,8 @@ export function connectionsNewAction({
     menu: [
       {
         id: "connection",
-        label: "New connection",
-        icon: <Plus size={ICON_SIZE.sm} />,
+        label: FIRST_STEP_ACTIONS.newConnection.label,
+        icon: <FIRST_STEP_ACTIONS.newConnection.icon size={ICON_SIZE.sm} />,
         onSelect: onNewConnection,
         testId: "connection-list-new-connection",
       },

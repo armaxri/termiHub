@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Toaster } from "sonner";
 import { CheckCircle2, Info, Loader2, X } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
@@ -8,6 +9,9 @@ import { toastHotkey } from "./toastHotkey";
 import { TOAST_AVOID_INSET_VAR, useToastAvoidInset } from "./toastAvoid";
 import { useDismissOnModalOpen } from "./toastModal";
 import { useToastFocusPause } from "./toastFocusPause";
+import { setToastStackCapacity } from "./toast";
+import { useStackOverflow, VISIBLE_TOASTS } from "./toastStackModel";
+import { ToastMoreRow } from "./ToastMoreRow";
 import "./toast.css";
 
 /**
@@ -65,6 +69,15 @@ import "./toast.css";
  *
  * Timers pause while the pointer is over the stack and while keyboard focus is
  * in it (#6904, `useToastFocusPause`).
+ *
+ * No toast is hidden silently (#8553). A failure or warning is never pushed out
+ * of view by a newer plain success/info toast: that one is held back instead
+ * (`toast.ts`, `toastStackModel.ts`). While toasts are still out of view, a
+ * "+N more" row ({@link ToastMoreRow}) sits under the bottom-right stack, at
+ * its edge, with the stack moved up by the row's height; it opens "Recent
+ * notifications". Docked or pinned (one compact toast over a dialog or a form)
+ * there is no room for the row: the status bar's bell counts the failures out
+ * of view instead.
  */
 /** Gap between the toast stack and the window edge (or the banner above it). */
 const TOAST_EDGE = 16;
@@ -72,8 +85,8 @@ const TOAST_EDGE = 16;
 /** Width of the toast column; mirrors sonner's `--width` in `toast.css`. */
 const TOAST_WIDTH = 340;
 
-/** At most this many toasts show at once; older ones wait until one closes. */
-const VISIBLE_TOASTS = 3;
+/** Height of the "+N more" row (a `sm` Button) plus the stack's gap above it. */
+const MORE_ROW_SPACE = 28 + 8;
 
 /** Gap above the docked stack (#5715): it sits as high as it can. */
 const DOCKED_TOP = 8;
@@ -93,11 +106,24 @@ const TOAST_OFFSET = {
 /** Offsets while docked at the top edge over a tall dialog (#5715). */
 const DOCKED_OFFSET = { ...TOAST_OFFSET, top: DOCKED_TOP };
 
+/** The bottom-right offsets with the "+N more" row under the stack (#8553). */
+const WITH_MORE_OFFSET = {
+  ...TOAST_OFFSET,
+  bottom: `calc(${TOAST_OFFSET.bottom} + ${MORE_ROW_SPACE}px)`,
+};
+
+/** Where the "+N more" row sits: the stack's own bottom-right spot. */
+const MORE_ROW_STYLE = { right: TOAST_EDGE, bottom: TOAST_OFFSET.bottom };
+
 export function ToastProvider() {
   const { docked, pinnedTop, dockedSpan } = useToastAvoidInset(TOAST_WIDTH, TOAST_EDGE, DOCKED_TOP);
   useDismissOnModalOpen();
   const focusPause = useToastFocusPause();
   const pinned = pinnedTop !== null;
+  const compact = docked || pinned;
+  const { hidden } = useStackOverflow();
+  const withMore = !compact && hidden > 0;
+  useEffect(() => setToastStackCapacity(compact ? 1 : VISIBLE_TOASTS), [compact]);
   // Docked, the toast moves off a dialog's head text and buttons (#6797):
   // anchored top-left at the gap `dockedSpan` found, its width from
   // `--app-toast-docked-width` (toast.css).
@@ -108,7 +134,9 @@ export function ToastProvider() {
         ? DOCKED_OFFSET
         : pinned
           ? { ...TOAST_OFFSET, top: pinnedTop }
-          : TOAST_OFFSET;
+          : withMore
+            ? WITH_MORE_OFFSET
+            : TOAST_OFFSET;
   const position =
     docked && dockedSpan
       ? "top-left"
@@ -123,7 +151,7 @@ export function ToastProvider() {
       <Toaster
         position={position}
         expand
-        visibleToasts={docked || pinned ? 1 : VISIBLE_TOASTS}
+        visibleToasts={compact ? 1 : VISIBLE_TOASTS}
         gap={8}
         offset={offset}
         mobileOffset={offset}
@@ -146,6 +174,7 @@ export function ToastProvider() {
           close: <X className="th-toast__close-icon" aria-hidden />,
         }}
       />
+      {withMore && <ToastMoreRow style={MORE_ROW_STYLE} />}
     </div>
   );
 }

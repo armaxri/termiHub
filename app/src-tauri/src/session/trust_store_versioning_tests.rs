@@ -137,7 +137,10 @@ fn newer_format_file_is_left_intact_and_never_written<S: Suite>() {
     assert!(store.is_write_refused());
     let warnings = store.take_load_warnings();
     assert_eq!(warnings.len(), 1);
-    assert!(warnings[0].message.contains("newer version"));
+    assert_eq!(
+        warnings[0].kind,
+        crate::connection::recovery::RecoveryWarningKind::NewerVersion
+    );
 }
 
 /// Downgrade must never silently TRUST: even when a newer-format file

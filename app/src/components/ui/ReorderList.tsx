@@ -3,13 +3,11 @@ import {
   DndContext,
   DragOverlay,
   pointerWithin,
-  useSensor,
-  useSensors,
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
 import "./row.css";
-import { ReleaseScopedPointerSensor } from "@/utils/releaseScopedPointerSensor";
+import { DND_KEYBOARD_ROUTE, useDndSetup, type DndItem, type DndSetup } from "./dndSetup";
 import { announceReorder, dropReorderMove, type ReorderMove } from "@/hooks/useListReorder";
 import { DropFocusBridge, useDropFocus } from "@/hooks/useDropFocus";
 
@@ -20,10 +18,17 @@ import { DropFocusBridge, useDropFocus } from "@/hooks/useDropFocus";
  */
 const REORDER_POINTER_SENSOR_OPTIONS = { activationConstraint: { distance: 8 } };
 
-/** The drag sensors every reorderable list uses. */
-export function useReorderSensors() {
-  const pointer = useSensor(ReleaseScopedPointerSensor, REORDER_POINTER_SENSOR_OPTIONS);
-  return useSensors(pointer);
+/**
+ * The drag setup every reorderable list uses (#8589): pointer drags, and a
+ * description that names the row menu (Shift+F10) as the keyboard route.
+ * Spread it onto the list's `DndContext`.
+ */
+export function useReorderDnd(nameOf?: (item: DndItem) => string | undefined): DndSetup {
+  return useDndSetup({
+    pointer: REORDER_POINTER_SENSOR_OPTIONS,
+    keyboardRoute: DND_KEYBOARD_ROUTE.menu,
+    nameOf,
+  });
 }
 
 /** Props of {@link ReorderList}. */
@@ -63,7 +68,7 @@ export function ReorderList({
   previewTypes,
   children,
 }: ReorderListProps) {
-  const sensors = useReorderSensors();
+  const dnd = useReorderDnd((item) => nameOf(String(item.id)) || undefined);
   // A drop that hides the focused row keeps focus in the list (#7991).
   const dropFocus = useDropFocus();
   // The dragged row, for the preview under the pointer (the one look of
@@ -95,7 +100,7 @@ export function ReorderList({
   );
   return (
     <DndContext
-      sensors={sensors}
+      {...dnd}
       collisionDetection={pointerWithin}
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}
@@ -103,9 +108,6 @@ export function ReorderList({
         dropFocus.onDragCancel();
         setDraggingId(null);
       }}
-      // dnd-kit's drag instructions and live region go to the body: inside the
-      // list (a role="tree") they would be children a tree may not have.
-      accessibility={{ container: typeof document === "undefined" ? undefined : document.body }}
     >
       <DropFocusBridge dropFocus={dropFocus} />
       {children}

@@ -3,7 +3,13 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useAppStore } from "@/store/appStore";
 import { MAIN_WINDOW_LABEL } from "@/types/window";
-import { quitWindowListening, quitWindowPrompting, quitWindowReady } from "@/services/api";
+import {
+  quitRequestReason,
+  quitWindowListening,
+  quitWindowPrompting,
+  quitWindowReady,
+} from "@/services/api";
+import type { QuitReason, WindowCloseRequest } from "@/types/window";
 import { errorMessage } from "@/utils/errorMessage";
 import { flushDebouncedWrites } from "@/utils/debouncedWrites";
 import { flushPendingDeletes } from "@/utils/undoableDelete";
@@ -80,21 +86,45 @@ async function flushBeforeQuit(): Promise<void> {
 }
 
 /**
+ * Why every window is asked (#8569): an app quit, or a restart termiHub starts
+ * ("Restart to update", "Restore and restart"). A failed lookup counts as a
+ * quit, which asks the same question.
+ */
+async function currentQuitReason(): Promise<QuitReason> {
+  try {
+    return (await quitRequestReason()) ?? "quit";
+  } catch (err) {
+    frontendError("app_quit", `Reading why the app quits failed: ${errorMessage(err)}`);
+    return "quit";
+  }
+}
+
+/** Whether the dialog up in this window answers an app-wide quit or restart (#8569). */
+function answersAppQuit(mode: WindowCloseRequest["mode"]): boolean {
+  return mode !== undefined && mode !== "close";
+}
+
+/**
  * Answer an app quit request for this window (#4296). A window with nothing to
  * lose agrees straight away; one that would lose a non-persistent session or an
  * unsaved editor raises the close decision dialog in quit mode and tells the
  * backend it is prompting, so the quit waits for the user. A repeated request
  * while the quit dialog is already up only re-acknowledges it.
+ *
+ * A restart termiHub starts (#8569) arrives the same way and is answered the
+ * same way; only the dialog's words follow the reason. The pending writes are
+ * flushed first, so the tab layout survives the restart too.
  */
 export async function handleAppQuitRequested(): Promise<void> {
   await flushBeforeQuit();
+  const reason = await currentQuitReason();
   const store = useAppStore.getState();
   try {
-    if (store.pendingWindowClose?.mode === "quit") {
+    if (answersAppQuit(store.pendingWindowClose?.mode)) {
       await quitWindowPrompting();
       return;
     }
-    if (store.prepareAppQuit(ownsServices()) === "ready") {
+    if (store.prepareAppQuit(ownsServices(), reason) === "ready") {
       await quitWindowReady();
     } else {
       await quitWindowPrompting();
@@ -121,7 +151,7 @@ export async function catchUpOnPendingQuit(): Promise<void> {
 /** Drop this window's quit dialog after the quit was cancelled elsewhere (#4296). */
 export function handleAppQuitCancelled(): void {
   const store = useAppStore.getState();
-  if (store.pendingWindowClose?.mode === "quit") store.setPendingWindowClose(null);
+  if (answersAppQuit(store.pendingWindowClose?.mode)) store.setPendingWindowClose(null);
 }
 
 /**

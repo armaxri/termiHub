@@ -883,7 +883,8 @@ on Windows), 256 open descriptors (not on Windows) and no child processes. It
 must answer the host's ping within 10 s, so do not block `write_input` /
 `resize` / `close` for long. Three crashes are restarted; the fourth within 10
 minutes switches the plugin off ("Switched off after 3 crashes") until the user
-switches it on again.
+switches it on again from its page in Plugins, which also shows the last exit
+reason (such as the signal) so the user can judge whether to.
 
 **Linux details.** System calls outside the allow-list fail with `ENOSYS`. Each
 refused `socket` / `connect` / `bind`-style call is reported to termiHub's log as

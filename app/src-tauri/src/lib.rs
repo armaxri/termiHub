@@ -150,7 +150,7 @@ use tauri::{Emitter, Manager, RunEvent, WindowEvent};
 use tracing::{info, warn};
 
 use connection::manager::ConnectionManager;
-use connection::recovery::RecoveryWarning;
+use connection::recovery::{RecoveryWarning, RecoveryWarningKind};
 use connection::settings::{AppSettings, SettingsStorage};
 use credential::{AutoLockTimer, CredentialManager, StorageMode};
 use files::transfer::TransferRegistry;
@@ -439,6 +439,7 @@ impl StartupStorage {
 /// is unit-testable without a Tauri `AppHandle`.
 fn config_resolve_failure_warning(error: &str, fallback: &Path) -> RecoveryWarning {
     RecoveryWarning {
+        kind: RecoveryWarningKind::Recovered,
         file_name: StartupStorage::Config.file_name().to_string(),
         message: format!(
             "Could not determine the configuration directory. Using temporary storage at {}; \
@@ -469,6 +470,7 @@ fn resolve_startup_dir(
         DirOutcome::Preferred(dir) => (Some(dir), None),
         DirOutcome::Fallback { dir, error } => {
             let warning = RecoveryWarning {
+                kind: RecoveryWarningKind::Recovered,
                 file_name: kind.file_name().to_string(),
                 message: format!(
                     "Could not create the {} directory. Using temporary storage at {}; data may \
@@ -489,6 +491,7 @@ fn resolve_startup_dir(
                 StartupStorage::Config => Some(preferred.to_path_buf()),
             };
             let warning = RecoveryWarning {
+                kind: RecoveryWarningKind::Recovered,
                 file_name: kind.file_name().to_string(),
                 message: format!(
                     "Could not create the {} directory or a temporary fallback. Continuing \
@@ -1016,6 +1019,9 @@ pub fn run() -> anyhow::Result<()> {
             commands::window::quit_window_prompting,
             commands::window::quit_window_listening,
             commands::window::cancel_quit,
+            // A restart termiHub starts asks the quit's question (#8569)
+            commands::window::quit_request_reason,
+            commands::window::request_restart_consent,
             // Windows/Linux app chrome (#7187)
             commands::window::request_app_quit,
             commands::window::set_window_appearance,

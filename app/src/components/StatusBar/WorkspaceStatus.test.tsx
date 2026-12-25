@@ -1,6 +1,6 @@
 /**
  * The active workspace in the status bar (#6523): its name, the settings it
- * overrides, and a click that shows the Workspaces view.
+ * overrides, and a menu that shows the Workspaces view or leaves it (#8543).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
@@ -59,7 +59,7 @@ describe("WorkspaceStatus (#6523)", () => {
     render();
     expect(item()!.textContent).toBe("sshtest");
     expect(item()!.getAttribute("aria-label")).toBe(
-      "Workspace “sshtest” is active. Click to show workspaces."
+      "Workspace “sshtest” is active. Click to show workspaces or leave it."
     );
   });
 
@@ -71,7 +71,7 @@ describe("WorkspaceStatus (#6523)", () => {
     );
     expect(item()!.textContent).toBe("sshtest· overrides theme");
     expect(item()!.getAttribute("aria-label")).toBe(
-      "Workspace “sshtest” is active. It overrides theme. Click to show workspaces."
+      "Workspace “sshtest” is active. It overrides theme. Click to show workspaces or leave it."
     );
   });
 
@@ -82,15 +82,47 @@ describe("WorkspaceStatus (#6523)", () => {
     expect(item()).toBeNull();
   });
 
-  it("shows the Workspaces view when clicked", () => {
+  /** Open the item's menu as a keyboard user does and return it. */
+  async function openMenu(): Promise<HTMLElement> {
+    await act(async () => {
+      item()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    return document.querySelector<HTMLElement>('[data-testid="workspace-status-menu"]')!;
+  }
+  const menuItem = (testId: string) =>
+    document.querySelector<HTMLElement>(`[data-testid="${testId}"]`)!;
+
+  it("offers Show workspaces and Leave workspace in its menu (#8543)", async () => {
     useAppStore.setState({ activeWorkspaceName: "sshtest" });
     render();
-    act(() => item()!.click());
+    const menu = await openMenu();
+    expect(menu).not.toBeNull();
+    expect([...menu.querySelectorAll('[role="menuitem"]')].map((el) => el.textContent)).toEqual([
+      "Show workspaces",
+      "Leave workspace",
+    ]);
+  });
+
+  it("shows the Workspaces view from its menu", async () => {
+    useAppStore.setState({ activeWorkspaceName: "sshtest" });
+    render();
+    await openMenu();
+    await act(async () => menuItem("workspace-status-show").click());
     expect(useAppStore.getState().sidebarView).toBe("workspaces");
     expect(useAppStore.getState().sidebarCollapsed).toBe(false);
-    // A second click keeps it open rather than collapsing the sidebar.
-    act(() => item()!.click());
+    // A second time keeps it open rather than collapsing the sidebar.
+    await openMenu();
+    await act(async () => menuItem("workspace-status-show").click());
     expect(useAppStore.getState().sidebarCollapsed).toBe(false);
+  });
+
+  it("leaves the workspace from its menu (#8543)", async () => {
+    const leaveWorkspace = vi.fn(() => Promise.resolve());
+    useAppStore.setState({ activeWorkspaceName: "sshtest", leaveWorkspace });
+    render();
+    await openMenu();
+    await act(async () => menuItem("workspace-status-leave").click());
+    expect(leaveWorkspace).toHaveBeenCalledTimes(1);
   });
 
   it("carries a shrinking name label so the bar can shorten it (#6390)", () => {

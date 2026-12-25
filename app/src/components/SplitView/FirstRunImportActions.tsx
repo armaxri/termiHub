@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { FileDown, FileInput } from "lucide-react";
-import { ImportIcon } from "@/components/ui/transferIcons";
 import { Button } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useAppStore } from "@/store/appStore";
@@ -8,7 +7,7 @@ import { useProjectedConnections } from "@/store/useProjectedConnections";
 import { useDetectedImportSources } from "@/hooks/useDetectedImportSources";
 import { BulkSshImportDialog } from "@/components/Sidebar/BulkSshImportDialog";
 import { IMPORT_FROM_TOOL_ANCHOR } from "@/components/Settings/settingsAnchors";
-import { IMPORT_FROM_TOOL_LABEL } from "@/components/Sidebar/ConnectionsEmptyState";
+import { FIRST_STEP_ACTIONS } from "@/utils/firstStepActions";
 
 /** "Import 12 hosts from ~/.ssh/config…", with the right plural. */
 export function sshImportLabel(count: number): string {
@@ -89,11 +88,11 @@ export function FirstRunImportActions() {
       <Button
         variant="ghost"
         size="sm"
-        icon={<ImportIcon size={ICON_SIZE.sm} />}
+        icon={<FIRST_STEP_ACTIONS.importFromTool.icon size={ICON_SIZE.sm} />}
         onClick={() => openSettingsTab({ category: "import", section: IMPORT_FROM_TOOL_ANCHOR })}
         data-testid="empty-window-import-other"
       >
-        {IMPORT_FROM_TOOL_LABEL}
+        {FIRST_STEP_ACTIONS.importFromTool.label}
       </Button>
       {sshHosts > 0 && (
         <BulkSshImportDialog

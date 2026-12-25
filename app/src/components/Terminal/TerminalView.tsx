@@ -38,6 +38,7 @@ import { sessionLoggingStart, sessionLoggingStop, sessionLoggingStatus } from "@
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendWarn } from "@/utils/frontendLog";
 import { withActionAccelerator } from "@/services/keybindings";
+import { splitActivePanel } from "@/services/panelFocus";
 import {
   OPEN_RUN_AUTOMATION_EVENT,
   type OpenRunPickerDetail,
@@ -89,7 +90,6 @@ export function TerminalView() {
   );
 
   const addLocalShellTab = useAppStore((s) => s.addLocalShellTab);
-  const splitPanel = useAppStore((s) => s.splitPanel);
   const rootPanel = useLayoutRenderTree();
   const activePanelId = useActivePanelId();
   const toggleSidebar = useAppStore((s) => s.toggleSidebar);
@@ -285,11 +285,11 @@ export function TerminalView() {
   };
 
   const handleSplitHorizontal = () => {
-    splitPanel("horizontal");
+    splitActivePanel("horizontal");
   };
 
   const handleSplitVertical = () => {
-    splitPanel("vertical");
+    splitActivePanel("vertical");
   };
 
   const handleClosePanel = () => {

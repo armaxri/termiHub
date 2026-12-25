@@ -548,6 +548,11 @@ Open the **Workspaces** view in the Activity Bar.
   **Export workspaces…** lists every workspace, all ticked; untick the ones to leave out.
   Commands and inline connections in an imported workspace are never run until you confirm them
   on this computer (in the workspace editor, under **Imported commands and connections**).
+- **Leave workspace** stops using the active workspace: its theme, font, default directory and
+  environment variables stop applying, the global settings return and no row is marked
+  **Active**. The open tabs stay open. It is in the active workspace's right-click menu, in the
+  menu of the workspace item in the status bar, and in the command palette. Closing the
+  workspace's tabs does not leave it.
 - With **Reopen last tabs on startup** on, the active workspace stays active after a restart.
 - From the [command line](#command-line): `termihub --workspace <name>` (or `-w`) opens a saved
   workspace, `termihub --workspace-file <file.json>` opens one from a file, and
@@ -908,7 +913,9 @@ passphrase-locked file and restores it on any computer.
   until it is deleted (at the next restore or after 30 days): **Undo that restore…** puts your
   previous setup back and restarts termiHub, **Show safety copy** opens its folder, and **Delete
   safety copy…** removes it. Both undo buttons first ask the same "Undo restore?" question, with
-  **Cancel** and **Undo and restart**.
+  **Cancel** and **Undo and restart**. **Restore and restart** and **Undo and restart** ask, as
+  quitting does, before they end a session that cannot keep running or discard an unsaved editor;
+  **Cancel** there changes nothing.
 
 Imports from other tools, and import or export of single parts such as connections, are on
 **Settings → Import & migration**.
@@ -977,7 +984,9 @@ for updates automatically**; **Check for updates** always works, here and in **A
 version shows in the status bar with **What's new**. termiHub never installs an update on its own:
 where the release carries the signed in-app updater (Windows MSI, macOS app, Linux AppImage), click **Download and install**,
 then **Restart to update**; other installs open the downloads page. **Skip this version** hides a
-regular update; a security update is always shown.
+regular update; a security update is always shown. When the restart would end a local shell, a
+serial session or another session that cannot keep running, or discard an unsaved editor,
+termiHub first lists them, as quitting does; **Cancel** keeps everything open.
 
 ## Tips and Tricks
 

@@ -46,6 +46,7 @@ export type LocalKeyContextId =
   | "treeRow"
   | "listRow"
   | "palette"
+  | "logViewer"
   | "fileList"
   | "transferList"
   | "terminalSearch"
@@ -310,6 +311,21 @@ export const LOCAL_KEY_CONTEXTS: readonly LocalKeyContext[] = [
       },
       menuKey("Open the row's actions menu (the right-click menu)"),
       { id: "clear", keys: ["Escape"], action: "Clear the selection" },
+    ],
+  },
+  {
+    id: "logViewer",
+    label: "Log viewer search",
+    docsSection: "Log Viewer search keys",
+    // Bound by the Log Viewer itself, so a terminal keeps its own find key
+    // (#8574), as in Settings.
+    keys: [
+      {
+        id: "focus-search",
+        keys: ["Mod+F"],
+        action: "Anywhere in the Log Viewer: focus its search and select its text",
+      },
+      { id: "clear", keys: ["Escape"], action: "In the search field: clear the search" },
     ],
   },
   {
