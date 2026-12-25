@@ -9,8 +9,10 @@ import type { SelectOption } from "@/components/ui";
 import { customThemeSetting } from "@/themes/customThemes";
 import type { ThemeDefinition } from "@/themes/types";
 
-/** Built-in theme options, in display order. */
+/** Built-in theme options, in display order: System first (#8720). */
 export const BUILTIN_THEME_OPTIONS: readonly SelectOption[] = [
+  // First, and says what it switches between: it follows the OS (#8720).
+  { value: "system", label: "System (dark or light)" },
   { value: "dark", label: "Dark" },
   { value: "light", label: "Light" },
   // eslint-disable-next-line copy/copy-style -- "Solarized Dark" is the theme's name
@@ -19,7 +21,6 @@ export const BUILTIN_THEME_OPTIONS: readonly SelectOption[] = [
   { value: "solarized-light", label: "Solarized Light" },
   { value: "high-contrast-dark", label: "High contrast dark" },
   { value: "high-contrast-light", label: "High contrast light" },
-  { value: "system", label: "System" },
 ];
 
 /** One selectable theme. */

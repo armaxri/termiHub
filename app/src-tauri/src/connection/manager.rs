@@ -1595,6 +1595,12 @@ impl ConnectionManager {
         // Merge connections, folders, and agents
         let mut store = self.store.lock().unwrap_or_else(|e| e.into_inner());
         self.sync_from_disk(&mut store);
+        // What the store held before, so the result can name exactly what this
+        // import added for its Show and Undo (#8700), whatever the dedup below
+        // renames.
+        let connections_before: HashSet<String> =
+            store.connections.iter().map(|c| c.id.clone()).collect();
+        let folders_before: HashSet<String> = store.folders.iter().map(|f| f.id.clone()).collect();
 
         for folder in imported_folders {
             if !store.folders.iter().any(|f| f.id == folder.id) {
@@ -1651,13 +1657,55 @@ impl ConnectionManager {
             .save_flat(&store)
             .context("Failed to persist after import")?;
 
+        // Folders are pushed parents first, so this keeps that order for Undo.
+        let created_folder_ids = store
+            .folders
+            .iter()
+            .filter(|f| !folders_before.contains(&f.id))
+            .map(|f| f.id.clone())
+            .collect();
+        let imported_connection_ids = store
+            .connections
+            .iter()
+            .filter(|c| !connections_before.contains(&c.id))
+            .map(|c| c.id.clone())
+            .collect();
+
         Ok(ImportResult {
             connections_imported,
             connections_skipped,
             credentials_imported,
             agents_imported,
             agents_skipped,
+            imported_connection_ids,
+            created_folder_ids,
         })
+    }
+
+    /// Summarise an import file without importing it, and count what
+    /// the store already holds (#8700): the import skips those (#3689), so the
+    /// preview says so before the user confirms. Matches by id, exactly as
+    /// [`Self::import_encrypted_json`] does.
+    pub fn preview_import(&self, json: &str) -> Result<ImportPreview> {
+        let export = parse_import(json)?;
+        let mut preview = preview_export(&export);
+        let (imported_conns, _) = flatten_tree(&export.children, None);
+
+        let mut store = self.store.lock().unwrap_or_else(|e| e.into_inner());
+        self.sync_from_disk(&mut store);
+        let held: HashSet<&str> = store.connections.iter().map(|c| c.id.as_str()).collect();
+        preview.present_connection_names = imported_conns
+            .into_iter()
+            .filter(|c| held.contains(c.id.as_str()))
+            .map(|c| c.name)
+            .collect();
+        preview.connections_present = preview.present_connection_names.len();
+        preview.agents_present = export
+            .agents
+            .iter()
+            .filter(|a| store.agents.iter().any(|s| s.id == a.id))
+            .count();
+        Ok(preview)
     }
 
     /// The main store's folders, as last loaded.
@@ -1962,8 +2010,6 @@ pub(crate) fn recompute_descendant_ids(
     }
 }
 
-/// Parse an import JSON string and return a summary of its contents
-/// without actually performing the import.
 /// `incoming` with the newer of its own and `stored`'s last-used time (#5940).
 ///
 /// A save carries the frontend's copy of the connection, which may have been
@@ -1978,18 +2024,24 @@ pub(crate) fn keep_newest_last_used(
     incoming
 }
 
-pub fn preview_import_json(json: &str) -> Result<ImportPreview> {
-    let export: EncryptedConnectionExport =
-        serde_json::from_str(json).context("Failed to parse import data")?;
+/// Parse an import file (a connections export).
+fn parse_import(json: &str) -> Result<EncryptedConnectionExport> {
+    serde_json::from_str(json).context("Failed to parse import data")
+}
 
+/// The counts of a parsed export, with nothing marked as already present.
+fn preview_export(export: &EncryptedConnectionExport) -> ImportPreview {
     let (conn_count, folder_count) = count_tree_items(&export.children);
 
-    Ok(ImportPreview {
+    ImportPreview {
         connection_count: conn_count,
         folder_count,
         agent_count: export.agents.len(),
         has_encrypted_credentials: export.encrypted.is_some(),
-    })
+        connections_present: 0,
+        present_connection_names: Vec::new(),
+        agents_present: 0,
+    }
 }
 
 /// Load a single external connection file, flattening connections.
@@ -2805,7 +2857,7 @@ mod tests {
             "$encrypted": {"version": 1, "kdf": {"algorithm": "argon2id", "salt": "AAAA", "memoryCost": 65536, "timeCost": 3, "parallelism": 1}, "nonce": "AAAA", "data": "AAAA"}
         }"#;
 
-        let preview = preview_import_json(json).unwrap();
+        let preview = preview_export(&parse_import(json).unwrap());
         assert_eq!(preview.connection_count, 1);
         assert_eq!(preview.folder_count, 0);
         assert!(preview.has_encrypted_credentials);
@@ -2821,7 +2873,7 @@ mod tests {
             "agents": []
         }"#;
 
-        let preview = preview_import_json(json).unwrap();
+        let preview = preview_export(&parse_import(json).unwrap());
         assert_eq!(preview.connection_count, 0);
         assert_eq!(preview.folder_count, 1);
         assert!(!preview.has_encrypted_credentials);
@@ -2830,7 +2882,7 @@ mod tests {
     #[test]
     fn preview_import_with_agents() {
         let json = r#"{"version": "2", "children": [], "agents": []}"#;
-        let preview = preview_import_json(json).unwrap();
+        let preview = preview_export(&parse_import(json).unwrap());
         assert_eq!(preview.connection_count, 0);
         assert!(!preview.has_encrypted_credentials);
     }
