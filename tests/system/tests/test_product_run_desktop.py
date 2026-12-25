@@ -578,11 +578,13 @@ class TestProductRunSettingsThemes(
 
         The backend stamps the last check time even when the feed fetch fails and
         reports the reason, so "Check failed" never pairs with "Never" and always
-        carries the reason as its tooltip.
+        carries the reason. The reason shows in place, in the failure notice's
+        details (#6898), not as a tooltip on the value (#8794).
         """
         if latest != "Check failed":
             return []
-        reason = (self.driver.get_attribute("update-latest-version", "title") or "").strip()
+        details = "update-check-error-details"
+        reason = (self.driver.get_text(details) if self.driver.exists(details) else "").strip()
         self.evidence(f"updates: check failed, reason {reason!r}")
         claims = []
         if last_checked == "Never":
