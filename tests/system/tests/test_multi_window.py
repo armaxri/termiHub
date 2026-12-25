@@ -9,6 +9,12 @@ journeys that used to be verified only by hand:
 * move a live terminal tab into it and check the session keeps producing output
   (the #1900 re-parent — the backend PTY never restarts);
 * move a whole panel into it with "Move all to window" (#8685);
+* move a named, colored, split tab group into another window or a new one from
+  the group chip's "Move group to window" and check it arrives with the same
+  name, color and panels (#8697, #8707);
+* merge a window into another with "Move all tabs to window", from the gear
+  menu and from the command palette: an emptied secondary window closes, the
+  main window stays open (#8698, #8709);
 * restart and check the windowed layout comes back (#1925);
 * close a window that owns a live tab and check the configured close policy —
   the detach-vs-terminate dialog, Cancel keeps the window, Move re-parents the
@@ -29,10 +35,11 @@ from __future__ import annotations
 
 import sys
 import uuid
+from typing import Any, Optional
 
 import pytest
 
-from termihub_harness import SettingsUi, SystemTest, TerminalUi, WindowsUi
+from termihub_harness import LayoutUi, SettingsUi, SystemTest, TerminalUi, WindowsUi
 from termihub_harness.bridge import Driver
 from termihub_harness.projection import ProjectionHarness
 from termihub_harness.ui.terminal import NEW_TERMINAL
@@ -43,17 +50,32 @@ from termihub_harness.ui.windows import (
     CLOSE_DIALOG_MOVE,
     CLOSE_DIALOG_MOVE_ROW,
     CLOSE_DIALOG_TERMINATE_ROW,
+    all_window_tabs,
     find_tab_by_session,
+    find_window_tab_by_session,
     last_session_window_tab_count,
     last_session_windows,
+    panel_sessions,
+    window_groups,
     window_tabs,
 )
 
 pytestmark = pytest.mark.integration
 
+SPLIT_H = "terminal-view-split-horizontal"
+GROUP_ADD = "tab-group-add"
+#: A preset swatch of the color picker (``ColorPickerDialog``), so the stored
+#: color is exactly this string.
+GROUP_COLOR = "#22c55e"
+
 
 def _marker(tag: str) -> str:
     return f"MW_{tag}_{uuid.uuid4().hex[:8]}"
+
+
+def _group_named(driver: Driver, name: str) -> Optional[dict[str, Any]]:
+    """The tab group called ``name`` in ``driver``'s window, with its live tree."""
+    return next((g for g in window_groups(driver) if g.get("name") == name), None)
 
 
 def _ask_before_every_close(test: SettingsUi) -> None:
@@ -68,7 +90,9 @@ def _ask_before_every_close(test: SettingsUi) -> None:
     test.save_close_live_session_confirm("always")
 
 
-class TestMultiWindow(ProjectionHarness, WindowsUi, TerminalUi, SettingsUi, SystemTest):
+class TestMultiWindow(
+    ProjectionHarness, WindowsUi, LayoutUi, TerminalUi, SettingsUi, SystemTest
+):
     """Open → move a live tab → restart/restore → close-with-live-tabs, in order.
 
     Methods run in definition order against one app, but each re-establishes the
@@ -119,6 +143,96 @@ class TestMultiWindow(ProjectionHarness, WindowsUi, TerminalUi, SettingsUi, Syst
                 return window, tab["sessionId"], tab["id"]
         session_id, tab_id = self._live_tab_in(window)
         return window, session_id, tab_id
+
+    def _rename_group(self, group_id: str, name: str) -> None:
+        """Rename tab group ``group_id`` in the main window from its chip's menu."""
+        self.driver.context_menu(f"tab-group-chip-{group_id}")
+        self.wait(lambda: self.driver.exists("tab-group-ctx-rename"), what="the group's Rename")
+        self.driver.click("tab-group-ctx-rename")
+        field = f"tab-group-rename-input-{group_id}"
+        self.wait(lambda: self.driver.exists(field), what="the group's inline rename field")
+        self.driver.type(field, name)
+        self.driver.press_key("Enter", field)
+        self.wait(
+            lambda: (_group_named(self.driver, name) or {}).get("id") == group_id,
+            what=f"tab group {group_id} to be called {name!r}",
+        )
+
+    def _color_group(self, group_id: str, color: str) -> None:
+        """Give tab group ``group_id`` in the main window a preset ``color``."""
+        self.driver.context_menu(f"tab-group-chip-{group_id}")
+        self.wait(lambda: self.driver.exists("tab-group-ctx-color"), what="the group's Set color")
+        self.driver.click("tab-group-ctx-color")
+        self.wait(lambda: self.driver.exists("color-picker-apply"), what="the color picker")
+        self.driver.click(f"color-picker-swatch-{color.lstrip('#')}")
+        self.driver.click("color-picker-apply")
+        self.wait(
+            lambda: any(
+                g.get("id") == group_id and (g.get("color") or "").lower() == color
+                for g in window_groups(self.driver)
+            ),
+            what=f"tab group {group_id} to be colored {color}",
+        )
+        self.wait(
+            lambda: not self.driver.exists("color-picker-apply"), what="the color picker to close"
+        )
+
+    def _split_colored_group(self, name: str) -> tuple[str, list[list[str]]]:
+        """A new tab group in the main window, named ``name``, colored, split in two.
+
+        Each panel holds one live terminal. Returns the group id and the
+        sessions of its panels, in tree order.
+        """
+        shown = self.driver.get_state("activeTabGroupId")
+        self.driver.click(GROUP_ADD)
+        self.wait(
+            lambda: self.driver.get_state("activeTabGroupId") != shown,
+            what="the new tab group to be shown",
+        )
+        group_id = self.settled_active_group_id()
+        self.ensure_terminal_in_active_panel()
+        self.driver.click(SPLIT_H)
+        self.wait(lambda: self.leaf_count() == 2, what="the group split into two panels")
+        self.ensure_terminal_in_active_panel()
+        self._rename_group(group_id, name)
+        self._color_group(group_id, GROUP_COLOR)
+
+        def sessions() -> Optional[list[list[str]]]:
+            panels = panel_sessions(self.settled_root_panel())
+            return panels if len(panels) == 2 and all(len(p) == 1 for p in panels) else None
+
+        return group_id, self.wait(sessions, what="a live session in each panel of the group")
+
+    def _arrived_group(
+        self, driver: Driver, name: str, sessions: list[list[str]]
+    ) -> Optional[dict[str, Any]]:
+        """The group ``name`` in ``driver``'s window once its panels hold ``sessions``."""
+        group = _group_named(driver, name)
+        if group is None or panel_sessions(group["rootPanel"]) != sessions:
+            return None
+        return group
+
+    def _window_with_two_live_tabs(self) -> tuple[Driver, list[str]]:
+        """A fresh secondary window holding two live terminal tabs, and their sessions."""
+        window = self.open_new_window()
+        sessions = [self._live_tab_in(window)[0] for _ in range(2)]
+        return window, sessions
+
+    def _assert_merged_into_main(self, window: Driver, sessions: list[str]) -> None:
+        """Every session of ``window`` reached the main window, and ``window`` closed."""
+        label = window.window_label
+        for session_id in sessions:
+            self.wait(
+                lambda s=session_id: find_window_tab_by_session(self.driver, s),
+                what=f"session {session_id} to arrive in the main window",
+            )
+        # The move emptied the secondary window, so it closes itself (#8698).
+        window.wait_until_closed()
+        self.wait(
+            lambda: label not in {w["label"] for w in self.driver.list_windows()},
+            what=f"window {label!r} to leave the backend registry",
+        )
+        assert self.driver.is_connected
 
     def _save_restore_mode(self, mode: str) -> None:
         """Choose ``restoreLastSessionMode`` in Settings and wait until it is saved.
@@ -273,6 +387,90 @@ class TestMultiWindow(ProjectionHarness, WindowsUi, TerminalUi, SettingsUi, Syst
         moved = self.wait_for_session_tab(self.driver, session_id)
         marker = _marker("RESCUED")
         self.echo_in_terminal(self.driver, moved["id"], marker)
+
+    def test_moved_group_keeps_its_name_color_and_split(self):
+        # "Move group to window ▸ <window>" rebuilds the group there (#8697):
+        # same name, same color, the same two panels with the same sessions.
+        second = self._second_window()
+        name = _marker("GROUP")
+        group_id, sessions = self._split_colored_group(name)
+
+        self.move_group_to_window(self.driver, group_id, second.window_label)
+
+        moved = self.wait(
+            lambda: self._arrived_group(second, name, sessions),
+            what=f"group {name!r} with both panels in window {second.window_label!r}",
+        )
+        assert (moved.get("color") or "").lower() == GROUP_COLOR
+        assert moved["rootPanel"].get("type") == "split"
+        # The moved group is the one the destination shows.
+        assert second.get_state("activeTabGroupId") == moved["id"]
+        self.wait(
+            lambda: _group_named(self.driver, name) is None,
+            what="the moved group to leave the main window",
+        )
+
+    def test_group_moved_to_a_new_window_is_its_only_group(self):
+        # "Move group to window ▸ New window": the new window's own empty group
+        # gives way, so it holds only the moved group (#8697).
+        name = _marker("NEWGROUP")
+        group_id, sessions = self._split_colored_group(name)
+
+        fresh = self.move_group_to_new_window(self.driver, group_id)
+
+        def only_the_moved_group() -> Optional[dict[str, Any]]:
+            groups = window_groups(fresh)
+            if len(groups) != 1:
+                return None
+            return self._arrived_group(fresh, name, sessions)
+
+        moved = self.wait(
+            only_the_moved_group, what=f"group {name!r} alone in window {fresh.window_label!r}"
+        )
+        assert (moved.get("color") or "").lower() == GROUP_COLOR
+        assert moved["rootPanel"].get("type") == "split"
+        assert _group_named(self.driver, name) is None
+
+        # Merge it back, so later journeys find a single secondary window.
+        self.move_all_tabs_via_gear(fresh, "main")
+        self._assert_merged_into_main(fresh, [s for panel in sessions for s in panel])
+
+    def test_move_all_tabs_from_the_palette_merges_the_window_into_main(self):
+        # Palette "Move all tabs to window… ▸ Main window" (#8698).
+        window, sessions = self._window_with_two_live_tabs()
+        self.move_all_tabs_via_palette(window, "main")
+        self._assert_merged_into_main(window, sessions)
+
+    def test_move_all_tabs_from_the_gear_menu_merges_the_window_into_main(self):
+        # Gear menu "Move all tabs to window ▸ Main window" (#8698).
+        window, sessions = self._window_with_two_live_tabs()
+        self.move_all_tabs_via_gear(window, "main")
+        self._assert_merged_into_main(window, sessions)
+
+    def test_moving_all_tabs_out_of_main_keeps_main_open(self):
+        # Main ▸ Window 2: every terminal moves, and the emptied main window
+        # stays open (#8682, #8698). Last, since it empties the main window.
+        second = self._second_window()
+        tabs = [self._open_terminal_in_main(), self._open_terminal_in_main()]
+        sessions = [self.live_session_id(self.driver, tab) for tab in tabs]
+
+        self.move_all_tabs_via_palette(self.driver, second.window_label)
+
+        for session_id in sessions:
+            self.wait(
+                lambda s=session_id: find_window_tab_by_session(second, s),
+                what=f"session {session_id} to arrive in window {second.window_label!r}",
+            )
+        # Tabs that cannot travel (none here) would stay; every terminal left.
+        self.wait(
+            lambda: not any(
+                (t.get("contentType") or "terminal") == "terminal"
+                for t in all_window_tabs(self.driver)
+            ),
+            what="every terminal tab to leave the main window",
+        )
+        assert self.driver.is_connected
+        assert "main" in {w["label"] for w in self.driver.list_windows()}
 
 
 @pytest.mark.skipif(
