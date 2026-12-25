@@ -168,8 +168,7 @@ import {
 import { FileEntryIcon, FileRowCells, fileRowAccessibleName } from "./FileRowCells";
 import { quoteName } from "@/utils/joinWords";
 import { displayAddress } from "@/utils/rawPath";
-import { open as openDialog } from "@/services/nativeDialog";
-import { pickPathOrReport } from "@/hooks/transferFeedback";
+import { useDownloadEntries } from "@/hooks/useDownloadEntries";
 interface FileRowProps {
   entry: FileEntry;
   vscodeAvailable: boolean;
@@ -1498,42 +1497,13 @@ export function FileBrowser() {
     [uploadFile, guardedUploadMany]
   );
 
-  // Download a folder, or several entries, into one local folder the user
-  // picks once (#8801): no dialog per item. The names already there are asked
-  // about in one question, as for an upload batch (#6521), and each entry is
-  // then its own transfer (queued where the session can).
-  const downloadEntries = useCallback(
-    async (entries: FileEntry[]) => {
-      if (entries.length === 0) return;
-      const what = entries.length === 1 ? quoteName(entries[0].name) : `${entries.length} items`;
-      const targetDir = await pickPathOrReport(`Download ${what}`, () =>
-        openDialog({ title: `Download ${what} to…`, directory: true, multiple: false })
-      );
-      if (!targetDir) return;
-      await requestWriteBatch(
-        entries.map(
-          (entry): FileWriteRequest => ({
-            verb: "Download",
-            destDir: targetDir,
-            name: entry.name,
-            isDirectory: entry.isDirectory,
-            allowKeepBoth: true,
-            localDestination: true,
-            incoming: entry.isDirectory
-              ? null
-              : { size: entry.size, modified: entry.modified || null },
-            // Only a "Keep both" name replaces the entry's own (its raw bytes, #7853).
-            run: (destName, overwrite) =>
-              downloadEntryTo(entry, targetDir, {
-                destName: destName === entry.name ? undefined : destName,
-                overwrite,
-              }),
-          })
-        )
-      );
-    },
-    [downloadEntryTo, requestWriteBatch]
-  );
+  // A folder or several entries, saved into one picked folder (#8801); a local
+  // browser words it as a copy, a remote one as a download (#8945).
+  const downloadEntries = useDownloadEntries({
+    local: mode === "local",
+    downloadEntryTo,
+    requestWriteBatch,
+  });
 
   // Drag rows out of the window onto the OS file manager (#3457).
   const handleDragOut = useFileDragOut(
