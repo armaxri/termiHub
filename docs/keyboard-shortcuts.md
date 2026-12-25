@@ -53,6 +53,14 @@ panel chord plus Shift. On Windows/Linux it ships unbound:
 `Ctrl+Alt+Shift+<Arrow>` moves the window to another workspace on GNOME and KDE.
 Bind it in Settings → Keyboard if you want it.
 
+**Grow / Shrink panel width / height** resize the active panel by 24 px, down
+to the panel's smallest size. On macOS they are `Cmd+Ctrl+<Arrow>`: Right and
+Left grow and shrink the width, Down and Up grow and shrink the height. On
+Windows/Linux they ship unbound: `Alt+Shift+<Arrow>` is Focus panel,
+`Ctrl+Shift+<Arrow>` is Jump to prompt and word selection, and
+`Ctrl+Alt+<Arrow>` switches workspaces. Bind them in Settings → Keyboard or run
+them from the command palette.
+
 ### Chords termiHub keeps clear of
 
 - **Close tab group is `Ctrl+Shift+F4`** on Windows/Linux, not `Ctrl+Shift+Q`.
@@ -527,6 +535,12 @@ strip. The toolbar's layout buttons name it: **Close panel 2 of 3**, **Split
 panel 2 of 3 right**.
 
 - Double-click a divider to give the two panels beside it the same size.
+- **Grow panel width**, **Shrink panel width**, **Grow panel height** and
+  **Shrink panel height** (the command palette; `Cmd+Ctrl+<Arrow>` on macOS)
+  resize the active panel by 24 px from the keyboard, even while a terminal
+  has focus. They act on the nearest split around the panel in that direction,
+  and a screen reader hears the panel's new share.
+- A focused divider also takes the arrow keys.
 - **Even out panels** (in the toolbar's "…" menu and the command palette) gives
   every panel of each split the same size.
 - A panel can't be dragged narrower than 160 px or lower than 96 px, so its tab
