@@ -34,7 +34,7 @@ setupSettingsRegion();
 describe("KeyboardSettings", () => {
   beforeEach(() => {
     clearOverrides();
-    seedSettings({ editorShortcutDelegation: undefined });
+    seedSettings({ editorShortcutDelegation: undefined, terminalKeyPassthrough: undefined });
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -539,6 +539,8 @@ describe("KeyboardSettings", () => {
     });
 
     it("records a new chord using only the keyboard and announces the result", async () => {
+      // With pass-through on, Ctrl+K / Ctrl+J would add the shell warning (#8909).
+      seedSettings({ terminalKeyPassthrough: false });
       await renderComponent();
       startRecordingWith("new-terminal", "Enter");
       press("k", { ctrlKey: true });
