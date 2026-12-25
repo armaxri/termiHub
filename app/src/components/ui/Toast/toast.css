@@ -386,3 +386,22 @@
      `.motion-essential-spinner`, so it renders static here beside the toast's
      steady message text (see animations.css, #4039). */
 }
+
+/*
+ * The "+N more" row under the bottom-right stack (#8553): toasts are out of
+ * view, so it says how many (and how many failed) and opens Recent
+ * notifications. It takes the stack's width and layer; the stack sits above it.
+ */
+.th-toast-more {
+  position: fixed;
+  z-index: var(--z-toast);
+  width: var(--app-toast-width);
+  max-width: calc(100vw - var(--spacing-xl) * 2);
+  box-shadow: var(--shadow-dropdown);
+  border-radius: var(--radius-sm);
+}
+
+.th-toast-more__button {
+  width: 100%;
+  justify-content: center;
+}
