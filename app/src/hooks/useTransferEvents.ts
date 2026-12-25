@@ -11,6 +11,7 @@ import { currentTransfersView } from "@/store/transfersBridge";
 import { clock } from "@/utils/clock";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
+import { transferHostLabels, transferHostPhrase } from "@/utils/transferHost";
 
 /**
  * Raise the single terminal-phase toast for a settled transfer (#1286).
@@ -24,7 +25,8 @@ import { frontendLog } from "@/utils/frontendLog";
  *
  * - `done`      → `toast.success` ("Downloaded …" / "Uploaded …"; "Copied …"
  *   for a queued local copy).
- * - `error`     → `toast.failure` ("Couldn't download “a.txt”") with the backend
+ * - `error`     → `toast.failure` ("Couldn't download “a.txt” from deploy@build
+ *   (SFTP)", naming the host as the Transfers row does, #8810) with the backend
  *   `message` as the reason and a Retry that re-queues the transfer (#7098).
  * - `cancelled` → stay quiet: the user initiated the cancel, and the Cancel
  *   button already raises its own "Transfer cancelled" confirmation
@@ -68,9 +70,13 @@ function toastTerminalPhase(progress: TransferProgress): void {
     });
   } else if (phase === "error") {
     const verb = isLocalCopy ? "copy" : direction === "download" ? "download" : "upload";
+    // Name the host with the label the Transfers row shows (#8810).
+    const host = transferHostLabels(Object.values(useAppStore.getState().tabContent)).get(
+      progress.sessionId
+    );
     // The queue keeps the failed row, so Retry re-queues it (#7098).
     toast.failure({
-      title: `Couldn't ${verb} \u201c${fileName}\u201d`,
+      title: `Couldn't ${verb} \u201c${fileName}\u201d${transferHostPhrase(verb, host)}`,
       reason: message ?? undefined,
       retry: () => retryFailedTransfer(progress.transferId),
       retryTestId: "transfer-error-toast-retry",

@@ -319,6 +319,37 @@ describe("useTransferEvents — terminal-phase toasts (D2, #1286)", () => {
     });
   });
 
+  it("names the host in the failure title, as the Transfers row does (#8810)", async () => {
+    useAppStore.setState({
+      tabContent: {
+        a: {
+          id: "a",
+          sessionId: "sess-a",
+          title: "build",
+          connectionType: "ssh",
+          contentType: "terminal",
+          config: { type: "ssh", config: { host: "build", username: "deploy" } },
+        },
+      } as unknown as ReturnType<typeof useAppStore.getState>["tabContent"],
+    });
+    await mountHook();
+
+    act(() => {
+      emit!(progress({ direction: "upload", fileName: "x", phase: "error" }));
+      emit!(progress({ transferId: "t2", fileName: "y", phase: "error" }));
+      emit!(progress({ transferId: "t3", sessionId: "gone", fileName: "z", phase: "error" }));
+    });
+
+    const titles = vi
+      .mocked(toast.failure)
+      .mock.calls.map((c) => (c[0] as { title: string }).title);
+    expect(titles).toEqual([
+      "Couldn't upload \u201cx\u201d to deploy@build (SFTP)",
+      "Couldn't download \u201cy\u201d from deploy@build (SFTP)",
+      "Couldn't download \u201cz\u201d",
+    ]);
+  });
+
   it("retries the failed transfer from the toast's Retry (#7098)", async () => {
     await mountHook();
 

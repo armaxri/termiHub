@@ -933,6 +933,51 @@ describe("TransferQueueIndicator (minimized)", () => {
     });
   });
 
+  describe("the host in the minimized item (#8810)", () => {
+    const sshTab = (id: string, sessionId: string, host: string): TabContent => ({
+      id,
+      sessionId,
+      title: host,
+      connectionType: "ssh",
+      contentType: "terminal",
+      config: { type: "ssh", config: { host, username: "deploy" } },
+    });
+
+    function renderIndicator() {
+      act(() =>
+        root.render(
+          <TooltipProvider>
+            <TransferQueueIndicator />
+          </TooltipProvider>
+        )
+      );
+    }
+
+    it("names the host when every transfer is on one server", () => {
+      useAppStore.setState({ tabContent: { a: sshTab("a", "sess-a", "build") } });
+      seed([entry({ id: "a", state: "active" }), entry({ id: "f", state: "failed" })], true);
+      renderIndicator();
+      expect(query("transfer-queue-indicator")?.getAttribute("aria-label")).toBe(
+        "Show transfers with deploy@build (SFTP) (1 failed)"
+      );
+    });
+
+    it("names no host when the transfers are on different servers", () => {
+      useAppStore.setState({
+        tabContent: { a: sshTab("a", "sess-a", "build"), b: sshTab("b", "sess-b", "web") },
+      });
+      seed(
+        [
+          entry({ id: "a", state: "active" }),
+          entry({ id: "b", sessionId: "sess-b", state: "active" }),
+        ],
+        true
+      );
+      renderIndicator();
+      expect(query("transfer-queue-indicator")?.getAttribute("aria-label")).toBe("Show transfers");
+    });
+  });
+
   describe("one transfer summary on screen (#5834)", () => {
     afterEach(() => resetTransferSummaries());
 
