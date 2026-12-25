@@ -137,6 +137,12 @@ coordinates them (`WindowManager`, `app/src-tauri/src/window/mod.rs`):
   move left without tabs closes; the main window stays. The backend refuses a hand-off to a window
   that is gone or hidden by the close flow, and the source keeps the tab and shows a failure toast
   with Retry.
+- **Moving many tabs.** The group chip's **Move group to window** and the tab menu's **Move all to
+  window** (`app/src/store/tabWindowMoves.ts`) send every tab through the batch hand-off the close
+  dialog's **Move tabs** uses (`app/src/store/handoffBatch.ts`). Sending stops at the first
+  refusal; the tabs already sent leave this window through the same departure as a one-tab move,
+  the rest stay with one failure toast and a Retry for them, and the move ends like a one-tab
+  move. All three menus render the one `MoveToWindowSubmenu`.
 - **Closing a window** with live tabs (`app/src/utils/windowClose.ts`): background and agent sessions
   detach and keep running; every other live session, including one still connecting, would end,
   so `CloseWindowDecisionDialog` asks first. It appears only when something would end.
