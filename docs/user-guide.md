@@ -720,6 +720,11 @@ folder** shows the shell's folder here, **cd the terminal here** moves the shell
 **Show hidden files**, **Open dual-pane transfer view**, **Sort by**, showing the folder in your
 system's file manager and **Open folder in VS Code**.
 
+**An empty folder** says "This folder is empty" and offers **New file**, **New folder**,
+**Upload files…** (on a connection) and **Paste** (while something is copied). A folder whose
+items are all hidden says "Only hidden items here" with how many, and **Show hidden files** lists
+them. A transfer-view side shows the same, with **New folder**.
+
 **Right-click** a file or folder for its actions (see **Editing** above).
 
 **Download…** saves one file under a name you choose (**Save as**). On a folder, or on several
