@@ -69,7 +69,8 @@ class _PortableChecks(SettingsUi, SidebarUi, ConnectionsUi, SystemTest):
         """The status-bar badge is shown and its tooltip names ``data/``."""
         driver = driver or self.driver
         self.wait(lambda: driver.exists("portable-badge"), what="the Portable badge")
-        title = driver.get_attribute("portable-badge", "title") or ""
+        # A StatusBarTip, not a native title= (#8716): the text sits on data-tooltip.
+        title = driver.get_attribute("portable-badge", "data-tooltip") or ""
         prefix = "Portable mode — data: "
         assert title.startswith(prefix), f"unexpected badge tooltip: {title!r}"
         assert _same_path(title[len(prefix) :], self.data_dir), (
