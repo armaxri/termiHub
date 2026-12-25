@@ -15,7 +15,7 @@ import {
   renameField,
   typeIn,
 } from "@/test/rowMenuContract";
-import { WorkspaceSummary } from "@/types/workspace";
+import type { WorkspaceDefinition, WorkspaceSummary } from "@/types/workspace";
 import { IMPORT_WORKSPACES_ANCHOR } from "@/components/Settings/settingsAnchors";
 
 vi.mock("@tauri-apps/api/core", () => ({
@@ -47,8 +47,9 @@ vi.mock("@/services/api", async (orig) => ({
 
 const apiExportWorkspaces = vi.fn();
 const apiImportWorkspaces = vi.fn();
-const apiLoadWorkspace = vi.fn((id: string) =>
-  Promise.resolve({ id, name: "Dev Setup", tabGroups: [] })
+const apiLoadWorkspace = vi.fn(
+  (id: string): Promise<WorkspaceDefinition> =>
+    Promise.resolve({ id, name: "Dev Setup", tabGroups: [] })
 );
 vi.mock("@/services/workspaceApi", () => ({
   loadWorkspace: (id: string) => apiLoadWorkspace(id),
