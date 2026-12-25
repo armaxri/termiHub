@@ -923,6 +923,16 @@ HTML page (`termihub-shortcuts.html` by default) for this platform, with your
 own bindings marked †; open it in a browser to print it or save it as PDF. Check **All platforms** first to list the Win / Linux and macOS
 bindings side by side, for example to share with someone on another OS.
 
+At the top of that editor, under **Find a shortcut by name or key**, sit
+**Custom only · N** and the page actions: **Reset to safer defaults** (shown
+only while a shortcut is custom), **Save HTML cheat sheet**, **Export
+shortcuts** and **Import shortcuts**. **Custom only** lists just the shortcuts
+you changed, N of them; the search also finds them by "custom" or "changed".
+A shortcut that a **Settings** search lists opens this editor with the whole
+table showing, scrolled to its row, with focus on the row and a brief
+highlight. An action without a shortcut reads **Not set** there, as it does in
+the table.
+
 In that editor, each row shows its binding with a **Change** label. Click it —
 or <kbd>Tab</kbd> to it and press <kbd>Enter</kbd> or <kbd>Space</kbd> — to
 **record** a new shortcut:
