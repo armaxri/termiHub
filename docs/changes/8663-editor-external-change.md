@@ -20,4 +20,4 @@
 - **Compare** in the changed-file banner and in the Save question shows the other version next to
   your text in a side-by-side diff.
 
-<!-- system-test-gap: #8673 the watcher-to-banner flow is covered by vitest and the visual gallery; the real-app test is filed -->
+<!-- system-test: tests/system/tests/test_editor_external_change.py -->
