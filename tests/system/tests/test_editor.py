@@ -15,10 +15,11 @@ verb: a synthetic arrow keydown only moves the caret when Monaco's
 ``textInputFocus`` context key is set, which a headless CI webview cannot
 guarantee, so that path no-opped deterministically on ubuntu/macOS (#2694).
 
-The binary/non-UTF-8 graceful-error path (EDITOR-01) is covered too: a non-UTF-8
-file written into the home directory is opened through the browser, and the editor is
-asserted to surface ``FileEditor``'s failed-open pane (``file-editor-error``) rather than
-crash (#881) — the last editor case that had remained a manual test.
+The binary-file path (EDITOR-01) is covered too: a binary file written into the
+home directory is opened through the browser, and the editor is asserted to show
+``FileEditor``'s binary pane (``file-editor-binary``, #8661) instead of garbled,
+editable text or a crash (#881) — the last editor case that had remained a manual
+test.
 """
 
 import pytest
@@ -73,27 +74,28 @@ class TestEditor(TerminalUi, TabsUi, SidebarUi, FilesUi, EditorUi, ShellFsUi, Sy
         self.open_file_in_editor(name, via=via)
         return name
 
-    # ── EDITOR-01: binary / non-UTF-8 graceful error (#881) ─────────────────
-    def test_binary_file_surfaces_a_graceful_error(self):
-        """A non-UTF-8 file opens to the editor error panel, not a crash.
+    # ── EDITOR-01: binary file (#881, #8661) ───────────────────────────────
+    def test_binary_file_shows_the_binary_pane(self):
+        """A binary file opens to the editor's binary pane, not text or a crash.
 
-        ``localReadFile`` decodes the file as UTF-8, so an undecodable byte
-        sequence makes the load fail. ``FileEditor`` must catch that and render
-        its failed-open pane (``file-editor-error``) — the app stays alive and no editor
-        status mounts. The file is written straight into the home directory by
-        the ``ShellFsUi`` fixture helper (``\\xff`` is never valid in UTF-8) —
-        the path the original ``editor.test.js`` could not drive.
+        The editor reads bytes and the shared probe (``probeFileBytes``, #8661)
+        calls a file with a NUL in its leading bytes binary. ``FileEditor`` then
+        shows its binary pane (``file-editor-binary``) — the app stays alive and
+        no editor status mounts. The file is written straight into the home
+        directory by the ``ShellFsUi`` fixture helper. A ``\xff\xfe`` header is
+        avoided on purpose: that is a UTF-16 LE byte order mark, which opens as
+        read-only text.
         """
         self.restart_app()
         self.ensure_terminal()
         self.remove_home_glob("e2e_ed_*")
         name = f"e2e_ed_{unique_name('f')}.bin"
-        # \xff\xfe\x00\x01 — a BOM-like header that is not valid UTF-8.
-        self.write_home_bytes(name, b"\xff\xfe\x00\x01")
+        # NUL bytes plus an invalid UTF-8 byte: binary by any reading.
+        self.write_home_bytes(name, b"\x00\x01\x02\x03\xff\x00")
         self.open_file_browser()
-        self.open_file_expecting_error(name)
-        assert self.driver.exists(self.ERROR)
-        # The editor never mounted for the undecodable file → no status bar.
+        self.open_file_expecting_binary(name)
+        assert self.driver.exists(self.BINARY)
+        # The editor never mounted for the binary file → no status bar.
         assert self.editor_status() is None
 
     # ── EDITOR-01: open / dirty / save (PR #54) ─────────────────────────────

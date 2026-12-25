@@ -8,7 +8,8 @@ user sees:
 - **Read-only badge + banner (#1325)** — opening the fixtures' root-owned
   ``/etc/termihub-elevated-target.txt`` on ``ssh-sudo`` and ``ssh-nosudo`` shows
   the Read-only badge and banner; both hosts have a shell, so the primary action
-  is "Save with sudo…", never the SFTP-only fallback.
+  is "Save with sudo…" rather than a disabled Save. Save a copy is offered as on
+  every loaded file (#8662).
 - **Elevated (sudo) save (#1329)** — on ``ssh-sudo`` a wrong sudo password is
   re-prompted ("Attempt 2 of 3"), the right one saves: the tab enters sudo mode,
   the dirty flag clears, and the root-owned file on the host really changed.
@@ -115,12 +116,11 @@ class TestEditorPermissionsLive(
         assert self.driver.exists(self.REMOTE_BADGE)
         assert self.driver.exists(self.READONLY_BADGE)
         assert self.driver.exists(self.READONLY_BANNER)
-        # A shell host can elevate: "Save with sudo…" replaces Save …
+        # A shell host can elevate: "Save with sudo…" replaces Save. Save a copy
+        # sits in the toolbar for every loaded file (#8662), so it shows here too.
         assert self.driver.exists(self.SAVE_WITH_SUDO)
         assert not self.driver.exists(self.SAVE)
-        # … and the SFTP-only fallback actions are not offered.
-        assert not self.driver.exists(self.SAVE_COPY)
-        assert not self.driver.exists(self.DOWNLOAD)
+        assert self.driver.exists(self.SAVE_COPY)
         # The banner can be dismissed; the badge stays.
         self.driver.click(self.READONLY_BANNER_DISMISS)
         self.wait(

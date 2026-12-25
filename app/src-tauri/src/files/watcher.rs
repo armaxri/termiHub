@@ -31,8 +31,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
-use notify_debouncer_full::notify::{RecommendedWatcher, RecursiveMode};
-use notify_debouncer_full::{new_debouncer, DebounceEventResult, Debouncer, RecommendedCache};
+use notify_debouncer_full::notify::event::{AccessKind, AccessMode};
+use notify_debouncer_full::notify::{EventKind, RecommendedWatcher, RecursiveMode};
+use notify_debouncer_full::{
+    new_debouncer, DebounceEventResult, DebouncedEvent, Debouncer, RecommendedCache,
+};
 use tauri::{AppHandle, Emitter};
 use tracing::{debug, warn};
 
@@ -132,10 +135,7 @@ impl FileWatchManager {
             None,
             move |result: DebounceEventResult| match result {
                 Ok(events) => {
-                    let touched = events
-                        .iter()
-                        .flat_map(|ev| ev.paths.iter())
-                        .any(|p| paths_match(p, &target_for_cb));
+                    let touched = changed_paths(&events).any(|p| paths_match(p, &target_for_cb));
                     if touched {
                         sink(watch_id_cb.clone(), emit_path.clone());
                     }
@@ -210,10 +210,8 @@ impl FileWatchManager {
             None,
             move |result: DebounceEventResult| match result {
                 Ok(events) => {
-                    let touched = events
-                        .iter()
-                        .flat_map(|ev| ev.paths.iter())
-                        .any(|p| is_dir_child_or_self(p, &dir_for_cb));
+                    let touched =
+                        changed_paths(&events).any(|p| is_dir_child_or_self(p, &dir_for_cb));
                     if touched {
                         sink(watch_id_cb.clone(), emit_path.clone());
                     }
@@ -249,6 +247,28 @@ impl FileWatchManager {
             debug!(watch_id, "stopped watching local file");
         }
     }
+}
+
+/// Whether an event kind changes what is on disk. A read is not a change:
+/// inotify reports every open of a watched entry (`notify` asks for
+/// `IN_OPEN`), so the editor's own re-read, the browser's own listing or any
+/// other reader would otherwise report a change and re-raise a conflict the
+/// user had just dismissed (#8782). Closing a file opened for writing still
+/// counts (inotify's `IN_CLOSE_WRITE`), so a finished write is never missed.
+fn is_change(kind: &EventKind) -> bool {
+    match kind {
+        EventKind::Access(AccessKind::Close(AccessMode::Write)) => true,
+        EventKind::Access(_) => false,
+        _ => true,
+    }
+}
+
+/// The paths of the events in `events` that change what is on disk.
+fn changed_paths(events: &[DebouncedEvent]) -> impl Iterator<Item = &PathBuf> {
+    events
+        .iter()
+        .filter(|ev| is_change(&ev.kind))
+        .flat_map(|ev| ev.paths.iter())
 }
 
 /// Whether a filesystem event path refers to the watched target file. Because
@@ -360,6 +380,62 @@ mod tests {
             .expect("a change event should arrive");
         assert_eq!(got, "w1");
 
+        manager.unwatch("w1");
+    }
+
+    #[test]
+    fn a_read_is_not_a_change() {
+        use notify_debouncer_full::notify::event::ModifyKind;
+        assert!(!is_change(&EventKind::Access(AccessKind::Open(
+            AccessMode::Any
+        ))));
+        assert!(!is_change(&EventKind::Access(AccessKind::Close(
+            AccessMode::Read
+        ))));
+        assert!(!is_change(&EventKind::Access(AccessKind::Read)));
+        assert!(is_change(&EventKind::Access(AccessKind::Close(
+            AccessMode::Write
+        ))));
+        assert!(is_change(&EventKind::Modify(ModifyKind::Any)));
+        assert!(is_change(&EventKind::Create(
+            notify_debouncer_full::notify::event::CreateKind::File
+        )));
+        assert!(is_change(&EventKind::Any));
+    }
+
+    /// Reading the watched file must not reach the sink. On Linux inotify
+    /// reports the open; before #8782 that re-raised the editor's dismissed
+    /// "changed on disk" banner on the editor's own re-read.
+    #[test]
+    fn sink_ignores_a_plain_read() {
+        use std::sync::mpsc;
+
+        let dir = tempfile::tempdir().expect("temp dir");
+        let file = dir.path().join("notes.txt");
+        std::fs::write(&file, "before").expect("seed file");
+
+        let manager = FileWatchManager::new();
+        let (tx, rx) = mpsc::channel();
+        manager
+            .watch_with_sink(
+                "w1".to_string(),
+                file.to_string_lossy().to_string(),
+                move |watch_id, _path| {
+                    let _ = tx.send(watch_id);
+                },
+            )
+            .expect("watch starts");
+
+        std::thread::sleep(Duration::from_millis(400));
+        // Drain anything the seed write may still report.
+        while rx.try_recv().is_ok() {}
+        let text = std::fs::read_to_string(&file).expect("read the file");
+        assert_eq!(text, "before");
+
+        assert!(
+            rx.recv_timeout(Duration::from_millis(1200)).is_err(),
+            "a read must not report a change"
+        );
         manager.unwatch("w1");
     }
 

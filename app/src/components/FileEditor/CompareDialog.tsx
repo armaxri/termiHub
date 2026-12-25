@@ -1,5 +1,8 @@
+import "@/utils/monacoEnvironment";
 import { DiffEditor } from "@monaco-editor/react";
 import { FileEdit, RotateCcw } from "lucide-react";
+import type { editor as MonacoEditor } from "monaco-editor";
+import { useCallback, useEffect, useRef } from "react";
 
 import { Button, Modal } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -31,6 +34,79 @@ export interface CompareDialogProps {
   onClose: () => void;
 }
 
+/** The diff editor and the two text models it shows, captured on mount. */
+interface MountedDiff {
+  editor: MonacoEditor.IStandaloneDiffEditor;
+  models: MonacoEditor.IDiffEditorModel | null;
+}
+
+/**
+ * Release a diff editor's text models in the order Monaco requires: reset the
+ * widget's model first, then dispose the models.
+ *
+ * `@monaco-editor/react`'s own unmount disposes the models before the widget,
+ * which Monaco reports as "TextModel got disposed before DiffEditorWidget model
+ * got reset" and which also rejects the in-flight diff ("no diff result
+ * available"). The dialog therefore keeps the models from the wrapper and
+ * releases them here. Resetting a widget the wrapper already disposed is
+ * harmless, so the order of the two unmounts does not matter.
+ */
+export function releaseDiffModels(mounted: MountedDiff | null): void {
+  if (!mounted) return;
+  try {
+    mounted.editor.setModel(null);
+  } catch {
+    // The wrapper disposed the widget first; its model listeners are gone.
+  }
+  mounted.models?.original.dispose();
+  mounted.models?.modified.dispose();
+}
+
+/** Props for {@link CompareDiff}. */
+interface CompareDiffProps {
+  theirs: string;
+  yours: string;
+  language?: string;
+  theme: string;
+}
+
+/** Monaco's diff editor, unmounted without disposing a model it still shows. */
+function CompareDiff({ theirs, yours, language, theme }: CompareDiffProps) {
+  // The same font as the editor beside it (#8719).
+  const editorFont = useEditorFontOptions();
+  const mountedRef = useRef<MountedDiff | null>(null);
+  const handleMount = useCallback((diffEditor: MonacoEditor.IStandaloneDiffEditor) => {
+    mountedRef.current = { editor: diffEditor, models: diffEditor.getModel() };
+  }, []);
+  useEffect(
+    () => () => {
+      releaseDiffModels(mountedRef.current);
+      mountedRef.current = null;
+    },
+    []
+  );
+  return (
+    <DiffEditor
+      original={theirs}
+      modified={yours}
+      language={language}
+      theme={theme}
+      keepCurrentOriginalModel
+      keepCurrentModifiedModel
+      onMount={handleMount}
+      options={{
+        readOnly: true,
+        originalEditable: false,
+        renderSideBySide: true,
+        automaticLayout: true,
+        minimap: { enabled: false },
+        scrollBeyondLastLine: false,
+        ...editorFont,
+      }}
+    />
+  );
+}
+
 /**
  * Your text against the version that changed outside the editor (#8663), in
  * Monaco's diff editor: theirs on the left, yours on the right, both read-only.
@@ -48,8 +124,6 @@ export function CompareDialog({
   onKeep,
   onClose,
 }: CompareDialogProps) {
-  // The same font as the editor beside it (#8719).
-  const editorFont = useEditorFontOptions();
   return (
     <Modal
       open={open}
@@ -90,23 +164,7 @@ export function CompareDialog({
           <span>Your text</span>
         </div>
         <div className="file-editor__compare-diff">
-          {open && (
-            <DiffEditor
-              original={theirs}
-              modified={yours}
-              language={language}
-              theme={theme}
-              options={{
-                readOnly: true,
-                originalEditable: false,
-                renderSideBySide: true,
-                automaticLayout: true,
-                minimap: { enabled: false },
-                scrollBeyondLastLine: false,
-                ...editorFont,
-              }}
-            />
-          )}
+          {open && <CompareDiff theirs={theirs} yours={yours} language={language} theme={theme} />}
         </div>
       </div>
     </Modal>
