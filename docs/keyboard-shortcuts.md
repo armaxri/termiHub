@@ -29,17 +29,17 @@ single-modifier readline / tmux range.
 
 ## Windows / Linux defaults vs. the keys termiHub avoids
 
-| termiHub action    | Default (Win/Linux)  | Avoided                                                                          |
-| ------------------ | -------------------- | -------------------------------------------------------------------------------- |
-| Toggle sidebar     | `Ctrl+Shift+B`       | `Ctrl+B` — tmux default prefix                                                   |
-| Close tab          | `Ctrl+Shift+W`       | `Ctrl+W` — readline `delete-word-backward`, vim `<C-w>` window prefix            |
-| Close tab group    | `Ctrl+Shift+F4`      | `Ctrl+Shift+Q` — quits many Linux apps; `Ctrl+Shift+W` is Close tab              |
-| Split right        | `Alt+Shift+\`        | `Ctrl+\` — sends `SIGQUIT` (force-kill)                                          |
-| Split down         | `Alt+Shift+-`        | (paired with Split right)                                                        |
-| Close panel        | `Alt+Shift+W`        | `Ctrl+W` / `Alt+W` — readline word keys; `Ctrl+Shift+W` is Close tab             |
-| Focus panel ↑↓←→   | `Alt+Shift+<Arrow>`  | `Ctrl+Alt+<Arrow>` — GNOME/KDE workspace switching, Intel driver screen rotation |
-| Keyboard shortcuts | `Ctrl+F1`            | `Ctrl+K Ctrl+S` chord — `Ctrl+K` is readline `kill-to-end-of-line`               |
-| Jump to prompt ↑↓  | `Ctrl+Shift+<Up/Dn>` | `Ctrl+<Up/Down>` — word/paragraph movement in shells and editors                 |
+| termiHub action         | Default (Win/Linux)  | Avoided                                                                          |
+| ----------------------- | -------------------- | -------------------------------------------------------------------------------- |
+| Toggle sidebar          | `Ctrl+Shift+B`       | `Ctrl+B` — tmux default prefix                                                   |
+| Close tab               | `Ctrl+Shift+W`       | `Ctrl+W` — readline `delete-word-backward`, vim `<C-w>` window prefix            |
+| Close tab group         | `Ctrl+Shift+F4`      | `Ctrl+Shift+Q` — quits many Linux apps; `Ctrl+Shift+W` is Close tab              |
+| Split right             | `Alt+Shift+\`        | `Ctrl+\` — sends `SIGQUIT` (force-kill)                                          |
+| Split down              | `Alt+Shift+-`        | (paired with Split right)                                                        |
+| Close panel             | `Alt+Shift+W`        | `Ctrl+W` / `Alt+W` — readline word keys; `Ctrl+Shift+W` is Close tab             |
+| Focus panel ↑↓←→        | `Alt+Shift+<Arrow>`  | `Ctrl+Alt+<Arrow>` — GNOME/KDE workspace switching, Intel driver screen rotation |
+| Show keyboard shortcuts | `Ctrl+F1`            | `Ctrl+K Ctrl+S` chord — `Ctrl+K` is readline `kill-to-end-of-line`               |
+| Jump to prompt ↑↓       | `Ctrl+Shift+<Up/Dn>` | `Ctrl+<Up/Down>` — word/paragraph movement in shells and editors                 |
 
 macOS keeps the more conventional single-modifier forms (`Cmd+B`, `Cmd+W`,
 `Cmd+\`, `Cmd+K Cmd+S`, `Cmd+Alt+<Arrow>`) because `Cmd` does not appear in the
@@ -120,7 +120,8 @@ terminal**; the same keys with <kbd>Shift</kbd> change the **interface size**
 Every terminal toolbar control and "…" menu row runs a keybinding action, so
 its tooltip or menu row names the shortcut — the platform default or your own
 binding. Each action has one name: the toolbar, its "…" menu, the terminal and
-tab menus, the command palette and **Settings → Keyboard** all use it. A toggle
+tab menus, the gear menu, the file editor's right-click menu, the serial rows,
+the command palette and **Settings → Keyboard** all use it. A toggle
 row says what a click does now ("Stop broadcasting input", "Unpin tab"); typing
 an action's old name in the palette still finds it.
 
@@ -148,21 +149,21 @@ typing keys, or a step-by-step run in the active terminal.
 
 ## Serial line control
 
-| Action                          | macOS             | Windows / Linux   |
-| ------------------------------- | ----------------- | ----------------- |
-| Serial: send break              | unbound (palette) | unbound (palette) |
-| Serial: toggle DTR              | unbound (palette) | unbound (palette) |
-| Serial: toggle RTS              | unbound (palette) | unbound (palette) |
-| Serial: pulse DTR (reset board) | unbound (palette) | unbound (palette) |
-| Serial: toggle local echo       | unbound (palette) | unbound (palette) |
-| Serial: line ending CR          | unbound (palette) | unbound (palette) |
-| Serial: line ending LF          | unbound (palette) | unbound (palette) |
-| Serial: line ending CR+LF       | unbound (palette) | unbound (palette) |
+| Action                    | macOS             | Windows / Linux   |
+| ------------------------- | ----------------- | ----------------- |
+| Send serial break         | unbound (palette) | unbound (palette) |
+| Assert DTR                | unbound (palette) | unbound (palette) |
+| Assert RTS                | unbound (palette) | unbound (palette) |
+| Pulse DTR (reset board)   | unbound (palette) | unbound (palette) |
+| Echo input locally        | unbound (palette) | unbound (palette) |
+| Serial: line ending CR    | unbound (palette) | unbound (palette) |
+| Serial: line ending LF    | unbound (palette) | unbound (palette) |
+| Serial: line ending CR+LF | unbound (palette) | unbound (palette) |
 
 The serial line actions ship **unbound**, so every key reaches the
 device on the other end of the line. They run from the terminal "…" menu, the
 terminal context menu and the command palette while a serial tab is active;
-bind them in Settings → Keyboard. Local echo and the line ending switch
+bind them in Settings → Keyboard. Echo input locally and the line ending switch
 the active serial tab only; the connection editor's **Local echo** switch and
 **Terminal ▸ Line ending** set where a new tab starts.
 
@@ -177,7 +178,7 @@ job from inside the terminal.
 
 | Action                                                          | Bare key (outside terminals) | Also from a terminal (macOS / Win+Linux)        |
 | --------------------------------------------------------------- | ---------------------------- | ----------------------------------------------- |
-| Keyboard shortcuts                                              | `F1`                         | `Cmd+K Cmd+S` / `Ctrl+F1`                       |
+| Show keyboard shortcuts                                         | `F1`                         | `Cmd+K Cmd+S` / `Ctrl+F1`                       |
 | Focus next / previous region ([F6](#moving-between-regions-f6)) | `F6` / `Shift+F6`            | `Cmd+F6` / `Ctrl+F6` (add `Shift` for previous) |
 
 The shortcuts overlay lists each pair on one row, "Show keyboard shortcuts"
@@ -691,7 +692,7 @@ On macOS the <kbd>Alt</kbd> key is <kbd>Option</kbd>.
 | Save file       | <kbd>Cmd</kbd>+<kbd>S</kbd>                | <kbd>Ctrl</kbd>+<kbd>S</kbd> |
 | Find in file    | <kbd>Cmd</kbd>+<kbd>F</kbd>                | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
 | Replace in file | <kbd>Cmd</kbd>+<kbd>Alt</kbd>+<kbd>F</kbd> | <kbd>Ctrl</kbd>+<kbd>H</kbd> |
-| Go to line      | <kbd>Ctrl</kbd>+<kbd>G</kbd>               | <kbd>Ctrl</kbd>+<kbd>G</kbd> |
+| Go to line…     | <kbd>Ctrl</kbd>+<kbd>G</kbd>               | <kbd>Ctrl</kbd>+<kbd>G</kbd> |
 
 Monaco's own command palette and right-click menu are off, so the app's palette
 and menu are the only ones; <kbd>F1</kbd> in the editor shows the keyboard

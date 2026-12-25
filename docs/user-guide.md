@@ -18,7 +18,7 @@ termiHub uses a VS Code-inspired three-column layout:
   </picture>
 </p>
 
-- **Activity Bar** — The narrow left column with icon buttons for the sidebar views: Connections, File browser, Recent sessions, Workspaces, Automations, Services (SSH tunnels and file servers), Network tools and Plugins. At the bottom, the **Log Viewer** button opens the live log, and the gear menu holds **Settings**, **Customize layout…**, **Open connections** and **Updates**; under **Help**, **Command palette…**, **Keyboard shortcuts**, **Documentation**, **Release notes**, **Log viewer**, **Export diagnostics…**, **Report a problem…** and **About termiHub**; and **New window**, plus **Quit termiHub** on Windows and Linux. Click an active icon to toggle the sidebar; right-click the bar to hide or show views.
+- **Activity Bar** — The narrow left column with icon buttons for the sidebar views: Connections, File browser, Recent sessions, Workspaces, Automations, Services (SSH tunnels and file servers), Network tools and Plugins. At the bottom, the **Log Viewer** button opens the live log, and the gear menu holds **Open settings**, **Customize layout…**, **Open connections** and **Updates**; under **Help**, **Open command palette…**, **Show keyboard shortcuts**, **Documentation**, **Release notes**, **Log viewer**, **Export diagnostics…**, **Report a problem…** and **About termiHub**; and **New window**, plus **Quit termiHub** on Windows and Linux. Click an active icon to toggle the sidebar; right-click the bar to hide or show views.
 - **Sidebar** — Shows the view selected in the Activity Bar.
 - **Terminal View** — The main area with a tab bar, terminal content, toolbar (New terminal, Split, Close panel), and status bar.
 
@@ -834,7 +834,7 @@ are and opens that list, also when the Automations view is hidden from the activ
 
 ## Command Palette
 
-`Cmd+P` / `Ctrl+Shift+P` (or **Command palette…** in the gear menu) opens one search over
+`Cmd+P` / `Ctrl+Shift+P` (or **Open command palette…** in the gear menu) opens one search over
 everything you can open or run. With nothing typed, it lists what you picked lately (**Recent**),
 then **Open tabs**, **Connections**, **Workspaces**, **Automations**, **Commands** and
 **Services**. While no connection is saved, **Get started** comes first: **New connection…**,
