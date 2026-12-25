@@ -96,6 +96,9 @@
   /* A settings row's label and hint keep this width before its action buttons
      move below them (#8056). */
   --settings-row-text-min-width: 240px;
+  /* A horizontal row of choice cards stacks them once a card would be
+     narrower than this (#8764), so its text never breaks word by word. */
+  --radio-card-min-width: 170px;
   /* A pane notice's text keeps this width before its actions move below it
      (#8763): about 40 characters of its hint, so the reason reads in a line
      or two instead of a column of single words. */

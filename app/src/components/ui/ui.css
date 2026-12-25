@@ -1178,13 +1178,45 @@ label[data-disabled] {
   gap: var(--spacing-xs);
 }
 
+/* A horizontal card row decides its layout from its own width (#8764): the
+   cards sit side by side while each gets --radio-card-min-width, and below
+   that they all stack as full-width rows, the vertical look. Never a mixed
+   wrap. The basis is the "all or nothing" switch: when the row is wider than
+   the threshold it computes negative and clamps to 0 (equal columns); when
+   narrower it is huge, so every card takes a line of its own. The count
+   comes from the cards themselves (a card's hidden help span sits between
+   them, so nth-child would count it too). */
 .ui-radio-group--cards[data-orientation="horizontal"] {
-  flex-wrap: nowrap;
+  --radio-cards-count: 2;
+  flex-wrap: wrap;
   gap: var(--spacing-sm);
 }
 
+.ui-radio-group--cards[data-orientation="horizontal"]:has(
+    > .ui-radio-card ~ .ui-radio-card ~ .ui-radio-card
+  ) {
+  --radio-cards-count: 3;
+}
+
+.ui-radio-group--cards[data-orientation="horizontal"]:has(
+    > .ui-radio-card ~ .ui-radio-card ~ .ui-radio-card ~ .ui-radio-card
+  ) {
+  --radio-cards-count: 4;
+}
+
+.ui-radio-group--cards[data-orientation="horizontal"]:has(
+    > .ui-radio-card ~ .ui-radio-card ~ .ui-radio-card ~ .ui-radio-card ~ .ui-radio-card
+  ) {
+  --radio-cards-count: 5;
+}
+
 .ui-radio-group--cards[data-orientation="horizontal"] > .ui-radio-card {
-  flex: 1 1 0;
+  /* The row width at which every card still gets its minimum. */
+  --radio-cards-threshold: calc(
+    var(--radio-cards-count) * var(--radio-card-min-width) + (var(--radio-cards-count) - 1) *
+      var(--spacing-sm)
+  );
+  flex: 1 1 calc((var(--radio-cards-threshold) - 100%) * 999);
   min-width: 0;
 }
 
