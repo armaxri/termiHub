@@ -46,6 +46,13 @@ vi.mock("@monaco-editor/react", () => {
         getOptions: () => ({ tabSize: 4, insertSpaces: true }),
         getLanguageId: () => "plaintext",
         getEOL: () => "\n",
+        pushEOL: () => {},
+        getFullModelRange: () => ({
+          startLineNumber: 1,
+          startColumn: 1,
+          endLineNumber: 1,
+          endColumn: 1,
+        }),
         updateOptions: () => {},
         setEOL: () => {},
       };
@@ -58,6 +65,12 @@ vi.mock("@monaco-editor/react", () => {
         saveViewState: () => ({}),
         restoreViewState: () => {},
         setValue: (v: string) => fakeModel.setValue(v),
+        // The undoable reload (#8663) replaces the text as one edit.
+        pushUndoStop: () => true,
+        executeEdits: (_source: string, edits: { text: string | null }[]) => {
+          fakeModel.setValue(edits[0]?.text ?? "");
+          return true;
+        },
       };
       onMount?.(fakeEditor);
       // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -123,6 +136,8 @@ const INITIAL = "key = 1\n";
 // the poll interval to make the editor observe the change.
 let diskContent = INITIAL;
 let statValue: { modified: string; size: number } = { modified: "t0", size: INITIAL.length };
+/** The remote file was deleted or moved: `session_stat` fails with `not_found`. */
+let remoteGone = false;
 
 function statEntry(): FileEntry {
   return {
@@ -141,7 +156,10 @@ function installInvoke() {
   backend = fakeBackend({
     // File bytes cross IPC as base64, not a JSON number-array.
     session_read_file: () => btoa(String.fromCharCode(...new TextEncoder().encode(diskContent))),
-    session_stat: () => statEntry(),
+    session_stat: () => {
+      if (remoteGone) throw { code: "not_found", message: "File not found: /etc/app.conf" };
+      return statEntry();
+    },
     session_check_writable: () => "unknown",
     session_has_exec_capability: () => false,
     session_realpath: () => "/home/user",
@@ -209,6 +227,7 @@ describe("FileEditor — remote external-change poll (#1627)", () => {
     currentModelValue = "";
     diskContent = INITIAL;
     statValue = { modified: "t0", size: INITIAL.length };
+    remoteGone = false;
     // jsdom reports the window as focused so the poll is not paused.
     vi.spyOn(document, "hasFocus").mockReturnValue(true);
     installInvoke();
@@ -302,5 +321,35 @@ describe("FileEditor — remote external-change poll (#1627)", () => {
 
     expect(currentModelValue).toBe("key = 1\nsession external\n");
     expect(query("file-editor-disk-changed-banner")).toBeNull();
+  });
+
+  it("names the server, not the disk, in the conflict banner (#8663)", async () => {
+    render(SFTP_META);
+    await flush();
+    editContent("key = 1\nmy local edit\n");
+    await flush();
+    setRemoteFile("key = 1\nexternal edit\n");
+    await pollOnce();
+
+    const banner = query("file-editor-disk-changed-banner")!;
+    expect(banner.textContent).toContain("changed on the server");
+    expect(banner.textContent).not.toContain("on disk");
+    expect(query("file-editor-disk-changed-reload")?.textContent).toBe("Reload from the server");
+  });
+
+  it("reports a remote file that was deleted or moved, and clears when it is back (#8663)", async () => {
+    render(SFTP_META);
+    await flush();
+
+    remoteGone = true;
+    await pollOnce();
+    const banner = query("file-editor-gone-banner");
+    expect(banner).not.toBeNull();
+    expect(banner!.textContent).toContain("app.conf was deleted or moved");
+
+    remoteGone = false;
+    setRemoteFile(INITIAL, "t2");
+    await pollOnce();
+    expect(query("file-editor-gone-banner")).toBeNull();
   });
 });

@@ -5,6 +5,7 @@ import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manage
 import { TooltipProvider } from "@/components/ui";
 import { byTestId } from "@/test/dirtyDismiss";
 import { flushAsync } from "@/test/flushAsync";
+import { t } from "@/i18n/catalog";
 import { SshKeyActions } from "./SshKeyActions";
 import { SshKeyInstallContext, type SshKeyInstallTarget } from "./sshKeyInstall";
 
@@ -81,7 +82,7 @@ describe("SshKeyActions (#6967)", () => {
     expect(writeClipboard).toHaveBeenCalledWith("ssh-ed25519 AAAA me@box");
     const status = byTestId(`${P}-key-path-copy-status`);
     expect(status?.getAttribute("data-kind")).toBe("success");
-    expect(status?.textContent).toContain("Public key copied");
+    expect(status?.textContent).toContain(t("connection.publicKey.copied"));
   });
 
   it("shows why the public key could not be read and copies nothing", async () => {
@@ -93,6 +94,8 @@ describe("SshKeyActions (#6967)", () => {
     expect(writeClipboard).not.toHaveBeenCalled();
     const status = byTestId(`${P}-key-path-copy-status`);
     expect(status?.getAttribute("data-kind")).toBe("error");
+    // The one failure wording (#8650), then the reason.
+    expect(status?.textContent).toContain(t("connection.publicKey.copyFailed"));
     expect(status?.textContent).toContain("passphrase");
   });
 

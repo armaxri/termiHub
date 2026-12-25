@@ -5,13 +5,16 @@ import { Button } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 
 import { ReconnectAndRetryButton } from "./ReconnectAndRetryButton";
-import { reconnectActionFor, type EditorFailure } from "./remoteEditorSafety";
+import { reconnectActionFor, retryCanHelp, type EditorFailure } from "./remoteEditorSafety";
 
 /** Props for {@link SaveErrorBanner}. */
 export interface SaveErrorBannerProps {
   /** What did not happen and why. */
   failure: EditorFailure;
-  /** Try the save again; hidden when absent. */
+  /**
+   * Try the failed action (save or reload) again; hidden when absent or when
+   * the failure's hint says Retry won't help (#8664).
+   */
   onRetry?: () => void;
   /**
    * Reconnect the tab's session, then save again; offered in place of Retry
@@ -27,12 +30,14 @@ export interface SaveErrorBannerProps {
 }
 
 /**
- * The banner for a failed save (#969, #7097): "Couldn't save <file>", the plain
+ * The banner for a failed save or reload (#969, #7097, #8663): "Couldn't save
+ * <file>" or "Couldn't reload <file>", the plain
  * cause under it, then the safe ways on: Retry, Retry with sudo when a shell
  * can elevate, and "Save a copy on this computer…", which keeps the work with
  * no session at all. The buffer is never touched. A lost connection offers
  * "Reconnect and retry" in place of Retry, as a failed open does (#8391); a
- * failure Retry cannot fix carries the shared "Retry won't help…" hint.
+ * failure Retry cannot fix carries the shared "Retry won't help…" hint and
+ * offers no Retry (#8664), by the same rule a failed open uses.
  */
 export function SaveErrorBanner({
   failure,
@@ -81,13 +86,13 @@ export function SaveErrorBanner({
             testId="file-editor-save-error-reconnect"
           />
         )}
-        {!reconnect && onRetry && (
+        {!reconnect && onRetry && retryCanHelp(failure) && (
           <Button
             variant="secondary"
             size="sm"
             icon={<MEANING_ICONS.retry size={ICON_SIZE.sm} />}
             onClick={onRetry}
-            title="Try the save again"
+            title={`Try the ${failure.verb} again`}
             data-testid="file-editor-save-error-retry"
           >
             Retry

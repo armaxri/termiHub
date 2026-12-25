@@ -10,13 +10,12 @@ import {
   Lock,
   ShieldCheck,
   Copy,
-  Download,
   RotateCcw,
   X,
   FileWarning,
   Info,
 } from "lucide-react";
-import { Button, Spinner, UnsavedChangesDialog, toast } from "@/components/ui";
+import { Button, ConfirmDialog, Spinner, UnsavedChangesDialog, toast } from "@/components/ui";
 import { save } from "@/services/nativeDialog";
 import { EditorTabMeta, EditorStatus } from "@/types/terminal";
 import { useAppStore, deriveEditorHostLabel } from "@/store/appStore";
@@ -41,18 +40,23 @@ import {
   sessionCheckWritable,
   sessionHasExecCapability,
   sessionWriteFileElevated,
-  sessionDownload,
   sessionRealpath,
   storeCredential,
   resolveCredential,
-  TransferTerminalError,
   type ElevatedWriteResult,
 } from "@/services/api";
 import type { Writability } from "@/types/connection";
 import { onLocalFileChanged } from "@/services/events";
 import { SudoPromptDialog, type SudoAuthorizeOptions } from "./SudoPromptDialog";
-import { SaveCopyDialog } from "./SaveCopyDialog";
+import { SaveCopyDialog, type SaveCopyTarget } from "./SaveCopyDialog";
+import { isAlreadyExistsError } from "@/utils/fileDragMove";
 import { SaveErrorBanner } from "./SaveErrorBanner";
+import { FileConflictBanner } from "./FileConflictBanner";
+import { FileGoneBanner } from "./FileGoneBanner";
+import { CompareDialog } from "./CompareDialog";
+import { SaveGuardDialog, type SaveGuardKind } from "./SaveGuardDialog";
+import { fileLocation, isFileGoneFailure } from "./externalChange";
+import { readOnlyBannerText, readOnlyRoute, saveWithSudoTitle } from "./readOnly";
 import { EditorLoadError } from "./EditorLoadError";
 import { EditorBinaryFile } from "./EditorBinaryFile";
 import {
@@ -195,7 +199,7 @@ async function sessionWriteFileContent(
  * A remote tab is backed by the protocol-agnostic session layer (`session_*`
  * commands — SSH, since the convergence #2422, plus FTP / Docker / agent). The
  * advanced affordances — writability probe, exec capability, elevated/sudo write,
- * realpath (home), download, save-a-copy — exist only for an **SFTP-backed**
+ * realpath (home), save-a-copy — exist only for an **SFTP-backed**
  * session: the `session_*` ops resolve via the backend's `SftpFileBrowser` and
  * error for a byte-based backend (Docker / FTP / remote-agent). This handle
  * exposes exactly those ops with the session already bound, so the editor's
@@ -206,8 +210,8 @@ interface RemoteAdvancedOps {
   checkWritable: (path: string) => Promise<Writability>;
   realpath: (path: string) => Promise<string>;
   writeElevated: (path: string, content: string, password: string) => Promise<ElevatedWriteResult>;
-  writeContent: (path: string, content: string) => Promise<void>;
-  download: (remotePath: string, localPath: string) => Promise<number>;
+  /** Write `content` to `path`; an existing file is refused unless `overwrite` (#8662). */
+  writeContent: (path: string, content: string, overwrite: boolean) => Promise<void>;
 }
 
 /**
@@ -259,8 +263,13 @@ interface FileEditorProps {
  * - `prompting` — an elevated (sudo) write needs the password dialog, which is
  *   now open; the close (if any) is deferred until that write actually resolves.
  *   Do NOT close the tab synchronously.
+ * - `asking` — the file changed outside the editor or is gone, so the save
+ *   stopped to ask (#8663); the close (if any) waits for the answer.
  */
-type SaveOutcome = "saved" | "failed" | "prompting";
+type SaveOutcome = "saved" | "failed" | "prompting" | "asking";
+
+/** What a "Retry" on a failed reload runs again (#8663). */
+type ReloadRetry = "auto" | "discard" | "large" | "compare";
 
 /**
  * Built-in file editor using Monaco Editor.
@@ -307,6 +316,8 @@ export function FileEditor({
   const { link, reconnect: reconnectLink } = useRemoteEditorLink(meta);
   const remoteLinkDown = meta.isRemote && link !== "up";
   const linkHost = hostFromLabel(hostLabel);
+  // "on disk" for a local file, "on <host>" for a remote one (#8663).
+  const location = fileLocation(meta.isRemote, linkHost);
 
   const [content, setContent] = useState<string | null>(null);
   const [savedContent, setSavedContent] = useState<string | null>(null);
@@ -419,6 +430,19 @@ export function FileEditor({
   // edits) — the resolution policy is a deferred decision. The clean case (no
   // unsaved edits) reloads silently instead and never sets this.
   const [diskChangedWhileDirty, setDiskChangedWhileDirty] = useState(false);
+  // The open file was deleted or moved outside the editor (#8663): the watcher
+  // or the poll found it gone. A Save then asks before re-creating it.
+  const [fileGone, setFileGone] = useState(false);
+  const fileGoneRef = useRef(false);
+  fileGoneRef.current = fileGone;
+  // The question a Save stopped to ask (#8663), and a "Save and close" that
+  // waits for its answer.
+  const [saveGuard, setSaveGuard] = useState<SaveGuardKind | null>(null);
+  const pendingGuardCloseRef = useRef<{ tabId: string; panelId: string } | null>(null);
+  // The other version shown by Compare (#8663); null while Compare is closed.
+  const [compareTheirs, setCompareTheirs] = useState<string | null>(null);
+  // What Retry runs again when the save-error banner shows a failed reload.
+  const reloadRetryRef = useRef<ReloadRetry | null>(null);
 
   // Elevated ("sudo") edit mode. Once a save is authorized with sudo, the tab
   // stays in elevated mode for the rest of the session: a persistent `sudo`
@@ -442,11 +466,13 @@ export function FileEditor({
 
   // SFTP-only read-only fallback (#1330). When the file is read-only and the
   // connection has no exec channel, sudo elevation is impossible; the user may
-  // instead save the buffer to a writable remote path (this dialog) or download
-  // it locally.
+  // instead save a copy of the buffer to a writable remote path (this dialog)
+  // or to this computer.
   const [saveCopyDialogOpen, setSaveCopyDialogOpen] = useState(false);
   const [saveCopyBusy, setSaveCopyBusy] = useState(false);
-  // One copy write at a time (#8651): a repeated submit is ignored while one runs.
+  // The remote copy path that already exists and awaits Replace / Cancel (#8662).
+  const [saveCopyReplacePath, setSaveCopyReplacePath] = useState<string | null>(null);
+  // One copy write at a time, whatever starts it (#8651).
   const saveCopyInFlightRef = useRef(false);
   // Connecting user's resolved remote home directory, used to pre-fill the
   // "Save a copy…" dialog with a likely-writable destination (#1535). Null
@@ -569,11 +595,13 @@ export function FileEditor({
             textForDisk(fileContent, bomRef.current),
             password
           ),
-        writeContent: (path, fileContent) =>
-          sessionWriteFileContent(sessionId, path, textForDisk(fileContent, bomRef.current)),
-        // The Save dialog already asked before an existing file is replaced.
-        download: (remotePath, localPath) =>
-          sessionDownload(sessionId, remotePath, localPath, true),
+        writeContent: (path, fileContent, overwrite) =>
+          sessionWriteFile(
+            sessionId,
+            path,
+            new TextEncoder().encode(textForDisk(fileContent, bomRef.current)),
+            overwrite
+          ),
       };
     }
     return null;
@@ -850,31 +878,30 @@ export function FileEditor({
   // A byte-based session backend (FTP / Docker / remote-agent) has no write
   // probe, so its tab falls back to the listing's coarse `writable` hint from
   // `session_stat`: for FTP that is the MLSD `perm` fact (the login's
-  // own rights) or the LIST mode bits. `false` → read-only (Save disabled);
-  // `true` / `null` / a failed stat → as before.
+  // own rights) or the LIST mode bits. A local file asks `local_stat`, which
+  // checks the user's own write access (#8664). `false` → read-only (Save
+  // disabled); `true` / `null` / a failed stat → as before.
   useEffect(() => {
     let cancelled = false;
     setReadonlyBannerDismissed(false);
     if (!advancedOps) {
       setWritable("unknown");
       const sessionId = meta.isRemote && !meta.scratch ? meta.sessionBrowser?.sessionId : undefined;
-      if (!sessionId) return;
+      const local = !meta.isRemote && !meta.scratch;
+      if (!sessionId && !local) return;
       const hintPath = meta.filePath;
-      sessionStat(sessionId, hintPath)
+      (sessionId ? sessionStat(sessionId, hintPath) : localStat(hintPath))
         .then((entry) => {
           if (cancelled) return;
           const hint = entry?.writable;
           setWritable(typeof hint === "boolean" ? hint : "unknown");
-          frontendLog(
-            "file_editor",
-            `listing writability hint for ${hintPath}: ${hint ?? "unknown"}`
-          );
+          frontendLog("file_editor", `writability hint for ${hintPath}: ${hint ?? "unknown"}`);
         })
         .catch((err) => {
           if (cancelled) return;
           frontendLog(
             "file_editor",
-            `listing writability hint failed for ${hintPath}: ${errorMessage(err)}`
+            `writability hint failed for ${hintPath}: ${errorMessage(err)}`
           );
         });
       return () => {
@@ -912,21 +939,25 @@ export function FileEditor({
   // which runs after commit, always sees the current value.
   dirtyRef.current = isDirty;
 
-  // Whether the primary toolbar action should be "Edit with sudo" instead of
-  // "Save": a remote file the probe reported read-only, on an exec-capable
-  // (shell) connection, before the session has been elevated. Once elevated the
-  // normal Save button returns (it routes through the sudo path).
-  const offerEditWithSudo = !!advancedOps && writable === false && execCapable && !elevated;
+  // The way on for a read-only file (#8664), one rule for the toolbar button
+  // and the banner: "sudo" swaps Save for "Save with sudo…" (a shell exists and
+  // the session is not elevated yet); "elevated" keeps Save, which now routes
+  // through sudo; "copy" (a local file, an SFTP-only host #1330, or a session
+  // backend whose listing says read-only) disables Save and offers
+  // "Save a copy…" instead of letting the write fail.
+  // Text that is not UTF-8 (#8661) is read-only for every route, sudo
+  // included, so its encoding banner alone explains it: the permission route
+  // stays null rather than offering a sudo save that could not run.
+  const readOnly = encodingReadonly
+    ? null
+    : readOnlyRoute({
+        writable,
+        advanced: !!advancedOps,
+        execCapable,
+        elevated,
+      });
   // Whether a failed direct save can be retried with sudo (a shell exists).
   const canRetryWithSudo = !!advancedOps && execCapable && !elevated;
-  // SFTP-only read-only file (#1330): read-only on a connection with no exec
-  // channel, so no sudo path exists. The direct Save stays disabled; the user is
-  // offered "Save a copy" (to a writable remote path) or a local download.
-  const sftpOnlyReadonly = !!advancedOps && writable === false && !execCapable;
-  // Byte-based session backend (FTP / Docker / agent) whose listing reports the
-  // file read-only. There is no probe, sudo, or copy path here, so
-  // the direct Save is disabled rather than left to fail at write time.
-  const listingReadonly = !advancedOps && !!meta.sessionBrowser && writable === false;
   // FTP editing limits note: whole-file re-upload, no atomic save,
   // no elevated save. Shown as a banner while writability is unknown; the
   // toolbar badge carries the same text as a tooltip otherwise.
@@ -964,19 +995,35 @@ export function FileEditor({
     if (!isDirty && diskChangedWhileDirty) setDiskChangedWhileDirty(false);
   }, [isDirty, diskChangedWhileDirty]);
 
-  // Adopt `disk` as the new buffer-and-saved content, discarding any local
-  // edits. Monaco is uncontrolled, so update its model directly (preserving
-  // cursor/scroll) when mounted; otherwise updating state is enough and the
-  // load path renders from it. Setting savedContent === the new content leaves
-  // the buffer clean (content === savedContent). (#1620)
+  // Adopt `disk` as the new buffer-and-saved content. Monaco is uncontrolled,
+  // so update its model directly (preserving cursor/scroll) when mounted;
+  // otherwise updating state is enough and the load path renders from it.
+  // Setting savedContent === the new content leaves the buffer clean
+  // (content === savedContent). (#1620)
+  //
+  // The text is replaced as ONE undoable edit, not with `setValue` (which wipes
+  // the undo stack): Undo after "Reload from disk" brings the discarded edits
+  // back (#8663). That is safer than a confirm, which can be clicked through
+  // and still lose them.
   const applyDiskContent = useCallback((disk: string) => {
     const editor = editorRef.current;
     const model = editor?.getModel();
     if (editor && model) {
       const view = editor.saveViewState();
       setSavedContent(disk);
+      // Match the file's line endings first, so the buffer equals `disk`.
+      const eol = disk.includes("\r\n") ? "\r\n" : disk.includes("\n") ? "\n" : null;
+      if (eol && model.getEOL() !== eol) {
+        model.pushEOL(
+          eol === "\r\n" ? monaco.editor.EndOfLineSequence.CRLF : monaco.editor.EndOfLineSequence.LF
+        );
+      }
       // Fires onChange -> setContent(disk); the buffer stays clean.
-      model.setValue(disk);
+      editor.pushUndoStop();
+      editor.executeEdits("termihub-reload", [
+        { range: model.getFullModelRange(), text: disk, forceMoveMarkers: true },
+      ]);
+      editor.pushUndoStop();
       if (view) editor.restoreViewState(view);
     } else {
       setContent(disk);
@@ -992,6 +1039,40 @@ export function FileEditor({
     const sessionId = meta.isRemote ? (meta.sessionBrowser?.sessionId ?? null) : null;
     return await readEditorFile(sessionId, effectivePath);
   }, [meta.isRemote, meta.sessionBrowser, effectivePath]);
+
+  // Whether a failed read means the file is gone (#8663). A local read fails
+  // with a plain I/O error, so a stat confirms it with the typed `not_found`.
+  const confirmGone = useCallback(
+    async (err: unknown): Promise<boolean> => {
+      if (isFileGoneFailure(err)) return true;
+      try {
+        if (meta.isRemote && meta.sessionBrowser) {
+          await sessionStat(meta.sessionBrowser.sessionId, effectivePath);
+        } else {
+          await localStat(effectivePath);
+        }
+        return false;
+      } catch (statErr) {
+        return isFileGoneFailure(statErr);
+      }
+    },
+    [meta.isRemote, meta.sessionBrowser, effectivePath]
+  );
+
+  // A reload that could not read the file says so in place (#8663): the
+  // save-error banner reads "Couldn't reload <file>" with a Retry.
+  const showReloadFailure = useCallback(
+    (verb: "reload" | "compare", err: unknown, retry: ReloadRetry) => {
+      frontendLog("file_editor", `${verb} of tab ${tabId} failed: ${errorMessage(err)}`);
+      reloadRetryRef.current = retry;
+      setSaveError(failureFor(verb, err));
+    },
+    [failureFor, tabId]
+  );
+  const clearReloadFailure = useCallback(() => {
+    reloadRetryRef.current = null;
+    setSaveError((prev) => (prev && prev.verb !== "save" ? null : prev));
+  }, []);
 
   // Adopt a re-read file (#8661): a file that turned binary shows the binary
   // pane; text takes its new encoding, BOM and line endings with its content.
@@ -1037,12 +1118,22 @@ export function FileEditor({
     try {
       file = await readEffectiveFile();
     } catch (err) {
-      frontendLog(
-        "file_editor",
-        `external-change reload read failed for tab ${tabId}: ${errorMessage(err)}`
-      );
+      // Deleted or moved: say so, keep the text (#8663).
+      if (await confirmGone(err)) {
+        frontendLog("file_editor", `open file of tab ${tabId} was deleted or moved`);
+        setFileGone(true);
+        return;
+      }
+      // A lost link is already shown by the connection banner.
+      if (failureFor("reload", err).connectionLost) {
+        frontendLog("file_editor", `external-change reload of tab ${tabId} lost the link`);
+        return;
+      }
+      showReloadFailure("reload", err, "auto");
       return;
     }
+    setFileGone(false);
+    clearReloadFailure();
     const disk = textOf(file);
     // Nothing new relative to what we last loaded/saved. This also silently
     // absorbs the watcher event fired by our own save (disk === savedContent
@@ -1075,6 +1166,10 @@ export function FileEditor({
     content,
     tabId,
     applyDiskFile,
+    confirmGone,
+    failureFor,
+    showReloadFailure,
+    clearReloadFailure,
   ]);
 
   // "Reload anyway" from the grew-too-large banner: the user explicitly accepts
@@ -1086,15 +1181,13 @@ export function FileEditor({
     try {
       file = await readEffectiveFile();
     } catch (err) {
-      frontendLog(
-        "file_editor",
-        `large-file reload read failed for tab ${tabId}: ${errorMessage(err)}`
-      );
+      showReloadFailure("reload", err, "large");
       return;
     }
+    clearReloadFailure();
     applyDiskFile(file);
     frontendLog("file_editor", `reloaded oversized tab ${tabId} from disk on user request`);
-  }, [readEffectiveFile, applyDiskFile, tabId]);
+  }, [readEffectiveFile, applyDiskFile, tabId, showReloadFailure, clearReloadFailure]);
 
   // Banner action "Reload from disk" (#1620, #1627): discard the unsaved buffer
   // edits and load the on-disk version (local or remote). Reuses the clean-case
@@ -1103,21 +1196,47 @@ export function FileEditor({
   // banner.
   const handleReloadFromDisk = useCallback(async () => {
     if (isUnsavedScratch) return;
+    setCompareTheirs(null);
     let file: ProbedFile;
     try {
       file = await readEffectiveFile();
     } catch (err) {
-      frontendLog(
-        "file_editor",
-        `conflict reload-from-disk read failed for tab ${tabId}: ${errorMessage(err)}`
-      );
+      if (await confirmGone(err)) {
+        setFileGone(true);
+        return;
+      }
+      showReloadFailure("reload", err, "discard");
       return;
     }
+    clearReloadFailure();
+    setFileGone(false);
     applyDiskFile(file);
     setDiskChangedWhileDirty(false);
     void recordRemoteBaseline();
     frontendLog("file_editor", `reloaded tab ${tabId} from disk, discarding unsaved edits`);
-  }, [isUnsavedScratch, readEffectiveFile, tabId, applyDiskFile, recordRemoteBaseline]);
+  }, [
+    isUnsavedScratch,
+    readEffectiveFile,
+    tabId,
+    applyDiskFile,
+    recordRemoteBaseline,
+    confirmGone,
+    showReloadFailure,
+    clearReloadFailure,
+  ]);
+
+  // Compare (#8663): read the other version fresh and show it against the
+  // buffer in Monaco's diff editor. A file that turned binary (#8661) has no
+  // text to compare, so it shows as empty.
+  const handleCompare = useCallback(async () => {
+    try {
+      const disk = textOf(await readEffectiveFile());
+      clearReloadFailure();
+      setCompareTheirs(disk ?? "");
+    } catch (err) {
+      showReloadFailure("compare", err, "compare");
+    }
+  }, [readEffectiveFile, showReloadFailure, clearReloadFailure]);
 
   // Banner action "Keep my changes" (#1620): dismiss the conflict banner and
   // ignore the on-disk change. Clears the pending-conflict state so a later
@@ -1127,6 +1246,7 @@ export function FileEditor({
   // If the file changes on disk again, the watcher re-surfaces the banner.
   const handleKeepMyChanges = useCallback(() => {
     setDiskChangedWhileDirty(false);
+    setCompareTheirs(null);
     frontendLog("file_editor", `kept unsaved edits for tab ${tabId}, ignoring on-disk change`);
   }, [tabId]);
 
@@ -1252,6 +1372,8 @@ export function FileEditor({
           "file_editor",
           `remote stat poll failed for tab ${tabId}: ${errorMessage(err)}`
         );
+        // Deleted or moved on the server: say so (#8663).
+        if (!disposed && isFileGoneFailure(err)) setFileGone(true);
         return null;
       }
     };
@@ -1265,6 +1387,12 @@ export function FileEditor({
       }
       const current = await statFile();
       if (disposed || !current) return;
+      // The file is back after it was gone: re-read it (#8663).
+      if (fileGoneRef.current) {
+        remoteBaselineRef.current = { key: identityKey, value: current };
+        void reloadFromDiskRef.current();
+        return;
+      }
       const baseline = remoteBaselineRef.current.value;
       // Seed the baseline on the first successful stat; only later changes fire.
       if (baseline === null) {
@@ -1330,6 +1458,8 @@ export function FileEditor({
   const applyElevatedSuccess = useCallback(
     (bufferContent: string, password: string, remember: boolean) => {
       setSavedContent(bufferContent);
+      setFileGone(false);
+      setDiskChangedWhileDirty(false);
       setElevated(true);
       if (remember) sudoPasswordRef.current = password;
       void recordRemoteBaseline();
@@ -1515,12 +1645,38 @@ export function FileEditor({
     pendingSudoCloseRef.current = null;
   }, [setSudoAttemptBoth]);
 
-  // Write the current buffer to a user-chosen writable remote path (#1330). The
-  // original read-only file is untouched — this creates a separate copy, so the
-  // buffer's dirty state is intentionally left as-is.
-  const handleSaveCopySubmit = useCallback(
-    async (destPath: string) => {
-      if (content === null || !advancedOps || saveCopyInFlightRef.current) return;
+  // "Save a copy" (#1330, #7097, #8662) is one flow with two destinations. Both
+  // write the current buffer, unsaved edits included; the opened file and the
+  // tab's dirty state stay as they are.
+  //
+  // On this computer: the native Save dialog picks the file (and asks the OS's
+  // own Replace question). It needs no session, so it keeps the work safe while
+  // the connection is gone. Returns whether a copy was written.
+  const saveLocalCopy = useCallback(async (): Promise<boolean> => {
+    if (content === null) return false;
+    const buffer = content;
+    const target = await save({ title: "Save a copy on this computer", defaultPath: fileName });
+    if (!target) return false;
+    try {
+      await localWriteFile(target, textForDisk(buffer, bomRef.current));
+      // toast-policy: no-in-place-surface — the copy is a file the editor does not show
+      toast.success(`Saved a copy to ${target}`);
+      frontendLog("file_editor", `saved a local copy of ${effectivePath} to ${target}`);
+      return true;
+    } catch (err) {
+      frontendError("file_editor", `local copy of ${effectivePath} failed: ${errorMessage(err)}`);
+      toast.failure({ title: `Couldn't save a copy of ${quoteName(fileName)}`, reason: err });
+      return false;
+    }
+  }, [content, fileName, effectivePath]);
+
+  // On the remote host: never over an existing file unasked. The first write
+  // is exclusive; a refusal because the path exists opens the Replace prompt,
+  // and only its Replace writes again with `overwrite` (#8662).
+  const writeRemoteCopy = useCallback(
+    async (destPath: string, overwrite: boolean): Promise<void> => {
+      if (content === null || !advancedOps) return;
+      const buffer = content;
       // Retry writes the same buffer to the same path again (#7098).
       const writeCopy = async (): Promise<void> => {
         if (saveCopyInFlightRef.current) return;
@@ -1528,12 +1684,17 @@ export function FileEditor({
         setSaveCopyBusy(true);
         const toastId = toast.loading(`Saving a copy to ${destPath}…`);
         try {
-          await advancedOps.writeContent(destPath, content);
+          await advancedOps.writeContent(destPath, buffer, overwrite);
           // toast-policy: no-in-place-surface — the copy is a file the editor does not show
           toast.success(`Saved a copy to ${destPath}`, { id: toastId });
           setSaveCopyDialogOpen(false);
           frontendLog("file_editor", `saved a copy of ${meta.filePath} to ${destPath}`);
         } catch (err) {
+          if (!overwrite && isAlreadyExistsError(err)) {
+            toast.dismiss(toastId);
+            setSaveCopyReplacePath(destPath);
+            return;
+          }
           toast.failure({
             title: `Couldn't save a copy of \u201c${fileName}\u201d`,
             reason: err,
@@ -1554,195 +1715,267 @@ export function FileEditor({
     [content, advancedOps, meta.filePath, fileName]
   );
 
-  // Download the read-only remote file to a user-chosen local path (#1330). The
-  // terminal success/error toast is owned by the transfer-progress event path
-  // (useTransferEvents); here we only show the pending toast and surface an
-  // early failure that never produced a transfer event.
-  const handleDownloadCopy = useCallback(async () => {
-    if (!advancedOps) return;
-    const localPath = await save({ title: "Download a copy…", defaultPath: fileName });
-    if (!localPath) return;
-    // An early failure sent nothing, so Retry downloads to the same path (#7098).
-    const download = async (): Promise<void> => {
-      const toastId = toast.loading(`Downloading ${fileName}…`);
-      try {
-        await advancedOps.download(meta.filePath, localPath);
-        toast.dismiss(toastId);
-        frontendLog("file_editor", `downloaded ${meta.filePath} to ${localPath}`);
-      } catch (err) {
-        if (err instanceof TransferTerminalError) {
-          // The transfer-progress event path already surfaced this outcome.
-          toast.dismiss(toastId);
-          return;
-        }
-        toast.failure({
-          title: `Couldn't download \u201c${fileName}\u201d`,
-          reason: err,
-          retry: () => void download(),
-          id: toastId,
-        });
-        frontendLog("file_editor", `download of ${meta.filePath} failed: ${errorMessage(err)}`);
+  // The dialog's submit. The one in-flight ref drops a second start (a repeated
+  // Enter, a double click) while a write is still running (#8651). A remote
+  // write takes the ref inside `writeRemoteCopy`, so its toast Retry is guarded
+  // too; a local copy takes it here.
+  const handleSaveCopySubmit = useCallback(
+    async (target: SaveCopyTarget): Promise<void> => {
+      if (saveCopyInFlightRef.current) return;
+      if (target.kind === "remote") {
+        await writeRemoteCopy(target.path, false);
+        return;
       }
-    };
-    await download();
-  }, [advancedOps, meta.filePath, fileName]);
+      saveCopyInFlightRef.current = true;
+      try {
+        if (await saveLocalCopy()) setSaveCopyDialogOpen(false);
+      } finally {
+        saveCopyInFlightRef.current = false;
+      }
+    },
+    [saveLocalCopy, writeRemoteCopy]
+  );
 
+  const handleSaveCopyReplace = useCallback(async (): Promise<void> => {
+    const destPath = saveCopyReplacePath;
+    setSaveCopyReplacePath(null);
+    if (!destPath) return;
+    await writeRemoteCopy(destPath, true);
+  }, [saveCopyReplacePath, writeRemoteCopy]);
+
+  // Where a copy can go: the remote host only while an SFTP session is up;
+  // otherwise this computer, straight to the native Save dialog.
+  const canCopyRemote = !!advancedOps && !remoteLinkDown;
+  const openSaveCopy = useCallback(() => {
+    if (canCopyRemote) setSaveCopyDialogOpen(true);
+    else void saveLocalCopy();
+  }, [canCopyRemote, saveLocalCopy]);
   // Before a remote write (#7097): stat the file and compare it with the
   // baseline from the load or the last save. The 4-second poll only runs while
   // the tab is visible and the window focused, so a change can land unseen; a
   // write would then overwrite it. On a moved mtime or size the file is re-read:
   // the same text (a touch, or our own write echoing back) is no change. A real
-  // change shows the conflict banner (#1620) and the save stops. The baseline
-  // moves to the new stat, so a save after "Keep my changes" writes over it.
-  // A failed stat or read lets the write go ahead; it reports its own failure.
-  const remoteChangedBeforeSave = useCallback(async (): Promise<boolean> => {
+  // change shows the conflict banner (#1620) and the save stops to ask (#8663);
+  // so does a file that is gone. The baseline moves to the new stat, so a save
+  // after "Keep my changes" writes over it. Any other failed stat or read lets
+  // the write go ahead; it reports its own failure.
+  const remoteChangedBeforeSave = useCallback(async (): Promise<SaveGuardKind | null> => {
     const key = remoteBaselineKey;
-    if (!key || remoteBaselineRef.current.key !== key) return false;
-    const current = await statRemote();
-    if (!current || !remoteStatChanged(remoteBaselineRef.current.value, current)) return false;
+    const sessionId = meta.sessionBrowser?.sessionId;
+    if (!key || !sessionId || remoteBaselineRef.current.key !== key) return null;
+    let current: RemoteStat;
+    try {
+      const entry = await sessionStat(sessionId, effectivePath);
+      current = { modified: entry.modified, size: entry.size };
+    } catch (err) {
+      frontendLog("file_editor", `pre-save stat failed for tab ${tabId}: ${errorMessage(err)}`);
+      if (!isFileGoneFailure(err)) return null;
+      setFileGone(true);
+      return "gone";
+    }
+    if (!remoteStatChanged(remoteBaselineRef.current.value, current)) return null;
     let disk: string | null;
     try {
       disk = textOf(await readEffectiveFile());
     } catch (err) {
       frontendLog("file_editor", `pre-save read failed for tab ${tabId}: ${errorMessage(err)}`);
-      return false;
+      return null;
     }
     remoteBaselineRef.current = { key, value: current };
-    if (disk === savedContent) return false;
+    if (disk === savedContent) return null;
     frontendLog("file_editor", `remote change found before saving tab ${tabId}; not writing`);
     setDiskChangedWhileDirty(true);
-    return true;
-  }, [remoteBaselineKey, statRemote, readEffectiveFile, savedContent, tabId]);
-
-  // "Save a copy on this computer…" (#7097): write the buffer to a local file
-  // the user picks. It needs no session, so it keeps the work safe while the
-  // connection is gone. The tab keeps its file and its unsaved state.
-  const handleSaveLocalCopy = useCallback(async (): Promise<void> => {
-    if (content === null) return;
-    const buffer = content;
-    const target = await save({ title: "Save a copy on this computer", defaultPath: fileName });
-    if (!target) return;
-    try {
-      await localWriteFile(target, textForDisk(buffer, bomRef.current));
-      // toast-policy: no-in-place-surface — the copy is a file the editor does not show
-      toast.success(`Saved a copy to ${target}`);
-      frontendLog("file_editor", `saved a local copy of ${effectivePath} to ${target}`);
-    } catch (err) {
-      frontendError("file_editor", `local copy of ${effectivePath} failed: ${errorMessage(err)}`);
-      toast.failure({ title: `Couldn't save a copy of ${quoteName(fileName)}`, reason: err });
-    }
-  }, [content, fileName, effectivePath]);
+    return "conflict";
+  }, [
+    remoteBaselineKey,
+    meta.sessionBrowser,
+    effectivePath,
+    readEffectiveFile,
+    savedContent,
+    tabId,
+  ]);
 
   // Save the current buffer. Returns a {@link SaveOutcome} so callers — in
   // particular "Save and close" — can tell an actual write (`saved`) apart from a
-  // failure/cancel (`failed`) and from a deferred elevated write whose prompt is
-  // still open (`prompting`). This is what stops the tab being closed over a
-  // save that did not happen.
-  const handleSave = useCallback(async (): Promise<SaveOutcome> => {
-    if (content === null || saving) return "failed";
-    // Text that is not UTF-8 is read-only: a save would rewrite its bytes (#8661).
-    if (encodingReadonly) return "failed";
+  // failure/cancel (`failed`), from a deferred elevated write whose prompt is
+  // still open (`prompting`) and from a save that stopped to ask (`asking`).
+  // This is what stops the tab being closed over a save that did not happen.
+  //
+  // One rule for local and remote files (#8663): while the file changed outside
+  // the editor or is gone, a Save asks first (Overwrite / Reload / Compare, or
+  // Re-create / Save a copy). `confirmed` is that question's yes.
+  const handleSave = useCallback(
+    async (opts?: { confirmed?: boolean }): Promise<SaveOutcome> => {
+      if (content === null || saving) return "failed";
+      // Text that is not UTF-8 is read-only: a save would rewrite its bytes (#8661).
+      if (encodingReadonly) return "failed";
+      const confirmed = opts?.confirmed === true;
 
-    if (remoteBaselineKey) {
-      // The session is reconnecting or gone: the banner says so and offers a
-      // local copy; a write now could only fail (#7097).
-      if (remoteLinkDown) return "failed";
-      // An open conflict is resolved from its banner first, never by a save.
-      if (diskChangedWhileDirty) return "failed";
+      // The session is reconnecting or gone: a write now could only fail, so
+      // say so in place (#7097, #8663); the banner offers Reconnect and retry.
+      if (remoteBaselineKey && remoteLinkDown) {
+        setSaveError(failureFor("save", new Error("not connected")));
+        return "failed";
+      }
+      if (!confirmed && (diskChangedWhileDirty || fileGone)) {
+        setSaveGuard(fileGone ? "gone" : "conflict");
+        return "asking";
+      }
+      if (remoteBaselineKey && !confirmed) {
+        setSaving(true);
+        let found: SaveGuardKind | null;
+        try {
+          found = await remoteChangedBeforeSave();
+        } finally {
+          setSaving(false);
+        }
+        if (found) {
+          setSaveGuard(found);
+          return "asking";
+        }
+      }
+
+      // Read-only remote file that has a shell, or an already-elevated session:
+      // route through the sudo path instead of the direct write. Applies to an
+      // SFTP-backed session transport (#2420). The sudo path returns `prompting`
+      // when it opens the password dialog; the write (and any close) happens on
+      // authorization, not here.
+      if (advancedOps && (elevated || (writable === false && execCapable))) {
+        return await saveElevated();
+      }
+
+      // First save of a scratch buffer: ask the user where to write it (Save As).
+      // Until a destination is chosen there is nothing to write to disk — a
+      // cancelled dialog is a non-write, so the tab must not be closed over it.
+      let targetPath = scratchSavedPath ?? meta.filePath;
+      if (isUnsavedScratch) {
+        const chosen = await save({ title: "Save terminal content", defaultPath: meta.filePath });
+        if (!chosen) return "failed";
+        targetPath = chosen;
+      }
+
       setSaving(true);
-      let changed: boolean;
+      setSaveError(null);
       try {
-        changed = await remoteChangedBeforeSave();
+        // The file's BOM goes back with the buffer, so a save keeps its bytes (#8661).
+        const onDisk = textForDisk(content, bomRef.current);
+        if (meta.isRemote && meta.sessionBrowser) {
+          await sessionWriteFileContent(meta.sessionBrowser.sessionId, meta.filePath, onDisk);
+        } else {
+          await localWriteFile(targetPath, onDisk);
+        }
+        setSavedContent(content);
+        setFileGone(false);
+        setDiskChangedWhileDirty(false);
+        if (remoteBaselineKey) await recordRemoteBaseline();
+        if (isUnsavedScratch) {
+          // The scratch buffer now lives on disk; behave like a saved file and
+          // reflect the chosen file name on the tab.
+          setScratchSavedPath(targetPath);
+          renameTab(tabId, getBasename(targetPath));
+        }
+        return "saved";
+      } catch (err) {
+        // Surface the failure: `savedContent` is left untouched, so the buffer
+        // stays marked dirty/unsaved and the user can fix permissions and retry.
+        // Also record it in the LogViewer so the failure is diagnosable later.
+        frontendError(
+          "file_editor",
+          `save failed: ${err instanceof Error ? (err.stack ?? err.message) : errorMessage(err)}`
+        );
+        setSaveError(failureFor("save", err));
+        return "failed";
       } finally {
         setSaving(false);
       }
-      if (changed) return "failed";
-    }
-
-    // Read-only remote file that has a shell, or an already-elevated session:
-    // route through the sudo path instead of the direct write. Applies to an
-    // SFTP-backed session transport (#2420). The sudo path returns `prompting`
-    // when it opens the password dialog; the write (and any close) happens on
-    // authorization, not here.
-    if (advancedOps && (elevated || (writable === false && execCapable))) {
-      return await saveElevated();
-    }
-
-    // First save of a scratch buffer: ask the user where to write it (Save As).
-    // Until a destination is chosen there is nothing to write to disk — a
-    // cancelled dialog is a non-write, so the tab must not be closed over it.
-    let targetPath = scratchSavedPath ?? meta.filePath;
-    if (isUnsavedScratch) {
-      const chosen = await save({ title: "Save terminal content", defaultPath: meta.filePath });
-      if (!chosen) return "failed";
-      targetPath = chosen;
-    }
-
-    setSaving(true);
-    setSaveError(null);
-    try {
-      // The file's BOM goes back with the buffer, so a save keeps its bytes (#8661).
-      const onDisk = textForDisk(content, bomRef.current);
-      if (meta.isRemote && meta.sessionBrowser) {
-        await sessionWriteFileContent(meta.sessionBrowser.sessionId, meta.filePath, onDisk);
-      } else {
-        await localWriteFile(targetPath, onDisk);
-      }
-      setSavedContent(content);
-      if (remoteBaselineKey) await recordRemoteBaseline();
-      if (isUnsavedScratch) {
-        // The scratch buffer now lives on disk; behave like a saved file and
-        // reflect the chosen file name on the tab.
-        setScratchSavedPath(targetPath);
-        renameTab(tabId, getBasename(targetPath));
-      }
-      return "saved";
-    } catch (err) {
-      // Surface the failure: `savedContent` is left untouched, so the buffer
-      // stays marked dirty/unsaved and the user can fix permissions and retry.
-      // Also record it in the LogViewer so the failure is diagnosable later.
-      frontendError(
-        "file_editor",
-        `save failed: ${err instanceof Error ? (err.stack ?? err.message) : errorMessage(err)}`
-      );
-      setSaveError(failureFor("save", err));
-      return "failed";
-    } finally {
-      setSaving(false);
-    }
-  }, [
-    content,
-    saving,
-    encodingReadonly,
-    isUnsavedScratch,
-    scratchSavedPath,
-    meta.filePath,
-    meta.isRemote,
-    meta.sessionBrowser,
-    advancedOps,
-    tabId,
-    renameTab,
-    elevated,
-    writable,
-    execCapable,
-    saveElevated,
-    remoteBaselineKey,
-    remoteLinkDown,
-    diskChangedWhileDirty,
-    remoteChangedBeforeSave,
-    recordRemoteBaseline,
-    failureFor,
-  ]);
+    },
+    [
+      content,
+      saving,
+      encodingReadonly,
+      isUnsavedScratch,
+      scratchSavedPath,
+      meta.filePath,
+      meta.isRemote,
+      meta.sessionBrowser,
+      advancedOps,
+      tabId,
+      renameTab,
+      elevated,
+      writable,
+      execCapable,
+      saveElevated,
+      remoteBaselineKey,
+      remoteLinkDown,
+      diskChangedWhileDirty,
+      fileGone,
+      remoteChangedBeforeSave,
+      recordRemoteBaseline,
+      failureFor,
+    ]
+  );
 
   // Keep saveRef up to date for Monaco keybinding
-  saveRef.current = handleSave;
+  saveRef.current = () => void handleSave();
 
   // Toolbar Save button handler. The shared Button primitive drives its pending
   // ("Saving...") state off the returned promise, so this resolves to void; the
-  // richer SaveOutcome is only consumed by the close-gating dialog handler.
-  const handleSaveClick = useCallback(async (): Promise<void> => {
-    await handleSave();
-  }, [handleSave]);
+  // richer SaveOutcome is only consumed by the close-gating dialog handler. A
+  // Save that must ask first opens the question and returns no promise, so the
+  // button never flashes a success it did not have (#8663).
+  const mustAskBeforeSave = diskChangedWhileDirty || fileGone;
+  const handleSaveClick = useCallback((): Promise<void> | undefined => {
+    if (mustAskBeforeSave) {
+      setSaveGuard(fileGone ? "gone" : "conflict");
+      return undefined;
+    }
+    return handleSave().then(() => undefined);
+  }, [handleSave, mustAskBeforeSave, fileGone]);
+
+  // The save question's answers (#8663). Overwrite / Re-create writes, then
+  // finishes a "Save and close" that waited for it.
+  const closeSaveGuard = useCallback(() => {
+    setSaveGuard(null);
+    pendingGuardCloseRef.current = null;
+  }, []);
+  const handleGuardSave = useCallback(async (): Promise<void> => {
+    const req = pendingGuardCloseRef.current;
+    closeSaveGuard();
+    const outcome = await handleSave({ confirmed: true });
+    if (!req) return;
+    if (outcome === "saved") closeTab(req.tabId, req.panelId);
+    else if (outcome === "prompting") pendingSudoCloseRef.current = req;
+  }, [closeSaveGuard, handleSave, closeTab]);
+  const handleGuardReload = useCallback(() => {
+    closeSaveGuard();
+    void handleReloadFromDisk();
+  }, [closeSaveGuard, handleReloadFromDisk]);
+  const handleGuardCompare = useCallback(() => {
+    closeSaveGuard();
+    void handleCompare();
+  }, [closeSaveGuard, handleCompare]);
+  const handleGuardSaveCopy = useCallback(() => {
+    closeSaveGuard();
+    openSaveCopy();
+  }, [closeSaveGuard, openSaveCopy]);
+
+  // "Close tab" on the deleted-file banner: a dirty buffer asks first, through
+  // the same unsaved-changes prompt as the tab's X.
+  const handleGoneClose = useCallback(() => {
+    const panelId = panelIdOfTab(tabId);
+    if (!panelId) return;
+    if (isDirty) setPendingCloseRequest({ tabId, panelId });
+    else closeTab(tabId, panelId);
+  }, [tabId, isDirty, setPendingCloseRequest, closeTab]);
+
+  // Retry on a failed reload or compare runs that action again.
+  const retryReload = useCallback(() => {
+    const kind = reloadRetryRef.current;
+    if (kind === "discard") void handleReloadFromDisk();
+    else if (kind === "large") void handleReloadLargeFile();
+    else if (kind === "compare") void handleCompare();
+    else if (kind === "auto") void reloadFromDisk();
+  }, [handleReloadFromDisk, handleReloadLargeFile, handleCompare, reloadFromDisk]);
 
   const handleDialogCancel = useCallback(() => {
     setPendingCloseRequest(null);
@@ -1766,9 +1999,12 @@ export function FileEditor({
       // that write succeeds (handleSudoSubmit). Cancelling the prompt clears
       // this and leaves the tab open.
       pendingSudoCloseRef.current = req;
+    } else if (outcome === "asking") {
+      // The save asks first (#8663): close only once Overwrite / Re-create wrote.
+      pendingGuardCloseRef.current = req;
     }
     // `failed`: the save did not happen (error / cancelled Save-As) — keep the
-    // tab open with its unsaved buffer and any error banner.
+    // tab open with its unsaved buffer and the error banner that says why.
   }, [pendingCloseRequest, setPendingCloseRequest, handleSave, closeTab]);
 
   const handleEditorMount = useCallback(
@@ -2051,7 +2287,19 @@ export function FileEditor({
           {/* A path that is not valid UTF-8 shows as its lossy text (#7842). */}
           <EditorFilePath path={displayAddress(effectivePath)} />
         </div>
-        {offerEditWithSudo ? (
+        {content !== null && !isUnsavedScratch && (
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={<Copy size={ICON_SIZE.sm} />}
+            onClick={openSaveCopy}
+            title="Write your current text, unsaved changes included, to another file"
+            data-testid="file-editor-save-copy"
+          >
+            Save a copy…
+          </Button>
+        )}
+        {readOnly === "sudo" ? (
           <Button
             variant="secondary"
             size="sm"
@@ -2060,10 +2308,10 @@ export function FileEditor({
             disabled={!isDirty}
             pendingLabel="Saving…"
             errorToast={false}
-            title="Save this read-only file with sudo"
-            data-testid="file-editor-edit-with-sudo"
+            title={saveWithSudoTitle(linkHost)}
+            data-testid="file-editor-save-with-sudo"
           >
-            Edit with sudo
+            Save with sudo…
           </Button>
         ) : (
           <Button
@@ -2071,9 +2319,7 @@ export function FileEditor({
             size="sm"
             icon={<Save size={ICON_SIZE.sm} />}
             onClick={handleSaveClick}
-            disabled={
-              !isDirty || sftpOnlyReadonly || listingReadonly || remoteLinkDown || encodingReadonly
-            }
+            disabled={!isDirty || readOnly === "copy" || remoteLinkDown || encodingReadonly}
             pendingLabel="Saving…"
             errorToast={false}
             title={
@@ -2083,11 +2329,13 @@ export function FileEditor({
                   : "Save is unavailable: the connection was lost"
                 : encodingReadonly
                   ? "This file isn't UTF-8 — saving is off to keep its bytes intact"
-                  : sftpOnlyReadonly
-                    ? "This file is read-only — use “Save a copy…” or “Download”"
-                    : listingReadonly
-                      ? "This file is read-only on the server — saving is disabled"
-                      : `${isUnsavedScratch ? "Save as…" : "Save"} (${modKeyAccelerator("S")})`
+                  : readOnly === "copy"
+                    ? "This file is read-only — use “Save a copy…”"
+                    : fileGone
+                      ? `${fileName} was deleted or moved — saving asks before re-creating it`
+                      : diskChangedWhileDirty
+                        ? `This file changed ${location.on} — saving asks before overwriting`
+                        : `${isUnsavedScratch ? "Save as…" : "Save"} (${modKeyAccelerator("S")})`
             }
             data-testid="file-editor-save"
           >
@@ -2101,10 +2349,12 @@ export function FileEditor({
           host={linkHost}
           dirty={isDirty}
           onReconnect={reconnectLink}
-          onSaveLocalCopy={handleSaveLocalCopy}
+          onSaveLocalCopy={async () => {
+            await saveLocalCopy();
+          }}
         />
       )}
-      {writable === false && !readonlyBannerDismissed && (
+      {readOnly && !readonlyBannerDismissed && (
         <div
           className="file-editor__readonly-banner"
           role="status"
@@ -2112,36 +2362,8 @@ export function FileEditor({
         >
           <Lock size={ICON_SIZE.sm} />
           <span className="file-editor__readonly-banner-text">
-            {sftpOnlyReadonly
-              ? "This file is read-only and sudo elevation isn't available on this connection. Save a copy to a writable path or download the file locally instead."
-              : listingReadonly
-                ? "The server reports this file as read-only for your login, and this connection has no elevated (sudo) save. Saving is disabled."
-                : "This file is read-only — you don't have permission to write to it. Saving directly will fail."}
+            {readOnlyBannerText(readOnly, { remote: meta.isRemote, host: linkHost })}
           </span>
-          {sftpOnlyReadonly && (
-            <>
-              <Button
-                variant="secondary"
-                size="sm"
-                icon={<Copy size={ICON_SIZE.sm} />}
-                onClick={() => setSaveCopyDialogOpen(true)}
-                title="Write the current contents to a writable remote path"
-                data-testid="file-editor-save-copy"
-              >
-                Save a copy…
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                icon={<Download size={ICON_SIZE.sm} />}
-                onClick={handleDownloadCopy}
-                title="Download this file to your computer"
-                data-testid="file-editor-download"
-              >
-                Download
-              </Button>
-            </>
-          )}
           <Button
             variant="ghost"
             size="sm"
@@ -2176,53 +2398,22 @@ export function FileEditor({
           />
         </div>
       )}
-      {diskChangedWhileDirty && (
-        <div
-          className="file-editor__disk-changed-banner"
-          role="status"
-          data-testid="file-editor-disk-changed-banner"
-        >
-          <MEANING_ICONS.warning
-            size={ICON_SIZE.sm}
-            className={MEANING_TONE_CLASS.warning}
-            aria-hidden="true"
-            data-icon="warning"
-          />
-          <span className="file-editor__disk-changed-banner-text">
-            This file changed on disk while you have unsaved changes. Your edits are kept and
-            nothing was overwritten.
-          </span>
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<RotateCcw size={ICON_SIZE.sm} />}
-            onClick={handleReloadFromDisk}
-            title="Discard your unsaved edits and load the version on disk"
-            data-testid="file-editor-disk-changed-reload"
-          >
-            Reload from disk
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<FileEdit size={ICON_SIZE.sm} />}
-            onClick={handleKeepMyChanges}
-            title="Keep your unsaved edits; ignore the on-disk change until you next save"
-            data-testid="file-editor-disk-changed-keep"
-          >
-            Keep my changes
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            iconOnly
-            icon={<X size={ICON_SIZE.sm} />}
-            onClick={handleKeepMyChanges}
-            title="Dismiss"
-            aria-label="Dismiss on-disk change notice"
-            data-testid="file-editor-disk-changed-dismiss"
-          />
-        </div>
+      {fileGone && (
+        <FileGoneBanner
+          fileName={fileName}
+          host={meta.isRemote ? location.from : null}
+          onRecreate={() => void handleSave({ confirmed: true })}
+          onSaveCopy={openSaveCopy}
+          onClose={handleGoneClose}
+        />
+      )}
+      {diskChangedWhileDirty && !fileGone && (
+        <FileConflictBanner
+          location={location}
+          onReload={() => void handleReloadFromDisk()}
+          onKeep={handleKeepMyChanges}
+          onCompare={() => void handleCompare()}
+        />
       )}
       {largeReloadSize !== null && (
         <div
@@ -2299,7 +2490,13 @@ export function FileEditor({
       {saveError && (
         <SaveErrorBanner
           failure={saveError}
-          onRetry={saveError.verb === "save" ? () => void handleSave() : undefined}
+          onRetry={
+            saveError.verb === "save"
+              ? () => void handleSave()
+              : reloadRetryRef.current
+                ? retryReload
+                : undefined
+          }
           onReconnect={
             saveError.verb === "save" && reconnectLink ? handleReconnectAndSave : undefined
           }
@@ -2311,11 +2508,36 @@ export function FileEditor({
                 }
               : undefined
           }
-          onSaveLocalCopy={() => void handleSaveLocalCopy()}
+          onSaveLocalCopy={() => void saveLocalCopy()}
           onDismiss={() => {
             retrySaveOnLinkUpRef.current = false;
+            reloadRetryRef.current = null;
             setSaveError(null);
           }}
+        />
+      )}
+      <SaveGuardDialog
+        kind={saveGuard}
+        fileName={fileName}
+        location={location}
+        onSave={handleGuardSave}
+        onReload={handleGuardReload}
+        onCompare={handleGuardCompare}
+        onSaveCopy={handleGuardSaveCopy}
+        onCancel={closeSaveGuard}
+      />
+      {compareTheirs !== null && (
+        <CompareDialog
+          open
+          fileName={fileName}
+          location={location}
+          theirs={compareTheirs}
+          yours={content ?? ""}
+          language={detectedLanguage}
+          theme={monacoTheme}
+          onReload={() => void handleReloadFromDisk()}
+          onKeep={handleKeepMyChanges}
+          onClose={() => setCompareTheirs(null)}
         />
       )}
       <SudoPromptDialog
@@ -2331,9 +2553,27 @@ export function FileEditor({
       <SaveCopyDialog
         open={saveCopyDialogOpen}
         defaultPath={suggestedSaveCopyPath(effectivePath, remoteHome)}
+        hostName={linkHost}
         busy={saveCopyBusy}
-        onSubmit={handleSaveCopySubmit}
+        onSubmit={(target) => void handleSaveCopySubmit(target)}
         onCancel={() => setSaveCopyDialogOpen(false)}
+      />
+      <ConfirmDialog
+        open={saveCopyReplacePath !== null}
+        variant="warn"
+        title="Replace the existing file?"
+        message={
+          <p>
+            <code>{saveCopyReplacePath}</code> already exists. Replace it with your copy, or go back
+            and choose another path.
+          </p>
+        }
+        confirmLabel="Replace"
+        confirmVariant="danger"
+        onConfirm={handleSaveCopyReplace}
+        onCancel={() => setSaveCopyReplacePath(null)}
+        testIdBase="save-copy-replace"
+        data-testid="save-copy-replace-dialog"
       />
       <div className="file-editor__editor-container">
         <Editor

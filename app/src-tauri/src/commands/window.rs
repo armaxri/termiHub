@@ -456,12 +456,21 @@ pub(crate) fn report_window_layout_for(
 /// Every open window's reported layout slice, main-window-first, for the main
 /// window to assemble the full multi-window persisted document (#1925). Each
 /// slice carries its window's live geometry (#7057), read now so a moved or
-/// resized window is saved where it is.
+/// resized window is saved where it is, and marks the window that had focus
+/// last (#8684).
 #[tauri::command]
 pub fn collect_window_layouts(
     app: AppHandle,
     window_manager: State<'_, WindowManager>,
 ) -> Vec<WindowLayoutReport> {
+    // Remember the focused window (#8684) before collecting, so the saved
+    // session records which window the user worked in.
+    let focused_now = app
+        .webview_windows()
+        .into_iter()
+        .find(|(_, w)| w.is_focused().unwrap_or(false))
+        .map(|(label, _)| label);
+    window_manager.note_focused(focused_now.as_deref());
     let mut reports = window_manager.collect_layouts();
     for report in &mut reports {
         report.geometry = app
