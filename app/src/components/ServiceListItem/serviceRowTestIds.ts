@@ -4,6 +4,9 @@
  */
 import type { ServiceActionId, ServiceKind, ServiceNextStepId } from "@/utils/serviceModel";
 
+/** A step of a row's reason line: a next step, or Retry when nothing else helps (#8787). */
+export type ServiceReasonStepId = ServiceNextStepId | "retry";
+
 /** Spread onto the button or the item of an action. */
 export type ServiceActionTestIds = Record<ServiceActionId, { "data-testid": string }>;
 
@@ -30,6 +33,12 @@ export interface ServiceRowTestIds {
   startsByTestId: string;
   /** The hover button of the step that clears its reason, its run control (#8415). */
   fixTestId: string;
+  /** The reason line under a failed or unlinked row (#8787). */
+  reasonLineTestId: string;
+  /** The steps' wrapper of that line. */
+  reasonStepsTestId: string;
+  /** A step button of that line. */
+  reasonStepTestId: (step: ServiceReasonStepId) => string;
   /** Beside the reason. */
   nextStepTestIds: Record<ServiceNextStepId, { "data-testid": string }>;
   /** The button of the "…" menu. */
@@ -63,6 +72,9 @@ function tunnelTestIds(id: string): ServiceRowTestIds {
     riskTestId: `tunnel-risk-${id}`,
     startsByTestId: `tunnel-starts-by-${id}`,
     fixTestId: `tunnel-fix-${id}`,
+    reasonLineTestId: `tunnel-reason-line-${id}`,
+    reasonStepsTestId: `tunnel-reason-steps-${id}`,
+    reasonStepTestId: (step) => `tunnel-reason-step-${step}-${id}`,
     nextStepTestIds: {
       chooseConnection: { "data-testid": `tunnel-choose-connection-${id}` },
       usePort: { "data-testid": `tunnel-use-port-${id}` },
@@ -143,6 +155,9 @@ function serverTestIds(id: string): ServiceRowTestIds {
     riskTestId: `server-risk-${id}`,
     startsByTestId: `server-starts-by-${id}`,
     fixTestId: `server-fix-${id}`,
+    reasonLineTestId: `server-reason-line-${id}`,
+    reasonStepsTestId: `server-reason-steps-${id}`,
+    reasonStepTestId: (step) => `server-reason-step-${step}-${id}`,
     nextStepTestIds: {
       chooseConnection: { "data-testid": `server-choose-connection-${id}` },
       usePort: { "data-testid": `server-use-port-${id}` },

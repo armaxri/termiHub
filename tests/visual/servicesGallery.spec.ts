@@ -1089,6 +1089,15 @@ const FIXED_ROWS: Partial<Record<State, Record<string, string>>> = {
   "servers--error": { web: "usePort" },
 };
 
+/**
+ * The failed rows whose reason line shows under them at rest (#8787), and the
+ * step it leads with: the fix; without one, Retry follows the other steps.
+ */
+const REASON_ROWS: Partial<Record<State, Record<string, string>>> = {
+  "tunnels--why": { ...FIXED_ROWS["tunnels--why"], silent: "openTerminal" },
+  "servers--why": FIXED_ROWS["servers--why"],
+};
+
 /** The running row that does not work, and draws the warning mark (#8414). */
 const WARNED_ROWS: Partial<Record<State, string>> = {
   "tunnels--why": "refusing",
@@ -1336,6 +1345,25 @@ for (const viewport of WINDOWS) {
             const fix = page.locator(id(`${kind}-fix-${row}`));
             await expect(fix, row).toHaveAttribute("data-step", step);
             await expect(page.locator(id(`${kind}-retry-${row}`)), row).toHaveCount(0);
+          }
+          // #8787: a failed row says why under it, at rest, with its fix first:
+          // the shared reason line (#6160, #8333), readable without hovering.
+          for (const [row, step] of Object.entries(REASON_ROWS[state] ?? {})) {
+            const line = page.locator(id(`${kind}-reason-line-${row}`));
+            const error = rows[state]!.find((r) => r.id === row)?.error ?? "";
+            await expect(line, row).toBeVisible();
+            await expect(line, row).toHaveAttribute("data-state", "error");
+            await expect(line, row).toContainText(error.split(":").pop()!.trim().slice(0, 24));
+            const first = line.locator("button").first();
+            await expect(first, row).toBeVisible();
+            await expect(first, row).toHaveAttribute(
+              "data-testid",
+              `${kind}-reason-step-${step}-${row}`
+            );
+            const fixed = FIXED_ROWS[state]?.[row] !== undefined;
+            await expect(page.locator(id(`${kind}-reason-step-retry-${row}`)), row).toHaveCount(
+              fixed ? 0 : 1
+            );
           }
           const warned = WARNED_ROWS[state];
           if (warned) {
