@@ -5,6 +5,8 @@ import { useProjectedConnections } from "@/store/useProjectedConnections";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { WorkspaceTabDef } from "@/types/workspace";
 import { itemMatchesQuery } from "@/hooks/useListFilter";
+import { groupConnectionsByFolder } from "@/utils/connectionFolderGroups";
+import type { SavedConnection } from "@/types/connection";
 import { useComboboxListNav } from "@/hooks/useComboboxListNav";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -29,8 +31,9 @@ function idPart(value: string): string {
 
 /**
  * The workspace layout designer's "Add Connection" picker: an inline Local
- * Shell, saved connections (grouped by folder), and per-agent connection
- * definitions.
+ * Shell, saved connections (grouped by folder through the shared
+ * {@link groupConnectionsByFolder}, searched like the sidebar: name,
+ * description, host or folder name), and per-agent connection definitions.
  *
  * Built on the shared {@link Modal}, which supplies the
  * dialog role and name, the focus trap, Escape-to-close and focus restore. The
@@ -46,28 +49,12 @@ export function ConnectionPicker({ onSelect, onCancel }: ConnectionPickerProps) 
   const searchRef = useRef<HTMLInputElement>(null);
   const baseId = useId();
 
-  const filtered = useMemo(() => {
-    const term = search.trim();
-    return connections.filter((c) => itemMatchesQuery(c, (x) => [x.name, x.config.type], term));
-  }, [connections, search]);
-
-  const grouped = useMemo(() => {
-    const groups: Record<string, typeof filtered> = {};
-    const ungrouped: typeof filtered = [];
-
-    for (const conn of filtered) {
-      if (conn.folderId) {
-        const folder = folders.find((f) => f.id === conn.folderId);
-        const folderName = folder?.name ?? "Unknown Folder";
-        if (!groups[folderName]) groups[folderName] = [];
-        groups[folderName].push(conn);
-      } else {
-        ungrouped.push(conn);
-      }
-    }
-
-    return { groups, ungrouped };
-  }, [filtered, folders]);
+  // The shared folder grouping and search (#9305): the automation / schedule
+  // connection picker groups and matches the same way.
+  const grouped = useMemo(
+    () => groupConnectionsByFolder(folders, connections, search),
+    [folders, connections, search]
+  );
 
   const filteredAgents = useMemo(() => {
     const term = search.trim();
@@ -81,10 +68,10 @@ export function ConnectionPicker({ onSelect, onCancel }: ConnectionPickerProps) 
     const list: PickerOption[] = [
       { key: "inline", tab: { inlineConfig: { type: "local", config: {} }, title: "Local shell" } },
     ];
-    const addConnection = (conn: (typeof filtered)[number]) =>
+    const addConnection = (conn: SavedConnection) =>
       list.push({ key: `conn-${conn.id}`, tab: { connectionRef: conn.id, title: conn.name } });
     grouped.ungrouped.forEach(addConnection);
-    Object.values(grouped.groups).forEach((conns) => conns.forEach(addConnection));
+    grouped.groups.forEach((group) => group.connections.forEach(addConnection));
     for (const agent of filteredAgents) {
       if (agent.connectionState !== "connected") continue;
       for (const def of agentDefinitions[agent.id] ?? []) {
@@ -115,9 +102,9 @@ export function ConnectionPicker({ onSelect, onCancel }: ConnectionPickerProps) 
     };
   };
 
-  const hasConnections = filtered.length > 0;
+  const hasConnections = grouped.ungrouped.length + grouped.groups.length > 0;
   const hasAgents = filteredAgents.length > 0;
-  const groupLabelId = (name: string) => `${baseId}-group-${idPart(name)}`;
+  const groupLabelId = (folderId: string) => `${baseId}-group-${idPart(folderId)}`;
 
   return (
     <Modal
@@ -169,21 +156,21 @@ export function ConnectionPicker({ onSelect, onCancel }: ConnectionPickerProps) 
             </div>
           ))}
 
-          {Object.entries(grouped.groups).map(([folderName, conns]) => (
+          {grouped.groups.map((group) => (
             <div
-              key={folderName}
+              key={group.folderId}
               className="connection-picker__group"
               role="group"
-              aria-labelledby={groupLabelId(folderName)}
+              aria-labelledby={groupLabelId(group.folderId)}
             >
               <div
-                id={groupLabelId(folderName)}
+                id={groupLabelId(group.folderId)}
                 className="connection-picker__group-name"
                 role="presentation"
               >
-                {folderName}
+                {group.label}
               </div>
-              {conns.map((conn) => (
+              {group.connections.map((conn) => (
                 <div
                   key={conn.id}
                   {...optionProps(`conn-${conn.id}`)}

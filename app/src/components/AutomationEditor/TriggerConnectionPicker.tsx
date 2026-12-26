@@ -1,6 +1,6 @@
 import { useId } from "react";
-import { DeletedConnections } from "@/components/Automations/DeletedConnections";
-import { Checkbox, EmptyState } from "@/components/ui";
+import { ConnectionMultiPicker } from "@/components/Automations/ConnectionMultiPicker";
+import { EmptyState } from "@/components/ui";
 import { t } from "@/i18n/catalog";
 import type { SavedConnection } from "@/types/connection";
 
@@ -18,8 +18,9 @@ interface TriggerConnectionPickerProps {
 }
 
 /**
- * The saved-connection checklist a connection-bound trigger
- * (on-connect, on-disconnect, on-output-match) binds to. A bound connection that
+ * The saved connections a connection-bound trigger (on-connect, on-disconnect,
+ * on-output-match) binds to, through the shared {@link ConnectionMultiPicker}
+ * (#9305): search, folder groups, a bounded list. A bound connection that
  * was deleted is named and can be removed, and a trigger with none left says
  * that it starts nothing.
  */
@@ -31,10 +32,6 @@ export function TriggerConnectionPicker({
   testIdPrefix,
 }: TriggerConnectionPickerProps) {
   const labelId = useId();
-  const toggle = (connectionId: string, checked: boolean) => {
-    onChange(checked ? [...selected, connectionId] : selected.filter((id) => id !== connectionId));
-  };
-
   const deleted = selected.filter((id) => !connections.some((c) => c.id === id));
   const noneLeft = deleted.length === selected.length;
 
@@ -46,24 +43,13 @@ export function TriggerConnectionPicker({
       {connections.length === 0 && deleted.length === 0 ? (
         <EmptyState title={t("workflow.trigger.connections.empty")} />
       ) : (
-        <div className="automation-triggers__connections" role="group" aria-labelledby={labelId}>
-          <DeletedConnections
-            ids={deleted}
-            onRemove={(id) => toggle(id, false)}
-            testIdPrefix={testIdPrefix}
-          />
-          {connections.map((conn) => (
-            <label className="automation-triggers__connection" key={conn.id}>
-              <Checkbox
-                checked={selected.includes(conn.id)}
-                onCheckedChange={(v) => toggle(conn.id, v)}
-                aria-label={conn.name}
-                data-testid={`${testIdPrefix}-${conn.id}`}
-              />
-              <span>{conn.name}</span>
-            </label>
-          ))}
-        </div>
+        <ConnectionMultiPicker
+          aria-labelledby={labelId}
+          connections={connections}
+          selected={selected}
+          onChange={onChange}
+          testIdPrefix={testIdPrefix}
+        />
       )}
       {(connections.length > 0 || deleted.length > 0) && noneLeft && (
         <span

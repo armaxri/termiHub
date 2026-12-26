@@ -140,6 +140,14 @@ describe("ScheduleEditorDialog", () => {
     container.remove();
   });
 
+  it("picks connections through the shared, searchable picker (#9305)", () => {
+    render({});
+    setInput("schedule-editor-connection-search", "web-2");
+    expect(query("schedule-editor-connection-c1")).toBeNull();
+    act(() => query("schedule-editor-connection-c2")!.click());
+    expect(query("schedule-editor-connection-chosen")!.textContent).toContain("web-2");
+  });
+
   it("says everything that is missing; Save stays a button that looks alive", () => {
     render({});
     const save = () => query("schedule-editor-save") as HTMLButtonElement;

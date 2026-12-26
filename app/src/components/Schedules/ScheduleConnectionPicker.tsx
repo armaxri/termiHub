@@ -1,5 +1,5 @@
-import { Checkbox, EmptyState } from "@/components/ui";
-import { DeletedConnections } from "@/components/Automations/DeletedConnections";
+import { EmptyState } from "@/components/ui";
+import { ConnectionMultiPicker } from "@/components/Automations/ConnectionMultiPicker";
 import { t } from "@/i18n/catalog";
 import type { SavedConnection } from "@/types/connection";
 
@@ -17,7 +17,10 @@ export interface ScheduleConnectionPickerProps {
   "aria-describedby"?: string;
 }
 
-/** The saved connections a schedule runs on, with the deleted ones named (#6024). */
+/**
+ * The saved connections a schedule runs on, with the deleted ones named
+ * (#6024): the shared {@link ConnectionMultiPicker} (#9305).
+ */
 export function ScheduleConnectionPicker({
   connections,
   selected,
@@ -30,35 +33,16 @@ export function ScheduleConnectionPicker({
     return <EmptyState title={t("workflow.trigger.connections.empty")} />;
   }
   return (
-    <div
+    <ConnectionMultiPicker
       id="schedule-editor-connections"
-      className="schedule-editor__connections"
-      role="group"
-      tabIndex={-1}
       aria-label="Connections"
       aria-describedby={aria["aria-describedby"]}
-      data-invalid={aria["aria-invalid"]}
+      aria-invalid={aria["aria-invalid"]}
+      connections={connections}
+      selected={selected}
+      onChange={onChange}
+      testIdPrefix="schedule-editor-connection"
       data-testid="schedule-editor-connections"
-    >
-      <DeletedConnections
-        ids={deleted}
-        onRemove={(id) => onChange(selected.filter((x) => x !== id))}
-        testIdPrefix="schedule-editor-connection"
-      />
-      {connections.map((conn) => (
-        <label className="schedule-editor__connection" key={conn.id}>
-          <Checkbox
-            checked={selected.includes(conn.id)}
-            onCheckedChange={(checked) =>
-              onChange(checked ? [...selected, conn.id] : selected.filter((id) => id !== conn.id))
-            }
-            aria-label={conn.name}
-            aria-invalid={aria["aria-invalid"] || undefined}
-            data-testid={`schedule-editor-connection-${conn.id}`}
-          />
-          <span>{conn.name}</span>
-        </label>
-      ))}
-    </div>
+    />
   );
 }
