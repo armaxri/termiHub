@@ -335,7 +335,8 @@ function DecisionDialog({ request, windowLosses }: DecisionDialogProps) {
 
   return (
     <ConfirmDialog
-      open
+      // While an editor's save asks its question, only that question shows (#9254).
+      open={saves.asking === null}
       title={words.title}
       description={
         servicesOnly
