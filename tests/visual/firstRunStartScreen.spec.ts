@@ -71,14 +71,23 @@ test("the start screen offers found PuTTY sessions, keeps the general link and s
   await expect(page.locator("[data-testid=empty-window-import-putty]")).toHaveText(
     /^Import \d+ PuTTY sessions?…$/
   );
-  // PuTTY leads the found sources; the general link stays last.
+  // PuTTY leads the found sources; the general link and, beside it, the quiet
+  // "Restore from backup…" link come last (#9106).
   await expect(importRow.locator("button").first()).toHaveAttribute(
     "data-testid",
     "empty-window-import-putty"
   );
-  await expect(importRow.locator("button").last()).toHaveAttribute(
+  await expect(importRow.locator("button").nth(-2)).toHaveAttribute(
     "data-testid",
     "empty-window-import-other"
+  );
+  await expect(importRow.locator("button").last()).toHaveAttribute(
+    "data-testid",
+    "empty-window-restore"
+  );
+  await expect(page.locator("[data-testid=empty-window-restore]")).toHaveClass(/ui-btn--ghost/);
+  await expect(page.locator("[data-testid=connections-empty-state]")).toHaveClass(
+    /connections-empty--compact/
   );
   await expect(page.locator("[data-testid=empty-window-privacy]")).toContainText(
     "termiHub checks GitHub for updates automatically."

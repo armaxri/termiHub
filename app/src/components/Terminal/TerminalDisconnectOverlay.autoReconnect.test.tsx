@@ -112,7 +112,7 @@ describe("TerminalDisconnectOverlay — agentless auto-reconnect variant (#1962)
     expect(countdown?.textContent).toContain("Attempt 2 of 10");
     // Honest about agentless continuity, in one sentence (#8040).
     expect(container.querySelector("[data-testid='terminal-reconnect-detail']")?.textContent).toBe(
-      "Running programs are lost; typing waits until it reconnects."
+      "Running programs are lost; input is paused: keys you press now are not sent."
     );
   });
 

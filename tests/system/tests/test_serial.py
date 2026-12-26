@@ -87,6 +87,8 @@ class TestSerialConfigSelectors(ConnectionsUi, SystemTest):
 
     def test_non_default_config_round_trips(self):
         self.open_serial_editor()
+        # Framing and flow control live in the collapsed Line settings group (#9105).
+        self.expand_form_group("lineSettings")
         for test_id, value in SERIAL_NON_DEFAULTS:
             self.driver.select(test_id, value)
             assert self.driver.get_value(test_id) == value, (

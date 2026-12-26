@@ -31,7 +31,7 @@ use tokio::io::AsyncReadExt;
 use tokio::sync::Mutex;
 
 use crate::config::{FtpConfig, FtpTransferType};
-use crate::errors::FileError;
+use crate::errors::{FileError, FileErrorKind};
 use crate::files::partial::{random_tag, remote_partial_path};
 use crate::files::paste_guard::{resolve_through_parent, PathCanonicalizer};
 use crate::files::utils::{expand_home_relative, is_home_relative};
@@ -70,33 +70,30 @@ pub(crate) struct FtpFileBrowser {
 
 /// Map a [`suppaftp`] error to a [`FileError`], tagging it with the operation.
 ///
-/// The cause is typed where the reply says it (#6592): a dropped control
-/// connection (`421`, `426`, a socket error) is a lost connection, `452` /
-/// `552` a full disk, and a `550` "file unavailable" goes by the server's own
-/// words (no such file, permission denied, file exists).
+/// The cause is typed where the reply says it (#6592), see [`reply_kind`].
 fn map_err(op: &str, err: FtpError) -> FileError {
-    use suppaftp::Status;
     let message = format!("FTP {op} failed: {err}");
-    match &err {
-        FtpError::ConnectionError(_) => FileError::connection_lost(message),
+    FileError::from_kind(reply_kind(&err), message)
+}
+
+/// The cause an FTP error names (#6592, #9130): a dropped control connection
+/// (`421`, `426`, a socket error) is a lost connection, `452` / `552` a full
+/// disk, and a `550` "file unavailable" goes by the server's own words (no
+/// such file, permission denied, file exists). Anything else is
+/// [`FileErrorKind::Failed`].
+pub(crate) fn reply_kind(err: &FtpError) -> FileErrorKind {
+    use suppaftp::Status;
+    match err {
+        FtpError::ConnectionError(_) => FileErrorKind::ConnectionLost,
         FtpError::UnexpectedResponse(r) => match r.status {
-            Status::NotAvailable | Status::TransferAborted => FileError::connection_lost(message),
-            Status::RequestedActionNotTaken | Status::ExceededStorage => {
-                FileError::disk_full(message)
-            }
+            Status::NotAvailable | Status::TransferAborted => FileErrorKind::ConnectionLost,
+            Status::RequestedActionNotTaken | Status::ExceededStorage => FileErrorKind::DiskFull,
             Status::FileUnavailable => {
-                let reply = String::from_utf8_lossy(&r.body);
-                match FileError::from_command_output(&reply) {
-                    FileError::OperationFailed(_) => FileError::OperationFailed(message),
-                    FileError::NotFound(_) => FileError::NotFound(message),
-                    FileError::PermissionDenied(_) => FileError::PermissionDenied(message),
-                    FileError::AlreadyExists(_) => FileError::AlreadyExists(message),
-                    typed => typed,
-                }
+                FileError::from_command_output(&String::from_utf8_lossy(&r.body)).kind()
             }
-            _ => FileError::OperationFailed(message),
+            _ => FileErrorKind::Failed,
         },
-        _ => FileError::OperationFailed(message),
+        _ => FileErrorKind::Failed,
     }
 }
 

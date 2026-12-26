@@ -46,13 +46,20 @@ import {
   sessionUpload,
   sessionUploadLocalFile,
 } from "@/services/api";
-import { runMaybeTrackedTransfer, seedTransferQueueRow } from "@/hooks/transferFeedback";
+import { seedTransferQueueRow } from "@/hooks/transferFeedback";
+import { copyBatchWords, runTransferBatch, type TransferBatch } from "@/hooks/transferBatch";
+import {
+  linkToFolderPaste,
+  localEndpoint,
+  recordFolderPaste,
+  sessionEndpoint,
+} from "@/services/folderPasteRecord";
 import { FolderWalkGuard, isLinkedFolder } from "@/services/folderWalkGuard";
 import { RemoteNameGuard } from "@/services/remoteNameGuard";
 import type { FileEntry } from "@/types/connection";
 import { fileOpFailureKind } from "@/utils/fileOpError";
 import { joinPath } from "@/utils/paths";
-import { joinEntryName } from "@/utils/rawPath";
+import { displayAddress, joinEntryName } from "@/utils/rawPath";
 import { withLoggedFallback } from "@/utils/loggedFallback";
 
 /** Which pane of the transfer view. */
@@ -89,6 +96,13 @@ export interface PaneCopyRequest {
    * (#7734). Without it every leg refuses to write over an existing file.
    */
   overwrite?: boolean;
+  /**
+   * The batch the entries belong to (#9134), when the caller runs a
+   * selection through several requests (the transfer view asks its conflict
+   * questions per entry) and finishes the batch itself. Without one the
+   * request is its own batch.
+   */
+  batch?: TransferBatch;
 }
 
 /**
@@ -478,24 +492,62 @@ export async function copyPaneEntry(
 }
 
 /**
- * Copy `entries` from one pane into `destDir` of the other. Each top-level
- * entry gets its own pending / success / error feedback; the copy stops at the
- * first failure. Resolves to whether every entry was copied.
+ * Copy the folder `entry` into `destDir` of the other side, recorded in the
+ * folder-paste manifest while it runs, like a sidebar folder paste (#3630,
+ * #9134): a copy cut short by a failure, a quit or a crash is reported at the
+ * next launch by the shared interrupted-paste notice, whose Retry copies only
+ * the files still missing. Resolves to whether any leg is tracked.
+ */
+function copyPaneFolderRecorded(
+  from: PaneSide,
+  entry: FileEntry,
+  destDir: string,
+  remote: PaneRemote,
+  options: PaneCopyOptions
+): Promise<boolean> {
+  (options.nameGuard ?? nameGuardFor(from, remote)).require(entry);
+  const dest = options.destName
+    ? joinPath(destDir, options.destName)
+    : joinEntryName(destDir, entry, joinPath);
+  const [source, destination] =
+    from === "local"
+      ? [localEndpoint(entry.path), sessionEndpoint(remote.sessionId, dest)]
+      : [sessionEndpoint(remote.sessionId, entry.path), localEndpoint(dest)];
+  return recordFolderPaste("copy", source, destination, (pasteId) =>
+    copyPaneFolder(from, entry.path, dest, remote, {
+      ...options,
+      onRegistered: (transferId) => linkToFolderPaste(pasteId, transferId),
+    })
+  );
+}
+
+/**
+ * Copy `entries` from one pane into `destDir` of the other, with the
+ * interruption handling every multi-item copy shares (`TransferBatch`,
+ * #9134): each entry gets its own pending / success feedback, and a failure
+ * stops the copy; the toast then names what failed and what was not tried,
+ * offering Continue (skip it, copy the rest) and Stop. A folder is recorded
+ * like a sidebar folder paste. In `request.batch` the entries only run; the
+ * caller finishes that batch. Resolves to whether every entry was copied.
  */
 export async function copyBetweenPanes(request: PaneCopyRequest): Promise<boolean> {
-  const { from, entries, destDir, remote, destNames, overwrite } = request;
-  for (const entry of entries) {
+  const { from, entries, destDir, remote, destNames, overwrite, batch } = request;
+  const items = entries.map((entry) => {
     const destName = destNames?.[entry.path];
     const options: PaneCopyOptions = {
       ...(destName && { destName }),
       ...(overwrite && { overwrite }),
     };
-    const ok = await runMaybeTrackedTransfer(
-      "Copy",
-      () => copyPaneEntry(from, entry, destDir, remote, options),
-      { loading: `Copying ${entry.name}…`, success: `Copied ${entry.name}` }
-    );
-    if (!ok) return false;
-  }
-  return true;
+    return {
+      name: entry.name,
+      run: () =>
+        entry.isDirectory
+          ? copyPaneFolderRecorded(from, entry, destDir, remote, options)
+          : copyPaneEntry(from, entry, destDir, remote, options),
+    };
+  });
+  if (!batch) return runTransferBatch(items, copyBatchWords(displayAddress(destDir)));
+  let all = true;
+  for (const item of items) all = (await batch.run(item.name, item.run)) === "done" && all;
+  return all;
 }

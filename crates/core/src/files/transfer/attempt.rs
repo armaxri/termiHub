@@ -29,6 +29,7 @@ use std::time::{Duration, Instant};
 
 use tracing::{debug, error, info, warn};
 
+use super::failure::{AttemptFailure, TransferFailure};
 use super::registry::{TransferHandle, TransferRegistry};
 use super::retry::{decide_resume, ResumeDecision, SourceFingerprint};
 use super::state::{TransferEvent, TransferStateTag};
@@ -100,6 +101,19 @@ pub(super) fn emit(
     sink(&TransferProgress::from_snapshot(
         &snap, phase, eta_secs, message,
     ));
+}
+
+/// Emit the `transfer-progress` event of a failed attempt: its message and its
+/// typed cause (#9130), so the row can word the reason and the next step.
+fn emit_failure(
+    handle: &TransferHandle,
+    sink: &ProgressSink,
+    phase: TransferPhase,
+    message: String,
+    failure: TransferFailure,
+) {
+    let snap = handle.snapshot();
+    sink(&TransferProgress::from_snapshot(&snap, phase, None, Some(message)).with_failure(failure));
 }
 
 /// Throttled progress reporter shared across chunks of one attempt.
@@ -1045,16 +1059,19 @@ pub(super) fn probe_timed_out(what: &str, timeout: Duration) -> String {
 /// Apply the retry/backoff policy after a failed attempt. Returns `Some(...)`
 /// when the stint should end (cancelled while backing off, or the retry budget
 /// is exhausted), or `None` to loop and retry from the current offset.
-pub(super) async fn handle_attempt_error<E: Display>(
+pub(super) async fn handle_attempt_error<E: Display + AttemptFailure>(
     handle: &Arc<TransferHandle>,
     sink: &ProgressSink,
     attempt: u32,
     e: &E,
     backend: &'static str,
 ) -> Option<AttemptsResult> {
+    let failure = e.failure();
     // A destination the user did not confirm replacing is still there on the
-    // next attempt (#7734): fail for good, so the prompt can ask.
-    let delay = if handle.take_refusal() {
+    // next attempt (#7734): fail for good, so the prompt can ask. No
+    // permission, a missing path or a full disk stays so until someone acts
+    // (#9130): fail at once instead of spending the retry budget.
+    let delay = if handle.take_refusal() || !failure.retry_may_help() {
         None
     } else {
         super::backoff_delay(attempt)
@@ -1063,12 +1080,12 @@ pub(super) async fn handle_attempt_error<E: Display>(
         Some(delay) => {
             handle.transition(TransferEvent::Fail { attempt });
             warn!(backend, transfer_id = %handle.transfer_id, attempt, error = %e, "transfer attempt failed; retrying");
-            emit(
+            emit_failure(
                 handle,
                 sink,
                 TransferPhase::Transferring,
-                None,
-                Some(e.to_string()),
+                e.to_string(),
+                failure,
             );
             if cancellable_backoff(handle, delay).await {
                 handle.transition(TransferEvent::Cancel);
@@ -1079,15 +1096,9 @@ pub(super) async fn handle_attempt_error<E: Display>(
             None
         }
         None => {
-            handle.transition(TransferEvent::Fail { attempt });
+            handle.transition(TransferEvent::FailFinal { attempt });
             warn!(backend, transfer_id = %handle.transfer_id, attempt, error = %e, "transfer failed permanently");
-            emit(
-                handle,
-                sink,
-                TransferPhase::Error,
-                None,
-                Some(e.to_string()),
-            );
+            emit_failure(handle, sink, TransferPhase::Error, e.to_string(), failure);
             Some(AttemptsResult::FailedPermanent)
         }
     }
@@ -1098,7 +1109,7 @@ pub(super) async fn handle_attempt_error<E: Display>(
 /// (a rejected offset-resume, or a transient failure that is being retried).
 ///
 /// `peer` names the far end in the restart message ("server", "container").
-pub(super) async fn settle_attempt<E: Display>(
+pub(super) async fn settle_attempt<E: Display + AttemptFailure>(
     result: Result<AttemptOutcome, E>,
     cursor: &mut ResumeCursor,
     attempt: &mut u32,
@@ -1387,6 +1398,110 @@ mod tests {
         fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
             f.write_str(&self.0)
         }
+    }
+    impl AttemptFailure for TestErr {
+        fn failure(&self) -> TransferFailure {
+            TransferFailure::UNTYPED
+        }
+    }
+
+    // ── a permanent cause is not retried (#9130) ─────────────────────────────
+
+    /// An attempt error of a known cause.
+    struct TypedErr(TransferFailure);
+    impl Display for TypedErr {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            write!(f, "refused: {:?}", self.0.kind)
+        }
+    }
+    impl AttemptFailure for TypedErr {
+        fn failure(&self) -> TransferFailure {
+            self.0
+        }
+    }
+
+    /// An active handle plus a sink recording every `(phase, code, side)`.
+    #[allow(clippy::type_complexity)]
+    fn typed_harness() -> (
+        Arc<TransferHandle>,
+        ProgressSink,
+        Arc<Mutex<Vec<(TransferPhase, Option<&'static str>, Option<TransferSide>)>>>,
+    ) {
+        let reg = TransferRegistry::new();
+        let handle = reg.enqueue("t1", "s1", TransferDirection::Upload, "f", "/f", 0);
+        handle.transition(TransferEvent::Activate);
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let sink_log = log.clone();
+        let sink: ProgressSink = Arc::new(move |p: &TransferProgress| {
+            sink_log
+                .lock()
+                .expect("lock")
+                .push((p.phase, p.code, p.side));
+        });
+        (handle, sink, log)
+    }
+
+    use crate::errors::FileErrorKind;
+    use crate::files::transfer::TransferSide;
+
+    #[tokio::test]
+    async fn a_permanent_cause_fails_on_the_first_attempt() {
+        for kind in [
+            FileErrorKind::PermissionDenied,
+            FileErrorKind::NotFound,
+            FileErrorKind::DiskFull,
+        ] {
+            let (handle, sink, log) = typed_harness();
+            let err = TypedErr(TransferFailure::new(kind, TransferSide::Remote));
+            let settled = handle_attempt_error(&handle, &sink, 1, &err, "T").await;
+            assert_eq!(settled, Some(AttemptsResult::FailedPermanent), "{kind:?}");
+            assert_eq!(
+                log.lock().expect("lock").as_slice(),
+                [(
+                    TransferPhase::Error,
+                    Some(kind.code()),
+                    Some(TransferSide::Remote)
+                )],
+                "{kind:?}"
+            );
+            assert_eq!(
+                handle.state(),
+                crate::files::transfer::TransferState::Failed {
+                    attempt: 1,
+                    retryable: false
+                }
+            );
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_transient_cause_is_retried_and_says_why() {
+        let (handle, sink, log) = typed_harness();
+        let err = TypedErr(TransferFailure::new(
+            FileErrorKind::ConnectionLost,
+            TransferSide::Remote,
+        ));
+        let settled = handle_attempt_error(&handle, &sink, 1, &err, "T").await;
+        assert_eq!(settled, None, "a lost connection is retried");
+        assert_eq!(
+            log.lock().expect("lock").as_slice(),
+            [(
+                TransferPhase::Transferring,
+                Some("connection_lost"),
+                Some(TransferSide::Remote)
+            )]
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_untyped_failure_is_retried_without_a_code() {
+        let (handle, sink, log) = typed_harness();
+        let settled = handle_attempt_error(&handle, &sink, 1, &TestErr("boom".into()), "T").await;
+        assert_eq!(settled, None);
+        assert_eq!(
+            log.lock().expect("lock").as_slice(),
+            [(TransferPhase::Transferring, None, None)]
+        );
     }
 
     // ── a panicking executor settles exactly once (#4671) ────────────────────

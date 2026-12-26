@@ -82,6 +82,14 @@ vi.mock("./usePanelSplitRefusal", () => ({
     refused.reasons[direction] ?? null,
 }));
 
+// The terminal's input rule (#9117): each test says whether input is paused.
+const inputPause = vi.hoisted(() => ({
+  reason: null as "reconnecting" | "ended" | "evicted" | null,
+}));
+vi.mock("@/components/Terminal/useInputPauseReason", () => ({
+  useInputPauseReason: () => inputPause.reason,
+}));
+
 const TAB: TerminalTab = {
   id: "t1",
   sessionId: "sess-1",
@@ -160,6 +168,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   settings = {};
   refused.reasons = {};
+  inputPause.reason = null;
   windows = false;
   clearOverrides();
   container = document.createElement("div");
@@ -337,6 +346,35 @@ describe("TerminalContextMenu", () => {
     select("terminal-context-split-down");
     expect(splitActivePanel).toHaveBeenLastCalledWith("vertical");
   });
+
+  it("offers Paste while the terminal takes input (#9117)", () => {
+    act(() => root.render(<Harness panelId="p1" />));
+    rightClick(q("term")!);
+
+    const paste = q("terminal-context-paste")!;
+    expect(paste.getAttribute("data-disabled")).toBeNull();
+    select("terminal-context-paste");
+    expect(registry.pasteToTerminal).toHaveBeenCalledWith("t1");
+  });
+
+  it.each([
+    ["reconnecting", "The session is reconnecting"],
+    ["ended", "The session has ended"],
+    ["evicted", "Another window or computer controls this session"],
+  ] as const)(
+    "disables Paste with its reason while input is paused: %s (#9117)",
+    (reason, text) => {
+      inputPause.reason = reason;
+      act(() => root.render(<Harness panelId="p1" />));
+      rightClick(q("term")!);
+
+      const paste = q("terminal-context-paste")!;
+      expect(paste.getAttribute("data-disabled")).not.toBeNull();
+      expect(paste.textContent).toContain(text);
+      select("terminal-context-paste");
+      expect(registry.pasteToTerminal).not.toHaveBeenCalled();
+    }
+  );
 
   it("disables Split right with its reason on a panel too narrow to split right (#9034)", () => {
     refused.reasons = { horizontal: "This panel is too narrow to split right" };

@@ -22,8 +22,12 @@ const api = vi.hoisted(() => ({
   sessionKeepsRawNames: vi.fn(async () => false),
   sessionCreateSymlink: vi.fn(),
   localCreateSymlink: vi.fn(),
+  folderPasteBegin: vi.fn(async () => "paste-1"),
+  folderPasteEnd: vi.fn(async () => undefined),
+  folderPasteLinkTransfer: vi.fn(async () => undefined),
 }));
 vi.mock("@/services/api", () => api);
+vi.mock("@/store/layoutSelectors", () => ({ getAllTabsAcrossGroupTrees: () => [] }));
 
 // The engine never touches the fs plugin: a byte-based leg is copied by the
 // backend (#3115). Any import of it here would fail at runtime under the
@@ -44,6 +48,21 @@ const feedback = vi.hoisted(() => ({
   }),
 }));
 vi.mock("@/hooks/transferFeedback", () => feedback);
+// The batch's interruption is covered in paneTransfer.batch.test.ts: here it
+// stops at the first failure.
+vi.mock("@/hooks/transferBatch", () => ({
+  copyBatchWords: (destination: string) => ({ destination }),
+  runTransferBatch: async (items: { run: () => Promise<boolean> }[]) => {
+    for (const item of items) {
+      try {
+        await item.run();
+      } catch {
+        return false;
+      }
+    }
+    return true;
+  },
+}));
 
 const platform = vi.hoisted(() => ({ windows: false, mac: false }));
 vi.mock("@/utils/platform", () => ({
@@ -189,7 +208,7 @@ describe("copyBetweenPanes", () => {
     expect(api.sessionUpload).toHaveBeenCalledTimes(1);
   });
 
-  it("stops at the first failed entry and reports failure", async () => {
+  it("hands a failed entry to the shared batch, which stops this run", async () => {
     api.sessionUpload.mockRejectedValueOnce(new Error("denied"));
     const ok = await copyBetweenPanes({
       from: "local",

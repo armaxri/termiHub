@@ -844,6 +844,28 @@ describe("DynamicField", () => {
       expect(container.querySelector(".settings-form__required")).toBeTruthy();
     });
 
+    // #9105: a select with a default always holds a value, so a required
+    // marker on it says nothing; one with no default can still be empty.
+    it("omits the marker on a required select that always holds a value", () => {
+      const select: SettingsField = {
+        key: "parity",
+        label: "Parity",
+        fieldType: {
+          type: "select",
+          options: [
+            { value: "none", label: "None" },
+            { value: "even", label: "Even" },
+          ],
+        },
+        required: true,
+        default: "none",
+      };
+      renderField(select, "none", vi.fn());
+      expect(container.querySelector(".settings-form__required")).toBeNull();
+      renderField({ ...select, default: undefined }, "", vi.fn());
+      expect(container.querySelector(".settings-form__required")).toBeTruthy();
+    });
+
     it("omits the marker and aria-required for an optional field", () => {
       renderField(textField("host", { required: false }), "", vi.fn());
       const input = query("field-host") as HTMLInputElement;

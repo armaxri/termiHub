@@ -76,7 +76,7 @@ pub mod ftp {
 // `crate::files::transfer::*` — resolves unchanged.
 pub use termihub_core::files::transfer::{
     registry, retry, scheduler, state, ProgressSink, TransferDirection, TransferPhase,
-    TransferProgress, CHUNK_SIZE, PROGRESS_THROTTLE,
+    TransferProgress, TransferSide, CHUNK_SIZE, PROGRESS_THROTTLE,
 };
 
 pub use persist::{PersistedTransfer, PersistedTransferStatus, PersistedTransferStore};

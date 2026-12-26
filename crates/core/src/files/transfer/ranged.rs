@@ -45,6 +45,7 @@ use super::attempt::{
     settle_attempt, stop_reason, trim_remote_partial, AttemptOutcome, AttemptsResult, LocalEnd,
     PartialProbe, Probed, ProgressReporter, RemoteDest, ResumeCursor, StopReason, STALL_TIMEOUT,
 };
+use super::failure::{AttemptFailure, TransferFailure, TransferSide};
 use super::mode::{local_mode, refused, PRIVATE_MODE};
 use super::registry::{TransferHandle, TransferRegistry};
 use super::state::TransferEvent;
@@ -145,15 +146,48 @@ pub trait RangedTransferTarget: RangedFileAccess {
 
 /// Core-internal error type for the ranged executor. It never escapes (the
 /// public executor returns `()`); its `Display` becomes the progress message.
+/// It also carries the typed cause (#9130).
 #[derive(Debug, thiserror::Error)]
-enum RangedTransferError {
-    #[error("{0}")]
-    Remote(String),
+#[error("{message}")]
+struct RangedTransferError {
+    message: String,
+    failure: TransferFailure,
 }
 
 impl RangedTransferError {
+    /// An error of unknown cause.
+    fn untyped(message: String) -> Self {
+        Self {
+            message,
+            failure: TransferFailure::UNTYPED,
+        }
+    }
+
+    /// An error of unknown cause in `what`.
     fn remote(what: &str, e: impl std::fmt::Display) -> Self {
-        Self::Remote(format!("{what}: {e}"))
+        Self::untyped(format!("{what}: {e}"))
+    }
+
+    /// A refused file operation `what` on the far end, typed by its kind.
+    fn far(what: &str, e: &FileError) -> Self {
+        Self {
+            message: format!("{what}: {e}"),
+            failure: TransferFailure::from_file_error(e, TransferSide::Remote),
+        }
+    }
+
+    /// A failed operation `what` on the local file, typed by its I/O kind.
+    fn local(what: &str, e: &std::io::Error) -> Self {
+        Self {
+            message: format!("{what}: {e}"),
+            failure: TransferFailure::from_io(e, TransferSide::Local),
+        }
+    }
+}
+
+impl AttemptFailure for RangedTransferError {
+    fn failure(&self) -> TransferFailure {
+        self.failure
     }
 }
 
@@ -244,9 +278,13 @@ where
     P: FnMut(u64) + Send,
     S: Fn() -> Option<StopReason> + Send,
 {
+    // A partial that vanished is re-verified on the next attempt.
     let mut local = open_local_dest(local_path, offset)
         .await
-        .map_err(|e| RangedTransferError::remote("open local file", e))?;
+        .map_err(|e| match offset {
+            0 => RangedTransferError::local("open local file", &e),
+            _ => RangedTransferError::remote("open local file", e),
+        })?;
     let mut transferred = offset;
     let outcome = loop {
         if let Some(reason) = should_stop() {
@@ -258,11 +296,11 @@ where
         let chunk = target
             .read_range(remote_path, transferred, CHUNK_SIZE as u32)
             .await
-            .map_err(|e| RangedTransferError::remote("read remote file", e))?;
+            .map_err(|e| RangedTransferError::far("read remote file", &e))?;
         local
             .write_all(&chunk)
             .await
-            .map_err(|e| RangedTransferError::remote("write local file", e))?;
+            .map_err(|e| RangedTransferError::local("write local file", &e))?;
         transferred += chunk.len() as u64;
         on_progress(transferred);
         if chunk.len() < CHUNK_SIZE {
@@ -272,7 +310,7 @@ where
     local
         .flush()
         .await
-        .map_err(|e| RangedTransferError::remote("flush local file", e))?;
+        .map_err(|e| RangedTransferError::local("flush local file", &e))?;
     Ok(outcome)
 }
 
@@ -304,7 +342,7 @@ where
 {
     let mut local = open_local_read(local_path, offset)
         .await
-        .map_err(|e| RangedTransferError::remote("open local file", e))?;
+        .map_err(|e| RangedTransferError::local("open local file", &e))?;
     let mut buf = vec![0u8; CHUNK_SIZE];
     let mut transferred = offset;
     loop {
@@ -316,14 +354,22 @@ where
         }
         let n = fill(&mut local, &mut buf)
             .await
-            .map_err(|e| RangedTransferError::remote("read local file", e))?;
+            .map_err(|e| RangedTransferError::local("read local file", &e))?;
         // An empty source still has to exist at the destination; any other
         // EOF on a chunk boundary has nothing left to send.
         if n > 0 || transferred == 0 {
             target
                 .write_range(remote_path, transferred, &buf[..n])
                 .await
-                .map_err(|e| RangedTransferError::remote("write remote file", e))?;
+                .map_err(|e| match e {
+                    // A partial that vanished mid-upload is re-verified on
+                    // the next attempt; only a fresh write's "not found" (a
+                    // missing folder) is final.
+                    FileError::NotFound(_) if transferred > 0 => {
+                        RangedTransferError::remote("write remote file", e)
+                    }
+                    e => RangedTransferError::far("write remote file", &e),
+                })?;
         }
         transferred += n as u64;
         on_progress(transferred);
@@ -411,7 +457,7 @@ async fn run_attempts(
                 handle.transition(TransferEvent::Cancel);
                 return AttemptsResult::Cancelled;
             }
-            Probed::TimedOut => Err(RangedTransferError::Remote(probe_timed_out(
+            Probed::TimedOut => Err(RangedTransferError::untyped(probe_timed_out(
                 "verify resume point",
                 STALL_TIMEOUT,
             ))),
@@ -478,7 +524,7 @@ async fn run_one(
             TransferDirection::Upload => {
                 // A file the user did not confirm replacing (#7734).
                 if let Some(refusal) = remote.refuse_in_place(handle, offset) {
-                    return Err(RangedTransferError::Remote(refusal));
+                    return Err(RangedTransferError::untyped(refusal));
                 }
                 let outcome = upload_attempt(
                     target,
@@ -506,7 +552,7 @@ async fn run_one(
                         match target.stat(dest).await {
                             Err(FileError::NotFound(_)) => {}
                             Ok(_) => {
-                                return Err(RangedTransferError::Remote(
+                                return Err(RangedTransferError::untyped(
                                     handle.refuse_existing(dest),
                                 ));
                             }
@@ -532,7 +578,7 @@ async fn run_one(
         &progress,
         handle,
         STALL_TIMEOUT,
-        RangedTransferError::Remote,
+        RangedTransferError::untyped,
     )
     .await;
     cursor.offset = progress.load(Ordering::Relaxed);

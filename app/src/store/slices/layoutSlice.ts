@@ -1,5 +1,5 @@
 import { StateCreator } from "zustand";
-import { recordClosedTab, reopenPayloadForTab } from "@/utils/closedTabStack";
+import { closedTabPlace, recordTabClose } from "@/utils/closedTabStack";
 
 import { confirmSavedConnection } from "@/services/savedConnectionTrust";
 import type { AddTabOptions, AppState } from "../appStore";
@@ -817,7 +817,14 @@ export const createLayoutSlice: StateCreator<AppState, [], [], LayoutSlice> = (s
       // owns it. Best-effort (see `bestEffortOwnership`).
       const closingSessionId = closingTab?.sessionId;
       // Reopen closed tab can bring it back (#6161).
-      if (closingTab) recordClosedTab(reopenPayloadForTab(closingTab));
+      // Where it was, its colour and pin go with it (#9149).
+      if (closingTab) {
+        const { rootPanel, activeTabGroupId } = curLayout();
+        recordTabClose(
+          closingTab,
+          closedTabPlace(rootPanel, tabId, get().tabColors, activeTabGroupId)
+        );
+      }
       if (closingSessionId && !get().isSessionMoving(closingSessionId)) {
         bestEffortOwnership(() => releaseSession(closingSessionId));
       }
@@ -1053,7 +1060,8 @@ export const createLayoutSlice: StateCreator<AppState, [], [], LayoutSlice> = (s
       const closingTabs =
         getAllLeaves(curLayout().rootPanel).find((leaf) => leaf.id === panelId)?.tabs ?? [];
       // Reopen closed tab can bring its tabs back (#6161).
-      closingTabs.forEach((tab) => recordClosedTab(reopenPayloadForTab(tab)));
+      // Its panel goes, so they come back in the active one (#9149).
+      closingTabs.forEach((tab) => recordTabClose(tab, { color: get().tabColors[tab.id] }));
       // The runs in its tabs stop as the user closed them (#9028).
       stopAutomationsOnTabs(get, closingTabs, "closed");
       const prev = get();

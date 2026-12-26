@@ -4,8 +4,9 @@
  *
  * - In a gallery (harness/failed-transfers.html) of the real row, wide at two
  *   widths and compact, in every built-in theme: a short reason fits and is
- *   no tab stop; a long permanent reason is cut at two lines, becomes a tab
- *   stop, and opens a tooltip with the whole text on focus. Its "Retry won't
+ *   no tab stop; a long permanent reason with a typed cause reads plainly
+ *   (#9130), is a tab stop, and opens a tooltip with the engine's words on
+ *   focus. Its "Retry won't
  *   help" hint is its own line under the reason (#6553), never cut, and stays
  *   visible however the reason is cut. No row is wider than its list. In the
  *   Transfers panel the reason is one line (#8311). Rows follow the meaning
@@ -50,6 +51,8 @@ const THEMES = ["dark", "light", "solarized-dark", "solarized-light"] as const;
 const REASON = "[data-testid=transfer-row-reason]";
 const HINT = "[data-testid=transfer-row-hint]";
 const LONG_REASON_START = "Permission denied (os error 13)";
+/** The plain end of the typed long reason (#9130), readable in the row. */
+const LONG_REASON_END = "on this computer: you don't have permission.";
 const LONG_HINT = "Retry won't help until the permissions allow it.";
 const TOOLTIP = ".ui-tooltip__content";
 const LONG_NAME = (FAILED_TRANSFERS[LONG_REASON_ID] as { name: string }).name;
@@ -162,8 +165,10 @@ test.describe("failed transfer rows gallery", () => {
           expect.soft(r.color, `${where}: reason in --color-error`).toBe(r.errorColor);
           expect.soft(r.fontSize, `${where}: reason at --font-size-xs`).toBe(r.xsFontSize);
           expect.soft(r.rowOverflows, `${where}: the row fits its list`).toBe(false);
-          // A tab stop exactly when cut, so the tooltip is reachable by keyboard.
-          expect.soft(r.tabStop, `${where}: a tab stop only when cut`).toBe(r.cut);
+          // A tab stop exactly when the tooltip says more: when cut, or when it
+          // holds the engine's words behind a typed reason (#9130).
+          const more = r.cut || r.name === LONG_NAME;
+          expect.soft(r.tabStop, `${where}: a tab stop only when the tooltip says more`).toBe(more);
         }
         const short = reports.find((r) => r.name === "deploy.tar.gz")!;
         expect.soft(short.cut, `${theme} / ${cell}: the short reason fits`).toBe(false);
@@ -171,13 +176,13 @@ test.describe("failed transfer rows gallery", () => {
         // A transient cause: Retry may help, so no hint.
         expect.soft(short.hint, `${theme} / ${cell}: the short reason has no hint`).toBeNull();
         const long = reports.find((r) => r.name === LONG_NAME)!;
-        // The reason is the error alone; the hint is its own element (#6553).
-        expect.soft(long.text).toContain(LONG_REASON_START);
+        // The typed reason is worded plainly, without the OS code (#9130); the
+        // hint is its own element (#6553).
+        expect.soft(long.text).toContain(LONG_REASON_END);
+        expect.soft(long.text).not.toContain(LONG_REASON_START);
         expect
           .soft(long.text, `${theme} / ${cell}: the hint is not in the reason`)
           .not.toContain("Retry won't help");
-        // The panel cuts a reason at one line (#8311); the compact row at two.
-        expect.soft(long.cut, `${theme} / ${cell}: the long reason is cut`).toBe(true);
         const hint = long.hint;
         expect.soft(hint, `${theme} / ${cell}: the long reason has a hint`).not.toBeNull();
         if (hint) {
@@ -426,20 +431,12 @@ for (const viewport of [
         await expect(longHint).toBeVisible();
         await expect(longHint).toHaveText(LONG_HINT);
         await expect(long.locator(HINT)).toHaveCount(0);
-        const cut = await long.evaluate((el) => el.scrollHeight > el.clientHeight + 1);
-        // One line in the panel (#8311), so the long reason is cut at both sizes.
-        expect(cut, "the long reason is cut at one line").toBe(true);
         await long.hover();
         const tooltip = page.locator(TOOLTIP);
-        if (cut) {
-          await expect(tooltip).toBeVisible();
-          await expect(tooltip).toContainText(LONG_REASON_START);
-          await expect(tooltip).toContainText(LONG_HINT);
-        } else {
-          // A reason that fits says it all in place; no tooltip repeats it.
-          await page.waitForTimeout(800);
-          await expect(tooltip).toHaveCount(0);
-        }
+        // A typed reason's tooltip carries the engine's words (#9130), cut or not.
+        await expect(tooltip).toBeVisible();
+        await expect(tooltip).toContainText(LONG_REASON_START);
+        await expect(tooltip).toContainText(LONG_HINT);
         await settle(page);
         const hovered = join(SCREENS, "failed-transfers", `panel-hover--${size}--${theme}.png`);
         await page.screenshot({ path: hovered });

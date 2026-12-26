@@ -31,6 +31,13 @@ vi.mock("@/services/api", () => ({
 
 vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn() }));
 
+/** Whether the main area shows the empty window (its first-run welcome) — #9106. */
+let mockWindowEmpty = false;
+vi.mock("@/store/layoutSelectors", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/store/layoutSelectors")>()),
+  useWindowEmpty: () => mockWindowEmpty,
+}));
+
 vi.mock("./AgentNode", () => ({
   AgentNode: ({
     agent,
@@ -108,6 +115,8 @@ describe("ConnectionList — first-run empty state", () => {
     root = createRoot(container);
     useAppStore.setState(useAppStore.getInitialState());
     seedSettings({ ...baseSettings });
+    // The window holds a tab unless a test opens the first-run welcome.
+    mockWindowEmpty = false;
   });
 
   afterEach(() => {
@@ -151,14 +160,17 @@ describe("ConnectionList — first-run empty state", () => {
     expect(openConnectionEditorTab).toHaveBeenCalledWith("new");
   });
 
-  // #6578: the empty window's welcome holds the one primary; the card links to the importers.
-  it("leaves the primary to the empty window and links to From another tool", async () => {
+  // #6578: the card links to the importers.
+  it("links to From another tool while the window holds a tab", async () => {
     const openSettingsTab = vi.fn();
     useAppStore.setState({ openSettingsTab });
     await render(root);
 
     const card = container.querySelector('[data-testid="connections-empty-state"]')!;
-    expect(card.querySelectorAll(".ui-btn--primary")).toHaveLength(0);
+    expect(card.className).not.toContain("connections-empty--compact");
+    expect(
+      card.querySelector('[data-testid="connections-empty-new-connection"]')!.className
+    ).toContain("ui-btn--primary");
     const link = card.querySelector(
       '[data-testid="connections-empty-import"]'
     ) as HTMLButtonElement;
@@ -168,6 +180,19 @@ describe("ConnectionList — first-run empty state", () => {
       category: "import",
       section: IMPORT_FROM_TOOL_ANCHOR,
     });
+  });
+
+  // #9106: the welcome beside the sidebar holds the one pitch and set of first steps.
+  it("shows the compact line, not the card, while the window shows the welcome", async () => {
+    mockWindowEmpty = true;
+    await render(root);
+
+    const empty = container.querySelector('[data-testid="connections-empty-state"]')!;
+    expect(empty.className).toContain("connections-empty--compact");
+    expect(empty.textContent).toBe("No saved connections. Add one with “New” above.");
+    expect(empty.querySelector("button")).toBeNull();
+    expect(container.querySelector('[data-testid="connections-empty-import"]')).toBeNull();
+    expect(empty.textContent).not.toContain(connectionsPurpose(""));
   });
 
   it("does NOT render the empty state once a connection exists", async () => {

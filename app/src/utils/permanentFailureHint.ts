@@ -1,3 +1,17 @@
+import type { FileOpFailureKind } from "./fileOpError";
+
+/** The hint of each cause that will not go away by itself. */
+const KIND_HINTS = {
+  permission_denied: "Retry won't help until the permissions allow it.",
+  disk_full: "Retry won't help until there is free space.",
+  not_found: "Retry won't help until the path exists.",
+} as const satisfies Partial<Record<FileOpFailureKind, string>>;
+
+/** Whether `kind` is a cause with a {@link KIND_HINTS} entry. */
+function isPermanentKind(kind: FileOpFailureKind): kind is keyof typeof KIND_HINTS {
+  return kind in KIND_HINTS;
+}
+
 /**
  * What a failure's reason means for Retry (#6522): a cause that will not go
  * away by itself — no permission, no free space, a missing path — gets a hint
@@ -13,12 +27,15 @@
  * server text says nothing recognisable still gets its hint (#8804).
  *
  * `permission` marks a failure already known to be a permission refusal (from
- * its error code, say) whose text may not say so.
+ * its error code, say) whose text may not say so. `kind` is the failure's
+ * typed cause (#9130): when it is known it decides, and the text is read only
+ * for a failure that carries none.
  */
 export function permanentFailureHint(
   error: string,
-  { permission = false }: { permission?: boolean } = {}
+  { permission = false, kind }: { permission?: boolean; kind?: FileOpFailureKind } = {}
 ): string | null {
+  if (kind && kind !== "other") return isPermanentKind(kind) ? KIND_HINTS[kind] : null;
   const text = error.toLowerCase();
   if (
     permission ||
@@ -26,13 +43,13 @@ export function permanentFailureHint(
       text
     )
   ) {
-    return "Retry won't help until the permissions allow it.";
+    return KIND_HINTS.permission_denied;
   }
   if (/no space|disk full|quota exceeded|enospc|edquot/.test(text)) {
-    return "Retry won't help until there is free space.";
+    return KIND_HINTS.disk_full;
   }
   if (/no such file|not found|does not exist|no longer exists|enoent/.test(text)) {
-    return "Retry won't help until the path exists.";
+    return KIND_HINTS.not_found;
   }
   return null;
 }

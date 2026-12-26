@@ -20,6 +20,8 @@ import { getActionAccelerator } from "@/services/keybindings";
 import { actionLabel } from "@/services/actionLabel";
 import { localKeyShortcut } from "@/services/localKeys";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { commandIcon } from "@/services/commandIcons";
+import { reopenClosedTab, useNewestClosedTab } from "@/utils/closedTabStack";
 
 /**
  * The tab-management actions every tab kind's context menu offers (#7061):
@@ -299,10 +301,14 @@ function KeepsPinned({ count }: { count?: number }) {
   return hint ? <span className="ui-menu__hint">{hint}</span> : null;
 }
 
+/** The "Reopen closed tab" command's glyph, as the palette shows it. */
+const ReopenIcon = commandIcon("reopen-closed-tab");
+
 /**
  * Close this tab, the others, the ones to its right (#6161), or all of them
  * (#7060). Pinned tabs stay open on the bulk closes, and the items say so.
- * Always last.
+ * "Reopen closed tab" (#9149) follows while a closed tab is remembered, with
+ * its shortcut, doing what the shortcut does. Always last.
  */
 export function TabManagementClose({
   onClose,
@@ -314,6 +320,7 @@ export function TabManagementClose({
   TabManagementActions,
   "onClose" | "onCloseOthers" | "onCloseToRight" | "onCloseAll" | "keepsPinned"
 >) {
+  const newestClosed = useNewestClosedTab();
   return (
     <>
       <MenuItem
@@ -339,6 +346,15 @@ export function TabManagementClose({
         <MenuItem onSelect={() => onCloseAll()} data-testid="tab-context-close-all">
           <X size={ICON_SIZE.sm} /> Close all
           <KeepsPinned count={keepsPinned.all} />
+        </MenuItem>
+      )}
+      {newestClosed && (
+        <MenuItem
+          onSelect={() => reopenClosedTab()}
+          shortcut={getActionAccelerator("reopen-closed-tab")}
+          data-testid="tab-context-reopen-closed"
+        >
+          <ReopenIcon size={ICON_SIZE.sm} /> {actionLabel("reopen-closed-tab")}
         </MenuItem>
       )}
     </>

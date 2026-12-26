@@ -340,6 +340,8 @@ fn settled_progress(
         attempt: 0,
         max_attempts: MAX_RETRIES,
         in_place: false,
+        code: None,
+        side: None,
     }
 }
 

@@ -13,6 +13,8 @@ import { formatBytes, formatElapsed } from "@/utils/formatters";
 import { TransferControls } from "./TransferControls";
 import { revealDownload, revealDownloadLabel, revealableDownloadPath } from "./revealDownload";
 import { permanentFailureHint } from "@/utils/permanentFailureHint";
+import { hasSeparateDetail, type FileOpFailure } from "@/utils/fileOpError";
+import { describeTransferFailure, transferFailureKind } from "@/utils/transferFailure";
 import { transferDirectionLabel } from "@/utils/transferHost";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -84,28 +86,54 @@ function statusLabel(entry: TransferEntry): string {
   }
 }
 
+/** The failed row's typed wording (#9130), or `null` for any other row. */
+function rowFailure(entry: TransferEntry, host?: string | null): FileOpFailure | null {
+  if (entry.state !== "failed" || !entry.error?.trim()) return null;
+  // A local-disk copy's both ends are this computer, and its typed cause
+  // names the local side: "on this computer" reads right for it too.
+  return describeTransferFailure({ ...entry, error: entry.error.trim() }, { host });
+}
+
+/** A sentence ends with its full stop. */
+function asSentence(text: string): string {
+  return /[.!?]$/.test(text) ? text : `${text}.`;
+}
+
 /**
- * The visible reason of a failed row (#6522): the error as a sentence. `null`
- * for every other row, and for a failed row that carries no error. The
- * {@link permanentFailureHint} is not part of it: it has its own line so cutting
- * a long reason never hides it (#6553).
+ * The visible reason of a failed row (#6522, #9130): the plain cause and the
+ * end that failed, worded like a failed file operation ("Couldn't save
+ * “a.pdf” on this computer: you don't have permission."), or the engine's
+ * words when the cause is unknown (an event that carries no code). `null` for every other row, and for a
+ * failed row that carries no error. The {@link permanentFailureHint} is not
+ * part of it: it has its own line so cutting a long reason never hides it
+ * (#6553).
  */
-export function failureReasonText(entry: TransferEntry): string | null {
-  if (entry.state !== "failed" || !entry.error) return null;
-  const reason = entry.error.trim();
-  if (!reason) return null;
-  return /[.!?]$/.test(reason) ? reason : `${reason}.`;
+export function failureReasonText(entry: TransferEntry, host?: string | null): string | null {
+  const failure = rowFailure(entry, host);
+  if (!failure) return null;
+  // An untyped failure has only the engine's words: they are the reason.
+  return asSentence(failure.kind === "other" ? failure.detail : failure.title);
+}
+
+/**
+ * The engine's own words behind a typed reason (#9130), for the reason's
+ * tooltip: `null` when the reason is already those words.
+ */
+export function failureDetailText(entry: TransferEntry): string | null {
+  const failure = rowFailure(entry);
+  return failure && hasSeparateDetail(failure) ? asSentence(failure.detail) : null;
 }
 
 /**
  * The "Retry won't help" hint of a failed row (#6522), or `null` when Retry may
  * help: a failed row whose reason is transient, or that carries no reason. The
  * row's hint line and the panel's "Retry failed" count share it (#8393), so the
- * bulk action never retries a row that says Retry won't help.
+ * bulk action never retries a row that says Retry won't help. A typed cause
+ * decides (#9130); the reason's text is read only for a row that has none.
  */
 export function transferPermanentFailureHint(entry: TransferEntry): string | null {
-  const reason = failureReasonText(entry);
-  return reason ? permanentFailureHint(reason) : null;
+  if (entry.state !== "failed" || !entry.error?.trim()) return null;
+  return permanentFailureHint(entry.error, { kind: transferFailureKind(entry) });
 }
 
 /**
@@ -126,18 +154,24 @@ interface FailureReasonProps {
   text: string;
   /** The whole text for the tooltip: the reason and, when there is one, its hint. */
   fullText: string;
+  /**
+   * The tooltip says more than the line even when the line fits: it carries
+   * the engine's own words behind a typed reason (#9130).
+   */
+  hasDetail?: boolean;
 }
 
 /**
  * Why a transfer failed, as secondary text under its name (#6522). Prose, so it
  * wraps to two lines and is then cut at its end (docs/copy-style.md). Only when
- * cut does it take keyboard focus and open the shared {@link Tooltip} with the
- * whole text on hover or focus; a reason that fits is plain text and no tab
+ * cut, or when the tooltip carries the engine's words behind a typed reason
+ * (#9130), does it take keyboard focus and open the shared {@link Tooltip}
+ * with the whole text on hover or focus; otherwise it is plain text and no tab
  * stop. A `ResizeObserver` re-measures it as the row's width changes. The full
  * text stays in the DOM, so a screen reader reads it whole wherever
  * `aria-describedby` points here.
  */
-function FailureReason({ id, text, fullText }: FailureReasonProps) {
+function FailureReason({ id, text, fullText, hasDetail = false }: FailureReasonProps) {
   const ref = useRef<HTMLSpanElement | null>(null);
   const observerRef = useRef<ResizeObserver | null>(null);
   const [open, setOpen] = useState(false);
@@ -165,15 +199,19 @@ function FailureReason({ id, text, fullText }: FailureReasonProps) {
   );
   // New text in the same box (a clamped reason keeps its height) is re-measured too.
   useLayoutEffect(() => setCut(isCut()), [text, isCut]);
-  const handleOpenChange = useCallback((next: boolean) => setOpen(next && isCut()), [isCut]);
+  const handleOpenChange = useCallback(
+    (next: boolean) => setOpen(next && (hasDetail || isCut())),
+    [hasDetail, isCut]
+  );
+  const expandable = cut || hasDetail;
   return (
     <Tooltip content={fullText} side="top" open={open} onOpenChange={handleOpenChange}>
       <span
         ref={attach}
         id={id}
         className="transfer-row__reason"
-        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- focusable only when cut, so a keyboard user can open its tooltip (WCAG 1.4.13)
-        tabIndex={cut ? 0 : undefined}
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- focusable only when the tooltip says more, so a keyboard user can open it (WCAG 1.4.13)
+        tabIndex={expandable ? 0 : undefined}
         data-full-text-tooltip=""
         data-testid="transfer-row-reason"
       >
@@ -193,6 +231,8 @@ interface FailureDetailsProps {
   reason: string;
   /** The {@link permanentFailureHint}, or `null` when Retry may help. */
   hint: string | null;
+  /** The engine's words behind a typed reason (see {@link failureDetailText}). */
+  detail: string | null;
 }
 
 /**
@@ -201,10 +241,11 @@ interface FailureDetailsProps {
  * cut, so the most actionable part of the row stays visible however long the
  * reason is; the reason's tooltip still carries the whole text.
  */
-function FailureDetails({ reasonId, hintId, reason, hint }: FailureDetailsProps) {
+function FailureDetails({ reasonId, hintId, reason, hint, detail }: FailureDetailsProps) {
+  const fullText = [reason, detail, hint].filter(Boolean).join(" ");
   return (
     <div className="transfer-row__failure" data-testid="transfer-row-failure">
-      <FailureReason id={reasonId} text={reason} fullText={hint ? `${reason} ${hint}` : reason} />
+      <FailureReason id={reasonId} text={reason} fullText={fullText} hasDetail={!!detail} />
       {hint && (
         <span id={hintId} className="transfer-row__hint" data-testid="transfer-row-hint">
           {hint}
@@ -356,14 +397,21 @@ export const TransferEntryRow = memo(function TransferEntryRow({
   const revealPath = revealableDownloadPath(entry);
   const reasonId = useId();
   const hintId = useId();
-  const reason = failureReasonText(entry);
+  const reason = failureReasonText(entry, host);
+  const detail = failureDetailText(entry);
   const hint = transferPermanentFailureHint(entry);
   // A finished row has no speed or time left (#8392): it drops those cells, so
   // its name and its one-line status take the room.
   const settled = isTerminalTransferState(state);
   const describedBy = reason ? (hint ? `${reasonId} ${hintId}` : reasonId) : undefined;
   const reasonLine = reason ? (
-    <FailureDetails reasonId={reasonId} hintId={hintId} reason={reason} hint={hint} />
+    <FailureDetails
+      reasonId={reasonId}
+      hintId={hintId}
+      reason={reason}
+      hint={hint}
+      detail={detail}
+    />
   ) : null;
 
   const id = entry.id;

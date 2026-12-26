@@ -559,7 +559,32 @@ export interface ReopenTabPayload {
   config: ConnectionConfig;
   /** The closed tab's id, to tell the toast's and the shortcut's reopen apart (#6161). */
   closedTabId?: string;
+  /**
+   * A tab that is not a terminal (#9149): the tab to open again, by its
+   * definition (a file path, a connection, a tool), never its unsaved content.
+   * Absent for a terminal tab, which opens a fresh session from `config`.
+   */
+  tab?: ReopenableTab;
+  /** Where the tab was when it closed (#9149); it goes back there while that panel exists. */
+  origin?: ReopenTabOrigin;
+  /** The tab's colour (#9149). */
+  color?: string;
+  /** The tab was pinned (#9149). */
+  pinned?: boolean;
 }
+
+/** The place a closed tab came from (#9149). */
+export interface ReopenTabOrigin {
+  /** The leaf panel it was in. */
+  panelId: string;
+  /** Its place in that panel's strip. */
+  index: number;
+  /** The tab group of that panel. */
+  tabGroupId?: string;
+}
+
+/** A closed non-terminal tab's content, without its id and place (#9149). */
+export type ReopenableTab = Omit<TerminalTab, "id" | "panelId" | "isActive">;
 
 /**
  * A pending confirmation before tearing down a live session by closing a tab

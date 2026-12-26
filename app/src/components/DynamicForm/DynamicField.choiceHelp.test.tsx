@@ -103,7 +103,9 @@ describe("a schema choice with plain words", () => {
     render(PARITY, "odd");
     const button = byTestId("field-parity-choice-about")!;
     // A text link, not the "?" glyph that opens a help tip (#6902).
-    expect(button.textContent).toBe("More about Odd");
+    // Named by the field, never the value (#9105): "More about None" under
+    // Parity and Flow control said nothing about which it explained.
+    expect(button.textContent).toBe("More about parity");
     expect(button.getAttribute("aria-label")).toBeNull();
     expect(byTestId("field-parity-choice-help")).toBeNull();
     expect(button.getAttribute("aria-expanded")).toBe("false");
@@ -112,6 +114,28 @@ describe("a schema choice with plain words", () => {
     const tip = byTestId("field-parity-choice-help")!.textContent;
     expect(tip).toContain("characters arrive garbled or not at all.");
     expect(tip).toContain("such as 7O1.");
+  });
+
+  it("names the field, so None under Parity and Flow control tell apart (#9105)", () => {
+    render(PARITY, "none");
+    expect(byTestId("field-parity-choice-about")?.textContent).toBe("More about parity");
+    render(
+      {
+        ...PARITY,
+        key: "flowControl",
+        label: "Flow control",
+        fieldType: {
+          type: "select",
+          options: [
+            { value: "none", label: "None" },
+            { value: "hardware", label: "Hardware (RTS/CTS)" },
+          ],
+        },
+      },
+      "none"
+    );
+    expect(byTestId("field-flowControl-choice-about")?.textContent).toBe("More about flow control");
+    expect(container.textContent).not.toContain("More about None");
   });
 
   it("a value it has no words for keeps the bare select", () => {

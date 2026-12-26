@@ -94,6 +94,10 @@ pub enum TransferEvent {
     Complete,
     /// The copy errored. `attempt` is the 1-based attempt number that failed.
     Fail { attempt: u32 },
+    /// The copy errored for a cause another attempt cannot fix (no
+    /// permission, a missing path, a full disk, a refused replace; #9130):
+    /// failed for good whatever the attempts left. Only the user retries it.
+    FailFinal { attempt: u32 },
     /// Auto-retry: re-queue a failed transfer after backoff. Legal only while
     /// attempts remain (`retryable`).
     Retry,
@@ -163,6 +167,10 @@ impl TransferState {
                 attempt,
                 retryable: attempt < MAX_RETRIES,
             },
+            (S::Active, E::FailFinal { attempt }) => S::Failed {
+                attempt,
+                retryable: false,
+            },
             (
                 S::Failed {
                     retryable: true, ..
@@ -219,6 +227,25 @@ mod tests {
         // A retryable failure can be re-queued.
         let s = s.apply(TransferEvent::Retry).unwrap();
         assert_eq!(s, TransferState::Queued);
+    }
+
+    #[test]
+    fn a_final_failure_is_not_retryable_below_the_cap() {
+        let s = TransferState::Active
+            .apply(TransferEvent::FailFinal { attempt: 1 })
+            .unwrap();
+        assert_eq!(
+            s,
+            TransferState::Failed {
+                attempt: 1,
+                retryable: false
+            }
+        );
+        assert!(s.apply(TransferEvent::Retry).is_err());
+        assert_eq!(
+            s.apply(TransferEvent::ManualRetry).unwrap(),
+            TransferState::Queued
+        );
     }
 
     #[test]

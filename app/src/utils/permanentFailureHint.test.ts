@@ -33,4 +33,29 @@ describe("permanentFailureHint (#6522)", () => {
     );
     expect(permanentFailureHint("Couldn't open “srv”: the connection was lost.")).toBeNull();
   });
+
+  describe("typed cause (#9130)", () => {
+    it("decides by the cause before the text", () => {
+      expect(permanentFailureHint("Failure", { kind: "disk_full" })).toBe(
+        "Retry won't help until there is free space."
+      );
+      expect(permanentFailureHint("SSH error: x", { kind: "permission_denied" })).toBe(
+        "Retry won't help until the permissions allow it."
+      );
+      expect(permanentFailureHint("x", { kind: "not_found" })).toBe(
+        "Retry won't help until the path exists."
+      );
+    });
+
+    it("gives a transient cause no hint whatever its text says", () => {
+      expect(permanentFailureHint("host not found", { kind: "connection_lost" })).toBeNull();
+      expect(permanentFailureHint("Permission denied", { kind: "timeout" })).toBeNull();
+    });
+
+    it("reads the text when the cause is unknown", () => {
+      expect(permanentFailureHint("No space left on device", { kind: "other" })).toMatch(
+        /free space/
+      );
+    });
+  });
 });

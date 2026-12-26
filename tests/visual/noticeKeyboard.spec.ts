@@ -202,8 +202,10 @@ test("F6 reaches an action toast's button; Escape returns focus (#8590)", async 
   const name = await stack.locator("section[aria-live]").getAttribute("aria-label");
   expect(name).toMatch(/^Notifications \((Ctrl\+Shift\+F8|Cmd\+Alt\+T)\)$/);
   expect(name).not.toMatch(/ctrl\+shift\+F8|meta\+alt\+T/);
-  // The toast is followed by the key that reaches it.
-  await expect(page.locator(id("app-announcer-polite"))).toContainText(/F6 to reach it\./);
+  // The toast is followed by the toast hotkey, which reaches it from anywhere (#9025).
+  await expect(page.locator(id("app-announcer-polite"))).toContainText(
+    /(Ctrl\+Shift\+F8|Cmd\+(Alt|Option)\+T) to reach it\./
+  );
 
   await f6Into(page, stack);
   await expect(retry).toBeFocused();

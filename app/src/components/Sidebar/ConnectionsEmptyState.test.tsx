@@ -1,7 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
-import { connectionsPurpose, ConnectionsEmptyState } from "./ConnectionsEmptyState";
+import {
+  COMPACT_EMPTY_TEXT,
+  connectionsPurpose,
+  ConnectionsEmptyState,
+} from "./ConnectionsEmptyState";
 import { useAppStore } from "@/store/appStore";
 import type { ConnectionTypeInfo } from "@/types/generated/ConnectionTypeInfo";
 
@@ -145,17 +149,19 @@ describe("ConnectionsEmptyState", () => {
     expect(onImport).toHaveBeenCalledTimes(1);
   });
 
-  it("steps its button down to secondary while the window's welcome holds the primary", () => {
-    const onNewConnection = vi.fn();
+  // #9106: the welcome beside it already makes the pitch and offers the first steps.
+  it("collapses to the compact line while the window shows the first-run welcome", () => {
     act(() => {
-      root.render(<ConnectionsEmptyState onNewConnection={onNewConnection} primaryInWindow />);
+      root.render(
+        <ConnectionsEmptyState onNewConnection={vi.fn()} onImport={vi.fn()} primaryInWindow />
+      );
     });
-    const card = query("connections-empty-state")!;
-    expect(card.querySelectorAll(".ui-btn--primary")).toHaveLength(0);
-    const button = query("connections-empty-new-connection")!;
-    expect(button.className).toContain("ui-btn--secondary");
-    act(() => button.click());
-    expect(onNewConnection).toHaveBeenCalledTimes(1);
+    const empty = query("connections-empty-state")!;
+    expect(empty.className).toContain("connections-empty--compact");
+    expect(empty.textContent).toBe(COMPACT_EMPTY_TEXT);
+    expect(empty.querySelector("button")).toBeNull();
+    expect(query("connections-empty-new-connection")).toBeNull();
+    expect(query("connections-empty-import")).toBeNull();
   });
 
   it("keeps New connection primary when the window has tabs", () => {

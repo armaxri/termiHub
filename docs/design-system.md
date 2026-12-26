@@ -159,6 +159,12 @@ note about broadcast input, in `--broadcast-accent`). The action that
 resolves the state is the primary button (Reconnect, Restart, Retry now); the others are
 secondary. A running reconnect has no "x": **Stop reconnecting** ends it.
 
+While a terminal takes no input (it reconnects, its session ended or was lost, another window or
+computer controls it) its cursor is hidden. A key or paste it does not send pulses the notice that
+is up (`attention`, an accent ring once; held still under reduced motion) and the screen reader
+says what was not sent. One rule decides "input is paused" for every surface
+(`Terminal/inputReady.ts`); the terminal menu's **Paste** is off then and gives the reason.
+
 A failure shown inside a panel's flow uses the same notice with `placement="inline"`: it sits
 between the form and the results, framed on every side in its tone. A network tool's failure is
 one: the failure glyph in the `error` tone (a permission limit in `warning`), the heading, one
@@ -210,11 +216,11 @@ one of `background`, `off-screen`, `undo`, `no-in-place-surface`, `dialog-status
 A toast's buttons have three slots, each with one job and one look
 ([#9110](https://github.com/armaxri/termiHub/issues/9110)):
 
-| Slot     | What goes there                                                                         | Look                                                                              |
-| -------- | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `action` | The one thing to do: Retry, Open, Install, Undo                                         | A grey button under the message; the primary button at the right beside a decline |
-| `cancel` | Only a real decline: "Not now", "Hide" on a progress toast, Undo beside a leading Retry | A ghost button before the action                                                  |
-| `link`   | Where to go: Show, Show in folder, Reveal, Review…, Export diagnostics, Show output     | The shared link button under the description                                      |
+| Slot     | What goes there                                                                                               | Look                                                                              |
+| -------- | ------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `action` | The one thing to do: Retry, Open, Install, Undo                                                               | A grey button under the message; the primary button at the right beside a decline |
+| `cancel` | Only a real decline: "Not now", "Hide" on a progress toast, Undo beside a leading Retry, Stop beside Continue | A ghost button before the action                                                  |
+| `link`   | Where to go: Show, Show in folder, Reveal, Review…, Export diagnostics, Show output                           | The shared link button under the description                                      |
 
 Every undo offer goes through `showUndoToast` (`utils/undoableDelete.ts`), so Undo looks the same
 everywhere: the info glyph and one grey Undo button, with a navigation such as the import's Show as
@@ -223,9 +229,14 @@ and make the other button primary. A toast has one link: an automation run's toa
 History, or "Edit step N" when changing that step can fix the failure, and a run that still holds
 its program's output links Show output instead. The History row of the run offers the editor, Run
 again… and Show output. A refused run's "Run on…" is its link beside the terminal's own action.
-Every `cancel:` carries a `// toast-decline: <reason>` comment
-naming `not-now`, `hide` or `undo` (`toastDeclineSlot.test.ts`); the guard also fails on an Undo
-button raised outside `showUndoToast`.
+Every `cancel:` carries a `// toast-decline: <reason>` comment naming `not-now`, `hide`, `undo` or
+`stop` (`toastDeclineSlot.test.ts`); the guard also fails on an Undo button raised outside
+`showUndoToast`.
+
+A copy of several items that fails on one stops there (`TransferBatch`, `hooks/transferBatch.ts`):
+its failure toast names what failed and what was not tried, with Continue (skip it, copy the rest)
+as the action and Stop as the decline. A batch that did not copy everything ends with one summary
+that counts what was copied, what failed and what was not tried.
 
 When the stack shows fewer toasts than it holds (three, or one in a short window), a failure or
 warning stays in view ahead of a plain success/info toast, and a toast with a button (Review…,
@@ -234,7 +245,13 @@ Retry, an undo offer) stays in view ahead of one without: the toast that makes w
 
 Toasts that reach the stack are kept in the session's notification history
 (`openNotificationHistory`, `useToastHistory`): errors and warnings always, success and info when
-shown. It is in memory only and starts empty on every launch.
+shown. It is in memory only and starts empty on every launch. A history row draws what its toast
+drew, with the same pieces ([#9109](https://github.com/armaxri/termiHub/issues/9109)): the
+description, Details and link through `toastDescription`, and the decline before the action. Every
+button stands there until it is pressed, except an offer bound to its moment: `ToastAction.expires`,
+set only by `showUndoToast` and the reopen-tab offer, shows while its toast is on offer and then
+reads "Undo no longer available". The same notification raised again folds into its row, moved to
+the top and marked "×N".
 
 ## Scrollbars
 

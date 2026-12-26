@@ -125,8 +125,10 @@ while keyboard focus is in it, and while the window is hidden. Failures stay unt
 
 **Every toast that reached the stack can be read again** under **Recent notifications** (the bell
 in the status bar, or the command palette): failures, background events and undo offers, the last
-50 of the session, newest first, with the time and any button still on offer. An undo's button
-shows there only while its toast is still on offer. Feedback a dialog showed in its own status line
+50 of the session, newest first, with the time, the toast's Details and link, and its buttons.
+Retry, Restart to update and Show stay until pressed; an Undo or Reopen shows only while its toast
+is still on offer, and then reads "Undo no longer available". A notification that came again shows
+once, marked "×3". Feedback a dialog showed in its own status line
 and loading toasts are not listed. The list is kept in memory only and is empty after a restart.
 
 Every `toast.success`, `toast.info` and `toast.promise` call carries a `// toast-policy: <reason>`
@@ -288,12 +290,13 @@ words live in one map, `app/src/utils/connectionStateCopy.ts`, which reads them 
 - **Reconnecting…** may name its cause first when it is known: "Connection timed out —
   reconnecting…", "Device disconnected — reconnecting…".
 - **The reconnect strip's note is one sentence** (#8040): what survives the drop, then what typing
-  does meanwhile: "Running programs are lost; typing waits until it reconnects." What happens after
-  the last attempt is in the status line's tooltip, not a further sentence.
+  does meanwhile: "Running programs are lost; input is paused: keys you press now are not sent."
+  Never "typing waits": keys are dropped, not held for later (#9117). What happens after the last
+  attempt is in the status line's tooltip, not a further sentence.
 - **A serial device that is unplugged** is waited for, not counted down (#7111). The reason
   leads, in two lines (#7454): "**Waiting for ttyUSB0** It is not present on this computer." (or
   `on "pi"` for a device on a remote agent), then "termiHub reopens it when you plug it back in;
-  typing waits until it is back." No countdown, no attempt count, no **Retry now**, and no agent-reattach
+  input is paused: keys you press now are not sent." No countdown, no attempt count, no **Retry now**, and no agent-reattach
   sentence: the agent link is fine. It offers **Stop reconnecting**. The wait has no limit.
   The raw backend reason ("Serial port /dev/ttyUSB0 is not present.") is not a third line; it
   sits in the status line's tooltip (#7484). When the device is back, the scrollback gets

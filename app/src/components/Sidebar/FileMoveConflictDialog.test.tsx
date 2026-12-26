@@ -4,8 +4,10 @@ import { createRoot, Root } from "react-dom/client";
 import { FileMoveConflictDialog } from "./FileMoveConflictDialog";
 import type {
   PendingFileBatchConflict,
+  PendingFileMoveConflict,
   PendingFileWriteConflict,
 } from "@/hooks/useFileMoveTransfer";
+import type { FileEntry } from "@/types/connection";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -223,5 +225,145 @@ describe("FileMoveConflictDialog 'Do the same for the rest' contrast (#6621)", (
     const rule = css.match(/\.ui-confirm__ask-again \{([^}]*)\}/)?.[1] ?? "";
     expect(rule).toContain("color: var(--text-primary);");
     expect(rule).not.toContain("--text-secondary");
+  });
+});
+
+describe("FileMoveConflictDialog folder merge wording (#9132)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    vi.clearAllMocks();
+  });
+
+  const title = () => dialog().querySelector(".ui-modal__title, h2")?.textContent ?? "";
+  const buttons = () =>
+    Array.from(dialog().querySelectorAll(".ui-modal__foot button")).map((b) => b.textContent);
+  const show = (pending: React.ComponentProps<typeof FileMoveConflictDialog>["pending"]) =>
+    render(
+      <FileMoveConflictDialog
+        pending={pending}
+        onConfirm={vi.fn()}
+        onKeepBoth={vi.fn()}
+        onCancel={vi.fn()}
+        onBatchAnswer={vi.fn()}
+      />
+    );
+
+  const folderUpload: PendingFileWriteConflict = {
+    kind: "write",
+    verb: "Upload",
+    destDir: "/srv",
+    name: "projects",
+    conflicts: ["projects"],
+    keepBothName: "projects (1)",
+    mergesFolder: true,
+  };
+
+  it("asks a single folder upload to merge, not replace", () => {
+    show(folderUpload);
+    expect(title()).toBe("Merge into \u201cprojects\u201d?");
+    expect(dialog().textContent).toContain(
+      "Files with the same name inside it will be replaced; other files there stay."
+    );
+    expect(dialog().textContent).not.toMatch(/Replace it/);
+    expect(buttons()).toEqual(["Skip", "Keep both", "Merge"]);
+  });
+
+  it("asks a batch's per-item folder prompt to merge", () => {
+    show({ ...folderUpload, batch: { index: 1, total: 2 } });
+    expect(title()).toBe("Merge into \u201cprojects\u201d?");
+    expect(buttons()).toEqual(["Cancel upload", "Skip", "Keep both", "Merge"]);
+  });
+
+  it("keeps a file upload's replace wording", () => {
+    show({ ...folderUpload, name: "a.txt", conflicts: ["a.txt"], mergesFolder: undefined });
+    expect(title()).toBe("Upload and replace?");
+    expect(dialog().textContent).toContain("Replace it or keep both");
+    expect(buttons()).toEqual(["Skip", "Keep both", "Upload and replace"]);
+  });
+
+  it("keeps the replace wording when the folder could not be checked", () => {
+    show({ ...folderUpload, conflicts: null });
+    expect(title()).toBe("Upload and replace?");
+  });
+
+  const pickReplace = () =>
+    act(() => {
+      (
+        document.querySelector('[data-testid="file-batch-conflict-replace"]') as HTMLElement
+      ).click();
+    });
+  const confirmLabel = () => buttons().pop();
+
+  it("names folders as merged in the batch question", () => {
+    show({ ...batch, total: 2, conflicts: ["src", "docs"], folders: ["src", "docs"] });
+    expect(dialog().textContent).toContain("Merge them");
+    expect(dialog().textContent).not.toContain("Replace them");
+    expect(dialog().textContent).toContain("Folders are merged");
+    pickReplace();
+    expect(confirmLabel()).toBe("Merge");
+  });
+
+  it("says replace files, merge folders for a mixed batch", () => {
+    show({ ...batch, total: 2, conflicts: ["a.txt", "src"], folders: ["src"] });
+    expect(dialog().textContent).toContain("Replace files, merge folders");
+    pickReplace();
+    expect(confirmLabel()).toBe("Replace and merge");
+  });
+
+  it("keeps a file batch's replace wording", () => {
+    show({ ...batch, total: 2 });
+    expect(dialog().textContent).toContain("Replace them");
+    expect(dialog().textContent).not.toContain("merge");
+    pickReplace();
+    expect(confirmLabel()).toBe("Upload and replace");
+  });
+
+  const dir = (name: string, isDirectory: boolean): FileEntry => ({
+    name,
+    path: `/home/${name}`,
+    isDirectory,
+    size: 0,
+    modified: "",
+    permissions: null,
+    writable: null,
+  });
+  const copy: PendingFileMoveConflict = {
+    entries: [dir("projects", true)],
+    destDir: "/srv",
+    operation: "copy",
+    conflicts: ["projects"],
+    folders: ["projects"],
+  };
+
+  it("asks a folder copy or paste to merge", () => {
+    show(copy);
+    expect(title()).toBe("Merge into \u201cprojects\u201d?");
+    expect(buttons()).toEqual(["Cancel", "Merge"]);
+    show({ ...copy, fromClipboard: true });
+    expect(title()).toBe("Merge into \u201cprojects\u201d?");
+  });
+
+  it("says replace files and merge folders for a mixed copy", () => {
+    show({
+      ...copy,
+      entries: [dir("a.txt", false), dir("projects", true)],
+      conflicts: ["a.txt", "projects"],
+    });
+    expect(title()).toBe("Replace files and merge folders?");
+    expect(buttons()).toEqual(["Cancel", "Replace and merge"]);
+  });
+
+  it("keeps a file copy's replace wording", () => {
+    show({ ...copy, entries: [dir("a.txt", false)], conflicts: ["a.txt"], folders: undefined });
+    expect(title()).toBe("Copy and replace?");
+    expect(dialog().textContent).toContain("Replace it?");
+    expect(buttons()).toEqual(["Cancel", "Copy and replace"]);
   });
 });

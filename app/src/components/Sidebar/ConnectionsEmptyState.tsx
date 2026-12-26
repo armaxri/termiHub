@@ -37,9 +37,10 @@ export interface ConnectionsEmptyStateProps {
    */
   onImport?: () => void;
   /**
-   * The main area is showing the empty-window welcome, whose "New connection"
-   * is the one primary button on screen (#6578): this card's button steps down
-   * to secondary, so the two surfaces never offer two primaries.
+   * The main area is showing the first-run welcome, which holds the one pitch
+   * and the one set of first steps (#6578, #9106): the card collapses to the
+   * compact line, so the two surfaces never repeat each other side by side.
+   * The full card returns once the window holds a tab.
    */
   primaryInWindow?: boolean;
 }
@@ -53,12 +54,13 @@ export interface ConnectionsEmptyStateProps {
  * switch (#5954).
  *
  * Under the button, "Import from another tool…" leads to the importers for
- * `~/.ssh/config`, MobaXterm and inventory files (#6578). While the main area
- * shows the empty-window welcome, that welcome holds the one primary button.
+ * `~/.ssh/config`, MobaXterm and inventory files (#6578).
  *
- * When the sidebar already shows other content (remote agents), the card
- * collapses to one line, so it stops dominating the column. That line carries
- * no link of its own: the header's "New ▾" menu sits right above it (#5848).
+ * The card collapses to one line when the sidebar already shows other content
+ * (remote agents), so it stops dominating the column, and while the main area
+ * shows the first-run welcome, which already makes the pitch and offers the
+ * first steps (#9106). That line carries no link of its own: the header's
+ * "New ▾" menu sits right above it (#5848).
  */
 export function ConnectionsEmptyState({
   onNewConnection,
@@ -67,7 +69,7 @@ export function ConnectionsEmptyState({
   primaryInWindow = false,
 }: ConnectionsEmptyStateProps) {
   const types = useConnectionTypesList();
-  if (compact) {
+  if (compact || primaryInWindow) {
     return (
       <EmptyState
         className="connections-empty--compact"
@@ -95,8 +97,7 @@ export function ConnectionsEmptyState({
       title="No connections yet"
       purpose={connectionsPurpose(types)}
       data-testid="connections-empty-state"
-      primaryAction={primaryInWindow ? undefined : newConnection}
-      secondaryAction={primaryInWindow ? newConnection : undefined}
+      primaryAction={newConnection}
       link={
         onImport && {
           label: importFromTool.label,

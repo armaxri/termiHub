@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Usb, WifiOff } from "lucide-react";
 import { connectionIdentityForTabId, useAppStore } from "@/store/appStore";
 import { currentAgentsView } from "@/store/agentsBridge";
@@ -64,17 +64,6 @@ function lowerFirst(text: string): string {
 }
 
 /**
- * Whether a keydown is "typing" — a key the user expects to reach the shell.
- * Modifier shortcuts (copy, select-all, app shortcuts) and bare modifiers are
- * not, so selecting and copying the scrollback never trips the nudge.
- */
-function isTypingKey(e: KeyboardEvent): boolean {
-  if (e.metaKey || e.ctrlKey || e.altKey) return false;
-  if (e.key.length === 1) return true;
-  return e.key === "Enter" || e.key === "Backspace" || e.key === "Delete" || e.key === "Tab";
-}
-
-/**
  * Non-blocking reconnect strip (#5179): shown at the top of the terminal while a
  * reconnect is running, instead of the full-inset blurred overlay. The scrollback
  * underneath stays scrollable and selectable, so the user can read and copy the
@@ -87,9 +76,9 @@ function isTypingKey(e: KeyboardEvent): boolean {
  * lost) keep the full {@link TerminalDisconnectOverlay}.
  *
  * Input: the dropped session has no backend while the loop runs, so keystrokes
- * typed into the terminal are discarded — as they were behind the old overlay.
- * The strip says so up front and, when the user types anyway, highlights the
- * note and announces it once, so typing never silently goes nowhere.
+ * typed into the terminal are not sent (never held for later). The strip says
+ * so up front and, when a key is dropped anyway, emphasises the note while the
+ * shared notice pulses and the announcer says what was not sent (#9117).
  */
 export function TerminalReconnectStrip({
   tabId,
@@ -102,8 +91,6 @@ export function TerminalReconnectStrip({
   // loop runs, so the heading says "Server closed the connection" rather than
   // a generic "Connection lost" when the backend knows.
   const { endCause } = useProjectedSessionLifecycle(tabId);
-  // The strip's root, to tell typing in the terminal from keys on the strip.
-  const stripRef = useRef<HTMLDivElement>(null);
   const waiting = auto?.phase === "waiting";
   // Waiting for an unplugged serial device (#7111): no countdown and no attempt
   // limit; the loop checks every second and reopens it once it is back.
@@ -137,22 +124,12 @@ export function TerminalReconnectStrip({
     retryAutoReconnectNow(tabId);
   }, [tabId, retryAutoReconnectNow]);
 
-  // Typing into this tab's terminal while the loop runs: flag it so the note is
-  // emphasised and announced. Scoped to the strip's own terminal slot
-  // and excluding the strip itself, so Cancel's keyboard use never trips it.
+  // A key the terminal did not send while the loop runs (#9117): the note is
+  // emphasised from then on. The terminal reports the drop itself, so keys on
+  // the strip (Cancel) and copy shortcuts never trip it.
   const [typedWhilePaused, setTypedWhilePaused] = useState(false);
-  useEffect(() => {
-    if (!inLoop) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      const strip = stripRef.current;
-      const slot = strip?.closest(".terminal-container") ?? strip?.parentElement;
-      const target = e.target;
-      if (!strip || !slot || !(target instanceof Node)) return;
-      if (!slot.contains(target) || strip.contains(target)) return;
-      if (isTypingKey(e)) setTypedWhilePaused(true);
-    };
-    document.addEventListener("keydown", onKeyDown, true);
-    return () => document.removeEventListener("keydown", onKeyDown, true);
+  const handleInputDropped = useCallback(() => {
+    if (inLoop) setTypedWhilePaused(true);
   }, [inLoop]);
 
   const attemptLabel =
@@ -216,7 +193,6 @@ export function TerminalReconnectStrip({
   // An agent-hosted device that went away is a device drop, not an agent link
   // drop (#7454): it reads like a direct serial tab, with no reattach sentence.
   const detailTransport = transport === "agent" && cause === "device" ? "serial" : transport;
-  const inputPausedNote = waitingForDevice ? t("drop.deviceWait.typingPaused") : INPUT_PAUSED_NOTE;
   // While it waits for the device, the status line already says it is missing:
   // the raw cause (an agent reports "Serial port … is not present.") moves into
   // the status line's tooltip, beside the full path, instead of a third line
@@ -230,7 +206,7 @@ export function TerminalReconnectStrip({
   const noteLead = waitingForDevice
     ? t("drop.deviceWait.reopens")
     : reconnectDetailFor(detailTransport, devicePath && serialDeviceName(devicePath));
-  const typingClause = lowerFirst(inputPausedNote);
+  const typingClause = lowerFirst(INPUT_PAUSED_NOTE);
   const status = !auto
     ? reconnectStatusFor(transport)
     : waitingForDevice
@@ -250,7 +226,6 @@ export function TerminalReconnectStrip({
         waitingForDevice ? `${heading}. ${status}` : `${heading} ${attemptLabel}.`,
         // The device wait's status line already says why (#7454).
         waitingForDevice ? null : reasonNote,
-        typedWhilePaused ? inputPausedNote : null,
       ]
         .filter(Boolean)
         .join(" ")
@@ -258,7 +233,7 @@ export function TerminalReconnectStrip({
 
   return (
     <TerminalPaneNotice
-      rootRef={stripRef}
+      onInputDropped={handleInputDropped}
       // The root id is shared with the session-end strip so the system-test
       // harness finds "the disconnect notice" for every variant.
       data-testid="terminal-disconnect-overlay"

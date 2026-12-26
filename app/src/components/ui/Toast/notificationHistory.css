@@ -58,21 +58,46 @@
   font-weight: var(--font-weight-medium);
 }
 
+/* The toast's own description, Details and link (`toastDescription`, #9109). */
 .th-notification-history__description {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
   color: var(--text-secondary);
   font-size: var(--font-size-sm);
-  /* A toast's details follow its description, a line each (#7197). */
-  white-space: pre-line;
 }
 
-.th-notification-history__time {
+.th-notification-history__when {
   grid-area: time;
-  color: var(--text-muted);
-  font-size: var(--font-size-xs);
+  display: flex;
+  align-items: baseline;
+  gap: var(--spacing-xs);
   white-space: nowrap;
 }
 
-.th-notification-history__action {
+.th-notification-history__time {
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+}
+
+/* How many times the same notification came (#9109). */
+.th-notification-history__count {
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+}
+
+/* The toast's buttons, in its order: the decline before the action (#9110). */
+.th-notification-history__actions {
   grid-area: action;
-  justify-self: start;
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+}
+
+/* An offer bound to its moment that has passed: "Undo no longer available". */
+.th-notification-history__expired {
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+  font-style: italic;
 }

@@ -1,9 +1,15 @@
 import { toast } from "@/components/ui";
-import { ReopenTabPayload, type ConnectionConfig } from "@/types/terminal";
-import { forgetClosedTabs, takeLastClosedTab } from "@/utils/closedTabStack";
+import type { ConnectionConfig, ReopenTabOrigin, ReopenTabPayload } from "@/types/terminal";
+import {
+  isUnreopenable,
+  setReopenClosedTabHandler,
+  takeClosedTabs,
+  takeLastClosedTab,
+} from "@/utils/closedTabStack";
+import { findLeaf, findLeafByTab, getAllLeaves } from "@/utils/panelTree";
 
 export { reopenPayloadForTab } from "@/utils/closedTabStack";
-import { useAppStore } from "@/store/appStore";
+import { getComposedLayout, useAppStore } from "@/store/appStore";
 
 /**
  * The config a reopened tab starts with (#6161): the closed tab's, without the
@@ -17,13 +23,30 @@ export function reopenConfig(config: ConnectionConfig): ConnectionConfig {
   return { ...config, config: rest } as ConnectionConfig;
 }
 
-/** Reopen the newest closed tab (#6161); `false` when there is none. */
+/** Why a closed tab did not come back (#9149): its kind cannot be opened again. */
+export function cannotReopenMessage(title: string): string {
+  return `“${title}” can't be reopened`;
+}
+
+/**
+ * Reopen the newest closed tab (#6161); `false` when there is none. When the
+ * newest is a tab that cannot come back (#9149), it says so instead of
+ * reopening an older tab; the next Reopen takes the one before.
+ */
 export function reopenLastClosedTab(): boolean {
-  const payload = takeLastClosedTab();
-  if (!payload) return false;
-  reopenAll([payload]);
+  const entry = takeLastClosedTab();
+  if (!entry) return false;
+  if (isUnreopenable(entry)) {
+    // toast-policy: explains-outcome — the key reopened nothing, and says why
+    toast.info(cannotReopenMessage(entry.title), { testId: "reopen-tab-unavailable" });
+    return false;
+  }
+  reopenAll([entry]);
   return true;
 }
+
+// The tab menu offers it without importing the store (#9149).
+setReopenClosedTabHandler(() => void reopenLastClosedTab());
 
 /**
  * The one id every "Closed … / Reopen" toast shares (#5828), so closing several
@@ -82,16 +105,91 @@ export function reopenToastDescription(closed: readonly ReopenTabPayload[]): str
   return more > 0 ? `${listed.join(", ")} +${more} more` : listed.join(", ");
 }
 
-/** Open a fresh tab for each of `closed`, in the order they were closed. */
-function reopenAll(closed: readonly ReopenTabPayload[]): void {
-  const { addTab } = useAppStore.getState();
-  // The shortcut does not reopen them again (#6161).
-  forgetClosedTabs(closed.map((p) => p.closedTabId));
-  for (const payload of closed) {
-    addTab(payload.title, payload.connectionType, reopenConfig(payload.config), {
-      contentType: "terminal",
-    });
+/** A reopened tab, and whether it went back into the panel it closed from. */
+interface Reopened {
+  id: string;
+  payload: ReopenTabPayload;
+  home: boolean;
+}
+
+/**
+ * The panel a closed tab goes back to (#9149): the one it closed from while it
+ * still exists, its tab group brought to the front; `undefined` otherwise.
+ */
+function originPanel(origin: ReopenTabOrigin | undefined): string | undefined {
+  if (!origin) return undefined;
+  const state = useAppStore.getState();
+  const layout = getComposedLayout(state);
+  if (findLeaf(layout.rootPanel, origin.panelId)) return origin.panelId;
+  const group = layout.tabGroups.find(
+    (g) => g.id === origin.tabGroupId && g.id !== layout.activeTabGroupId
+  );
+  if (!group || !findLeaf(group.rootPanel, origin.panelId)) return undefined;
+  state.setActiveTabGroup(group.id);
+  return origin.panelId;
+}
+
+/** The open Settings tab's id, if any: Settings is one tab. */
+function openSettingsTabId(): string | undefined {
+  const { rootPanel } = getComposedLayout(useAppStore.getState());
+  for (const leaf of getAllLeaves(rootPanel)) {
+    const tab = leaf.tabs.find((t) => t.contentType === "settings");
+    if (tab) return tab.id;
   }
+  return undefined;
+}
+
+/** Open `payload`'s tab again, in its own panel when that still exists. */
+function reopenOne(payload: ReopenTabPayload): Reopened | null {
+  const panelId = originPanel(payload.origin);
+  const state = useAppStore.getState();
+  if (payload.tab?.contentType === "settings" && openSettingsTabId()) {
+    state.openSettingsTab();
+    return null;
+  }
+  if (payload.tab) {
+    const id = state.openReopenedTab(payload.tab, panelId);
+    if (!id) return null;
+    if (payload.color) state.setTabColor(id, payload.color);
+    return { id, payload, home: !!panelId };
+  }
+  const id = state.addTab(payload.title, payload.connectionType, reopenConfig(payload.config), {
+    contentType: "terminal",
+    ...(panelId ? { panelId } : {}),
+    ...(payload.color ? { terminalOptions: { color: payload.color } } : {}),
+  });
+  return { id, payload, home: !!panelId };
+}
+
+/** Pin a reopened tab again and move it back to its place in its panel (#9149). */
+function restorePlace({ id, payload, home }: Reopened): void {
+  const state = useAppStore.getState();
+  if (payload.pinned) state.setTabPinned(id, true);
+  if (!home || !payload.origin) return;
+  const leaf = findLeafByTab(getComposedLayout(useAppStore.getState()).rootPanel, id);
+  if (!leaf) return;
+  const from = leaf.tabs.findIndex((t) => t.id === id);
+  const to = Math.min(payload.origin.index, leaf.tabs.length - 1);
+  if (from !== to) useAppStore.getState().reorderTabs(leaf.id, from, to);
+}
+
+/**
+ * Open a fresh tab for each of `closed`, in the order they were closed. Each
+ * returns to the panel, place, colour and pin it had (#9149), as the close
+ * recorded them; the places are restored newest close first, which undoes
+ * the closes in turn.
+ */
+function reopenAll(closed: readonly ReopenTabPayload[]): void {
+  // The shortcut does not reopen them again (#6161); what their close
+  // recorded (place, colour, pin) is used for the toast's Reopen too.
+  const recorded = takeClosedTabs(closed.map((p) => p.closedTabId));
+  const reopened: Reopened[] = [];
+  for (const payload of closed) {
+    const full = (payload.closedTabId && recorded.get(payload.closedTabId)) || payload;
+    const tab = reopenOne(full);
+    if (tab) reopened.push(tab);
+  }
+  for (const tab of [...reopened].reverse()) restorePlace(tab);
 }
 
 /**
@@ -145,6 +243,8 @@ export function showReopenToast(payload: ReopenTabPayload | null): void {
     action: {
       label: closed.length === 1 ? "Reopen" : "Reopen all",
       testId: "reopen-tab-toast-action",
+      // Bound to its window: Recent notifications says when it has passed (#9109).
+      expires: true,
       onClick: () => {
         // Only this toast's tabs: a later close starts a new batch.
         if (closedBatch === closed) resetReopenToastBatch();

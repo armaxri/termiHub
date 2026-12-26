@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { INPUT_DROPPED_EVENT } from "./inputDroppedEvent";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { Terminal as XTerm } from "@xterm/xterm";
@@ -386,6 +387,27 @@ describe("pasteToTerminal", () => {
 
     expect(mockReadClipboard).not.toHaveBeenCalled();
     expect(sendInput).not.toHaveBeenCalled();
+  });
+
+  it("says a paste into a terminal without a session was not sent (#9117)", async () => {
+    mockReadClipboard.mockClear();
+    vi.mocked(sendInput).mockClear();
+    const el = document.createElement("div");
+    const slot = document.createElement("div");
+    slot.appendChild(el);
+    const dropped = vi.fn();
+    slot.addEventListener(INPUT_DROPPED_EVENT, dropped);
+    act(() => {
+      registryActions.register("tab-paused", el, createMockXterm(), createMockFitAddon());
+    });
+
+    await act(async () => {
+      await registryActions.pasteToTerminal("tab-paused");
+    });
+
+    expect(mockReadClipboard).not.toHaveBeenCalled();
+    expect(sendInput).not.toHaveBeenCalled();
+    expect(dropped).toHaveBeenCalledTimes(1);
   });
 
   it("sends input exactly once per paste (no double-paste)", async () => {
