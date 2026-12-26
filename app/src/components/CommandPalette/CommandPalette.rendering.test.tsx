@@ -76,9 +76,10 @@ describe("CommandPalette", () => {
     it("shows the reason on the row, not only on hover", () => {
       typeInto("close tab");
       const reason = closeTab()?.querySelector(".command-palette__reason");
-      expect(reason?.textContent).toBe("No tab open");
+      // Through the shared blocked mark, as every row that cannot run (#9091).
+      expect(reason?.textContent).toBe("Blocked · No tab open");
       // Cut at its end and named in full on hover, by the shared primitive (#8737).
-      expect(reason?.querySelector(".ui-truncate")?.textContent).toBe("No tab open");
+      expect(reason?.querySelector(".ui-truncate")?.textContent).toBe("Blocked · No tab open");
       expect(closeTab()?.getAttribute("title")).toBeNull();
     });
 
@@ -88,7 +89,7 @@ describe("CommandPalette", () => {
       const row = closeTab()!;
       const describedBy = row.getAttribute("aria-describedby");
       expect(describedBy).toBeTruthy();
-      expect(document.getElementById(describedBy!)?.textContent).toBe("No tab open");
+      expect(document.getElementById(describedBy!)?.textContent).toBe("Blocked · No tab open");
       const status = document.querySelector('[data-testid="command-palette-unavailable"]');
       expect(status?.getAttribute("aria-live")).toBe("polite");
       expect(status?.textContent).toBe("Close tab: No tab open");

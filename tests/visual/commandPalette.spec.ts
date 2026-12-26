@@ -187,7 +187,8 @@ for (const viewport of [
         await expect(row).toHaveAttribute("aria-selected", "true");
         const reason = page.locator(id("command-palette-reason-command:jump-prev-prompt"));
         await expect(reason).toBeVisible();
-        await expect(reason).not.toHaveText("");
+        // The shared blocked mark, as every row that cannot run (#9091).
+        await expect(reason).toHaveText(/^Blocked · \S/);
         // Said to a screen reader as well.
         await expect(page.locator(id("command-palette-unavailable"))).toContainText(
           "Jump to previous prompt:"
@@ -306,6 +307,16 @@ for (const viewport of [
           "Raspberry Pi in the lab behind the office firewall"
         );
         await expect(disconnect.locator(".command-palette__target")).toHaveText("Disconnect");
+        // Its description is no reason: not drawn on the row, so the name is
+        // cut no shorter than its siblings' (#9091).
+        await expect(disconnect.locator(".command-palette__reason")).toHaveCount(0);
+        const labelWidth = async (key: string) =>
+          (await page
+            .locator(`${id(`command-palette-item-${key}`)} .command-palette__label`)
+            .boundingBox())!.width;
+        expect
+          .soft(await labelWidth("command:disconnect-agent-agent-lab"))
+          .toBeGreaterThanOrEqual((await labelWidth("agent:agent-lab")) - 1);
         await audit(page, PALETTE, "agent-actions");
         await shoot(page, "agent-actions");
 

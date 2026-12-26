@@ -136,7 +136,7 @@ describe("CommandPalette — files entries (#7099)", () => {
     const item = q("command-palette-item-command:browse-files-on");
     expect(item?.getAttribute("aria-disabled")).toBe("true");
     expect(q("command-palette-reason-command:browse-files-on")?.textContent).toBe(
-      "No saved connection can browse files"
+      "Blocked · No saved connection can browse files"
     );
   });
 });
