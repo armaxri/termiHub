@@ -187,7 +187,7 @@ describe("PaneNotice (#8040)", () => {
 
   it("has no axe violations", async () => {
     render({
-      subheading: "Running programs are lost; typing waits until it reconnects.",
+      subheading: "Running programs are lost; input is paused: keys you press now are not sent.",
       announce: "polite",
       actions: <button>Retry now</button>,
       onDismiss: () => {},

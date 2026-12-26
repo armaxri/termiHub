@@ -53,6 +53,7 @@ import {
 } from "./terminalSearchSteps";
 import { errorMessage } from "@/utils/errorMessage";
 import { clock } from "@/utils/clock";
+import { inputPauseReason, inputSessionOf, nudgeInputPaused } from "./inputReady";
 import {
   copyTerminalOutput,
   copyTerminalSelection,
@@ -696,11 +697,17 @@ export function TerminalPortalProvider({ children }: { children: ReactNode }) {
 
   const pasteToTerminal = useCallback(
     async (tabId: string, provided?: string) => {
-      const sessionId = sessionRegistryRef.current.get(tabId);
-      if (!sessionId) return;
-      // #3368: a window another window took this session over from sends it no
-      // input — paste included (the backend `send_input` guard drops it too).
-      if (useAppStore.getState().isSessionWindowEvicted(sessionId)) return;
+      // The one input rule (#9117, inputReady.ts): no live session, or another
+      // desktop / window took it over (#3368, the backend `send_input` guard
+      // drops it too), and the paste is not sent. It says so instead of doing
+      // nothing: the pane notice pulses and the screen reader hears it.
+      const registered = sessionRegistryRef.current.get(tabId) ?? null;
+      const sessionId = inputSessionOf(tabId, registered);
+      const paused = inputPauseReason(tabId, sessionId);
+      if (paused !== null || !sessionId) {
+        nudgeInputPaused(tabId, paused ?? "ended", registryRef.current.get(tabId));
+        return;
+      }
 
       // Drop a bounced/duplicated paste trigger: on Windows a single right-click
       // can deliver the paste signal twice a few ms apart, pasting the clipboard

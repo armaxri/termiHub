@@ -1176,7 +1176,8 @@ const en = {
   "drop.note.telnet": "The remote state is not restored",
   "drop.note.agent": "The termiHub remote agent reattaches the session if it still runs",
   "drop.note.other": "Running programs are lost",
-  "drop.note.typing": "Typing waits until it reconnects.",
+  // Keys typed while input is paused are dropped, never held (#9117).
+  "drop.note.typing": "Input is paused: keys you press now are not sent.",
   "drop.separator.serial": "— device disconnected {time} —",
   "drop.separator.network": "— connection lost {time} —",
   // The user ended the link: a tab or agent Disconnect (#5959).
@@ -1323,6 +1324,17 @@ const en = {
   "drop.end.enterRestart": "Press Enter to restart.",
   // A failed reconnect's strip retries on Enter, as its Retry button does (#8496).
   "drop.end.enterRetry": "Press Enter to retry.",
+  // "Session lost" starts a new shell on Enter, as its button does (#9117).
+  "drop.end.enterNewShell": "Press Enter to start a new shell.",
+  // Why a terminal's input is paused (#9117): the reason the menu's Paste
+  // gives, and what the screen reader hears when a key was not sent.
+  "input.paused.reconnecting": "The session is reconnecting",
+  "input.paused.ended": "The session has ended",
+  "input.paused.evicted": "Another window or computer controls this session",
+  "input.notSent.reconnecting": "Not sent: “{tab}” is reconnecting.",
+  "input.notSent.ended": "Not sent: “{tab}” has ended.",
+  "input.notSent.evicted": "Not sent: another window or computer controls “{tab}”.",
+  "input.tab": "the terminal",
   "drop.heading.server": "Server closed the connection — reconnecting…",
   "drop.heading.timeout": "Connection timed out — reconnecting…",
   "drop.autoReconnectOff":
@@ -1344,7 +1356,6 @@ const en = {
   "drop.deviceWait.missingOnAgent": "It is not present on “{agent}”.",
   "drop.deviceWait.missingOnUnknownAgent": "It is not present on the remote agent.",
   "drop.deviceWait.reopens": "termiHub reopens it when you plug it back in",
-  "drop.deviceWait.typingPaused": "Typing waits until it is back.",
   // ── Serial port scan prefixes (Settings ▸ Serial, #5712) ───────────────
   // The /dev prefix scan only runs on Linux; elsewhere the list is folded.
   "serialPrefixes.offLinux.note":

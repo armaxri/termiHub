@@ -73,7 +73,9 @@ describe("TerminalDisconnectOverlay — transport-specific wording", () => {
     const text = container.textContent ?? "";
     expect(text).toContain("Device disconnected — reconnecting…");
     // #5831: the device's short name, the full path in the tooltip.
-    expect(text).toContain("Waiting for ttyUSB0; typing waits until it reconnects.");
+    expect(text).toContain(
+      "Waiting for ttyUSB0; input is paused: keys you press now are not sent."
+    );
     expect(
       container.querySelector("[data-testid='terminal-reconnect-detail']")?.getAttribute("title")
     ).toBe("/dev/ttyUSB0");
@@ -85,7 +87,7 @@ describe("TerminalDisconnectOverlay — transport-specific wording", () => {
     await renderWith(loop);
     const detail = container.querySelector("[data-testid='terminal-reconnect-detail']");
     expect(detail?.textContent).toBe(
-      "Running programs are lost; typing waits until it reconnects."
+      "Running programs are lost; input is paused: keys you press now are not sent."
     );
     expect(container.textContent).not.toMatch(/agent/i);
   });

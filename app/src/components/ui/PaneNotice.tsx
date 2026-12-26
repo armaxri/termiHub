@@ -98,6 +98,11 @@ export interface PaneNoticeProps {
   placement?: "pinned" | "inline" | "stacked";
   /** Why the notice shows, as `data-cause`. */
   cause?: string;
+  /**
+   * Draw the attention pulse (#9117): something the notice explains just
+   * happened again (a key typed into a paused terminal was not sent).
+   */
+  attention?: boolean;
 }
 
 /**
@@ -142,6 +147,7 @@ export function PaneNotice({
   variant,
   cause,
   placement = "pinned",
+  attention = false,
 }: PaneNoticeProps): React.ReactElement {
   const contentRef = useRef<HTMLDivElement>(null);
   const actionsRef = useRef<HTMLDivElement>(null);
@@ -168,10 +174,11 @@ export function PaneNotice({
   return (
     <div
       ref={rootRef}
-      className={`ui-pane-notice ui-pane-notice--${tone}${placement === "pinned" ? "" : ` ui-pane-notice--${placement}`}`}
+      className={`ui-pane-notice ui-pane-notice--${tone}${placement === "pinned" ? "" : ` ui-pane-notice--${placement}`}${attention ? " ui-pane-notice--attention" : ""}`}
       data-testid={dataTestId}
       data-variant={variant}
       data-cause={cause}
+      data-attention={attention ? "true" : undefined}
       role="region"
       aria-labelledby={headingId}
       aria-describedby={describedByIds}

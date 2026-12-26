@@ -122,7 +122,7 @@ describe("reconnect strip — waiting for the device (#7111)", () => {
     const lines = container.querySelectorAll(".ui-pane-notice__body > *");
     expect(lines).toHaveLength(2);
     expect(lines[1].textContent).toBe(
-      "termiHub reopens it when you plug it back in; typing waits until it is back."
+      "termiHub reopens it when you plug it back in; input is paused: keys you press now are not sent."
     );
     // The port's absence is the status line: no repeated "Last attempt" line.
     expect(byTestId("terminal-reconnect-last-attempt-reason")).toBeNull();
@@ -213,7 +213,7 @@ describe("reconnect strip — waiting for the device (#7111)", () => {
       endCause: "device_gone",
     });
     const detail = byTestId("terminal-reconnect-detail")?.textContent ?? "";
-    expect(detail).toBe("Waiting for ttyUSB0; typing waits until it reconnects.");
+    expect(detail).toBe("Waiting for ttyUSB0; input is paused: keys you press now are not sent.");
     expect(container.textContent).not.toContain("remote agent reattaches");
   });
 

@@ -127,6 +127,16 @@ import {
 import { createShellRedrawWait } from "./shellRedrawWait";
 import { getRenderedCellWidth, remeasureCharSize } from "./xtermDimensions";
 import { trackUserInput } from "./xtermUserInput";
+import {
+  applyInputCursor,
+  forgetInputNudge,
+  forgetTerminalInputSession,
+  inputPauseReason,
+  nudgeInputPaused,
+  setTerminalInputSession,
+  watchInputPause,
+  type InputPauseReason,
+} from "./inputReady";
 import { fanOutBroadcastInput, looksLikeTerminalReply } from "./broadcastInput";
 import { attachTerminalMouseClipboard } from "./terminalMouseClipboard";
 import { attachTerminalWheelZoom } from "./terminalWheelZoom";
@@ -462,6 +472,9 @@ export function Terminal({
   const thumbRef = useRef<HTMLDivElement | null>(null);
   const scrollbarRef = useRef<TerminalScrollbarController | null>(null);
   const xtermRef = useRef<XTerm | null>(null);
+  // The paused-input cursor (#9117): whether input is paused, and how to apply it.
+  const cursorPausedRef = useRef(false);
+  const applyCursorRef = useRef<() => void>(() => {});
   const fitAddonRef = useRef<FitAddon | null>(null);
   // Per-terminal syntax-highlighting engine (epic #1696). Created alongside the
   // xterm instance and disposed on the same boundary, so a reconnect (retryCount
@@ -1092,6 +1105,7 @@ export function Terminal({
 
         sessionIdRef.current = sessionId;
         registerSession(tabId, sessionId);
+        setTerminalInputSession(tabId, sessionId);
 
         // An agent tab's client reconnect may have resumed the tab's own
         // session (#5953): repaint its scrollback and say so.
@@ -1533,6 +1547,7 @@ export function Terminal({
             // Notify sandboxed frontend-plugin protocol parsers the session ended (#1998).
             sandboxNotifySessionEnd(sessionId);
             sessionIdRef.current = null;
+            setTerminalInputSession(tabId, null);
             unregisterSession(tabId);
             store.setTerminalExited(tabId, { code: exitCode, reason }, endCause);
             const persistent = Boolean(persistentConnectionIdRef.current);
@@ -1570,13 +1585,22 @@ export function Terminal({
         // keystroke and is not recorded (#5818).
         const userInput = trackUserInput(xterm);
         const readPrompt: PromptReader = (then) => readTerminalPrompt(tabId, then);
+        // A key the paused terminal does not send says so (#9117): the pane
+        // notice pulses and the screen reader hears it. Only the user's keys:
+        // the terminal's own replies go nowhere quietly.
+        const dropTyped = (reason: InputPauseReason, fromUser: boolean) => {
+          if (fromUser) nudgeInputPaused(tabId, reason, terminalElRef.current);
+        };
         const sendTyped = (data: string, fromUser = true) => {
-          // (single-attach): another desktop/window controls this session
-          // — never send it input until the user explicitly reclaims it.
-          if (isTabEvicted(tabId)) return;
-          // #3368: another *window* took this session over — same rule, window-
-          // local. The backend drops it too; this keeps the evicted view inert.
-          if (useAppStore.getState().isSessionWindowEvicted(sessionIdRef.current)) return;
+          // The one input rule (#9117, inputReady.ts). Taken over by another
+          // desktop (single-attach) or window (#3368): never send it input until
+          // the user explicitly reclaims it. The backend drops it too; this
+          // keeps the evicted view inert.
+          const paused = inputPauseReason(tabId, sessionIdRef.current);
+          if (paused === "evicted") {
+            dropTyped(paused, fromUser);
+            return;
+          }
           lastInputTimeRef.current = clock.now();
           const store = useAppStore.getState();
           // Broadcast fan-out (#1955): when this terminal is the active
@@ -1602,7 +1626,7 @@ export function Terminal({
             // Tap the input stream for recording (#1674) once, for the source's
             // keystrokes only. No-op unless this terminal is recorded.
             if (fromUser) store.recordInput(tabId, data, readPrompt);
-          } else if (sessionIdRef.current) {
+          } else if (sessionIdRef.current && paused === null) {
             // Line-ending translation (Enter / paste) happens in the backend
             // send_input choke point using the session's configured ending.
             // xterm also emits focus reports and query replies here, which can
@@ -1615,6 +1639,9 @@ export function Terminal({
             // PTY here (a paste goes through pasteToTerminal), so this captures
             // input only. No-op unless this terminal is recorded.
             if (fromUser) store.recordInput(tabId, data, readPrompt);
+          } else {
+            // No live session (reconnecting, ended, lost): the key is not sent.
+            dropTyped(paused ?? "ended", fromUser);
           }
         };
         // Local echo (#7110): start from the connection's setting, and let the
@@ -1807,6 +1834,7 @@ export function Terminal({
             // session is destroyed. Deterministic ordering, not a 50ms guess.
             const sid = sessionIdRef.current;
             sessionIdRef.current = null;
+            setTerminalInputSession(tabId, null);
             const token = { cancelled: false };
             pendingCloseRef.current = token;
             queueMicrotask(() => {
@@ -2264,6 +2292,11 @@ export function Terminal({
           markTerminalRefocusPending(tabId);
           useAppStore.getState().reconnectTerminal(tabId);
         },
+        isSessionLostUp: () => currentSessionView()[tabId]?.status === "sessionLost",
+        startNewShell: () => {
+          markTerminalRefocusPending(tabId);
+          useAppStore.getState().startFreshShellForTab(tabId);
+        },
         copySelection: () => copySelectionToClipboard(tabId),
         paste: () => pasteToTerminal(tabId),
         selectAll: () => xterm.selectAll(),
@@ -2348,6 +2381,7 @@ export function Terminal({
     }
 
     xtermRef.current = xterm;
+    applyCursorRef.current();
     fitAddonRef.current = fitAddon;
 
     // Wire to backend
@@ -2710,6 +2744,13 @@ export function Terminal({
 
   // A closed tab leaves no activity mark or bell history behind (#8360).
   useEffect(() => () => forgetTabActivity(tabId), [tabId]);
+  useEffect(
+    () => () => {
+      forgetTerminalInputSession(tabId);
+      forgetInputNudge(tabId);
+    },
+    [tabId]
+  );
 
   // Lease or release the WebGL context as the terminal enters or leaves the
   // screen (#4308). On mount the controller does not exist yet; the creation
@@ -2999,6 +3040,33 @@ export function Terminal({
     tabTextSize,
     tabId,
   ]);
+
+  // While input is paused (#9117) the cursor is hidden, so the pane no longer
+  // reads as a live prompt; it comes back as configured when input resumes.
+  // Applied imperatively (no React state): after the settings effect above,
+  // which resets the cursor and theme, and on every change of the rule.
+  applyCursorRef.current = () => {
+    const xterm = xtermRef.current;
+    if (!xterm) return;
+    applyInputCursor(xterm, cursorPausedRef.current, {
+      cursorBlink: tabTermOpts?.cursorBlink ?? cursorBlink ?? DEFAULT_CURSOR_BLINK,
+      cursorStyle: tabTermOpts?.cursorStyle ?? cursorStyle ?? DEFAULT_CURSOR_STYLE,
+      theme: getXtermTheme(),
+    });
+    if (cursorPausedRef.current) terminalElRef.current?.setAttribute("data-input-paused", "true");
+    else terminalElRef.current?.removeAttribute("data-input-paused");
+  };
+  useEffect(() => {
+    applyCursorRef.current();
+  }, [theme, cursorBlink, cursorStyle, tabTermOpts, highContrastTheme]);
+  useEffect(
+    () =>
+      watchInputPause(tabId, (reason) => {
+        cursorPausedRef.current = reason !== null;
+        applyCursorRef.current();
+      }),
+    [tabId]
+  );
 
   // Re-apply highlighting when the global config, the per-connection override, or
   // the per-session toggle changes on a live terminal. `applyHighlighting`
