@@ -385,6 +385,8 @@ describe("TerminalView — toolbar layout icons and the … menu (#5559, #5756)"
 
     expect(ids('[data-testid="terminal-view-toolbar-layout"]')).toEqual([
       "terminal-view-new-terminal",
+      // "+" and its shell menu are one split control (#8845).
+      "terminal-view-new-terminal-menu",
       "terminal-view-split-horizontal",
       "terminal-view-split-vertical",
       "terminal-view-close-panel",

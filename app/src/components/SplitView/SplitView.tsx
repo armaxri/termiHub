@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect, useRef, useMemo, lazy, Suspense } from "react";
 import { connectOverlayIdentity } from "@/utils/connectStages";
+import { getJumpHosts } from "@/utils/jumpHost";
 import { containerImageOf } from "@/utils/containerImage";
 import { Group, Panel, Separator, useGroupRef } from "react-resizable-panels";
 import {
@@ -625,6 +626,7 @@ export function SplitView() {
                   isVisible={true}
                   {...connectOverlayIdentity(zoomedTab.config)}
                   containerImage={containerImageOf(zoomedTab.config)}
+                  jumpHosts={getJumpHosts(zoomedTab.config)}
                   connectionId={zoomedTab.connectionId}
                 />
               ) : zoomedTab.contentType === "terminal" ? (
@@ -1217,6 +1219,7 @@ function LeafPanelView({ panel, setActivePanel, activeDragTab }: LeafPanelViewPr
                 isVisible={tab.id === panel.activeTabId && zoomedTabId !== tab.id}
                 {...connectOverlayIdentity(tab.config)}
                 containerImage={containerImageOf(tab.config)}
+                jumpHosts={getJumpHosts(tab.config)}
                 connectionId={tab.connectionId}
               />
             ) : (

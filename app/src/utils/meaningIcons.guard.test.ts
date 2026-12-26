@@ -1227,7 +1227,11 @@ const LOST_LINK_SURFACES: [string, RegExp][] = [
     /=\s*SESSION_END_ICONS\.link\b/,
   ],
   [path.join("components", "FileEditor", "EditorLinkBanner.tsx"), /<SessionLinkIcon\b/],
-  [path.join("components", "Sidebar", "FileBrowser.tsx"), /<SessionLinkIcon\b/],
+  // The file browser and the transfer view's remote pane (#8938) show the
+  // shared line, which draws it.
+  [path.join("components", "SessionLink", "sessionLinkNotice.tsx"), /<SessionLinkIcon\b/],
+  [path.join("components", "Sidebar", "FileBrowser.tsx"), /<SessionLinkLine\b/],
+  [path.join("components", "TransferView", "TransferPane.tsx"), /<SessionLinkLine\b/],
   [
     path.join("components", "Terminal", "TerminalDisconnectOverlay.tsx"),
     /SessionLostIcon\s*=\s*SESSION_END_ICONS\.link\b/,

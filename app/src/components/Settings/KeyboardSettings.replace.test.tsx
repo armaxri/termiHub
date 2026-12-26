@@ -145,14 +145,12 @@ describe("KeyboardSettings — confirmed reset / import with undo (#5375)", () =
       expect(byTestId("keybinding-unbind-open-settings")).toBeNull(); // still unbound
     });
 
-    it("resets at once when there are no custom bindings to lose", async () => {
+    it("is not offered when there are no custom bindings to lose (#8913)", async () => {
       clearOverrides();
       seedSettings({ keybindingOverrides: undefined });
       await renderComponent();
-      await click("keyboard-settings-reset-all");
 
-      expect(byTestId("confirm-keybinding-replace-dialog")).toBeNull();
-      expect(getOverrides()).toEqual([]);
+      expect(byTestId("keyboard-settings-reset-all")).toBeNull();
     });
   });
 

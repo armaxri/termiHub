@@ -1630,6 +1630,45 @@ describe("ConnectionEditor — SSH Jump Host section", () => {
         container.querySelector('[data-testid^="connection-editor-still-needed-"]')
       ).toBeNull();
     });
+
+    it("a Test failing at the jump host names it and goes to its field (#8889)", async () => {
+      installBackend({
+        save_connection: ({ connection }) => connection.id,
+        // The target's saved password, so the Test asks for nothing.
+        resolve_credential: () => "stored-pw",
+        test_connection: () => {
+          throw {
+            code: "dns",
+            message: "Jump host hop 1 (bastion.example.com:22): failed to lookup address",
+            details: {
+              jumpHost: { hop: 0, host: "bastion.example.com", port: 22, authRejected: false },
+            },
+          };
+        },
+      });
+      await renderFor(SSH_CONN_PASSWORD.id);
+      await flush();
+      await tickJumpHost();
+      setValue(input("jump-host-host-0"), "bastion.example.com");
+      setValue(input("jump-host-username-0"), "jumper");
+      await flush();
+
+      act(() => {
+        (query("connection-editor-test") as HTMLButtonElement).click();
+      });
+      await settleFrame();
+      await settleFrame();
+
+      expect(query("connection-editor-test-result")?.textContent).toContain(
+        "Jump host bastion.example.com:22 not found"
+      );
+      // The hop's address, not the target's Host.
+      const fix = query("connection-editor-test-fix") as HTMLButtonElement;
+      expect(fix.textContent).toBe("Go to Jump host address");
+      act(() => fix.click());
+      await settleFrame();
+      expect(document.activeElement).toBe(input("jump-host-host-0"));
+    });
   });
 });
 

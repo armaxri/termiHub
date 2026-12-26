@@ -33,6 +33,17 @@
   gap: var(--spacing-xxs);
 }
 
+/* "+" and its shell "▾" (#8845): one split control, the "▾" half narrow. */
+.terminal-view__split-button {
+  display: flex;
+  align-items: center;
+}
+
+.terminal-view__split-button .terminal-view__split-button-menu {
+  aspect-ratio: auto;
+  width: var(--icon-md);
+}
+
 .terminal-view__toolbar-separator {
   align-self: center;
   width: 1px;
