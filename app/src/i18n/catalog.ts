@@ -2738,8 +2738,9 @@ const en = {
   "agent.update.refused.signature.title": "v{version} was refused: signature check failed",
   // A bad signature means the offered file can't be trusted: setup installs a
   // copy this termiHub verifies itself (#8259), so the toast and the strip both say it.
+  // It names only a step the strip and the toast offer a button for (#9169).
   "agent.update.refused.signature.next":
-    "Set the agent up again from this termiHub to install a verified copy. Report this if it happens again.",
+    "Set the agent up again from this termiHub to install a verified copy.",
   "agent.update.refused.downgrade.title": "v{version} was not installed",
   "agent.update.refused.unauthorized.title": "v{version} was refused: not allowed",
   "agent.update.refused.noWriteAccess.title": "v{version} could not be installed: no write access",
@@ -2883,6 +2884,13 @@ const en = {
   "transfer.cancel.inPlace.tooltip":
     "Cancel. This server can't replace the file in one step, so the remote file may be left partly written.",
   "transfer.cancel.inPlace.label": "Cancel transfer (the remote file may be left partly written)",
+  // ... and a failed in-place upload says what it left behind (#9135).
+  "transfer.failed.inPlace.note":
+    "This server can't replace the file in one step, so the remote file may be left partly written. Retry to finish it.",
+  // A failed download keeps its partial for Retry (#9135); Remove discards it.
+  "transfer.failed.kept.note": "{size} kept to resume. Remove discards it.",
+  "transfer.failed.kept.diskFull.note":
+    "Free space, then Retry, or Remove to discard the {size} kept.",
   // Remote entries whose name is not one safe path component (#7293): a copy
   // skips them instead of writing outside the chosen folder.
   "transfer.unsafeName.skipped.title.one": "Couldn't copy “{name}”",

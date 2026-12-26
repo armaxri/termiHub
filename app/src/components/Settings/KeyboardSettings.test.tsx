@@ -72,7 +72,7 @@ describe("KeyboardSettings", () => {
       .mockReturnValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)");
     try {
       await renderComponent();
-      expect(container.textContent).toContain("Cmd+P / Cmd+Shift+P");
+      expect(container.textContent).toContain("Cmd+P / Shift+Cmd+P");
     } finally {
       ua.mockRestore();
     }
@@ -571,7 +571,7 @@ describe("KeyboardSettings", () => {
       expect(document.activeElement).toBe(bindingButton("toggle-sidebar"));
     });
 
-    it("clears a binding from record mode with Backspace and announces it", async () => {
+    it("clears a binding from record mode with Backspace, leaving the toast to speak", async () => {
       await renderComponent();
       startRecordingWith("toggle-sidebar", "Enter");
       await act(async () => {
@@ -580,11 +580,12 @@ describe("KeyboardSettings", () => {
       });
 
       expect(bindingButton("toggle-sidebar").getAttribute("data-unbound")).toBe("true");
-      expect(announcement()).toBe("Toggle sidebar shortcut cleared.");
+      // The Undo toast speaks it; the polite region stays silent (#9173, #9025).
+      expect(announcement()).toBe("");
       expect(document.activeElement).toBe(bindingButton("toggle-sidebar"));
     });
 
-    it("the dedicated Clear button clears, announces, and hands focus to the binding", async () => {
+    it("the dedicated Clear button clears and hands focus to the binding", async () => {
       await renderComponent();
       const clearBtn = container.querySelector<HTMLButtonElement>(
         '[data-testid="keybinding-unbind-toggle-sidebar"]'
@@ -597,7 +598,8 @@ describe("KeyboardSettings", () => {
       });
 
       expect(bindingButton("toggle-sidebar").getAttribute("data-unbound")).toBe("true");
-      expect(announcement()).toBe("Toggle sidebar shortcut cleared.");
+      // The Undo toast speaks it; the polite region stays silent (#9173, #9025).
+      expect(announcement()).toBe("");
       // The Clear button unmounts once nothing is bound — focus must not be lost.
       expect(document.activeElement).toBe(bindingButton("toggle-sidebar"));
     });

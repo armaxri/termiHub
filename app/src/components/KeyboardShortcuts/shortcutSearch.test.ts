@@ -109,10 +109,29 @@ describe("isKeyQuery (#9143)", () => {
 describe("formatKeyQuery (#9143)", () => {
   it("writes a key search as the app writes keys, modifiers first", () => {
     vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Macintosh)");
-    expect(formatKeyQuery("⌘⇧P")).toBe("Cmd+Shift+P");
+    expect(formatKeyQuery("⌘⇧P")).toBe("Shift+Cmd+P");
     expect(formatKeyQuery("strg umschalt w")).toBe("Ctrl+Shift+W");
-    expect(formatKeyQuery("p option")).toBe("Alt+P");
+    expect(formatKeyQuery("p option")).toBe("Option+P");
     expect(formatKeyQuery("f5")).toBe("F5");
     vi.restoreAllMocks();
+  });
+
+  it("names and orders the modifiers as macOS does, and as Windows/Linux do (#9144)", () => {
+    expect(formatKeyQuery("cmd shift alt ctrl k", true)).toBe("Ctrl+Option+Shift+Cmd+K");
+    expect(formatKeyQuery("alt shift ctrl k", false)).toBe("Ctrl+Shift+Alt+K");
+  });
+});
+
+describe("finding a key by its macOS name (#9144)", () => {
+  it("finds a key shown with Option by option, opt, alt and ⌥", () => {
+    for (const query of ["option", "opt w", "Option+Cmd+W", "alt cmd w", "⌥⌘W"]) {
+      expect(keyTextMatchesQuery("Option+Cmd+W", query), query).toBe(true);
+    }
+    expect(keyTextMatchesQuery("Option+Cmd+W", "option shift")).toBe(false);
+  });
+
+  it("finds a shortcut row shown with Option by option", () => {
+    expect(shortcutMatchesQuery(["Close panel"], ["Option+Cmd+W"], "option")).toBe(true);
+    expect(shortcutMatchesQuery(["Close panel"], ["Cmd+W"], "option")).toBe(false);
   });
 });

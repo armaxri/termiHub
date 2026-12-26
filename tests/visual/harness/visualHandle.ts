@@ -63,6 +63,11 @@ export interface VisualHandle {
    */
   setMonitors(view: unknown): void;
   /**
+   * Replace the `transfers` region's rows, by transfer id, and push them to
+   * the page (#9176): how a spec shows transfers of a session it opened.
+   */
+  setTransfers(queue: Record<string, unknown>): void;
+  /**
    * Mark a list's row as just saved from its editor (#8029): `list` is a
    * `SavedRowList`, `id` the row's saved-row key.
    */

@@ -30,11 +30,29 @@ use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, warn};
 
-use termihub_core::connection::{CertPrompt, GraphicalBackend};
+use termihub_core::connection::{CertPrompt, GraphicalBackend, NegotiatedSecurity};
 use termihub_core::errors::{ConnectFailureKind, SessionError};
 
 use crate::session::graphical_manager::redirect_context;
 use crate::session::rdp_trust_store::{RdpTrustStore, TrustLookup};
+
+/// What a successful Test connection learned beyond "established" (#9119):
+/// the `test_connection` command's result.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[serde(rename_all = "camelCase")]
+pub struct TestConnectionOutcome {
+    /// The security protocol a remote-desktop session negotiated, `null` for
+    /// every other connection. An RDP server in Auto mode may select plain TLS,
+    /// which skips CredSSP: the Test then reached the server but did not check
+    /// the credentials, so the editor must not say "Signed in".
+    #[cfg_attr(
+        test,
+        ts(type = "import(\"./NegotiatedSecurity\").NegotiatedSecurity | null")
+    )]
+    pub security: Option<NegotiatedSecurity>,
+}
 
 /// How long an interactive certificate review may stay unanswered before it is
 /// treated as a reject (#4510).

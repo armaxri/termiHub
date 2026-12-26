@@ -1,0 +1,12 @@
+/* A file transfer row's hint (#9145): what the row does, then why Export is off. */
+.file-transfer__line {
+  display: block;
+}
+
+.file-transfer__line + .file-transfer__line {
+  margin-top: var(--spacing-xs);
+}
+
+.file-transfer__reason {
+  color: var(--text-primary);
+}

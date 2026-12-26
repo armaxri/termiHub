@@ -845,6 +845,21 @@ impl LocalEnd {
         Ok(outcome)
     }
 
+    /// The refusal of a download whose remaining `needed` bytes cannot fit on
+    /// this computer (#9135), checked on the partial's filesystem before an
+    /// attempt writes it. `None` for an upload, or when it fits, or when the
+    /// OS does not say how much is free.
+    #[cfg_attr(
+        not(feature = "ssh"),
+        allow(dead_code, reason = "only the SFTP executor checks free space so far")
+    )]
+    pub(super) async fn space_refusal(&self, needed: u64) -> Option<String> {
+        self.replaces.as_ref()?;
+        let available = crate::files::free_space::local_available_async(&self.work_path()).await;
+        crate::files::free_space::shortfall(needed, available)
+            .map(|short| short.message("this computer"))
+    }
+
     /// Best-effort removal of a cancelled download's partial. The destination
     /// is never touched, and neither is an upload's source.
     pub(super) async fn discard(&self) {
@@ -1387,6 +1402,35 @@ mod tests {
     use crate::files::transfer::registry::TransferRegistry;
     use crate::files::transfer::{TransferDirection, TransferProgress, TransferStateTag};
     use std::sync::Mutex;
+
+    /// A download that cannot fit on this computer is refused before it
+    /// writes its partial (#9135); one that fits, and an upload's source,
+    /// are not.
+    #[cfg(feature = "ssh")]
+    #[tokio::test]
+    async fn a_download_that_cannot_fit_locally_is_refused() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let dest = dir.path().join("big.iso").to_string_lossy().into_owned();
+        let download = LocalEnd::new(true, &dest, "space").await;
+        let refusal = download.space_refusal(u64::MAX / 2).await;
+        assert!(
+            refusal
+                .as_deref()
+                .is_some_and(|r| r.starts_with("Not enough space on this computer: ")),
+            "{refusal:?}"
+        );
+        assert_eq!(download.space_refusal(1).await, None);
+        let upload = LocalEnd::new(false, &dest, "space").await;
+        assert_eq!(upload.space_refusal(u64::MAX / 2).await, None);
+    }
+
+    /// The engine abandons a quiet attempt after 60 s (#3567). The UI's stall
+    /// notice (#9176, `STALL_NOTICE_SECONDS` in the Transfer Queue) only warns
+    /// after 10 s without data; it must not shorten or replace this abort.
+    #[test]
+    fn stall_timeout_stays_sixty_seconds() {
+        assert_eq!(STALL_TIMEOUT, Duration::from_secs(60));
+    }
 
     fn fp(size: u64, mtime: u64) -> Option<SourceFingerprint> {
         Some(SourceFingerprint {

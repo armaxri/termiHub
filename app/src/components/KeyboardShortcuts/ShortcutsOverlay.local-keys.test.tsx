@@ -78,7 +78,7 @@ describe("ShortcutsOverlay — In lists and tabs (#6597)", () => {
     act(() => root.unmount());
     root = createRoot(container);
     render(MAC);
-    expect(kbds("tab-reorder")).toEqual(["Cmd+Shift+← / →"]);
+    expect(kbds("tab-reorder")).toEqual(["Shift+Cmd+← / →"]);
   });
 
   it("filters the group with the overlay's search", () => {

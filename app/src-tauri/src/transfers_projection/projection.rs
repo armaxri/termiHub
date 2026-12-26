@@ -24,9 +24,9 @@
 //! | -------------------------- | -------------------------- | -------------------------------------------- |
 //! | `transfer.seed`            | `{ seed }`                 | enqueue a `queued` row (idempotent)          |
 //! | `transfer.progress`        | `{ progress }`             | fold a `transfer-progress` event             |
-//! | `transfer.remove`          | `{ id }`                   | drop one queue row                           |
+//! | `transfer.remove`          | `{ id }`                   | drop one queue row (+ a failed one's partial) |
 //! | `transfer.clearCompleted`  | `{}`                       | drop every `completed` row                   |
-//! | `transfer.clearFinished`   | `{}`                       | drop completed, failed and cancelled rows    |
+//! | `transfer.clearFinished`   | `{}`                       | drop finished rows (+ failed ones' partials)  |
 //! | `transfer.setMinimized`    | `{ minimized }`            | collapse/expand the panel                    |
 //! | `transfer.replace`         | `{ queue, minimized }`     | overwrite the whole slice (render mirror)    |
 //!
@@ -292,6 +292,30 @@ pub(crate) fn apply_client_seed(
     }
 }
 
+/// Let go of what the failed transfers `ids` keep for a Retry (#9135), as
+/// their rows are removed or cleared.
+///
+/// A failed transfer's executor does not end: it waits for a Retry and keeps
+/// what it wrote, a download's hidden `.<name>.<id>.termihub-part` beside its
+/// destination or an upload's staged partial on the server. Removing only the
+/// row left that partial on disk for good, so a disk that filled up stayed
+/// full. Cancelling the executor runs its cancel cleanup, which discards the
+/// partial (`LocalEnd::discard` for a download) and never touches the user's
+/// own file. The row is dismissed first, so the `cancelled` event the cancel
+/// ends with does not bring it back.
+pub(crate) fn release_failed(
+    store: &TransferStore,
+    registry: Option<&TransferRegistry>,
+    ids: &[String],
+) {
+    for id in ids {
+        store.dismiss(id);
+        if let Some(registry) = registry {
+            registry.cancel(id);
+        }
+    }
+}
+
 /// Register the `transfer.*` intents on a handler registry.
 ///
 /// Each route resolves the managed [`TransferStore`] lazily (so it rejects
@@ -326,6 +350,10 @@ pub fn register_transfer_intents(registry: &mut HandlerRegistry, app_handle: App
         if let Some(pm) = handle.try_state::<crate::files::transfer::TransferPersistenceManager>() {
             pm.remove(&id);
         }
+        // A failed row's partial goes with it (#9135).
+        let failed = store.failed_among(std::slice::from_ref(&id));
+        let transfers = handle.try_state::<TransferRegistry>();
+        release_failed(&store, transfers.as_deref(), &failed);
         store.remove(&id);
         Ok(publish_transfers(projector, &store))
     });
@@ -340,6 +368,10 @@ pub fn register_transfer_intents(registry: &mut HandlerRegistry, app_handle: App
     let handle = app_handle.clone();
     registry.route("transfer.clearFinished", move |_intent, projector| {
         let store = store_of(&handle)?;
+        // The partials of the failed rows it clears go with them (#9135).
+        let failed = store.failed_ids();
+        let transfers = handle.try_state::<TransferRegistry>();
+        release_failed(&store, transfers.as_deref(), &failed);
         let removed = store.clear_finished();
         // A cleared failed or cancelled row must not resurrect on the next
         // launch either, so prune it from the persisted queue as

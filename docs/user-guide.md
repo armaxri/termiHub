@@ -500,7 +500,7 @@ command palette, and every shortcut is a default you can rebind under **Settings
 
 With two or more panels, the active panel (the one the toolbar and the panel shortcuts act on)
 has a frame around it and a tinted tab strip. Click a panel to make it active, or use
-**Focus panel left / right / above / below** (`Cmd+Alt+<Arrow>` / `Alt+Shift+<Arrow>`).
+**Focus panel left / right / above / below** (`Option+Cmd+<Arrow>` / `Alt+Shift+<Arrow>`).
 
 ### Move tabs to another panel
 
@@ -509,7 +509,7 @@ Moving a tab keeps its session running.
 - Drag a tab into another panel's tab strip, or onto the panel (**Move here**).
 - Right-click a tab and choose **Move to panel ▸**. It lists the other panels by where they sit
   and the tab each one shows.
-- **Move tab to panel left / right / above / below** move the active tab: `Cmd+Alt+Shift+<Arrow>`
+- **Move tab to panel left / right / above / below** move the active tab: `Option+Shift+Cmd+<Arrow>`
   on macOS, unbound on Windows/Linux.
 
 ### Resize panels
@@ -518,7 +518,7 @@ Moving a tab keeps its session running.
   than 160 px or lower than 96 px.
 - **Grow panel width**, **Shrink panel width**, **Grow panel height** and **Shrink panel height**
   resize the active panel by 24 px, also while a terminal has focus. They act on the nearest split
-  around the panel in that direction. On macOS they are `Cmd+Ctrl+<Arrow>` (Right and Left for
+  around the panel in that direction. On macOS they are `Ctrl+Cmd+<Arrow>` (Right and Left for
   the width, Down and Up for the height); on Windows/Linux they are unbound.
 - **Even out panels** (the toolbar's **…** menu; unbound) gives every panel of each split the same
   size. **Double-click a divider** to even out the two panels beside it.
@@ -537,7 +537,7 @@ menu, with **Restore panel** in place of **Maximize panel**.
 - **Merge panels** (the toolbar's **…** menu; unbound) moves every tab of the active panel into
   its neighbour and removes the split. No session ends. This is how to undo a split and keep
   everything running.
-- **Close panel** (the **X** in the toolbar, `Cmd+Alt+W` / `Alt+Shift+W`) closes the panel's tabs
+- **Close panel** (the **X** in the toolbar, `Option+Cmd+W` / `Alt+Shift+W`) closes the panel's tabs
   and **ends their sessions**. When that would end a live session or discard an unsaved editor,
   termiHub asks first. The dialog leads with **Merge into … panel** (for example **Merge into
   left panel**), which keeps every session; **Close and end N sessions** is the second choice.
@@ -837,7 +837,7 @@ termiHub works with files on this computer and on your servers (SSH/SFTP, FTP/FT
 - **Bookmarks** keep the folders you visit often, per server (⋯ ▸ **Bookmarks**).
 - **A folder that won't open** stays closed and the folder you were in stays on screen. The message names the folder that failed and says why ("Couldn't open “secret”: you don't have permission."). When Retry can't help (no permission, the folder is gone), the first button is **Stay in** the folder you were in; **Retry** is still offered next to it.
 - **Editing:** double-click a file to edit it in the [built-in editor](#built-in-editor), remote files included; saving writes it back to the server. Right-click a remote file or folder to rename, delete, change its permissions or owner, or open it in VS Code.
-- **Deleting:** on this computer, **Move to Trash** (**Move to Recycle Bin** on Windows), the **Delete** key or Ctrl/Cmd+Backspace moves the selected files to the Trash without asking. A notification then offers **Undo**, which puts them back where they were; it never replaces a file that took the same name in the meantime, and says so. Where the system can't put files back, it offers **Show in Trash** instead. **Delete permanently…**, **Shift+Delete** or Ctrl/Cmd+Alt+Backspace skips the Trash and asks first. When the Trash can't take a file (a network drive, a disk without a Trash), termiHub says why and offers to delete it permanently instead. A remote host has no Trash: deleting there always asks first and says the files are gone for good. Deleting several files deletes every one it can and then names the ones that failed. The File browser and both sides of the transfer view work the same way.
+- **Deleting:** on this computer, **Move to Trash** (**Move to Recycle Bin** on Windows), the **Delete** key or Ctrl/Cmd+Backspace moves the selected files to the Trash without asking. A notification then offers **Undo**, which puts them back where they were; it never replaces a file that took the same name in the meantime, and says so. Where the system can't put files back, it offers **Show in Trash** instead. **Delete permanently…**, **Shift+Delete** or Ctrl+Alt+Backspace (Option+Cmd+Backspace on macOS) skips the Trash and asks first. When the Trash can't take a file (a network drive, a disk without a Trash), termiHub says why and offers to delete it permanently instead. A remote host has no Trash: deleting there always asks first and says the files are gone for good. Deleting several files deletes every one it can and then names the ones that failed. The File browser and both sides of the transfer view work the same way.
 - **Open in VS Code** (a remote file): termiHub downloads a private copy, opens it in VS Code and uploads it when you close its tab. Nothing is uploaded when you made no changes. When the file changed on the server since you opened it, termiHub writes nothing and asks: **Overwrite** the server's version or keep your copy. When the upload fails, your copy is kept; the message names where it is, with **Retry** and a button that opens its folder. A copy left open when termiHub quit is cleaned up at the next start, unless it holds changes the server does not have.
 
 The sidebar file browser operates in different modes based on the active tab:
@@ -912,7 +912,7 @@ Double-click a file in the file browser (or right-click > Edit) to open it in a 
 - The text uses the terminal's font: **Settings → Appearance → Font family**, **Font size** and
   **Line height** (and a workspace's font overrides) apply to the editor and its compare view too,
   and an open editor follows a change at once
-- Find (Cmd+F on macOS, Ctrl+F on Windows and Linux), replace (Cmd+Alt+F, that is Cmd+Option+F, on
+- Find (Cmd+F on macOS, Ctrl+F on Windows and Linux), replace (Option+Cmd+F on
   macOS; Ctrl+H on Windows and Linux) and go to line (Ctrl+G)
 - Save with Cmd+S on macOS, Ctrl+S on Windows and Linux; unsaved changes shown as a red dot
 - These commands are in the command palette while an editor tab is active and in the editor's
@@ -1193,10 +1193,12 @@ interrupts a session.
   each part of the interface (backgrounds, activity bar, sidebar and tabs, text, borders and
   accent, status, indicators, terminal, the 16 ANSI colors, scrollbar). Changes preview live;
   **Cancel** goes back to the previous theme.
-- With a custom theme selected, **Edit**, **Export** (a `.json` file) and **Delete** appear.
-  Deleting the theme in use switches to Dark.
-- **Import** adds a theme from a `.json` file. A name that already exists gets a "(2)" suffix;
-  invalid colors fall back to the base theme's, with a warning.
+- With a custom theme selected, **Edit** and **Delete** appear. Deleting the theme in use
+  switches to Dark.
+- **Import / export themes**, the same row as on **Settings → Import & migration**:
+  **Import theme…** adds a theme from a `.json` file. A name that already exists gets a "(2)"
+  suffix; invalid colors fall back to the base theme's, with a warning. **Export theme…** saves
+  the custom theme in use; with a built-in theme it is off and says why.
 
 **Customize layout** (gear menu) arranges the window. Changes apply immediately:
 

@@ -4,6 +4,7 @@
  */
 import type { SettingsSchema } from "@/types/schema";
 import type { JumpHostFailure } from "@/types/generated/JumpHostFailure";
+import type { TestConnectionOutcome } from "@/types/generated/TestConnectionOutcome";
 import {
   SECOND_FACTOR_FAILED_MESSAGE,
   isSecondFactorFailure,
@@ -88,20 +89,30 @@ function viaText(
  *   (`graphical_probe.rs`).
  * - `"sign-in-unchecked"`: the connection signs in, but the Test ended before
  *   the server's verdict. Telnet's auto-login runs later in the session's
- *   reader thread, after the Test has torn down; RDP's TLS mode sends the
+ *   reader thread, after the Test has torn down; RDP over plain TLS sends the
  *   credentials without CredSSP, so the server decides only in the session.
+ *   For RDP the security the server negotiated decides (#9119), not the
+ *   configured mode: in Auto a server may select TLS.
  * - `"reached"`: the target answered and there is no sign-in to check.
  */
 export type TestVerified = "signed-in" | "sign-in-unchecked" | "reached";
 
-/** How far a successful Test of `typeId` with `settings` got (#9104). */
-export function testVerified(typeId: string, settings: Record<string, unknown>): TestVerified {
+/**
+ * How far a successful Test of `typeId` with `settings` got (#9104).
+ * `outcome` is what the backend reported: for RDP the security the server
+ * negotiated (#9119).
+ */
+export function testVerified(
+  typeId: string,
+  settings: Record<string, unknown>,
+  outcome?: TestConnectionOutcome | null
+): TestVerified {
   switch (typeId) {
     case "ssh":
     case "vnc":
       return "signed-in";
     case "rdp":
-      return text(settings, "securityMode") === "tls" ? "sign-in-unchecked" : "signed-in";
+      return rdpSecurity(settings, outcome) === "credSsp" ? "signed-in" : "sign-in-unchecked";
     case "telnet":
       // Auto-login is on exactly when the Login choice is "password", as in
       // the backend's `parse_session_options`.
@@ -109,6 +120,19 @@ export function testVerified(typeId: string, settings: Record<string, unknown>):
     default:
       return "reached";
   }
+}
+
+/**
+ * The security an RDP Test ran with (#9119): the one the server negotiated,
+ * else what the settings force — NLA is CredSSP only, TLS never runs it. Auto
+ * without a report is TLS: nothing says the credentials were checked.
+ */
+function rdpSecurity(
+  settings: Record<string, unknown>,
+  outcome?: TestConnectionOutcome | null
+): "credSsp" | "tls" {
+  if (outcome?.security) return outcome.security;
+  return text(settings, "securityMode") === "nla" ? "credSsp" : "tls";
 }
 
 /** The words after a target the Test reached but whose sign-in it did not check (#9104). */
@@ -123,13 +147,15 @@ export const SIGN_IN_UNCHECKED_SUFFIX = " · sign-in not checked";
  * in as builder on win:3389"; one that stopped before the sign-in says
  * "Reached console:23 · sign-in not checked". A form without a target setting
  * falls back to the connection's name. `savedHopName` names a jump host that
- * references a saved connection.
+ * references a saved connection; `outcome` is the backend's report of the
+ * Test, for RDP the negotiated security (#9119).
  */
 export function testReachedText(
   typeId: string,
   settings: Record<string, unknown>,
   name: string,
-  savedHopName?: (connectionId: string) => string | undefined
+  savedHopName?: (connectionId: string) => string | undefined,
+  outcome?: TestConnectionOutcome | null
 ): string {
   switch (typeId) {
     case "serial": {
@@ -161,7 +187,7 @@ export function testReachedText(
       const via = typeId === "ssh" ? viaText(settings, savedHopName) : "";
       const p = port(settings);
       const where = `${host}${p !== undefined ? `:${p}` : ""}`;
-      switch (testVerified(typeId, settings)) {
+      switch (testVerified(typeId, settings, outcome)) {
         case "signed-in": {
           const user = text(settings, "username");
           const lead = user ? `Signed in as ${user} on ${where}` : `Signed in to ${where}`;

@@ -64,7 +64,7 @@ describe("command palette alternate default on macOS (#5084)", () => {
 
   it("exposes the alternate and formats both for display", () => {
     expect(getEffectiveAlternates("command-palette")).toEqual([CMD_SHIFT_P]);
-    expect(formatActionBindings("command-palette")).toBe("Cmd+P / Cmd+Shift+P");
+    expect(formatActionBindings("command-palette")).toBe("Cmd+P / Shift+Cmd+P");
   });
 
   it("reports the alternate as a conflict when another action records it", () => {

@@ -51,9 +51,9 @@ describe("enablesMouseReporting", () => {
 });
 
 describe("terminalMouseModeHintText", () => {
-  it("names Alt+drag on macOS (the Option key)", () => {
+  it("names Option+drag on macOS, as the rest of the app names the key (#9144)", () => {
     expect(terminalMouseModeHintText("macos")).toBe(
-      "This program uses the mouse. Alt+drag selects text, Shift+right-click opens the menu."
+      "This program uses the mouse. Option+drag selects text, Shift+right-click opens the menu."
     );
   });
 

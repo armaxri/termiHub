@@ -1,6 +1,5 @@
 import { useState, useCallback, useEffect, useId } from "react";
 import { Download } from "lucide-react";
-import { ExportIcon, ImportIcon } from "@/components/ui/transferIcons";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { KeyCombo, KeyBinding, ShortcutCategory } from "@/types/keybindings";
@@ -52,6 +51,7 @@ import { hasVisibleKeyboardField, KeyboardBehaviourFields } from "./KeyboardBeha
 import { showUndoToast } from "@/utils/undoableDelete";
 import { restoreKeybindings } from "./restoreKeybindings";
 import { orderKeyPairs, pairKeyNote, settingsRowLabel } from "./keybindingPairs";
+import { ShortcutFileTransferField } from "./ShortcutFileTransferField";
 import { useKeybindingFileTransfer } from "./useKeybindingFileTransfer";
 import { useExperimentalFeatures } from "@/hooks/useExperimentalFeatures";
 import { isShortcutCategoryVisible } from "@/utils/experimentalTypes";
@@ -196,7 +196,8 @@ export function KeyboardSettings({
   // A refused or conflicting recording, shown under the recorded row (#5842).
   const [notice, setNotice] = useState<(RowNotice & { action: string }) | null>(null);
   // Text of the polite live region that tells screen-reader users what a
-  // rebinding did: recording started, binding set/cleared/reset, or cancelled.
+  // rebinding did: recording started, binding set, or cancelled. A change that
+  // shows an Undo toast (clear, reset, reassign) leaves it empty (#9025).
   const [announcement, setAnnouncement] = useState("");
   // The overlay shows only this platform (#4711); the exported cheat sheet can
   // still list every platform for sharing.
@@ -252,11 +253,7 @@ export function KeyboardSettings({
   // JSON export/import of the custom bindings, shared with Settings ▸ Import &
   // migration (#8914). The import opens its preview first (#8911).
   const rerender = useCallback(() => forceRender((n) => n + 1), []);
-  const {
-    exportShortcuts: handleExportJson,
-    importShortcuts: handleImportJson,
-    importDialog,
-  } = useKeybindingFileTransfer(rerender);
+  const shortcutFiles = useKeybindingFileTransfer(rerender);
 
   /** Show `text` under `binding`'s row; the role="alert" line announces it assertively. */
   const showNotice = useCallback((binding: KeyBinding, notice: RowNotice) => {
@@ -313,7 +310,9 @@ export function KeyboardSettings({
       unbindAction(binding.action);
       persistOverrides();
       setNotice(null);
-      setAnnouncement(`${binding.label} shortcut cleared.`);
+      // The Undo toast is itself a live region; announcing too would say it
+      // twice (#9025, #9173). Clear the polite region so stale text is not repeated.
+      setAnnouncement("");
       showUndoToast(`Shortcut for ${binding.label} cleared`, {
         testId: "keybinding-unbind-toast",
         onUndo: () => {
@@ -484,9 +483,9 @@ export function KeyboardSettings({
       persistOverrides();
       setNotice(null);
       const keys = formatBindingForDisplay(combo);
-      setAnnouncement(
-        `${binding.label} shortcut set to ${keys}. ${other.label} is now ${describeEffective(other.action)}.`
-      );
+      // The Undo toast is itself a live region; announcing too would say it
+      // twice (#9025, #9173). Clear the polite region so stale text is not repeated.
+      setAnnouncement("");
       showUndoToast(`${keys} moved from ${other.label} to ${binding.label}`, {
         testId: "keybinding-reassign-toast",
         onUndo: () => {
@@ -510,9 +509,9 @@ export function KeyboardSettings({
       void releaseAutomationHotkey(automation, combo).then((before) => {
         setOverride(binding.action, combo);
         persistOverrides();
-        setAnnouncement(
-          `${binding.label} shortcut set to ${keys}. ${automation.name} no longer has a hotkey on it.`
-        );
+        // The Undo toast is itself a live region; announcing too would say it
+        // twice (#9025, #9173). Clear the polite region so stale text is not repeated.
+        setAnnouncement("");
         showUndoToast(`${keys} moved from ${automation.name} to ${binding.label}`, {
           testId: "keybinding-reassign-toast",
           onUndo: () => {
@@ -613,27 +612,16 @@ export function KeyboardSettings({
             data-testid="keyboard-settings-cheat-sheet-all-platforms"
           />
         </Field>
-        <Button
-          variant="secondary"
-          size="sm"
-          icon={<ExportIcon size={ICON_SIZE.sm} />}
-          onClick={handleExportJson}
-          data-testid="keyboard-settings-export-json"
-          title="Export your custom keyboard shortcuts to a JSON file"
-        >
-          Export shortcuts
-        </Button>
-        <Button
-          variant="secondary"
-          size="sm"
-          icon={<ImportIcon size={ICON_SIZE.sm} />}
-          onClick={handleImportJson}
-          data-testid="keyboard-settings-import-json"
-          title="Import keyboard shortcuts from a JSON file, replacing your custom bindings"
-        >
-          Import shortcuts
-        </Button>
       </div>
+
+      {/* The same row as Import & migration's (#9145): Import first, Export off
+          with the reason while every shortcut uses its default. */}
+      <ShortcutFileTransferField
+        transfer={shortcutFiles}
+        importTestId="keyboard-settings-import-json"
+        exportTestId="keyboard-settings-export-json"
+        emptyTestId="keyboard-settings-export-json-empty"
+      />
 
       <div
         className="sr-only"
@@ -724,7 +712,7 @@ export function KeyboardSettings({
         </div>
       ))}
 
-      {importDialog}
+      {shortcutFiles.importDialog}
     </div>
   );
 }

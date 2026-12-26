@@ -16,9 +16,11 @@ import { permanentFailureHint } from "@/utils/permanentFailureHint";
 import { hasSeparateDetail, type FileOpFailure } from "@/utils/fileOpError";
 import { describeTransferFailure, transferFailureKind } from "@/utils/transferFailure";
 import { transferDirectionLabel } from "@/utils/transferHost";
+import { failureLeftoverText } from "./transferLeftover";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { CutName } from "@/components/ui/TruncatedText";
+import { stallLabel, useTransferStallSeconds } from "./transferStall";
 /**
  * What a folder row adds to a file row (#9133). A folder copy's row is a
  * {@link TransferEntryRow} too, built from its files; it opens and closes the
@@ -115,8 +117,15 @@ export function waitingForLinkLabel(entry: TransferEntry, host?: string | null):
   return `Waiting for ${host ?? "the server"} to reconnect`;
 }
 
-/** Human-readable status text for the row's status cell. */
-function statusLabel(entry: TransferEntry, host: string | null): string {
+/**
+ * Human-readable status text for the row's status cell. `stallSeconds` is how
+ * long an active row has moved no data (#9176), `null` while it moves.
+ */
+function statusLabel(
+  entry: TransferEntry,
+  host: string | null,
+  stallSeconds: number | null = null
+): string {
   switch (entry.state) {
     case "queued":
       return "queued";
@@ -135,7 +144,7 @@ function statusLabel(entry: TransferEntry, host: string | null): string {
         : "failed";
     case "active":
     default:
-      return retryingLabel(entry) ?? "";
+      return retryingLabel(entry) ?? (stallSeconds != null ? stallLabel(stallSeconds) : null) ?? "";
   }
 }
 
@@ -286,6 +295,8 @@ interface FailureDetailsProps {
   hint: string | null;
   /** The engine's words behind a typed reason (see {@link failureDetailText}). */
   detail: string | null;
+  /** What the failure left behind (see {@link failureLeftoverText}), #9135. */
+  leftover?: string | null;
 }
 
 /**
@@ -294,14 +305,19 @@ interface FailureDetailsProps {
  * cut, so the most actionable part of the row stays visible however long the
  * reason is; the reason's tooltip still carries the whole text.
  */
-function FailureDetails({ reasonId, hintId, reason, hint, detail }: FailureDetailsProps) {
-  const fullText = [reason, detail, hint].filter(Boolean).join(" ");
+function FailureDetails({ reasonId, hintId, reason, hint, detail, leftover }: FailureDetailsProps) {
+  const fullText = [reason, detail, hint, leftover].filter(Boolean).join(" ");
   return (
     <div className="transfer-row__failure" data-testid="transfer-row-failure">
       <FailureReason id={reasonId} text={reason} fullText={fullText} hasDetail={!!detail} />
       {hint && (
         <span id={hintId} className="transfer-row__hint" data-testid="transfer-row-hint">
           {hint}
+        </span>
+      )}
+      {leftover && (
+        <span className="transfer-row__hint" data-testid="transfer-row-leftover">
+          {leftover}
         </span>
       )}
     </div>
@@ -360,12 +376,14 @@ export const TRANSFER_BAR_TONE: Record<TransferQueueState, ProgressTone> = {
  * A row's bar tone (#8474): {@link TRANSFER_BAR_TONE}, except that a pause
  * carrying a reason (a relaunch that waits on credentials, #3876, or a session
  * that waits to reconnect, #9131) and a retried attempt (#9131) are amber: they
- * want a look, they are not the user's own choice.
+ * want a look, they are not the user's own choice. An active row that has moved
+ * no data for a while (`stalled`, #9176) is amber for the same reason.
  */
-export function transferBarTone(entry: TransferEntry): ProgressTone {
+export function transferBarTone(entry: TransferEntry, stalled = false): ProgressTone {
   if (entry.state === "paused" && entry.error) return "warning";
-  // An attempt that failed and is retried (#9131) is amber too.
-  if (retryingLabel(entry)) return "warning";
+  // An attempt that failed and is retried (#9131), or one whose data stopped
+  // arriving (#9176), is amber too.
+  if (retryingLabel(entry) || (stalled && entry.state === "active")) return "warning";
   return TRANSFER_BAR_TONE[entry.state];
 }
 
@@ -471,7 +489,13 @@ export const TransferEntryRow = memo(function TransferEntryRow({
   const dirTitle = isUpload ? "Upload" : "Download";
   const dirLabel = transferDirectionLabel(isUpload, host);
   const shownHost = host && !hideHost ? host : null;
-  const status = folder ? folder.status : statusLabel(entry, host);
+  const stallSeconds = useTransferStallSeconds(entry);
+  const stalled = stallSeconds != null;
+  const status = folder ? folder.status : statusLabel(entry, host, stallSeconds);
+  // A stalled row's status is amber, like its bar (#9176).
+  const statusClass = `transfer-row__status transfer-row__status--${entry.state}${
+    stalled ? " transfer-row__status--stalled" : ""
+  }`;
   const indeterminate = entry.percent == null && entry.state === "active";
   const state: TransferQueueState = entry.state;
   // A path that is not valid UTF-8 shows as its lossy text (#7842).
@@ -496,6 +520,7 @@ export const TransferEntryRow = memo(function TransferEntryRow({
       reason={reason}
       hint={hint}
       detail={detail}
+      leftover={failureLeftoverText(entry)}
     />
   ) : null;
 
@@ -551,7 +576,7 @@ export const TransferEntryRow = memo(function TransferEntryRow({
           )}
           {status && (
             <span
-              className={`transfer-row__status transfer-row__status--${state}`}
+              className={statusClass}
               // A paused reason is the status text itself; a failed one has its own line (#6522).
               title={state === "paused" || state === "active" ? entry.error : undefined}
               data-testid="transfer-row-status"
@@ -565,7 +590,7 @@ export const TransferEntryRow = memo(function TransferEntryRow({
         {reasonLine}
         <Progress
           className="transfer-row__bar"
-          tone={transferBarTone(entry)}
+          tone={transferBarTone(entry, stalled)}
           value={entry.percent ?? 0}
           max={100}
           indeterminate={indeterminate}
@@ -609,7 +634,7 @@ export const TransferEntryRow = memo(function TransferEntryRow({
 
       <Progress
         className="transfer-row__bar"
-        tone={transferBarTone(entry)}
+        tone={transferBarTone(entry, stalled)}
         value={entry.percent ?? 0}
         max={100}
         indeterminate={indeterminate}
@@ -637,7 +662,7 @@ export const TransferEntryRow = memo(function TransferEntryRow({
       )}
 
       <span
-        className={`transfer-row__status transfer-row__status--${state}`}
+        className={statusClass}
         // A paused reason is the status text itself; a failed one has its own line (#6522).
         title={state === "paused" || state === "active" ? entry.error : undefined}
         data-testid="transfer-row-status"

@@ -603,6 +603,11 @@ struct Inner {
     /// single O(1) field always carried in the delta, so an unchanged value simply
     /// yields no op.
     dirty_queue: HashSet<String>,
+    /// Failed transfers the user removed while their executor still waited
+    /// for a Retry (#9135). Removing one cancels it, so its partial is
+    /// discarded; the `cancelled` event that cancel ends with must not bring
+    /// the row back. Its id leaves the set with that terminal event.
+    dismissed: HashSet<String>,
 }
 
 /// A serialized description of the region entries touched since the previous
@@ -705,6 +710,15 @@ impl TransferStore {
     /// #1964) is frontend presentation and out of scope.
     pub fn progress(&self, progress: &TransferProgress, now: u64) {
         let mut inner = self.lock();
+        if inner.dismissed.contains(&progress.transfer_id) {
+            // A removed failed row stays removed (#9135); its last event
+            // closes the tombstone.
+            let state = progress.state.unwrap_or_else(|| progress.phase.to_state());
+            if is_finished(state) {
+                inner.dismissed.remove(&progress.transfer_id);
+            }
+            return;
+        }
         let prev = inner.queue.get(&progress.transfer_id).cloned();
         let entry = TransferEntry::from_progress(progress, prev.as_ref(), now);
         inner.dirty_queue.insert(entry.id.clone());
@@ -752,6 +766,39 @@ impl TransferStore {
         inner.dirty_queue.extend(removed.iter().cloned());
         inner.queue.retain(|_, e| !is_finished(e.state));
         removed
+    }
+
+    /// The ids among `ids` whose row has `failed` (#9135): the rows whose
+    /// executor still waits for a Retry and keeps what it wrote for it.
+    pub fn failed_among(&self, ids: &[String]) -> Vec<String> {
+        let inner = self.lock();
+        ids.iter()
+            .filter(|id| {
+                inner
+                    .queue
+                    .get(*id)
+                    .is_some_and(|e| e.state == TransferQueueState::Failed)
+            })
+            .cloned()
+            .collect()
+    }
+
+    /// The ids of every `failed` row (#9135), the ones `clear_finished`
+    /// drops along with their kept partials.
+    pub fn failed_ids(&self) -> Vec<String> {
+        self.lock()
+            .queue
+            .values()
+            .filter(|e| e.state == TransferQueueState::Failed)
+            .map(|e| e.id.clone())
+            .collect()
+    }
+
+    /// Ignore every later event of the transfer `id` until its terminal one
+    /// (#9135): its row is removed and its executor cancelled, and the
+    /// `cancelled` event that ends it must not bring the row back.
+    pub fn dismiss(&self, id: &str) {
+        self.lock().dismissed.insert(id.to_string());
     }
 
     /// `transfer.setMinimized` — collapse/expand the panel to its status-bar

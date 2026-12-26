@@ -15,11 +15,12 @@ import { isMac } from "@/utils/platform";
  */
 
 /**
- * The modifier keys the modifier-only copy names (#7188): Cmd only on macOS.
- * The Win and Super keys mostly belong to the desktop, so they are not named.
+ * The modifier keys the modifier-only copy names (#7188): Cmd only on macOS,
+ * where the alt key is Option (#9144). The Win and Super keys mostly belong to
+ * the desktop, so they are not named.
  */
 function modifierNames(mac: boolean): string[] {
-  return mac ? ["Ctrl", "Alt", "Shift", "Cmd"] : ["Ctrl", "Alt", "Shift"];
+  return mac ? ["Ctrl", "Option", "Shift", "Cmd"] : ["Ctrl", "Alt", "Shift"];
 }
 
 /**

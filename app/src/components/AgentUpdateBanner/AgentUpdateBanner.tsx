@@ -15,9 +15,11 @@ import {
   AGENT_UPDATE_MEANING_LOOK,
   agentUpdateOutcomeMeaning,
   describeRefusedUpdate,
+  agentUpdateFailureKind,
   isRefusedKind,
-  reportAgentUpdateError,
+  reportAgentUpdateFailure,
 } from "./agentUpdateError";
+import { backendErrorMessage } from "@/utils/backendErrorCode";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { useHostSessions, useStopSessionsAndUpdate } from "./useStopSessionsAndUpdate";
@@ -282,19 +284,27 @@ export function AgentUpdateBanner({
         markApplying();
         return true;
       }
+      // Applying this version again cannot work: stop offering it (#7882).
+      // The strip says so first, so no toast repeats it while it shows (#9169).
+      const kind = agentUpdateFailureKind(err);
+      if (isRefusedKind(kind)) setRefused(agentId, { version: targetVersion, kind });
       // A real failure: say which (#7126), never the Button's generic toast.
-      const kind = reportAgentUpdateError(
-        err,
-        { agentName, currentVersion: fromVersion, targetVersion },
+      reportAgentUpdateFailure(
+        kind,
+        {
+          agentName,
+          currentVersion: fromVersion,
+          targetVersion,
+          reason: backendErrorMessage(err),
+        },
         {
           testId: `agent-update-error-${agentId}`,
           onRetry: () => void handleApply(),
           // The toast offers the strip's own "Set up agent…" (#8521).
           onSetupAgent,
+          agentId,
         }
       );
-      // Applying this version again cannot work: stop offering it (#7882).
-      if (isRefusedKind(kind)) setRefused(agentId, { version: targetVersion, kind });
       return false;
     }
   }, [
