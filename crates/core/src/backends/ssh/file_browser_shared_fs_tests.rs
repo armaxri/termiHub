@@ -62,6 +62,7 @@ async fn sftp_end(config: SshConfig) -> RemoteCopyEndpoint {
             _gateway: None,
             sftp: Arc::new(sftp),
             lister: None,
+            posix_rename: std::sync::OnceLock::new(),
         }))),
         identity: None,
         prompt_connection_name: None,
