@@ -150,8 +150,15 @@ export interface ConfirmDialogProps {
   confirmLabel?: string;
   /** Cancel button label (defaults to "Cancel"). */
   cancelLabel?: string;
-  /** Confirm button variant (defaults to "danger" for destructive actions). */
-  confirmVariant?: ButtonVariant;
+  /**
+   * Confirm button variant, chosen by every caller (#9078): `"danger"` (or
+   * `"danger-filled"`) for a destructive or irreversible action — a delete, a
+   * stop, a revoke, a discard — and `"primary"` for one that only adds or
+   * changes something safely (an import, a save, a start). Required rather than
+   * defaulted, so a non-destructive confirm cannot fall into the red danger
+   * look by leaving it out.
+   */
+  confirmVariant: ButtonVariant;
   /**
    * Optional leading icon rendered inside the confirm {@link Button} (before its
    * label), forwarded to the Button's `icon` prop. Lets a confirm-shaped dialog
@@ -241,7 +248,9 @@ export interface ConfirmDialogProps {
 }
 
 /**
- * The single shared confirmation dialog for destructive/irreversible actions.
+ * The single shared confirmation dialog, for destructive and non-destructive
+ * confirmations alike (the caller picks the confirm style via
+ * {@link ConfirmDialogProps.confirmVariant | confirmVariant}).
  * Composes {@link Modal} + {@link Button} (+ optional {@link Checkbox}) so every
  * confirm surface shares one look, motion, and safe-default behavior: the
  * Cancel button is focused on open, and Enter confirms only from the confirm
@@ -263,7 +272,7 @@ export function ConfirmDialog({
   children,
   confirmLabel = "Confirm",
   cancelLabel = "Cancel",
-  confirmVariant = "danger",
+  confirmVariant,
   confirmIcon,
   confirmDisabled,
   confirmDisabledReason,

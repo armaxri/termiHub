@@ -167,6 +167,7 @@ export function SharedCredentialsSettings() {
       )}
       <SharedCredentialDialog mode={dialog} onClose={() => setDialog(null)} />
       <ConfirmDialog
+        confirmVariant="danger"
         open={pendingDelete !== null}
         variant="danger"
         title={`Delete ${quoteName(pendingDelete?.name ?? "")}?`}

@@ -35,7 +35,14 @@ describe("ConfirmDialog", () => {
 
   it("renders nothing when closed", () => {
     render(
-      <ConfirmDialog open={false} title="T" message="M" onConfirm={vi.fn()} onCancel={vi.fn()} />
+      <ConfirmDialog
+        confirmVariant="danger"
+        open={false}
+        title="T"
+        message="M"
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />
     );
     expect(document.querySelector('[data-testid="confirm-dialog-confirm"]')).toBeNull();
   });
@@ -43,6 +50,7 @@ describe("ConfirmDialog", () => {
   it("shows title, message, and custom labels", () => {
     render(
       <ConfirmDialog
+        confirmVariant="danger"
         open
         title="Kill everything?"
         message="This stops 3 sessions."
@@ -62,7 +70,16 @@ describe("ConfirmDialog", () => {
 
   it("fires onConfirm when the confirm button is clicked", () => {
     const onConfirm = vi.fn();
-    render(<ConfirmDialog open title="T" message="M" onConfirm={onConfirm} onCancel={vi.fn()} />);
+    render(
+      <ConfirmDialog
+        confirmVariant="danger"
+        open
+        title="T"
+        message="M"
+        onConfirm={onConfirm}
+        onCancel={vi.fn()}
+      />
+    );
     act(() => {
       (document.querySelector('[data-testid="confirm-dialog-confirm"]') as HTMLElement).click();
     });
@@ -74,6 +91,7 @@ describe("ConfirmDialog", () => {
     const onSkip = vi.fn();
     render(
       <ConfirmDialog
+        confirmVariant="danger"
         open
         title="T"
         message="M"
@@ -100,6 +118,7 @@ describe("ConfirmDialog", () => {
     const onSkip = vi.fn();
     render(
       <ConfirmDialog
+        confirmVariant="danger"
         open
         title="T"
         message="M"
@@ -128,6 +147,7 @@ describe("ConfirmDialog", () => {
   it("renders a secondary action's full literal test id as given (#8693)", () => {
     render(
       <ConfirmDialog
+        confirmVariant="danger"
         open
         title="T"
         message="M"
@@ -152,6 +172,7 @@ describe("ConfirmDialog", () => {
   it("keeps a name in the title on one line (#8365)", () => {
     render(
       <ConfirmDialog
+        confirmVariant="danger"
         open
         title={
           <>
@@ -172,7 +193,16 @@ describe("ConfirmDialog", () => {
 
   it("fires onCancel when the cancel button is clicked", () => {
     const onCancel = vi.fn();
-    render(<ConfirmDialog open title="T" message="M" onConfirm={vi.fn()} onCancel={onCancel} />);
+    render(
+      <ConfirmDialog
+        confirmVariant="danger"
+        open
+        title="T"
+        message="M"
+        onConfirm={vi.fn()}
+        onCancel={onCancel}
+      />
+    );
     act(() => {
       (document.querySelector('[data-testid="confirm-dialog-cancel"]') as HTMLElement).click();
     });
@@ -182,6 +212,7 @@ describe("ConfirmDialog", () => {
   it("renders a children body slot between the message and the action row", () => {
     render(
       <ConfirmDialog
+        confirmVariant="danger"
         open
         title="Save host"
         message="Give it a name."
@@ -207,6 +238,7 @@ describe("ConfirmDialog", () => {
   it("renders at the default modal width unless a size is given (#6547)", () => {
     render(
       <ConfirmDialog
+        confirmVariant="danger"
         open
         title="Replace?"
         message="It exists."
@@ -223,6 +255,7 @@ describe("ConfirmDialog", () => {
   it("forwards size=lg to the modal so a wide action row fits one line (#6547)", () => {
     render(
       <ConfirmDialog
+        confirmVariant="danger"
         open
         size="lg"
         title="Replace?"
@@ -244,6 +277,7 @@ describe("ConfirmDialog", () => {
   it("renders a children-only body with no message", () => {
     render(
       <ConfirmDialog
+        confirmVariant="danger"
         open
         title="Save host"
         onConfirm={vi.fn()}
@@ -259,7 +293,14 @@ describe("ConfirmDialog", () => {
 
   it("disables the confirm button when confirmDisabled is set", () => {
     render(
-      <ConfirmDialog open title="Save host" confirmDisabled onConfirm={vi.fn()} onCancel={vi.fn()}>
+      <ConfirmDialog
+        confirmVariant="danger"
+        open
+        title="Save host"
+        confirmDisabled
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      >
         <input data-testid="body-field" />
       </ConfirmDialog>
     );
@@ -272,6 +313,7 @@ describe("ConfirmDialog", () => {
   it("disables the confirm button and says why with confirmDisabledReason (#8439)", () => {
     render(
       <ConfirmDialog
+        confirmVariant="danger"
         open
         title="Reopen?"
         confirmDisabledReason="Tick at least one tab to reopen it."
@@ -295,6 +337,7 @@ describe("ConfirmDialog", () => {
     const onConfirm = vi.fn();
     render(
       <ConfirmDialog
+        confirmVariant="danger"
         open
         title="Reopen?"
         confirmDisabledReason="Tick at least one tab to reopen it."
@@ -312,7 +355,16 @@ describe("ConfirmDialog", () => {
   });
 
   it("renders no reason while the confirm button is on", () => {
-    render(<ConfirmDialog open title="T" message="M" onConfirm={vi.fn()} onCancel={vi.fn()} />);
+    render(
+      <ConfirmDialog
+        confirmVariant="danger"
+        open
+        title="T"
+        message="M"
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    );
     expect(document.querySelector('[data-testid="confirm-dialog-confirm-reason"]')).toBeNull();
   });
 
@@ -320,6 +372,7 @@ describe("ConfirmDialog", () => {
     const onChange = vi.fn();
     render(
       <ConfirmDialog
+        confirmVariant="danger"
         open
         title="T"
         message="M"
@@ -338,6 +391,7 @@ describe("ConfirmDialog", () => {
   it("says under the opt-out what it does from now on when given a hint (#8547)", () => {
     render(
       <ConfirmDialog
+        confirmVariant="danger"
         open
         title="T"
         message="M"
@@ -356,6 +410,7 @@ describe("ConfirmDialog", () => {
   it("draws no hint line without a hint", () => {
     render(
       <ConfirmDialog
+        confirmVariant="danger"
         open
         title="T"
         message="M"
@@ -373,6 +428,7 @@ describe("ConfirmDialog", () => {
   it("exposes the don't-ask-again opt-out as a checkbox, not a switch", () => {
     render(
       <ConfirmDialog
+        confirmVariant="danger"
         open
         title="T"
         message="M"
@@ -391,6 +447,7 @@ describe("ConfirmDialog", () => {
   it("reflects the checked state of the don't-ask-again opt-out", () => {
     render(
       <ConfirmDialog
+        confirmVariant="danger"
         open
         title="T"
         message="M"
@@ -405,6 +462,7 @@ describe("ConfirmDialog", () => {
   it("labels the don't-ask-again opt-out with the custom label", () => {
     render(
       <ConfirmDialog
+        confirmVariant="danger"
         open
         title="T"
         message="M"
@@ -425,6 +483,7 @@ describe("ConfirmDialog", () => {
     const onChange = vi.fn();
     render(
       <ConfirmDialog
+        confirmVariant="danger"
         open
         title="T"
         message="M"
@@ -445,7 +504,16 @@ describe("ConfirmDialog", () => {
     }
 
     it("renders no accent icon for the default variant", () => {
-      render(<ConfirmDialog open title="T" message="M" onConfirm={vi.fn()} onCancel={vi.fn()} />);
+      render(
+        <ConfirmDialog
+          confirmVariant="danger"
+          open
+          title="T"
+          message="M"
+          onConfirm={vi.fn()}
+          onCancel={vi.fn()}
+        />
+      );
       expect(titleIcon()).toBeNull();
     });
 
@@ -454,6 +522,7 @@ describe("ConfirmDialog", () => {
     it("renders a danger-tinted failure octagon for variant=danger", () => {
       render(
         <ConfirmDialog
+          confirmVariant="danger"
           open
           variant="danger"
           title="Delete"
@@ -472,6 +541,7 @@ describe("ConfirmDialog", () => {
     it("renders a warning-tinted alert triangle for variant=warn", () => {
       render(
         <ConfirmDialog
+          confirmVariant="danger"
           open
           variant="warn"
           title="Large scan"
@@ -491,6 +561,7 @@ describe("ConfirmDialog", () => {
     it("renders a caller-supplied icon untinted on the default variant", () => {
       render(
         <ConfirmDialog
+          confirmVariant="danger"
           open
           title="Save Wake-on-LAN Device"
           icon={<svg data-testid="my-icon" />}
@@ -510,6 +581,7 @@ describe("ConfirmDialog", () => {
     it("lets a caller icon override the variant default icon while keeping the tint", () => {
       render(
         <ConfirmDialog
+          confirmVariant="danger"
           open
           variant="danger"
           title="Delete"
@@ -528,6 +600,7 @@ describe("ConfirmDialog", () => {
     it("derives the title-icon test id from testIdBase", () => {
       render(
         <ConfirmDialog
+          confirmVariant="danger"
           open
           variant="danger"
           title="Delete"
@@ -545,6 +618,7 @@ describe("ConfirmDialog", () => {
   it("renders a caller-supplied confirmIcon inside the confirm button", () => {
     render(
       <ConfirmDialog
+        confirmVariant="danger"
         open
         title="Update agent"
         message="M"
@@ -571,6 +645,7 @@ describe("ConfirmDialog", () => {
     const onChange = vi.fn();
     render(
       <ConfirmDialog
+        confirmVariant="danger"
         open
         title="T"
         message="M"
@@ -591,7 +666,14 @@ describe("ConfirmDialog", () => {
   it("does not confirm on Enter from a radio, switch or textarea in the body", () => {
     const onConfirm = vi.fn();
     render(
-      <ConfirmDialog open title="T" message="M" onConfirm={onConfirm} onCancel={vi.fn()}>
+      <ConfirmDialog
+        confirmVariant="danger"
+        open
+        title="T"
+        message="M"
+        onConfirm={onConfirm}
+        onCancel={vi.fn()}
+      >
         <button type="button" role="radio" aria-checked="true" data-testid="body-radio" />
         <button type="button" role="switch" aria-checked="false" data-testid="body-switch" />
         <textarea data-testid="body-textarea" />
@@ -611,7 +693,14 @@ describe("ConfirmDialog", () => {
   it("still confirms on Enter from a single-line text input or the confirm button", () => {
     const onConfirm = vi.fn();
     render(
-      <ConfirmDialog open title="T" message="M" onConfirm={onConfirm} onCancel={vi.fn()}>
+      <ConfirmDialog
+        confirmVariant="danger"
+        open
+        title="T"
+        message="M"
+        onConfirm={onConfirm}
+        onCancel={vi.fn()}
+      >
         <input type="text" data-testid="body-input" />
       </ConfirmDialog>
     );
@@ -636,6 +725,7 @@ describe("ConfirmDialog", () => {
     const onChange = vi.fn();
     render(
       <ConfirmDialog
+        confirmVariant="danger"
         open
         title="T"
         message="M"
@@ -664,7 +754,14 @@ describe("ConfirmDialog", () => {
   it("does not confirm when Enter is pressed on a select in the body", () => {
     const onConfirm = vi.fn();
     render(
-      <ConfirmDialog open title="T" message="M" onConfirm={onConfirm} onCancel={vi.fn()}>
+      <ConfirmDialog
+        confirmVariant="danger"
+        open
+        title="T"
+        message="M"
+        onConfirm={onConfirm}
+        onCancel={vi.fn()}
+      >
         <Select
           value="a"
           onChange={vi.fn()}
@@ -687,6 +784,44 @@ describe("ConfirmDialog", () => {
       option.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     });
     expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  describe("confirm button style follows the caller's confirmVariant (#9078)", () => {
+    function confirmBtn(): HTMLElement {
+      return document.querySelector('[data-testid="confirm-dialog-confirm"]') as HTMLElement;
+    }
+
+    it("draws a non-destructive confirm in the primary style, not danger", () => {
+      render(
+        <ConfirmDialog
+          open
+          title="Import workspaces?"
+          message="Imports 2 workspaces."
+          confirmLabel="Import"
+          confirmVariant="primary"
+          onConfirm={vi.fn()}
+          onCancel={vi.fn()}
+        />
+      );
+      expect(confirmBtn().classList.contains("ui-btn--primary")).toBe(true);
+      expect(confirmBtn().classList.contains("ui-btn--danger")).toBe(false);
+    });
+
+    it("keeps a destructive confirm in the danger style", () => {
+      render(
+        <ConfirmDialog
+          open
+          title="Delete connection?"
+          message="This cannot be undone."
+          confirmLabel="Delete"
+          confirmVariant="danger"
+          onConfirm={vi.fn()}
+          onCancel={vi.fn()}
+        />
+      );
+      expect(confirmBtn().classList.contains("ui-btn--danger")).toBe(true);
+      expect(confirmBtn().classList.contains("ui-btn--primary")).toBe(false);
+    });
   });
 
   describe("danger confirms are alert dialogs (#6155)", () => {
@@ -746,6 +881,7 @@ describe("ConfirmDialog", () => {
     it("keeps an explicit description over the message", () => {
       render(
         <ConfirmDialog
+          confirmVariant="danger"
           open
           variant="danger"
           title="Delete"

@@ -29,6 +29,7 @@ export function SerialBaudRateDialog() {
 
   return (
     <ConfirmDialog
+      confirmVariant="primary"
       open={tab !== null}
       title={t("serialLine.baudRate.dialogTitle")}
       confirmLabel={t("serialLine.baudRate.dialogConfirm")}

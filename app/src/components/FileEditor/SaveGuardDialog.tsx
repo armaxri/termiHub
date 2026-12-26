@@ -44,6 +44,7 @@ export function SaveGuardDialog({
   if (kind === "gone") {
     return (
       <ConfirmDialog
+        confirmVariant="primary"
         open
         variant="warn"
         title={`Re-create ${fileName}?`}

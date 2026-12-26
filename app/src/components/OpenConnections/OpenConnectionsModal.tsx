@@ -1611,6 +1611,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
       />
 
       <ConfirmDialog
+        confirmVariant="danger"
         open={companionStop !== null}
         title="Stop the hop on this computer?"
         message={
@@ -1711,6 +1712,7 @@ function ConfirmButton({
         </Button>
       </Tooltip>
       <ConfirmDialog
+        confirmVariant="danger"
         open={confirmOpen}
         title={confirmTitle}
         message={confirmMessage}

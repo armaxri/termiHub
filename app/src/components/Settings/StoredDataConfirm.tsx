@@ -52,6 +52,7 @@ export function StoredDataConfirm({
 
   return (
     <ConfirmDialog
+      confirmVariant="danger"
       open={open}
       title={title}
       variant="danger"

@@ -78,6 +78,7 @@ export function WorkspaceFileSettings() {
         testIdPrefix="workspace-export"
       />
       <ConfirmDialog
+        confirmVariant="primary"
         open={files.pending !== null}
         title="Import workspaces?"
         size="lg"

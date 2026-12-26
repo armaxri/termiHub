@@ -295,7 +295,7 @@ export function ServiceActivityView({
           />
         )}
       </ServiceActivity>
-      <ConfirmDialog {...confirmProps} />
+      <ConfirmDialog {...confirmProps} confirmVariant="danger" />
     </>
   );
 }

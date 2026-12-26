@@ -134,6 +134,7 @@ export function SavedConnectionSecretsSettings() {
         </>
       )}
       <ConfirmDialog
+        confirmVariant="danger"
         open={pendingForget !== null}
         variant="danger"
         title={`Forget the saved secrets of ${quoteName(pendingForget ? ownerName(pendingForget) : "")}?`}

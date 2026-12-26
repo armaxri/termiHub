@@ -86,6 +86,7 @@ export function ClearNetworkToolHistoryDialog({
 
   return (
     <ConfirmDialog
+      confirmVariant="danger"
       open={open}
       title={tool ? `Clear ${TOOL_LABEL[tool]} history?` : "Clear network tool history?"}
       variant="danger"

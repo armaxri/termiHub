@@ -246,6 +246,7 @@ export function ImportedWorkspaceConfirmations() {
       ))}
 
       <ConfirmDialog
+        confirmVariant="danger"
         open={pending !== null}
         variant="warn"
         title={

@@ -133,6 +133,7 @@ export function ConfirmedCommands() {
         </div>
       ))}
       <ConfirmDialog
+        confirmVariant="danger"
         open={pending !== null}
         variant="warn"
         title={

@@ -160,6 +160,17 @@ describe("WorkspaceFileSettings import (#8954)", () => {
     expect(query("workspace-import-row-1")!.textContent).toContain("2 tabs");
   });
 
+  it("draws Import in the non-destructive primary style, not danger (#9078)", async () => {
+    render();
+    await openPreview();
+
+    // Importing adds workspaces and can be undone: not a destructive confirm.
+    const confirm = query("confirm-workspace-import-confirm")!;
+    expect(confirm.textContent).toContain("Import");
+    expect(confirm.classList.contains("ui-btn--primary")).toBe(true);
+    expect(confirm.classList.contains("ui-btn--danger")).toBe(false);
+  });
+
   it("imports with the chosen resolution and offers Undo that reverts it", async () => {
     const before = { id: "ws-1", name: "Release night", tabGroups: [] };
     apiLoadWorkspace.mockResolvedValue(before);
