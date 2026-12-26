@@ -110,18 +110,18 @@ class TestImportMigrationPreferences(
         )
 
     def _reset_shortcuts(self) -> None:
-        """Settings → Keyboard → Reset to safer defaults, and wait until it is saved."""
+        """Settings → Keyboard → Reset this page, and wait until it is saved.
+
+        The page reset puts the changed shortcuts back to the built-in ones in
+        one edit and offers an Undo toast instead of a confirmation (#8985); the
+        toast is left to time out.
+        """
         self.open_settings_category("keyboard")
         self.wait(
-            lambda: self.driver.exists("keyboard-settings-reset-all"),
-            what="the Reset to safer defaults button",
+            lambda: self.driver.exists("settings-page-reset"),
+            what="the Keyboard page's Reset this page button",
         )
-        self.driver.click("keyboard-settings-reset-all")
-        self.wait(
-            lambda: self.driver.exists("confirm-keybinding-replace-confirm"),
-            what="the reset confirmation",
-        )
-        self.driver.click("confirm-keybinding-replace-confirm")
+        self.driver.click("settings-page-reset")
         self.wait(
             lambda: not self._overrides(), what="the custom shortcuts to be reset"
         )
