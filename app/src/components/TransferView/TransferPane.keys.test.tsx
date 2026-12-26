@@ -88,7 +88,7 @@ function Pane({ side }: { side: "local" | "remote" }) {
       listing={listing}
       onSelectionChange={setSelected}
       onCopy={vi.fn()}
-      canCopy
+      copyBlocker={{ kind: "none" }}
       bookmarkScope={null}
       headerControls={
         isRemote && remotePlaceholder ? (
