@@ -1,7 +1,7 @@
 /**
  * Failed Transfers rows for the visual checks (#6543, after #6522): a short,
- * transient reason, and a long permanent one that is cut at two lines and
- * carries the "Retry won't help" hint. A plain module, so the browser mock,
+ * transient reason, and a long permanent one with a typed cause (#9130) that
+ * carries the "Retry won't help" hint and the engine's words in its tooltip. A plain module, so the browser mock,
  * the gallery and the Node spec share it.
  */
 
@@ -43,6 +43,10 @@ export const FAILED_TRANSFERS: Record<string, unknown> = {
     etaSeconds: null,
     error:
       "Permission denied (os error 13) while opening /Users/visual/Library/Mobile Documents/com~apple~CloudDocs/Shared with the Frankfurt operations team/Quarterly reports/2026/Q4/quarterly-report-for-the-frankfurt-datacenter-2026-final.pdf for writing on this computer: the folder belongs to another user and is read-only for you",
+    // The engine's typed cause (#9130): the row words it plainly and keeps
+    // the text above for its tooltip.
+    errorCode: "permission_denied",
+    errorSide: "local",
     updatedAt: STAMP,
   },
   "visual-transfer-active": {
