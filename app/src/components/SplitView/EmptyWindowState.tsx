@@ -28,6 +28,7 @@ import { getActionAccelerator } from "@/services/keybindings";
 import { actionLabel, actionTitle } from "@/services/actionLabel";
 import { NewTerminalSplitButton } from "@/components/Terminal/NewTerminalSplitButton";
 import { FirstRunImportActions } from "./FirstRunImportActions";
+import { ReopenClosedTabButton } from "./ReopenClosedTabButton";
 import { FIRST_STEP_ACTIONS } from "@/utils/firstStepActions";
 import "./EmptyWindowState.css";
 
@@ -292,6 +293,7 @@ export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
                 )}
               </div>
             )}
+            <ReopenClosedTabButton panelId={panelId} />
             {compact && (
               <p className="empty-window__hint" data-testid="empty-panel-drag-hint">
                 {DRAG_TAB_HINT}

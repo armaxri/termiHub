@@ -27,6 +27,7 @@ import {
   NetworkDiagnosticMeta,
   PluginDetailMeta,
   NetworkTool,
+  ReopenableTab,
 } from "@/types/terminal";
 import type { ContainerSpawn, ShellSpawn } from "@/services/api";
 import { quotePath } from "@/utils/quotePath";
@@ -166,6 +167,13 @@ export interface TabOpenersSlice {
   pendingSettingsChangedShortcuts: boolean;
 
   openLogViewerTab: () => void;
+
+  /**
+   * Open a closed non-terminal tab again from its definition (#9149) in
+   * `panelId` (the active panel when it is gone), active, at the end of the
+   * strip. Returns the new tab's id, or `""` when there is no panel.
+   */
+  openReopenedTab: (tab: ReopenableTab, panelId?: string) => string;
 
   /**
    * Open a network tool's tab. The HTTP monitor's single tab is focused if open
@@ -477,6 +485,34 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
           tabContent: setTabContentEntry(state.tabContent, newTab),
         };
       }),
+
+    openReopenedTab: (tab, panelId) => {
+      let createdId = "";
+      setAndReseed((state) => {
+        const allLeaves = getAllLeaves(state.rootPanel);
+        const target =
+          (panelId && allLeaves.some((l) => l.id === panelId) ? panelId : null) ??
+          state.activePanelId ??
+          allLeaves[0]?.id;
+        if (!target) return state;
+        const newTab: TerminalTab = {
+          ...createTab(tab.title, tab.connectionType, tab.config, target, tab.contentType),
+          ...tab,
+        };
+        createdId = newTab.id;
+        const rootPanel = updateLeaf(state.rootPanel, target, (leaf) => ({
+          ...leaf,
+          tabs: [...leaf.tabs.map((t) => ({ ...t, isActive: false })), newTab],
+          activeTabId: newTab.id,
+        }));
+        return {
+          rootPanel,
+          activePanelId: target,
+          tabContent: setTabContentEntry(state.tabContent, newTab),
+        };
+      });
+      return createdId;
+    },
 
     openNetworkDiagnosticTab: (tool, prefillHost, connectionId, prefillPorts, runLocation) =>
       setAndReseed((state) => {

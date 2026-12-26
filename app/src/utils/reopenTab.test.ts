@@ -193,10 +193,14 @@ describe("reopen toast copy", () => {
 });
 
 describe("reopenPayloadForTab", () => {
-  it("offers reopen only for plain terminal tabs", () => {
+  it("offers reopen for the tab kinds that can be opened again (#9149)", () => {
     const base = { title: "t", connectionType: "local" as const, config: payload("t").config };
     expect(reopenPayloadForTab({ ...base, contentType: "terminal" })).toMatchObject({ title: "t" });
-    expect(reopenPayloadForTab({ ...base, contentType: "settings" })).toBeNull();
+    expect(reopenPayloadForTab({ ...base, contentType: "settings" })).toMatchObject({
+      tab: { contentType: "settings" },
+    });
+    // An item's editor holds an unsaved form: it does not come back.
+    expect(reopenPayloadForTab({ ...base, contentType: "connection-editor" })).toBeNull();
     expect(
       reopenPayloadForTab({ ...base, contentType: "terminal", persistentConnectionId: "p" })
     ).toBeNull();

@@ -334,6 +334,15 @@ Open terminals appear as tabs with type-specific icons and optional colored bord
   automation…, End session (or Disconnect), Maximize panel, **Text size ▸**, Horizontal scrolling,
   the Move items, **Output ▸** (Copy all, Save to file…, Open in editor), Clear terminal, Reset
   terminal, Set color… and the Close items. The terminal's right-click menu shows the same items.
+- **Reopen closed tab** brings back the tab you closed last: `Ctrl+Cmd+T` (macOS) or
+  `Alt+Shift+T` (Windows, Linux), the command palette, the last item of every tab menu, or
+  **Reopen “name”** in an empty window or panel. Press it again for the tab closed before that;
+  termiHub remembers the last 20. The tab returns to its panel and place, with its colour and pin.
+  If that panel is gone, it opens in the panel you are in. Terminals start a new session (without
+  their start command), file editors open the file again from disk (unsaved changes are not kept),
+  and file browsers, remote desktops, network tools, file transfer views and Settings open as they
+  were. A tab that cannot come back, such as an unsaved scratch editor or a connection editor, is
+  named instead of an older tab being reopened.
 - **Clear terminal** removes the scrollback and the output above the prompt, and moves the prompt
   line (with anything typed on it) to the top. While a full-screen program such as vim, htop or
   less is running, Clear leaves its screen alone and says so.
@@ -545,7 +554,9 @@ An empty panel says **This panel is empty** and offers **New terminal** and up t
 connections, which open in that panel. The **▾** beside **New terminal** opens another shell in
 that panel, the same choices as the toolbar's **+ ▾**. You can also drag a tab into it, or click **Close panel**
 to remove it. When it is the only panel of its tab group, it says **This tab group is empty** and
-offers **Close group** instead, if the window has other groups.
+offers **Close group** instead, if the window has other groups. After you close a tab, it also
+offers **Reopen “name”**, which brings that tab back (see **Reopen closed tab** under
+[Terminal Tabs](#terminal-tabs)).
 
 ### After a restart
 

@@ -15,6 +15,7 @@ import {
   unbindAction,
 } from "@/services/keybindings";
 import type { LeafPanel, PanelNode, TabGroup } from "@/types/terminal";
+import { recordClosedTab, recordTabClose, resetClosedTabs } from "@/utils/closedTabStack";
 import {
   DRAG_TAB_HINT,
   EMPTY_GROUP_TITLE,
@@ -62,6 +63,10 @@ vi.mock("@/services/api", () => ({
   // The shells New terminal's "▾" offers (#9035).
   listWslDistributions: vi.fn(() => Promise.resolve({ state: "listed", distros: ["Ubuntu"] })),
 }));
+
+// "Reopen closed tab" (#9149), checked through its call.
+const reopenSpy = vi.fn(() => true);
+vi.mock("@/utils/reopenTab", () => ({ reopenLastClosedTab: () => reopenSpy() }));
 
 vi.mock("@/utils/shell-detection", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/utils/shell-detection")>()),
@@ -188,6 +193,8 @@ describe("EmptyWindowState (#1902)", () => {
     connectSpy.mockClear();
     closePanelSpy.mockClear();
     closeGroupSpy.mockClear();
+    reopenSpy.mockClear();
+    resetClosedTabs();
     setLayout([group("g1", split("s1", leaf("left"), leaf("right")))], "g1");
     mockConnections = [];
     mockWindowCount = 1;
@@ -655,6 +662,55 @@ describe("EmptyWindowState (#1902)", () => {
       expect(name).not.toBeNull();
       expect(name?.classList.contains("ui-truncate")).toBe(true);
       expect(name?.textContent).toBe(long);
+    });
+  });
+
+  describe("Reopen closed tab (#9149)", () => {
+    const closed = (title: string) =>
+      recordClosedTab({ title, connectionType: "local", config: { type: "local", config: {} } });
+
+    it("is left out while no tab was closed", () => {
+      act(() => root.render(withTooltip(<EmptyWindowState />)));
+      expect(q("empty-window-reopen-closed")).toBeNull();
+    });
+
+    it("names the newest closed tab in an empty window, and reopens it", () => {
+      closed("older");
+      closed("build");
+      act(() => root.render(withTooltip(<EmptyWindowState />)));
+      expect(q("empty-window-reopen-closed")!.textContent).toBe("Reopen “build”");
+      clickTestId(container, "empty-window-reopen-closed");
+      expect(reopenSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it("appears as soon as a tab closes while the window is empty", () => {
+      act(() => root.render(withTooltip(<EmptyWindowState />)));
+      act(() => closed("late"));
+      expect(q("empty-window-reopen-closed")!.textContent).toBe("Reopen “late”");
+    });
+
+    it("in an empty panel, reopens with that panel as the fallback", () => {
+      closed("build");
+      act(() => root.render(withTooltip(<EmptyWindowState panelId="right" />)));
+      const setActivePanel = vi.spyOn(useAppStore.getState(), "setActivePanel");
+      useAppStore.setState({ setActivePanel });
+      act(() => root.render(withTooltip(<EmptyWindowState panelId="right" />)));
+      clickTestId(container, "empty-window-reopen-closed");
+      expect(setActivePanel).toHaveBeenCalledWith("right");
+      expect(reopenSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it("is left out when the newest closed tab cannot come back", () => {
+      closed("build");
+      recordTabClose({
+        title: "Output",
+        connectionType: "local",
+        config: { type: "local", config: {} },
+        contentType: "editor",
+        editorMeta: { filePath: "", isRemote: false, scratch: true },
+      });
+      act(() => root.render(withTooltip(<EmptyWindowState />)));
+      expect(q("empty-window-reopen-closed")).toBeNull();
     });
   });
 
