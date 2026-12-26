@@ -72,6 +72,7 @@ pub use self::file_browser::{
     POSIX_RENAME,
 };
 
+use crate::connection::placeholder::{blank_placeholder, default_placeholder, example_placeholder};
 use std::io::Read;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -80,7 +81,10 @@ use tokio_util::sync::CancellationToken;
 
 use tracing::{debug, info};
 
-use crate::config::{JumpHostConfig, SshConfig};
+use crate::config::{
+    JumpHostConfig, SshConfig, DEFAULT_SSH_CONNECT_TIMEOUT_SECS,
+    DEFAULT_SSH_KEEPALIVE_INTERVAL_SECS, DEFAULT_SSH_KEEPALIVE_MAX_COUNT,
+};
 use crate::connection::save_password;
 use crate::connection::shared_fields;
 use crate::connection::{
@@ -404,7 +408,7 @@ impl ConnectionType for Ssh {
                             field_type: FieldType::Text,
                             required: true,
                             default: None,
-                            placeholder: Some("example.com".to_string()),
+                            placeholder: example_placeholder("server.example.com"),
                             supports_env_expansion: true,
                             supports_tilde_expansion: false,
                             visible_when: None,
@@ -430,7 +434,7 @@ impl ConnectionType for Ssh {
                             field_type: FieldType::Text,
                             required: true,
                             default: None,
-                            placeholder: Some("root".to_string()),
+                            placeholder: example_placeholder("deploy"),
                             supports_env_expansion: true,
                             supports_tilde_expansion: false,
                             visible_when: None,
@@ -509,7 +513,7 @@ impl ConnectionType for Ssh {
                             },
                             required: false,
                             default: None,
-                            placeholder: Some("Blank: the default keys in ~/.ssh".to_string()),
+                            placeholder: blank_placeholder("the default keys in ~/.ssh"),
                             supports_env_expansion: true,
                             supports_tilde_expansion: true,
                             visible_when: Some(Condition {
@@ -573,7 +577,7 @@ impl ConnectionType for Ssh {
                             default: None,
                             // The placeholder says what an empty field does, as
                             // the Docker Shell field's does (#6644, #7460).
-                            placeholder: Some("Login shell".to_string()),
+                            placeholder: blank_placeholder("login shell"),
                             supports_env_expansion: false,
                             supports_tilde_expansion: false,
                             visible_when: None,
@@ -649,8 +653,9 @@ impl ConnectionType for Ssh {
                             },
                             required: false,
                             default: None,
-                            placeholder: Some(
-                                crate::config::DEFAULT_X11_UNTRUSTED_TIMEOUT_MINS.to_string(),
+                            placeholder: default_placeholder(
+                                crate::config::DEFAULT_X11_UNTRUSTED_TIMEOUT_MINS,
+                                Some("minutes"),
                             ),
                             supports_env_expansion: false,
                             supports_tilde_expansion: false,
@@ -705,20 +710,20 @@ impl ConnectionType for Ssh {
                                 "Seconds to wait for the connection and SSH handshake before giving up"
                                     .to_string(),
                             ),
-                            help_text: Some(
+                            help_text: Some(format!(
                                 "Bounds how long a connection to an unreachable host blocks before \
                                  failing. The budget covers DNS resolution, the TCP connect, and \
                                  the SSH handshake — so a host with slow first-of-the-day DNS \
-                                 needs enough headroom here. Leave empty to use the default (45 s)."
-                                    .to_string(),
-                            ),
+                                 needs enough headroom here. Leave empty to use the default \
+                                 ({DEFAULT_SSH_CONNECT_TIMEOUT_SECS} s)."
+                            )),
                             field_type: FieldType::Number {
                                 min: Some(1.0),
                                 max: Some(300.0),
                             },
                             required: false,
                             default: None,
-                            placeholder: Some("45".to_string()),
+                            placeholder: default_placeholder(DEFAULT_SSH_CONNECT_TIMEOUT_SECS, Some("s")),
                             supports_env_expansion: false,
                             supports_tilde_expansion: false,
                             visible_when: None,
@@ -730,21 +735,21 @@ impl ConnectionType for Ssh {
                                 "Seconds between SSH keepalive probes on an idle connection"
                                     .to_string(),
                             ),
-                            help_text: Some(
+                            help_text: Some(format!(
                                 "How often termiHub sends an SSH-level keepalive on an otherwise \
                                  idle session so a half-open link (e.g. a dropped VPN or NAT \
                                  timeout) is detected promptly. Lower it for flaky links that need \
                                  faster drop detection; raise it to reduce traffic on metered \
-                                 connections. Leave empty to use the default (30 s)."
-                                    .to_string(),
-                            ),
+                                 connections. Leave empty to use the default \
+                                 ({DEFAULT_SSH_KEEPALIVE_INTERVAL_SECS} s)."
+                            )),
                             field_type: FieldType::Number {
                                 min: Some(1.0),
                                 max: Some(3600.0),
                             },
                             required: false,
                             default: None,
-                            placeholder: Some("30".to_string()),
+                            placeholder: default_placeholder(DEFAULT_SSH_KEEPALIVE_INTERVAL_SECS, Some("s")),
                             supports_env_expansion: false,
                             supports_tilde_expansion: false,
                             visible_when: None,
@@ -756,21 +761,20 @@ impl ConnectionType for Ssh {
                                 "Consecutive unanswered keepalives before the session is dropped"
                                     .to_string(),
                             ),
-                            help_text: Some(
+                            help_text: Some(format!(
                                 "After this many keepalive probes go unanswered in a row, termiHub \
                                  tears the SSH session down and reports the link as lost. Combined \
                                  with the keepalive interval this bounds how long a dead link \
                                  lingers before detection (interval x count). Leave empty to use \
-                                 the default (3)."
-                                    .to_string(),
-                            ),
+                                 the default ({DEFAULT_SSH_KEEPALIVE_MAX_COUNT})."
+                            )),
                             field_type: FieldType::Number {
                                 min: Some(1.0),
                                 max: Some(100.0),
                             },
                             required: false,
                             default: None,
-                            placeholder: Some("3".to_string()),
+                            placeholder: default_placeholder(DEFAULT_SSH_KEEPALIVE_MAX_COUNT, None),
                             supports_env_expansion: false,
                             supports_tilde_expansion: false,
                             visible_when: None,
@@ -908,7 +912,7 @@ impl ConnectionType for Ssh {
                             field_type: FieldType::Text,
                             required: false,
                             default: None,
-                            placeholder: Some("tmux attach".to_string()),
+                            placeholder: example_placeholder("tmux attach"),
                             supports_env_expansion: false,
                             supports_tilde_expansion: false,
                             visible_when: Some(Condition {
@@ -1913,7 +1917,7 @@ mod tests {
         ] {
             assert!(help.contains(needle), "{needle:?} missing from {help:?}");
         }
-        assert_eq!(field.placeholder.as_deref(), Some("Login shell"));
+        assert_eq!(field.placeholder.as_deref(), Some("Blank: login shell"));
         assert!(!field.supports_env_expansion);
     }
 
@@ -2443,7 +2447,7 @@ mod tests {
             ref other => panic!("not a number field: {other:?}"),
         }
         assert!(field.default.is_none(), "empty means the default");
-        assert_eq!(field.placeholder.as_deref(), Some("20"));
+        assert_eq!(field.placeholder.as_deref(), Some("Default (20 minutes)"));
         let when = field.visible_when.as_ref().unwrap();
         assert_eq!(when.field, "enableX11Forwarding");
         assert_eq!(when.equals, serde_json::json!(true));

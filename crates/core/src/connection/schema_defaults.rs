@@ -366,7 +366,7 @@ mod tests {
                     fields: vec![
                         SettingsField {
                             required: true,
-                            placeholder: Some("example.com".to_string()),
+                            placeholder: Some("e.g. example.com".to_string()),
                             ..text_field("host")
                         },
                         SettingsField {
