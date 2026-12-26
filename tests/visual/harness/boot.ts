@@ -35,10 +35,29 @@ const { useStartupRestoreStore } = await import("../../../app/src/utils/startupR
 // printing and hovering one.
 const { rememberHoveredTerminalLink } =
   await import("../../../app/src/components/Terminal/terminalLinks");
+// `endSession` ends a terminal tab's mocked session the way the backend does
+// (#9140): a `terminal-exit` event for the session the tab is bound to, through
+// the same mocked event dispatch as `emit`. The terminal then drops its session,
+// so its input pauses (#9117).
+const { TAURI_EVENT } = await import("../../../app/src/services/eventNames");
+async function endSession(
+  tabId: string,
+  exit: { code?: number | null; endCause?: string | null } = {}
+): Promise<void> {
+  const content = useAppStore.getState().tabContent[tabId] as { sessionId?: string | null };
+  const sessionId = content?.sessionId;
+  if (!sessionId) throw new Error(`endSession: tab ${tabId} has no session`);
+  await emit(TAURI_EVENT.terminalExit, {
+    session_id: sessionId,
+    exit_code: exit.code ?? null,
+    end_cause: exit.endCause ?? null,
+  });
+}
 (window as unknown as { __visual: unknown }).__visual = {
   store: useAppStore,
   pluginUpdates: usePluginUpdateStore,
   emit,
+  endSession,
   applyTheme,
   rememberSerialDevices,
   flushWrites: flushDebouncedWrites,

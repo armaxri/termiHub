@@ -303,6 +303,18 @@ async function setSessions(page: Page, sessions: Record<string, unknown>): Promi
   await page.evaluate((s) => window.__visual.setSessions(s), sessions);
 }
 
+/**
+ * End the tab's session as the backend does on a drop (#9140): `terminal-exit`
+ * with no exit code and the cause, so the terminal lets go of its session and
+ * its input pauses (#9117).
+ */
+async function dropSession(page: Page, tabId: string, endCause: string): Promise<void> {
+  await page.evaluate(([t, cause]) => window.__visual.endSession(t, { endCause: cause }), [
+    tabId,
+    endCause,
+  ] as const);
+}
+
 /** Boot, open one terminal tab with scrollback, and return its id. */
 async function bootTab(
   page: Page,
@@ -328,6 +340,7 @@ for (const win of CAPTURE_WINDOWS) {
         const tab = await bootTab(page, theme, "Build Box", SSH, { connectionId: BUILD_BOX });
         // A live session takes input: its cursor shows as configured (#9117).
         await expect(page.locator(INPUT_PAUSED)).toHaveCount(0);
+        await dropSession(page, tab, "io_error");
         await setSessions(page, {
           [tab]: {
             status: "reconnecting",
@@ -356,6 +369,8 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(page.locator(id("terminal-reconnect-detail"))).toHaveText(
           "Running programs are lost; input is paused: keys you press now are not sent."
         );
+        // Input is paused while the reconnect runs: the cursor is hidden (#9117).
+        await expect(page.locator(INPUT_PAUSED)).toHaveCount(1);
         await expectOnePaneNotice(page, NOTICE);
         // Four text rows (the countdown, the cause, its Details, what is lost)
         // and the action row; it was about 290 px tall with the actions beside.
@@ -425,6 +440,8 @@ for (const win of CAPTURE_WINDOWS) {
 
       test("view mode", async ({ page }) => {
         const tab = await bootTab(page, theme, "Build Box", SSH, { connectionId: BUILD_BOX });
+        await expect(page.locator(INPUT_PAUSED)).toHaveCount(0);
+        await dropSession(page, tab, "remote_closed");
         await setSessions(page, {
           [tab]: {
             status: "disconnected",
@@ -441,6 +458,8 @@ for (const win of CAPTURE_WINDOWS) {
           /ui-btn--primary/
         );
         await expectOnePaneNotice(page, banner);
+        // Reading the scrollback of an ended session: no live cursor (#9117).
+        await expect(page.locator(INPUT_PAUSED)).toHaveCount(1);
         await restPointer(page);
         await CAPTURES.shoot(page, "view-mode", win, theme, banner);
       });
