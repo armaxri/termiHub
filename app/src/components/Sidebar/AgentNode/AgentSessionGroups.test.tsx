@@ -160,4 +160,26 @@ describe("AgentSessionGroups (#8057)", () => {
     renderGroups();
     expect(q(`agent-session-${CLOSED_ID}`)!.querySelector(".tab__state-dot")).toBeNull();
   });
+
+  /** The row's menu item text after a right-click on the row (#9172). */
+  async function menuItemText(sessionId: string, item: string): Promise<string | undefined> {
+    await act(async () => {
+      q(`agent-session-${sessionId}`)!.dispatchEvent(
+        new MouseEvent("contextmenu", { bubbles: true })
+      );
+    });
+    const text = document.querySelector(
+      `[data-testid="context-agent-session-${item}-${sessionId}"]`
+    )?.textContent;
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    return text ?? undefined;
+  }
+
+  it("says Show tab for a session a tab here shows, Open in a tab otherwise (#9172)", async () => {
+    renderGroups();
+    expect(await menuItemText(OPEN_ID, "open")).toBe("Show tab");
+    expect(await menuItemText(CLOSED_ID, "open")).toBe("Open in a tab");
+  });
 });
