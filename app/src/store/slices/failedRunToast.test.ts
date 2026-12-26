@@ -96,6 +96,23 @@ describe("the one failed-run toast (#8583)", () => {
     expect(toast.cancel.testId).toBe("automation-failed-edit-step");
   });
 
+  it("counts the terminals in the title once more than three failed (#5635)", () => {
+    toastFanoutSummary(
+      "Deploy and verify",
+      ["web-1", "web-2", "web-3", "web-4"].map((title) => ({ title, result: failAt(1) })),
+      4,
+      0,
+      "fan",
+      AUTOMATION
+    );
+    const toast = shown();
+    expect(toast.title).toBe(
+      "“Deploy and verify” failed at step 2 (Wait for output: deployed · 60 s) on 4 terminals"
+    );
+    // The title no longer names them, so the reason does.
+    expect(toast.reason).toContain("web-1, web-2, web-3, web-4: Waited 60 s");
+  });
+
   it("names no step when the terminals failed at different steps", () => {
     toastFanoutSummary(
       "Deploy and verify",
