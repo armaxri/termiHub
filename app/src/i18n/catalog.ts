@@ -2880,6 +2880,13 @@ const en = {
   "transfer.cancel.inPlace.tooltip":
     "Cancel. This server can't replace the file in one step, so the remote file may be left partly written.",
   "transfer.cancel.inPlace.label": "Cancel transfer (the remote file may be left partly written)",
+  // ... and a failed in-place upload says what it left behind (#9135).
+  "transfer.failed.inPlace.note":
+    "This server can't replace the file in one step, so the remote file may be left partly written. Retry to finish it.",
+  // A failed download keeps its partial for Retry (#9135); Remove discards it.
+  "transfer.failed.kept.note": "{size} kept to resume. Remove discards it.",
+  "transfer.failed.kept.diskFull.note":
+    "Free space, then Retry, or Remove to discard the {size} kept.",
   // Remote entries whose name is not one safe path component (#7293): a copy
   // skips them instead of writing outside the chosen folder.
   "transfer.unsafeName.skipped.title.one": "Couldn't copy “{name}”",

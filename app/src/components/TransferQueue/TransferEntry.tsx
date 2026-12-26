@@ -16,6 +16,7 @@ import { permanentFailureHint } from "@/utils/permanentFailureHint";
 import { hasSeparateDetail, type FileOpFailure } from "@/utils/fileOpError";
 import { describeTransferFailure, transferFailureKind } from "@/utils/transferFailure";
 import { transferDirectionLabel } from "@/utils/transferHost";
+import { failureLeftoverText } from "./transferLeftover";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { CutName } from "@/components/ui/TruncatedText";
@@ -262,6 +263,8 @@ interface FailureDetailsProps {
   hint: string | null;
   /** The engine's words behind a typed reason (see {@link failureDetailText}). */
   detail: string | null;
+  /** What the failure left behind (see {@link failureLeftoverText}), #9135. */
+  leftover?: string | null;
 }
 
 /**
@@ -270,14 +273,19 @@ interface FailureDetailsProps {
  * cut, so the most actionable part of the row stays visible however long the
  * reason is; the reason's tooltip still carries the whole text.
  */
-function FailureDetails({ reasonId, hintId, reason, hint, detail }: FailureDetailsProps) {
-  const fullText = [reason, detail, hint].filter(Boolean).join(" ");
+function FailureDetails({ reasonId, hintId, reason, hint, detail, leftover }: FailureDetailsProps) {
+  const fullText = [reason, detail, hint, leftover].filter(Boolean).join(" ");
   return (
     <div className="transfer-row__failure" data-testid="transfer-row-failure">
       <FailureReason id={reasonId} text={reason} fullText={fullText} hasDetail={!!detail} />
       {hint && (
         <span id={hintId} className="transfer-row__hint" data-testid="transfer-row-hint">
           {hint}
+        </span>
+      )}
+      {leftover && (
+        <span className="transfer-row__hint" data-testid="transfer-row-leftover">
+          {leftover}
         </span>
       )}
     </div>
@@ -443,6 +451,7 @@ export const TransferEntryRow = memo(function TransferEntryRow({
       reason={reason}
       hint={hint}
       detail={detail}
+      leftover={failureLeftoverText(entry)}
     />
   ) : null;
 
