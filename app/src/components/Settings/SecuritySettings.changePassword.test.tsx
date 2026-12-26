@@ -70,6 +70,7 @@ describe("Change master password (#8645)", () => {
     });
     osAuth = OS_AUTH_AVAILABLE;
     backend = fakeBackend({
+      list_credential_reset_backups: () => [],
       get_os_auth_info: () => osAuth,
       get_credential_store_status: () =>
         useAppStore.getState().credentialStoreStatus ?? { mode: "none", status: "unlocked" },
@@ -117,17 +118,30 @@ describe("Change master password (#8645)", () => {
   it("puts a wrong current password on its own field", async () => {
     backend.handle({
       change_master_password: () => {
-        throw new Error("Current password is incorrect");
+        throw { kind: "wrongMasterPassword", message: "anything" };
       },
     });
     await openDialog();
     await fill("wrongpass1", "newpass123", "newpass123");
     await submit();
+    // The one wording, keyed on the typed kind (#9017).
     expect(q("change-master-password-current-error")?.textContent).toBe(
-      "Current password is incorrect"
+      "Incorrect master password."
     );
     expect(q("change-master-password-error")).toBeNull();
     expect(mockedToast.success).not.toHaveBeenCalled();
+  });
+
+  it("never reads the error text to find a wrong password (#9017)", async () => {
+    backend.handle({
+      change_master_password: () => {
+        throw { kind: "other", message: "Current password is incorrect" };
+      },
+    });
+    await openDialog();
+    await fill("wrongpass1", "newpass123", "newpass123");
+    await submit();
+    expect(q("change-master-password-current-error")).toBeNull();
   });
 
   it("confirms a plain change when biometric unlock is off", async () => {

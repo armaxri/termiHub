@@ -6,7 +6,9 @@ import {
   unlockCredentialStoreBiometric,
   resetCredentialStore,
   isBiometricUnlockError,
+  isWrongMasterPasswordError,
 } from "@/services/api";
+import { openPasswordsSettings } from "@/utils/credentialSaveFailure";
 import { useOsAuthInfo } from "@/hooks/useOsAuthInfo";
 import { BreakableToken, Button, ConfirmDialog, Modal, SecretField, toast } from "@/components/ui";
 import { frontendLog } from "@/utils/frontendLog";
@@ -217,8 +219,10 @@ export function UnlockDialog({
         frontendLog("credential", "Unlock failed: credentials file is corrupt");
         setCorrupt(true);
         setError(t("savedPasswords.unlock.corrupted"));
+      } else if (isWrongMasterPasswordError(err)) {
+        setError(t("savedPasswords.wrongMasterPassword"));
       } else {
-        setError("Incorrect master password.");
+        setError(errorMessage(err));
       }
       setPassword("");
       return false;
@@ -242,9 +246,22 @@ export function UnlockDialog({
     try {
       const { backupPath } = await resetCredentialStore();
       setConfirmReset(false);
-      // toast-policy: explains-outcome — names the kept backup and what to do next
-      afterClose(() => toast.success(resetDoneMessage(backupPath)));
-      onOpenChange(false);
+      // The next step is one press away (#9017): the toast opens Settings ▸
+      // Passwords on the new master-password setup.
+      afterClose(() =>
+        // toast-policy: explains-outcome — names the kept backup and offers the next step
+        toast.success(resetDoneMessage(backupPath), {
+          action: {
+            label: t("savedPasswords.reset.setUpAction"),
+            onClick: openPasswordsSettings,
+            testId: "unlock-dialog-reset-set-up",
+          },
+        })
+      );
+      // A waiting connect goes on with a typed password instead of being
+      // canceled (#9017); there is nothing left to unlock.
+      if (connectFallback && onConnectWithoutSaved) onConnectWithoutSaved();
+      else onOpenChange(false);
     } catch (err) {
       const message = errorMessage(err);
       frontendLog("credential", `Failed to reset credential store: ${message}`);
@@ -252,7 +269,7 @@ export function UnlockDialog({
     } finally {
       setResetting(false);
     }
-  }, [resetting, onOpenChange, afterClose]);
+  }, [resetting, onOpenChange, afterClose, connectFallback, onConnectWithoutSaved]);
 
   const handleCancel = useCallback(() => {
     onOpenChange(false);
@@ -375,8 +392,9 @@ export function UnlockDialog({
             Starting over <strong>removes all saved passwords and passphrases</strong> from
             termiHub. You&apos;ll set a new master password and type each password again the next
             time you connect. The old encrypted file is kept next to it as{" "}
-            <BreakableToken text={RESET_BACKUP_NAME} />, so it can still be opened with the old
-            master password.
+            <BreakableToken text={RESET_BACKUP_NAME} />: if you remember the old master password
+            later, restore those passwords in Settings ▸ Passwords. Passwords you save in the
+            meantime are kept.
           </p>
         }
         confirmLabel={resetting ? t("savedPasswords.reset.pending") : "Remove all saved passwords"}

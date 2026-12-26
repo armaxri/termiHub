@@ -21,6 +21,8 @@ import type { FileAttributeOps } from "@/types/generated/FileAttributeOps";
 import type { LocalDrive } from "@/types/generated/LocalDrive";
 import type { VscodeEditCompleteEvent } from "@/types/generated/VscodeEditCompleteEvent";
 import type { ResetCredentialStoreResult } from "@/types/generated/ResetCredentialStoreResult";
+import type { ResetBackupInfo } from "@/types/generated/ResetBackupInfo";
+import type { ChangeMasterPasswordError } from "@/types/generated/ChangeMasterPasswordError";
 import type { SshNegotiatedAlgorithms } from "@/types/generated/SshNegotiatedAlgorithms";
 import type { DirectoryFallback } from "@/types/generated/DirectoryFallback";
 import type { SshAgentForwarding } from "@/types/generated/SshAgentForwarding";
@@ -3739,12 +3741,83 @@ export async function lockCredentialStore(): Promise<void> {
   await invoke("lock_credential_store");
 }
 
-/** Change the master password for the credential store. */
+/**
+ * Change the master password for the credential store. Rejects with a
+ * {@link ChangeMasterPasswordError}: `wrongMasterPassword` for a wrong current
+ * password (#9017).
+ */
 export async function changeMasterPassword(
   currentPassword: string,
   newPassword: string
 ): Promise<void> {
   await invoke("change_master_password", { currentPassword, newPassword });
+}
+
+/** Type guard: whether a rejection is a {@link ChangeMasterPasswordError}. */
+export function isChangeMasterPasswordError(err: unknown): err is ChangeMasterPasswordError {
+  if (typeof err !== "object" || err === null) return false;
+  const kind = (err as { kind?: unknown }).kind;
+  return kind === "wrongMasterPassword" || kind === "other";
+}
+
+/**
+ * Whether a rejection says the master password was wrong (#9017): the typed
+ * `wrongMasterPassword` kind of change, biometric setup and export errors, or
+ * the unlock error's `wrongMasterPassword` flag. Never reads the message.
+ */
+export function isWrongMasterPasswordError(err: unknown): boolean {
+  if (typeof err !== "object" || err === null) return false;
+  const e = err as { kind?: unknown; wrongMasterPassword?: unknown };
+  return e.kind === "wrongMasterPassword" || e.wrongMasterPassword === true;
+}
+
+/**
+ * Set a new master password after "Remove saved passwords" left the
+ * master-password mode with no file (#9017). Leaves the new store unlocked.
+ * Rejects when a master password is already set.
+ */
+export async function setUpMasterPassword(password: string): Promise<void> {
+  await invoke("set_up_master_password", { password });
+}
+
+/**
+ * The saved passwords kept from before a reset (`credentials.enc.reset-*`),
+ * newest first (#9017). Names only.
+ */
+export async function listCredentialResetBackups(): Promise<ResetBackupInfo[]> {
+  return await invoke<ResetBackupInfo[]>("list_credential_reset_backups");
+}
+
+/**
+ * Open the kept file `name` with its old master password and preview merging
+ * it into the current store (#9017). Writes nothing. Rejects with a
+ * {@link VaultError} (`wrongMasterPassword` for a wrong old password).
+ */
+export async function previewCredentialResetRestore(
+  name: string,
+  password: string
+): Promise<VaultImportPreview> {
+  return await invoke<VaultImportPreview>("preview_credential_reset_restore", {
+    name,
+    password,
+  });
+}
+
+/**
+ * Merge the kept file `name` into the current store (#9017, all-or-nothing).
+ * A password saved since the reset is kept with `"skip"` and replaced only
+ * with `"overwrite"`. The kept file stays in place.
+ */
+export async function restoreCredentialResetBackup(
+  name: string,
+  password: string,
+  strategy: VaultConflictStrategy
+): Promise<VaultImportResult> {
+  return await invoke<VaultImportResult>("restore_credential_reset_backup", {
+    name,
+    password,
+    strategy,
+  });
 }
 
 /**

@@ -94,6 +94,7 @@ describe("SecuritySettings — auto-lock save failures (#7135)", () => {
     });
     timeouts = [];
     backend = fakeBackend({
+      list_credential_reset_backups: () => [],
       get_os_auth_info: () => OS_AUTH_UNAVAILABLE,
       get_credential_store_status: () => ({ mode: "master_password", status: "unlocked" }),
       count_saved_credentials: () => 0,

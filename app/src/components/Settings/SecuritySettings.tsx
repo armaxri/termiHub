@@ -10,6 +10,7 @@ import {
   switchCredentialStore,
   changeMasterPassword,
   enableBiometricUnlock,
+  isWrongMasterPasswordError,
   setAutoLockTimeout,
 } from "@/services/api";
 import { Button, InlineStatus, RadioGroup, SecretField, Select, toast } from "@/components/ui";
@@ -39,6 +40,8 @@ import {
   type SwitchResultView,
 } from "./credentialSwitchCopy";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
+import { MasterPasswordSetUp } from "./MasterPasswordSetUp";
+import { ResetBackupRestore } from "./ResetBackupRestore";
 import { clock } from "@/utils/clock";
 import { credentialStorageNeedsChoice } from "@/utils/credentialStorageChoice";
 import { CREDENTIAL_STORAGE_NOT_CHOSEN_TEXT } from "@/utils/credentialStorageCopy";
@@ -165,6 +168,12 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
     ? switchConfirmCopy(currentMode, confirmSwitch, savedCount)
     : null;
   const progressLabel = switchProgressLabel(currentMode, pendingMode ?? currentMode, savedCount);
+
+  const inMasterPassword = shownMode === "master_password" && currentMode === "master_password";
+  /** Master-password mode without a file: right after a reset (#9017). */
+  const masterPasswordNeedsSetUp =
+    inMasterPassword && credentialStoreStatus?.status === "unavailable";
+  const masterPasswordOptions = inMasterPassword && !masterPasswordNeedsSetUp;
 
   const show = (field: string): boolean => !visibleFields || visibleFields.has(field);
 
@@ -360,10 +369,13 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
     try {
       await changeMasterPassword(currentPasswordInput, changeNewPassword);
     } catch (err) {
-      const message = errorMessage(err);
-      // A wrong current password belongs on that field (#8645).
-      if (/current password/i.test(message)) setCurrentPasswordError(message);
-      else setChangePasswordError(message);
+      // A wrong current password belongs on that field (#8645), found by the
+      // backend's typed kind, never by its text (#9017).
+      if (isWrongMasterPasswordError(err)) {
+        setCurrentPasswordError(t("savedPasswords.wrongMasterPassword"));
+      } else {
+        setChangePasswordError(errorMessage(err));
+      }
       throw err; // keep the async Button in its error path (inline error, no toast)
     }
     const newPassword = changeNewPassword;
@@ -595,7 +607,11 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
         </div>
       )}
 
-      {shownMode === "master_password" && currentMode === "master_password" && (
+      {/* After "Remove saved passwords" the mode has no file yet (#9017):
+          the only thing to do here is set the new master password. */}
+      {masterPasswordNeedsSetUp && show("credentialStorageMode") && <MasterPasswordSetUp />}
+
+      {masterPasswordOptions && (
         <>
           {show("credentialAutoLockMinutes") && (
             <div className="settings-panel__section">
@@ -712,6 +728,8 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
       {show("savedConnectionSecrets") && <SavedConnectionSecretsSettings />}
 
       {show("sharedCredentials") && <SharedCredentialsSettings />}
+
+      {show("credentialStorageMode") && <ResetBackupRestore />}
 
       {show("credentialVaultBackup") && <PasswordBackupLink />}
     </div>
