@@ -261,7 +261,7 @@ describe("a nested service row's reason line keeps the row's indent (#9313)", ()
     );
     const rule = css.match(/\.agent-node__reason \{([^}]*)\}/)?.[1] ?? "";
     expect(rule).toContain(
-      "padding-left: calc(var(--spacing-xl) + var(--row-reason-depth-indent, 0px));"
+      "padding-left: calc(var(--spacing-xl) + var(--row-reason-depth-indent));"
     );
   });
 });

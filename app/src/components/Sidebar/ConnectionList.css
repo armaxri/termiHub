@@ -431,7 +431,8 @@
    does (RowReasonLine sets the step per level); at the top level it keeps the
    hints' indent. */
 .agent-node__reason {
-  padding-left: calc(var(--spacing-xl) + var(--row-reason-depth-indent, 0px));
+  --row-reason-depth-indent: 0px;
+  padding-left: calc(var(--spacing-xl) + var(--row-reason-depth-indent));
 }
 
 /* The reason's next steps, on their own line under it (#6526). They wrap as
