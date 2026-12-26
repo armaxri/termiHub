@@ -11,6 +11,7 @@ import {
   splitForMiddleTruncation,
   splitNameAmongSiblings,
   splitNameAmongSiblingsWithin,
+  MIN_HEAD_READ_CHARS,
   splitNameForMiddleTruncation,
   splitNamesAmongSiblings,
 } from "./middleTruncation";
@@ -413,6 +414,77 @@ describe('a sibling tail leaves its head room for its "…" (#6471)', () => {
 
   it("never ends the minimum head on a space", () => {
     expect(minCutHead("Run the job")).toBe("Run…");
+  });
+});
+
+describe("a dotted host in a tight label keeps a readable head (#9067)", () => {
+  const HOST = "ops@build-server-frankfurt-0d8db725.example.com";
+  /** A monospace label: 7px per code point. */
+  const measure = (text: string) => Array.from(text).length * 7;
+  /**
+   * What the label draws: the head cut to its room before the tail, with `…`;
+   * the real cut never ends its head on a joint (snapHeadEnd).
+   */
+  const drawn = (head: string, tail: string, room: number) => {
+    const headRoom = room - measure(tail);
+    if (measure(head) <= headRoom) return head + tail;
+    const chars = Math.max(0, Math.floor((headRoom - measure("…")) / 7));
+    const cut = Array.from(head)
+      .slice(0, chars)
+      .join("")
+      .replace(/[\s.-]+$/u, "");
+    return `${cut}…${tail}`;
+  };
+  const within = (text: string, chars: number) =>
+    splitNameAmongSiblingsWithin(text, [text], chars * 7, measure);
+
+  it("gives the domain tail shorter rungs at each dot", () => {
+    const first = splitNameForMiddleTruncation(HOST);
+    expect(nameSplitLadder(HOST, first).map((p) => p.tail)).toEqual(["example.com", "com"]);
+    const UK = "deploy@build-server-frankfurt.example.co.uk:2222";
+    expect(nameSplitLadder(UK, splitNameForMiddleTruncation(UK)).map((p) => p.tail)).toEqual([
+      "example.co.uk:2222",
+      "co.uk:2222",
+      "uk:2222",
+    ]);
+  });
+
+  it("keeps a head of at least four characters and a tail that starts at a dot", () => {
+    // The connect button at the minimum sidebar width: `o…example.com` before.
+    const parts = within(HOST, 13);
+    const shown = drawn(parts.head, parts.tail, 13 * 7);
+    expect(shown).toBe("ops@build…com");
+    expect(parts.head.endsWith(".")).toBe(true);
+    expect(shown.indexOf("…")).toBeGreaterThanOrEqual(MIN_HEAD_READ_CHARS);
+    for (let chars = 12; chars < Array.from(HOST).length; chars++) {
+      const cut = within(HOST, chars);
+      const out = drawn(cut.head, cut.tail, chars * 7);
+      expect(cut.head.endsWith("."), `room ${chars}`).toBe(true);
+      if (out.includes("…")) expect(out.indexOf("…"), `room ${chars}`).toBeGreaterThanOrEqual(4);
+    }
+  });
+
+  it("keeps the whole domain while it leaves the head room", () => {
+    const parts = within("openwrt.lab.build-server.example.com", 20);
+    expect(parts.tail).toBe("example.com");
+    expect(drawn(parts.head, parts.tail, 20 * 7)).toBe("openwrt…example.com");
+    const tight = within("openwrt.lab.build-server.example.com", 15);
+    expect(drawn(tight.head, tight.tail, 15 * 7)).toBe("openwrt.lab…com");
+  });
+
+  it("leaves the ladder of anything that is not a long dotted host as it was", () => {
+    const ladder = (text: string) =>
+      nameSplitLadder(text, splitNameForMiddleTruncation(text)).map((p) => p.tail);
+    // An id-like token, a path, prose and a short host gain no rung.
+    expect(ladder("zzqx-build-server-frankfurt-0d8db725")).toEqual(["0d8db725"]);
+    expect(ladder("/var/log/nginx/access.log.2026-12-08")).toEqual(["2026-12-08"]);
+    expect(ladder("socks5://openwrt.lab:1080")).toEqual(["openwrt.lab:1080"]);
+    expect(ladder("deploy@192.168.100.200")).toEqual(["192.168.100.200"]);
+    expect(ladder("Nightly backup of the Frankfurt database replica")).toEqual([
+      "database replica",
+      "replica",
+    ]);
+    expect(ladder("quarterly-report-for-the-datacenter-final.pdf")).not.toContain("pdf");
   });
 });
 

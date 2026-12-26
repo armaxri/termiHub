@@ -362,7 +362,34 @@ export function nameSplitLadder(
     if (next === narrow && cutsWord(text, narrow) && !cutsWord(text, last)) continue;
     if (next.tail !== "" && next.tail.length < last.tail.length) ladder.push(next);
   }
+  for (const next of shorterHostTails(text, ladder[ladder.length - 1])) ladder.push(next);
   return ladder;
+}
+
+/** A dotted host's kept domain and optional port: the tail of a long host. */
+const DOMAIN_TAIL = /^[a-z0-9-]+(?:\.[a-z0-9-]+)+(?::\d{1,5})?$/iu;
+
+/**
+ * The shorter tails a long dotted host may give way to (#9067), longest
+ * first: its kept domain loses one leading label at a time
+ * (`example.com` → `com`, `example.co.uk` → `co.uk` → `uk`), each starting at
+ * a dot. Without them a host whose domain is its only tail leaves a tight
+ * label's head a one-character stub (`o…example.com`); with them the head
+ * keeps a readable start (`openwrt.lab…com`). Only a host the shared host cut
+ * split at a dot qualifies (its head ends with the dot): a short host or an
+ * IP address is never cut in its middle (#6388), and any other text keeps its
+ * ladder as it was.
+ */
+function shorterHostTails(text: string, last: MiddleTruncationParts): MiddleTruncationParts[] {
+  if (!last.head.endsWith(".") || !DOMAIN_TAIL.test(last.tail)) return [];
+  if (splitHostForTruncation(text) === null) return [];
+  const rungs: MiddleTruncationParts[] = [];
+  const offset = text.length - last.tail.length;
+  for (let dot = last.tail.indexOf("."); dot >= 0; dot = last.tail.indexOf(".", dot + 1)) {
+    const start = offset + dot + 1;
+    rungs.push({ head: text.slice(0, start), tail: text.slice(start) });
+  }
+  return rungs;
 }
 
 /**

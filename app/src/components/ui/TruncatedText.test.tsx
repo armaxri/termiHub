@@ -2,7 +2,7 @@
  * TruncatedText (#4709): an ellipsized label explains itself with the full text
  * in a tooltip — but only when it is actually clipped.
  */
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { MiddleCutText, TruncatedText } from "./TruncatedText";
@@ -202,5 +202,75 @@ describe("MiddleCutText (#6413)", () => {
     act(() => root.render(<span data-testid="name">{<MiddleCutText text="Dev" />}</span>));
     const el = container.querySelector('[data-testid="name"]')!;
     expect(el.innerHTML).toBe("Dev");
+  });
+});
+
+describe("TruncatedText keepEnd: a dotted host in a tight label (#9067)", () => {
+  const HOST = "ops@build-server-frankfurt-0d8db725.example.com";
+  /** A monospace layout, 7px per code point, in a label `chars` wide; the head is cut. */
+  function layout(chars: number) {
+    const width = (el: Element) => Array.from(el.textContent ?? "").length * 7;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement
+    ) {
+      return { width: width(this), left: 0, right: width(this) } as DOMRect;
+    });
+    vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(function (
+      this: HTMLElement
+    ) {
+      return width(this);
+    });
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (
+      this: HTMLElement
+    ) {
+      if (this.classList.contains("ui-truncate--middle")) return chars * 7;
+      return this.classList.contains("ui-truncate__head") ? 7 : width(this);
+    });
+  }
+
+  afterEach(() => vi.restoreAllMocks());
+
+  async function renderHost(): Promise<HTMLSpanElement> {
+    act(() =>
+      root.render(
+        withTooltip(
+          <TruncatedText data-testid="txt" keepEnd={8}>
+            {HOST}
+          </TruncatedText>
+        )
+      )
+    );
+    await act(async () => {});
+    return container.querySelector('[data-testid="txt"]') as HTMLSpanElement;
+  }
+
+  it("gives up the domain for its last label so the head keeps a readable start", async () => {
+    // Room for 13 characters: `example.com` would leave the head `o…`.
+    layout(13);
+    const el = await renderHost();
+    expect(el.querySelector(".ui-truncate__tail")?.textContent).toBe("com");
+    expect(el.querySelector(".ui-truncate__head")?.textContent).toBe(
+      "ops@build-server-frankfurt-0d8db725.example."
+    );
+    expect(el.textContent).toBe(HOST);
+  });
+
+  it("keeps the whole domain when the label has room for it and a readable head", async () => {
+    layout(20);
+    const el = await renderHost();
+    expect(el.querySelector(".ui-truncate__tail")?.textContent).toBe("example.com");
+  });
+
+  it("still names the full host in its tooltip", async () => {
+    layout(13);
+    const el = await renderHost();
+    expect(el.querySelector(".ui-truncate__tail")?.textContent).toBe("com");
+    // Armed on hover, the tooltip wraps the label: find its head again.
+    const head = () => container.querySelector(".ui-truncate__head") as HTMLElement;
+    hover(head());
+    act(() => {
+      head().dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    });
+    expect(tooltipText()).toContain(HOST);
   });
 });
