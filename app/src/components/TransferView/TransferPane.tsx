@@ -30,7 +30,8 @@ import {
   hiddenFilesAction,
   newFolderAction,
 } from "@/components/Sidebar/fileBrowserHeaderActions";
-import { copyFileText, FileDropOverlay } from "@/components/Sidebar/FileBrowser";
+import { FileDropOverlay } from "@/components/Sidebar/FileBrowser";
+import { copyFileText } from "@/components/Sidebar/FileEntryMenuRows";
 import { FileListingError } from "@/components/Sidebar/FileListingError";
 import {
   FileEntryIcon,

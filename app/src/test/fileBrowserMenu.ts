@@ -93,7 +93,7 @@ export function isActionDisabled(el: HTMLElement): boolean {
 /**
  * Open a file row menu's "Copy as text" submenu (#8933), which holds Copy name
  * and Copy path, so a test can reach those items. `prefix` is the menu's
- * test-id prefix (`file-menu`, `context-file`).
+ * test-id prefix (`file-menu`, `context-file`, `transfer-pane-local-menu`).
  */
 export async function openCopyAsText(prefix = "file-menu"): Promise<void> {
   const MENU = `[data-testid="${prefix}-copy-text-menu"]`;

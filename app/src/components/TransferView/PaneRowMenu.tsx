@@ -7,7 +7,12 @@ import {
   useAgentChangesBlocked,
 } from "@/components/Sidebar/AgentReconnectingMenuNote";
 import { localKeyShortcut } from "@/services/localKeys";
-import { CopyNameMenuItem, CopyPathMenuItem, copyFileText } from "@/components/Sidebar/FileBrowser";
+import {
+  FileCopyTextSubmenu,
+  ShowInFileManagerItem,
+  copyFileText,
+  showEntryInFileManager,
+} from "@/components/Sidebar/FileEntryMenuRows";
 import { getPlatform } from "@/utils/platform";
 import { toDisplayPath } from "@/utils/paths";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -31,8 +36,10 @@ export interface PaneRowMenuItemsProps {
 /**
  * A transfer-view row's menu (#6643): its right-click menu and "…" button: the
  * sidebar file menu's actions that make sense beside a transfer — open a
- * folder, Copy name and Copy path (the sidebar's own items, #8390), rename,
- * delete, new folder — with the same labels, icons and keys. While the pane's
+ * folder, show a local entry in the system file manager, "Copy as text ▸ Copy
+ * name / Copy path", rename, delete, new folder — with the same labels, icons
+ * and keys. The file manager and Copy as text rows are the sidebar's own
+ * components (#8390, #8998), so the two menus cannot drift apart. While the pane's
  * session link is down (#8938) the changes are disabled and the menu's first
  * line says why, as in the sidebar.
  */
@@ -59,14 +66,17 @@ export function PaneRowMenuItems({
           <FolderOpen size={ICON_SIZE.sm} /> Open
         </MenuItem>
       )}
-      {entry.isDirectory && <MenuSeparator />}
-      <CopyNameMenuItem
-        onSelect={() => void copyFileText("name", entry.name)}
+      <ShowInFileManagerItem
+        entry={entry}
+        local={side === "local"}
+        onSelect={() => void showEntryInFileManager(entry)}
         testIdPrefix={prefix}
       />
-      <CopyPathMenuItem
+      {(entry.isDirectory || side === "local") && <MenuSeparator />}
+      <FileCopyTextSubmenu
         entry={entry}
-        onSelect={() => void copyFileText("path", paneClipboardPath(side, entry.path))}
+        onCopyName={() => void copyFileText("name", entry.name)}
+        onCopyPath={() => void copyFileText("path", paneClipboardPath(side, entry.path))}
         testIdPrefix={prefix}
       />
       <MenuSeparator />

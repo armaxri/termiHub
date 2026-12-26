@@ -334,8 +334,8 @@ describe("Copy name and Copy path have their own glyphs (#8394)", () => {
   });
 
   it.each([
-    [path.join("components", "Sidebar", "FileBrowser.tsx"), "copyName"],
-    [path.join("components", "Sidebar", "FileBrowser.tsx"), "copyPath"],
+    [path.join("components", "Sidebar", "FileEntryMenuRows.tsx"), "copyName"],
+    [path.join("components", "Sidebar", "FileEntryMenuRows.tsx"), "copyPath"],
     [path.join("components", "Sidebar", "fileBrowserHeaderActions.tsx"), "copyPath"],
     [path.join("components", "Sidebar", "FileBrowserPathBar.tsx"), "copyPath"],
     [path.join("components", "Sidebar", "FileBrowserBreadcrumbs.tsx"), "copyPath"],

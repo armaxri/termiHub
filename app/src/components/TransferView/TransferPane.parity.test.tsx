@@ -16,7 +16,7 @@ vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn() }));
 
 import { TooltipProvider } from "@/components/ui";
 import { setupVirtualListSizing } from "@/test/virtualListSize";
-import { findFileBrowserAction } from "@/test/fileBrowserMenu";
+import { findFileBrowserAction, openCopyAsText } from "@/test/fileBrowserMenu";
 import { buildFileBrowserActions } from "@/components/Sidebar/fileBrowserHeaderActions";
 import { TransferPane } from "./TransferPane";
 import type { PaneListing } from "./usePaneListing";
@@ -228,13 +228,15 @@ describe("transfer pane offers the sidebar's path and name actions (#8390)", () 
     expect(writeText).toHaveBeenCalledWith("/srv");
   });
 
-  it("offers Copy name and Copy path in a row's menu, from the sidebar's items", async () => {
+  it("offers Copy name and Copy path under Copy as text, from the sidebar's items", async () => {
     const target = row("a.txt");
     await act(async () => {
       target.dispatchEvent(
         new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 })
       );
     });
+    // One "Copy as text" row holds both, as in the sidebar (#8933, #8998).
+    await openCopyAsText("transfer-pane-remote-menu");
     const copyName = q("transfer-pane-remote-menu-copy-name");
     const copyPath = q("transfer-pane-remote-menu-copy-path");
     expect(copyName?.textContent).toContain("Copy name");
@@ -243,7 +245,6 @@ describe("transfer pane offers the sidebar's path and name actions (#8390)", () 
     await act(async () => copyPath!.click());
     expect(writeText).toHaveBeenCalledWith("/srv/a.txt");
     const menu = readFileSync("app/src/components/TransferView/PaneRowMenu.tsx", "utf8");
-    expect(menu).toMatch(/<CopyNameMenuItem\b/);
-    expect(menu).toMatch(/<CopyPathMenuItem\b/);
+    expect(menu).toMatch(/<FileCopyTextSubmenu\b/);
   });
 });
