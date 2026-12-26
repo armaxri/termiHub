@@ -17,4 +17,4 @@
   monitors do. Down HTTP monitors share that chip. **Alert when a host needs a look** in
   Settings ▸ Monitoring turns it off (#9206).
 
-<!-- system-test-gap: #9218 the real-app system test for host alerts and thresholds is filed; unit and component tests cover them -->
+<!-- system-test: tests/system/tests/test_ssh_monitoring_alerts.py -->
