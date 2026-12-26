@@ -377,6 +377,13 @@ const en = {
   "credentialReentry.keyPath.agentHint": "A path on the agent host.",
   "credentialReentry.save.password": "Save password",
   "credentialReentry.save.passphrase": "Save passphrase",
+  "credentialReentry.save.hint": "Saved once the connection succeeds.",
+  "credentialReentry.replace.password": "Replace saved password",
+  "credentialReentry.replace.passphrase": "Replace saved passphrase",
+  "credentialReentry.replace.passwordHint":
+    "The saved password is kept. Ticked, it is replaced once this one connects.",
+  "credentialReentry.replace.passphraseHint":
+    "The saved passphrase is kept. Ticked, it is replaced once this one connects.",
   "credentialReentry.submit": "Reconnect",
   "credentialReentry.cancel": "Cancel",
   "credentialReentry.saveFailed":
@@ -798,8 +805,7 @@ const en = {
   "savedPasswords.sudo.hintLocked":
     "Saved once the file is saved. You unlock saved passwords first.",
   "savedPasswords.saveAsConnection.label": "Save password",
-  "savedPasswords.saveAsConnection.storageOff":
-    "Turn on saving passwords in Settings ▸ Passwords to save it.",
+  "savedPasswords.saveAsConnection.hint": "Saved with the connection.",
   "savedPasswords.agent.saveHelp":
     "When enabled, the password is saved and used to connect. Turning this off removes the saved password when you save.",
   "savedPasswords.editor.unlockToClearPassword":

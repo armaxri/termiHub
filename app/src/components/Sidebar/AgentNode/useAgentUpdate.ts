@@ -46,7 +46,7 @@ export function useAgentUpdate(agent: RemoteAgentDefinition) {
           const answer = await requestPassword(config.host, config.username, "", "password", {
             label: agent.name,
           });
-          if (!answer || !answer.password) return;
+          if (!answer) return;
           config.password = answer.password;
         }
       }

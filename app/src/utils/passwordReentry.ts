@@ -22,6 +22,7 @@ import { currentConnectionsView } from "@/store/connectionsBridge";
 import type { ConnectionConfig } from "@/types/terminal";
 import type { CredentialReentryInput, CredentialReentryTarget } from "@/utils/credentialReentry";
 import { ensureCredentialStoreUnlocked } from "@/utils/ensureCredentialStoreUnlocked";
+import { saveAfterStorageChoice } from "@/utils/credentialStorageChoice";
 import { holdGraphicalSecretUntilConnected } from "@/utils/graphicalSecretOnceConnected";
 
 function readString(settings: Record<string, unknown>, key: string): string {
@@ -145,7 +146,12 @@ export async function reconnectGraphicalWithPassword(
       tabId,
       reportingSaveFailure(async () => {
         if (saveIdentity) await persistIdentity(credentialId, identity);
-        if (save) await storeCredential(credentialId, "password", secret, sourceFile);
+        // No storage chosen yet: ask where now that it connected (#5867, #9016).
+        if (save) {
+          await saveAfterStorageChoice(() =>
+            storeCredential(credentialId, "password", secret, sourceFile)
+          );
+        }
       }, toastReentrySaveFailed)
     );
   }
