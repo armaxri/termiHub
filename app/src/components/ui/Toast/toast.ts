@@ -842,7 +842,13 @@ function showTransient(spec: TransientSpec): string | number {
   const show = spec.kind === "success" ? sonnerToast.success : sonnerToast.info;
   show(spec.message, {
     id: sonnerId,
-    description: spec.opts.description,
+    // The same description, Details and link as an error or warning (#8954).
+    description: descriptionNode(
+      spec.opts.description,
+      spec.opts.details,
+      spec.opts.testId,
+      spec.opts.link
+    ),
     ...toastGlyphIcon(spec.opts.glyph),
     duration: spec.opts.duration,
     // Pressing either button closes the toast without sonner's onDismiss, so
