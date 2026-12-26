@@ -23,11 +23,17 @@ export interface LiveSessionMaps {
  */
 export interface CloseSessionMaps extends LiveSessionMaps {
   sessions: Readonly<Record<string, ProjectedSessionLifecycle | undefined>>;
+  /**
+   * Whether another window of this app controls the session (#3368), the
+   * store's `isSessionWindowEvicted`. Such a tab is `takenOver` (#9027).
+   * Absent: no window take-over is known.
+   */
+  isSessionWindowEvicted?: (sessionId: string | null | undefined) => boolean;
 }
 
 /** The tab fields the session rules read. */
 export type SessionTab = Pick<TerminalTab, "id" | "contentType" | "persistentConnectionId"> &
-  Partial<Pick<TerminalTab, "config">>;
+  Partial<Pick<TerminalTab, "config" | "sessionId">>;
 
 /**
  * What closing a tab would end (#8643), the one rule every close confirm reads:
@@ -43,6 +49,9 @@ export type SessionTab = Pick<TerminalTab, "id" | "contentType" | "persistentCon
  * - `agentReconnecting`: a session on a termiHub remote agent is reconnecting.
  *   The agent reattaches it if it still runs, so the shell may still be alive
  *   there, and closing ends it.
+ * - `takenOver`: another termiHub (`evicted`) or another window of this app
+ *   controls the session (#9027). Closing the tab only drops this window's
+ *   view; the session keeps running there (`close_terminal`, #3401).
  * - `live`: the session is up.
  */
 export type TabSessionLiveness =
@@ -50,7 +59,11 @@ export type TabSessionLiveness =
   | "connecting"
   | "reconnecting"
   | "agentReconnecting"
+  | "takenOver"
   | "live";
+
+/** Who controls a `takenOver` tab's session (#9027): another termiHub or another window. */
+export type TakenOverBy = "desktop" | "window";
 
 /**
  * The close rule (#8643, see {@link TabSessionLiveness}). Only `live` and
@@ -65,6 +78,7 @@ export function tabSessionLiveness(tab: SessionTab, maps: CloseSessionMaps): Tab
   if (!tabHoldsSession(tab, maps)) return "none";
   const life = maps.sessions[tab.id];
   if (regionExited(life)) return "none";
+  if (takenOverBy(tab, maps)) return "takenOver";
   if (life && linkReconnecting(life)) {
     return tab.config && connectOverlayIdentity(tab.config).viaAgent
       ? "agentReconnecting"
@@ -72,6 +86,17 @@ export function tabSessionLiveness(tab: SessionTab, maps: CloseSessionMaps): Tab
   }
   if (life?.status === "connecting") return "connecting";
   return "live";
+}
+
+/**
+ * Who controls the tab's session when this window does not (#9027): `desktop`
+ * for another termiHub (the projected sticky `evicted` state), `window` for
+ * another window of this app. `null` when this window controls it.
+ */
+export function takenOverBy(tab: SessionTab, maps: CloseSessionMaps): TakenOverBy | null {
+  if (maps.sessions[tab.id]?.status === "evicted") return "desktop";
+  if (tab.sessionId && maps.isSessionWindowEvicted?.(tab.sessionId)) return "window";
+  return null;
 }
 
 /** The link is down and a reconnect runs (status or the backoff loop). */

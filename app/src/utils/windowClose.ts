@@ -15,7 +15,9 @@
  * - by the one close rule (`tabSessionLiveness`, #8643), a direct link that is
  *   reconnecting and a session that exited end nothing and are left out, and
  *   an agent session that is reconnecting is ended with an unknown activity
- *   (the marks from before the drop do not count).
+ *   (the marks from before the drop do not count);
+ * - a session another window or termiHub took over keeps running there and is
+ *   left out (#9027).
  *
  * The decision surface (`CloseWindowDecisionDialog`) appears only when something
  * would actually be lost — i.e. at least one `terminate`. See
@@ -102,7 +104,7 @@ export function windowCloseIsAppWide(mode: WindowCloseMode | undefined): boolean
  * non-persistent tab is listed by the one close rule the tab and bulk closes
  * use: `live` is ended with its activity, `agentReconnecting` is ended with an
  * `unknown` activity, a `connecting` tab only as a starting row, and
- * `reconnecting` / `none` not at all.
+ * `reconnecting` / `takenOver` / `none` not at all.
  */
 export function classifyWindowCloseSessions(
   tabs: TerminalTab[],
@@ -118,7 +120,9 @@ export function classifyWindowCloseSessions(
       contentType: tab.contentType,
     };
     const liveness = !tab.persistentConnectionId ? livenessOf?.(tab) : undefined;
-    if (liveness === "reconnecting" || liveness === "none") return [];
+    // A taken-over session keeps running in the window or termiHub that
+    // controls it (#9027): this close ends nothing there.
+    if (liveness === "reconnecting" || liveness === "none" || liveness === "takenOver") return [];
     if (tab.sessionId && liveness !== "connecting") {
       if (tab.persistentConnectionId) {
         return [{ ...display, sessionId: tab.sessionId, outcome: "detach" }];

@@ -22,19 +22,34 @@
  *    The opt-out stops asking for that trigger only — so nobody loses the
  *    confirm they kept for the other kind of close.
  * 4. Anything else (exited / failed terminal, a connect still running, a
- *    direct link reconnecting, settings, clean editor, …) closes immediately,
- *    with a Reopen toast when the tab has a reconnectable config. Closing
- *    cancels the connect or the reconnect.
+ *    direct link reconnecting, a session another termiHub or window took over
+ *    (#9027), settings, clean editor, …) closes immediately, with a Reopen
+ *    toast when the tab has a reconnectable config. Closing cancels the
+ *    connect or the reconnect; a taken-over session keeps running where it is
+ *    controlled.
+ *
+ * An automation running in the tab (#9028) always asks, as a window close
+ * with a run does, and the dialog names it: "Closing “Bash 2” stops “Deploy”
+ * (step 2 of 5)". Confirmed, the close stops the run first (`closeTab`), so
+ * it ends as stopped, not failed.
+ *
+ * The take-over strip's Close tab goes through here too, so it asks exactly
+ * when the tab X does.
  */
 import { useAppStore } from "@/store/appStore";
 import { currentSettingsView } from "@/store/settingsBridge";
 import { currentSessionView, effectiveExitedMap } from "@/store/sessionBridge";
 import {
   livenessEndsSession,
+  takenOverBy,
   tabSessionActivity,
   tabSessionLiveness,
+  type CloseSessionMaps,
   type TabSessionLiveness,
 } from "@/utils/tabLiveSession";
+import { runningAutomationOnTab, runningAutomationPhrase } from "@/utils/automationTabBadge";
+import { currentWorkflowRunView } from "@/store/workflowRunBridge";
+import type { SessionCloseConfirmRequest } from "@/types/terminal";
 import { routeDirtyTabClose } from "@/utils/tabCloseGuard";
 import { reopenPayloadForTab, showReopenToast } from "@/utils/reopenTab";
 import { settingsAskBeforeClose, type TabCloseTrigger } from "@/utils/closeConfirm";
@@ -90,6 +105,8 @@ export function continueTabClose(
   const settings = currentSettingsView();
 
   if (tab.persistentConnectionId) {
+    // A run in it stops with the tab (#9028): that asks, whatever the notice choice.
+    if (askAboutAutomation(tab, panelId, trigger, "background")) return;
     if (settings.confirmCloseAttachedTab !== false) {
       state.setPendingAttachedTabCloseConfirm({ tabId: tab.id, panelId, label: tab.title });
       return;
@@ -98,8 +115,12 @@ export function continueTabClose(
     return;
   }
 
-  const liveness = livenessNow(tab);
+  const maps = closeMaps();
+  const liveness = tabSessionLiveness(tab, maps);
   if (!livenessEndsSession(liveness)) {
+    if (askAboutAutomation(tab, panelId, trigger, keepsWhenEndingNothing(tab, liveness, maps))) {
+      return;
+    }
     closeAndOfferReopen(tab, panelId);
     return;
   }
@@ -117,21 +138,20 @@ export function continueTabClose(
       if (waited) {
         // The tab may have closed, or its session ended, while the probe ran.
         if (!openTabIds().has(tab.id)) return;
-        now = livenessNow(tab);
+        const nowMaps = closeMaps();
+        now = tabSessionLiveness(tab, nowMaps);
         if (!livenessEndsSession(now)) {
+          const keeps = keepsWhenEndingNothing(tab, now, nowMaps);
+          if (askAboutAutomation(tab, panelId, trigger, keeps)) return;
           closeAndOfferReopen(tab, panelId);
           return;
         }
       }
       const activity = tabSessionActivity(tab.id, now, probed);
-      if (settingsAskBeforeClose(currentSettingsView(), trigger, activity.state)) {
+      const automation = automationOnTab(tab.id);
+      if (automation || settingsAskBeforeClose(currentSettingsView(), trigger, activity.state)) {
         useAppStore.getState().setPendingSessionCloseConfirm({
-          kind: "tab",
-          tabId: tab.id,
-          panelId,
-          label: tab.title,
-          reopen: reopenPayloadForTab(tab),
-          trigger,
+          ...tabConfirm(tab, panelId, trigger, automation),
           ...(activity.state === "running" ? { running: { program: activity.command } } : {}),
           ...(now === "agentReconnecting" ? { agentReconnecting: true } : {}),
         });
@@ -143,14 +163,76 @@ export function continueTabClose(
   );
 }
 
-function livenessNow(tab: ClosableTab): TabSessionLiveness {
+/** The maps the close rule reads, now. */
+function closeMaps(): CloseSessionMaps {
   const sessions = currentSessionView();
-  return tabSessionLiveness(tab, {
+  const state = useAppStore.getState();
+  return {
     // #2625: region-only exited map, read synchronously in this imperative path.
     terminalExitedTabs: effectiveExitedMap(sessions),
-    terminalSpawnErrors: useAppStore.getState().terminalSpawnErrors,
+    terminalSpawnErrors: state.terminalSpawnErrors,
     sessions,
+    // A session another window took over keeps running there (#9027).
+    isSessionWindowEvicted: state.isSessionWindowEvicted,
+  };
+}
+
+type TabConfirm = Extract<SessionCloseConfirmRequest, { kind: "tab" }>;
+
+/** What a close that ends no session leaves of the tab's session (#9027). */
+function keepsWhenEndingNothing(
+  tab: ClosableTab,
+  liveness: TabSessionLiveness,
+  maps: CloseSessionMaps
+): NonNullable<TabConfirm["keeps"]> {
+  if (liveness === "takenOver") return takenOverBy(tab, maps) ?? "none";
+  return "none";
+}
+
+/** The automation running in the tab, as the dialog names it (#9028), or `null`. */
+function automationOnTab(tabId: string): string | null {
+  const info = runningAutomationOnTab(
+    useAppStore.getState().macroPlayback,
+    currentWorkflowRunView().runs,
+    tabId
+  );
+  return info ? runningAutomationPhrase(info) : null;
+}
+
+function tabConfirm(
+  tab: ClosableTab,
+  panelId: string,
+  trigger: TabCloseTrigger,
+  automation: string | null
+): TabConfirm {
+  return {
+    kind: "tab",
+    tabId: tab.id,
+    panelId,
+    label: tab.title,
+    reopen: reopenPayloadForTab(tab),
+    trigger,
+    ...(automation ? { automation } : {}),
+  };
+}
+
+/**
+ * Raise the close confirm for a tab whose close ends no session but stops an
+ * automation running in it (#9028). Returns whether it was raised.
+ */
+function askAboutAutomation(
+  tab: ClosableTab,
+  panelId: string,
+  trigger: TabCloseTrigger,
+  keeps: NonNullable<TabConfirm["keeps"]>
+): boolean {
+  const automation = automationOnTab(tab.id);
+  if (!automation) return false;
+  useAppStore.getState().setPendingSessionCloseConfirm({
+    ...tabConfirm(tab, panelId, trigger, automation),
+    keeps,
   });
+  return true;
 }
 
 function closeAndOfferReopen(tab: ClosableTab, panelId: string): void {
