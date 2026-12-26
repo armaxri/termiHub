@@ -9,6 +9,8 @@ import { saveExportFile } from "@/services/api";
 import { AppSettings } from "@/types/connection";
 import type { ThemeDefinition } from "@/themes/types";
 import { useAppStore } from "@/store/appStore";
+import type { ToastOptions } from "@/components/ui";
+import { UNDO_WINDOW_MS } from "@/utils/undoableDelete";
 import { AppearanceSettings } from "./AppearanceSettings";
 import { INTERFACE_ZOOM_ANCHOR } from "./settingsAnchors";
 
@@ -83,6 +85,30 @@ function renderWith(settings: AppSettings, onChange = vi.fn()) {
     root.render(<AppearanceSettings settings={settings} onChange={onChange} />);
   });
   return onChange;
+}
+
+/**
+ * Press the Undo of the last info toast with the store's settings writer
+ * stubbed, and return what it would save over `latest` (the settings as they
+ * stand when Undo is pressed).
+ */
+function undoAgainst(latest: AppSettings): AppSettings {
+  let saved: AppSettings | undefined;
+  const original = useAppStore.getState().updateSettingsWith;
+  useAppStore.setState({
+    updateSettingsWith: (update: (s: AppSettings) => AppSettings) => {
+      saved = update(latest);
+      return Promise.resolve();
+    },
+  } as never);
+  try {
+    const opts = toastInfo.mock.lastCall![1] as ToastOptions;
+    act(() => opts.action!.onClick());
+  } finally {
+    useAppStore.setState({ updateSettingsWith: original } as never);
+  }
+  if (!saved) throw new Error("Undo saved nothing");
+  return saved;
 }
 
 /** Drive a controlled input the way a real keystroke would. */
@@ -403,13 +429,79 @@ describe("AppearanceSettings — theme import/export (#1880)", () => {
     expect(imported.name).toBe("Ocean (2)"); // de-duped against the existing "Ocean"
     expect(imported.colors.bgPrimary).toBe("#010203");
     expect(next.theme).toBe(`custom:${imported.id}`);
-    // The imported theme is applied at once; that is the feedback (#5859).
     expect(toastSuccess).not.toHaveBeenCalled();
-    expect(toastInfo).not.toHaveBeenCalled();
     expect(toastError).not.toHaveBeenCalled();
   });
 
-  it("says when an imported theme's invalid colors fell back (#5859)", async () => {
+  it("offers the standard Undo after an import (#8989)", async () => {
+    mockedOpen.mockResolvedValue("/tmp/import.json");
+    mockedReadTextFile.mockResolvedValue(JSON.stringify({ name: "Ocean", baseTheme: "dark" }));
+    renderWith(defaultSettings);
+
+    act(() => (byId("appearance-theme-import") as HTMLButtonElement).click());
+    await flush();
+
+    expect(toastInfo).toHaveBeenCalledTimes(1);
+    const [message, opts] = toastInfo.mock.calls[0] as [string, ToastOptions];
+    expect(message).toBe("Theme “Ocean” imported and applied");
+    expect(opts.description).toBeUndefined();
+    expect(opts.duration).toBe(UNDO_WINDOW_MS);
+    expect(opts.testId).toBe("theme-import-undo-toast");
+    expect(opts.action?.label).toBe("Undo");
+  });
+
+  it("Undo removes the imported theme and re-selects the previous one (#8989)", async () => {
+    mockedOpen.mockResolvedValue("/tmp/import.json");
+    mockedReadTextFile.mockResolvedValue(JSON.stringify({ name: "Ocean", baseTheme: "dark" }));
+    const before: AppSettings = {
+      ...defaultSettings,
+      theme: "light",
+      customThemes: [customTheme("t0", "Forest")],
+    };
+    const onChange = renderWith(before);
+
+    act(() => (byId("appearance-theme-import") as HTMLButtonElement).click());
+    await flush();
+    const afterImport = onChange.mock.calls[0][0] as AppSettings;
+    expect(afterImport.customThemes).toHaveLength(2);
+
+    const saved = undoAgainst({ ...afterImport, fontSize: 17 });
+    expect(saved.customThemes!.map((t) => t.id)).toEqual(["t0"]);
+    expect(saved.theme).toBe("light");
+    // An unrelated edit made inside the undo window is kept.
+    expect(saved.fontSize).toBe(17);
+  });
+
+  it("Undo after re-importing an existing theme keeps the one already there (#8989)", async () => {
+    mockedOpen.mockResolvedValue("/tmp/ocean.json");
+    mockedReadTextFile.mockResolvedValue(JSON.stringify({ name: "Ocean", baseTheme: "dark" }));
+    const onChange = renderWith(withOcean);
+
+    act(() => (byId("appearance-theme-import") as HTMLButtonElement).click());
+    await flush();
+    const afterImport = onChange.mock.calls[0][0] as AppSettings;
+    expect(afterImport.customThemes!.map((t) => t.name)).toEqual(["Ocean", "Ocean (2)"]);
+
+    const saved = undoAgainst(afterImport);
+    expect(saved.customThemes).toEqual([customTheme("t1", "Ocean")]);
+    expect(saved.theme).toBe("custom:t1");
+  });
+
+  it("Undo keeps a theme the user picked after the import (#8989)", async () => {
+    mockedOpen.mockResolvedValue("/tmp/import.json");
+    mockedReadTextFile.mockResolvedValue(JSON.stringify({ name: "Sea", baseTheme: "dark" }));
+    const onChange = renderWith(withOcean);
+
+    act(() => (byId("appearance-theme-import") as HTMLButtonElement).click());
+    await flush();
+    const afterImport = onChange.mock.calls[0][0] as AppSettings;
+
+    const saved = undoAgainst({ ...afterImport, theme: "dark" });
+    expect(saved.customThemes!.map((t) => t.name)).toEqual(["Ocean"]);
+    expect(saved.theme).toBe("dark");
+  });
+
+  it("folds the fallback-colors note into the one Undo toast (#5859, #8989)", async () => {
     mockedOpen.mockResolvedValue("/tmp/import.json");
     mockedReadTextFile.mockResolvedValue(
       JSON.stringify({ name: "Ocean", baseTheme: "dark", colors: { bgPrimary: "" } })
@@ -420,7 +512,12 @@ describe("AppearanceSettings — theme import/export (#1880)", () => {
     await flush();
 
     expect(toastInfo).toHaveBeenCalledTimes(1);
-    expect(toastInfo.mock.calls[0][0]).toBe("Theme “Ocean” imported with fallback colors");
+    const [message, opts] = toastInfo.mock.calls[0] as [string, ToastOptions];
+    expect(message).toBe("Theme “Ocean” imported and applied");
+    expect(opts.description).toBe(
+      "Some colors were invalid and fell back to the base theme's defaults."
+    );
+    expect(opts.action?.label).toBe("Undo");
     expect(toastSuccess).not.toHaveBeenCalled();
   });
 
