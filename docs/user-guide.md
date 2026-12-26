@@ -775,6 +775,10 @@ Drag rows onto a folder to move them (hold Alt, Option on macOS, to copy); the c
 pointer says what releasing does. Drop rows on a terminal to type their quoted paths there: this
 computer's files into a local or WSL shell, a connection's files into that connection's terminal.
 Drag rows out of the window onto your file manager to copy them there.
+Both sides of the transfer view take file-manager drops the same way: on the server side they
+upload into the folder under the pointer or the folder shown, listed in the Transfers panel; on
+this computer's side they are copied there. While the connection is down, the server side's
+overlay says why and nothing is uploaded.
 
 ## Built-in Editor
 
