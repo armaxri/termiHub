@@ -17,3 +17,18 @@ export const MONITORING_INTERVAL_OPTIONS = [1000, 2000, 5000, 10000] as const;
 
 /** Default monitoring refresh interval in milliseconds (#1233). */
 export const DEFAULT_MONITORING_INTERVAL_MS = 2000;
+
+/**
+ * The refresh interval new host monitors start at (#9209): the Settings ▸
+ * Monitoring "Refresh every" value, snapped to the nearest menu option, or
+ * {@link DEFAULT_MONITORING_INTERVAL_MS} while unset.
+ */
+export function resolveMonitoringIntervalMs(setting: number | undefined | null): number {
+  if (typeof setting !== "number" || !Number.isFinite(setting)) {
+    return DEFAULT_MONITORING_INTERVAL_MS;
+  }
+  return MONITORING_INTERVAL_OPTIONS.reduce<number>(
+    (best, opt) => (Math.abs(opt - setting) < Math.abs(best - setting) ? opt : best),
+    DEFAULT_MONITORING_INTERVAL_MS
+  );
+}
