@@ -65,6 +65,25 @@ const store = {
   zoomedTabId: null as string | null,
   tabTextSize: {} as Record<string, number>,
 };
+// The Broadcast rows (#9116) read the live broadcast region; here they show
+// their idle row through the real entry builder and row.
+vi.mock("@/components/Terminal/TerminalBroadcastMenuItems", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/components/Terminal/TerminalBroadcastMenuItems")>();
+  const { TabMenuItemRow } = await import("@/components/Terminal/TabMenuItemRow");
+  const noop = () => {};
+  return {
+    ...actual,
+    TerminalBroadcastMenuItems: () =>
+      actual
+        .terminalBroadcastMenuEntries(
+          { active: false, role: "none", inRange: false },
+          { onStart: noop, onStop: noop, onAdd: noop, onRemove: noop }
+        )
+        .map((entry) => <TabMenuItemRow key={entry.testId} entry={entry} />),
+  };
+});
+
 vi.mock("@/store/appStore", () => ({
   useAppStore: <T,>(selector: (s: typeof store) => T) => selector(store),
 }));
@@ -266,7 +285,7 @@ describe("TerminalContextMenu", () => {
       "Rename",
       "Pin tab",
       "Run automation…",
-      "|",
+      "Broadcast input…",
       "End session",
       "|",
       "Maximize panel",
