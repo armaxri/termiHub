@@ -37,7 +37,7 @@ const id = (testId: string) => `[data-testid="${testId}"]`;
 const STATES = {
   sidebar: "Which monitors check, from where, and which do not right now?",
   "sidebar--failed":
-    "A monitor stopped after its check failed and one still down: each says why under its row, at rest, with Edit… (and Start once stopped); Stopped differs from Down.",
+    "A monitor stopped after its check failed and one still down: each says why under its row, at rest, with Edit… (and Start once stopped); Stopped differs from Down. An overdue one says since when it has not checked, in the warning tone.",
   panel: "The monitor page with one open: its actions on its header, and why it does not check.",
   "panel--new":
     "A new monitor's draft: its own heading and Save and start, the URL on a row of its own.",
@@ -152,6 +152,15 @@ const STOPPED = {
   paused: false,
   lastResult: ok("stopped"),
   status: "stopped",
+};
+
+/** Runs, but its last check is ten minutes old: overdue (#9039). */
+const OVERDUE = {
+  config: { ...config("overdue", "https://api.staging.example.com/readiness"), name: "Staging" },
+  running: true,
+  paused: false,
+  lastResult: { ...ok("overdue"), timestampMs: AT - 10 * 60_000 },
+  status: "running",
 };
 
 /** A new monitor, as the list has it once Save and start made it (#7999). */
@@ -271,11 +280,14 @@ for (const viewport of WINDOWS) {
           "aria-label",
           /, Offline$/
         );
+        // A stop owed to its gone agent says "Pending", as such a service (#9039).
         await expect(mark(page, "owed")).toHaveAttribute("aria-label", /will be stopped/);
+        await expect(mark(page, "owed")).toHaveText("Pending");
         expect.soft(await tip(page, "lab")).toContain("Raspberry Pi");
         expect.soft(await tip(page, "here")).not.toContain("Checks from");
         expect.soft(await tip(page, "cloud")).toContain("Location unknown");
-        await expect(mark(page, "here")).toHaveCount(0);
+        // Up is the green running dot of a running service (#9039).
+        await expect(mark(page, "here").locator(".status-dot--success")).toHaveCount(1);
         await expect(mark(page, "edge")).toHaveAttribute("aria-label", /^Offline/);
         await expect(mark(page, "cloud")).toHaveAttribute("aria-label", /^Not started/);
         // Nothing to run while a stop is owed: no hover action, only "…".
@@ -305,7 +317,7 @@ for (const viewport of WINDOWS) {
 
       test("sidebar--failed", async ({ page }) => {
         await boot(page, theme, {
-          network_http_monitor_list: [FAILED, DOWN, STOPPED, ...MONITORS],
+          network_http_monitor_list: [FAILED, DOWN, STOPPED, OVERDUE, ...MONITORS],
         });
         // Why it failed and what to do, as a failed Services row says it (#7955).
         await expect(mark(page, "failed")).toHaveAttribute(
@@ -332,11 +344,15 @@ for (const viewport of WINDOWS) {
         await expect(mark(page, "failed").locator("svg[data-icon=failure]")).toHaveCount(1);
         await expect(mark(page, "down")).toHaveText("");
         await expect(mark(page, "down").locator("svg[data-icon=failure]")).toHaveCount(1);
-        // Stopped by the user: the grey stop square and "Stopped", nothing under it.
-        await expect(mark(page, "stopped")).toHaveText("Stopped");
-        await expect(mark(page, "stopped")).toHaveClass(/tree-row-mark--muted/);
-        await expect(mark(page, "stopped").locator("svg[data-icon=stop]")).toHaveCount(1);
+        // Stopped by the user: no mark, as a stopped service (#9039), nothing under it.
+        await expect(mark(page, "stopped")).toHaveCount(0);
         await expect(page.locator(id("monitor-reason-stopped"))).toHaveCount(0);
+        // Overdue: the warning mark, and since when under the row, in the warning tone (#9039).
+        await expect(mark(page, "overdue").locator("svg[data-icon=warning]")).toHaveCount(1);
+        const overdue = page.locator(id("monitor-reason-overdue"));
+        await expect(overdue).toBeVisible();
+        await expect(overdue).toContainText(/^No check since \d{2}:\d{2}\./);
+        await expect(overdue).toHaveAttribute("data-state", "warning");
         // Not started where termiHub cannot read: why, and Set it up again.
         await expect(page.locator(id("monitor-reason-cloud"))).toContainText("cannot read");
         await expect(page.locator(id("monitor-reason-step-setUpAgain-cloud"))).toBeVisible();

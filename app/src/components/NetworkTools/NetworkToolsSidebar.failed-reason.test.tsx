@@ -175,7 +175,8 @@ describe("NetworkToolsSidebar — a failed monitor says why and what next (#7955
       ids(monitor({ lastResult: passed } as Partial<HttpMonitorState>), "stopped"),
     ]);
     const look = (id: string) => {
-      const mark = q(`monitor-marker-${id}`)!;
+      const mark = q(`monitor-marker-${id}`);
+      if (!mark) return null;
       return {
         tone: [...mark.classList].find((c) => /^tree-row-mark--(error|muted)$/.test(c)),
         glyph: mark.querySelector("svg")?.getAttribute("data-icon") ?? null,
@@ -188,11 +189,8 @@ describe("NetworkToolsSidebar — a failed monitor says why and what next (#7955
       glyph: "failure",
       word: "Stopped",
     });
-    expect(look("stopped")).toEqual({
-      tone: "tree-row-mark--muted",
-      glyph: "stop",
-      word: "Stopped",
-    });
+    // Stopped by the user: no mark, as a stopped service (#9039).
+    expect(look("stopped")).toBeNull();
     // Only the failed ones say why under the row.
     expect(q("monitor-reason-stopped")).toBeNull();
   });
@@ -210,6 +208,8 @@ describe("NetworkToolsSidebar — a failed monitor says why and what next (#7955
         },
       } as Partial<HttpMonitorState>),
     ]);
-    expect(rowMark("monitor-row-mon-1")).toBe("Stopped");
+    // No mark, as a stopped service (#9039), and nothing under the row.
+    expect(rowMark("monitor-row-mon-1")).toBeNull();
+    expect(q("monitor-reason-mon-1")).toBeNull();
   });
 });
