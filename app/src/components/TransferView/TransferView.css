@@ -267,3 +267,16 @@
   max-width: 100%;
   overflow: hidden;
 }
+
+/* A remote picker option (#9290): the tab's connection icon before its title,
+   in the trigger and the portalled list alike. */
+.transfer-view__remote-option {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  min-width: 0;
+}
+
+.transfer-view__remote-option > svg {
+  flex-shrink: 0;
+}
