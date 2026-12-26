@@ -1,4 +1,4 @@
 export { AgentCrashReportNotice } from "./AgentCrashReportNotice";
 export { CrashReportNotice } from "./CrashReportNotice";
 export { CrashReportViewer } from "./CrashReportViewer";
-export { DiagnosticsExportDialog } from "./DiagnosticsExportDialog";
+export { DiagnosticsExportDialog, DiagnosticsExportModal } from "./DiagnosticsExportDialog";

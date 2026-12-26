@@ -1,12 +1,20 @@
 /**
  * #7018: the root crash screen works after the whole app tree is gone. It uses
- * no store and no toast host: Report a problem opens its own dialog, Export
- * diagnostics saves the bundle directly and shows the result in place.
+ * no store and no toast host: Report a problem opens its own dialog with the
+ * crash's redacted error (#9372), Export diagnostics opens its own file review
+ * (#9372) and shows the result in place.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
-import { exportDiagnosticsBundle } from "@/services/api";
+import {
+  exportDiagnosticsBundle,
+  listAgentCrashReports,
+  listAgentLogs,
+  previewDiagnosticsBundle,
+  previewDiagnosticsEntry,
+} from "@/services/api";
+import { openHelpUrl } from "@/services/helpActions";
 import { save } from "@/services/nativeDialog";
 import { ErrorBoundary } from "@/components/ui";
 import { useReportProblemStore } from "@/components/Help/reportProblemStore";
@@ -21,8 +29,14 @@ import {
 
 vi.mock("@/services/api", () => ({
   exportDiagnosticsBundle: vi.fn(),
+  previewDiagnosticsBundle: vi.fn(),
+  previewDiagnosticsEntry: vi.fn(),
+  listAgentCrashReports: vi.fn(),
+  listAgentLogs: vi.fn(),
+  localOpenFolder: vi.fn(),
   redactDiagnosticText: vi.fn(async (text: string) => text),
 }));
+vi.mock("@/services/helpActions", () => ({ openHelpUrl: vi.fn() }));
 vi.mock("@/services/nativeDialog", () => ({ save: vi.fn() }));
 vi.mock("@/hooks/useAppInfo", () => {
   const info = {
@@ -38,6 +52,14 @@ vi.mock("@/utils/frontendLog", () => ({ frontendError: vi.fn(), frontendLog: vi.
 
 const mockedSave = vi.mocked(save);
 const mockedExport = vi.mocked(exportDiagnosticsBundle);
+const mockedPreview = vi.mocked(previewDiagnosticsBundle);
+const mockedPreviewEntry = vi.mocked(previewDiagnosticsEntry);
+const mockedOpenHelpUrl = vi.mocked(openHelpUrl);
+
+const ENTRIES = [
+  { name: "system-info.txt", size: 200, description: "App version, build and platform" },
+  { name: "logs/termihub.log", size: 2048, description: "Application log" },
+];
 
 let container: HTMLDivElement;
 let root: Root;
@@ -67,6 +89,14 @@ beforeEach(() => {
   root = createRoot(container);
   mockedSave.mockReset();
   mockedExport.mockReset();
+  mockedPreview.mockReset();
+  mockedPreview.mockResolvedValue(ENTRIES);
+  mockedPreviewEntry.mockReset();
+  mockedPreviewEntry.mockResolvedValue("termiHub log, redacted");
+  mockedOpenHelpUrl.mockReset();
+  mockedOpenHelpUrl.mockResolvedValue(undefined);
+  vi.mocked(listAgentCrashReports).mockReset();
+  vi.mocked(listAgentLogs).mockReset();
   useReportProblemStore.setState({ open: false });
   useDiagnosticsDialogStore.setState({ exportOpen: false });
   errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -123,13 +153,39 @@ describe("RootCrashScreen", () => {
     expect(useReportProblemStore.getState().open).toBe(false);
   });
 
-  it("exports diagnostics directly and shows where the bundle went", async () => {
+  it("includes the crash's redacted error in the report (#9372)", async () => {
+    renderCrashed();
+    await act(async () => byId("root-crash-report")!.click());
+
+    const crashText = byId("report-problem-crash-text")!.textContent ?? "";
+    expect(crashText).toContain("termiHub's window crashed");
+    expect(crashText).toContain("Error: store exploded");
+
+    await act(async () => byId("report-problem-open-issue")!.click());
+    const url = new URL(mockedOpenHelpUrl.mock.calls[0][0]);
+    expect(url.searchParams.get("what-happened")).toContain("Error: store exploded");
+  });
+
+  it("shows every file for review before it saves anything (#9372)", async () => {
     mockedSave.mockResolvedValue("/tmp/termihub-diagnostics.zip");
     mockedExport.mockResolvedValue({ path: "/tmp/termihub-diagnostics.zip", fileCount: 4 });
     renderCrashed();
     await act(async () => byId("root-crash-export")!.click());
 
+    // The same review as Help ▸ Export diagnostics, for this computer only.
+    expect(byId("diagnostics-export-dialog")).not.toBeNull();
+    expect(byId("diagnostics-export-entry-logs/termihub.log")).not.toBeNull();
+    expect(byId("diagnostics-export-local-only")).not.toBeNull();
+    expect(listAgentCrashReports).not.toHaveBeenCalled();
+    expect(listAgentLogs).not.toHaveBeenCalled();
+    expect(mockedSave).not.toHaveBeenCalled();
+
+    await act(async () => byId("diagnostics-export-entry-logs/termihub.log")!.click());
+    expect(byId("diagnostics-export-preview-text")!.textContent).toBe("termiHub log, redacted");
+
+    await act(async () => byId("diagnostics-export-save")!.click());
     expect(mockedExport).toHaveBeenCalledWith("/tmp/termihub-diagnostics.zip");
+    expect(byId("diagnostics-export-dialog")).toBeNull();
     expect(byId("root-crash-export-status")!.textContent).toBe(
       "Diagnostics saved (4 files): /tmp/termihub-diagnostics.zip"
     );
@@ -140,14 +196,46 @@ describe("RootCrashScreen", () => {
     mockedSave.mockResolvedValue(null);
     renderCrashed();
     await act(async () => byId("root-crash-export")!.click());
+    await act(async () => byId("diagnostics-export-save")!.click());
     expect(mockedExport).not.toHaveBeenCalled();
+    expect(byId("diagnostics-export-dialog")).not.toBeNull();
 
     mockedSave.mockResolvedValue("/tmp/x.zip");
     mockedExport.mockRejectedValue(new Error("disk full"));
-    await act(async () => byId("root-crash-export")!.click());
-    const status = byId("root-crash-export-status")!;
-    expect(status.getAttribute("data-kind")).toBe("error");
-    expect(status.textContent).toBe("Export failed: disk full");
+    await act(async () => byId("diagnostics-export-save")!.click());
+    expect(byId("diagnostics-export-error")!.textContent).toBe("Export failed: disk full");
+  });
+
+  it("exports from the report through the review the report promises (#9372)", async () => {
+    mockedSave.mockResolvedValue("/tmp/termihub-diagnostics.zip");
+    mockedExport.mockResolvedValue({ path: "/tmp/termihub-diagnostics.zip", fileCount: 4 });
+    renderCrashed();
+    await act(async () => byId("root-crash-report")!.click());
+    expect(byId("report-problem-dialog")!.textContent).toContain(
+      "you can check every file before you save it"
+    );
+
+    await act(async () => byId("report-problem-export-diagnostics")!.click());
+    expect(byId("report-problem-dialog")).toBeNull();
+    expect(byId("diagnostics-export-dialog")).not.toBeNull();
+    expect(mockedSave).not.toHaveBeenCalled();
+
+    await act(async () => byId("diagnostics-export-save")!.click());
+    expect(byId("diagnostics-export-dialog")).toBeNull();
+    expect(byId("report-problem-saved-export")!.textContent).toContain("termihub-diagnostics.zip");
+  });
+
+  it("returns to the report when its review is cancelled", async () => {
+    renderCrashed();
+    await act(async () => byId("root-crash-report")!.click());
+    await act(async () => byId("report-problem-export-diagnostics")!.click());
+    const cancel = [...byId("diagnostics-export-dialog")!.querySelectorAll("button")].find(
+      (b) => b.textContent === "Cancel"
+    )!;
+    await act(async () => cancel.click());
+    expect(byId("diagnostics-export-dialog")).toBeNull();
+    expect(byId("report-problem-dialog")).not.toBeNull();
+    expect(byId("report-problem-saved-export")).toBeNull();
   });
 
   it("counts crashes across reloads and switches the hint after two (#9371)", () => {
