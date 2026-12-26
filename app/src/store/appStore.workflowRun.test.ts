@@ -606,10 +606,10 @@ describe("appStore — workflow run slice (#1852)", () => {
       return { done, release };
     }
 
-    let attention: ReturnType<typeof vi.fn>;
+    let attention: ReturnType<typeof vi.fn<() => Promise<void>>>;
     beforeEach(() => {
       // termiHub's window is in the background: a failure would ask for attention.
-      attention = vi.fn(() => Promise.resolve());
+      attention = vi.fn<() => Promise<void>>(() => Promise.resolve());
       setRunWindowForTest({ isFocused: () => false, request: attention });
       vi.spyOn(toast, "failure");
     });
