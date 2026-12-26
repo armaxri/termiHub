@@ -60,6 +60,9 @@ struct MemTarget {
     /// Park every `write_range` call from this (1-based) index on forever
     /// (#7361). `0` never parks.
     park_write_from: AtomicUsize,
+    /// The size `stat` reports instead of the bytes' length, so a test can
+    /// offer a file too large for the disk without holding it (#9200).
+    claimed_size: Mutex<Option<u64>>,
 }
 
 /// What [`MemTarget`] answers a `plan_replace` (#7361).
@@ -168,7 +171,11 @@ impl RangedTransferTarget for MemTarget {
         Ok(FileEntry {
             name: "data.bin".into(),
             path: path.into(),
-            size: data.len() as u64,
+            size: self
+                .claimed_size
+                .lock()
+                .unwrap()
+                .unwrap_or(data.len() as u64),
             modified: "2026-10-05T12:00:00Z".into(),
             ..FileEntry::default()
         })
@@ -945,3 +952,52 @@ mod replace_tests;
 /// No-clobber uploads and downloads unless Replace was confirmed (#7734).
 #[path = "ranged_no_clobber_tests.rs"]
 mod no_clobber_tests;
+
+/// A download through an agent that is larger than this computer's free
+/// space fails at once with the typed `disk_full` on the local side, before
+/// a byte is read or written (#9200).
+#[tokio::test]
+async fn a_download_that_cannot_fit_locally_fails_at_once_with_disk_full() {
+    let target = MemTarget::with_file(content(1024));
+    *target.claimed_size.lock().unwrap() = Some(1 << 60);
+    let dir = tempfile::tempdir().unwrap();
+    let local = dir.path().join("data.bin");
+    let reg = TransferRegistry::new();
+    let handle = enqueue(&reg, "full", TransferDirection::Download);
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let rec = events.clone();
+    let sink: ProgressSink = Arc::new(move |p: &TransferProgress| {
+        rec.lock()
+            .expect("lock")
+            .push((p.phase, p.code, p.side, p.attempt));
+    });
+
+    let task = tokio::spawn(run(
+        &target,
+        TransferDirection::Download,
+        &local,
+        &handle,
+        &reg,
+        sink,
+    ));
+    // A failed transfer waits for a manual retry; cancel ends it.
+    wait_for(|| handle.state().tag() == TransferStateTag::Failed).await;
+    assert!(reg.cancel("full"));
+    task.await.unwrap();
+
+    let events = events.lock().expect("lock").clone();
+    let failures: Vec<_> = events.iter().filter(|e| e.1.is_some()).collect();
+    assert_eq!(
+        failures,
+        [&(
+            TransferPhase::Error,
+            Some("disk_full"),
+            Some(TransferSide::Local),
+            1
+        )],
+        "{events:?}"
+    );
+    assert!(target.reads.lock().unwrap().is_empty(), "nothing was read");
+    assert!(!part_of(&local, "full").exists(), "no partial was written");
+    assert!(!local.exists());
+}

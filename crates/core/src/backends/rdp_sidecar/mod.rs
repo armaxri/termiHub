@@ -1643,6 +1643,7 @@ mod tests {
                 "display",
                 "features",
                 "rdp",
+                "advanced",
                 "proxy"
             ]
         );

@@ -259,7 +259,7 @@ describe("Run automation… on a terminal tab (#7159)", () => {
 
 describe("tabMenuCapabilities (#7061)", () => {
   it.each(KINDS)("$kind can be renamed and moved to a window", ({ kind, extra }) => {
-    expect(tabMenuCapabilities(makeTab(kind, extra))).toEqual({
+    expect(tabMenuCapabilities(makeTab(kind, extra))).toMatchObject({
       rename: true,
       moveToWindow: true,
     });

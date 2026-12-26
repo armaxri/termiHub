@@ -66,7 +66,7 @@ function toastTerminalPhase(progress: TransferProgress): void {
     toast.success(`${verb} ${fileName}`, {
       testId: "transfer-done-toast",
       ...(localPath
-        ? { action: { label: revealDownloadLabel(), onClick: () => revealDownload(localPath) } }
+        ? { link: { label: revealDownloadLabel(), onClick: () => revealDownload(localPath) } }
         : {}),
     });
   } else if (phase === "error") {

@@ -1,4 +1,4 @@
-import type { TerminalTab } from "@/types/terminal";
+import type { EditorTabMeta, TerminalTab } from "@/types/terminal";
 import { canMoveTabWithoutSession } from "@/store/windowHelpers";
 
 /**
@@ -11,6 +11,14 @@ export interface TabMenuCapabilities {
   rename: boolean;
   /** Move the tab to a new or existing window (#1901). */
   moveToWindow: boolean;
+  /** Copy the full path of the file an editor tab holds (#9234). */
+  copyPath: boolean;
+  /**
+   * Show the editor tab's file in the file browser (#9234): a local file in
+   * the local pane, a remote one in its session's pane. A remote file whose
+   * session is not back yet (a restored tab) has no pane to show it in.
+   */
+  revealInFileBrowser: boolean;
 }
 
 /** Kinds that open their own connection from `tab.config` (#1901, #1680, #1335). */
@@ -39,5 +47,22 @@ export function canMoveTabToWindow(tab: TerminalTab): boolean {
  * is offered for every kind.
  */
 export function tabMenuCapabilities(tab: TerminalTab): TabMenuCapabilities {
-  return { rename: true, moveToWindow: canMoveTabToWindow(tab) };
+  const file = editorTabFile(tab);
+  return {
+    rename: true,
+    moveToWindow: canMoveTabToWindow(tab),
+    copyPath: file !== null,
+    revealInFileBrowser: file !== null && (!file.isRemote || !!file.sessionBrowser),
+  };
+}
+
+/**
+ * The file an editor tab holds (#9234), or `null` for any other tab and for a
+ * scratch buffer, which has no path until it is saved.
+ */
+export function editorTabFile(tab: TerminalTab): EditorTabMeta | null {
+  if (tab.contentType !== "editor") return null;
+  const meta = tab.editorMeta;
+  if (!meta || meta.scratch || !meta.filePath) return null;
+  return meta;
 }

@@ -192,6 +192,12 @@ impl RangedTransferTarget for RemoteFileBrowserProxy {
         replace_plan(self.rpc(CONNECTION_FILES_RENAME, params).await?)
     }
 
+    /// An agent that does not advertise `fileReplace` always writes in
+    /// place (#9214).
+    fn replaces_in_one_step(&self) -> Option<bool> {
+        Some(self.file_replace)
+    }
+
     /// Move the finished partial over `dest` in one step (#7361).
     async fn replace(&self, partial: &str, dest: &str) -> Result<(), FileError> {
         if !self.file_replace {

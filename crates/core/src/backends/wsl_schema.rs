@@ -6,10 +6,10 @@
 //! (`app/src-tauri/src/ipc_wire_fixtures.rs`) can serialise the real WSL form with
 //! fixed distributions on the macOS/Linux machines that generate it.
 
+use crate::connection::editor_skeleton::{environment_group, options_group, EditorSkeleton};
 use crate::connection::shared_fields;
 use crate::connection::{
-    Capabilities, FieldType, NoticeSeverity, SelectOption, SettingsField, SettingsGroup,
-    SettingsSchema,
+    Capabilities, FieldType, NoticeSeverity, SelectOption, SettingsField, SettingsSchema,
 };
 use crate::session::shell::WslDistroList;
 
@@ -100,8 +100,7 @@ fn distribution_fields(list: &WslDistroList) -> Vec<SettingsField> {
 
 /// The WSL settings schema for what listing the distributions found (#8848).
 pub fn settings_schema_for(list: &WslDistroList) -> SettingsSchema {
-    let mut fields = distribution_fields(list);
-    fields.extend([
+    let options = vec![
         SettingsField {
             // WSL paths are literal: values are handed to `wsl --cd`
             // and resolved by the Linux guest, so host-side `~` /
@@ -159,30 +158,33 @@ pub fn settings_schema_for(list: &WslDistroList) -> SettingsSchema {
             supports_tilde_expansion: false,
             visible_when: None,
         },
-        SettingsField {
-            help_text: Some(
-                concat!(
-                    "These are set in the Win32 environment of `wsl.exe` and shared into ",
-                    "the Linux side by adding their names to `WSLENV`, so they are present ",
-                    "in the distribution's shell. Values cross verbatim (no path ",
-                    "translation).",
-                )
-                .to_string(),
-            ),
-            // Literal: values cross into the guest verbatim via WSLENV.
-            supports_env_expansion: false,
-            ..shared_fields::environment_variables("env")
-        },
-    ]);
+    ];
+    let environment = vec![SettingsField {
+        help_text: Some(
+            concat!(
+                "These are set in the Win32 environment of `wsl.exe` and shared into ",
+                "the Linux side by adding their names to `WSLENV`, so they are present ",
+                "in the distribution's shell. Values cross verbatim (no path ",
+                "translation).",
+            )
+            .to_string(),
+        ),
+        // Literal: values cross into the guest verbatim via WSLENV.
+        supports_env_expansion: false,
+        ..shared_fields::environment_variables("env")
+    }];
 
-    SettingsSchema {
-        groups: vec![SettingsGroup {
-            collapsed: false,
-            key: "wsl".to_string(),
-            label: "WSL".to_string(),
-            fields,
-        }],
+    // The shared editor skeleton (#9102): the distribution is the connection
+    // target; where and how its shell starts are WSL options.
+    EditorSkeleton {
+        connection: distribution_fields(list),
+        options: vec![
+            options_group("wsl", "WSL", options),
+            environment_group(environment),
+        ],
+        ..Default::default()
     }
+    .into_schema()
 }
 
 /// The WSL connection type's capabilities.
@@ -271,7 +273,11 @@ mod tests {
         let listed = settings_schema(&["Ubuntu".to_string()]);
         let unreadable = settings_schema_for(&WslDistroList::Unreadable("x".to_string()));
         let keys = |s: &SettingsSchema| -> Vec<String> {
-            s.groups[0].fields.iter().map(|f| f.key.clone()).collect()
+            s.groups
+                .iter()
+                .flat_map(|g| g.fields.iter())
+                .map(|f| f.key.clone())
+                .collect()
         };
         assert_eq!(keys(&listed)[1..], keys(&unreadable)[2..]);
     }

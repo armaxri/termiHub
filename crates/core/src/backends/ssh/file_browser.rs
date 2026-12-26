@@ -70,6 +70,10 @@ struct SftpState {
     /// refused another channel: listings then read the whole folder on
     /// [`sftp`](Self::sftp), and one over the listing bound is refused.
     lister: Option<Arc<RawSftpSession>>,
+    /// Whether this connection's server offers `posix-rename@openssh.com`,
+    /// once something asked (#9214): a server capability, so the conflict
+    /// question's replace preview learns it once per connection.
+    posix_rename: std::sync::OnceLock<bool>,
 }
 
 /// The listing channel of `session`, or `None` when the server refuses it
@@ -180,6 +184,7 @@ impl SftpFileBrowser {
                 _gateway: None,
                 sftp: Arc::new(sftp),
                 lister,
+                posix_rename: std::sync::OnceLock::new(),
             }))),
             identity: Some(identity.unwrap_or_default()),
             // A riding browser never dials, so it never raises a prompt.
@@ -266,6 +271,25 @@ impl SftpFileBrowser {
         Ok((state.sftp.clone(), state.lister.clone()))
     }
 
+    /// What this connection's server answered about
+    /// `posix-rename@openssh.com`, when something already asked (#9214).
+    /// `None` before that, or while not connected.
+    pub(super) async fn known_posix_rename(&self) -> Option<bool> {
+        let guard = self.state.lock().await;
+        guard
+            .as_ref()
+            .and_then(|state| state.posix_rename.get().copied())
+    }
+
+    /// Remember what this connection's server answered about
+    /// `posix-rename@openssh.com` (#9214). A reconnect asks again.
+    pub(super) async fn remember_posix_rename(&self, offered: bool) {
+        let guard = self.state.lock().await;
+        if let Some(state) = guard.as_ref() {
+            let _ = state.posix_rename.set(offered);
+        }
+    }
+
     /// The authenticated SSH session this browser rides, connecting first.
     async fn session_handle(&self) -> Result<Arc<SshSession>, FileError> {
         self.ensure_connected().await?;
@@ -348,6 +372,7 @@ impl SftpFileBrowser {
             _gateway: gateway,
             sftp: Arc::new(sftp),
             lister,
+            posix_rename: std::sync::OnceLock::new(),
         });
 
         Ok(())

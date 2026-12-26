@@ -22,6 +22,7 @@
 //! [`ConnectionType::graphical()`](super::ConnectionType::graphical) — exactly
 //! the way FTP exposes a file browser via `file_browser()`.
 
+use super::editor_skeleton::EditorSkeleton;
 use super::schema::{FieldType, SelectOption, SettingsField, SettingsGroup};
 use crate::connection::placeholder::{default_placeholder, example_placeholder};
 use crate::errors::SessionError;
@@ -98,123 +99,119 @@ fn connect_timeout_field() -> SettingsField {
 /// This is the anti-collision seam on the schema side: a protocol backend
 /// (VNC #1681, RDP #1682) builds its own [`super::SettingsSchema`] as
 /// `shared_field_base()` **plus** its own extra group(s) — it never edits a
-/// hand-written editor switch and never duplicates these rows. Returned as a
-/// list of groups so a backend can append its protocol-specific group in the
-/// natural position.
+/// hand-written editor switch and never duplicates these rows. Returned as the
+/// shared [`EditorSkeleton`] (#9102) so a backend appends its protocol-specific
+/// options group and its proxy group in the skeleton's order.
 ///
-/// Groups: **Connection** (host, port), **Authentication** (username, then the
-/// password right after it, then save password — #5835), **Display** (scale
-/// mode), **Features** (view only, clipboard sync, auto-reconnect, connect
-/// timeout). Connection holds only the address, so a backend's SSH tunnel group
-/// lands right after Host / Port (#5626, #5835).
+/// Parts: **Connection** (host, port), **Authentication** (username, then the
+/// password right after it, then save password — #5835), the **Display**
+/// (scale mode) and **Features** (view only, clipboard sync) options groups,
+/// and the collapsed **Advanced** group (connect timeout, auto-reconnect), where
+/// every other type keeps them too (#9102). Connection holds only the address,
+/// so the editor's route section lands right after Host / Port (#5626, #5835).
 ///
 /// Color depth and a fixed remote resolution are deliberately **not** shared:
 /// only protocols that actually honor them expose them, by
 /// appending their own rows to the **Display** group (RDP does; vnc-rs only
 /// negotiates 32-bit true-color and cannot request a desktop size, so VNC
 /// shows neither).
-pub fn shared_field_base(default_port: u16) -> Vec<SettingsGroup> {
-    vec![
-        SettingsGroup {
-            collapsed: false,
-            key: "connection".to_string(),
-            label: "Connection".to_string(),
-            fields: vec![
-                SettingsField {
-                    required: true,
-                    supports_env_expansion: true,
-                    placeholder: example_placeholder("host.example.com"),
-                    ..field("host", "Host", FieldType::Text)
-                },
-                SettingsField {
-                    required: true,
-                    default: Some(serde_json::json!(default_port)),
-                    ..field("port", "Port", FieldType::Port)
-                },
-            ],
-        },
-        SettingsGroup {
-            collapsed: false,
-            key: "authentication".to_string(),
-            label: "Authentication".to_string(),
-            fields: vec![
-                SettingsField {
-                    supports_env_expansion: true,
-                    ..field("username", "Username", FieldType::Text)
-                },
-                SettingsField {
-                    ..field("password", "Password", FieldType::Password)
-                },
-                SettingsField {
-                    default: Some(serde_json::json!(false)),
-                    description: Some(
-                        super::save_password::SAVE_PASSWORD_DESCRIPTION.to_string(),
-                    ),
-                    // The key every other connection type uses, so the desktop
-                    // routes the password into the credential store (#3818).
-                    ..field(
-                        super::save_password::SAVE_PASSWORD_KEY,
-                        super::save_password::SAVE_PASSWORD_LABEL,
-                        FieldType::Boolean,
-                    )
-                },
-            ],
-        },
-        SettingsGroup {
-            collapsed: false,
-            key: "display".to_string(),
-            label: "Display".to_string(),
-            fields: vec![SettingsField {
-                default: Some(serde_json::json!("fit")),
-                description: Some("How the remote framebuffer fills the tab".to_string()),
+pub fn shared_field_base(default_port: u16) -> EditorSkeleton {
+    EditorSkeleton {
+        connection: vec![
+            SettingsField {
+                required: true,
+                supports_env_expansion: true,
+                placeholder: example_placeholder("host.example.com"),
+                ..field("host", "Host", FieldType::Text)
+            },
+            SettingsField {
+                required: true,
+                default: Some(serde_json::json!(default_port)),
+                ..field("port", "Port", FieldType::Port)
+            },
+        ],
+        authentication: vec![
+            SettingsField {
+                supports_env_expansion: true,
+                ..field("username", "Username", FieldType::Text)
+            },
+            SettingsField {
+                ..field("password", "Password", FieldType::Password)
+            },
+            SettingsField {
+                default: Some(serde_json::json!(false)),
+                description: Some(super::save_password::SAVE_PASSWORD_DESCRIPTION.to_string()),
+                // The key every other connection type uses, so the desktop
+                // routes the password into the credential store (#3818).
                 ..field(
-                    "scaleMode",
-                    "Scale mode",
-                    FieldType::Select {
-                        options: vec![
-                            opt("fit", "Fit to tab"),
-                            opt("pixel", "1:1 Pixel"),
-                            opt("match", "Match window"),
-                        ],
-                    },
+                    super::save_password::SAVE_PASSWORD_KEY,
+                    super::save_password::SAVE_PASSWORD_LABEL,
+                    FieldType::Boolean,
                 )
-            }],
-        },
-        SettingsGroup {
-            collapsed: false,
-            key: "features".to_string(),
-            label: "Features".to_string(),
-            fields: vec![
-                SettingsField {
-                    default: Some(serde_json::json!(false)),
-                    description: Some(
-                        "Observe only — suppress all keyboard/mouse input".to_string(),
-                    ),
-                    ..field("viewOnly", "View only", FieldType::Boolean)
-                },
-                SettingsField {
-                    default: Some(serde_json::json!(true)),
-                    description: Some("Share text copied here or on the remote desktop".to_string()),
-                    ..field(CLIPBOARD_SYNC_KEY, "Clipboard sync", FieldType::Boolean)
-                },
-                SettingsField {
-                    default: Some(serde_json::json!(
-                        super::auto_reconnect::AUTO_RECONNECT_DEFAULT
-                    )),
-                    description: Some(
-                        "Automatically retry (up to 10 times, with backoff) after an unexpected drop"
-                            .to_string(),
-                    ),
+            },
+        ],
+        options: vec![
+            SettingsGroup {
+                collapsed: false,
+                key: "display".to_string(),
+                label: "Display".to_string(),
+                fields: vec![SettingsField {
+                    default: Some(serde_json::json!("fit")),
+                    description: Some("How the remote framebuffer fills the tab".to_string()),
                     ..field(
-                        super::auto_reconnect::AUTO_RECONNECT_KEY,
-                        "Auto-reconnect",
-                        FieldType::Boolean,
+                        "scaleMode",
+                        "Scale mode",
+                        FieldType::Select {
+                            options: vec![
+                                opt("fit", "Fit to tab"),
+                                opt("pixel", "1:1 Pixel"),
+                                opt("match", "Match window"),
+                            ],
+                        },
                     )
-                },
-                connect_timeout_field(),
-            ],
-        },
-    ]
+                }],
+            },
+            SettingsGroup {
+                collapsed: false,
+                key: "features".to_string(),
+                label: "Features".to_string(),
+                fields: vec![
+                    SettingsField {
+                        default: Some(serde_json::json!(false)),
+                        description: Some(
+                            "Observe only — suppress all keyboard/mouse input".to_string(),
+                        ),
+                        ..field("viewOnly", "View only", FieldType::Boolean)
+                    },
+                    SettingsField {
+                        default: Some(serde_json::json!(true)),
+                        description: Some(
+                            "Share text copied here or on the remote desktop".to_string(),
+                        ),
+                        ..field(CLIPBOARD_SYNC_KEY, "Clipboard sync", FieldType::Boolean)
+                    },
+                ],
+            },
+        ],
+        advanced: vec![
+            connect_timeout_field(),
+            SettingsField {
+                default: Some(serde_json::json!(
+                    super::auto_reconnect::AUTO_RECONNECT_DEFAULT
+                )),
+                description: Some(
+                    "Automatically retry (up to 10 times, with backoff) after an unexpected drop"
+                        .to_string(),
+                ),
+                ..field(
+                    super::auto_reconnect::AUTO_RECONNECT_KEY,
+                    "Auto-reconnect",
+                    FieldType::Boolean,
+                )
+            },
+        ],
+        proxy: None,
+    }
 }
 
 /// Async receiver for decoded frame updates from a graphical backend.
@@ -1434,11 +1431,17 @@ mod tests {
 
     #[test]
     fn shared_field_base_groups_and_keys() {
-        let groups = shared_field_base(5900);
+        let groups = shared_field_base(5900).into_groups();
         let keys: Vec<&str> = groups.iter().map(|g| g.key.as_str()).collect();
         assert_eq!(
             keys,
-            vec!["connection", "authentication", "display", "features"]
+            vec![
+                "connection",
+                "authentication",
+                "display",
+                "features",
+                "advanced"
+            ]
         );
         // The shared base carries the credential + display + feature rows every
         // graphical protocol shares; a protocol backend appends only its own group.
@@ -1473,7 +1476,7 @@ mod tests {
     fn shared_field_base_exposes_unified_connect_timeout() {
         // #4402: the graphical editor exposes the unified connect timeout under
         // the same key and label as SSH/telnet, bounded like the backends.
-        let groups = shared_field_base(5900);
+        let groups = shared_field_base(5900).into_groups();
         let field = groups
             .iter()
             .flat_map(|g| g.fields.iter())
@@ -1502,7 +1505,7 @@ mod tests {
     fn shared_field_base_connection_holds_only_the_address() {
         // #5835: the SSH tunnel group a backend inserts after Connection sits
         // right after Host / Port; the password follows the username.
-        let groups = shared_field_base(5900);
+        let groups = shared_field_base(5900).into_groups();
         let keys =
             |i: usize| -> Vec<&str> { groups[i].fields.iter().map(|f| f.key.as_str()).collect() };
         assert_eq!(keys(0), vec!["host", "port"]);
@@ -1516,7 +1519,7 @@ mod tests {
         use super::super::save_password::{
             SAVE_PASSWORD_DESCRIPTION, SAVE_PASSWORD_KEY, SAVE_PASSWORD_LABEL,
         };
-        let groups = shared_field_base(5900);
+        let groups = shared_field_base(5900).into_groups();
         let field = groups
             .iter()
             .flat_map(|g| g.fields.iter())
@@ -1531,7 +1534,7 @@ mod tests {
 
     #[test]
     fn shared_field_base_port_default_is_protocol_supplied() {
-        let groups = shared_field_base(3389);
+        let groups = shared_field_base(3389).into_groups();
         let port = groups[0].fields.iter().find(|f| f.key == "port").unwrap();
         assert_eq!(port.default, Some(serde_json::json!(3389)));
     }

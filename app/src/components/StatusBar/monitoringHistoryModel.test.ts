@@ -1,7 +1,14 @@
 import { describe, it, expect } from "vitest";
 import {
   alignBlockStarts,
+  blockSummary,
   buildMetricBlocks,
+  formatAgo,
+  formatBlockStats,
+  formatHistorySpan,
+  sampleReadout,
+  scaleLabel,
+  seriesStats,
   hasSamples,
   hasTrend,
   latestValue,
@@ -139,5 +146,58 @@ describe("sampleCount / hasTrend (#8343)", () => {
     expect(hasTrend([null, 42])).toBe(false);
     expect(hasTrend([42, null, 43])).toBe(true);
     expect(hasTrend([0, 0])).toBe(true);
+  });
+});
+
+describe("history span, stats and read-out (#9207)", () => {
+  const cpu = (values: (number | null)[]): MetricBlock => ({
+    key: "cpu",
+    label: "CPU",
+    unit: "percent",
+    values,
+    min: 0,
+    max: 100,
+    hasData: true,
+  });
+
+  it("says the span from samples × interval, following the refresh rate", () => {
+    expect(formatHistorySpan(90, 2000)).toBe("Last 3 min · every 2 s");
+    expect(formatHistorySpan(90, 1000)).toBe("Last 1.5 min · every 1 s");
+    expect(formatHistorySpan(90, 10_000)).toBe("Last 15 min · every 10 s");
+    expect(formatHistorySpan(20, 2000)).toBe("Last 40 s · every 2 s");
+  });
+
+  it("takes peak and average over real samples only", () => {
+    expect(seriesStats([20, 92, null, 11])).toEqual({ peak: 92, average: 41 });
+    expect(seriesStats([null])).toEqual({ peak: null, average: null });
+  });
+
+  it("puts latest, peak and average in the header once there is a line", () => {
+    expect(formatBlockStats(cpu([20, 92, null, 11]))).toBe("11% · peak 92% · avg 41%");
+    expect(formatBlockStats(cpu([null, 37]))).toBe("37%");
+  });
+
+  it("says how long ago a point was", () => {
+    expect(formatAgo(0, 2000)).toBe("now");
+    expect(formatAgo(20, 2000)).toBe("40 s ago");
+    expect(formatAgo(60, 2000)).toBe("2 min ago");
+    expect(formatAgo(40, 2000)).toBe("1 min 20 s ago");
+  });
+
+  it("reads out a point's value and age, and a gap as no reading", () => {
+    expect(sampleReadout(cpu([88, null, 30]), 0, 2000)).toBe("CPU 88% · 4 s ago");
+    expect(sampleReadout(cpu([88, null, 30]), 1, 2000)).toBe("CPU no reading · 2 s ago");
+  });
+
+  it("labels the top of the scale", () => {
+    expect(scaleLabel(cpu([1, 2]))).toBe("100%");
+    const rx: MetricBlock = { ...cpu([1, 2]), key: "netRx", unit: "rate", max: 1_258_291 };
+    expect(scaleLabel(rx)).toBe("max 1.2 MB/s");
+  });
+
+  it("summarises a chart for screen readers", () => {
+    expect(blockSummary(cpu([20, 92, null, 11]), 2000)).toBe(
+      "CPU over the last 8 s: latest 11%, peak 92%, average 41%."
+    );
   });
 });

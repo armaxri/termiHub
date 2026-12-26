@@ -67,3 +67,27 @@ export function hydrateInDestination(record: TabHandoffRecord, panelId: string):
   if (!tab) throw new Error("moved tab was not hydrated");
   return tab.id;
 }
+
+/**
+ * Assert a typed secret kept across an in-window re-mount (#9250) stayed in
+ * the editor's memory: it is not in the store's state (what is persisted and
+ * mirrored to other windows), not in web storage, and not in any IPC call
+ * (which is how anything reaches disk or another window).
+ */
+export function expectSecretStaysInMemory(secret: string): void {
+  const stateJson = JSON.stringify(useAppStore.getState());
+  if (stateJson.includes(secret)) throw new Error("the secret reached the store's state");
+  for (const storage of [window.localStorage, window.sessionStorage]) {
+    for (let i = 0; i < storage.length; i++) {
+      const key = storage.key(i) ?? "";
+      if (`${key}=${storage.getItem(key) ?? ""}`.includes(secret)) {
+        throw new Error("the secret reached web storage");
+      }
+    }
+  }
+  for (const call of vi.mocked(invoke).mock.calls) {
+    if (JSON.stringify(call).includes(secret)) {
+      throw new Error(`the secret was sent over IPC (${String(call[0])})`);
+    }
+  }
+}

@@ -10,9 +10,19 @@ import { useAppStore } from "@/store/appStore";
 import { setupConnectionsRegion } from "@/test/connectionsHarness";
 import { flushAsync } from "@/test/flushAsync";
 import { withTooltip } from "@/test/tooltip";
-import { typeInto, byTestId } from "@/test/dirtyDismiss";
-import { hydrateInDestination, moveTabs, seedSingleTab } from "@/test/formDraftMove";
-import { clearEditorBuffers } from "@/utils/editorBufferRegistry";
+import { typeInto, typeIntoElement, byTestId } from "@/test/dirtyDismiss";
+import {
+  expectSecretStaysInMemory,
+  hydrateInDestination,
+  moveTabs,
+  seedSingleTab,
+} from "@/test/formDraftMove";
+import {
+  clearEditorBuffers,
+  readFormDraft,
+  readFormDraftInWindow,
+  stashCarriedFormDraft,
+} from "@/utils/editorBufferRegistry";
 import type { TerminalTab } from "@/types/terminal";
 import type { WorkspaceDefinition } from "@/types/workspace";
 import { WorkspaceEditor } from "./WorkspaceEditor";
@@ -65,6 +75,35 @@ async function render(tabId: string, workspaceId: string | null, parent = "panel
   });
   await flushAsync();
 }
+
+/** The in-panel editor, plus the zoom overlay's editor while `zoomed` (#9250). */
+async function renderZoom(tabId: string, workspaceId: string | null, zoomed: boolean) {
+  const editor = (
+    <WorkspaceEditor key={tabId} tabId={tabId} meta={{ workspaceId }} isVisible={true} />
+  );
+  act(() => {
+    root.render(
+      withTooltip(
+        <>
+          <div key="panel-1" data-testid="in-panel">
+            {editor}
+          </div>
+          {zoomed && (
+            <div key="zoom" data-testid="zoom-overlay">
+              {editor}
+            </div>
+          )}
+        </>
+      )
+    );
+  });
+  await flushAsync();
+}
+
+const nameIn = (scope: string) =>
+  container.querySelector<HTMLInputElement>(
+    `[data-testid="${scope}"] [data-testid="workspace-name-input"]`
+  )!;
 
 const nameValue = () => (byTestId("workspace-name-input") as HTMLInputElement).value;
 
@@ -137,5 +176,60 @@ describe("WorkspaceEditor — a re-mount in the same window keeps the draft (#92
     expect(useAppStore.getState().saveWorkspaceToBackend).not.toHaveBeenCalled();
     typeInto("workspace-name-input", "Ops");
     expect(useAppStore.getState().editorDirtyTabs["tab-src"]).toBe(false);
+  });
+});
+
+describe("WorkspaceEditor — maximize and typed secrets (#9250)", () => {
+  it("keeps the edits made while maximized after Restore, with the right unsaved mark", async () => {
+    seedSingleTab(editorTab("ws-1"));
+    await renderZoom("tab-src", "ws-1", false);
+    await renderZoom("tab-src", "ws-1", true);
+    typeIntoElement(nameIn("zoom-overlay"), "Ops (night)");
+    expect(useAppStore.getState().editorDirtyTabs["tab-src"]).toBe(true);
+
+    await renderZoom("tab-src", "ws-1", false);
+
+    expect(nameIn("in-panel").value).toBe("Ops (night)");
+    expect(useAppStore.getState().editorDirtyTabs["tab-src"]).toBe(true);
+    typeIntoElement(nameIn("in-panel"), "Ops");
+    expect(useAppStore.getState().editorDirtyTabs["tab-src"]).toBe(false);
+    expect(useAppStore.getState().saveWorkspaceToBackend).not.toHaveBeenCalled();
+  });
+
+  it("keeps an inline connection's password across a split, never in a moved draft", async () => {
+    const SECRET = "ws-inl1ne-pw";
+    seedSingleTab(editorTab(null));
+    // The draft an earlier in-window re-mount kept: an inline SSH tab with a
+    // typed password.
+    stashCarriedFormDraft("tab-src", {
+      kind: "workspace-editor",
+      values: {
+        name: "Scratch",
+        description: "",
+        tabGroupDefs: [
+          {
+            name: "Main",
+            layout: {
+              type: "leaf",
+              tabs: [{ inlineConfig: { type: "ssh", config: { host: "h", password: SECRET } } }],
+            },
+          },
+        ],
+        settings: {},
+        activeGroupIndex: 0,
+      },
+    });
+    await render("tab-src", null);
+    await render("tab-src", null, "panel-2");
+
+    expect(nameValue()).toBe("Scratch");
+    expect(JSON.stringify(readFormDraftInWindow("tab-src"))).toContain(SECRET);
+    expect(JSON.stringify(readFormDraft("tab-src"))).not.toContain(SECRET);
+    expectSecretStaysInMemory(SECRET);
+
+    const record = await moveTabs();
+    expect(record.tab.editorDirty).toBe(true);
+    expect(JSON.stringify(record)).not.toContain(SECRET);
+    expectSecretStaysInMemory(SECRET);
   });
 });

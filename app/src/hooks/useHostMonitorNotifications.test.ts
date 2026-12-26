@@ -84,6 +84,15 @@ describe("background-host alerts (#9206)", () => {
     expect(messages()).toHaveLength(1);
   });
 
+  it("offers the link Show, not an action (#9226)", () => {
+    const listener = createHostMonitorAlertListener();
+    diskSamples(listener, "s1", 97);
+    const [entry] = getToastHistory().entries;
+    expect(entry.action).toBeUndefined();
+    expect(entry.link?.label).toBe("Show");
+    expect(entry.link?.testId).toBe("host-alert-show");
+  });
+
   it("raises a toast and a bell entry when a background host goes offline", () => {
     const listener = createHostMonitorAlertListener();
     listener(view("s1", { status: "offline" }));

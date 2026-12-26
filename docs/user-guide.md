@@ -34,7 +34,7 @@ termiHub uses a VS Code-inspired three-column layout:
 
 **Folders** — Create folders via the toolbar icon. Drag and drop connections between folders. Deleting a folder moves children to the parent.
 
-**Import & Export** — Imports are one-time steps, so they all live on **Settings → Import & migration**: import hosts from your `~/.ssh/config`, onboard hosts from a CSV / host inventory, import or export connections as a JSON file, and migrate from **MobaXterm** or **PuTTY** (described in [Importing from MobaXterm](#importing-from-mobaxterm) and [Importing from PuTTY](#importing-from-putty) below). **Import or export…**, last in the toolbar's **⋯** menu of Connections, Workspaces and Automations, opens that page at the list's own section. **Export connections…**, **Export automations…** and **Export workspaces…** each open a list of what goes into the file, in its folders, with everything ticked: untick what should stay out (a folder's box ticks or unticks all that is in it, the box at the top all of them). An export of part of the connections takes only the folders those connections are in; the connection export still asks whether credentials go into the file, encrypted. **Import connections…** first says how many connections in the file are new and names the ones already here, which are skipped; the result toast offers **Show** and **Undo**. A file that is not a connections export says so and offers **Choose another file…**, or **Restore backup…** for a backup. To move all app data to a new machine, use **Settings → Backup & restore**. Your preferences have rows on the same page: **Export settings…** and **Import settings…** open Back up and Restore with only **Settings** ticked (appearance, terminal, keyboard and the rest, without connections or passwords), and **Import / export keyboard shortcuts** and **Import / export themes** work exactly like the buttons on **Settings → Keyboard** and **Settings → Appearance**; **Export theme…** saves the custom theme in use. In the connection editor, **Fill from ~/.ssh/config…** fills in the SSH connection you are editing from one host of your OpenSSH config. Two common `ProxyCommand` forms are taken over: `ssh -W %h:%p bastion` (also with `-q`, `-p`, `-l`, `-i`, `-J` or `user@bastion`) becomes a jump host, resolved through the same config like a `ProxyJump`, and `nc -X 5|4|connect -x proxy:port %h %p` (or `ncat --proxy proxy:port --proxy-type socks5|socks4|http %h %p`) fills in the connection's **Proxy** settings; the host's row shows the route (`via bastion`, `via SOCKS5 proxy proxy:1080`). Both list, under each host, the settings termiHub cannot take over: any other `ProxyCommand` (the connection then goes directly to the host: such hosts start unselected and **Select all** leaves them out, and **Fill from ~/.ssh/config…** asks before taking one), a `HostKeyAlias` or a separate known-hosts file (you may be asked to trust the host key again), and any `IdentityFile` after the first.
+**Import & Export** — Imports are one-time steps, so they all live on **Settings → Import & migration**: import hosts from your `~/.ssh/config`, onboard hosts from a CSV / host inventory, import or export connections as a JSON file, and migrate from **MobaXterm** or **PuTTY** (described in [Importing from MobaXterm](#importing-from-mobaxterm) and [Importing from PuTTY](#importing-from-putty) below). **Import or export…**, last in the toolbar's **⋯** menu of Connections, Workspaces and Automations, opens that page at the list's own section. **Export connections…**, **Export automations…** and **Export workspaces…** each open a list of what goes into the file, in its folders, with everything ticked: untick what should stay out (a folder's box ticks or unticks all that is in it, the box at the top all of them). An export of part of the connections takes only the folders those connections are in; the connection export still asks whether credentials go into the file, encrypted. **Import connections…** first says how many connections in the file are new and names the ones already here, which are skipped; the result toast offers **Show** and **Undo**. A file that is not a connections export says so and offers **Choose another file…**, or **Restore backup…** for a backup. To move all app data to a new machine, use **Settings → Backup & restore**. Your preferences have rows on the same page: **Export settings…** and **Import settings…** open Back up and Restore with only **Settings** ticked (appearance, terminal, keyboard and the rest, without connections or passwords), and **Import / export keyboard shortcuts** and **Import / export themes** work exactly like the buttons on **Settings → Keyboard** and **Settings → Appearance**; **Export theme…** lists your custom themes, the one in use ticked. In the connection editor, **Fill from ~/.ssh/config…** fills in the SSH connection you are editing from one host of your OpenSSH config. Two common `ProxyCommand` forms are taken over: `ssh -W %h:%p bastion` (also with `-q`, `-p`, `-l`, `-i`, `-J` or `user@bastion`) becomes a jump host, resolved through the same config like a `ProxyJump`, and `nc -X 5|4|connect -x proxy:port %h %p` (or `ncat --proxy proxy:port --proxy-type socks5|socks4|http %h %p`) fills in the connection's **Proxy** settings; the host's row shows the route (`via bastion`, `via SOCKS5 proxy proxy:1080`). Both list, under each host, the settings termiHub cannot take over: any other `ProxyCommand` (the connection then goes directly to the host: such hosts start unselected and **Select all** leaves them out, and **Fill from ~/.ssh/config…** asks before taking one), a `HostKeyAlias` or a separate known-hosts file (you may be asked to trust the host key again), and any `IdentityFile` after the first.
 
 **External connection files** — Load shared connection configs from external JSON files (e.g., from a git repo). Add them under **Settings → External files → External connection files**. External connections appear read-only with a git-folder icon.
 
@@ -68,6 +68,14 @@ The import lives under **Settings → Import & migration**. It always shows a pr
 
 ## Connection Types
 
+Every type's connection editor uses the same groups, in the same order, so a setting sits in the
+same place whatever the type: **Connection** (what to connect to: host and port, the serial port,
+the container, the shell or the WSL distribution), **Authentication**, the **Jump host** section
+where the type has one, the type's own options (such as **Telnet options**, **RDP options**,
+**Line settings** or **Environment**), then the collapsed **Advanced** group with the connect
+timeout, keepalive, auto-reconnect and terminal type, and the collapsed **Proxy** group where the
+type can use one. The `${VAR}` hint sits once, at the first field that expands it.
+
 - **Local shell** — Opens a local terminal using an auto-detected shell (zsh, bash, sh on macOS/Linux; PowerShell, cmd, Git Bash on Windows). Select the shell in the connection editor. For a shell termiHub does not detect (tcsh, ksh, a shell under a custom prefix, a wrapper script), choose **Custom...** and type or choose its **Shell executable path**. **Settings → General → New terminal starts in** picks where it starts: **Folder of the current terminal** (the default) opens it in the folder of the local or WSL terminal you are in, when termiHub knows that folder; otherwise, and with **Home folder**, it starts in your home folder or in the active workspace's default directory, which always comes first for a local shell. A WSL terminal's folder only carries over to the same distribution. **Settings → General → Default shell** picks the shell **New terminal** opens: a detected shell or, on Windows, a WSL distribution (which opens as a WSL tab); a distribution that is no longer installed shows as "(not found)". To open another shell once, without changing the default, use the **▾** beside the toolbar's **+**, the **▾** beside an empty window's or empty panel's **New terminal**, **New ▾ → New terminal** in the Connections sidebar, or the command palette's **New terminal: …** entries (such as **New terminal: Fish**; type `fish`, `pwsh` or `ubuntu`). All of them list the same shells in the same order. The menus end with **Choose default shell…**, which opens **Settings → General → Default shell** with the setting focused. The Default shell's **Other shell…** option takes such a path the same way and warns when the file is missing, a folder or not executable. A connection's **Initial command** is typed once the shell waits at its prompt, never into a question an rc file asks during startup. bash and zsh from 5.1 announce their prompt by turning bracketed paste on; if you turned it off (`unset zle_bracketed_paste`, `set enable-bracketed-paste off`), the tab shows "Waiting for the shell prompt — initial command not sent yet" after about 10 seconds. Choose **Send now** to type the command at once, or **Hide** the notice to leave it unsent. termiHub never sends it on its own; the notice goes away by itself if the prompt appears and the command goes out. With **Command marks** on, the shell-integration setup waits for the same prompt, and the initial command waits for the marks it brings: the notice then reads "command marks and initial command not sent yet" (or "command marks not set up yet" without an initial command), and **Send now** types the setup, then the command. Older bash / zsh (before 5.1, such as macOS's `/bin/bash` 3.2) never type the setup blind either: if the startup files take longer than about 10 seconds, the same notice appears, and the setup still goes in by itself once the prompt shows.
 - **SSH** — Remote terminal via SSH. See [SSH configuration](ssh.md) for authentication, jump hosts, X11 forwarding, and SFTP details.
 - **Telnet** — Remote terminal via Telnet protocol. Configure host and port (default: 23). A console server behind a bastion is reached through the same **Jump host** section as SSH: one or more hops, each typed in or a saved SSH connection. See [Telnet](telnet.md) for jump hosts, window size, terminal type, and auto-login.
@@ -83,9 +91,10 @@ The import lives under **Settings → Import & migration**. It always shows a pr
 - **Remote agent** — Attach to a `termihub-agent` for background sessions on a headless server. Experimental; enable **Settings → General → Allow experimental features** to use it. An agent is not a connection type: you add it in its own **Remote agents** section (see [Set up a remote agent](#set-up-a-remote-agent)), then create connections on it. The agent hosts a subset of the connection types; see [Connection Types on a Remote Agent](#connection-types-on-a-remote-agent).
 
 **FTP / FTPS details.** Choose the **TLS mode**: **None (plain FTP)**, **Explicit (STARTTLS)** or
-**Implicit** (the port switches to 990). **Use anonymous login** hides the username and password.
-Under **Transfer**, pick passive or active mode, binary or ASCII transfers, an initial folder, the
-timeout and a keep-alive interval (0 turns it off). An FTP connection opens straight into the file
+**Implicit** (the port switches to 990), right under the host and port. **Use anonymous login**
+hides the username and password. Under **FTP options**, pick passive or active mode, binary or
+ASCII transfers and an initial folder; the collapsed **Advanced** group holds the connect timeout
+and a keep-alive interval (0 turns it off). An FTP connection opens straight into the file
 browser; it has no terminal. Before a plain-FTP connect, an **Insecure connection** dialog says
 that the username, password and files travel in cleartext: choose **Connect anyway**, or tick
 **Don't warn again for this connection**.
@@ -262,8 +271,9 @@ problem, the Files button carries a warning triangle.
   **Image** and **Files**. **Send … to remote** moves data from this computer to the remote;
   **Copy … to this computer** moves it the other way. When the remote copies new text while you
   edit the box, **Use it** puts that text in the box.
-- **Auto-reconnect** — after an unexpected drop, termiHub retries up to 10 times with a growing
-  delay, then offers **Reconnect**.
+- **Auto-reconnect** (in the editor's collapsed **Advanced** group, with the connect timeout) —
+  after an unexpected drop, termiHub retries up to 10 times with a growing delay, then offers
+  **Reconnect**.
 - **RDP options** — **Domain**, **Security** (**Auto**, **NLA (CredSSP)** or **TLS**), colour
   depth, **Redirect audio output**, **Redirect a local drive** (a shared folder, with a drive
   name), **Receive clipboard files** (into that shared folder) and **Paste local files into
@@ -842,7 +852,7 @@ termiHub works with files on this computer and on your servers (SSH/SFTP, FTP/FT
 - **The transfer view** puts this computer and a server side by side to copy files both ways. Open it from a connection's **Open transfer view**, the File browser's ⋯ menu, or **Open transfer view…** in the command palette. Each side looks and works like the File browser: the same rows, the same Back, Forward, Up and Refresh buttons, and the same ⋯ menu with **Bookmarks** and **Show hidden files**, and a row's menu with the same **Copy as text** (**Copy name**, **Copy path**) and, on this computer, the same item that shows the file in your system's file manager. In a small window (800×600) the sidebar steps aside while the transfer view is the active tab, so both sides stay side by side; the activity bar still opens it over the view. Where the sides must stack, each keeps its path and its Back, Forward, Up and Refresh buttons on one line, so more files show.
 - **Names that already exist:** copying, moving, pasting or uploading onto a name the folder already holds asks first, the same way everywhere: **Skip**, **Keep both** (the copy gets a free name like `report (1).txt`) or replace it. For several files one question covers them all, or **Choose for each item**. A folder copied onto a folder of the same name is merged into it: the question says how many files inside have the same name and will be replaced, and with none it is a plain **Merge**. A folder can't be moved or renamed onto a folder of the same name: the question says so, and the move needs a new name first, or a copy to merge.
 - **Naming files and folders:** **New file**, **New folder** and **Rename** open a name field in the list, in the File browser and in the transfer view alike. <kbd>Enter</kbd> or clicking elsewhere saves, <kbd>Escape</kbd> cancels. A name with `/` or `\`, `.` or `..`, or a name the folder already holds is refused under the field. On Windows, a folder on this computer also refuses the names Windows can't hold: `< > : " | ? *`, a name ending with a dot or a space, and the device names CON, PRN, AUX, NUL, COM1–COM9 and LPT1–LPT9 (with or without an extension). When the folder can't take the new file or folder (for example, you don't have permission), the field stays open on what you typed and says why.
-- **Transfers** — uploads and downloads run in the background and are listed in the docked **Transfers** panel, where you can pause, resume, cancel or retry them. Each row names the server it goes to or comes from (for example `deploy@build (SFTP) · /srv/data`), the way the File browser names it; when every row is on one server, the panel header names it once instead. Copies made in the transfer view are listed here too. A folder upload, download or paste is one folder row: it shows the whole copy's progress and how many of its files landed (for example _2 of 5 files_), and its pause, cancel and retry act on that copy's files only, never on other transfers. When a file fails, the folder row names it. Click the arrow before the folder's name to show or hide its files; the panel header and the status bar count the folder copy as one transfer. **Retry failed** retries every failed transfer at once, and **Clear finished** removes every transfer that is no longer running (done, failed or cancelled). Open the panel with **Show transfers** in the palette or the count in the status bar. Failed transfers are counted with the failure mark in the panel header, the status bar and the file browser's transfer line.
+- **Transfers** — uploads and downloads run in the background and are listed in the docked **Transfers** panel, where you can pause, resume, cancel or retry them. Each row names the server it goes to or comes from (for example `deploy@build (SFTP) · /srv/data`), the way the File browser names it; when every row is on one server, the panel header names it once instead. Copies made in the transfer view are listed here too. A folder upload, download or paste is one folder row: it shows the whole copy's progress and how many of its files landed out of the whole folder (for example _38 of 212 files_), counted as the copy starts, and its pause, cancel and retry act on that copy's files only, never on other transfers. When a file fails, the folder row names it. Click the arrow before the folder's name to show or hide its files; the panel header and the status bar count the folder copy as one transfer. **Retry failed** retries every failed transfer at once, and **Clear finished** removes every transfer that is no longer running (done, failed or cancelled). Open the panel with **Show transfers** in the palette or the count in the status bar. Failed transfers are counted with the failure mark in the panel header, the status bar and the file browser's transfer line.
 - **Bookmarks** keep the folders you visit often, per server (⋯ ▸ **Bookmarks**).
 - **A folder that won't open** stays closed and the folder you were in stays on screen. The message names the folder that failed and says why ("Couldn't open “secret”: you don't have permission."). When Retry can't help (no permission, the folder is gone), the first button is **Stay in** the folder you were in; **Retry** is still offered next to it.
 - **Editing:** double-click a file to edit it in the [built-in editor](#built-in-editor), remote files included; saving writes it back to the server. Right-click a remote file or folder to rename, delete, change its permissions or owner, or open it in VS Code.
@@ -917,8 +927,10 @@ overlay says why and nothing is uploaded.
 
 Opening a file that is already open goes to its editor tab, so each file has one editor: in another
 tab group, termiHub switches to that group; in another window, that window comes to the front with
-the tab shown. A remote file is the same file only on the same host or session: the same path on
-another host opens its own editor.
+the tab shown. Terminal path links and the session log's Open button work the same way, and a path
+link moves the cursor to its line in that editor. A remote file is the same file only on the same
+host or session: the same path on another host opens its own editor, and a remote file of a session
+that is not a saved connection opens in the current window.
 
 Double-click a file in the file browser (or right-click > Edit) to open it in a Monaco-powered editor tab:
 
@@ -948,6 +960,10 @@ Double-click a file in the file browser (or right-click > Edit) to open it in a 
 - **Save a copy…** in the toolbar writes your current text, unsaved changes included, to another
   file: on the remote host or on this computer. The opened file stays as it is, and an existing
   file is only replaced after you confirm.
+- **Revert to saved** in the editor's right-click menu and the command palette throws away your
+  unsaved edits and loads the saved file again, in the same tab. Ctrl+Z / Cmd+Z brings the edits
+  back. It is off while there is nothing to revert, while a remote file's connection is down, and
+  for a new file that was never saved.
 
 When the open file changes outside the editor, a clean buffer shows the new text. With unsaved
 edits, a banner says the file changed **on disk** (or **on** the host, for a remote file) and keeps
@@ -1150,6 +1166,12 @@ While an SSH or Docker session (or a session on a remote agent) is in front, the
 the host's CPU, memory and more. Click the figures for **View history** (charts of the recent
 readings), **View processes**, **Pause monitoring** and the refresh interval.
 
+**View history** holds the last 90 readings, so the span follows the refresh interval: 3 minutes
+at 2 s, 15 minutes at 10 s. The dialog says the span ("Last 3 min · every 2 s"). Each metric
+shows its latest value, peak and average, and its chart names the top of its scale: 100 % for
+usage, the highest rate for network. Hover a chart, or focus it and use the arrow keys, to read
+a point's value and how long ago it was taken.
+
 **View processes** lists the host's top 50 processes by the sorted column: click **MEM%** to see
 the top 50 by memory, not just the busiest 50 re-sorted. The line above the table says what it
 holds. The **Search processes** box finds processes by name, user or PID across the whole host. While the
@@ -1232,9 +1254,11 @@ interrupts a session.
 - With a custom theme selected, **Edit** and **Delete** appear. Deleting the theme in use
   switches to Dark.
 - **Import / export themes**, the same row as on **Settings → Import & migration**:
-  **Import theme…** adds a theme from a `.json` file. A name that already exists gets a "(2)"
-  suffix; invalid colors fall back to the base theme's, with a warning. **Export theme…** saves
-  the custom theme in use; with a built-in theme it is off and says why.
+  **Import theme…** adds the themes of a `.json` file and uses the first. A name that already
+  exists gets a "(2)" suffix; invalid colors fall back to the base theme's, with a warning.
+  **Export theme…** opens the list of your custom themes, the one in use ticked: tick the ones
+  to save, without switching to them. One theme is saved as a single-theme file, several as one
+  file. With no custom theme it is off and says why.
 
 **Customize layout** (gear menu) arranges the window. Changes apply immediately:
 

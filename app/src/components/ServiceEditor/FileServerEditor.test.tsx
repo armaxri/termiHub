@@ -44,9 +44,20 @@ import { listAgentAddresses, listNetworkInterfaces } from "@/services/embeddedSe
 import { useAppStore } from "@/store/appStore";
 import { seedAgentsRegion, setupAgentsRegion } from "@/test/agentsRegionTestHarness";
 import { checkA11y } from "@/test/axe";
-import { byTestId, pressEscape, typeInto, unsavedPromptOpen } from "@/test/dirtyDismiss";
+import {
+  byTestId,
+  pressEscape,
+  typeInto,
+  typeIntoElement,
+  unsavedPromptOpen,
+} from "@/test/dirtyDismiss";
 import { flushAsync } from "@/test/flushAsync";
-import { hydrateInDestination, moveTabs, seedSingleTab } from "@/test/formDraftMove";
+import {
+  expectSecretStaysInMemory,
+  hydrateInDestination,
+  moveTabs,
+  seedSingleTab,
+} from "@/test/formDraftMove";
 import { seedLayoutState } from "@/test/layoutState";
 import { leaveField } from "@/test/leaveField";
 import { withTooltip } from "@/test/tooltip";
@@ -961,6 +972,92 @@ it("keeps its unsaved values across a re-mount in the same window (#9227)", asyn
   expect((field("name") as HTMLInputElement).value).toBe("Mine");
   expect(useAppStore.getState().editorDirtyTabs["tab-src"]).toBe(true);
   expect(actions.saveEmbeddedServer).not.toHaveBeenCalled();
+});
+
+describe("maximize and a typed password (#9250)", () => {
+  const tab = {
+    id: "tab-src",
+    sessionId: null,
+    title: "Edit: Docs",
+    connectionType: "local",
+    contentType: "server-editor",
+    config: { type: "local", config: {} },
+    panelId: "panel-src",
+    isActive: true,
+    serverEditorMeta: { serverId: "srv-1" },
+  } as TerminalTab;
+
+  /** The in-panel editor, plus the zoom overlay's editor while `zoomed`. */
+  async function renderZoom(zoomed: boolean) {
+    const editor = (
+      <FileServerEditor
+        key="tab-src"
+        tabId="tab-src"
+        meta={{ serverId: "srv-1" }}
+        isVisible={true}
+      />
+    );
+    await act(async () =>
+      root.render(
+        withTooltip(
+          <>
+            <div key="panel-1" data-testid="in-panel">
+              {editor}
+            </div>
+            {zoomed && (
+              <div key="zoom" data-testid="zoom-overlay">
+                {editor}
+              </div>
+            )}
+          </>
+        )
+      )
+    );
+    await flushAsync();
+  }
+
+  const fieldIn = (scope: string, name: string) =>
+    container.querySelector<HTMLInputElement>(
+      `[data-testid="${scope}"] [data-testid="server-dialog-${name}"]`
+    )!;
+
+  it("keeps the edits made while maximized after Restore", async () => {
+    seed([DOCS]);
+    seedSingleTab(tab);
+    await renderZoom(false);
+    await renderZoom(true);
+    typeIntoElement(fieldIn("zoom-overlay", "name"), "Mine");
+    expect(useAppStore.getState().editorDirtyTabs["tab-src"]).toBe(true);
+
+    await renderZoom(false);
+
+    expect(fieldIn("in-panel", "name").value).toBe("Mine");
+    expect(useAppStore.getState().editorDirtyTabs["tab-src"]).toBe(true);
+    typeIntoElement(fieldIn("in-panel", "name"), "Docs");
+    expect(useAppStore.getState().editorDirtyTabs["tab-src"]).toBe(false);
+    expect(actions.saveEmbeddedServer).not.toHaveBeenCalled();
+  });
+
+  it("keeps a typed password when the tab is split or moved in the window", async () => {
+    seed([DOCS]);
+    seedSingleTab(tab);
+    await render({ serverId: "srv-1" }, "tab-src");
+    await press("signin");
+    type("username", "team");
+    type("password", "pa55-secret");
+
+    await render({ serverId: "srv-1" }, "tab-src", "panel-2");
+
+    expect((field("username") as HTMLInputElement).value).toBe("team");
+    expect((field("password") as HTMLInputElement).value).toBe("pa55-secret");
+    expect(useAppStore.getState().editorDirtyTabs["tab-src"]).toBe(true);
+    expectSecretStaysInMemory("pa55-secret");
+
+    // A move to another window still leaves it behind.
+    const record = await moveTabs();
+    expect(JSON.stringify(record)).not.toContain("pa55-secret");
+    expectSecretStaysInMemory("pa55-secret");
+  });
 });
 
 it("a tab without changes moves without a draft", async () => {

@@ -100,7 +100,7 @@ import { credentialStorageNeedsChoice } from "@/utils/credentialStorageChoice";
 import { useAvailableRuntimes } from "@/hooks/useAvailableRuntimes";
 import { useConnectionIdChanges } from "@/hooks/useFollowConnectionIdChanges";
 import { useCarriedFormDraft, useFormDraftProvider } from "@/hooks/useFormDraftHandoff";
-import { clearDraftSecrets } from "@/utils/formDraftSecrets";
+import { prepareDraftSecrets } from "@/utils/formDraftSecrets";
 import {
   inferFolderFollow,
   remapJumpHostRefs,
@@ -548,7 +548,11 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   // seed the form, while the baseline below stays the saved record, so the
   // moved editor is dirty from its first render and nothing is saved for it.
   const carriedDraft = useCarriedFormDraft<ConnectionEditorDraft>(tabId, "connection-editor");
-  const { control: topLevelControl, setValue: setTopLevelValue } = useForm<TopLevelFormValues>({
+  const {
+    control: topLevelControl,
+    setValue: setTopLevelValue,
+    reset: resetTopLevel,
+  } = useForm<TopLevelFormValues>({
     defaultValues: carriedDraft
       ? { ...initialTopLevel, ...carriedDraft.topLevel }
       : initialTopLevel,
@@ -2260,34 +2264,53 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   // Hand the unsaved draft to "Move tabs" on window close (#4500), with every
   // typed secret cleared: the schema's password fields (checked against the
   // unfiltered schema, so a field hidden by the credential store mode still
-  // counts), inline jump-host passwords and any secret-named key.
+  // counts), inline jump-host passwords and any secret-named key. Within this
+  // window (a split, move or maximize) the typed secrets are kept (#9250), and
+  // the zoom overlay closing hands its draft back to this editor.
   const draftSchema = isAgentTransportMode ? AGENT_SCHEMA : currentTypeInfo?.schema;
-  useFormDraftProvider(tabId, () => {
-    if (!isDirtyRef.current) return null;
-    const settingsPart = clearDraftSecrets(connSettings, draftSchema);
-    const topLevelPart = clearDraftSecrets<TopLevelFormValues>({
-      name: typedName,
-      description,
-      sourceFile,
-      persistent,
-      icon: icon ?? null,
-      iconColor: iconColor ?? null,
-      iconEmoji: iconEmoji ?? null,
-      terminalOptions,
-      agentSettings,
-    });
-    const draft: ConnectionEditorDraft = {
-      selectedType,
-      connSettings: settingsPart.values,
-      topLevel: topLevelPart.values,
-    };
-    const clearedSecrets = [...settingsPart.cleared, ...topLevelPart.cleared];
-    return {
+  // How many drafts the zoom overlay handed back on Restore (#9250).
+  const [handBackCount, setHandBackCount] = useState(0);
+  useFormDraftProvider<ConnectionEditorDraft>(
+    tabId,
+    ({ keepSecrets }) => {
+      if (!isDirtyRef.current) return null;
+      const settingsPart = prepareDraftSecrets(connSettings, keepSecrets, draftSchema);
+      const topLevelPart = prepareDraftSecrets<TopLevelFormValues>(
+        {
+          name: typedName,
+          description,
+          sourceFile,
+          persistent,
+          icon: icon ?? null,
+          iconColor: iconColor ?? null,
+          iconEmoji: iconEmoji ?? null,
+          terminalOptions,
+          agentSettings,
+        },
+        keepSecrets
+      );
+      const draft: ConnectionEditorDraft = {
+        selectedType,
+        connSettings: settingsPart.values,
+        topLevel: topLevelPart.values,
+      };
+      const clearedSecrets = [...settingsPart.cleared, ...topLevelPart.cleared];
+      return {
+        kind: "connection-editor",
+        values: draft as unknown as Record<string, unknown>,
+        ...(clearedSecrets.length > 0 ? { clearedSecrets } : {}),
+      };
+    },
+    {
       kind: "connection-editor",
-      values: draft as unknown as Record<string, unknown>,
-      ...(clearedSecrets.length > 0 ? { clearedSecrets } : {}),
-    };
-  });
+      apply: (draft) => {
+        setHandBackCount((n) => n + 1);
+        setSelectedType(draft.selectedType);
+        setConnSettings(draft.connSettings);
+        resetTopLevel({ ...initialTopLevel, ...draft.topLevel });
+      },
+    }
+  );
 
   const currentSchema = useMemo(() => {
     const base = isAgentTransportMode ? AGENT_SCHEMA : currentTypeInfo?.schema;
@@ -2634,6 +2657,9 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
 
       {currentSchema && (
         <ConnectionSettingsForm
+          // The settings form seeds itself once per type: a draft handed back
+          // from the zoom overlay (#9250) mounts it afresh on those values.
+          key={handBackCount}
           schema={currentSchema}
           settings={connSettings}
           onChange={handleSchemaSettingsChange}

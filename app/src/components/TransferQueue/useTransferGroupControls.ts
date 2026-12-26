@@ -57,7 +57,7 @@ async function runOverMembers(
  */
 export function useTransferGroupControls(
   groups: readonly TransferGroupRow[],
-  removeTransfer: (id: string) => void
+  removeMembers: (ids: string[], name: string) => void
 ): TransferGroupControlHandlers {
   const byId = useRef(new Map<string, TransferGroupRow>());
   byId.current = new Map(groups.map((g) => [g.entry.id, g]));
@@ -82,9 +82,12 @@ export function useTransferGroupControls(
     (rowId: string) => {
       const row = byId.current.get(rowId);
       if (!row || !isTerminalOnly(row)) return;
-      for (const m of row.members) removeTransfer(m.id);
+      removeMembers(
+        row.members.map((m) => m.id),
+        row.entry.name
+      );
     },
-    [removeTransfer]
+    [removeMembers]
   );
 
   return useMemo(

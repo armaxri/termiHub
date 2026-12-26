@@ -27,12 +27,13 @@ mod save_tests;
 pub mod test_support;
 mod transfer;
 
-pub use replace::{plan_upload, remove_file, replace_file, FtpUploadPlan};
+pub use replace::{plan_upload, preview_upload, remove_file, replace_file, FtpUploadPlan};
 pub use transfer::{
     probe_remote_file, probe_remote_size, run_attempt, AttemptOutcome, FtpAttemptError,
     FtpDirection, FtpRemoteFile, FtpServerCaps, StopReason, FTP_CHUNK_SIZE,
 };
 
+use crate::connection::editor_skeleton::{options_group, EditorSkeleton};
 use crate::connection::placeholder::example_placeholder;
 use std::sync::Arc;
 use std::time::Duration;
@@ -52,7 +53,7 @@ use tracing::{debug, info};
 use crate::config::{FtpConfig, FtpDataMode, FtpTlsMode, FtpTransferType};
 use crate::connection::{
     Capabilities, Condition, ConnectionType, FieldType, NoticeSeverity, OutputReceiver,
-    OutputSender, SelectOption, SettingsField, SettingsGroup, SettingsSchema,
+    OutputSender, SelectOption, SettingsField, SettingsSchema,
 };
 use crate::errors::SessionError;
 use crate::files::FileBrowser;
@@ -347,170 +348,158 @@ fn opt(value: &str, label: &str) -> SelectOption {
     }
 }
 
-/// Server group: host + control port.
-fn server_group() -> SettingsGroup {
-    SettingsGroup {
-        collapsed: false,
-        key: "server".to_string(),
-        label: "Server".to_string(),
-        fields: vec![
-            SettingsField {
-                required: true,
-                placeholder: example_placeholder("ftp.example.com"),
-                supports_env_expansion: true,
-                ..base_field("host", "Host", FieldType::Text)
-            },
-            SettingsField {
-                required: true,
-                default: Some(serde_json::json!(21)),
-                description: Some("Control-channel port (990 for implicit FTPS)".to_string()),
-                ..base_field("port", "Port", FieldType::Port)
-            },
-        ],
-    }
+/// Connection fields: host, control port, then the TLS mode with its
+/// insecure-FTP warning, so the encryption choice (which also sets the
+/// usual port) is made before any credential is typed.
+fn connection_fields() -> Vec<SettingsField> {
+    let mut fields = vec![
+        SettingsField {
+            required: true,
+            placeholder: example_placeholder("ftp.example.com"),
+            supports_env_expansion: true,
+            ..base_field("host", "Host", FieldType::Text)
+        },
+        SettingsField {
+            required: true,
+            default: Some(serde_json::json!(21)),
+            description: Some("Control-channel port (990 for implicit FTPS)".to_string()),
+            ..base_field("port", "Port", FieldType::Port)
+        },
+    ];
+    fields.extend(tls_fields());
+    fields
 }
 
-/// Security group: TLS mode + an insecure-FTP warning shown only for plain FTP.
-fn security_group() -> SettingsGroup {
-    SettingsGroup {
-        collapsed: false,
-        key: "security".to_string(),
-        label: "Security".to_string(),
-        fields: vec![
-            SettingsField {
-                required: true,
-                default: Some(serde_json::json!("none")),
-                description: Some(
-                    "Plain FTP sends credentials in cleartext — prefer FTPS when available"
-                        .to_string(),
-                ),
-                ..base_field(
-                    "tlsMode",
-                    "TLS mode",
-                    FieldType::Select {
-                        options: vec![
-                            opt("none", "None (plain FTP)"),
-                            opt("explicit", "Explicit (STARTTLS)"),
-                            opt("implicit", "Implicit"),
-                        ],
-                    },
-                )
-            },
-            // Display-only callout: only visible while TLS Mode is "none".
-            SettingsField {
-                description: Some(
-                    "Plain FTP transmits credentials and data in cleartext. \
+/// TLS mode + an insecure-FTP warning shown only for plain FTP.
+fn tls_fields() -> Vec<SettingsField> {
+    vec![
+        SettingsField {
+            required: true,
+            default: Some(serde_json::json!("none")),
+            description: Some(
+                "Plain FTP sends credentials in cleartext — prefer FTPS when available".to_string(),
+            ),
+            ..base_field(
+                "tlsMode",
+                "TLS mode",
+                FieldType::Select {
+                    options: vec![
+                        opt("none", "None (plain FTP)"),
+                        opt("explicit", "Explicit (STARTTLS)"),
+                        opt("implicit", "Implicit"),
+                    ],
+                },
+            )
+        },
+        // Display-only callout: only visible while TLS Mode is "none".
+        SettingsField {
+            description: Some(
+                "Plain FTP transmits credentials and data in cleartext. \
                      Use FTPS if the server supports it."
-                        .to_string(),
-                ),
-                visible_when: Some(Condition {
-                    field: "tlsMode".to_string(),
-                    equals: serde_json::json!("none"),
-                    ..Default::default()
-                }),
-                ..base_field(
-                    "tlsWarning",
-                    "",
-                    FieldType::Notice {
-                        severity: NoticeSeverity::Warning,
-                    },
-                )
-            },
-        ],
-    }
+                    .to_string(),
+            ),
+            visible_when: Some(Condition {
+                field: "tlsMode".to_string(),
+                equals: serde_json::json!("none"),
+                ..Default::default()
+            }),
+            ..base_field(
+                "tlsWarning",
+                "",
+                FieldType::Notice {
+                    severity: NoticeSeverity::Warning,
+                },
+            )
+        },
+    ]
 }
 
-/// Authentication group: anonymous toggle + conditional username/password.
-fn authentication_group() -> SettingsGroup {
+/// Authentication fields: anonymous toggle + conditional username/password.
+fn authentication_fields() -> Vec<SettingsField> {
     let not_anonymous = Condition {
         field: "anonymous".to_string(),
         equals: serde_json::json!(false),
         ..Default::default()
     };
-    SettingsGroup {
-        collapsed: false,
-        key: "authentication".to_string(),
-        label: "Authentication".to_string(),
-        fields: vec![
-            SettingsField {
-                default: Some(serde_json::json!(false)),
-                description: Some("Log in as the anonymous user".to_string()),
-                ..base_field("anonymous", "Use anonymous login", FieldType::Boolean)
-            },
-            SettingsField {
-                supports_env_expansion: true,
-                visible_when: Some(not_anonymous.clone()),
-                ..base_field("username", "Username", FieldType::Text)
-            },
-            SettingsField {
-                supports_env_expansion: true,
-                visible_when: Some(not_anonymous),
-                ..base_field("password", "Password", FieldType::Password)
-            },
-        ],
-    }
+    vec![
+        SettingsField {
+            default: Some(serde_json::json!(false)),
+            description: Some("Log in as the anonymous user".to_string()),
+            ..base_field("anonymous", "Use anonymous login", FieldType::Boolean)
+        },
+        SettingsField {
+            supports_env_expansion: true,
+            visible_when: Some(not_anonymous.clone()),
+            ..base_field("username", "Username", FieldType::Text)
+        },
+        SettingsField {
+            supports_env_expansion: true,
+            visible_when: Some(not_anonymous),
+            ..base_field("password", "Password", FieldType::Password)
+        },
+    ]
 }
 
-/// Transfer group: data mode, transfer type, initial directory, timeout.
-fn transfer_group() -> SettingsGroup {
-    SettingsGroup {
-        collapsed: false,
-        key: "transfer".to_string(),
-        label: "Transfer".to_string(),
-        fields: vec![
-            SettingsField {
-                default: Some(serde_json::json!("passive")),
-                ..base_field(
-                    "mode",
-                    "Mode",
-                    FieldType::Select {
-                        options: vec![opt("passive", "Passive"), opt("active", "Active")],
-                    },
-                )
-            },
-            SettingsField {
-                default: Some(serde_json::json!("binary")),
-                ..base_field(
-                    "transferType",
-                    "Transfer",
-                    FieldType::Select {
-                        options: vec![opt("binary", "Binary"), opt("ascii", "ASCII")],
-                    },
-                )
-            },
-            SettingsField {
-                supports_env_expansion: true,
-                placeholder: example_placeholder("/pub"),
-                ..base_field("initialDirectory", "Initial dir", FieldType::Text)
-            },
-            SettingsField {
-                default: Some(serde_json::json!(30)),
-                ..base_field(
-                    crate::connection::CONNECT_TIMEOUT_KEY,
-                    "Timeout (s)",
-                    FieldType::Number {
-                        min: Some(1.0),
-                        max: None,
-                    },
-                )
-            },
-            SettingsField {
-                default: Some(serde_json::json!(60)),
-                description: Some(
-                    "Send a periodic NOOP to keep an idle connection alive (0 disables it)"
-                        .to_string(),
-                ),
-                ..base_field(
-                    "keepAliveSecs",
-                    "Keep-alive (s)",
-                    FieldType::Number {
-                        min: Some(0.0),
-                        max: None,
-                    },
-                )
-            },
-        ],
-    }
+/// FTP options: data mode, transfer type, initial directory.
+fn options_fields() -> Vec<SettingsField> {
+    vec![
+        SettingsField {
+            default: Some(serde_json::json!("passive")),
+            ..base_field(
+                "mode",
+                "Mode",
+                FieldType::Select {
+                    options: vec![opt("passive", "Passive"), opt("active", "Active")],
+                },
+            )
+        },
+        SettingsField {
+            default: Some(serde_json::json!("binary")),
+            ..base_field(
+                "transferType",
+                "Transfer",
+                FieldType::Select {
+                    options: vec![opt("binary", "Binary"), opt("ascii", "ASCII")],
+                },
+            )
+        },
+        SettingsField {
+            supports_env_expansion: true,
+            placeholder: example_placeholder("/pub"),
+            ..base_field("initialDirectory", "Initial dir", FieldType::Text)
+        },
+    ]
+}
+
+/// Advanced fields: connect timeout and keep-alive.
+fn advanced_fields() -> Vec<SettingsField> {
+    vec![
+        SettingsField {
+            default: Some(serde_json::json!(30)),
+            ..base_field(
+                crate::connection::CONNECT_TIMEOUT_KEY,
+                "Connect timeout (s)",
+                FieldType::Number {
+                    min: Some(1.0),
+                    max: None,
+                },
+            )
+        },
+        SettingsField {
+            default: Some(serde_json::json!(60)),
+            description: Some(
+                "Send a periodic NOOP to keep an idle connection alive (0 disables it)".to_string(),
+            ),
+            ..base_field(
+                "keepAliveSecs",
+                "Keep-alive (s)",
+                FieldType::Number {
+                    min: Some(0.0),
+                    max: None,
+                },
+            )
+        },
+    ]
 }
 
 #[async_trait::async_trait]
@@ -524,14 +513,15 @@ impl ConnectionType for Ftp {
     }
 
     fn settings_schema(&self) -> SettingsSchema {
-        SettingsSchema {
-            groups: vec![
-                server_group(),
-                security_group(),
-                authentication_group(),
-                transfer_group(),
-            ],
+        // The shared editor skeleton (#9102).
+        EditorSkeleton {
+            connection: connection_fields(),
+            authentication: authentication_fields(),
+            options: vec![options_group("ftp", "FTP", options_fields())],
+            advanced: advanced_fields(),
+            ..Default::default()
         }
+        .into_schema()
     }
 
     fn capabilities(&self) -> Capabilities {
@@ -776,18 +766,55 @@ mod tests {
         assert_eq!(cfg.connect_timeout_secs, 12);
     }
 
+    /// The FTP editor follows the shared skeleton (#9102): the TLS choice sits
+    /// with the address, before the credentials; timeouts sit in Advanced.
     #[test]
-    fn schema_has_four_groups() {
+    fn schema_follows_the_editor_skeleton() {
         let schema = Ftp::new().settings_schema();
-        let keys: Vec<&str> = schema.groups.iter().map(|g| g.key.as_str()).collect();
+        let layout: Vec<(&str, &str, bool, Vec<&str>)> = schema
+            .groups
+            .iter()
+            .map(|g| {
+                (
+                    g.key.as_str(),
+                    g.label.as_str(),
+                    g.collapsed,
+                    g.fields.iter().map(|f| f.key.as_str()).collect(),
+                )
+            })
+            .collect();
         assert_eq!(
-            keys,
-            vec!["server", "security", "authentication", "transfer"]
+            layout,
+            vec![
+                (
+                    "connection",
+                    "Connection",
+                    false,
+                    vec!["host", "port", "tlsMode", "tlsWarning"]
+                ),
+                (
+                    "authentication",
+                    "Authentication",
+                    false,
+                    vec!["anonymous", "username", "password"]
+                ),
+                (
+                    "ftp",
+                    "FTP options",
+                    false,
+                    vec!["mode", "transferType", "initialDirectory"]
+                ),
+                (
+                    "advanced",
+                    "Advanced",
+                    true,
+                    vec!["connectTimeoutSecs", "keepAliveSecs"]
+                ),
+            ]
         );
-        let labels: Vec<&str> = schema.groups.iter().map(|g| g.label.as_str()).collect();
         assert_eq!(
-            labels,
-            vec!["Server", "Security", "Authentication", "Transfer"]
+            find_field(&schema, "connectTimeoutSecs").label,
+            "Connect timeout (s)"
         );
     }
 

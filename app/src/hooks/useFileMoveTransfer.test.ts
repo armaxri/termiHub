@@ -6,6 +6,7 @@ import React from "react";
 vi.mock("@/services/api", () => ({
   localListDir: vi.fn(() => Promise.resolve([])),
   sessionListFiles: vi.fn(() => Promise.resolve([])),
+  sessionUploadReplacePreview: vi.fn(() => Promise.resolve("unknown")),
 }));
 
 vi.mock("@/components/ui", () => ({
@@ -32,11 +33,12 @@ vi.mock("@/store/fileBrowsersBridge", () => ({
 
 import { toast } from "@/components/ui";
 import { RAW_DIR, RAW_DIR_SHOWN, RAW_FILE } from "@/test/rawAddressFixture";
-import { localListDir, sessionListFiles } from "@/services/api";
+import { localListDir, sessionListFiles, sessionUploadReplacePreview } from "@/services/api";
 import type { FileEntry } from "@/types/connection";
 import type { FileClipboard } from "@/store/appStore";
 import type { PasteOptions } from "@/utils/fileDragMove";
 import {
+  REPLACE_PREVIEW_TIMEOUT_MS,
   useFileMoveTransfer,
   type FileMoveTransfer,
   type FileWriteRequest,
@@ -666,6 +668,77 @@ describe("useFileMoveTransfer", () => {
       expect(onError).toHaveBeenCalledTimes(1);
       expect(onDone).not.toHaveBeenCalled();
       expect(api.pendingConflict).toBeNull();
+    });
+
+    describe("the in-place replace warning (#9214)", () => {
+      const session = { mode: "session" as const, sessionId: "s1" };
+
+      async function uploadOverReport(verb: FileWriteRequest["verb"] = "Upload") {
+        vi.mocked(sessionListFiles).mockResolvedValueOnce([entry("/srv/report.pdf")]);
+        await mount(session);
+        return start({ verb, name: "report.pdf", destDir: "/srv", allowKeepBoth: true });
+      }
+
+      it("asks the session's replace preview and marks an in-place replace", async () => {
+        vi.mocked(sessionUploadReplacePreview).mockResolvedValueOnce("inPlace");
+        await uploadOverReport();
+        expect(sessionUploadReplacePreview).toHaveBeenCalledWith("s1", "/srv/report.pdf");
+        expect(api.pendingConflict).toMatchObject({ name: "report.pdf", inPlace: true });
+      });
+
+      for (const answer of ["staged", "unknown"] as const) {
+        it(`does not mark a replace the preview answers ${answer}`, async () => {
+          vi.mocked(sessionUploadReplacePreview).mockResolvedValueOnce(answer);
+          await uploadOverReport();
+          expect(api.pendingConflict).toMatchObject({ name: "report.pdf" });
+          expect(api.pendingConflict).not.toHaveProperty("inPlace");
+        });
+      }
+
+      it("asks without the warning when the preview fails", async () => {
+        vi.mocked(sessionUploadReplacePreview).mockRejectedValueOnce(new Error("gone"));
+        await uploadOverReport();
+        expect(api.pendingConflict).toMatchObject({ name: "report.pdf" });
+        expect(api.pendingConflict).not.toHaveProperty("inPlace");
+      });
+
+      it("asks without the warning when the preview does not answer in time", async () => {
+        vi.useFakeTimers();
+        try {
+          vi.mocked(sessionUploadReplacePreview).mockReturnValueOnce(new Promise(() => {}));
+          await uploadOverReport();
+          expect(api.pendingConflict).toBeNull();
+          await act(async () => {
+            await vi.advanceTimersByTimeAsync(REPLACE_PREVIEW_TIMEOUT_MS);
+          });
+          expect(api.pendingConflict).toMatchObject({ name: "report.pdf" });
+          expect(api.pendingConflict).not.toHaveProperty("inPlace");
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
+      it("only asks for an upload into the session", async () => {
+        await uploadOverReport("Rename");
+        expect(api.pendingConflict).toMatchObject({ name: "report.pdf" });
+        expect(sessionUploadReplacePreview).not.toHaveBeenCalled();
+      });
+
+      it("marks a batch's per-file prompt too", async () => {
+        vi.mocked(sessionListFiles).mockResolvedValueOnce([entry("/srv/report.pdf")]);
+        vi.mocked(sessionUploadReplacePreview).mockResolvedValueOnce("inPlace");
+        await mount(session);
+        const request = (name: string) =>
+          ({ verb: "Upload", destDir: "/srv", name, allowKeepBoth: true, run }) as FileWriteRequest;
+        await act(async () => {
+          void api.requestWriteBatch([request("report.pdf"), request("new.pdf")]);
+        });
+        expect(api.pendingConflict).toMatchObject({
+          name: "report.pdf",
+          inPlace: true,
+          batch: { index: 1, total: 1 },
+        });
+      });
     });
   });
 });

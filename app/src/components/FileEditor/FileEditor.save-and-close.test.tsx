@@ -11,6 +11,7 @@ import type { FileEntry } from "@/types/generated/FileEntry";
 import { fakeBackend, type CommandHandlers } from "@/test/fakeBackend";
 import { utf8Base64 } from "@/test/fileBytes";
 import { withTooltip } from "@/test/tooltip";
+import { saveEditorTab, type EditorSaveResult } from "@/utils/editorSave";
 
 // Render Monaco as a plain textarea so the editor mounts in jsdom and we can
 // drive content changes through its onChange (mirrors FileEditor.test.tsx).
@@ -331,6 +332,55 @@ describe("FileEditor — Save and close gates on a real save", () => {
       // The elevated write landed → only now is the tab closed.
       expect(elevatedCalls).toHaveLength(1);
       expect(closeTabSpy).toHaveBeenCalledWith(TAB_ID, PANEL_ID);
+    });
+
+    /** Open the file with an edit and start a bulk close dialog's save of it (#9254). */
+    async function bulkSudoSave(): Promise<{ answered?: Promise<EditorSaveResult> }> {
+      render(REMOTE_RO_META);
+      await flush();
+      await flush();
+      editContent("127.0.0.1 localhost\nedited\n");
+      await flush();
+      let result: EditorSaveResult | undefined;
+      await act(async () => {
+        result = await saveEditorTab(TAB_ID);
+      });
+      await flush();
+      expect(result?.saved).toBe(false);
+      expect(docQuery("sudo-prompt-dialog")).not.toBeNull();
+      // Wrapped: an async function returning the promise would wait for it.
+      return { answered: result && !result.saved ? result.answered : undefined };
+    }
+
+    it("a bulk close's save resolves saved once the password wrote the file (#9254)", async () => {
+      const { elevatedCalls } = mockSudoBackend([{ kind: "success" }]);
+      const { answered } = await bulkSudoSave();
+      expect(answered).toBeDefined();
+
+      typeInto(docQuery("sudo-prompt-input") as HTMLInputElement, "sudo-pw");
+      await act(async () => {
+        (docQuery("sudo-prompt-submit") as HTMLButtonElement).click();
+      });
+      await flush();
+
+      expect(elevatedCalls).toHaveLength(1);
+      await expect(answered).resolves.toEqual({ saved: true });
+    });
+
+    it("a bulk close's save resolves not saved when the prompt is cancelled (#9254)", async () => {
+      const { elevatedCalls } = mockSudoBackend();
+      const { answered } = await bulkSudoSave();
+
+      await act(async () => {
+        (docQuery("sudo-prompt-cancel") as HTMLButtonElement).click();
+      });
+      await flush();
+
+      expect(elevatedCalls).toHaveLength(0);
+      await expect(answered).resolves.toMatchObject({
+        saved: false,
+        reason: expect.stringMatching(/cancelled/),
+      });
     });
   });
 });

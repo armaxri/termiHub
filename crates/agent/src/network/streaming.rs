@@ -851,8 +851,21 @@ mod tests {
         )
         .unwrap();
 
-        let (events, _, done) = collect(&mut rx).await;
+        let (all, _, done) = collect(&mut rx).await;
         assert!(done.error.is_none(), "{:?}", done.error);
+        // The live stream also carries the scan's progress (#9210): 0 of 3
+        // first, 3 of 3 last.
+        let (progress, events): (Vec<_>, Vec<_>) = all
+            .into_iter()
+            .partition(|e| e.kind == termihub_core::network::progress::PROGRESS_EVENT_KIND);
+        assert_eq!(
+            progress.first().map(|e| e.payload.clone()),
+            Some(json!({ "done": 0, "total": 3 }))
+        );
+        assert_eq!(
+            progress.last().map(|e| e.payload.clone()),
+            Some(json!({ "done": 3, "total": 3 }))
+        );
         let hosts: std::collections::BTreeSet<String> = events
             .iter()
             .map(|e| e.payload["host"].as_str().unwrap_or_default().to_string())

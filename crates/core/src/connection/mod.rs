@@ -20,6 +20,7 @@ pub mod clipboard_image;
 pub mod connect_progress;
 pub mod connect_timeout;
 pub mod directory_fallback;
+pub mod editor_skeleton;
 pub mod end_cause;
 pub mod foreground_program;
 pub mod graphical;

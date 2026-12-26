@@ -15,6 +15,7 @@ import { FileEditor } from "./FileEditor";
 import type { EditorTabMeta } from "@/types/terminal";
 import { utf8Base64 } from "@/test/fileBytes";
 import { withTooltip } from "@/test/tooltip";
+import { saveEditorTab, type EditorSaveResult } from "@/utils/editorSave";
 
 let fileChangeCb: ((watchId: string, path: string) => void) | null = null;
 vi.mock("@/services/events", async () => ({
@@ -377,6 +378,53 @@ describe("FileEditor — Save while a local file has an open conflict (#8663)", 
     await click("file-editor-conflict-save-confirm");
     expect(writes()).toEqual([MINE]);
     expect(closeTabSpy).toHaveBeenCalledWith(TAB_ID, PANEL_ID);
+  });
+});
+
+describe("FileEditor — a bulk close's save waits for the question (#9254)", () => {
+  /** Start the save a close dialog's row runs, and say it stopped to ask. */
+  async function bulkSave(): Promise<{ answered?: Promise<EditorSaveResult> }> {
+    let result: EditorSaveResult | undefined;
+    await act(async () => {
+      result = await saveEditorTab(TAB_ID);
+    });
+    await flush();
+    expect(result?.saved).toBe(false);
+    expect(query("file-editor-conflict-save-dialog")).not.toBeNull();
+    // Wrapped: an async function returning the promise would wait for it.
+    return { answered: result && !result.saved ? result.answered : undefined };
+  }
+
+  it("resolves saved once Overwrite wrote the file", async () => {
+    await openConflict();
+    const { answered } = await bulkSave();
+    expect(answered).toBeDefined();
+
+    await click("file-editor-conflict-save-confirm");
+    await expect(answered).resolves.toEqual({ saved: true });
+    expect(writes()).toEqual([MINE]);
+  });
+
+  it("resolves with why nothing was written when the question is answered otherwise", async () => {
+    await openConflict();
+    const { answered: reload } = await bulkSave();
+    await click("file-editor-conflict-save-alternate");
+    await expect(reload).resolves.toMatchObject({
+      saved: false,
+      reason: expect.stringMatching(/reloaded/),
+    });
+
+    // Edit again and have the file change once more, then cancel the question.
+    editContent(MINE);
+    disk = `${THEIRS}again\n`;
+    await fireWatcher();
+    const { answered: cancel } = await bulkSave();
+    await click("file-editor-conflict-save-cancel");
+    await expect(cancel).resolves.toMatchObject({
+      saved: false,
+      reason: expect.stringMatching(/cancelled/),
+    });
+    expect(writes()).toEqual([]);
   });
 });
 

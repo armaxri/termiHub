@@ -19,6 +19,13 @@ export {
   createCustomTheme,
   findCustomTheme,
 } from "./customThemes";
-export { serializeTheme, parseThemeFile, themeFileName } from "./themeIO";
-export type { ThemeImportResult } from "./themeIO";
+export {
+  serializeTheme,
+  serializeThemes,
+  parseThemeFile,
+  parseThemesFile,
+  themeFileName,
+  themesFileName,
+} from "./themeIO";
+export type { ThemeImportResult, ThemesImportResult } from "./themeIO";
 export { loadPluginThemes, setRegisteredPluginThemes } from "./pluginThemes";

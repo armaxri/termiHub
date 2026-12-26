@@ -26,6 +26,7 @@ pub mod open_ports;
 pub mod ping;
 pub mod ping_sweep;
 pub mod port_scan;
+pub mod progress;
 pub mod traceroute;
 pub mod types;
 pub mod wol;
@@ -34,7 +35,7 @@ pub use error::NetworkError;
 pub use port_scan::{parse_port_spec, parse_target_spec, resolve_targets, MAX_EXPANDED_TARGETS};
 pub use types::{
     duration_to_latency_ms, round_latency_for_legacy_client, DnsRecord, DnsRecordType, DnsResult,
-    OpenPort, OpenPortsListing, OpenPortsPartial, OpenPortsPartialReason, ParseDnsRecordTypeError,
-    PingResult, PingStats, PingSweepResult, PingSweepSummary, PortScanResult, PortScanSummary,
-    PortState, Protocol, TracerouteHop, WolDevice,
+    NetworkProgress, OpenPort, OpenPortsListing, OpenPortsPartial, OpenPortsPartialReason,
+    ParseDnsRecordTypeError, PingResult, PingStats, PingSweepResult, PingSweepSummary,
+    PortScanResult, PortScanSummary, PortState, Protocol, TracerouteHop, WolDevice,
 };

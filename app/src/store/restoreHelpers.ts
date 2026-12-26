@@ -217,7 +217,7 @@ export interface RestoreSummaryRecovery {
   onReconnect: () => void;
   /** The failed tabs it can name, in tab order. */
   failedTabs?: readonly FailedRestoreTab[];
-  /** Bring the first failed tab to the front: "Show tab", when nothing can be retried. */
+  /** Bring the first failed tab to the front: the link "Show tab", when nothing can be retried. */
   onShow?: () => void;
 }
 
@@ -241,7 +241,7 @@ export function failedTabsLine(named: readonly FailedRestoreTab[], failed: numbe
  * up, like the lost-text notice (#8359), so a toast that went away on its own
  * would be missed. The warning names the failed tabs (all of them, with each
  * reason, behind Details) and offers the one-tap bulk "Reconnect failed tabs"
- * when a failed tab can be retried, otherwise "Show tab" for the first one.
+ * when a failed tab can be retried, otherwise links "Show tab" for the first one.
  */
 export function raiseRestoreSummary(
   summary: { total: number; restored: number; failed: number; toastId?: string | number },
@@ -255,16 +255,19 @@ export function raiseRestoreSummary(
     return;
   }
   const failedTabs = recovery.failedTabs ?? [];
-  const action =
-    recovery.retryTabIds.length > 0
-      ? {
-          label: "Reconnect failed tabs",
-          onClick: recovery.onReconnect,
-          testId: "restore-summary-reconnect",
-        }
-      : recovery.onShow && failedTabs.length > 0
-        ? { label: "Show tab", onClick: recovery.onShow, testId: "restore-summary-show" }
-        : undefined;
+  const retry = recovery.retryTabIds.length > 0;
+  const action = retry
+    ? {
+        label: "Reconnect failed tabs",
+        onClick: recovery.onReconnect,
+        testId: "restore-summary-reconnect",
+      }
+    : undefined;
+  // Show tab leads somewhere, so it is the link, not the action (#9226).
+  const link =
+    !retry && recovery.onShow && failedTabs.length > 0
+      ? { label: "Show tab", onClick: recovery.onShow, testId: "restore-summary-show" }
+      : undefined;
   // Details list every failed tab when the line above had to cut the names or
   // a reason is known; otherwise they would only repeat it.
   // Each reason reads like a failure toast's description: its human message,
@@ -282,6 +285,7 @@ export function raiseRestoreSummary(
     description: failedTabsLine(failedTabs, failed),
     details,
     action,
+    link,
     testId: "restore-partial-summary",
   });
 }

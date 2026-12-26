@@ -58,7 +58,12 @@ import { FolderWalkGuard, isLinkedFolder } from "@/services/folderWalkGuard";
 import { RemoteNameGuard } from "@/services/remoteNameGuard";
 import type { FileEntry } from "@/types/connection";
 import type { TransferGroup } from "@/types/transfer";
-import { newTransferGroup } from "@/services/transferGroup";
+import {
+  newTransferGroup,
+  planFolderCopy,
+  SharedFolderListings,
+  withPlannedTotals,
+} from "@/services/transferGroup";
 import { fileOpFailureKind } from "@/utils/fileOpError";
 import { joinPath } from "@/utils/paths";
 import { displayAddress, joinEntryName } from "@/utils/rawPath";
@@ -307,6 +312,18 @@ interface PaneCopyOptions {
    * that passes none starts its own, named after its destination.
    */
   group?: TransferGroup;
+  /**
+   * The folder copy's group as it stands now (#9215): it gains the copy's
+   * planned totals once the planning walk finishes, so every file started
+   * after that carries them. Set by {@link copyPaneFolder}; wins over
+   * {@link group}.
+   */
+  plannedGroup?: { current: TransferGroup };
+  /**
+   * The listings the copy shares with its planning walk (#9215), so each
+   * folder is listed once. Set by {@link copyPaneFolder}.
+   */
+  listings?: SharedFolderListings;
 }
 
 /** {@link PaneCopyOptions} once the copy's guards are in place. */
@@ -355,9 +372,10 @@ function copyFile(
 ): Promise<boolean> {
   // A continued paste rewrites the files it left partly copied (#7734).
   const overwrite = !!(options.overwrite || options.continueExisting);
+  const group = options.plannedGroup?.current ?? options.group;
   return from === "local"
-    ? uploadLocalFile(remote, src, dest, overwrite, options.onRegistered, options.group)
-    : downloadToLocal(remote, src, dest, overwrite, options.onRegistered, options.group);
+    ? uploadLocalFile(remote, src, dest, overwrite, options.onRegistered, group)
+    : downloadToLocal(remote, src, dest, overwrite, options.onRegistered, group);
 }
 
 /**
@@ -453,7 +471,7 @@ async function recreateLink(
  * a sibling that would land on an earlier one (#7728). A symbolic link to a
  * folder is never followed, and the walk is bounded in depth and size (#7723).
  */
-export function copyPaneFolder(
+export async function copyPaneFolder(
   from: PaneSide,
   srcDir: string,
   destPath: string,
@@ -462,9 +480,35 @@ export function copyPaneFolder(
 ): Promise<boolean> {
   // One folder copy, one group (#9133): the panel shows it as one row.
   const group = options.group ?? newTransferGroup(destPath);
-  return withCopyGuards(from, remote, { ...options, group }, (guarded) =>
-    copyFolderTree(from, srcDir, destPath, remote, guarded, 0)
-  );
+  const plannedGroup = { current: group };
+  let listings: SharedFolderListings | undefined;
+  let ended = false;
+  // Plan the walk beside the copy (#9215), never before it: the files started
+  // once the plan is known carry its totals, and the folder row reads them
+  // from there. The two share their listings, so each folder is listed once.
+  // A continued paste skips what already landed, so it keeps counting the
+  // files it starts, as does a copy whose plan fails.
+  if (!options.group && !options.continueExisting) {
+    const shared = new SharedFolderListings((dir, onPage) => listSide(from, dir, remote, onPage));
+    listings = shared;
+    void planFolderCopy(
+      srcDir,
+      (dir, onPage) => shared.forPlan(dir, onPage),
+      () => ended
+    ).then((plan) => {
+      if (plan && !ended) plannedGroup.current = withPlannedTotals(group, plan);
+    });
+  }
+  try {
+    return await withCopyGuards(
+      from,
+      remote,
+      { ...options, group, plannedGroup, ...(listings && { listings }) },
+      (guarded) => copyFolderTree(from, srcDir, destPath, remote, guarded, 0)
+    );
+  } finally {
+    ended = true;
+  }
 }
 
 /** {@link copyPaneFolder} below its name guard. */
@@ -479,7 +523,11 @@ async function copyFolderTree(
   options.walk.enter(srcDir, depth);
   const to: PaneSide = from === "local" ? "remote" : "local";
   const existing = await prepareDestFolder(to, destPath, remote, !!options.continueExisting);
-  const children = await options.walk.list((onPage) => listSide(from, srcDir, remote, onPage));
+  const children = await options.walk.list((onPage) =>
+    options.listings
+      ? options.listings.forCopy(srcDir, onPage)
+      : listSide(from, srcDir, remote, onPage)
+  );
   let tracked = false;
   // The names this folder's copy has written, as the destination compares them.
   const siblings = new Set<string>();

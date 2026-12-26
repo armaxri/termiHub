@@ -42,6 +42,7 @@ use crate::files::partial::{random_tag, remote_partial_path};
 pub const POSIX_RENAME: &str = "posix-rename@openssh.com";
 
 pub use crate::files::ReplacePlan;
+use crate::files::ReplacePreview;
 
 /// A raw SFTP session on a channel of its own, with the extensions the server
 /// advertised.
@@ -234,6 +235,55 @@ impl SftpFileBrowser {
         }
     }
 
+    /// Tell, without changing anything on the server, how an upload over
+    /// `dest` would write it (#9214): the conflict question asks before the
+    /// user confirms "Upload and replace", where [`plan_replace`] cannot run
+    /// (it creates the partial).
+    ///
+    /// [`ReplacePreview::InPlace`] when the server does not offer
+    /// `posix-rename@openssh.com` (learnt once per connection), or `dest` is a
+    /// symbolic link, not a plain file, or has another hard link. It only
+    /// reads: one `lstat` and, for a plain file, one folder listing for the
+    /// link count. Anything it cannot read is [`ReplacePreview::Unknown`].
+    ///
+    /// [`plan_replace`]: Self::plan_replace
+    pub async fn preview_replace(&self, dest: &str) -> ReplacePreview {
+        if self.known_posix_rename().await == Some(false) {
+            return ReplacePreview::InPlace;
+        }
+        let raw = match self.open_raw().await {
+            Ok(raw) => raw,
+            Err(e) => {
+                tracing::debug!(error = %e, "could not preview the replace");
+                return ReplacePreview::Unknown;
+            }
+        };
+        self.remember_posix_rename(raw.posix_rename).await;
+        if !raw.posix_rename {
+            return ReplacePreview::InPlace;
+        }
+        let Ok(dest_bytes) = sftp_path::wire(dest) else {
+            return ReplacePreview::Unknown;
+        };
+        match raw.sftp.lstat(dest_bytes.clone()).await {
+            Ok(attrs) => {
+                if !attrs.attrs.file_type().is_file()
+                    || raw.links(&dest_bytes).await.is_some_and(|n| n > 1)
+                {
+                    ReplacePreview::InPlace
+                } else {
+                    ReplacePreview::Staged
+                }
+            }
+            Err(russh_sftp::client::error::Error::Status(s))
+                if s.status_code == StatusCode::NoSuchFile =>
+            {
+                ReplacePreview::Staged
+            }
+            Err(_) => ReplacePreview::Unknown,
+        }
+    }
+
     /// Move the finished partial `partial` over `dest` in one step (#7299),
     /// giving it the permission bits of the file it replaces first (a file
     /// written in place would have kept them). On any error `dest` is
@@ -398,3 +448,7 @@ mod tests {
 #[cfg(test)]
 #[path = "sftp_replace_write_tests.rs"]
 mod write_tests;
+
+#[cfg(test)]
+#[path = "sftp_replace_preview_tests.rs"]
+mod preview_tests;
