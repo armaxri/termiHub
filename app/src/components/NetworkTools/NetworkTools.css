@@ -443,6 +443,23 @@
    The open HTTP monitor's header (#7955)
    =================================================================== */
 
+/* The open monitor's name, then its state: its sidebar row's mark and word (#9093). */
+.network-panel__open-title {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-sm);
+  min-width: 0;
+}
+
+.network-panel__open-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xxs);
+  font-weight: var(--font-weight-normal);
+  letter-spacing: normal;
+}
+
 /* What can be done with the open monitor, beside its title. */
 .network-panel__open-actions {
   display: flex;

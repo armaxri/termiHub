@@ -87,14 +87,16 @@ describe("set it up again", () => {
 
   it("is a repair screen: its title, Run on to choose, Save and start, Cancel (round 2)", async () => {
     await openRepair();
-    expect(q("http-monitor-title")?.textContent).toBe("Set up Cloud status again");
+    // The form says what it does; the page keeps its name, as for edit (#9094).
+    expect(q("http-monitor-form-title")?.textContent).toBe("Set up Cloud status again");
+    expect(q("http-monitor-title")?.textContent).toBe("HTTP monitor");
     expect(q("http-monitor-run-location")?.getAttribute("data-value")).toBe("");
     expect(container.textContent).toContain("Choose where it runs");
     const save = q("http-monitor-start") as HTMLButtonElement;
     expect(save.textContent).toContain("Save and start");
     expect(save.disabled).toBe(true);
     await act(async () => q("http-monitor-repair-cancel")!.click());
-    expect(q("http-monitor-title")?.textContent).toBe("HTTP monitor");
+    expect(q("http-monitor-form-title")?.textContent).toBe("New monitor");
     expect(value("http-monitor-url")).toBe("https://");
     expect(q("http-monitor-run-location")?.getAttribute("data-value")).toBe("this");
   });

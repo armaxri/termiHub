@@ -20,8 +20,6 @@ import {
   rowActionsClassName,
 } from "@/components/ui/rowState";
 import { TreeListRow, TreeRowMark, type TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
-import { failureGlyph } from "@/components/Sidebar/wordMark";
-import { runStateMark, type RunStateMark } from "@/components/Sidebar/runStateMark";
 import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
 import { useReorderRow } from "@/hooks/useListReorder";
 import { t, tf } from "@/i18n/catalog";
@@ -36,13 +34,11 @@ import {
   monitorRowName,
   monitorRowTooltip,
   monitorMarkText,
-  monitorMarkWord,
-  monitorRunState,
   monitorRunActions,
   type MonitorNextStep,
   type MonitorReasonStepId,
-  type MonitorStateKind,
 } from "./monitorRow";
+import { monitorMark } from "./monitorMark";
 
 /** The drag type of a monitor row (#7977). */
 export const MONITOR_REORDER_TYPE = "http-monitor";
@@ -81,23 +77,6 @@ export interface MonitorRowProps {
   justSaved?: boolean;
   /** Why the row matched the search (#8570); nothing while none runs. */
   searchHit?: SearchHit;
-}
-
-/**
- * The mark of a monitor in state `kind` (#9039): the service row's mark for
- * the same state (`runStateMark`), so no mark means stopped in Services and
- * Network tools alike. Paused and stopped after a failed check have no service
- * twin and keep their word: "Paused", and "Stopped" beside the failure octagon
- * (#8333). `null` for one the user stopped.
- */
-function monitorMark(kind: MonitorStateKind, text: string, stopOwed: boolean): RunStateMark | null {
-  const state = monitorRunState(kind, stopOwed);
-  if (state) return runStateMark(state, text);
-  const word = monitorMarkWord(kind);
-  if (!word) return null;
-  return kind === "lastCheckFailed"
-    ? { word, text, tone: "error", children: failureGlyph() }
-    : { word, text, tone: "muted" };
 }
 
 /**

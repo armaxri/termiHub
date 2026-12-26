@@ -54,10 +54,10 @@ export function monitorTitle(monitor: HttpMonitorState): string {
 
 /**
  * The HTTP monitor form, in the one style of the service editors: what it is
- * for on top ("New monitor" or "Edit <name>"), Run on, the fields, a failed
- * save right above its actions (#8434), and its actions at its foot: Cancel,
- * Save and Save and start, or Save and restart while the edited monitor runs
- * (#6343).
+ * for on top ("New monitor", "Edit <name>" or "Set up <name> again", #9094),
+ * Run on, the fields, a failed save right above its actions (#8434), and its
+ * actions at its foot: Cancel, Save and Save and start, or Save and restart
+ * while the edited monitor runs (#6343).
  */
 export function HttpMonitorEditor({
   mode,
@@ -76,9 +76,13 @@ export function HttpMonitorEditor({
   const errors = draftErrors(draft, urlLeft);
   const editing = mode.kind === "edit" ? mode.monitor : null;
   const running = editing?.running ?? false;
-  const title = editing
-    ? tf("monitor.form.editTitle", { name: monitorTitle(editing) })
-    : t("monitor.form.title");
+  // One heading per mode, saying what the form does (#9094).
+  const title =
+    mode.kind === "edit"
+      ? tf("monitor.form.editTitle", { name: monitorTitle(mode.monitor) })
+      : mode.kind === "repair"
+        ? tf("monitor.repair.title", { name: monitorTitle(mode.monitor) })
+        : t("monitor.form.title");
 
   return (
     <section
