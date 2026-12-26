@@ -19,7 +19,8 @@
 //! - **Locked master-password store** — saving a new password fails with a
 //!   clear "unlock first" error; starting a server whose password is not held
 //!   in memory fails likewise (the credential manager also emits its
-//!   unlock-needed event, so the UI prompts exactly as for connections).
+//!   unlock-needed event naming this owner id, so the unlock dialog names the
+//!   server and starts it again once unlocked, #9318).
 //! - **No store (`none` mode)** — mirrors connections, whose passwords are never
 //!   persisted in that mode: an embedded-server password is kept **in memory for
 //!   the current session only** and never written anywhere, so it must be
