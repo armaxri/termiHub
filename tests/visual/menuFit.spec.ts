@@ -344,6 +344,7 @@ const TAB_KINDS: Array<{ name: string; open: string }> = [
   { name: "settings", open: "settings" },
   { name: "log-viewer", open: "log-viewer" },
   { name: "editor", open: "editor" },
+  { name: "editor-file", open: "editor-file" },
   { name: "network-tool", open: "network-tool" },
   { name: "file-browser", open: "file-browser" },
   { name: "remote-desktop", open: "remote-desktop" },
@@ -379,6 +380,7 @@ async function openTabKind(
       openSettingsTab(): void;
       openLogViewerTab(): void;
       openScratchEditorTab(title: string, fileName: string, content: string): void;
+      openEditorTab(path: string, isRemote: boolean): void;
       openNetworkDiagnosticTab(tool: string): void;
     };
     switch (k) {
@@ -393,6 +395,9 @@ async function openTabKind(
         break;
       case "editor":
         store.openScratchEditorTab("notes.txt", "notes.txt", "hello");
+        break;
+      case "editor-file":
+        store.openEditorTab("/home/visual/project/notes.txt", false);
         break;
       case "network-tool":
         store.openNetworkDiagnosticTab("ping");
@@ -446,6 +451,12 @@ test.describe("every tab kind offers the shared tab menu (#7061)", () => {
       }
       for (const id of SHARED_TAB_ITEMS) {
         await expect(page.locator(`[data-testid='${id}']`), `${name}: ${id}`).toHaveCount(1);
+      }
+      // An editor tab on a file says where it is (#9234); a scratch buffer has no path.
+      for (const id of ["tab-context-reveal-in-file-browser", "tab-context-copy-path"]) {
+        await expect(page.locator(`[data-testid='${id}']`), `${name}: ${id}`).toHaveCount(
+          name === "editor-file" ? 1 : 0
+        );
       }
       const terminalOnly = page.locator("[data-testid='tab-context-clear']");
       await expect(terminalOnly, `${name}: terminal items`).toHaveCount(

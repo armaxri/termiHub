@@ -11,7 +11,8 @@ import type { PanelMoveTarget } from "@/utils/panelTargets";
 import { sessionTabPanelId } from "@/components/SplitView/paneA11y";
 import type { SessionLogInfo } from "@/store/sessionLoggingState";
 import { Tab } from "./Tab";
-import { tabMenuCapabilities } from "./tabMenuCapabilities";
+import { editorTabFile, tabMenuCapabilities } from "./tabMenuCapabilities";
+import { copyEditorTabPath, revealEditorTabFile } from "./editorTabFile";
 import type { SessionMenuAction } from "./terminalTabMenuItems";
 import type { InlineRenameInputProps } from "@/components/ui";
 import { bulkCloseCounts, isPinned } from "@/utils/pinnedTabs";
@@ -85,6 +86,8 @@ interface StripTabProps {
   currentWindowLabel: string | null;
   displayTitle: string;
   otherTitles: string;
+  /** The host of an editor tab's remote file, for its tooltip (#9234). */
+  fileHost?: string;
   /** The tab's broadcast role cue (#9114); omitted when it has none. */
   broadcast?: BroadcastCue;
   isRecording: boolean;
@@ -130,6 +133,7 @@ export const StripTab = memo(function StripTab({
   // Every kind gets the same tab-management items (#7061); an action its kind
   // cannot do is left out, which hides the item and its gesture together.
   const can = tabMenuCapabilities(tab);
+  const file = editorTabFile(tab);
   return (
     <Tab
       tab={tab}
@@ -158,6 +162,12 @@ export const StripTab = memo(function StripTab({
         all: closes.all.keepsPinned,
       }}
       onSetColor={() => actions.setColor(id)}
+      onCopyPath={can.copyPath && file ? () => copyEditorTabPath(file) : undefined}
+      onRevealInFileBrowser={
+        can.revealInFileBrowser && file
+          ? () => revealEditorTabFile(id, file, () => actions.activate(id))
+          : undefined
+      }
       // Explicit Disconnect is only offered when the tab holds a live
       // session to drop — closing such a tab is the destructive path this
       // action replaces. Persistent tabs (whose close merely detaches) are
