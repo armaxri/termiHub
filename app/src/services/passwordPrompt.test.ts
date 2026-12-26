@@ -1,5 +1,10 @@
-import { describe, expect, it } from "vitest";
-import { isPasswordPrompt, isSecretPrompt, textBeforeCursor } from "./passwordPrompt";
+import { describe, expect, it, vi } from "vitest";
+import {
+  isPasswordPrompt,
+  isSecretPrompt,
+  screenPromptReader,
+  textBeforeCursor,
+} from "./passwordPrompt";
 
 describe("isPasswordPrompt", () => {
   it.each([
@@ -62,5 +67,59 @@ describe("isSecretPrompt (#6014)", () => {
     // A program that shows its own stars reads in raw mode: the words still count.
     expect(isSecretPrompt("Password: ", false)).toBe(true);
     expect(isSecretPrompt("Password: ", null)).toBe(true);
+  });
+});
+
+describe("screenPromptReader", () => {
+  it("answers in the order it was asked, whatever order the echo checks come back in (#9048)", async () => {
+    let screen = "$ ";
+    const lookups: ((hidden: boolean | null) => void)[] = [];
+    const read = screenPromptReader(
+      (then) => then(),
+      () => screen,
+      () => new Promise((resolve) => lookups.push(resolve))
+    );
+    const answers: [string | null, boolean | null | undefined][] = [];
+    for (const key of ["d", "a"]) {
+      read((before, hidden) => answers.push([before, hidden]));
+      screen += key;
+    }
+    lookups[1](false);
+    lookups[0](null);
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    expect(answers).toEqual([
+      ["$ ", null],
+      ["$ d", false],
+    ]);
+  });
+
+  it("answers with no echo flag when the check fails or throws", async () => {
+    const answers: (boolean | null | undefined)[] = [];
+    screenPromptReader(
+      (then) => then(),
+      () => "$ ",
+      () => Promise.reject(new Error("gone"))
+    )((_, hidden) => answers.push(hidden));
+    screenPromptReader(
+      (then) => then(),
+      () => "$ ",
+      () => {
+        throw new Error("no session");
+      }
+    )((_, hidden) => answers.push(hidden));
+    await vi.waitFor(() => expect(answers).toEqual([null, null]));
+  });
+
+  it("says nothing until the screen has what arrived", () => {
+    let shown = () => {};
+    const then = vi.fn();
+    screenPromptReader(
+      (next) => void (shown = next),
+      () => "$ ",
+      () => Promise.resolve(false)
+    )(then);
+    expect(then).not.toHaveBeenCalled();
+    shown();
+    return vi.waitFor(() => expect(then).toHaveBeenCalledWith("$ ", false));
   });
 });
