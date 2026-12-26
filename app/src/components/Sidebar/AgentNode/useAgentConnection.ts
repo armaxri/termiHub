@@ -74,11 +74,13 @@ export function useAgentConnection(agent: RemoteAgentDefinition) {
   );
   // A setup running on (or just finished on) this agent's host (#5906).
   const setupPhase = useAgentSetupStatus((s) => s.phases[agent.id]);
+  // Why it failed, while the row says "Setup failed" (#9168).
+  const setupFailure = useAgentSetupStatus((s) => s.failures[agent.id]);
   const clearSetupPhase = useAgentSetupStatus((s) => s.clear);
   // Once the agent connects, the finished setup has served its purpose: a
-  // later drop must read as a failure again.
+  // later drop must read as a failure again. A failed setup is over too (#9168).
   useEffect(() => {
-    if (isConnected && (setupPhase === "installed" || setupPhase === "unknown")) {
+    if (isConnected && setupPhase !== undefined && setupPhase !== "installing") {
       clearSetupPhase(agent.id);
     }
   }, [isConnected, setupPhase, clearSetupPhase, agent.id]);
@@ -229,6 +231,7 @@ export function useAgentConnection(agent: RemoteAgentDefinition) {
     errorDialogOpen,
     setErrorDialogOpen,
     setupPhase,
+    setupFailure,
     setupElapsed,
     rowPresentation,
     markUserEnded,

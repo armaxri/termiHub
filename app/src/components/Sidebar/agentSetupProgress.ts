@@ -143,6 +143,19 @@ export function isDownloadFailure(kind: AgentSetupFailureKind | null | undefined
   return kind === "downloadFailed" || kind === "notPublished";
 }
 
+/**
+ * What went wrong in a setup, in the words its toast and the agent's row both
+ * use (#7881, #9168): a known failure kind's plain title, else the raw backend
+ * text, the only thing that says what happened.
+ */
+export function setupFailureReasonText(
+  kind: AgentSetupFailureKind | null | undefined,
+  message: string
+): string {
+  if (!kind || kind === "other") return message;
+  return setupFailureView(kind, message).title;
+}
+
 /** The fields of the failure toast a setup reports once its dialog closed. */
 export interface SetupFailureToast {
   title: string;
@@ -163,11 +176,12 @@ export function setupFailureToast(
   message: string
 ): SetupFailureToast {
   const title = `Couldn't set up the agent on ${quoteName(agentName)}`;
-  if (!kind || kind === "other") return { title, reason: message };
+  const reason = setupFailureReasonText(kind, message);
+  if (!kind || kind === "other") return { title, reason };
   const view = setupFailureView(kind, message);
   return {
     title,
-    reason: view.title,
+    reason,
     next: view.nextStep,
     ...(message ? { details: [message] } : {}),
   };
