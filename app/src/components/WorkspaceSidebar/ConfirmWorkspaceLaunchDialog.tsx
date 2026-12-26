@@ -99,7 +99,9 @@ function LaunchConfirm({ pending }: LaunchConfirmProps) {
   const replace = {
     label: offerSaveAll ? saveAllLabel(verb) : replaceLabel,
     variant: "danger" as const,
-    onClick: offerSaveAll ? handleSaveAll : handleConfirm,
+    // As an alternate button it has no error-toast switch, and the rows
+    // already say why a save failed, so a failed save resolves quietly.
+    onClick: offerSaveAll ? () => handleSaveAll().catch(ignoreIncompleteSaves) : handleConfirm,
   };
   const newWindow = {
     label: t("workspace.openInNewWindow"),
@@ -156,6 +158,11 @@ function LaunchConfirm({ pending }: LaunchConfirmProps) {
       {saving && saveFlow.dialogs}
     </>
   );
+}
+
+/** Swallow {@link SavesIncompleteError}: the loss rows show what failed. */
+function ignoreIncompleteSaves(err: unknown): void {
+  if (!(err instanceof SavesIncompleteError)) throw err;
 }
 
 /**
