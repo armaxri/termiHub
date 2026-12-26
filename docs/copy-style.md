@@ -279,12 +279,13 @@ words live in one map, `app/src/utils/connectionStateCopy.ts`, which reads them 
 - **Reconnecting…** may name its cause first when it is known: "Connection timed out —
   reconnecting…", "Device disconnected — reconnecting…".
 - **The reconnect strip's note is one sentence** (#8040): what survives the drop, then what typing
-  does meanwhile: "Running programs are lost; typing waits until it reconnects." What happens after
-  the last attempt is in the status line's tooltip, not a further sentence.
+  does meanwhile: "Running programs are lost; input is paused: keys you press now are not sent."
+  Never "typing waits": keys are dropped, not held for later (#9117). What happens after the last
+  attempt is in the status line's tooltip, not a further sentence.
 - **A serial device that is unplugged** is waited for, not counted down (#7111). The reason
   leads, in two lines (#7454): "**Waiting for ttyUSB0** It is not present on this computer." (or
   `on "pi"` for a device on a remote agent), then "termiHub reopens it when you plug it back in;
-  typing waits until it is back." No countdown, no attempt count, no **Retry now**, and no agent-reattach
+  input is paused: keys you press now are not sent." No countdown, no attempt count, no **Retry now**, and no agent-reattach
   sentence: the agent link is fine. It offers **Stop reconnecting**. The wait has no limit.
   The raw backend reason ("Serial port /dev/ttyUSB0 is not present.") is not a third line; it
   sits in the status line's tooltip (#7484). When the device is back, the scrollback gets

@@ -158,6 +158,12 @@ advisory), `warning` (a dropped link, a running reconnect) or `error` (a failure
 resolves the state is the primary button (Reconnect, Restart, Retry now); the others are
 secondary. A running reconnect has no "x": **Stop reconnecting** ends it.
 
+While a terminal takes no input (it reconnects, its session ended or was lost, another window or
+computer controls it) its cursor is hidden. A key or paste it does not send pulses the notice that
+is up (`attention`, an accent ring once; held still under reduced motion) and the screen reader
+says what was not sent. One rule decides "input is paused" for every surface
+(`Terminal/inputReady.ts`); the terminal menu's **Paste** is off then and gives the reason.
+
 A failure shown inside a panel's flow uses the same notice with `placement="inline"`: it sits
 between the form and the results, framed on every side in its tone. A network tool's failure is
 one: the failure glyph in the `error` tone (a permission limit in `warning`), the heading, one
