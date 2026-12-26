@@ -60,6 +60,9 @@ pub struct Disk {
     pub writes: usize,
     /// Advertise and serve `posix-rename@openssh.com`.
     pub posix_rename: bool,
+    /// Advertise and serve `statvfs@openssh.com`, reporting this many free
+    /// 4 KiB blocks (#9130).
+    pub statvfs_free_blocks: Option<u64>,
     /// Paths that are symbolic links (to a file of the same contents).
     pub symlinks: std::collections::HashSet<String>,
     /// Link counts the folder listing reports (default 1).
@@ -162,6 +165,29 @@ impl Drop for Subsystem {
     }
 }
 
+/// A `statvfs@openssh.com` reply for a 4 GiB filesystem with `free` 4 KiB
+/// blocks left.
+fn statvfs_reply(id: u32, free: u64) -> Result<Packet, StatusCode> {
+    let stat = russh_sftp::extensions::Statvfs {
+        block_size: 4096,
+        fragment_size: 4096,
+        blocks: 1 << 20,
+        blocks_free: free,
+        blocks_avail: free,
+        inodes: 1 << 16,
+        inodes_free: 1 << 15,
+        inodes_avail: 1 << 15,
+        fs_id: 1,
+        flags: 0,
+        name_max: 255,
+    };
+    let data = russh_sftp::ser::to_bytes(&stat).map_err(|_| StatusCode::Failure)?;
+    Ok(Packet::ExtendedReply(russh_sftp::protocol::ExtendedReply {
+        id,
+        data: data.to_vec(),
+    }))
+}
+
 impl russh_sftp::server::Handler for Subsystem {
     type Error = StatusCode;
 
@@ -175,10 +201,16 @@ impl russh_sftp::server::Handler for Subsystem {
         _extensions: HashMap<String, String>,
     ) -> Result<Version, Self::Error> {
         let mut version = Version::new();
-        if self.disk.lock().expect("disk").posix_rename {
+        let disk = self.disk.lock().expect("disk");
+        if disk.posix_rename {
             version
                 .extensions
                 .insert(super::POSIX_RENAME.to_string(), "1".to_string());
+        }
+        if disk.statvfs_free_blocks.is_some() {
+            version
+                .extensions
+                .insert(russh_sftp::extensions::STATVFS.to_string(), "2".to_string());
         }
         Ok(version)
     }
@@ -190,6 +222,11 @@ impl russh_sftp::server::Handler for Subsystem {
         data: Vec<u8>,
     ) -> Result<Packet, Self::Error> {
         let mut disk = self.disk.lock().expect("disk");
+        if let (russh_sftp::extensions::STATVFS, Some(free)) =
+            (request.as_str(), disk.statvfs_free_blocks)
+        {
+            return statvfs_reply(id, free);
+        }
         if request != super::POSIX_RENAME || !disk.posix_rename {
             return Err(StatusCode::OpUnsupported);
         }

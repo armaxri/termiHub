@@ -22,6 +22,7 @@ use tracing::{debug, warn};
 use crate::config::FtpConfig;
 use crate::errors::SessionError;
 use crate::files::copy::{run_chunked_copy, ChunkedCopyOutcome, CopyPhase};
+use crate::files::transfer::{AttemptFailure, TransferFailure, TransferSide};
 
 use super::establish;
 
@@ -137,6 +138,68 @@ pub struct FtpRemoteFile {
     pub mtime: Option<u64>,
 }
 
+/// A failed FTP transfer attempt: the error, whose `Display` is the progress
+/// message, and its typed cause (#9130).
+#[derive(Debug, thiserror::Error)]
+#[error("{error}")]
+pub struct FtpAttemptError {
+    /// What failed.
+    pub error: SessionError,
+    /// Why, when known: the reply code or the local I/O kind.
+    pub failure: TransferFailure,
+}
+
+impl FtpAttemptError {
+    /// The server refused `what` (`FTP RETR`, `FTP STOR finalize`, …): typed
+    /// by its reply code — `452` / `552` a full disk, `550` by the server's
+    /// words, a dropped connection as such.
+    fn reply(what: &str, e: suppaftp::FtpError) -> Self {
+        let kind = super::file_browser::reply_kind(&e);
+        Self {
+            error: SessionError::SpawnFailed(format!("{what}: {e}")),
+            failure: TransferFailure::new(kind, TransferSide::Remote),
+        }
+    }
+
+    /// The data connection failed under `what` (`FTP data read`, …).
+    fn data(what: &str, e: std::io::Error) -> Self {
+        Self {
+            failure: TransferFailure::from_io(&e, TransferSide::Remote),
+            error: SessionError::SpawnFailed(format!("{what}: {e}")),
+        }
+    }
+
+    /// The local file failed: typed by its I/O kind.
+    fn local(e: std::io::Error) -> Self {
+        Self {
+            failure: TransferFailure::from_io(&e, TransferSide::Local),
+            error: SessionError::Io(e),
+        }
+    }
+}
+
+impl From<SessionError> for FtpAttemptError {
+    /// An error of unknown cause (connecting, an out-of-range offset).
+    fn from(error: SessionError) -> Self {
+        Self {
+            error,
+            failure: TransferFailure::UNTYPED,
+        }
+    }
+}
+
+impl From<std::io::Error> for FtpAttemptError {
+    fn from(e: std::io::Error) -> Self {
+        Self::local(e)
+    }
+}
+
+impl AttemptFailure for FtpAttemptError {
+    fn failure(&self) -> TransferFailure {
+        self.failure
+    }
+}
+
 /// Convert a `u64` resume offset into the `usize` that `suppaftp`'s
 /// `resume_transfer` (`REST`) expects, without the silent truncation of an
 /// `offset as usize` cast on 32-bit targets. On 64-bit hosts every offset fits;
@@ -216,7 +279,7 @@ pub async fn run_attempt<P, S>(
     offset: u64,
     on_progress: P,
     should_stop: S,
-) -> Result<AttemptOutcome, SessionError>
+) -> Result<AttemptOutcome, FtpAttemptError>
 where
     P: FnMut(u64) + Send,
     S: Fn() -> Option<StopReason> + Send,
@@ -272,7 +335,7 @@ async fn download<P, S>(
     offset: u64,
     on_progress: P,
     should_stop: S,
-) -> Result<AttemptOutcome, SessionError>
+) -> Result<AttemptOutcome, FtpAttemptError>
 where
     P: FnMut(u64) + Send,
     S: Fn() -> Option<StopReason> + Send,
@@ -294,7 +357,7 @@ where
     let mut data = stream
         .retr_as_stream(remote_path)
         .await
-        .map_err(|e| SessionError::SpawnFailed(format!("FTP RETR: {e}")))?;
+        .map_err(|e| FtpAttemptError::reply("FTP RETR", e))?;
 
     // Data-connection reads carry the "FTP data read" prefix; the local file
     // write/flush keep the plain `?` (`SessionError::Io`) mapping.
@@ -306,8 +369,8 @@ where
         should_stop,
         on_progress,
         |phase, e| match phase {
-            CopyPhase::Read => SessionError::SpawnFailed(format!("FTP data read: {e}")),
-            CopyPhase::Write | CopyPhase::Flush => SessionError::Io(e),
+            CopyPhase::Read => FtpAttemptError::data("FTP data read", e),
+            CopyPhase::Write | CopyPhase::Flush => FtpAttemptError::local(e),
         },
     )
     .await?;
@@ -324,7 +387,7 @@ where
             stream
                 .finalize_retr_stream(data)
                 .await
-                .map_err(|e| SessionError::SpawnFailed(format!("FTP RETR finalize: {e}")))?;
+                .map_err(|e| FtpAttemptError::reply("FTP RETR finalize", e))?;
             Ok(AttemptOutcome::Completed { transferred })
         }
     }
@@ -338,7 +401,7 @@ async fn upload<P, S>(
     offset: u64,
     on_progress: P,
     should_stop: S,
-) -> Result<AttemptOutcome, SessionError>
+) -> Result<AttemptOutcome, FtpAttemptError>
 where
     P: FnMut(u64) + Send,
     S: Fn() -> Option<StopReason> + Send,
@@ -351,7 +414,7 @@ where
     let mut data = stream
         .put_with_stream(remote_path)
         .await
-        .map_err(|e| SessionError::SpawnFailed(format!("FTP STOR: {e}")))?;
+        .map_err(|e| FtpAttemptError::reply("FTP STOR", e))?;
 
     // Local file reads keep the plain `?` (`SessionError::Io`) mapping; the
     // data-connection write/flush carry the "FTP data write/flush" prefixes.
@@ -363,9 +426,9 @@ where
         should_stop,
         on_progress,
         |phase, e| match phase {
-            CopyPhase::Read => SessionError::Io(e),
-            CopyPhase::Write => SessionError::SpawnFailed(format!("FTP data write: {e}")),
-            CopyPhase::Flush => SessionError::SpawnFailed(format!("FTP data flush: {e}")),
+            CopyPhase::Read => FtpAttemptError::local(e),
+            CopyPhase::Write => FtpAttemptError::data("FTP data write", e),
+            CopyPhase::Flush => FtpAttemptError::data("FTP data flush", e),
         },
     )
     .await?;
@@ -385,7 +448,7 @@ where
             stream
                 .finalize_put_stream(data)
                 .await
-                .map_err(|e| SessionError::SpawnFailed(format!("FTP STOR finalize: {e}")))?;
+                .map_err(|e| FtpAttemptError::reply("FTP STOR finalize", e))?;
             Ok(AttemptOutcome::Completed { transferred })
         }
     }
@@ -420,6 +483,70 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::errors::FileErrorKind;
+
+    fn reply(status: suppaftp::Status, body: &str) -> suppaftp::FtpError {
+        suppaftp::FtpError::UnexpectedResponse(suppaftp::types::Response {
+            status,
+            body: body.as_bytes().to_vec(),
+        })
+    }
+
+    /// A refused STOR/RETR is typed by its reply (#9130): 452 and 552 are a
+    /// full disk on the server, a 550 goes by the server's words.
+    #[test]
+    fn a_refused_transfer_is_typed_by_its_reply() {
+        use suppaftp::Status;
+        let cases = [
+            (
+                reply(Status::ExceededStorage, "552 Disk full"),
+                FileErrorKind::DiskFull,
+            ),
+            (
+                reply(Status::RequestedActionNotTaken, "452 Insufficient storage"),
+                FileErrorKind::DiskFull,
+            ),
+            (
+                reply(Status::FileUnavailable, "550 Permission denied."),
+                FileErrorKind::PermissionDenied,
+            ),
+            (
+                reply(Status::FileUnavailable, "550 /a: No such file or directory"),
+                FileErrorKind::NotFound,
+            ),
+            (
+                reply(Status::TransferAborted, "426 Aborted"),
+                FileErrorKind::ConnectionLost,
+            ),
+        ];
+        for (err, kind) in cases {
+            let e = FtpAttemptError::reply("FTP STOR finalize", err);
+            assert_eq!(
+                e.failure(),
+                TransferFailure::new(kind, TransferSide::Remote)
+            );
+            assert!(e
+                .to_string()
+                .starts_with("Spawn failed: FTP STOR finalize: "));
+        }
+    }
+
+    #[test]
+    fn a_local_file_error_is_typed_on_this_computer() {
+        let e = FtpAttemptError::local(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "denied",
+        ));
+        assert_eq!(
+            e.failure(),
+            TransferFailure::new(FileErrorKind::PermissionDenied, TransferSide::Local)
+        );
+        let from_io: FtpAttemptError =
+            std::io::Error::new(std::io::ErrorKind::StorageFull, "full").into();
+        assert_eq!(from_io.failure().kind, FileErrorKind::DiskFull);
+        let untyped: FtpAttemptError = SessionError::SpawnFailed("connect".into()).into();
+        assert_eq!(untyped.failure(), TransferFailure::UNTYPED);
+    }
 
     #[test]
     fn direction_is_copy_and_comparable() {

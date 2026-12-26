@@ -37,6 +37,7 @@ use tokio::sync::OnceCell;
 use tracing::{debug, info, warn};
 
 use crate::backends::docker::{ContainerCaps, DockerTransferTarget, UploadPlan};
+use crate::errors::FileError;
 use crate::files::copy::{run_chunked_copy, ChunkedCopyOutcome, CopyPhase};
 
 use super::attempt::{
@@ -46,6 +47,7 @@ use super::attempt::{
     AttemptOutcome, AttemptsResult, LocalEnd, PartialProbe, Probed, ProgressReporter, RemoteDest,
     ResumeCursor, StopReason, STALL_TIMEOUT,
 };
+use super::failure::{AttemptFailure, TransferFailure, TransferSide};
 use super::mode::{local_mode, refused};
 use super::registry::{TransferHandle, TransferRegistry};
 use super::state::TransferEvent;
@@ -64,16 +66,60 @@ enum DockerTransferError {
     /// (#7734).
     #[error("{0}")]
     Refused(String),
+    /// A failure of a known cause (#9130), worded like [`Exec`](Self::Exec).
+    #[error("Docker error: {0}")]
+    Typed(String, TransferFailure),
 }
 
-/// Map a chunked-copy phase error, preserving the text.
-fn copy_error(phase: CopyPhase, e: std::io::Error) -> DockerTransferError {
-    let what = match phase {
-        CopyPhase::Read => "read",
-        CopyPhase::Write => "write",
-        CopyPhase::Flush => "flush",
-    };
-    DockerTransferError::Exec(format!("transfer {what} failed: {e}"))
+impl DockerTransferError {
+    /// A failed operation `what` on the local file, typed by its I/O kind.
+    fn local(what: &str, e: &std::io::Error) -> Self {
+        Self::Typed(
+            format!("{what}: {e}"),
+            TransferFailure::from_io(e, TransferSide::Local),
+        )
+    }
+
+    /// A failed operation `what` in the container. Only the text of the
+    /// command's error is known there, so its common POSIX wordings ("No space
+    /// left on device", "Permission denied") type it.
+    fn container(what: &str, e: impl std::fmt::Display) -> Self {
+        let text = e.to_string();
+        let kind = FileError::from_command_output(&text).kind();
+        Self::Typed(
+            format!("{what}: {text}"),
+            TransferFailure::new(kind, TransferSide::Remote),
+        )
+    }
+}
+
+impl AttemptFailure for DockerTransferError {
+    fn failure(&self) -> TransferFailure {
+        match self {
+            Self::Typed(_, failure) => *failure,
+            Self::Exec(_) | Self::Refused(_) => TransferFailure::UNTYPED,
+        }
+    }
+}
+
+/// Map a chunked-copy phase error, preserving the text. `container_reads`
+/// says which end the read phase touches: the container for a download, this
+/// computer for an upload.
+fn copy_error(
+    container_reads: bool,
+) -> impl Fn(CopyPhase, std::io::Error) -> DockerTransferError + Send + Copy {
+    move |phase, e| {
+        let what = match phase {
+            CopyPhase::Read => "transfer read failed",
+            CopyPhase::Write => "transfer write failed",
+            CopyPhase::Flush => "transfer flush failed",
+        };
+        if (phase == CopyPhase::Read) == container_reads {
+            DockerTransferError::container(what, e)
+        } else {
+            DockerTransferError::local(what, &e)
+        }
+    }
 }
 
 /// Whether the container's tools allow verifying and continuing a partial
@@ -122,10 +168,14 @@ where
     let mut reader = target
         .open_read(remote_path, offset)
         .await
-        .map_err(|e| DockerTransferError::Exec(format!("open container file: {e}")))?;
+        .map_err(|e| DockerTransferError::container("open container file", e))?;
+    // A partial that vanished is re-verified on the next attempt.
     let mut local = open_local_dest(local_path, offset)
         .await
-        .map_err(|e| DockerTransferError::Exec(format!("open local file: {e}")))?;
+        .map_err(|e| match offset {
+            0 => DockerTransferError::local("open local file", &e),
+            _ => DockerTransferError::Exec(format!("open local file: {e}")),
+        })?;
     let outcome = run_chunked_copy(
         &mut reader,
         &mut local,
@@ -133,19 +183,19 @@ where
         offset,
         should_stop,
         on_progress,
-        copy_error,
+        copy_error(true),
     )
     .await?;
     close_writer(&mut local, &outcome)
         .await
-        .map_err(|e| DockerTransferError::Exec(format!("close local file: {e}")))?;
+        .map_err(|e| DockerTransferError::local("close local file", &e))?;
     if matches!(outcome, ChunkedCopyOutcome::Completed { .. }) {
         // EOF alone proves nothing: a killed `cat`/`tail` also ends stdout.
         // Only a clean exit means the whole file arrived.
         reader
             .finish()
             .await
-            .map_err(|e| DockerTransferError::Exec(format!("container read failed: {e}")))?;
+            .map_err(|e| DockerTransferError::container("container read failed", e))?;
     }
     // A stopped attempt drops the reader, closing the exec stream.
     Ok(map_copy_outcome(outcome))
@@ -166,11 +216,11 @@ where
 {
     let mut local = open_local_read(local_path, offset)
         .await
-        .map_err(|e| DockerTransferError::Exec(format!("open local file: {e}")))?;
+        .map_err(|e| DockerTransferError::local("open local file", &e))?;
     let mut writer = target
         .open_write(remote_path, offset > 0)
         .await
-        .map_err(|e| DockerTransferError::Exec(format!("open container file: {e}")))?;
+        .map_err(|e| DockerTransferError::container("open container file", e))?;
     let outcome = run_chunked_copy(
         &mut local,
         &mut writer,
@@ -178,7 +228,7 @@ where
         offset,
         should_stop,
         on_progress,
-        copy_error,
+        copy_error(false),
     )
     .await?;
     match outcome {
@@ -188,7 +238,7 @@ where
             writer
                 .finish()
                 .await
-                .map_err(|e| DockerTransferError::Exec(format!("container write failed: {e}")))?;
+                .map_err(|e| DockerTransferError::container("container write failed", e))?;
         }
         ChunkedCopyOutcome::Stopped { .. } => {
             // Best-effort settle so the bytes counted as sent have landed; the
@@ -658,10 +708,42 @@ mod tests {
 
     #[test]
     fn copy_error_names_the_phase() {
-        let e = copy_error(CopyPhase::Write, std::io::Error::other("broken pipe"));
+        let e = copy_error(true)(CopyPhase::Write, std::io::Error::other("broken pipe"));
         assert_eq!(
             e.to_string(),
             "Docker error: transfer write failed: broken pipe"
+        );
+    }
+
+    /// A container's command error is typed by its words, a local file's by
+    /// its I/O kind (#9130).
+    #[test]
+    fn docker_errors_are_typed_by_side() {
+        use crate::errors::FileErrorKind;
+        let full = DockerTransferError::container(
+            "container write failed",
+            "cat: write error: No space left on device",
+        );
+        assert_eq!(
+            full.failure(),
+            TransferFailure::new(FileErrorKind::DiskFull, TransferSide::Remote)
+        );
+        let denied = DockerTransferError::container(
+            "open container file",
+            "sh: can't create /etc/x: Permission denied",
+        );
+        assert_eq!(denied.failure().kind, FileErrorKind::PermissionDenied);
+        let local = copy_error(true)(
+            CopyPhase::Write,
+            std::io::Error::new(std::io::ErrorKind::StorageFull, "full"),
+        );
+        assert_eq!(
+            local.failure(),
+            TransferFailure::new(FileErrorKind::DiskFull, TransferSide::Local)
+        );
+        assert_eq!(
+            DockerTransferError::Exec("probe".into()).failure(),
+            TransferFailure::UNTYPED
         );
     }
 }

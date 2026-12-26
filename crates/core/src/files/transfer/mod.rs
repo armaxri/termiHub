@@ -24,6 +24,7 @@
 //! side-effects around this pure core. The chunked-copy byte primitive lives in
 //! the sibling [`crate::files::copy`] module.
 
+pub mod failure;
 pub mod progress;
 pub mod registry;
 pub mod retry;
@@ -69,6 +70,7 @@ pub mod remote_copy;
 #[cfg(feature = "ssh")]
 pub mod sftp;
 
+pub use failure::{AttemptFailure, TransferFailure, TransferSide};
 pub use progress::{
     ProgressSink, TransferDirection, TransferPhase, TransferProgress, CHUNK_SIZE, PROGRESS_THROTTLE,
 };

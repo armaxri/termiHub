@@ -411,7 +411,12 @@ async fn open_failed(
     } else {
         ""
     };
-    FileError::OperationFailed(format!("{what}: {e}{hint}"))
+    // A refusal that says why is typed by it (#9130): a transfer row then
+    // words "you don't have permission" instead of the server's status text.
+    FileError::from_kind(
+        super::sftp_failure::status_kind(&e),
+        format!("{what}: {e}{hint}"),
+    )
 }
 
 impl SftpTransferChannel {
@@ -518,6 +523,28 @@ impl SftpTransferChannel {
             })?;
         }
         Ok(file)
+    }
+
+    /// Whether the filesystem holding `path` has (almost) no space left, per
+    /// `statvfs@openssh.com` on its folder (#9130). `false` when the server
+    /// does not offer the extension or the query fails, so a bare
+    /// `SSH_FX_FAILURE` is only read as a full disk on evidence.
+    pub async fn out_of_space(&self, path: &str) -> bool {
+        // A raw (non-UTF-8) address is asked about itself: the partial a
+        // failed write leaves is there.
+        let folder = match path.rfind('/') {
+            _ if crate::files::raw_path::is_raw_address(path) => path,
+            Some(0) => "/",
+            Some(i) => &path[..i],
+            None => ".",
+        };
+        let Ok(bytes) = wire(folder) else {
+            return false;
+        };
+        matches!(
+            self.sftp.fs_info(bytes).await,
+            Ok(Some(stat)) if super::sftp_failure::no_space_left(&stat)
+        )
     }
 
     /// Best-effort size (in bytes) of a remote file via SFTP `stat`, used to

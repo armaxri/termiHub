@@ -33,7 +33,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
 use crate::backends::ftp::{
-    self, probe_remote_file, run_attempt, FtpDirection, FtpRemoteFile, FtpServerCaps,
+    self, probe_remote_file, run_attempt, FtpAttemptError, FtpDirection, FtpRemoteFile,
+    FtpServerCaps,
 };
 use crate::config::FtpConfig;
 use crate::errors::SessionError;
@@ -45,6 +46,7 @@ use super::attempt::{
     stop_reason, trim_remote_partial, AttemptOutcome, AttemptsResult, LocalEnd, PartialProbe,
     Probed, ProgressReporter, RemoteDest, ResumeCursor, StopReason, STALL_TIMEOUT,
 };
+use super::failure::{AttemptFailure, TransferFailure, TransferSide};
 use super::registry::{TransferHandle, TransferRegistry};
 use super::retry::SourceFingerprint;
 use super::state::TransferEvent;
@@ -60,6 +62,9 @@ enum FtpTransferError {
     /// The connection or the protocol failed.
     #[error(transparent)]
     Session(#[from] SessionError),
+    /// The attempt's transfer failed, with its typed cause (#9130).
+    #[error(transparent)]
+    Attempt(#[from] FtpAttemptError),
     /// The stall watchdog gave up on an attempt that moved no data.
     #[error("{0}")]
     Stalled(String),
@@ -73,6 +78,18 @@ enum FtpTransferError {
     /// (#7734).
     #[error("{0}")]
     Refused(String),
+}
+
+impl AttemptFailure for FtpTransferError {
+    fn failure(&self) -> TransferFailure {
+        match self {
+            Self::Attempt(e) => e.failure(),
+            Self::Promote(e) => TransferFailure::from_io(e, TransferSide::Local),
+            Self::Session(_) | Self::Stalled(_) | Self::Replace(_) | Self::Refused(_) => {
+                TransferFailure::UNTYPED
+            }
+        }
+    }
 }
 
 /// What one probe learnt about both ends of the transfer.
@@ -264,7 +281,7 @@ async fn run_attempts(
             )
             .await
             .map(attempt_outcome)
-            .map_err(FtpTransferError::Session)?;
+            .map_err(FtpTransferError::Attempt)?;
             // Only a completed transfer replaces the destination.
             let outcome = local
                 .finish(outcome, handle)
