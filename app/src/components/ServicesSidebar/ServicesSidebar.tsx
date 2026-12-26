@@ -1,3 +1,6 @@
+import { LockedStoreState } from "@/components/Settings/LockedStoreState";
+import { useLockedStores } from "@/hooks/useLockedStores";
+import { lockedCreateReason, type LockedStore } from "@/utils/lockedStores";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type React from "react";
 import { FolderPlus, Play, Plus, Server } from "lucide-react";
@@ -74,7 +77,7 @@ import { ServiceFolderNode } from "./ServiceFolderNode";
 import { useServiceFolders } from "./useServiceFolders";
 import { findCompanion, isCompanionRedundant } from "@/utils/tunnelChain";
 import { EmbeddedServerItem } from "./EmbeddedServerItem";
-import { newServiceGroups, type NewServiceEntry } from "./newServiceEntries";
+import { newServiceGroups, type NewServiceEntry, type NewServiceGroup } from "./newServiceEntries";
 import { GROUP_LABEL, pairStatusOf, useServiceEntries } from "./useServiceEntries";
 import { keepEmbeddedServerRunning } from "@/services/embeddedServerApi";
 import { useServicesView } from "./servicesView";
@@ -331,6 +334,15 @@ export function ServicesSidebar() {
 
   const noConnection = !context.connections.some(({ config }) => config.type === "ssh");
   const groups = useMemo(() => newServiceGroups(), []);
+  // Stores a newer termiHub saved (#9368): their kinds cannot be created here.
+  const allLocked = useLockedStores();
+  const locked = useMemo<LockedStore[]>(
+    () => allLocked.filter((store) => store === "tunnels" || store === "fileServers"),
+    [allLocked]
+  );
+  const offReason = (store: LockedStore) =>
+    locked.includes(store) ? lockedCreateReason([store]) : null;
+  const openGroups = groups.filter(({ id }) => !locked.includes(GROUP_STORE[id]));
   const stopTunnel = useAppStore((s) => s.stopTunnel);
   const stopEmbeddedServer = useAppStore((s) => s.stopEmbeddedServer);
   // What Stop all stops: what runs, starts or waits (#6028, slice 11).
@@ -393,6 +405,7 @@ export function ServicesSidebar() {
         label: <NewEntryLabel entry={entry} />,
         icon: <entry.icon size={ICON_SIZE.sm} />,
         onSelect: entry.open,
+        disabledReason: offReason(GROUP_STORE[id]),
         testId: `service-new-${entry.id}`,
       })),
     ]),
@@ -403,6 +416,7 @@ export function ServicesSidebar() {
       label: t(kind === "tunnel" ? "service.new.folder.tunnel" : "service.new.folder.fileServer"),
       icon: <FolderPlus size={ICON_SIZE.sm} />,
       onSelect: () => startNewFolder(kind),
+      disabledReason: offReason(kind === "tunnel" ? "tunnels" : "fileServers"),
       // The name field opens once the menu has closed, or its focus return
       // would blur and so cancel it (#5323).
       afterClose: true,
@@ -510,16 +524,19 @@ export function ServicesSidebar() {
         overflowLabel={t("service.more")}
         overflowTestId="services-more"
       />
+      {locked.length > 0 && <LockedStoreState stores={locked} data-testid="services-locked" />}
       {entries.length === 0 ? (
         // The first step is a choice of kind, so the kinds stand in for the
-        // one primary button (#6579).
-        <SidebarEmptyState
-          icon={MEANING_ICONS.service}
-          title={t("service.empty.title")}
-          purpose={<EmptyText noConnection={noConnection} />}
-          choices={<NewButtons groups={groups} />}
-          data-testid="services-empty"
-        />
+        // one primary button (#6579). A locked kind offers none (#9368).
+        openGroups.length > 0 && (
+          <SidebarEmptyState
+            icon={MEANING_ICONS.service}
+            title={t("service.empty.title")}
+            purpose={<EmptyText noConnection={noConnection} />}
+            choices={<NewButtons groups={openGroups} />}
+            data-testid="services-empty"
+          />
+        )
       ) : (
         <>
           <SidebarSearch
@@ -1075,6 +1092,12 @@ function EmptyText({ noConnection }: { noConnection: boolean }) {
 }
 
 /** The entries of the New menu as buttons, for a list without rows. */
+/** The store each New group's services are saved in (#9368). */
+const GROUP_STORE: Record<NewServiceGroup["id"], LockedStore> = {
+  ssh: "tunnels",
+  share: "fileServers",
+};
+
 function NewButtons({ groups }: { groups: ReturnType<typeof newServiceGroups> }) {
   return (
     <div className="services-sidebar__start">
