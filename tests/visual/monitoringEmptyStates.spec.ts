@@ -55,7 +55,7 @@ for (const theme of THEMES) {
     await page.screenshot({ path: join(DIR, `process-list-memory--${theme}.png`) });
 
     await page.locator(id("process-filter")).fill("node");
-    await expect(caption).toHaveText("20 matching processes.");
+    await expect(caption).toHaveText("20 matches.");
     await expect(page.locator('[data-testid^="process-row-"]')).toHaveCount(20);
     await page.screenshot({ path: join(DIR, `process-list-filtered--${theme}.png`) });
   });

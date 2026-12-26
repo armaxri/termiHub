@@ -1147,7 +1147,7 @@ readings), **View processes**, **Pause monitoring** and the refresh interval.
 
 **View processes** lists the host's top 50 processes by the sorted column: click **MEM%** to see
 the top 50 by memory, not just the busiest 50 re-sorted. The line above the table says what it
-holds. The **Filter** box finds processes by name, user or PID across the whole host. While the
+holds. The **Search processes** box finds processes by name, user or PID across the whole host. While the
 pointer is over the rows or a row has focus, the order holds and only the values update; the list
 re-sorts when you move away. A session on an older remote agent lists its top 50 by CPU only, and
 the panel says to update the agent.

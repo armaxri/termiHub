@@ -3,6 +3,7 @@
  * map, the on-screen filter rule and the visible line that states the cap.
  */
 import type { ProcessInfo, ProcessListing, ProcessSortKey } from "@/types/monitoring";
+import { matchCountLabel } from "@/utils/searchHighlight";
 
 /** Which column the table is sorted by. */
 export type SortKey = "cpu" | "mem";
@@ -45,16 +46,17 @@ export function processListCaption(
           ? "search every process"
           : null;
     const base = `Top ${listing.limit} by ${by}`;
-    const filtered = filter ? `, ${shown} matching` : "";
+    // The filtered count uses the one search wording (#8578).
+    const filtered = filter ? `, ${matchCountLabel(shown)}` : "";
     return wanted
       ? `${base}${filtered}. Update this host's agent to ${wanted}.`
       : `${base}${filtered}.`;
   }
   if (listing.processes.length >= listing.limit) {
     return filter
-      ? `Top ${listing.limit} matching processes by ${by}.`
+      ? `${matchCountLabel(shown)}, top ${listing.limit} by ${by}.`
       : `Top ${listing.limit} processes by ${by}.`;
   }
-  if (filter) return shown === 1 ? "1 matching process." : `${shown} matching processes.`;
+  if (filter) return `${matchCountLabel(shown)}.`;
   return `All ${shown} processes.`;
 }

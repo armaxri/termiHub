@@ -8,6 +8,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Select, SelectItem } from "@/components/ui/Select";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { SearchInput } from "@/components/ui/SearchInput";
+import { noResultsLabel, searchPlaceholder } from "@/utils/searchHighlight";
 import { toast } from "@/components/ui/Toast";
 import { listProcesses, killProcess } from "@/services/api";
 import type { KillSignal, ProcessInfo, ProcessListing } from "@/types/monitoring";
@@ -318,9 +319,8 @@ export function ProcessTablePanel({
                 size="sm"
                 value={filter}
                 onValueChange={onFilter}
-                placeholder="Filter by name, user or PID"
-                aria-label="Filter processes by name, user or PID"
-                clearLabel="Clear filter"
+                placeholder={searchPlaceholder("processes")}
+                aria-label="Search processes by name, user or PID"
                 className="process-table__filter"
                 data-testid="process-filter"
                 clearTestId="process-filter-clear"
@@ -393,7 +393,7 @@ export function ProcessTablePanel({
               >
                 {rows.length === 0 && (
                   <p className="process-table__no-match" data-testid="process-table-no-match">
-                    No process matches this filter.
+                    {noResultsLabel("processes", trimmedFilter)}
                   </p>
                 )}
                 {rows.map((p) => (

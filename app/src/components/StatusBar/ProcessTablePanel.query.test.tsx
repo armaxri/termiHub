@@ -228,19 +228,19 @@ describe("processListCaption", () => {
   it("says the top-N and the ranking when the cap was reached", () => {
     expect(processListCaption(full, 50, "cpu", "")).toBe("Top 50 processes by CPU.");
     expect(processListCaption(listing(CPU_TOP, "memory"), 50, "memory", "node")).toBe(
-      "Top 50 matching processes by memory."
+      "50 matches, top 50 by memory."
     );
   });
-  it("says every (matching) process is shown below the cap", () => {
+  it("says every process, or the match count, below the cap", () => {
     expect(processListCaption(listing([HOG]), 1, "cpu", "")).toBe("All 1 processes.");
-    expect(processListCaption(listing([HOG]), 1, "cpu", "leaky")).toBe("1 matching process.");
+    expect(processListCaption(listing([HOG]), 1, "cpu", "leaky")).toBe("1 match.");
   });
   it("tells the user to update an agent that cannot apply the query", () => {
     expect(processListCaption(listing(CPU_TOP, "cpu", false), 50, "memory", "")).toBe(
       "Top 50 by CPU. Update this host's agent to rank by memory."
     );
     expect(processListCaption(listing(CPU_TOP, "cpu", false), 3, "cpu", "node")).toBe(
-      "Top 50 by CPU, 3 matching. Update this host's agent to search every process."
+      "Top 50 by CPU, 3 matches. Update this host's agent to search every process."
     );
   });
 });
