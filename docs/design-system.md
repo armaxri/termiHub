@@ -206,6 +206,22 @@ wants a look but is not a failed action, such as unsaved text a restart could no
 one of `background`, `off-screen`, `undo`, `no-in-place-surface`, `dialog-status` or
 `explains-outcome` (`toastPolicy.test.ts`).
 
+A toast's buttons have three slots, each with one job and one look
+([#9110](https://github.com/armaxri/termiHub/issues/9110)):
+
+| Slot     | What goes there                                                                         | Look                                                                              |
+| -------- | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `action` | The one thing to do: Retry, Open, Install, Undo                                         | A grey button under the message; the primary button at the right beside a decline |
+| `cancel` | Only a real decline: "Not now", "Hide" on a progress toast, Undo beside a leading Retry | A ghost button before the action                                                  |
+| `link`   | Where to go: Show, Show in folder, Reveal, Review…, Export diagnostics, Show output     | The shared link button under the description                                      |
+
+Every undo offer goes through `showUndoToast` (`utils/undoableDelete.ts`), so Undo looks the same
+everywhere: the info glyph and one grey Undo button, with a navigation such as the import's Show as
+its `link`. A button that leads somewhere never sits in `cancel`, which would draw it as a decline
+and make the other button primary. Every `cancel:` carries a `// toast-decline: <reason>` comment
+naming `not-now`, `hide` or `undo` (`toastDeclineSlot.test.ts`); the guard also fails on an Undo
+button raised outside `showUndoToast`.
+
 When the stack shows fewer toasts than it holds (three, or one in a short window), a failure or
 warning stays in view ahead of a plain success/info toast, and a toast with a button (Review…,
 Retry, an undo offer) stays in view ahead of one without: the toast that makes way waits behind the

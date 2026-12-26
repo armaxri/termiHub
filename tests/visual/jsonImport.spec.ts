@@ -147,8 +147,12 @@ test("a repeat import names what is already here and ends with Show and Undo", a
   await expect(toast).toContainText(
     "Imported 1 connection into Connections, skipped 2 that already exist"
   );
-  await expect(page.locator("[data-testid=connection-import-result-show]")).toBeVisible();
+  // Show is the link; Undo is the only button (#9110).
+  await expect(page.locator("[data-testid=connection-import-result-show]")).toHaveClass(
+    /th-toast__link/
+  );
   await expect(page.locator("[data-testid=connection-import-result-undo]")).toBeVisible();
+  await expect(toast.locator("[data-cancel]")).toHaveCount(0);
   await captureThemes(page, testInfo, "result-toast");
 });
 

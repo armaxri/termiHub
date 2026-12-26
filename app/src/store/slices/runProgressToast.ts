@@ -50,6 +50,7 @@ export function runProgressToast(spec: RunProgressToastSpec): (description?: str
         },
         testId: "automation-progress-stop",
       },
+      // toast-decline: hide — takes the toast away; the run goes on
       cancel: {
         label: t("automation.toast.hide"),
         onClick: () => {

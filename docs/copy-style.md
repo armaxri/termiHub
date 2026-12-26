@@ -93,7 +93,9 @@ none of these toast. Toasts are for:
   finishes off-screen or outside termiHub (the clipboard, a file on disk).
 - **Undo offers** — "Closed “web” · Reopen", "Deleted folder “prod” · Undo". They use the
   neutral info style, never the green success one: the action button is the point of the toast.
-  A toast for several items names the first three, then "+N more".
+  A toast for several items names the first three, then "+N more". Undo is the only button; a
+  "Show" goes in the link under the message. A decline button says what it declines ("Not now",
+  "Hide"), never where it leads (see the button slots in `docs/design-system.md`).
 - **Why nothing happened** — an info toast when an action changed nothing visible ("No dead agents
   to prune").
 

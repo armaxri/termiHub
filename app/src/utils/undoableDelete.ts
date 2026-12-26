@@ -24,8 +24,14 @@ export interface UndoToastOptions {
   description?: string;
   /** Lines behind the toast's Details, e.g. an import's warnings (#8954). */
   details?: readonly string[];
-  /** A quieter second button before Undo, e.g. "Review…" (#8954). */
-  secondary?: ToastAction;
+  /**
+   * The link under the description to what the toast is about, e.g. an
+   * import's "Show" or "Review…" (#8954, #9110). Undo stays the toast's only
+   * button, so it looks the same on every undo offer.
+   */
+  link?: ToastAction;
+  /** `data-testid` of the Undo button, when it is not `<testId>-undo`. */
+  undoTestId?: string;
 }
 
 /**
@@ -33,6 +39,8 @@ export interface UndoToastOptions {
  * and stays up for {@link UNDO_WINDOW_MS}. Returns the toast id. An undo offer
  * uses the neutral info style, not the green success one (#5956): a delete is
  * not a success to confirm, and the Undo button is the point of the toast.
+ * Every undo offer goes through here, so Undo has one look (#9110): the info
+ * glyph and one grey button under the message, never the decline slot.
  */
 export function showUndoToast(message: string, opts: UndoToastOptions): string | number {
   let used = false;
@@ -43,10 +51,10 @@ export function showUndoToast(message: string, opts: UndoToastOptions): string |
     testId: opts.testId,
     description: opts.description,
     details: opts.details && opts.details.length > 0 ? opts.details : undefined,
-    cancel: opts.secondary,
+    link: opts.link,
     action: {
       label: "Undo",
-      testId: opts.testId ? `${opts.testId}-undo` : undefined,
+      testId: opts.undoTestId ?? (opts.testId ? `${opts.testId}-undo` : undefined),
       onClick: () => {
         if (used) return;
         used = true;

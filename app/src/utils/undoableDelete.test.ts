@@ -34,6 +34,20 @@ describe("undoableDelete (#5158)", () => {
     expect(onUndo).toHaveBeenCalledTimes(1);
   });
 
+  it("puts a navigation next to Undo in the link, never the decline slot (#9110)", () => {
+    const onShow = vi.fn();
+    showUndoToast("Imported 2", {
+      onUndo: vi.fn(),
+      testId: "tid",
+      undoTestId: "own-undo",
+      link: { label: "Show", onClick: onShow, testId: "tid-show" },
+    });
+    const opts = toastInfo.mock.calls[0][1]!;
+    expect(opts.cancel).toBeUndefined();
+    expect(opts.link).toMatchObject({ label: "Show", testId: "tid-show" });
+    expect(opts.action?.testId).toBe("own-undo");
+  });
+
   it("commits a deferred delete only when the undo window ends", async () => {
     const commit = vi.fn(() => Promise.resolve());
     const { promise } = deferDelete(commit);

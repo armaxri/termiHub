@@ -60,7 +60,8 @@ export async function stopSessionLogging(sessionId: string): Promise<void> {
         onClick: () => useAppStore.getState().openEditorTab(path, false),
         testId: "session-log-saved-open",
       },
-      cancel: showInFolderAction(path, "session-log-saved-show"),
+      // Show in folder leads somewhere: the link, not the decline slot (#9110).
+      link: showInFolderAction(path, "session-log-saved-show"),
       testId: "session-log-saved",
     });
   } catch (e) {

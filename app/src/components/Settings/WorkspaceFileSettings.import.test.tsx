@@ -202,11 +202,13 @@ describe("WorkspaceFileSettings import (#8954)", () => {
     expect(toastInfo).toHaveBeenCalledTimes(1);
     const [title, options] = toastInfo.mock.calls[0] as [
       string,
-      { action: { label: string; onClick: () => void }; cancel: { label: string } },
+      { action: { label: string; onClick: () => void }; cancel?: unknown; link: { label: string } },
     ];
     expect(title).toBe("Imported 2 workspaces · 1 replaced");
     expect(options.action.label).toBe("Undo");
-    expect(options.cancel.label).toBe("Review…");
+    // Review leads somewhere: the link, so Undo keeps its one look (#9110).
+    expect(options.cancel).toBeUndefined();
+    expect(options.link.label).toBe("Review…");
 
     options.action.onClick();
     await flush();
@@ -299,12 +301,12 @@ describe("WorkspaceFileSettings import (#8954)", () => {
 
     const [, options] = toastInfo.mock.calls[0] as [
       string,
-      { description: string; cancel: { onClick: () => void } },
+      { description: string; link: { onClick: () => void } },
     ];
     expect(options.description).toBe(
       "1 tab waits for your confirmation before it runs or connects."
     );
-    options.cancel.onClick();
+    options.link.onClick();
     expect(openWorkspaceEditorTab).toHaveBeenCalledWith("ws-ops", {
       field: "importedItems",
       nonce: expect.any(Number),
