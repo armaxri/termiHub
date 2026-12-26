@@ -217,7 +217,7 @@ test.describe("failed transfer rows gallery", () => {
           return {
             failedGlyphs,
             cancelIsStop:
-              cancelIcon?.classList.contains("lucide-square") === true &&
+              cancelIcon?.classList.contains("lucide-stop") === true &&
               cancelIcon.getAttribute("fill") === "currentColor",
             cancelledBarNeutral: cancelledBar?.classList.contains("ui-progress--neutral") ?? false,
             cancelledFillIsError: fill
@@ -237,7 +237,7 @@ test.describe("failed transfer rows gallery", () => {
               const status = row?.querySelector<HTMLElement>(".transfer-row__status");
               if (!svg || !status) return null;
               return {
-                square: svg.classList.contains("lucide-square"),
+                square: svg.classList.contains("lucide-stop"),
                 neutral: getComputedStyle(svg).color === getComputedStyle(status).color,
               };
             })(),
@@ -350,7 +350,7 @@ for (const viewport of [
           "Retry failed (1)"
         );
         await expect(
-          panel.locator("[data-testid=transfer-cancel-all] svg.lucide-square")
+          panel.locator("[data-testid=transfer-cancel-all] svg.lucide-stop")
         ).toHaveCount(1);
 
         // #8392: a failed row's status is one line beside its glyph, even at the

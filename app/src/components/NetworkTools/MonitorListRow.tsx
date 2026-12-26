@@ -8,13 +8,11 @@ import {
   MenuSeparator,
   MoveMenuItems,
   RenameMenuItem,
-  Spinner,
   Tooltip,
   type InlineRenameInputProps,
   StopIcon,
 } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { RowReasonLine } from "@/components/Sidebar/RowReasonLine";
 import {
   ROW_ACTION_BUTTON_SIZE,
@@ -22,7 +20,6 @@ import {
   rowActionsClassName,
 } from "@/components/ui/rowState";
 import { TreeListRow, TreeRowMark, type TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
-import { failureGlyph, warningGlyph } from "@/components/Sidebar/wordMark";
 import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
 import { useReorderRow } from "@/hooks/useListReorder";
 import { t, tf } from "@/i18n/catalog";
@@ -37,12 +34,11 @@ import {
   monitorRowName,
   monitorRowTooltip,
   monitorMarkText,
-  monitorMarkWord,
   monitorRunActions,
   type MonitorNextStep,
   type MonitorReasonStepId,
-  type MonitorStateKind,
 } from "./monitorRow";
+import { monitorMark } from "./monitorMark";
 
 /** The drag type of a monitor row (#7977). */
 export const MONITOR_REORDER_TYPE = "http-monitor";
@@ -84,48 +80,16 @@ export interface MonitorRowProps {
 }
 
 /**
- * The mark of each state: an icon, a word that must read at rest, or both
- * (#8333); none when up. Down, stopped and stopped after a failed check each
- * look their own way: the failure octagon, a grey stop square with "Stopped",
- * and the red octagon with "Stopped".
- */
-function markOf(kind: MonitorStateKind): {
-  tone: "muted" | "error" | "warning" | "strong";
-  icon: "spinner" | "error" | "warning" | "stop" | null;
-} | null {
-  switch (kind) {
-    case "up":
-      return null;
-    case "checking":
-    case "starting":
-    case "stopping":
-      return { tone: "strong", icon: "spinner" };
-    case "down":
-    case "lastCheckFailed":
-    case "notStarted":
-      return { tone: "error", icon: "error" };
-    // Stopped by the user: the stop glyph, neutral, with its word (#8245, #8333).
-    case "stopped":
-      return { tone: "muted", icon: "stop" };
-    case "overdue":
-      return { tone: "warning", icon: "warning" };
-    // A word (monitorMarkWord): its agent is gone, the word a service under
-    // that agent shows (#8146), and its tooltip starts with it (#8163).
-    case "agentOffline":
-    case "paused":
-      return { tone: "muted", icon: null };
-  }
-}
-
-/**
  * One HTTP monitor in the sidebar, on the shared tree row (#8114): its icon,
- * its name (its URL when it has none) and at most one mark: "Stopped" with
- * the stop square, "Paused", a spinner while it checks or starts, the failure
- * mark when its check fails ("Stopped" beside it once it stopped, #8333), a
- * warning when its reading is overdue. Its one run control (Start, Pause or
- * Stop) and "…" show on hover, focus and selection. A failed one says why
+ * its name (its URL when it has none) and at most one mark, a service row's
+ * for the same state (#9039): the green dot while up, none once stopped, the
+ * spinner with "Checking", "Starting" or "Stopping", "Paused", the failure mark
+ * when its check fails ("Stopped" beside it once it stopped, #8333), the
+ * warning mark when its reading is overdue. Its one run control (Start, Pause
+ * or Stop) and "…" show on hover, focus and selection. A failed one says why
  * under the row, with Edit… and Start, on the sidebar's one failed-row line
- * (#8333); where it runs and its last reading are its tooltip. A click opens
+ * (#8333), an overdue one since when it has not checked, in the warning tone;
+ * where it runs and its last reading are its tooltip. A click opens
  * it; Edit…, the run controls and the next steps are also in its menu.
  */
 export function MonitorRow({
@@ -167,30 +131,18 @@ export function MonitorRow({
   const label = monitorRowName(monitor);
   const where =
     runsOn ?? t(host.kind === "thisComputer" ? "monitor.where.here" : "monitor.where.unknown");
-  const look = markOf(marker.kind);
   // A word mark says its word first (#8163): "Offline: …", "Paused"; the
   // tooltip's state line is the same text (#8199).
-  const word = monitorMarkWord(marker.kind);
-  const markText = monitorMarkText(monitor, now) ?? "";
-  const said = word ? { word, text: markText } : { text: markText };
+  // A stop owed to an agent that is gone waits for it: "Pending" (#8414).
+  const stopOwed = host.kind === "agent" && !agentConnected;
+  const look = monitorMark(marker.kind, monitorMarkText(monitor, now), stopOwed);
   const mark =
     look === null ? null : (
       <TreeRowMark
-        {...said}
-        tone={look.tone}
+        {...look}
         testId={marker.kind === "overdue" ? `monitor-stale-${id}` : `monitor-marker-${id}`}
         dataAttributes={{ "data-kind": marker.kind }}
-      >
-        {look.icon === "spinner" ? (
-          <Spinner size={ICON_SIZE.xs} label={null} />
-        ) : look.icon === "error" ? (
-          failureGlyph()
-        ) : look.icon === "warning" ? (
-          warningGlyph()
-        ) : look.icon === "stop" ? (
-          <MEANING_ICONS.stop size={ICON_SIZE.xs} aria-hidden="true" data-icon="stop" />
-        ) : null}
-      </TreeRowMark>
+      />
     );
 
   /** Run a row action without the click also opening the monitor. */

@@ -23,6 +23,7 @@ import { setupConnectionsRegion } from "@/test/connectionsHarness";
 import { flushAsync } from "@/test/flushAsync";
 import { seedSettings, setupSettingsRegion } from "@/test/settingsRegionTestHarness";
 import { useAppStore } from "@/store/appStore";
+import { EXPERIMENTAL_SETTING_PATH } from "@/utils/experimentalSetting";
 import { useAutomationEditor } from "./automationEditorStore";
 import { LOCAL_PROCESS_STEP_REASON, UNKNOWN_STEP_REASON } from "./stepMeta";
 
@@ -93,8 +94,9 @@ describe("the Run local process step", () => {
 
   it("without the switch: Save and run is unavailable and says why; Save works", async () => {
     await open(false);
+    // The switch that is off, never Local programs (#9092).
     expect(query("automation-editor-footer-note")?.textContent).toBe(
-      "Blocked · local programs are switched off."
+      `Blocked · It starts a program on this computer, which is experimental. Turn on ${EXPERIMENTAL_SETTING_PATH}. Open settings`
     );
     expect(query("automation-editor-save-run")?.getAttribute("aria-disabled")).toBe("true");
     typeText("automation-editor-name", "Renamed");
@@ -131,11 +133,32 @@ describe("the Run local process step", () => {
       "Settings ▸ Local programs ▸ Allow automations to run local programs"
     );
     expect(query("automation-editor-footer-note")?.textContent).toBe(
-      "Blocked · local programs are switched off."
+      "Blocked · It starts a program on this computer, and Settings ▸ Local programs ▸ Allow automations to run local programs is off. Open settings"
     );
     click("automation-editor-step-open-settings-1");
     expect(openSettingsTab).toHaveBeenCalledWith({ category: "local-programs" });
     act(() => useAutomationEditor.getState().close());
+  });
+
+  it("the footer's Open settings opens the switch it names (#9092)", async () => {
+    const cases = [
+      [false, true, "general"],
+      [false, false, "general"],
+      [true, false, "local-programs"],
+    ] as const;
+    for (const [index, [experimental, localPrograms, category]] of cases.entries()) {
+      await open(experimental, localPrograms);
+      const openSettingsTab = vi.fn();
+      act(() => useAppStore.setState({ openSettingsTab }));
+      useAutomationEditor.setState({ editing: { automation, isNew: false } });
+      click("automation-editor-footer-open-settings");
+      expect(openSettingsTab).toHaveBeenCalledWith({ category });
+      // It steps aside, as the step's Open settings does.
+      expect(query("automation-editor-dialog")).toBeNull();
+      act(() => useAutomationEditor.getState().close());
+      // The last one is unmounted after the test.
+      if (index < cases.length - 1) editor.unmount();
+    }
   });
 
   it("without the switch: can be removed", async () => {
@@ -162,7 +185,10 @@ it.each(["take-snapshot", "constructor"])("a step of the unknown kind %s says so
     "a newer version of termiHub made this step"
   );
   // It stays as it is until it is deleted.
-  expect(query("automation-editor-footer-note")?.textContent).toContain("does not know");
+  expect(query("automation-editor-footer-note")?.textContent).toContain(
+    `Step 1 (${kind}) is from a newer termiHub.`
+  );
+  expect(query("automation-editor-footer-open-settings")).toBeNull();
   typeText("automation-editor-name", "Renamed");
   expect((await editor.save()).steps).toEqual([{ kind, volume: "data" }]);
 });

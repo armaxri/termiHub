@@ -87,3 +87,23 @@ describe("every editor's still-needed line comes from the shared one (#8080)", (
     expect(definers).toEqual([SHARED[1]]);
   });
 });
+
+describe("every go-to-field link is the shared FieldLink (#9104)", () => {
+  it("only FieldLink renders the field link's look", () => {
+    const users = SOURCES.filter(({ text }) => text.includes('"ui-field-link"')).map(
+      ({ file }) => file
+    );
+    expect(users).toEqual(["components/ui/FieldLink.tsx"]);
+  });
+
+  it("the Still-needed line and a failed Test's 'Go to' both use it", () => {
+    const users = [
+      "components/ui/StillNeededMessage.tsx",
+      "components/ConnectionEditor/TestFailureActions.tsx",
+    ].filter((file) => {
+      const text = SOURCES.find((s) => s.file === file)?.text ?? "";
+      return /<FieldLink\b/.test(text);
+    });
+    expect(users).toHaveLength(2);
+  });
+});

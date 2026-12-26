@@ -5,6 +5,8 @@ import { useAppStore } from "@/store/appStore";
 import type { AppSettings, SavedConnection } from "@/types/connection";
 import type { SshConfigImportConnection } from "@/types/generated/SshConfigImportConnection";
 import { TooltipProvider } from "@/components/ui";
+import { withTooltip } from "@/test/tooltip";
+import { useLocalShellSources } from "@/store/localShellChoices";
 import { IMPORT_FROM_TOOL_ANCHOR } from "@/components/Settings/settingsAnchors";
 import {
   clearOverrides,
@@ -57,6 +59,13 @@ vi.mock("@/services/api", () => ({
   discoverMobaxtermConfigs: vi.fn(() => Promise.resolve(mockMobaxterm)),
   importSshConfigConnections: vi.fn(() => Promise.resolve(mockSshHosts)),
   discoverPuttySessions: vi.fn(() => Promise.resolve(mockPuttySessions)),
+  // The shells New terminal's "▾" offers (#9035).
+  listWslDistributions: vi.fn(() => Promise.resolve({ state: "listed", distros: ["Ubuntu"] })),
+}));
+
+vi.mock("@/utils/shell-detection", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/utils/shell-detection")>()),
+  detectAvailableShells: vi.fn(() => Promise.resolve(["zsh", "fish"])),
 }));
 
 // The welcome's privacy line follows Settings ▸ Updates (#7198): patch the
@@ -187,7 +196,13 @@ describe("EmptyWindowState (#1902)", () => {
     mockPuttySessions = 0;
     mockSettingsPatch = {};
     openHelpUrlSpy.mockClear();
-    useAppStore.setState(useAppStore.getInitialState());
+    useAppStore.setState({ ...useAppStore.getInitialState(), defaultShell: "zsh" });
+    // Already read, so a render starts no detection outside act().
+    useLocalShellSources.setState({
+      shells: ["zsh", "fish"],
+      wsl: { state: "listed", distros: ["Ubuntu"] },
+      failed: false,
+    });
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -200,14 +215,17 @@ describe("EmptyWindowState (#1902)", () => {
 
   const q = (id: string) => container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
   const buttonLabels = () =>
-    // The palette hint's key cap (#7199) is a button too; its own tests cover it.
+    // The palette hint's key cap (#7199) and New terminal's shell "▾" (#9035)
+    // are buttons too; their own tests cover them.
     Array.from(
-      container.querySelectorAll("button:not([data-testid='empty-window-palette-key'])")
+      container.querySelectorAll(
+        "button:not([data-testid='empty-window-palette-key']):not([data-testid='empty-window-new-terminal-menu'])"
+      )
     ).map((b) => b.textContent?.trim());
 
   it("renders the empty-window call-to-action", () => {
     mockConnections = [fakeConnection("web")];
-    act(() => root.render(<EmptyWindowState />));
+    act(() => root.render(withTooltip(<EmptyWindowState />)));
     expect(q("empty-window-state")).not.toBeNull();
     expect(container.textContent).toContain("This window is empty");
     expect(q("empty-window-new-terminal")).not.toBeNull();
@@ -220,17 +238,116 @@ describe("EmptyWindowState (#1902)", () => {
   it("launches a local shell into this window via New terminal", () => {
     const addLocalShellTab = vi.fn();
     useAppStore.setState({ addLocalShellTab });
-    act(() => root.render(<EmptyWindowState />));
+    act(() => root.render(withTooltip(<EmptyWindowState />)));
 
     clickTestId(container, "empty-window-new-terminal");
 
     expect(addLocalShellTab).toHaveBeenCalledWith();
   });
 
+  describe("New terminal's shell choices (#9035)", () => {
+    const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
+    /** Open New terminal's "▾" and wait for its menu. */
+    async function openShellMenu(): Promise<Element | null> {
+      const trigger = q("empty-window-new-terminal-menu");
+      await act(async () => {
+        trigger?.focus();
+        trigger?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      });
+      for (let i = 0; i < 20; i++) {
+        const menu = document.querySelector(
+          '[data-testid="empty-window-new-terminal-menu-content"]'
+        );
+        if (menu?.querySelector('[data-testid="empty-window-shell-zsh"]')) return menu;
+        await act(async () => {
+          await Promise.resolve();
+          await nextFrame();
+        });
+      }
+      return document.querySelector('[data-testid="empty-window-new-terminal-menu-content"]');
+    }
+
+    const rowsOf = (menu: Element | null) =>
+      Array.from(menu?.querySelectorAll('[role="menuitem"]') ?? [], (el) => [
+        el.getAttribute("data-testid"),
+        el.textContent,
+      ]);
+
+    /** Choose the row `testId` of the open menu. */
+    async function choose(testId: string): Promise<void> {
+      const row = document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+      await act(async () => {
+        row?.focus();
+        row?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      });
+    }
+
+    const SHELL_ROWS = [
+      ["empty-window-shell-zsh", "Zsh (default)"],
+      ["empty-window-shell-fish", "Fish"],
+      ["empty-window-shell-wsl:Ubuntu", "WSL: Ubuntu"],
+      ["empty-window-shell-choose-default", "Choose default shell…"],
+    ];
+
+    it("an empty window offers the tab bar's shell rows and opens the chosen one", async () => {
+      mockConnections = [fakeConnection("web")];
+      const addLocalShellTab = vi.fn(() => "tab");
+      useAppStore.setState({ addLocalShellTab });
+      await act(async () => root.render(withTooltip(<EmptyWindowState />)));
+      const trigger = q("empty-window-new-terminal-menu");
+      expect(trigger?.getAttribute("aria-label")).toBe("New terminal with another shell");
+      // The same primary look as the labelled half beside it.
+      expect(trigger?.classList.contains("ui-btn--primary")).toBe(true);
+      expect(rowsOf(await openShellMenu())).toEqual(SHELL_ROWS);
+      await choose("empty-window-shell-fish");
+      expect(addLocalShellTab).toHaveBeenCalledWith({ shell: { shell: "fish" } });
+    });
+
+    it("the first-run welcome offers them too, on its secondary New terminal", async () => {
+      await act(async () => root.render(withTooltip(<EmptyWindowState />)));
+      await act(async () => {});
+      const trigger = q("empty-window-new-terminal-menu");
+      expect(trigger?.classList.contains("ui-btn--secondary")).toBe(true);
+      expect(rowsOf(await openShellMenu())).toEqual(SHELL_ROWS);
+    });
+
+    it("an empty panel opens the chosen shell in that panel", async () => {
+      const addLocalShellTab = vi.fn(() => "tab");
+      useAppStore.setState({ addLocalShellTab });
+      await act(async () => root.render(withTooltip(<EmptyWindowState panelId="right" />)));
+      expect(rowsOf(await openShellMenu())).toEqual(SHELL_ROWS);
+      await choose("empty-window-shell-wsl:Ubuntu");
+      expect(addLocalShellTab).toHaveBeenCalledWith({
+        shell: { shell: "wsl:Ubuntu" },
+        panelId: "right",
+      });
+    });
+
+    it("its last row opens the Default shell setting", async () => {
+      mockConnections = [fakeConnection("web")];
+      const openSettingsTab = vi.fn();
+      useAppStore.setState({ openSettingsTab });
+      await act(async () => root.render(withTooltip(<EmptyWindowState />)));
+      await openShellMenu();
+      await choose("empty-window-shell-choose-default");
+      for (let i = 0; i < 20 && openSettingsTab.mock.calls.length === 0; i++) {
+        await act(async () => {
+          await Promise.resolve();
+          await nextFrame();
+        });
+      }
+      expect(openSettingsTab).toHaveBeenCalledWith({
+        category: "general",
+        section: "default-shell",
+      });
+    });
+  });
+
   describe("fresh profile (no saved connections)", () => {
     /** Render, then let the import-source lookups settle. */
     const renderSettled = async () => {
-      await act(async () => root.render(<EmptyWindowState />));
+      await act(async () => root.render(withTooltip(<EmptyWindowState />)));
       await act(async () => {});
     };
     const primaries = () =>
@@ -363,7 +480,7 @@ describe("EmptyWindowState (#1902)", () => {
     it("routes New connection to the new-connection editor", () => {
       const openConnectionEditorTab = vi.fn();
       useAppStore.setState({ openConnectionEditorTab });
-      act(() => root.render(<EmptyWindowState />));
+      act(() => root.render(withTooltip(<EmptyWindowState />)));
 
       clickTestId(container, "empty-window-new-connection");
 
@@ -385,7 +502,7 @@ describe("EmptyWindowState (#1902)", () => {
     });
 
     it("opens the restore dialog from Restore from backup…", () => {
-      act(() => root.render(<EmptyWindowState />));
+      act(() => root.render(withTooltip(<EmptyWindowState />)));
       expect(document.querySelector('[data-testid="backup-restore-title"]')).toBeNull();
 
       clickTestId(container, "empty-window-restore");
@@ -397,7 +514,7 @@ describe("EmptyWindowState (#1902)", () => {
   describe("with saved connections", () => {
     it("shows the connections as one-click buttons, without Open connection… or New connection", () => {
       mockConnections = [fakeConnection("web"), fakeConnection("db", "db-host")];
-      act(() => root.render(<EmptyWindowState />));
+      act(() => root.render(withTooltip(<EmptyWindowState />)));
 
       expect(buttonLabels()).toEqual(["New terminal", "web", "db"]);
       expect(container.textContent).not.toContain("Open connection…");
@@ -412,7 +529,7 @@ describe("EmptyWindowState (#1902)", () => {
     it("connects a connection with one click, through the sidebar's connect flow", () => {
       const web = fakeConnection("web");
       mockConnections = [web];
-      act(() => root.render(<EmptyWindowState />));
+      act(() => root.render(withTooltip(<EmptyWindowState />)));
 
       clickTestId(container, "empty-window-recent-web");
 
@@ -436,7 +553,7 @@ describe("EmptyWindowState (#1902)", () => {
           },
         ] as never,
       });
-      act(() => root.render(<EmptyWindowState />));
+      act(() => root.render(withTooltip(<EmptyWindowState />)));
 
       expect(buttonLabels()).toEqual(["New terminal", "db", "web"]);
       expect(container.textContent).toContain("Recent connections");
@@ -444,26 +561,26 @@ describe("EmptyWindowState (#1902)", () => {
 
     it("says 'Your connections' when none was opened yet", () => {
       mockConnections = [fakeConnection("web")];
-      act(() => root.render(<EmptyWindowState />));
+      act(() => root.render(withTooltip(<EmptyWindowState />)));
       expect(container.textContent).toContain("Your connections");
       expect(container.textContent).not.toContain("Recent connections");
     });
 
     it("offers at most five connections", () => {
       mockConnections = Array.from({ length: 7 }, (_, i) => fakeConnection(`c${i}`, `h${i}`));
-      act(() => root.render(<EmptyWindowState />));
+      act(() => root.render(withTooltip(<EmptyWindowState />)));
       expect(q("empty-window-recent")!.querySelectorAll("button")).toHaveLength(5);
     });
   });
 
   it("does not show the multi-window hint for a single empty window", () => {
-    act(() => root.render(<EmptyWindowState />));
+    act(() => root.render(withTooltip(<EmptyWindowState />)));
     expect(container.textContent).not.toContain("Move to window");
   });
 
   it("surfaces the multi-window hint only when more than one window is open", () => {
     mockWindowCount = 2;
-    act(() => root.render(<EmptyWindowState />));
+    act(() => root.render(withTooltip(<EmptyWindowState />)));
 
     expect(container.textContent).toContain("Move to window");
   });
@@ -605,7 +722,7 @@ describe("EmptyWindowState (#1902)", () => {
   });
 
   it("offers neither Close panel nor the drag hint in an empty window (#7058)", () => {
-    act(() => root.render(<EmptyWindowState />));
+    act(() => root.render(withTooltip(<EmptyWindowState />)));
     expect(q("empty-panel-close")).toBeNull();
     expect(q("empty-panel-drag-hint")).toBeNull();
   });
@@ -615,21 +732,21 @@ describe("EmptyWindowState (#1902)", () => {
 
     it("names the palette's key on the 'This window is empty' variant", () => {
       mockConnections = [fakeConnection("web")];
-      act(() => root.render(<EmptyWindowState />));
+      act(() => root.render(withTooltip(<EmptyWindowState />)));
       const hint = q("empty-window-palette-hint");
       expect(hint).not.toBeNull();
       expect(hint!.textContent).toBe(`${PALETTE_HINT} ${getActionAccelerator("command-palette")}`);
     });
 
     it("names the palette's key on the first-run welcome", async () => {
-      await act(async () => root.render(<EmptyWindowState />));
+      await act(async () => root.render(withTooltip(<EmptyWindowState />)));
       await act(async () => {});
       expect(container.textContent).toContain(WELCOME_TITLE);
       expect(q("empty-window-palette-hint")).not.toBeNull();
     });
 
     it("opens the palette when the key cap is clicked", () => {
-      act(() => root.render(<EmptyWindowState />));
+      act(() => root.render(withTooltip(<EmptyWindowState />)));
       expect(useAppStore.getState().commandPaletteOpen).toBe(false);
       clickTestId(container, "empty-window-palette-key");
       expect(useAppStore.getState().commandPaletteOpen).toBe(true);
@@ -637,7 +754,7 @@ describe("EmptyWindowState (#1902)", () => {
 
     it("follows the user's rebinding", () => {
       setOverride("command-palette", { key: "k", ctrl: true, alt: true });
-      act(() => root.render(<EmptyWindowState />));
+      act(() => root.render(withTooltip(<EmptyWindowState />)));
       const key = getActionAccelerator("command-palette")!;
       expect(key).toMatch(/K/);
       expect(q("empty-window-palette-key")!.textContent).toBe(key);
@@ -649,7 +766,7 @@ describe("EmptyWindowState (#1902)", () => {
     it("is left out when the palette is unbound", () => {
       unbindAction("command-palette");
       expect(getActionAccelerator("command-palette")).toBeFalsy();
-      act(() => root.render(<EmptyWindowState />));
+      act(() => root.render(withTooltip(<EmptyWindowState />)));
       expect(q("empty-window-palette-hint")).toBeNull();
     });
   });

@@ -75,6 +75,76 @@ describe("LargePasteDialog", () => {
     expect(document.querySelector('[data-testid="large-paste-title-icon"]')).not.toBeNull();
   });
 
+  describe("names the broadcast reach for every kind (#9115)", () => {
+    const LONG = "x".repeat(6000);
+    const CASES = [
+      {
+        kind: "control-chars",
+        text: "a\x1b[201~b",
+        many: "Paste control characters to 3 terminals?",
+      },
+      {
+        kind: "large",
+        text: LONG,
+        many: `Paste ${(6000).toLocaleString()} characters to 3 terminals?`,
+      },
+      { kind: "broadcast", text: "a\nb\n", many: "Paste to 3 terminals?" },
+    ] as const;
+
+    function confirmButton(): HTMLButtonElement {
+      return document.querySelector('[data-testid="large-paste-confirm"]') as HTMLButtonElement;
+    }
+    const body = () =>
+      document.querySelector('[data-testid="large-paste-dialog"]')!.textContent ?? "";
+
+    for (const c of CASES) {
+      it(`${c.kind} to 3 terminals names the reach with a danger button`, () => {
+        render(
+          <LargePasteDialog
+            {...baseProps}
+            charCount={c.text.length}
+            broadcastTargetCount={3}
+            details={{ kind: c.kind, text: c.text, targetName: "Build Box" }}
+          />
+        );
+        expect(body()).toContain(c.many);
+        expect(body()).not.toContain("Build Box");
+        expect(confirmButton().textContent).toBe("Paste to 3 terminals");
+        expect(confirmButton().className).toContain("ui-btn--danger");
+        // "multi-line" only for text with a line break.
+        expect(body().includes("multi-line")).toBe(c.text.includes("\n"));
+      });
+    }
+
+    for (const c of CASES.filter((k) => k.kind !== "broadcast")) {
+      it(`${c.kind} to 1 terminal names the terminal with a primary button`, () => {
+        render(
+          <LargePasteDialog
+            {...baseProps}
+            charCount={c.text.length}
+            broadcastTargetCount={1}
+            details={{ kind: c.kind, text: c.text, targetName: "Build Box" }}
+          />
+        );
+        expect(body()).toContain("Build Box");
+        expect(body()).not.toContain("terminals");
+        expect(confirmButton().textContent).toBe("Paste");
+        expect(confirmButton().className).not.toContain("ui-btn--danger");
+      });
+    }
+
+    it("multi-line to 1 terminal names the terminal with a primary button", () => {
+      render(
+        <LargePasteDialog
+          {...baseProps}
+          details={{ kind: "multi-line", text: "a\nb\n", targetName: "Build Box" }}
+        />
+      );
+      expect(body()).toContain("into Build Box?");
+      expect(confirmButton().className).not.toContain("ui-btn--danger");
+    });
+  });
+
   it("Paste button fires onConfirm", () => {
     const onConfirm = vi.fn();
     render(<LargePasteDialog {...baseProps} onConfirm={onConfirm} />);

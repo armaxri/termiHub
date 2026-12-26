@@ -568,7 +568,7 @@ describe("TransferQueue panel", () => {
       )
     );
     // #8393: Cancel all draws the stop square, like the row's Cancel.
-    expect(query("transfer-cancel-all")?.querySelector("svg.lucide-square")).not.toBeNull();
+    expect(query("transfer-cancel-all")?.querySelector("svg.lucide-stop")).not.toBeNull();
   });
 
   // #5625: the panel gets out of the way once its work is done. It

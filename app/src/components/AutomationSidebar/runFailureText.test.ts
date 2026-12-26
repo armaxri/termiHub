@@ -208,3 +208,24 @@ describe("describeFailedRun", () => {
     expect(describeFailedRun({})).toBeNull();
   });
 });
+
+describe("a dropped link while the terminal reconnects (#9030)", () => {
+  it("says a reconnect is in progress instead of asking to connect again", () => {
+    for (const failure of [{ kind: "disconnected" }, { kind: "waitGone" }]) {
+      expect(describeFailedRun({ failure }, { reconnecting: true })?.next).toBe(
+        "A reconnect is in progress. Run it again once the terminal is back."
+      );
+      // The History, read later, keeps the plain words.
+      expect(describeFailedRun({ failure })?.next).toBe(
+        "Connect the terminal again, then run it again."
+      );
+    }
+  });
+
+  it("leaves other failures' next step alone", () => {
+    const failure = { kind: "programExit", program: "make", exitCode: 2 };
+    expect(describeFailedRun({ failure }, { reconnecting: true })?.next).toBe(
+      describeFailedRun({ failure })?.next
+    );
+  });
+});

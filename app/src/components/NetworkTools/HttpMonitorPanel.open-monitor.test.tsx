@@ -159,6 +159,6 @@ describe("HttpMonitorPanel — the open monitor's header (#7955)", () => {
     ]);
     expect(q("http-monitor-reason")?.textContent).toContain("cannot read where it runs");
     await click("http-monitor-step-setUpAgain");
-    expect(q("http-monitor-title")?.textContent).toBe("Set up Shop again");
+    expect(q("http-monitor-form-title")?.textContent).toBe("Set up Shop again");
   });
 });

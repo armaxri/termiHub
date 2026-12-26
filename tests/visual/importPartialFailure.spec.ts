@@ -118,9 +118,10 @@ test("a partial PuTTY import says how many were imported and which failed", asyn
     window.__VISUAL_INVOKED__ = [];
   });
   await retry.click();
-  // The partial result is still leaving, so pick the new success toast.
+  // The partial result is still leaving, so pick the new result: an undo offer,
+  // the info toast every undo offer is (#9110).
   await expect(
-    page.locator("[data-testid=connection-import-result-toast][data-type=success]")
+    page.locator("[data-testid=connection-import-result-toast][data-type=info]")
   ).toContainText("Imported 2 connections into Connections");
   const saves = await page.evaluate(
     () => (window.__VISUAL_INVOKED__ ?? []).filter((c) => c === "save_connection").length

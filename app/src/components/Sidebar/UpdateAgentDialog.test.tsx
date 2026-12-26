@@ -595,8 +595,9 @@ describe("UpdateAgentDialog", () => {
         expect(failure.action?.testId).toBe("update-agent-error-agent-1-setup");
         failure.action?.onClick();
         expect(onSetupAgent).toHaveBeenCalledTimes(1);
-        // The log stays one click away where it helps.
-        expect(failure.cancel?.testId).toBe(
+        // The log stays one click away where it helps: the link (#9110).
+        expect(failure.cancel).toBeUndefined();
+        expect(failure.link?.testId).toBe(
           exportsLog ? "update-agent-error-agent-1-diagnostics" : undefined
         );
       }

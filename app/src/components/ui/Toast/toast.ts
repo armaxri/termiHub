@@ -86,16 +86,19 @@ export interface ToastOptions {
   /** Optional inline action button (e.g. a retry affordance). */
   action?: ToastAction;
   /**
-   * Optional second, quieter button that declines the offer and closes the
-   * toast (e.g. "Not now" beside an "Install" action, #5753). It renders
-   * before the action, as a ghost button. Pressing it closes the toast.
+   * The decline slot (#9110): a second, quieter button that declines the
+   * offer and closes the toast, e.g. "Not now" beside an "Install" action
+   * (#5753). It renders before the action, as a ghost button, and turns the
+   * action into the primary button at the right. Only a real decline goes
+   * here: a button that leads somewhere ("Show", "Show in folder", "Reveal",
+   * "Export diagnostics") is the {@link link}. `toastDeclineSlot.test.ts`
+   * holds every call site to that.
    */
   cancel?: ToastAction;
   /**
-   * A link under the description to where the toast's subject shows, such as
-   * a run's "Show output" (#8584), for a toast whose two buttons are taken.
-   * Pressing it leaves the toast up. Only the error, warning and loading
-   * toasts draw it.
+   * The link under the description to where the toast's subject shows, such
+   * as an import's "Show" or a run's "Show output" (#8584, #9110). Every toast
+   * kind draws it. Pressing it leaves the toast up.
    */
   link?: ToastAction;
   /**
@@ -154,7 +157,7 @@ export interface ToastFailure {
   details?: readonly string[];
   /** Another recovery button ("Show", "Open settings"). Ignored with `retry`. */
   action?: ToastAction;
-  /** A secondary button beside the recovery one ("History"). */
+  /** The decline slot, see {@link ToastOptions.cancel}: never navigation. */
   cancel?: ToastAction;
   /** A link under the description, see {@link ToastOptions.link}. */
   link?: ToastAction;

@@ -89,8 +89,29 @@ export function sessionMenuActionFor(
 }
 
 /** The label of a session menu action: the session-end strip's own words. */
-function sessionMenuActionLabel(action: SessionMenuAction): string {
+export function sessionMenuActionLabel(action: SessionMenuAction): string {
   return action === "new-shell" ? START_NEW_SHELL_LABEL : sessionEndActionLabel(action);
+}
+
+/** The store actions a session menu action runs. */
+export interface SessionMenuActionRunner {
+  reconnectTerminal: (tabId: string) => void;
+  startFreshShellForTab: (tabId: string) => void;
+}
+
+/**
+ * Run a session menu action (#7928) through the same store actions as the
+ * session-end strip: Reconnect and Restart start the session again
+ * (`reconnectTerminal`), Start new shell replaces a lost one
+ * (`startFreshShellForTab`, #2512). A refused run's toast offers it too (#9029).
+ */
+export function runSessionMenuActionWith(
+  store: SessionMenuActionRunner,
+  tabId: string,
+  action: SessionMenuAction
+): void {
+  if (action === "new-shell") store.startFreshShellForTab(tabId);
+  else store.reconnectTerminal(tabId);
 }
 
 const SESSION_ACTION_ICONS: Record<SessionMenuAction, LucideIcon> = {

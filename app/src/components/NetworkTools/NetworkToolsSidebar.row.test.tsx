@@ -96,9 +96,9 @@ describe("NetworkToolsSidebar — monitor rows on the shared tree row (#5193, #8
     expect(row.getAttribute("role")).toBe("treeitem");
     expect(q('[data-testid="monitor-item-up"]')!.classList.contains("tree-list-row")).toBe(true);
     expect(q('[data-testid="monitor-url-up"]')?.textContent).toBe("up.example.com/health");
-    // Up needs no mark, as an open connection; a machine is named only in
-    // the tooltip, and only when it is not this computer.
-    expect(rowMark("monitor-row-up")).toBeNull();
+    // Up is the green running dot, as a running service (#9039); a machine is
+    // named only in the tooltip, and only when it is not this computer.
+    expect(rowMark("monitor-row-up")).toBe("Up");
     expect(q('[data-testid="monitor-machine-up"]')).toBeNull();
     expect(row.getAttribute("aria-label")).toBe("up.example.com/health, Up");
     const tip = rowTip("monitor-row-up").join("\n");
@@ -118,7 +118,9 @@ describe("NetworkToolsSidebar — monitor rows on the shared tree row (#5193, #8
     ]);
     const row = q('[data-testid="monitor-row-shop"]')!;
     expect(q('[data-testid="monitor-url-shop"]')?.textContent).toBe("Shop front");
-    expect(rowTip("monitor-row-shop")[0]).toBe("Landing page health");
+    // Its state first, as every row's (#8199), then its description.
+    expect(rowTip("monitor-row-shop")[0]).toBe("Up");
+    expect(rowTip("monitor-row-shop")[1]).toBe("Landing page health");
     expect(rowTip("monitor-row-shop").join("\n")).toContain("https://shop.example.com/health");
     expect(row.textContent).not.toContain("example.com");
     expect(row.textContent).not.toContain("42");
@@ -142,7 +144,6 @@ describe("NetworkToolsSidebar — monitor rows on the shared tree row (#5193, #8
 
   it.each([
     ["paused", monitor("a", { paused: true }), "Paused"],
-    ["stopped", monitor("a", { running: false }), "Stopped"],
     [
       "stopped, last check failed",
       monitor("a", { running: false, lastResult: { ...monitor("a").lastResult!, ok: false } }),
@@ -165,10 +166,16 @@ describe("NetworkToolsSidebar — monitor rows on the shared tree row (#5193, #8
   it.each([
     ["agent offline", monitor("a", { running: false, status: "notReachable" }), "Offline"],
     ["paused", monitor("a", { paused: true }), "Paused"],
-    ["stopped", monitor("a", { running: false }), "Stopped"],
   ])("shows a %s monitor's mark as one word (#8146)", async (_name, m, word) => {
     await render([m]);
     expect(container.querySelector(".tree-row-mark")!.textContent).toBe(word);
+  });
+
+  it("shows no mark on a stopped monitor, as on a stopped service (#9039)", async () => {
+    await render([monitor("a", { running: false })]);
+    expect(container.querySelector(".tree-row-mark")).toBeNull();
+    // Its name still says it, for a screen reader.
+    expect(q('[data-testid="monitor-row-a"]')!.getAttribute("aria-label")).toMatch(/, Stopped$/);
   });
 
   // Delete is in the row's menu only (#6831); "…" opens it (#7908).

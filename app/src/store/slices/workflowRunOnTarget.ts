@@ -12,10 +12,8 @@ import { markAutomationInput } from "@/services/automationTypingMarks";
 import { toast, type ToastOptions } from "@/components/ui";
 import {
   claimWorkflowRunToast,
-  collapseWorkflowRunOutcome,
   keepWorkflowRunFailure,
   lineLeftAt,
-  lineLeftNote,
   type TargetRunResult,
 } from "./workflowRunToasts";
 import { localReadFile } from "@/services/api";
@@ -81,7 +79,9 @@ import {
   setWorkflowOutputProcessResult,
 } from "../workflowRunBridge";
 import { failedRunActions, showRunOutputLink } from "./automationRunActions";
-import { ranBefore, stepWhat, toastFailedRun } from "./failedRunToast";
+import { toastFailedRun } from "./failedRunToast";
+import { toastStoppedRun } from "./stoppedRunToast";
+import { terminalReconnecting } from "./runRefusal";
 import { describeFailedRun } from "@/components/AutomationSidebar/runFailureText";
 import { automationForRun, recordAutomationRun } from "./automationStoreState";
 import { collectNestedRun, nestedRunRecord, workflowToAutomation } from "./automationViews";
@@ -209,7 +209,9 @@ export function toastRunOutcome(
   /** The user watched it: its terminal is on screen in a focused window ({@link watchingRun}). */
   watched = false,
   /** "Show output" of the program it started, while that output is held (#8584). */
-  showOutput?: NonNullable<ToastOptions["link"]>
+  showOutput?: NonNullable<ToastOptions["link"]>,
+  /** Its terminal is reconnecting on its own, so a dropped run says so (#9030). */
+  reconnecting = false
 ): void {
   const tolerated = result.continuedFailures ?? [];
   if (result.status === "completed" && tolerated.length === 0) {
@@ -235,37 +237,27 @@ export function toastRunOutcome(
     );
     keepWorkflowRunFailure(toastId);
   } else if (result.status === "cancelled") {
-    const at = automation?.steps[result.stepsCompleted];
-    // Something of the step it was at may have been typed; when keys are
-    // left on the command line, the next thing typed there is appended (#6926).
+    // The one stopped-run toast every run shows (#9030). Something of the step
+    // it was at may have been typed and left on the command line (#6926).
     const left = lineLeftAt(result);
-    const history = automation ? failedRunActions(automation.id).cancel : undefined;
-    const show =
-      left !== undefined && showTerminal
-        ? {
-            label: `Show ${where ?? "terminal"}`,
-            testId: "automation-stopped-show",
-            onClick: showTerminal,
-          }
-        : undefined;
-    // toast-policy: explains-outcome — says how far the canceled run got
-    toast.info(`“${workflowName}” stopped`, {
+    toastStoppedRun({
+      name: workflowName,
       id: toastId,
-      description: [
-        `Stopped${where ? ` in ${where}` : ""} at ${stepProgress(result.stepsCompleted, total).toLowerCase()}${
-          at ? stepWhat(at) : ""
-        }.`,
-        ranBefore(result.stepsCompleted, result),
-        left !== undefined ? lineLeftNote(where ?? "the terminal", left) : "",
-      ]
-        .filter(Boolean)
-        .join(" "),
-      ...(show ? { action: show, ...(history ? { cancel: history } : {}) } : {}),
-      ...(!show && history ? { action: history } : {}),
+      ...(automation ? { automationId: automation.id } : {}),
+      stopped: [
+        {
+          title: where ?? "the terminal",
+          progress: {
+            kind: "steps",
+            completed: result.stepsCompleted,
+            total,
+            step: automation?.steps[result.stepsCompleted],
+          },
+          ...(left !== undefined ? { lineLeft: left } : {}),
+          ...(where && showTerminal ? { show: showTerminal } : {}),
+        },
+      ],
     });
-    // A warning about the command line is not replaced by the next run's outcome.
-    if (left !== undefined) keepWorkflowRunFailure(toastId);
-    else collapseWorkflowRunOutcome(toastId);
   } else {
     // The one failed-run toast every run shows (#8583). Without the automation,
     // the step it got to stands for the step that failed.
@@ -280,6 +272,7 @@ export function toastRunOutcome(
             failedStepIndex: result.failedStepIndex ?? result.stepsCompleted,
           },
           ...(where ? { title: where } : {}),
+          ...(reconnecting ? { reconnecting } : {}),
         },
       ],
       // Its program's output, when the run held some (#8584).
@@ -927,7 +920,8 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
         tabTitle,
         terminalShower(get, targetTabId),
         watchingRun(get(), [targetTabId]),
-        runOutputHeld(runId) ? showRunOutputLink() : undefined
+        runOutputHeld(runId) ? showRunOutputLink() : undefined,
+        terminalReconnecting(get(), targetTabId)
       );
     }
     return { ...result, historyRunId: runRecord.id };

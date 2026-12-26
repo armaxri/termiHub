@@ -10,8 +10,9 @@
  * results the one run summary reads (#8583).
  */
 import type { MacroPlaybackStatus, TerminalInputInjector } from "@/services/macroPlayback";
-import type { WorkflowRunResult } from "@/services/workflowRunner";
 import { withLoggedFallback } from "@/utils/loggedFallback";
+
+import type { TargetRunResult } from "./workflowRunToasts";
 
 import type { MacroTargetOutcome } from "./macroKeysPlayback";
 
@@ -71,9 +72,9 @@ export function tallyMacroTargets(outcomes: readonly MacroTargetOutcome[]): Macr
  */
 export function typedKeysResult(
   status: MacroPlaybackStatus | undefined,
-  outcome: { stepsPlayed: number },
+  outcome: { stepsPlayed: number; lineLeft?: boolean },
   total: number
-): WorkflowRunResult {
+): TargetRunResult {
   if (status === "completed") return { status: "completed", stepsCompleted: outcome.stepsPlayed };
   if (status === "error") {
     return {
@@ -83,5 +84,6 @@ export function typedKeysResult(
       failure: { kind: "disconnected", typed: outcome.stepsPlayed, total },
     };
   }
-  return { status: "cancelled", stepsCompleted: 0 };
+  // A stop with keys left on the line says so, as a step-by-step run's does (#6926).
+  return { status: "cancelled", stepsCompleted: 0, ...(outcome.lineLeft ? { lineLeftAt: 0 } : {}) };
 }

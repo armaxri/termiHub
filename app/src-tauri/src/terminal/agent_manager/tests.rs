@@ -75,6 +75,7 @@ fn parse_host_sessions_reply_maps_method_not_found_to_unsupported() {
         message: "Method not found".to_string(),
         connect_failure: None,
         file_failure: None,
+        free_port: None,
         transport_closed: false,
     };
     let old = parse_host_sessions_reply(Err(old_agent.into_terminal_error()))
@@ -88,6 +89,7 @@ fn parse_host_sessions_reply_maps_method_not_found_to_unsupported() {
         message: "Methode nicht gefunden".to_string(),
         connect_failure: None,
         file_failure: None,
+        free_port: None,
         transport_closed: false,
     };
     let parsed =
@@ -100,6 +102,7 @@ fn parse_host_sessions_reply_maps_method_not_found_to_unsupported() {
         message: "Method not found".to_string(),
         connect_failure: None,
         file_failure: None,
+        free_port: None,
         transport_closed: false,
     };
     assert!(parse_host_sessions_reply(Err(same_text.into_terminal_error())).is_err());
@@ -127,6 +130,7 @@ fn agent_rpc_failure_maps_unsupported_codes_to_a_typed_error() {
             message: "nope".to_string(),
             connect_failure: None,
             file_failure: None,
+            free_port: None,
             transport_closed: false,
         }
         .into_terminal_error();
@@ -143,6 +147,7 @@ fn agent_rpc_failure_maps_unsupported_codes_to_a_typed_error() {
         message: "Method not found".to_string(),
         connect_failure: None,
         file_failure: None,
+        free_port: None,
         transport_closed: false,
     };
     assert!(matches!(
@@ -161,6 +166,7 @@ fn agent_rpc_failure_maps_the_held_code_to_a_typed_error() {
         message: "anything".to_string(),
         connect_failure: None,
         file_failure: None,
+        free_port: None,
         transport_closed: false,
     };
     assert!(matches!(
@@ -174,6 +180,7 @@ fn agent_rpc_failure_maps_the_held_code_to_a_typed_error() {
         message: "Session is held by another desktop".to_string(),
         connect_failure: None,
         file_failure: None,
+        free_port: None,
         transport_closed: false,
     };
     assert!(matches!(
@@ -2275,6 +2282,7 @@ fn a_cancelled_request_maps_to_cancelled() {
         message: "Connect cancelled".into(),
         connect_failure: None,
         file_failure: None,
+        free_port: None,
         transport_closed: false,
     };
     assert!(matches!(
@@ -2291,6 +2299,7 @@ fn relayed_prompt_outcomes_map_to_typed_errors() {
         message: "Authentication was cancelled".into(),
         connect_failure: None,
         file_failure: None,
+        free_port: None,
         transport_closed: false,
     };
     assert!(matches!(
@@ -2302,6 +2311,7 @@ fn relayed_prompt_outcomes_map_to_typed_errors() {
         message: "rejected".into(),
         connect_failure: None,
         file_failure: None,
+        free_port: None,
         transport_closed: false,
     };
     assert!(matches!(
@@ -3522,6 +3532,7 @@ fn close_reply_treats_only_session_not_found_as_closed() {
             message: "Session not found".to_string(),
             connect_failure: None,
             file_failure: None,
+            free_port: None,
             transport_closed: false,
         }))
     };
@@ -3640,4 +3651,46 @@ fn trace_routing_child() {
             ),
         ]
     );
+}
+
+/// A start refused for a port taken on the agent's machine keeps the port the
+/// agent found free there (#9051); its text is the agent's, unchanged. An
+/// older agent sends none, and any other error ignores it.
+#[test]
+fn a_taken_port_keeps_the_free_port_the_agent_found() {
+    use termihub_core::protocol::errors::{self, PortInUseErrorData};
+    let message = "Port 2121 is already in use. Choose another one, or stop what uses it.";
+    let failure = |code: i64, data: Option<serde_json::Value>| {
+        AgentRpcFailure::from_error_response(Some(code), message.to_string(), data.as_ref())
+            .into_terminal_error()
+    };
+    for code in [errors::SERVICE_START_FAILED, errors::TUNNEL_START_FAILED] {
+        let error = failure(code, Some(PortInUseErrorData::for_free_port(2122)));
+        assert!(
+            matches!(
+                &error,
+                TerminalError::AgentPortInUse { message: said, free_port: 2122 } if said == message
+            ),
+            "{error:?}"
+        );
+        assert_eq!(
+            error.display_message(),
+            format!("Remote agent error: {message}")
+        );
+        assert_eq!(
+            error.code(),
+            crate::utils::errors::IpcErrorCode::RemoteError
+        );
+        assert!(
+            matches!(failure(code, None), TerminalError::RemoteError(_)),
+            "an older agent"
+        );
+    }
+    assert!(matches!(
+        failure(
+            errors::FILE_OPERATION_FAILED,
+            Some(PortInUseErrorData::for_free_port(2122))
+        ),
+        TerminalError::RemoteError(_)
+    ));
 }

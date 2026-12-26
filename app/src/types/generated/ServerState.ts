@@ -30,4 +30,10 @@ restartPending?: boolean,
  * While it waits: until when, in epoch milliseconds, so the row formats the
  * time itself; after that, it is not started (#6892). Older builds send none.
  */
-waitsUntilMs?: number, };
+waitsUntilMs?: number, 
+/**
+ * When its port is taken on the agent it runs on: a port free there,
+ * which that agent found, for the row's Use-port remedy (#9051). Desktop
+ * only; older agents find none.
+ */
+freePort?: number, };

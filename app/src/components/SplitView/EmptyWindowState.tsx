@@ -26,6 +26,7 @@ import { getAllLeaves } from "@/utils/panelTree";
 import type { PanelNode, TabGroup } from "@/types/terminal";
 import { getActionAccelerator } from "@/services/keybindings";
 import { actionLabel, actionTitle } from "@/services/actionLabel";
+import { NewTerminalSplitButton } from "@/components/Terminal/NewTerminalSplitButton";
 import { FirstRunImportActions } from "./FirstRunImportActions";
 import { FIRST_STEP_ACTIONS } from "@/utils/firstStepActions";
 import "./EmptyWindowState.css";
@@ -35,6 +36,15 @@ const COMPACT_RECENT = 3;
 
 /** One label and glyph per first step, shared with the sidebar and the palette (#8537). */
 const { newConnection, newTerminal } = FIRST_STEP_ACTIONS;
+
+/**
+ * The test ids of the empty state's split New terminal (#9035): the main half
+ * keeps `empty-window-new-terminal`, and the shells are `empty-window-shell-<key>`.
+ */
+const NEW_TERMINAL_TEST_IDS = {
+  testIdPrefix: "empty-window-new-terminal",
+  rowTestIdPrefix: "empty-window-shell",
+} as const;
 
 /** The welcome of a window with no saved connections yet (#6578). */
 export const WELCOME_TITLE = "Start with a connection";
@@ -123,6 +133,11 @@ export interface EmptyWindowStateProps {
  *   and Settings ▸ Updates (#7198); it shows only while automatic update checks
  *   are on. The sidebar's first-run card collapses to its compact line
  *   meanwhile (#9106), so the pitch and the first steps appear once.
+ *
+ * "New terminal" is the tab bar's split control with a label
+ * ({@link NewTerminalSplitButton}, #9035): its "▾" offers the same shell
+ * choices as the tab bar's "+ ▾", and in an empty panel the chosen shell opens
+ * in that panel.
  *
  * The power-user "Move to window" hint is shown only when more than one window
  * is actually open.
@@ -226,34 +241,31 @@ export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
                   >
                     {newConnection.label}
                   </Button>
-                  <Button
+                  <NewTerminalSplitButton
+                    title={newTerminal.label}
+                    label={newTerminal.label}
                     variant="secondary"
-                    size="sm"
-                    icon={<newTerminal.icon size={ICON_SIZE.sm} />}
-                    onClick={() => {
+                    onNewTerminal={() => {
                       addLocalShellTab();
                     }}
-                    data-testid="empty-window-new-terminal"
-                  >
-                    {newTerminal.label}
-                  </Button>
+                    {...NEW_TERMINAL_TEST_IDS}
+                  />
                 </div>
                 <FirstRunImportActions onRestore={() => setRestoreOpen(true)} />
               </>
             ) : (
               <div className="empty-window__row">
-                <Button
+                <NewTerminalSplitButton
+                  title={newTerminal.label}
+                  label={newTerminal.label}
                   variant="primary"
-                  size="sm"
-                  icon={<newTerminal.icon size={ICON_SIZE.sm} />}
-                  onClick={() => {
+                  panelId={panelId}
+                  onNewTerminal={() => {
                     if (panelId !== undefined) addLocalShellTab({ panelId });
                     else addLocalShellTab();
                   }}
-                  data-testid="empty-window-new-terminal"
-                >
-                  {newTerminal.label}
-                </Button>
+                  {...NEW_TERMINAL_TEST_IDS}
+                />
                 {panelId !== undefined && close?.kind === "panel" && (
                   <Tooltip content={closePanelTitle} side="bottom">
                     <Button

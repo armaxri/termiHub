@@ -18,6 +18,7 @@ import { useRevealWhenOpened } from "./useRevealWhenOpened";
 import { historyTagMin, historyTargetMin, useHistoryLineFit } from "./historyLineFit";
 import { HistoryRunDetails } from "./HistoryRunDetails";
 import {
+  automationRunLineOutcome,
   automationRunRowOutcome,
   automationRunRowTone,
   automationRunTargetParts,
@@ -155,6 +156,9 @@ export function HistoryRunRow({
   // the tone picks the outcome's glyph, as on every History line (#8585).
   const tone = automationRunRowTone(run);
   const outcome = automationRunRowOutcome(run);
+  // Short on line 2, so a warning run keeps its time and terminal (#9095); the
+  // tooltip and a reader of the icon get the whole outcome.
+  const lineOutcome = automationRunLineOutcome(run);
   // The terminal it typed into (#7246); an older record without one has no part.
   const target = automationRunTargetParts(run);
 
@@ -232,7 +236,7 @@ export function HistoryRunRow({
       },
       {
         key: "outcome",
-        text: outcome,
+        text: lineOutcome,
         node: (
           // Always in words: an icon's colour alone says nothing to many (#6214).
           <span
@@ -240,7 +244,7 @@ export function HistoryRunRow({
             data-status={run.status}
             data-testid={`automation-run-outcome-${run.id}`}
           >
-            {outcome}
+            {lineOutcome}
           </span>
         ),
       },
@@ -349,7 +353,9 @@ export function HistoryRunRow({
               <span
                 ref={line}
                 className="automation-history__line"
-                title={lineParts.map((part) => part.text).join(" · ")}
+                title={lineParts
+                  .map((part) => (part.key === "outcome" ? outcome : part.text))
+                  .join(" · ")}
               >
                 <span className="automation-history__parts">
                   {lineParts.map((part) => (

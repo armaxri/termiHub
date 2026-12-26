@@ -1,8 +1,8 @@
 import { Download, RotateCcw } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { Button, Progress } from "@/components/ui";
-import { downloadLabel, inAppInstallRuledOut } from "./installRoute";
-import { downloadUpdate, restartToUpdate } from "./appUpdateActions";
+import { downloadLabel, downloadRetryable, inAppInstallRuledOut } from "./installRoute";
+import { RETRY_DOWNLOAD_LABEL, downloadUpdate, restartToUpdate } from "./appUpdateActions";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./AppUpdateInstallActions.css";
 
@@ -19,7 +19,8 @@ export interface AppUpdateInstallActionsProps {
  * `inApp` — the caller keeps "Open downloads page" next to it as the fallback.
  *
  * A failure toasts one plain sentence and the next step per kind (#6898); only
- * a dropped download offers "Retry". After a rejected signature the download
+ * a dropped download offers "Retry download", and the button here then reads
+ * the same (#9111). After a rejected signature the download
  * button is gone for that version: the file was refused, and the downloads page
  * is the way on. The caller shows the failure inline with
  * `AppUpdateFailureLine`.
@@ -73,7 +74,8 @@ export function AppUpdateInstallActions({ testIdPrefix }: AppUpdateInstallAction
       onClick={handleDownload}
       data-testid={`${testIdPrefix}-download`}
     >
-      Download and install
+      {/* After a dropped download it says what the toast's button says (#9111). */}
+      {downloadRetryable(failure, offeredVersion) ? RETRY_DOWNLOAD_LABEL : "Download and install"}
     </Button>
   );
 }

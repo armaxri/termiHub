@@ -44,6 +44,7 @@ import { pluginStateMark } from "@/components/Plugins/pluginStateMark";
 import { serviceStateLabel } from "@/utils/serviceState";
 import { serviceCountLabel, serviceOnlyLabel } from "@/utils/serviceModel";
 import { TREE_ROW_MARK_WORDS } from "./TreeListRow";
+import { runStateMark } from "./runStateMark";
 import {
   BLOCKED_TONE,
   BLOCKED_WORD,
@@ -121,10 +122,13 @@ describe("one word per row mark (#8146)", () => {
   });
 
   it("says the unreachable state with the same word in Services and monitors", () => {
-    const offline = USERS.filter(({ text }) => text.includes('"treeRow.mark.offline"')).map(
-      ({ file }) => path.basename(file)
-    );
-    expect(offline).toContain("ServiceListItem.tsx");
+    // A service row and a monitor row draw it through the one run-state mark
+    // (#9039): "Offline" for its agent gone, wherever the job is listed.
+    expect(runStateMark("offline").word).toBe("treeRow.mark.offline");
+    for (const row of ["ServiceListItem/ServiceListItem.tsx", "NetworkTools/monitorRow.ts"]) {
+      const text = readFileSync(path.join(SRC, "components", row), "utf8");
+      expect({ row, offline: /"offline"/.test(text) }).toEqual({ row, offline: true });
+    }
     // A monitor row takes its word from monitorRow.ts (monitorMarkWord, #8199).
     const monitorWords = readFileSync(
       path.join(SRC, "components/NetworkTools/monitorRow.ts"),
@@ -451,9 +455,12 @@ describe("a warning differs from a failure by more than colour (#8206)", () => {
   const ROWS = [
     path.join("components", "ServiceListItem", "ServiceListItem.tsx"),
     path.join("components", "Schedules", "ScheduleRow.tsx"),
-    path.join("components", "NetworkTools", "MonitorListRow.tsx"),
+    // A monitor's mark, drawn by its row and its page's header (#9093).
+    path.join("components", "NetworkTools", "monitorMark.ts"),
     path.join("components", "AutomationSidebar", "AutomationRow.tsx"),
     path.join("components", "Plugins", "pluginStateMark.ts"),
+    // The one mark of a long-running job's state: services and monitors (#9039).
+    path.join("components", "Sidebar", "runStateMark.ts"),
     path.join("components", "Sidebar", "AgentNode", "BackgroundSessionMark.tsx"),
     // An agent header's failed connect and its update or unverified install (#8251).
     path.join("components", "Sidebar", "AgentNode", "AgentHeaderMark.tsx"),
@@ -493,7 +500,7 @@ describe("a warning differs from a failure by more than colour (#8206)", () => {
 
   it("finds the failure and the warning in the lists that show both", () => {
     const drawn = markGlyphs();
-    for (const file of ["ServiceListItem.tsx", "ScheduleRow.tsx", "MonitorListRow.tsx"]) {
+    for (const file of ["ScheduleRow.tsx"]) {
       const glyphs = drawn.filter(([f]) => f.endsWith(file)).map(([, glyph]) => glyph);
       expect({ file, glyphs }).toEqual({
         file,
@@ -502,6 +509,18 @@ describe("a warning differs from a failure by more than colour (#8206)", () => {
           nameOf(MEANING_ICONS.warning),
         ]),
       });
+    }
+  });
+
+  it("draws a job's failure and warning through the one run-state mark (#9039)", () => {
+    // Services and monitors mark a job's state by one rule: runStateMark().
+    expect(runStateMark("failed").children?.type).toBe(MEANING_ICONS.failure);
+    expect(runStateMark("failed").tone).toBe(FAILURE_TONE);
+    expect(runStateMark("failing").children?.type).toBe(MEANING_ICONS.warning);
+    expect(runStateMark("failing").tone).toBe(WARNING_TONE);
+    for (const row of ["ServiceListItem/ServiceListItem.tsx", "NetworkTools/monitorMark.ts"]) {
+      const text = readFileSync(path.join(SRC, "components", row), "utf8");
+      expect({ row, shared: /\brunStateMark\(/.test(text) }).toEqual({ row, shared: true });
     }
   });
 });

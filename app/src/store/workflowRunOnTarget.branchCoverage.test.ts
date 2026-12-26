@@ -800,7 +800,7 @@ describe("toastRunOutcome — keys left on the command line (#6926)", () => {
     expect(options.cancel.testId).toBe("automation-failed-history");
   });
 
-  it("keeps the plain stop toast when nothing is left", () => {
+  it("says nothing of the command line when nothing is left, and offers Show and History (#9030)", () => {
     toastRunOutcome(
       "wf",
       { status: "cancelled", stepsCompleted: 1 },
@@ -812,7 +812,7 @@ describe("toastRunOutcome — keys left on the command line (#6926)", () => {
     );
     const [, options] = mocks.toast.info.mock.calls[0];
     expect(options.description).not.toContain("command line");
-    expect(options.action.testId).toBe("automation-failed-history");
-    expect(options.cancel).toBeUndefined();
+    expect(options.action.testId).toBe("automation-stopped-show");
+    expect(options.cancel.testId).toBe("automation-failed-history");
   });
 });

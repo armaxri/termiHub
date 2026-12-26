@@ -5,13 +5,9 @@
  * they run, and summarising the per-target outcomes in one toast.
  */
 import { toast } from "@/components/ui";
-import {
-  collapseWorkflowRunOutcome,
-  keepWorkflowRunFailure,
-  lineLeftAt,
-  lineLeftNote,
-} from "./workflowRunToasts";
+import { keepWorkflowRunFailure, lineLeftAt } from "./workflowRunToasts";
 import { toastFailedRun, type FailedRunAutomation } from "./failedRunToast";
+import { toastStoppedRun } from "./stoppedRunToast";
 import { noticeRunFinished } from "./runFinishedNotice";
 import type { WorkflowRunResult } from "@/services/workflowRunner";
 
@@ -101,6 +97,8 @@ export interface FanoutOutcome {
   tabId?: string;
   /** How that target's run ended. */
   result: WorkflowRunResult;
+  /** Its terminal is reconnecting on its own: a dropped link says so (#9030). */
+  reconnecting?: boolean;
 }
 
 /**
@@ -179,20 +177,27 @@ export function toastFanoutSummary(
         result: o.result,
         title: o.title,
         ...(o.tabId ? { tabId: o.tabId } : {}),
+        ...(o.reconnecting ? { reconnecting: true } : {}),
       })),
       summary,
     });
   } else if (cancelled) {
-    // Keys a stopped target typed may be left at its prompt (#6926).
-    const left = outcomes
-      .filter((o) => o.result.status === "cancelled" && lineLeftAt(o.result) !== undefined)
-      .map((o) => o.title);
-    const description = left.length > 0 ? `${summary}. ${lineLeftNote(left.join(", "))}` : summary;
-    // toast-policy: explains-outcome — says how far the canceled run got
-    toast.info(`“${workflowName}” stopped`, { id: toastId, description });
-    // A warning about the command line is not replaced by the next run's outcome.
-    if (left.length > 0) keepWorkflowRunFailure(toastId);
-    else collapseWorkflowRunOutcome(toastId);
+    // The one stopped-run toast every run shows (#9030); keys a stopped target
+    // typed may be left at its prompt (#6926).
+    toastStoppedRun({
+      name: workflowName,
+      id: toastId,
+      ...(automation
+        ? { automationId: typeof automation === "string" ? automation : automation.id }
+        : {}),
+      stopped: outcomes
+        .filter((o) => o.result.status === "cancelled")
+        .map((o) => {
+          const left = lineLeftAt(o.result);
+          return { title: o.title, ...(left !== undefined ? { lineLeft: left } : {}) };
+        }),
+      summary,
+    });
   } else if (skipped > 0 || tolerated) {
     // toast-policy: explains-outcome — some terminals were skipped or tolerated failures
     toast.info(`Ran automation “${workflowName}” on ${terminalCount(completed)}`, {

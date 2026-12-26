@@ -356,6 +356,39 @@ describe("state, reason and next step", () => {
     expect(steps(tunnelModel(onServer, state, CONTEXT))).toEqual(["Change the port"]);
   });
 
+  it("a port its agent found free there is offered on an agent row (#9051)", () => {
+    const taken = tunnelIn("error", { cause: "portInUse", freePort: 5433 });
+    expect(steps(tunnelModel(tunnel({ host: EDGE }), taken, CONTEXT))).toEqual([
+      "Use 5433",
+      "Change the port",
+    ]);
+    expect(tunnelModel(tunnel({ host: EDGE }), taken, CONTEXT).nextSteps[0]).toEqual({
+      id: "usePort",
+      label: "Use 5433",
+      port: 5433,
+      fix: true,
+    });
+    const away = { ...serverIn("error"), cause: "portInUse", freePort: 2122 } as const;
+    expect(steps(fileServerModel(server({ host: EDGE }), away, CONTEXT))).toEqual([
+      "Use 2122",
+      "Change the port",
+    ]);
+    // Without one (an older agent), choosing a port is the fix.
+    const old = tunnelIn("error", { cause: "portInUse" });
+    expect(steps(tunnelModel(tunnel({ host: EDGE }), old, CONTEXT))).toEqual(["Change the port"]);
+    // This computer's free ports are its own to know, not an agent's word.
+    const here = { ...serverIn("error"), cause: "portInUse", freePort: 9999 } as const;
+    expect(steps(fileServerModel(server(), here, CONTEXT))).toEqual([
+      "Use 8081",
+      "Change the port",
+    ]);
+    // It is for a taken port only.
+    const other = { ...serverIn("error"), cause: "folderMissing", freePort: 2122 } as const;
+    expect(steps(fileServerModel(server({ host: EDGE }), other, CONTEXT))).toEqual([
+      "Choose folder",
+    ]);
+  });
+
   it("only an agent that can be connected is offered", () => {
     const away = tunnelIn("notReachable", { cause: "agentOffline" });
     const gone = { kind: "agent", agentId: "gone" } as const;

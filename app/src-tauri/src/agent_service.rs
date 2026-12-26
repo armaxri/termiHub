@@ -64,6 +64,9 @@ pub fn agent_rpc_client<R: Runtime>(app: &AppHandle<R>) -> Option<Arc<dyn AgentR
 pub struct Reason {
     pub text: String,
     pub cause: Option<ServiceCause>,
+    /// For a port taken on an agent's machine: a port free there, which the
+    /// agent found, for the row's Use-port remedy (#9051).
+    pub free_port: Option<u16>,
 }
 
 impl Reason {
@@ -71,6 +74,7 @@ impl Reason {
         Self {
             text: text.into(),
             cause,
+            free_port: None,
         }
     }
 }
@@ -182,7 +186,17 @@ pub fn agent_start_error(error: &TerminalError, agent: Option<&str>) -> Reason {
             None => format!("Its agent could not start it: {said}"),
         },
     };
-    Reason::new(text, cause)
+    Reason {
+        free_port: match error {
+            TerminalError::AgentPortInUse { free_port, .. }
+                if cause == Some(ServiceCause::PortInUse) =>
+            {
+                Some(*free_port)
+            }
+            _ => None,
+        },
+        ..Reason::new(text, cause)
+    }
 }
 
 /// What the agent said, without the words that only say it came from an agent.
@@ -910,6 +924,18 @@ mod tests {
             None,
         );
         assert_eq!(unnamed.text, "Port 2121 is already in use on its agent.");
+        assert_eq!(port.free_port, None, "an older agent names no free port");
+        // A newer agent names a port free there; the row offers it (#9051).
+        let with_free = agent_start_error(
+            &TerminalError::AgentPortInUse {
+                message: termihub_core::util::service_cause::port_in_use_reason(2121),
+                free_port: 2122,
+            },
+            edge,
+        );
+        assert_eq!(with_free.text, port.text);
+        assert_eq!(with_free.cause, Some(ServiceCause::PortInUse));
+        assert_eq!(with_free.free_port, Some(2122));
         for reason in [port, folder, other, unnamed] {
             assert!(
                 !reason.text.contains("Remote agent error"),

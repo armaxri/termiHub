@@ -23,6 +23,8 @@ import {
   type FanoutOutcome,
   type FanoutTargetStatus,
 } from "./workflowFanout";
+import { refuseRun, terminalReconnecting } from "./runRefusal";
+import { filterConnectedTerminalTabIds } from "../tabQueries";
 import {
   runWorkflowOnTarget,
   workflowTarget,
@@ -295,15 +297,16 @@ export const createWorkflowsSlice: StateCreator<AppState, [], [], WorkflowsSlice
       return;
     }
 
-    // Guard: only run against connected, non-exited terminal sessions. A
+    // Guard: only run against connected terminal sessions (#9029). A
     // multi-target run skips (and reports) the ones that are not connected.
-    const { targets, skipped } = resolveConnectedTargets(state, requested);
+    // The one connected-terminal filter every run uses comes first (#9029).
+    const { targets } = resolveConnectedTargets(
+      state,
+      filterConnectedTerminalTabIds(state, requested)
+    );
+    const skipped = requested.length - targets.length;
     if (targets.length === 0) {
-      toast.error(
-        multi && requested.length > 1
-          ? "None of the selected terminals are connected"
-          : "The target terminal is not connected"
-      );
+      refuseRun(get, workflow, requested);
       return;
     }
 
@@ -457,7 +460,16 @@ export const createWorkflowsSlice: StateCreator<AppState, [], [], WorkflowsSlice
     });
     const outcomes: FanoutOutcome[] = [];
     results.forEach((result, index) => {
-      if (result) outcomes.push({ title: targets[index].title, tabId: targets[index].id, result });
+      if (!result) return;
+      const tabId = targets[index].id;
+      // A dropped link on a terminal that is coming back says so (#9030).
+      const reconnecting = result.status === "failed" && terminalReconnecting(get(), tabId);
+      outcomes.push({
+        title: targets[index].title,
+        tabId,
+        result,
+        ...(reconnecting ? { reconnecting } : {}),
+      });
     });
     toastFanoutSummary(
       workflow.name,

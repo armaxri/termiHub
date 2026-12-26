@@ -37,22 +37,23 @@ const id = (testId: string) => `[data-testid="${testId}"]`;
 const STATES = {
   sidebar: "Which monitors check, from where, and which do not right now?",
   "sidebar--failed":
-    "A monitor stopped after its check failed and one still down: each says why under its row, at rest, with Edit… (and Start once stopped); Stopped differs from Down.",
-  panel: "The monitor page with one open: its actions on its header, and why it does not check.",
+    "A monitor stopped after its check failed and one still down: each says why under its row, at rest, with Edit… (and Start once stopped); Stopped differs from Down. An overdue one says since when it has not checked, in the warning tone.",
+  panel:
+    "The monitor page with one open: its state and actions on its header, and why it does not check.",
   "panel--new":
     "A new monitor's draft: its own heading and Save and start, the URL on a row of its own.",
   "panel--edit":
-    "A saved monitor in the form: titled by its name, Cancel and Save and restart while it runs.",
+    "A saved monitor in the form: titled by its name, Cancel and Save and restart while it runs; its header offers no Edit that would reset the draft.",
   "panel--set-up-again":
-    "termiHub cannot read where one runs: set it up again, choosing where it runs.",
+    "termiHub cannot read where one runs: set it up again, choosing where it runs; the form is headed for what it does.",
   "alert--down":
     "A monitor went down while another view is open: a named toast with Open, and a count on Network tools.",
   "delete--undo":
     "A monitor deleted from its row's menu: gone from the list, a toast naming its checks with Undo.",
   "panel--open-down":
-    "A Down monitor opened from the sidebar: its checks on top, the New monitor form folded; its 503 checks marked failed on the chart and in Recent checks.",
+    "A Down monitor opened from the sidebar: its checks on top with its state, Down, beside its name, the New monitor form folded; its 503 checks marked failed on the chart and in Recent checks.",
   "panel--edit-saved":
-    "An edit saved: the form folded behind New monitor, the edited monitor's checks in view.",
+    "An edit saved: the form folded behind New monitor, the edited monitor's checks in view, its header saying it is Stopped.",
   "panel--new-saved":
     "A new monitor saved and started: the form folded behind New monitor, its checks in view.",
 } as const;
@@ -152,6 +153,15 @@ const STOPPED = {
   paused: false,
   lastResult: ok("stopped"),
   status: "stopped",
+};
+
+/** Runs, but its last check is ten minutes old: overdue (#9039). */
+const OVERDUE = {
+  config: { ...config("overdue", "https://api.staging.example.com/readiness"), name: "Staging" },
+  running: true,
+  paused: false,
+  lastResult: { ...ok("overdue"), timestampMs: AT - 10 * 60_000 },
+  status: "running",
 };
 
 /** A new monitor, as the list has it once Save and start made it (#7999). */
@@ -271,11 +281,14 @@ for (const viewport of WINDOWS) {
           "aria-label",
           /, Offline$/
         );
+        // A stop owed to its gone agent says "Pending", as such a service (#9039).
         await expect(mark(page, "owed")).toHaveAttribute("aria-label", /will be stopped/);
+        await expect(mark(page, "owed")).toHaveText("Pending");
         expect.soft(await tip(page, "lab")).toContain("Raspberry Pi");
         expect.soft(await tip(page, "here")).not.toContain("Checks from");
         expect.soft(await tip(page, "cloud")).toContain("Location unknown");
-        await expect(mark(page, "here")).toHaveCount(0);
+        // Up is the green running dot of a running service (#9039).
+        await expect(mark(page, "here").locator(".status-dot--success")).toHaveCount(1);
         await expect(mark(page, "edge")).toHaveAttribute("aria-label", /^Offline/);
         await expect(mark(page, "cloud")).toHaveAttribute("aria-label", /^Not started/);
         // Nothing to run while a stop is owed: no hover action, only "…".
@@ -305,7 +318,7 @@ for (const viewport of WINDOWS) {
 
       test("sidebar--failed", async ({ page }) => {
         await boot(page, theme, {
-          network_http_monitor_list: [FAILED, DOWN, STOPPED, ...MONITORS],
+          network_http_monitor_list: [FAILED, DOWN, STOPPED, OVERDUE, ...MONITORS],
         });
         // Why it failed and what to do, as a failed Services row says it (#7955).
         await expect(mark(page, "failed")).toHaveAttribute(
@@ -332,11 +345,15 @@ for (const viewport of WINDOWS) {
         await expect(mark(page, "failed").locator("svg[data-icon=failure]")).toHaveCount(1);
         await expect(mark(page, "down")).toHaveText("");
         await expect(mark(page, "down").locator("svg[data-icon=failure]")).toHaveCount(1);
-        // Stopped by the user: the grey stop square and "Stopped", nothing under it.
-        await expect(mark(page, "stopped")).toHaveText("Stopped");
-        await expect(mark(page, "stopped")).toHaveClass(/tree-row-mark--muted/);
-        await expect(mark(page, "stopped").locator("svg[data-icon=stop]")).toHaveCount(1);
+        // Stopped by the user: no mark, as a stopped service (#9039), nothing under it.
+        await expect(mark(page, "stopped")).toHaveCount(0);
         await expect(page.locator(id("monitor-reason-stopped"))).toHaveCount(0);
+        // Overdue: the warning mark, and since when under the row, in the warning tone (#9039).
+        await expect(mark(page, "overdue").locator("svg[data-icon=warning]")).toHaveCount(1);
+        const overdue = page.locator(id("monitor-reason-overdue"));
+        await expect(overdue).toBeVisible();
+        await expect(overdue).toContainText(/^No check since \d{2}:\d{2}\./);
+        await expect(overdue).toHaveAttribute("data-state", "warning");
         // Not started where termiHub cannot read: why, and Set it up again.
         await expect(page.locator(id("monitor-reason-cloud"))).toContainText("cannot read");
         await expect(page.locator(id("monitor-reason-step-setUpAgain-cloud"))).toBeVisible();
@@ -414,6 +431,8 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("http-monitor-start"))).toHaveText("Save and restart");
         await expect(page.locator(id("http-monitor-save"))).toHaveCount(0);
         await expect(page.locator(id("http-monitor-edit-cancel"))).toBeVisible();
+        // It is in the form: the header has no Edit that would reset it (#9093).
+        await expect(page.locator(id("http-monitor-edit"))).toHaveCount(0);
         await page.locator(id("http-monitor-title")).scrollIntoViewIfNeeded();
         await shot(page, "panel--edit", ".network-panel");
       });
@@ -435,6 +454,12 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("http-monitor-reason"))).toContainText("Connection refused");
         await expect(page.locator(id("http-monitor-actions"))).toHaveText(
           /^Edit\s*Start\s*Delete$/
+        );
+        // Its state in its row's word (#9093); Start named Start (WCAG 2.5.3).
+        await expect(page.locator(id("http-monitor-state"))).toHaveText("Stopped");
+        await expect(page.locator(id("http-monitor-resume"))).toHaveAttribute(
+          "aria-label",
+          "Start monitoring Shop health"
         );
         await page.locator(id("http-monitor-title")).scrollIntoViewIfNeeded();
         await shot(page, "panel--edit-saved", ".network-panel");
@@ -469,9 +494,11 @@ for (const viewport of WINDOWS) {
         await page.locator(id("monitor-step-setUpAgain-cloud")).click();
         await expect(page.locator(id("http-monitor-url"))).toHaveValue("https://status.cloud/");
         // A repair screen: what it repairs, where it runs still to choose (round 2).
-        await expect(page.locator(id("http-monitor-title"))).toHaveText(
+        // The form says what it does; the page keeps its name (#9094).
+        await expect(page.locator(id("http-monitor-form-title"))).toHaveText(
           "Set up status.cloud again"
         );
+        await expect(page.locator(id("http-monitor-title"))).toHaveText("HTTP monitor");
         await expect(page.locator(id("http-monitor-run-location"))).toHaveAttribute(
           "data-value",
           ""
@@ -502,6 +529,11 @@ for (const viewport of WINDOWS) {
         await row("down").click();
         await expect(page.locator(id("http-monitor-displayed-title"))).toContainText("Shop");
         await expect(page.locator(".tab", { hasText: "HTTP monitor" })).toHaveCount(1);
+        // The header says Down beside its row's failure mark (#9093).
+        await expect(page.locator(id("http-monitor-state-word"))).toHaveText("Down");
+        await expect(
+          page.locator(`${id("http-monitor-state-mark")} svg[data-icon=failure]`)
+        ).toHaveCount(1);
         // #8206: a monitor that is down draws the failure mark, never the warning triangle.
         const down = page.locator(id("monitor-marker-down"));
         await expect(down).toHaveClass(/tree-row-mark--error/);

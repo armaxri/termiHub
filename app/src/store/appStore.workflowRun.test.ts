@@ -1899,7 +1899,12 @@ describe("appStore — workflow run slice (#1852)", () => {
       await useAppStore.getState().runWorkflow("w1", { targetTabIds: ["tab-b", "missing"] });
 
       expect(sends).toEqual([]);
-      expect(toast.error).toHaveBeenCalledWith("None of the selected terminals are connected");
+      expect(toast.error).toHaveBeenCalledWith(
+        "Couldn't run “Workflow w1”",
+        expect.objectContaining({
+          description: "None of the selected terminals are connected.",
+        })
+      );
     });
 
     it("keeps going after one target fails and names it in the summary", async () => {
@@ -2420,7 +2425,10 @@ describe("appStore — workflow run slice (#1852)", () => {
 
       await useAppStore.getState().runWorkflow("w1", { targetTabIds: ["tab-active"] });
 
-      expect(toast.error).toHaveBeenCalledWith("The target terminal is not connected");
+      expect(toast.error).toHaveBeenCalledWith(
+        "Couldn't run “Workflow w1”",
+        expect.objectContaining({ description: "term is not connected: Not connected." })
+      );
     });
 
     it("cancelWorkflowRun(runId) is a no-op for a run that is not in flight", () => {

@@ -489,6 +489,18 @@ pub enum TerminalError {
     #[error("Remote agent error: {0}")]
     AgentTimeout(String),
 
+    /// An agent refused to start a service or tunnel because its listen port
+    /// is taken on the agent's machine, and named `free_port`, a port free
+    /// there (#9051). Renders exactly like [`TerminalError::RemoteError`]; the
+    /// port is for the row's "Use <port>", never part of the text.
+    #[error("Remote agent error: {message}")]
+    AgentPortInUse {
+        /// What the agent said.
+        message: String,
+        /// A port free on the agent's machine instead.
+        free_port: u16,
+    },
+
     /// A single-file transfer (`session_download` / `session_upload`) was
     /// given a folder as its source (#3944). It is refused before any
     /// transfer starts, so no empty or partial file lands at the destination;
@@ -622,6 +634,7 @@ impl TerminalError {
             TerminalError::AgentUnsupported(_) => C::RemoteError,
             TerminalError::AgentTransportClosed(_) => C::AgentTransportClosed,
             TerminalError::AgentTimeout(_) => C::AgentTimeout,
+            TerminalError::AgentPortInUse { .. } => C::RemoteError,
             TerminalError::Cancelled => C::Cancelled,
             TerminalError::SftpSessionNotFound(_) => C::SftpSessionNotFound,
             TerminalError::TunnelError(_) => C::TunnelError,

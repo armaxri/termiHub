@@ -213,7 +213,7 @@ describe("TerminalToolbarMore (#5756)", () => {
     // The chip's words, so the menu says what a click does.
     expect(row.textContent).toBe("Stop recording");
     expect(row.getAttribute("data-active")).toBe("true");
-    expect(row.querySelector(".lucide-square")).not.toBeNull();
+    expect(row.querySelector(".lucide-stop")).not.toBeNull();
     await act(async () => row.click());
     expect(p.onToggleRecording).toHaveBeenCalledTimes(1);
   });
@@ -296,6 +296,13 @@ describe("TerminalToolbarMore (#5756)", () => {
     render(p);
     act(() => q("terminal-view-active-broadcast")!.click());
     expect(p.onToggleBroadcast).toHaveBeenCalledTimes(1);
+  });
+
+  it("names the source on the broadcast chip of a tab that is not it (#9114)", () => {
+    render(props({ broadcastActive: true, broadcastLabel: "Broadcasting from “router-1”" }));
+    expect(q("terminal-view-active-broadcast")!.textContent).toContain(
+      "Broadcasting from “router-1”"
+    );
   });
 });
 

@@ -1,39 +1,34 @@
 import { Radio } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
-import { useProjectedBroadcast } from "@/store/useProjectedBroadcast";
+import { useBroadcastRoles, type BroadcastRolesView } from "@/store/useBroadcastRoles";
+import { BroadcastTargetRow } from "@/components/Terminal/BroadcastTargetRow";
+import { broadcastPill } from "@/utils/broadcastRole";
 import { getAllTabsAcrossGroupTrees } from "@/store/layoutSelectors";
 import { MenuItem, MenuLabel, MenuSeparator } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { StatusBarMenu } from "./StatusBarMenu";
 
-/** Props for {@link BroadcastTargetRows}. */
-interface BroadcastTargetRowsProps {
-  /** Every participating tab, the source included. */
-  targetTabIds: ReadonlySet<string>;
-}
-
 /**
- * One row per broadcast target: its tab's name and whether it is connected,
- * so the user sees where typed input goes. Choosing a row shows that tab.
- * Read when the menu opens; the menu is short-lived.
+ * One row per broadcast member, the source first (#9114), each with the shared
+ * role badge and what its role means for typed input. Choosing a row shows
+ * that tab. Read when the menu opens; the menu is short-lived.
  */
-function BroadcastTargetRows({ targetTabIds }: BroadcastTargetRowsProps) {
-  const connected = new Set(useAppStore.getState().getBroadcastTargetTabIds());
-  const tabs = getAllTabsAcrossGroupTrees().filter((tab) => targetTabIds.has(tab.id));
+function BroadcastTargetRows({ roles }: { roles: BroadcastRolesView }) {
   const setActiveTab = useAppStore((s) => s.setActiveTab);
+  const tabs = getAllTabsAcrossGroupTrees()
+    .filter((tab) => roles.targetTabIds.has(tab.id) || tab.id === roles.sourceTabId)
+    .sort((a, b) => Number(b.id === roles.sourceTabId) - Number(a.id === roles.sourceTabId));
   return (
     <>
       {tabs.map((tab) => (
-        <MenuItem
+        <BroadcastTargetRow
           key={tab.id}
-          description={connected.has(tab.id) ? "Connected" : "Not connected: input is dropped"}
+          tabId={tab.id}
+          title={tab.title}
+          cue={roles.cueOf(tab.id)}
           onSelect={() => setActiveTab(tab.id, tab.panelId)}
-          data-testid={`broadcast-status-target-${tab.id}`}
-          data-connected={connected.has(tab.id) ? "true" : "false"}
-        >
-          {tab.title}
-        </MenuItem>
+        />
       ))}
     </>
   );
@@ -42,59 +37,47 @@ function BroadcastTargetRows({ targetTabIds }: BroadcastTargetRowsProps) {
 /**
  * Status-bar chip for the active broadcast session (#1957, epic #1954).
  *
- * While broadcast is active it shows the mode plus the live target count
- * (`Broadcast (N terminals)`), driven purely off the broadcast store state from
- * the foundation (#1955). Clicking it opens a menu (#8716) that lists the
- * target terminals, connected or not, and offers "Stop broadcast"; a click
- * alone never ends the broadcast.
- *
- * When every target is disconnected the chip becomes a warning
- * (`Broadcast (0/N connected)`): input is silently dropped by the fan-out until
- * a target reconnects, and this is the only surface that tells the user why.
+ * While broadcast is active it shows the mode plus its reach, from the shared
+ * broadcast roles (#9114): `Broadcast (N terminals)` when every member is
+ * connected, `Broadcast (2/4 connected)` in the warning tone when some are not
+ * (the fan-out skips them), and `Broadcast (0/N connected)` in the error tone
+ * when none is. Clicking it opens a menu (#8716) that lists the members, the
+ * source first, and offers "Stop broadcast"; a click alone never ends the
+ * broadcast.
  *
  * Renders nothing when broadcast is inactive, keeping the status bar
  * uncluttered.
  */
 export function BroadcastStatus() {
-  // Active + membership sourced from the authoritative broadcast region (#2206).
-  const broadcast = useProjectedBroadcast();
-  const broadcastActive = broadcast.active;
-  // Total participating tabs (includes the source).
-  const totalTargets = broadcast.targetTabIds.size;
-  // Connected subset — the connected-terminal fan-out filter stays on appStore
-  // (it needs the live tab/session state) and returns `[]` when the region is
-  // inactive; returning a number keeps re-renders limited to real count changes.
-  const connectedTargets = useAppStore((s) => s.getBroadcastTargetTabIds().length);
+  const roles = useBroadcastRoles();
   const stopBroadcast = useAppStore((s) => s.stopBroadcast);
 
-  if (!broadcastActive) return null;
+  if (!roles.active) return null;
 
-  const isWarning = connectedTargets === 0;
-  const label = isWarning
-    ? `Broadcast (0/${totalTargets} connected)`
-    : `Broadcast (${totalTargets} terminals)`;
-  const tooltip = isWarning
-    ? "Broadcast is active but no targets are connected: input is dropped until one reconnects. Click to see the targets or stop."
-    : "Broadcasting typed input to every target. Click to see the targets or stop.";
+  const pill = broadcastPill(roles.reach);
+  const toneClass =
+    pill.tone === "none"
+      ? " status-bar__item--broadcast-warning"
+      : pill.tone === "partial"
+        ? " status-bar__item--broadcast-partial"
+        : "";
 
   return (
     <StatusBarMenu
-      label={tooltip}
+      label={pill.tooltip}
       testId="broadcast-status"
-      className={`status-bar__item--broadcast${
-        isWarning ? " status-bar__item--broadcast-warning" : ""
-      }`}
+      className={`status-bar__item--broadcast${toneClass}`}
       menuTestId="broadcast-status-menu"
       width="wide"
       value={
         <>
           <Radio size={ICON_SIZE.xs} aria-hidden />
-          <span className="status-bar__label">{label}</span>
+          <span className="status-bar__label">{pill.label}</span>
         </>
       }
     >
       <MenuLabel>Sending typed input to</MenuLabel>
-      <BroadcastTargetRows targetTabIds={broadcast.targetTabIds} />
+      <BroadcastTargetRows roles={roles} />
       <MenuSeparator />
       <MenuItem
         icon={<MEANING_ICONS.stop size={ICON_SIZE.sm} aria-hidden />}

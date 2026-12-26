@@ -220,8 +220,8 @@ describe("ConnectProgress", () => {
       expect(step?.querySelector("svg.lucide-x")).not.toBeNull();
       expect(q(".ui-connect-progress__error")).not.toBeNull();
     } else {
-      expect(badge?.querySelector("svg.lucide-square")).not.toBeNull();
-      expect(step?.querySelector("svg.lucide-square")).not.toBeNull();
+      expect(badge?.querySelector("svg.lucide-stop")).not.toBeNull();
+      expect(step?.querySelector("svg.lucide-stop")).not.toBeNull();
       expect(q(".ui-connect-progress__error")).toBeNull();
     }
   });

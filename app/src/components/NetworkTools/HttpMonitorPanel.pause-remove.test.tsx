@@ -142,13 +142,14 @@ describe("HttpMonitorPanel — pause/resume + stop vs remove (#1147 gaps #5, #6)
     expect(networkHttpMonitorResume).toHaveBeenCalledWith("mon-1");
   });
 
-  it("a stopped monitor stays listed and exposes a Resume control", async () => {
+  it("a stopped monitor stays listed and exposes a Start control", async () => {
     vi.mocked(networkHttpMonitorList).mockResolvedValue([makeMonitor("mon-1", { running: false })]);
     await renderPanel();
 
     expect(container.querySelector('[data-testid="http-monitor-displayed-title"]')).not.toBeNull();
+    // Named for the verb it shows (#9093).
     expect(
-      container.querySelector('[aria-label="Resume monitoring https://example.com"]')
+      container.querySelector('[aria-label="Start monitoring https://example.com"]')
     ).not.toBeNull();
   });
 
@@ -162,7 +163,7 @@ describe("HttpMonitorPanel — pause/resume + stop vs remove (#1147 gaps #5, #6)
     const removeBtn = container.querySelector<HTMLButtonElement>(
       '[data-testid="http-monitor-delete"]'
     );
-    expect(resumeBtn?.getAttribute("aria-label")).toBe("Resume monitoring https://example.com");
+    expect(resumeBtn?.getAttribute("aria-label")).toBe("Start monitoring https://example.com");
     expect(removeBtn?.getAttribute("aria-label")).toBe("Delete monitor https://example.com");
 
     await act(async () => {

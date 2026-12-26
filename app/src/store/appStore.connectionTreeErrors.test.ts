@@ -257,7 +257,7 @@ describe("connectionTree — bulkAddConnections guard + toasts", () => {
   it("uses the singular noun when importing exactly one connection", async () => {
     useAppStore.getState().bulkAddConnections([makeConnection()]);
     await flush();
-    expect(toastMock.success).toHaveBeenCalledWith(
+    expect(toastMock.info).toHaveBeenCalledWith(
       "Imported 1 connection into Connections",
       expect.objectContaining({ testId: "connection-import-result-toast" })
     );

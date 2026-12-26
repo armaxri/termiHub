@@ -7,6 +7,8 @@ import { rowTooltip } from "@/utils/rowTooltip";
 import { wordMark } from "@/components/Sidebar/wordMark";
 import type { TreeRowMarkWord } from "@/components/Sidebar/TreeListRow";
 import type { RowReason } from "@/components/Sidebar/RowReasonLine";
+import type { RunState } from "@/components/Sidebar/runStateMark";
+import { formatTimeOfDay } from "@/utils/formatters";
 
 /** The URL as a row shows it when the monitor has no name: without its scheme. */
 function shortMonitorUrl(url: string): string {
@@ -166,6 +168,41 @@ export function monitorFailureSteps(
   return { edit: true, start: !monitor.running && runs.resume };
 }
 
+/**
+ * The service state whose mark a monitor in state `kind` shows (#9039): a
+ * monitor is a long-running job like a service, so it is marked by the same
+ * rule. Up is the green running dot; stopped by the user is no mark; checking,
+ * starting and stopping are each the spinner with their own word; down and
+ * not started are the failure mark; overdue is the warning mark (it runs but
+ * its reading is old); its agent gone is "Offline". `null` for the two states
+ * a service has no twin for: paused and stopped after a failed check, which
+ * keep their own word marks (#8333). `stopOwed`: its stop waits for its agent,
+ * "Pending" as such a service's (#8414).
+ */
+export function monitorRunState(kind: MonitorStateKind, stopOwed = false): RunState | null {
+  if (kind === "stopping" && stopOwed) return "stopPending";
+  switch (kind) {
+    case "up":
+      return "running";
+    case "stopped":
+      return "stopped";
+    case "checking":
+    case "starting":
+    case "stopping":
+      return kind;
+    case "down":
+    case "notStarted":
+      return "failed";
+    case "overdue":
+      return "failing";
+    case "agentOffline":
+      return "offline";
+    case "paused":
+    case "lastCheckFailed":
+      return null;
+  }
+}
+
 /** The word a monitor's mark shows at rest (#8163); the others show an icon. */
 const MARK_WORDS: Partial<Record<MonitorStateKind, TreeRowMarkWord>> = {
   // Its agent is gone: the word a service under that agent shows (#8146).
@@ -185,11 +222,10 @@ export function monitorMarkWord(kind: MonitorStateKind): TreeRowMarkWord | undef
 /**
  * What the row's mark says (#8163): its state word with why, e.g. "Offline:
  * …", "Last check failed: connection refused", or that the reading is out of
- * date. `null` while it is up: the row shows no mark then.
+ * date; "Up" beside the green dot (#9039).
  */
-export function monitorMarkText(monitor: HttpMonitorState, now: number): string | null {
+export function monitorMarkText(monitor: HttpMonitorState, now: number): string {
   const marker = monitorRowMarker(monitor, now);
-  if (marker.kind === "up") return null;
   const detail =
     marker.kind === "overdue"
       ? tf("monitor.marker.overdueDetail", {
@@ -215,7 +251,7 @@ export function monitorRowTooltip(
 ): string[] {
   const { config, lastResult } = monitor;
   return rowTooltip({
-    state: monitorMarkText(monitor, now) ?? monitor.reason,
+    state: monitorMarkText(monitor, now),
     facts: [
       config.description?.trim(),
       [
@@ -252,10 +288,23 @@ const REASON_KINDS: ReadonlySet<MonitorStateKind> = new Set([
 ]);
 
 /**
+ * An overdue monitor's line under its row (#9039), at rest, in the warning
+ * tone, as a running service that fails says it (#9037): since when it has
+ * not checked. It runs, so nothing to start.
+ */
+function overdueReason(monitor: HttpMonitorState): RowReason<MonitorReasonStepId> | null {
+  const last = monitor.lastResult;
+  if (!last) return null;
+  const time = formatTimeOfDay(last.timestampMs);
+  return { text: tf("monitor.reason.overdue", { time }), steps: [], tone: "warning" };
+}
+
+/**
  * What a failed monitor's row says under it (#8333), on the sidebar's one
  * failed-row line, as a failed agent's row does: why, readable at rest, and
  * what helps: its next step (Set it up again), Edit… and, when it is
- * stopped, Start. `null` for every other state: those say all in their mark.
+ * stopped, Start. An overdue one says since when it has not checked (#9039).
+ * `null` for every other state: those say all in their mark.
  */
 export function monitorReasonLine(
   monitor: HttpMonitorState,
@@ -264,6 +313,7 @@ export function monitorReasonLine(
   agentConnected: boolean
 ): RowReason<MonitorReasonStepId> | null {
   const { kind } = monitorRowMarker(monitor, now);
+  if (kind === "overdue") return overdueReason(monitor);
   if (!REASON_KINDS.has(kind)) return null;
   const text = monitor.reason ?? monitorFailure(monitor);
   if (!text) return null;

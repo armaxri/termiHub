@@ -250,6 +250,12 @@ pub struct TunnelState {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(type = "number", optional))]
     pub waits_until_ms: Option<i64>,
+    /// When its listen port is taken on the agent it runs on: a port free
+    /// there, which that agent found, for the row's Use-port remedy (#9051).
+    /// Older agents find none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub free_port: Option<u16>,
 }
 
 impl TunnelState {
@@ -267,6 +273,7 @@ impl TunnelState {
             tunnel_id,
             status,
             cause: reason.as_ref().and_then(|reason| reason.cause),
+            free_port: reason.as_ref().and_then(|reason| reason.free_port),
             error: reason.map(|reason| reason.text),
             stats,
             bound_on: None,
@@ -536,6 +543,7 @@ mod tests {
             reachable_from: Some(ReachableFrom::AgentOnly),
             restart_pending: false,
             waits_until_ms: None,
+            free_port: None,
         };
         let json = serde_json::to_value(&state).unwrap();
         assert_eq!(json["boundOn"], "build-box");
