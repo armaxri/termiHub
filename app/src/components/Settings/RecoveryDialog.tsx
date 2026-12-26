@@ -13,17 +13,13 @@
  * When both kinds occur, each gets its own heading.
  */
 
-import { useState } from "react";
 import { FolderOpen } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { Modal, Button, Disclosure, InlineStatus } from "@/components/ui";
 import { RecoveryWarning } from "@/types/connection";
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { useAppStore } from "@/store/appStore";
-import { getConfigDir, localOpenFolder } from "@/services/api";
-import { errorMessage } from "@/utils/errorMessage";
-import { frontendWarn } from "@/utils/frontendLog";
 import { fileManagerActionLabel } from "@/utils/platform";
+import { useNewerDataActions } from "./useNewerDataActions";
 import "./RecoveryDialog.css";
 
 interface RecoveryDialogProps {
@@ -68,9 +64,7 @@ function WarningList({ warnings, testId }: { warnings: RecoveryWarning[]; testId
 }
 
 export function RecoveryDialog({ open, onOpenChange, warnings }: RecoveryDialogProps) {
-  const checkForUpdates = useAppStore((s) => s.checkForUpdates);
-  const openOverlayView = useAppStore((s) => s.openOverlayView);
-  const [folderError, setFolderError] = useState<string | null>(null);
+  const { getLatest: openUpdates, showDataFolder, folderError } = useNewerDataActions();
 
   if (warnings.length === 0) return null;
 
@@ -83,22 +77,9 @@ export function RecoveryDialog({ open, onOpenChange, warnings }: RecoveryDialogP
   const title =
     recovered.length > 0 ? "Configuration recovery" : "This termiHub is older than your data";
 
-  // The same manual check as About ▸ Check for updates; the Updates view then
-  // shows its result with the download or install action (#8409).
   const getLatest = () => {
     onOpenChange(false);
-    void checkForUpdates(true);
-    openOverlayView("updates");
-  };
-
-  const showDataFolder = async () => {
-    setFolderError(null);
-    try {
-      await localOpenFolder(await getConfigDir());
-    } catch (err) {
-      frontendWarn("settings", `opening the data folder failed: ${errorMessage(err)}`);
-      setFolderError(`Couldn't open the folder: ${errorMessage(err)}`);
-    }
+    openUpdates();
   };
 
   return (
