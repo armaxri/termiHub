@@ -68,7 +68,7 @@ import { SettingsCategory, CATEGORIES, CATEGORY_GROUPS } from "./settingsRegistr
 import { isChangedFilterQuery, rankMatchingCategories, searchSettings } from "./settingsRegistry";
 import { namesSetting, SETTINGS_REGISTRY } from "./settingsRegistry";
 import { useSettingsChanges, withChangedFilter } from "./useSettingsChanges";
-import { SettingsPageReset } from "./SettingsPageReset";
+import { KEYBOARD_PAGE_RESET_HINT, SettingsPageReset } from "./SettingsPageReset";
 import { SettingsResetContext, type SettingsResetApi } from "./settingsResetUndo";
 import { loadNativePluginsEnabled, useKnownNativePluginsEnabled } from "./nativePluginGateState";
 import { ANCHOR_CONTROLS, flashSettingsAnchor } from "./settingsAnchors";
@@ -960,6 +960,8 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
           <SettingsPageReset
             label={CATEGORIES.find((c) => c.id === activeCategory)?.label ?? "Settings"}
             ids={changes.pageResetIds}
+            shortcutActions={changes.pageShortcutActions}
+            hint={activeCategory === "keyboard" ? KEYBOARD_PAGE_RESET_HINT : undefined}
             onChange={handleSettingsChange}
             onDone={focusActiveTab}
           />

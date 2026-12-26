@@ -322,10 +322,10 @@ export function KeybindingRow({
             // The one state worth a tag (#6698): the page's legend says every
             // other row uses its default, so unchanged rows stay quiet (#6561).
             <span
-              className="keyboard-settings__custom-tag"
-              data-testid={`keybinding-custom-${binding.action}`}
+              className="keyboard-settings__changed-tag"
+              data-testid={`keybinding-changed-${binding.action}`}
             >
-              Custom
+              Changed
             </span>
           )}
           {pairNote && (

@@ -1069,7 +1069,6 @@ const ROTATE_CCW_ALLOWED: string[] = [
   // Reset to default: settings, file types, keys, the plugin index, a layout,
   // the zoom, the terminal text and a serial line pulse.
   path.join("components", "Settings", "FileTypeSettings.tsx"),
-  path.join("components", "Settings", "KeyboardSettings.tsx"),
   path.join("components", "Settings", "PluginIndexUrlOverride.tsx"),
   path.join("components", "Settings", "SettingDefaultMarker.tsx"),
   // Reset this page: a Settings page's changed settings (#8912).

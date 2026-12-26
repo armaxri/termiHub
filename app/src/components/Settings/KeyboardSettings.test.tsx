@@ -78,11 +78,11 @@ describe("KeyboardSettings", () => {
     }
   });
 
-  it("renders reset all button once a shortcut is custom", async () => {
+  it("leaves resetting every shortcut to the page's Reset this page (#8985)", async () => {
     unbindAction("toggle-sidebar");
     await renderComponent();
     const resetBtn = container.querySelector('[data-testid="keyboard-settings-reset-all"]');
-    expect(resetBtn).not.toBeNull();
+    expect(resetBtn).toBeNull();
   });
 
   it("renders export HTML button", async () => {
