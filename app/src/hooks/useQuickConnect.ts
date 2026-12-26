@@ -9,7 +9,9 @@ import {
   parseHostQuery,
   parseQuickConnect,
   quickConnectConfig,
+  quickConnectUserError,
   type HostQuery,
+  type QuickConnectDefaults,
 } from "@/utils/quickConnect";
 import { sessionHistoryTitle } from "@/utils/sessionHistoryTitle";
 import { useConnectSavedConnection } from "./useConnectSavedConnection";
@@ -39,6 +41,17 @@ export function useOpenUnsavedConnection(): (
   );
 }
 
+/**
+ * What a quick connect starts from (#9356): the registered SSH type and
+ * Settings' connection defaults, so it gets the same method, Default SSH key
+ * and Default user a new SSH connection gets in the editor.
+ */
+export function useQuickConnectDefaults(): QuickConnectDefaults {
+  const sshType = useAppStore((s) => s.connectionTypes.find((ct) => ct.typeId === "ssh"));
+  const settings = useProjectedSettings();
+  return useMemo(() => ({ sshType, settings }), [sshType, settings]);
+}
+
 /** What a search that reads as a host offers (#6685, #8467). */
 export interface HostQueryActions {
   /** The host the search names, or `null` when it does not read as one. */
@@ -58,17 +71,23 @@ export interface HostQueryActions {
  */
 export function useHostQueryActions(query: string): HostQueryActions {
   const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
-  const defaultUser = useProjectedSettings().defaultUser;
+  const defaults = useQuickConnectDefaults();
   const openUnsaved = useOpenUnsavedConnection();
   const hostQuery = useMemo(() => parseHostQuery(query), [query]);
 
   const connect = useCallback(() => {
     if (!hostQuery) return;
-    const target = parseQuickConnect(query, defaultUser);
+    const target = parseQuickConnect(query, defaults.settings.defaultUser);
     if (!target) return;
-    const config = quickConnectConfig(target);
+    // Never sign in with an empty user name (#9356).
+    const noUser = quickConnectUserError(target);
+    if (noUser) {
+      toast.error(noUser);
+      return;
+    }
+    const config = quickConnectConfig(target, defaults);
     void openUnsaved(config, sessionHistoryTitle("ssh", config));
-  }, [hostQuery, query, defaultUser, openUnsaved]);
+  }, [hostQuery, query, defaults, openUnsaved]);
 
   const saveAsNew = useCallback(() => {
     if (!hostQuery) return;

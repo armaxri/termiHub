@@ -1,6 +1,8 @@
 import ipaddr from "ipaddr.js";
 import { parseHostPort } from "@/utils/parseHostPort";
 import type { ConnectionConfig } from "@/types/terminal";
+import type { ConnectionTypeInfo } from "@/services/api";
+import { buildTypeDefaults } from "@/components/ConnectionEditor/connectionTypeDefaults";
 
 export interface QuickConnectTarget {
   username?: string;
@@ -8,16 +10,44 @@ export interface QuickConnectTarget {
   port: number;
 }
 
+/** The outcome of {@link parseQuickConnectInput}: a target, or why there is none. */
+export type QuickConnectParse =
+  | { ok: true; target: QuickConnectTarget }
+  | { ok: false; error: string };
+
+/** No host was typed (`""`, `ops@`). */
+export const QUICK_CONNECT_NO_HOST = "Enter a host to connect to, e.g. user@host or host:port";
+/** A typed port that is not a number from 1 to 65535 (`db01:99999`, `db01:abc`). */
+export const QUICK_CONNECT_BAD_PORT = "Port must be a number from 1 to 65535";
+/** Whitespace inside the host (`db 01`). */
+export const QUICK_CONNECT_HOST_SPACE = "A host can't contain spaces";
+/** Whitespace inside the user (`my user@db01`). */
+export const QUICK_CONNECT_USER_SPACE = "A user name can't contain spaces";
+/** Neither `user@` nor Settings ▸ Default user names a user (#9356). */
+export const QUICK_CONNECT_NO_USER = "Add user@ or set a default user in Settings";
+
 /**
- * Parse a quick-connect string into an SSH target.
+ * Whether `rest` (the text after any `user@`) names a port that
+ * {@link parseHostPort} did not take: `[v6]:x`, or `host:x` with one colon.
+ * A bare IPv6 address (two or more colons, no brackets) names none.
+ */
+function namesPort(rest: string): boolean {
+  if (rest.startsWith("[")) return /^\[[^\]]*\]:/.test(rest);
+  const colons = rest.split(":").length - 1;
+  return colons === 1;
+}
+
+/**
+ * Parse a quick-connect string into an SSH target, or say why it is not one.
  *
  * Grammar: `[user "@"] host [":" port]`. When the user is omitted the caller's
- * `defaultUser` is used; when the port is omitted 22 is assumed. Returns `null`
- * when the input has no host part.
+ * `defaultUser` is used; when the port is omitted 22 is assumed. Refused, with
+ * a reason for the field: no host, a port outside 1–65535 or not a number
+ * (never folded into the host, #9356), and whitespace inside the user or host.
  */
-export function parseQuickConnect(input: string, defaultUser?: string): QuickConnectTarget | null {
+export function parseQuickConnectInput(input: string, defaultUser?: string): QuickConnectParse {
   const trimmed = input.trim();
-  if (!trimmed) return null;
+  if (!trimmed) return { ok: false, error: QUICK_CONNECT_NO_HOST };
 
   let userPart: string | undefined;
   let rest = trimmed;
@@ -28,21 +58,66 @@ export function parseQuickConnect(input: string, defaultUser?: string): QuickCon
     rest = trimmed.slice(atIndex + 1).trim();
   }
 
-  if (!rest) return null;
+  if (!rest) return { ok: false, error: QUICK_CONNECT_NO_HOST };
+  if (userPart && /\s/.test(userPart)) return { ok: false, error: QUICK_CONNECT_USER_SPACE };
 
   const { host, port } = parseHostPort(rest);
-  if (!host) return null;
+  if (port === null && namesPort(rest)) return { ok: false, error: QUICK_CONNECT_BAD_PORT };
+  if (!host) return { ok: false, error: QUICK_CONNECT_NO_HOST };
+  if (/\s/.test(host)) return { ok: false, error: QUICK_CONNECT_HOST_SPACE };
 
   const username = userPart || defaultUser?.trim() || undefined;
-  return { username, host, port: port ?? 22 };
+  return { ok: true, target: { username, host, port: port ?? 22 } };
 }
 
-/** Build an SSH {@link ConnectionConfig} from a parsed quick-connect target. */
-export function quickConnectConfig(target: QuickConnectTarget): ConnectionConfig {
-  const config: Record<string, unknown> = {
-    host: target.host,
-    port: target.port,
-  };
+/**
+ * {@link parseQuickConnectInput} without the reason: the target, or `null`
+ * when the input is not one.
+ */
+export function parseQuickConnect(input: string, defaultUser?: string): QuickConnectTarget | null {
+  const parsed = parseQuickConnectInput(input, defaultUser);
+  return parsed.ok ? parsed.target : null;
+}
+
+/**
+ * Why a target cannot be connected to yet, or `null` (#9356): with no user an
+ * SSH sign-in would silently send an empty user name.
+ */
+export function quickConnectUserError(target: QuickConnectTarget): string | null {
+  return target.username ? null : QUICK_CONNECT_NO_USER;
+}
+
+/** What a quick connect starts from besides the target (#9356). */
+export interface QuickConnectDefaults {
+  /** The registered SSH connection type, when the registry has loaded. */
+  sshType?: ConnectionTypeInfo;
+  /** Settings' connection defaults (Default user, Default SSH key, …). */
+  settings: Parameters<typeof buildTypeDefaults>[1];
+}
+
+/**
+ * Build an SSH {@link ConnectionConfig} from a parsed quick-connect target.
+ *
+ * It starts from the defaults a new SSH connection gets in the editor
+ * ({@link buildTypeDefaults}): method SSH key with a blank Key path (the
+ * default identity files), Settings' Default SSH key and Default user, then
+ * overlays the typed host, port and user. Before the SSH type is known it
+ * still sets the SSH key method and the Default SSH key, so the backend never
+ * falls back to password auth with an empty secret (#9356).
+ */
+export function quickConnectConfig(
+  target: QuickConnectTarget,
+  defaults: QuickConnectDefaults = { settings: {} }
+): ConnectionConfig {
+  const { sshType, settings } = defaults;
+  const config: Record<string, unknown> = sshType ? buildTypeDefaults(sshType, settings) : {};
+  if (!sshType) {
+    if (settings.defaultUser?.trim()) config.username = settings.defaultUser.trim();
+    if (settings.defaultSshKeyPath) config.keyPath = settings.defaultSshKeyPath;
+  }
+  if (typeof config.authMethod !== "string" || !config.authMethod) config.authMethod = "key";
+  config.host = target.host;
+  config.port = target.port;
   if (target.username) config.username = target.username;
   return { type: "ssh", config };
 }

@@ -2,10 +2,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { QuickConnectBar } from "./QuickConnectBar";
-import { toast } from "@/components/ui";
 import { withTooltip } from "@/test/tooltip";
 import type { SessionHistoryEntry } from "@/types/sessionHistory";
 import type { ConnectionConfig } from "@/types/terminal";
+import type { QuickConnectDefaults } from "@/utils/quickConnect";
 
 function sshEntry(overrides: Partial<SessionHistoryEntry> = {}): SessionHistoryEntry {
   return {
@@ -48,11 +48,23 @@ function focusInput() {
   });
 }
 
-function render(history: SessionHistoryEntry[], onConnect = vi.fn()) {
+function render(
+  history: SessionHistoryEntry[],
+  onConnect = vi.fn(),
+  defaults?: QuickConnectDefaults
+) {
   act(() => {
-    root.render(withTooltip(<QuickConnectBar history={history} onConnect={onConnect} />));
+    root.render(
+      withTooltip(<QuickConnectBar history={history} onConnect={onConnect} defaults={defaults} />)
+    );
   });
   return onConnect;
+}
+
+function pressEnter() {
+  act(() => {
+    input().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  });
 }
 
 describe("QuickConnectBar", () => {
@@ -81,7 +93,7 @@ describe("QuickConnectBar", () => {
 
   it("parses an explicit port from host:port", () => {
     const onConnect = render([]);
-    typeInto("gw:2222");
+    typeInto("ops@gw:2222");
     act(() => query("quick-connect-submit")?.click());
     const [config] = onConnect.mock.calls[0] as [ConnectionConfig];
     expect(config.config).toMatchObject({ host: "gw", port: 2222 });
@@ -89,7 +101,7 @@ describe("QuickConnectBar", () => {
 
   it("submits on Enter and clears the input afterward", () => {
     const onConnect = render([]);
-    typeInto("host1");
+    typeInto("ops@host1");
     act(() => {
       input().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     });
@@ -97,13 +109,65 @@ describe("QuickConnectBar", () => {
     expect(input().value).toBe("");
   });
 
-  it("shows a toast and does not connect when the input has no host", () => {
-    const errorSpy = vi.spyOn(toast, "error").mockImplementation(() => "id");
+  it("shows the reason under the field and does not connect when the input has no host", () => {
     const onConnect = render([]);
     typeInto("   ");
     act(() => query("quick-connect-submit")?.click());
     expect(onConnect).not.toHaveBeenCalled();
-    expect(errorSpy).toHaveBeenCalledTimes(1);
+    expect(query("quick-connect-error")?.textContent).toContain("Enter a host to connect to");
+  });
+
+  describe("inline validation (#9356)", () => {
+    it("Enter on a bad port shows the reason inline and does not connect", () => {
+      const onConnect = render([]);
+      typeInto("ops@db01:99999");
+      pressEnter();
+      expect(onConnect).not.toHaveBeenCalled();
+      const error = query("quick-connect-error");
+      expect(error?.textContent).toBe("Port must be a number from 1 to 65535");
+      expect(error?.getAttribute("role")).toBe("alert");
+      expect(input().getAttribute("aria-invalid")).toBe("true");
+      expect(input().getAttribute("aria-describedby")).toBe(error?.id);
+      // The typed text stays so it can be corrected.
+      expect(input().value).toBe("ops@db01:99999");
+    });
+
+    it("refuses a target with no user and no Default user", () => {
+      const onConnect = render([]);
+      typeInto("db01");
+      pressEnter();
+      expect(onConnect).not.toHaveBeenCalled();
+      expect(query("quick-connect-error")?.textContent).toBe(
+        "Add user@ or set a default user in Settings"
+      );
+    });
+
+    it("clears the reason once the text changes", () => {
+      render([]);
+      typeInto("db 01");
+      pressEnter();
+      expect(query("quick-connect-error")).not.toBeNull();
+      typeInto("ops@db01");
+      expect(query("quick-connect-error")).toBeNull();
+      expect(input().hasAttribute("aria-invalid")).toBe(false);
+      expect(input().hasAttribute("aria-describedby")).toBe(false);
+    });
+
+    it("connects with the SSH key method and Settings' defaults", () => {
+      const onConnect = render([], vi.fn(), {
+        settings: { defaultUser: "deploy", defaultSshKeyPath: "~/.ssh/id_work" },
+      });
+      typeInto("db01");
+      pressEnter();
+      const [config] = onConnect.mock.calls[0] as [ConnectionConfig];
+      expect(config.config).toMatchObject({
+        host: "db01",
+        port: 22,
+        username: "deploy",
+        authMethod: "key",
+        keyPath: "~/.ssh/id_work",
+      });
+    });
   });
 
   it("does not render suggestions until the input is focused with a query", () => {
