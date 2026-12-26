@@ -25,7 +25,7 @@ import { failureListText, type NamedFailure } from "@/utils/failureList";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
 import { revealConnectionRow } from "@/utils/revealConnectionRow";
-import { deferDelete, isDeleteUndone, showUndoToast, UNDO_WINDOW_MS } from "@/utils/undoableDelete";
+import { deferDelete, isDeleteUndone, showUndoToast } from "@/utils/undoableDelete";
 
 type FolderLink = Pick<ConnectionFolder, "id" | "name" | "parentId">;
 
@@ -122,7 +122,8 @@ function once(handler: () => void): () => void {
 }
 
 /**
- * Raise the import result with its Show and Undo buttons. When some
+ * Raise the import result: an undo offer like every other one (#9110), with
+ * Undo as its button and Show as the link under the message. When some
  * connections could not be saved (#7197) it is one failure toast instead:
  * "Imported 9 of 12 connections into Work", which of the rest failed and why.
  * Its main button is "Retry 3" (#9021), because what is left to do is the 3
@@ -157,18 +158,19 @@ export function showImportResultToast({
       }),
       reason: tf("import.connections.partial.reason", { count: failures.length, list }),
       details,
-      ...(retry ? { action: retry, cancel: undo, link: show } : { action: undo, cancel: show }),
+      // toast-decline: undo — takes back the connections the import saved
+      ...(retry ? { action: retry, cancel: undo, link: show } : { action: undo, link: show }),
       testId: "connection-import-result-toast",
     });
     return;
   }
-  // toast-policy: off-screen — the import runs from Settings, off the connection tree; it offers Undo
-  toast.success(message ?? importResultMessage(count, destination), {
-    details: notes && notes.length > 0 ? notes : undefined,
-    duration: UNDO_WINDOW_MS,
+  // One undo look (#9110): the info glyph and one Undo button; Show is the link.
+  showUndoToast(message ?? importResultMessage(count, destination), {
+    details: notes,
     testId: "connection-import-result-toast",
-    cancel: show,
-    action: undo,
+    undoTestId: undo.testId,
+    link: show,
+    onUndo: undo.onClick,
   });
 }
 

@@ -448,9 +448,9 @@ export function reportAgentUpdateFailure(
     testId: `${options.testId}-${kind}`,
     retry: copy.retryable ? options.onRetry : undefined,
     retryTestId: `${options.testId}-retry`,
-    // The next step's own action leads; the log is the secondary one.
+    // The next step's own action leads; the log is the link under it (#9110).
     action: setup ?? diagnostics,
-    cancel: setup ? diagnostics : undefined,
+    link: setup ? diagnostics : undefined,
   });
 }
 
