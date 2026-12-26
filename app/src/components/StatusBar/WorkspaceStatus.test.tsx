@@ -92,13 +92,14 @@ describe("WorkspaceStatus (#6523)", () => {
   const menuItem = (testId: string) =>
     document.querySelector<HTMLElement>(`[data-testid="${testId}"]`)!;
 
-  it("offers Show workspaces and Leave workspace in its menu (#8543)", async () => {
+  it("offers Show workspaces, Update and Leave workspace in its menu (#8543, #8956)", async () => {
     useAppStore.setState({ activeWorkspaceName: "sshtest" });
     render();
     const menu = await openMenu();
     expect(menu).not.toBeNull();
     expect([...menu.querySelectorAll('[role="menuitem"]')].map((el) => el.textContent)).toEqual([
       "Show workspaces",
+      "Update “sshtest”",
       "Leave workspace",
     ]);
   });
