@@ -88,6 +88,8 @@ fn backend_default_must_be_stated_in_the_help() {
 }
 
 /// Every schema the editor can show, from every backend compiled in.
+// Each push is gated on its backend feature, so a `vec![]` literal cannot hold them.
+#[allow(clippy::vec_init_then_push)]
 fn all_schemas() -> Vec<(&'static str, SettingsSchema)> {
     #[allow(unused_imports)]
     use crate::connection::ConnectionType;
