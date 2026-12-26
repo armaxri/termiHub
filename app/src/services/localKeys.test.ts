@@ -43,6 +43,8 @@ const FILE_CONTEXTS: Record<string, LocalKeyContextId[]> = {
   "components/Terminal/StripTab.tsx": ["tab"],
   "components/Terminal/TabGroupChips.tsx": ["tabGroupChip"],
   "components/Settings/SettingsSearch.tsx": ["settings"],
+  // Leftover saved secrets list its rows like the connection tree (#9321).
+  "components/Settings/SavedConnectionSecretsSettings.tsx": ["treeRow"],
   "components/ui/SidebarSearch.tsx": ["sidebarSearch"],
   "components/Terminal/TerminalSearchBar.tsx": ["terminalSearch"],
   "components/TransferView/TransferView.tsx": ["transferList"],
@@ -59,6 +61,7 @@ const DYNAMIC_VALUES: Record<string, () => string[]> = {
   "treeRowKeyShortcuts({ rename: true, delete: true })": () => [
     treeRowKeyShortcuts({ rename: true, delete: true }),
   ],
+  "treeRowKeyShortcuts({ delete: true })": () => [treeRowKeyShortcuts({ delete: true })],
   shortcuts: () => Object.values(SERVICE_ROW_SHORTCUTS),
   "stepKeyShortcuts()": () => [stepKeyShortcuts(true), stepKeyShortcuts(false)],
   // Checked where each surface passes its keys in as `ariaKeyShortcuts=`.
