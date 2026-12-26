@@ -6,6 +6,7 @@ const state = {
   clearLastSession: vi.fn(async () => {}),
   restoreLastSession: vi.fn(async () => true),
   promptRestore: vi.fn(async () => {}),
+  deferRestorePrompt: vi.fn(),
 };
 
 vi.mock("./appStore", () => ({ useAppStore: { getState: () => state } }));
@@ -16,6 +17,7 @@ vi.mock("@/services/api", () => ({
   getCrashReportNotice: vi.fn(),
   acknowledgeCrashReports: vi.fn(async () => {}),
 }));
+vi.mock("@/components/ui", () => ({ toast: { info: vi.fn() } }));
 const settings = { showCrashReportNotice: undefined as boolean | undefined };
 vi.mock("./settingsBridge", () => ({ currentSettingsView: () => settings }));
 
@@ -25,7 +27,9 @@ import type { CrashReportNotice } from "@/types/diagnostics";
 import { summarizeLastSession } from "@/utils/restoreMode";
 import type { LastSession } from "@/types/lastSession";
 import { useStartupRestoreStore } from "@/utils/startupRestore";
-import { runStartupRestore } from "./startupRestoreRun";
+import { toast } from "@/components/ui";
+import { ROOT_CRASH_RELOAD_KEY, resetRootCrashReloadForTests } from "@/utils/rootCrashReload";
+import { runStartupRestore, skippedRestoreMessage } from "./startupRestoreRun";
 
 const SESSION = { tabGroups: [{}] } as unknown as LastSession;
 const PROMPT: RestorePrompt = {
@@ -46,6 +50,8 @@ describe("runStartupRestore records what became of the tabs (#8573)", () => {
     vi.mocked(summarizeLastSession).mockResolvedValue(PROMPT);
     vi.mocked(getCrashReportNotice).mockResolvedValue(null);
     settings.showCrashReportNotice = undefined;
+    window.sessionStorage.clear();
+    resetRootCrashReloadForTests();
     useStartupRestoreStore.setState({
       outcome: null,
       crashedLastTime: false,
@@ -164,6 +170,54 @@ describe("runStartupRestore after a crash (#9369)", () => {
     vi.mocked(getCrashReportNotice).mockRejectedValue(new Error("boom"));
     await runStartupRestore("always", false);
     expect(store().crashedLastTime).toBe(false);
+    expect(state.restoreLastSession).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("runStartupRestore after Reload without reopening tabs (#9371)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    state.restorePrompt = null;
+    vi.mocked(loadLastSession).mockResolvedValue(SESSION);
+    vi.mocked(summarizeLastSession).mockResolvedValue(PROMPT);
+    vi.mocked(getCrashReportNotice).mockResolvedValue(null);
+    useStartupRestoreStore.setState({
+      outcome: null,
+      crashedLastTime: false,
+      askedAfterCrash: false,
+    });
+    window.sessionStorage.clear();
+    resetRootCrashReloadForTests();
+    window.sessionStorage.setItem(
+      ROOT_CRASH_RELOAD_KEY,
+      JSON.stringify({ crashes: 2, skipRestore: true })
+    );
+  });
+
+  it.each(["always", "ask", "never"] as const)(
+    "%s: reopens nothing, keeps the stored session and says so",
+    async (mode) => {
+      await runStartupRestore(mode, false);
+      expect(state.restoreLastSession).not.toHaveBeenCalled();
+      expect(state.promptRestore).not.toHaveBeenCalled();
+      expect(state.clearLastSession).not.toHaveBeenCalled();
+      // Held like a put-off prompt: an empty layout save does not clear it.
+      expect(state.deferRestorePrompt).toHaveBeenCalledTimes(1);
+      expect(useStartupRestoreStore.getState().outcome).toEqual({ kind: "none" });
+      expect(toast.info).toHaveBeenCalledWith(skippedRestoreMessage(3));
+    }
+  );
+
+  it("says nothing when no tabs are stored", async () => {
+    vi.mocked(loadLastSession).mockResolvedValue(null);
+    await runStartupRestore("always", false);
+    expect(toast.info).not.toHaveBeenCalled();
+  });
+
+  it("skips only the one load", async () => {
+    await runStartupRestore("always", false);
+    resetRootCrashReloadForTests();
+    await runStartupRestore("always", false);
     expect(state.restoreLastSession).toHaveBeenCalledTimes(1);
   });
 });

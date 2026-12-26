@@ -16,6 +16,7 @@ import App from "./App";
 import "./styles/global.css";
 import { installCspViolationReporter } from "./security/cspViolationReporter";
 import { installGlobalErrorHandlers } from "./utils/globalErrorHandlers";
+import { carriedRootCrashReload } from "./utils/rootCrashReload";
 import { clock } from "@/utils/clock";
 import { applyTheme } from "@/themes/engine";
 import { earlyThemeSetting, readBootTheme } from "@/themes/bootTheme";
@@ -37,6 +38,11 @@ installCspViolationReporter();
 // failure class stops vanishing into the unreachable DevTools console. Wired
 // before React mounts so early failures are captured.
 installGlobalErrorHandlers();
+
+// Take what a reload from the root crash screen left for this load (#9371)
+// before React mounts: read once and cleared, so a later crash after a healthy
+// load does not count the old one as "in a row".
+carriedRootCrashReload();
 
 // Preload the editor's TextMate grammars (Shiki) in the background — but via a
 // deferred dynamic import, and only once the app is idle. This keeps

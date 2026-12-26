@@ -1,9 +1,9 @@
-import { RotateCcw } from "lucide-react";
+import { ListX, RotateCcw } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { defaultDiagnosticsFileName } from "@/components/Diagnostics/DiagnosticsExportDialog";
 import { ReportProblemModal } from "@/components/Help/ReportProblemDialog";
-import { CrashFallback, InlineStatus, TooltipProvider } from "@/components/ui";
+import { CrashFallback, InlineStatus, KEEPS_FAILING_AFTER, TooltipProvider } from "@/components/ui";
 import type { ErrorBoundaryCrashInfo } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { SavedDiagnosticsExport } from "@/components/Help/reportProblemStore";
@@ -12,11 +12,24 @@ import { save } from "@/services/nativeDialog";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendError } from "@/utils/frontendLog";
 import { parentDir } from "@/utils/paths";
+import { reloadAfterRootCrash, rootCrashesInARow } from "@/utils/rootCrashReload";
 
 /** What a window reload keeps, said on the root crash screen. */
 export const ROOT_RELOAD_NOTE =
   "Reload window rebuilds the window: background sessions reattach, other terminals start " +
   "a new session. The error is kept in the log, which Export diagnostics includes.";
+
+/**
+ * The hint once the window crashed {@link KEEPS_FAILING_AFTER} times in a row
+ * (#9371), naming the way out of the loop.
+ */
+export const ROOT_KEEPS_FAILING_HINT =
+  "This keeps failing: report it, then reload without reopening tabs.";
+
+/** What "Reload without reopening tabs" keeps, said once it is offered. */
+export const ROOT_SKIP_RESTORE_NOTE =
+  "Reload without reopening tabs opens the window with no tabs. Your saved tabs stay on " +
+  "disk until you open a new tab.";
 
 type ExportStatus = { kind: "success" | "error"; message: string } | null;
 
@@ -41,6 +54,9 @@ export function RootCrashScreen({ error, info }: RootCrashScreenProps) {
   const [reportOpen, setReportOpen] = useState(false);
   const [exportStatus, setExportStatus] = useState<ExportStatus>(null);
   const [savedExport, setSavedExport] = useState<SavedDiagnosticsExport | null>(null);
+  // #9371: crashes in a row across reloads; a reload resets the boundary's own count.
+  const [crashes] = useState(rootCrashesInARow);
+  const keepsFailing = crashes >= KEEPS_FAILING_AFTER;
 
   const runExport = async (fromReport: boolean) => {
     setReportOpen(false);
@@ -88,14 +104,22 @@ export function RootCrashScreen({ error, info }: RootCrashScreenProps) {
         size="page"
         title="termiHub's window crashed"
         hint="Sessions in this window ended. Background sessions keep running."
-        note={ROOT_RELOAD_NOTE}
+        keepsFailingHint={ROOT_KEEPS_FAILING_HINT}
+        note={keepsFailing ? `${ROOT_RELOAD_NOTE} ${ROOT_SKIP_RESTORE_NOTE}` : ROOT_RELOAD_NOTE}
         error={error}
         componentStack={info.componentStack}
-        failedRetries={info.failedRetries}
+        // At the root a load that crashed counts as a failed try: the window
+        // has no Retry, only Reload window.
+        failedRetries={Math.max(crashes, info.failedRetries)}
         action={{
           label: "Reload window",
           icon: <RotateCcw size={ICON_SIZE.xs} />,
-          onClick: () => window.location.reload(),
+          onClick: () => reloadAfterRootCrash(crashes, false),
+        }}
+        keepsFailingAction={{
+          label: "Reload without reopening tabs",
+          icon: <ListX size={ICON_SIZE.xs} />,
+          onClick: () => reloadAfterRootCrash(crashes, true),
         }}
         onReport={() => setReportOpen(true)}
         onExportDiagnostics={() => runExport(false)}

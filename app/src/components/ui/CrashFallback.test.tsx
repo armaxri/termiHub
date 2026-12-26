@@ -175,6 +175,23 @@ describe("CrashFallback (#7018)", () => {
     expect(byId("crash-fallback-hint")!.textContent).toBe("Switch views.");
   });
 
+  it("offers the keeps-failing action only once the crash keeps failing (#9371)", () => {
+    const onSkip = vi.fn();
+    const keepsFailingAction = {
+      label: "Reload without reopening tabs",
+      icon: null,
+      onClick: onSkip,
+    };
+    renderFallback({ failedRetries: KEEPS_FAILING_AFTER - 1, keepsFailingAction });
+    expect(byId("crash-fallback-keeps-failing-action")).toBeNull();
+
+    renderFallback({ failedRetries: KEEPS_FAILING_AFTER, keepsFailingAction });
+    const button = byId("crash-fallback-keeps-failing-action")!;
+    expect(button.textContent).toBe("Reload without reopening tabs");
+    act(() => button.click());
+    expect(onSkip).toHaveBeenCalledTimes(1);
+  });
+
   it("does not repeat its title inside a dialog whose title already names the crash", () => {
     renderFallback({ size: "dialog" });
     expect(container.querySelector("h2")).toBeNull();
