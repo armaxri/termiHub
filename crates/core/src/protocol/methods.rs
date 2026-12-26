@@ -1843,6 +1843,10 @@ pub struct ProcessesListResult {
     /// by CPU and did not filter.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ranked_by: Option<ProcessSortKey>,
+    /// `true` when the CPU values are `ps` averages, not current use (a remote
+    /// session whose host has no readable `/proc`, #9339). Absent = current.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cpu_is_average: bool,
 }
 
 /// Params for `connection.processes.kill`.
@@ -5616,6 +5620,7 @@ mod tests {
         let wire = serde_json::to_value(ProcessesListResult {
             processes: vec![],
             ranked_by: None,
+            cpu_is_average: false,
         })
         .unwrap();
         assert_eq!(wire, json!({ "processes": [] }));
@@ -5629,9 +5634,21 @@ mod tests {
         let wire = serde_json::to_value(ProcessesListResult {
             processes: vec![],
             ranked_by: Some(ProcessSortKey::Memory),
+            cpu_is_average: false,
         })
         .unwrap();
         assert_eq!(wire, json!({ "processes": [], "ranked_by": "memory" }));
+
+        // A host that could not sample says so (#9339); current is the default.
+        let wire = serde_json::to_value(ProcessesListResult {
+            processes: vec![],
+            ranked_by: Some(ProcessSortKey::Cpu),
+            cpu_is_average: true,
+        })
+        .unwrap();
+        assert_eq!(wire["cpu_is_average"], json!(true));
+        let parsed: ProcessesListResult = serde_json::from_value(wire).unwrap();
+        assert!(parsed.cpu_is_average);
     }
 
     #[test]
