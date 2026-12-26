@@ -8,6 +8,8 @@ import { useAppStore } from "@/store/appStore";
 import type { ServiceKind, ServiceModel, ServiceNextStep } from "@/utils/serviceModel";
 import { clearServiceFailure, showServiceFailure } from "@/store/serviceFailureToasts";
 import { quoteName } from "@/utils/joinWords";
+import { readConfigString } from "@/utils/connectionConfigFields";
+import { unlockThenStartService } from "@/utils/unlockThenStartService";
 
 /** What a next step needs that only the place showing it knows. */
 export interface NextStepTargets {
@@ -54,6 +56,16 @@ export async function told(
   }
 }
 
+/**
+ * Start a service as its row's Start does: a tunnel through its store action,
+ * a file server with its failure told on its row (#9318 restarts after unlock).
+ */
+export function startService({ kind, id, name }: Pick<StepService, "id" | "kind" | "name">) {
+  const store = useAppStore.getState();
+  if (kind === "tunnel") return store.startTunnel(id);
+  return told("start", name, store.startEmbeddedServer(id), { kind, id });
+}
+
 /** The service a step is taken for. */
 export type StepService = Pick<ServiceModel, "id" | "kind" | "name"> & {
   where: Pick<ServiceModel["where"], "agentId">;
@@ -77,7 +89,6 @@ export function useServiceStepRunner(): ServiceStepRunner {
   const checkTunnelsAgain = useAppStore((s) => s.checkTunnelsAgain);
   const keepTunnelRunning = useAppStore((s) => s.keepTunnelRunning);
   const retryTunnelNow = useAppStore((s) => s.retryTunnelNow);
-  const setUnlockDialogOpen = useAppStore((s) => s.setUnlockDialogOpen);
   const startTunnel = useAppStore((s) => s.startTunnel);
   const { connect } = useConnectSavedConnection();
   const { connections } = useProjectedConnections();
@@ -100,8 +111,15 @@ export function useServiceStepRunner(): ServiceStepRunner {
           if (agentId === undefined) return;
           // Whether it connected shows on the agent's row; the step needs no answer.
           return connectAgent(agentId).then(() => undefined);
-        case "unlock":
-          return setUnlockDialogOpen(true);
+        // Name the service in the dialog and start it once unlocked (#9318).
+        case "unlock": {
+          const ssh = connections.find((c) => c.id === sshConnectionId);
+          const key = ssh && readConfigString(ssh.config, "authMethod") === "key";
+          const secret = !server && key ? "passphrase" : "password";
+          return unlockThenStartService({ kind, id, name, secret }, () =>
+            startService({ kind, id, name })
+          ).then(() => undefined);
+        }
         case "checkAgain":
           return server ? told("check", name, checkEmbeddedServers()) : checkTunnelsAgain();
         case "keepRunning":
@@ -135,7 +153,6 @@ export function useServiceStepRunner(): ServiceStepRunner {
     },
     [
       connectAgent,
-      setUnlockDialogOpen,
       checkTunnelsAgain,
       keepTunnelRunning,
       retryTunnelNow,

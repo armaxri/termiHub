@@ -18,6 +18,7 @@ import {
   chooseStep,
   click,
   mountEditor,
+  MOVE_CHORD,
   press,
   query,
   typeText,
@@ -203,16 +204,19 @@ describe("fields and steps", () => {
     });
   });
 
-  it("moves a step with the arrow keys on its handle, keeping the focus there", async () => {
+  it("moves a step with the shared move chord on its handle, keeping the focus there", async () => {
     await open(stored);
     (query("automation-editor-step-grip-1") as HTMLElement).focus();
+    // A plain arrow is not the move key any more: every list moves with the chord (#9306).
     press("automation-editor-step-grip-1", "ArrowUp");
+    expect(query("automation-editor-step-kind-0")?.dataset.kind).toBe("send-command");
+    press("automation-editor-step-grip-1", "ArrowUp", MOVE_CHORD);
     expect(query("automation-editor-step-kind-0")?.dataset.kind).toBe("wait");
     expect(document.activeElement).toBe(query("automation-editor-step-grip-0"));
     expect(query("automation-editor-live")?.textContent).toBe("Step moved to position 1 of 3.");
-    press("automation-editor-step-grip-0", "ArrowUp");
-    press("automation-editor-step-grip-0", "ArrowDown");
-    press("automation-editor-step-grip-1", "ArrowDown");
+    press("automation-editor-step-grip-0", "ArrowUp", MOVE_CHORD);
+    press("automation-editor-step-grip-0", "ArrowDown", MOVE_CHORD);
+    press("automation-editor-step-grip-1", "ArrowDown", MOVE_CHORD);
     expect((await editor.save()).steps.map((s) => s.kind)).toEqual([
       "send-command",
       "run-automation",

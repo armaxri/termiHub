@@ -819,10 +819,33 @@ export async function onCredentialStoreStatusChanged(
   );
 }
 
-/** Subscribe to credential store unlock-needed events (fired when a credential is requested while locked). */
-export async function onCredentialStoreUnlockNeeded(callback: () => void): Promise<UnlistenFn> {
-  return await listen(TAURI_EVENT.credentialStoreUnlockNeeded, () => {
-    callback();
+/**
+ * Whose saved secret a locked store could not read (#9318): the credential
+ * key's owner id (a connection id, an agent id, or a prefixed owner such as
+ * `embedded-server:<id>:ftp`) and which kind of secret it was. Ids only.
+ */
+export interface UnlockNeededRequest {
+  ownerId: string;
+  secret: "password" | "passphrase";
+}
+
+/** The request an unlock-needed payload carries, or `null` when it names no owner. */
+function unlockNeededRequest(payload: unknown): UnlockNeededRequest | null {
+  if (typeof payload !== "object" || payload === null) return null;
+  const { ownerId, secret } = payload as Record<string, unknown>;
+  if (typeof ownerId !== "string" || !ownerId) return null;
+  return { ownerId, secret: secret === "passphrase" ? "passphrase" : "password" };
+}
+
+/**
+ * Subscribe to credential store unlock-needed events (fired when a credential
+ * is requested while locked), with whose read it was when the event says.
+ */
+export async function onCredentialStoreUnlockNeeded(
+  callback: (request: UnlockNeededRequest | null) => void
+): Promise<UnlistenFn> {
+  return await listen<unknown>(TAURI_EVENT.credentialStoreUnlockNeeded, (event) => {
+    callback(unlockNeededRequest(event.payload));
   });
 }
 

@@ -28,7 +28,8 @@ describe("every sortable writes its transform through sortableTransform (#8738)"
     const src = fileURLToPath(new URL("../..", import.meta.url));
     const files = productionFiles(src);
     const sortables = files.filter((f) => /\buseSortable\(/.test(readFileSync(f, "utf8")));
-    expect(sortables.length).toBeGreaterThanOrEqual(4);
+    // Automation steps left for the shared reorder rows (#9306).
+    expect(sortables.length).toBeGreaterThanOrEqual(3);
     const offenders = files
       .filter((f) => !f.endsWith(path.join("ui", "sortableTransform.ts")))
       .filter((f) => /\bCSS\.(Transform|Translate)\.toString\(/.test(readFileSync(f, "utf8")))

@@ -4,4 +4,10 @@ import type { DnsRecord } from "./DnsRecord";
 /**
  * Result of a DNS lookup including timing.
  */
-export type DnsResult = { records: Array<DnsRecord>, queryMs: number, };
+export type DnsResult = { records: Array<DnsRecord>, queryMs: number, 
+/**
+ * The name actually asked when it differs from the input: the reverse
+ * `in-addr.arpa` / `ip6.arpa` name of a PTR lookup on an IP address
+ * (#9343). `None` when the input was asked as typed.
+ */
+queryName?: string | null, };

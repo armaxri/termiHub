@@ -43,6 +43,24 @@ function sessionTransfers(
   return Object.fromEntries(Object.entries(queue).filter(([, t]) => t.sessionId === sessionId));
 }
 
+/**
+ * Why the Files actions are off, or `null` while the route is ready (#9292):
+ * the off-with-reason contract (#9023), so the buttons stay in the tab order
+ * and say why on hover and keyboard focus, in the route line's own words.
+ */
+export function filesActionsOffReason(files: RemoteDesktopFilesStatus): string | null {
+  switch (files.status) {
+    case "ready":
+      return null;
+    case "resolving":
+      return "Checking the file route…";
+    case "unavailable":
+      return unavailableCopy(files.reason).hint;
+    default:
+      return files.message;
+  }
+}
+
 /** The route line or the reason there is none, per channel state. */
 function RouteStatus({
   files,
@@ -109,8 +127,9 @@ function RouteStatus({
 /**
  * The toolbar's Files popover:
  * the route line (folder · file host · carrier — the trust statement),
- * **Upload files…**, **Upload to folder…**, **Browse remote files** (the File
- * Browser on the same side channel, #4193) and this session's transfers:
+ * **Upload files…**, **Upload to folder…**, **Browse remote files…** (the File
+ * Browser on the same side channel, #4193; off with the route's reason while
+ * it is not ready, #9292) and this session's transfers:
  * the Transfers panel's own list in its compact form (#9287), so a dropped
  * folder is one folder row and a failed row comes first, with **Clear
  * finished** for this session's rows.
@@ -141,6 +160,7 @@ export function RemoteDesktopFiles({
   } = useDiscardPartialConfirm(sessionQueue, { scoped: true });
   const hasFinished = transfers.some((t) => isTerminalTransferState(t.state));
   const ready = files.status === "ready";
+  const offReason = filesActionsOffReason(files);
 
   return (
     <RemoteDesktopPopover
@@ -158,7 +178,7 @@ export function RemoteDesktopFiles({
           size="sm"
           fullWidth
           icon={<Upload size={ICON_SIZE.sm} />}
-          disabled={!ready}
+          disabledReason={offReason}
           onClick={() => onUpload()}
           pendingLabel="Uploading…"
           data-testid="remote-desktop-files-upload"
@@ -171,7 +191,7 @@ export function RemoteDesktopFiles({
           size="sm"
           fullWidth
           icon={<FolderOpen size={ICON_SIZE.sm} />}
-          disabled={!ready}
+          disabledReason={offReason}
           onClick={() => setFolderOpen(true)}
           data-testid="remote-desktop-files-upload-folder"
         >
@@ -182,12 +202,12 @@ export function RemoteDesktopFiles({
           size="sm"
           fullWidth
           icon={<Download size={ICON_SIZE.sm} />}
-          disabled={!ready}
+          disabledReason={offReason}
           onClick={onBrowse}
           data-testid="remote-desktop-files-browse"
         >
-          <span className="rd-files__label">Browse remote files</span>
-          <span className="rd-files__hint">download</span>
+          <span className="rd-files__label">Browse remote files…</span>
+          <span className="rd-files__hint">in the File browser</span>
         </Button>
       </div>
       {rows.length > 0 && (

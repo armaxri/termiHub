@@ -24,6 +24,7 @@ import { RemoteDesktopCanvas } from "./RemoteDesktopCanvas";
 import { RemoteDesktopToolbar, type FilesButtonState } from "./RemoteDesktopToolbar";
 import { RemoteDesktopDropOverlay } from "./RemoteDesktopDropOverlay";
 import { RemoteDesktopFiles } from "./RemoteDesktopFiles";
+import { PopoverRevealProvider, usePopoverReveal } from "./RemoteDesktopPopover";
 import { usePublishRemoteDesktopFileRoute } from "@/store/remoteDesktopFileRouteStore";
 import { dropSubject, unavailableCopy } from "./fileTransfer";
 import { RemoteDesktopOverlay } from "./RemoteDesktopOverlay";
@@ -119,6 +120,9 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
   const [resolution, setResolution] = useState<{ width: number; height: number } | null>(null);
   const [clipboardOpen, setClipboardOpen] = useState(false);
   const [filesOpen, setFilesOpen] = useState(false);
+  // Whether a toolbar popover (Files, Clipboard) is open: the toolbar stays
+  // shown above it (#6936, #9292).
+  const { popoverOpen, notePopover } = usePopoverReveal();
   const filesButtonRef = useRef<HTMLButtonElement>(null);
   const clipboardButtonRef = useRef<HTMLButtonElement>(null);
   const [clipboardDraft, setClipboardDraft] = useState("");
@@ -534,7 +538,8 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
     toast.success("Text sent to remote");
   }, [session, clipboardDraft]);
 
-  return (
+  // The popovers tell the tab they are open, so it keeps the toolbar shown.
+  const surface = (
     <div
       ref={surfaceRef}
       className={`rd-surface${isVisible ? "" : " rd-surface--hidden"}`}
@@ -595,9 +600,9 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
           scaleModes={scaleModes}
           fullscreen={fullscreen}
           captured={captured}
-          // While the clipboard panel is open the toolbar stays shown above it,
-          // so its toggle and Disconnect stay in reach (#6936).
-          revealed={clipboardOpen || (revealedFor !== null && revealedFor === session.sessionId)}
+          // While a popover (Files, Clipboard) is open the toolbar stays shown
+          // above it, so its toggle and Disconnect stay in reach (#6936, #9292).
+          revealed={popoverOpen || (revealedFor !== null && revealedFor === session.sessionId)}
           onSendCtrlAltDel={handleCtrlAltDel}
           commandKey={commandKey}
           onSendWindowsKey={handleSendWindowsKey}
@@ -708,4 +713,5 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
       )}
     </div>
   );
+  return <PopoverRevealProvider value={notePopover}>{surface}</PopoverRevealProvider>;
 }

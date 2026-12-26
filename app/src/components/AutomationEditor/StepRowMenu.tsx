@@ -1,13 +1,12 @@
 import { useRef } from "react";
 import {
-  ArrowDown,
-  ArrowUp,
-  Copy,
   Gauge,
+  ListIndentDecrease,
+  ListIndentIncrease,
+  ListTree,
   MoreHorizontal,
   Plus,
   ShieldAlert,
-  Trash2,
 } from "lucide-react";
 import {
   Button,
@@ -18,8 +17,18 @@ import {
   MenuSeparator,
   useModalPortalContainer,
 } from "@/components/ui";
-
+import { DeleteMenuItem, DuplicateMenuItem, MoveMenuItems } from "@/components/ui/RowMenuItems";
+import { MoveToFolderSubmenu } from "@/components/Sidebar/MoveToFolderSubmenu";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { stepMoveOutInHint } from "./stepKeys";
+import { stepKindIcon } from "./stepMeta";
+import type { StepListRef, StepListTarget, WrapKind } from "./stepMoves";
+
+/** The submenu's id of a list: `null` for the automation's own steps. */
+function listKey(ref: StepListRef): string | null {
+  return ref.parent === null ? null : `${ref.parent}:${ref.list}`;
+}
+
 /** Props of {@link StepRowMenu}. */
 export interface StepRowMenuProps {
   /** Path of the step (`0`, `2-then-1`). */
@@ -37,11 +46,29 @@ export interface StepRowMenuProps {
   /** Show the step's typing speed; absent for a step that does not type keys. */
   onSpeed?: () => void;
   onMove: (direction: -1 | 1) => void;
+  /** Every list the step can move to (#9306): its own steps' and every branch's. */
+  moveTargets: readonly StepListTarget[];
+  /** The list the step is in, marked "current" in "Move to ▸". */
+  currentList?: StepListRef;
+  /** Move the step to the end of a list. */
+  onMoveTo: (to: StepListRef) => void;
+  /** Move the step out of its condition or loop; absent at the top level. */
+  onMoveOut?: () => void;
+  /** Move it into the condition or loop right above; absent when that step holds none. */
+  onMoveInto?: () => void;
+  /** The list "Move into" goes to ("Loop 3 › Do"). */
+  intoLabel?: string;
+  /** Put the step into a new Condition or Loop. */
+  onWrap: (kind: WrapKind) => void;
   onDuplicate: () => void;
   onDelete: () => void;
 }
 
-/** A step row's "…" menu: its options and what can be done with it (#5818). */
+/**
+ * A step row's "…" menu: its options and what can be done with it (#5818). The
+ * moves, Duplicate and Delete are the shared row-menu items, with the same
+ * words, glyphs and key hints as in every list (#9306).
+ */
 export function StepRowMenu({
   path,
   index,
@@ -50,6 +77,13 @@ export function StepRowMenu({
   onFailure,
   onSpeed,
   onMove,
+  moveTargets,
+  currentList,
+  onMoveTo,
+  onMoveOut,
+  onMoveInto,
+  intoLabel,
+  onWrap,
   onDuplicate,
   onDelete,
 }: StepRowMenuProps) {
@@ -112,38 +146,87 @@ export function StepRowMenu({
         >
           Add step below…
         </MenuItem>
+        <MenuSeparator />
+        <MoveMenuItems
+          onMove={onMove}
+          canMoveUp={index > 0}
+          canMoveDown={index < total - 1}
+          testIdOf={(direction) => `automation-editor-step-${direction}-${path}`}
+        />
+        {onMoveOut && (
+          <MenuItem
+            icon={<ListIndentDecrease size={ICON_SIZE.sm} />}
+            onSelect={onMoveOut}
+            shortcut={stepMoveOutInHint("out")}
+            data-testid={`automation-editor-step-move-out-${path}`}
+          >
+            Move out
+          </MenuItem>
+        )}
+        {onMoveInto && intoLabel && (
+          <MenuItem
+            icon={<ListIndentIncrease size={ICON_SIZE.sm} />}
+            onSelect={onMoveInto}
+            shortcut={stepMoveOutInHint("into")}
+            data-testid={`automation-editor-step-move-into-${path}`}
+          >
+            Move into {intoLabel}
+          </MenuItem>
+        )}
+        {/* Only where there is another list to go to. */}
+        {moveTargets.length > 1 && (
+          <MoveToFolderSubmenu
+            label="Move to"
+            rootLabel="Steps"
+            itemIcon={ListTree}
+            triggerIcon={ListTree}
+            currentFolderId={currentList ? listKey(currentList) : undefined}
+            targets={moveTargets.flatMap((target) => {
+              const id = listKey(target.ref);
+              return id === null ? [] : [{ id, label: target.label }];
+            })}
+            onMove={(id) =>
+              onMoveTo(
+                moveTargets.find((target) => listKey(target.ref) === id)?.ref ?? {
+                  parent: null,
+                  list: null,
+                }
+              )
+            }
+            testIdPrefix={`automation-editor-step-move-to-${path}`}
+          />
+        )}
         <MenuItem
-          icon={<ArrowUp size={ICON_SIZE.sm} />}
-          disabled={index === 0}
-          onSelect={() => onMove(-1)}
-          data-testid={`automation-editor-step-up-${path}`}
+          icon={<WrapIcon kind="conditional" />}
+          onSelect={() => onWrap("conditional")}
+          data-testid={`automation-editor-step-wrap-conditional-${path}`}
         >
-          Move up
+          Wrap in condition
         </MenuItem>
         <MenuItem
-          icon={<ArrowDown size={ICON_SIZE.sm} />}
-          disabled={index === total - 1}
-          onSelect={() => onMove(1)}
-          data-testid={`automation-editor-step-down-${path}`}
+          icon={<WrapIcon kind="loop" />}
+          onSelect={() => onWrap("loop")}
+          data-testid={`automation-editor-step-wrap-loop-${path}`}
         >
-          Move down
+          Wrap in loop
         </MenuItem>
-        <MenuItem
-          icon={<Copy size={ICON_SIZE.sm} />}
+        <DuplicateMenuItem
           onSelect={later(onDuplicate)}
-          data-testid={`automation-editor-step-duplicate-${path}`}
-        >
-          Duplicate
-        </MenuItem>
-        <MenuItem
-          danger
-          icon={<Trash2 size={ICON_SIZE.sm} />}
+          testId={`automation-editor-step-duplicate-${path}`}
+        />
+        {/* No confirmation: the list offers Undo right away. */}
+        <DeleteMenuItem
+          label="Delete"
           onSelect={later(onDelete)}
-          data-testid={`automation-editor-step-delete-${path}`}
-        >
-          Delete
-        </MenuItem>
+          testId={`automation-editor-step-delete-${path}`}
+        />
       </DropdownMenuContent>
     </DropdownMenuRoot>
   );
+}
+
+/** The glyph of the kind a step is wrapped in. */
+function WrapIcon({ kind }: { kind: WrapKind }) {
+  const Icon = stepKindIcon(kind);
+  return <Icon size={ICON_SIZE.sm} />;
 }

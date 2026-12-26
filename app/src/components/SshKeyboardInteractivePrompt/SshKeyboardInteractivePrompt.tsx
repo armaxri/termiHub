@@ -59,8 +59,9 @@ function promptLabel(prompt: string, index: number): string {
  * connection and the prompts still waiting with the password prompt's own
  * pieces (`PromptContext`). A round that repeats the previous round's
  * questions says the last answer was rejected; a round with new questions
- * says which step it is. Enter in a field moves to the next empty field and
- * submits once no later field is empty.
+ * says which step it is. Enter in a filled field moves to the next empty field
+ * and submits once every field is filled; while any field is empty, Continue
+ * is off with a reason and Enter sends nothing (#9316).
  */
 export function SshKeyboardInteractivePrompt() {
   const [queue, setQueue] = useState<SshKeyboardInteractivePromptPayload[]>([]);
@@ -144,24 +145,37 @@ export function SshKeyboardInteractivePrompt() {
     [current]
   );
 
-  const handleSubmit = useCallback(() => reply(answers), [answers, reply]);
+  // An empty answer never goes out (#9316), the same rule as the password
+  // prompt (#9018): the server would spend one of its sign-in attempts on it
+  // (MaxAuthTries, fail2ban, a 2FA lockout). The protocol has no "optional"
+  // flag per prompt (only `echo`), so every field of the round is required. A
+  // round with no fields (instructions only) still continues: it has nothing
+  // to answer.
+  const unanswered = answers.length < promptCount || answers.some((a) => a === "");
+  const handleSubmit = useCallback(() => {
+    if (unanswered) return;
+    reply(answers);
+  }, [answers, reply, unanswered]);
   const handleCancel = useCallback(() => reply(null), [reply]);
 
   const setAnswer = useCallback((index: number, value: string) => {
     setAnswers((prev) => prev.map((a, i) => (i === index ? value : a)));
   }, []);
 
-  // Enter moves on to the next empty field and submits only once no later
-  // field is empty (#8843): a password + code round never sends an empty code.
+  // Enter in an empty field stays put; in a filled one it moves on to the
+  // next empty field (later first, then earlier) and submits only once every
+  // field is filled (#8843, #9316): a round never sends an empty answer.
   const handleKeyDown = useCallback(
     (index: number, e: React.KeyboardEvent) => {
       if (isImeComposing(e) || e.key !== "Enter") return;
-      const next = answers.findIndex((a, i) => i > index && a === "");
+      e.preventDefault();
+      if (answers[index] === "") return;
+      const later = answers.findIndex((a, i) => i > index && a === "");
+      const next = later >= 0 ? later : answers.findIndex((a) => a === "");
       if (next < 0) {
         handleSubmit();
         return;
       }
-      e.preventDefault();
       bodyRef.current
         ?.querySelector<HTMLInputElement>(`[data-testid="kbd-interactive-input-${next}"]`)
         ?.focus();
@@ -170,8 +184,9 @@ export function SshKeyboardInteractivePrompt() {
   );
   const waiting = Math.max(0, queue.length - 1);
   // Why Continue is off, said in the footer's shared reason line (#9319).
-  // Continue is always on today; #9316 sets this while an answer is empty.
-  const continueOffReason: string | null = null;
+  // Continue is off while an answer is empty (#9316).
+  const continueOffReason: string | null =
+    current && unanswered ? t("kbdInteractive.emptyReason") : null;
   const continueReasonId = useId();
 
   return (
