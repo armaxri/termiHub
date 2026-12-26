@@ -22,7 +22,11 @@ vi.mock("@/components/ui", () => ({ toast: mocks.toast }));
 import { toastFanoutSummary } from "./workflowFanout";
 import { toastFailedRun } from "./failedRunToast";
 import { resetWorkflowRunToasts } from "./workflowRunToasts";
-import { RUN_AUTOMATION_AGAIN_EVENT, type AutomationEventDetail } from "./automationRunActions";
+import {
+  RUN_AUTOMATION_AGAIN_EVENT,
+  SHOW_AUTOMATION_RUNS_EVENT,
+  type AutomationEventDetail,
+} from "./automationRunActions";
 import type { RunFailure } from "@/services/runFailure";
 import type { WorkflowRunResult } from "@/services/workflowRunner";
 import type { AutomationStep } from "@/types/generated/AutomationStep";
@@ -92,8 +96,8 @@ describe("the one failed-run toast (#8583)", () => {
       "0 of 2 completed, 2 failed. Step 1 was run. Waited 60 s for “deployed”, but it never appeared."
     );
     expect(toast.action.label).toBe("Run again…");
-    expect(toast.cancel.label).toBe("Edit step 2");
-    expect(toast.cancel.testId).toBe("automation-failed-edit-step");
+    expect(toast.link.label).toBe("Edit step 2");
+    expect(toast.link.testId).toBe("automation-failed-edit-step");
   });
 
   it("counts the terminals in the title once more than three failed (#5635)", () => {
@@ -127,7 +131,7 @@ describe("the one failed-run toast (#8583)", () => {
     );
     const toast = shown();
     expect(toast.title).toBe("“Deploy and verify” failed on Bash, Bash 2");
-    expect(toast.cancel.label).toBe("History");
+    expect(toast.link.label).toBe("History");
   });
 
   it("runs again on only the terminals that failed", () => {
@@ -171,7 +175,39 @@ describe("the one failed-run toast (#8583)", () => {
     );
     expect(toast.next).toBe("Connect the terminal again, then run it again.");
     expect(toast.action.label).toBe("Run again…");
-    expect(toast.cancel.label).toBe("History");
+    expect(toast.link.label).toBe("History");
+  });
+
+  it("puts no navigation in the decline slot: History and Edit step N are its link (#9123)", () => {
+    toastFailedRun({
+      name: "Deploy",
+      id: "a",
+      automation: AUTOMATION,
+      failed: [{ title: "Bash", result: failAt(1, { kind: "disconnected" }) }],
+    });
+    const history = mocks.toast.failure.mock.calls[0][0];
+    expect(history).not.toHaveProperty("cancel");
+    expect(history.link).toMatchObject({ label: "History", testId: "automation-failed-history" });
+    const seen: string[] = [];
+    const listen = (e: Event) => seen.push(e.type);
+    window.addEventListener(SHOW_AUTOMATION_RUNS_EVENT, listen);
+    history.link.onClick();
+    window.removeEventListener(SHOW_AUTOMATION_RUNS_EVENT, listen);
+    expect(seen).toEqual([SHOW_AUTOMATION_RUNS_EVENT]);
+  });
+
+  it("gives the link to Show output when the run holds its output (#8584, #9123)", () => {
+    const showOutput = { label: "Show output", testId: "automation-show-output", onClick: vi.fn() };
+    toastFailedRun({
+      name: "Deploy",
+      id: "a",
+      automation: AUTOMATION,
+      failed: [{ title: "Bash", result: failAt(1) }],
+      link: showOutput,
+    });
+    const toast = shown();
+    expect(toast).not.toHaveProperty("cancel");
+    expect(toast.link).toBe(showOutput);
   });
 
   it("a drop while the terminal reconnects says a reconnect is in progress (#9030)", () => {

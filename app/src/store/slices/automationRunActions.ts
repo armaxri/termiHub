@@ -121,7 +121,8 @@ export interface FailedRunOffer {
   step?: FailedStep;
   /**
    * Running it again can help, but so can changing that step: "Edit step N"
-   * takes the place of History, which the sidebar still shows.
+   * takes the place of History as the toast's link, and the sidebar still
+   * shows the History.
    */
   fixInStep?: boolean;
   /**
@@ -132,14 +133,31 @@ export interface FailedRunOffer {
 }
 
 /**
- * The two ways on from a failed run, as a toast's buttons: its editor at the
- * failed step or another run, and its runs. A failure that changing the step
- * can fix offers "Run again…" and "Edit step N".
+ * The **History** link of a run's toast (#6026): the Automations view with the
+ * automation's runs, where each run offers its editor at the failed step, Run
+ * again… and Show output.
+ */
+export function automationHistoryLink(automationId: string): ToastAction {
+  return {
+    label: "History",
+    testId: "automation-failed-history",
+    onClick: () => ask(SHOW_AUTOMATION_RUNS_EVENT, automationId),
+  };
+}
+
+/**
+ * The two ways on from a failed run (#6026, #9123): the toast's action is its
+ * editor at the failed step or another run, and its link leads to its runs. A
+ * failure that changing the step can fix offers "Run again…" with "Edit step
+ * N" as the link. Neither is a decline, so neither sits in `cancel` (#9110). A
+ * run that holds its program's output gives the toast **Show output** as the
+ * link instead ({@link showRunOutputLink}); its History row still offers the
+ * editor and the History.
  */
 export function failedRunActions(
   automationId: string,
   offer: boolean | FailedRunOffer = false
-): Pick<ToastOptions, "action" | "cancel"> {
+): Pick<ToastOptions, "action" | "link"> {
   const {
     again = false,
     step,
@@ -164,13 +182,9 @@ export function failedRunActions(
             ),
         }
       : edit,
-    cancel:
+    link:
       again && fixInStep && step
         ? { ...edit, testId: "automation-failed-edit-step" }
-        : {
-            label: "History",
-            testId: "automation-failed-history",
-            onClick: () => ask(SHOW_AUTOMATION_RUNS_EVENT, automationId),
-          },
+        : automationHistoryLink(automationId),
   };
 }

@@ -38,9 +38,13 @@ function shown(): [string, Record<string, unknown>] {
   return mocks.toast.info.mock.calls[0] as [string, Record<string, unknown>];
 }
 
-/** What a stopped toast's buttons are, by label. */
+/**
+ * What a stopped toast offers, by label: its action, then its link. Never a
+ * decline slot: Show and History lead somewhere (#9123).
+ */
 function buttons(options: Record<string, unknown>): string[] {
-  return ["action", "cancel"].flatMap((k) => {
+  expect(options).not.toHaveProperty("cancel");
+  return ["action", "link"].flatMap((k) => {
     const b = options[k] as { label?: string } | undefined;
     return b?.label ? [b.label] : [];
   });

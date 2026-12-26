@@ -153,7 +153,9 @@ describe("appStore — one connected-terminal guard and its refusal (#9029)", ()
       expect(r.title).toBe("Couldn't run “Macro m1”");
       expect(r.description).toBe("Bash 2 is not connected: Reconnecting.");
       expect(r.action?.label).toBe("Show Bash 2");
-      expect(r.cancel?.label).toBe("Run on…");
+      expect(r.link?.label).toBe("Run on…");
+      // Run on… leads elsewhere: never the decline slot (#9123).
+      expect(r.cancel).toBeUndefined();
     });
 
     it("is refused on a tab another termiHub took over, and offers Reclaim", async () => {
@@ -231,7 +233,7 @@ describe("appStore — one connected-terminal guard and its refusal (#9029)", ()
       const r = refusal();
       expect(r.description).toBe(`Bash 2 is not connected: ${word}.`);
       expect(r.action?.label).toBe(label);
-      expect(r.cancel?.label).toBe("Run on…");
+      expect(r.link?.label).toBe("Run on…");
       r.action?.onClick();
       if (label === "Start new shell") expect(startFreshShellForTab).toHaveBeenCalledWith("t1");
       else expect(reconnectTerminal).toHaveBeenCalledWith("t1");
@@ -244,7 +246,7 @@ describe("appStore — one connected-terminal guard and its refusal (#9029)", ()
       window.addEventListener(RUN_AUTOMATION_AGAIN_EVENT, asked);
 
       await useAppStore.getState().playMacro("m1", { targetTabId: "t1" });
-      refusal().cancel?.onClick();
+      refusal().link?.onClick();
 
       window.removeEventListener(RUN_AUTOMATION_AGAIN_EVENT, asked);
       expect(asked).toHaveBeenCalledTimes(1);

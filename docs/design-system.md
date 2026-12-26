@@ -219,7 +219,11 @@ A toast's buttons have three slots, each with one job and one look
 Every undo offer goes through `showUndoToast` (`utils/undoableDelete.ts`), so Undo looks the same
 everywhere: the info glyph and one grey Undo button, with a navigation such as the import's Show as
 its `link`. A button that leads somewhere never sits in `cancel`, which would draw it as a decline
-and make the other button primary. Every `cancel:` carries a `// toast-decline: <reason>` comment
+and make the other button primary. A toast has one link: an automation run's toast links its
+History, or "Edit step N" when changing that step can fix the failure, and a run that still holds
+its program's output links Show output instead. The History row of the run offers the editor, Run
+again… and Show output. A refused run's "Run on…" is its link beside the terminal's own action.
+Every `cancel:` carries a `// toast-decline: <reason>` comment
 naming `not-now`, `hide` or `undo` (`toastDeclineSlot.test.ts`); the guard also fails on an Undo
 button raised outside `showUndoToast`.
 

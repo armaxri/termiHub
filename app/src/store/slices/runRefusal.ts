@@ -6,7 +6,8 @@
  * lost", …) and offers that state's action: the tab menus' Reconnect, Restart
  * or Start new shell, the take-over overlay's Reclaim, or Show for a terminal
  * that is on its way back. Every refusal also offers Run on… for another
- * terminal.
+ * terminal: the action when the terminal offers none, else the link under the
+ * description (#9123), never the decline slot.
  */
 import { toast } from "@/components/ui";
 import type { ToastAction } from "@/components/ui/Toast/toast";
@@ -227,7 +228,8 @@ export function refuseRun(get: () => AppState, run: RefusedRun, requested: strin
       title,
       reason: runBlockReason(block),
       testId: "automation-refused",
-      ...(action ? { action, cancel: runOn } : { action: runOn }),
+      // Run on… leads to another terminal; it declines nothing (#9110).
+      ...(action ? { action, link: runOn } : { action: runOn }),
     });
     return;
   }

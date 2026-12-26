@@ -32,19 +32,6 @@ export const DECLINES = {
   undo: "takes back what the toast reports was done, beside a leading Retry",
 } as const;
 
-/**
- * Files whose toasts still put navigation in the decline slot, each with the
- * issue that moves it out. Nothing new goes here.
- */
-const KNOWN_NAVIGATION: Record<string, number> = {
-  // "History" / "Edit step N": the failed-run toast's link is taken by Show output.
-  "store/slices/automationRunActions.ts": 9123,
-  // "History" beside "Show <terminal>".
-  "store/slices/stoppedRunToast.ts": 9123,
-  // "Run on…" beside the blocked terminal's own action.
-  "store/slices/runRefusal.ts": 9123,
-};
-
 /** How many lines above a `cancel:` its tag may sit. */
 const TAG_WINDOW = 3;
 
@@ -148,8 +135,8 @@ describe("toast decline slot (#9110)", () => {
   });
 
   it("every toast decline slot names a decline (no navigation in cancel)", () => {
+    // No exceptions: the automation run toasts moved out in #9123.
     const offenders = sites
-      .filter((s) => !(s.file in KNOWN_NAVIGATION))
       .filter((s) => s.reason === null || !(s.reason in DECLINES))
       .map((s) => `${s.file}:${s.line} ${s.reason ?? "(no toast-decline tag)"}`);
     expect(
@@ -159,11 +146,18 @@ describe("toast decline slot (#9110)", () => {
     ).toEqual([]);
   });
 
-  it("keeps the known-navigation list current", () => {
-    const stale = Object.keys(KNOWN_NAVIGATION).filter(
-      (file) => !sites.some((s) => s.file === file && s.reason === null)
-    );
-    expect(stale, "These files no longer need an exception: remove them.").toEqual([]);
+  it("guards the automation run toasts that once put navigation there (#9123)", () => {
+    const guarded = [
+      "store/slices/automationRunActions.ts",
+      "store/slices/stoppedRunToast.ts",
+      "store/slices/runRefusal.ts",
+    ];
+    expect(
+      files
+        .filter(({ file }) => guarded.includes(file))
+        .map(({ file }) => file)
+        .sort()
+    ).toEqual([...guarded].sort());
   });
 
   it("raises Undo only through showUndoToast, the one undo look", () => {
