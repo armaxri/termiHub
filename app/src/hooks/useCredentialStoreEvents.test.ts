@@ -70,6 +70,7 @@ import { useAppStore } from "@/store/appStore";
 import { toast } from "@/components/ui";
 import { useCredentialStoreEvents } from "./useCredentialStoreEvents";
 import { startService } from "@/hooks/useServiceNextStep";
+import { unlockWaitingText } from "@/components/UnlockDialog/unlockWaitingText";
 import type { UnlockNeededRequest } from "@/services/events";
 import type { EmbeddedServerConfig } from "@/types/embeddedServer";
 
@@ -202,18 +203,33 @@ describe("useCredentialStoreEvents", () => {
     ]);
   });
 
-  it("does not open the dialog for a read with no owner (#9318)", async () => {
-    await act(async () => {
-      root.render(createElement(HookConsumer));
-    });
+  it.each([
+    [{ ownerId: "db.example.com", secret: "password" as const }, "password"],
+    [{ ownerId: "agent-graphical:a1:vnc-1", secret: "passphrase" as const }, "passphrase"],
+    [null, "password"],
+  ])(
+    "still opens the dialog with the neutral line for an owner it cannot name: %o (#9318)",
+    async (request, secret) => {
+      await act(async () => {
+        root.render(createElement(HookConsumer));
+      });
 
-    await act(async () => {
-      unlockNeededHandler?.(null);
-      unlockNeededHandler?.({ ownerId: "db.example.com", secret: "password" });
-    });
+      await act(async () => {
+        unlockNeededHandler?.(request);
+      });
 
-    expect(useAppStore.getState().unlockDialogOpen).toBe(false);
-  });
+      expect(useAppStore.getState().unlockDialogOpen).toBe(true);
+      expect(useAppStore.getState().unlockWaiters).toEqual([{ name: "", secret }]);
+      expect(unlockWaitingText(useAppStore.getState().unlockWaiters)).toBe(
+        `A background task needs a saved ${secret}.`
+      );
+
+      await act(async () => {
+        unlockedHandler?.();
+      });
+      expect(startService).not.toHaveBeenCalled();
+    }
+  );
 
   it("names a file server whose start needed the unlock and starts it again (#9318)", async () => {
     useAppStore.setState({

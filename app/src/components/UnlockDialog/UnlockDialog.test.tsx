@@ -923,6 +923,7 @@ describe("UnlockDialog", () => {
         "Unlock to start the SSH tunnel “db-tunnel” with its saved passphrase.",
       ],
       [{ name: "", secret: "password" as const }, "A background task needs a saved password."],
+      [{ name: "", secret: "passphrase" as const }, "A background task needs a saved passphrase."],
     ])("%o", async (waiter, text) => {
       await act(async () => {
         root.render(<UnlockDialog open={true} onOpenChange={vi.fn()} waiting={[waiter]} />);

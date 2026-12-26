@@ -4,8 +4,10 @@
  * The `credential-store-unlock-needed` event carries the credential key's
  * owner id. This turns it into what the unlock dialog can name: a file server
  * (which is started again once unlocked), a saved connection or an agent. An
- * owner the user cannot see anywhere resolves to `null`: the dialog does not
- * pop up for it, and the failure stays on whatever row shows it.
+ * owner the UI cannot name (a host-keyed sudo password, an `agent-graphical:`
+ * key, an event without an owner) still opens the dialog, with the neutral
+ * line "A background task needs a saved password.": otherwise the read would
+ * fail and the user would never see why. Nothing is started after it.
  */
 
 import { currentAgentsView } from "@/store/agentsBridge";
@@ -23,9 +25,8 @@ const EMBEDDED_SERVER_PREFIX = "embedded-server:";
 export type UnlockNeededOwner =
   /** A file server whose start failed: name it and start it again. */
   | { kind: "service"; service: UnlockingService }
-  /** A connection or agent read: name it in the dialog. */
-  | { kind: "waiter"; waiter: UnlockWaiter }
-  | null;
+  /** A connection or agent read, or an unnamed background read: name what can be named. */
+  | { kind: "waiter"; waiter: UnlockWaiter };
 
 /** The server id in `embedded-server:<id>:<slot>`, or `undefined` for another owner. */
 function embeddedServerId(ownerId: string): string | undefined {
@@ -35,9 +36,9 @@ function embeddedServerId(ownerId: string): string | undefined {
   return slot > 0 ? rest.slice(0, slot) : rest;
 }
 
-/** Resolve the owner of an unlock-needed read, or `null` when it has no visible owner. */
+/** Resolve the owner of an unlock-needed read; an unnamed one gets the neutral waiter. */
 export function resolveUnlockNeededOwner(request: UnlockNeededRequest | null): UnlockNeededOwner {
-  if (!request) return null;
+  if (!request) return { kind: "waiter", waiter: { name: "", secret: "password" } };
   const { ownerId, secret } = request;
 
   const serverId = embeddedServerId(ownerId);
@@ -60,5 +61,6 @@ export function resolveUnlockNeededOwner(request: UnlockNeededRequest | null): U
   const agent = currentAgentsView().remoteAgents.find((a) => a.id === ownerId);
   if (agent) return { kind: "waiter", waiter: { name: agent.name, secret } };
 
-  return null;
+  // No owner the UI can name: still ask, with the neutral background line.
+  return { kind: "waiter", waiter: { name: "", secret } };
 }

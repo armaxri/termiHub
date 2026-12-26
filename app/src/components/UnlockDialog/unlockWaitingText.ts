@@ -12,7 +12,11 @@ function waiterTarget(waiter: UnlockWaiter): string {
 /** One waiter on its own: what it is and the secret it reads. */
 function singleText(waiter: UnlockWaiter): string {
   // A background read whose owner has no name (#9318).
-  if (!waiter.name) return t("unlockDialog.waiting.background");
+  if (!waiter.name) {
+    return waiter.secret === "passphrase"
+      ? t("unlockDialog.waiting.background.passphrase")
+      : t("unlockDialog.waiting.background");
+  }
   const name = quoteName(waiter.name);
   if (waiter.service === "fileServer")
     return tf("unlockDialog.waiting.fileServer.password", { name });

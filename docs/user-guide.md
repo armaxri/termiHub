@@ -1296,8 +1296,8 @@ passphrases. The first time you tick a save box, termiHub asks.
   prod-db (SSH) with its saved password."), a file server or SSH tunnel that could not start
   ("Unlock to start the file server “share” with its saved password."), or an agent reading a
   saved password. After the unlock the file server or tunnel starts again by itself. A background
-  read that belongs to nothing you can see does not open the dialog; the item shows its own
-  **Unlock** step instead.
+  read that belongs to nothing termiHub can name says "A background task needs a saved
+  password." and starts nothing afterwards.
   **Auto-lock timeout** locks saved passwords after inactivity (Never, 5, 15 or 30 minutes, or 1 hour;
   15 minutes by default). **Change master password** is under **Master password options**. You
   can also unlock with Touch ID or Windows Hello.

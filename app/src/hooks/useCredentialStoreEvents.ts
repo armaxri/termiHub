@@ -83,10 +83,6 @@ export function useCredentialStoreEvents(): void {
   const onUnlockNeeded = useCallback(
     (request: UnlockNeededRequest | null) => {
       const owner = resolveUnlockNeededOwner(request);
-      if (!owner) {
-        frontendLog("credential_store", "unlock needed for a read with no visible owner");
-        return;
-      }
       if (owner.kind === "service") {
         void unlockThenStartService(owner.service, () => startService(owner.service));
         return;
@@ -108,7 +104,7 @@ export function useCredentialStoreEvents(): void {
 
   // Open the unlock dialog only when a credential access is attempted
   // while the store is locked (demand-driven unlock), naming what asked
-  // (#9318). A file server is started again once unlocked; a read with no
-  // owner the user can see opens nothing.
+  // (#9318). A file server is started again once unlocked; a read whose
+  // owner cannot be named gets a neutral line and starts nothing.
   useTauriSubscription(onCredentialStoreUnlockNeeded, onUnlockNeeded, "credential_store");
 }
