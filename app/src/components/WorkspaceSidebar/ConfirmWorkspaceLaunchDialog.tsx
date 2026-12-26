@@ -121,7 +121,8 @@ function LaunchConfirm({ pending }: LaunchConfirmProps) {
   return (
     <>
       <ConfirmDialog
-        open={!saving}
+        // A save asking in its editor steps this aside too (#9254).
+        open={!saving && saves.asking === null}
         variant="danger"
         title={revert ? "Revert to saved?" : launchTitle(pending.loss, editors.length)}
         message={

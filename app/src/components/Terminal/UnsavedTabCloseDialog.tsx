@@ -32,7 +32,8 @@ export function UnsavedTabCloseDialog({ tab, onClose, onCancel }: UnsavedTabClos
 
   return (
     <ConfirmDialog
-      open
+      // While the editor's save asks its question, only that question shows (#9254).
+      open={saves.asking === null}
       title="Unsaved changes"
       message="Closing loses what's marked below."
       confirmLabel="Save and close"
