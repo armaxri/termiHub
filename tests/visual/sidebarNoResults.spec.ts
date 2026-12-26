@@ -291,16 +291,42 @@ for (const [width, height] of [
         )!;
         const cut = button.querySelector<HTMLElement>(".ui-truncate--middle");
         const head = cut?.querySelector<HTMLElement>(".ui-truncate__head");
+        // How many of the head's characters are drawn before its "…" (#9067).
+        let headChars = 0;
+        const node = head?.firstChild;
+        if (head && node && node.nodeType === Node.TEXT_NODE) {
+          const ctx = document.createElement("canvas").getContext("2d")!;
+          ctx.font = getComputedStyle(head).font;
+          // The head draws its "…" at its right edge; what fits before it shows.
+          const right = head.getBoundingClientRect().right - ctx.measureText("…").width;
+          const range = document.createRange();
+          const text = node.textContent ?? "";
+          for (let i = 1; i <= text.length; i++) {
+            range.setStart(node, 0);
+            range.setEnd(node, i);
+            if (range.getBoundingClientRect().right > right + 0.5) break;
+            headChars = i;
+          }
+        }
         return {
           middle: cut !== null && cut.hasAttribute("data-full-text-tooltip"),
           tail: cut?.querySelector(".ui-truncate__tail")?.textContent ?? "",
           headClipped: head ? head.scrollWidth > head.clientWidth : false,
+          headChars,
         };
       });
       expect(connectCut.middle).toBe(true);
       expect(connectCut.tail.length).toBeGreaterThan(0);
       expect(LONG_HOST.endsWith(connectCut.tail)).toBe(true);
-      if (width === 800) expect(connectCut.headClipped).toBe(true);
+      // The tail starts at a dot of the host, never inside a label.
+      expect(LONG_HOST.slice(0, LONG_HOST.length - connectCut.tail.length).endsWith(".")).toBe(
+        true
+      );
+      if (width === 800) {
+        expect(connectCut.headClipped).toBe(true);
+        // A readable head, never a one-character stub (`o…example.com`, #9067).
+        expect(connectCut.headChars).toBeGreaterThanOrEqual(4);
+      }
 
       // A search that is not a host keeps the plain state.
       await search(page, NO_MATCH);
