@@ -1,7 +1,0 @@
-{
-  "reason": "^a Windows SFTP server names files C:/…, which remote path links do not read \\(#8975\\)$",
-  "nodeid": "test_ssh_path_links\\.py",
-  "lanes": ["bulk-windows"],
-  "max_skips": { "bulk-windows": 4 },
-  "why": "the SSH path-link grades (#8940) need POSIX paths on the remote host; the Windows native sshd's SFTP server names files C:/…, which a remote tab's path links do not read yet, tracked in #8975. Budget: the suite's 4 tests"
-}
