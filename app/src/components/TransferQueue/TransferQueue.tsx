@@ -159,7 +159,8 @@ function useAutoCollapse(
 /**
  * The connection-type-agnostic Transfer Queue panel (#1337), docked above the
  * status bar. Shows one {@link TransferEntryRow} per transfer with per-row
- * controls, a header summary + Minimize, and a footer with Retry failed (shown
+ * controls (a folder copy is one folder row, its files collapsed beneath it,
+ * #9133), a header summary + Minimize, and a footer with Retry failed (shown
  * once two or more transfers failed and a retry may fix one; it counts only
  * those, #8312, #8393), Clear finished (drops done, failed
  * and cancelled rows, #8312) and Cancel All (shown only while something can be
