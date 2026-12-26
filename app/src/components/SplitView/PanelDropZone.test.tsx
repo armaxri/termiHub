@@ -27,11 +27,11 @@ function query(testId: string): HTMLElement | null {
   return container.querySelector(`[data-testid="${testId}"]`);
 }
 
-function render(hideEdges: boolean) {
+function render(hideEdges: boolean, splittable?: { horizontal: boolean; vertical: boolean }) {
   act(() => {
     root.render(
       <DndContext>
-        <PanelDropZone panelId={PANEL_ID} hideEdges={hideEdges} />
+        <PanelDropZone panelId={PANEL_ID} hideEdges={hideEdges} splittable={splittable} />
       </DndContext>
     );
   });
@@ -116,5 +116,23 @@ describe("PanelDropZone", () => {
     dnd.overId = overId;
     render(false);
     expect(query("panel-drop-preview")?.textContent).toBe(label);
+  });
+
+  // #9034: a drop that would be refused is not offered as a target.
+  it("offers no left/right edge zone on a panel too narrow to split right", () => {
+    render(false, { horizontal: false, vertical: true });
+    expect(query(`panel-drop-edge-${PANEL_ID}-left`)).toBeNull();
+    expect(query(`panel-drop-edge-${PANEL_ID}-right`)).toBeNull();
+    expect(query(`panel-drop-edge-${PANEL_ID}-top`)).not.toBeNull();
+    expect(query(`panel-drop-edge-${PANEL_ID}-bottom`)).not.toBeNull();
+    expect(query(`panel-drop-center-${PANEL_ID}`)).not.toBeNull();
+  });
+
+  it("offers no top/bottom edge zone on a panel too short to split down", () => {
+    render(false, { horizontal: true, vertical: false });
+    expect(query(`panel-drop-edge-${PANEL_ID}-top`)).toBeNull();
+    expect(query(`panel-drop-edge-${PANEL_ID}-bottom`)).toBeNull();
+    expect(query(`panel-drop-edge-${PANEL_ID}-left`)).not.toBeNull();
+    expect(query(`panel-drop-edge-${PANEL_ID}-right`)).not.toBeNull();
   });
 });

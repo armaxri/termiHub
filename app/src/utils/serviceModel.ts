@@ -575,11 +575,18 @@ export function serviceFix(model: ServiceModel): ServiceNextStep | undefined {
 /**
  * The step its Activity and Open connections lead with, as their button
  * (#8499): the {@link serviceFix}, or, while it runs but does not work, the
- * step that makes it work ("Edit what to reach"). Its row keeps Stop as its
- * run control and lists that step first in its menu.
+ * step that makes it work ("Edit what to reach"), or, while its agent is
+ * offline, "Connect agent": its fix, though "Stop when back" is offered too
+ * (#9040). Its row keeps Stop as its run control and lists that step first in
+ * its menu.
  */
 export function serviceLeadStep(model: ServiceModel): ServiceNextStep | undefined {
-  return serviceFix(model) ?? (serviceFails(model) ? model.nextSteps[0] : undefined);
+  return (
+    serviceFix(model) ??
+    (serviceFails(model)
+      ? model.nextSteps[0]
+      : model.nextSteps.find((step) => step.id === "connectAgent" && step.fix))
+  );
 }
 
 /** A row's run control: its hover action and its Space (#8114, #8415). */

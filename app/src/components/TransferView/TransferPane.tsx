@@ -442,7 +442,10 @@ export function TransferPane({
                 testId={`${prefix}-drag-overlay`}
               />
             )}
-            <div className="transfer-pane__header">
+            {/* A heading that is only the title goes once the panes stack (#9054). */}
+            <div
+              className={`transfer-pane__header${headerControls ? "" : " transfer-pane__header--title"}`}
+            >
               {/* A picker already names the pane's connection, so it replaces the
             title rather than repeating it beside a cut copy (#6662). */}
               {headerControls ?? <span className="transfer-pane__title">{title}</span>}

@@ -156,6 +156,10 @@
 }
 
 .oc-row__badge {
+  /* A chip carries its meaning's glyph before its word (#8499, #9040). */
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xxs);
   font-size: var(--font-size-xs);
   padding: 1px var(--spacing-xs-sm);
   border-radius: var(--radius-full);
@@ -224,9 +228,6 @@
 
 /* Runs but does not work (#8499): the warning tint and its rows' triangle. */
 .oc-row__badge--failing {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-xxs);
   background: color-mix(in srgb, var(--color-warning) 18%, transparent);
   /* #5740: the tint keeps the cue, the label uses --text-primary. */
   color: var(--text-primary);
@@ -326,4 +327,111 @@
   line-clamp: 2;
   color: var(--text-secondary);
   font-size: var(--font-size-xs);
+}
+
+/* The service grid (#9040): every service row shares its columns, so the
+   name, the chip, the lead step, Activity and the run control each line up
+   from row to row. The lead step's column is capped; a long step is cut at its
+   end and says all of it on hover. */
+.oc-service-grid {
+  display: grid;
+  grid-template-columns:
+    auto minmax(6rem, 1fr) auto fit-content(9.5rem)
+    auto auto;
+  column-gap: var(--spacing-sm);
+}
+
+.oc-row--grid {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  row-gap: 0;
+}
+
+.oc-row--grid > .oc-row__icon {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.oc-row--grid > .oc-row__title {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.oc-row--grid > .oc-row__badge {
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: end;
+}
+
+.oc-row__lead,
+.oc-row__activity,
+.oc-row__run {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  min-width: 0;
+  grid-row: 1;
+}
+
+.oc-row__lead {
+  grid-column: 4;
+}
+
+.oc-row__activity {
+  grid-column: 5;
+}
+
+.oc-row__run {
+  grid-column: 6;
+}
+
+.oc-row__lead .oc-row__remedies {
+  min-width: 0;
+}
+
+.oc-row__lead .ui-btn {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.oc-row__step-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* What a grid row says under its name: the reason, the address, the traffic.
+   It spans the row, so a reason is not squeezed beside the buttons. */
+.oc-row--grid > .oc-row__below {
+  grid-column: 2 / -1;
+  grid-row: 2;
+  /* The buttons make the name's line taller than its text: the reason sits
+     right under the name, not under the buttons' padding. */
+  margin-top: calc(-1 * var(--spacing-xs));
+}
+
+/* Further quiet steps, beyond the lead column's one, on their own line. */
+.oc-row--grid > .oc-row__more {
+  grid-column: 2 / -1;
+  grid-row: 3;
+  display: flex;
+}
+
+/* A nested companion keeps the shared columns: only its glyph and its words
+   move in, never the columns of the other rows. */
+.oc-row--grid.oc-row--indent {
+  margin-left: 0;
+}
+
+.oc-row--grid.oc-row--indent > .oc-row__icon {
+  transform: translateX(var(--spacing-lg));
+}
+
+.oc-row--grid.oc-row--indent > .oc-row__title,
+.oc-row--grid.oc-row--indent > .oc-row__below,
+.oc-row--grid.oc-row--indent > .oc-row__more {
+  padding-left: var(--spacing-lg);
 }

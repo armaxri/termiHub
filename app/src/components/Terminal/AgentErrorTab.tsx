@@ -2,7 +2,7 @@ import { useState, useCallback, useId } from "react";
 import { WifiOff, RefreshCw } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { currentAgentsView } from "@/store/agentsBridge";
-import { Button, ContentOverlay, Spinner } from "@/components/ui";
+import { Button, ContentOverlay, DetailsList, DetailsRow, Spinner } from "@/components/ui";
 import { AgentErrorMeta } from "@/types/terminal";
 import { resolveConnectionCredential } from "@/utils/resolveConnectionCredential";
 import { ensureCredentialStoreUnlocked } from "@/utils/ensureCredentialStoreUnlocked";
@@ -133,22 +133,13 @@ function AgentUnavailableTab({ meta, isVisible }: Omit<AgentErrorTabProps, "tabI
           </div>
         }
       >
-        <div id={detailsId} className="agent-error-tab__details">
-          <div className="agent-error-tab__row">
-            <span className="agent-error-tab__label">Agent</span>
-            <span className="agent-error-tab__value">{meta.agentName}</span>
-          </div>
-          <div className="agent-error-tab__row">
-            <span className="agent-error-tab__label">Connection</span>
-            <span className="agent-error-tab__value">{meta.definitionName}</span>
-          </div>
-          <div className="agent-error-tab__row">
-            <span className="agent-error-tab__label">Reason</span>
-            <span className="agent-error-tab__value agent-error-tab__value--error">
-              {meta.error}
-            </span>
-          </div>
-        </div>
+        <DetailsList id={detailsId}>
+          <DetailsRow label="Agent">{meta.agentName}</DetailsRow>
+          <DetailsRow label="Connection">{meta.definitionName}</DetailsRow>
+          <DetailsRow label="Reason" tone="error">
+            {meta.error}
+          </DetailsRow>
+        </DetailsList>
       </ContentOverlay>
     </div>
   );

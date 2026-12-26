@@ -4,6 +4,7 @@ import {
   tabHoldsSession,
   tabSessionLiveness,
   tabSessionActivity,
+  takenOverBy,
   countLiveSessions,
   dirtyEditorTabs,
   type CloseSessionMaps,
@@ -14,6 +15,7 @@ import {
   connected,
   connecting,
   disconnected,
+  evicted,
   reconnecting,
   idleReconnect,
 } from "@/test/sessionLifecycleRegionTestHarness";
@@ -173,6 +175,38 @@ describe("tabSessionLiveness — the close rule (#8643)", () => {
       sshTab("gone"),
     ];
     expect(countLiveSessions(tabs, maps)).toBe(2);
+  });
+});
+
+describe("tabSessionLiveness — taken-over sessions (#9027)", () => {
+  it("a session another termiHub took over is taken over, and ends nothing", () => {
+    const maps = withSession("t", evicted());
+    expect(tabSessionLiveness(sshTab("t"), maps)).toBe("takenOver");
+    expect(takenOverBy(sshTab("t"), maps)).toBe("desktop");
+    expect(tabHasLiveSession(sshTab("t"), maps)).toBe(false);
+  });
+
+  it("a session another window took over is taken over, and ends nothing", () => {
+    const maps: CloseSessionMaps = {
+      ...withSession("t", connected()),
+      isSessionWindowEvicted: (sid) => sid === "sess-t",
+    };
+    const tab = { ...sshTab("t"), sessionId: "sess-t" };
+    expect(tabSessionLiveness(tab, maps)).toBe("takenOver");
+    expect(takenOverBy(tab, maps)).toBe("window");
+    expect(tabHasLiveSession(tab, maps)).toBe(false);
+    // Another tab's session this window controls is still live.
+    expect(tabSessionLiveness({ ...sshTab("u"), sessionId: "sess-u" }, maps)).toBe("live");
+  });
+
+  it("taken-over sessions are left out of the count", () => {
+    const maps: CloseSessionMaps = {
+      ...emptyMaps,
+      sessions: { up: connected(), desk: evicted(), win: connected() },
+      isSessionWindowEvicted: (sid) => sid === "sess-win",
+    };
+    const tabs = [sshTab("up"), sshTab("desk"), { ...sshTab("win"), sessionId: "sess-win" }];
+    expect(countLiveSessions(tabs, maps)).toBe(1);
   });
 });
 

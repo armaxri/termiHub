@@ -6,11 +6,12 @@
  */
 
 import { useCallback, useRef, useState, useEffect } from "react";
-import { useAppStore } from "@/store/appStore";
+import { getActiveTab, useAppStore } from "@/store/appStore";
 import { layoutRectOf, toLayoutPx } from "@/utils/interfaceZoom";
 import {
   SIDEBAR_MIN_WIDTH,
   clampStoredSidebarWidth,
+  contentMinWidthFor,
   displayedSidebarWidth,
   isNarrowWindow,
   maxSidebarWidthFor,
@@ -103,8 +104,9 @@ interface UseSidebarResizeResult {
   /** Whether a resize drag is currently active. */
   isResizing: boolean;
   /**
-   * The window is too narrow for the sidebar beside the terminal (#8770): the
-   * sidebar opens as a drawer over it. Also published to the store as
+   * The window is too narrow for the sidebar beside the terminal (#8770), or
+   * beside the transfer view's side-by-side panes when it is the active tab
+   * (#9054): the sidebar opens as a drawer over it. Also published to the store as
    * `sidebarNarrow`, for the activity bar and the toolbar.
    */
   narrow: boolean;
@@ -124,7 +126,10 @@ export function useSidebarResize(sidebarPosition: "left" | "right"): UseSidebarR
   const chromeWidth = (besideBar ? windowLayout.activityBar : 0) + windowLayout.handle;
   const maxWidth = maxSidebarWidthFor(windowLayout.width, chromeWidth);
   const sidebarWidth = displayedSidebarWidth(storedWidth, windowLayout.width, chromeWidth);
-  const narrow = isNarrowWindow(windowLayout.width, chromeWidth);
+  // A transfer view needs more room than a terminal: beside one, the sidebar
+  // leaves the row while it would stack the view's panes (#9054).
+  const contentMinWidth = useAppStore((s) => contentMinWidthFor(getActiveTab(s)?.contentType));
+  const narrow = isNarrowWindow(windowLayout.width, chromeWidth, contentMinWidth);
   const setSidebarNarrow = useAppStore((s) => s.setSidebarNarrow);
   useEffect(() => setSidebarNarrow(narrow), [narrow, setSidebarNarrow]);
   const setSidebarWidth = useAppStore((s) => s.setSidebarWidth);

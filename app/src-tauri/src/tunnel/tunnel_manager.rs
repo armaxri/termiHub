@@ -42,9 +42,10 @@ use crate::agent_service::hosted::{
     StopPlan, Target, Ticket, WaitFor,
 };
 use crate::agent_service::{
-    agent_for_start, agent_is_ready, agent_is_removed, agent_rpc_client, agent_start_error,
-    not_reachable_reason, poll_now, port_in_use_here, stopping_reason, unanswered_start_failed,
-    waited_too_long, waiting_reason, AgentStatusPollDelegate, AgentStatusPoller, Reason,
+    agent_for_start, agent_is_ready, agent_is_removed, agent_name, agent_rpc_client,
+    agent_start_error, not_reachable_reason, poll_now, port_in_use_here, stopping_reason,
+    unanswered_start_failed, waited_too_long, waiting_reason, AgentStatusPollDelegate,
+    AgentStatusPoller, Reason,
 };
 use crate::app_tasks::AppTasks;
 use crate::connection::jump_host_resolver::ReferenceRole;
@@ -1295,7 +1296,8 @@ impl<R: Runtime> TunnelManager<R> {
             }
             Err(e) => {
                 let server = self.ssh_server_name(config);
-                let reason = agent_tunnel_start_reason(&e, &server);
+                let name = agent_name(&self.app_handle, agent_id);
+                let reason = agent_tunnel_start_reason(&e, &server, name.as_deref());
                 return failed(ticket, reason);
             }
         }
@@ -2432,11 +2434,12 @@ const AGENT_SSH_CONNECT_FAILED: &str = "agent SSH connect for tunnel failed";
 
 /// Why a tunnel did not start on its agent (#6217). When the agent could not
 /// reach the SSH server, the row names `server` in words and offers Edit
-/// connection, as for a tunnel on this computer; else what the agent said.
-fn agent_tunnel_start_reason(error: &TerminalError, server: &str) -> Reason {
+/// connection, as for a tunnel on this computer; else what agent `agent` said,
+/// in the words every service on an agent uses (#9038).
+fn agent_tunnel_start_reason(error: &TerminalError, server: &str, agent: Option<&str>) -> Reason {
     let text = error.display_message();
     let Some(at) = text.find(AGENT_SSH_CONNECT_FAILED) else {
-        return agent_start_error(error);
+        return agent_start_error(error, agent);
     };
     let detail = text[at + AGENT_SSH_CONNECT_FAILED.len()..]
         .trim_start_matches(':')
@@ -3370,7 +3373,7 @@ mod tests {
     fn a_failed_agent_start_names_the_ssh_server() {
         let old_agent = TerminalError::RemoteError("agent SSH connect for tunnel failed".into());
         assert_eq!(
-            agent_tunnel_start_reason(&old_agent, "Build Box"),
+            agent_tunnel_start_reason(&old_agent, "Build Box", None),
             Reason::new(
                 "Its agent could not connect to Build Box.",
                 Some(ServiceCause::Connection)
@@ -3380,7 +3383,7 @@ mod tests {
             "agent SSH connect for tunnel failed: Connection failed: no route to host".into(),
         );
         assert_eq!(
-            agent_tunnel_start_reason(&new_agent, "Build Box"),
+            agent_tunnel_start_reason(&new_agent, "Build Box", None),
             Reason::new(
                 "Its agent could not connect to Build Box: no route to host",
                 Some(ServiceCause::Connection)
@@ -3390,7 +3393,7 @@ mod tests {
             "agent SSH connect for tunnel failed: Authentication failed".into(),
         );
         assert_eq!(
-            agent_tunnel_start_reason(&auth, "Build Box"),
+            agent_tunnel_start_reason(&auth, "Build Box", None),
             Reason::new(
                 "Build Box refused the sign-in.",
                 Some(ServiceCause::SignInRefused)
@@ -3398,15 +3401,15 @@ mod tests {
         );
         // Nothing internal reaches the row.
         for error in [old_agent, new_agent, auth] {
-            let text = agent_tunnel_start_reason(&error, "Build Box").text;
+            let text = agent_tunnel_start_reason(&error, "Build Box", None).text;
             assert!(!text.contains("Remote agent error"), "{text}");
             assert!(!text.contains("agent SSH connect"), "{text}");
         }
         // Anything else is what the agent said, as before.
         let other = TerminalError::RemoteError("disk full".into());
         assert_eq!(
-            agent_tunnel_start_reason(&other, "Build Box"),
-            super::agent_start_error(&other)
+            agent_tunnel_start_reason(&other, "Build Box", Some("Edge")),
+            super::agent_start_error(&other, Some("Edge"))
         );
     }
 

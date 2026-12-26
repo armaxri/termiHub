@@ -280,7 +280,7 @@ describe("connectionTree — bulkAddConnections guard + toasts", () => {
     expect(toastMock.success).not.toHaveBeenCalled();
   });
 
-  it("keeps Show and Undo for the saved connections of a partial import (#7197)", async () => {
+  it("leads a partial import with Retry, keeping Undo and Show (#7197, #9021)", async () => {
     vi.mocked(persistConnection).mockRejectedValueOnce(new Error("dup"));
     useAppStore
       .getState()
@@ -290,8 +290,9 @@ describe("connectionTree — bulkAddConnections guard + toasts", () => {
       ]);
     await flush();
     const failure = toastMock.failure.mock.calls[0][0];
-    expect(failure.cancel?.label).toBe("Show");
-    expect(failure.action?.label).toBe("Undo");
+    expect(failure.action?.label).toBe("Retry 1");
+    expect(failure.cancel?.label).toBe("Undo");
+    expect(failure.link?.label).toBe("Show");
     expect(failure.testId).toBe("connection-import-result-toast");
   });
 

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { getTabDisplayTitle } from "@/utils/editorTabTitle";
-import { SquareSplitHorizontal, SquareSplitVertical, X, PanelLeft } from "lucide-react";
+import { X, PanelLeft } from "lucide-react";
 import { useTauriListener } from "@/hooks/useTauriListener";
 import { useAppStore, getActiveTab } from "@/store/appStore";
 import { sidebarShown } from "@/store/slices/uiChromeSlice";
@@ -26,6 +26,8 @@ import { handleAgentStateChange, type AgentStateChangePayload } from "./agentSta
 import { TabGroupChips } from "./TabGroupChips";
 import { TerminalToolbarMore } from "./TerminalToolbarMore";
 import { NewTerminalSplitButton } from "./NewTerminalSplitButton";
+import { SplitPanelButton } from "./SplitPanelButton";
+import { usePanelSplitRefusal } from "@/components/SplitView/usePanelSplitRefusal";
 import { isSerialTerminalTab, useSerialLineStore } from "@/services/serialLine";
 import { RecordingBar } from "@/components/Recording";
 import { useRecordingLabel } from "@/components/Recording/useRecordingLabel";
@@ -179,6 +181,8 @@ export function TerminalView() {
   const newTerminalTitle = layoutTitle("terminalToolbar.newTerminal.named", "new-terminal");
   const splitRightTitle = layoutTitle("terminalToolbar.splitRight.named", "split-right");
   const splitDownTitle = layoutTitle("terminalToolbar.splitDown.named", "split-down");
+  const splitRightRefusal = usePanelSplitRefusal(activePanelId, "horizontal");
+  const splitDownRefusal = usePanelSplitRefusal(activePanelId, "vertical");
   const closePanelTitle = layoutTitle("terminalToolbar.closePanel.named", "close-panel");
 
   // Keep the toggle's pressed state honest when the active terminal changes:
@@ -312,30 +316,18 @@ export function TerminalView() {
               data-testid="terminal-view-toolbar-layout"
             >
               <NewTerminalSplitButton title={newTerminalTitle} onNewTerminal={handleNewTerminal} />
-              <Tooltip content={splitRightTitle} side="bottom">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  iconOnly
-                  icon={<SquareSplitHorizontal size={ICON_SIZE.md} />}
-                  onClick={handleSplitHorizontal}
-                  aria-label={splitRightTitle}
-                  data-icon="split-right"
-                  data-testid="terminal-view-split-horizontal"
-                />
-              </Tooltip>
-              <Tooltip content={splitDownTitle} side="bottom">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  iconOnly
-                  icon={<SquareSplitVertical size={ICON_SIZE.md} />}
-                  onClick={handleSplitVertical}
-                  aria-label={splitDownTitle}
-                  data-icon="split-down"
-                  data-testid="terminal-view-split-vertical"
-                />
-              </Tooltip>
+              <SplitPanelButton
+                direction="horizontal"
+                title={splitRightTitle}
+                disabledReason={splitRightRefusal}
+                onSplit={handleSplitHorizontal}
+              />
+              <SplitPanelButton
+                direction="vertical"
+                title={splitDownTitle}
+                disabledReason={splitDownRefusal}
+                onSplit={handleSplitVertical}
+              />
               {allLeaves.length > 1 && (
                 <Tooltip content={closePanelTitle} side="bottom">
                   <Button

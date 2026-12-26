@@ -13,6 +13,7 @@ import { setupSettingsRegion, seedSettings } from "@/test/settingsRegionTestHarn
 import {
   connecting,
   disconnected,
+  evicted,
   flushSessionRegion,
   idleReconnect,
   reconnecting,
@@ -24,6 +25,7 @@ import {
   type CommandMarkTracker,
 } from "@/services/commandMarks";
 import { continueTabClose, requestTabClose, type TabCloseTrigger } from "./tabCloseFlow";
+import { setWorkflowRunViewForTest } from "@/store/workflowRunBridge";
 
 const toastInfo = vi.fn();
 vi.mock("@/components/ui", async (importOriginal) => {
@@ -323,3 +325,109 @@ describe("connecting and reconnecting tabs (#8643)", () => {
     expect(pending().session).toMatchObject({ tabId: "agent", agentReconnecting: true });
   });
 });
+
+describe("taken-over tabs end nothing (#9027)", () => {
+  it.each(TRIGGERS)(
+    "a tab another termiHub took over closes without the live-session warning (%s)",
+    async (trigger) => {
+      void ensureSessionSubscribed();
+      harness.transport.setSession("desk", evicted());
+      await flushSessionRegion();
+      requestTabClose(terminal("desk"), PANEL, trigger);
+      expect(closeTab).toHaveBeenCalledWith("desk", PANEL);
+      expect(pending().session).toBeNull();
+    }
+  );
+
+  it.each(TRIGGERS)(
+    "a tab another window took over closes without the live-session warning (%s)",
+    (trigger) => {
+      useAppStore.setState({ isSessionWindowEvicted: (sid) => sid === "sess-win" });
+      requestTabClose(terminal("win"), PANEL, trigger);
+      expect(closeTab).toHaveBeenCalledWith("win", PANEL);
+      expect(pending().session).toBeNull();
+    }
+  );
+
+  it("a taken-over tab with a running automation names the run and where the session goes on", () => {
+    useAppStore.setState({ isSessionWindowEvicted: (sid) => sid === "sess-win" });
+    setWorkflowRunViewForTest(runOn("win"));
+    requestTabClose(terminal("win"), PANEL, "pointer");
+    expect(closeTab).not.toHaveBeenCalled();
+    expect(pending().session).toMatchObject({
+      kind: "tab",
+      tabId: "win",
+      automation: "“Deploy” (step 3 of 5)",
+      keeps: "window",
+    });
+  });
+});
+
+describe("a running automation always asks (#9028)", () => {
+  afterEach(() => setWorkflowRunViewForTest({ run: null, output: null }));
+
+  it.each(TRIGGERS)("a live tab's confirm names the run (%s)", (trigger) => {
+    setWorkflowRunViewForTest(runOn("live"));
+    requestTabClose(terminal("live"), PANEL, trigger);
+    expect(pending().session).toMatchObject({
+      kind: "tab",
+      tabId: "live",
+      automation: "“Deploy” (step 3 of 5)",
+    });
+    expect(pending().session).not.toHaveProperty("keeps");
+  });
+
+  it("asks even when the close-confirm choice is 'never'", () => {
+    seedSettings({ closeLiveSessionConfirm: "never" });
+    setWorkflowRunViewForTest(runOn("live"));
+    continueTabClose(terminal("live"), PANEL, "pointer");
+    expect(closeTab).not.toHaveBeenCalled();
+    expect(pending().session).toMatchObject({ tabId: "live", automation: expect.any(String) });
+  });
+
+  it("asks for a tab whose close ends no session", async () => {
+    void ensureSessionSubscribed();
+    harness.transport.setSession("dial", connecting());
+    await flushSessionRegion();
+    setWorkflowRunViewForTest(runOn("dial"));
+    requestTabClose(terminal("dial"), PANEL, "pointer");
+    expect(closeTab).not.toHaveBeenCalled();
+    expect(pending().session).toMatchObject({ tabId: "dial", keeps: "none" });
+  });
+
+  it("asks for a background session instead of its notice", () => {
+    setWorkflowRunViewForTest(runOn("bg"));
+    requestTabClose(terminal("bg", { persistentConnectionId: "pc-1" }), PANEL, "pointer");
+    expect(pending().detach).toBeNull();
+    expect(pending().session).toMatchObject({ tabId: "bg", keeps: "background" });
+  });
+
+  it("asks for a playback of typed keys too", () => {
+    useAppStore.setState({
+      macroPlayback: { macroId: "m1", macroName: "Login", tabId: "live", played: 1, total: 4 },
+    });
+    requestTabClose(terminal("live"), PANEL, "pointer");
+    expect(pending().session).toMatchObject({ automation: "“Login” (25 % typed)" });
+  });
+
+  it("a run in another tab does not ask", () => {
+    seedSettings({ closeLiveSessionConfirm: "never" });
+    setWorkflowRunViewForTest(runOn("other"));
+    requestTabClose(terminal("live"), PANEL, "pointer");
+    expect(closeTab).toHaveBeenCalledWith("live", PANEL);
+  });
+});
+
+/** A projected run of “Deploy” in `tabId`, at step 3 of 5. */
+function runOn(tabId: string) {
+  const run = {
+    runId: `run-${tabId}`,
+    workflowId: "w1",
+    workflowName: "Deploy",
+    tabId,
+    label: null,
+    total: 5,
+    completed: 2,
+  };
+  return { run, runs: [run], output: null };
+}

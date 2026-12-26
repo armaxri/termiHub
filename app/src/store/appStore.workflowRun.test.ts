@@ -148,6 +148,9 @@ const localReadFile = vi.fn((_path: string) => Promise.resolve("from-disk-1\nfro
 vi.mock("@/services/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/api")>()),
   localReadFile: (path: string) => localReadFile(path),
+  // The other window takes a moved tab (#9028).
+  sendHandoffToWindow: vi.fn(() => Promise.resolve()),
+  focusWindow: vi.fn(() => Promise.resolve()),
 }));
 vi.mock("@/services/localProcessApi", () => ({
   // The backend's rule, over the seeded settings: the program as written or its file.
@@ -210,6 +213,7 @@ import { WORKFLOW_FANOUT_CONCURRENCY } from "./slices/workflowFanout";
 import { executeScheduledRun } from "./scheduledRuns";
 import { ensureSessionSubscribed } from "./sessionBridge";
 import { activeWorkflowRunCount } from "./slices/workflowRunOnTarget";
+import { setRunWindowForTest } from "./slices/runFinishedNotice";
 import type { ScheduleFire } from "@/types/schedule";
 
 setupSettingsRegion();
@@ -575,6 +579,89 @@ describe("appStore — workflow run slice (#1852)", () => {
     expect(injected).toEqual(["a\n"]);
     expect(regionView().run).toBeNull();
     expect(toast.info).toHaveBeenCalled();
+  });
+
+  describe("its tab closes or moves mid-run (#9028)", () => {
+    /** Run w1 (two steps) and hold its first send until `release(delivered)`. */
+    async function runHeldInFirstSend() {
+      let markStarted!: () => void;
+      const started = new Promise<void>((r) => (markStarted = r));
+      let release!: (delivered: boolean) => void;
+      const gate = new Promise<boolean>((r) => (release = r));
+      let call = 0;
+      registerTerminalInputInjector(async (_tabId, data) => {
+        call += 1;
+        injected.push(data);
+        if (call === 1) {
+          markStarted();
+          // The tab closes meanwhile and takes its session: the send fails.
+          return gate;
+        }
+        return true;
+      });
+      seedConnectedTerminal();
+      useAppStore.setState({ workflows: [workflow("w1", [cmd("a"), cmd("b")])] });
+      const done = layoutState().runWorkflow("w1");
+      await started;
+      return { done, release };
+    }
+
+    let attention: ReturnType<typeof vi.fn<() => Promise<void>>>;
+    beforeEach(() => {
+      // termiHub's window is in the background: a failure would ask for attention.
+      attention = vi.fn<() => Promise<void>>(() => Promise.resolve());
+      setRunWindowForTest({ isFocused: () => false, request: attention });
+      vi.spyOn(toast, "failure");
+    });
+    afterEach(() => setRunWindowForTest(null));
+
+    it("closing the tab stops the run quietly: stopped in History, no failure, no attention", async () => {
+      const { done, release } = await runHeldInFirstSend();
+
+      useAppStore.getState().closeTab("tab-active", "leaf-1");
+      release(false);
+      await done;
+
+      expect(injected).toEqual(["a\n"]);
+      const run = vi.mocked(apiRecordWorkflowRun).mock.calls[0][0];
+      expect(run.status).toBe("cancelled");
+      expect(run.error).toBe("You closed “term”");
+      expect(toast.failure).not.toHaveBeenCalled();
+      expect(attention).not.toHaveBeenCalled();
+      expect(toast.info).toHaveBeenCalledWith("“Workflow w1” stopped", expect.anything());
+    });
+
+    it("moving the tab to another window stops the run, saying so, instead of failing it", async () => {
+      const { done, release } = await runHeldInFirstSend();
+
+      const moved = useAppStore
+        .getState()
+        .moveTabToWindow("tab-active", "leaf-1", { kind: "existing", label: "win-2" });
+      release(false);
+      await done;
+      await moved;
+
+      const run = vi.mocked(apiRecordWorkflowRun).mock.calls[0][0];
+      expect(run.status).toBe("cancelled");
+      expect(run.error).toBe("“term” moved to another window");
+      expect(toast.failure).not.toHaveBeenCalled();
+      expect(attention).not.toHaveBeenCalled();
+    });
+
+    it("closing another tab leaves the run alone", async () => {
+      const { done, release } = await runHeldInFirstSend();
+      useAppStore.getState().addTab("other", "local");
+      const other = layoutState().rootPanel;
+      const otherTab =
+        other.type === "leaf" ? other.tabs.find((t) => t.title === "other") : undefined;
+      expect(otherTab).toBeDefined();
+      useAppStore.getState().closeTab(otherTab!.id, "leaf-1");
+      release(true);
+      await done;
+
+      expect(injected).toEqual(["a\n", "b\n"]);
+      expect(vi.mocked(apiRecordWorkflowRun).mock.calls[0][0].status).toBe("completed");
+    });
   });
 
   it("runs run-script, wait, and run-macro steps end to end (#1853)", async () => {

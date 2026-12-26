@@ -27,17 +27,24 @@ vi.mock("@/themes", () => ({
 }));
 
 const toastError = vi.fn();
+const toastInfo = vi.fn();
 vi.mock("@/components/ui", async () => {
   const actual = await vi.importActual<typeof import("@/components/ui")>("@/components/ui");
   return {
     ...actual,
-    toast: { loading: vi.fn(), success: vi.fn(), error: (...a: unknown[]) => toastError(...a) },
+    toast: {
+      loading: vi.fn(),
+      success: vi.fn(),
+      error: (...a: unknown[]) => toastError(...a),
+      info: (...a: unknown[]) => toastInfo(...a),
+    },
   };
 });
 
 import { useAppStore } from "./appStore";
 import { layoutState, seedLayoutState } from "@/test/layoutState";
 import { getAllLeaves } from "@/utils/panelTree";
+import { usePanelSizeStore } from "@/utils/panelSplitFit";
 import type {
   ConnectionConfig,
   LeafPanel,
@@ -80,6 +87,7 @@ function layoutShape(): Record<string, string[]> {
 
 beforeEach(() => {
   useAppStore.setState(useAppStore.getInitialState());
+  usePanelSizeStore.setState({ sizes: {} });
   vi.clearAllMocks();
 });
 
@@ -152,8 +160,44 @@ describe("appStore.splitPanel — pane-too-small soft guard", () => {
 
     useAppStore.getState().splitPanel("horizontal");
 
-    expect(toastError).toHaveBeenCalledWith("Pane too small to split further");
+    // An info notice in "panel" words, not an error about a "pane" (#9034).
+    expect(toastError).not.toHaveBeenCalled();
+    expect(toastInfo).toHaveBeenCalledWith(
+      "This panel is too small to split",
+      expect.objectContaining({ description: "This panel is too narrow to split right." })
+    );
     expect(layoutShape()).toEqual(before); // no new empty leaf minted
+  });
+
+  it("judges a rendered panel by its pixels, per direction (#9034)", () => {
+    // pSmall holds only 5 % of the window's area, but it is 1000 px tall: too
+    // narrow for Split right, yet roomy enough for Split down.
+    const root: PanelNode = {
+      type: "split",
+      id: "r",
+      direction: "horizontal",
+      children: [
+        leaf("pBig", [termTab("tBig", "pBig")]),
+        leaf("pSmall", [termTab("tSmall", "pSmall")]),
+      ],
+      sizes: [95, 5],
+    };
+    seedLayoutState({
+      rootPanel: root,
+      activePanelId: "pSmall",
+      tabGroups: group(root, "pSmall"),
+      activeTabGroupId: "g1",
+    });
+    usePanelSizeStore.getState().setSize("pSmall", { width: 200, height: 1000 });
+    const before = layoutShape();
+
+    useAppStore.getState().splitPanel("horizontal");
+    expect(layoutShape()).toEqual(before);
+    expect(toastInfo).toHaveBeenCalledTimes(1);
+
+    useAppStore.getState().splitPanel("vertical");
+    expect(getAllLeaves(layoutState().rootPanel)).toHaveLength(3);
+    expect(toastInfo).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -224,7 +268,8 @@ describe("appStore.splitPanelWithTab — guards", () => {
 
     useAppStore.getState().splitPanelWithTab("tBig", "pBig", "pSmall", "right");
 
-    expect(toastError).toHaveBeenCalledWith("Pane too small to split further");
+    expect(toastError).not.toHaveBeenCalled();
+    expect(toastInfo).toHaveBeenCalledWith("This panel is too small to split", expect.anything());
     expect(layoutShape()).toEqual(before);
   });
 });

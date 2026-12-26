@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useState } from "react";
-import { RefreshCw, RotateCcw, X, type LucideIcon } from "lucide-react";
+import { RefreshCw, RotateCcw, type LucideIcon } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
@@ -295,8 +295,13 @@ interface AgentSetupTabStripProps {
  * setup tab and shows the agent's row. The tab is never closed on its own,
  * not even on success: the output says which version went where, and a tab
  * vanishing under the user is a surprise. The strip is the pane's
- * only toast keep-clear zone. Dismissing it ("x") leaves the scrollback (or
- * the live shell) in view.
+ * only toast keep-clear zone.
+ *
+ * The strip has no dismiss "x" (#9057): it is the tab's outcome and stays
+ * until the tab closes, so the only close control is **Close tab** (plain
+ * text, like the plugin-exit strip's) and the tab's own "x" never has a
+ * look-alike under it. Close tab is the primary only while something is left
+ * to decide; once the agent is installed there is not, so it is secondary.
  */
 export function AgentSetupTabStrip({
   tabId,
@@ -306,9 +311,7 @@ export function AgentSetupTabStrip({
 }: AgentSetupTabStripProps) {
   const reasonId = useId();
   const tab = useAgentSetupStatus((s) => s.tabs[tabId]);
-  const dismissSetupTab = useAgentSetupStatus((s) => s.dismissSetupTab);
   const clearAgentPhase = useAgentSetupStatus((s) => s.clear);
-  const dismissTerminalDisconnect = useAppStore((s) => s.dismissTerminalDisconnect);
   const closeTab = useAppStore((s) => s.closeTab);
   const agentId = tab?.agentId;
   const agentName = tab?.agentName ?? "";
@@ -366,12 +369,6 @@ export function AgentSetupTabStrip({
     revealAgentRow(agentId);
   }, [agentId, connectAgent, handleClose]);
 
-  const handleDismiss = useCallback(() => {
-    dismissSetupTab(tabId);
-    // An ended session goes on to view mode, like any dismissed end strip.
-    if (exited) dismissTerminalDisconnect(tabId);
-  }, [tabId, exited, dismissSetupTab, dismissTerminalDisconnect]);
-
   // The strip's one next step, ahead of Close tab: Connect for an installed
   // agent, Set up again for a setup that did not install. Never both.
   const nextStep = offerConnect
@@ -389,6 +386,9 @@ export function AgentSetupTabStrip({
           testId: "agent-setup-tab-again-btn",
         }
       : null;
+  // Close tab resolves the strip only while something is left to decide: an
+  // installed agent needs nothing more, so it stays secondary (#9057).
+  const closeIsPrimary = !nextStep && notice.kind !== "installed";
 
   const heading = headingFor(notice, link, row);
   const reason = "reason" in notice ? notice.reason : "";
@@ -407,10 +407,7 @@ export function AgentSetupTabStrip({
     <TerminalPaneNotice
       variant={`agent-setup-${notice.kind}`}
       tone={TONES[notice.kind]}
-      onDismiss={handleDismiss}
-      dismissLabel={exited ? t("terminal.notice.dismiss") : "Dismiss setup notice"}
       data-testid="terminal-disconnect-overlay"
-      dismissTestId="terminal-disconnect-dismiss-btn"
       bodyTestId="agent-setup-tab-strip"
       icon={<Icon size={PANE_NOTICE_ICON_SIZE} data-reachability={row?.tone} />}
       iconTone={iconTone}
@@ -421,7 +418,7 @@ export function AgentSetupTabStrip({
       describedBy={reason && !failure ? reasonId : undefined}
       // A live shell (a failure before the setup ran) keeps its
       // focus: the user may be typing in it.
-      autoFocusPrimaryAction={isActive && exited}
+      autoFocusPrimaryAction={isActive && exited && (nextStep !== null || closeIsPrimary)}
       actions={
         <>
           {nextStep && (
@@ -437,9 +434,8 @@ export function AgentSetupTabStrip({
             </Button>
           )}
           <Button
-            variant={nextStep ? "secondary" : "primary"}
+            variant={closeIsPrimary ? "primary" : "secondary"}
             size="sm"
-            icon={<X size={ICON_SIZE.sm} />}
             onClick={handleClose}
             data-testid="agent-setup-tab-close-btn"
           >

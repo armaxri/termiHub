@@ -14,6 +14,7 @@ import "./PluginSettingsSection.css";
 import { withLoggedFallback } from "@/utils/loggedFallback";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { clock } from "@/utils/clock";
+import { scrollIntoViewRespectingMotion } from "@/utils/reduceMotion";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
@@ -105,7 +106,7 @@ export function PluginSettingsSection({ focusPluginId }: PluginSettingsSectionPr
   useEffect(() => {
     if (!focusPluginId) return;
     const el = groupRefs.current.get(focusPluginId);
-    if (el) el.scrollIntoView({ block: "start", behavior: "smooth" });
+    if (el) scrollIntoViewRespectingMotion(el, { block: "start" });
   }, [focusPluginId, values]);
 
   const handleChange = useCallback(

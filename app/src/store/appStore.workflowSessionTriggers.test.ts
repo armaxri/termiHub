@@ -90,7 +90,7 @@ const { apiSaveWorkflow, apiRecordWorkflowRun } = apis;
 import { toast } from "@/components/ui";
 import { LOCAL_PROCESS_REASON } from "@/utils/localProcessGate";
 import { useAppStore } from "./appStore";
-import { seedLayoutState } from "@/test/layoutState";
+import { layoutState, seedLayoutState } from "@/test/layoutState";
 import { seedSettings, setupSettingsRegion } from "@/test/settingsRegionTestHarness";
 import { installSessionLifecycleHarness } from "@/test/sessionLifecycleRegionTestHarness";
 import { registerTerminalInputInjector } from "@/services/macroPlayback";
@@ -229,6 +229,27 @@ describe("appStore — session-driven workflow triggers (#3791)", () => {
       useAppStore.getState().closeTab("tab-1", "leaf-1");
       // A late exit event for the torn-down session is the same end.
       useAppStore.getState().setTerminalExited("tab-1", { code: 0, reason: "clean" });
+
+      await vi.waitFor(() => expect(recorded()).toHaveLength(1));
+      await vi.advanceTimersByTimeAsync(20);
+      expect(recorded()).toEqual([{ triggeredBy: "on-disconnect", status: "completed" }]);
+    });
+
+    it("closing a tab group runs its user-close trigger: the close stops only runs already there (#9028)", async () => {
+      useAppStore.setState({
+        workflows: [
+          workflow(
+            "wf-a",
+            [wait],
+            [{ kind: "on-disconnect", connectionIds: ["conn-1"], when: "user-close" }]
+          ),
+        ],
+      });
+      seedTab();
+      const closing = layoutState().activeTabGroupId;
+      useAppStore.getState().addTabGroup("Other");
+
+      useAppStore.getState().closeTabGroup(closing);
 
       await vi.waitFor(() => expect(recorded()).toHaveLength(1));
       await vi.advanceTimersByTimeAsync(20);

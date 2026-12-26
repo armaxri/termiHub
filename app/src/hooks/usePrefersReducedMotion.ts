@@ -4,10 +4,11 @@ import {
   isMotionReduced,
   readReduceMotionAttribute,
   REDUCE_MOTION_ATTRIBUTE,
+  REDUCED_MOTION_QUERY,
 } from "@/utils/reduceMotion";
 
 /** The media query the OS "reduce motion" / "animation effects off" setting drives. */
-export const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+export { REDUCED_MOTION_QUERY };
 
 /** Resolve the query, or `null` where `matchMedia` is unavailable (SSR, old jsdom). */
 function getMediaQueryList(): MediaQueryList | null {

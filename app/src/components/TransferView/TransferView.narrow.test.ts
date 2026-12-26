@@ -10,6 +10,7 @@
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { TRANSFER_VIEW_SIDE_BY_SIDE_WIDTH } from "@/hooks/sidebarWidthCap";
 
 const css = readFileSync("app/src/components/TransferView/TransferView.css", "utf8");
 
@@ -73,5 +74,34 @@ describe("transfer view in a narrow window (#7426)", () => {
     // Side by side, the arrows point at the target pane: no label.
     const wide = css.match(/\n\.transfer-view__copy-label \{([^}]*)\}/)?.[1] ?? "";
     expect(wide).toMatch(/display:\s*none/);
+  });
+});
+
+/**
+ * #9054: stacked at 800x600, each pane drew all of its controls (heading,
+ * path bar, action row, search, column headers) over one file row. Stacked,
+ * the local pane's plain heading goes (the path bar's first segment says which
+ * side it is) and the path bar and the action row share one line. The sidebar
+ * leaves the row below the width two side-by-side panes need.
+ */
+describe("stacked transfer panes give their height to the rows (#9054)", () => {
+  it("collapses the sidebar at exactly the width where the panes would stack", () => {
+    const { maxWidth } = stackRule();
+    expect(TRANSFER_VIEW_SIDE_BY_SIDE_WIDTH).toBe(maxWidth + 1);
+  });
+
+  it("hides a heading that is only the pane's title", () => {
+    const { body } = stackRule();
+    expect(declarations(body, ".transfer-pane__header.transfer-pane__header--title")).toMatch(
+      /display:\s*none/
+    );
+  });
+
+  it("puts the path bar and the action row on one line", () => {
+    const { body } = stackRule();
+    expect(declarations(body, ".file-browser__toolbar.transfer-pane__toolbar")).toMatch(
+      /flex-direction:\s*row/
+    );
+    expect(declarations(body, ".transfer-pane__path")).toMatch(/flex:\s*1/);
   });
 });

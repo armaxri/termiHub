@@ -105,6 +105,36 @@ describe("ConnectionList — search for an unsaved host (#8467)", () => {
     expect(q("connections-filter-empty-clear")).not.toBeNull();
   });
 
+  it("cuts a long host in its middle, with the full host in its tooltip (#9022)", async () => {
+    await render();
+    const host = "ops@build-server-frankfurt-01.internal.example.com";
+    search(host);
+    const button = q("connections-filter-empty-connect")!;
+    expect(button.textContent).toBe(`Connect to ${host}`);
+    // The shared middle cut: the head ellipsizes, the domain's end stays.
+    const cut = button.querySelector<HTMLElement>(".ui-truncate--middle");
+    expect(cut).not.toBeNull();
+    const tail = cut!.querySelector(".ui-truncate__tail")!.textContent ?? "";
+    expect(tail.length).toBeGreaterThan(0);
+    expect(host.endsWith(tail)).toBe(true);
+    expect(cut!.querySelector(".ui-truncate__head")!.textContent + tail).toBe(host);
+    // Clipped: a hover names the host in full in the shared tooltip.
+    const head = cut!.querySelector<HTMLElement>(".ui-truncate__head")!;
+    Object.defineProperty(head, "scrollWidth", { configurable: true, value: 300 });
+    Object.defineProperty(head, "clientWidth", { configurable: true, value: 80 });
+    act(() => {
+      cut!.dispatchEvent(new MouseEvent("pointerover", { bubbles: true }));
+    });
+    const armed = button.querySelector<HTMLElement>(".ui-truncate--middle")!;
+    const armedHead = armed.querySelector<HTMLElement>(".ui-truncate__head")!;
+    Object.defineProperty(armedHead, "scrollWidth", { configurable: true, value: 300 });
+    Object.defineProperty(armedHead, "clientWidth", { configurable: true, value: 80 });
+    act(() => {
+      armed.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    });
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toContain(host);
+  });
+
   it("Connect opens an SSH quick connect to the host", async () => {
     await render();
     search("ops@newhost.example:2200");

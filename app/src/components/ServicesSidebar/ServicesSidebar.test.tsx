@@ -340,6 +340,14 @@ describe("around it (#6028, slice 6)", () => {
   });
 });
 
+/** The names of the services the Stop all confirm lists, each in its shared row (#9040). */
+function stopAllNames(dialog: Element | null | undefined): (string | null)[] {
+  expect(dialog?.querySelectorAll("li")).toHaveLength(0);
+  return Array.from(dialog?.querySelectorAll(".oc-row .oc-row__name") ?? []).map(
+    (name) => name.textContent
+  );
+}
+
 describe("Stop all (#6028, slice 11)", () => {
   const stopTunnel = vi.fn(() => Promise.resolve());
   const stopEmbeddedServer = vi.fn(() => Promise.resolve());
@@ -364,9 +372,11 @@ describe("Stop all (#6028, slice 11)", () => {
     expect(dialog?.textContent).toContain("Stop 3 services?");
     expect(dialog?.textContent).not.toContain("running services");
     expect(dialog?.textContent).toContain("1 is in use. Stopping cuts off who is connected:");
-    expect(Array.from(dialog?.querySelectorAll("li") ?? []).map((li) => li.textContent)).toEqual([
-      "Tunnel a (2 connected)",
-    ]);
+    // Each in the Quit dialog's row (#9040), never a plain bullet.
+    expect(stopAllNames(dialog)).toEqual(["Tunnel a"]);
+    expect(
+      dialog?.querySelector('[data-testid="confirm-service-lifecycle-service-a"]')
+    ).not.toBeNull();
     await click("confirm-service-lifecycle-confirm");
     expect(stopTunnel.mock.calls).toEqual([["a"], ["b"]]);
     expect(stopEmbeddedServer).toHaveBeenCalledWith("s");
@@ -385,9 +395,11 @@ describe("Stop all (#6028, slice 11)", () => {
     await render();
     await click("services-stop-all");
     const dialog = q("confirm-service-lifecycle-dialog");
-    expect(Array.from(dialog?.querySelectorAll("li") ?? []).map((li) => li.textContent)).toEqual([
-      "Shop database (hop on this computer) (2 connected)",
-    ]);
+    expect(stopAllNames(dialog)).toEqual(["Shop database (hop on this computer)"]);
+    // Its row draws the link of a hop, as the Quit dialog's does (#9040).
+    expect(
+      dialog?.querySelector('[data-testid="confirm-service-lifecycle-service-hop"]')?.className
+    ).toContain("oc-row--indent");
   });
 
   it("asks even when nobody is connected, once two or more run (#7875)", async () => {

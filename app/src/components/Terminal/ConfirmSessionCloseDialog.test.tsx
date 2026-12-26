@@ -317,6 +317,79 @@ describe("ConfirmSessionCloseDialog", () => {
       expect(text()).toContain("Closing “zsh” will end its live session.");
     });
 
+    it("a tab with a running automation names it with the live session (#9028)", () => {
+      render();
+      act(() =>
+        useAppStore.getState().setPendingSessionCloseConfirm({
+          kind: "tab",
+          tabId: "t",
+          panelId: "p",
+          label: "Bash 2",
+          reopen: null,
+          automation: "“Deploy” (step 2 of 5)",
+        })
+      );
+      expect(text()).toContain(
+        "Closing “Bash 2” stops “Deploy” (step 2 of 5) and ends its live session."
+      );
+      // It asks whatever the close-confirm choice, so no opt-out is offered.
+      expect(q("confirm-dialog-dont-ask-again")).toBeNull();
+    });
+
+    it("a tab running a program and an automation names both (#9028)", () => {
+      render();
+      act(() =>
+        useAppStore.getState().setPendingSessionCloseConfirm({
+          kind: "tab",
+          tabId: "t",
+          panelId: "p",
+          label: "build",
+          reopen: null,
+          running: { program: "make" },
+          automation: "“Deploy” (step 2 of 5)",
+        })
+      );
+      expect(text()).toContain(
+        "“make” is still running in “build”. Closing the tab ends it and stops “Deploy” (step 2 of 5)."
+      );
+    });
+
+    it("a taken-over tab with an automation says the session goes on elsewhere (#9027)", () => {
+      render();
+      act(() =>
+        useAppStore.getState().setPendingSessionCloseConfirm({
+          kind: "tab",
+          tabId: "t",
+          panelId: "p",
+          label: "tail",
+          reopen: null,
+          automation: "“Deploy” (step 2 of 5)",
+          keeps: "desktop",
+        })
+      );
+      expect(text()).toContain(
+        "Closing “tail” stops “Deploy” (step 2 of 5). The session keeps running in the other termiHub; this tab only closes here."
+      );
+      expect(text()).not.toContain("live session");
+    });
+
+    it("a group close counts the automations it stops (#9028)", () => {
+      render();
+      act(() =>
+        useAppStore.getState().setPendingSessionCloseConfirm({
+          kind: "group",
+          tabGroupId: "g",
+          label: "Work",
+          liveCount: 2,
+          dirtyCount: 0,
+          automationCount: 1,
+        })
+      );
+      expect(text()).toContain(
+        "Closing group “Work” will stop 1 automation and end 2 live sessions."
+      );
+    });
+
     it("a group counts running programs apart from the other sessions", () => {
       render();
       act(() =>

@@ -242,3 +242,6 @@ export type {
 } from "./PickList";
 export { MoreBelow } from "./MoreBelow";
 export type { MoreBelowProps } from "./MoreBelow";
+
+export { DetailsList, DetailsRow } from "./DetailsList";
+export type { DetailsListProps, DetailsRowProps } from "./DetailsList";

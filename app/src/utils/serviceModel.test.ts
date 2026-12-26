@@ -372,6 +372,24 @@ describe("state, reason and next step", () => {
     }
   });
 
+  // #9040: Connect agent is the fix of an offline row, though Stop when back is
+  // offered too; a stop that waits leads with Keep running, never Connect agent.
+  it("leads an offline agent's row with Connect agent", () => {
+    const away = tunnelModel(
+      tunnel({ host: EDGE }),
+      tunnelIn("notReachable", { cause: "agentOffline" }),
+      CONTEXT
+    );
+    expect(away.actions.map((a) => a.id)).toContain("stop");
+    expect(serviceLeadStep(away)?.id).toBe("connectAgent");
+    const owed = tunnelModel(
+      tunnel({ host: EDGE }),
+      tunnelIn("stopping", { cause: "agentOffline" }),
+      CONTEXT
+    );
+    expect(serviceLeadStep(owed)?.id).not.toBe("connectAgent");
+  });
+
   it("a stop the agent has not got is pending, not under way", () => {
     const owed = tunnelModel(
       tunnel({ host: EDGE }),

@@ -63,7 +63,7 @@ export function requestTabGroupCloseConfirm(
   const neighbour = groups[index - 1] ?? groups[index + 1];
   const mergeInto = neighbour ? { tabGroupId: neighbour.id, name: neighbour.name } : undefined;
   if (!shouldAsk(assessed, !!mergeInto)) return false;
-  const { liveCount, runningCount, dirtyCount } = assessed;
+  const { liveCount, runningCount, dirtyCount, automationCount } = assessed;
   useAppStore.getState().setPendingSessionCloseConfirm({
     kind: "group",
     tabGroupId: groupId,
@@ -71,6 +71,7 @@ export function requestTabGroupCloseConfirm(
     liveCount,
     runningCount,
     dirtyCount,
+    ...(automationCount > 0 ? { automationCount } : {}),
     trigger,
     ...(mergeInto ? { mergeInto } : {}),
   });
@@ -104,7 +105,7 @@ export function requestOtherTabGroupsCloseConfirm(
   if (!keep || others.length === 0) return false;
   const assessed = assessBulkClose(others.flatMap(groupTabs), "pointer", probed);
   if (!shouldAsk(assessed, true)) return false;
-  const { liveCount, runningCount, dirtyCount } = assessed;
+  const { liveCount, runningCount, dirtyCount, automationCount } = assessed;
   useAppStore.getState().setPendingSessionCloseConfirm({
     kind: "groups",
     tabGroupIds: others.map((g) => g.id),
@@ -113,6 +114,7 @@ export function requestOtherTabGroupsCloseConfirm(
     liveCount,
     runningCount,
     dirtyCount,
+    ...(automationCount > 0 ? { automationCount } : {}),
   });
   return true;
 }
@@ -198,7 +200,7 @@ export function requestPanelCloseConfirm(panelId: string, probed?: ProbedActivit
   const panel = root ? getAllLeaves(root).find((leaf) => leaf.id === panelId) : undefined;
   if (!root || !panel) return false;
   const assessed = assessBulkClose(panel.tabs, "pointer", probed);
-  const { liveCount, runningCount, dirtyCount } = assessed;
+  const { liveCount, runningCount, dirtyCount, automationCount } = assessed;
   const target = mergeTargetLeaf(root, panelId);
   const mergeInto = target
     ? { panelId: target.id, place: panelPlace(root, target.id) ?? "the next panel" }
@@ -210,6 +212,7 @@ export function requestPanelCloseConfirm(panelId: string, probed?: ProbedActivit
     liveCount,
     runningCount,
     dirtyCount,
+    ...(automationCount > 0 ? { automationCount } : {}),
     tabCount: panel.tabs.length,
     ...(mergeInto ? { mergeInto } : {}),
   });

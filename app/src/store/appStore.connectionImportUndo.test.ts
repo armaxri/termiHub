@@ -272,10 +272,43 @@ describe("appStore — import result with Show and Undo (#6812)", () => {
       "Imported 1 of 2 connections into Connections — 1 couldn't be saved: conn-2 (disk full)"
     );
     const failure = toastMock.failure.mock.calls[0][0];
-    expect(failure.cancel?.label).toBe("Show");
-    expect(failure.action?.label).toBe("Undo");
-    failure.action?.onClick();
+    // Retry leads a partial import (#9021); Undo stays, as the quieter button.
+    expect(failure.action?.label).toBe("Retry 1");
+    expect(failure.cancel?.label).toBe("Undo");
+    expect(failure.link?.label).toBe("Show");
+    failure.cancel?.onClick();
     expect(removedToast().message).toBe("Removed the 1 imported connection");
+  });
+
+  it("Retry imports only the connections that failed, into the same folder (#9021)", async () => {
+    transport.failNext("persistConnection", new Error("disk full"), { id: "conn-2" });
+    useAppStore
+      .getState()
+      .bulkAddConnections([
+        makeConnection("conn-1"),
+        makeConnection("conn-2"),
+        makeConnection("conn-3"),
+      ]);
+    await settle();
+    const failure = toastMock.failure.mock.calls[0][0];
+    expect(failure.action?.testId).toBe("connection-import-result-retry");
+    expect(failure.action?.label).toBe("Retry 1");
+
+    const persist = vi.spyOn(transport, "persistConnection");
+    failure.action?.onClick();
+    // A second press does not import it twice.
+    failure.action?.onClick();
+    await settle();
+
+    expect(persist).toHaveBeenCalledTimes(1);
+    expect(persist.mock.calls[0][0]).toEqual(expect.objectContaining({ name: "conn-2" }));
+    expect(resultToast().message).toBe("Imported 1 connection into Connections");
+    const names = transport.diskView().connections.map((c) => c.name);
+    expect(names.filter((n) => n.startsWith("conn-")).sort()).toEqual([
+      "conn-1",
+      "conn-2",
+      "conn-3",
+    ]);
   });
 
   it("Show switches to the Connections view and expands the destination", async () => {
