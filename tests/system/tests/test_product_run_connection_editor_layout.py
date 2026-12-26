@@ -2,9 +2,10 @@
 
 Type first, no hint that only repeats its label, the "Fill from ~/.ssh/config"
 link on Host's label row, one footer row with Test left of Cancel, a VNC/RDP
-password right after the username (Save credentials never without it), the SSH
-tunnel toggle right after Host / Port, and no Terminal page for a terminal-less
-type. The live measurement runs in the SSH editor-layout and VNC tunnel steps;
+password right after the username (Save credentials never without it), the
+Jump host section after the sign-in fields as for SSH (#9101), and no Terminal
+page for a terminal-less type. The live measurement runs in the SSH
+editor-layout and VNC jump-host steps;
 this file runs in the normal (per-PR) lane.
 """
 
@@ -49,10 +50,10 @@ def _ssh():
 def _vnc_fields():
     return {
         "port": _box(480),
-        "useSshTunnel": _box(560),
         "username": _box(640),
         "password": _box(720),
         "savePassword": _box(800),
+        "jumpHost": _box(880),
     }
 
 
@@ -62,7 +63,7 @@ def _vnc():
 
 def test_the_measured_keys_cover_the_graded_fields():
     assert {"host", "port", "username", "authMethod"} <= set(HINTED_FIELDS)
-    assert set(REMOTE_DESKTOP_FIELDS) == set(_vnc_fields())
+    assert set(REMOTE_DESKTOP_FIELDS) | {"jumpHost"} == set(_vnc_fields())
 
 
 def test_a_good_ssh_editor_passes():
@@ -162,10 +163,11 @@ def test_a_field_between_username_and_password_fails():
     assert any("Password does not follow Username" in p for p in connection_editor_layout_problems(m))
 
 
-def test_the_tunnel_toggle_below_username_fails():
+def test_the_jump_host_section_above_the_sign_in_fields_fails():
+    # #9101: RDP / VNC put the shared Jump host section where SSH has it.
     m = _vnc()
-    m["fields"]["useSshTunnel"] = _box(900)
-    assert any("below Username" in p for p in connection_editor_layout_problems(m))
+    m["fields"]["jumpHost"] = _box(560)
+    assert any("above the sign-in fields" in p for p in connection_editor_layout_problems(m))
 
 
 def test_a_terminal_page_for_vnc_fails():

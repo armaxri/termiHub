@@ -86,7 +86,9 @@ def measure_editor_footer(driver: Any, actions: str = ACTIONS) -> list[dict]:
 #: The fields whose hints the #5835 grade reads, when shown.
 HINTED_FIELDS = ("host", "port", "username", "authMethod", "keyPath", "password")
 #: A remote-desktop editor's fields whose order the #5835 grade reads.
-REMOTE_DESKTOP_FIELDS = ("port", "useSshTunnel", "username", "password", "savePassword")
+REMOTE_DESKTOP_FIELDS = ("port", "username", "password", "savePassword")
+#: The shared Jump host section (#9101), read by the same grade as ``jumpHost``.
+JUMP_HOST_SECTION = "jump-host-section"
 
 
 def measure_connection_editor(driver: Any, *, remote_desktop: bool = False) -> dict:
@@ -96,7 +98,8 @@ def measure_connection_editor(driver: Any, *, remote_desktop: bool = False) -> d
     :data:`HINTED_FIELDS` with their labels, the "Fill from ~/.ssh/config"
     link and Host label (SSH only), the footer buttons and whether a Terminal
     page is offered. ``remote_desktop`` adds the VNC / RDP field boxes of
-    :data:`REMOTE_DESKTOP_FIELDS` that are shown.
+    :data:`REMOTE_DESKTOP_FIELDS` that are shown, plus the Jump host section
+    as ``jumpHost``.
     """
     m: dict = {
         "type": driver.measure_element("connection-editor-type-select")["rect"],
@@ -123,4 +126,6 @@ def measure_connection_editor(driver: Any, *, remote_desktop: bool = False) -> d
             for key in REMOTE_DESKTOP_FIELDS
             if driver.exists(f"dynamic-field-{key}")
         }
+        if driver.exists(JUMP_HOST_SECTION):
+            m["fields"]["jumpHost"] = driver.measure_element(JUMP_HOST_SECTION)["rect"]
     return m

@@ -41,6 +41,7 @@ from termihub_harness import (
     SETTINGS_REGION,
     SSH_HOST,
     ConnectionsUi,
+    JumpHostUi,
     MonitoringUi,
     PasswordPromptUi,
     RdpTestServer,
@@ -136,6 +137,7 @@ def _free_port(start: int, span: int = 30) -> int:
 class TestProductRunRemoteDesktop(
     ProductRunUi,
     SshPhaseUi,
+    JumpHostUi,
     RemoteDesktopUi,
     PasswordPromptUi,
     SettingsUi,
@@ -231,8 +233,8 @@ class TestProductRunRemoteDesktop(
     def test_02_vnc_tunnel(self):
         with self.step(
             "vnc.tunnel",
-            "VNC through an SSH tunnel (port forwarding over the run's sshd) paints the desktop",
-            expect="a VNC tab, tunnelled over SSH, with the four-quadrant desktop",
+            "VNC through a jump host (port forwarding over the run's sshd) paints the desktop",
+            expect="a VNC tab, reached through a jump host, with the four-quadrant desktop",
         ):
             native = self.need_native()
             self._open()
@@ -243,30 +245,28 @@ class TestProductRunRemoteDesktop(
             self.wait(lambda: self.driver.exists("field-host"), what="the VNC fields")
             self.driver.type("field-host", SSH_HOST)
             self.driver.type("field-port", str(self.vnc.port))
-            # #5626: the SSH tunnel section sits right below Host / Port, above
-            # the display options, so it is visible without scrolling.
-            tunnel_y = self.driver.measure_element("field-useSshTunnel")["rect"]["y"]
+            # #5626, #9101: the shared Jump host section sits right below the
+            # sign-in fields, above the display options, as on SSH.
+            route_y = self.driver.measure_element("jump-host-section")["rect"]["y"]
             display_y = self.driver.measure_element("field-scaleMode")["rect"]["y"]
-            self.evidence(f"tunnel toggle y={tunnel_y}, scale mode y={display_y}")
-            assert tunnel_y < display_y, "the SSH tunnel section is below the display options"
+            self.evidence(f"jump host section y={route_y}, scale mode y={display_y}")
+            assert route_y < display_y, "the Jump host section is below the display options"
             # #5641: the ${VAR} note is the section's description, not Host's
             # label; hints sit under their fields; the form width is capped.
             layout = editor_layout_problems(measure_editor_layout(self.driver))
             # #5835: Password right after Username, Save password only with a
-            # password field, the tunnel toggle right after Host / Port, no
-            # Terminal page for VNC.
+            # password field, the Jump host section after them, no Terminal
+            # page for VNC.
             editor = measure_connection_editor(self.driver, remote_desktop=True)
             self.evidence(f"VNC fields y={ {k: round(r['y']) for k, r in editor['fields'].items()} }")
             layout += connection_editor_layout_problems(editor)
             assert not layout, layout
-            self.driver.click("field-useSshTunnel")
-            self.wait(lambda: self.driver.exists("field-sshHost"), what="the SSH tunnel fields")
-            self.driver.type("field-sshHost", SSH_HOST)
-            self.driver.type("field-sshPort", str(native.target.port))
-            self.driver.type("field-sshUsername", native.target.username)
-            self._select_when_available("field-sshAuthMethod", "key", what="key auth")
-            self.wait(lambda: self.driver.exists("field-sshKeyPath"), what="the SSH key field")
-            self.driver.type("field-sshKeyPath", str(native.client_key))
+            self.fill_jump_host(
+                host=SSH_HOST,
+                port=native.target.port,
+                username=native.target.username,
+                key_path=native.client_key,
+            )
             self.shot(label="editor", expect="connection-editor-name-input")
             self._click_editor_save(True)
             if self._prompt_within(10.0):

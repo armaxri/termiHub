@@ -57,6 +57,7 @@ from termihub_harness import (
     ContainerControl,
     CredentialStoreUi,
     FilesUi,
+    JumpHostUi,
     OsDropUi,
     PasswordPromptUi,
     RemoteDesktopUi,
@@ -93,6 +94,7 @@ DOWNLOAD_TIMEOUT = 60.0
 
 @pytest.mark.usefixtures("vnc_fixtures", "ssh_password_fixtures")
 class TestVncFileTransferOverSshTunnel(
+    JumpHostUi,
     OsDropUi,
     RemoteDesktopUi,
     PasswordPromptUi,
@@ -108,19 +110,17 @@ class TestVncFileTransferOverSshTunnel(
     request_timeout = LIVE_CONNECT_REQUEST_TIMEOUT
 
     def _create_tunnelled_vnc(self, name: str) -> None:
-        """Fill the VNC editor with the SSH tunnel + File Transfer and connect."""
+        """Fill the VNC editor with a jump host + File Transfer and connect."""
         self.open_new_connection_editor()
         self.driver.type("connection-editor-name-input", name)
         self.select_connection_type("vnc")
         self.wait(lambda: self.driver.exists("field-host"), what="the VNC connection fields")
         self.driver.type("field-host", TUNNELLED_VNC_HOST)
         self.driver.type("field-port", str(TUNNELLED_VNC_PORT))
-        self.driver.click("field-useSshTunnel")
-        self.wait(lambda: self.driver.exists("field-sshHost"), what="the SSH tunnel fields")
-        self.driver.type("field-sshHost", SSH_HOST)
-        self.driver.type("field-sshPort", str(SSH_PASSWORD_PORT))
-        self.driver.type("field-sshUsername", SSH_USERNAME)
-        self.driver.type("field-sshPassword", SSH_PASSWORD)
+        # #9101: the route is the shared Jump host section.
+        self.fill_jump_host(
+            host=SSH_HOST, port=SSH_PASSWORD_PORT, username=SSH_USERNAME, password=SSH_PASSWORD
+        )
         self.driver.click("field-fileTransfer")
         self.wait(
             lambda: self.driver.exists("field-fileTransferDir"),

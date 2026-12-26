@@ -1,6 +1,7 @@
 """Jump-host (ProxyJump) connection helpers (MT-SSH-44, issue #3688).
 
-``JumpHostUi`` fills the connection editor's **Jump Host** section — the
+``JumpHostUi`` fills the connection editor's **Jump host** section — shared by
+SSH, RDP and VNC (#9101) — the
 ``jump-host-enabled`` toggle plus the inline hop fields that
 ``JumpHostEntry`` renders through the schema-driven ``DynamicField`` with the
 per-hop test ids ``jump-host-<field>-<index>`` — and creates an SSH connection
@@ -45,15 +46,18 @@ class JumpHostUi(HarnessMixin):
         host: str,
         port: int,
         username: str = SSH_USERNAME,
-        key_path: Union[str, Path],
+        key_path: Optional[Union[str, Path]] = None,
+        password: Optional[str] = None,
         index: int = 0,
     ) -> None:
-        """Enable the Jump Host section and fill hop ``index`` inline, key auth.
+        """Enable the Jump host section and fill hop ``index`` inline.
 
         A fresh hop defaults to inline configuration, port 22 and key auth
-        (``defaultHop`` in ``JumpHostSection``), so only host, port, username and
-        the key path are typed. The key-path field is a ``KeyPathInput`` whose
-        input id carries the ``-key-path-input`` suffix, like the main form's.
+        (``defaultHop`` in ``JumpHostSection``), so with ``key_path`` only host,
+        port, username and the key path are typed. The key-path field is a
+        ``KeyPathInput`` whose input id carries the ``-key-path-input`` suffix,
+        like the main form's. With ``password`` instead the hop switches to
+        password auth and the password is typed.
         """
         if index == 0:
             self.wait(
@@ -66,6 +70,15 @@ class JumpHostUi(HarnessMixin):
         self.driver.type(host_field, host)
         self.driver.type(jump_host_field_testid("port", index), str(port))
         self.driver.type(jump_host_field_testid("username", index), username)
+        if password is not None:
+            self.driver.select(jump_host_field_testid("auth-method", index), "password")
+            password_field = jump_host_field_testid("password", index)
+            self.wait(
+                lambda: self.driver.exists(password_field),
+                what=f"the jump-host hop {index} password",
+            )
+            self.driver.type(password_field, password)
+            return
         key_input = f"{jump_host_field_testid('key-path', index)}-key-path-input"
         self.wait(lambda: self.driver.exists(key_input), what=f"the jump-host hop {index} key path")
         self.driver.type(key_input, str(key_path))
