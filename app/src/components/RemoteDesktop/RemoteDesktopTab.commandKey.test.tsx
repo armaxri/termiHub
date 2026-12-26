@@ -74,6 +74,9 @@ function fakeSession(over: Partial<RemoteDesktopSession> = {}): RemoteDesktopSes
     awaitingFirstFrame: false,
     noteFirstFrame: vi.fn(),
     noteFirstFrameTimedOut: vi.fn(),
+    fullFrameError: null,
+    fullFrameRequests: 0,
+    requestFullFrameAgain: vi.fn(),
     ...over,
   };
 }
