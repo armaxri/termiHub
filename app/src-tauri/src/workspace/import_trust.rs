@@ -60,20 +60,22 @@ pub fn mark_groups_untrusted(groups: &mut [WorkspaceTabGroupDef]) {
 
 /// List the tabs of `groups` that wait for confirmation: a pending command, an
 /// unconfirmed inline config, or both. Expects groups already passed through
-/// [`mark_groups_untrusted`].
+/// [`mark_groups_untrusted`]. `workspace_id` and `workspace_name` are the
+/// workspace's id and name as stored here.
 pub fn collect_untrusted_tabs(
+    workspace_id: &str,
     workspace_name: &str,
     groups: &[WorkspaceTabGroupDef],
 ) -> Vec<UntrustedImportedTab> {
     let mut out = Vec::new();
     for group in groups {
-        collect_from_layout(workspace_name, &group.layout, &mut out);
+        collect_from_layout((workspace_id, workspace_name), &group.layout, &mut out);
     }
     out
 }
 
 fn collect_from_layout(
-    workspace_name: &str,
+    workspace: (&str, &str),
     node: &WorkspaceLayoutNode,
     out: &mut Vec<UntrustedImportedTab>,
 ) {
@@ -88,7 +90,8 @@ fn collect_from_layout(
                     continue;
                 }
                 let mut entry = UntrustedImportedTab {
-                    workspace_name: workspace_name.to_string(),
+                    workspace_id: workspace.0.to_string(),
+                    workspace_name: workspace.1.to_string(),
                     tab_title: tab.title.clone(),
                     command: tab.pending_initial_command.clone(),
                     ..UntrustedImportedTab::default()
@@ -101,7 +104,7 @@ fn collect_from_layout(
         }
         WorkspaceLayoutNode::Split { children, .. } => {
             for child in children {
-                collect_from_layout(workspace_name, child, out);
+                collect_from_layout(workspace, child, out);
             }
         }
     }
@@ -290,9 +293,10 @@ mod tests {
             active_tab_index: None,
         })];
         mark_groups_untrusted(&mut groups);
-        let list = collect_untrusted_tabs("WS", &groups);
+        let list = collect_untrusted_tabs("ws-1", "WS", &groups);
         assert_eq!(list.len(), 3);
 
+        assert_eq!(list[0].workspace_id, "ws-1");
         assert_eq!(list[0].workspace_name, "WS");
         assert_eq!(list[0].command.as_deref(), Some("rm -rf ~"));
         assert_eq!(list[0].connection_type, None);
@@ -326,7 +330,7 @@ mod tests {
             active_tab_index: None,
         })];
         mark_groups_untrusted(&mut groups);
-        let list = collect_untrusted_tabs("WS", &groups);
+        let list = collect_untrusted_tabs("ws-1", "WS", &groups);
         assert!(list[0].spawns_local_process);
         assert_eq!(list[0].connection_type.as_deref(), Some("some-plugin"));
     }
