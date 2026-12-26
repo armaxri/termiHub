@@ -70,6 +70,7 @@ const MEASUREMENT: TerminalMeasurement = {
   domTextRight: null,
   slotted: true,
   charCell: { measured: { width: 8.43, height: 18 }, current: { width: 8.43, height: 18 } },
+  fontSize: 14,
   page: { devicePixelRatio: 2, innerWidth: 1280, innerHeight: 800 },
   decorations: [],
   viewportY: 0,
@@ -247,6 +248,13 @@ describe("terminalRender helpers against a real xterm (jsdom)", () => {
     expect(m.webglCanvas).toBeNull();
     expect(m.viewportY).toBe(0);
     expect(m.baseY).toBe(0);
+  });
+
+  it("reports xterm's live font size, which a rounded cell width can hide (#9238)", () => {
+    term.options.fontSize = 13;
+    expect(measureTerminal(handles).fontSize).toBe(13);
+    term.options.fontSize = 14;
+    expect(measureTerminal(handles).fontSize).toBe(14);
   });
 
   it("reads the DOM renderer's row container", () => {

@@ -28,6 +28,7 @@ from termihub_harness import (
     AgentUi,
     ConnectionsUi,
     PasswordPromptUi,
+    SettingsUi,
     SidebarUi,
     SystemTest,
     TabsUi,
@@ -349,7 +350,7 @@ def agent_telnet_target(request):
 @pytest.mark.usefixtures("remote_agent_fixtures", "agent_telnet_target")
 @pytest.mark.native_sshd
 class TestAgentTelnetAutoLoginRejected(
-    AgentUi, PasswordPromptUi, SidebarUi, TerminalUi, TabsUi, SystemTest
+    AgentUi, SettingsUi, PasswordPromptUi, SidebarUi, TerminalUi, TabsUi, SystemTest
 ):
     """TELNET-06: a rejected auto-login on an agent-hosted telnet session (#8768).
 
