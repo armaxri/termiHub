@@ -8,10 +8,14 @@ let root: Root;
 
 const q = (id: string) => container.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`);
 
-function render(hasOpenTabs: boolean, onNew = vi.fn(), onSaveCurrent = vi.fn()) {
+function render(hasSavableTabs: boolean, onNew = vi.fn(), onSaveCurrent = vi.fn()) {
   act(() => {
     root.render(
-      <WorkspacesEmptyState hasOpenTabs={hasOpenTabs} onNew={onNew} onSaveCurrent={onSaveCurrent} />
+      <WorkspacesEmptyState
+        hasSavableTabs={hasSavableTabs}
+        onNew={onNew}
+        onSaveCurrent={onSaveCurrent}
+      />
     );
   });
   return { onNew, onSaveCurrent };
