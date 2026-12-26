@@ -164,6 +164,12 @@ export function PluginManagerView() {
     [openSettingsTab]
   );
 
+  // A blocked plugin's fix opens its switch or trust step there (#9055).
+  const handleOpenSettings = useCallback(
+    (section: string) => openSettingsTab({ category: "plugins", section }),
+    [openSettingsTab]
+  );
+
   return (
     <div className="plugin-manager" data-testid="plugin-manager">
       {/* The one header order (#7904): toolbar, then search. Over an empty
@@ -270,6 +276,7 @@ export function PluginManagerView() {
                       onDisable={pluginActions.requestDisable}
                       onCheckUpdate={handleCheckUpdate}
                       onUninstall={pluginActions.requestUninstall}
+                      onOpenSettings={handleOpenSettings}
                       rowProps={rovingProps}
                       searchHit={hitOf(plugin)}
                     />
