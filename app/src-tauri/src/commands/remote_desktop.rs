@@ -283,11 +283,15 @@ pub async fn remote_desktop_connect(
     agent_manager: State<'_, Arc<dyn AgentRpcClient>>,
     conn_manager: State<'_, crate::connection::manager::ConnectionManager>,
 ) -> Result<String, TerminalError> {
-    // A saved connection's schema secrets other than `password` — e.g. the VNC
-    // SSH-gateway `sshPassword` — live in the credential store (#4289).
-    if let Some(id) = saved_connection_id.as_deref().filter(|id| !id.is_empty()) {
-        conn_manager.restore_saved_secrets(&mut settings, id);
-    }
+    // A saved connection's schema secrets other than `password` — e.g. an
+    // inline jump host's password — live in the credential store (#4289), and
+    // its saved-connection jump hosts must reach core as inline hops (#940,
+    // #9101). Resolving from the saved connection as the root does both and
+    // refuses a hop that references the connection itself.
+    let root = saved_connection_id.as_deref().filter(|id| !id.is_empty());
+    conn_manager
+        .resolve_jump_host_refs(&mut settings, root)
+        .map_err(|e| TerminalError::ConnectionFailed(e.to_string()))?;
     let agents = Some(agent_manager.inner().clone());
     let session_id = manager
         .connect_routed(

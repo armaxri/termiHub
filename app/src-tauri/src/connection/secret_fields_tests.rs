@@ -16,17 +16,11 @@ fn every_builtin_secret_field_is_classified() {
             // The SSH outbound-proxy password (#4867).
             "ssh" => &["password", "proxyPassword"],
             "telnet" | "ftp" | "mock-remote-desktop" => &["password"],
-            // In schema order (#5835): the SSH Tunnel group, right after Host /
-            // Port, with its gateway password (VNC; RDP since #4865) and its
-            // outbound-proxy password (#4887); then the Authentication group's
-            // password; then the direct outbound-proxy password (VNC #4897,
-            // RDP #4899).
-            "vnc" | "rdp" => &[
-                "sshPassword",
-                "sshProxyPassword",
-                "password",
-                "proxyPassword",
-            ],
+            // The Authentication group's password, then the direct
+            // outbound-proxy password (VNC #4897, RDP #4899). The route is the
+            // shared jump-host chain since #9101; its hop secrets are keyed by
+            // hop, not by field.
+            "vnc" | "rdp" => &["password", "proxyPassword"],
             _ => &[],
         };
         let classified = schema_keys_in(&registry, &info.type_id).unwrap();
@@ -37,6 +31,17 @@ fn every_builtin_secret_field_is_classified() {
                 "{}.{key} is not classified",
                 info.type_id
             );
+        }
+        if matches!(info.type_id.as_str(), "vnc" | "rdp") {
+            // A connection saved with the old one-hop SSH tunnel keeps its
+            // stored secrets classified (#9101).
+            for key in ["sshPassword", "sshProxyPassword"] {
+                assert!(
+                    secret_keys_for(&info.type_id).iter().any(|k| k == key),
+                    "{}.{key} is no longer classified",
+                    info.type_id
+                );
+            }
         }
     }
 }
