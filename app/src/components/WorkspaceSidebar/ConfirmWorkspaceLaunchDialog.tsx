@@ -8,6 +8,7 @@ import { CloseLossList } from "@/components/Terminal/CloseLossList";
 import { useCloseLossSaves } from "@/components/Terminal/useCloseLossSaves";
 import { SavesIncompleteError, saveAllLabel } from "@/components/Terminal/closeLossSaveAll";
 import { useSaveCurrentWorkspace } from "./useSaveCurrentWorkspace";
+import { t } from "@/i18n/catalog";
 
 /**
  * App-level confirmation shown before a workspace launch replaces the layout
@@ -23,6 +24,11 @@ import { useSaveCurrentWorkspace } from "./useSaveCurrentWorkspace";
  * launches only once every save wrote. Besides Launch and Cancel, "Save layout
  * first…" opens the shared save-workspace flow and launches once the layout is
  * saved; cancelling the save comes back here.
+ *
+ * "Open in new window" (#9152) opens the workspace in new windows and keeps
+ * everything here running; it is the primary while live sessions would end.
+ * A revert of the active workspace ("Revert to saved…") asks here too, even
+ * when nothing else is lost.
  */
 export function ConfirmWorkspaceLaunchDialog() {
   const pending = useAppStore((s) => s.pendingWorkspaceLaunch);
@@ -38,6 +44,7 @@ interface LaunchConfirmProps {
 function LaunchConfirm({ pending }: LaunchConfirmProps) {
   const setPending = useAppStore((s) => s.setPendingWorkspaceLaunch);
   const launchWorkspace = useAppStore((s) => s.launchWorkspace);
+  const launchInNewWindow = useAppStore((s) => s.launchWorkspaceInNewWindow);
   const saves = useCloseLossSaves();
   // While the save flow is open, this confirm steps aside.
   const [saving, setSaving] = useState(false);
@@ -73,50 +80,94 @@ function LaunchConfirm({ pending }: LaunchConfirmProps) {
     saveFlow.openSaveDialog();
   };
 
+  /** Open it in new windows instead: nothing here ends (#9152). */
+  const handleNewWindow = () => {
+    setPending(null);
+    void launchInNewWindow(pending.id);
+  };
+
+  const revert = pending.revert === true;
+  const verb = revert ? "revert" : "launch";
   const offerSaveAll = editors.length > 0;
-  const launchAction = { label: "Launch", variant: "danger" as const, onClick: handleConfirm };
+  // Live sessions would end: opening it in a new window, which keeps them
+  // running, is the primary (#9152). A revert reopens this window's own
+  // workspace, so it has no new-window route.
+  const newWindowFirst = !revert && pending.loss.liveCount > 0;
+  const replaceLabel = revert ? "Revert" : "Launch";
+  // Beside "Open in new window", the replace is the red choice; with unsaved
+  // editors it saves them first.
+  const replace = {
+    label: offerSaveAll ? saveAllLabel(verb) : replaceLabel,
+    variant: "danger" as const,
+    onClick: offerSaveAll ? handleSaveAll : handleConfirm,
+  };
+  const newWindow = {
+    label: t("workspace.openInNewWindow"),
+    onClick: handleNewWindow,
+    testId: "confirm-launch-workspace-new-window",
+  };
+  const saveFirst = {
+    label: "Save layout first…",
+    onClick: handleSaveFirst,
+    testId: "confirm-launch-workspace-save-layout",
+  };
+  // With unsaved editors and nothing to end, saving them is the safe primary
+  // and the plain replace the red choice beside it (#9148).
+  const discardAction = { label: replaceLabel, variant: "danger" as const, onClick: handleConfirm };
 
   return (
     <>
       <ConfirmDialog
         open={!saving}
         variant="danger"
-        title={launchTitle(pending.loss, editors.length)}
-        message={`Launching ${quoteName(pending.name)} replaces your current layout and loses what's marked below.`}
-        // With unsaved editors, saving them is the safe primary and Launch the
-        // red choice beside it (#9148).
-        confirmLabel={offerSaveAll ? saveAllLabel("launch") : "Launch"}
-        confirmVariant={offerSaveAll ? "primary" : "danger"}
-        confirmErrorToast={!offerSaveAll}
-        confirmDisabled={offerSaveAll && saves.busy}
+        title={revert ? "Revert to saved?" : launchTitle(pending.loss, editors.length)}
+        message={
+          revert
+            ? revertMessage(pending.name, pending.loss.liveCount)
+            : `Launching ${quoteName(pending.name)} replaces your current layout and loses what's marked below.`
+        }
+        confirmLabel={
+          newWindowFirst ? newWindow.label : offerSaveAll ? saveAllLabel(verb) : replaceLabel
+        }
+        confirmVariant={newWindowFirst || offerSaveAll ? "primary" : "danger"}
+        confirmErrorToast={!offerSaveAll || newWindowFirst}
+        confirmDisabled={!newWindowFirst && offerSaveAll && saves.busy}
         // Save, Launch and Cancel do not fit one row of the default width.
         size="lg"
-        secondaryActions={[
-          {
-            label: "Save layout first…",
-            onClick: handleSaveFirst,
-            testId: "confirm-launch-workspace-save-layout",
-          },
-        ]}
-        alternateAction={offerSaveAll ? launchAction : undefined}
+        secondaryActions={revert || newWindowFirst ? [saveFirst] : [saveFirst, newWindow]}
+        alternateAction={newWindowFirst ? replace : offerSaveAll ? discardAction : undefined}
         testIdBase="confirm-launch-workspace"
         data-testid="confirm-launch-workspace-dialog"
         moreBelowRows=".close-loss__row"
-        onConfirm={offerSaveAll ? handleSaveAll : handleConfirm}
+        onConfirm={newWindowFirst ? handleNewWindow : offerSaveAll ? handleSaveAll : handleConfirm}
         onCancel={() => setPending(null)}
       >
-        <CloseLossList
-          caption={`If you launch ${quoteName(pending.name)}:`}
-          sessions={pending.loss.rows.sessions}
-          editors={editors}
-          action="close"
-          saves={saves}
-          spaced
-        />
+        {pending.loss.rows.sessions.length + editors.length > 0 && (
+          <CloseLossList
+            caption={`If you ${revert ? "revert" : "launch"} ${quoteName(pending.name)}:`}
+            sessions={pending.loss.rows.sessions}
+            editors={editors}
+            action="close"
+            saves={saves}
+            spaced
+          />
+        )}
       </ConfirmDialog>
       {saving && saveFlow.dialogs}
     </>
   );
+}
+
+/**
+ * What a revert says (#9152): the workspace reopens as saved, and how many
+ * sessions end, or that the changes to the open tabs are lost.
+ */
+function revertMessage(name: string, liveCount: number): string {
+  const ends =
+    liveCount === 0
+      ? "The changes to the open tabs are lost."
+      : `Ends ${liveCount} session${liveCount === 1 ? "" : "s"}.`;
+  return `Reopen ${quoteName(name)} as saved. ${ends}`;
 }
 
 /** The title: what kind of loss the launch brings. */
