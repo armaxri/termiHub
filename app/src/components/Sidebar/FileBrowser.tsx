@@ -120,6 +120,7 @@ import {
   type FileListKeyContext,
   OsFileDropTargetProvider,
   fileDropDirAt,
+  FileDropRefusal,
   type FileRowHost,
 } from "@/components/FileList";
 import { useRunAfterMenuClose } from "@/components/ui/RowMenu";
@@ -1579,6 +1580,8 @@ export function FileBrowser() {
   );
   const handleOsDrop = useCallback(
     (paths: string[], dir: string | null) => {
+      // The overlay already said why; the release says it once more (#8997).
+      if (refuseAgentChangeWhileReconnecting(changesBlocked)) return;
       const destEntry = dir ? fileEntries.find((e) => e.path === dir) : undefined;
       if (destEntry?.writable === false) {
         toast.error(`Couldn't upload into ${quoteName(destEntry.name)}: it is read-only`);
@@ -1586,7 +1589,7 @@ export function FileBrowser() {
       }
       void guardedUploadMany(paths, dir ?? currentPath);
     },
-    [fileEntries, guardedUploadMany, currentPath]
+    [fileEntries, guardedUploadMany, currentPath, changesBlocked]
   );
 
   const { isDragOver, dropTarget: osDropDir } = useOsFileDrop(
@@ -2150,9 +2153,24 @@ export function FileBrowser() {
             onDrop={guardedTransfer}
             onDragOut={handleDragOut}
             rowHost={rowHost}
+            blockedReason={changesBlocked}
           >
             <OsFileDropTargetProvider dir={osDropDir}>
-              {isDragOver && (
+              {isDragOver && changesBlocked && (
+                // Changes unavailable (#8997): the overlay says why, with the
+                // drag chip's refused look, instead of naming a target folder.
+                <div
+                  className="file-browser__drag-overlay file-browser__drag-overlay--refused"
+                  data-testid="file-browser-drag-overlay"
+                  data-refused="true"
+                >
+                  <FileDropRefusal
+                    hint={changesBlocked}
+                    testId="file-browser-drag-overlay-refusal"
+                  />
+                </div>
+              )}
+              {isDragOver && !changesBlocked && (
                 <div
                   className={`file-browser__drag-overlay${
                     osDropDir ? " file-browser__drag-overlay--folder" : ""
