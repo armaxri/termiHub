@@ -30,9 +30,14 @@ describe("getJumpHosts", () => {
     expect(getJumpHosts(config)[0].host).toBe("bastion");
   });
 
-  it("returns an empty array for non-SSH connections", () => {
-    const config: ConnectionConfig = { type: "telnet", config: { proxyJump: [hop("bastion")] } };
+  it("returns an empty array for types without an SSH route", () => {
+    const config: ConnectionConfig = { type: "serial", config: { proxyJump: [hop("bastion")] } };
     expect(getJumpHosts(config)).toEqual([]);
+  });
+
+  it("returns the shared chain for a telnet connection (#9147)", () => {
+    const config: ConnectionConfig = { type: "telnet", config: { proxyJump: [hop("bastion")] } };
+    expect(getJumpHosts(config).map((h) => h.host)).toEqual(["bastion"]);
   });
 
   it("returns an empty array when no proxyJump is set", () => {

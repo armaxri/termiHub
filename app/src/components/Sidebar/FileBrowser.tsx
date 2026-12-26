@@ -1559,6 +1559,7 @@ export function FileBrowser() {
   // browser words it as a copy, a remote one as a download (#8945).
   const downloadEntries = useDownloadEntries({
     local: mode === "local",
+    sessionId: mode === "session" ? sessionFileBrowserId : null,
     downloadEntryTo,
     requestWriteBatch,
   });

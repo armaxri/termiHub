@@ -311,7 +311,7 @@ export function AgentSetupTabStrip({
 }: AgentSetupTabStripProps) {
   const reasonId = useId();
   const tab = useAgentSetupStatus((s) => s.tabs[tabId]);
-  const clearAgentPhase = useAgentSetupStatus((s) => s.clear);
+  const markAgentFailed = useAgentSetupStatus((s) => s.markFailed);
   const closeTab = useAppStore((s) => s.closeTab);
   const agentId = tab?.agentId;
   const agentName = tab?.agentName ?? "";
@@ -349,10 +349,15 @@ export function AgentSetupTabStrip({
     !setupRunning;
 
   // A script that failed must not leave the agent row reading as freshly
-  // installed: drop its phase (the backend's "ended" does too, #5518).
+  // installed: its row says the setup failed (#9168). A failure the progress
+  // events reported is already on the row.
+  const failedReason = notice.kind === "failed" ? notice.reason : null;
   useEffect(() => {
-    if (notice.kind === "failed" && agentId) clearAgentPhase(agentId);
-  }, [notice.kind, agentId, clearAgentPhase]);
+    if (failedReason === null || !agentId) return;
+    if (useAgentSetupStatus.getState().phases[agentId] === "installed") {
+      markAgentFailed(agentId, { message: failedReason });
+    }
+  }, [failedReason, agentId, markAgentFailed]);
 
   const handleClose = useCallback(() => {
     const leaf = findLeafByTab(getComposedLayout(useAppStore.getState()).rootPanel, tabId);

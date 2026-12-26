@@ -328,6 +328,11 @@
   color: var(--text-muted);
 }
 
+/* An active row that has moved no data for a while (#9176): amber, like its bar. */
+.transfer-row__status--stalled {
+  color: var(--color-warning);
+}
+
 /* #5200: muted hints switch to the row-state muted token on hover/selection,
    where --text-muted falls below AA on --bg-hover / --bg-active. */
 .transfer-row:hover .transfer-row__status--cancelled {

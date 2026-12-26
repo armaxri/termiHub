@@ -4,7 +4,11 @@
  * place for this wording, so the connection-state copy (#6159) can reuse it.
  */
 import { t } from "@/i18n/catalog";
+import { connectionVerb } from "@/utils/connectionStateCopy";
 import { LOOK_UP_HOST_LABEL, PING_HOST_LABEL } from "@/utils/networkToolActions";
+import { offersRetry } from "./rowReasonRetry";
+import { setupFailureReasonText, setupFailureView } from "./agentSetupProgress";
+import type { AgentSetupFailure } from "@/store/agentSetupStatus";
 import {
   classifyAgentError,
   type AgentErrorCategory,
@@ -13,6 +17,7 @@ import {
 
 /** A next step the reason row offers. */
 export type AgentFailureStepId =
+  | "reconnect"
   | "edit"
   | "review-key"
   | "copy-command"
@@ -54,6 +59,8 @@ export interface AgentFailureReason {
 const NEUTRAL_CATEGORIES: ReadonlySet<AgentErrorCategory> = new Set(["agent-missing"]);
 
 const STEP_LABELS: Record<AgentFailureStepId, string> = {
+  // The header's own Reconnect, by the shared verb (#9167).
+  reconnect: connectionVerb("reconnect"),
   // The agent's own settings, named as its editor names them (#8517).
   edit: t("agent.action.edit"),
   // Reconnecting asks about the host key again, as on a terminal tab (#6591).
@@ -79,24 +86,40 @@ function outdatedAgentText(host: string): string {
  * The sentence and the steps that help, per kind of failure; `null`: its own
  * message. The SSH failures a terminal tab shows too use its heading's words
  * (#6591): "Connection refused", "Host not found", "Timed out", …
+ *
+ * `fixes`: the first step fixes the failure, so the row offers no Reconnect
+ * before it ({@link offersRetry}, the rule a service row's Retry follows,
+ * #9167). Without one, Reconnect leads: a drop or a timeout usually passes.
  */
 const BY_CATEGORY: Record<
   AgentErrorCategory,
   {
     text: (host: string, error: ClassifiedAgentError) => string;
     steps: AgentFailureStepId[];
+    fixes?: true;
   } | null
 > = {
   // A host that is not there is pinged or looked up next (#6833).
   unreachable: { text: (host) => `Host unreachable: ${host}.`, steps: ["edit", "ping"] },
   refused: { text: (host) => `Connection refused by ${host}.`, steps: ["edit"] },
-  dns: { text: (host) => `Host not found: ${host}.`, steps: ["edit", "dns-lookup"] },
+  // A name that does not resolve is fixed in the settings; trying again does not help.
+  dns: { text: (host) => `Host not found: ${host}.`, steps: ["edit", "dns-lookup"], fixes: true },
   timeout: { text: (host) => `Timed out connecting to ${host}.`, steps: ["edit", "ping"] },
-  "auth-failure": { text: (host) => `${host} rejected the sign-in.`, steps: ["edit"] },
-  "agent-auth": { text: (_host, error) => `${error.title}.`, steps: ["copy-command", "edit"] },
+  "auth-failure": {
+    text: (host) => `${host} rejected the sign-in.`,
+    steps: ["edit"],
+    fixes: true,
+  },
+  "agent-auth": {
+    text: (_host, error) => `${error.title}.`,
+    steps: ["copy-command", "edit"],
+    fixes: true,
+  },
+  // Review host key connects again itself (#6591).
   "host-key-rejected": {
     text: (host) => `You rejected the host key of ${host}.`,
     steps: ["review-key", "edit"],
+    fixes: true,
   },
   // Refused without a prompt (#7818): no key to review, and no retry changes
   // it; Edit connection only for a wrong host or port. The row names the key
@@ -107,6 +130,7 @@ const BY_CATEGORY: Record<
         ? `The ${error.refusedHostKey.keyType} host key of ${host} is revoked in known_hosts.`
         : `The host key of ${host} is revoked in known_hosts.`,
     steps: ["edit"],
+    fixes: true,
   },
   // An unusable or missing key or a refusing proxy is fixed in the connection; no
   // shared algorithm or a refused shell is the server's side.
@@ -121,14 +145,17 @@ const BY_CATEGORY: Record<
   "agent-missing": {
     text: (host) => `The termiHub agent is not installed on ${host}.`,
     steps: ["setup"],
+    fixes: true,
   },
   "agent-outdated": {
     text: (host) => outdatedAgentText(host),
     steps: ["update"],
+    fixes: true,
   },
   "already-connected": {
     text: () => "Another termiHub is connected to this agent.",
     steps: ["force-reconnect"],
+    fixes: true,
   },
   unknown: null,
 };
@@ -140,16 +167,28 @@ const EDITABLE_KINDS: ReadonlySet<string> = new Set([
   "proxy-failed",
 ]);
 
+/** The steps for `error` before Reconnect, each marked whether it fixes the failure. */
+function fixableSteps(error: ClassifiedAgentError): { id: AgentFailureStepId; fix: boolean }[] {
+  const known = BY_CATEGORY[error.category];
+  if (!known) return [];
+  // An unusable or missing key or a refusing proxy is fixed in the settings.
+  if (error.category === "connect-failure") {
+    return EDITABLE_KINDS.has(error.kind) ? [{ id: "edit", fix: true }] : [];
+  }
+  return known.steps
+    .filter((id) => id !== "copy-command" || Boolean(error.hint?.command))
+    .map((id, index) => ({ id, fix: known.fixes === true && index === 0 }));
+}
+
 /**
  * The next steps for `error`, without Show error (#6591): the row and the
  * error dialog offer the same ones. Copy start command only while there is a
- * command to copy.
+ * command to copy. Reconnect leads when no step fixes the failure (#9167).
  */
 export function agentFailureSteps(error: ClassifiedAgentError): AgentFailureStepId[] {
-  const known = BY_CATEGORY[error.category];
-  if (!known) return [];
-  if (error.category === "connect-failure") return EDITABLE_KINDS.has(error.kind) ? ["edit"] : [];
-  return known.steps.filter((id) => id !== "copy-command" || Boolean(error.hint?.command));
+  const steps = fixableSteps(error);
+  const ids = steps.map((step) => step.id);
+  return offersRetry(steps) ? ["reconnect", ...ids] : ids;
 }
 
 /** The label of a next step. */
@@ -172,6 +211,17 @@ export function agentFailureReason(error: ClassifiedAgentError, host: string): A
 }
 
 /**
+ * What the row of an agent that dropped without an error says (#7128, #9167):
+ * the connection was lost, and Reconnect, the step that usually helps. There
+ * is no error to show.
+ */
+export function agentDropReason(host: string): AgentFailureReason {
+  const steps = [{ id: "reconnect" as const, label: STEP_LABELS.reconnect }];
+  if (host === "") return { text: "Lost the connection.", steps, tone: "error" };
+  return { text: `Lost the connection to ${host}.`, host, steps, tone: "error" };
+}
+
+/**
  * What the row of a connected agent that needs an update before it works says
  * (#8268): the outdated agent's sentence and its one next step, Update agent.
  * Red as a failed connect's line: the agent does not work until it is updated.
@@ -180,6 +230,48 @@ export function agentUpdateRequiredReason(host: string): AgentFailureReason {
   const text = outdatedAgentText(host);
   const steps = [{ id: "update" as const, label: STEP_LABELS.update }];
   return host !== "" ? { text, host, steps, tone: "error" } : { text, steps, tone: "error" };
+}
+
+/** The label of the setup step on a failed setup's line (#9168). */
+const SET_UP_AGAIN_LABEL = "Set up again";
+
+/**
+ * What the row of an agent whose setup failed says (#9168): "Setup failed:"
+ * and what went wrong, in the setup toast's words, and Set up again leading,
+ * the step that fixes it, so no Reconnect comes first ({@link offersRetry}).
+ * Set up again opens the setup on the local file after a failed download
+ * (#7881). Show error has the setup's full error.
+ */
+export function agentSetupFailedReason(failure: AgentSetupFailure): AgentFailureReason {
+  const what = setupFailureReasonText(failure.failureKind, failure.message).trim();
+  const text = what === "" ? "The agent setup failed." : `Setup failed: ${withStop(what)}`;
+  const steps: AgentFailureStep[] = [
+    { id: "setup", label: SET_UP_AGAIN_LABEL },
+    { id: "details", label: STEP_LABELS.details },
+  ];
+  return { text, steps, tone: "error" };
+}
+
+/** `text` ending in a full stop, unless it already ends in punctuation. */
+function withStop(text: string): string {
+  return /[.!?]$/.test(text) ? text : `${text}.`;
+}
+
+/**
+ * A failed setup as the error the agent's Show error dialog shows (#9168): the
+ * plain kind as its title, the one next step as its message, and the backend's
+ * text as its technical details, as the setup tab's strip says it.
+ */
+export function agentSetupFailureError(failure: AgentSetupFailure): ClassifiedAgentError {
+  const view = setupFailureView(failure.failureKind, failure.message);
+  return {
+    category: "unknown",
+    title: view.title,
+    message: view.nextStep,
+    rawError: failure.message,
+    kind: "other",
+    hint: null,
+  };
 }
 
 /**

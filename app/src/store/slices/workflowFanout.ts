@@ -194,7 +194,11 @@ export function toastFanoutSummary(
         .filter((o) => o.result.status === "cancelled")
         .map((o) => {
           const left = lineLeftAt(o.result);
-          return { title: o.title, ...(left !== undefined ? { lineLeft: left } : {}) };
+          return {
+            title: o.title,
+            ...(left !== undefined ? { lineLeft: left } : {}),
+            ...(o.result.historyRunId ? { runId: o.result.historyRunId } : {}),
+          };
         }),
       summary,
     });

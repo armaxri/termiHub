@@ -9,9 +9,14 @@ import {
   getDefaultBindings,
   isActionCustomized,
 } from "@/services/keybindings";
-import type { KeyBinding, ShortcutCategory } from "@/types/keybindings";
+import type { KeyBinding } from "@/types/keybindings";
 import { isShortcutCategoryVisible } from "@/utils/experimentalTypes";
-import { CHANGED_FILTER_WORDS, containsEveryWord, searchWords } from "./settingsRegistry";
+import {
+  SHORTCUT_CATEGORY_LABELS,
+  shortcutNameFields,
+  shortcutNameMatchesQuery,
+} from "@/components/KeyboardShortcuts/shortcutSearch";
+import { CHANGED_FILTER_WORDS, searchWords } from "./settingsRegistry";
 
 /** One shortcut action as the Settings search lists it. */
 export interface ShortcutSearchResult {
@@ -23,47 +28,22 @@ export interface ShortcutSearchResult {
   keys: string | null;
 }
 
-/** Each shortcut group's name on the Keyboard page, so "navigation" finds its rows. */
-export const SHORTCUT_CATEGORY_LABELS: Record<ShortcutCategory, string> = {
-  general: "General",
-  clipboard: "Clipboard",
-  terminal: "Terminal",
-  navigation: "Navigation / split",
-  "tab-groups": "Tab groups",
-  editor: "File editor",
-  "remote-desktop": "Remote desktop",
-};
+export { SHORTCUT_CATEGORY_LABELS };
 
 /**
- * Words people use for an action that its name does not contain. "New tab"
- * is how most apps name what termiHub calls "New terminal".
- */
-const ACTION_ALIASES: Record<string, string[]> = {
-  "new-terminal": ["new tab", "open tab"],
-  "command-palette": ["commands", "quick open"],
-  "toggle-sidebar": ["hide sidebar", "show sidebar"],
-  "close-tab": ["close terminal"],
-};
-
-/**
- * The searchable text of a shortcut action: its name, id, group and the
- * group's name, and its aliases. Not its keys, so "ctrl" does not list every
+ * The searchable text of a shortcut action: its name, former names, id,
+ * group and the group's name, and its aliases, the words every shortcut
+ * search finds it by (#9143). Not its keys, so "ctrl" does not list every
  * shortcut; the Keyboard page's own search finds keys.
  */
 export function shortcutSearchText(binding: KeyBinding): string {
-  return [
-    binding.label,
-    ...(binding.formerLabels ?? []),
-    binding.action.replace(/-/g, " "),
-    binding.category,
-    SHORTCUT_CATEGORY_LABELS[binding.category],
-    ...(ACTION_ALIASES[binding.action] ?? []),
-  ].join(" ");
+  return shortcutNameFields(binding).join(" ");
 }
 
 /**
- * The shortcut actions whose text contains every word of `query`, in any
- * order, in the Keyboard page's order. Remote-desktop actions are left out
+ * The shortcut actions whose words contain every word of `query`, in any
+ * order, in the Keyboard page's order, matched as every shortcut search
+ * matches names (#9143). Remote-desktop actions are left out
  * while experimental features are off, as the Keyboard page leaves them out
  * (#5365). An empty query finds nothing: the actions are results, not a list.
  */
@@ -75,7 +55,7 @@ export function searchShortcutActions(
   if (words.length === 0) return [];
   return getDefaultBindings()
     .filter((binding) => isShortcutCategoryVisible(binding.category, experimental))
-    .filter((binding) => containsEveryWord(shortcutSearchText(binding), words))
+    .filter((binding) => shortcutNameMatchesQuery(binding, query))
     .map((binding) => ({
       action: binding.action,
       label: binding.label,
@@ -98,7 +78,7 @@ export function changedShortcutActions(
   return getDefaultBindings()
     .filter((binding) => isShortcutCategoryVisible(binding.category, experimental))
     .filter((binding) => isActionCustomized(binding.action))
-    .filter((binding) => containsEveryWord(shortcutSearchText(binding), words))
+    .filter((binding) => shortcutNameMatchesQuery(binding, words.join(" ")))
     .map((binding) => ({
       action: binding.action,
       label: binding.label,

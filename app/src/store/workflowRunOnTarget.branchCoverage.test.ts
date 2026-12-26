@@ -101,6 +101,7 @@ import { t } from "@/i18n/catalog";
 import type { Automation } from "@/types/generated/Automation";
 import type { WorkflowRunResult } from "@/services/workflowRunner";
 import { EDIT_AUTOMATION_EVENT, SHOW_AUTOMATION_RUNS_EVENT } from "./slices/automationRunActions";
+import { subscribeAutomationTyping } from "@/services/automationTypingMarks";
 import {
   activeWorkflowRunCount,
   cancelWorkflowRunById,
@@ -817,5 +818,60 @@ describe("toastRunOutcome — keys left on the command line (#6926)", () => {
     expect(options.description).not.toContain("command line");
     expect(options.action.testId).toBe("automation-stopped-show");
     expect(options.link.testId).toBe("automation-failed-history");
+  });
+});
+
+describe("its toast's History link opens the run's record (#9162)", () => {
+  /** The run a History link asks for, once clicked. */
+  function historyAsk(link: { onClick: () => void }): unknown {
+    let detail: unknown;
+    const listen = (e: Event) => (detail = (e as CustomEvent).detail);
+    window.addEventListener(SHOW_AUTOMATION_RUNS_EVENT, listen);
+    link.onClick();
+    window.removeEventListener(SHOW_AUTOMATION_RUNS_EVENT, listen);
+    return detail;
+  }
+  const recordedId = () => mocks.recordAutomationRun.mock.lastCall![0].id as string;
+
+  it("a failed run", async () => {
+    mocks.injector.mockReturnValue(false);
+    const result = await run(workflow([{ kind: "send-command", command: "make" }]));
+    expect(result.status).toBe("failed");
+    const [, options] = mocks.toast.error.mock.calls[0];
+    expect(historyAsk(options.link)).toEqual({ automationId: "wf-wf", runId: recordedId() });
+    expect(result.historyRunId).toBe(recordedId());
+  });
+
+  it("a stopped run", async () => {
+    mocks.injector.mockImplementation(() => {
+      cancelWorkflowRunById(startedRunId());
+      return true;
+    });
+    const result = await run(
+      workflow([
+        { kind: "send-command", command: "cd /srv" },
+        { kind: "send-command", command: "make" },
+      ])
+    );
+    expect(result.status).toBe("cancelled");
+    const [, options] = mocks.toast.info.mock.calls[0];
+    expect(historyAsk(options.link)).toEqual({ automationId: "wf-wf", runId: recordedId() });
+  });
+
+  it("an unattended run that was not run", async () => {
+    await run(
+      workflow([{ kind: "wait-for-user", message: "Password" } as unknown as WorkflowStep]),
+      { unattended: true }
+    );
+    const toast = mocks.toast.failure.mock.calls[0][0];
+    expect(historyAsk(toast.link)).toEqual({ automationId: "wf-wf", runId: recordedId() });
+  });
+
+  it("the lines it types mark the same record", async () => {
+    const marks: string[] = [];
+    const unsubscribe = subscribeAutomationTyping("tab-1", (t) => marks.push(t.runId ?? ""));
+    await run(workflow([{ kind: "send-command", command: "ls" }]));
+    unsubscribe();
+    expect(marks).toEqual([recordedId()]);
   });
 });

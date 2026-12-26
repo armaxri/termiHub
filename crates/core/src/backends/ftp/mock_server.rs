@@ -15,7 +15,8 @@
 //! started from, so a test can assert whether a transfer resumed or restarted.
 //! A `RETR` whose data connection the client closes early is answered `426`,
 //! like a real server, so ranged reads can prove the control connection stays
-//! in step after cutting a transfer short.
+//! in step after cutting a transfer short. `RNFR`/`RNTO` of a registered
+//! folder, or onto one, answers as a POSIX server's `rename(2)` does (#9154).
 //!
 //! For the editor's staged save (#7740) it can also report a file's mode and
 //! kind (`MLST` with `UNIX.mode`, a `LIST` long name with the link count),
@@ -155,6 +156,39 @@ struct State {
     fail_stor: bool,
 }
 
+/// `RNTO` of a folder, or onto one, the way a POSIX server's `rename(2)`
+/// answers (#9154): a folder or file never lands on a folder that holds files
+/// and a file never replaces a folder, so neither merges; a folder onto a
+/// free name or an empty folder moves with everything inside it.
+fn rename_folder(st: &mut State, from: &str, to: &str) -> &'static str {
+    let inside = |dir: &str, path: &str| path.starts_with(&format!("{dir}/"));
+    let to_holds_files = st.files.keys().any(|p| inside(to, p));
+    if st.dirs.contains_key(to) && (to_holds_files || !st.dirs.contains_key(from)) {
+        return "550 rename failed";
+    }
+    if st.files.contains_key(to) {
+        return "550 rename failed";
+    }
+    let moved: Vec<String> = st
+        .files
+        .keys()
+        .filter(|p| inside(from, p))
+        .cloned()
+        .collect();
+    for path in moved {
+        if let Some(file) = st.files.remove(&path) {
+            st.files
+                .insert(format!("{to}{}", &path[from.len()..]), file);
+        }
+    }
+    st.dirs.remove(to);
+    if st.dirs.remove(from).is_some() {
+        st.dirs.insert(to.to_string(), to.to_string());
+    }
+    st.renames.push((from.to_string(), to.to_string()));
+    "250 renamed"
+}
+
 /// Whether `path` is one of the rename probe files a client writes once per
 /// server (#7299): not a data transfer, so it is left out of the log.
 fn is_probe(path: &str) -> bool {
@@ -258,6 +292,11 @@ impl MockFtpServer {
     /// The bytes stored at `path`, if any.
     pub(crate) fn get(&self, path: &str) -> Option<Vec<u8>> {
         self.lock().files.get(path).map(|f| f.data.clone())
+    }
+
+    /// Whether the folder `path` is registered ([`Self::put_dir`]).
+    pub(crate) fn has_dir(&self, path: &str) -> bool {
+        self.lock().dirs.contains_key(path)
     }
 
     /// Every `RETR`/`STOR`/`APPE` the server ran, in order.
@@ -564,7 +603,11 @@ async fn serve(
                 }
             }
             "RNFR" => {
-                if state.lock().expect("mock state").files.contains_key(&arg) {
+                let known = {
+                    let st = state.lock().expect("mock state");
+                    st.files.contains_key(&arg) || st.dirs.contains_key(&arg)
+                };
+                if known {
                     rename_from = Some(arg.clone());
                     reply(&mut w, "350 ready for RNTO").await?;
                 } else {
@@ -578,7 +621,9 @@ async fn serve(
                 };
                 let answer = {
                     let mut st = state.lock().expect("mock state");
-                    if st.files.contains_key(&arg) && !options.rename_overwrites {
+                    if st.dirs.contains_key(&arg) || st.dirs.contains_key(&from) {
+                        rename_folder(&mut st, &from, &arg)
+                    } else if st.files.contains_key(&arg) && !options.rename_overwrites {
                         "553 file exists"
                     } else {
                         if let Some(file) = st.files.remove(&from) {

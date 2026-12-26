@@ -24,6 +24,8 @@ export type PlaybackOrigin = Extract<AutomationRunOrigin, "manual" | "palette" |
 
 /** Everything needed to describe one finished playback. */
 export interface MacroRunDescription {
+  /** Its record's id when the run named it at its start (#9162); else a new one. */
+  id?: string;
   macro: Pick<Macro, "id" | "name" | "steps">;
   startedAt: Date;
   endedAt: Date;
@@ -38,7 +40,7 @@ export interface MacroRunDescription {
 /** Build the persisted record for a finished playback. */
 export function buildMacroRun(desc: MacroRunDescription): AutomationRun {
   const run: AutomationRun = {
-    id: newId("mrun"),
+    id: desc.id ?? newId("mrun"),
     automationId: desc.macro.id,
     automationName: desc.macro.name,
     startedAt: desc.startedAt.toISOString(),

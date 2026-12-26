@@ -1,14 +1,16 @@
 /**
- * The shared SSH route (#9101): migrating an old one-hop SSH tunnel into the
+ * The shared SSH route (#9101, telnet #9147): migrating an old one-hop SSH tunnel into the
  * jump-host chain, and which stored secrets of it still apply.
  */
 import { describe, it, expect } from "vitest";
 import type { SavedConnection } from "@/types/connection";
 import {
+  hasLegacySshTunnel,
   hasSshRoute,
   legacyRouteSecretAliases,
   migrateLegacySshTunnel,
   routeConditionValues,
+  routeHops,
   routeVia,
 } from "./sshRoute";
 
@@ -24,9 +26,33 @@ const OLD = {
 };
 
 describe("hasSshRoute", () => {
-  it("covers SSH, RDP and VNC only", () => {
-    expect(["ssh", "rdp", "vnc"].every(hasSshRoute)).toBe(true);
-    expect(["telnet", "local", "serial"].some(hasSshRoute)).toBe(false);
+  it("covers SSH, RDP, VNC and telnet only", () => {
+    expect(["ssh", "rdp", "vnc", "telnet"].every(hasSshRoute)).toBe(true);
+    expect(["local", "serial", "docker", "wsl"].some(hasSshRoute)).toBe(false);
+  });
+});
+
+describe("a telnet connection's route (#9147)", () => {
+  const hop = { host: "bastion.corp", port: 22, username: "ops", authMethod: "agent" };
+
+  it("reads the shared proxyJump chain, and the legacy jumpHosts alias", () => {
+    expect(routeHops({ host: "console.lab", port: 23, proxyJump: [hop] })).toEqual([hop]);
+    expect(routeHops({ host: "console.lab", jumpHosts: [hop] })).toEqual([hop]);
+    expect(routeHops({ host: "console.lab", port: 23 })).toEqual([]);
+  });
+
+  it("has no old one-hop tunnel to migrate", () => {
+    const settings = { host: "console.lab", port: 23, proxyJump: [hop] };
+    expect(hasLegacySshTunnel(settings)).toBe(false);
+    expect(migrateLegacySshTunnel(settings)).toEqual(settings);
+  });
+
+  it("derives the same condition values and via line as the other route types", () => {
+    expect(routeConditionValues([hop], [])).toEqual({
+      "proxyJump.enabled": true,
+      "proxyJump.host": "bastion.corp",
+    });
+    expect(routeVia({ host: "console.lab", proxyJump: [hop] })).toBe("ops@bastion.corp");
   });
 });
 

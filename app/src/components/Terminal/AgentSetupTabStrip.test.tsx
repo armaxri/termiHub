@@ -227,6 +227,7 @@ describe("AgentSetupTabStrip (#5865)", () => {
     useAppStore.setState({ closeTab, dismissTerminalDisconnect });
     useAgentSetupStatus.setState({
       phases: { "agent-1": "installed" },
+      failures: {},
       tabs: { [TAB]: setupTab() },
     });
   });
@@ -463,13 +464,16 @@ describe("AgentSetupTabStrip (#5865)", () => {
     expect(closeTab).toHaveBeenCalledWith(TAB, "panel-1");
   });
 
-  it("a failed script is an error strip with the reason, and drops the row's 'installed'", () => {
+  it("a failed script is an error strip with the reason, and its row says it failed (#9168)", () => {
     const strip = render(exit(1));
     expect(strip.dataset.variant).toBe("agent-setup-failed");
     expect(strip.classList).toContain("ui-pane-notice--error");
     expect(strip.textContent).toContain("Agent setup failed");
     expect(q("agent-setup-tab-reason")?.textContent).toBe("The setup script exited with code 1.");
-    expect(useAgentSetupStatus.getState().phases).toEqual({});
+    expect(useAgentSetupStatus.getState().phases).toEqual({ "agent-1": "failed" });
+    expect(useAgentSetupStatus.getState().failures).toEqual({
+      "agent-1": { message: "The setup script exited with code 1." },
+    });
     // A failure draws the failure glyph, never the warning triangle (#8214).
     const glyph = strip.querySelector(".ui-pane-notice__icon svg");
     expect(glyph?.classList).toContain("lucide-octagon-x");
@@ -545,7 +549,8 @@ describe("AgentSetupTabStrip (#5865)", () => {
     let strip = outcome("failed", "There is no agent at the install path.");
     expect(strip.dataset.variant).toBe("agent-setup-failed");
     expect(q("agent-setup-tab-reason")?.textContent).toBe("There is no agent at the install path.");
-    expect(useAgentSetupStatus.getState().phases).toEqual({});
+    // Its row says the setup failed (#9168).
+    expect(useAgentSetupStatus.getState().phases).toEqual({ "agent-1": "failed" });
 
     strip = outcome("unknown", "Checking the installed agent timed out.");
     expect(strip.dataset.variant).toBe("agent-setup-unknown");

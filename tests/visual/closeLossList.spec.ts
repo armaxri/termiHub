@@ -6,6 +6,8 @@
  *   share one row; each unsaved editor row has Save, and "Save all" sits above
  *   the list.
  * - Quit: Cancel, the red quit and "Save all and quit" share one row.
+ * - Quit with two windows (#9150): one dialog, the rows grouped under each
+ *   window's heading, the same footer.
  * - Closing several tabs: the same rows, Save on each editor, and Cancel, the
  *   red close and "Save all and close" on one row.
  *
@@ -194,6 +196,61 @@ for (const [width, height] of [
         width
       );
       await page.screenshot({ path: join(DIR, `quit--${width}x${height}.png`) });
+    });
+
+    test("quit with two windows: one dialog, grouped by window (#9150)", async ({ page }) => {
+      await boot(page);
+      // Window 2 sent what it would lose to this window, which leads the quit.
+      await page.evaluate(
+        (losses) => window.__visual.store.setState({ quitWindowLosses: losses } as never),
+        [
+          {
+            label: "win-2",
+            request: {
+              mode: "quit",
+              otherWindows: [],
+              sessions: [
+                {
+                  tabId: "t1",
+                  sessionId: "w2",
+                  title: "deploy",
+                  connectionType: "ssh",
+                  contentType: "terminal",
+                  outcome: "terminate",
+                  activity: { state: "running", program: "tail -f app.log" },
+                },
+              ],
+              dirtyEditors: [{ tabId: "e1", title: "release-notes.md" }],
+            },
+          },
+        ]
+      );
+      const dialog = await raise(
+        page,
+        "pendingWindowClose",
+        closeMix("quit"),
+        "close-window-decision-dialog"
+      );
+      await expect(page.locator(id("close-window-decision-dialog"))).toHaveCount(1);
+      await expect(dialog.locator(id("close-loss-heading"))).toHaveText([
+        "Main window (this window)",
+        "Window 2",
+      ]);
+      await expect(dialog.locator(id("close-window-decision-window"))).toHaveCount(2);
+      await expect(dialog.locator(id("close-loss-save"))).toHaveCount(3);
+      await expect(page.locator(id("close-window-decision-end"))).toHaveText(
+        "Quit, end 3 sessions and discard 3 editors"
+      );
+      await expectOneRow(
+        page,
+        [
+          page.locator(id("close-window-decision-cancel")),
+          page.locator(id("close-window-decision-end")),
+          page.locator(id("close-window-decision-save-all")),
+        ],
+        width
+      );
+      await page.screenshot({ path: join(DIR, `quit-two-windows--${width}x${height}.png`) });
     });
 
     test("close tabs: Save on each editor and Save all and close", async ({ page }) => {

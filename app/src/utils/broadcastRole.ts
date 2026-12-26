@@ -10,7 +10,7 @@
  */
 
 import { t, tf } from "@/i18n/catalog";
-import type { ConnectionType } from "@/types/terminal";
+import type { BroadcastScope, ConnectionType } from "@/types/terminal";
 
 /**
  * A tab's part in the active broadcast:
@@ -156,6 +156,18 @@ export function broadcastScopeCount(reach: BroadcastReach): string {
   return offline > 0
     ? tf("broadcast.scope.countOffline", { connected: reach.connected, offline })
     : tf("broadcast.scope.count", { connected: reach.connected });
+}
+
+/**
+ * The running broadcast's scope, as the status-bar menu names it: "Scope:
+ * All terminals in this tab group", "… All in this panel", or "… Custom
+ * selection" (a picked or saved selection, or a derived scope after a manual
+ * Add / Remove, #9165; new terminals do not join it).
+ */
+export function broadcastScopeLabel(scope: BroadcastScope): string {
+  if (scope === "panel") return t("broadcast.activeScope.panel");
+  if (scope === "custom") return t("broadcast.activeScope.custom");
+  return t("broadcast.activeScope.all");
 }
 
 /** What a scope would reach if started now: `members` plus the source, from the connected set. */

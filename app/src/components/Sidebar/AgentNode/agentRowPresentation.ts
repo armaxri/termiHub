@@ -41,6 +41,7 @@ export interface AgentRowPresentation {
  * connect that offered the setup left behind (#5906). A setup whose outcome
  * could not be checked (#5992) reads as neither installed nor failed: neutral,
  * "Setup outcome unknown", with the action the row offered before the setup.
+ * A setup that failed reads red, "Setup failed", with "Set up agent" (#9168).
  * Any unknown state is treated as not connected.
  */
 export function agentRowPresentation(
@@ -57,6 +58,10 @@ export function agentRowPresentation(
   }
   if (setupPhase === "installing") {
     return { tone: "connecting", label: "Installing…", action: "installing" };
+  }
+  if (setupPhase === "failed") {
+    // A failed setup stays on the row until the user acts (#9168).
+    return { tone: "disconnected", label: "Setup failed", action: "setup" };
   }
   if (setupPhase === "installed") {
     return { tone: "disabled", label: connectionStateWord("notConnected"), action: "connect" };

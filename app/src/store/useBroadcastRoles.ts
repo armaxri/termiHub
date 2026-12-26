@@ -20,9 +20,12 @@ import {
   type BroadcastRole,
   type BroadcastRoleState,
 } from "@/utils/broadcastRole";
+import type { BroadcastScope } from "@/types/terminal";
 
 /** The broadcast roles of this window's tabs, and what the cues name. */
 export interface BroadcastRolesView extends BroadcastRoleState {
+  /** How the members were chosen; a manual Add / Remove makes it `"custom"` (#9165). */
+  scope: BroadcastScope;
   /** The source tab's title (`""` while inactive). */
   sourceTitle: string;
   /** Connected members of all members, source included. */
@@ -56,6 +59,7 @@ export function useBroadcastRoles(): BroadcastRolesView {
     const roleOf = (tabId: string | null) => broadcastRoleOf(tabId, state);
     return {
       ...state,
+      scope: broadcast.scope,
       sourceTitle,
       reach,
       roleOf,

@@ -3,7 +3,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 const showRemoteAgent = vi.fn();
-vi.mock("../agentAttention", () => ({
+vi.mock("../showRemoteAgent", () => ({
   showRemoteAgent: (...args: unknown[]) => showRemoteAgent(...args),
 }));
 

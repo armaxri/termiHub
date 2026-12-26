@@ -356,6 +356,18 @@ export interface WindowCloseRequest {
 }
 
 /**
+ * What another window would lose to a quit (#9150): it sends this to the window
+ * that leads the quit, which lists it under that window's heading in its one
+ * "Quit termiHub?" dialog instead of the other window raising its own.
+ */
+export interface QuitWindowLosses {
+  /** The window that would lose it (`main`, `win-2`). */
+  label: string;
+  /** That window's losses, as its own quit dialog would have listed them. */
+  request: WindowCloseRequest;
+}
+
+/**
  * A restart termiHub starts itself (#8569): "Restart to update", "Restore and
  * restart" and "Undo and restart". Each asks every window first, as a quit does.
  */
