@@ -167,7 +167,7 @@ describe("ConnectionList — jump-host delete protection", () => {
     const dialog = q("confirm-delete-dialog");
     expect(dialog).not.toBeNull();
     expect(dialog.textContent).toContain(
-      "used as the file-transfer route by 1 other connection(s)"
+      "used as the file-transfer route by 1 other connection: “office-desktop”."
     );
     expect(dialog.textContent).toContain("office-desktop");
     expect(dialog.textContent).not.toContain("used as a jump host");
@@ -192,9 +192,9 @@ describe("ConnectionList — jump-host delete protection", () => {
     clickDelete("bastion");
 
     const text = q("confirm-delete-dialog").textContent ?? "";
-    expect(text).toContain("used as a jump host by 1 other connection(s): app-server.");
+    expect(text).toContain("used as a jump host by 1 other connection: “app-server”.");
     expect(text).toContain(
-      "It is also used as the file-transfer route by 1 other connection(s): office-desktop."
+      "It is also used as the file-transfer route by 1 other connection: “office-desktop”."
     );
   });
 

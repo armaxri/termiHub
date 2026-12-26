@@ -10,6 +10,7 @@ import { createRoot, Root } from "react-dom/client";
 import React from "react";
 import { useAppStore } from "@/store/appStore";
 import type { InstalledPlugin, PluginManifest, PluginSettingSchema } from "@/types/plugin";
+import { REDUCE_MOTION_ATTRIBUTE } from "@/utils/reduceMotion";
 import { PluginSettingsSection } from "./PluginSettingsSection";
 
 function manifest(
@@ -99,6 +100,41 @@ describe("PluginSettingsSection (#2000)", () => {
     expect(query("field-namespace")).not.toBeNull();
     expect(getPluginSettings).toHaveBeenCalledWith("log-colorizer");
   });
+
+  // #9026: a deep-linked plugin jumps into view with Reduce motion on.
+  it.each([
+    ["on", "auto"],
+    ["off", "smooth"],
+  ] as const)(
+    "scrolls a deep-linked plugin with Reduce motion %s using behavior %s",
+    async (choice, behavior) => {
+      useAppStore.setState({
+        plugins: [
+          plugin("log-colorizer", {
+            namespace: { type: "string", default: "x", description: "Target namespace" },
+          }),
+        ],
+        getPluginSettings: vi.fn(() => Promise.resolve({})),
+      });
+      const calls: { el: Element; opts: unknown }[] = [];
+      const original = Element.prototype.scrollIntoView;
+      Element.prototype.scrollIntoView = function (this: Element, opts?: unknown) {
+        calls.push({ el: this, opts });
+      };
+      document.documentElement.setAttribute(REDUCE_MOTION_ATTRIBUTE, choice);
+      try {
+        await render("log-colorizer");
+        const group = query("plugin-settings-log-colorizer");
+        expect(group).not.toBeNull();
+        const groupCalls = calls.filter((c) => c.el === group);
+        expect(groupCalls.length).toBeGreaterThan(0);
+        for (const c of groupCalls) expect(c.opts).toEqual({ block: "start", behavior });
+      } finally {
+        Element.prototype.scrollIntoView = original;
+        document.documentElement.removeAttribute(REDUCE_MOTION_ATTRIBUTE);
+      }
+    }
+  );
 
   it("seeds the form with stored values layered over defaults", async () => {
     useAppStore.setState({

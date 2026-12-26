@@ -1543,6 +1543,9 @@ export function runWorkflow(
         policy,
         callChain
       );
+      // A step that failed because the run was stopped meanwhile (its tab
+      // closed and took the session with it, #9028) ends the run as stopped.
+      if (!outcome.ok && cancelled) return withFailures({ status: "cancelled", stepsCompleted: i });
       if (!outcome.ok) {
         return withFailures({
           status: "failed",

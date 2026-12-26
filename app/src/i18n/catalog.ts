@@ -1873,8 +1873,6 @@ const en = {
     "Someone is connected to it now. Restarting cuts them off; they can connect again.",
   "service.confirm.inUse.restart":
     "{count} are connected to it now. Restarting cuts them all off; they can connect again.",
-  "service.confirm.inUse.item": "{name} ({count} connected)",
-  "service.confirm.inUse.itemOnAgent": "{name} on {agent} ({count} connected)",
   "service.delete.running": "It is running. Deleting stops it.",
   "service.delete.running.one":
     "It is running and someone is connected. Deleting stops it and cuts them off.",
@@ -2270,7 +2268,8 @@ const en = {
   "terminal.textSize.resetHint": "{accelerator} resets",
   // The tab's mark while its text size differs from the setting (#8835).
   "terminal.textSize.badge": "{size} px",
-  "terminal.textSize.badgeClick": "Click to reset",
+  // The tab badge menu's reset (#9033), with Undo.
+  "terminal.textSize.resetTo": "Reset to {size} px",
   // The tab menus' one Text size ▸ row (#8978), holding bigger, smaller and reset.
   "terminal.textSize.menu": "Text size",
   // The tab menus' one Output ▸ row (#8978): Copy all, Save to file…, Open in editor.
@@ -2325,6 +2324,9 @@ const en = {
   // Why a run stopped, in its History (#6042).
   "automation.stoppedBy": "“{name}” was started",
   "automation.stoppedHere": "“{name}” was started in this terminal",
+  // Its tab closed or moved to another window (#9028): a stop, never a failure.
+  "automation.stoppedClosed": "You closed {tab}",
+  "automation.stoppedMoved": "{tab} moved to another window",
   // A target stopped while it waited for its turn (#6133).
   "automation.notRunBecause": "Not run: {why}",
   "automation.notRun": "Not run: it was stopped before its turn",
@@ -2806,6 +2808,8 @@ const en = {
   // the title says what did happen, because its Show and Undo act on that.
   "import.connections.partial.title": "Imported {saved} of {total} connections into {destination}",
   "import.connections.partial.reason": "{count} couldn't be saved: {list}",
+  // Its main button (#9021): import only the connections that failed, again.
+  "import.connections.partial.retry": "Retry {count}",
   "import.connections.failed.title": "Couldn't import {count} connections",
   "import.connections.failed.title.one": "Couldn't import “{name}”",
   // Trusting the SSH host keys of a PuTTY or MobaXterm import (#4852, #6583).

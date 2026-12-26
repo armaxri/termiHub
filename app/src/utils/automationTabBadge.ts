@@ -67,6 +67,28 @@ export function runningAutomationOnTab(
   };
 }
 
+/**
+ * The automations running on `tabIds` (#9028), one per tab that has one, in
+ * the order of `tabIds`: what a close of those tabs stops. A **pure** helper.
+ */
+export function runningAutomationsOnTabs(
+  playback: MacroPlaybackState | null,
+  workflowRuns: readonly WorkflowRunState[],
+  tabIds: readonly string[]
+): RunningAutomationInfo[] {
+  return tabIds.flatMap((tabId) => {
+    const info = runningAutomationOnTab(playback, workflowRuns, tabId);
+    return info ? [info] : [];
+  });
+}
+
+/** What a close stops, for its confirmation (#9028): `“Deploy” (step 2 of 5)`. */
+export function runningAutomationPhrase(
+  info: Pick<RunningAutomationInfo, "name" | "progressText">
+): string {
+  return `“${info.name}” (${info.progressText})`;
+}
+
 /** The badge's accessible name: `Running automation “Deploy” (step 2 of 5)`. */
 export function runningAutomationLabel(info: RunningAutomationInfo): string {
   if (info.waiting) return `Automation “${info.name}” waits for you`;

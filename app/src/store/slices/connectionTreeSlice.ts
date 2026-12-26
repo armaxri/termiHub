@@ -557,9 +557,15 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
         }
         const folders = [...currentConnectionsView().folders, ...createdFolders];
         const destination = importDestination(saved, folders);
+        const failed = results.flatMap((r, i) =>
+          r.status === "rejected" ? [newConnections[i]] : []
+        );
         showImportResultToast({
           count: saved.length,
           failures,
+          // Only the failed rows, into the folders they were meant for; the
+          // import's folders exist already, so nothing is created twice (#9021).
+          onRetry: () => get().bulkAddConnections(failed),
           destination: folderPathLabel(destination, folders),
           onShow: () => revealImport(destination, saved[0]?.id, revealDeps()),
           onUndo: () =>

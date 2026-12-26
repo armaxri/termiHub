@@ -17,6 +17,14 @@ const { openExternalUrl } = vi.hoisted(() => ({
 }));
 vi.mock("@/services/openExternalUrl", () => ({ openExternalUrl }));
 
+const { localStat } = vi.hoisted(() => ({
+  localStat: vi.fn((_path: string) => Promise.resolve({ isDirectory: false })),
+}));
+vi.mock("@/services/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/api")>()),
+  localStat,
+}));
+
 let mac = false;
 vi.mock("@/utils/platform", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/utils/platform")>()),
@@ -28,6 +36,7 @@ import {
   answerTerminalLinkConfirm,
   clearHoveredTerminalLink,
   createTerminalLinkHandler,
+  createTerminalPathLinkProvider,
   createWebLinkCallbacks,
   getHoveredTerminalLink,
   isLinkOpenClick,
@@ -35,6 +44,8 @@ import {
   linkTextDiffersFromTarget,
   useTerminalLinkConfirmStore,
 } from "./terminalLinks";
+import { clearPathStatCache } from "./terminalPathLinks";
+import type { PathLinkContext } from "./terminalPathMatch";
 
 const OSC8 = (uri: string, text: string) => `\x1b]8;;${uri}\x07${text}\x1b]8;;\x07`;
 
@@ -163,7 +174,7 @@ describe("OSC 8 links in a real terminal (#7759)", () => {
     await write(term, OSC8("https://evil.example/x", "docs"));
     const [link] = oscLinks(term, 1);
     link.hover?.(new MouseEvent("mouseover"), link.text);
-    expect(term.element?.title).toBe("https://evil.example/x · Ctrl+click to open");
+    expect(term.element?.title).toBe("https://evil.example/x · Ctrl+click to open in browser");
     link.leave?.(new MouseEvent("mouseout"), link.text);
     expect(term.element?.hasAttribute("title")).toBe(false);
   });
@@ -258,9 +269,85 @@ describe("plain URLs through the real web-links addon (#8494)", () => {
     link.hover?.(new MouseEvent("mouseover"), link.text);
 
     expect(getHoveredTerminalLink("tab-web")).toEqual({ uri: url, text: url });
-    expect(term.element?.title).toBe(`${url} · Ctrl+click to open`);
+    expect(term.element?.title).toBe(`${url} · Ctrl+click to open in browser`);
     link.leave?.(new MouseEvent("mouseout"), link.text);
     expect(getHoveredTerminalLink("tab-web")).toBeNull();
+  });
+});
+
+describe("the hover says where a link opens (#9036)", () => {
+  const POSIX: PathLinkContext = { flavor: "posix", cwd: "/work/repo", home: "/home/me" };
+  let term: XTerm;
+  let host: HTMLDivElement;
+
+  beforeEach(() => {
+    mac = false;
+    clearPathStatCache();
+    localStat.mockImplementation((path: string) =>
+      path.endsWith("/src")
+        ? Promise.resolve({ isDirectory: true })
+        : Promise.resolve({ isDirectory: false })
+    );
+    term = new XTerm({ cols: 60, rows: 8, allowProposedApi: true });
+    term.options.linkHandler = createTerminalLinkHandler(term, "tab-dest", () => POSIX);
+    term.registerLinkProvider(createTerminalPathLinkProvider(term, "tab-dest", () => POSIX));
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    term.open(host);
+  });
+
+  afterEach(() => {
+    clearHoveredTerminalLink("tab-dest");
+    term.dispose();
+    host.remove();
+  });
+
+  /** The path links the path link provider (after xterm's OSC 8 one) finds on row `y`. */
+  async function pathLinks(y: number): Promise<ILink[]> {
+    const provider = (term as unknown as LinkProviderCore)._core._linkProviderService
+      .linkProviders[1];
+    return new Promise((resolve) => provider.provideLinks(y, (links) => resolve(links ?? [])));
+  }
+
+  /** Hover `link` and wait for the tooltip a stat may set late. */
+  async function hoverTitle(link: ILink): Promise<string | undefined> {
+    link.hover?.(new MouseEvent("mouseover"), link.text);
+    await vi.waitFor(() => expect(term.element?.title).toBeTruthy());
+    return term.element?.title;
+  }
+
+  it("a URL opens in the browser", async () => {
+    mac = true;
+    await write(term, OSC8("https://example.com/a", "https://example.com/a"));
+    expect(await hoverTitle(oscLinks(term, 1)[0])).toBe(
+      "https://example.com/a · Cmd+click to open in browser"
+    );
+  });
+
+  it("a file path opens in the editor", async () => {
+    await write(term, "error at src/main.rs:4:2\r\n");
+    const [link] = await pathLinks(1);
+    expect(await hoverTitle(link)).toBe(
+      "/work/repo/src/main.rs:4:2 · Ctrl+click to open in editor"
+    );
+  });
+
+  it("a folder path shows in the file browser", async () => {
+    mac = true;
+    await write(term, "see /work/repo/src now\r\n");
+    const [link] = await pathLinks(1);
+    expect(await hoverTitle(link)).toBe("/work/repo/src · Cmd+click to show in file browser");
+  });
+
+  it("an OSC 8 file:// link names the editor for a file and the file browser for a folder", async () => {
+    await write(
+      term,
+      OSC8("file:///work/repo/a.txt", "a.txt") + " " + OSC8("file:///work/repo/src", "src")
+    );
+    const [file, folder] = oscLinks(term, 1);
+    expect(await hoverTitle(file)).toBe("/work/repo/a.txt · Ctrl+click to open in editor");
+    file.leave?.(new MouseEvent("mouseout"), file.text);
+    expect(await hoverTitle(folder)).toBe("/work/repo/src · Ctrl+click to show in file browser");
   });
 });
 
@@ -281,6 +368,19 @@ describe("the link-opening modifier (#8494)", () => {
     expect(linkHoverTitle("https://x.example/")).toBe("https://x.example/ · Cmd+click to open");
     mac = false;
     expect(linkHoverTitle("https://x.example/")).toBe("https://x.example/ · Ctrl+click to open");
+  });
+
+  it.each([
+    [true, "browser", "https://x.example/ · Cmd+click to open in browser"],
+    [false, "browser", "https://x.example/ · Ctrl+click to open in browser"],
+    [true, "mail", "https://x.example/ · Cmd+click to open in mail app"],
+    [true, "editor", "https://x.example/ · Cmd+click to open in editor"],
+    [false, "editor", "https://x.example/ · Ctrl+click to open in editor"],
+    [true, "fileBrowser", "https://x.example/ · Cmd+click to show in file browser"],
+    [false, "fileBrowser", "https://x.example/ · Ctrl+click to show in file browser"],
+  ] as const)("mac=%s says where a %s link opens (#9036)", (isMacHost, destination, title) => {
+    mac = isMacHost;
+    expect(linkHoverTitle("https://x.example/", destination)).toBe(title);
   });
 });
 

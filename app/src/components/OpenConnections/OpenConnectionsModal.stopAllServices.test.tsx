@@ -175,10 +175,15 @@ describe("OpenConnectionsModal — Stop all services (#7875)", () => {
     });
     await renderModal();
     await pressStopAll();
-    const items = Array.from(
-      document.querySelectorAll('[data-testid="confirm-service-lifecycle-dialog"] li')
-    ).map((li) => li.textContent);
-    expect(items).toEqual(["Web preview (1 connected)", `Scanner inbox on ${AGENT} (2 connected)`]);
+    // Each in the Quit dialog's row (#9040), never a plain bullet.
+    const dialog = q('[data-testid="confirm-service-lifecycle-dialog"]');
+    expect(dialog?.querySelectorAll("li")).toHaveLength(0);
+    const rows = Array.from(dialog?.querySelectorAll(".oc-row") ?? []);
+    expect(rows.map((row) => row.querySelector(".oc-row__name")?.textContent)).toEqual([
+      "Web preview",
+      "Scanner inbox",
+    ]);
+    expect(rows[1].textContent).toContain(AGENT);
     expect(q('[data-testid="confirm-service-lifecycle-dialog"]')?.textContent).toContain(
       "2 are in use."
     );

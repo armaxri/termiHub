@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { toast } from "@/components/ui";
-import { reportHostKeyImportFailed, reportHostKeys } from "./hostKeyImportReport";
+import { hostKeyName, reportHostKeyImportFailed, reportHostKeys } from "./hostKeyImportReport";
 
 describe("reportHostKeys (#7197)", () => {
   beforeEach(() => {
@@ -29,7 +29,7 @@ describe("reportHostKeys (#7197)", () => {
     expect(toast.failure).toHaveBeenCalledWith(
       expect.objectContaining({
         title: "Couldn't import 1 host key",
-        reason: "rsa2@22:web1 (fingerprint changed)",
+        reason: "RSA key of web1:22 (fingerprint changed)",
         details: undefined,
       })
     );
@@ -54,6 +54,49 @@ describe("reportHostKeys (#7197)", () => {
       expect.objectContaining({
         title: "Couldn't import the PuTTY host keys",
         reason: "registry locked",
+      })
+    );
+  });
+});
+
+describe("hostKeyName (#9021)", () => {
+  it("names a PuTTY registry id by host, port and key type", () => {
+    expect(hostKeyName("ssh-ed25519@22:203.0.113.5")).toBe("ED25519 key of 203.0.113.5:22");
+    expect(hostKeyName("rsa2@2222:web1.example.com")).toBe("RSA key of web1.example.com:2222");
+    expect(hostKeyName("ecdsa-sha2-nistp256@22:db")).toBe("ECDSA P-256 key of db:22");
+  });
+
+  it("names a MobaXterm [SSH_Hostkeys] id the same way", () => {
+    expect(hostKeyName("ssh-ed25519@2200:lab-gw")).toBe("ED25519 key of lab-gw:2200");
+    expect(hostKeyName("ecdsa-sha2-nistp521@22:lab-gw")).toBe("ECDSA P-521 key of lab-gw:22");
+  });
+
+  it("brackets an IPv6 host so the port stays readable", () => {
+    expect(hostKeyName("ssh-ed25519@22:2001:db8::1")).toBe("ED25519 key of [2001:db8::1]:22");
+  });
+
+  it("keeps an unknown key type as it is", () => {
+    expect(hostKeyName("ssh-foo@22:web1")).toBe("ssh-foo key of web1:22");
+  });
+
+  it("returns an id that is not <keytype>@<port>:<host> unchanged", () => {
+    expect(hostKeyName("garbage")).toBe("garbage");
+    expect(hostKeyName("rsa2@x:web1")).toBe("rsa2@x:web1");
+  });
+
+  it("shows a skipped key's readable name in the failure toast", () => {
+    vi.spyOn(toast, "failure").mockReturnValue("id");
+    reportHostKeys(
+      {
+        imported: 0,
+        alreadyTrusted: 0,
+        skipped: ["ssh-ed25519@22:203.0.113.5: the fingerprint no longer matches the preview"],
+      },
+      "MobaXterm"
+    );
+    expect(toast.failure).toHaveBeenCalledWith(
+      expect.objectContaining({
+        reason: "ED25519 key of 203.0.113.5:22 (the fingerprint no longer matches the preview)",
       })
     );
   });

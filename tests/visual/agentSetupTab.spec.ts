@@ -158,6 +158,8 @@ for (const win of CAPTURE_WINDOWS) {
           /ui-btn--secondary/
         );
         await expect(connect).toBeInViewport({ ratio: 1 });
+        // #9057: Close tab is the strip's one close control.
+        await expect(strip.locator(".ui-pane-notice__dismiss")).toHaveCount(0);
         await restPointer(page);
         await CAPTURES.shoot(page, "installed", win, theme, STRIP);
       });
@@ -240,7 +242,12 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(slot).not.toHaveClass(/__icon--success/);
         await expect(slot).toHaveClass(/__icon--warning/);
         await expect(page.locator(id("agent-setup-tab-connect-btn"))).toHaveCount(0);
-        await expect(page.locator(id("agent-setup-tab-close-btn"))).toHaveClass(/ui-btn--primary/);
+        // #9057: nothing left to decide, so Close tab is secondary, and the
+        // strip has no dismiss "x" under the tab's own.
+        await expect(page.locator(id("agent-setup-tab-close-btn"))).toHaveClass(
+          /ui-btn--secondary/
+        );
+        await expect(strip.locator(".ui-pane-notice__dismiss")).toHaveCount(0);
         await restPointer(page);
         await CAPTURES.shoot(page, "reconnecting", win, theme, STRIP);
       });

@@ -1,7 +1,7 @@
 import { useCallback, useId, useState } from "react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { useAppStore } from "@/store/appStore";
-import { Button, ContentOverlay } from "@/components/ui";
+import { Button, ContentOverlay, DetailsList, DetailsRow } from "@/components/ui";
 import type { AgentErrorMeta } from "@/types/terminal";
 import type { WorkspaceTabDef } from "@/types/workspace";
 import { ConnectionPicker } from "@/components/WorkspaceEditor/ConnectionPicker";
@@ -89,29 +89,22 @@ export function DeletedConnectionTab({ tabId, meta, isVisible }: DeletedConnecti
         }
       >
         <div id={detailsId} className="agent-error-tab__details">
-          <div className="agent-error-tab__row">
-            <span className="agent-error-tab__label">{t("workspace.deletedTab.connection")}</span>
-            <span className="agent-error-tab__value">{meta.definitionName}</span>
-          </div>
-          <div className="agent-error-tab__row">
-            <span className="agent-error-tab__label">{t("workspace.deletedTab.reason")}</span>
-            <span
-              className="agent-error-tab__value agent-error-tab__value--error"
+          <DetailsList>
+            <DetailsRow label={t("workspace.deletedTab.connection")}>
+              {meta.definitionName}
+            </DetailsRow>
+            <DetailsRow
+              label={t("workspace.deletedTab.reason")}
+              tone="error"
               data-testid="deleted-connection-reason"
             >
               {meta.error}
-            </span>
-          </div>
+            </DetailsRow>
+          </DetailsList>
           {workspaceName && (
-            <div className="agent-error-tab__row">
-              <span className="agent-error-tab__label">{t("workspace.deletedTab.workspace")}</span>
-              <span
-                className="agent-error-tab__value"
-                data-testid="deleted-connection-workspace-note"
-              >
-                {tf("workspace.deletedTab.keepsRef", { workspace: quoteName(workspaceName) })}
-              </span>
-            </div>
+            <p className="agent-error-tab__note" data-testid="deleted-connection-workspace-note">
+              {tf("workspace.deletedTab.keepsRef", { workspace: quoteName(workspaceName) })}
+            </p>
           )}
         </div>
       </ContentOverlay>

@@ -28,7 +28,7 @@ export function TabLoggingBadge({ tabId, transcript, onStop }: TabLoggingBadgePr
   return (
     <TabStopBadge
       label={label}
-      tooltip={`${label}. Click to stop.`}
+      stopLabel="Stop logging output"
       icon={<ScrollText size={ICON_SIZE.xs} aria-hidden="true" />}
       className={`tab__logging-badge${failing ? " tab__logging-badge--failing" : ""}`}
       testId={`tab-logging-badge-${tabId}`}

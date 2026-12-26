@@ -242,6 +242,9 @@ objc2-app-kit = { version = "0.3", features = [
     "NSApplication",
     "NSResponder",
     "NSPasteboard",
+    # Per-window title bar appearance that follows the app theme (#9053).
+    "NSAppearance",
+    "NSWindow",
 ] }
 # macOS Keychain backend for the `keyring` crate.
 keyring = { version = "3", default-features = false, features = ["apple-native"] }

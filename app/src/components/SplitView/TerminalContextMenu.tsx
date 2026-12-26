@@ -47,6 +47,7 @@ import {
   copyTerminalSelection,
   reportCopySelectionFailure,
 } from "@/components/Terminal/terminalClipboardFeedback";
+import { usePanelSplitRefusal } from "./usePanelSplitRefusal";
 
 // Re-exported for the callers that import them from here (#7012).
 export { copyTerminalSelection, reportCopySelectionFailure };
@@ -203,6 +204,9 @@ export function TerminalContextMenu({
   // The tab items' Rename opens the field once the menu has closed (#7929).
   const afterClose = useMenuAfterClose();
   const keepFocusOnCloseRef = useRef(false);
+  // A split this panel is too small for is off and says why (#9034).
+  const splitRightRefusal = usePanelSplitRefusal(panelId, "horizontal");
+  const splitDownRefusal = usePanelSplitRefusal(panelId, "vertical");
 
   const handleSplit = useCallback(
     (direction: "horizontal" | "vertical") => {
@@ -372,6 +376,8 @@ export function TerminalContextMenu({
                 icon={<SquareSplitHorizontal size={ICON_SIZE.sm} />}
                 shortcut={getActionAccelerator("split-right")}
                 onSelect={() => handleSplit("horizontal")}
+                disabled={splitRightRefusal !== null}
+                description={splitRightRefusal ?? undefined}
                 data-testid="terminal-context-split-right"
               >
                 {actionLabel("split-right")}
@@ -380,6 +386,8 @@ export function TerminalContextMenu({
                 icon={<SquareSplitVertical size={ICON_SIZE.sm} />}
                 shortcut={getActionAccelerator("split-down")}
                 onSelect={() => handleSplit("vertical")}
+                disabled={splitDownRefusal !== null}
+                description={splitDownRefusal ?? undefined}
                 data-testid="terminal-context-split-down"
               >
                 {actionLabel("split-down")}

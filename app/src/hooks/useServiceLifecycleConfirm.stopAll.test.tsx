@@ -50,13 +50,21 @@ describe("useServiceLifecycleConfirm requestStopAll", () => {
     expect(latest.dialogProps.open).toBe(false);
   });
 
-  // #8789: every in-use service is listed, in a list that scrolls.
-  it("renders every in-use service as a scrolling list", () => {
+  // #8789: every in-use service is listed, in a list that scrolls. #9040: each in
+  // the shared row the Quit dialog draws, never a plain bullet.
+  it("renders every in-use service in the shared row, in a scrolling list", () => {
     const many = Array.from({ length: 9 }, (_, i) => svc(`Service ${i + 1}`, 1));
     act(() => void latest.requestStopAll(many, vi.fn()));
-    const items = [...container.querySelectorAll("li")].map((li) => li.textContent);
-    expect(items).toEqual(many.map(({ name }) => `${name} (1 connected)`));
-    expect(container.querySelector("ul")?.classList).toContain("ui-confirm__list--scroll");
+    const list = container.querySelector('[data-testid="confirm-service-lifecycle-list"]');
+    expect(list?.classList).toContain("ui-confirm__list--scroll");
+    expect(container.querySelectorAll("li")).toHaveLength(0);
+    const rows = [...(list?.querySelectorAll(".oc-row") ?? [])];
+    expect(rows.map((row) => row.querySelector(".oc-row__name")?.textContent)).toEqual(
+      many.map(({ name }) => name)
+    );
+    expect(rows[0].getAttribute("data-testid")).toBe("confirm-service-lifecycle-service-Service 1");
+    // Each names where it runs and who is connected, as the Quit dialog's row does.
+    expect(rows[0].textContent).toContain("1 connection open");
   });
 
   it("runs the stop on confirm and closes", async () => {

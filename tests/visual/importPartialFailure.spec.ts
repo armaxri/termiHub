@@ -2,10 +2,13 @@
  * A PuTTY import that goes through only in part (#7197), in the rendered app:
  * two of the three sessions cannot be saved and the one new host key is
  * skipped. The result is one failure toast, "Imported 1 of 3 connections into
- * Connections", naming the two that failed with Show and Undo for the saved
- * one; their reasons are too long for one line, so they sit behind "Details".
- * The host keys say "Couldn't import 1 host key" (not "1 host keys"). Both are
- * screenshotted, the details closed and open, for human review.
+ * Connections", naming the two that failed; their reasons are too long for one
+ * line, so they sit behind "Details". Its main button is "Retry 2" (#9021),
+ * with Undo for the saved one beside it and Show as the link. The host keys
+ * say "Couldn't import 1 host key" (not "1 host keys") and name the key by
+ * type, host and port, as the preview does. Both are screenshotted, the
+ * details closed and open, for human review. Once the cause is gone, Retry
+ * imports only the two that failed.
  */
 
 import { join } from "node:path";
@@ -87,12 +90,18 @@ test("a partial PuTTY import says how many were imported and which failed", asyn
   const result = page.locator("[data-testid=connection-import-result-toast]");
   await expect(result).toContainText("Imported 1 of 3 connections into Connections");
   await expect(result).toContainText("2 couldn't be saved: web via socks, serial console");
-  await expect(page.locator("[data-testid=connection-import-result-show]")).toBeVisible();
+  // Retry leads (#9021): the primary button is the one after Undo.
+  const retry = page.locator("[data-testid=connection-import-result-retry]");
+  await expect(retry).toHaveText("Retry 2");
   await expect(page.locator("[data-testid=connection-import-result-undo]")).toBeVisible();
+  await expect(page.locator("[data-testid=connection-import-result-show]")).toHaveText("Show");
 
   const keys = page.locator("[data-testid=import-host-keys-skipped-toast]");
   await expect(keys.locator("[data-title]")).toHaveText("Couldn't import 1 host key");
-  await expect(keys).toContainText("the fingerprint no longer matches the preview");
+  await expect(keys).toContainText(
+    "ED25519 key of 203.0.113.5:22 (the fingerprint no longer matches the preview)"
+  );
+  await expect(keys).not.toContainText("ssh-ed25519@22");
   await captureThemes(page, testInfo, "result");
 
   const details = page.locator("[data-testid=connection-import-result-toast-details]");
@@ -102,4 +111,19 @@ test("a partial PuTTY import says how many were imported and which failed", asyn
     "serial console: The connection file is read-only. Check its permissions and try again.",
   ]);
   await captureThemes(page, testInfo, "result-details");
+
+  // The cause is fixed; Retry saves only the two that failed.
+  await page.evaluate(() => {
+    window.__VISUAL_SCENARIO__ = { ...window.__VISUAL_SCENARIO__, rejectSaves: {} };
+    window.__VISUAL_INVOKED__ = [];
+  });
+  await retry.click();
+  // The partial result is still leaving, so pick the new success toast.
+  await expect(
+    page.locator("[data-testid=connection-import-result-toast][data-type=success]")
+  ).toContainText("Imported 2 connections into Connections");
+  const saves = await page.evaluate(
+    () => (window.__VISUAL_INVOKED__ ?? []).filter((c) => c === "save_connection").length
+  );
+  expect(saves).toBe(2);
 });

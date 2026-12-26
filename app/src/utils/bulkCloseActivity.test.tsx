@@ -17,12 +17,14 @@ import {
 import { ensureSessionSubscribed } from "@/store/sessionBridge";
 import {
   connecting,
+  evicted,
   flushSessionRegion,
   idleReconnect,
   installSessionLifecycleHarness,
   reconnecting,
 } from "@/test/sessionLifecycleRegionTestHarness";
 import { getAllLeaves } from "./panelTree";
+import { setWorkflowRunViewForTest } from "@/store/workflowRunBridge";
 import { assessBulkClose, closePanelGuarded } from "./tabGroupCloseGuard";
 
 setupSettingsRegion();
@@ -63,6 +65,7 @@ describe("assessBulkClose — 'only when a program is running' (#6751)", () => {
   it("does not prompt when every session sits at an idle prompt", () => {
     const { panelId } = seedPanel([{ state: "idle" }, { state: "idle" }]);
     expect(assessBulkClose(panelTabs(panelId), "pointer")).toEqual({
+      automationCount: 0,
       liveCount: 2,
       runningCount: 0,
       dirtyCount: 0,
@@ -73,6 +76,7 @@ describe("assessBulkClose — 'only when a program is running' (#6751)", () => {
   it("prompts and counts a running program apart from idle sessions", () => {
     const { panelId } = seedPanel([{ state: "idle" }, { state: "running", command: "make" }]);
     expect(assessBulkClose(panelTabs(panelId), "shortcut")).toEqual({
+      automationCount: 0,
       liveCount: 2,
       runningCount: 1,
       dirtyCount: 0,
@@ -128,6 +132,7 @@ describe("assessBulkClose — connecting and reconnecting tabs (#8643)", () => {
     await flushSessionRegion();
     expect(up).toBeDefined();
     expect(assessBulkClose(panelTabs(panelId), "pointer")).toEqual({
+      automationCount: 0,
       liveCount: 1,
       runningCount: 1,
       dirtyCount: 0,
@@ -153,10 +158,60 @@ describe("assessBulkClose — connecting and reconnecting tabs (#8643)", () => {
     await flushSessionRegion();
     // The local shell's drop ends nothing; the agent's session may still run.
     expect(assessBulkClose(panelTabs(panelId), "pointer")).toEqual({
+      automationCount: 0,
       liveCount: 1,
       runningCount: 0,
       dirtyCount: 0,
       prompt: true,
+    });
+  });
+});
+
+describe("assessBulkClose — taken-over tabs and running automations (#9027, #9028)", () => {
+  afterEach(() => setWorkflowRunViewForTest({ run: null, output: null }));
+
+  it("leaves a session another termiHub or window took over out of the count", async () => {
+    seedSettings({ closeLiveSessionConfirm: "always" });
+    const running: CommandActivity = { state: "running", command: "tail" };
+    const { panelId, tabIds } = seedPanel([running, running, running]);
+    const [, desk, win] = tabIds;
+    const winSession = "sess-win";
+    useAppStore.setState({ isSessionWindowEvicted: (sid) => sid === winSession });
+    // The window take-over is keyed by session id.
+    const tabs = panelTabs(panelId).map((t) =>
+      t.id === win ? { ...t, sessionId: winSession } : t
+    );
+    void ensureSessionSubscribed();
+    harness.transport.setSession(desk, evicted());
+    await flushSessionRegion();
+    expect(assessBulkClose(tabs, "pointer")).toMatchObject({
+      liveCount: 1,
+      runningCount: 1,
+      prompt: true,
+    });
+  });
+
+  it("counts the automations running in the tabs, and asks for them under 'never'", () => {
+    seedSettings({ closeLiveSessionConfirm: "never" });
+    const { panelId, tabIds } = seedPanel([{ state: "idle" }, { state: "idle" }]);
+    const run = {
+      runId: "r1",
+      workflowId: "w1",
+      workflowName: "Deploy",
+      tabId: tabIds[1],
+      label: null,
+      total: 3,
+      completed: 1,
+    };
+    setWorkflowRunViewForTest({ run, runs: [run], output: null });
+    expect(assessBulkClose(panelTabs(panelId), "pointer")).toMatchObject({
+      automationCount: 1,
+      prompt: true,
+    });
+    closePanelGuarded(panelId);
+    expect(useAppStore.getState().pendingSessionCloseConfirm).toMatchObject({
+      kind: "panel",
+      automationCount: 1,
     });
   });
 });

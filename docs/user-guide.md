@@ -347,8 +347,14 @@ Open terminals appear as tabs with type-specific icons and optional colored bord
   `Cmd`+wheel (macOS), `Ctrl`+wheel (Windows, Linux) and a trackpad pinch over the terminal do the
   same, unless the program in it uses the mouse (tmux, vim with mouse on), which then gets the
   wheel. While a tab's size differs from the setting, the tab and the **Text size** row show it ("13 px"); hover the
-  tab's mark for the reset key, click it or choose **Reset terminal text size** under **Text
-  size ▸** to go back (it is greyed out while the tab follows the setting).
+  tab's mark for the reset key. Clicking the mark selects the tab and opens a small menu with
+  **Reset to 13 px** (your setting's size), which offers **Undo** for a few seconds; **Reset
+  terminal text size** under **Text size ▸** does the same (it is greyed out while the tab follows
+  the setting).
+- **Tab marks** (text size, recording, logging, a running automation) are selected like the rest
+  of the tab: clicking one never stops or resets anything by itself. It opens a small menu that
+  says what the mark means and offers its action, such as **Stop recording**, **Stop logging
+  output** or **Stop automation**.
 - **Pinned tabs** stay at the start of the strip with a pin instead of the close X. When the strip
   is crowded, they shrink to their icon and a short part of their name (`api`, `db…pr`) that tells
   them apart. Hover a pinned tab for its full name, its state and how to unpin it: **Unpin tab** in
@@ -406,10 +412,10 @@ replayed but earlier images are gone. The Kitty graphics protocol is not support
 URLs in terminal output are links, and so are hyperlinks a program prints with OSC 8 (for
 example `ls --hyperlink`, `gcc` diagnostics or `systemctl`). To open one, hold `Cmd` (macOS) or
 `Ctrl` (Windows, Linux) and click it; a plain click only focuses the terminal or starts a
-selection. Hovering a link underlines it and shows where it goes and which key opens it, for
-example `https://example.com · Cmd+click to open`. Right-click a link for **Open link** and
-**Copy link address**, which copies the whole address even when the link wraps over several
-lines.
+selection. Hovering a link underlines it and shows where it goes, which key opens it and where it
+opens, for example `https://example.com · Cmd+click to open in browser`. Right-click a link for
+**Open link** and **Copy link address**, which copies the whole address even when the link wraps
+over several lines.
 
 A web link opens in your default browser or mail program. Only `http`, `https` and `mailto`
 links open there (OSC 8 hyperlinks: `http` and `https` only); anything else (`javascript:`,
@@ -425,7 +431,9 @@ traces. `Cmd`+click (macOS) or `Ctrl`+click (Windows, Linux) opens the file in t
 with the cursor on that line and column. A folder path opens the file browser at that folder. A
 relative path is read from the tab's current folder, which the shell reports through its shell
 integration (OSC 7 or OSC 9;9); without it only absolute paths open. Hovering a path underlines it
-only when the file or folder exists, and shows the full path and the key that opens it.
+only when the file or folder exists, and shows the full path, the key that opens it and where:
+`/work/app/src/main.rs:42:7 · Cmd+click to open in editor` for a file and
+`/work/app/src · Cmd+click to show in file browser` for a folder.
 Right-click a path for **Open file**, **Reveal in file browser** (the folder holding the file, or
 the folder itself) and **Copy path**, which copies the full path.
 
@@ -470,11 +478,12 @@ command palette, and every shortcut is a default you can rebind under **Settings
 - **Split right** (`Cmd+\` / `Alt+Shift+\`) and **Split down** (`Cmd+Shift+\` / `Alt+Shift+-`)
   split the active panel. They are also the split buttons in the toolbar and in a terminal's
   right-click menu. The new panel opens empty and gets the focus (see
-  [An empty panel](#an-empty-panel)). A panel that is too small to split says so and stays as it
-  is.
+  [An empty panel](#an-empty-panel)). Each split needs room for two panels side by side (Split
+  right) or stacked (Split down). When the panel is too narrow or too short, that split's button
+  and menu row are off and say why, for example "This panel is too narrow to split right".
 - **Drag a tab** to the edge of a panel to split there with that tab. While you drag, the
   highlighted area says what the drop does: **Split right**, **Split down** (and left/up), or
-  **Move here**.
+  **Move here**. A panel shows no edge for a split it has no room for.
 - Right-click a tab for **Move to new panel**, or a connection for **Connect in new panel**.
 - Splits can be nested (horizontal within vertical and vice versa).
 
@@ -656,8 +665,8 @@ that a command printed, so treat it like the session itself.
   While it runs, the toolbar shows a **Stop logging** chip, whose tooltip names the file; click it
   to stop. The toolbar-started log prefixes each line with a timestamp.
 - **See which terminals log** — every logging terminal carries a scroll mark on its tab, also
-  while another tab is shown. Click the mark, or choose **Stop logging output** in the tab's
-  context menu, to stop.
+  while another tab is shown. Click the mark and choose **Stop logging output** in its menu, or
+  choose it in the tab's context menu, to stop.
 - **Stop and find the file** — when logging stops, a notice names the saved transcript with
   **Open** (in termiHub's editor) and **Show in folder**. **Open transcripts folder** under
   **Settings → Terminal → Session transcripts** opens the `sessions` folder at any time.
