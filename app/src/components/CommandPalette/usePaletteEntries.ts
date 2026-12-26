@@ -13,12 +13,10 @@ import { useActivePanelId, useLayoutRenderTree } from "@/store/layoutSelectors";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
 import { useProjectedBroadcast } from "@/store/useProjectedBroadcast";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
-import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { useServiceEntries } from "@/components/ServicesSidebar/useServiceEntries";
 import { useBulkEditRequest } from "@/components/Sidebar/bulkEditRequest";
 import { useExperimentalFeatures, useLocalProcessSwitches } from "@/hooks/useExperimentalFeatures";
 import { fileCapableConnections } from "@/utils/connectionFileActions";
-import { agentFavoriteCandidates } from "@/utils/connectionFavorites";
 import type { OpenTabPlace } from "@/store/openTabPlaces";
 import type { Automation } from "@/types/generated/Automation";
 import type { SavedConnection } from "@/types/connection";
@@ -34,6 +32,7 @@ import {
 } from "./paletteServiceEntries";
 import { usePaletteServiceStep } from "./usePaletteServiceStep";
 import { agentConnectionEntries, remoteAgentEntries } from "./paletteAgentEntries";
+import { useAgentSources } from "./useAgentSources";
 import { useAgentSetupStatus } from "@/store/agentSetupStatus";
 import { useDesktopVersion } from "@/hooks/useDesktopVersion";
 import type { RemoteAgentDefinition } from "@/types/connection";
@@ -155,22 +154,6 @@ function useRunTarget(): string | null {
     const tab = getActiveTab(s);
     return tab?.contentType === "terminal" ? tab.title || "Terminal" : null;
   });
-}
-
-/**
- * The remote agents and the connections saved on them, for "Toggle favorite…"
- * (#7237) and the root list (#8516).
- */
-function useAgentSources(experimental: boolean): {
-  remoteAgents: RemoteAgentDefinition[];
-  agentCandidates: AgentFavoriteCandidate[];
-} {
-  const { remoteAgents, agentDefinitions } = useProjectedAgents();
-  const agentCandidates = useMemo(
-    () => (experimental ? agentFavoriteCandidates(remoteAgents, agentDefinitions) : []),
-    [experimental, remoteAgents, agentDefinitions]
-  );
-  return { remoteAgents, agentCandidates };
 }
 
 /** The saved connections "Browse files on…" offers (#7099). */
