@@ -8,10 +8,9 @@
  * A path never goes to the OS opener.
  */
 
-import { useAppStore } from "@/store/appStore";
 import { revealInFileBrowser } from "@/services/revealInFileBrowser";
 import { toast } from "@/components/ui";
-import { editorRevealKey, requestEditorReveal } from "@/components/FileEditor/editorReveal";
+import { openEditorFile } from "@/utils/showTabInWindow";
 import { statPathKind } from "./terminalPathStat";
 import type { TerminalFileTarget } from "./terminalPathMatch";
 
@@ -40,14 +39,9 @@ export async function openTerminalFileTarget(target: TerminalFileTarget): Promis
     return true;
   }
   const session = target.session;
-  if (target.line !== undefined) {
-    requestEditorReveal(editorRevealKey(target.path, session?.sessionId), {
-      line: target.line,
-      col: target.col,
-    });
-  }
-  if (session) useAppStore.getState().openEditorTab(target.path, true, null, session);
-  else useAppStore.getState().openEditorTab(target.path, false);
+  const reveal = target.line !== undefined ? { line: target.line, col: target.col } : undefined;
+  // Goes to the file's open editor, in any tab group or window (#9257).
+  await openEditorFile(target.path, !!session, null, session, reveal);
   return true;
 }
 

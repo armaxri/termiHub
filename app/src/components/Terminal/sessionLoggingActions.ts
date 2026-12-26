@@ -6,7 +6,6 @@
 import { toast } from "@/components/ui";
 import type { ToastAction } from "@/components/ui/Toast/toast";
 import { sessionLoggingStart, sessionLoggingStatus, sessionLoggingStop } from "@/services/api";
-import { useAppStore } from "@/store/appStore";
 import {
   transcriptName,
   useSessionLoggingStore,
@@ -16,6 +15,7 @@ import type { SessionLogStatus } from "@/types/generated/SessionLogStatus";
 import { quoteName } from "@/utils/joinWords";
 import { fileManagerActionLabel } from "@/utils/platform";
 import { showFileInFolder } from "@/utils/showFileInFolder";
+import { openEditorFile } from "@/utils/showTabInWindow";
 
 /** "Reveal in Finder" (worded per platform) for the transcript at `path`. */
 function showInFolderAction(path: string, testId: string): ToastAction {
@@ -57,7 +57,8 @@ export async function stopSessionLogging(sessionId: string): Promise<void> {
       description: path,
       action: {
         label: "Open",
-        onClick: () => useAppStore.getState().openEditorTab(path, false),
+        // Goes to the log's open editor, in any tab group or window (#9257).
+        onClick: () => void openEditorFile(path, false),
         testId: "session-log-saved-open",
       },
       // Show in folder leads somewhere: the link, not the decline slot (#9110).

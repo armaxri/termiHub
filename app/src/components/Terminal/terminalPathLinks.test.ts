@@ -7,10 +7,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { ILink, Terminal as XTerm } from "@xterm/xterm";
 
-const { localStat, getHomeDir, openEditorTab, failure, tabCwds } = vi.hoisted(() => ({
+const { localStat, getHomeDir, openEditorFile, failure, tabCwds } = vi.hoisted(() => ({
   localStat: vi.fn(),
   getHomeDir: vi.fn(() => Promise.resolve("/Users/me")),
-  openEditorTab: vi.fn(),
+  openEditorFile: vi.fn(() => Promise.resolve()),
   failure: vi.fn(),
   tabCwds: {} as Record<string, string>,
 }));
@@ -18,8 +18,10 @@ const { localStat, getHomeDir, openEditorTab, failure, tabCwds } = vi.hoisted(()
 vi.mock("@/services/api", () => ({ localStat, getHomeDir, sessionStat: vi.fn() }));
 vi.mock("@/services/sidebarFocus", () => ({ showSidebarView: vi.fn() }));
 vi.mock("@/store/appStore", () => ({
-  useAppStore: { getState: () => ({ openEditorTab, tabCwds }) },
+  useAppStore: { getState: () => ({ tabCwds }) },
 }));
+// One editor per file, in any window (#9257): covered in openEditorFileCallers.test.ts.
+vi.mock("@/utils/showTabInWindow", () => ({ openEditorFile }));
 vi.mock("@/components/ui", () => ({ toast: { failure } }));
 
 const platform = vi.hoisted(() => ({ windows: false }));
@@ -41,7 +43,6 @@ import {
   statPathKind,
 } from "./terminalPathLinks";
 import { findPathCandidates, resolveTerminalPath, type PathLinkContext } from "./terminalPathMatch";
-import { subscribeEditorReveal, takeEditorReveal } from "@/components/FileEditor/editorReveal";
 
 const POSIX: PathLinkContext = { flavor: "posix", cwd: "/work/repo", home: "/Users/me" };
 const WIN: PathLinkContext = { flavor: "windows", cwd: "C:\\work\\repo", home: "C:\\Users\\me" };
@@ -63,7 +64,7 @@ function paths(text: string) {
 
 beforeEach(() => {
   localStat.mockReset();
-  openEditorTab.mockReset();
+  openEditorFile.mockClear();
   failure.mockReset();
   clearPathStatCache();
   for (const k of Object.keys(tabCwds)) delete tabCwds[k];
@@ -216,29 +217,19 @@ describe("statPathKind", () => {
 describe("openTerminalFileTarget", () => {
   it("opens the file in the editor at line:col, never the OS opener", async () => {
     localStat.mockResolvedValue({ isDirectory: false });
-    const seen: unknown[] = [];
-    const off = subscribeEditorReveal("/work/repo/src/main.rs", (t) => {
-      seen.push(t);
-      return true;
-    });
     expect(await openTerminalFileTarget({ path: "/work/repo/src/main.rs", line: 42, col: 7 })).toBe(
       true
     );
-    off();
-    expect(openEditorTab).toHaveBeenCalledWith("/work/repo/src/main.rs", false);
-    expect(seen).toEqual([{ line: 42, col: 7 }]);
-  });
-
-  it("keeps the position for an editor that mounts later", async () => {
-    localStat.mockResolvedValue({ isDirectory: false });
-    await openTerminalFileTarget({ path: "/a/b.ts", line: 3 });
-    expect(takeEditorReveal("/a/b.ts")).toEqual({ line: 3, col: undefined });
+    expect(openEditorFile).toHaveBeenCalledWith("/work/repo/src/main.rs", false, null, undefined, {
+      line: 42,
+      col: 7,
+    });
   });
 
   it("says so instead of opening a missing file", async () => {
     localStat.mockRejectedValueOnce(new Error("ENOENT"));
     expect(await openTerminalFileTarget({ path: "/gone.txt" })).toBe(false);
-    expect(openEditorTab).not.toHaveBeenCalled();
+    expect(openEditorFile).not.toHaveBeenCalled();
     expect(failure).toHaveBeenCalledTimes(1);
   });
 });

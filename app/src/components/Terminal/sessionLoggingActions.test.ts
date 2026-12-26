@@ -9,9 +9,9 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { toast } from "@/components/ui";
 import { sessionLoggingStart, sessionLoggingStatus, sessionLoggingStop } from "@/services/api";
-import { useAppStore } from "@/store/appStore";
 import { useSessionLoggingStore } from "@/store/sessionLoggingState";
 import { showFileInFolder } from "@/utils/showFileInFolder";
+import { openEditorFile } from "@/utils/showTabInWindow";
 import {
   applySessionLogStatus,
   startSessionLogging,
@@ -28,6 +28,8 @@ vi.mock("@/services/api", () => ({
   sessionLoggingStatus: vi.fn(),
 }));
 vi.mock("@/utils/showFileInFolder", () => ({ showFileInFolder: vi.fn() }));
+// One editor per file, in any window (#9257): covered in openEditorFileCallers.test.ts.
+vi.mock("@/utils/showTabInWindow", () => ({ openEditorFile: vi.fn(() => Promise.resolve()) }));
 vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn(), frontendWarn: vi.fn() }));
 
 const PATH = "/logs/sessions/web-20261225-120000.log";
@@ -65,8 +67,6 @@ describe("starting and stopping (#8816)", () => {
   });
 
   it("names the saved transcript on stop, with Open and Show in folder", async () => {
-    const openEditorTab = vi.fn();
-    useAppStore.setState({ openEditorTab });
     useSessionLoggingStore.getState().setStatus("s1", { path: PATH });
     vi.mocked(sessionLoggingStop).mockResolvedValue(PATH);
 
@@ -76,7 +76,7 @@ describe("starting and stopping (#8816)", () => {
     expect(successOpts().description).toBe(PATH);
     expect(successOpts().action?.label).toBe("Open");
     successOpts().action?.onClick();
-    expect(openEditorTab).toHaveBeenCalledWith(PATH, false);
+    expect(openEditorFile).toHaveBeenCalledWith(PATH, false);
     // Show in folder leads somewhere: the link, never the decline slot (#9110).
     expect(successOpts().cancel).toBeUndefined();
     successOpts().link?.onClick();

@@ -49,9 +49,13 @@ export interface EditorFileTarget {
 
 /**
  * The tab to show: the one holding a session, the editor of a file, or one at
- * a reported place.
+ * a reported place. An editor target may carry the line (1-based) to put the
+ * cursor on, as a terminal path link does (#9257).
  */
-export type ShowTabTarget = { sessionId: string } | { editor: EditorFileTarget } | WindowTabTarget;
+export type ShowTabTarget =
+  | { sessionId: string }
+  | { editor: EditorFileTarget; reveal?: { line: number; col?: number } }
+  | WindowTabTarget;
 
 /**
  * Whether `tab` edits the file `target` names. A remote file matches only on

@@ -917,8 +917,10 @@ overlay says why and nothing is uploaded.
 
 Opening a file that is already open goes to its editor tab, so each file has one editor: in another
 tab group, termiHub switches to that group; in another window, that window comes to the front with
-the tab shown. A remote file is the same file only on the same host or session: the same path on
-another host opens its own editor.
+the tab shown. Terminal path links and the session log's Open button work the same way, and a path
+link moves the cursor to its line in that editor. A remote file is the same file only on the same
+host or session: the same path on another host opens its own editor, and a remote file of a session
+that is not a saved connection opens in the current window.
 
 Double-click a file in the file browser (or right-click > Edit) to open it in a Monaco-powered editor tab:
 
