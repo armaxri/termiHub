@@ -431,7 +431,10 @@ describe("TransferEntryRow", () => {
     render(entry({ state: "paused", percent: 31, error: reason }));
     const status = query("transfer-row-status");
     expect(status?.textContent).toContain(reason);
-    expect(status?.getAttribute("title")).toBe(reason);
+    // Cut at the cell's cap, it names itself in the shared tooltip (#9192), not
+    // in a native title as well.
+    expect(status?.querySelector("[data-full-text-tooltip]")?.textContent).toBe(reason);
+    expect(status?.hasAttribute("title")).toBe(false);
     expect(query("transfer-resume")).not.toBeNull();
     expect(query("transfer-cancel")).not.toBeNull();
   });
