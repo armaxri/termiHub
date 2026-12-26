@@ -293,12 +293,16 @@ describe("AgentSetupTabStrip (#5865)", () => {
   });
 
   it.each(["connected", "connecting", "reconnecting"])(
-    "an agent already %s offers no Connect, and Close tab is the primary (#7249)",
+    "an agent already %s offers no Connect, and Close tab stays secondary (#7249, #9057)",
     (state) => {
       agents.remoteAgents = [{ id: "agent-1", name: "build-box", connectionState: state }];
       const strip = render(exit(0));
       expect(q("agent-setup-tab-connect-btn")).toBeNull();
-      expect(q("agent-setup-tab-close-btn")?.classList).toContain("ui-btn--primary");
+      // Nothing is left to decide, so the strip emphasises no close.
+      expect(q("agent-setup-tab-close-btn")?.classList).toContain("ui-btn--secondary");
+      expect(strip.querySelector(".ui-btn--primary")).toBeNull();
+      // It does not grab focus for a close the user did not ask for.
+      expect(document.activeElement).not.toBe(q("agent-setup-tab-close-btn"));
       if (state === "connected") expect(strip.textContent).toContain("“build-box” is connected.");
       expect(strip.textContent).not.toContain("Scrollback is kept");
     }
@@ -563,20 +567,37 @@ describe("AgentSetupTabStrip (#5865)", () => {
     expect(render(undefined, false).textContent).toContain("Agent setup cancelled");
   });
 
-  it("dismissing an ended tab hides the strip and goes to view mode", () => {
-    render(exit(0));
-    act(() => q("terminal-disconnect-dismiss-btn")!.click());
-    expect(useAgentSetupStatus.getState().tabs[TAB].dismissed).toBe(true);
-    expect(dismissTerminalDisconnect).toHaveBeenCalledWith(TAB);
-  });
-
-  it("dismissing on a live shell only hides the strip", () => {
-    useAgentSetupStatus.setState({
-      tabs: { [TAB]: setupTab({ progress: { kind: "failed", message: "Download failed" } }) },
-    });
-    render(undefined, false);
-    act(() => q("terminal-disconnect-dismiss-btn")!.click());
-    expect(useAgentSetupStatus.getState().tabs[TAB].dismissed).toBe(true);
-    expect(dismissTerminalDisconnect).not.toHaveBeenCalled();
-  });
+  // #9057: the strip is the tab's outcome. Its one close control is the
+  // plain-text Close tab; no dismiss "x" sits under the tab's own "x".
+  it.each([
+    ["installed and ready to connect", "disconnected", exit(0), true],
+    ["installed and connected", "connected", exit(0), true],
+    ["failed", "disconnected", exit(1), true],
+    ["failed on a live shell", "disconnected", undefined, false],
+  ] as const)(
+    "the %s strip offers exactly one close control, and it is no bare x (#9057)",
+    (_label, state, exitInfo, exited) => {
+      agents.remoteAgents = [{ id: "agent-1", name: "build-box", connectionState: state }];
+      if (!exitInfo) {
+        useAgentSetupStatus.setState({
+          tabs: { [TAB]: setupTab({ progress: { kind: "failed", message: "Download failed" } }) },
+        });
+      }
+      const strip = render(exitInfo, exited);
+      expect(q("terminal-disconnect-dismiss-btn")).toBeNull();
+      expect(strip.querySelector(".ui-pane-notice__dismiss")).toBeNull();
+      const buttons = Array.from(strip.querySelectorAll("button"));
+      const closers = buttons.filter(
+        (b) =>
+          /close|dismiss/i.test(b.textContent ?? "") ||
+          /close|dismiss/i.test(b.getAttribute("aria-label") ?? "")
+      );
+      expect(closers.map((b) => b.dataset.testid)).toEqual(["agent-setup-tab-close-btn"]);
+      // Close tab reads as text, without the tab's "x" glyph.
+      const close = q("agent-setup-tab-close-btn")!;
+      expect(close.textContent).toBe("Close tab");
+      expect(close.querySelector("svg")).toBeNull();
+      expect(dismissTerminalDisconnect).not.toHaveBeenCalled();
+    }
+  );
 });
