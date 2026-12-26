@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo } from "react";
+import { useState, useCallback, useMemo, useRef } from "react";
 import { Play, ShieldAlert } from "lucide-react";
 import { ExportIcon } from "@/components/ui/transferIcons";
 import {
@@ -22,6 +22,7 @@ import {
   networkPortScan,
   networkPortScanCancel,
   onScanResult,
+  onScanProgress,
   onScanComplete,
   onScanError,
 } from "@/services/networkApi";
@@ -42,6 +43,8 @@ import { serviceForPort } from "./wellKnownPorts";
 import { useReportNetworkRunState } from "./networkToolRunState";
 import { useReportNetworkRun, useTabRunLocation } from "./networkToolTab";
 import { useRunLocationReady } from "./useRunLocationReady";
+import { NetworkRunProgress } from "./NetworkRunProgress";
+import { runProgressText, useRunProgress } from "./runProgress";
 import {
   defaultPortScanShow,
   filterPortScanRows,
@@ -110,6 +113,10 @@ export function PortScannerPanel({ prefillHost, prefillPorts }: PortScannerPanel
   const [showChoice, setShowChoice] = useState<PortScanShow | null>(null);
   const [scanTarget, setScanTarget] = useState("");
   const [summary, setSummary] = useState<PortScanSummary | null>(null);
+  // Probes done of all (#9210): one result per probe; the total from the
+  // backend, else the estimate (an older agent sends none).
+  const { progress, reset: resetProgress, report: reportProgress } = useRunProgress();
+  const checkedRef = useRef(0);
   const [warnOpen, setWarnOpen] = useState(false);
   // Local, deferred opt-out state — committed to settings only on confirm,
   // discarded on cancel (honours the ConfirmDialog checkbox contract).
@@ -143,32 +150,38 @@ export function PortScannerPanel({ prefillHost, prefillPorts }: PortScannerPanel
   // trips the warning. Recomputed only when the host/ports inputs change.
   const probeEstimate = useMemo(() => estimateScanProbes(host, ports), [host, ports]);
 
-  const subscribe = useCallback(async ({ forTask, register, finish }: NetworkTaskContext) => {
-    register(
-      await onScanResult((p) =>
-        forTask(p.taskId, () => {
-          const row = { host: p.host, port: p.port, state: p.state, latencyMs: p.latencyMs };
-          setResults((prev) => [...prev, row]);
-          setResultsByAddress((prev) => insertSortedByHost(prev, row, scanRowHost, byPort));
-        })
-      )
-    );
-    register(
-      await onScanComplete((p) =>
-        forTask(p.taskId, () => {
-          setSummary(p.summary);
-          finish("completed");
-        })
-      )
-    );
-    register(
-      await onScanError((p) =>
-        forTask(p.taskId, () => {
-          finish("error", p.error, p.code);
-        })
-      )
-    );
-  }, []);
+  const subscribe = useCallback(
+    async ({ forTask, register, finish }: NetworkTaskContext) => {
+      register(await onScanProgress((p) => forTask(p.taskId, () => reportProgress(null, p.total))));
+      register(
+        await onScanResult((p) =>
+          forTask(p.taskId, () => {
+            checkedRef.current += 1;
+            reportProgress(checkedRef.current);
+            const row = { host: p.host, port: p.port, state: p.state, latencyMs: p.latencyMs };
+            setResults((prev) => [...prev, row]);
+            setResultsByAddress((prev) => insertSortedByHost(prev, row, scanRowHost, byPort));
+          })
+        )
+      );
+      register(
+        await onScanComplete((p) =>
+          forTask(p.taskId, () => {
+            setSummary(p.summary);
+            finish("completed");
+          })
+        )
+      );
+      register(
+        await onScanError((p) =>
+          forTask(p.taskId, () => {
+            finish("error", p.error, p.code);
+          })
+        )
+      );
+    },
+    [reportProgress]
+  );
 
   const { status, error, errorCode, run, stop } = useNetworkTask({
     logScope: "port_scanner",
@@ -182,7 +195,9 @@ export function PortScannerPanel({ prefillHost, prefillPorts }: PortScannerPanel
       setResultsByAddress([]);
       setSummary(null);
       setScanTarget(host);
-    }, [host]),
+      checkedRef.current = 0;
+      resetProgress(probeEstimate > 0 ? probeEstimate : null);
+    }, [host, probeEstimate, resetProgress]),
     subscribe,
   });
 
@@ -271,7 +286,9 @@ export function PortScannerPanel({ prefillHost, prefillPorts }: PortScannerPanel
   const footer = summary
     ? `Scanned ${summary.total} ports in ${(summary.elapsedMs / 1000).toFixed(1)}s — ${summary.open} open, ${summary.closed} closed, ${summary.filtered} filtered${status === "canceled" ? " (scan canceled)" : ""}`
     : status === "running"
-      ? `Scanning… ${results.length} checked, ${liveOpen} open`
+      ? runProgressText("Checked", progress, {
+          extras: [`${liveOpen.toLocaleString(resolveUiLocale())} open`],
+        })
       : null;
   // Copy holds what Export writes (#7087), after the summary.
   const copyText = () =>
@@ -441,6 +458,13 @@ export function PortScannerPanel({ prefillHost, prefillPorts }: PortScannerPanel
       </div>
 
       {error && <NetworkToolError error={error} code={errorCode} tool="port-scanner" host={host} />}
+      {status === "running" && (
+        <NetworkRunProgress
+          progress={progress}
+          label="Port check progress"
+          data-testid="port-scanner-progress"
+        />
+      )}
 
       {(hiddenCount > 0 || showsFiltered) && (
         <div className="port-scan__note" data-testid="port-scanner-note">

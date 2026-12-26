@@ -7,6 +7,7 @@ import {
   networkPingSweep,
   networkPingSweepCancel,
   onSweepResult,
+  onSweepProgress,
   onSweepComplete,
   onSweepError,
 } from "@/services/networkApi";
@@ -32,7 +33,9 @@ import { insertSortedByHost } from "@/utils/hostSort";
 import { HostOrderField } from "./HostOrderField";
 import { useHostOrder } from "./useHostOrder";
 import { useReportNetworkRunState } from "./networkToolRunState";
-import { useReportNetworkRun } from "./networkToolTab";
+import { useReportNetworkRun, useTabRunLocation } from "./networkToolTab";
+import { NetworkRunProgress } from "./NetworkRunProgress";
+import { runProgressText, useRunProgress } from "./runProgress";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { NetworkPanelHeader } from "./NetworkPanelHeader";
@@ -65,6 +68,8 @@ const sweepRowHost = (r: SweepRow) => r.host;
 export function PingSweepPanel({ prefillHost }: PingSweepPanelProps) {
   const [host, setHost] = useState(prefillHost ?? "");
   const reportRun = useReportNetworkRun();
+  // The tab's own run location (#6878); a plain tab follows "Run on".
+  const runLocation = useTabRunLocation();
   const [timeoutMs, setTimeoutMs] = useState<number | "">(1000);
   const [concurrency, setConcurrency] = useState<number | "">(64);
   // Responders in arrival ("response") order, plus the same rows kept in
@@ -73,6 +78,8 @@ export function PingSweepPanel({ prefillHost }: PingSweepPanelProps) {
   const [resultsByAddress, setResultsByAddress] = useState<SweepRow[]>([]);
   const { order, setOrder } = useHostOrder();
   const [summary, setSummary] = useState<PingSweepSummary | null>(null);
+  // Hosts done of all (#9210); an older agent sends no count.
+  const { progress, reset: resetProgress, report: reportProgress } = useRunProgress();
   const [warnOpen, setWarnOpen] = useState(false);
   // Local, deferred opt-out state — committed to settings only on confirm,
   // discarded on cancel (honours the ConfirmDialog checkbox contract).
@@ -104,45 +111,52 @@ export function PingSweepPanel({ prefillHost }: PingSweepPanelProps) {
   // Recomputed only when the host input changes.
   const hostEstimate = useMemo(() => countHosts(host), [host]);
 
-  const subscribe = useCallback(async ({ forTask, register, finish }: NetworkTaskContext) => {
-    register(
-      await onSweepResult((p) =>
-        forTask(p.taskId, () => {
-          const row = { host: p.host, latencyMs: p.latencyMs, hostname: p.hostname };
-          setResults((prev) => [...prev, row]);
-          setResultsByAddress((prev) => insertSortedByHost(prev, row, sweepRowHost));
-        })
-      )
-    );
-    register(
-      await onSweepComplete((p) =>
-        forTask(p.taskId, () => {
-          setSummary(p.summary);
-          finish("completed");
-        })
-      )
-    );
-    register(
-      await onSweepError((p) =>
-        forTask(p.taskId, () => {
-          finish("error", p.error, p.code);
-        })
-      )
-    );
-  }, []);
+  const subscribe = useCallback(
+    async ({ forTask, register, finish }: NetworkTaskContext) => {
+      register(
+        await onSweepProgress((p) => forTask(p.taskId, () => reportProgress(p.done, p.total)))
+      );
+      register(
+        await onSweepResult((p) =>
+          forTask(p.taskId, () => {
+            const row = { host: p.host, latencyMs: p.latencyMs, hostname: p.hostname };
+            setResults((prev) => [...prev, row]);
+            setResultsByAddress((prev) => insertSortedByHost(prev, row, sweepRowHost));
+          })
+        )
+      );
+      register(
+        await onSweepComplete((p) =>
+          forTask(p.taskId, () => {
+            setSummary(p.summary);
+            finish("completed");
+          })
+        )
+      );
+      register(
+        await onSweepError((p) =>
+          forTask(p.taskId, () => {
+            finish("error", p.error, p.code);
+          })
+        )
+      );
+    },
+    [reportProgress]
+  );
 
   const { status, error, errorCode, run, stop } = useNetworkTask({
     logScope: "ping_sweep",
     start: useCallback(() => {
       reportRun(host);
-      return networkPingSweep(host, Number(timeoutMs), Number(concurrency));
-    }, [host, timeoutMs, concurrency, reportRun]),
+      return networkPingSweep(host, Number(timeoutMs), Number(concurrency), undefined, runLocation);
+    }, [host, timeoutMs, concurrency, reportRun, runLocation]),
     cancel: networkPingSweepCancel,
     onReset: useCallback(() => {
       setResults([]);
       setResultsByAddress([]);
       setSummary(null);
-    }, []),
+      resetProgress();
+    }, [resetProgress]),
     subscribe,
   });
 
@@ -194,7 +208,9 @@ export function PingSweepPanel({ prefillHost }: PingSweepPanelProps) {
         status === "canceled" ? " (sweep canceled)" : ""
       }`
     : status === "running"
-      ? `Sweeping… ${results.length} up so far`
+      ? progress.total == null
+        ? `Sweeping… ${results.length} up so far`
+        : runProgressText("Swept", progress, { extras: [`${results.length} up`] })
       : null;
   // The responders as text, in the order shown (#7087).
   const displayedTable = pingSweepResultsTable(displayed);
@@ -342,6 +358,13 @@ export function PingSweepPanel({ prefillHost }: PingSweepPanelProps) {
 
       {summary?.tcpFallback && <TcpFallbackNotice data-testid="ping-sweep-tcp-fallback" />}
       {error && <NetworkToolError error={error} code={errorCode} tool="ping-sweep" />}
+      {status === "running" && (
+        <NetworkRunProgress
+          progress={progress}
+          label="Ping sweep progress"
+          data-testid="ping-sweep-progress"
+        />
+      )}
 
       <DiagnosticResultsTable
         columns={columns}

@@ -34,6 +34,8 @@ import {
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { NetworkPanelHeader } from "./NetworkPanelHeader";
+import { NetworkRunProgress } from "./NetworkRunProgress";
+import { runProgressText } from "./runProgress";
 import { useEditedFieldError } from "./useEditedFieldError";
 interface TraceroutePanelProps {
   prefillHost?: string;
@@ -124,6 +126,8 @@ export function TraceroutePanel({ prefillHost }: TraceroutePanelProps) {
     rtt3: h.rttMs[2] != null ? `${h.rttMs[2].toFixed(1)}ms` : "—",
   }));
 
+  // Hop N of the limit (#9210); no time left, as the route usually ends sooner.
+  const hopProgress = { done: hops.length, total: ran.maxHops, secondsLeft: null };
   const outcome = traceOutcome(hops, ran.host, ran.maxHops);
   const hopCount = `${hops.length} hop${hops.length === 1 ? "" : "s"}`;
   const footer =
@@ -132,7 +136,7 @@ export function TraceroutePanel({ prefillHost }: TraceroutePanelProps) {
       : status === "canceled"
         ? `Trace canceled after ${hopCount}`
         : status === "running"
-          ? `Tracing… hop ${hops.length}`
+          ? runProgressText("Tracing… hop", hopProgress, { upTo: true })
           : null;
   // The hops as text (#7087): the same table the export and history use.
   const hopsTable = tracerouteHopsTable(hops);
@@ -244,6 +248,14 @@ export function TraceroutePanel({ prefillHost }: TraceroutePanelProps) {
       </div>
 
       {error && <NetworkToolError error={error} code={errorCode} tool="traceroute" host={host} />}
+      {status === "running" && (
+        <NetworkRunProgress
+          progress={hopProgress}
+          label="Traceroute progress"
+          determinate={false}
+          data-testid="traceroute-progress"
+        />
+      )}
 
       <DiagnosticResultsTable
         columns={columns}
