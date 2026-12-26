@@ -126,7 +126,23 @@ fn all_schemas() -> Vec<(&'static str, SettingsSchema)> {
         "rdp",
         crate::backends::rdp_sidecar::SidecarRdp::new().settings_schema(),
     ));
-    #[cfg(feature = "wsl")]
+    // `backends` (and so `wsl_schema`) only exists when some backend is
+    // compiled in; `wsl` alone off Windows builds no backend module.
+    #[cfg(all(
+        feature = "wsl",
+        any(
+            feature = "local-shell",
+            feature = "serial",
+            feature = "telnet",
+            feature = "ssh",
+            feature = "docker",
+            windows,
+            feature = "ftp",
+            feature = "mock-remote-desktop",
+            feature = "vnc",
+            feature = "rdp-sidecar"
+        )
+    ))]
     {
         use crate::session::shell::WslDistroList;
         for list in [
