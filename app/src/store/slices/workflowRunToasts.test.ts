@@ -120,7 +120,7 @@ describe("a fan-out stopped while it typed (#6926)", () => {
       "workflow-run-w1-fanout"
     );
     expect(mocks.toast.info.mock.calls[0][1].description).toBe(
-      "0 of 3 completed, 3 not finished. Keys from a step may still be on the command line " +
+      "0 of 3 completed, 3 not finished. Keys it typed may still be on the command line " +
         "in web-1, web-3. Clear the line before typing there."
     );
   });
@@ -133,6 +133,6 @@ describe("a fan-out stopped while it typed (#6926)", () => {
 
   it("says nothing of the command line when no stopped terminal holds keys", () => {
     toastFanoutSummary("deploy", [{ title: "a", result: CANCELLED }], 1, 0, "id");
-    expect(mocks.toast.info.mock.calls[0][1].description).toBe("0 of 1 completed, 1 not finished");
+    expect(mocks.toast.info.mock.calls[0][1].description).toBe("0 of 1 completed, 1 not finished.");
   });
 });

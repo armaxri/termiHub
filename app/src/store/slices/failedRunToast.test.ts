@@ -156,4 +156,48 @@ describe("the one failed-run toast (#8583)", () => {
     expect(toast.action.label).toBe("Run again…");
     expect(toast.cancel.label).toBe("History");
   });
+
+  it("a drop while the terminal reconnects says a reconnect is in progress (#9030)", () => {
+    toastFailedRun({
+      name: "Login",
+      id: "m",
+      automation: "m1",
+      failed: [
+        {
+          title: "Bash",
+          tabId: "t1",
+          reconnecting: true,
+          result: {
+            stepsCompleted: 0,
+            error: "The terminal stopped accepting input",
+            failure: { kind: "disconnected", typed: 2, total: 5 },
+          },
+        },
+      ],
+    });
+    expect(shown().next).toBe(
+      "A reconnect is in progress. Run it again once the terminal is back."
+    );
+  });
+
+  it("a fan-out drop on a reconnecting terminal says so too (#9030)", () => {
+    toastFanoutSummary(
+      "Deploy",
+      [
+        {
+          title: "web-1",
+          tabId: "t1",
+          reconnecting: true,
+          result: failAt(0, { kind: "disconnected" }),
+        },
+      ],
+      1,
+      0,
+      "f",
+      AUTOMATION
+    );
+    expect(shown().next).toBe(
+      "A reconnect is in progress. Run it again once the terminal is back."
+    );
+  });
 });

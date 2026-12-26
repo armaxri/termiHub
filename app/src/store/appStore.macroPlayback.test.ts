@@ -190,7 +190,51 @@ describe("appStore — macro playback slice (#1675)", () => {
 
     expect(injected).toEqual(["a"]);
     expect(useAppStore.getState().macroPlayback).toBeNull();
-    expect(toast.info).toHaveBeenCalled();
+    // The one stopped-run toast (#9030): the stop square, where it stopped,
+    // the keys left on the line, and Show + History like a step-by-step stop.
+    expect(toast.info).toHaveBeenCalledWith(
+      "“Macro m1” stopped",
+      expect.objectContaining({
+        glyph: "stopped",
+        description:
+          "Stopped in term with 50 % typed. Keys it typed may still be on the command line " +
+          "in term. Clear the line before typing there.",
+        action: expect.objectContaining({ label: "Show term" }),
+        cancel: expect.objectContaining({ label: "History" }),
+      })
+    );
+  });
+
+  it("says a reconnect is in progress when its terminal drops and reconnects (#9030)", async () => {
+    seedConnectedTerminal();
+    registerTerminalInputInjector(async (tabId, data) => {
+      if (data === "b") {
+        // The link drops; the terminal retries on its own.
+        useAppStore.setState({ terminalAutoRetryCount: { [tabId]: 1 } });
+        return false;
+      }
+      injected.push(data);
+      return true;
+    });
+    useAppStore.setState({
+      macros: [
+        macro("m1", [
+          { data: "a", delayMs: 0 },
+          { data: "b", delayMs: 0 },
+        ]),
+      ],
+    });
+
+    await useAppStore.getState().playMacro("m1");
+
+    expect(toast.error).toHaveBeenCalledWith(
+      expect.stringMatching(/^“Macro m1” failed in /),
+      expect.objectContaining({
+        description: expect.stringContaining(
+          "A reconnect is in progress. Run it again once the terminal is back."
+        ),
+      })
+    );
   });
 
   it("errors when the macro does not exist", async () => {
