@@ -121,7 +121,7 @@ export function UpdateAgentDialog({
    */
   const fail = (kind: AgentUpdateFailureKind, context: AgentUpdateFailureContext): boolean => {
     const report = () =>
-      reportAgentUpdateFailure(kind, context, { testId: failureTestId, onSetupAgent });
+      reportAgentUpdateFailure(kind, context, { testId: failureTestId, onSetupAgent, agentId });
     if (!updateAgainRepeats(kind)) {
       report();
       return false;

@@ -98,9 +98,9 @@ export function useFailedAgents(): RemoteAgentDefinition[] {
 /**
  * Whether this window shows the Connections view right now: the sidebar is
  * visible and open on it, and the window is not hidden (as a service's failure
- * toast decides, #6248).
+ * toast decides, #6248). {@link outcomeSurfaceShowing} reads it too (#9169).
  */
-function connectionsViewShowing(): boolean {
+export function connectionsViewShowing(): boolean {
   if (typeof document !== "undefined" && document.visibilityState === "hidden") return false;
   const state = useAppStore.getState();
   return (
