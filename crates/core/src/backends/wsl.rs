@@ -1638,7 +1638,7 @@ mod tests {
     use std::time::Duration;
 
     use super::{init_script_linux_path, wait_for_bytes, *};
-    use crate::connection::{validate_settings, FieldType};
+    use crate::connection::{validate_settings, FieldType, SettingsField};
 
     /// #4102: the PTY is spawned at the `cols`/`rows` the frontend passes.
     #[test]
@@ -1763,96 +1763,40 @@ mod tests {
         assert!(!wsl.is_connected());
     }
 
+    // The schema's field contents are covered on every platform by the
+    // tests in `wsl_schema.rs`; these check the registered backend serves
+    // that schema. Fields are looked up by key across all groups, because
+    // the shared editor skeleton (#9102) decides which group holds them.
+    fn schema_field(schema: &SettingsSchema, key: &str) -> Option<SettingsField> {
+        schema
+            .groups
+            .iter()
+            .flat_map(|g| g.fields.iter())
+            .find(|f| f.key == key)
+            .cloned()
+    }
+
     #[test]
     fn schema_has_distribution_field() {
-        let wsl = Wsl::new();
-        let schema = wsl.settings_schema();
-        assert!(!schema.groups.is_empty());
-        let fields = &schema.groups[0].fields;
-        assert!(fields.iter().any(|f| f.key == "distribution"));
+        let schema = Wsl::new().settings_schema();
+        let distro = schema_field(&schema, "distribution").expect("distribution field");
+        assert!(distro.required);
     }
 
     #[test]
-    fn schema_has_starting_directory() {
-        let wsl = Wsl::new();
-        let schema = wsl.settings_schema();
-        let fields = &schema.groups[0].fields;
-        let dir_field = fields.iter().find(|f| f.key == "startingDirectory");
-        assert!(dir_field.is_some());
-        let f = dir_field.unwrap();
-        assert!(!f.required);
-        // WSL values are literal — the connect path never expands them, and
-        // host-side expansion would corrupt Linux paths. The schema must
-        // advertise no expansion so it matches the connect path.
-        assert!(!f.supports_tilde_expansion);
-        assert!(!f.supports_env_expansion);
-    }
-
-    #[test]
-    fn schema_wsl_fields_advertise_no_expansion() {
-        // Regression guard for the literal-path contract: no WSL field may
-        // claim host-side expansion (see `docs/architecture/core.md#wsl-settings-are-literal`).
-        let wsl = Wsl::new();
-        let schema = wsl.settings_schema();
-        let fields = &schema.groups[0].fields;
-        for f in fields {
+    fn schema_serves_the_wsl_options_and_environment() {
+        let schema = Wsl::new().settings_schema();
+        for key in [
+            "startingDirectory",
+            "initialCommand",
+            "shellIntegration",
+            "env",
+        ] {
             assert!(
-                !f.supports_env_expansion,
-                "WSL field `{}` must not advertise env expansion",
-                f.key
-            );
-            assert!(
-                !f.supports_tilde_expansion,
-                "WSL field `{}` must not advertise tilde expansion",
-                f.key
+                schema_field(&schema, key).is_some(),
+                "WSL schema is missing `{key}`"
             );
         }
-    }
-
-    #[test]
-    fn schema_shell_hook_is_opt_in() {
-        // #5013: nothing is typed into a WSL shell unless the user opts in.
-        let schema = Wsl::new().settings_schema();
-        let hook = schema.groups[0]
-            .fields
-            .iter()
-            .find(|f| f.key == "shellIntegration")
-            .expect("shellIntegration field");
-        assert_eq!(hook.default, Some(serde_json::json!(false)));
-        assert_eq!(hook.label, "Command marks (shell hook)");
-    }
-
-    #[test]
-    fn schema_has_initial_command() {
-        let wsl = Wsl::new();
-        let schema = wsl.settings_schema();
-        let fields = &schema.groups[0].fields;
-        let cmd_field = fields.iter().find(|f| f.key == "initialCommand");
-        assert!(cmd_field.is_some());
-        let f = cmd_field.unwrap();
-        assert!(!f.required);
-    }
-
-    #[test]
-    fn schema_distribution_is_required() {
-        let wsl = Wsl::new();
-        let schema = wsl.settings_schema();
-        let fields = &schema.groups[0].fields;
-        let distro_field = fields.iter().find(|f| f.key == "distribution").unwrap();
-        assert!(distro_field.required);
-    }
-
-    #[test]
-    fn schema_has_env_key_value_list() {
-        let wsl = Wsl::new();
-        let schema = wsl.settings_schema();
-        let fields = &schema.groups[0].fields;
-        let env_field = fields
-            .iter()
-            .find(|f| f.key == "env")
-            .expect("env field present in schema");
-        assert!(matches!(env_field.field_type, FieldType::KeyValueList));
-        assert!(!env_field.required);
     }
 
     // -----------------------------------------------------------------------
