@@ -14,9 +14,9 @@ import { useRevealedErrors } from "@/hooks/useRevealedErrors";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 interface JumpHostSectionProps {
-  /** Current `proxyJump` chain from the SSH connection settings. */
+  /** Current `proxyJump` chain from the connection settings. */
   value: JumpHostConfig[] | undefined;
-  /** Target host of the SSH connection, shown in the connection-path summary. */
+  /** Target host of the connection, shown in the connection-path summary. */
   targetHost: string | undefined;
   /** Emits the new chain, or `undefined` to remove jump-host config entirely. */
   onChange: (hops: JumpHostConfig[] | undefined) => void;
@@ -44,6 +44,12 @@ interface JumpHostSectionProps {
   warnings?: string[];
   /** Inline-hop passwords stored for the saved connection, by hop identity (#4431). */
   storedHopSecrets?: StoredSecretsControl;
+  /**
+   * One more line for the explanation, about how the target is resolved
+   * through the hops — e.g. for RDP/VNC, that Host and Port are seen from the
+   * last jump host (#9101).
+   */
+  targetNote?: string;
 }
 
 const NO_FIELD_ERRORS: Readonly<Record<string, string>> = {};
@@ -67,13 +73,14 @@ function hopTitle(index: number, total: number): string {
 }
 
 /**
- * "Jump host" section of the SSH connection editor.
+ * "Jump host" section of the connection editor, shared by every type that
+ * reaches its target through SSH hops: SSH, RDP and VNC (#9101).
  *
  * Supports one or more hops (OpenSSH `-J` style), ordered outermost →
  * innermost. Every hop, even a lone one, renders in a titled, removable card and
  * its field labels name the hop, so its fields never look like the target's
  * (#6477). The connection path comes first, then the hops, the explanation and
- * the "Add another hop" action. Writes the SSH config's `proxyJump` array.
+ * the "Add another hop" action. Writes the settings' `proxyJump` array.
  */
 export function JumpHostSection({
   value,
@@ -86,6 +93,7 @@ export function JumpHostSection({
   showAllErrors = false,
   warnings = [],
   storedHopSecrets,
+  targetNote,
 }: JumpHostSectionProps) {
   const hops = useMemo(() => value ?? [], [value]);
   // The same reveal rule as the target's fields (#5909, #8885): a blank hop is
@@ -245,6 +253,7 @@ export function JumpHostSection({
           <p className="settings-form__hint jump-host__hint" data-testid="jump-host-hint">
             termiHub signs in to the jump {hops.length > 1 ? "hosts" : "host"} first, then connects
             to the target from there. Each jump host must allow TCP forwarding.{" "}
+            {targetNote && <span data-testid="jump-host-target-note">{targetNote} </span>}
             <Tooltip
               content="The same as OpenSSH's -J option (ProxyJump). Hops are listed from the first one you reach to the last one before the target."
               data-testid="jump-host-hint-openssh-tooltip"

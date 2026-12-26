@@ -156,6 +156,12 @@ interface ConnectionSettingsFormProps {
   savedConnections?: SavedConnection[];
   connectionFolders?: ConnectionFolder[];
   /**
+   * Values the editor derives outside the form for visibility conditions and
+   * notice placeholders, e.g. `proxyJump.enabled` / `proxyJump.host` from the
+   * Jump host section (#9101).
+   */
+  derivedValues?: Record<string, unknown>;
+  /**
    * Reports overall client-side validity plus a per-field error map (keyed by
    * field key) whenever validation state changes. Only currently-visible fields
    * are considered, so a required field hidden by `visibleWhen` never blocks.
@@ -260,6 +266,7 @@ export function ConnectionSettingsForm({
   localContainerListing = true,
   containerListingAgentId,
   savedConnections = NO_CONNECTIONS,
+  derivedValues,
   connectionFolders = NO_FOLDERS,
   onValidityChange,
   hiddenFieldKeys,
@@ -449,8 +456,9 @@ export function ConnectionSettingsForm({
     () => ({
       ...withSchemaDefaults(schema, watchedValues),
       ...savedConnectionValues(schema, watchedValues, savedConnections),
+      ...derivedValues,
     }),
-    [schema, watchedValues, savedConnections]
+    [schema, watchedValues, savedConnections, derivedValues]
   );
   const isShown = useCallback(
     (field: SettingsGroup["fields"][number]) =>

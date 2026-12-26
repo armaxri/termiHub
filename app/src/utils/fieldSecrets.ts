@@ -37,6 +37,7 @@ import {
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog, frontendWarn } from "@/utils/frontendLog";
 import { isFieldVisible } from "@/utils/schemaDefaults";
+import { legacyRouteSecretAliases } from "@/utils/sshRoute";
 
 /** The settings key whose secret has its own credential entries and prompt. */
 const PASSWORD_KEY = "password";
@@ -231,13 +232,36 @@ export function hasFieldSecretsToSave(
   );
 }
 
+/**
+ * The hop secrets (by identity) that the stored secrets of an old SSH tunnel migrated into the
+ * jump-host route (#9101) stand in for: the old `sshPassword` for the hop that
+ * was the old SSH host. Also puts the old `sshProxyPassword` into `settings`
+ * as the Proxy password when the Proxy rows were the old tunnel proxy (see
+ * `legacyRouteSecretAliases`).
+ */
+function withLegacyRouteSecrets(
+  settings: Record<string, unknown>,
+  fields: Record<string, string>
+): Record<string, string> {
+  const aliases = legacyRouteSecretAliases(settings);
+  const hops: Record<string, string> = {};
+  if (aliases.hop && fields.sshPassword) hops[aliases.hop] = fields.sshPassword;
+  if (aliases.proxy && fields.sshProxyPassword && isEmpty(settings.proxyPassword)) {
+    settings.proxyPassword = fields.sshProxyPassword;
+  }
+  return hops;
+}
+
 /** Put `secrets` into a copy of `settings` where `needed` slots are empty. */
 function splice(settings: Record<string, unknown>, secrets: FieldSecrets): Record<string, unknown> {
   const next: Record<string, unknown> = { ...settings };
   for (const [key, value] of Object.entries(secrets.fields ?? {})) {
     if (isEmpty(next[key])) next[key] = value;
   }
-  const hopSecrets = secrets.hops ?? {};
+  const hopSecrets = {
+    ...withLegacyRouteSecrets(next, secrets.fields ?? {}),
+    ...(secrets.hops ?? {}),
+  };
   for (const key of HOP_LIST_KEYS) {
     const list = next[key];
     if (!Array.isArray(list)) continue;

@@ -2,8 +2,8 @@
  * Helpers for deriving SSH jump-host (`ProxyJump`) display strings from a
  * connection config.
  *
- * A connection routes through a jump host when it is an SSH connection whose
- * settings carry a non-empty `proxyJump` chain (ordered outermost → innermost,
+ * A connection routes through a jump host when it is an SSH, RDP or VNC
+ * connection whose settings carry a non-empty `proxyJump` chain (ordered outermost → innermost,
  * mirroring `ssh -J edge,bastion`). These helpers are the single source of truth
  * for the sidebar hop badge, the status-bar hop chain, and the connection-path
  * popover, so every surface renders the chain the same way.
@@ -16,18 +16,19 @@ import { compareNames } from "@/utils/locale";
 import { isSshConnectionConfig } from "@/utils/typedConnectionConfig";
 import { readConfigString } from "@/utils/connectionConfigFields";
 import { quoteName } from "@/utils/joinWords";
+import { hasSshRoute, routeHops } from "@/utils/sshRoute";
 
 /**
  * Extract the jump-host chain from a connection config.
  *
- * Returns an empty array for non-SSH connections or SSH connections without a
- * `proxyJump` chain. Tolerates the legacy `jumpHosts` key the Rust model accepts
- * as a serde alias.
+ * Returns an empty array for a type without an SSH route or a connection
+ * without a `proxyJump` chain. SSH, RDP and VNC share the chain (#9101).
+ * Tolerates the legacy `jumpHosts` key the Rust model accepts as a serde alias.
  */
 export function getJumpHosts(config: ConnectionConfig | undefined | null): JumpHostConfig[] {
-  if (!isSshConnectionConfig(config)) return [];
-  const raw = config.config.proxyJump ?? config.config.jumpHosts;
-  return Array.isArray(raw) ? raw : [];
+  if (!config || !hasSshRoute(config.type)) return [];
+  const settings = config.config as Record<string, unknown> | undefined;
+  return settings ? routeHops(settings) : [];
 }
 
 /** Display name for a single hop (its host, falling back to a generic label). */

@@ -121,6 +121,7 @@ import {
   type TestFailure,
 } from "./testResultCopy";
 import { JumpHostSection } from "./JumpHostSection";
+import { withStoredSecretAlias } from "./legacyRouteSecrets";
 import { useStoredFieldSecrets } from "./useStoredFieldSecrets";
 import { useStoredConnectionSecrets } from "./useStoredConnectionSecrets";
 import { useGeneratedKeyPassphrase } from "./useGeneratedKeyPassphrase";
@@ -134,6 +135,13 @@ import {
 } from "@/utils/validateProxyJump";
 import { hopFieldTestId, isHopFieldKey, jumpHostStillNeededFields } from "./jumpHostFields";
 import { sshJumpHostOptions } from "@/utils/jumpHost";
+import {
+  hasSshRoute,
+  LEGACY_ROUTE_KEYS,
+  legacyRouteSecretAliases,
+  migrateLegacySshTunnel,
+  routeConditionValues,
+} from "@/utils/sshRoute";
 import { remoteAgentConfigToRecord, toRemoteAgentConfig } from "@/utils/remoteAgentConfig";
 import { AgentSettingsForm } from "./AgentSettingsForm";
 import { buildTypeDefaults } from "./connectionTypeDefaults";
@@ -245,6 +253,16 @@ function hasTerminalOptions(opts: TerminalOptions): boolean {
 }
 
 /** Find schema for a type ID in the connection types registry. */
+/**
+ * The line the Jump host section adds for a graphical type (#6698, #9101):
+ * with jump hosts, Host and Port name the server as the last jump host sees it.
+ */
+function routeTargetNote(typeId: string): string | undefined {
+  const kind = typeId === "rdp" ? "RDP" : typeId === "vnc" ? "VNC" : null;
+  if (!kind) return undefined;
+  return `Host and Port are then the ${kind} server as seen from the last jump host: 127.0.0.1 means that jump host itself.`;
+}
+
 function findSchema(connectionTypes: ConnectionTypeInfo[], typeId: string) {
   return connectionTypes.find((ct) => ct.typeId === typeId);
 }
@@ -453,9 +471,14 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     }
     // Local connection
     if (existingConnection) {
+      const typeId = existingConnection.config.type;
+      const settings = existingConnection.config.config;
+      // An RDP/VNC connection saved with the old one-hop SSH tunnel opens with
+      // it as a jump host in the shared section (#9101).
       return {
-        typeId: existingConnection.config.type,
-        settings: existingConnection.config.config,
+        typeId,
+        settings:
+          typeId !== "ssh" && hasSshRoute(typeId) ? migrateLegacySshTunnel(settings) : settings,
       };
     }
     // New remote agent opened via Remote Agents "+" button
@@ -610,8 +633,14 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   const isAgentTunnelledGraphical =
     isAgentDefinitionMode && isAgentTunnelledGraphicalType(selectedType);
 
-  /** Whether the SSH "Jump Host" section applies to the current edit. */
-  const showJumpHostSection = selectedType === "ssh" && !isAnyAgentMode;
+  /**
+   * Whether the shared "Jump host" section applies to the current edit: every
+   * type that dials TCP through an SSH route (#9101).
+   */
+  const showJumpHostSection = hasSshRoute(selectedType) && !isAnyAgentMode;
+
+  /** Whether the SSH-only route extras (port forwards) apply. */
+  const showSshRouteExtras = selectedType === "ssh" && !isAnyAgentMode;
 
   /** Whether the whole-connection `~/.ssh/config` import applies (#1722). */
   const showSshConfigImport = selectedType === "ssh" && !isAnyAgentMode;
@@ -625,11 +654,15 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
 
   // The schema-driven form only tracks its own fields, so its onChange would drop
   // sibling keys the editor manages directly (`proxyJump` from JumpHostSection,
-  // `forwardAgent` from the agent-forwarding toggle). Re-merge them.
+  // `forwardAgent` from the agent-forwarding toggle, and the inert rows of a
+  // migrated old SSH tunnel, #9101). Re-merge them.
   const handleSchemaSettingsChange = useCallback((values: Record<string, unknown>) => {
     setConnSettings((prev) => {
       const merged: Record<string, unknown> = { ...values };
       if (prev.proxyJump !== undefined) merged.proxyJump = prev.proxyJump;
+      for (const key of LEGACY_ROUTE_KEYS) {
+        if (prev[key] !== undefined && merged[key] === undefined) merged[key] = prev[key];
+      }
       if (prev.forwardAgent !== undefined) merged.forwardAgent = prev.forwardAgent;
       // Owned by the shared-credential picker, not the schema form (#3557).
       if (prev.credentialRef !== undefined) merged.credentialRef = prev.credentialRef;
@@ -687,6 +720,15 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     () =>
       showJumpHostSection ? sshJumpHostOptions(connections, folders, editingConnectionId) : [],
     [showJumpHostSection, connections, folders, editingConnectionId]
+  );
+
+  /** What the schema's conditions and notices read from the Jump host section (#9101). */
+  const routeValues = useMemo(
+    () =>
+      showJumpHostSection
+        ? routeConditionValues(connSettings.proxyJump as JumpHostConfig[] | undefined, connections)
+        : undefined,
+    [showJumpHostSection, connSettings.proxyJump, connections]
   );
 
   /** Jump-host chain validation (errors block save; warnings are advisory). */
@@ -870,6 +912,39 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     storeMode: credentialStoreStatus?.mode,
     storeStatus: credentialStoreStatus?.status,
   });
+
+  // The jump-host section's inline hops use the SSH type's fields, whichever
+  // type is edited (#9101).
+  const sshTypeSchema = useMemo(
+    () => findSchema(connectionTypes, "ssh")?.schema,
+    [connectionTypes]
+  );
+  // A migrated old SSH tunnel's stored secrets show on its hop and Proxy rows.
+  const legacyAliases = useMemo(
+    () =>
+      selectedType === "ssh" ? { hop: null, proxy: false } : legacyRouteSecretAliases(connSettings),
+    [selectedType, connSettings]
+  );
+  const routeStoredHopSecrets = useMemo(
+    () =>
+      withStoredSecretAlias(
+        storedSecrets.hops,
+        storedSecrets.fields,
+        legacyAliases.hop,
+        "sshPassword"
+      ),
+    [storedSecrets.hops, storedSecrets.fields, legacyAliases.hop]
+  );
+  const routeStoredFieldSecrets = useMemo(
+    () =>
+      withStoredSecretAlias(
+        storedSecrets.fields,
+        storedSecrets.fields,
+        legacyAliases.proxy ? "proxyPassword" : null,
+        "sshProxyPassword"
+      ),
+    [storedSecrets.fields, legacyAliases.proxy]
+  );
 
   // The connection's (or remote agent's) own saved password and key
   // passphrase, by name only (#6965): reading the value just to show "saved"
@@ -2374,8 +2449,9 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       : [];
 
   /**
-   * The SSH route — Jump host, then SSH tunnels — right after Authentication.
-   * A schema without that group gets it after the form instead.
+   * The SSH route — Jump host, then (SSH only) SSH tunnels — right after
+   * Authentication. A schema without that group gets it after the form
+   * instead. RDP and VNC get the same Jump host section (#9101).
    */
   const routeSections = showJumpHostSection ? (
     <>
@@ -2384,23 +2460,26 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
         targetHost={connSettings.host as string | undefined}
         onChange={handleJumpHostChange}
         savedConnections={jumpHostOptions}
-        sshSchema={currentTypeInfo?.schema}
+        sshSchema={sshTypeSchema}
+        targetNote={routeTargetNote(selectedType)}
         errors={jumpHostChainErrors}
         fieldErrors={jumpHostFieldErrors}
         showAllErrors={saveAttempted}
         warnings={jumpHostValidation.warnings}
-        storedHopSecrets={storedSecrets.hops}
+        storedHopSecrets={routeStoredHopSecrets}
       />
-      {/* Per-connection port forwards: same SSH, non-agent gate as the
-                  jump-host section. Bound tunnels need a saved connection id. */}
-      <ConnectionPortForwardingSection
-        connectionId={existingConnection?.id}
-        canSave={canSave}
-        // Refused the same way as Save (#8888).
-        onSaveAndAddTunnel={() =>
-          saveUnlessRefused(canSave, focusFirstInvalidField, handleSaveAndAddTunnel)
-        }
-      />
+      {/* Per-connection port forwards: SSH only (non-agent). Bound tunnels
+                  need a saved connection id. */}
+      {showSshRouteExtras && (
+        <ConnectionPortForwardingSection
+          connectionId={existingConnection?.id}
+          canSave={canSave}
+          // Refused the same way as Save (#8888).
+          onSaveAndAddTunnel={() =>
+            saveUnlessRefused(canSave, focusFirstInvalidField, handleSaveAndAddTunnel)
+          }
+        />
+      )}
       {agentForwardingField && !schemaHasX11Forwarding && (
         <div className="settings-panel__category">
           <h3 className="settings-panel__category-title">Forwarding</h3>
@@ -2619,7 +2698,8 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
           savedWithSaveCredentials={savedWithSaveCredentials}
           credentialStorageOff={credentialStoreStatus?.mode === "none" && !credentialStorageChoose}
           credentialStorageChoose={credentialStorageChoose}
-          storedFieldSecrets={storedSecrets.fields}
+          storedFieldSecrets={routeStoredFieldSecrets}
+          derivedValues={routeValues}
           availablePorts={
             isAgentDefinitionMode
               ? (existingAgent?.capabilities?.availableSerialPorts ?? [])
