@@ -353,6 +353,18 @@ describe("a file server", () => {
     expect(q("service-activity-use")!.textContent).toContain("in a browser");
   });
 
+  it("leads Open in browser with its subject, not the external-link glyph (#9137)", async () => {
+    serverIn("running");
+    await render("fileServer", "docs");
+    const button = q("service-activity-action-openInBrowser")!;
+    const svgs = Array.from(button.querySelectorAll("svg"));
+    const lead = svgs.find((svg) => svg.getAttribute("data-testid") !== "external-mark")!;
+    // ExternalLink also means "Move tab to new window"; the trailing mark says it leaves.
+    expect(lead.getAttribute("class")).not.toMatch(/lucide-external-link/);
+    expect(lead.getAttribute("class")).toMatch(/lucide-compass/);
+    expect(button.querySelectorAll('[data-testid="external-mark"]')).toHaveLength(1);
+  });
+
   it("starts with a toast when that fails", async () => {
     actions.startEmbeddedServer.mockRejectedValueOnce(new Error("Port 8080 is in use"));
     serverIn("stopped");

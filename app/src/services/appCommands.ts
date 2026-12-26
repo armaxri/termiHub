@@ -54,6 +54,8 @@ export interface AppCommand {
   icon: LucideIcon;
   /** What else the palette finds it by; never shown. */
   aliases?: readonly string[];
+  /** It opens the browser: its row draws the shared external mark (#9137). */
+  opensExternal?: boolean;
   run: () => void;
 }
 
@@ -93,6 +95,7 @@ function gearCommands(): AppCommand[] {
       label: "Documentation",
       icon: BookOpen,
       aliases: ["Help", "Docs", "Manual", "Guide"],
+      opensExternal: true,
       run: () => runHelpAction(openDocumentation),
     },
     {
@@ -100,6 +103,7 @@ function gearCommands(): AppCommand[] {
       label: "Release notes for this version",
       icon: ScrollText,
       aliases: ["Changelog", "What's new"],
+      opensExternal: true,
       run: () => runHelpAction(() => openReleaseNotes()),
     },
     {

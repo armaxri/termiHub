@@ -10,6 +10,13 @@
  * production components, takes its `onClick` / `onSelect`, follows a handler
  * defined in the same file (`onClick={handleX}`, `() => perform(id)`) one level,
  * and flags the element when that code calls an opener without `opensExternal`.
+ *
+ * Two more places open the browser without those primitives (#9137), and the
+ * guard covers them the same way:
+ * - a palette command (an object literal with a `run:`) whose `run` reaches an
+ *   opener must set `opensExternal: true`, which its row draws as the mark;
+ * - an inline `<a>` link (release notes) whose click reaches an opener must
+ *   draw `<ExternalMark />` inside the link.
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
@@ -25,15 +32,18 @@ const OPENER =
 /** The elements that take `opensExternal`. */
 const TAGS = ["Button", "MenuItem"];
 
-/** Production `.tsx` files under app/src, relative to it. */
-function productionSources(dir = SRC): string[] {
+/** Production `.tsx` (or, with `withTs`, also `.ts`) files under app/src, relative to it. */
+function productionSources(dir = SRC, withTs = false): string[] {
   const out: string[] = [];
   for (const name of readdirSync(dir)) {
     const full = path.join(dir, name);
     if (statSync(full).isDirectory()) {
       if (name === "test" || name === "node_modules") continue;
-      out.push(...productionSources(full));
-    } else if (name.endsWith(".tsx") && !/\.test\.tsx$/.test(name)) {
+      out.push(...productionSources(full, withTs));
+    } else if (
+      (name.endsWith(".tsx") || (withTs && name.endsWith(".ts") && !name.endsWith(".d.ts"))) &&
+      !/\.test\.tsx?$/.test(name)
+    ) {
       out.push(path.relative(SRC, full));
     }
   }
@@ -123,7 +133,82 @@ function externalActions(text: string): string[] {
   });
 }
 
+/** Index of the `,` / closing bracket that ends the expression starting at `start`. */
+function expressionEnd(text: string, start: number): number {
+  let depth = 0;
+  for (let i = start; i < text.length; i++) {
+    const c = text[i];
+    if (c === "(" || c === "{" || c === "[") depth++;
+    else if (c === ")" || c === "}" || c === "]") {
+      if (depth === 0) return i;
+      depth--;
+    } else if (c === "," && depth === 0) return i;
+  }
+  return text.length;
+}
+
+/** Index of the `{` that opens the object literal around `at`, or -1. */
+function enclosingBrace(text: string, at: number): number {
+  let depth = 0;
+  for (let i = at - 1; i >= 0; i--) {
+    const c = text[i];
+    if (c === "}" || c === ")" || c === "]") depth++;
+    else if (c === "(" || c === "[") depth--;
+    else if (c === "{") {
+      if (depth === 0) return i;
+      depth--;
+    }
+  }
+  return -1;
+}
+
+/**
+ * The palette commands in `text` (object literals with a `run:`) whose `run`
+ * opens the browser but that do not set `opensExternal: true` (#9137).
+ */
+function rawExternalCommands(text: string): string[] {
+  const found: string[] = [];
+  const run = /(?:^|[\s{,])run:\s*/g;
+  let match: RegExpExecArray | null;
+  while ((match = run.exec(text))) {
+    const start = match.index + match[0].length;
+    const value = text.slice(start, expressionEnd(text, start));
+    if (!OPENER.test(actionCode(text, value))) continue;
+    const open = enclosingBrace(text, match.index + 1);
+    if (open === -1) continue;
+    const end = matchClose(text, open);
+    const object = text.slice(open, end === -1 ? undefined : end);
+    if (!/\bopensExternal:\s*true\b/.test(object)) found.push(object);
+  }
+  return found;
+}
+
+/**
+ * The inline `<a>` links in `text` whose click opens the browser but that do
+ * not draw `<ExternalMark />` inside the link (#9137).
+ */
+function rawExternalAnchors(text: string): string[] {
+  const found: string[] = [];
+  const open = /<a\b/g;
+  let match: RegExpExecArray | null;
+  while ((match = open.exec(text))) {
+    const tag = openingTags(text.slice(match.index), "a")[0];
+    const handler = attribute(tag, "onClick");
+    if (!handler || !OPENER.test(actionCode(text, handler))) continue;
+    const close = text.indexOf("</a>", match.index + tag.length);
+    const element = text.slice(match.index, close === -1 ? undefined : close + 4);
+    if (!/<ExternalMark\b/.test(element)) found.push(element);
+  }
+  return found;
+}
+
 const SOURCES = productionSources().map((file) => ({
+  file,
+  text: readFileSync(path.join(SRC, file), "utf8"),
+}));
+
+/** Production `.ts` and `.tsx` files: palette commands are defined in either. */
+const ALL_SOURCES = productionSources(SRC, true).map((file) => ({
   file,
   text: readFileSync(path.join(SRC, file), "utf8"),
 }));
@@ -166,6 +251,76 @@ describe("actions that open the browser set opensExternal (#9112)", () => {
   it("no production Button or menu row opens the browser without opensExternal", () => {
     const offenders = SOURCES.flatMap(({ file, text }) =>
       rawExternalActions(text).map((open) => `${file}: ${open.split("\n").slice(0, 3).join(" ")}`)
+    );
+    expect(offenders).toEqual([]);
+  });
+});
+
+describe("palette commands and inline links that open the browser say so (#9137)", () => {
+  it("flags a palette command whose run opens the browser without opensExternal", () => {
+    const raw = `
+      const openGuide = () => openExternalUrl(GUIDE);
+      export const commands = [
+        { id: "docs", label: "Documentation", run: () => runHelpAction(openDocumentation) },
+        {
+          id: "guide",
+          label: "Guide",
+          aliases: ["Help"],
+          run: openGuide,
+        },
+        { id: "about", label: "About", run: () => store().openOverlayView("about") },
+      ];`;
+    expect(rawExternalCommands(raw)).toHaveLength(2);
+    const marked = raw.replace(/run:/g, "opensExternal: true, run:");
+    expect(rawExternalCommands(marked)).toEqual([]);
+  });
+
+  it("flags an inline link that opens the browser without the shared mark", () => {
+    const raw = `
+      async function openLink(href: string) {
+        await safeOpenExternal(href);
+      }
+      export function Notes() {
+        return (
+          <p>
+            <a className="x" href={href} onClick={(e) => { e.preventDefault(); void openLink(href); }}>
+              {text}
+            </a>
+            <a href="#top" onClick={() => scrollTo(0)}>Top</a>
+          </p>
+        );
+      }`;
+    expect(rawExternalAnchors(raw)).toHaveLength(1);
+    const marked = raw.replace("{text}", "{text}<ExternalMark />");
+    expect(rawExternalAnchors(marked)).toEqual([]);
+  });
+
+  it("finds the palette's Documentation and Release notes, and the release-notes links", () => {
+    const commandFiles = ALL_SOURCES.filter(({ text }) =>
+      /(?:^|[\s{,])run:[^,\n]*\b(?:openDocumentation|openReleaseNotes)\b/.test(text)
+    ).map(({ file }) => file.split(path.sep).join("/"));
+    expect(commandFiles).toContain("services/appCommands.ts");
+    const notes = ALL_SOURCES.find(
+      ({ file }) =>
+        file.split(path.sep).join("/") === "components/UpdateNotification/ReleaseNotes.tsx"
+    )!;
+    expect(notes.text).toMatch(/<a\b[^]*onClick=/);
+  });
+
+  it("no production palette command opens the browser without opensExternal", () => {
+    const offenders = ALL_SOURCES.flatMap(({ file, text }) =>
+      rawExternalCommands(text).map(
+        (object) => `${file}: ${object.split("\n").slice(0, 4).join(" ")}`
+      )
+    );
+    expect(offenders).toEqual([]);
+  });
+
+  it("no production inline link opens the browser without the shared mark", () => {
+    const offenders = ALL_SOURCES.flatMap(({ file, text }) =>
+      rawExternalAnchors(text).map(
+        (element) => `${file}: ${element.split("\n").slice(0, 3).join(" ")}`
+      )
     );
     expect(offenders).toEqual([]);
   });

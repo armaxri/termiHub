@@ -204,6 +204,24 @@ for (const viewport of [
         await shoot(page, "disabled-reason");
       });
 
+      test("a command that opens the browser carries the shared mark", async ({ page }) => {
+        await boot(page, theme);
+        await openWith(page, "setCommandPaletteOpen");
+        const input = page.locator(id("command-palette-input"));
+        // #9137: the one marker Buttons and menu rows draw (#9112), after the name.
+        for (const [query, key] of [
+          ["documentation", "command:documentation"],
+          ["release notes", "command:release-notes"],
+        ] as const) {
+          await input.fill(query);
+          const row = page.locator(id(`command-palette-item-${key}`));
+          await expect(row.locator(id("external-mark"))).toHaveCount(1);
+          await expect(row).toContainText("(opens in browser)");
+        }
+        await audit(page, PALETTE, "opens-browser");
+        await shoot(page, "opens-browser");
+      });
+
       test("a search ranks settings in and a miss offers a settings search", async ({ page }) => {
         await boot(page, theme);
         await openWith(page, "setCommandPaletteOpen");

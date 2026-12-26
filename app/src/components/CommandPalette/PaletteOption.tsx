@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { ComboboxOptionProps } from "@/hooks/useComboboxListNav";
 import { CutName, TruncatedText } from "@/components/ui/TruncatedText";
 import { Tooltip } from "@/components/ui/Tooltip";
+import { ExternalMark } from "@/components/ui/ExternalMark";
 import { blockedMark } from "@/components/Sidebar/wordMark";
 import { isDisabled, opensAnotherSession, type PaletteEntry } from "./paletteEntry";
 import { rowBlockedReason } from "./paletteRowText";
@@ -66,11 +67,15 @@ function PaletteLabel({
   const name = <CutName text={entry.label} tooltip={!description} />;
   const verb =
     entry.kind === "broadcast-pick" ? <span className="command-palette__verb">Run </span> : null;
+  // A command that opens the browser says so as Buttons and menu rows do
+  // (#9137): the one shared mark after its name, and "(opens in browser)".
+  const external = entry.kind === "command" && entry.opensExternal ? <ExternalMark /> : null;
   if (!description) {
     return (
       <span className="command-palette__label">
         {verb}
         {name}
+        {external}
       </span>
     );
   }
@@ -107,6 +112,7 @@ function PaletteLabel({
       ) : (
         trigger
       )}
+      {external}
     </span>
   );
 }

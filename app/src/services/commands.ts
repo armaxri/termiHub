@@ -40,6 +40,8 @@ export interface PaletteCommand {
   icon: LucideIcon;
   /** What else the palette finds it by (#7089); never shown. */
   aliases?: readonly string[];
+  /** It opens the browser: its row draws the shared external mark (#9137). */
+  opensExternal?: boolean;
   /** Execute the command. */
   run: () => void;
 }
