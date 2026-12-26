@@ -142,6 +142,9 @@ function describeEffective(action: string): string {
   return formatActionBindings(action) ?? UNSET_SHORTCUT_TEXT.toLowerCase();
 }
 
+/** Test id of the Undo toast after a row's "Reset to default" (#9141). */
+export const KEYBINDING_RESET_TOAST_TEST_ID = "keybinding-reset-toast";
+
 interface KeyboardSettingsProps {
   visibleFields?: Set<string>;
   /**
@@ -257,8 +260,12 @@ export function KeyboardSettings({
     setNotice({ action: binding.action, ...notice });
   }, []);
 
+  /**
+   * A row's "Reset to default". Returns whether the row went back to its
+   * default (its reset button then unmounts); a conflict asks first instead.
+   */
   const handleResetOne = useCallback(
-    (binding: KeyBinding) => {
+    (binding: KeyBinding): boolean => {
       // The default may be another action's by now (#8910): ask, as a recording does.
       const conflict = checkResetConflict(binding.action);
       if (conflict) {
@@ -269,12 +276,25 @@ export function KeyboardSettings({
           text,
           conflict: other ? { combo: conflict.combo, other, reset: true } : undefined,
         });
-        return;
+        return false;
       }
+      // Reset to default sits next to Clear and is as easy to hit by mistake,
+      // so it offers the same Undo as every other Settings reset (#9141).
+      const snapshot = getOverrides();
       setOverride(binding.action, null);
       persistOverrides();
       setNotice(null);
-      setAnnouncement(`${binding.label} shortcut reset to ${describeEffective(binding.action)}.`);
+      // The Undo toast is itself a live region; announcing too would say it
+      // twice (#9025). Clear the polite region so stale text is not repeated.
+      setAnnouncement("");
+      showUndoToast(`${binding.label} shortcut reset to ${describeEffective(binding.action)}`, {
+        testId: KEYBINDING_RESET_TOAST_TEST_ID,
+        onUndo: () => {
+          restoreKeybindings(snapshot);
+          forceRender((n) => n + 1);
+        },
+      });
+      return true;
     },
     [persistOverrides, bindings, showNotice]
   );

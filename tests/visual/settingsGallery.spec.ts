@@ -282,6 +282,8 @@ const STATES = {
     "Stop the cursor blinking, or find where the text size and theme are set (#6559).",
   "editor--page": "Change how the built-in editor shows and saves files.",
   "keyboard--page": "Find or change a keyboard shortcut.",
+  "keyboard--reset-undo":
+    "Reset a changed shortcut to its default by mistake: Undo brings it back, focus stays on the row (#9141).",
   "keyboard--import":
     "Import a shortcuts file: see what changes, then Import with a normal button, as Undo follows (#8986).",
   "keyboard--import-nothing":
@@ -935,6 +937,19 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("keyboard-settings-import-json"))).toBeInViewport();
         await expect(page.locator(id("keyboard-settings-export-json"))).toBeInViewport();
         await shot(page, "keyboard--page");
+      });
+
+      test("keyboard reset to default offers Undo (#9141)", async ({ page }) => {
+        await boot(page, theme, "keyboard");
+        await page.locator(id("keyboard-settings-search")).fill("Toggle sidebar");
+        await page.locator(id("keybinding-unbind-toggle-sidebar")).click();
+        await page.locator(id("keybinding-reset-toggle-sidebar")).click();
+        const toast = page.locator(id("keybinding-reset-toast"));
+        await expect(toast).toContainText("Toggle sidebar shortcut reset to");
+        await expect(page.locator(id("keybinding-reset-toast-undo"))).toBeVisible();
+        // The reset button is gone; focus is back on the row's binding.
+        await expect(page.locator(id("keybinding-binding-toggle-sidebar"))).toBeFocused();
+        await shot(page, "keyboard--reset-undo");
       });
 
       test("keyboard import preview", async ({ page }) => {

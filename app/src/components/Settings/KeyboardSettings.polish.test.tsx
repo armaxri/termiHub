@@ -137,6 +137,55 @@ describe("KeyboardSettings polish (#5561)", () => {
     expect(byTestId("keybinding-binding-toggle-sidebar")!.textContent).not.toBe("Not set");
   });
 
+  it("offers Undo after Reset to default, which brings the custom chord back (#9141)", async () => {
+    const chord = [
+      { key: "k", ctrl: true },
+      { key: "s", ctrl: true },
+    ];
+    setOverride("toggle-sidebar", chord);
+    await render();
+    const custom = getEffectiveCombo("toggle-sidebar");
+    await act(async () => {
+      byTestId("keybinding-reset-toggle-sidebar")!.click();
+    });
+    expect(isActionCustomized("toggle-sidebar")).toBe(false);
+    expect(toastInfo).toHaveBeenCalledTimes(1);
+    const [message, opts] = toastInfo.mock.calls[0];
+    expect(message).toMatch(/^Toggle sidebar shortcut reset to /);
+    expect(opts.testId).toBe("keybinding-reset-toast");
+    expect(opts.action.label).toBe("Undo");
+
+    await act(async () => {
+      opts.action.onClick();
+    });
+    expect(getEffectiveCombo("toggle-sidebar")).toEqual(custom);
+    expect(isActionCustomized("toggle-sidebar")).toBe(true);
+    expect(byTestId("keybinding-reset-toggle-sidebar")).not.toBeNull();
+  });
+
+  it("returns focus to the row's binding after Reset to default (#9141)", async () => {
+    setOverride("toggle-sidebar", { key: "F9" });
+    await render();
+    const reset = byTestId("keybinding-reset-toggle-sidebar")!;
+    reset.focus();
+    await act(async () => {
+      reset.click();
+    });
+    expect(byTestId("keybinding-reset-toggle-sidebar")).toBeNull();
+    expect(document.activeElement).toBe(byTestId("keybinding-binding-toggle-sidebar"));
+  });
+
+  it("speaks a Reset to default once, through the toast (#9141, #9025)", async () => {
+    setOverride("toggle-sidebar", { key: "F9" });
+    await render();
+    await act(async () => {
+      byTestId("keybinding-reset-toggle-sidebar")!.click();
+    });
+    expect(toastInfo).toHaveBeenCalledTimes(1);
+    // The toast is the live region; the polite region stays silent.
+    expect(byTestId("keyboard-settings-announcement")!.textContent).toBe("");
+  });
+
   it("names the two shortcut-help rows by what they do", async () => {
     await render();
     const label = (action: string) => byTestId(`keybinding-label-${action}`)?.textContent;
