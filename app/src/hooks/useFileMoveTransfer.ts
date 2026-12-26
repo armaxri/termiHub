@@ -38,6 +38,11 @@ export interface PendingFileMoveConflict {
    * destination, by the entry's path (#7728); confirming writes it there.
    */
   destNames?: Record<string, string>;
+  /**
+   * The conflicts that are folders a copy merges into rather than replaces
+   * (#9132): the dialog words those as a merge.
+   */
+  folders?: string[];
 }
 
 /**
@@ -111,6 +116,11 @@ export interface PendingFileWriteConflict {
   /** The size and modified time of the entry being written (#6621). */
   incoming?: FileConflictDetails | null;
   /**
+   * `true` when the write is a folder copied onto an existing folder, which
+   * merges into it rather than replacing it (#9132).
+   */
+  mergesFolder?: boolean;
+  /**
    * Set when this prompt is one of a multi-file batch's per-file questions
    * (#6521): which conflict of how many it is. The dialog then shows the
    * position, a "Do the same for the rest" checkbox and "Cancel upload".
@@ -132,6 +142,11 @@ export interface PendingFileBatchConflict {
   conflicts: string[] | null;
   /** Whether "Keep both" can be offered for every entry. */
   allowKeepBoth: boolean;
+  /**
+   * The conflicts that are folders the batch merges into rather than
+   * replaces (#9132).
+   */
+  folders?: string[];
 }
 
 /** Whatever the conflict dialog is currently asking about. */
@@ -158,6 +173,25 @@ function entryDetails(listing: FileEntry[] | null, name: string): FileConflictDe
   const entry = listing?.find((e) => e.name === name);
   if (!entry) return null;
   return { size: entry.isDirectory ? null : entry.size, modified: entry.modified || null };
+}
+
+/**
+ * The writes that copy a folder's contents into an existing folder of the same
+ * name instead of replacing it (#9132): every folder copy merges, and an
+ * existing file of the same name inside is replaced.
+ */
+const FOLDER_MERGING_VERBS: ReadonlySet<FileWriteVerb> = new Set(["Upload", "Download", "Copy"]);
+
+/**
+ * Whether `request` copies a folder onto a folder already in `listing`
+ * (#9132), so confirming merges rather than replaces.
+ */
+function mergesFolder(request: FileWriteRequest, listing: FileEntry[] | null): boolean {
+  return (
+    !!request.isDirectory &&
+    FOLDER_MERGING_VERBS.has(request.verb) &&
+    !!listing?.find((e) => e.name === request.name)?.isDirectory
+  );
 }
 
 /** Whether a pending conflict is a single-entry write (#5157) rather than a move/copy. */
@@ -308,26 +342,31 @@ export function useFileMoveTransfer({
     [mode, sessionId]
   );
 
-  const listDestinationNames = useCallback(
-    async (destDir: string): Promise<string[] | null> =>
-      // A name that is not valid UTF-8 is keyed by its bytes (#7842).
-      (await listDestination(destDir))?.map(entryNameKey) ?? null,
-    [listDestination]
-  );
-
   /**
-   * The names of `entries` that `names` already holds, and the existing
+   * The names of `entries` that `listing` already holds, and the existing
    * spelling each replaces. A local folder on macOS or Windows compares names
-   * without case (#7728), so Readme.md replaces README.md there.
+   * without case (#7728), so Readme.md replaces README.md there. On a copy,
+   * `folders` lists the conflicts that are folders onto folders, which merge
+   * rather than replace (#9132).
    */
   const conflictsIn = useCallback(
-    (entries: FileEntry[], names: string[] | null) => {
-      if (names === null) return { conflicts: null, destNames: undefined };
+    (entries: FileEntry[], listing: FileEntry[] | null, operation: FileTransferOperation) => {
+      if (listing === null) return { conflicts: null, destNames: undefined, folders: undefined };
+      // A name that is not valid UTF-8 is keyed by its bytes (#7842).
+      const names = listing.map(entryNameKey);
       const ignoreCase = mode === "local" && localNamesIgnoreCase();
       const conflicts = findNameConflicts(entries, names, ignoreCase);
       const variants = ignoreCase ? caseVariantNames(entries, names) : {};
       const destNames = Object.keys(variants).length > 0 ? variants : undefined;
-      return { conflicts, destNames };
+      const folders =
+        operation === "copy"
+          ? findNameConflicts(
+              entries.filter((e) => e.isDirectory),
+              listing.filter((e) => e.isDirectory).map(entryNameKey),
+              ignoreCase
+            )
+          : [];
+      return { conflicts, destNames, folders: folders.length > 0 ? folders : undefined };
     },
     [mode]
   );
@@ -356,8 +395,8 @@ export function useFileMoveTransfer({
         );
         return;
       }
-      const names = await listDestinationNames(destDir);
-      const { conflicts, destNames } = conflictsIn(plan.entries, names);
+      const listing = await listDestination(destDir);
+      const { conflicts, destNames, folders } = conflictsIn(plan.entries, listing, operation);
       if (conflicts === null || conflicts.length > 0) {
         frontendDurableInfo(
           "file_browser",
@@ -366,12 +405,19 @@ export function useFileMoveTransfer({
         );
         // Never replace (or blindly write into an unverifiable destination)
         // without the user's say-so.
-        setPendingConflict({ entries: plan.entries, destDir, operation, conflicts, destNames });
+        setPendingConflict({
+          entries: plan.entries,
+          destDir,
+          operation,
+          conflicts,
+          destNames,
+          folders,
+        });
         return;
       }
       await execute(plan.entries, destDir, operation);
     },
-    [mode, sessionId, listDestinationNames, conflictsIn, execute]
+    [mode, sessionId, listDestination, conflictsIn, execute]
   );
 
   const requestPaste = useCallback(
@@ -403,8 +449,8 @@ export function useFileMoveTransfer({
         }
         entries = plan.entries;
       }
-      const names = await listDestinationNames(destDir);
-      const { conflicts, destNames } = conflictsIn(entries, names);
+      const listing = await listDestination(destDir);
+      const { conflicts, destNames, folders } = conflictsIn(entries, listing, operation);
       if (conflicts === null || conflicts.length > 0) {
         setPendingConflict({
           entries,
@@ -413,6 +459,7 @@ export function useFileMoveTransfer({
           conflicts,
           fromClipboard: true,
           destNames,
+          folders,
         });
         return;
       }
@@ -422,7 +469,7 @@ export function useFileMoveTransfer({
       );
       await pasteEntry({ destDir });
     },
-    [mode, sessionId, pasteEntry, listDestinationNames, conflictsIn]
+    [mode, sessionId, pasteEntry, listDestination, conflictsIn]
   );
 
   /** Settle a pending write's `requestWrite` promise (the prompt is done with it). */
@@ -504,6 +551,7 @@ export function useFileMoveTransfer({
               : null,
             existing: entryDetails(listing, request.name),
             incoming: request.incoming ?? null,
+            ...(mergesFolder(request, listing) && { mergesFolder: true }),
           });
         })();
       }),
@@ -579,6 +627,7 @@ export function useFileMoveTransfer({
       }
       const existing = new Set(names);
       const conflicts = requests.filter((r) => existing.has(r.name)).map((r) => r.name);
+      const folders = requests.filter((r) => mergesFolder(r, listing)).map((r) => r.name);
       let applied: "replace" | "keepBoth" | "skip" | null = null;
       if (conflicts.length > 0) {
         frontendDurableInfo(
@@ -595,6 +644,7 @@ export function useFileMoveTransfer({
             total,
             conflicts,
             allowKeepBoth,
+            ...(folders.length > 0 && { folders }),
           });
           if (answer.choice === "cancel") return;
           if (answer.choice !== "perItem") applied = answer.choice;
@@ -624,6 +674,7 @@ export function useFileMoveTransfer({
               : null,
             existing: entryDetails(listing, request.name),
             incoming: request.incoming ?? null,
+            ...(mergesFolder(request, listing) && { mergesFolder: true }),
             batch: { index: conflictIndex, total: conflictTotal },
           });
           if (answer.choice === "cancel") {

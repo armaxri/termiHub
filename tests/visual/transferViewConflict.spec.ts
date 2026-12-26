@@ -6,6 +6,9 @@
  *
  * A file is copied from the remote pane onto a local folder deep enough that
  * its path cannot fit on one line, at 1280x768 and 800x600, dark and light.
+ * A folder copied onto a folder of the same name asks to merge into it, not
+ * to replace it (#9132): every folder copy merges.
+ *
  * Screenshots land in screens/transfer-view-conflict/ for human review.
  */
 
@@ -29,6 +32,8 @@ const tid = (page: Page, id: string) => page.locator(`[data-testid="${id}"]`);
 const DEEP =
   "/Users/visual/work/git/termiHubDev/dev6/termiHub/tests/system/artifacts/product-run/20261217T111746Z/shots/transfer";
 const FILE = "report.txt";
+/** A folder in both panes: copying it merges (#9132). */
+const FOLDER = "projects";
 
 function fileEntry(dir: string) {
   return {
@@ -42,11 +47,23 @@ function fileEntry(dir: string) {
   };
 }
 
+function folderEntry(dir: string) {
+  return {
+    name: FOLDER,
+    path: `${dir}/${FOLDER}`,
+    isDirectory: true,
+    size: 0,
+    modified: "2026-12-17T11:17:46Z",
+    permissions: "drwxr-xr-x",
+    writable: true,
+  };
+}
+
 const SCENARIO: VisualScenario = {
   builtinTypes: true,
   answers: {
-    local_list_dir: [fileEntry(DEEP)],
-    session_list_files: [fileEntry("/srv/app")],
+    local_list_dir: [folderEntry(DEEP), fileEntry(DEEP)],
+    session_list_files: [folderEntry("/srv/app"), fileEntry("/srv/app")],
     session_supports_transfer_queue: true,
     session_keeps_raw_names: false,
   },
@@ -148,6 +165,26 @@ for (const viewport of [
       expect(overflow.sideways).toEqual([]);
       expect(overflow.pathInside).toBe(true);
       await shot(page, testInfo, `conflict-${size}-${theme}`);
+    });
+
+    test(`a folder copy onto an existing folder asks to merge at ${size} (${theme})`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize(viewport);
+      await openPaired(page, theme);
+      await tid(page, `transfer-pane-remote-row-${FOLDER}`).click();
+      await tid(page, "transfer-view-copy-to-local").click();
+
+      const dialog = tid(page, "file-move-conflict-dialog");
+      await expect(dialog).toContainText(`Merge into “${FOLDER}”?`);
+      await expect(dialog).toContainText(
+        "Files with the same name inside it will be replaced; other files there stay."
+      );
+      await expect(dialog).not.toContainText("Replace it");
+      await expect(tid(page, "file-move-conflict-cancel")).toHaveText("Skip");
+      await expect(tid(page, "file-move-conflict-alternate")).toHaveText("Keep both");
+      await expect(tid(page, "file-move-conflict-confirm")).toHaveText("Merge");
+      await shot(page, testInfo, `folder-merge-${size}-${theme}`);
     });
   }
 }
