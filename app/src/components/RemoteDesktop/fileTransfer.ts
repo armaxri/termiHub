@@ -19,7 +19,10 @@ import {
 } from "@/hooks/batchTransferToasts";
 import type { FileChannelUnavailable } from "@/types/generated/FileChannelUnavailable";
 import type { FileSideChannel } from "@/types/generated/FileSideChannel";
+import type { RemoteDesktopUploadItem } from "@/types/generated/RemoteDesktopUploadItem";
 import type { RemoteDesktopUploadStarted } from "@/types/generated/RemoteDesktopUploadStarted";
+import type { TransferGroup } from "@/types/transfer";
+import { newTransferGroup } from "@/services/transferGroup";
 import { getBasename } from "@/utils/paths";
 import { clock } from "@/utils/clock";
 
@@ -188,6 +191,52 @@ async function watchSettlement(signal?: AbortSignal): Promise<{
   return { track, stop };
 }
 
+/** The path segments of `path`, on either separator. */
+function segments(path: string): string[] {
+  return path.split(/[\\/]/).filter(Boolean);
+}
+
+/** `path` without its last `count` segments, or `null` when it has too few. */
+function dropSegments(path: string, count: number): string | null {
+  let end = path.length;
+  for (let i = 0; i < count; i++) {
+    const cut = Math.max(path.lastIndexOf("/", end - 1), path.lastIndexOf("\\", end - 1));
+    if (cut <= 0) return null;
+    end = cut;
+  }
+  return path.slice(0, end);
+}
+
+/**
+ * The folder copy of each upload (#9287), keyed by transfer id: every file
+ * found inside one dropped (or picked) folder shares one transfer group, so
+ * the Transfers panel and the Files popover show the folder as one row, as a
+ * pane copy does (#9133). The group lands where the folder's files did
+ * (after keep-both naming, "photos (1)"). A file dropped on its own gets none.
+ */
+export function uploadGroups(
+  paths: readonly string[],
+  transfers: readonly RemoteDesktopUploadItem[]
+): Map<string, TransferGroup> {
+  const folders = paths.map((p) => p.replace(/[\\/]+$/, "")).filter(Boolean);
+  const groups = new Map<string, TransferGroup>();
+  const byFolder = new Map<string, TransferGroup>();
+  for (const t of transfers) {
+    const folder = folders.find(
+      (f) => t.localPath.startsWith(`${f}/`) || t.localPath.startsWith(`${f}\\`)
+    );
+    if (folder === undefined) continue;
+    let group = byFolder.get(folder);
+    if (!group) {
+      const depth = segments(t.localPath.slice(folder.length)).length;
+      group = newTransferGroup(dropSegments(t.remotePath, depth) ?? t.remotePath);
+      byFolder.set(folder, group);
+    }
+    groups.set(t.transferId, group);
+  }
+  return groups;
+}
+
 /** "N skipped (reason)" for the toast description, or `undefined`. */
 function skippedNote(started: RemoteDesktopUploadStarted): string | undefined {
   const skipped = started.skipped;
@@ -239,12 +288,15 @@ export async function uploadToRemoteDesktop(
   const ids = started.transfers.map((t) => t.transferId);
   claimBatchTransfers(ids);
   closeWindow();
+  const groups = uploadGroups(paths, started.transfers);
   for (const t of started.transfers) {
+    const group = groups.get(t.transferId);
     seedTransferQueueRow({
       transferId: t.transferId,
       sessionId,
       direction: "upload",
       remotePath: t.remotePath,
+      ...(group ? { group } : {}),
     });
   }
   const where = `${started.destDir} on ${started.host}`;
