@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type React from "react";
 import { Play, Plus, Server } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
-import { ServiceCounts } from "@/components/ServiceListItem";
+import { ServiceCounts, type ServiceRowPlace } from "@/components/ServiceListItem";
+import { ReorderList } from "@/components/ui/ReorderList";
+import type { ReorderRow } from "@/hooks/useListReorder";
 import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
 import { SidebarSectionHeader } from "@/components/Sidebar/SidebarSectionHeader";
 import { useSidebarSections } from "@/components/Sidebar/sidebarSections";
@@ -68,6 +70,8 @@ import { GROUP_LABEL, pairStatusOf, useServiceEntries } from "./useServiceEntrie
 import { keepEmbeddedServerRunning } from "@/services/embeddedServerApi";
 import { useServicesView } from "./servicesView";
 import { TunnelListItem } from "./TunnelListItem";
+import { ServiceReorderRow } from "./ServiceReorderRow";
+import { SERVICE_REORDER_TYPE, useServiceTree } from "./useServiceTree";
 import { useFileServerActions } from "./useFileServerActions";
 import { useTunnelActions } from "./useTunnelActions";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -193,6 +197,7 @@ export function ServicesSidebar() {
   // F2 and the row menu's Rename rename a tunnel or file server in place
   // (#7908). Its name is not part of what runs, so a running one keeps going.
   const saveTunnel = useAppStore((s) => s.saveTunnel);
+  const reorderTunnels = useAppStore((s) => s.reorderTunnels);
   const saveEmbeddedServer = useAppStore((s) => s.saveEmbeddedServer);
   const renaming = useInlineRename({
     rename: async (key, name) => {
@@ -218,10 +223,16 @@ export function ServicesSidebar() {
   const serviceNames = useSiblingNames(
     rows.flatMap((row) => (row.type === "service" ? [row.entry.model.name] : []))
   );
+  // The user's order within each group (#9278): drag, the move keys and the
+  // menu's Move up / down, as in every list with a user order.
+  const tree = useServiceTree(rows);
   const nav = useFlatRovingNav<ServiceRow, HTMLElement>(rows, rowLabel, activate, {
     onRename: (row) => {
       if (row.type === "service")
         renaming.start(serviceItemKey(row.entry.model.kind, row.entry.model.id));
+    },
+    onMove: (row, delta) => {
+      if (row.type === "service") tree.move(row, delta);
     },
   });
 
@@ -447,56 +458,79 @@ export function ServicesSidebar() {
               onKeyDown={nav.onKeyDown}
               {...holdProps}
             >
-              {rows.map((row, index) => {
-                // A header has no row keys; a service row takes them with `getRowProps`.
-                const { ref, "aria-keyshortcuts": _rowKeys, ...item } = nav.getItemProps(index);
-                const key = serviceRowKey(row);
-                switch (row.type) {
-                  case "group":
-                    return (
-                      <GroupHeader
-                        key={key}
-                        row={row}
-                        countsAbove={showCounts && row.models.length === models.length}
-                        onToggle={() => toggleGroup(row.id)}
-                        rowRef={ref}
-                        rowProps={item}
-                      />
-                    );
-                  case "agent":
-                    return (
-                      <AgentHeader
-                        key={key}
-                        row={row}
-                        onToggle={() => toggleGroup(row.id)}
-                        onConnect={async () => {
-                          await connectAgent(row.agentId);
-                        }}
-                        onKeepAll={keepAll}
-                        rowProps={{ ref, ...item, "aria-level": 2 }}
-                      />
-                    );
-                  case "service": {
-                    const level = serviceRowLevel(row);
-                    const { kind, id, name } = row.entry.model;
-                    const props = {
-                      rowProps: { ...nav.getRowProps(index), "aria-level": level },
-                      siblingNames: serviceNames,
-                      searchHit: searchHit(serviceSearchFields(row.entry), query),
-                      onRename: () => renaming.start(serviceItemKey(kind, id)),
-                      rename: renaming.fieldFor(serviceItemKey(kind, id), name),
-                      justSaved: justSaved?.id === serviceItemKey(kind, id),
-                    };
-                    return (
-                      <div key={key} role="none">
-                        {row.entry.model.kind === "tunnel"
-                          ? tunnelRow(row, props)
-                          : serverRow(row, props)}
-                      </div>
-                    );
-                  }
+              <ReorderList
+                type={SERVICE_REORDER_TYPE.tunnel}
+                items={tunnels}
+                onReorder={(move) => void reorderTunnels(move.oldIndex, move.newIndex)}
+                onDrop={tree.onDrop}
+                previewTypes={[SERVICE_REORDER_TYPE.fileServer]}
+                nameOf={(id) =>
+                  tunnels.find((item) => item.id === id)?.name ??
+                  servers.find((item) => item.id === id)?.name ??
+                  id
                 }
-              })}
+              >
+                {rows.map((row, index) => {
+                  // A header has no row keys; a service row takes them with `getRowProps`.
+                  const { ref, "aria-keyshortcuts": _rowKeys, ...item } = nav.getItemProps(index);
+                  const key = serviceRowKey(row);
+                  switch (row.type) {
+                    case "group":
+                      return (
+                        <GroupHeader
+                          key={key}
+                          row={row}
+                          countsAbove={showCounts && row.models.length === models.length}
+                          onToggle={() => toggleGroup(row.id)}
+                          rowRef={ref}
+                          rowProps={item}
+                        />
+                      );
+                    case "agent":
+                      return (
+                        <AgentHeader
+                          key={key}
+                          row={row}
+                          onToggle={() => toggleGroup(row.id)}
+                          onConnect={async () => {
+                            await connectAgent(row.agentId);
+                          }}
+                          onKeepAll={keepAll}
+                          rowProps={{ ref, ...item, "aria-level": 2 }}
+                        />
+                      );
+                    case "service": {
+                      const level = serviceRowLevel(row);
+                      const { kind, id, name } = row.entry.model;
+                      const place: ServiceRowPlace = {
+                        canMove: (delta) => tree.canMove(row, delta),
+                        onMove: (delta) => tree.move(row, delta),
+                      };
+                      const props = {
+                        rowProps: { ...nav.getRowProps(index), "aria-level": level },
+                        place: row.entry.parentId === undefined ? place : undefined,
+                        siblingNames: serviceNames,
+                        searchHit: searchHit(serviceSearchFields(row.entry), query),
+                        onRename: () => renaming.start(serviceItemKey(kind, id)),
+                        rename: renaming.fieldFor(serviceItemKey(kind, id), name),
+                        justSaved: justSaved?.id === serviceItemKey(kind, id),
+                      };
+                      const renamingThis = props.rename !== undefined;
+                      return (
+                        <div key={key} role="none">
+                          <ServiceReorderRow row={row} disabled={renamingThis}>
+                            {(reorder) =>
+                              row.entry.model.kind === "tunnel"
+                                ? tunnelRow(row, { ...props, reorder })
+                                : serverRow(row, { ...props, reorder })
+                            }
+                          </ServiceReorderRow>
+                        </div>
+                      );
+                    }
+                  }
+                })}
+              </ReorderList>
             </div>
           )}
         </>
@@ -532,6 +566,10 @@ interface ServiceRowProps {
   rename?: InlineRenameInputProps;
   /** The service was just saved from its editor (#8029). */
   justSaved?: boolean;
+  /** The shared reorder row (#9278). */
+  reorder?: ReorderRow;
+  /** Where its menu moves it (#9278); none on a chained hop. */
+  place?: ServiceRowPlace;
 }
 
 function rowLabel(row: ServiceRow): string {

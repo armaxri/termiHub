@@ -17,7 +17,8 @@
 //! ```json
 //! {
 //!   "tunnels": [ TunnelConfig, ... ],        // the saved configs
-//!   "states":  { "<tunnelId>": TunnelState } // live status + error + stats
+//!   "states":  { "<tunnelId>": TunnelState }, // live status + error + stats
+//!   "userOrder": bool                          // the user ordered them (#9278)
 //! }
 //! ```
 //!
@@ -38,6 +39,7 @@
 //! | `tunnel.start`     | `{ "id": "…" }`    | start a tunnel (async; result as diffs)  |
 //! | `tunnel.stop`      | `{ "id": "…" }`    | stop an active tunnel                     |
 //! | `tunnel.reconnect` | `{ "id": "…" }`    | force stop-then-start (async)            |
+//! | `tunnel.reorder`   | `{ "ids": […] }`   | store the user's order (#9278)           |
 //! | `tunnel.startForConnection` | `{ "connectionId": "…" }` | start the connection's `startWithConnection` tunnels (async) |
 //!
 //! Per the substrate contract the result of an intent is never returned inline —
@@ -85,7 +87,9 @@ pub fn tunnel_view_from(tunnels: Vec<TunnelConfig>, states: Vec<TunnelState>) ->
 pub fn build_tunnel_view<R: tauri::Runtime>(manager: &TunnelManager<R>) -> Value {
     let tunnels = manager.get_tunnels().unwrap_or_default();
     let states = manager.get_statuses().unwrap_or_default();
-    tunnel_view_from(tunnels, states)
+    let mut view = tunnel_view_from(tunnels, states);
+    view["userOrder"] = Value::Bool(manager.user_order());
+    view
 }
 
 /// Publish the `tunnels` region from managed state, fanning a diff out to every
@@ -270,6 +274,17 @@ pub fn register_tunnel_intents(registry: &mut HandlerRegistry, app_handle: AppHa
         Ok(publish_region(&manager, projector))
     });
 
+    // The user's order in the Services sidebar (#9278): the full id order.
+    let handle = app_handle.clone();
+    registry.route("tunnel.reorder", move |intent, projector| {
+        let ids = id_list(intent)?;
+        let manager = manager_of(&handle)?;
+        manager
+            .reorder_tunnels(&ids)
+            .map_err(|e| ("save_failed".to_string(), e.to_string()))?;
+        Ok(publish_region(&manager, projector))
+    });
+
     let handle = app_handle.clone();
     registry.route("tunnel.start", move |intent, _projector| {
         let id = tunnel_id(intent)?;
@@ -359,6 +374,12 @@ fn tunnel_id(intent: &Intent) -> Result<String, (String, String)> {
         .and_then(Value::as_str)
         .map(str::to_string)
         .ok_or_else(|| ("bad_payload".to_string(), "missing tunnel id".to_string()))
+}
+
+/// Extract the required `ids` string list from an intent payload.
+fn id_list(intent: &Intent) -> Result<Vec<String>, (String, String)> {
+    serde_json::from_value(intent.payload.get("ids").cloned().unwrap_or(Value::Null))
+        .map_err(|_| ("bad_payload".to_string(), "missing tunnel ids".to_string()))
 }
 
 /// Extract the required, non-empty `connectionId` string from an intent payload.

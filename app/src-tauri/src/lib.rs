@@ -1120,6 +1120,7 @@ pub fn run() -> anyhow::Result<()> {
             // Embedded servers
             commands::embedded_servers::save_embedded_server,
             commands::embedded_servers::delete_embedded_server,
+            commands::embedded_servers::reorder_embedded_servers,
             commands::embedded_servers::get_embedded_server_activity,
             commands::embedded_servers::clear_embedded_server_activity,
             commands::embedded_servers::start_embedded_server,

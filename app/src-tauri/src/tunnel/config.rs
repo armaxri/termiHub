@@ -290,6 +290,15 @@ impl TunnelState {
 pub struct TunnelStore {
     pub version: String,
     pub tunnels: Vec<TunnelConfig>,
+    /// The user has put the tunnels in an order of their own (#9278): the list
+    /// shows them in stored order. A file from before that shows them by name,
+    /// as the sidebar always did, until the user first moves one.
+    #[serde(
+        rename = "userOrder",
+        default,
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub user_order: bool,
     /// Unknown top-level keys, preserved verbatim for forward compatibility.
     #[serde(flatten, default)]
     pub extra: serde_json::Map<String, serde_json::Value>,
@@ -334,6 +343,7 @@ impl Default for TunnelStore {
         Self {
             version: Self::CURRENT_VERSION.to_string(),
             tunnels: Vec::new(),
+            user_order: false,
             extra: serde_json::Map::new(),
         }
     }
@@ -471,6 +481,7 @@ mod tests {
     fn tunnel_store_serde_round_trip() {
         let store = TunnelStore {
             version: "1".to_string(),
+            user_order: false,
             extra: Default::default(),
             tunnels: vec![TunnelConfig {
                 description: None,

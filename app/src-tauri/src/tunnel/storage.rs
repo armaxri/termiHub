@@ -128,6 +128,7 @@ mod tests {
 
         let good = TunnelStore {
             version: "1".to_string(),
+            user_order: false,
             extra: Default::default(),
             tunnels: vec![TunnelConfig {
                 description: None,

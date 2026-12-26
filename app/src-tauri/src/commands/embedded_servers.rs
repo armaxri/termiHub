@@ -20,6 +20,19 @@ pub struct NetworkInterface {
     pub addr: String,
 }
 
+/// Put the file servers in the given id order, the user's order in the
+/// Services sidebar (#9278). New servers are added at the end.
+#[tauri::command]
+pub async fn reorder_embedded_servers(
+    server_ids: Vec<String>,
+    app_handle: AppHandle,
+) -> Result<(), TerminalError> {
+    off_main_thread(app_handle, move |manager| {
+        manager.reorder_configs(&server_ids)
+    })
+    .await
+}
+
 /// Return all local IPv4 network interfaces suitable for use as a bind address.
 ///
 /// Always includes the loopback (`127.0.0.1`) entry first and an

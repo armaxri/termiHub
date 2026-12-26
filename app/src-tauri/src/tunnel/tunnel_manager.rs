@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use termihub_core::util::quote_name::quote_name;
+use termihub_core::util::reorder::reorder_by_ids;
 
 use anyhow::{Context, Result};
 use chrono::{DateTime, Local};
@@ -557,6 +558,15 @@ impl<R: Runtime> TunnelManager<R> {
         Ok(store.tunnels.clone())
     }
 
+    /// Whether the user has put the tunnels in an order of their own (#9278);
+    /// until then the sidebar shows them by name.
+    pub fn user_order(&self) -> bool {
+        self.tunnel_configs
+            .lock()
+            .map(|store| store.user_order)
+            .unwrap_or(false)
+    }
+
     /// The id of the companion tunnel linked to `parent_id`, if a chained
     /// desktop hop exists for it (#2597). `None` when the tunnel is unchained or
     /// is itself a companion.
@@ -602,6 +612,39 @@ impl<R: Runtime> TunnelManager<R> {
         if moved {
             self.stop_tunnel(&id)?;
         }
+        Ok(())
+    }
+
+    /// Put the tunnels in the order of `ids`, the user's order in the Services
+    /// sidebar (#9278), and persist it. From then on the list shows the stored
+    /// order; tunnels not named keep their order after the named ones.
+    pub fn reorder_tunnels(&self, ids: &[String]) -> Result<(), TerminalError> {
+        self.update_store(|next| {
+            let moved = reorder_by_ids(&mut next.tunnels, ids, |t| t.id.as_str());
+            let first = !next.user_order;
+            next.user_order = true;
+            moved || first
+        })
+    }
+
+    /// Apply `change` to a copy of the store and persist it when it says it
+    /// changed something; memory is updated only after the write succeeded.
+    fn update_store(
+        &self,
+        change: impl FnOnce(&mut TunnelStore) -> bool,
+    ) -> Result<(), TerminalError> {
+        let mut store = self
+            .tunnel_configs
+            .lock()
+            .map_err(|e| TerminalError::TunnelError(format!("Lock error: {}", e)))?;
+        let mut next = store.clone();
+        if !change(&mut next) {
+            return Ok(());
+        }
+        self.storage
+            .save(&next)
+            .map_err(|e| TerminalError::TunnelError(format!("Failed to save tunnels: {}", e)))?;
+        *store = next;
         Ok(())
     }
 
@@ -4253,3 +4296,7 @@ mod agent_tests;
 #[cfg(test)]
 #[path = "tunnel_manager_desktop_tests.rs"]
 mod desktop_tests;
+
+#[cfg(test)]
+#[path = "tunnel_manager_order_tests.rs"]
+mod order_tests;

@@ -230,6 +230,7 @@ mod tests {
         };
         let store = EmbeddedServerStore {
             version: "1".to_string(),
+            user_order: false,
             extra: Default::default(),
             servers: vec![server("a"), server("b")],
         };
@@ -286,6 +287,7 @@ mod tests {
 
         let store = EmbeddedServerStore {
             version: "1".to_string(),
+            user_order: false,
             extra: Default::default(),
             servers: vec![EmbeddedServerConfig {
                 temporary: false,
@@ -380,6 +382,7 @@ mod tests {
 
         let good = EmbeddedServerStore {
             version: "1".to_string(),
+            user_order: false,
             extra: Default::default(),
             servers: vec![EmbeddedServerConfig {
                 temporary: false,

@@ -39,6 +39,7 @@ use anyhow::{Context, Result};
 use tauri::{AppHandle, Manager, Runtime, Wry};
 use termihub_core::service::drain_broadcast;
 use termihub_core::util::entry_extra::{upsert_keeping_extra, without_extra};
+use termihub_core::util::reorder::reorder_by_ids;
 use termihub_core::util::service_cause::ServiceCause;
 use termihub_core::util::service_host::{HostChoice, ServiceHost};
 
@@ -296,6 +297,46 @@ impl<R: Runtime> EmbeddedServerManager<R> {
                 }
                 self.keep_for_undo(index, config, secrets);
             }
+        }
+        self.announce();
+        Ok(())
+    }
+
+    /// Whether the user has put the servers in an order of their own (#9278);
+    /// until then the sidebar shows them by name.
+    pub fn user_order(&self) -> bool {
+        self.lock_configs()
+            .map(|store| store.user_order)
+            .unwrap_or(false)
+    }
+
+    /// Put the servers in the order of `ids`, the user's order in the Services
+    /// sidebar (#9278), and persist it. From then on the list shows the stored
+    /// order; servers not named keep their order after the named ones.
+    pub fn reorder_configs(&self, ids: &[String]) -> Result<(), TerminalError> {
+        self.update_store(|next| {
+            let moved = reorder_by_ids(&mut next.servers, ids, |s| s.id.as_str());
+            let first = !next.user_order;
+            next.user_order = true;
+            Ok(moved || first)
+        })
+    }
+
+    /// Apply `change` to a copy of the store and, when it says it changed
+    /// something, persist it and show it in every window. The store is
+    /// unchanged when the change or the write fails.
+    fn update_store(
+        &self,
+        change: impl FnOnce(&mut EmbeddedServerStore) -> Result<bool, String>,
+    ) -> Result<(), TerminalError> {
+        {
+            let mut store = self.lock_configs()?;
+            let mut next = store.clone();
+            if !change(&mut next).map_err(TerminalError::EmbeddedServerError)? {
+                return Ok(());
+            }
+            self.persist(&next)?;
+            *store = next;
         }
         self.announce();
         Ok(())
@@ -1916,3 +1957,7 @@ mod state_tests;
 #[cfg(test)]
 #[path = "server_manager_cancel_tests.rs"]
 mod cancel_tests;
+
+#[cfg(test)]
+#[path = "server_manager_order_tests.rs"]
+mod order_tests;

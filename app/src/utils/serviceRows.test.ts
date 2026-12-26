@@ -89,21 +89,21 @@ describe("the order", () => {
     entry("bad", { health: "error" }),
   ];
 
-  it("has what needs the user first, each part by name", () => {
+  it("has what needs the user first, each part in the user's order (#9278)", () => {
     const step = { nextSteps: [{ id: "unlock" as const, label: "Unlock" }] };
     const all = [...entries, entry("locked", { health: "waiting", model: step })];
-    expect(rows(all)).toEqual(["tunnel 6", "bad", "doubt", "locked", "again", "ok", "wait"]);
+    expect(rows(all)).toEqual(["tunnel 6", "doubt", "bad", "locked", "ok", "wait", "again"]);
   });
 
   it("puts one that runs but fails after the problems, before the rest (#8499)", () => {
     const all = [...entries, entry("fails", { health: "failing" })];
-    expect(rows(all)).toEqual(["tunnel 6", "bad", "doubt", "fails", "again", "ok", "wait"]);
+    expect(rows(all)).toEqual(["tunnel 6", "doubt", "bad", "fails", "ok", "wait", "again"]);
     expect(rows(all, { only: "failing" })).toEqual(["tunnel 1 of 6", "fails"]);
   });
 
-  it("sorts numbers in names as numbers", () => {
+  it("keeps the order it is given: the user's (#9278)", () => {
     const some = ["Build 10", "build 2"].map((name) => entry(name, { model: { name } }));
-    expect(rows(some)).toEqual(["tunnel 2", "build 2", "Build 10"]);
+    expect(rows(some)).toEqual(["tunnel 2", "Build 10", "build 2"]);
   });
 
   it("does not change under the pointer, and takes new rows at the end", () => {

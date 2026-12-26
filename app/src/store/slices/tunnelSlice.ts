@@ -23,6 +23,8 @@ import {
   type ServiceScreen,
 } from "../serviceFailureToasts";
 import { quotedOr } from "@/utils/failureTitles";
+import { reorderAndPersist } from "@/store/listReorder";
+import { inShownOrder } from "@/utils/serviceOrder";
 
 /** The projection region id for the SSH-tunnels domain (twin of the Rust const). */
 const TUNNELS_REGION = "tunnels";
@@ -36,6 +38,8 @@ const TUNNELS_REGION = "tunnels";
 interface TunnelsView {
   tunnels: TunnelConfig[];
   states: Record<string, TunnelState>;
+  /** The user put the tunnels in an order of their own (#9278); else by name. */
+  userOrder?: boolean;
 }
 
 // In-flight guards for tunnel start/stop (GAP 4, #1141). A rapid double-click on
@@ -269,6 +273,12 @@ export interface TunnelSlice {
    * toast — the session's own "Connected" toast is the user-facing signal.
    */
   startConnectionTunnels: (connectionId: string) => Promise<void>;
+  /**
+   * Move a tunnel in the user's order and store it (#9278): the shared
+   * `reorderAndPersist`, so the new order shows at once and comes back on a
+   * failure. New tunnels are added at the end.
+   */
+  reorderTunnels: (oldIndex: number, newIndex: number) => Promise<void>;
 }
 
 /** Re-create deleted tunnel configs in order (the Undo of a delete, #5158). */
@@ -313,7 +323,10 @@ export const createTunnelSlice: StateCreator<AppState, [], [], TunnelSlice> = (s
         resolveFirstConnectToasts(get().tunnelStates, nextStates, view.tunnels ?? [], get());
         // A failure toast ends once its tunnel runs, or is gone (#6248).
         clearFailuresOfRunning("tunnel", nextStates, "connected");
-        set({ tunnels: view.tunnels ?? [], tunnelStates: nextStates });
+        set({
+          tunnels: inShownOrder(view.tunnels ?? [], view.userOrder),
+          tunnelStates: nextStates,
+        });
       });
       await client.start();
       _client = client;
@@ -323,6 +336,20 @@ export const createTunnelSlice: StateCreator<AppState, [], [], TunnelSlice> = (s
       set({ tunnelsLoaded: true });
     }
   },
+
+  reorderTunnels: (oldIndex, newIndex) =>
+    reorderAndPersist(
+      {
+        current: () => get().tunnels,
+        apply: (tunnels) => set({ tunnels }),
+        persist: async (ids) => {
+          const ack = await dispatchTunnelIntent("tunnel.reorder", { ids });
+          throwIfRejected(ack, "store the tunnel order");
+        },
+        thing: "tunnel",
+      },
+      { oldIndex, newIndex }
+    ),
 
   saveTunnel: async (config) => {
     // Create or edit: `tunnel.create` upserts. The updated list arrives as a

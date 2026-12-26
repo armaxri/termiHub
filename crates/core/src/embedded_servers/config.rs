@@ -321,6 +321,15 @@ pub struct EmbeddedServerStore {
     #[serde(default = "legacy_version")]
     pub version: String,
     pub servers: Vec<EmbeddedServerConfig>,
+    /// The user has put the servers in an order of their own (#9278): the list
+    /// shows them in stored order. A file from before that shows them by name,
+    /// as the sidebar always did, until the user first moves one.
+    #[serde(
+        rename = "userOrder",
+        default,
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub user_order: bool,
     /// Unknown top-level fields, carried through a load/save round trip
     /// verbatim so an older build never drops what a newer one wrote (#3946).
     #[serde(flatten, default)]
@@ -351,6 +360,7 @@ impl Default for EmbeddedServerStore {
         Self {
             version: Self::CURRENT_VERSION.to_string(),
             servers: Vec::new(),
+            user_order: false,
             extra: serde_json::Map::new(),
         }
     }

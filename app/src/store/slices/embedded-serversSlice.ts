@@ -6,7 +6,10 @@ import {
   restoreEmbeddedServer as apiRestoreEmbeddedServer,
   startEmbeddedServer as apiStartEmbeddedServer,
   stopEmbeddedServer as apiStopEmbeddedServer,
+  reorderEmbeddedServers as apiReorderEmbeddedServers,
 } from "@/services/embeddedServerApi";
+import { reorderAndPersist } from "@/store/listReorder";
+import { inShownOrder } from "@/utils/serviceOrder";
 import { EmbeddedServerConfig, ServerState as EmbeddedServerState } from "@/types/embeddedServer";
 import { createTransport, ProjectionClient } from "@/services/transport";
 import { toast } from "@/components/ui";
@@ -28,6 +31,8 @@ const SERVICES_REGION = "services";
 interface ServicesView {
   servers: EmbeddedServerConfig[];
   states: Record<string, EmbeddedServerState>;
+  /** The user put the servers in an order of their own (#9278); else by name. */
+  userOrder?: boolean;
 }
 
 let _client: ProjectionClient | null = null;
@@ -51,6 +56,11 @@ export interface EmbeddedServersSlice {
   stopEmbeddedServer: (serverId: string) => Promise<void>;
   /** Stop a running server and start it again. */
   restartEmbeddedServer: (serverId: string) => Promise<void>;
+  /**
+   * Move a server in the user's order and store it (#9278), the shared
+   * `reorderAndPersist`. New servers are added at the end.
+   */
+  reorderEmbeddedServers: (oldIndex: number, newIndex: number) => Promise<void>;
 }
 
 export const createEmbeddedServersSlice: StateCreator<AppState, [], [], EmbeddedServersSlice> = (
@@ -69,7 +79,10 @@ export const createEmbeddedServersSlice: StateCreator<AppState, [], [], Embedded
       client.onChange((state) => {
         const view = (state.view ?? {}) as Partial<ServicesView>;
         const states = view.states ?? {};
-        set({ embeddedServers: view.servers ?? [], embeddedServerStates: states });
+        set({
+          embeddedServers: inShownOrder(view.servers ?? [], view.userOrder),
+          embeddedServerStates: states,
+        });
         // A failure toast ends once its server runs, or is gone (#6248).
         clearFailuresOfRunning("fileServer", states, "running");
       });
@@ -81,6 +94,17 @@ export const createEmbeddedServersSlice: StateCreator<AppState, [], [], Embedded
       set({ embeddedServersLoaded: true });
     }
   },
+
+  reorderEmbeddedServers: (oldIndex, newIndex) =>
+    reorderAndPersist(
+      {
+        current: () => get().embeddedServers,
+        apply: (embeddedServers) => set({ embeddedServers }),
+        persist: apiReorderEmbeddedServers,
+        thing: "file server",
+      },
+      { oldIndex, newIndex }
+    ),
 
   saveEmbeddedServer: async (config) => {
     try {

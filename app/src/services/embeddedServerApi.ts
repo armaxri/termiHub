@@ -11,6 +11,11 @@ export async function saveEmbeddedServer(config: EmbeddedServerConfig): Promise<
   await invoke("save_embedded_server", { config });
 }
 
+/** Store the user's order of the file servers: the full id order (#9278). */
+export async function reorderEmbeddedServers(serverIds: string[]): Promise<void> {
+  await invoke("reorder_embedded_servers", { serverIds });
+}
+
 /** Delete an embedded server configuration by ID. */
 export async function deleteEmbeddedServer(serverId: string): Promise<void> {
   await invoke("delete_embedded_server", { serverId });

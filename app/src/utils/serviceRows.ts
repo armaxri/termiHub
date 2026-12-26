@@ -84,6 +84,8 @@ export interface EntryRow {
   underAgent: boolean;
   /** It stands in the section of this offline agent, a level deeper (#9279). */
   inAgent?: string;
+  /** The folder of its group it shows in; absent or `null` at the group's top (#9278). */
+  folderId?: string | null;
 }
 
 export type ServiceRow = GroupRow | AgentRow | EntryRow;
@@ -167,7 +169,7 @@ export function needsLook(model: ServiceModel): boolean {
   return lookRank(model) < 2;
 }
 
-/** What needs a look first, each part by name; `held` keeps what is on screen. */
+/** What needs a look first, each part in the user's order (#9278); `held` keeps what is on screen. */
 function ordered(units: readonly Unit[], held: readonly string[] | null | undefined): Unit[] {
   if (held) {
     const at = (unit: Unit) => {
@@ -177,12 +179,8 @@ function ordered(units: readonly Unit[], held: readonly string[] | null | undefi
     return [...units].sort((a, b) => at(a) - at(b));
   }
   const rank = (unit: Unit) => Math.min(...unit.map(({ model }) => lookRank(model)));
-  return [...units].sort(
-    (a, b) =>
-      rank(a) - rank(b) ||
-      SERVICE_GROUPS.indexOf(a[0].model.kind) - SERVICE_GROUPS.indexOf(b[0].model.kind) ||
-      compareNames(a[0].model.name, b[0].model.name)
-  );
+  // Stable: within a rank the units keep the stored order they came in.
+  return [...units].sort((a, b) => rank(a) - rank(b));
 }
 
 /** The filter that applies: a number that is gone shows all rows again. */
