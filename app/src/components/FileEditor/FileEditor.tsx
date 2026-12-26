@@ -2047,6 +2047,22 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
   // Keep saveRef up to date for Monaco keybinding
   saveRef.current = () => void handleSave();
 
+  // Revert to saved (#9233): the banner's undoable reload, offered while the
+  // buffer is dirty and the file can be read; otherwise the reason why not.
+  const revertRef = useRef({ run: () => {}, offReason: null as string | null });
+  revertRef.current = {
+    run: () => void handleReloadFromDisk(),
+    offReason: isUnsavedScratch
+      ? "This file isn't saved yet"
+      : remoteLinkDown
+        ? "Unavailable: the connection was lost"
+        : fileGone
+          ? `${fileName} was deleted or moved`
+          : !isDirty
+            ? "No unsaved changes"
+            : null,
+  };
+
   // The bulk close dialogs save this editor through the same save as its
   // own "Save and close" (#9148).
   useEditorSave(tabId, async () => saveResult(await handleSave()));
@@ -2197,6 +2213,8 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
       unregisterCommandsRef.current?.();
       commandTargetRef.current = createEditorCommandTarget(tabId, editor, {
         save: () => void saveRef.current(),
+        revert: () => revertRef.current.run(),
+        revertUnavailableReason: () => revertRef.current.offReason,
         isSuperseded: () => supersededRef.current,
       });
       unregisterCommandsRef.current = registerEditorCommandTarget(commandTargetRef.current);

@@ -53,6 +53,8 @@ function fakeTarget(tabId: string, superseded = false) {
     isSuperseded: () => superseded,
     runMonacoCommand: vi.fn(),
     save: vi.fn(),
+    revert: vi.fn(),
+    revertUnavailableReason: vi.fn((): string | null => null),
   } satisfies EditorCommandTarget;
   return { target, node, input };
 }
@@ -96,7 +98,13 @@ afterEach(() => {
 });
 
 describe("editor commands in the command palette (#8666)", () => {
-  const EDITOR_IDS = ["editor-save", "editor-find", "editor-replace", "editor-go-to-line"];
+  const EDITOR_IDS = [
+    "editor-save",
+    "editor-find",
+    "editor-replace",
+    "editor-go-to-line",
+    "editor-revert",
+  ];
 
   it("lists Save, Find, Replace and Go to line while an editor tab is active", () => {
     const tabId = addActiveTab("editor");
@@ -107,7 +115,25 @@ describe("editor commands in the command palette (#8666)", () => {
       ["editor-find", "Find in file", "Ctrl+F", true],
       ["editor-replace", "Replace in file", "Ctrl+H", true],
       ["editor-go-to-line", "Go to line…", "Ctrl+G", true],
+      ["editor-revert", "Revert to saved", null, true],
     ]);
+  });
+
+  it("offers Revert to saved only while the editor can revert, and says why not (#9233)", () => {
+    const tabId = addActiveTab("editor");
+    const { target } = fakeTarget(tabId);
+    register(target);
+    target.revertUnavailableReason.mockReturnValue("No unsaved changes");
+    const off = buildCommands().find((c) => c.id === "editor-revert")!;
+    expect([off.available, off.unavailableReason]).toEqual([false, "No unsaved changes"]);
+    runOnActiveEditor("editor-revert");
+    expect(target.revert).not.toHaveBeenCalled();
+
+    target.revertUnavailableReason.mockReturnValue(null);
+    const on = buildCommands().find((c) => c.id === "editor-revert")!;
+    expect([on.available, on.unavailableReason]).toEqual([true, undefined]);
+    on.run();
+    expect(target.revert).toHaveBeenCalledTimes(1);
   });
 
   it("leaves them out while a terminal is active", () => {
@@ -189,7 +215,9 @@ describe("editor keys (#8666)", () => {
 
   it("needs a modifier on every default (the terminal keeps program keys)", () => {
     for (const binding of DEFAULT_BINDINGS.filter((b) => b.scope === "editor")) {
-      for (const combo of [binding.macDefault, binding.winLinuxDefault] as KeyCombo[]) {
+      // Revert to saved ships unbound (#9233); a key it gets needs a modifier.
+      for (const combo of [binding.macDefault, binding.winLinuxDefault] as (KeyCombo | null)[]) {
+        if (!combo) continue;
         expect(combo.ctrl || combo.meta || combo.alt, binding.action).toBe(true);
       }
     }
@@ -227,7 +255,10 @@ describe("editor keys in the docs (#8666)", () => {
     const guide = readFileSync(resolve(DOCS, "user-guide.md"), "utf8");
     const start = guide.indexOf("## Built-in Editor");
     const section = guide.slice(start, guide.indexOf("\n## ", start + 1));
-    for (const binding of DEFAULT_BINDINGS.filter((b) => b.scope === "editor")) {
+    // Revert to saved ships unbound (#9233): the guide names it, with no key.
+    const bound = DEFAULT_BINDINGS.filter((b) => b.scope === "editor" && b.macDefault !== null);
+    expect(section).toContain("**Revert to saved**");
+    for (const binding of bound) {
       expect(section).toContain(formatComboForDisplay(binding.macDefault as KeyCombo, true));
       expect(section).toContain(formatComboForDisplay(binding.winLinuxDefault as KeyCombo, false));
     }

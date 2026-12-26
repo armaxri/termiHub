@@ -30,6 +30,8 @@ function activateEditorTab(): () => void {
     isSuperseded: () => false,
     runMonacoCommand: () => {},
     save: () => {},
+    revert: () => {},
+    revertUnavailableReason: () => null,
   });
 }
 
