@@ -390,6 +390,16 @@ export interface WindowCloseDirtyEditor {
   clearedSecrets?: string[];
 }
 
+/**
+ * What a close would lose, row by row (#9148): the sessions it ends and the
+ * unsaved editors it discards. Every close dialog draws these rows with the
+ * shared loss list, so the loss reads the same whichever way the close began.
+ */
+export interface CloseLossRows {
+  sessions: WindowCloseSessionRow[];
+  editors: WindowCloseDirtyEditor[];
+}
+
 /** One tab without a session or unsaved changes in a closing window (#4501). */
 export interface WindowCloseOtherTab {
   tabId: string;

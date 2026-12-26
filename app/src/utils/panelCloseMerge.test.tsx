@@ -78,7 +78,7 @@ describe("closing a split offers a merge (#6750)", () => {
     });
     const dialog = q("confirm-session-close-dialog");
     expect(dialog?.textContent).toContain(
-      "Closing this panel will close 2 tabs and end 2 live sessions. Merging them into the left panel instead keeps every session."
+      "Merge them into the left panel to keep everything, or close and lose what's marked below."
     );
     expect(q("confirm-dialog-confirm")?.textContent).toContain("Merge into left panel");
     expect(q("confirm-dialog-alternate")?.textContent).toContain("Close and end 2 sessions");

@@ -72,6 +72,7 @@ function seedTabs(sessionIds: string[], extra: TerminalTab[] = []) {
 }
 
 const q = (testId: string) => document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+const qa = (testId: string) => document.querySelectorAll<HTMLElement>(`[data-testid="${testId}"]`);
 
 function render() {
   act(() => root.render(<ConfirmWorkspaceLaunchDialog />));
@@ -108,12 +109,13 @@ describe("requestLaunchWorkspace + ConfirmWorkspaceLaunchDialog", () => {
     act(() => useAppStore.getState().requestLaunchWorkspace("ws-1"));
 
     expect(launch).not.toHaveBeenCalled();
-    expect(useAppStore.getState().pendingWorkspaceLaunch).toEqual({
+    expect(useAppStore.getState().pendingWorkspaceLaunch).toMatchObject({
       id: "ws-1",
       name: "Dev Setup",
-      loss: { liveCount: 2, runningCount: 0, dirtyNames: [] },
+      loss: { liveCount: 2, runningCount: 0, rows: { editors: [] } },
     });
-    expect(q("confirm-launch-workspace-dialog")?.textContent).toContain("end 2 live sessions");
+    // The shared loss list names each session that ends (#9148).
+    expect(qa("close-loss-session-row")).toHaveLength(2);
   });
 
   it("launches directly with no prompt when nothing would be lost", () => {
@@ -162,13 +164,14 @@ describe("requestLaunchWorkspace + ConfirmWorkspaceLaunchDialog", () => {
     expect(useAppStore.getState().pendingWorkspaceLaunch?.loss).toEqual({
       liveCount: 0,
       runningCount: 0,
-      dirtyNames: ["notes.md"],
+      rows: { sessions: [], editors: [{ tabId: "e1", title: "notes.md" }] },
     });
     const dialog = q("confirm-launch-workspace-dialog");
     expect(dialog?.textContent).toContain("Discard unsaved changes?");
     expect(dialog?.textContent).toContain(
-      "Launching “Dev Setup” replaces your current layout. It will discard unsaved changes in “notes.md”."
+      "Launching “Dev Setup” replaces your current layout and loses what's marked below."
     );
+    expect(q("close-loss-editor-row")?.textContent).toContain("notes.md");
   });
 
   it("cancelling over an unsaved editor discards nothing (#8542)", () => {
@@ -193,9 +196,8 @@ describe("requestLaunchWorkspace + ConfirmWorkspaceLaunchDialog", () => {
 
     const dialog = q("confirm-launch-workspace-dialog");
     expect(dialog?.textContent).toContain("End sessions and discard changes?");
-    expect(dialog?.textContent).toContain(
-      "It will end 2 live sessions and discard unsaved changes in “notes.md”."
-    );
+    expect(qa("close-loss-session-row")).toHaveLength(2);
+    expect(q("close-loss-editor-row")?.textContent).toContain("notes.md");
   });
 
   it("offers Save layout first, which launches once the layout is saved (#8542)", async () => {
@@ -210,7 +212,7 @@ describe("requestLaunchWorkspace + ConfirmWorkspaceLaunchDialog", () => {
     render();
     act(() => useAppStore.getState().requestLaunchWorkspace("ws-1"));
 
-    act(() => q("confirm-launch-workspace-alternate")!.click());
+    act(() => q("confirm-launch-workspace-save-layout")!.click());
 
     // The confirm steps aside for the save dialog.
     expect(q("confirm-launch-workspace-dialog")).toBeNull();
@@ -235,7 +237,7 @@ describe("requestLaunchWorkspace + ConfirmWorkspaceLaunchDialog", () => {
     seedTabs(["sess-a"]);
     render();
     act(() => useAppStore.getState().requestLaunchWorkspace("ws-1"));
-    act(() => q("confirm-launch-workspace-alternate")!.click());
+    act(() => q("confirm-launch-workspace-save-layout")!.click());
 
     const cancel = Array.from(q("save-workspace-dialog")!.querySelectorAll("button")).find(
       (b) => b.textContent === "Cancel"

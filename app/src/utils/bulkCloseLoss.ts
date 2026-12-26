@@ -1,13 +1,12 @@
 /**
- * What a bulk close loses, and its wording (#8440, #8542). Every multi-tab
- * close (a tab group, a panel, other groups) and the layout-replace confirm (a
- * workspace launch) assess their tabs and build their body here, so they
- * count alike and read alike.
+ * What a bulk close loses (#8440, #8542, #9148). Every multi-tab close (a tab
+ * group, a panel, other groups, several tabs) and the layout-replace confirm
+ * (a workspace launch) assess their tabs here, so they count alike, and take
+ * their rows for the shared loss list from here, so they read alike.
  *
  * It never reads the root store: the caller passes the maps it holds, so a
  * store slice can use it without importing the root store (#2881).
  */
-import { joinWordsCapped, quoteName } from "@/utils/joinWords";
 import { currentSettingsView } from "@/store/settingsBridge";
 import { currentSessionView, effectiveExitedMap } from "@/store/sessionBridge";
 import {
@@ -19,6 +18,9 @@ import {
 import { settingsAskBeforeClose, type TabCloseTrigger } from "@/utils/closeConfirm";
 import type { ProbedActivity } from "@/utils/foregroundProbe";
 import type { TerminalTab } from "@/types/terminal";
+import type { CloseLossRows, WindowCloseSessionRow } from "@/types/window";
+import type { CommandActivity } from "@/services/commandMarks";
+import { sessionActivity } from "@/utils/windowClose";
 import { currentWorkflowRunView } from "@/store/workflowRunBridge";
 import { runningAutomationsOnTabs } from "@/utils/automationTabBadge";
 import type { MacroPlaybackState } from "@/store/appStore";
@@ -31,6 +33,8 @@ export interface BulkCloseAssessment {
   runningCount: number;
   dirtyCount: number;
   prompt: boolean;
+  /** The sessions that end and the editors discarded, for the shared loss list (#9148). */
+  rows: CloseLossRows;
 }
 
 /** The store maps {@link assessTabsLoss} reads. */
@@ -81,15 +85,18 @@ export function assessTabsLoss(
   let liveCount = 0;
   let runningCount = 0;
   let confirmLive = false;
+  const sessionRows: WindowCloseSessionRow[] = [];
   for (const tab of tabs) {
     const liveness = tabSessionLiveness(tab, maps);
     if (!livenessEndsSession(liveness)) continue;
-    const activity = tabSessionActivity(tab.id, liveness, probed).state;
+    const activity = tabSessionActivity(tab.id, liveness, probed);
     liveCount += 1;
-    if (activity === "running") runningCount += 1;
-    if (settingsAskBeforeClose(settings, trigger, activity)) confirmLive = true;
+    if (activity.state === "running") runningCount += 1;
+    if (settingsAskBeforeClose(settings, trigger, activity.state)) confirmLive = true;
+    sessionRows.push(endedSessionRow(tab, activity));
   }
-  const dirtyCount = dirtyEditorTabs(tabs, editorDirtyTabs).length;
+  const dirty = dirtyEditorTabs(tabs, editorDirtyTabs);
+  const dirtyCount = dirty.length;
   // A run stops with its tab (#9028): that asks whatever the close-confirm
   // choice, as a window close with a run does.
   const automationCount = runningAutomationsOnTabs(
@@ -103,43 +110,28 @@ export function assessTabsLoss(
     runningCount,
     dirtyCount,
     prompt: confirmLive || dirtyCount > 0 || automationCount > 0,
+    rows: {
+      sessions: sessionRows,
+      editors: dirty.map((tab) => ({ tabId: tab.id, title: tab.title })),
+    },
   };
 }
 
 /**
- * The losses of a close: "stop J automations", "stop N running programs",
- * "end M live sessions", "discard K unsaved editors", omitting a zero count. Running programs are
- * counted apart from the idle sessions (#6751), so a close that stops a build
- * reads differently from one that only ends idle prompts.
- *
- * With `dirtyNames` (#8542), the unsaved editors are named instead of counted:
- * "discard unsaved changes in “notes.md”", cut after a few names.
+ * The loss list's row for a session a bulk close ends (#9148), with what runs
+ * in it when known.
  */
-export function lossParts(
-  liveCount: number,
-  dirtyCount: number,
-  runningCount = 0,
-  dirtyNames?: readonly string[],
-  automationCount = 0
-): string[] {
-  const parts: string[] = [];
-  // As the window close says it (#9028): "stop 1 automation".
-  if (automationCount > 0) {
-    parts.push(`stop ${automationCount} automation${automationCount === 1 ? "" : "s"}`);
-  }
-  const running = Math.min(runningCount, liveCount);
-  const otherLive = liveCount - running;
-  if (running > 0) {
-    parts.push(`stop ${running} running program${running === 1 ? "" : "s"}`);
-  }
-  if (otherLive > 0) {
-    const other = running > 0 ? "other " : "";
-    parts.push(`end ${otherLive} ${other}live session${otherLive === 1 ? "" : "s"}`);
-  }
-  if (dirtyNames && dirtyNames.length > 0) {
-    parts.push(`discard unsaved changes in ${joinWordsCapped(dirtyNames.map(quoteName))}`);
-  } else if (dirtyCount > 0) {
-    parts.push(`discard ${dirtyCount} unsaved editor${dirtyCount === 1 ? "" : "s"}`);
-  }
-  return parts;
+export function endedSessionRow(
+  tab: TerminalTab,
+  activity?: CommandActivity
+): WindowCloseSessionRow {
+  return {
+    tabId: tab.id,
+    sessionId: tab.sessionId ?? null,
+    title: tab.title,
+    connectionType: tab.connectionType,
+    contentType: tab.contentType,
+    outcome: "terminate",
+    ...(activity ? { activity: sessionActivity(activity) } : {}),
+  };
 }

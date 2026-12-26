@@ -9,8 +9,11 @@ import { closeConfirmWithout, resolveCloseConfirm } from "@/utils/closeConfirm";
 import { mergePanel, mergeTabGroups } from "@/utils/panelMove";
 import { closeTabGroupsNow } from "@/utils/tabGroupCloseGuard";
 import type { SessionCloseConfirmRequest } from "@/types/terminal";
-import { joinWords, joinWordsCapped, quoteName } from "@/utils/joinWords";
-import { lossParts } from "@/utils/bulkCloseLoss";
+import { joinWordsCapped, quoteName } from "@/utils/joinWords";
+import { windowCloseEndLabel } from "@/utils/windowClose";
+import { CloseLossList } from "./CloseLossList";
+import { useCloseLossSaves } from "./useCloseLossSaves";
+import { SavesIncompleteError, saveAllLabel } from "./closeLossSaveAll";
 
 /**
  * Confirmation dialog shown before tearing down a live session by closing a tab
@@ -34,15 +37,30 @@ import { lossParts } from "@/utils/bulkCloseLoss";
  */
 export function ConfirmSessionCloseDialog() {
   const request = useAppStore((s) => s.pendingSessionCloseConfirm);
+  // Mounted per request, so a new close starts with nothing saved (#9148).
+  return request ? <SessionCloseConfirm request={request} /> : null;
+}
+
+/** Props of {@link SessionCloseConfirm}. */
+interface SessionCloseConfirmProps {
+  request: SessionCloseConfirmRequest;
+}
+
+/** The confirm for one pending close. */
+function SessionCloseConfirm({ request }: SessionCloseConfirmProps) {
   const setRequest = useAppStore((s) => s.setPendingSessionCloseConfirm);
   const closeTab = useAppStore((s) => s.closeTab);
   const removePanel = useAppStore((s) => s.removePanel);
   const closeTabGroup = useAppStore((s) => s.closeTabGroup);
   const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
+  const saves = useCloseLossSaves();
   // Local, deferred checkbox state — committed only on confirm, discarded on cancel.
   const [dontAsk, setDontAsk] = useState(false);
 
-  if (!request) return null;
+  // The rows of a bulk close (#9148); a saved editor leaves them.
+  const rows = request.kind === "tab" ? undefined : request.rows;
+  const editors = (rows?.editors ?? []).filter((editor) => !saves.saved.has(editor.tabId));
+  const dirtyCount = request.kind === "tab" ? 0 : rows ? editors.length : request.dirtyCount;
 
   const handleCancel = () => {
     setDontAsk(false);
@@ -53,6 +71,8 @@ export function ConfirmSessionCloseDialog() {
   // close with "Move tabs to …" (#8363): either keeps every session, so the
   // destructive close becomes the secondary choice.
   const mergeLabelText = primaryMergeLabel(request);
+  // Without one, unsaved editors make "Save all and close" the safe primary (#9148).
+  const offerSaveAll = !mergeLabelText && editors.length > 0;
 
   const handleMerge = () => {
     if (request.kind === "panel") mergePanel(request.panelId);
@@ -96,53 +116,79 @@ export function ConfirmSessionCloseDialog() {
     setRequest(null);
   };
 
-  const { title, message, confirmLabel } = dialogCopy(request);
+  /** Save every unsaved editor, then close; a failed save closes nothing (#9148). */
+  const handleSaveAll = async () => {
+    if (!(await saves.saveAll(editors.map((editor) => editor.tabId)))) {
+      throw new SavesIncompleteError();
+    }
+    handleConfirm();
+  };
+
+  const { title, message, confirmLabel, caption } = dialogCopy(request);
   // The opt-out only suppresses live-session prompts, so it is not offered when
   // the close would also discard unsaved editors, nor beside a merge, whose
   // dialog is a choice between keeping and ending the sessions.
   // Nor when it stops an automation: that asks whatever the choice (#9028).
   const offerDontAsk =
     !mergeLabelText &&
-    (request.kind === "tab"
-      ? !request.automation
-      : request.dirtyCount === 0 && !request.automationCount);
+    (request.kind === "tab" ? !request.automation : dirtyCount === 0 && !request.automationCount);
+  const closeLabel =
+    request.kind === "tab"
+      ? confirmLabel
+      : closeAndEndLabel(request.liveCount, dirtyCount, confirmLabel);
 
   return (
     <ConfirmDialog
       open
       title={title}
       message={message}
-      confirmLabel={mergeLabelText ?? confirmLabel}
-      confirmVariant={mergeLabelText ? "primary" : "danger"}
-      // Merge, the red close and Cancel do not fit one row of the default
-      // width; the wide dialog keeps them on one line (#6750).
-      size={mergeLabelText ? "lg" : undefined}
-      onConfirm={mergeLabelText ? handleMerge : handleConfirm}
+      confirmLabel={mergeLabelText ?? (offerSaveAll ? saveAllLabel("close") : confirmLabel)}
+      confirmVariant={mergeLabelText || offerSaveAll ? "primary" : "danger"}
+      // Merge or Save all, the red close and Cancel do not fit one row of the
+      // default width; the wide dialog keeps them on one line (#6750).
+      size={mergeLabelText || offerSaveAll ? "lg" : undefined}
+      onConfirm={mergeLabelText ? handleMerge : offerSaveAll ? handleSaveAll : handleConfirm}
+      confirmErrorToast={!offerSaveAll}
+      confirmDisabled={offerSaveAll && saves.busy}
       alternateAction={
-        mergeLabelText && request.kind !== "tab"
-          ? {
-              label: closeAndEndLabel(request.liveCount, request.dirtyCount, confirmLabel),
-              variant: "danger",
-              onClick: handleConfirm,
-            }
+        (mergeLabelText && request.kind !== "tab") || offerSaveAll
+          ? { label: closeLabel, variant: "danger", onClick: handleConfirm }
           : undefined
       }
       onCancel={handleCancel}
+      moreBelowRows={rows ? ".close-loss__row" : undefined}
       dontAskAgain={
         offerDontAsk
           ? { checked: dontAsk, onChange: setDontAsk, label: "Don't ask again" }
           : undefined
       }
       data-testid="confirm-session-close-dialog"
-    />
+    >
+      {rows && caption && (
+        <CloseLossList
+          caption={caption}
+          sessions={rows.sessions}
+          editors={editors}
+          action="close"
+          saves={saves}
+          offerSaveAll={Boolean(mergeLabelText)}
+          spaced
+        />
+      )}
+    </ConfirmDialog>
   );
 }
 
-/** Title, body and confirm label for each request kind. */
+/**
+ * Title, body, confirm label and loss-list caption for each request kind. A
+ * bulk close's body is one sentence on the decision (#9148): the shared loss
+ * list below it names what is lost, so the body never counts it again.
+ */
 function dialogCopy(request: SessionCloseConfirmRequest): {
   title: string;
   message: string;
   confirmLabel: string;
+  caption?: string;
 } {
   switch (request.kind) {
     case "tab":
@@ -154,61 +200,40 @@ function dialogCopy(request: SessionCloseConfirmRequest): {
     case "panel":
       return {
         title: "Close panel?",
-        message: panelMessage(
-          request.tabCount,
-          request.liveCount,
-          request.dirtyCount,
-          request.runningCount,
-          request.mergeInto?.place,
+        message: closeMessage(
+          request.mergeInto
+            ? `Merge ${request.tabCount === 1 ? "it" : "them"} into ${panelName(request.mergeInto.place)}`
+            : undefined,
           request.automationCount
         ),
         confirmLabel: "Close panel",
+        caption: "If you close the panel:",
       };
     case "group":
       return {
         title: "Close group?",
-        message: groupMessage(
-          request.label,
-          request.liveCount,
-          request.dirtyCount,
-          request.runningCount,
-          request.mergeInto?.name,
+        message: closeMessage(
+          request.mergeInto ? moveInto(request.mergeInto.name) : undefined,
           request.automationCount
         ),
         confirmLabel: "Close group",
+        caption: `If you close group ${quoteName(request.label)}:`,
       };
     case "groups": {
       const n = request.tabGroupIds.length;
       return {
         title: `Close ${n} other group${n === 1 ? "" : "s"}?`,
-        message: closeMessage(
-          groupsSubject(request.names),
-          lossParts(
-            request.liveCount,
-            request.dirtyCount,
-            request.runningCount,
-            undefined,
-            request.automationCount
-          ),
-          moveKeeps(request.keep.name)
-        ),
+        message: closeMessage(moveInto(request.keep.name), request.automationCount),
         confirmLabel: n === 1 ? "Close group" : "Close groups",
+        caption: `If you close ${groupsSubject(request.names)}:`,
       };
     }
     case "tabs":
       return {
         title: `Close ${request.tabCount} tabs?`,
-        message: closeMessage(
-          "them",
-          lossParts(
-            request.liveCount,
-            request.dirtyCount,
-            request.runningCount,
-            undefined,
-            request.automationCount
-          )
-        ),
+        message: closeMessage(undefined, request.automationCount),
         confirmLabel: "Close tabs",
+        caption: "If you close the tabs:",
       };
   }
 }
@@ -259,15 +284,17 @@ function keepsNote(
 }
 
 /**
- * The one sentence pattern of every multi-tab close dialog (#8440): "Closing
- * <subject> will <close N tabs, end M live sessions and discard K unsaved
- * editors>." then, when the tabs can go elsewhere, "<Moving them into …>
- * instead keeps every session." The panel, group and other-groups dialogs all
- * build their body here, so they read alike.
+ * The one sentence of every multi-tab close dialog (#8440, #9148): with a way
+ * out, "Merge them into the left panel to keep everything, or close and lose
+ * what's marked below."; without one, "Closing loses what's marked below."
+ * Automations are not rows of the list, so the stop is said here (#9028).
  */
-function closeMessage(subject: string, losses: readonly string[], wayOut?: string): string {
-  const close = `Closing ${subject} will ${joinWords(losses)}.`;
-  return wayOut ? `${close} ${wayOut} instead keeps every session.` : close;
+function closeMessage(wayOut: string | undefined, automationCount = 0): string {
+  const decision = wayOut
+    ? `${wayOut} to keep everything, or close and lose what's marked below.`
+    : "Closing loses what's marked below.";
+  if (automationCount === 0) return decision;
+  return `${decision} It also stops ${automationCount} automation${automationCount === 1 ? "" : "s"}.`;
 }
 
 /** "group “Main”", "groups “Main” and “Prod”", "groups “A”, “B” and 3 more". */
@@ -276,28 +303,9 @@ function groupsSubject(names: readonly string[]): string {
   return `${names.length === 1 ? "group" : "groups"} ${quoted}`;
 }
 
-/**
- * Count-aware body for a group close: programs stopped, live sessions ending
- * and unsaved editors lost, then, with a group to move into, the way out.
- */
-function groupMessage(
-  label: string,
-  liveCount: number,
-  dirtyCount: number,
-  runningCount?: number,
-  mergeName?: string,
-  automationCount?: number
-): string {
-  return closeMessage(
-    `group ${quoteName(label)}`,
-    lossParts(liveCount, dirtyCount, runningCount, undefined, automationCount),
-    mergeName ? moveKeeps(mergeName) : undefined
-  );
-}
-
-/** The group dialogs' way out (#8363): "Moving the tabs into “Main”". */
-function moveKeeps(name: string): string {
-  return `Moving the tabs into ${quoteName(name)}`;
+/** The group dialogs' way out (#8363): "Move the tabs into “Main”". */
+function moveInto(name: string): string {
+  return `Move the tabs into ${quoteName(name)}`;
 }
 
 /**
@@ -318,26 +326,6 @@ function primaryMergeLabel(request: SessionCloseConfirmRequest): string | undefi
   }
 }
 
-/** Count-aware body for a panel close: N tabs total, the programs, sessions and editors lost. */
-function panelMessage(
-  tabCount: number,
-  liveCount: number,
-  dirtyCount: number,
-  runningCount?: number,
-  mergePlace?: string,
-  automationCount?: number
-): string {
-  const tabs = `close ${tabCount} tab${tabCount === 1 ? "" : "s"}`;
-  const wayOut = mergePlace
-    ? `Merging ${tabCount === 1 ? "it" : "them"} into ${panelName(mergePlace)}`
-    : undefined;
-  return closeMessage(
-    "this panel",
-    [tabs, ...lossParts(liveCount, dirtyCount, runningCount, undefined, automationCount)],
-    wayOut
-  );
-}
-
 /** "the left panel", "the top right panel", "pane 2". */
 function panelName(place: string): string {
   return /^Pane \d+$/.test(place) ? place.toLowerCase() : `the ${place.toLowerCase()} panel`;
@@ -349,12 +337,11 @@ function mergeLabel(place: string): string {
 }
 
 /**
- * The destructive secondary of a merge dialog: what closing ends (#6750,
- * #8363), else the plain close label ("Close panel", "Close group").
+ * The destructive secondary beside Merge, Move tabs or Save all: everything
+ * closing destroys, in the window close's words (#6750, #8363, #9148): "Close,
+ * end 2 sessions and discard 1 editor"; else the plain close label ("Close
+ * panel", "Close group").
  */
 function closeAndEndLabel(liveCount: number, dirtyCount: number, plain: string): string {
-  if (liveCount > 0) {
-    return `Close and end ${liveCount} session${liveCount === 1 ? "" : "s"}`;
-  }
-  return dirtyCount > 0 ? "Close and discard edits" : plain;
+  return windowCloseEndLabel("close", liveCount, dirtyCount) ?? plain;
 }

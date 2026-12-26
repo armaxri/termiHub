@@ -73,6 +73,8 @@ import { StartCheck, StartGroup } from "./StartOptions";
 import { WhoCanOpen } from "./WhoCanOpen";
 import { useAgentAddresses } from "./useAgentAddresses";
 import { useEditorTab } from "./useEditorTab";
+import { useEditorSave } from "@/hooks/useEditorSave";
+import { SAVE_NEEDS_FIELDS } from "@/utils/editorSave";
 
 interface FileServerEditorProps {
   tabId: string;
@@ -329,6 +331,13 @@ export function FileServerEditor({ tabId, meta, isVisible }: FileServerEditorPro
     }
     tab.close();
   };
+  // The bulk close dialogs save this editor as its own "Save and close" does
+  // (#9148): the plain save, which closes the tab once written.
+  useEditorSave(tabId, async () => {
+    if (!canSave) return { saved: false, reason: SAVE_NEEDS_FIELDS };
+    await store("close");
+    return { saved: true };
+  });
 
   const primaryRef = useRef<HTMLButtonElement>(null);
   const onKeyDown = useEditorKeyboard({

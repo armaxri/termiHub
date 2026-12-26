@@ -64,7 +64,7 @@ afterEach(() => {
 describe("assessBulkClose — 'only when a program is running' (#6751)", () => {
   it("does not prompt when every session sits at an idle prompt", () => {
     const { panelId } = seedPanel([{ state: "idle" }, { state: "idle" }]);
-    expect(assessBulkClose(panelTabs(panelId), "pointer")).toEqual({
+    expect(assessBulkClose(panelTabs(panelId), "pointer")).toMatchObject({
       automationCount: 0,
       liveCount: 2,
       runningCount: 0,
@@ -75,7 +75,9 @@ describe("assessBulkClose — 'only when a program is running' (#6751)", () => {
 
   it("prompts and counts a running program apart from idle sessions", () => {
     const { panelId } = seedPanel([{ state: "idle" }, { state: "running", command: "make" }]);
-    expect(assessBulkClose(panelTabs(panelId), "shortcut")).toEqual({
+    // Each ended session is a row of the shared loss list (#9148).
+    expect(assessBulkClose(panelTabs(panelId), "shortcut").rows.sessions).toHaveLength(2);
+    expect(assessBulkClose(panelTabs(panelId), "shortcut")).toMatchObject({
       automationCount: 0,
       liveCount: 2,
       runningCount: 1,
@@ -131,7 +133,7 @@ describe("assessBulkClose — connecting and reconnecting tabs (#8643)", () => {
     harness.transport.setSession(dialing, connecting());
     await flushSessionRegion();
     expect(up).toBeDefined();
-    expect(assessBulkClose(panelTabs(panelId), "pointer")).toEqual({
+    expect(assessBulkClose(panelTabs(panelId), "pointer")).toMatchObject({
       automationCount: 0,
       liveCount: 1,
       runningCount: 1,
@@ -157,7 +159,7 @@ describe("assessBulkClose — connecting and reconnecting tabs (#8643)", () => {
     harness.transport.setSession(agentTab, reconnecting(idleReconnect()));
     await flushSessionRegion();
     // The local shell's drop ends nothing; the agent's session may still run.
-    expect(assessBulkClose(panelTabs(panelId), "pointer")).toEqual({
+    expect(assessBulkClose(panelTabs(panelId), "pointer")).toMatchObject({
       automationCount: 0,
       liveCount: 1,
       runningCount: 0,

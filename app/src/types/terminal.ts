@@ -1,6 +1,7 @@
 // ts-rs-generated DTO. Imported here so this module can both
 // re-export it (below) and reference it locally in the interfaces further down.
 import type { ServerType } from "./embeddedServer";
+import type { CloseLossRows } from "./window";
 import type { ConnectionConfig } from "./generated/ConnectionConfig";
 import type { BroadcastGroup } from "./generated/BroadcastGroup";
 import type { LineEnding } from "./generated/LineEnding";
@@ -647,6 +648,8 @@ export type SessionCloseConfirmRequest =
       dirtyCount: number;
       /** Automations running in the closing tabs, which the close stops (#9028). */
       automationCount?: number;
+      /** The sessions that end and the editors discarded, row by row (#9148). */
+      rows?: CloseLossRows;
     }
   | {
       /** Several tabs of one panel: Close others / Close tabs to the right (#6161). */
@@ -661,6 +664,8 @@ export type SessionCloseConfirmRequest =
       dirtyCount: number;
       /** Automations running in the closing tabs, which the close stops (#9028). */
       automationCount?: number;
+      /** The sessions that end and the editors discarded, row by row (#9148). */
+      rows?: CloseLossRows;
     }
   | {
       kind: "group";
@@ -674,6 +679,8 @@ export type SessionCloseConfirmRequest =
       dirtyCount: number;
       /** Automations running in the closing tabs, which the close stops (#9028). */
       automationCount?: number;
+      /** The sessions that end and the editors discarded, row by row (#9148). */
+      rows?: CloseLossRows;
       trigger?: "pointer" | "shortcut";
       /**
        * The neighbouring group the tabs can move into instead (#8363), as a
@@ -698,6 +705,8 @@ export type SessionCloseConfirmRequest =
       dirtyCount: number;
       /** Automations running in the closing tabs, which the close stops (#9028). */
       automationCount?: number;
+      /** The sessions that end and the editors discarded, row by row (#9148). */
+      rows?: CloseLossRows;
     };
 
 /*

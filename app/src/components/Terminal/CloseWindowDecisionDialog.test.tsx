@@ -179,14 +179,14 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
     render();
     act(() => useAppStore.getState().setPendingWindowClose(request({ otherWindows: [] })));
 
-    expect(qa("close-window-decision-row")).toHaveLength(2);
-    expect(q("close-window-decision-rows-caption").textContent).toBe("If you close the window:");
-    expect(q("close-window-decision-outcome-detach")).not.toBeNull();
-    expect(q("close-window-decision-outcome-terminate")).not.toBeNull();
+    expect(qa("close-loss-session-row")).toHaveLength(2);
+    expect(q("close-loss-caption").textContent).toBe("If you close the window:");
+    expect(q("close-loss-outcome-detach")).not.toBeNull();
+    expect(q("close-loss-outcome-terminate")).not.toBeNull();
   });
 
   describe("rows follow the action about to be taken (#6474)", () => {
-    const pills = () => qa("close-window-decision-row").map((row) => row.lastChild?.textContent);
+    const pills = () => qa("close-loss-session-row").map((row) => row.lastChild?.textContent);
 
     it("shows the Move outcome while Move is the default", async () => {
       render();
@@ -195,11 +195,9 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
         await vi.advanceTimersByTimeAsync(0);
       });
 
-      expect(q("close-window-decision-rows-caption").textContent).toBe(
-        "If you move the tabs to Window 1:"
-      );
+      expect(q("close-loss-caption").textContent).toBe("If you move the tabs to Window 1:");
       expect(pills()).toEqual([" Moves to Window 1", " Moves to Window 1"]);
-      expect(q("close-window-decision-outcome-terminate")).toBeNull();
+      expect(q("close-loss-outcome-terminate")).toBeNull();
     });
 
     it("shows the close outcome while the destructive button is focused or hovered", async () => {
@@ -212,7 +210,7 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
       const move = q("close-window-decision-move");
 
       act(() => end.focus());
-      expect(q("close-window-decision-rows-caption").textContent).toBe("If you close the window:");
+      expect(q("close-loss-caption").textContent).toBe("If you close the window:");
       expect(pills()).toEqual([" Keeps in background", " Ends"]);
 
       // Hovering Move previews it; leaving goes back to the focused button.
@@ -224,23 +222,23 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
       act(() => {
         move.dispatchEvent(new MouseEvent("mouseout", { bubbles: true, relatedTarget: null }));
       });
-      expect(q("close-window-decision-outcome-terminate")).not.toBeNull();
+      expect(q("close-loss-outcome-terminate")).not.toBeNull();
 
       act(() => move.focus());
-      expect(q("close-window-decision-outcome-terminate")).toBeNull();
-      expect(qa("close-window-decision-outcome-move")).toHaveLength(2);
+      expect(q("close-loss-outcome-terminate")).toBeNull();
+      expect(qa("close-loss-outcome-move")).toHaveLength(2);
     });
 
     it("starts a new close on the default again", async () => {
       render();
       act(() => useAppStore.getState().setPendingWindowClose(request()));
       act(() => q("close-window-decision-end").focus());
-      expect(q("close-window-decision-outcome-terminate")).not.toBeNull();
+      expect(q("close-loss-outcome-terminate")).not.toBeNull();
 
       act(() => q("close-window-decision-cancel").click());
       act(() => useAppStore.getState().setPendingWindowClose(request()));
-      expect(q("close-window-decision-outcome-terminate")).toBeNull();
-      expect(qa("close-window-decision-outcome-move")).toHaveLength(2);
+      expect(q("close-loss-outcome-terminate")).toBeNull();
+      expect(qa("close-loss-outcome-move")).toHaveLength(2);
     });
 
     it("discards unsaved editors in the close outcome", () => {
@@ -253,17 +251,15 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
           })
         )
       );
-      expect(q("close-window-decision-outcome-move")).not.toBeNull();
+      expect(q("close-loss-outcome-move")).not.toBeNull();
       act(() => q("close-window-decision-end").focus());
-      expect(q("close-window-decision-outcome-discard").textContent).toContain(
-        "Unsaved — discarded"
-      );
+      expect(q("close-loss-outcome-discard").textContent).toContain("Unsaved — discarded");
     });
 
     it("counts only the sessions the destructive button ends", () => {
       render();
       act(() => useAppStore.getState().setPendingWindowClose(request()));
-      expect(q("close-window-decision-end").textContent).toBe(" Close and end 1 session");
+      expect(q("close-window-decision-end").textContent).toBe("Close and end 1 session");
     });
 
     it("names the button Close window when it ends and discards nothing", () => {
@@ -276,7 +272,7 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
           })
         )
       );
-      expect(q("close-window-decision-end").textContent).toBe(" Close window");
+      expect(q("close-window-decision-end").textContent).toBe("Close window");
     });
 
     it("names the discarded editors when the close ends no session (#6889)", () => {
@@ -289,10 +285,10 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
           })
         )
       );
-      expect(q("close-window-decision-end").textContent).toBe(" Close and discard 1 editor");
+      expect(q("close-window-decision-end").textContent).toBe("Close and discard 1 editor");
     });
 
-    it("puts each consequence on its own line", () => {
+    it("leads with one sentence on the decision; the rows say the rest (#9151)", () => {
       render();
       act(() =>
         useAppStore
@@ -301,16 +297,11 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
             request({ dirtyEditors: [{ tabId: "e1", title: "nginx.conf", movable: true }] })
           )
       );
-      expect(q("close-window-decision-lead-sessions").textContent).toBe(
-        "This window owns 2 open sessions."
+      const lead = q("close-window-decision-lead");
+      expect(lead.textContent).toBe(
+        "Move the tabs to keep everything, or close the window and lose what's marked below."
       );
-      expect(q("close-window-decision-lead-move").textContent).toBe("Moving the tabs keeps them.");
-      expect(q("close-window-decision-lead-close").textContent).toBe(
-        "Closing ends 1 and keeps 1 in the background."
-      );
-      expect(q("close-window-decision-lead-editors").textContent).toBe(
-        "1 unsaved editor: moving keeps it, closing discards it."
-      );
+      expect(lead.parentElement?.querySelectorAll("p")).toHaveLength(1);
     });
   });
 
@@ -329,7 +320,7 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
     act(() => useAppStore.getState().setPendingWindowClose(request()));
     // Radix moves the focus on open in a later task.
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(50);
     });
     expect(document.activeElement).toBe(q("close-window-decision-move"));
   });
@@ -410,17 +401,17 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
           .setPendingWindowClose(request({ sessions: [startingRow], otherWindows: [] }))
       );
 
-      expect(qa("close-window-decision-row")).toHaveLength(1);
-      const pill = q("close-window-decision-outcome-starting");
+      expect(qa("close-loss-session-row")).toHaveLength(1);
+      const pill = q("close-loss-outcome-starting");
       expect(pill.textContent).toContain("Still starting — will be ended");
-      expect(q("close-window-decision-outcome-terminate")).toBeNull();
-      expect(q("close-window-decision-dialog").textContent).toContain(
-        "This window owns 1 connection that is still starting."
+      expect(q("close-loss-outcome-terminate")).toBeNull();
+      expect(q("close-window-decision-lead").textContent).toBe(
+        "Closing loses what's marked below."
       );
       expect(q("close-window-decision-end").textContent).toContain("Close and end 1 session");
     });
 
-    it("names live sessions and starting connections apart in the lead", () => {
+    it("lists live sessions and starting connections apart in the rows", () => {
       render();
       act(() =>
         useAppStore
@@ -430,10 +421,8 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
           )
       );
 
-      expect(qa("close-window-decision-row")).toHaveLength(3);
-      expect(q("close-window-decision-dialog").textContent).toContain(
-        "This window owns 2 open sessions and 1 connection that is still starting."
-      );
+      expect(qa("close-loss-session-row")).toHaveLength(3);
+      expect(qa("close-loss-outcome-starting")).toHaveLength(1);
       // The persistent one only detaches: the button counts the two it ends (#6474).
       expect(q("close-window-decision-end").textContent).toContain("Quit and end 2 sessions");
     });
@@ -468,9 +457,7 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
     it("is named as lost", () => {
       ask();
       expect(q("close-window-decision-recording").textContent).toContain("Recording in prod-web");
-      expect(q("close-window-decision-dialog").textContent).toContain(
-        "The recording is not saved and will be lost."
-      );
+      expect(q("close-window-decision-recording").textContent).toContain("Will be lost");
       expect(q("close-window-decision-end").textContent).toContain("Close without saving");
     });
 
@@ -529,9 +516,8 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
       "“Backup” waits for you in db-1"
     );
     expect(q("close-window-decision-run-r2").textContent).toContain("Will be stopped");
-    expect(q("close-window-decision-dialog").textContent).toContain(
-      "2 automations will be stopped."
-    );
+    // The rows say it; the lead does not repeat it (#9151).
+    expect(q("close-window-decision-lead").textContent).toBe("Quitting loses what's marked below.");
   });
 
   describe("unsaved editors", () => {
@@ -543,11 +529,12 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
         useAppStore.getState().setPendingWindowClose(request({ dirtyEditors, otherWindows: [] }))
       );
 
-      const rows = qa("close-window-decision-dirty-row");
+      const rows = qa("close-loss-editor-row");
       expect(rows).toHaveLength(1);
       expect(rows[0].textContent).toContain("nginx.conf");
-      expect(q("close-window-decision-outcome-discard")).not.toBeNull();
-      expect(q("close-window-decision-dialog").textContent).toContain("1 unsaved editor");
+      expect(q("close-loss-outcome-discard")).not.toBeNull();
+      // Each row has its own Save (#9148).
+      expect(qa("close-loss-save")).toHaveLength(1);
     });
 
     it("offers to close and discard, and no move, for a window with only a dirty editor", () => {
@@ -557,7 +544,7 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
       );
 
       expect(q("close-window-decision-move")).toBeNull();
-      expect(q("close-window-decision-end").textContent).toBe(" Close and discard 1 editor");
+      expect(q("close-window-decision-end").textContent).toBe("Close and discard 1 editor");
       expect(q("close-window-decision-dialog").textContent).not.toContain("open session");
     });
 
@@ -592,7 +579,7 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
         )
       );
 
-      expect(q("close-window-decision-outcome-move").textContent).toContain("moves with tabs");
+      expect(q("close-loss-outcome-move").textContent).toContain("moves with tabs");
       await act(async () => q("close-window-decision-move").click());
 
       expect(moveWindowSessionsToWindow).toHaveBeenCalledWith({ kind: "existing", label: "win-1" });
@@ -847,10 +834,8 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
       );
 
       expect(q("close-window-decision-move-blocked")).toBeNull();
-      expect(qa("close-window-decision-outcome-move")).toHaveLength(3);
-      expect(q("close-window-decision-dialog").textContent).toContain(
-        "3 unsaved editors: moving keeps them, closing discards them."
-      );
+      expect(qa("close-loss-outcome-move")).toHaveLength(3);
+      expect(qa("close-loss-save")).toHaveLength(3);
       expect(q("close-window-decision-secrets-note")).toBeNull();
       const move = q("close-window-decision-move") as HTMLButtonElement;
       expect(move.disabled).toBe(false);
@@ -908,7 +893,7 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
       );
 
       expect(q("close-window-decision-move-blocked")).toBeNull();
-      expect(q("close-window-decision-outcome-move")).not.toBeNull();
+      expect(q("close-loss-outcome-move")).not.toBeNull();
       expect(qa("close-window-decision-secrets-row").map((row) => row.textContent)).toEqual([
         "“Settings” moves without the API token typed into it, since typed secrets are never " +
           "copied to another window. Type it again there.",
@@ -931,7 +916,7 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
       );
 
       expect(q("close-window-decision-secrets-note")).toBeNull();
-      expect(q("close-window-decision-outcome-discard")).not.toBeNull();
+      expect(q("close-loss-outcome-discard")).not.toBeNull();
     });
   });
 });
@@ -975,10 +960,7 @@ describe("CloseWindowDecisionDialog — running programs apart from idle session
         })
       )
     );
-    expect(q("close-window-decision-lead-activity").textContent).toBe(
-      "1 program is still running (“make”) and 2 sessions sit idle at the prompt."
-    );
-    expect(qa("close-window-decision-row-activity").map((el) => el.textContent)).toEqual([
+    expect(qa("close-loss-row-activity").map((el) => el.textContent)).toEqual([
       " · running “make”",
       " · idle",
       " · idle",
@@ -993,7 +975,7 @@ describe("CloseWindowDecisionDialog — running programs apart from idle session
         .setPendingWindowClose(request({ sessions: [shell("plain", { state: "unknown" })] }))
     );
     expect(q("close-window-decision-lead-activity")).toBeNull();
-    expect(qa("close-window-decision-row-activity")).toHaveLength(0);
+    expect(qa("close-loss-row-activity")).toHaveLength(0);
   });
 });
 
@@ -1048,24 +1030,21 @@ describe("CloseWindowDecisionDialog — what ends, what stays in the background 
     ...overrides,
   });
   const sessionPills = () =>
-    qa("close-window-decision-row").map((row) => row.lastChild?.textContent?.trim());
+    qa("close-loss-session-row").map((row) => row.lastChild?.textContent?.trim());
 
   it("keeps 'running' for programs and says detached sessions stay in the background", () => {
     render();
     act(() => useAppStore.getState().setPendingWindowClose(mixed()));
-    expect(q("close-window-decision-lead-activity").textContent).toBe(
-      "1 program is still running (“make”) and 1 session sits idle at the prompt."
-    );
-    expect(q("close-window-decision-lead-close").textContent).toBe(
-      "Closing ends 2 and keeps 1 in the background."
-    );
+    // The rows name the program and the background session; the lead does not (#9151).
+    expect(q("close-window-decision-lead").textContent).not.toContain("make");
+    expect(qa("close-loss-row-activity")[0].textContent).toBe(" · running “make”");
   });
 
   it("names the ended sessions and the discarded editors in the red button", () => {
     render();
     act(() => useAppStore.getState().setPendingWindowClose(mixed()));
     expect(q("close-window-decision-end").textContent).toBe(
-      " Close, end 2 sessions and discard 2 editors"
+      "Close, end 2 sessions and discard 2 editors"
     );
   });
 
@@ -1078,19 +1057,19 @@ describe("CloseWindowDecisionDialog — what ends, what stays in the background 
       "Ends — idle prompt",
       "Keeps in background",
     ]);
-    expect(qa("close-window-decision-outcome-discard").map((p) => p.textContent?.trim())).toEqual([
+    expect(qa("close-loss-outcome-discard").map((p) => p.textContent?.trim())).toEqual([
       "Unsaved — discarded",
       "Unsaved — discarded",
     ]);
     // The pill carries what runs, so it is not repeated beside the type.
-    expect(qa("close-window-decision-row-activity")).toHaveLength(0);
+    expect(qa("close-loss-row-activity")).toHaveLength(0);
   });
 
   it("shows what runs beside the type while the rows describe the move", () => {
     render();
     act(() => useAppStore.getState().setPendingWindowClose(mixed()));
     act(() => q("close-window-decision-move").focus());
-    expect(qa("close-window-decision-row-activity").map((el) => el.textContent)).toEqual([
+    expect(qa("close-loss-row-activity").map((el) => el.textContent)).toEqual([
       " · running “make”",
       " · idle",
     ]);
@@ -1102,11 +1081,9 @@ describe("CloseWindowDecisionDialog — what ends, what stays in the background 
       useAppStore.getState().setPendingWindowClose(mixed({ mode: "quit", otherWindows: [] }))
     );
     expect(q("close-window-decision-end").textContent).toBe(
-      " Quit, end 2 sessions and discard 2 editors"
+      "Quit, end 2 sessions and discard 2 editors"
     );
-    expect(q("close-window-decision-lead-close").textContent).toBe(
-      "Quitting ends 2 and keeps 1 in the background."
-    );
+    expect(q("close-window-decision-lead").textContent).toBe("Quitting loses what's marked below.");
     expect(sessionPills()).toEqual([
       "Ends — running “make”",
       "Ends — idle prompt",

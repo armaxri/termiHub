@@ -73,7 +73,8 @@ describe("closePanelGuarded — unsaved editors", () => {
       liveCount: 0,
       dirtyCount: 1,
     });
-    expect(q("confirm-session-close-dialog")?.textContent).toContain("discard 1 unsaved editor");
+    // The shared loss list names the editor (#9148).
+    expect(q("close-loss-editor-row")?.textContent).toContain("Unsaved — discarded");
   });
 
   it("still prompts for a dirty editor when live-session prompts are off", async () => {
@@ -121,8 +122,8 @@ describe("closePanelGuarded — unsaved editors", () => {
 
     act(() => closePanelGuarded(panelId));
 
-    const text = q("confirm-session-close-dialog")?.textContent ?? "";
-    expect(text).toContain("end 1 live session");
-    expect(text).toContain("discard 1 unsaved editor");
+    // Both are rows of the shared loss list (#9148).
+    expect(q("close-loss-session-row")?.textContent).toContain("shell");
+    expect(q("close-loss-editor-row")?.textContent).toContain("nginx.conf");
   });
 });

@@ -72,6 +72,7 @@ export function requestTabGroupCloseConfirm(
     runningCount,
     dirtyCount,
     ...(automationCount > 0 ? { automationCount } : {}),
+    rows: assessed.rows,
     trigger,
     ...(mergeInto ? { mergeInto } : {}),
   });
@@ -115,6 +116,7 @@ export function requestOtherTabGroupsCloseConfirm(
     runningCount,
     dirtyCount,
     ...(automationCount > 0 ? { automationCount } : {}),
+    rows: assessed.rows,
   });
   return true;
 }
@@ -213,6 +215,7 @@ export function requestPanelCloseConfirm(panelId: string, probed?: ProbedActivit
     runningCount,
     dirtyCount,
     ...(automationCount > 0 ? { automationCount } : {}),
+    rows: assessed.rows,
     tabCount: panel.tabs.length,
     ...(mergeInto ? { mergeInto } : {}),
   });

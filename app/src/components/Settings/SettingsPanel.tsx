@@ -12,6 +12,7 @@ import {
   type SyntheticEvent,
 } from "react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
+import { useEditorSave } from "@/hooks/useEditorSave";
 import { isCompactSettingsWidth } from "./settingsCompact";
 import { logSettingsShown } from "./settingsShownLog";
 import { frontendLog } from "@/utils/frontendLog";
@@ -701,6 +702,14 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
           `${conflicts.length === 1 ? "it" : "them"} too.`
       );
     }
+  });
+
+  // A bulk close dialog's Save (#9148) writes what is still pending, as a
+  // single close does.
+  useEditorSave(tabId, async () => {
+    flushPendingSave();
+    setEditorDirty(tabId, false);
+    return { saved: true };
   });
 
   // Settings auto-save, so a close request never needs a confirmation dialog.

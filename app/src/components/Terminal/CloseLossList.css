@@ -1,0 +1,125 @@
+/* The shared loss list of every close dialog (#9148, from the window close's
+   rows, #1903). Token-only styling; composes the shared Button primitive. */
+
+.close-loss {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+}
+
+/* Under a dialog's message. */
+.close-loss--spaced {
+  margin-top: var(--spacing-md);
+}
+
+.close-loss__caption-row {
+  display: flex;
+  gap: var(--spacing-sm);
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* Names the choice whose outcome the rows show (#6474). */
+.close-loss__caption {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+}
+
+.close-loss__row {
+  display: flex;
+  gap: var(--spacing-sm);
+  align-items: center;
+  padding: var(--spacing-sm);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-md);
+}
+
+.close-loss__row-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  color: var(--text-secondary);
+}
+
+.close-loss__row-name {
+  /* The name alone gives way (#6439): its room is the row's, never shared
+     with the type word in proportion to how long the name is, so cutting it
+     does not change the room it was cut to. */
+  flex: 0 1 auto;
+  min-width: 0;
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A name that says where it is wraps instead of hiding that (#6026). */
+.close-loss__row-name--wrap {
+  flex: 1;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+.close-loss__row-type {
+  flex: 1 0 auto;
+  min-width: 0;
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A running program reads stronger than an idle prompt (#6805). */
+.close-loss__row-activity--running {
+  color: var(--text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.close-loss__pill {
+  flex: 0 0 auto;
+  display: inline-flex;
+  gap: var(--spacing-xs);
+  align-items: center;
+  padding: var(--spacing-xxs) var(--spacing-sm);
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+}
+
+.close-loss__pill .li,
+.close-loss__row-icon .li,
+.close-loss__row-error .li {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+.close-loss__pill--keep {
+  /* #5740: status text misses AA on its own tint (Light, Solarized); the tint keeps
+     the status cue, the label uses --text-primary. */
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--color-success) 16%, transparent);
+}
+
+.close-loss__pill--lose {
+  /* #5740: status text misses AA on its own tint (Light, Solarized); the tint keeps
+     the status cue, the label uses --text-primary. */
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--color-error) 16%, transparent);
+}
+
+/* Why a row's save did not write (#9148): its own line under the row. */
+.close-loss__row-error {
+  display: flex;
+  margin: 0 0 var(--spacing-xxs) var(--spacing-sm);
+  gap: var(--spacing-xs);
+  align-items: center;
+  font-size: var(--font-size-sm);
+  color: var(--text-primary);
+}
+
+.close-loss__row-error .li {
+  flex: 0 0 auto;
+}

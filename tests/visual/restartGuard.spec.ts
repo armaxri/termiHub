@@ -4,7 +4,7 @@
  * background session and two unsaved editors, at the minimum window and the
  * usual one, in dark and light. The dialog is the quit's dialog, worded for the
  * restart: its title, its red button naming what ends and what is discarded,
- * and Cancel. The shots land in `test-results/screens/restart-guard/`, with
+ * "Save all and restart" and Cancel, all on one row (#9148, #9151). The shots land in `test-results/screens/restart-guard/`, with
  * `index.json` beside them.
  *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts restartGuard --workers=1`.
@@ -49,7 +49,7 @@ const CASES: ReadonlyArray<{
     name: "restart-to-update",
     reason: "restartToUpdate",
     title: "Restart termiHub to update?",
-    end: "Restart and update, end 2 sessions and discard 2 editors",
+    end: "Restart, end 2 sessions and discard 2 editors",
     situation:
       "An update is downloaded and the user clicks Restart to update while a build runs in a local shell and two editors hold unsaved changes: what would the restart end?",
   },
@@ -57,7 +57,7 @@ const CASES: ReadonlyArray<{
     name: "restore-and-restart",
     reason: "restoreAndRestart",
     title: "Restore and restart termiHub?",
-    end: "Restore and restart, end 2 sessions and discard 2 editors",
+    end: "Restart, end 2 sessions and discard 2 editors",
     situation:
       "The user restores a backup, which restarts termiHub, while a build runs in a local shell and two editors hold unsaved changes: what would the restart end?",
   },
@@ -154,11 +154,18 @@ for (const viewport of WINDOWS) {
           await expect(dialog).toContainText(c.title);
           await expect(page.locator(id("close-window-decision-end"))).toHaveText(c.end);
           await expect(page.locator(id("close-window-decision-cancel"))).toHaveText("Cancel");
-          await expect(page.locator(id("close-window-decision-lead-close"))).toContainText(
-            "Restarting ends 2 and keeps 1 in the background."
+          // One lead sentence; the shared rows say what ends (#9151).
+          await expect(page.locator(id("close-window-decision-lead"))).toHaveText(
+            "Restarting loses what's marked below."
           );
           // Every window is going, so moving tabs is not offered.
           await expect(page.locator(id("close-window-decision-move"))).toHaveCount(0);
+          // Cancel, the red restart and Save all and restart share one row (#9151).
+          const buttons = ["cancel", "end", "save-all"].map((b) =>
+            page.locator(id(`close-window-decision-${b}`))
+          );
+          const tops = await Promise.all(buttons.map(async (b) => (await b.boundingBox())!.y));
+          for (const top of tops) expect(Math.abs(top - tops[0])).toBeLessThanOrEqual(1);
 
           await page.locator(id("close-window-decision-end")).focus();
           await page.mouse.move(viewport.width - 2, viewport.height / 2);

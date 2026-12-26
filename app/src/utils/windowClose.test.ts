@@ -2,12 +2,10 @@ import { describe, it, expect } from "vitest";
 import {
   classifyWindowCloseSessions,
   windowCloseActivityLabel,
-  windowCloseActivitySentence,
   windowCloseEndLabel,
   windowCloseIsAppWide,
   windowCloseWords,
   windowCloseEndsOnlyIdleSessions,
-  windowCloseOutcomeSentence,
   windowCloseRowOutcome,
   windowCloseWouldLoseData,
 } from "./windowClose";
@@ -127,7 +125,6 @@ describe("classifyWindowCloseSessions — the one close rule (#8643)", () => {
       takenOver
     );
     expect(rows.map((r) => r.tabId)).toEqual(["up"]);
-    expect(windowCloseOutcomeSentence(rows, 0, "close")).toBe("Closing ends it.");
   });
 
   it("ends a reconnecting agent session with an unknown activity, not the stale marks", () => {
@@ -222,36 +219,6 @@ describe("window close activity (#6805)", () => {
     ...extra,
   });
 
-  it("counts running programs apart from idle prompts", () => {
-    expect(
-      windowCloseActivitySentence([
-        row("build", { state: "running", program: "make" }),
-        row("a", { state: "idle" }),
-        row("b", { state: "idle" }),
-      ])
-    ).toBe("1 program is still running (“make”) and 2 sessions sit idle at the prompt.");
-    expect(
-      windowCloseActivitySentence([
-        row("x", { state: "running", program: "vim" }),
-        row("y", { state: "running", program: null }),
-        row("z", { state: "running", program: "vim" }),
-      ])
-    ).toBe("3 programs are still running (“vim”).");
-    expect(windowCloseActivitySentence([row("a", { state: "idle" })])).toBe(
-      "1 session sits idle at the prompt."
-    );
-  });
-
-  it("says nothing of unknown, detached or starting sessions", () => {
-    expect(
-      windowCloseActivitySentence([
-        row("u", { state: "unknown" }),
-        row("d", { state: "idle" }, { outcome: "detach" }),
-        row("s", undefined, { starting: true, sessionId: null }),
-      ])
-    ).toBeNull();
-  });
-
   it("labels a row by what runs in it", () => {
     expect(windowCloseActivityLabel(row("b", { state: "running", program: "make" }))).toBe(
       "running “make”"
@@ -307,26 +274,6 @@ describe("window close wording (#6889)", () => {
     ...overrides,
   });
 
-  it("says detached sessions stay in the background, never 'running'", () => {
-    const sessions = [row({}), row({ tabId: "d", outcome: "detach" })];
-    const sentence = windowCloseOutcomeSentence(sessions, 0, false);
-    expect(sentence).toBe("Closing ends 1 and keeps 1 in the background.");
-    expect(sentence).not.toContain("running");
-    expect(windowCloseOutcomeSentence([row({ outcome: "detach" })], 0, true)).toBe(
-      "Quitting keeps it in the background."
-    );
-    expect(windowCloseOutcomeSentence([row({}), row({ tabId: "b" })], 2, false)).toBe(
-      "Closing ends them and stops 2 automations."
-    );
-  });
-
-  it("counts a connection still starting as ended", () => {
-    const sessions = [row({ starting: true, sessionId: null }), row({ outcome: "detach" })];
-    expect(windowCloseOutcomeSentence(sessions, 0, false)).toBe(
-      "Closing ends 1 and keeps 1 in the background."
-    );
-  });
-
   it("names everything the destructive button destroys", () => {
     expect(windowCloseEndLabel(false, 1, 2)).toBe("Close, end 1 session and discard 2 editors");
     expect(windowCloseEndLabel(true, 2, 1)).toBe("Quit, end 2 sessions and discard 1 editor");
@@ -347,8 +294,14 @@ describe("window close wording (#6889)", () => {
     expect(windowCloseEndLabel("undoRestoreAndRestart", 0, 1)).toBe(
       "Undo and restart, discard 1 editor"
     );
+    // Beside "Save all and restart" the plain verb leads, so the row fits (#9151).
+    expect(windowCloseEndLabel("restartToUpdate", 2, 2, true)).toBe(
+      "Restart, end 2 sessions and discard 2 editors"
+    );
+    expect(windowCloseEndLabel("quit", 1, 1, true)).toBe(
+      "Quit, end 1 session and discard 1 editor"
+    );
     expect(windowCloseEndLabel("quit", 2, 0)).toBe("Quit and end 2 sessions");
-    expect(windowCloseOutcomeSentence([row({})], 0, "restartToUpdate")).toBe("Restarting ends it.");
     expect(windowCloseIsAppWide("restartToUpdate")).toBe(true);
     expect(windowCloseIsAppWide("quit")).toBe(true);
     expect(windowCloseIsAppWide("close")).toBe(false);

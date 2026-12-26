@@ -1,5 +1,5 @@
 /* Close-with-live-tabs decision dialog (#1903). Token-only styling; composes
-   the shared Modal + Button primitives. */
+   the shared ConfirmDialog; the rows are the shared CloseLossList (#9148). */
 
 .close-window-decision__lead {
   display: flex;
@@ -9,10 +9,10 @@
   color: var(--text-primary);
 }
 
-.close-window-decision__lead-icon {
+.close-window-decision__lead-icon.li {
   flex: 0 0 auto;
-  width: var(--icon-md);
-  height: var(--icon-md);
+  width: var(--icon-sm);
+  height: var(--icon-sm);
   margin-top: 1px;
   color: var(--color-warning);
 }
@@ -27,98 +27,6 @@
 .close-window-decision__target-label {
   font-size: var(--font-size-sm);
   color: var(--text-secondary);
-}
-
-.close-window-decision__rows {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-xs);
-}
-
-.close-window-decision__row {
-  display: flex;
-  gap: var(--spacing-sm);
-  align-items: center;
-  padding: var(--spacing-sm);
-  border: 1px solid var(--border-primary);
-  border-radius: var(--radius-md);
-}
-
-.close-window-decision__row-icon {
-  flex: 0 0 auto;
-  width: var(--icon-md);
-  height: var(--icon-md);
-  color: var(--text-secondary);
-}
-
-.close-window-decision__row-name {
-  /* The name alone gives way (#6439): its room is the row's, never shared
-     with the type word in proportion to how long the name is, so cutting it
-     does not change the room it was cut to. */
-  flex: 0 1 auto;
-  min-width: 0;
-  font-weight: var(--font-weight-semibold);
-  color: var(--text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* A name that says where it is wraps instead of hiding that (#6026). */
-.close-window-decision__row-name--wrap {
-  flex: 1;
-  min-width: 0;
-  white-space: normal;
-  overflow-wrap: break-word;
-}
-
-.close-window-decision__row-type {
-  flex: 1 0 auto;
-  min-width: 0;
-  font-size: var(--font-size-sm);
-  color: var(--text-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* A running program reads stronger than an idle prompt (#6805). */
-.close-window-decision__row-activity--running {
-  color: var(--text-primary);
-  font-weight: var(--font-weight-semibold);
-}
-
-.close-window-decision__pill {
-  flex: 0 0 auto;
-  display: inline-flex;
-  gap: var(--spacing-xs);
-  align-items: center;
-  padding: var(--spacing-xxs) var(--spacing-sm);
-  border-radius: var(--radius-full);
-  font-size: var(--font-size-xs);
-  white-space: nowrap;
-}
-
-.close-window-decision__button-icon.li,
-.close-window-decision__pill .li,
-.close-window-decision__row-icon.li,
-.close-window-decision__lead-icon.li {
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-}
-
-.close-window-decision__pill--detach {
-  /* #5740: status text misses AA on its own tint (Light, Solarized); the tint keeps
-     the status cue, the label uses --text-primary. */
-  color: var(--text-primary);
-  background: color-mix(in srgb, var(--color-success) 16%, transparent);
-}
-
-.close-window-decision__pill--terminate {
-  /* #5740: status text misses AA on its own tint (Light, Solarized); the tint keeps
-     the status cue, the label uses --text-primary. */
-  color: var(--text-primary);
-  background: color-mix(in srgb, var(--color-error) 16%, transparent);
 }
 
 .close-window-decision__blocked {
@@ -171,11 +79,4 @@
 
 .close-window-decision__lead-lines p + p {
   margin-top: var(--spacing-xxs);
-}
-
-/* Names the action whose outcome the rows show (#6474). */
-.close-window-decision__rows-caption {
-  margin: 0;
-  font-size: var(--font-size-sm);
-  color: var(--text-secondary);
 }

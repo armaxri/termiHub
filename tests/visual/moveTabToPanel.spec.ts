@@ -94,7 +94,7 @@ for (const [width, height] of [
       await settle(page);
 
       await expect(dialog).toContainText(
-        "Merging them into the left panel instead keeps every session"
+        "Merge them into the left panel to keep everything, or close and lose what's marked below."
       );
       const cancel = page.locator("[data-testid=confirm-dialog-cancel]");
       const merge = page.locator("[data-testid=confirm-dialog-confirm]");

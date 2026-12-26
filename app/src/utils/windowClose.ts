@@ -26,7 +26,7 @@
 
 import type { CommandActivity } from "@/services/commandMarks";
 import type { TabSessionLiveness } from "@/utils/tabLiveSession";
-import { joinWords, quoteName } from "@/utils/joinWords";
+import { quoteName } from "@/utils/joinWords";
 import type { TerminalTab } from "@/types/terminal";
 import type {
   WindowCloseRequest,
@@ -45,26 +45,34 @@ export interface WindowCloseWords {
   verb: string;
   /** The verb inside a sentence: `closing`, `quitting`, `restarting`. */
   doing: string;
+  /**
+   * The plain verb, `Close`, `Quit`, `Restart`: for a button that has to stay
+   * short beside "Save all and …" (#9148, #9151).
+   */
+  short: string;
 }
 
 const WINDOW_CLOSE_WORDS: Record<WindowCloseMode, WindowCloseWords> = {
-  close: { title: "Close this window?", verb: "Close", doing: "closing" },
-  quit: { title: "Quit termiHub?", verb: "Quit", doing: "quitting" },
+  close: { title: "Close this window?", verb: "Close", doing: "closing", short: "Close" },
+  quit: { title: "Quit termiHub?", verb: "Quit", doing: "quitting", short: "Quit" },
   // A restart termiHub starts asks the same question as a quit (#8569).
   restartToUpdate: {
     title: "Restart termiHub to update?",
     verb: "Restart and update",
     doing: "restarting",
+    short: "Restart",
   },
   restoreAndRestart: {
     title: "Restore and restart termiHub?",
     verb: "Restore and restart",
     doing: "restarting",
+    short: "Restart",
   },
   undoRestoreAndRestart: {
     title: "Undo the restore and restart termiHub?",
     verb: "Undo and restart",
     doing: "restarting",
+    short: "Restart",
   },
 };
 
@@ -153,7 +161,8 @@ export function classifyWindowCloseSessions(
   });
 }
 
-function sessionActivity(activity: CommandActivity): WindowCloseSessionActivity {
+/** A session's activity as a close row shows it (#6805). */
+export function sessionActivity(activity: CommandActivity): WindowCloseSessionActivity {
   if (activity.state === "running") return { state: "running", program: activity.command };
   return { state: activity.state };
 }
@@ -180,30 +189,6 @@ export function windowCloseWouldLoseData(sessions: WindowCloseSessionRow[]): boo
   return sessions.some((session) => session.outcome === "terminate");
 }
 
-/**
- * What runs in the sessions a window close would end, for the decision dialog
- * (#6805): `1 program is still running ("make") and 2 sessions sit idle at the
- * prompt.` Sessions whose activity is unknown are left out; `null` when no
- * ended session's activity is known.
- */
-export function windowCloseActivitySentence(sessions: WindowCloseSessionRow[]): string | null {
-  const ended = sessions.filter((s) => !s.starting && s.outcome === "terminate");
-  const programs = ended.flatMap((s) => (s.activity?.state === "running" ? [s.activity] : []));
-  const idle = ended.filter((s) => s.activity?.state === "idle").length;
-  if (programs.length === 0 && idle === 0) return null;
-  const parts: string[] = [];
-  if (programs.length > 0) {
-    const names = [...new Set(programs.flatMap((p) => (p.program ? [quoteName(p.program)] : [])))];
-    parts.push(
-      `${programs.length} ${programs.length === 1 ? "program is" : "programs are"} still running` +
-        (names.length > 0 ? ` (${joinWords(names)})` : "")
-    );
-  }
-  if (idle > 0)
-    parts.push(`${idle} ${idle === 1 ? "session sits" : "sessions sit"} idle at the prompt`);
-  return `${joinWords(parts)}.`;
-}
-
 /** A row's activity as a short label (`running "make"`, `idle`), or `null` when unknown. */
 export function windowCloseActivityLabel(session: WindowCloseSessionRow): string | null {
   const activity = session.activity;
@@ -219,43 +204,22 @@ function counted(count: number, noun: string): string {
 }
 
 /**
- * What closing (or quitting) does to the window's sessions, in one sentence
- * (#6889): `Closing ends 1 and keeps 1 in the background, and stops 1
- * automation.` A persistent session detaches and goes on in the background;
- * "running" is kept for programs only, so the two are never confused.
- */
-export function windowCloseOutcomeSentence(
-  sessions: ReadonlyArray<WindowCloseSessionRow>,
-  runs: number,
-  mode: WindowCloseMode | boolean
-): string {
-  const kept = sessions.filter((s) => !s.starting && s.outcome === "detach").length;
-  const ended = sessions.length - kept;
-  const all = (n: number) => n === sessions.length;
-  const does = [
-    ...(ended > 0 ? [`ends ${all(ended) ? (ended === 1 ? "it" : "them") : ended}`] : []),
-    ...(kept > 0
-      ? [`keeps ${all(kept) ? (kept === 1 ? "it" : "them") : kept} in the background`]
-      : []),
-    ...(runs > 0 ? [`stops ${counted(runs, "automation")}`] : []),
-  ];
-  const doing = windowCloseWords(mode).doing;
-  return `${doing.charAt(0).toUpperCase()}${doing.slice(1)} ${joinWords(does)}.`;
-}
-
-/**
  * The destructive button's label, naming everything it destroys (#6889):
  * `Close, end 1 session and discard 2 editors`, `Quit and end 2 sessions`,
  * `Close and discard 1 editor`. A restart's verb already holds an "and"
  * (#8569), so it takes a comma: `Restart and update, end 1 session`. `null`
- * when it ends and discards nothing.
+ * when it ends and discards nothing. With `short`, the plain verb leads
+ * (`Restart, end 1 session`), so it fits one row beside "Save all and
+ * restart" (#9151); the dialog's title names the restart.
  */
 export function windowCloseEndLabel(
   mode: WindowCloseMode | boolean,
   endedSessions: number,
-  discardedEditors: number
+  discardedEditors: number,
+  short = false
 ): string | null {
-  const verb = windowCloseWords(mode).verb;
+  const words = windowCloseWords(mode);
+  const verb = short ? words.short : words.verb;
   const end = endedSessions > 0 ? `end ${counted(endedSessions, "session")}` : null;
   const discard = discardedEditors > 0 ? `discard ${counted(discardedEditors, "editor")}` : null;
   if (end && discard) return `${verb}, ${end} and ${discard}`;

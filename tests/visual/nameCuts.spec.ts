@@ -324,7 +324,7 @@ test("dialogs cut a long name in its middle", async ({ page }) => {
     otherTabs: [],
   });
   await page.getByRole("dialog").waitFor();
-  await check(page, "close-window", ".close-window-decision__row-name", "[role=dialog]");
+  await check(page, "close-window", ".close-loss__row-name", "[role=dialog]");
 });
 
 test("the command palette cuts a long name in its middle", async ({ page }) => {

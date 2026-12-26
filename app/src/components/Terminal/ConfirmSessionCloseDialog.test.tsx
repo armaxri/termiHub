@@ -118,8 +118,8 @@ describe("ConfirmSessionCloseDialog", () => {
     );
 
     const dialog = q("confirm-session-close-dialog");
-    expect(dialog?.textContent).toContain("1 tab");
-    expect(dialog?.textContent).toContain("1 live session");
+    // One sentence on the decision; the loss list names what ends (#9148).
+    expect(dialog?.textContent).toContain("Closing loses what's marked below.");
 
     act(() => q("confirm-dialog-confirm").click());
 
@@ -385,29 +385,53 @@ describe("ConfirmSessionCloseDialog", () => {
           automationCount: 1,
         })
       );
-      expect(text()).toContain(
-        "Closing group “Work” will stop 1 automation and end 2 live sessions."
-      );
+      expect(text()).toContain("Closing loses what's marked below. It also stops 1 automation.");
     });
 
-    it("a group counts running programs apart from the other sessions", () => {
+    it("a group lists the running program, the idle session and the editor as rows (#9148)", () => {
       render();
       act(() =>
         useAppStore.getState().setPendingSessionCloseConfirm({
           kind: "group",
           tabGroupId: "g",
           label: "Work",
-          liveCount: 3,
+          liveCount: 2,
           runningCount: 1,
           dirtyCount: 1,
+          rows: {
+            sessions: [
+              {
+                tabId: "b",
+                sessionId: "s1",
+                title: "build",
+                connectionType: "local",
+                contentType: "terminal",
+                outcome: "terminate",
+                activity: { state: "running", program: "make" },
+              },
+              {
+                tabId: "z",
+                sessionId: "s2",
+                title: "zsh",
+                connectionType: "local",
+                contentType: "terminal",
+                outcome: "terminate",
+                activity: { state: "idle" },
+              },
+            ],
+            editors: [{ tabId: "e", title: "notes.md" }],
+          },
         })
       );
-      expect(text()).toContain(
-        "Closing group “Work” will stop 1 running program, end 2 other live sessions and discard 1 unsaved editor."
-      );
+      expect(text()).toContain("If you close group “Work”:");
+      expect(text()).toContain("Ends — running “make”");
+      expect(text()).toContain("Ends — idle prompt");
+      expect(text()).toContain("Unsaved — discarded");
+      // Said once: the message does not count what the rows show.
+      expect(text()).not.toContain("live session");
     });
 
-    it("tabs that all run programs say only that", () => {
+    it("several tabs say the decision in one sentence", () => {
       render();
       act(() =>
         useAppStore.getState().setPendingSessionCloseConfirm({
@@ -420,7 +444,7 @@ describe("ConfirmSessionCloseDialog", () => {
           tabCount: 2,
         })
       );
-      expect(text()).toContain("Closing them will stop 2 running programs.");
+      expect(text()).toContain("Closing loses what's marked below.");
     });
 
     it("a panel close reads like a group close: one sentence, joined with “and” (#8440)", () => {
@@ -436,7 +460,7 @@ describe("ConfirmSessionCloseDialog", () => {
         })
       );
       expect(text()).toContain(
-        "Closing this panel will close 2 tabs and end 2 live sessions. Merging them into the left panel instead keeps every session."
+        "Merge them into the left panel to keep everything, or close and lose what's marked below."
       );
     });
 
@@ -453,7 +477,7 @@ describe("ConfirmSessionCloseDialog", () => {
         })
       );
       expect(text()).toContain(
-        "Closing group “Staging” will end 2 live sessions. Moving the tabs into “Main” instead keeps every session."
+        "Move the tabs into “Main” to keep everything, or close and lose what's marked below."
       );
     });
 
@@ -467,10 +491,11 @@ describe("ConfirmSessionCloseDialog", () => {
           keep: { tabGroupId: "k", name: "Main" },
           liveCount: 1,
           dirtyCount: 0,
+          rows: { sessions: [], editors: [] },
         })
       );
       expect(text()).toContain("Close 1 other group?");
-      expect(text()).toContain("Closing group “Prod” will end 1 live session.");
+      expect(text()).toContain("If you close group “Prod”:");
     });
 
     it("close other groups names up to three groups, then cuts with “and N more” (#8440)", () => {
@@ -483,11 +508,13 @@ describe("ConfirmSessionCloseDialog", () => {
           keep: { tabGroupId: "k", name: "Main" },
           liveCount: 5,
           dirtyCount: 0,
+          rows: { sessions: [], editors: [] },
         })
       );
       expect(text()).toContain("Close 5 other groups?");
+      expect(text()).toContain("If you close groups “A”, “B” and 3 more:");
       expect(text()).toContain(
-        "Closing groups “A”, “B” and 3 more will end 5 live sessions. Moving the tabs into “Main” instead keeps every session."
+        "Move the tabs into “Main” to keep everything, or close and lose what's marked below."
       );
     });
   });
