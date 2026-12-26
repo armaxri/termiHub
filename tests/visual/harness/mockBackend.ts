@@ -160,6 +160,11 @@ export interface VisualScenario {
   /** Answer these commands with these values (#6056, #6057). */
   answers?: Record<string, unknown>;
   /**
+   * Answer these commands by their `path` argument (#9154): a folder listing
+   * per folder. A path missing here falls back to {@link answers}.
+   */
+  answersByPath?: Record<string, Record<string, unknown>>;
+  /**
    * Why writing every session transcript fails now (#8817), as the backend's
    * `session_logging_status` reports it; unset while writes succeed.
    */
@@ -1511,7 +1516,7 @@ function regionView(region: string, populated: boolean): unknown {
       clipboard: null,
     };
   }
-  const { transfers } = window.__VISUAL_SCENARIO__ ?? {};
+  const transfers = transfersRegion.queue ?? window.__VISUAL_SCENARIO__?.transfers;
   if (transfers && region === "transfers") return { queue: transfers, minimized: false };
   if (region === "system-monitors") {
     if (systemMonitors.view) return systemMonitors.view;
@@ -1571,6 +1576,29 @@ export function setMonitors(view: unknown): void {
     view,
   };
   for (const channel of systemMonitors.channels) channel.onmessage?.(frame);
+}
+
+/**
+ * The `transfers` region a spec sets through `__visual.setTransfers` (#9176):
+ * rows whose session id is only known once the page has opened it (the file
+ * browser's lost-link line names the waiting transfers of its own session).
+ * Until a spec sets it, the scenario's `transfers` stand.
+ */
+const transfersRegion = {
+  channels: [] as { onmessage?: (frame: unknown) => void }[],
+  queue: null as Record<string, unknown> | null,
+};
+
+/** Replace the `transfers` region's rows, by transfer id, and push them to the page. */
+export function setTransfers(queue: Record<string, unknown>): void {
+  transfersRegion.queue = queue;
+  const frame = {
+    kind: "snapshot" as const,
+    region: "transfers",
+    version: ++version,
+    view: { queue, minimized: false },
+  };
+  for (const channel of transfersRegion.channels) channel.onmessage?.(frame);
 }
 
 /** Runs recorded while the page is open. */
@@ -1711,6 +1739,9 @@ export function handleCommand(cmd: string, args: Args): unknown {
   (window.__VISUAL_INVOKED__ ??= []).push(intentKind ? `${cmd}:${intentKind}` : cmd);
   // The backend stamps the last-check time on every check (#8575).
   if (cmd === "check_for_updates") stampLastCheck();
+  const byPath = scenario.answersByPath?.[cmd];
+  const path = typeof args?.path === "string" ? args.path : undefined;
+  if (byPath && path !== undefined && path in byPath) return byPath[path];
   if (scenario.answers && cmd in scenario.answers) return scenario.answers[cmd];
   // mockIPC awaits this, so a throw rejects the command.
   if (scenario.rejects && cmd in scenario.rejects) throw scenario.rejects[cmd];
@@ -1735,6 +1766,9 @@ export function handleCommand(cmd: string, args: Args): unknown {
       }
       if (region === "system-monitors" && args?.channel) {
         systemMonitors.channels.push(args.channel as { onmessage?: (frame: unknown) => void });
+      }
+      if (region === "transfers" && args?.channel) {
+        transfersRegion.channels.push(args.channel as { onmessage?: (frame: unknown) => void });
       }
       if (isBroadcastRegion(region)) {
         return {

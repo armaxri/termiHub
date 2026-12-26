@@ -1,6 +1,7 @@
 /**
- * One SSH route for every type that dials TCP (#9101): SSH, RDP and VNC show
- * the same Jump host section, an RDP/VNC hop can be a saved SSH connection,
+ * One SSH route for every type that dials TCP (#9101): SSH, RDP, VNC and
+ * telnet (#9147) show the same Jump host section, an RDP/VNC/telnet hop can be
+ * a saved SSH connection,
  * and a connection saved with the old one-hop "SSH tunnel" opens with its hop
  * filled in, keeping its stored password.
  */
@@ -124,6 +125,7 @@ const SSH_TYPE = {
 
 const RDP_TYPE = graphicalType("rdp", "RDP", 3389);
 const VNC_TYPE = graphicalType("vnc", "VNC", 5900);
+const TELNET_TYPE = graphicalType("telnet", "Telnet", 23);
 
 const BASTION: SavedConnection = {
   id: "Servers/Bastion",
@@ -146,6 +148,13 @@ const VNC_DESK: SavedConnection = {
   id: "Lab VNC",
   name: "Lab VNC",
   config: { type: "vnc", config: { host: "127.0.0.1", port: 5901 } },
+  folderId: null,
+};
+
+const CONSOLE: SavedConnection = {
+  id: "Lab Console",
+  name: "Lab Console",
+  config: { type: "telnet", config: { host: "10.0.4.20", port: 2001 } },
   folderId: null,
 };
 
@@ -240,7 +249,7 @@ setupSettingsRegion();
 setupConnectionsRegion();
 setupAgentsRegion();
 
-describe("ConnectionEditor — one SSH route for SSH, RDP and VNC (#9101)", () => {
+describe("ConnectionEditor — one SSH route for SSH, RDP, VNC and telnet (#9101, #9147)", () => {
   beforeEach(() => {
     container = document.createElement("div");
     document.body.appendChild(container);
@@ -248,11 +257,11 @@ describe("ConnectionEditor — one SSH route for SSH, RDP and VNC (#9101)", () =
     resetRuntimeCache();
     useAppStore.setState({
       ...useAppStore.getInitialState(),
-      connectionTypes: [SSH_TYPE, RDP_TYPE, VNC_TYPE],
+      connectionTypes: [SSH_TYPE, RDP_TYPE, VNC_TYPE, TELNET_TYPE],
       credentialStoreStatus: { mode: "master_password", status: "unlocked" },
       requestUnlock: vi.fn<() => Promise<boolean>>().mockResolvedValue(true),
     });
-    seedConnectionsRegion({ connections: [BASTION, DESK, VNC_DESK, OLD_TUNNEL] });
+    seedConnectionsRegion({ connections: [BASTION, DESK, VNC_DESK, CONSOLE, OLD_TUNNEL] });
     vi.clearAllMocks();
   });
 
@@ -266,6 +275,7 @@ describe("ConnectionEditor — one SSH route for SSH, RDP and VNC (#9101)", () =
     ["SSH", BASTION.id],
     ["RDP", DESK.id],
     ["VNC", VNC_DESK.id],
+    ["Telnet", CONSOLE.id],
   ])("%s renders the shared Jump host section, never an SSH tunnel group", async (_, id) => {
     mockBackend(null);
     render(id);
@@ -302,6 +312,28 @@ describe("ConnectionEditor — one SSH route for SSH, RDP and VNC (#9101)", () =
     await flush();
 
     const hops = savedConnectionSettings().proxyJump as Record<string, unknown>[];
+    expect(hops).toHaveLength(1);
+    expect(hops[0].connectionId).toBe(BASTION.id);
+  });
+
+  it("a telnet connection can pick a saved SSH connection as its jump host", async () => {
+    mockBackend(null);
+    render(CONSOLE.id);
+    await flush();
+
+    await clickButton("jump-host-enabled");
+    await clickButton("jump-host-source-saved-0");
+    expect((query("jump-host-connection-0") as HTMLSelectElement | null)?.textContent).toContain(
+      "Bastion"
+    );
+    expect(query("jump-host-target-note")?.textContent).toContain("telnet server");
+
+    await clickButton("connection-editor-save");
+    await flush();
+
+    const saved = savedConnectionSettings();
+    expect(saved.host).toBe("10.0.4.20");
+    const hops = saved.proxyJump as Record<string, unknown>[];
     expect(hops).toHaveLength(1);
     expect(hops[0].connectionId).toBe(BASTION.id);
   });

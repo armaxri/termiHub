@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { ArrowRight, CircleDot, KeyRound, Power, Save, Trash2 } from "lucide-react";
+import { ArrowRight, KeyRound, Power, Save, Trash2 } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { BLOCKED_GLYPH } from "@/components/Sidebar/wordMark";
-import { BreakableToken, Button, ConfirmDialog, Select, toast } from "@/components/ui";
+import { Button, ConfirmDialog, Select, toast } from "@/components/ui";
 import type { ConfirmFooterAction } from "@/components/ui/ConfirmDialog";
 import { useAppStore } from "@/store/appStore";
 import { getLayoutTabGroups } from "@/store/layoutSelectors";
@@ -14,16 +14,29 @@ import { frontendError } from "@/utils/frontendLog";
 import { destroyWindowSafely } from "@/utils/destroyWindow";
 import { windowDisplayName, windowPickerHint } from "@/utils/windowPicker";
 import type {
+  QuitWindowLosses,
   WindowCloseDirtyEditor,
   WindowCloseRequest,
   WindowCloseOtherTab,
 } from "@/types/window";
 import "./CloseWindowDecisionDialog.css";
 import { joinWords, quoteName } from "@/utils/joinWords";
-import { windowCloseEndLabel, windowCloseIsAppWide, windowCloseWords } from "@/utils/windowClose";
+import {
+  quitDialogRequest,
+  windowCloseEndLabel,
+  windowCloseIsAppWide,
+  windowCloseWords,
+} from "@/utils/windowClose";
 import { servicesAtQuitSentence } from "@/utils/servicesAtQuit";
-import { QuitServiceRows } from "./QuitServiceRows";
-import { CloseLossList, CloseLossPill, CloseLossRow, type CloseLossAction } from "./CloseLossList";
+import { CloseLossList, CloseLossPill, type CloseLossAction } from "./CloseLossList";
+import { QuitWindowGroups, WindowLossRows, unsavedEditorsOf } from "./QuitWindowGroups";
+import {
+  confirmQuitInWindows,
+  otherWindowEditorKey,
+  saveEditorAcrossWindows,
+  saveRecordingHere,
+  saveRecordingInWindow,
+} from "@/hooks/quitAcrossWindows";
 import { useCloseLossSaves } from "./useCloseLossSaves";
 import { SavesIncompleteError, saveAllLabel } from "./closeLossSaveAll";
 
@@ -81,28 +94,47 @@ const endTestId = "close-window-decision-end";
  * the whole quit, and moving tabs is not offered since every window is going.
  *
  * A restart termiHub starts ("Restart to update", "Restore and restart", "Undo
- * and restart", #8569) asks the same question as a quit, in every window, with
- * the words of that restart: "Restart termiHub to update?" and a red "Restart
- * and update, end 1 session". Cancel keeps everything and calls the restart off.
+ * and restart", #8569) asks the same question as a quit, with the words of that
+ * restart: "Restart termiHub to update?" and a red "Restart and update, end 1
+ * session". Cancel keeps everything and calls the restart off.
+ *
+ * A quit or restart is one decision in one place (#9150): only the window that
+ * leads it shows this dialog, brought to the front, and lists what every
+ * window would lose, grouped under each window's heading. Other windows send
+ * their losses here; an editor of another window is saved there with its own
+ * save, Quit tells every listed window to agree, Cancel cancels everywhere.
  */
 export function CloseWindowDecisionDialog() {
   const request = useAppStore((s) => s.pendingWindowClose);
+  const windowLosses = useAppStore((s) => s.quitWindowLosses);
+  const shown = useMemo(() => quitDialogRequest(request, windowLosses), [request, windowLosses]);
   // Mounted per request, so a new close starts with nothing saved.
-  return request ? <DecisionDialog request={request} /> : null;
+  return shown ? (
+    <DecisionDialog
+      request={shown}
+      windowLosses={windowCloseIsAppWide(shown.mode) ? windowLosses : NO_WINDOW_LOSSES}
+    />
+  ) : null;
 }
+
+const NO_WINDOW_LOSSES: QuitWindowLosses[] = [];
 
 /** Props of {@link DecisionDialog}. */
 interface DecisionDialogProps {
   request: WindowCloseRequest;
+  /** What the other windows would lose to this quit (#9150); empty for a close. */
+  windowLosses: readonly QuitWindowLosses[];
 }
 
 /** The decision for one pending window close, quit or restart. */
-function DecisionDialog({ request }: DecisionDialogProps) {
+function DecisionDialog({ request, windowLosses }: DecisionDialogProps) {
   const setRequest = useAppStore((s) => s.setPendingWindowClose);
+  const clearQuitWindowLosses = useAppStore((s) => s.clearQuitWindowLosses);
+  const ownLabel = useAppStore((s) => s.windowLabel);
   const endWindowSessions = useAppStore((s) => s.endWindowSessions);
   const endStartingConnects = useAppStore((s) => s.endStartingConnects);
   const moveWindowSessionsToWindow = useAppStore((s) => s.moveWindowSessionsToWindow);
-  const saves = useCloseLossSaves();
+  const saves = useCloseLossSaves(saveEditorAcrossWindows);
   const [targetLabel, setTargetLabel] = useState<string | undefined>(undefined);
   // The footer action the rows describe (#6474): the one the user is about to
   // take, so the focused or hovered button.
@@ -115,13 +147,20 @@ function DecisionDialog({ request }: DecisionDialogProps) {
   // A quit and a restart termiHub starts (#8569) answer for the whole app.
   const isQuit = windowCloseIsAppWide(request.mode);
   const words = windowCloseWords(request.mode);
-  const runs = request.runs ?? [];
-  const services = request.services ?? [];
-  const count = request.sessions.length;
+  // What every window would lose (#9150): this one's and the others'.
+  const grouped = windowLosses.length > 0;
+  const otherRequests = windowLosses.map((losses) => losses.request);
+  const runs = [request, ...otherRequests].flatMap((r) => r.runs ?? []);
+  const services = [request, ...otherRequests].flatMap((r) => r.services ?? []);
+  const allSessions = [request, ...otherRequests].flatMap((r) => r.sessions);
+  const count = allSessions.length;
   // A saved editor leaves the loss (#9148).
   const dirtyEditors = (request.dirtyEditors ?? []).filter((e) => !saves.saved.has(e.tabId));
-  const dirtyCount = dirtyEditors.length;
-  const { recording } = request;
+  const otherDirtyKeys = windowLosses.flatMap((losses) =>
+    unsavedEditorsOf(losses, saves).map((e) => otherWindowEditorKey(losses.label, e.tabId))
+  );
+  const dirtyCount = dirtyEditors.length + otherDirtyKeys.length;
+  const recording = request.recording ?? otherRequests.find((r) => r.recording)?.recording;
   const movableCount = dirtyEditors.filter((editor) => editor.movable).length;
   const blockedEditors = dirtyEditors.filter((editor) => !editor.movable);
   // Move is offered when there is somewhere to go and something to carry; it
@@ -146,6 +185,7 @@ function DecisionDialog({ request }: DecisionDialogProps) {
 
   const handleCancel = async () => {
     setRequest(null);
+    clearQuitWindowLosses();
     if (isQuit) await answerQuit(cancelQuit);
   };
 
@@ -154,6 +194,9 @@ function DecisionDialog({ request }: DecisionDialogProps) {
       // The app exit ends the sessions; ending them here would leave this
       // window broken if another window cancels the quit.
       setRequest(null);
+      clearQuitWindowLosses();
+      // The other windows listed here agree too (#9150).
+      confirmQuitInWindows(windowLosses.map((losses) => losses.label));
       await answerQuit(quitWindowReady);
       return;
     }
@@ -164,7 +207,8 @@ function DecisionDialog({ request }: DecisionDialogProps) {
 
   /** Save every unsaved editor, then close or quit; a failed save stops it. */
   const handleSaveAll = async () => {
-    if (!(await saves.saveAll(dirtyEditors.map((editor) => editor.tabId)))) {
+    const keys = [...dirtyEditors.map((editor) => editor.tabId), ...otherDirtyKeys];
+    if (!(await saves.saveAll(keys))) {
       throw new SavesIncompleteError();
     }
     await handleEnd();
@@ -188,13 +232,16 @@ function DecisionDialog({ request }: DecisionDialogProps) {
     await destroyWindowSafely(getCurrentWindow());
   };
 
-  /** Leave the close (or the quit) and save the recording first (#5818). */
-  const handleSaveRecording = async () => {
+  /**
+   * Leave the close (or the quit) and save the recording first (#5818), in the
+   * window that records (#9150).
+   */
+  const handleSaveRecording = async (label: string = ownLabel) => {
     setRequest(null);
+    clearQuitWindowLosses();
     if (isQuit) await answerQuit(cancelQuit);
-    const store = useAppStore.getState();
-    if (store.recording) store.stopRecording();
-    else store.setRecordingSaveOpen(true);
+    if (label === ownLabel) saveRecordingHere();
+    else saveRecordingInWindow(label);
   };
 
   /** Explicit Discard of one blocked editor: close its tab without saving. */
@@ -249,7 +296,7 @@ function DecisionDialog({ request }: DecisionDialogProps) {
       : "move";
   // Sessions the destructive button ends: every non-persistent one and every
   // connection still starting. Persistent ones only detach (#6474).
-  const endedCount = request.sessions.filter(
+  const endedCount = allSessions.filter(
     (session) => session.starting || session.outcome !== "detach"
   ).length;
   // The destructive button names everything it destroys (#6889): the sessions
@@ -288,11 +335,13 @@ function DecisionDialog({ request }: DecisionDialogProps) {
       description={
         servicesOnly
           ? `What ${words.doing} does to the services.`
-          : count > 0
-            ? `What ${words.doing} does to this window's live sessions.`
-            : `This window has unsaved ${dirtyCount > 0 ? "editors" : "input"} that ${
-                isQuit ? words.doing : "closing it"
-              } would discard.`
+          : grouped
+            ? `What ${words.doing} does in every window.`
+            : count > 0
+              ? `What ${words.doing} does to this window's live sessions.`
+              : `This window has unsaved ${dirtyCount > 0 ? "editors" : "input"} that ${
+                  isQuit ? words.doing : "closing it"
+                } would discard.`
       }
       // Cancel, the red close and the primary on one row (#9151).
       size="lg"
@@ -399,100 +448,66 @@ function DecisionDialog({ request }: DecisionDialogProps) {
         </div>
       )}
 
-      <CloseLossList
-        caption={
-          rowAction === "move"
-            ? `If you move the tabs to ${destination}:`
-            : isQuit
-              ? `If you ${words.verb.toLowerCase()}:`
-              : "If you close the window:"
-        }
-        sessions={request.sessions}
-        editors={dirtyEditors}
-        action={rowAction}
-        destination={destination}
-        saves={saves}
-        offerSaveAll={primary !== "saveAll"}
-        blockedEditor={(editor) => (
-          <>
-            <CloseLossPill
-              tone="lose"
-              icon={<BLOCKED_GLYPH className="li" aria-hidden="true" />}
-              testId="close-window-decision-outcome-blocked"
-            >
-              Can&apos;t be moved
-            </CloseLossPill>
-            <Button
-              variant="secondary"
-              size="xs"
-              onClick={() => handleReviewEditor(editor)}
-              data-testid="close-window-decision-review-editor"
-            >
-              Save or discard…
-            </Button>
-            <Button
-              variant="danger"
-              size="xs"
-              onClick={() => void handleDiscardEditor(editor)}
-              data-testid="close-window-decision-discard-editor"
-            >
-              Discard changes
-            </Button>
-          </>
-        )}
-      >
-        {recording && (
-          <CloseLossRow
-            data-testid="close-window-decision-recording"
-            icon={<CircleDot className="li" aria-hidden="true" />}
-            name={
-              <>
-                Recording in <BreakableToken text={recording.tabTitle} />
-              </>
-            }
-            wrapName
-            outcome={
-              <CloseLossPill tone="lose" icon={<Trash2 className="li" aria-hidden="true" />}>
-                Will be lost
+      {grouped ? (
+        <QuitWindowGroups
+          caption={`If you ${words.verb.toLowerCase()}:`}
+          own={{ label: ownLabel, request, editors: dirtyEditors }}
+          others={windowLosses}
+          saves={saves}
+          offerSaveAll={primary !== "saveAll"}
+          onSaveRecording={(label) => void handleSaveRecording(label)}
+        />
+      ) : (
+        <CloseLossList
+          caption={
+            rowAction === "move"
+              ? `If you move the tabs to ${destination}:`
+              : isQuit
+                ? `If you ${words.verb.toLowerCase()}:`
+                : "If you close the window:"
+          }
+          sessions={request.sessions}
+          editors={dirtyEditors}
+          action={rowAction}
+          destination={destination}
+          saves={saves}
+          offerSaveAll={primary !== "saveAll"}
+          blockedEditor={(editor) => (
+            <>
+              <CloseLossPill
+                tone="lose"
+                icon={<BLOCKED_GLYPH className="li" aria-hidden="true" />}
+                testId="close-window-decision-outcome-blocked"
+              >
+                Can&apos;t be moved
               </CloseLossPill>
-            }
-            actions={
               <Button
                 variant="secondary"
                 size="xs"
-                onClick={() => void handleSaveRecording()}
-                data-testid="close-window-decision-save-recording"
+                onClick={() => handleReviewEditor(editor)}
+                data-testid="close-window-decision-review-editor"
               >
-                Save recording…
+                Save or discard…
               </Button>
-            }
-          />
-        )}
-        {runs.map((run) => (
-          <CloseLossRow
-            key={run.key}
-            data-testid={`close-window-decision-run-${run.key}`}
-            icon={<MEANING_ICONS.automation className="li" aria-hidden="true" />}
-            name={
-              <>
-                <BreakableToken text={`“${run.name}”`} />{" "}
-                {run.waiting ? "waits for you" : "is running"} in{" "}
-                <BreakableToken text={run.tabTitle} />
-              </>
-            }
-            wrapName
-            outcome={
-              <CloseLossPill
-                tone="lose"
-                icon={<MEANING_ICONS.stop className="li" aria-hidden="true" />}
+              <Button
+                variant="danger"
+                size="xs"
+                onClick={() => void handleDiscardEditor(editor)}
+                data-testid="close-window-decision-discard-editor"
               >
-                Will be stopped
-              </CloseLossPill>
-            }
+                Discard changes
+              </Button>
+            </>
+          )}
+        >
+          <WindowLossRows
+            recording={recording}
+            runs={runs}
+            services={services}
+            onSaveRecording={() => void handleSaveRecording()}
           />
-        ))}
-        {services.length > 0 && <QuitServiceRows services={services} />}
-      </CloseLossList>
+        </CloseLossList>
+      )}
     </ConfirmDialog>
   );
 }

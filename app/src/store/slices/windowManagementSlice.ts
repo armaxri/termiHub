@@ -40,6 +40,7 @@ import type {
   WindowCloseDirtyEditor,
   WindowCloseOtherTab,
   WindowCloseRequest,
+  QuitWindowLosses,
   QuitReason,
 } from "@/types/window";
 import type { TerminalTab } from "@/types/terminal";
@@ -177,6 +178,20 @@ export interface WindowManagementSlice {
   /** Set or clear the pending close-with-live-tabs decision (#1903). */
   setPendingWindowClose: (request: WindowCloseRequest | null) => void;
   /**
+   * What the other windows would lose to the pending quit (#9150), in the
+   * window that leads it: its one quit dialog lists each under that window's
+   * heading. Empty in every other window and while no quit is pending.
+   */
+  quitWindowLosses: QuitWindowLosses[];
+  /**
+   * Record (or, with `null`, drop) what window `label` would lose to the
+   * pending quit (#9150). A window that sends again replaces its entry, so a
+   * repeated Cmd+Q never lists a window twice.
+   */
+  setQuitWindowLosses: (label: string, request: WindowCloseRequest | null) => void;
+  /** Forget every other window's losses: the quit was answered (#9150). */
+  clearQuitWindowLosses: () => void;
+  /**
    * Tabs whose connection is still starting (#5112): tab id → the connect id of
    * its in-flight `create_connection`. Set and cleared by the {@link Terminal}
    * around each create. The close and quit decisions list these tabs as
@@ -225,6 +240,12 @@ export interface WindowManagementSlice {
    * may still cancel the quit, and the app exit itself ends the sessions.
    */
   prepareAppQuit: (ownsServices?: boolean, reason?: QuitReason) => "ready" | "prompt";
+  /**
+   * What this window would lose to an app quit (#9150), by the rules of
+   * {@link prepareAppQuit}, without raising a dialog: `null` when nothing. A
+   * window that does not lead the quit sends it to the one that does.
+   */
+  assessAppQuit: (ownsServices?: boolean, reason?: QuitReason) => WindowCloseRequest | null;
   /**
    * End this window's connections that are still starting (#5112), for a
    * window that is about to close: from now on a create that resolves is closed
@@ -542,6 +563,13 @@ export const createWindowManagementSlice: StateCreator<AppState, [], [], WindowM
   // ── Close-with-live-tabs decision surface (#1903) ────────────────────
   pendingWindowClose: null,
   setPendingWindowClose: (request) => set({ pendingWindowClose: request }),
+  quitWindowLosses: [],
+  setQuitWindowLosses: (label, request) =>
+    set((state) => {
+      const others = state.quitWindowLosses.filter((losses) => losses.label !== label);
+      return { quitWindowLosses: request ? [...others, { label, request }] : others };
+    }),
+  clearQuitWindowLosses: () => set({ quitWindowLosses: [] }),
   startingConnects: {},
   setConnectStarting: (tabId, connectId) =>
     set((state) => {
@@ -632,6 +660,13 @@ export const createWindowManagementSlice: StateCreator<AppState, [], [], WindowM
   },
 
   prepareAppQuit: (ownsServices = true, reason = "quit") => {
+    const request = get().assessAppQuit(ownsServices, reason);
+    if (!request) return "ready";
+    set({ pendingWindowClose: request });
+    return "prompt";
+  },
+
+  assessAppQuit: (ownsServices = true, reason = "quit") => {
     const tabs = collectWindowTabs(get());
     // Asked about once, in the window that owns them (#6028).
     const services = ownsServices ? servicesField(get()) : {};
@@ -652,20 +687,17 @@ export const createWindowManagementSlice: StateCreator<AppState, [], [], WindowM
       !services.services &&
       !windowCloseWouldLoseData(sessions)
     ) {
-      return "ready";
+      return null;
     }
-    set({
-      pendingWindowClose: {
-        sessions,
-        otherWindows: [],
-        mode: reason,
-        ...(dirtyEditors.length > 0 ? { dirtyEditors } : {}),
-        ...recording,
-        ...runs,
-        ...services,
-      },
-    });
-    return "prompt";
+    return {
+      sessions,
+      otherWindows: [],
+      mode: reason,
+      ...(dirtyEditors.length > 0 ? { dirtyEditors } : {}),
+      ...recording,
+      ...runs,
+      ...services,
+    };
   },
 
   endStartingConnects: async () => {

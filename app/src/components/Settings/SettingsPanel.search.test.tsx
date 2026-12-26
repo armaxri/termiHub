@@ -377,9 +377,10 @@ describe("SettingsPanel — search surfaces every settings section (#3308)", () 
       act(() => byTestId("settings-no-results-palette")?.click());
       expect(useAppStore.getState().commandPaletteOpen).toBe(true);
 
+      // Browse carries the search along (#9143).
       act(() => byTestId("settings-no-results-shortcuts")?.click());
       expect(navItem("keyboard")?.getAttribute("aria-selected")).toBe("true");
-      expect(keyboardSearch()?.value).toBe("");
+      expect(keyboardSearch()?.value).toBe("zzz-no-such-setting");
 
       search("zzz-no-such-setting");
       act(() => byTestId("settings-no-results-clear")?.click());

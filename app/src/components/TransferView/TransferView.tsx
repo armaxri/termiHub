@@ -263,6 +263,10 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
         isDirectory: entry.isDirectory,
         allowKeepBoth: true,
         incoming: entry.isDirectory ? null : { size: entry.size, modified: entry.modified || null },
+        // Lets a merge count the files it replaces (#9154).
+        ...(entry.isDirectory && {
+          source: { path: entry.path, sessionId: from === "local" ? null : sessionId },
+        }),
         // Only a confirmed Replace may write over a file (#7734).
         run: (name, overwrite) =>
           run({

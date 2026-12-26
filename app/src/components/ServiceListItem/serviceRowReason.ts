@@ -1,4 +1,5 @@
 import type { RowReason } from "@/components/Sidebar/RowReasonLine";
+import { offersRetry } from "@/components/Sidebar/rowReasonRetry";
 import {
   serviceFails,
   serviceLeadStep,
@@ -29,9 +30,9 @@ export function serviceRowReason(
   if (model.state === "running" && serviceFails(model)) return failingReason(model, text, steps);
   if (model.state !== "error" && model.state !== "needsConnection") return undefined;
   // Retry fails again until a fix is done (#8415): it is offered only without one.
-  const retry = steps.some((step) => step.fix)
-    ? undefined
-    : model.actions.find((action) => action.id === "retry");
+  const retry = offersRetry(steps)
+    ? model.actions.find((action) => action.id === "retry")
+    : undefined;
   return {
     text,
     steps: [

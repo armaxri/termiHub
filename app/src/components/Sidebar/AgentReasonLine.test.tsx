@@ -235,6 +235,14 @@ describe("RowReasonLine wrapping (#9019)", () => {
     };
     expect(rule(".agent-node__steps")).toMatch(/flex-wrap:\s*wrap/);
     expect(rule(".agent-node__steps .service-row__step")).toMatch(/white-space:\s*nowrap/);
+    // Each line's leading "·" hangs left of the indent and is cut off; the
+    // first step holds an empty box of its width in its place (#9167).
+    expect(rule(".agent-node__steps")).toMatch(/margin-left:\s*calc\(-1/);
+    expect(rule(".agent-node__steps")).toMatch(/clip-path:\s*inset\(/);
+    expect(rule(".agent-node__step-sep")).toMatch(/width:\s*var\(--row-step-sep-width\)/);
+    expect(rule(".agent-node__steps .service-row__step:first-child::before")).toMatch(
+      /width:\s*var\(--row-step-sep-width\)/
+    );
     expect(rule(".row-reason__host-run")).toMatch(/white-space:\s*nowrap/);
   });
 });

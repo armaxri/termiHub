@@ -21,7 +21,12 @@
  * showed a sign of life (its start or a progress step), so the row and the
  * wizard can show the elapsed time and say when a setup has gone quiet.
  *
- * Session-only, like the backend's setup state: nothing is persisted.
+ * It keeps a failed setup (#9168): the row says "Setup failed" with the reason
+ * and Set up again until the next setup starts, a connect attempt decides the
+ * row again, or the agent connects.
+ *
+ * Session-only, like the backend's setup state: nothing is persisted, so a
+ * restart forgets a failed setup too (the next connect says what is wrong).
  */
 
 import { create } from "zustand";
@@ -31,8 +36,15 @@ import type { AgentSetupFailureKind } from "@/types/generated/AgentSetupFailureK
 /**
  * What a setup run on an agent's host is doing, as the agent row shows it.
  * `unknown`: it ended, but its outcome could not be checked (#5992).
+ * `failed`: it failed (#9168); {@link AgentSetupFailure} says why.
  */
-export type AgentSetupPhase = "installing" | "installed" | "unknown";
+export type AgentSetupPhase = "installing" | "installed" | "unknown" | "failed";
+
+/** Why an agent's last setup failed (#9168): the backend's text and plain kind. */
+export interface AgentSetupFailure {
+  message: string;
+  failureKind?: AgentSetupFailureKind;
+}
 
 /**
  * Where a setup tab's run stands, as the progress events tell it (#5865).
@@ -65,8 +77,10 @@ export interface AgentSetupTab {
 }
 
 interface AgentSetupStatusState {
-  /** The setup phase per agent id; absent when no setup ran or it failed. */
+  /** The setup phase per agent id; absent when no setup ran, or it was cancelled. */
   phases: Record<string, AgentSetupPhase>;
+  /** Why each agent in the `failed` phase failed (#9168), by agent id. */
+  failures: Record<string, AgentSetupFailure>;
   /** The setup terminal tabs, by tab id (#5865). */
   tabs: Record<string, AgentSetupTab>;
   /** When each installing agent's setup started, in ms since the epoch (#6692). */
@@ -93,6 +107,11 @@ interface AgentSetupStatusState {
     sessionId?: string | null,
     failureKind?: AgentSetupFailureKind
   ) => void;
+  /**
+   * The setup failed by a signal other than a progress step (#9168): a POSIX
+   * script's exit code after its `done`. The row says it failed, and why.
+   */
+  markFailed: (agentId: string, failure: AgentSetupFailure) => void;
   /** Forget the agent's setup phase (a new connect, a failed start). */
   clear: (agentId: string) => void;
   /**
@@ -139,7 +158,9 @@ export function setupPhaseAfterStep(step: string): AgentSetupPhase | null {
   if (!isSetupOutcome(step)) return "installing";
   if (step === "done" || step === "installed") return "installed";
   if (step === "unknown") return "unknown";
-  // A failure, a cancel, or a POSIX setup that did not install; its tab says why.
+  // The row keeps a failure until the user acts (#9168).
+  if (isFailureStep(step)) return "failed";
+  // A cancel, or a POSIX setup that did not install; its tab says why.
   return null;
 }
 
@@ -248,6 +269,29 @@ function forgetFailureKind(
   return next;
 }
 
+/**
+ * The agents' failure records once `agentId` enters `phase` (#9168): a failure
+ * records why, any other phase forgets it.
+ */
+function withFailure(
+  failures: Record<string, AgentSetupFailure>,
+  agentId: string,
+  phase: AgentSetupPhase | null,
+  message: string | undefined,
+  failureKind: AgentSetupFailureKind | undefined
+): Record<string, AgentSetupFailure> {
+  if (phase === "failed") {
+    const failure: AgentSetupFailure = failureKind
+      ? { message: message ?? "", failureKind }
+      : { message: message ?? "" };
+    return { ...failures, [agentId]: failure };
+  }
+  if (!(agentId in failures)) return failures;
+  const next = { ...failures };
+  delete next[agentId];
+  return next;
+}
+
 function withTabProgress(
   tabs: Record<string, AgentSetupTab>,
   agentId: string,
@@ -286,6 +330,7 @@ function isSuperseded(
 
 export const useAgentSetupStatus = create<AgentSetupStatusState>((set) => ({
   phases: {},
+  failures: {},
   tabs: {},
   installingSince: {},
   lastActivityAt: {},
@@ -294,6 +339,7 @@ export const useAgentSetupStatus = create<AgentSetupStatusState>((set) => ({
     set((s) => ({
       ...withTiming(s, agentId, "installing", clock.now()),
       phases: withPhase(s.phases, agentId, "installing"),
+      failures: withFailure(s.failures, agentId, "installing", undefined, undefined),
       lastFailureKind: forgetFailureKind(s.lastFailureKind, agentId),
     })),
   applyProgress: (agentId, step, message, sessionId, failureKind) =>
@@ -304,19 +350,28 @@ export const useAgentSetupStatus = create<AgentSetupStatusState>((set) => ({
       return {
         ...withTiming(s, agentId, phase, clock.now()),
         phases: withPhase(s.phases, agentId, phase),
+        failures: withFailure(s.failures, agentId, phase, message, failureKind),
         lastFailureKind: withFailureKind(s.lastFailureKind, agentId, step, failureKind),
         tabs,
       };
     }),
+  markFailed: (agentId, failure) =>
+    set((s) => ({
+      ...withTiming(s, agentId, "failed", clock.now()),
+      phases: withPhase(s.phases, agentId, "failed"),
+      failures: withFailure(s.failures, agentId, "failed", failure.message, failure.failureKind),
+    })),
   clear: (agentId) =>
     set((s) => ({
       ...withTiming(s, agentId, null, clock.now()),
       phases: withPhase(s.phases, agentId, null),
+      failures: withFailure(s.failures, agentId, null, undefined, undefined),
     })),
   stopSetup: (agentId) =>
     set((s) => ({
       ...withTiming(s, agentId, null, clock.now()),
       phases: withPhase(s.phases, agentId, null),
+      failures: withFailure(s.failures, agentId, null, undefined, undefined),
       tabs: withTabProgress(s.tabs, agentId, "cancelled", undefined, undefined),
     })),
   registerSetupTab: (tabId, tab) =>

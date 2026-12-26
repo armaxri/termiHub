@@ -59,6 +59,8 @@ export async function osDropWriteRequest(
     name,
     isDirectory: stat?.isDirectory ?? false,
     allowKeepBoth: true,
+    // Lets a merge count the files it replaces (#9154).
+    ...(stat?.isDirectory && { source: { path: localPath, sessionId: null } }),
     // Shown beside the existing file's size and date in the prompt (#6621).
     incoming:
       stat && !stat.isDirectory ? { size: stat.size, modified: stat.modified || null } : null,

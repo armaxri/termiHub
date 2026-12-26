@@ -22,6 +22,13 @@
 //!    shows the decision dialog. Its "Quit" answers `quit_window_ready`, and its
 //!    "Cancel" calls `cancel_quit`, which aborts the whole quit and sends
 //!    [`QUIT_CANCELLED_EVENT`] so other windows drop their dialogs.
+//!    One window leads the quit (#9150): the one that was focused when it
+//!    began ([`choose_quit_lead`]). It shows the one "Quit termiHub?" dialog;
+//!    every other window that would lose something sends its losses to the
+//!    lead (window-to-window events, `quit_lead_window` names the lead) and
+//!    answers `quit_window_prompting`, then `quit_window_ready` once the user
+//!    chose Quit there. So a quit is one decision in one place, not a hidden
+//!    dialog per window.
 //! 4. When the last pending window is ready, the phase becomes
 //!    [`QuitPhase::Confirmed`] and the backend calls `AppHandle::exit(0)` again.
 //!    That second `ExitRequested` proceeds.
@@ -343,6 +350,9 @@ struct QuitState {
     reason: QuitReason,
     /// The waiting `request_restart_consent` of a restart attempt (#8569).
     consent: Option<tokio::sync::oneshot::Sender<bool>>,
+    /// The window that shows the one quit dialog of the current attempt
+    /// (#9150); `None` while no quit is pending.
+    lead: Option<String>,
 }
 
 impl QuitState {
@@ -352,6 +362,7 @@ impl QuitState {
         self.unacked.clear();
         self.late.clear();
         self.reason = QuitReason::Quit;
+        self.lead = None;
         // A restart that is not consented to is refused (#8569).
         if let Some(consent) = self.consent.take() {
             let _ = consent.send(false);
@@ -409,6 +420,7 @@ impl QuitCoordinator {
                 generation: 0,
                 reason: QuitReason::Quit,
                 consent: None,
+                lead: None,
             }),
             teardown_done: AtomicBool::new(false),
             teardown_finished: (Mutex::new(false), Condvar::new()),
@@ -487,6 +499,26 @@ impl QuitCoordinator {
     /// is pending.
     pub fn reason(&self) -> QuitReason {
         recover(self.state.lock()).reason
+    }
+
+    /// Name the window that shows the one quit dialog of the pending attempt
+    /// (#9150). Ignored while no quit or restart is pending.
+    pub fn set_lead(&self, lead: Option<String>) {
+        let mut state = recover(self.state.lock());
+        if state.phase == QuitPhase::Prompting {
+            state.lead = lead;
+        }
+    }
+
+    /// The window that shows the one quit dialog (#9150), or `None` while no
+    /// quit or restart waits for an answer.
+    pub fn lead(&self) -> Option<String> {
+        let state = recover(self.state.lock());
+        if state.phase == QuitPhase::Prompting {
+            state.lead.clone()
+        } else {
+            None
+        }
     }
 
     /// The window `label` has registered its [`QUIT_REQUESTED_EVENT`] listener
@@ -621,6 +653,70 @@ impl QuitCoordinator {
     }
 }
 
+/// Label of the main window, which leads a quit when no window is focused.
+const MAIN_WINDOW_LABEL: &str = "main";
+
+/// Pick the window that shows the one quit dialog (#9150), from every open
+/// window's label and whether it is focused: the focused window (the quit
+/// started there), else the main window, else the first label in order. `None`
+/// when no window is open.
+pub fn choose_quit_lead(windows: &[(String, bool)]) -> Option<String> {
+    if let Some((label, _)) = windows.iter().find(|(_, focused)| *focused) {
+        return Some(label.clone());
+    }
+    if windows.iter().any(|(label, _)| label == MAIN_WINDOW_LABEL) {
+        return Some(MAIN_WINDOW_LABEL.to_string());
+    }
+    windows.iter().map(|(label, _)| label).min().cloned()
+}
+
+/// Every open window's label and whether it is focused, for [`choose_quit_lead`].
+fn window_focus_list(app: &tauri::AppHandle) -> Vec<(String, bool)> {
+    use tauri::Manager;
+    app.webview_windows()
+        .into_iter()
+        .map(|(label, window)| {
+            let focused = window.is_focused().unwrap_or(false);
+            (label, focused)
+        })
+        .collect()
+}
+
+/// Send [`QUIT_REQUESTED_EVENT`] again without a new attempt: a window already
+/// showing its part of the quit re-acknowledges it, one that lost it (or whose
+/// lead window went away, #9150) answers afresh.
+fn reask_windows(app: &tauri::AppHandle) {
+    use tauri::Emitter;
+    let handle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        if let Err(e) = handle.emit(QUIT_REQUESTED_EVENT, ()) {
+            tracing::warn!("Failed to emit {QUIT_REQUESTED_EVENT}: {e}");
+        }
+    });
+}
+
+/// A window was destroyed: stop waiting on it, exit when it was the last one a
+/// quit waited on, and when it led the quit (#9150) hand the lead to another
+/// window and ask again, so the windows that sent it their losses ask there.
+pub fn on_window_gone(app: &tauri::AppHandle, label: &str) {
+    use tauri::Manager;
+    let Some(quit) = app.try_state::<QuitCoordinator>() else {
+        return;
+    };
+    let led = quit.lead().as_deref() == Some(label);
+    let outcome = quit.window_gone(label);
+    if led && outcome == ReadyOutcome::Waiting {
+        let others: Vec<(String, bool)> = window_focus_list(app)
+            .into_iter()
+            .filter(|(other, _)| other != label)
+            .collect();
+        quit.set_lead(choose_quit_lead(&others));
+        tracing::info!("The window leading the quit closed; asking again (#9150)");
+        reask_windows(app);
+    }
+    finish_if_ready(app, outcome);
+}
+
 /// Start (or re-ask for) an explicit quit: ask every open window via
 /// [`QUIT_REQUESTED_EVENT`] and arm the acknowledgement timeout.
 ///
@@ -629,14 +725,15 @@ impl QuitCoordinator {
 /// `RefCell` Tauri already holds), so the emit and the timeout run on the async
 /// runtime.
 pub fn start_quit_flow(app: &tauri::AppHandle) {
-    use tauri::{Emitter, Manager};
+    use tauri::Manager;
 
     let Some(coordinator) = app.try_state::<QuitCoordinator>() else {
         tracing::warn!("Quit coordinator missing; letting the quit proceed (#4296)");
         app.exit(0);
         return;
     };
-    let labels: Vec<String> = app.webview_windows().into_keys().collect();
+    let windows = window_focus_list(app);
+    let labels: Vec<String> = windows.iter().map(|(label, _)| label.clone()).collect();
     match coordinator.begin(labels) {
         BeginOutcome::AlreadyPrompting => {
             // Re-ask rather than ignore: a window already showing the quit
@@ -644,12 +741,7 @@ pub fn start_quit_flow(app: &tauri::AppHandle) {
             // (e.g. replaced by its own close dialog, then cancelled) answers
             // afresh, so a pending quit can never wedge every later Cmd+Q.
             tracing::info!("Quit already awaiting a decision; re-asking windows (#4296)");
-            let handle = app.clone();
-            tauri::async_runtime::spawn(async move {
-                if let Err(e) = handle.emit(QUIT_REQUESTED_EVENT, ()) {
-                    tracing::warn!("Failed to emit {QUIT_REQUESTED_EVENT}: {e}");
-                }
-            });
+            reask_windows(app);
         }
         BeginOutcome::ExitNow => {
             tracing::info!("Quit needs no decision; exiting (#4296)");
@@ -657,6 +749,7 @@ pub fn start_quit_flow(app: &tauri::AppHandle) {
         }
         BeginOutcome::Started { generation } => {
             tracing::info!("Quit requested; asking windows to confirm (#4296)");
+            coordinator.set_lead(choose_quit_lead(&windows));
             ask_windows(app, generation);
         }
     }
@@ -670,29 +763,26 @@ pub fn start_restart_flow(
     reason: QuitReason,
     consent: tokio::sync::oneshot::Sender<bool>,
 ) {
-    use tauri::{Emitter, Manager};
+    use tauri::Manager;
 
     let Some(coordinator) = app.try_state::<QuitCoordinator>() else {
         tracing::warn!("Quit coordinator missing; restarting without asking (#8569)");
         let _ = consent.send(true);
         return;
     };
-    let labels: Vec<String> = app.webview_windows().into_keys().collect();
+    let windows = window_focus_list(app);
+    let labels: Vec<String> = windows.iter().map(|(label, _)| label.clone()).collect();
     match coordinator.begin_restart(labels, reason, consent) {
         BeginOutcome::AlreadyPrompting => {
             tracing::info!("A quit or restart already awaits a decision; re-asking (#8569)");
-            let handle = app.clone();
-            tauri::async_runtime::spawn(async move {
-                if let Err(e) = handle.emit(QUIT_REQUESTED_EVENT, ()) {
-                    tracing::warn!("Failed to emit {QUIT_REQUESTED_EVENT}: {e}");
-                }
-            });
+            reask_windows(app);
         }
         BeginOutcome::ExitNow => {
             tracing::info!("Restart needs no decision ({reason:?}, #8569)");
         }
         BeginOutcome::Started { generation } => {
             tracing::info!("Restart requested ({reason:?}); asking windows to confirm (#8569)");
+            coordinator.set_lead(choose_quit_lead(&windows));
             ask_windows(app, generation);
         }
     }
@@ -853,6 +943,66 @@ mod tests {
 
     fn labels(names: &[&str]) -> Vec<String> {
         names.iter().map(|s| s.to_string()).collect()
+    }
+
+    // ── the window that leads a quit (#9150) ─────────────────────────────
+
+    fn focus(windows: &[(&str, bool)]) -> Vec<(String, bool)> {
+        windows.iter().map(|(l, f)| (l.to_string(), *f)).collect()
+    }
+
+    #[test]
+    fn the_focused_window_leads_the_quit() {
+        let windows = focus(&[("main", false), ("win-2", true), ("win-3", false)]);
+        assert_eq!(choose_quit_lead(&windows).as_deref(), Some("win-2"));
+    }
+
+    #[test]
+    fn with_no_window_focused_the_main_window_leads() {
+        let windows = focus(&[("win-3", false), ("main", false), ("win-2", false)]);
+        assert_eq!(choose_quit_lead(&windows).as_deref(), Some("main"));
+    }
+
+    #[test]
+    fn without_a_main_window_the_first_label_leads() {
+        let windows = focus(&[("win-3", false), ("win-2", false)]);
+        assert_eq!(choose_quit_lead(&windows).as_deref(), Some("win-2"));
+        assert_eq!(choose_quit_lead(&[]), None);
+    }
+
+    #[test]
+    fn the_lead_is_named_only_while_a_quit_is_pending() {
+        let q = QuitCoordinator::new();
+        q.set_lead(Some("main".into()));
+        assert_eq!(q.lead(), None, "no quit pending: nothing leads");
+        assert!(matches!(
+            q.begin(labels(&["main", "win-2"])),
+            BeginOutcome::Started { .. }
+        ));
+        q.set_lead(Some("win-2".into()));
+        assert_eq!(q.lead().as_deref(), Some("win-2"));
+        assert!(q.cancel());
+        assert_eq!(q.lead(), None, "a cancelled quit has no lead");
+        assert!(matches!(
+            q.begin(labels(&["main"])),
+            BeginOutcome::Started { .. }
+        ));
+        assert_eq!(
+            q.lead(),
+            None,
+            "a new attempt does not inherit the old lead"
+        );
+    }
+
+    #[test]
+    fn a_confirmed_quit_has_no_lead() {
+        let q = QuitCoordinator::new();
+        q.begin(labels(&["main", "win-2"]));
+        q.set_lead(Some("main".into()));
+        assert_eq!(q.window_ready("main"), ReadyOutcome::Waiting);
+        assert_eq!(q.lead().as_deref(), Some("main"));
+        assert_eq!(q.window_ready("win-2"), ReadyOutcome::ExitNow);
+        assert_eq!(q.lead(), None);
     }
 
     // ── decide_exit_request ──────────────────────────────────────────────

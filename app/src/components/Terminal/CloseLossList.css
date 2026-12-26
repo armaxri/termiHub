@@ -19,6 +19,14 @@
   justify-content: space-between;
 }
 
+/* The window a group of rows belongs to, in a quit that lists several (#9150). */
+.close-loss__heading {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
+}
+
 /* Names the choice whose outcome the rows show (#6474). */
 .close-loss__caption {
   margin: 0;

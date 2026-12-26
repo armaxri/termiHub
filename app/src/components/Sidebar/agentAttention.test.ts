@@ -21,6 +21,7 @@ import {
   type AgentFailureTransition,
 } from "./agentAttention";
 import { subscribeRemoteAgentReveal } from "./remoteAgentReveal";
+import { useAgentRowRequests } from "./AgentNode/agentRowRequest";
 
 const agent = (id: string, connectionState: string, lastError?: string) =>
   ({ id, connectionState, lastError }) as never;
@@ -40,7 +41,8 @@ interface FailureArg {
   id: string;
   title: string;
   reason: unknown;
-  action: { label: string; onClick: () => void };
+  action: { label: string; onClick: () => void; testId?: string };
+  link?: { label: string; onClick: () => void; testId?: string };
 }
 
 beforeEach(() => {
@@ -83,10 +85,20 @@ describe("which agents failed (#7128)", () => {
     expect(failedAgents([down], [], { f: "installing" })).toEqual([]);
     expect(failedAgents([down], [], {})).toEqual([down]);
   });
+
+  it("is an agent whose setup failed, as its row says Setup failed (#9168)", () => {
+    // A never-connected agent: no stored error, no drop; only the setup failed.
+    const idle = agent("g", "disconnected");
+    expect(isAgentFailed(idle, [])).toBe(false);
+    expect(isAgentFailed(idle, [], "failed")).toBe(true);
+    expect(failedAgents([idle], [], { g: "failed" })).toEqual([idle]);
+    // Up again, it is not failed, whatever the setup left behind.
+    expect(isAgentFailed(agent("g", "connected"), [], "failed")).toBe(false);
+  });
 });
 
 describe("the lost-agent toast (#7128)", () => {
-  it("names the agent and offers Show agent when Connections does not show", () => {
+  it("names the agent, offers Reconnect and links Show agent when Connections does not show (#9167)", () => {
     noteAgentFailure(lost());
     expect(useAgentFailures.getState().dropped).toEqual(["a"]);
     expect(failure).toHaveBeenCalledTimes(1);
@@ -94,14 +106,32 @@ describe("the lost-agent toast (#7128)", () => {
     expect(arg.id).toBe(agentLostToastId("a"));
     expect(arg.title).toBe("Lost the connection to “Build Box”");
     expect(arg.reason).toBe("[thub-code:timeout] Connection timed out");
-    expect(arg.action.label).toBe("Show agent");
+    // Reconnect, the step that usually helps, is the action; Show agent the link.
+    expect(arg.action.label).toBe("Reconnect");
+    expect(arg.action.testId).toBe("agent-lost-reconnect");
+    expect(arg.link?.label).toBe("Show agent");
+    expect(arg.link?.testId).toBe("agent-lost-show");
 
+    const revealed: string[] = [];
+    const stop = subscribeRemoteAgentReveal((id) => revealed.push(id));
+    arg.link!.onClick();
+    stop();
+    expect(useAppStore.getState().sidebarView).toBe("connections");
+    expect(revealed).toEqual(["a"]);
+  });
+
+  it("Reconnect shows the agent and asks its row to reconnect (#9167)", () => {
+    noteAgentFailure(lost());
+    const arg = failure.mock.calls[0][0] as FailureArg;
     const revealed: string[] = [];
     const stop = subscribeRemoteAgentReveal((id) => revealed.push(id));
     arg.action.onClick();
     stop();
-    expect(useAppStore.getState().sidebarView).toBe("connections");
     expect(revealed).toEqual(["a"]);
+    expect(useAgentRowRequests.getState().pending).toMatchObject({
+      agentId: "a",
+      kind: "reconnect",
+    });
   });
 
   it("marks a drop but stays quiet while Connections shows", () => {

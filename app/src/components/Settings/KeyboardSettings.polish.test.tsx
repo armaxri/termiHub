@@ -186,6 +186,17 @@ describe("KeyboardSettings polish (#5561)", () => {
     expect(byTestId("keyboard-settings-announcement")!.textContent).toBe("");
   });
 
+  it("speaks a Clear once, through the toast (#9173, #9025)", async () => {
+    setOverride("toggle-sidebar", { key: "F9" });
+    await render();
+    await act(async () => {
+      byTestId("keybinding-unbind-toggle-sidebar")!.click();
+    });
+    expect(toastInfo).toHaveBeenCalledTimes(1);
+    // The toast is the live region; the polite region stays silent.
+    expect(byTestId("keyboard-settings-announcement")!.textContent).toBe("");
+  });
+
   it("names the two shortcut-help rows by what they do", async () => {
     await render();
     const label = (action: string) => byTestId(`keybinding-label-${action}`)?.textContent;

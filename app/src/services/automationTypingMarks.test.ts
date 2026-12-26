@@ -29,6 +29,20 @@ describe("markAutomationInput", () => {
     expect(inject).toHaveBeenNthCalledWith(1, "tab-1", "l");
   });
 
+  it("names each terminal's run record, one per terminal for a run on several (#9162)", async () => {
+    const seen: AutomationTyping[] = [];
+    subscribeAutomationTyping("tab-1", (typing) => seen.push(typing));
+    subscribeAutomationTyping("tab-2", (typing) => seen.push(typing));
+    const ids: Record<string, string> = { "tab-1": "run-1", "tab-2": "run-2" };
+    const send = markAutomationInput(() => true, { ...RUN, runId: (tabId) => ids[tabId] });
+    await send("tab-1", "ls\r");
+    await send("tab-2", "ls\r");
+    expect(seen.map((s) => s.runId)).toEqual(["run-1", "run-2"]);
+    seen.length = 0;
+    await markAutomationInput(() => true, { ...RUN, runId: "run-9" })("tab-1", "pwd\r");
+    expect(seen.map((s) => s.runId)).toEqual(["run-9"]);
+  });
+
   it("takes a newline as the end of a line too, as a workflow's command ends", async () => {
     const seen = vi.fn();
     subscribeAutomationTyping("tab-1", seen);

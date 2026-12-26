@@ -292,6 +292,10 @@ const STATES = {
   "search--advanced": "Search by the old group name 'advanced': find what used to be folded there.",
   "search--ssh-default": "Search 'default user': find the SSH default where it lives now.",
   "search--host-key": "Search 'host key': find the remembered host keys on Trusted hosts (#6677).",
+  "search--key":
+    "Search the Settings bar for a key, 'ctrl shift w': find it in Keyboard shortcuts, not a dead end (#9143).",
+  "keyboard--key-search":
+    "Follow that search to Keyboard: the table shows the rows with Ctrl+Shift+W, the search kept (#9143).",
   "search--changed": "Search 'changed': see every setting changed from its default (#7920).",
   "search--changed-none":
     "Search 'changed' with nothing changed: learn all are at default (#7920).",
@@ -1018,6 +1022,16 @@ for (const viewport of WINDOWS) {
         // Only the matching Stored data row, not the whole Backup page (#8404).
         await expect(page.locator(id("backup-export-btn"))).toHaveCount(0);
         await shot(page, "search--host-key");
+        // A key search hands over to Keyboard with the search kept (#9143).
+        await search.fill("ctrl shift w");
+        const findKey = page.locator(id("settings-shortcut-results-find-key"));
+        await expect(findKey).toHaveText("Find ‘Ctrl+Shift+W’ in Keyboard shortcuts");
+        await expect(page.locator(id("settings-no-results"))).toHaveCount(0);
+        await shot(page, "search--key");
+        await findKey.click();
+        await expect(page.locator(id("keyboard-settings-search"))).toHaveValue("ctrl shift w");
+        await expect(page.locator("[data-testid^='keybinding-row-']").first()).toBeVisible();
+        await shot(page, "keyboard--key-search");
       });
 
       test("search, changed settings (#7920)", async ({ page }) => {

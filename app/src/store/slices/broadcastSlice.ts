@@ -49,6 +49,22 @@ export interface BroadcastSlice {
   addBroadcastTarget: (tabId: string) => void;
   /** Remove a tab from the broadcast target set. */
   removeBroadcastTarget: (tabId: string) => void;
+  /**
+   * "Add to broadcast" from a terminal's menu (#9165). Under the derived
+   * `"all"` / `"panel"` scopes the membership refresh would re-derive the
+   * members when the next tab opens and drop the added tab, so a manual add
+   * converts the broadcast to the `"custom"` scope, keeping every current
+   * member plus `tabId`. Under `"custom"` it is a plain add.
+   */
+  addBroadcastTargetByHand: (tabId: string) => void;
+  /**
+   * "Remove from broadcast" from a terminal's menu (#9165): like
+   * {@link BroadcastSlice.addBroadcastTargetByHand}, a manual remove under a
+   * derived scope converts the broadcast to `"custom"` (the current members
+   * minus `tabId`), so the next opened tab cannot bring it back. The source is
+   * never removed this way. Closing a tab still uses `removeBroadcastTarget`.
+   */
+  removeBroadcastTargetByHand: (tabId: string) => void;
   /** Whether the given tab is currently a broadcast target. */
   isBroadcastTarget: (tabId: string) => boolean;
   /**
@@ -66,7 +82,9 @@ export interface BroadcastSlice {
    * - `"all"` / `"panel"` — re-derive members from the scope, so a terminal
    *   opened in range is auto-added and one no longer in range drops out.
    * - `"custom"` — never auto-adds; the explicit selection is authoritative
-   *   (closed tabs are pruned at the tab-close seam). No-op here.
+   *   (closed tabs are pruned at the tab-close seam). No-op here. A manual
+   *   Add / Remove under a derived scope switches to `"custom"` (#9165), so
+   *   the refresh never undoes it.
    *
    * Closing a target is handled at the tab-close seam for every scope, so this
    * only needs to run on tab open.
@@ -135,6 +153,37 @@ export const createBroadcastSlice: StateCreator<AppState, [], [], BroadcastSlice
   removeBroadcastTarget: (tabId) => {
     if (!currentBroadcastView().targetTabIds.includes(tabId)) return;
     dispatchBroadcastIntentBestEffort("broadcast.removeTarget", { tabId });
+  },
+
+  addBroadcastTargetByHand: (tabId) => {
+    const view = currentBroadcastView();
+    if (view.targetTabIds.includes(tabId)) return;
+    if (!view.active || !view.sourceTabId || view.scope === "custom") {
+      get().addBroadcastTarget(tabId);
+      return;
+    }
+    // One `broadcast.start` overwrites the running broadcast with the custom
+    // scope and the edited members, as "Type from here" does (#9114).
+    get().startBroadcast("custom", view.sourceTabId, [...view.targetTabIds, tabId]);
+  },
+
+  removeBroadcastTargetByHand: (tabId) => {
+    const view = currentBroadcastView();
+    if (!view.targetTabIds.includes(tabId)) return;
+    if (
+      !view.active ||
+      !view.sourceTabId ||
+      view.scope === "custom" ||
+      tabId === view.sourceTabId
+    ) {
+      get().removeBroadcastTarget(tabId);
+      return;
+    }
+    get().startBroadcast(
+      "custom",
+      view.sourceTabId,
+      view.targetTabIds.filter((id) => id !== tabId)
+    );
   },
 
   isBroadcastTarget: (tabId) => currentBroadcastView().targetTabIds.includes(tabId),

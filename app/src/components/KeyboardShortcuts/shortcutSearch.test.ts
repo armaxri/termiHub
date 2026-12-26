@@ -1,5 +1,11 @@
-import { describe, it, expect } from "vitest";
-import { keyNames, keyTextMatchesQuery, shortcutMatchesQuery } from "./shortcutSearch";
+import { describe, it, expect, vi } from "vitest";
+import {
+  formatKeyQuery,
+  isKeyQuery,
+  keyNames,
+  keyTextMatchesQuery,
+  shortcutMatchesQuery,
+} from "./shortcutSearch";
 
 describe("keyNames (#6905)", () => {
   it("reads '+' and spaces alike, any case", () => {
@@ -83,5 +89,30 @@ describe("shortcutMatchesQuery (#6905)", () => {
 
   it("matches everything for an empty search", () => {
     expect(shortcutMatchesQuery(["Close tab"], [], "  ")).toBe(true);
+  });
+});
+
+describe("isKeyQuery (#9143)", () => {
+  it("reads modifiers, symbols, '+' and function keys as keys", () => {
+    for (const query of ["ctrl shift w", "⌘⇧P", "Strg+K", "Option", "F5", "cmd+"]) {
+      expect(isKeyQuery(query), query).toBe(true);
+    }
+  });
+
+  it("reads words, also words that name a key, as words", () => {
+    for (const query of ["", "toggle sidebar", "tab", "end", "delete", "a", "new tab"]) {
+      expect(isKeyQuery(query), query).toBe(false);
+    }
+  });
+});
+
+describe("formatKeyQuery (#9143)", () => {
+  it("writes a key search as the app writes keys, modifiers first", () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Macintosh)");
+    expect(formatKeyQuery("⌘⇧P")).toBe("Cmd+Shift+P");
+    expect(formatKeyQuery("strg umschalt w")).toBe("Ctrl+Shift+W");
+    expect(formatKeyQuery("p option")).toBe("Alt+P");
+    expect(formatKeyQuery("f5")).toBe("F5");
+    vi.restoreAllMocks();
   });
 });

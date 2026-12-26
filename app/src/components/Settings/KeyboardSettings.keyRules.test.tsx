@@ -147,6 +147,9 @@ describe("a key an automation's hotkey holds (#9142)", () => {
 
     expect(saveAutomation).toHaveBeenCalledWith({ ...deploy, triggers: [] });
     expect(formatActionBindings("new-terminal")).toBe("Ctrl+Alt+B");
+    // Spoken once, through the toast; the polite region stays silent (#9173, #9025).
+    expect(toastInfo).toHaveBeenCalledTimes(1);
+    expect(byTestId("keyboard-settings-announcement")!.textContent).toBe("");
     const [message, opts] = toastInfo.mock.lastCall!;
     expect(message).toBe("Ctrl+Alt+B moved from Deploy to New terminal");
 

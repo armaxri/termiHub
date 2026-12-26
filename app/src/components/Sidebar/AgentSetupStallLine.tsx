@@ -5,6 +5,9 @@ import { getComposedLayout } from "@/store/layoutHelpers";
 import { useAgentSetupStatus, type AgentSetupTab } from "@/store/agentSetupStatus";
 import { findLeafByTab } from "@/utils/panelTree";
 import { toast } from "@/components/ui";
+import { RowReasonSteps, type RowReasonStep } from "./RowReasonLine";
+
+type StallStepId = "show" | "cancel";
 
 /** Props for {@link AgentSetupStallLine}. */
 export interface AgentSetupStallLineProps {
@@ -64,6 +67,11 @@ export function AgentSetupStallLine({ agentId, host, quietFor }: AgentSetupStall
     if (failed) toast.failure({ title: `Couldn't stop the agent setup`, reason: failed.reason });
   }, [agentId, sessionId, stopSetup]);
 
+  const steps: RowReasonStep<StallStepId>[] = [
+    ...(canShow ? [{ id: "show" as const, label: "Show setup" }] : []),
+    { id: "cancel", label: "Cancel setup" },
+  ];
+
   return (
     <p
       className="agent-node__hint agent-node__reason service-row__reason"
@@ -72,35 +80,11 @@ export function AgentSetupStallLine({ agentId, host, quietFor }: AgentSetupStall
       data-testid={`agent-setup-stalled-${agentId}`}
     >
       {`No progress from the setup on ${host} for ${quietFor}. It may be stuck.`}
-      <span className="agent-node__steps">
-        {canShow && (
-          <span className="service-row__step">
-            <button
-              type="button"
-              className="service-row__next"
-              onClick={handleShow}
-              data-testid={`agent-setup-stalled-show-${agentId}`}
-            >
-              Show setup
-            </button>
-          </span>
-        )}
-        <span className="service-row__step">
-          {canShow && (
-            <span className="agent-node__step-sep" aria-hidden="true">
-              ·
-            </span>
-          )}
-          <button
-            type="button"
-            className="service-row__next"
-            onClick={() => void handleCancel()}
-            data-testid={`agent-setup-stalled-cancel-${agentId}`}
-          >
-            Cancel setup
-          </button>
-        </span>
-      </span>
+      <RowReasonSteps
+        steps={steps}
+        onStep={(step) => (step === "show" ? handleShow() : void handleCancel())}
+        stepTestId={(step) => `agent-setup-stalled-${step}-${agentId}`}
+      />
     </p>
   );
 }

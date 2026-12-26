@@ -1,5 +1,5 @@
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
-import { handleCommand, setMonitors, setSessions } from "./mockBackend";
+import { handleCommand, setMonitors, setSessions, setTransfers } from "./mockBackend";
 
 mockWindows("main");
 mockIPC((cmd, args) => handleCommand(cmd, args as Record<string, unknown> | undefined), {
@@ -63,6 +63,7 @@ async function endSession(
   flushWrites: flushDebouncedWrites,
   setSessions,
   setMonitors,
+  setTransfers,
   markRowSaved,
   startupRestore: useStartupRestoreStore,
   hoverTerminalLink: rememberHoveredTerminalLink,

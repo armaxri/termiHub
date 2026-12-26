@@ -734,6 +734,10 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
       "remap",
       "conflict",
       "reset shortcuts",
+      // The page's "Save HTML cheat sheet" (#9143).
+      "cheat sheet",
+      "print",
+      "pdf",
     ],
   },
   {

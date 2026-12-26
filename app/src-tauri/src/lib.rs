@@ -1026,6 +1026,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::window::cancel_quit,
             // A restart termiHub starts asks the quit's question (#8569)
             commands::window::quit_request_reason,
+            commands::window::quit_lead_window,
             commands::window::request_restart_consent,
             // Windows/Linux app chrome (#7187)
             commands::window::request_app_quit,
@@ -1401,10 +1402,8 @@ pub fn run() -> anyhow::Result<()> {
                 }
                 // A window destroyed while a quit awaits its answer can no longer
                 // answer; stop waiting on it (#4296).
-                if let Some(quit) = app_handle.try_state::<window::quit::QuitCoordinator>() {
-                    let outcome = quit.window_gone(label);
-                    window::quit::finish_if_ready(app_handle, outcome);
-                }
+                // When it led the quit, another window takes the lead (#9150).
+                window::quit::on_window_gone(app_handle, label);
                 // Drop the window's binary remote-desktop frame channels (#4291).
                 if let Some(frames) = app_handle
                     .try_state::<session::remote_desktop_frames::RemoteDesktopFrameChannels>(

@@ -2,7 +2,13 @@ import { useCallback, useMemo } from "react";
 import { useAppStore } from "@/store/appStore";
 import { RemoteAgentDefinition } from "@/types/connection";
 import { classifyAgentError } from "@/utils/classifyAgentError";
-import { agentFailureReason, type AgentFailureStepId } from "../agentFailureReason";
+import {
+  agentDropReason,
+  agentFailureReason,
+  agentSetupFailedReason,
+  agentSetupFailureError,
+  type AgentFailureStepId,
+} from "../agentFailureReason";
 import { copyCommand } from "@/components/Terminal/ConnectFailure";
 import { focusRequestForFailure } from "@/utils/connectFailureActions";
 import { type AgentConnection } from "./useAgentConnection";
@@ -19,6 +25,8 @@ export function useAgentFailureSteps(agent: RemoteAgentDefinition, connection: A
     setConnectionError,
     setErrorDialogOpen,
     rowPresentation,
+    setupPhase,
+    setupFailure,
     handleConnect,
     handleForceReconnect,
     openSetupDialog,
@@ -26,14 +34,22 @@ export function useAgentFailureSteps(agent: RemoteAgentDefinition, connection: A
   // Why the last connect failed, in its row with the next step (#6160): the
   // latest attempt's error, or the stored one. Only while the row reads as a
   // failure or as "not installed" — never while it connects, installs or runs.
-  const failedError = useMemo(
-    () => connectionError ?? (agent.lastError ? classifyAgentError(agent.lastError) : null),
-    [connectionError, agent.lastError]
-  );
-  const failureReason =
-    failedError && (rowPresentation.action === "reconnect" || rowPresentation.action === "setup")
-      ? agentFailureReason(failedError, agent.config.host)
-      : null;
+  // A failed setup says so until the user acts (#9168): its own reason and error.
+  const failedSetup = setupPhase === "failed" && rowPresentation.action === "setup";
+  const failedError = useMemo(() => {
+    if (failedSetup) return agentSetupFailureError(setupFailure ?? { message: "" });
+    return connectionError ?? (agent.lastError ? classifyAgentError(agent.lastError) : null);
+  }, [failedSetup, setupFailure, connectionError, agent.lastError]);
+  // A drop with no error still says it was lost, with Reconnect (#9167).
+  const failureReason = failedSetup
+    ? agentSetupFailedReason(setupFailure ?? { message: "" })
+    : failedError
+      ? rowPresentation.action === "reconnect" || rowPresentation.action === "setup"
+        ? agentFailureReason(failedError, agent.config.host)
+        : null
+      : rowPresentation.tone === "disconnected"
+        ? agentDropReason(agent.config.host)
+        : null;
   // The reason line's "Set up agent" is the row's one Set up action; the icon
   // stands in only when no reason line offers it (#6721).
   const reasonOffersSetup = !!failureReason?.steps.some((step) => step.id === "setup");
@@ -56,6 +72,10 @@ export function useAgentFailureSteps(agent: RemoteAgentDefinition, connection: A
   const handleFailureStep = useCallback(
     (step: AgentFailureStepId) => {
       switch (step) {
+        // The header's Reconnect, one deed (#9167).
+        case "reconnect":
+          void handleConnect();
+          return;
         case "edit":
           handleEditForFailure();
           return;

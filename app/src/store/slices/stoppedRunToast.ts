@@ -40,6 +40,8 @@ export interface StoppedTarget {
   lineLeft?: number | true;
   /** Brings the terminal to the front; absent when it is gone. */
   show?: () => void;
+  /** Its record in the History, which the History link opens (#9162). */
+  runId?: string;
 }
 
 /** A stopped run, for {@link toastStoppedRun}. */
@@ -109,7 +111,9 @@ export function stoppedRunToastSpec({
     .join(" ");
 
   // Where to go, under the description as every run toast has it (#9123).
-  const history = automationId ? automationHistoryLink(automationId) : undefined;
+  // At its record: the first terminal it was stopped in (#9162).
+  const runId = stopped.find((s) => s.runId)?.runId;
+  const history = automationId ? automationHistoryLink(automationId, runId) : undefined;
   const show = one?.show
     ? { label: `Show ${one.title}`, testId: "automation-stopped-show", onClick: one.show }
     : undefined;
