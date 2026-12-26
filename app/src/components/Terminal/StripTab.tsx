@@ -36,6 +36,8 @@ export interface StripTabActions {
   closeToRight: (tabId: string) => void;
   closeAll: (tabId: string) => void;
   togglePinned: (tabId: string) => void;
+  /** Maximize the tab over the window (#8864). */
+  toggleMaximize: (tabId: string) => void;
   setColor: (tabId: string) => void;
   disconnect: (tabId: string) => void;
   /** Reconnect, restart or replace an ended session, as its strip does (#7928). */
@@ -143,6 +145,7 @@ export const StripTab = memo(function StripTab({
       onToggleHorizontalScrolling={() => actions.toggleHorizontalScrolling(id)}
       onRename={can.rename ? () => actions.rename(id) : undefined}
       onPin={() => actions.togglePinned(id)}
+      onToggleMaximize={() => actions.toggleMaximize(id)}
       onCloseOthers={closes.others.close > 0 ? () => actions.closeOthers(id) : undefined}
       onCloseToRight={closes.right.close > 0 ? () => actions.closeToRight(id) : undefined}
       // "Close all" on a lone tab would only be "Close tab" again.

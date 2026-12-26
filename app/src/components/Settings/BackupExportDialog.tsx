@@ -65,7 +65,16 @@ interface BackupExportDialogProps {
    * toast is raised over the page. Without it, the result is a toast.
    */
   onSaved?: (saved: BackupSaved) => void;
+  /**
+   * Start with only these sections ticked and the credentials off, such as
+   * {@link SETTINGS_ONLY_SECTIONS} for "Export settings…" (#8914). Without it,
+   * everything present starts ticked.
+   */
+  preset?: readonly string[];
 }
+
+/** The backup section that holds the app settings (themes and shortcuts included). */
+export const SETTINGS_ONLY_SECTIONS: readonly string[] = ["settings"];
 
 /** How long an export warning stays on screen. */
 const WARNING_TOAST_MS = 15_000;
@@ -106,7 +115,12 @@ function revealAction(filePath: string): NonNullable<ToastOptions["action"]> {
  * from the master-password vault are included — enter the master password.
  * Only ciphertext of any secret ever reaches the frontend or the disk.
  */
-export function BackupExportDialog({ open, onOpenChange, onSaved }: BackupExportDialogProps) {
+export function BackupExportDialog({
+  open,
+  onOpenChange,
+  onSaved,
+  preset,
+}: BackupExportDialogProps) {
   const credentialStoreStatus = useAppStore((s) => s.credentialStoreStatus);
   const mode: CredentialStorageMode = credentialStoreStatus?.mode ?? "none";
   const status = credentialStoreStatus?.status;
@@ -147,7 +161,8 @@ export function BackupExportDialog({ open, onOpenChange, onSaved }: BackupExport
       .then((list) => {
         if (cancelled) return;
         setSections(list);
-        setSelected(new Set(list.filter((s) => s.present).map((s) => s.id)));
+        const ticked = list.filter((s) => s.present && (!preset || preset.includes(s.id)));
+        setSelected(new Set(ticked.map((s) => s.id)));
       })
       .catch((err: unknown) => {
         if (!cancelled) setError(`Could not read what can be backed up: ${errorMessage(err)}`);
@@ -155,11 +170,11 @@ export function BackupExportDialog({ open, onOpenChange, onSaved }: BackupExport
     return () => {
       cancelled = true;
     };
-  }, [open]);
+  }, [open, preset]);
 
   useEffect(() => {
-    setIncludeCredentials(open && credentialsBlocked === null);
-  }, [open, credentialsBlocked]);
+    setIncludeCredentials(open && credentialsBlocked === null && !preset);
+  }, [open, credentialsBlocked, preset]);
 
   const toggleSection = useCallback((id: string, checked: boolean) => {
     setSelected((prev) => {

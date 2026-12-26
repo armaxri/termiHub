@@ -34,7 +34,7 @@ termiHub uses a VS Code-inspired three-column layout:
 
 **Folders** — Create folders via the toolbar icon. Drag and drop connections between folders. Deleting a folder moves children to the parent.
 
-**Import & Export** — Imports are one-time steps, so they all live on **Settings → Import & migration**: import hosts from your `~/.ssh/config`, onboard hosts from a CSV / host inventory, import or export connections as a JSON file, and migrate from **MobaXterm** or **PuTTY** (described in [Importing from MobaXterm](#importing-from-mobaxterm) and [Importing from PuTTY](#importing-from-putty) below). **Import or export…**, last in the toolbar's **⋯** menu of Connections, Workspaces and Automations, opens that page at the list's own section. **Export connections…**, **Export automations…** and **Export workspaces…** each open a list of what goes into the file, in its folders, with everything ticked: untick what should stay out (a folder's box ticks or unticks all that is in it, the box at the top all of them). An export of part of the connections takes only the folders those connections are in; the connection export still asks whether credentials go into the file, encrypted. **Import connections…** first says how many connections in the file are new and names the ones already here, which are skipped; the result toast offers **Show** and **Undo**. A file that is not a connections export says so and offers **Choose another file…**, or **Restore backup…** for a backup. To move all app data to a new machine, use **Settings → Backup & restore**. In the connection editor, **Fill from ~/.ssh/config…** fills in the SSH connection you are editing from one host of your OpenSSH config. Two common `ProxyCommand` forms are taken over: `ssh -W %h:%p bastion` (also with `-q`, `-p`, `-l`, `-i`, `-J` or `user@bastion`) becomes a jump host, resolved through the same config like a `ProxyJump`, and `nc -X 5|4|connect -x proxy:port %h %p` (or `ncat --proxy proxy:port --proxy-type socks5|socks4|http %h %p`) fills in the connection's **Proxy** settings; the host's row shows the route (`via bastion`, `via SOCKS5 proxy proxy:1080`). Both list, under each host, the settings termiHub cannot take over: any other `ProxyCommand` (the connection then goes directly to the host: such hosts start unselected and **Select all** leaves them out, and **Fill from ~/.ssh/config…** asks before taking one), a `HostKeyAlias` or a separate known-hosts file (you may be asked to trust the host key again), and any `IdentityFile` after the first.
+**Import & Export** — Imports are one-time steps, so they all live on **Settings → Import & migration**: import hosts from your `~/.ssh/config`, onboard hosts from a CSV / host inventory, import or export connections as a JSON file, and migrate from **MobaXterm** or **PuTTY** (described in [Importing from MobaXterm](#importing-from-mobaxterm) and [Importing from PuTTY](#importing-from-putty) below). **Import or export…**, last in the toolbar's **⋯** menu of Connections, Workspaces and Automations, opens that page at the list's own section. **Export connections…**, **Export automations…** and **Export workspaces…** each open a list of what goes into the file, in its folders, with everything ticked: untick what should stay out (a folder's box ticks or unticks all that is in it, the box at the top all of them). An export of part of the connections takes only the folders those connections are in; the connection export still asks whether credentials go into the file, encrypted. **Import connections…** first says how many connections in the file are new and names the ones already here, which are skipped; the result toast offers **Show** and **Undo**. A file that is not a connections export says so and offers **Choose another file…**, or **Restore backup…** for a backup. To move all app data to a new machine, use **Settings → Backup & restore**. Your preferences have rows on the same page: **Export settings…** and **Import settings…** open Back up and Restore with only **Settings** ticked (appearance, terminal, keyboard and the rest, without connections or passwords), and **Import / export keyboard shortcuts** and **Import / export themes** work exactly like the buttons on **Settings → Keyboard** and **Settings → Appearance**; **Export theme…** saves the custom theme in use. In the connection editor, **Fill from ~/.ssh/config…** fills in the SSH connection you are editing from one host of your OpenSSH config. Two common `ProxyCommand` forms are taken over: `ssh -W %h:%p bastion` (also with `-q`, `-p`, `-l`, `-i`, `-J` or `user@bastion`) becomes a jump host, resolved through the same config like a `ProxyJump`, and `nc -X 5|4|connect -x proxy:port %h %p` (or `ncat --proxy proxy:port --proxy-type socks5|socks4|http %h %p`) fills in the connection's **Proxy** settings; the host's row shows the route (`via bastion`, `via SOCKS5 proxy proxy:1080`). Both list, under each host, the settings termiHub cannot take over: any other `ProxyCommand` (the connection then goes directly to the host: such hosts start unselected and **Select all** leaves them out, and **Fill from ~/.ssh/config…** asks before taking one), a `HostKeyAlias` or a separate known-hosts file (you may be asked to trust the host key again), and any `IdentityFile` after the first.
 
 **External connection files** — Load shared connection configs from external JSON files (e.g., from a git repo). Add them under **Settings → External files → External connection files**. External connections appear read-only with a git-folder icon.
 
@@ -476,6 +476,11 @@ Split the terminal area into multiple panels:
 - Splits can be nested (horizontal within vertical and vice versa)
 - Drag tabs between panels or to panel edges to create new splits. While you drag, the highlighted
   area says what the drop does: **Split right**, **Split down** (and left/up), or **Move here**
+- **Maximize panel** shows one tab over the whole window. Choose it in the toolbar's **…** menu,
+  right-click a tab or a terminal, double-click the empty space of a tab strip, or press
+  `Cmd+Shift+Enter` / `Ctrl+Shift+Enter`. To go back to the panels, click **Restore panel** at
+  the top right of the maximized view, or press `Shift+Esc` or the same shortcut again. Restoring
+  keeps the tab and its session
 
 ## Tab Groups
 
@@ -626,7 +631,11 @@ Open the **Workspaces** view in the Activity Bar.
 - **Save current layout** saves the open tabs and splits as a new workspace. With several tab
   groups you choose **All tab groups** or **Active group only**. While a workspace is active,
   **Update "name"** replaces its saved layout with the open tabs, and **Save as new workspace**
-  keeps it as a copy.
+  keeps it as a copy. Once you open, close or move tabs, the workspace item in the status bar
+  reads "name · changed" and the workspace's row is marked **Active · changed**; **Update
+  "name"** is also in the status-bar item's menu. While the open tabs match the saved
+  workspace, Update is disabled ("Matches the saved workspace"). Settings tabs are never saved
+  in a workspace, so they do not count as a change.
 - **New workspace** opens the workspace editor: name and description, its tab groups (add,
   rename, remove), and a layout designer where you split panels right or down,
   set their sizes and add saved or inline connections to each panel. **Workspace settings**
@@ -760,8 +769,12 @@ server skips it and says so; to get it onto a Mac or Windows PC, use **Download*
 under a name you choose, or rename it first.
 
 **Drag and drop:** drop files or folders from your system's file manager onto the browser to upload
-them into the folder shown, not the row under the pointer; the overlay names that folder and, for a
-remote connection, the host. Drag rows out of the window onto your file manager to copy them there.
+them. Over a folder row or a path segment they go into that folder, which is outlined; elsewhere
+they go into the folder shown. The overlay names the folder and, for a remote connection, the host.
+Drag rows onto a folder to move them (hold Alt, Option on macOS, to copy); the chip under the
+pointer says what releasing does. Drop rows on a terminal to type their quoted paths there: this
+computer's files into a local or WSL shell, a connection's files into that connection's terminal.
+Drag rows out of the window onto your file manager to copy them there.
 
 ## Built-in Editor
 

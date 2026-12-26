@@ -64,6 +64,13 @@
   z-index: var(--z-sticky);
 }
 
+/* A file-row drag this terminal refuses (#8932): the dashed outline turns the
+   error red with no tint; the drag chip says why. */
+.split-view__file-drag-overlay--refused {
+  background: transparent;
+  border-color: var(--color-error);
+}
+
 .split-view__resize-handle {
   background-color: var(--resize-handle-color);
   transition: background-color var(--transition-normal);

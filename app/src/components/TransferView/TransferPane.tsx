@@ -468,6 +468,7 @@ export function TransferPane({
               link={linkDown}
               host={sessionLink.host}
               reconnect={sessionLink.reconnect}
+              startNewShell={sessionLink.startNewShell}
               testIdPrefix={prefix}
             />
           )}
@@ -478,7 +479,7 @@ export function TransferPane({
               onDismiss={listing.dismissError}
               testIdPrefix={`transfer-pane-${side}-error`}
               currentFolder={path}
-              onReconnect={sessionLink?.reconnect}
+              sessionLineShown={linkDown !== null}
               data-testid={`transfer-pane-${side}-error`}
             />
           )}

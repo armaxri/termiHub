@@ -283,6 +283,9 @@ describe("ImportMigrationSettings", () => {
       "Import / export connections",
       "Import / export automations",
       "Import / export workspaces",
+      "Import / export settings",
+      "Import / export keyboard shortcuts",
+      "Import / export themes",
       "Back up or move everything",
     ]);
     const row = q("import-migration-json")!.querySelector(".settings-form__field--actions")!;
@@ -474,6 +477,9 @@ describe("ImportMigrationSettings", () => {
         "import-migration-json",
         "import-migration-automations",
         "import-migration-workspaces",
+        "import-migration-settings-only",
+        "import-migration-shortcuts",
+        "import-migration-themes",
         "import-migration-backup",
       ]);
     });

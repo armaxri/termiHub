@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { DndContext, type DragEndEvent } from "@dnd-kit/core";
+import { DndContext } from "@dnd-kit/core";
 import { DND_KEYBOARD_ROUTE, useDndSetup } from "@/components/ui/dndSetup";
 import { Plus } from "lucide-react";
 import { Button, Select } from "@/components/ui";
@@ -28,10 +28,10 @@ import { TransferPane } from "./TransferPane";
 import {
   FileDragSourceProvider,
   asFileDragData,
-  asFileDropData,
   fileListCollisionDetection,
 } from "@/components/FileList";
-import { otherPaneOnly, paneSideOf } from "./paneDrop";
+import { otherPaneOnly } from "./paneDrop";
+import { useTransferDrag } from "./useTransferDrag";
 import { usePaneListing } from "./usePaneListing";
 import { useRestoredTransferRemote } from "./useRestoredTransferRemote";
 import { useRemotePaneLink } from "./useRemotePaneLink";
@@ -254,15 +254,14 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
       return drag ? describeEntries(drag.entries) : undefined;
     },
   });
-  const handleDragEnd = useCallback(
-    (event: DragEndEvent) => {
-      const drag = asFileDragData(event.active.data.current);
-      const drop = asFileDropData(event.over?.data.current);
-      const from = paneSideOf(drag?.origin);
-      if (!drag || !drop || !from || drag.origin === drop.origin) return;
-      void requestCopy(from, drag.entries, drop.destDir || undefined);
-    },
-    [requestCopy]
+  // Dragging rows onto the other pane, a folder in it or a terminal (#8932).
+  const drag = useTransferDrag(
+    sessionId,
+    useCallback(
+      (from: PaneSide, entries: FileEntry[], destDir?: string) =>
+        void requestCopy(from, entries, destDir),
+      [requestCopy]
+    )
   );
 
   const connected = sessionId !== null;
@@ -301,7 +300,10 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
       <DndContext
         {...dnd}
         collisionDetection={fileListCollisionDetection}
-        onDragEnd={handleDragEnd}
+        onDragStart={drag.onDragStart}
+        onDragOver={drag.onDragOver}
+        onDragEnd={drag.onDragEnd}
+        onDragCancel={drag.onDragCancel}
       >
         <FileDragSourceProvider judge={otherPaneOnly}>
           <div className="transfer-view__panes">
@@ -383,6 +385,7 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
             />
           </div>
         </FileDragSourceProvider>
+        {drag.overlay}
       </DndContext>
       <FileMoveConflictDialog
         pending={asking.pendingConflict}

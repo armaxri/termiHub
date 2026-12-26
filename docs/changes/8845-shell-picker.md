@@ -1,4 +1,4 @@
-<!-- system-test-gap: #8874 no real-app test opens a picked shell or a WSL default yet -->
+<!-- system-test: tests/system/tests/test_shell_picker.py -->
 
 ### Added
 

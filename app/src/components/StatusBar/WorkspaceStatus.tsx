@@ -8,7 +8,12 @@ import {
   type ActiveWorkspaceInfo,
   type WorkspaceOverridableKey,
 } from "@/services/workspaceSettings";
-import { useActiveWorkspaceSummary } from "@/components/WorkspaceSidebar/activeWorkspace";
+import {
+  useActiveWorkspaceChanged,
+  useActiveWorkspaceSummary,
+} from "@/components/WorkspaceSidebar/activeWorkspace";
+import { useSaveCurrentWorkspace } from "@/components/WorkspaceSidebar/useSaveCurrentWorkspace";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { LeaveWorkspaceMenuItem } from "@/components/WorkspaceSidebar/LeaveWorkspaceMenuItem";
 import { t } from "@/i18n/catalog";
 
@@ -37,13 +42,18 @@ export function workspaceOverrideSummary(info: ActiveWorkspaceInfo | null): stri
  * global settings it overrides, so a theme that "won't change" explains
  * itself. Clicking it opens a menu (#8543): "Show workspaces" and "Leave
  * workspace", which stops applying the workspace's settings and keeps the
- * tabs. Renders nothing while no workspace is active.
+ * tabs. While the open tabs differ from the saved workspace it says
+ * "· changed", and the menu's Update saves them back through the same flow as
+ * the Workspaces toolbar (#8956). Renders nothing while no workspace is active.
  */
 export function WorkspaceStatus() {
   const summary = useActiveWorkspaceSummary();
   const storeName = useAppStore((s) => s.activeWorkspaceName);
   const info = useActiveWorkspace();
   const name = summary?.name ?? storeName ?? info?.name ?? null;
+  const change = useActiveWorkspaceChanged();
+  // Update, with its drop-tabs confirm: the one flow the toolbar uses (#8956).
+  const saveFlow = useSaveCurrentWorkspace();
 
   if (name === null) return null;
 
@@ -52,6 +62,7 @@ export function WorkspaceStatus() {
   const overrides = sameWorkspace ? workspaceOverrideSummary(info) : null;
   const tooltip =
     `Workspace ${quoteName(name)} is active.` +
+    (change === "changed" ? ` ${t("workspace.tooltip.changed")}.` : "") +
     (overrides ? ` It overrides ${overrides}.` : "") +
     " Click to show workspaces or leave it.";
 
@@ -62,31 +73,50 @@ export function WorkspaceStatus() {
   };
 
   return (
-    <StatusBarMenu
-      label={tooltip}
-      testId="workspace-status"
-      className="status-bar__item--with-icon"
-      menuTestId="workspace-status-menu"
-      value={
-        <>
-          <LayoutGrid size={ICON_SIZE.xs} aria-hidden="true" />
-          <StatusBarName text={name} />
-          {overrides && (
-            <span className="status-bar__label" data-testid="workspace-status-overrides">
-              · overrides {overrides}
-            </span>
-          )}
-        </>
-      }
-    >
-      <MenuItem
-        icon={<LayoutGrid size={ICON_SIZE.sm} aria-hidden="true" />}
-        onSelect={showWorkspaces}
-        data-testid="workspace-status-show"
+    <>
+      <StatusBarMenu
+        label={tooltip}
+        testId="workspace-status"
+        className="status-bar__item--with-icon"
+        menuTestId="workspace-status-menu"
+        value={
+          <>
+            <LayoutGrid size={ICON_SIZE.xs} aria-hidden="true" />
+            <StatusBarName text={name} />
+            {change === "changed" && (
+              <span className="status-bar__label" data-testid="workspace-status-changed">
+                · {t("workspace.changedMarker")}
+              </span>
+            )}
+            {overrides && (
+              <span className="status-bar__label" data-testid="workspace-status-overrides">
+                · overrides {overrides}
+              </span>
+            )}
+          </>
+        }
       >
-        {t("workspace.show")}
-      </MenuItem>
-      <LeaveWorkspaceMenuItem testId="workspace-status-leave" />
-    </StatusBarMenu>
+        <MenuItem
+          icon={<LayoutGrid size={ICON_SIZE.sm} aria-hidden="true" />}
+          onSelect={showWorkspaces}
+          data-testid="workspace-status-show"
+        >
+          {t("workspace.show")}
+        </MenuItem>
+        {summary && (
+          <MenuItem
+            icon={<MEANING_ICONS.updateSaved size={ICON_SIZE.sm} aria-hidden="true" />}
+            disabled={change === "unchanged"}
+            description={change === "unchanged" ? t("workspace.update.matches") : undefined}
+            onSelect={() => void saveFlow.updateActive()}
+            data-testid="workspace-status-update"
+          >
+            {`Update ${quoteName(summary.name)}`}
+          </MenuItem>
+        )}
+        <LeaveWorkspaceMenuItem testId="workspace-status-leave" />
+      </StatusBarMenu>
+      {saveFlow.dialogs}
+    </>
   );
 }

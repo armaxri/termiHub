@@ -66,6 +66,7 @@ from termihub_harness import dev_local
 from termihub_harness.local_agent import LocalAgentUnavailable, NativeSshdFixture
 from termihub_harness.shell import ShellCommands
 from termihub_harness.product_run.row_controls import service_row_said
+from termihub_harness.ui.lookups import connection_item_testid, connections
 
 #: Local-forward listen ports are offset per checkout (parallel isolation).
 _TUNNEL_OFFSET = dev_local.port_offset()
@@ -84,6 +85,8 @@ TUNNEL_OK = "TUNNEL_TEST_OK"
 #: The prompt Stop raises while someone is connected (#6068).
 TUNNEL_STOP_DIALOG = "confirm-service-lifecycle-dialog"
 TUNNEL_STOP_CONFIRM = "confirm-service-lifecycle-confirm"
+#: Save and add tunnel in a new SSH connection's tunnels section (#8888).
+SAVE_AND_ADD_TUNNEL = "connection-port-forwarding-save-and-add"
 #: macOS runs the live tests against the native loopback sshd, not Docker (#933);
 #: Windows does too when its lane provisioned the native sshd fixture (#5176),
 #: since its Docker daemon runs only Windows containers.
@@ -387,6 +390,71 @@ class TestSshTunnels(
         self.wait(lambda: self.driver.exists("tunnel-editor-name"), what="the tunnel editor")
         assert self.driver.get_value("tunnel-editor-ssh-connection") == ssh
 
+    # ── Save and add tunnel in a new SSH connection's editor (#8888, #8924) ─────
+
+    def test_save_and_add_tunnel_saves_and_opens_the_tunnel_editor(self):
+        """A new SSH connection's Save and add tunnel saves it once, keeps the editor
+        open as that connection's own editor, and opens the tunnel editor with it chosen.
+
+        Selects by testid only, so the SSH page's section order (#8890) does not matter.
+        """
+        name = unique_name("save-add-tunnel")
+        self._fill_new_ssh_form(name)
+        self.wait(
+            lambda: self.driver.get_attribute(SAVE_AND_ADD_TUNNEL, "data-invalid") is None,
+            what="the connection form to report itself valid",
+        )
+        self.driver.click(SAVE_AND_ADD_TUNNEL)
+
+        # The tunnel editor opens with the saved connection chosen.
+        conn = self.require_stable_connection(name)
+        self.wait(lambda: self.driver.exists("tunnel-editor-name"), what="the tunnel editor")
+        self.wait(
+            lambda: self.driver.get_value("tunnel-editor-ssh-connection") == conn["id"],
+            what="the tunnel editor to choose the new connection",
+        )
+        # Saved once, and shown in the sidebar.
+        assert self._connections_named(name) == 1
+        self.switch_to_connections_sidebar()
+        self.wait(
+            lambda: self.driver.exists(connection_item_testid(conn["id"])),
+            what="the saved connection in the sidebar",
+        )
+        # The editor tab stays open, now as the saved connection's own editor.
+        editor = self.wait(
+            lambda: self.find_tab(f"Edit: {name}"), what="the editor titled 'Edit: <name>'"
+        )
+        self.switch_to_tab(editor["id"])
+        self.wait(
+            lambda: self.driver.exists("connection-port-forwarding-add"),
+            what="the section's New tunnel for the saved connection",
+        )
+        assert not self.driver.exists(SAVE_AND_ADD_TUNNEL)
+        assert self._connections_named(name) == 1
+
+    def test_save_and_add_tunnel_with_a_duplicate_name_saves_nothing(self):
+        """With a name that is taken, the click is refused like Save: nothing is saved
+        and no tunnel editor opens."""
+        name = self._create_ssh_for_tunnel(unique_name("save-add-dup"))
+        self._fill_new_ssh_form(name)
+        self.wait(
+            lambda: self.driver.exists(self.EDITOR_NAME_ERROR), what="the duplicate-name error"
+        )
+        # Marked like Save (aria-disabled) but still answers a click with its reasons.
+        self.driver.click(SAVE_AND_ADD_TUNNEL, force=True)
+        deadline = time.monotonic() + 3.0
+        while time.monotonic() < deadline:
+            assert not self.driver.exists("tunnel-editor-name"), "a tunnel editor opened"
+            time.sleep(0.25)
+        assert not any(t.get("contentType") == "tunnel-editor" for t in self._all_tabs())
+        assert self._connections_named(name) == 1
+        # Still the unsaved editor: its section keeps offering Save and add tunnel.
+        assert self.editor_open()
+        assert self.driver.exists(self.EDITOR_NAME_ERROR)
+        assert self.driver.exists(SAVE_AND_ADD_TUNNEL)
+        assert not self.driver.exists("connection-port-forwarding-add")
+        assert self.find_tab(f"Edit: {name}") is None
+
     def test_a_target_that_refuses_is_counted_while_the_tunnel_runs(self):
         """The tunnel runs; its target does not answer: the row says so and when."""
         self.target = replace(self.target, remote_host=HOST, remote_port=self.free_port())
@@ -552,6 +620,27 @@ class TestSshTunnels(
             what="the SSH connection to save",
         )
         return name
+
+    def _fill_new_ssh_form(self, name: str) -> None:
+        """Open a new connection editor and fill a key-auth SSH connection to the
+        tunnel target, without saving; wait for its tunnels section."""
+        self.switch_to_connections_sidebar()
+        self.fill_ssh_connection_form(
+            name,
+            host=HOST,
+            port=self.target.ssh_port,
+            username=self.target.username,
+            auth_method="key",
+            key_path=self.target.key_path,
+        )
+        self.wait(
+            lambda: self.driver.exists(SAVE_AND_ADD_TUNNEL),
+            what="Save and add tunnel in the new connection's tunnels section",
+        )
+
+    def _connections_named(self, name: str) -> int:
+        """How many saved connections are called ``name``."""
+        return sum(1 for c in connections(self.driver) if c.get("name") == name)
 
     def _open_terminal_to(self, connection: str) -> None:
         """Open one more terminal to a saved connection (sidebar double-click)."""

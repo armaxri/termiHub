@@ -10,14 +10,15 @@ import {
   type DragStartEvent,
 } from "@dnd-kit/core";
 import { DND_KEYBOARD_ROUTE, useDndSetup } from "@/components/ui/dndSetup";
-import { Copy, MoveRight } from "lucide-react";
 import type { FileEntry } from "@/types/connection";
 import { describeEntries, type FileTransferOperation } from "@/utils/fileDragMove";
-import { BLOCKED_GLYPH } from "./wordMark";
 import { isOutsideViewport } from "@/utils/fileDragOut";
 import {
+  FileDragChip,
   FileDragSourceProvider,
   asFileDragData,
+  useFileDragTarget,
+  type FileRowHost,
   asFileDropData,
   fileListCollisionDetection,
   type FileDropData,
@@ -32,8 +33,6 @@ import {
   logFileDrag,
 } from "./fileDragDiagnostics";
 import { clock } from "@/utils/clock";
-
-import { ICON_SIZE } from "@/components/ui/iconSize";
 import { DRAG_OVERLAY_CLASS } from "@/components/ui/dragOverlay";
 interface FileBrowserDndProviderProps {
   /**
@@ -53,6 +52,11 @@ interface FileBrowserDndProviderProps {
    * that comes back can still drop into a folder.
    */
   onDragOut?: (entries: FileEntry[], control: DragOutControl) => void;
+  /**
+   * Where the browsed files are, so a row dropped on a terminal pane is typed
+   * there only when it runs on the same host (#8932). `null`: never.
+   */
+  rowHost?: FileRowHost | null;
   children: React.ReactNode;
 }
 
@@ -145,12 +149,19 @@ const POINTER_SENSOR_OPTIONS = { activationConstraint: { distance: 8 } };
 export function FileBrowserDndProvider({
   onDrop,
   onDragOut,
+  rowHost = null,
   children,
 }: FileBrowserDndProviderProps) {
   const [dragging, setDragging] = useState<FileEntry[] | null>(null);
   const [copyMode, setCopyMode] = useState(false);
-  // The drop target under the pointer, so the chip can say why it is refused (#8317).
-  const [overDrop, setOverDrop] = useState<FileDropData | null>(null);
+  // The drop target under the pointer — a folder, or a terminal pane — so the
+  // chip can name it or say why it is refused (#8317, #8932).
+  const dragInProgress = useMemo(
+    () => (dragging ? { entries: dragging, host: rowHost } : null),
+    [dragging, rowHost]
+  );
+  const target = useFileDragTarget(dragInProgress);
+  const { setDrop: setOverDrop, releaseOnTerminal } = target;
   const copyRef = useRef(false);
   // An 8px activation distance keeps plain clicks, double-clicks and the
   // right-click context menu working on rows. "Move to…" in a row's menu is
@@ -180,7 +191,6 @@ export function FileBrowserDndProvider({
     draggingRef.current = entries;
     draggedOutRef.current = false;
     setDragging(entries);
-    setOverDrop(null);
   }, []);
 
   // dnd-kit only calls onDragEnd/onDragCancel once it has committed the drag's
@@ -297,12 +307,15 @@ export function FileBrowserDndProvider({
     );
   }, []);
 
-  const handleDragOver = useCallback((event: DragOverEvent) => {
-    setOverDrop(asFileDropData(event.over?.data.current));
-    logFileDrag(
-      () => `over: active=${describeDndId(event.active.id)} over=${describeDndId(event.over?.id)}`
-    );
-  }, []);
+  const handleDragOver = useCallback(
+    (event: DragOverEvent) => {
+      setOverDrop(asFileDropData(event.over?.data.current));
+      logFileDrag(
+        () => `over: active=${describeDndId(event.active.id)} over=${describeDndId(event.over?.id)}`
+      );
+    },
+    [setOverDrop]
+  );
 
   const handleDragStart = useCallback(
     (event: DragStartEvent) => {
@@ -322,7 +335,6 @@ export function FileBrowserDndProvider({
 
   const handleDragEnd = useCallback(
     (event: DragEndEvent) => {
-      setActiveDrag(null);
       const drag = asFileDragData(event.active.data.current);
       const drop = asFileDropData(event.over?.data.current);
       logFileDrag(
@@ -334,10 +346,13 @@ export function FileBrowserDndProvider({
             ? `→ ${copyRef.current ? "copy" : "move"}`
             : "→ no drop (not over a folder)")
       );
+      // A row released over a terminal pane types its path there (#8932).
+      if (drag && !drop) releaseOnTerminal();
+      setActiveDrag(null);
       if (!drag || !drop) return;
       onDrop(drag.entries, drop.destDir, copyRef.current ? "copy" : "move", drop.destEntry);
     },
-    [onDrop, setActiveDrag]
+    [onDrop, setActiveDrag, releaseOnTerminal]
   );
 
   return (
@@ -363,47 +378,15 @@ export function FileBrowserDndProvider({
         {dragging && (
           <FileDragChip
             entries={dragging}
-            copy={copyMode}
-            refusal={dropRefusal(dragging, overDrop, copyMode ? "copy" : "move")}
+            operation={copyMode ? "copy" : "move"}
+            target={target.chipTarget(
+              dropRefusal(dragging, target.drop, copyMode ? "copy" : "move")
+            )}
+            copyHint
+            testId="file-browser-drag-chip"
           />
         )}
       </DragOverlay>
     </DndContext>
-  );
-}
-
-/**
- * The chip under the pointer: "Move|Copy <items>", or, over a target the drop
- * is refused on (a folder into itself, a read-only folder), the refusal and
- * its reason with the "no" sign, the words the screen reader hears (#8317).
- */
-function FileDragChip({
-  entries,
-  copy,
-  refusal,
-}: {
-  entries: FileEntry[];
-  copy: boolean;
-  refusal: string | null;
-}) {
-  if (refusal) {
-    return (
-      <div
-        className="ui-drag-preview ui-drag-preview--refused"
-        data-testid="file-browser-drag-chip"
-        data-refused="true"
-      >
-        <BLOCKED_GLYPH size={ICON_SIZE.xs} aria-hidden="true" />
-        <span>{refusal}</span>
-      </div>
-    );
-  }
-  return (
-    <div className="ui-drag-preview" data-testid="file-browser-drag-chip">
-      {copy ? <Copy size={ICON_SIZE.xs} /> : <MoveRight size={ICON_SIZE.xs} />}
-      <span>
-        {copy ? "Copy" : "Move"} {describeEntries(entries)}
-      </span>
-    </div>
   );
 }

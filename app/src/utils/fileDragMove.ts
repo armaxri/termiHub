@@ -196,6 +196,8 @@ export interface RenameOptions extends WriteTargetOptions {
 export interface UploadTargetOptions {
   destName?: string;
   overwrite?: boolean;
+  /** The folder to upload into; the current folder when left out (#8932). */
+  destDir?: string;
 }
 
 /**

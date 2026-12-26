@@ -1,0 +1,7 @@
+{
+  "reason": "^Cmd\\+Ctrl\\+Arrow is bound on macOS only$",
+  "nodeid": "test_split_views\\.py::.*::test_mac_shortcut_resizes_from_a_focused_terminal$",
+  "lanes": ["bulk-linux", "bulk-linux-arm64", "bulk-windows"],
+  "why": "#8883: Grow/Shrink panel width ship unbound on Windows/Linux (every free Arrow chord is taken), so the focused-terminal shortcut grade runs on macOS only; the palette grades run everywhere",
+  "max_skips": { "bulk-linux": 1, "bulk-linux-arm64": 1, "bulk-windows": 1 }
+}

@@ -178,6 +178,16 @@ export interface GetValueCommand {
 }
 
 /**
+ * Read which element holds the keyboard focus (`document.activeElement`), e.g.
+ * to check that a control kept or took the focus after an action (#8922).
+ * Returns `{ testId, tag }`: the focused element's `data-testid` (`null` when
+ * it has none) and its lower-case tag name (`body` when nothing is focused).
+ */
+export interface GetFocusedCommand {
+  action: "getFocused";
+}
+
+/**
  * Read a *computed* CSS property of an element — including custom properties.
  *
  * `getAttribute` only sees inline/markup attributes, so it cannot observe the
@@ -1363,6 +1373,38 @@ export interface ForceHoverResult {
   rules: number;
 }
 
+/**
+ * Point at one terminal cell with the mouse (#8871, #8940): `"hover"` moves
+ * the pointer there (`mousemove`), `"click"` also presses and releases the
+ * left button. Links in terminal output (URLs, OSC 8 hyperlinks, file paths)
+ * show only under the pointer and open only on Cmd+click (macOS) or
+ * Ctrl+click (elsewhere), which the element-centred `click` cannot reach.
+ * `y` is a buffer line (the `y` of `readTerminalCells`) in the visible
+ * viewport, `col` a 0-based column. `linkModifier` holds the key that opens a
+ * link on every event. Returns a {@link PointTerminalResult}. Test-mode only.
+ * When `tabId` is omitted the active tab is used.
+ */
+export interface PointTerminalCommand {
+  action: "pointTerminal";
+  tabId?: string;
+  /** Buffer line of the cell (absolute, as `readTerminalCells` reports it). */
+  y: number;
+  /** 0-based column of the cell. */
+  col: number;
+  gesture: "hover" | "click";
+  /** Hold Cmd (macOS) / Ctrl (elsewhere), the key that opens a terminal link. */
+  linkModifier?: boolean;
+}
+
+/** The value of a {@link PointTerminalCommand}. */
+export interface PointTerminalResult {
+  /**
+   * The terminal element's `title` after the gesture: the hovered link's
+   * target and the key that opens it, `null` while no link is hovered.
+   */
+  title: string | null;
+}
+
 /** The full set of commands the bridge understands. */
 export type BridgeCommand =
   | ClickCommand
@@ -1379,6 +1421,7 @@ export type BridgeCommand =
   | GetTextCommand
   | GetAttributeCommand
   | GetValueCommand
+  | GetFocusedCommand
   | GetComputedStyleCommand
   | MeasureElementCommand
   | ScrollIntoViewCommand
@@ -1395,6 +1438,7 @@ export type BridgeCommand =
   | ReadTerminalCellsCommand
   | ComposeCommand
   | MeasureTerminalCommand
+  | PointTerminalCommand
   | LoseTerminalWebglContextCommand
   | ReadTerminalWebglFrameCommand
   | ReadTerminalOutputCommand

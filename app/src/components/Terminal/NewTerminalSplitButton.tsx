@@ -27,7 +27,9 @@ export interface NewTerminalSplitButtonProps {
  * shell, as before; "▾" lists the local shell choices — the detected shells,
  * then the WSL distributions — with the default marked, and opens the chosen
  * one in the active panel. The rows are {@link shellChoiceMenuEntries}, the
- * same as under the Connections sidebar's New ▾ ▸ New terminal.
+ * same as under the Connections sidebar's New ▾ ▸ New terminal, including
+ * the disabled row an empty list shows (#8979). The "▾" keeps the 24px
+ * compact floor and sits apart from "+" behind a hairline divider.
  */
 export function NewTerminalSplitButton({ title, onNewTerminal }: NewTerminalSplitButtonProps) {
   const addLocalShellTab = useAppStore((s) => s.addLocalShellTab);
@@ -53,6 +55,11 @@ export function NewTerminalSplitButton({ title, onNewTerminal }: NewTerminalSpli
           data-testid="terminal-view-new-terminal"
         />
       </Tooltip>
+      <span
+        className="terminal-view__split-button-divider"
+        aria-hidden="true"
+        data-testid="terminal-view-new-terminal-divider"
+      />
       <DropdownMenuRoot
         onOpenChange={(open) => {
           // A shell installed since the last look shows up.

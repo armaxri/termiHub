@@ -98,6 +98,32 @@ describe("probeRestorePromptReachability", () => {
     expect(tabs[2].unreachableReason).toBeUndefined();
   });
 
+  it("keeps a tab whose saved connection was deleted unticked with its reason (#8957)", async () => {
+    // The summary marks it; it has no target, so the probe would call it "unknown"
+    // and the dialog would tick it again — and restore it as a local shell.
+    const p: RestorePrompt = {
+      tabCount: 2,
+      tabs: [
+        {
+          title: "prod-db",
+          typeLabel: "Terminal",
+          target: { kind: "local" },
+          reachability: "unreachable",
+          unreachableReason: "connection deleted",
+        },
+        { title: "shell", typeLabel: "Local" },
+      ],
+    };
+    const s = store(p);
+
+    await probeRestorePromptReachability(p, s.get, s.set);
+
+    const tabs = s.get().restorePrompt!.tabs;
+    expect(tabs[0].reachability).toBe("unreachable");
+    expect(tabs[0].unreachableReason).toBe("connection deleted");
+    expect(tabs[1].reachability).toBe("unknown");
+  });
+
   it("drops the result when the prompt was replaced or dismissed meanwhile", async () => {
     const p = prompt();
     const s = store(null);

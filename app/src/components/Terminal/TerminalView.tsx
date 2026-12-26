@@ -128,6 +128,8 @@ export function TerminalView() {
   // the step-by-step run in the active terminal; both stop the one shared way.
   const { workflowRuns } = useProjectedWorkflowRun();
   const activeTabId = useAppStore((s) => getActiveTab(s)?.id ?? null);
+  const toggleZoomActiveTab = useAppStore((s) => s.toggleZoomActiveTab);
+  const maximized = useAppStore((s) => s.zoomedTabId !== null);
   const toolbarRun = activeTerminalRun(macroPlayback, workflowRuns, activeTabId);
   // Open for one automation (the palette, without a terminal) or to pick one.
   const [runDialog, setRunDialog] = useState<OpenRunPickerDetail | null>(null);
@@ -382,6 +384,8 @@ export function TerminalView() {
               onEvenOutPanels={
                 allLeaves.length > 1 ? () => requestEvenOutPanels(splitIds(rootPanel)) : undefined
               }
+              onToggleMaximize={activeTabId ? toggleZoomActiveTab : undefined}
+              maximized={maximized}
               broadcastActive={broadcastActive}
               onToggleBroadcast={handleToggleBroadcast}
               loggingActive={isActiveSessionLogging}

@@ -396,6 +396,12 @@ pub struct WorkspaceSummary {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub group_count: Option<usize>,
+    /// The saved connection ids its tabs open, each once, in layout order
+    /// (#8957), so deleting a connection can name the workspaces that use it.
+    /// Omitted when no tab references a saved connection.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(test, ts(as = "Option<Vec<String>>", optional))]
+    pub connection_refs: Vec<String>,
 }
 
 impl WorkspaceDefinition {
@@ -413,6 +419,35 @@ impl WorkspaceDefinition {
             } else {
                 None
             },
+            connection_refs: self.connection_refs(),
+        }
+    }
+
+    /// The saved connection ids the workspace's tabs reference, each once, in
+    /// layout order (#8957).
+    pub fn connection_refs(&self) -> Vec<String> {
+        let mut refs: Vec<String> = Vec::new();
+        for group in &self.tab_groups {
+            collect_connection_refs(&group.layout, &mut refs);
+        }
+        refs
+    }
+}
+
+/// Append each saved connection id `node`'s tabs reference that `refs` lacks.
+fn collect_connection_refs(node: &WorkspaceLayoutNode, refs: &mut Vec<String>) {
+    match node {
+        WorkspaceLayoutNode::Leaf { tabs, .. } => {
+            for id in tabs.iter().filter_map(|t| t.connection_ref.as_ref()) {
+                if !refs.contains(id) {
+                    refs.push(id.clone());
+                }
+            }
+        }
+        WorkspaceLayoutNode::Split { children, .. } => {
+            for child in children {
+                collect_connection_refs(child, refs);
+            }
         }
     }
 }
@@ -1144,6 +1179,25 @@ mod tests {
         assert_eq!(summary.id, "ws-1");
         assert_eq!(summary.connection_count, 4); // 1 + 2 + 1 tabs across groups
         assert_eq!(summary.group_count, Some(2));
+    }
+
+    #[test]
+    fn workspace_summary_lists_each_referenced_connection_once() {
+        // #8957: the connection delete confirm names the workspaces using it.
+        let mut ws = sample_workspace();
+        ws.tab_groups.push(sample_tab_group("Again", "conn-1"));
+        let summary = ws.to_summary();
+        assert_eq!(summary.connection_refs, vec!["conn-1", "conn-2", "conn-3"]);
+        let json = serde_json::to_value(&summary).unwrap();
+        assert_eq!(json["connectionRefs"][0], "conn-1");
+    }
+
+    #[test]
+    fn workspace_summary_omits_connection_refs_when_none() {
+        let mut ws = sample_workspace();
+        ws.tab_groups.clear();
+        let json = serde_json::to_value(ws.to_summary()).unwrap();
+        assert!(json.get("connectionRefs").is_none());
     }
 
     #[test]

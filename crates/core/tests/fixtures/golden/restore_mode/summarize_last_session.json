@@ -90,7 +90,7 @@
       }
     },
     {
-      "name": "connectionRef without connections cannot resolve and is local",
+      "name": "connectionRef without connections is a deleted connection: unreachable, not probed (#8957)",
       "input": {
         "version": "1",
         "activeGroupIndex": 0,
@@ -100,7 +100,15 @@
       },
       "expected": {
         "tabCount": 1,
-        "tabs": [{ "title": "prod", "typeLabel": "Terminal", "target": { "kind": "local" } }]
+        "tabs": [
+          {
+            "title": "prod",
+            "typeLabel": "Terminal",
+            "target": { "kind": "local" },
+            "reachability": "unreachable",
+            "unreachableReason": "connection deleted"
+          }
+        ]
       }
     },
     {

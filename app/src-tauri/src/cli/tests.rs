@@ -113,6 +113,7 @@ fn summary(id: &str, name: &str, tabs: usize, desc: Option<&str>) -> WorkspaceSu
         description: desc.map(str::to_string),
         connection_count: tabs,
         group_count: None,
+        connection_refs: Vec::new(),
     }
 }
 
