@@ -38,6 +38,7 @@ fn tunnel(id: &str, ssh_connection_id: &str) -> TunnelConfig {
         start_with_connection: false,
         reconnect_on_disconnect: false,
         companion_of: None,
+        folder_id: None,
         extra: Default::default(),
     }
 }

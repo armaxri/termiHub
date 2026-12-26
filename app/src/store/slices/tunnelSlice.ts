@@ -25,6 +25,9 @@ import {
 import { quotedOr } from "@/utils/failureTitles";
 import { reorderAndPersist } from "@/store/listReorder";
 import { inShownOrder } from "@/utils/serviceOrder";
+import { folderListActions, type FolderListActions } from "@/store/folderListActions";
+import { newId } from "@/services/transport/ids";
+import type { ListFolder } from "@/types/generated/ListFolder";
 
 /** The projection region id for the SSH-tunnels domain (twin of the Rust const). */
 const TUNNELS_REGION = "tunnels";
@@ -40,6 +43,19 @@ interface TunnelsView {
   states: Record<string, TunnelState>;
   /** The user put the tunnels in an order of their own (#9278); else by name. */
   userOrder?: boolean;
+  /** Their folders in the Services list (#9278). */
+  folders?: ListFolder[];
+}
+
+/** The last view the region pushed: what a folder change that failed puts back. */
+let _lastView: Partial<TunnelsView> | null = null;
+
+/** The list and folders of `view`, as the slice keeps them. */
+function listOf(view: Partial<TunnelsView>): Pick<TunnelSlice, "tunnels" | "tunnelFolders"> {
+  return {
+    tunnels: inShownOrder(view.tunnels ?? [], view.userOrder),
+    tunnelFolders: view.folders ?? [],
+  };
 }
 
 // In-flight guards for tunnel start/stop (GAP 4, #1141). A rapid double-click on
@@ -279,6 +295,10 @@ export interface TunnelSlice {
    * failure. New tunnels are added at the end.
    */
   reorderTunnels: (oldIndex: number, newIndex: number) => Promise<void>;
+  /** The folders of the tunnels in the Services list (#9278), in sibling order. */
+  tunnelFolders: ListFolder[];
+  /** What the tunnels' folders do (#9278): the one folder tree's store half. */
+  tunnelFolderActions: FolderListActions<ListFolder>;
 }
 
 /** Re-create deleted tunnel configs in order (the Undo of a delete, #5158). */
@@ -298,7 +318,36 @@ async function restoreTunnels(
   }
 }
 
+/** Dispatch a `tunnel.*` folder intent; a refusal throws its reason. */
+async function folderIntent(kind: string, payload: unknown, what: string): Promise<void> {
+  throwIfRejected(await dispatchTunnelIntent(kind, payload), what);
+}
+
 export const createTunnelSlice: StateCreator<AppState, [], [], TunnelSlice> = (set, get) => ({
+  tunnelFolders: [],
+  tunnelFolderActions: folderListActions<TunnelConfig, ListFolder>(
+    {
+      items: () => get().tunnels,
+      folders: () => get().tunnelFolders,
+      setItems: (tunnels) => set({ tunnels }),
+      setFolders: (tunnelFolders) => set({ tunnelFolders }),
+      // What the backend last said; nothing to put back before it said anything.
+      restore: () => {
+        if (_lastView) set(listOf(_lastView));
+      },
+      newFolderId: () => newId("tunnel-folder"),
+      makeFolder: (folder) => folder,
+      things: "tunnels",
+      logName: "Tunnel folder",
+    },
+    {
+      saveFolders: (folders) => folderIntent("tunnel.saveFolders", { folders }, "save folders"),
+      deleteFolder: (id) => folderIntent("tunnel.deleteFolder", { id }, "delete the folder"),
+      moveToFolder: (ids, folderId) =>
+        folderIntent("tunnel.moveToFolder", { ids, folderId }, "move to the folder"),
+      reorder: (ids) => folderIntent("tunnel.reorder", { ids }, "store the tunnel order"),
+    }
+  ),
   tunnels: [],
   tunnelStates: {},
   tunnelsLoaded: false,
@@ -323,10 +372,8 @@ export const createTunnelSlice: StateCreator<AppState, [], [], TunnelSlice> = (s
         resolveFirstConnectToasts(get().tunnelStates, nextStates, view.tunnels ?? [], get());
         // A failure toast ends once its tunnel runs, or is gone (#6248).
         clearFailuresOfRunning("tunnel", nextStates, "connected");
-        set({
-          tunnels: inShownOrder(view.tunnels ?? [], view.userOrder),
-          tunnelStates: nextStates,
-        });
+        _lastView = view;
+        set({ ...listOf(view), tunnelStates: nextStates });
       });
       await client.start();
       _client = client;
@@ -342,10 +389,7 @@ export const createTunnelSlice: StateCreator<AppState, [], [], TunnelSlice> = (s
       {
         current: () => get().tunnels,
         apply: (tunnels) => set({ tunnels }),
-        persist: async (ids) => {
-          const ack = await dispatchTunnelIntent("tunnel.reorder", { ids });
-          throwIfRejected(ack, "store the tunnel order");
-        },
+        persist: (ids) => folderIntent("tunnel.reorder", { ids }, "store the tunnel order"),
         thing: "tunnel",
       },
       { oldIndex, newIndex }

@@ -45,6 +45,7 @@ pub(super) fn local_tunnel(id: &str, name: &str) -> TunnelConfig {
         start_with_connection: false,
         reconnect_on_disconnect: false,
         companion_of: None,
+        folder_id: None,
         extra: Default::default(),
     }
 }
@@ -64,6 +65,7 @@ pub(super) fn dynamic_tunnel(id: &str, name: &str) -> TunnelConfig {
         start_with_connection: false,
         reconnect_on_disconnect: false,
         companion_of: None,
+        folder_id: None,
         extra: Default::default(),
     }
 }

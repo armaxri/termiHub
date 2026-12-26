@@ -9,7 +9,8 @@
 //! {
 //!   "servers": [ EmbeddedServerConfig, ... ],  // the saved configs, no passwords
 //!   "states":  { "<serverId>": ServerState },  // state, reason, traffic
-//!   "userOrder": bool                           // the user ordered them (#9278)
+//!   "userOrder": bool,                          // the user ordered them (#9278)
+//!   "folders": [ ListFolder, ... ]              // their folders (#9278)
 //! }
 //! ```
 //!
@@ -49,6 +50,7 @@ pub fn build_services_view<R: Runtime>(manager: &EmbeddedServerManager<R>) -> Va
         manager.get_states().unwrap_or_default(),
     );
     view["userOrder"] = Value::Bool(manager.user_order());
+    view["folders"] = serde_json::to_value(manager.folders()).unwrap_or(Value::Null);
     view
 }
 

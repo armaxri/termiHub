@@ -1976,6 +1976,14 @@ const en = {
   "service.unnamed": "this service",
   "service.group.tunnels": "SSH tunnels",
   "service.group.fileServers": "File servers",
+  // Each group's folders (#9278): the New menu's entries and a closed folder's count.
+  "service.new.group.folder": "New folder",
+  "service.new.folder.tunnel": "Folder for SSH tunnels",
+  "service.new.folder.fileServer": "Folder for file servers",
+  "service.folder.count.tunnel.one": "1 tunnel",
+  "service.folder.count.tunnel.other": "{count} tunnels",
+  "service.folder.count.fileServer.one": "1 file server",
+  "service.folder.count.fileServer.other": "{count} file servers",
   // The line of an offline agent: a group header like the others, its name, its
   // state and how many services it has, and one short line under it (#6888).
   "service.agent.offline": "Offline",

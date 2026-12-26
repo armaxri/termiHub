@@ -628,6 +628,7 @@ pub(crate) mod tests {
             http_auth: None,
             max_transfer_bytes: None,
             max_concurrent_sessions: None,
+            folder_id: None,
             host: Default::default(),
             extra: Default::default(),
         }
@@ -785,6 +786,7 @@ pub(crate) mod tests {
         let mut loaded = EmbeddedServerStore {
             version: EmbeddedServerStore::LEGACY_PLAINTEXT_VERSION.to_string(),
             user_order: false,
+            folders: Vec::new(),
             extra: Default::default(),
             servers: vec![ftp("srv-1", "hunter2")],
         };
@@ -833,6 +835,7 @@ pub(crate) mod tests {
         let mut loaded = EmbeddedServerStore {
             version: EmbeddedServerStore::LEGACY_PLAINTEXT_VERSION.to_string(),
             user_order: false,
+            folders: Vec::new(),
             extra: Default::default(),
             servers: vec![ftp("srv-1", "hunter2"), http("srv-2", "s3cret")],
         };
@@ -863,6 +866,7 @@ pub(crate) mod tests {
         let mut loaded = EmbeddedServerStore {
             version: EmbeddedServerStore::LEGACY_PLAINTEXT_VERSION.to_string(),
             user_order: false,
+            folders: Vec::new(),
             extra: Default::default(),
             servers: vec![ftp("srv-1", "hunter2")],
         };
@@ -897,6 +901,7 @@ pub(crate) mod tests {
         let mut loaded = EmbeddedServerStore {
             version: EmbeddedServerStore::LEGACY_PLAINTEXT_VERSION.to_string(),
             user_order: false,
+            folders: Vec::new(),
             extra: Default::default(),
             servers: vec![ftp("srv-1", "hunter2")],
         };

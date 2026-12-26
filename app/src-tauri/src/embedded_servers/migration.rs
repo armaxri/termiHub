@@ -90,6 +90,7 @@ mod tests {
         let legacy = EmbeddedServerStore {
             version: EmbeddedServerStore::LEGACY_PLAINTEXT_VERSION.to_string(),
             user_order: false,
+            folders: Vec::new(),
             extra: Default::default(),
             servers: vec![ftp("srv-1", "hunter2"), http("srv-2", "s3cret")],
         };

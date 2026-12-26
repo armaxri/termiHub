@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use crate::agent_service::Reason;
 use crate::connection::id_changes::ConnectionIdRemap;
 use termihub_core::util::entry_extra::{EntryExtra, StoreEntry};
+use termihub_core::util::list_folders::{FolderedEntry, ListFolder};
 use termihub_core::util::service_cause::ServiceCause;
 use termihub_core::util::service_host::ServiceHost;
 
@@ -107,11 +108,29 @@ pub struct TunnelConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub companion_of: Option<String>,
+    /// The folder of the Services list's tunnels it is in (#9278); absent at
+    /// the top level. Only the folder intents change it: a save keeps the
+    /// stored one. A chained hop shows in its parent's folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub folder_id: Option<String>,
     /// Unknown fields of this entry in `tunnels.json`, kept verbatim so this
     /// build's save does not erase what a newer one wrote (#6028).
     #[serde(flatten, default)]
     #[cfg_attr(test, ts(skip))]
     pub extra: EntryExtra,
+}
+
+impl FolderedEntry for TunnelConfig {
+    fn foldered_id(&self) -> &str {
+        &self.id
+    }
+    fn folder_id(&self) -> Option<&str> {
+        self.folder_id.as_deref()
+    }
+    fn set_folder_id(&mut self, folder_id: Option<String>) {
+        self.folder_id = folder_id;
+    }
 }
 
 impl StoreEntry for TunnelConfig {
@@ -299,6 +318,10 @@ pub struct TunnelStore {
         skip_serializing_if = "std::ops::Not::not"
     )]
     pub user_order: bool,
+    /// The folders of the Services list's tunnels (#9278), in sibling order.
+    /// A file from before folders has none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub folders: Vec<ListFolder>,
     /// Unknown top-level keys, preserved verbatim for forward compatibility.
     #[serde(flatten, default)]
     pub extra: serde_json::Map<String, serde_json::Value>,
@@ -326,6 +349,8 @@ impl TunnelStore {
         };
         tunnel.host.keep_if_absent(&stored.host);
         tunnel.extra = std::mem::take(&mut stored.extra);
+        // Only the folder intents move it (#9278): an edit keeps its folder.
+        tunnel.folder_id = stored.folder_id.take();
         let moved = tunnel.host.choice() != stored.host.choice();
         *stored = tunnel;
         moved
@@ -344,6 +369,7 @@ impl Default for TunnelStore {
             version: Self::CURRENT_VERSION.to_string(),
             tunnels: Vec::new(),
             user_order: false,
+            folders: Vec::new(),
             extra: serde_json::Map::new(),
         }
     }
@@ -403,6 +429,7 @@ mod tests {
             start_with_connection: false,
             reconnect_on_disconnect: false,
             companion_of: None,
+            folder_id: None,
             extra: Default::default(),
         };
         let json = serde_json::to_string(&config).unwrap();
@@ -436,6 +463,7 @@ mod tests {
             start_with_connection: false,
             reconnect_on_disconnect: true,
             companion_of: None,
+            folder_id: None,
             extra: Default::default(),
         };
         let json = serde_json::to_string(&config).unwrap();
@@ -466,6 +494,7 @@ mod tests {
             start_with_connection: false,
             reconnect_on_disconnect: false,
             companion_of: None,
+            folder_id: None,
             extra: Default::default(),
         };
         let json = serde_json::to_string(&config).unwrap();
@@ -482,6 +511,7 @@ mod tests {
         let store = TunnelStore {
             version: "1".to_string(),
             user_order: false,
+            folders: Vec::new(),
             extra: Default::default(),
             tunnels: vec![TunnelConfig {
                 description: None,
@@ -499,6 +529,7 @@ mod tests {
                 start_with_connection: false,
                 reconnect_on_disconnect: false,
                 companion_of: None,
+                folder_id: None,
                 extra: Default::default(),
             }],
         };
@@ -631,6 +662,7 @@ mod tests {
             start_with_connection: false,
             reconnect_on_disconnect: false,
             companion_of: None,
+            folder_id: None,
             extra: Default::default(),
         };
         let json = serde_json::to_value(&config).unwrap();
@@ -663,6 +695,7 @@ mod tests {
             start_with_connection: false,
             reconnect_on_disconnect: false,
             companion_of: Some("tun-parent".to_string()),
+            folder_id: None,
             extra: Default::default(),
         };
         let json = serde_json::to_value(&companion).unwrap();
@@ -705,6 +738,7 @@ mod tests {
             start_with_connection: false,
             reconnect_on_disconnect: false,
             companion_of: None,
+            folder_id: None,
             extra: Default::default(),
         };
         let json: serde_json::Value = serde_json::to_value(&config).unwrap();
@@ -735,6 +769,7 @@ mod tests {
             start_with_connection: false,
             reconnect_on_disconnect: false,
             companion_of: None,
+            folder_id: None,
             extra: Default::default(),
         };
         let mut store = TunnelStore {

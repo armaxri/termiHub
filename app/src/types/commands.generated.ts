@@ -97,6 +97,7 @@ import type { InventoryHost } from "@/types/generated/InventoryHost";
 import type { KillSignal } from "@/types/generated/KillSignal";
 import type { LastSession } from "@/types/generated/LastSession";
 import type { LineEnding } from "@/types/generated/LineEnding";
+import type { ListFolder } from "@/types/generated/ListFolder";
 import type { LocalAgentBinaryCheck } from "@/types/generated/LocalAgentBinaryCheck";
 import type { LocalCopyStarted } from "@/types/generated/LocalCopyStarted";
 import type { LocalCrashReport } from "@/types/generated/LocalCrashReport";
@@ -371,6 +372,7 @@ export interface Commands {
   delete_automation_folder: { args: { folderId: string }; result: unknown };
   delete_connection: { args: { id: string; sourceFile: null | string }; result: unknown };
   delete_embedded_server: { args: { serverId: string }; result: unknown };
+  delete_embedded_server_folder: { args: { folderId: string }; result: unknown };
   delete_folder: { args: { id: string }; result: unknown };
   delete_named_credential: { args: { id: string }; result: unknown };
   delete_network_tool_run: { args: { id: string }; result: unknown };
@@ -661,6 +663,10 @@ export interface Commands {
   move_connection_to_file: {
     args: { connectionId: string; currentSource: null | string; targetSource: null | string };
     result: SavedConnection;
+  };
+  move_embedded_servers_to_folder: {
+    args: { serverIds: Array<string>; folderId: null | string };
+    result: unknown;
   };
   move_folder: {
     args: { folderId: string; parentId: null | string; index: null | number };
@@ -1036,6 +1042,7 @@ export interface Commands {
     result: SavedConnection;
   };
   save_embedded_server: { args: { config: EmbeddedServerConfig }; result: unknown };
+  save_embedded_server_folders: { args: { folders: Array<ListFolder> }; result: unknown };
   save_export_file: { args: { path: string; text: string; privateFile: boolean }; result: void };
   save_folder: { args: { folder: ConnectionFolder }; result: unknown };
   save_last_session: { args: { session: LastSession }; result: unknown };

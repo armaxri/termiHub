@@ -7,7 +7,13 @@ import {
   startEmbeddedServer as apiStartEmbeddedServer,
   stopEmbeddedServer as apiStopEmbeddedServer,
   reorderEmbeddedServers as apiReorderEmbeddedServers,
+  saveEmbeddedServerFolders as apiSaveFolders,
+  deleteEmbeddedServerFolder as apiDeleteFolder,
+  moveEmbeddedServersToFolder as apiMoveToFolder,
 } from "@/services/embeddedServerApi";
+import { folderListActions, type FolderListActions } from "@/store/folderListActions";
+import { newId } from "@/services/transport/ids";
+import type { ListFolder } from "@/types/generated/ListFolder";
 import { reorderAndPersist } from "@/store/listReorder";
 import { inShownOrder } from "@/utils/serviceOrder";
 import { EmbeddedServerConfig, ServerState as EmbeddedServerState } from "@/types/embeddedServer";
@@ -33,6 +39,21 @@ interface ServicesView {
   states: Record<string, EmbeddedServerState>;
   /** The user put the servers in an order of their own (#9278); else by name. */
   userOrder?: boolean;
+  /** Their folders in the Services list (#9278). */
+  folders?: ListFolder[];
+}
+
+/** The last view the region pushed: what a folder change that failed puts back. */
+let _lastView: Partial<ServicesView> | null = null;
+
+/** The list and folders of `view`, as the slice keeps them. */
+function listOf(
+  view: Partial<ServicesView>
+): Pick<EmbeddedServersSlice, "embeddedServers" | "embeddedServerFolders"> {
+  return {
+    embeddedServers: inShownOrder(view.servers ?? [], view.userOrder),
+    embeddedServerFolders: view.folders ?? [],
+  };
 }
 
 let _client: ProjectionClient | null = null;
@@ -61,12 +82,40 @@ export interface EmbeddedServersSlice {
    * `reorderAndPersist`. New servers are added at the end.
    */
   reorderEmbeddedServers: (oldIndex: number, newIndex: number) => Promise<void>;
+  /** The folders of the file servers in the Services list (#9278), in sibling order. */
+  embeddedServerFolders: ListFolder[];
+  /** What the file servers' folders do (#9278): the one folder tree's store half. */
+  embeddedServerFolderActions: FolderListActions<ListFolder>;
 }
 
 export const createEmbeddedServersSlice: StateCreator<AppState, [], [], EmbeddedServersSlice> = (
   set,
   get
 ) => ({
+  embeddedServerFolders: [],
+  embeddedServerFolderActions: folderListActions<EmbeddedServerConfig, ListFolder>(
+    {
+      items: () => get().embeddedServers,
+      folders: () => get().embeddedServerFolders,
+      setItems: (embeddedServers) => set({ embeddedServers }),
+      setFolders: (embeddedServerFolders) => set({ embeddedServerFolders }),
+      // What the backend last said; nothing to put back before it said anything.
+      restore: () => {
+        if (_lastView) set(listOf(_lastView));
+      },
+      newFolderId: () => newId("server-folder"),
+      makeFolder: (folder) => folder,
+      things: "file servers",
+      logName: "File server folder",
+    },
+    {
+      // Called through, so a test's mock of the API module is read when used.
+      saveFolders: (folders) => apiSaveFolders(folders),
+      deleteFolder: (id) => apiDeleteFolder(id),
+      moveToFolder: (ids, folderId) => apiMoveToFolder(ids, folderId),
+      reorder: (ids) => apiReorderEmbeddedServers(ids),
+    }
+  ),
   embeddedServers: [],
   embeddedServerStates: {},
   embeddedServersLoaded: false,
@@ -79,10 +128,8 @@ export const createEmbeddedServersSlice: StateCreator<AppState, [], [], Embedded
       client.onChange((state) => {
         const view = (state.view ?? {}) as Partial<ServicesView>;
         const states = view.states ?? {};
-        set({
-          embeddedServers: inShownOrder(view.servers ?? [], view.userOrder),
-          embeddedServerStates: states,
-        });
+        _lastView = view;
+        set({ ...listOf(view), embeddedServerStates: states });
         // A failure toast ends once its server runs, or is gone (#6248).
         clearFailuresOfRunning("fileServer", states, "running");
       });

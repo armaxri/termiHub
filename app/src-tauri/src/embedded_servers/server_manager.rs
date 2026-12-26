@@ -39,6 +39,7 @@ use anyhow::{Context, Result};
 use tauri::{AppHandle, Manager, Runtime, Wry};
 use termihub_core::service::drain_broadcast;
 use termihub_core::util::entry_extra::{upsert_keeping_extra, without_extra};
+use termihub_core::util::list_folders::{self, ListFolder};
 use termihub_core::util::reorder::reorder_by_ids;
 use termihub_core::util::service_cause::ServiceCause;
 use termihub_core::util::service_host::{HostChoice, ServiceHost};
@@ -175,6 +176,9 @@ impl<R: Runtime> EmbeddedServerManager<R> {
         let secrets = ServerSecrets::new(credential_store);
         let mut result = load_and_migrate(&storage, &secrets)?;
         forget_temporary(&storage, &secrets, &mut result.data);
+        // A hand-edited folder list cannot hide a server or loop (#9278).
+        let data = &mut result.data;
+        list_folders::repair_loaded(&mut data.folders, &mut data.servers);
         // Stops agents owed before the app ended are sent again (#6051).
         let hosted = HostedServices::stored(storage.owed_stops_path());
         Ok(Self {
@@ -319,6 +323,42 @@ impl<R: Runtime> EmbeddedServerManager<R> {
             let first = !next.user_order;
             next.user_order = true;
             Ok(moved || first)
+        })
+    }
+
+    /// The folders of the Services list's file servers (#9278), in sibling order.
+    pub fn folders(&self) -> Vec<ListFolder> {
+        self.lock_configs()
+            .map(|store| store.folders.clone())
+            .unwrap_or_default()
+    }
+
+    /// Store the whole folder list (#9278). A list that does not hold together
+    /// is refused with the reason; a server whose folder is no longer in it
+    /// moves to the top level.
+    pub fn save_folders(&self, folders: Vec<ListFolder>) -> Result<(), TerminalError> {
+        self.update_store(|next| {
+            list_folders::replace_folders(&mut next.folders, &mut next.servers, folders)
+                .map(|()| true)
+        })
+    }
+
+    /// Delete a folder; what is in it moves to its parent (#9278).
+    pub fn delete_folder(&self, folder_id: &str) -> Result<(), TerminalError> {
+        self.update_store(|next| {
+            list_folders::delete_folder(&mut next.folders, &mut next.servers, folder_id)
+                .map(|()| true)
+        })
+    }
+
+    /// Put servers into a folder (`None` = the top level) (#9278).
+    pub fn move_to_folder(
+        &self,
+        ids: &[String],
+        folder_id: Option<&str>,
+    ) -> Result<(), TerminalError> {
+        self.update_store(|next| {
+            list_folders::move_to_folder(&next.folders, &mut next.servers, ids, folder_id)
         })
     }
 
@@ -1380,6 +1420,8 @@ pub(super) fn upsert_server(
     let stored = store.servers.iter().find(|s| s.id == config.id);
     let moved = stored.is_some_and(|stored| {
         config.host.keep_if_absent(&stored.host);
+        // Only the folder commands move it (#9278): an edit keeps its folder.
+        config.folder_id = stored.folder_id.clone();
         config.host.choice() != stored.host.choice()
     });
     upsert_keeping_extra(&mut store.servers, config);
@@ -1566,6 +1608,7 @@ mod tests {
             http_auth: None,
             max_transfer_bytes: None,
             max_concurrent_sessions: None,
+            folder_id: None,
             host: Default::default(),
             extra: Default::default(),
         }

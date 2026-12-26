@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use super::activity::ServerActivity;
 use crate::service::ServiceStatus;
 use crate::util::entry_extra::{EntryExtra, StoreEntry};
+use crate::util::list_folders::{FolderedEntry, ListFolder};
 use crate::util::service_cause::ServiceCause;
 use crate::util::service_host::ServiceHost;
 
@@ -168,6 +169,12 @@ pub struct EmbeddedServerConfig {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[cfg_attr(test, ts(optional = nullable))]
     pub temporary: bool,
+    /// The folder of the Services list's file servers it is in (#9278);
+    /// absent at the top level. Only the folder commands change it: a save
+    /// keeps the stored one. The desktop's own field: an agent ignores it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub folder_id: Option<String>,
     /// Unknown fields of this entry in `embedded_servers.json`, kept verbatim
     /// so an older build's save does not erase them (#3951). Not part of the
     /// generated TS type; see [`crate::util::entry_extra`].
@@ -188,6 +195,18 @@ impl EmbeddedServerConfig {
         self.max_concurrent_sessions
             .map_or(DEFAULT_MAX_CONCURRENT_SESSIONS, |cap| cap as usize)
             .max(1)
+    }
+}
+
+impl FolderedEntry for EmbeddedServerConfig {
+    fn foldered_id(&self) -> &str {
+        &self.id
+    }
+    fn folder_id(&self) -> Option<&str> {
+        self.folder_id.as_deref()
+    }
+    fn set_folder_id(&mut self, folder_id: Option<String>) {
+        self.folder_id = folder_id;
     }
 }
 
@@ -330,6 +349,10 @@ pub struct EmbeddedServerStore {
         skip_serializing_if = "std::ops::Not::not"
     )]
     pub user_order: bool,
+    /// The folders of the Services list's file servers (#9278), in sibling
+    /// order. A file from before folders has none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub folders: Vec<ListFolder>,
     /// Unknown top-level fields, carried through a load/save round trip
     /// verbatim so an older build never drops what a newer one wrote (#3946).
     #[serde(flatten, default)]
@@ -361,6 +384,7 @@ impl Default for EmbeddedServerStore {
             version: Self::CURRENT_VERSION.to_string(),
             servers: Vec::new(),
             user_order: false,
+            folders: Vec::new(),
             extra: serde_json::Map::new(),
         }
     }
@@ -537,6 +561,7 @@ mod tests {
             http_auth: None,
             max_transfer_bytes: None,
             max_concurrent_sessions: None,
+            folder_id: None,
             host: Default::default(),
             extra: Default::default(),
         };

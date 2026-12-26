@@ -1,6 +1,6 @@
-//! The user's order of the saved file servers (#9278): stored, shown in the
-//! `services` region, reloaded, and absent from a file written before it
-//! existed.
+//! The user's order and folders of the saved file servers (#9278): stored,
+//! shown in the `services` region, reloaded, and absent from a file written
+//! before they existed.
 
 use std::sync::Arc;
 
@@ -13,6 +13,7 @@ use crate::commands::projection::ProjectionState;
 use crate::embedded_servers::projection::build_services_view;
 use crate::embedded_servers::secrets::tests::{http, FakeStore, UNLOCKED};
 use crate::utils::config_paths::ConfigDirOverride;
+use termihub_core::util::list_folders::ListFolder;
 
 /// A server as a file holds it (no passwords).
 fn server_json(id: &str, name: &str) -> Value {
@@ -97,4 +98,78 @@ fn a_new_server_goes_to_the_end_and_an_edit_keeps_its_place() {
     edited.name = "Beta 2".to_string();
     manager.save_config(edited).unwrap();
     assert_eq!(ids(&manager), strings(&["b", "a", "c"]));
+}
+
+// ── Folders (#9278) ──────────────────────────────────────────────────────────
+
+fn folder(id: &str, name: &str, parent: Option<&str>) -> ListFolder {
+    serde_json::from_value(json!({ "id": id, "name": name, "parentId": parent })).unwrap()
+}
+
+fn folder_of(manager: &EmbeddedServerManager<MockRuntime>, id: &str) -> Option<String> {
+    manager
+        .get_configs()
+        .unwrap()
+        .into_iter()
+        .find(|s| s.id == id)
+        .and_then(|s| s.folder_id)
+}
+
+#[test]
+fn a_file_from_before_folders_loads_with_every_server_at_the_top_level() {
+    let dir = tempfile::tempdir().unwrap();
+    let doc = json!({"version": "2", "servers": [server_json("a", "Alpha")]});
+    let manager = boot(&dir, &doc);
+    assert!(manager.folders().is_empty());
+    assert_eq!(folder_of(&manager, "a"), None);
+    assert_eq!(build_services_view(&manager)["folders"], json!([]));
+}
+
+#[test]
+fn folders_are_stored_shown_kept_by_an_edit_and_survive_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let doc =
+        json!({"version": "2", "servers": [server_json("a", "Alpha"), server_json("b", "Beta")]});
+    let manager = boot(&dir, &doc);
+    manager
+        .save_folders(vec![
+            folder("lab", "Lab", None),
+            folder("web", "Web", Some("lab")),
+        ])
+        .unwrap();
+    manager
+        .move_to_folder(&strings(&["a"]), Some("web"))
+        .unwrap();
+    let view = build_services_view(&manager);
+    assert_eq!(view["folders"][1]["id"], json!("web"));
+    assert_eq!(view["servers"][0]["folderId"], json!("web"));
+
+    let mut edited = manager.get_configs().unwrap()[0].clone();
+    edited.folder_id = None;
+    edited.name = "Alpha 2".to_string();
+    manager.save_config(edited).unwrap();
+    assert_eq!(folder_of(&manager, "a").as_deref(), Some("web"));
+
+    let again = load(&dir);
+    assert_eq!(again.folders().len(), 2);
+    assert_eq!(folder_of(&again, "a").as_deref(), Some("web"));
+}
+
+#[test]
+fn deleting_a_folder_moves_its_servers_up_and_a_bad_list_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let doc = json!({"version": "2", "servers": [server_json("a", "Alpha")]});
+    let manager = boot(&dir, &doc);
+    manager
+        .save_folders(vec![folder("lab", "Lab", None)])
+        .unwrap();
+    manager
+        .move_to_folder(&strings(&["a"]), Some("lab"))
+        .unwrap();
+    manager.delete_folder("lab").unwrap();
+    assert_eq!(folder_of(&manager, "a"), None);
+    assert!(manager.folders().is_empty());
+    let cycle = vec![folder("x", "X", Some("y")), folder("y", "Y", Some("x"))];
+    assert!(manager.save_folders(cycle).is_err());
+    assert!(manager.delete_folder("nope").is_err());
 }

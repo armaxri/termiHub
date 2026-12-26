@@ -854,7 +854,10 @@ describe("making one", () => {
       item.getAttribute("data-testid"),
       item.textContent,
     ]);
-    expect(labels.map(([id]) => id)).toEqual(ENTRIES.map((id) => `service-new-${id}`));
+    // Then a folder of each group (#9278).
+    expect(labels.map(([id]) => id)).toEqual(
+      [...ENTRIES, "folder-tunnel", "folder-fileServer"].map((id) => `service-new-${id}`)
+    );
     expect(labels[0][1]).toContain(
       "Reach something through a serverSuch as a database. SSH tunnel, local (ssh -L)"
     );

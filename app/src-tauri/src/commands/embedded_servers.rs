@@ -8,6 +8,7 @@ use crate::embedded_servers::server_manager::{
     clear_agent_activity, fetch_agent_activity, ActivityRoute, EmbeddedServerManager,
 };
 use crate::utils::errors::TerminalError;
+use termihub_core::util::list_folders::ListFolder;
 
 /// A network interface with its bound IP address, for the bind-address dropdown.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
@@ -29,6 +30,39 @@ pub async fn reorder_embedded_servers(
 ) -> Result<(), TerminalError> {
     off_main_thread(app_handle, move |manager| {
         manager.reorder_configs(&server_ids)
+    })
+    .await
+}
+
+/// Store the whole folder list of the file servers (#9278): create, rename,
+/// move, sort and the remembered collapse state. A list that does not hold
+/// together is refused.
+#[tauri::command]
+pub async fn save_embedded_server_folders(
+    folders: Vec<ListFolder>,
+    app_handle: AppHandle,
+) -> Result<(), TerminalError> {
+    off_main_thread(app_handle, move |manager| manager.save_folders(folders)).await
+}
+
+/// Delete a file-server folder; its servers and subfolders move to its parent (#9278).
+#[tauri::command]
+pub async fn delete_embedded_server_folder(
+    folder_id: String,
+    app_handle: AppHandle,
+) -> Result<(), TerminalError> {
+    off_main_thread(app_handle, move |manager| manager.delete_folder(&folder_id)).await
+}
+
+/// Put file servers into a folder; `None` is the top level (#9278).
+#[tauri::command]
+pub async fn move_embedded_servers_to_folder(
+    server_ids: Vec<String>,
+    folder_id: Option<String>,
+    app_handle: AppHandle,
+) -> Result<(), TerminalError> {
+    off_main_thread(app_handle, move |manager| {
+        manager.move_to_folder(&server_ids, folder_id.as_deref())
     })
     .await
 }

@@ -43,6 +43,7 @@ fn config() -> TunnelConfig {
         start_with_connection: false,
         reconnect_on_disconnect: false,
         companion_of: None,
+        folder_id: None,
         extra: Default::default(),
     }
 }

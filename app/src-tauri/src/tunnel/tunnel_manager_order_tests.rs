@@ -1,5 +1,5 @@
-//! The user's order of the saved tunnels (#9278): stored, reloaded, and absent
-//! from a file written before it existed.
+//! The user's order and folders of the saved tunnels (#9278): stored,
+//! reloaded, and absent from a file written before they existed.
 
 use std::sync::Arc;
 
@@ -10,6 +10,7 @@ use tauri::Manager;
 use super::{LoadedTunnels, TunnelManager};
 use crate::tunnel::config::TunnelConfig;
 use crate::utils::config_paths::ConfigDirOverride;
+use termihub_core::util::list_folders::ListFolder;
 
 /// A tunnel as a file holds it.
 fn tunnel_json(id: &str, name: &str) -> Value {
@@ -104,4 +105,114 @@ fn a_new_tunnel_goes_to_the_end_and_an_edit_keeps_its_place() {
     edited.description = Some("renamed".to_string());
     manager.save_tunnel(edited).unwrap();
     assert_eq!(ids(&manager), strings(&["b", "a", "c"]));
+}
+
+// ── Folders (#9278) ──────────────────────────────────────────────────────────
+
+fn folder(id: &str, name: &str, parent: Option<&str>) -> ListFolder {
+    serde_json::from_value(json!({ "id": id, "name": name, "parentId": parent })).unwrap()
+}
+
+fn folder_of(manager: &TunnelManager<MockRuntime>, id: &str) -> Option<String> {
+    manager
+        .get_tunnels()
+        .unwrap()
+        .into_iter()
+        .find(|t| t.id == id)
+        .and_then(|t| t.folder_id)
+}
+
+#[test]
+fn a_file_from_before_folders_loads_with_every_tunnel_at_the_top_level() {
+    let dir = tempfile::tempdir().unwrap();
+    let doc = json!({"version": "1", "tunnels": [tunnel_json("a", "Alpha")]});
+    let manager = boot(&dir, &doc);
+    assert!(manager.folders().is_empty());
+    assert_eq!(folder_of(&manager, "a"), None);
+}
+
+#[test]
+fn folders_and_what_is_in_them_are_stored_and_survive_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let doc =
+        json!({"version": "1", "tunnels": [tunnel_json("a", "Alpha"), tunnel_json("b", "Beta")]});
+    let manager = boot(&dir, &doc);
+    manager
+        .save_folders(vec![
+            folder("lab", "Lab", None),
+            folder("db", "Databases", Some("lab")),
+        ])
+        .unwrap();
+    manager
+        .move_to_folder(&strings(&["a"]), Some("db"))
+        .unwrap();
+    assert_eq!(on_disk(&dir)["folders"][1]["parentId"], json!("lab"));
+    assert_eq!(on_disk(&dir)["tunnels"][0]["folderId"], json!("db"));
+
+    let again = load(&dir);
+    assert_eq!(again.folders().len(), 2);
+    assert_eq!(folder_of(&again, "a").as_deref(), Some("db"));
+    assert_eq!(folder_of(&again, "b"), None);
+}
+
+#[test]
+fn an_edit_keeps_the_folder_and_only_the_folder_intents_move_a_tunnel() {
+    let dir = tempfile::tempdir().unwrap();
+    let doc = json!({"version": "1", "tunnels": [tunnel_json("a", "Alpha")]});
+    let manager = boot(&dir, &doc);
+    manager
+        .save_folders(vec![folder("lab", "Lab", None)])
+        .unwrap();
+    manager
+        .move_to_folder(&strings(&["a"]), Some("lab"))
+        .unwrap();
+    // The editor's copy has no folder.
+    let edited: TunnelConfig = serde_json::from_value(tunnel_json("a", "Alpha 2")).unwrap();
+    manager.save_tunnel(edited).unwrap();
+    assert_eq!(folder_of(&manager, "a").as_deref(), Some("lab"));
+    manager.move_to_folder(&strings(&["a"]), None).unwrap();
+    assert_eq!(folder_of(&manager, "a"), None);
+}
+
+#[test]
+fn deleting_a_folder_moves_its_tunnels_up_and_a_bad_list_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let doc = json!({"version": "1", "tunnels": [tunnel_json("a", "Alpha")]});
+    let manager = boot(&dir, &doc);
+    manager
+        .save_folders(vec![
+            folder("lab", "Lab", None),
+            folder("db", "Db", Some("lab")),
+        ])
+        .unwrap();
+    manager
+        .move_to_folder(&strings(&["a"]), Some("db"))
+        .unwrap();
+    manager.delete_folder("db").unwrap();
+    assert_eq!(folder_of(&manager, "a").as_deref(), Some("lab"));
+
+    let twins = vec![folder("x", "Same", None), folder("y", "Same", None)];
+    assert!(manager.save_folders(twins).is_err());
+    assert_eq!(manager.folders().len(), 1);
+    assert!(manager
+        .move_to_folder(&strings(&["a"]), Some("gone"))
+        .is_err());
+}
+
+#[test]
+fn a_broken_folder_list_on_disk_hides_no_tunnel() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut gone = tunnel_json("a", "Alpha");
+    gone["folderId"] = json!("nowhere");
+    let doc = json!({
+        "version": "1",
+        "tunnels": [gone],
+        "folders": [
+            {"id": "p", "name": "P", "parentId": "q"},
+            {"id": "q", "name": "Q", "parentId": "p"}
+        ]
+    });
+    let manager = boot(&dir, &doc);
+    assert!(manager.folders().iter().all(|f| f.parent_id.is_none()));
+    assert_eq!(folder_of(&manager, "a"), None);
 }

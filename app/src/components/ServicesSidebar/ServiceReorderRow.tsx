@@ -22,7 +22,8 @@ export function ServiceReorderRow({ row, disabled = false, children }: ServiceRe
   const reorder = useReorderRow({
     id: row.entry.model.id,
     type: SERVICE_REORDER_TYPE[row.entry.model.kind],
-    data: { slot },
+    // Where it stands, for a drop into another folder of its group (#9278).
+    data: { slot, folderId: row.folderId ?? null, inAgent: row.inAgent ?? null },
     accepts: (dragged) => slot !== undefined && dragged.slot === slot,
     disabled: disabled || slot === undefined,
   });

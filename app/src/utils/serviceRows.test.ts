@@ -18,10 +18,12 @@ interface Over {
   away?: string;
   texts?: string[];
   model?: Partial<ServiceModel>;
+  /** The folder of its group it is in (#9278). */
+  folder?: string;
 }
 
 function entry(id: string, over: Over = {}): ServiceEntry {
-  const { kind = "tunnel", health = "quiet", parent, away, texts = [], model } = over;
+  const { kind = "tunnel", health = "quiet", parent, away, texts = [], model, folder } = over;
   return {
     model: {
       id,
@@ -36,6 +38,7 @@ function entry(id: string, over: Over = {}): ServiceEntry {
     } as ServiceModel,
     parentId: parent,
     texts,
+    ...(folder !== undefined ? { folderId: folder } : {}),
   };
 }
 
@@ -46,6 +49,8 @@ const show = (rows: ServiceRow[]) =>
         return `${row.kind} ${row.shown === undefined ? "" : `${row.shown} of `}${row.models.length}${row.open ? "" : " closed"}`;
       case "agent":
         return `agent ${row.name} ${row.models.length}${row.open ? "" : " closed"}`;
+      case "folder":
+        return `${".".repeat(row.depth)}[${row.folder.name}]${row.isExpanded ? "" : ` ${row.count}`}${row.matched ? " *" : ""}`;
       case "service":
         // A dot for each level below its group's line.
         return `${".".repeat(serviceRowLevel(row) - 2)}${row.underAgent ? "> " : ""}${row.entry.model.id}`;
@@ -323,5 +328,114 @@ describe("standaloneServiceName", () => {
       ["a", "Shop database"],
       ["hop", "Shop database (hop on this computer)"],
     ]);
+  });
+});
+
+describe("folders (#9278)", () => {
+  const folder = (id: string, parentId: string | null = null, isExpanded = true) => ({
+    id,
+    name: `F ${id}`,
+    parentId,
+    isExpanded,
+  });
+
+  it("come first in their group, each service in its folder, all in the user's order", () => {
+    const entries = [
+      entry("top"),
+      entry("in-a", { folder: "a" }),
+      entry("in-b", { folder: "b" }),
+      entry("hop", { parent: "in-b", folder: "elsewhere" }),
+      entry("s", { kind: "fileServer", folder: "a" }),
+    ];
+    const folders = { tunnel: [folder("a"), folder("b", "a")] };
+    expect(rows(entries, { folders })).toEqual([
+      "tunnel 4",
+      "[F a]",
+      ".[F b]",
+      "..in-b",
+      // A hop shows in its parent's folder.
+      "...hop",
+      ".in-a",
+      "top",
+      // The other group's folders are its own: none here, so "a" is the top.
+      "fileServer 1",
+      "s",
+    ]);
+  });
+
+  it("a closed folder says how many services it holds, its subfolders' too", () => {
+    const entries = [entry("x", { folder: "b" }), entry("y", { folder: "a" }), entry("top")];
+    const folders = { tunnel: [folder("a", null, false), folder("b", "a")] };
+    expect(rows(entries, { folders })).toEqual(["tunnel 3", "[F a] 2", "top"]);
+  });
+
+  it("a search opens the folders above a match, and a folder whose name matches", () => {
+    const entries = [entry("x", { folder: "b" }), entry("y", { folder: "c" }), entry("top")];
+    const folders = {
+      tunnel: [folder("a", null, false), folder("b", "a", false), folder("c", null, false)],
+    };
+    expect(rows(entries, { folders, query: "name x" })).toEqual([
+      "tunnel 3",
+      "[F a]",
+      ".[F b]",
+      "..x",
+    ]);
+    expect(rows(entries, { folders, query: "F c" })).toEqual(["tunnel 3", "[F c] *", ".y"]);
+  });
+
+  it("a chip shows the folders above what it leaves, and counts only those", () => {
+    const entries = [
+      entry("bad", { folder: "a", health: "error" }),
+      entry("ok", { folder: "a" }),
+      entry("top"),
+    ];
+    const folders = { tunnel: [folder("a", null, false)] };
+    expect(rows(entries, { folders, only: "error" })).toEqual(["tunnel 1 of 3", "[F a]", ".bad"]);
+  });
+
+  it("a folder whose delete waits for its Undo is gone, and what it held a level up", () => {
+    const entries = [entry("x", { folder: "b" })];
+    const folders = { tunnel: [folder("a"), folder("b", "a")] };
+    expect(rows(entries, { folders, hiddenFolders: new Set(["b"]) })).toEqual([
+      "tunnel 1",
+      "[F a]",
+      ".x",
+    ]);
+  });
+
+  it("an offline agent's line stays after the group's own services and folders", () => {
+    const entries = [
+      entry("a1", { away: "x", folder: "a" }),
+      entry("a2", { away: "x" }),
+      entry("in", { folder: "a" }),
+    ];
+    const folders = { tunnel: [folder("a")] };
+    expect(rows(entries, { folders })).toEqual([
+      "tunnel 3",
+      "[F a]",
+      ".in",
+      "agent Agent x 2",
+      ".> a1",
+      ".> a2",
+    ]);
+  });
+
+  it("a group with only folders still shows, to put a service in, but not for a search", () => {
+    const entries = [entry("s", { kind: "fileServer" })];
+    const folders = { tunnel: [folder("a")] };
+    expect(rows(entries, { folders })).toEqual(["tunnel 0", "[F a]", "fileServer 1", "s"]);
+    expect(rows(entries, { folders, query: "name s" })).toEqual(["fileServer 1", "s"]);
+  });
+
+  it("a folder row has its own key, apart from the other group's", () => {
+    const all = serviceRows({
+      entries: [entry("s", { kind: "fileServer" })],
+      query: "",
+      only: null,
+      closed: new Set(),
+      folders: { tunnel: [folder("a")], fileServer: [folder("a")] },
+    });
+    const keys = all.filter((row) => row.type === "folder").map(serviceRowKey);
+    expect(keys).toEqual(["folder tunnel a", "folder fileServer a"]);
   });
 });

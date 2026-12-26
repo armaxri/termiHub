@@ -18,7 +18,8 @@
 //! {
 //!   "tunnels": [ TunnelConfig, ... ],        // the saved configs
 //!   "states":  { "<tunnelId>": TunnelState }, // live status + error + stats
-//!   "userOrder": bool                          // the user ordered them (#9278)
+//!   "userOrder": bool,                         // the user ordered them (#9278)
+//!   "folders": [ ListFolder, ... ]             // their folders (#9278)
 //! }
 //! ```
 //!
@@ -40,6 +41,9 @@
 //! | `tunnel.stop`      | `{ "id": "…" }`    | stop an active tunnel                     |
 //! | `tunnel.reconnect` | `{ "id": "…" }`    | force stop-then-start (async)            |
 //! | `tunnel.reorder`   | `{ "ids": […] }`   | store the user's order (#9278)           |
+//! | `tunnel.saveFolders` | `{ "folders": […] }` | store the whole folder list (#9278)  |
+//! | `tunnel.deleteFolder` | `{ "id": "…" }`  | delete a folder, its contents move up    |
+//! | `tunnel.moveToFolder` | `{ "ids": […], "folderId": "…" \| null }` | put tunnels into a folder |
 //! | `tunnel.startForConnection` | `{ "connectionId": "…" }` | start the connection's `startWithConnection` tunnels (async) |
 //!
 //! Per the substrate contract the result of an intent is never returned inline —
@@ -62,6 +66,7 @@ use crate::projection::{
 };
 use crate::tunnel::config::{TunnelConfig, TunnelState, TunnelStats, TunnelStatus};
 use crate::tunnel::tunnel_manager::TunnelManager;
+use termihub_core::util::list_folders::ListFolder;
 
 /// The projection region id for the SSH-tunnels domain (shared, per Open Design
 /// Decision #4).
@@ -89,6 +94,7 @@ pub fn build_tunnel_view<R: tauri::Runtime>(manager: &TunnelManager<R>) -> Value
     let states = manager.get_statuses().unwrap_or_default();
     let mut view = tunnel_view_from(tunnels, states);
     view["userOrder"] = Value::Bool(manager.user_order());
+    view["folders"] = serde_json::to_value(manager.folders()).unwrap_or(Value::Null);
     view
 }
 
@@ -281,6 +287,48 @@ pub fn register_tunnel_intents(registry: &mut HandlerRegistry, app_handle: AppHa
         let manager = manager_of(&handle)?;
         manager
             .reorder_tunnels(&ids)
+            .map_err(|e| ("save_failed".to_string(), e.to_string()))?;
+        Ok(publish_region(&manager, projector))
+    });
+
+    let handle = app_handle.clone();
+    registry.route("tunnel.saveFolders", move |intent, projector| {
+        let folders: Vec<ListFolder> = serde_json::from_value(
+            intent
+                .payload
+                .get("folders")
+                .cloned()
+                .unwrap_or(Value::Null),
+        )
+        .map_err(|e| ("bad_payload".to_string(), format!("invalid folders: {e}")))?;
+        let manager = manager_of(&handle)?;
+        manager
+            .save_folders(folders)
+            .map_err(|e| ("save_failed".to_string(), e.to_string()))?;
+        Ok(publish_region(&manager, projector))
+    });
+
+    let handle = app_handle.clone();
+    registry.route("tunnel.deleteFolder", move |intent, projector| {
+        let id = tunnel_id(intent)?;
+        let manager = manager_of(&handle)?;
+        manager
+            .delete_folder(&id)
+            .map_err(|e| ("delete_failed".to_string(), e.to_string()))?;
+        Ok(publish_region(&manager, projector))
+    });
+
+    let handle = app_handle.clone();
+    registry.route("tunnel.moveToFolder", move |intent, projector| {
+        let ids = id_list(intent)?;
+        let folder_id = intent
+            .payload
+            .get("folderId")
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        let manager = manager_of(&handle)?;
+        manager
+            .move_to_folder(&ids, folder_id.as_deref())
             .map_err(|e| ("save_failed".to_string(), e.to_string()))?;
         Ok(publish_region(&manager, projector))
     });
