@@ -729,6 +729,7 @@ export interface Commands {
       timeoutMs: null | number;
       concurrency: null | number;
       resolveHostnames: null | boolean;
+      runLocation: null | { kind: "thisComputer" } | { kind: "agent"; agentId: string };
     };
     result: string;
   };

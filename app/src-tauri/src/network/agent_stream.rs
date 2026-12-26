@@ -30,8 +30,8 @@ use tokio::time::Sleep;
 use tokio_util::sync::CancellationToken;
 
 use termihub_core::network::types::{
-    PingResult, PingStats, PingSweepResult, PingSweepSummary, PortScanResult, PortScanSummary,
-    TracerouteHop,
+    NetworkProgress, PingResult, PingStats, PingSweepResult, PingSweepSummary, PortScanResult,
+    PortScanSummary, TracerouteHop,
 };
 use termihub_core::protocol::methods::{
     ToolCancelParams, ToolStartParams, TOOL_CANCEL, TOOL_START,
@@ -228,6 +228,10 @@ impl StreamTool {
                 .map(|r| (name::SCAN_RESULT, events::scan_result_payload(task_id, &r))),
             (Self::Ping, "result") => parse::<PingResult>(event.payload)
                 .map(|r| (name::PING_RESULT, events::ping_result_payload(task_id, r))),
+            (Self::PortScan, "progress") => parse::<NetworkProgress>(event.payload)
+                .map(|p| (name::SCAN_PROGRESS, events::progress_payload(task_id, p))),
+            (Self::PingSweep, "progress") => parse::<NetworkProgress>(event.payload)
+                .map(|p| (name::SWEEP_PROGRESS, events::progress_payload(task_id, p))),
             (Self::PingSweep, "result") => parse::<PingSweepResult>(event.payload).map(|r| {
                 (
                     name::SWEEP_RESULT,

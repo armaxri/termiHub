@@ -19,6 +19,7 @@ vi.mock("@/services/networkApi", () => ({
   networkPortScan: vi.fn(() => Promise.resolve("task-1")),
   networkPortScanCancel: vi.fn(() => Promise.resolve()),
   onScanResult: vi.fn(() => Promise.resolve(() => {})),
+  onScanProgress: vi.fn(() => Promise.resolve(() => {})),
   onScanComplete: vi.fn(() => Promise.resolve(() => {})),
   onScanError: vi.fn(() => Promise.resolve(() => {})),
 }));

@@ -14,7 +14,9 @@ use tokio_util::sync::CancellationToken;
 
 use super::{Tool, ToolError, ToolEvent, ToolHost};
 use crate::network::types::{DnsRecordType, ParseDnsRecordTypeError};
-use crate::network::{defaults, dns, open_ports, ping, ping_sweep, port_scan, traceroute, wol};
+use crate::network::{
+    defaults, dns, open_ports, ping, ping_sweep, port_scan, progress, traceroute, wol,
+};
 
 /// Decode a tool's params, mapping a serde failure onto [`ToolError::InvalidParams`].
 fn decode<T: for<'de> Deserialize<'de>>(tool: &str, params: Value) -> Result<T, ToolError> {
@@ -105,7 +107,8 @@ fn default_scan_concurrency() -> usize {
 }
 
 /// TCP connect port scanner across one or more targets, streaming one `result`
-/// event per probed `(host, port)`.
+/// event per probed `(host, port)` and throttled `progress` events
+/// (`{ done, total }`, #9210).
 pub struct PortScanTool;
 
 #[async_trait]
@@ -136,12 +139,14 @@ impl Tool for PortScanTool {
                 }
             })?;
         let sink = host.clone();
-        let summary = port_scan::scan_targets(
+        let progress_sink = host.clone();
+        let summary = port_scan::scan_targets_with_progress(
             &targets,
             &port_list,
             p.timeout_ms,
             p.concurrency,
             move |r| sink.emit(ToolEvent::new("result", r)),
+            move |pr| progress_sink.emit(ToolEvent::new(progress::PROGRESS_EVENT_KIND, pr)),
             cancel,
         )
         .await?;
@@ -173,7 +178,8 @@ fn default_sweep_resolve_hostnames() -> bool {
     defaults::PING_SWEEP_RESOLVE_HOSTNAMES
 }
 
-/// Subnet / IP-range ping sweep, streaming one `result` event per responding host.
+/// Subnet / IP-range ping sweep, streaming one `result` event per responding host
+/// and throttled `progress` events (`{ done, total }`, #9210).
 pub struct PingSweepTool;
 
 #[async_trait]
@@ -192,12 +198,14 @@ impl Tool for PingSweepTool {
     ) -> Result<Value, ToolError> {
         let p: PingSweepParams = decode(self.tool_id(), params)?;
         let sink = host.clone();
-        let summary = ping_sweep::ping_sweep(
+        let progress_sink = host.clone();
+        let summary = ping_sweep::ping_sweep_with_progress(
             &p.targets,
             p.timeout_ms,
             p.concurrency,
             p.resolve_hostnames,
             move |r| sink.emit(ToolEvent::new("result", r)),
+            move |pr| progress_sink.emit(ToolEvent::new(progress::PROGRESS_EVENT_KIND, pr)),
             cancel,
         )
         .await?;
@@ -481,7 +489,11 @@ mod tests {
         let summary = PortScanTool
             .run(params, host.clone(), CancellationToken::new())
             .await?;
-        let events = host.take();
+        let events: Vec<ToolEvent> = host
+            .take()
+            .into_iter()
+            .filter(|e| e.kind == "result")
+            .collect();
         assert_eq!(summary["total"], events.len(), "one result per probe");
         Ok(events
             .into_iter()
@@ -547,6 +559,29 @@ mod tests {
                 "{host}: {err:?}"
             );
         }
+    }
+
+    /// #9210: the sweep streams `progress` events, so a quiet network (no
+    /// responders, no `result` events) still shows the run moving.
+    #[tokio::test]
+    async fn ping_sweep_streams_progress_events() {
+        let host = CollectingHost::new();
+        PingSweepTool
+            .run(
+                json!({ "targets": ["192.0.2.1"], "timeoutMs": 200, "resolveHostnames": false }),
+                host.clone(),
+                CancellationToken::new(),
+            )
+            .await
+            .expect("sweep runs");
+        let progress: Vec<Value> = host
+            .take()
+            .into_iter()
+            .filter(|e| e.kind == "progress")
+            .map(|e| e.payload)
+            .collect();
+        assert_eq!(progress.first(), Some(&json!({ "done": 0, "total": 1 })));
+        assert_eq!(progress.last(), Some(&json!({ "done": 1, "total": 1 })));
     }
 
     #[test]

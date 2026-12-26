@@ -42,7 +42,8 @@ const STATES = {
   "ping--error": "A ping that failed: host name not found, with a DNS lookup as the next step.",
   "port-scan--idle":
     "A port check before a run: its heading, Run on below it, host, ports, timeout and concurrency, then Start.",
-  "port-scan--running": "A port check in progress: the ports found so far, and Stop.",
+  "port-scan--running":
+    "A port check in progress: checked N of total with a bar, the ports found so far, and Stop.",
   "port-scan--results": "A finished port check: open, closed and filtered ports, and the summary.",
   "port-scan--error":
     "A port check that failed: host name not found, with a DNS lookup as the next step.",
@@ -54,12 +55,14 @@ const STATES = {
     "A DNS lookup whose name exists but has no record of the asked type (#8815): an empty answer with Try A / Try ANY.",
   "ping-sweep--idle":
     "A ping sweep before a run: range, timeout, concurrency and order, then Start.",
-  "ping-sweep--running": "A ping sweep in progress: the hosts up so far, and Stop.",
+  "ping-sweep--running":
+    "A ping sweep in progress: swept N of total with a bar, the hosts up so far, and Stop.",
   "ping-sweep--results": "A finished ping sweep: the hosts that answered, and the up/down summary.",
   "ping-sweep--error":
     "A ping sweep that failed: the range is not valid, the backend's reason naming the value, the range field marked.",
   "traceroute--idle": "A traceroute before a run: the host and max hops, then Start.",
-  "traceroute--running": "A traceroute in progress: the hops so far, and Stop.",
+  "traceroute--running":
+    "A traceroute in progress: hop N of up to the limit with a bar, the hops so far, and Stop.",
   "traceroute--results":
     "A finished traceroute: named and unnamed routers, a silent hop as No reply, and whether it reached the target.",
   "traceroute--no-reply": "A silent hop's No reply, focused: the note that silence is normal.",
@@ -416,8 +419,11 @@ for (const viewport of WINDOWS) {
 
       test("port scan running and finished", async ({ page }) => {
         await startScan(page);
+        await emit(page, "network-scan-progress", { taskId: TASK, done: 0, total: 5 });
         for (const result of PORTS.slice(0, 2)) await emit(page, "network-scan-result", result);
-        await expect(page.locator(id("port-scanner-footer"))).toBeVisible();
+        // #9210: how far the check is, as a count and a bar.
+        await expect(page.locator(id("port-scanner-footer"))).toContainText("Checked 2 of 5");
+        await expect(page.locator(id("port-scanner-progress"))).toBeVisible();
         await shot(page, "port-scan--running");
         for (const result of PORTS.slice(2)) await emit(page, "network-scan-result", result);
         await emit(page, "network-scan-complete", {
@@ -507,7 +513,10 @@ for (const viewport of WINDOWS) {
       test("ping sweep running and finished", async ({ page }) => {
         await startSweep(page);
         for (const result of SWEEP.slice(0, 3)) await emit(page, "network-sweep-result", result);
-        await expect(page.locator(id("ping-sweep-footer"))).toContainText("3 up so far");
+        await emit(page, "network-sweep-progress", { taskId: TASK, done: 96, total: 254 });
+        // #9210: how far the sweep is, as a count and a bar.
+        await expect(page.locator(id("ping-sweep-footer"))).toContainText("Swept 96 of 254 · 3 up");
+        await expect(page.locator(id("ping-sweep-progress"))).toBeVisible();
         await shot(page, "ping-sweep--running");
         for (const result of SWEEP.slice(3)) await emit(page, "network-sweep-result", result);
         await emit(page, "network-sweep-complete", {
@@ -561,7 +570,10 @@ for (const viewport of WINDOWS) {
       test("traceroute running and finished", async ({ page }) => {
         await startTrace(page);
         for (const result of HOPS.slice(0, 3)) await emit(page, "network-traceroute-hop", result);
-        await expect(page.locator(id("traceroute-footer"))).toContainText("Tracing");
+        await expect(page.locator(id("traceroute-footer"))).toContainText(
+          "Tracing… hop 3 of up to 30"
+        );
+        await expect(page.locator(id("traceroute-progress"))).toBeVisible();
         await shot(page, "traceroute--running");
         for (const result of HOPS.slice(3)) await emit(page, "network-traceroute-hop", result);
         await emit(page, "network-traceroute-complete", { taskId: TASK });
