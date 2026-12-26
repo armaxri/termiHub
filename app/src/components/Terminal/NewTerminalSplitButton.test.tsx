@@ -7,7 +7,8 @@ import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { TooltipProvider } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
-import { useLocalShellSources } from "@/store/localShellChoices";
+import { refreshLocalShellSources, useLocalShellSources } from "@/store/localShellChoices";
+import { detectAvailableShells } from "@/utils/shell-detection";
 import { listWslDistributions } from "@/services/api";
 import { NewTerminalSplitButton } from "./NewTerminalSplitButton";
 
@@ -67,7 +68,8 @@ describe("NewTerminalSplitButton (#8845)", () => {
     document.body.appendChild(container);
     root = createRoot(container);
     useAppStore.setState({ ...useAppStore.getInitialState(), defaultShell: "zsh" });
-    useLocalShellSources.setState({ shells: null, wsl: null });
+    useLocalShellSources.setState({ shells: null, wsl: null, failed: false });
+    vi.mocked(detectAvailableShells).mockResolvedValue(["zsh", "fish"]);
     vi.mocked(listWslDistributions).mockResolvedValue({
       state: "listed",
       distros: ["Ubuntu"],
@@ -115,5 +117,70 @@ describe("NewTerminalSplitButton (#8845)", () => {
     await render();
     const menu = container.querySelector('[data-testid="terminal-view-new-terminal-menu"]');
     expect(menu?.getAttribute("aria-label")).toBe("New terminal with another shell");
+  });
+
+  describe("an empty shell list (#8979)", () => {
+    const menuRows = () =>
+      Array.from(
+        document.querySelectorAll(
+          '[data-testid="terminal-view-new-terminal-menu-content"] [role="menuitem"]'
+        )
+      );
+
+    /** A detection held in flight until the test lets it land. */
+    function heldDetection(): () => Promise<void> {
+      let land: (shells: string[]) => void = () => {};
+      vi.mocked(detectAvailableShells).mockReturnValue(
+        new Promise((resolve) => {
+          land = resolve;
+        })
+      );
+      return async () => {
+        await act(async () => {
+          land([]);
+          await Promise.resolve();
+          await nextFrame();
+        });
+      };
+    }
+
+    it("says it is still looking while the first detection is in flight", async () => {
+      const land = heldDetection();
+      await render();
+      await openMenu();
+      expect(rows()).toEqual([["terminal-view-shell-empty", "Looking for shells…"]]);
+      expect(menuRows()[0].getAttribute("aria-disabled")).toBe("true");
+      await land();
+    });
+
+    it("says no shells were found when detection found none", async () => {
+      vi.mocked(detectAvailableShells).mockResolvedValue([]);
+      vi.mocked(listWslDistributions).mockResolvedValue({ state: "noneInstalled" });
+      await render();
+      await openMenu();
+      expect(rows()).toEqual([["terminal-view-shell-empty", "No other shells found"]]);
+      expect(menuRows()[0].getAttribute("aria-disabled")).toBe("true");
+    });
+
+    it("says no shells were found when detection failed, not that it is still looking", async () => {
+      vi.mocked(detectAvailableShells).mockRejectedValue(new Error("backend gone"));
+      await render();
+      // The refresh on open fails again; let it settle.
+      await openMenu();
+      await act(async () => {
+        await Promise.resolve();
+        await nextFrame();
+      });
+      expect(useLocalShellSources.getState().failed).toBe(true);
+      expect(rows()).toEqual([["terminal-view-shell-empty", "No other shells found"]]);
+    });
+
+    it("a new read after a failure looks again", async () => {
+      useLocalShellSources.setState({ failed: true });
+      const land = heldDetection();
+      refreshLocalShellSources();
+      expect(useLocalShellSources.getState().failed).toBe(false);
+      await land();
+    });
   });
 });
