@@ -71,6 +71,33 @@ pub fn udp_port_in_use(host: &str, port: u16) -> bool {
     )
 }
 
+/// How many ports after a taken one [`next_free_tcp_port`] and
+/// [`next_free_udp_port`] try before they give up.
+const FREE_PORT_TRIES: u16 = 100;
+
+/// The first port after `port` that TCP `host` can listen on now, for a row to
+/// offer instead of a taken one (#9051); `None` when none of the next 100
+/// ports is.
+pub fn next_free_tcp_port(host: &str, port: u16) -> Option<u16> {
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    next_free(port, |next| {
+        std::net::TcpListener::bind((host, next)).is_ok()
+    })
+}
+
+/// The first port after `port` that UDP `host` can listen on now; see
+/// [`next_free_tcp_port`].
+pub fn next_free_udp_port(host: &str, port: u16) -> Option<u16> {
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    next_free(port, |next| std::net::UdpSocket::bind((host, next)).is_ok())
+}
+
+fn next_free(port: u16, free: impl Fn(u16) -> bool) -> Option<u16> {
+    (1..=FREE_PORT_TRIES)
+        .map_while(|step| port.checked_add(step))
+        .find(|&next| free(next))
+}
+
 /// The reason to show for a taken port.
 pub fn port_in_use_reason(port: u16) -> String {
     format!("Port {port} is already in use. Choose another one, or stop what uses it.")
@@ -96,6 +123,27 @@ mod tests {
         // Not an address of this machine: no port is taken there.
         assert!(!tcp_port_in_use("192.0.2.1", taken));
         assert!(!tcp_port_in_use("no such host.invalid", 80));
+    }
+
+    /// The port a row offers instead of a taken one is the next one that can
+    /// listen now (#9051).
+    #[test]
+    fn the_next_free_port_skips_taken_ones() {
+        let first = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let taken = first.local_addr().unwrap().port();
+        let free = next_free_tcp_port("127.0.0.1", taken).expect("a free port");
+        assert!(free > taken, "{free} after {taken}");
+        assert!(std::net::TcpListener::bind(("127.0.0.1", free)).is_ok());
+        let udp = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        let taken = udp.local_addr().unwrap().port();
+        let free = next_free_udp_port("127.0.0.1", taken).expect("a free port");
+        assert!(free > taken && std::net::UdpSocket::bind(("127.0.0.1", free)).is_ok());
+        // Taken ports are skipped; there is none after the last.
+        assert_eq!(next_free(8080, |p| p > 8082), Some(8083));
+        assert_eq!(next_free(65535, |_| true), None);
+        assert_eq!(next_free(8080, |_| false), None);
+        // Not an address of this machine: nothing can listen there.
+        assert_eq!(next_free_tcp_port("192.0.2.1", 8080), None);
     }
 
     #[test]

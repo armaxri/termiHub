@@ -406,7 +406,8 @@ function nextFreePort(port: number, context: ServiceContext): number | undefined
 
 /**
  * What helps with `cause` in `state`; `port` is the one it listens on here, `via`
- * the name of a tunnel's SSH connection, `error` what the backend said.
+ * the name of a tunnel's SSH connection, `error` what the backend said and
+ * `freePort` a port its agent found free on its machine (#9051).
  */
 function nextStepsFor(
   state: ServiceState,
@@ -415,7 +416,8 @@ function nextStepsFor(
   port: number | undefined,
   context: ServiceContext,
   via?: string,
-  error?: string
+  error?: string,
+  freePort?: number
 ): ServiceNextStep[] {
   if (state === "needsConnection") {
     return [{ id: "chooseConnection", label: t("service.next.chooseConnection"), fix: true }];
@@ -427,7 +429,12 @@ function nextStepsFor(
   switch (cause) {
     case "portInUse": {
       const edit: ServiceNextStep = { id: "edit", label: t("service.next.changePort") };
-      const next = port === undefined ? undefined : nextFreePort(port, context);
+      // Here this computer knows its ports; on an agent, only that agent does.
+      const next = where.agentId
+        ? freePort
+        : port === undefined
+          ? undefined
+          : nextFreePort(port, context);
       // The other port clears it; without one to offer, choosing one does.
       return next === undefined
         ? [{ ...edit, fix: true }]
@@ -489,20 +496,28 @@ function nextStepsFor(
  * its line then says the same and offers to connect it.
  */
 function currentReport(
-  reported: { error?: string; cause?: ServiceCause } | undefined,
+  reported: ServiceReport | undefined,
   where: ServiceWhere,
   context: ServiceContext
-): { error?: string; cause?: ServiceCause } | undefined {
+): ServiceReport | undefined {
   if (reported?.cause !== "agentSilent") return reported;
   const agent = context.agents.find((a) => a.id === where.agentId);
   if (agent?.connectionState !== "disconnected") return reported;
   return { error: t("service.reason.agentOffline"), cause: "agentOffline" };
 }
 
+/** What the backend reported about a service: the same for both kinds. */
+interface ServiceReport {
+  error?: string;
+  cause?: ServiceCause;
+  /** A port its agent found free on its machine, when its own is taken (#9051). */
+  freePort?: number;
+}
+
 /** State, words, reason and remedies: the same for both kinds. */
 function stateParts(
   reportedState: ServiceState,
-  report: { error?: string; cause?: ServiceCause } | undefined,
+  report: ServiceReport | undefined,
   where: ServiceWhere,
   port: number | undefined,
   context: ServiceContext,
@@ -539,7 +554,16 @@ function stateParts(
     ...(pending ? { stopPending: true } : {}),
     reason,
     nextSteps: reason
-      ? nextStepsFor(state, reported?.cause, where, port, context, via, reported?.error)
+      ? nextStepsFor(
+          state,
+          reported?.cause,
+          where,
+          port,
+          context,
+          via,
+          reported?.error,
+          reported?.freePort
+        )
       : [],
   };
 }

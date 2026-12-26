@@ -2,7 +2,7 @@
 
 Protocol specification for communication between the termiHub desktop app and remote agents.
 
-**Protocol version**: 0.64.0 (see [Protocol Versioning](#protocol-versioning))
+**Protocol version**: 0.65.0 (see [Protocol Versioning](#protocol-versioning))
 
 ---
 
@@ -355,7 +355,7 @@ Notifications have **no `id` field** and do not expect a response.
 
 ## Protocol Versioning
 
-The current protocol version is **0.64.0**: `AGENT_PROTOCOL_VERSION` in
+The current protocol version is **0.65.0**: `AGENT_PROTOCOL_VERSION` in
 `crates/agent/src/handler/dispatch.rs`. Versions follow [Semantic Versioning](https://semver.org/)
 (`MAJOR.MINOR.PATCH`).
 
@@ -3695,7 +3695,7 @@ For a **remote** (`ssh -R`) forward, `forward` is `{ "mode": "remote", "remoteHo
 
 **Errors:**
 
-- `-32017` Tunnel start failed (SSH connect or bind error)
+- `-32017` Tunnel start failed (SSH connect or bind error). A listen port taken on the agent host (`local` or `dynamic` mode) answers "Port N is already in use. …" with a free port in `data.free_port`, see [Port in use data](#port-in-use-data)
 - `-32602` Invalid params (malformed `forward` or missing `sshConfig`)
 
 ---
@@ -4182,7 +4182,7 @@ A start can take a while. It holds up nothing but its own instance: requests for
 
 **Errors:**
 
-- `-32018` Service start failed (bad config, port bind failure, or unknown `serviceId`)
+- `-32018` Service start failed (bad config, port bind failure, or unknown `serviceId`). An embedded server whose port is taken on the agent host carries a free port in `data.free_port`, see [Port in use data](#port-in-use-data)
 - `-32033` Request cancelled: a [`service.stop`](#servicestop) of the instance, or a start with a different `serviceId` or `config`, cancelled this start in flight. Nothing runs because of it
 - `-32602` Invalid params (malformed request)
 
@@ -5345,6 +5345,26 @@ The error of a `connection.files.*` method carries the failure's cause in `data`
 | `failed`            | Any other failure; the message says what happened                   |
 
 A desktop reads an absent member, or a slug it does not know, by the error code alone.
+
+#### Port in use data
+
+A `service.start` (`-32018`) or `tunnel.start` (`-32017`) whose listen port is taken on the agent
+host names a port that is free there, after the taken one, in `data`:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "error": {
+    "code": -32018,
+    "message": "Service failed to start: Port 2121 is already in use. Choose another one, or stop what uses it.",
+    "data": { "free_port": 2122 }
+  },
+  "id": 51
+}
+```
+
+The desktop offers it as "Use 2122" beside the row's "Change the port". The agent sends no
+`data` when no port near the taken one is free; an agent older than 0.65.0 never sends it.
 
 ---
 

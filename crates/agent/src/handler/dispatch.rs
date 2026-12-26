@@ -363,7 +363,12 @@ use termihub_core::monitoring::{
 /// rejected or timed out says so, and the desktop shows the same strip as for
 /// a direct session. An older desktop ignores it; an older agent never sends
 /// it, and the tab shows no strip.
-const AGENT_PROTOCOL_VERSION: &str = "0.64.0";
+/// Bumped to 0.65.0 for the additive `data.free_port` (#9051) of a
+/// `service.start` or `tunnel.start` error whose listen port is taken on the
+/// agent host: a port free there, which the desktop offers instead. An older
+/// desktop ignores it; an older agent never sends it, and the desktop offers
+/// only to change the port.
+const AGENT_PROTOCOL_VERSION: &str = "0.65.0";
 
 /// The chmod / chown / symlink operations the agent host's own file system
 /// performs (#4601) — exactly what [`LocalFileBrowser`] answers, which backs
@@ -2968,22 +2973,49 @@ fn register_service_start(module: &mut RpcModule<Mutex<HandlerState>>) -> anyhow
         let p: ServiceStartParams = params
             .parse()
             .map_err(|e| invalid_params("service.start", e))?;
+        let config = p.config.clone();
         let snapshot = registry
             .start(&p.instance_id, &p.service_id, p.config)
             .await
-            .map_err(|e| match e {
-                // Stopped while it started (#7429): cancelled, not failed.
-                termihub_core::service::ServiceError::Cancelled(_) => {
-                    rpc_err(errors::REQUEST_CANCELLED, e.to_string())
-                }
-                e => rpc_err(errors::SERVICE_START_FAILED, e.to_string()),
-            })?;
+            .map_err(|e| service_start_err(&p.service_id, &config, e))?;
         to_result_value(&ServiceStartResult {
             status: snapshot.status,
             state: snapshot.state,
         })
     })?;
     Ok(())
+}
+
+/// The error of a `service.start` that failed with `e`. Stopped while it
+/// started (#7429): cancelled, not failed. An embedded server whose listen port
+/// is taken here names a port free instead in `data.free_port` (protocol
+/// 0.65.0, #9051); the code and message stay what they were.
+fn service_start_err(
+    service_id: &str,
+    config: &Value,
+    e: termihub_core::service::ServiceError,
+) -> ErrorObjectOwned {
+    use termihub_core::embedded_servers::config::EmbeddedServerConfig;
+    use termihub_core::embedded_servers::service::{
+        EmbeddedServerService, SERVICE_ID_FTP, SERVICE_ID_HTTP, SERVICE_ID_TFTP,
+    };
+    if let termihub_core::service::ServiceError::Cancelled(_) = e {
+        return rpc_err(errors::REQUEST_CANCELLED, e.to_string());
+    }
+    let message = e.to_string();
+    let embedded = [SERVICE_ID_HTTP, SERVICE_ID_FTP, SERVICE_ID_TFTP].contains(&service_id);
+    let free_port = (embedded && termihub_core::util::service_cause::says_port_in_use(&message))
+        .then(|| serde_json::from_value::<EmbeddedServerConfig>(config.clone()).ok())
+        .flatten()
+        .and_then(|config| EmbeddedServerService::free_port_instead(&config));
+    match free_port {
+        Some(port) => rpc_err_data(
+            errors::SERVICE_START_FAILED,
+            message,
+            termihub_core::protocol::errors::PortInUseErrorData::for_free_port(port),
+        ),
+        None => rpc_err(errors::SERVICE_START_FAILED, message),
+    }
 }
 
 fn register_service_stop(module: &mut RpcModule<Mutex<HandlerState>>) -> anyhow::Result<()> {
@@ -3109,8 +3141,33 @@ fn register_embedded_server_clear_activity(
 /// A failed `tunnel.start`, with what failed under the agent's own words
 /// ("agent SSH connect for tunnel failed: Authentication failed"), so the desktop
 /// can say it in its row (#6217).
-fn tunnel_start_err(error: &anyhow::Error) -> ErrorObjectOwned {
-    rpc_err(errors::TUNNEL_START_FAILED, format!("{error:#}"))
+///
+/// A listen port taken on this host (`-L`, `-D`) reads as a taken port of a
+/// service does, and `data.free_port` names a port free instead (protocol
+/// 0.65.0, #9051).
+fn tunnel_start_err(error: &anyhow::Error, forward: &TunnelForwardSpec) -> ErrorObjectOwned {
+    use termihub_core::util::service_cause::{next_free_tcp_port, port_in_use_reason};
+    let taken = error
+        .chain()
+        .filter_map(|cause| cause.downcast_ref::<std::io::Error>())
+        .any(|io| io.kind() == std::io::ErrorKind::AddrInUse);
+    let listener = match forward {
+        TunnelForwardSpec::Local(forward) => Some((&forward.local_host, forward.local_port)),
+        TunnelForwardSpec::Dynamic(forward) => Some((&forward.local_host, forward.local_port)),
+        // The SSH server listens for `-R`; its refusal says so itself.
+        TunnelForwardSpec::Remote(_) => None,
+    };
+    match listener.filter(|_| taken) {
+        Some((host, port)) => match next_free_tcp_port(host, port) {
+            Some(free) => rpc_err_data(
+                errors::TUNNEL_START_FAILED,
+                port_in_use_reason(port),
+                termihub_core::protocol::errors::PortInUseErrorData::for_free_port(free),
+            ),
+            None => rpc_err(errors::TUNNEL_START_FAILED, port_in_use_reason(port)),
+        },
+        None => rpc_err(errors::TUNNEL_START_FAILED, format!("{error:#}")),
+    }
 }
 
 fn register_tunnel_start(module: &mut RpcModule<Mutex<HandlerState>>) -> anyhow::Result<()> {
@@ -3124,15 +3181,15 @@ fn register_tunnel_start(module: &mut RpcModule<Mutex<HandlerState>>) -> anyhow:
             TunnelForwardSpec::Local(forward) => registry
                 .start_local(&p.tunnel_id, &p.ssh_config, forward)
                 .await
-                .map_err(|e| tunnel_start_err(&e))?,
+                .map_err(|e| tunnel_start_err(&e, &p.forward))?,
             TunnelForwardSpec::Remote(forward) => registry
                 .start_remote(&p.tunnel_id, &p.ssh_config, forward)
                 .await
-                .map_err(|e| tunnel_start_err(&e))?,
+                .map_err(|e| tunnel_start_err(&e, &p.forward))?,
             TunnelForwardSpec::Dynamic(forward) => registry
                 .start_dynamic(&p.tunnel_id, &p.ssh_config, forward)
                 .await
-                .map_err(|e| tunnel_start_err(&e))?,
+                .map_err(|e| tunnel_start_err(&e, &p.forward))?,
         };
 
         to_result_value(&TunnelStartResult {
@@ -4620,7 +4677,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_protocol_version_advertises_the_coordinated_update() {
-        assert_eq!(AGENT_PROTOCOL_VERSION, "0.64.0");
+        assert_eq!(AGENT_PROTOCOL_VERSION, "0.65.0");
     }
 
     /// #3051: a 0.24.0+ client gets the camelCase `initialize` envelope and
@@ -7362,6 +7419,109 @@ mod tests {
             errors::SERVICE_START_FAILED,
             "{result}"
         );
+    }
+
+    /// A start whose port something else holds here names a port free
+    /// instead, in the error's data, not its text (#9051).
+    #[tokio::test]
+    async fn service_start_on_a_taken_port_names_a_free_one() {
+        let handler = make_handler();
+        init_handler(&handler).await;
+        let holder = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let taken = holder.local_addr().expect("local addr").port();
+        let result = dispatch(
+            &handler,
+            "service.start",
+            json!({
+                "instanceId": "srv-taken",
+                "serviceId": "http_server",
+                "config": {
+                    "id": "srv-taken",
+                    "name": "Agent HTTP",
+                    "serverType": "http",
+                    "rootDirectory": ".",
+                    "bindHost": "127.0.0.1",
+                    "port": taken,
+                    "readOnly": true,
+                }
+            }),
+            2,
+        )
+        .await;
+        let error = &result["error"];
+        assert_eq!(error["code"], errors::SERVICE_START_FAILED, "{result}");
+        let message = error["message"].as_str().unwrap_or_default();
+        assert!(
+            message.contains(&format!("Port {taken} is already in use")),
+            "{result}"
+        );
+        let free = termihub_core::protocol::errors::PortInUseErrorData::free_port_from(Some(
+            &error["data"],
+        ))
+        .expect("a free port in the data");
+        assert!(free > taken, "{result}");
+        assert!(
+            !message.contains(&free.to_string()),
+            "not in the text: {result}"
+        );
+        assert!(std::net::TcpListener::bind(("127.0.0.1", free)).is_ok());
+
+        // Any other refusal carries none.
+        let other = dispatch(
+            &handler,
+            "service.start",
+            json!({ "instanceId": "x", "serviceId": "nope", "config": {} }),
+            3,
+        )
+        .await;
+        assert!(other["error"].get("data").is_none(), "{other}");
+    }
+
+    /// A tunnel whose listen port is taken here reads as a taken port and
+    /// names a free one in its data; any other failure is what it was (#9051).
+    #[test]
+    fn a_tunnel_start_on_a_taken_port_names_a_free_one() {
+        use termihub_core::tunnel::config::{DynamicForwardConfig, LocalForwardConfig};
+        let holder = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let taken = holder.local_addr().expect("local addr").port();
+        let in_use = || {
+            anyhow::Error::new(std::io::Error::from(std::io::ErrorKind::AddrInUse))
+                .context("failed to bind agent-hosted local forwarder")
+        };
+        let local = TunnelForwardSpec::Local(LocalForwardConfig {
+            local_host: "127.0.0.1".into(),
+            local_port: taken,
+            remote_host: "db".into(),
+            remote_port: 5432,
+        });
+        let dynamic = TunnelForwardSpec::Dynamic(DynamicForwardConfig {
+            local_host: "127.0.0.1".into(),
+            local_port: taken,
+        });
+        for forward in [&local, &dynamic] {
+            let err = tunnel_start_err(&in_use(), forward);
+            assert_eq!(err.code() as i64, errors::TUNNEL_START_FAILED);
+            assert!(
+                termihub_core::util::service_cause::says_port_in_use(err.message()),
+                "{}",
+                err.message()
+            );
+            let data: Option<Value> = err
+                .data()
+                .and_then(|raw| serde_json::from_str(raw.get()).ok());
+            let free =
+                termihub_core::protocol::errors::PortInUseErrorData::free_port_from(data.as_ref())
+                    .expect("a free port");
+            assert!(free > taken);
+        }
+        // An SSH failure keeps its words and carries no port.
+        let ssh = anyhow::anyhow!("agent SSH connect for tunnel failed: Authentication failed");
+        let err = tunnel_start_err(&ssh, &local);
+        assert_eq!(
+            err.message(),
+            "agent SSH connect for tunnel failed: Authentication failed"
+        );
+        assert!(err.data().is_none());
     }
 
     #[tokio::test]

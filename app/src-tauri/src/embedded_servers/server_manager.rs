@@ -394,6 +394,7 @@ impl<R: Runtime> EmbeddedServerManager<R> {
                 status: ServerStatus::Error,
                 error: Some(reason.text.clone()),
                 cause: reason.cause,
+                free_port: reason.free_port,
                 ..stopped_state(&cfg.id)
             });
         }
@@ -1288,6 +1289,7 @@ fn stopped_state(server_id: &str) -> ServerState {
         bound_address: None,
         restart_pending: false,
         waits_until_ms: None,
+        free_port: None,
     }
 }
 
@@ -1418,6 +1420,7 @@ fn synth_state_from_service_status(server_id: &str, status: &ServiceStatus) -> S
         bound_address: None,
         restart_pending: false,
         waits_until_ms: None,
+        free_port: None,
     }
 }
 

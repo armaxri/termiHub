@@ -177,6 +177,7 @@ fn request_too_large(method: &str, len: usize) -> AgentRpcFailure {
     warn!(method = %method, len, "request not sent: over the agent's line cap");
     AgentRpcFailure {
         file_failure: Some(termihub_core::errors::FileErrorKind::TooLarge),
+        free_port: None,
         ..AgentRpcFailure::from(format!(
             "{method}: the request is {len} bytes, over the agent's \
              {MAX_AGENT_REQUEST_LINE_BYTES} byte limit"

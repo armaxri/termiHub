@@ -32,6 +32,9 @@ use crate::utils::errors::TerminalError;
 #[derive(Default)]
 struct Machine {
     forwards: Mutex<HashSet<String>>,
+    /// Something else listens on the tunnels' port there; this one is free
+    /// (#9051). `Some(None)`: an older agent, which names no free port.
+    port_taken: Mutex<Option<Option<u16>>>,
 }
 
 impl Machine {
@@ -54,7 +57,15 @@ impl Machine {
     fn answer(&self, method: &str, params: &Value) -> Option<Result<Value, TerminalError>> {
         let id = params["tunnelId"].as_str().unwrap_or_default().to_string();
         let mut forwards = self.forwards.lock().unwrap();
+        let taken = *self.port_taken.lock().unwrap();
         Some(Ok(match method {
+            TUNNEL_START if taken.is_some() => {
+                let message = termihub_core::util::service_cause::port_in_use_reason(5432);
+                return Some(Err(match taken.flatten() {
+                    Some(free_port) => TerminalError::AgentPortInUse { message, free_port },
+                    None => TerminalError::RemoteError(message),
+                }));
+            }
             TUNNEL_START if forwards.contains(&id) => {
                 return Some(Err(TerminalError::RemoteError(format!(
                     "tunnel '{id}' is already running on this agent"
@@ -685,4 +696,31 @@ async fn a_save_while_it_runs_waits_for_a_restart() {
     run.manager.restart_tunnel("db").unwrap();
     run.assert_row(TunnelStatus::Connected, "");
     assert!(!run.row("db").restart_pending);
+}
+
+/// A listen port taken on the agent's machine reads as one taken here, names
+/// that machine, and carries the port that agent found free; an older agent
+/// finds none (#9051).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_port_taken_on_the_agent_carries_the_port_free_there() {
+    for (free, expected) in [(Some(5433), Some(5433)), (None, None)] {
+        let run = db_on_edge(|_| {});
+        *run.machine.port_taken.lock().unwrap() = Some(free);
+        run.manager.start_tunnel("db").expect_err("taken");
+        let row = run.row("db");
+        assert_eq!(row.status, TunnelStatus::Error, "{row:?}");
+        assert_eq!(row.cause, Some(ServiceCause::PortInUse), "{row:?}");
+        let said = row.error.clone().unwrap_or_default();
+        assert!(
+            said.starts_with("Port 5432 is already in use on "),
+            "{said}"
+        );
+        assert!(!said.contains("5433"), "not in the text: {said}");
+        assert_eq!(row.free_port, expected, "{row:?}");
+        let json = serde_json::to_value(&row).unwrap();
+        assert_eq!(
+            json.get("freePort").and_then(Value::as_u64),
+            expected.map(u64::from)
+        );
+    }
 }

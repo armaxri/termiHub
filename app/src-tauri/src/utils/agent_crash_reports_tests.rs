@@ -365,6 +365,7 @@ fn an_old_agents_method_not_found_means_unsupported() {
         message: "Method not found".into(),
         connect_failure: None,
         file_failure: None,
+        free_port: None,
         transport_closed: false,
     }
     .into_terminal_error();
