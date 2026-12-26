@@ -41,9 +41,10 @@ use crate::files::{FileEntry, RangedFileAccess, ReplacePlan};
 
 use super::attempt::{
     apply_partial_gate, drive_transfer, emit, guard_probe, guard_stall, local_fingerprint,
-    local_partial_size, open_local_dest, open_local_read, probe_timed_out, rehydrate_start_offset,
-    settle_attempt, stop_reason, trim_remote_partial, AttemptOutcome, AttemptsResult, LocalEnd,
-    PartialProbe, Probed, ProgressReporter, RemoteDest, ResumeCursor, StopReason, STALL_TIMEOUT,
+    local_partial_size, open_local_dest, open_local_read, probe_timed_out,
+    refuse_short_local_space, rehydrate_start_offset, settle_attempt, stop_reason,
+    trim_remote_partial, AttemptOutcome, AttemptsResult, LocalEnd, PartialProbe, Probed,
+    ProgressReporter, RemoteDest, ResumeCursor, StopReason, STALL_TIMEOUT,
 };
 use super::failure::{AttemptFailure, TransferFailure, TransferSide};
 use super::mode::{local_mode, refused, PRIVATE_MODE};
@@ -451,6 +452,20 @@ async fn run_attempts(
         let gated = gate_resume(target, direction, remote_path, local, cursor, handle, sink).await;
         let result = match gated {
             Probed::Done(()) => {
+                // A download that cannot fit on this computer fails before it
+                // writes a byte (#9200).
+                if let Some(outcome) = refuse_short_local_space(
+                    local.download_partial(),
+                    cursor,
+                    handle,
+                    sink,
+                    attempt,
+                    BACKEND,
+                )
+                .await
+                {
+                    return outcome;
+                }
                 run_one(target, direction, remote, local, cursor, handle, sink, mode).await
             }
             Probed::Cancelled => {

@@ -86,6 +86,9 @@ struct MockFile {
     symlink: bool,
     /// Its hard-link count, as `LIST` reports it.
     links: u32,
+    /// The size `SIZE` reports instead of the bytes' length, so a test can
+    /// offer a file too large for the disk without holding it (#9200).
+    claimed_size: Option<u64>,
 }
 
 impl MockFile {
@@ -96,6 +99,7 @@ impl MockFile {
             mode: 0o644,
             symlink: false,
             links: 1,
+            claimed_size: None,
         }
     }
 }
@@ -205,6 +209,13 @@ impl MockFtpServer {
         self.lock()
             .files
             .insert(path.to_string(), MockFile::new(data.to_vec(), mtime));
+    }
+
+    /// Store `data` at `path`, with `SIZE` reporting `claimed` bytes (#9200).
+    pub(crate) fn put_claiming_size(&self, path: &str, data: &[u8], claimed: u64) {
+        let mut file = MockFile::new(data.to_vec(), "20240101000000");
+        file.claimed_size = Some(claimed);
+        self.lock().files.insert(path.to_string(), file);
     }
 
     /// Store `data` at `path` with the mode, kind and link count `meta`.
@@ -378,7 +389,7 @@ async fn serve(
                     .expect("mock state")
                     .files
                     .get(&arg)
-                    .map(|f| f.data.len());
+                    .map(|f| f.claimed_size.unwrap_or(f.data.len() as u64));
                 match size {
                     Some(size) => reply(&mut w, &format!("213 {size}")).await?,
                     None => reply(&mut w, "550 no such file").await?,
