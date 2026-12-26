@@ -293,9 +293,13 @@ export function disabledReason(entry: PaletteEntry): string | undefined {
   return GENERIC_UNAVAILABLE;
 }
 
-/** Whether Alt+Enter on `entry` opens another session of it (#7930). */
+/**
+ * Whether Alt+Enter on `entry` opens it again beside what is open: another
+ * session of a connection with an open tab (#7930), or a workspace in a new
+ * window, keeping the open tabs running (#9152).
+ */
 export function opensAnotherSession(
   entry: PaletteEntry | undefined
-): entry is Extract<PaletteEntry, { kind: "connection" }> {
-  return entry?.kind === "connection" && !!entry.openTab;
+): entry is Extract<PaletteEntry, { kind: "connection" | "workspace" }> {
+  return (entry?.kind === "connection" && !!entry.openTab) || entry?.kind === "workspace";
 }

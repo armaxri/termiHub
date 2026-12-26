@@ -1,4 +1,4 @@
-import { LayoutGrid } from "lucide-react";
+import { AppWindow, LayoutGrid } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import {
   Button,
@@ -86,6 +86,15 @@ export function workspaceRowTooltip(
 interface WorkspaceListItemProps {
   workspace: WorkspaceSummary;
   onLaunch: (workspaceId: string) => void;
+  /**
+   * Show the open tabs (#9152): the active row's first action and
+   * double-click, since launching it again would only end every session.
+   */
+  onShowTabs: () => void;
+  /** Reopen the active workspace as saved, after a confirm (#9152). */
+  onRevert: (workspaceId: string) => void;
+  /** Open it in new windows, keeping the open tabs running (#9152). */
+  onOpenInNewWindow: (workspaceId: string) => void;
   onEdit: (workspaceId: string) => void;
   /** Rename it in place (F2, the menu's Rename). */
   onRename: (workspaceId: string) => void;
@@ -108,6 +117,12 @@ interface WorkspaceListItemProps {
    * the mark reads "Active · changed".
    */
   changed?: boolean;
+  /**
+   * The active workspace's open tabs may differ from its saved layout
+   * (changed, or not known in this window): the menu offers "Revert to saved…"
+   * (#9152).
+   */
+  revertable?: boolean;
   /** It was just saved from its editor: the shared just-saved mark (#8029). */
   justSaved?: boolean;
   /**
@@ -136,12 +151,16 @@ export const WORKSPACE_REORDER_TYPE = "workspace";
 /**
  * One workspace in the sidebar, on the shared tree row (#8114): its icon, its
  * name on one line and, for the workspace the open tabs come from, the muted
- * word "Active". Launch and "…" show on hover, focus and selection; its
- * description and what it opens are its tooltip.
+ * word "Active". Launch (Show tabs on the active row, #9152) and "…" show on
+ * hover, focus and selection; its description and what it opens are its
+ * tooltip.
  */
 export function WorkspaceListItem({
   workspace,
   onLaunch,
+  onShowTabs,
+  onRevert,
+  onOpenInNewWindow,
   onEdit,
   onRename,
   onDuplicate,
@@ -149,6 +168,7 @@ export function WorkspaceListItem({
   launchDisabled = false,
   active = false,
   changed = false,
+  revertable = false,
   justSaved = false,
   heldImports = 0,
   rowProps,
@@ -166,18 +186,48 @@ export function WorkspaceListItem({
     type: WORKSPACE_REORDER_TYPE,
     disabled: rename !== undefined,
   });
-  // One item list for the right-click menu, "…" and Shift+F10 (#7908).
+  // One item list for the right-click menu, "…" and Shift+F10 (#7908). The
+  // active row's first item shows its tabs instead of launching it again
+  // (#9152); reopening it as saved is the explicit "Revert to saved…".
   const menu = (
     <>
+      {active ? (
+        <MenuItem
+          icon={<MEANING_ICONS.runningSessions size={ICON_SIZE.sm} />}
+          shortcut={localKeyShortcut("listRow", "activate")}
+          onSelect={onShowTabs}
+          data-testid={`workspace-menu-show-tabs-${id}`}
+        >
+          {t("workspace.showTabs")}
+        </MenuItem>
+      ) : (
+        <MenuItem
+          icon={<MEANING_ICONS.connect size={ICON_SIZE.sm} />}
+          disabled={launchDisabled}
+          shortcut={localKeyShortcut("listRow", "activate")}
+          onSelect={() => onLaunch(id)}
+          data-testid={`workspace-menu-launch-${id}`}
+        >
+          Launch
+        </MenuItem>
+      )}
       <MenuItem
-        icon={<MEANING_ICONS.connect size={ICON_SIZE.sm} />}
-        disabled={launchDisabled}
-        shortcut={localKeyShortcut("listRow", "activate")}
-        onSelect={() => onLaunch(id)}
-        data-testid={`workspace-menu-launch-${id}`}
+        icon={<AppWindow size={ICON_SIZE.sm} />}
+        onSelect={() => onOpenInNewWindow(id)}
+        data-testid={`workspace-menu-new-window-${id}`}
       >
-        Launch
+        {t("workspace.openInNewWindow")}
       </MenuItem>
+      {active && revertable && (
+        <MenuItem
+          icon={<MEANING_ICONS.runAgain size={ICON_SIZE.sm} />}
+          disabled={launchDisabled}
+          onSelect={() => onRevert(id)}
+          data-testid={`workspace-menu-revert-${id}`}
+        >
+          {t("workspace.revert")}
+        </MenuItem>
+      )}
       {/* The active workspace can be left (#8543): its settings stop applying. */}
       {active && <LeaveWorkspaceMenuItem testId={`workspace-menu-leave-${id}`} />}
       <MenuSeparator />
@@ -196,7 +246,29 @@ export function WorkspaceListItem({
     </>
   );
 
-  // The row's one hover action, as Connect is on a connection: Launch.
+  // The row's one hover action, as Connect is on a connection: Launch, or on
+  // the active row Show tabs (#9152).
+  const showTabs = (
+    <Tooltip content={t("workspace.showTabs")} side="top">
+      <Button
+        variant="ghost"
+        size={ROW_ACTION_BUTTON_SIZE}
+        iconOnly
+        className={`connection-tree__connect ${rowActionsClassName()}`}
+        aria-label={`${t("workspace.showTabs")}: ${workspace.name}`}
+        // Pointer-only, as the tree's "…": Enter and the menu's Show tabs reach it.
+        aria-hidden="true"
+        tabIndex={-1}
+        data-testid={`workspace-show-tabs-${id}`}
+        icon={<MEANING_ICONS.runningSessions size={ROW_ACTION_ICON_SIZE} />}
+        onClick={(e) => {
+          e.stopPropagation();
+          onShowTabs();
+        }}
+        onDoubleClick={(e) => e.stopPropagation()}
+      />
+    </Tooltip>
+  );
   const launch = (
     <Tooltip content={launchDisabled ? "Launching…" : "Launch"} side="top">
       <Button
@@ -240,7 +312,7 @@ export function WorkspaceListItem({
           <TreeRowMark {...activeMark(changed)} testId={`workspace-active-${id}`} />
         ) : null
       }
-      action={launch}
+      action={active ? showTabs : launch}
       details={workspaceRowTooltip(workspace, active, heldImports, changed)}
       ariaLabel={[
         workspace.name,
@@ -256,7 +328,8 @@ export function WorkspaceListItem({
       reorder={reorder}
       rename={rename}
       onDoubleClick={() => {
-        if (!launchDisabled) onLaunch(id);
+        if (active) onShowTabs();
+        else if (!launchDisabled) onLaunch(id);
       }}
       current={active}
       wrapperTestId={`workspace-row-${id}`}

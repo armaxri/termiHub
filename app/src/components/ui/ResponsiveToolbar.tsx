@@ -78,7 +78,10 @@ export interface ToolbarAction {
   onClick?: () => void | Promise<void>;
   /** Disable the action in every form. */
   disabled?: boolean;
-  /** Tooltip content override (defaults to `label`). */
+  /**
+   * Tooltip content override (defaults to `label`). On a disabled action it is
+   * the reason, shown in the overflow menu as the entry's second line (#9152).
+   */
   tooltip?: React.ReactNode;
   /** Always render icon-only, even when labels would fit (e.g. export/import). */
   iconOnly?: boolean;
@@ -454,6 +457,9 @@ export function ResponsiveToolbar({
                   key={action.id}
                   icon={action.icon}
                   disabled={action.disabled}
+                  // A disabled action says why in the menu too (#9152): its
+                  // tooltip, which a menu row cannot show, is its second line.
+                  description={action.disabled ? action.tooltip : undefined}
                   onSelect={overflowMenu.select(() => runFromMenu(action))}
                   data-testid={action.testId}
                 >

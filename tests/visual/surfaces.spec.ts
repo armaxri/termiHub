@@ -1300,7 +1300,8 @@ test.describe("sidebar overflow menus", () => {
           if (inline.has(action.label)) continue;
           expect
             .soft(
-              items.map((t) => t.trim()),
+              // A disabled item says why on a second line (#9152): match its title.
+              items.map((t) => t.trim().split("\n")[0].trim()),
               `toolbar ${bar}: "${action.label}" is in the overflow menu`
             )
             .toContain(action.label);

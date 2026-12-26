@@ -76,7 +76,8 @@ export function usePaletteKeyboard({
   const { offerSettingsSearch, offerNewConnection, newConnection, searchSettings } = fallbacks;
   const handleInputKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLInputElement>) => {
-      // Alt+Enter on a connection that is open opens another session (#7930).
+      // Alt+Enter on a connection that is open opens another session (#7930),
+      // on a workspace opens it in a new window (#9152).
       if (
         event.key === "Enter" &&
         event.altKey &&
