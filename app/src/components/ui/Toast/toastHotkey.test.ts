@@ -46,7 +46,7 @@ describe("toastHotkey (#5316)", () => {
 
 describe("toastHotkeyLabel (#8590)", () => {
   it("writes the hotkey as the app writes keys, never sonner's raw array", () => {
-    expect(toastHotkeyLabel(true)).toBe("Cmd+Alt+T");
+    expect(toastHotkeyLabel(true)).toBe("Option+Cmd+T");
     expect(toastHotkeyLabel(false)).toBe("Ctrl+Shift+F8");
     expect(toastRegionLabel(false)).toBe("Notifications (Ctrl+Shift+F8)");
   });

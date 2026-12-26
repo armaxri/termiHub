@@ -20,7 +20,7 @@ describe("releaseChord (#4328, #4524)", () => {
 
   it("labels the default chord through the shared display formatter", () => {
     expect(releaseChordLabel(false)).toBe("Ctrl+Shift+Alt");
-    expect(releaseChordLabel(true)).toBe("Ctrl+Shift+Alt");
+    expect(releaseChordLabel(true)).toBe("Ctrl+Option+Shift");
   });
 
   it("matches the default chord only when Ctrl, Alt and Shift are all held", () => {
@@ -40,7 +40,7 @@ describe("releaseChord (#4328, #4524)", () => {
     setOverride(RELEASE_CHORD_ACTION, { key: "", ctrl: true, meta: true });
     expect(isReleaseChord(mods({ ctrlKey: true, metaKey: true }))).toBe(true);
     expect(isReleaseChord(mods({ ctrlKey: true, altKey: true, shiftKey: true }))).toBe(false);
-    expect(releaseChordLabel(true)).toBe("Cmd+Ctrl");
+    expect(releaseChordLabel(true)).toBe("Ctrl+Cmd");
     // The meta key is Win on Windows and Super on Linux (#7188).
     expect(releaseChordLabel(false)).toMatch(/^Ctrl\+(Win|Super)$/);
   });

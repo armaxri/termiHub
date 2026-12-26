@@ -1,6 +1,6 @@
 /**
  * One shortcut search (#9143): a Settings search that reads as keys offers
- * "Find ‘Cmd+Shift+P’ in Keyboard shortcuts" instead of a dead end, and every
+ * "Find ‘Shift+Cmd+P’ in Keyboard shortcuts" instead of a dead end, and every
  * hand-off to the Keyboard page (Find, Show all, Browse keyboard shortcuts,
  * the overlay's Edit shortcuts…) carries the search, so the table shows what
  * the user searched for.
@@ -108,10 +108,10 @@ describe("SettingsPanel — shortcut search hand-offs (#9143)", () => {
   }
 
   it.each([
-    { query: "⌘⇧P", ua: MAC, keys: "Cmd+Shift+P", row: "command-palette" },
-    { query: "cmd shift p", ua: MAC, keys: "Cmd+Shift+P", row: "command-palette" },
+    { query: "⌘⇧P", ua: MAC, keys: "Shift+Cmd+P", row: "command-palette" },
+    { query: "cmd shift p", ua: MAC, keys: "Shift+Cmd+P", row: "command-palette" },
     { query: "Strg+K", ua: WINDOWS, keys: "Ctrl+K", row: "clear-terminal" },
-    { query: "Option", ua: MAC, keys: "Alt", row: "toggle-pin-tab" },
+    { query: "Option", ua: MAC, keys: "Option", row: "toggle-pin-tab" },
   ])(
     "offers to find '$query' in Keyboard shortcuts, and the table finds $row",
     async ({ query, ua, keys, row }) => {

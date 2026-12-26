@@ -131,7 +131,7 @@ describe("local keys table (#6597)", () => {
 
   it("shows Mod as Cmd on macOS and Ctrl elsewhere, naming shared modifiers once", () => {
     const keys = ["Mod+Shift+ArrowLeft", "Mod+Shift+ArrowRight"];
-    expect(formatLocalKeys(keys, true)).toEqual(["Cmd+Shift+← / →"]);
+    expect(formatLocalKeys(keys, true)).toEqual(["Shift+Cmd+← / →"]);
     expect(formatLocalKeys(keys, false)).toEqual(["Ctrl+Shift+← / →"]);
     expect(formatLocalKeys(["Shift+F10", "ContextMenu"], false)).toEqual(["Shift+F10", "Menu key"]);
     expect(formatLocalKeys(["Delete", "Backspace"], true)).toEqual(["Delete", "Backspace"]);
@@ -188,14 +188,25 @@ describe("keys that differ on macOS (#8590)", () => {
   it("uses a key's macOS keys on macOS only", () => {
     expect(localKeyKeys(focus, true)).toEqual(["Mod+Alt+T"]);
     expect(localKeyKeys(focus, false)).toEqual(["Ctrl+Shift+F8"]);
-    expect(formatLocalKeys(localKeyKeys(focus, true), true)).toEqual(["Cmd+Alt+T"]);
+    expect(formatLocalKeys(localKeyKeys(focus, true), true)).toEqual(["Option+Cmd+T"]);
   });
 
   it("names the macOS keys after the others in the docs row", () => {
     expect(localKeysMarkdownRows(localKeyContext("notifications"))[0]).toBe(
-      "| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F8</kbd> (macOS: <kbd>Cmd</kbd>+<kbd>Alt</kbd>+<kbd>T</kbd>) | " +
+      "| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F8</kbd> (macOS: <kbd>Option</kbd>+<kbd>Cmd</kbd>+<kbd>T</kbd>) | " +
         `${focus.action} |`
     );
+  });
+});
+
+describe("widget keys name and order modifiers as macOS does (#9144)", () => {
+  it("writes Option and the menu bar's order on macOS, the table's order elsewhere", () => {
+    expect(
+      formatLocalKeys(["Mod+Alt+Backspace", "Alt+Enter", "Mod+Shift+ArrowLeft"], true)
+    ).toEqual(["Option+Cmd+Backspace", "Option+Enter", "Shift+Cmd+←"]);
+    expect(
+      formatLocalKeys(["Mod+Alt+Backspace", "Alt+Enter", "Mod+Shift+ArrowLeft"], false)
+    ).toEqual(["Ctrl+Alt+Backspace", "Alt+Enter", "Ctrl+Shift+←"]);
   });
 });
 
@@ -204,7 +215,7 @@ describe("localKeyShortcut (#7173)", () => {
     expect(localKeyShortcut("treeRow", "rename", 0, false)).toBe("F2");
     expect(localKeyShortcut("treeRow", "delete", 0, true)).toBe("Delete");
     expect(localKeyShortcut("treeRow", "activate", 0, false)).toBe("Enter");
-    expect(localKeyShortcut("tab", "reorder", 0, true)).toBe("Cmd+Shift+←");
+    expect(localKeyShortcut("tab", "reorder", 0, true)).toBe("Shift+Cmd+←");
     expect(localKeyShortcut("tab", "reorder", 1, false)).toBe("Ctrl+Shift+→");
   });
 
