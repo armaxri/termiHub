@@ -9,6 +9,7 @@ import { TooltipProvider } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import { refreshLocalShellSources, useLocalShellSources } from "@/store/localShellChoices";
 import { detectAvailableShells } from "@/utils/shell-detection";
+import type { ShellType } from "@/types/terminal";
 import { listWslDistributions } from "@/services/api";
 import { NewTerminalSplitButton } from "./NewTerminalSplitButton";
 
@@ -129,7 +130,7 @@ describe("NewTerminalSplitButton (#8845)", () => {
 
     /** A detection held in flight until the test lets it land. */
     function heldDetection(): () => Promise<void> {
-      let land: (shells: string[]) => void = () => {};
+      let land: (shells: ShellType[]) => void = () => {};
       vi.mocked(detectAvailableShells).mockReturnValue(
         new Promise((resolve) => {
           land = resolve;
