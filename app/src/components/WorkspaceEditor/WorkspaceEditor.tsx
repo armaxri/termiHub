@@ -3,7 +3,6 @@ import { ITEM_DESCRIPTION_MAX_LENGTH, normalizeItemDescription } from "@/utils/i
 import { Pencil, Plus, X } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { useLayoutRenderTree } from "@/store/layoutSelectors";
-import { markRowSaved } from "@/store/savedRows";
 import { WorkspaceEditorMeta } from "@/types/terminal";
 import {
   WorkspaceDefinition,
@@ -25,6 +24,7 @@ import {
 } from "@/components/ui";
 import { showUndoToast } from "@/utils/undoableDelete";
 import { frontendLog } from "@/utils/frontendLog";
+import { confirmWorkspaceSaved } from "@/components/WorkspaceSidebar/workspaceSaveConfirm";
 import { LayoutDesigner } from "./LayoutDesigner";
 import { WorkspaceSettingsSection } from "./WorkspaceSettingsSection";
 import { ImportedItemsSection } from "./ImportedItemsSection";
@@ -348,8 +348,14 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
         await (options?.replaceUnloaded
           ? saveWorkspace(definition, { replaceUnloaded: true })
           : saveWorkspace(definition));
-        // Its row in the sidebar shows the shared just-saved mark (#8029).
-        markRowSaved("workspaces", definition.id);
+        // The one workspace-save confirmation (#8953): its row's just-saved
+        // mark (#8029), and a toast when the Workspaces list is not on screen.
+        confirmWorkspaceSaved({
+          id: definition.id,
+          name: definition.name,
+          tabCount: definition.tabGroups.reduce((n, g) => n + countWorkspaceTabs(g.layout), 0),
+          skippedTabs: [],
+        });
         const { findLeafByTab } = await import("@/utils/panelTree");
         const leaf = findLeafByTab(rootPanel, tabId);
         if (leaf) {

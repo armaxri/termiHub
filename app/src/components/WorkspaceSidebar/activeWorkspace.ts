@@ -1,6 +1,8 @@
 import { useAppStore } from "@/store/appStore";
 import { useActiveWorkspace } from "@/services/workspaceSettings";
 import type { WorkspaceSummary } from "@/types/workspace";
+import type { TerminalTab } from "@/types/terminal";
+import { isSavedInWorkspace } from "@/utils/workspaceTabKinds";
 
 /**
  * The saved workspace the live layout comes from (#6523), or `null`. The
@@ -28,10 +30,20 @@ export function useActiveWorkspaceSummary(): WorkspaceSummary | null {
   return findActiveWorkspace(workspaces, info?.id, activeName);
 }
 
+/** How many of `tabs` saving the layout as a workspace keeps (#8953). */
+export function savedTabCount(tabs: readonly TerminalTab[]): number {
+  return tabs.filter(isSavedInWorkspace).length;
+}
+
 /**
  * Updating would save fewer tabs than the workspace holds (#6523), so the
- * user confirms before tabs are dropped from it.
+ * user confirms before tabs are dropped from it. Only the open tabs a
+ * workspace can hold count (#8953): a Settings tab is never saved, so it
+ * cannot stand in for a saved tab that is gone.
  */
-export function updateDropsTabs(workspace: WorkspaceSummary, openTabs: number): boolean {
-  return openTabs < workspace.connectionCount;
+export function updateDropsTabs(
+  workspace: WorkspaceSummary,
+  openTabs: readonly TerminalTab[]
+): boolean {
+  return savedTabCount(openTabs) < workspace.connectionCount;
 }
