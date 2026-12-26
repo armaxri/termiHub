@@ -67,8 +67,12 @@ EVERY_DEFAULT = "Every setting is at its default."
 
 CHIP = "settings-changed-chip"
 PAGE_RESET = "settings-page-reset"
-PAGE_RESET_UNDO = "settings-page-reset-undo-toast-undo"
-SETTING_RESET_UNDO = "settings-reset-undo-toast-undo"
+#: The Undo toasts of the resets; ``showUndoToast`` gives each toast's Undo
+#: button the toast's id plus ``-undo``.
+PAGE_RESET_UNDO_TOAST = "settings-page-reset-undo-toast"
+SETTING_RESET_UNDO_TOAST = "settings-reset-undo-toast"
+PAGE_RESET_UNDO = f"{PAGE_RESET_UNDO_TOAST}-undo"
+SETTING_RESET_UNDO = f"{SETTING_RESET_UNDO_TOAST}-undo"
 
 #: The shortcut the chip test rebinds, and the unbound chord it records
 #: (terminal-safe: it has modifiers), as ``test_terminal_leave_keys`` does.
