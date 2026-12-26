@@ -17,7 +17,14 @@ import { fileURLToPath } from "url";
 const SRC_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 /** Each sidebar view, by file, and which header parts it has. */
-const VIEWS: { file: string; toolbar: boolean; search: boolean; sections: boolean }[] = [
+const VIEWS: {
+  file: string;
+  /** The files it renders its section headers from, after its own content. */
+  parts?: string[];
+  toolbar: boolean;
+  search: boolean;
+  sections: boolean;
+}[] = [
   { file: "components/Sidebar/ConnectionList.tsx", toolbar: true, search: true, sections: true },
   {
     file: "components/AutomationSidebar/AutomationSidebar.tsx",
@@ -27,6 +34,7 @@ const VIEWS: { file: string; toolbar: boolean; search: boolean; sections: boolea
   },
   {
     file: "components/ServicesSidebar/ServicesSidebar.tsx",
+    parts: ["components/ServicesSidebar/GroupHeader.tsx"],
     toolbar: true,
     search: true,
     sections: true,
@@ -134,7 +142,7 @@ function collectTsx(dir: string): string[] {
 describe("every sidebar view has the one header layout (#7904)", () => {
   for (const view of VIEWS) {
     describe(view.file, () => {
-      const source = code(view.file);
+      const source = [view.file, ...(view.parts ?? [])].map(code).join("\n");
       const at = (tag: string) => source.indexOf(`<${tag}`);
 
       it("uses the shared parts it needs, and no hand-made ones", () => {
