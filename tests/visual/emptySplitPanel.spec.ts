@@ -4,7 +4,9 @@
  * text and buttons stay inside the panel (nothing cut on either side), long
  * connection names are truncated instead of pushing the card wider, and the
  * panel offers "Close panel" plus the "drag a tab here" hint. A new, empty
- * tab group says so and offers "Close group" instead (#8358).
+ * tab group says so and offers "Close group" instead (#8358). Its New
+ * terminal is the tab bar's split control with a label: its "▾" lists the
+ * shells, and the chosen one opens in that panel (#9035).
  *
  * Before #7058 the harness crashed this state ("history is not iterable"), so
  * it was never captured. Screenshots land in screens/empty-split-panel/.
@@ -113,6 +115,28 @@ test.describe("empty split panel Close panel (#7058)", () => {
   test("closes the empty panel and undoes the split", async ({ page }) => {
     await bootEmptySplit(page, 1);
     await page.locator("[data-testid=empty-panel-close]").click();
+    await expect(page.locator("[data-testid=empty-panel-state]")).toHaveCount(0);
+  });
+});
+
+test.describe("empty split panel New terminal ▾ (#9035)", () => {
+  test.use({ viewport: { width: 800, height: 600 } });
+
+  test("lists the shells and opens the chosen one in that panel", async ({ page }) => {
+    await bootEmptySplit(page, 1);
+    const panel = page.locator("[data-testid=empty-panel-state]");
+    await expect(panel.locator("[data-testid=empty-window-new-terminal]")).toBeVisible();
+    await panel.locator("[data-testid=empty-window-new-terminal-menu]").click();
+    const menu = page.locator("[data-testid=empty-window-new-terminal-menu-content]");
+    await expect(menu).toBeVisible();
+    await expect(menu.locator("[data-testid=empty-window-shell-choose-default]")).toBeVisible();
+    await settle(page);
+    await page.screenshot({
+      path: join(SCREENS, "empty-split-panel", "new-terminal-menu--800x600.png"),
+    });
+    const first = menu.locator('[role="menuitem"]:not([aria-disabled="true"])').first();
+    await first.click();
+    // The shell opened in the empty panel: no empty panel is left.
     await expect(page.locator("[data-testid=empty-panel-state]")).toHaveCount(0);
   });
 });
