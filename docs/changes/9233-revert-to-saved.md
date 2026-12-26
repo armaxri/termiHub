@@ -6,4 +6,4 @@
   remote file's connection is down, after the file was deleted or moved, and for a new file that
   was never saved. It has no default key; bind one under **Settings → Keyboard → File editor**.
 
-<!-- system-test-gap: #9261 real-app palette revert + undo test; covered by FileEditor.revert-to-saved vitest -->
+<!-- system-test: tests/system/tests/test_editor_revert_to_saved.py -->
