@@ -1,8 +1,8 @@
 import { useRef } from "react";
 import {
-  ArrowLeftToLine,
-  ArrowRightToLine,
   Gauge,
+  ListIndentDecrease,
+  ListIndentIncrease,
   ListTree,
   MoreHorizontal,
   Plus,
@@ -155,7 +155,7 @@ export function StepRowMenu({
         />
         {onMoveOut && (
           <MenuItem
-            icon={<ArrowLeftToLine size={ICON_SIZE.sm} />}
+            icon={<ListIndentDecrease size={ICON_SIZE.sm} />}
             onSelect={onMoveOut}
             shortcut={stepMoveOutInHint("out")}
             data-testid={`automation-editor-step-move-out-${path}`}
@@ -165,7 +165,7 @@ export function StepRowMenu({
         )}
         {onMoveInto && intoLabel && (
           <MenuItem
-            icon={<ArrowRightToLine size={ICON_SIZE.sm} />}
+            icon={<ListIndentIncrease size={ICON_SIZE.sm} />}
             onSelect={onMoveInto}
             shortcut={stepMoveOutInHint("into")}
             data-testid={`automation-editor-step-move-into-${path}`}

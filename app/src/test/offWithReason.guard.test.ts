@@ -38,7 +38,6 @@ function sources(dir: string): string[] {
  */
 const PLAIN_DISABLED_ROWS: Record<string, number> = {
   "components/ActivityBar/ActivityBar.tsx": 1,
-  "components/AutomationEditor/StepRowMenu.tsx": 2,
   "components/Plugins/PluginRow.tsx": 1,
   "components/Sidebar/AgentNode/AgentHeaderMenuItems.tsx": 2,
   "components/Sidebar/ConnectionRowMenuItems.tsx": 1,
