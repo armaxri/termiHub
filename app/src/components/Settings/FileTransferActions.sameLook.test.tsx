@@ -2,7 +2,7 @@
  * Same look, same implementation (#9145): theme and shortcut Import / Export
  * render the same pair on their home page and on Import & migration, and
  * Export with nothing to export is off with the reason instead of writing an
- * empty file.
+ * empty file. Theme Export is on whenever a custom theme exists (#9198).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act, type ReactNode } from "react";
@@ -17,6 +17,7 @@ import { PreferenceFileSettings } from "./PreferenceFileSettings";
 import { KeyboardSettings } from "./KeyboardSettings";
 import { AppearanceSettings } from "./AppearanceSettings";
 import { SHORTCUT_EXPORT_EMPTY_HINT } from "./ShortcutFileTransferField";
+import { THEME_EXPORT_EMPTY_HINT } from "./ThemeFileTransferField";
 
 vi.mock("@/utils/cheatSheetPdf", () => ({
   exportCheatSheet: vi.fn().mockResolvedValue(undefined),
@@ -103,13 +104,55 @@ describe("file transfer actions look the same everywhere (#9145)", () => {
     expect(migration).toEqual(appearance);
   });
 
-  it("keeps the theme Export in the row's actions slot with a built-in theme", async () => {
+  it("keeps the theme Export in the row's actions slot without custom themes", async () => {
     const settings = { theme: "dark", customThemes: [] } as unknown as AppSettings;
     await render(<AppearanceSettings settings={settings} onChange={vi.fn()} />);
     expect(inRowActionsSlot(q("appearance-theme-import"))).toBe(true);
     expect(inRowActionsSlot(q("appearance-theme-export"))).toBe(true);
     expect(q("appearance-theme-export").disabled).toBe(true);
   });
+
+  it.each([
+    [
+      "Appearance",
+      (s: AppSettings) => <AppearanceSettings settings={s} onChange={vi.fn()} />,
+      "appearance-theme-export",
+      "appearance-theme-export-empty",
+    ],
+    [
+      "Import & migration",
+      () => <PreferenceFileSettings />,
+      "import-migration-themes-export-btn",
+      "import-migration-themes-empty",
+    ],
+  ])(
+    "turns Export theme off on %s only while there is no custom theme (#9198)",
+    async (_page, node, exportId, emptyId) => {
+      const none = { theme: "dark", customThemes: [] } as unknown as AppSettings;
+      seedSettings(none);
+      await render(node(none));
+      const btn = q(exportId);
+      expect(btn.disabled).toBe(true);
+      expect(document.getElementById(btn.getAttribute("aria-describedby")!)?.textContent).toBe(
+        THEME_EXPORT_EMPTY_HINT
+      );
+      expect(q(emptyId).textContent).toBe("No custom themes yet.");
+      // Even a forced click opens no picker and writes no file.
+      await act(async () => {
+        btn.disabled = false;
+        btn.click();
+      });
+      expect(document.querySelector('[data-testid="theme-export-title"]')).toBeNull();
+      expect(saveExportFile).not.toHaveBeenCalled();
+
+      // A built-in theme in use with a custom theme saved: Export is on.
+      const some = { theme: "dark", customThemes: [CUSTOM] } as unknown as AppSettings;
+      seedSettings(some);
+      await render(node(some));
+      expect(q(exportId).disabled).toBe(false);
+      expect(q(exportId).getAttribute("aria-describedby")).toBeNull();
+    }
+  );
 
   it.each([
     ["Keyboard", () => <KeyboardSettings />, "keyboard-settings-export-json"],

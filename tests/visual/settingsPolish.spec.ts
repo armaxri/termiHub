@@ -114,18 +114,17 @@ test("appearance shows no disabled theme actions and an empty font family (#5561
       buttons.filter((b) => (b as HTMLButtonElement).disabled).map((b) => b.textContent)
     )
   ).toEqual([]);
-  // Import and export live in the shared file transfer row (#9145). Its Export
-  // is the one unavailable button, and it names why beside it.
+  // Import and export live in the shared file transfer row (#9145). With no
+  // custom theme saved its Export is the one unavailable button, and it names
+  // why beside it (#9198).
   await expect(
     page.locator(`${SETTINGS_PANEL} [data-testid=appearance-theme-import]`)
   ).toBeEnabled();
   const exportTheme = page.locator(`${SETTINGS_PANEL} [data-testid=appearance-theme-export]`);
   await expect(exportTheme).toBeDisabled();
-  await expect(exportTheme).toHaveAccessibleDescription(
-    "To export a theme, switch to a custom theme first."
-  );
+  await expect(exportTheme).toHaveAccessibleDescription("No custom themes yet.");
   await expect(
-    page.locator(`${SETTINGS_PANEL} [data-testid=appearance-theme-export-needs-custom]`)
+    page.locator(`${SETTINGS_PANEL} [data-testid=appearance-theme-export-empty]`)
   ).toBeVisible();
   const font = page.locator("[data-testid=settings-font-family-input]");
   await expect(font).toHaveValue("");
