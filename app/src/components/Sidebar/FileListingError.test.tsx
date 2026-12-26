@@ -84,29 +84,26 @@ describe("FileListingError (#8804)", () => {
   });
 });
 
-describe("FileListingError on a lost connection (#8930)", () => {
+describe("FileListingError beside the lost-link line (#8996)", () => {
   const LOST = "Couldn't open “app”: the connection was lost.";
 
-  it("offers 'Reconnect and retry' in place of Retry when it can reconnect", () => {
-    const onReconnect = vi.fn();
-    render({ error: LOST, onReconnect });
+  it("shows no second notice for a lost connection while the line shows", () => {
+    render({ error: LOST, sessionLineShown: true });
+    expect(container.querySelector('[role="alert"]')).toBeNull();
     expect(button("err-retry")).toBeNull();
-    const reconnect = button("err-reconnect")!;
-    expect(reconnect.textContent).toBe("Reconnect and retry");
-    act(() => reconnect.click());
-    expect(onReconnect).toHaveBeenCalledTimes(1);
+    expect(button("err-reconnect")).toBeNull();
   });
 
-  it("keeps Retry when there is no session to reconnect", () => {
-    render({ error: LOST, onReconnect: null });
+  it("keeps Retry for a lost connection when no line shows", () => {
+    render({ error: LOST });
     expect(button("err-reconnect")).toBeNull();
     expect(button("err-retry")?.textContent).toBe("Retry");
   });
 
-  it("keeps Retry for another cause", () => {
+  it("still shows another cause while the line shows", () => {
     render({
       error: "Couldn't open “app”: the server did not answer in time.",
-      onReconnect: vi.fn(),
+      sessionLineShown: true,
     });
     expect(button("err-reconnect")).toBeNull();
     expect(button("err-retry")).not.toBeNull();

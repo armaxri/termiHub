@@ -37,8 +37,9 @@ export const TREE_ROW_MARK_WORDS = [
   "schedule.state.paused",
   "monitor.marker.paused",
   "monitor.marker.stopped",
-  // The workspace that is open.
+  // The workspace that is open, and its open tabs differ from it (#8956).
   "workspace.activeMarker",
+  "workspace.changedMarker",
   // A service that waits: for its time, or for its agent.
   "service.state.waiting",
   // A service on its way (#8414), each with the shared spinner before its word,
@@ -92,6 +93,11 @@ export interface TreeRowMarkProps {
    * a monitor stopped after a failed check's failure octagon.
    */
   word?: TreeRowMarkWord;
+  /**
+   * A second word after `word`, for a state of that state ("Active · changed",
+   * #8956). Each is one word, so the mark stays short.
+   */
+  qualifier?: TreeRowMarkWord;
   /** The mark when it is not a word: a small icon or a spinner; with a word, its glyph. */
   children?: React.ReactNode;
   /** Extra classes (a list's own hooks). */
@@ -112,6 +118,7 @@ export function TreeRowMark({
   text,
   tone = "muted",
   word,
+  qualifier,
   children,
   className,
   testId,
@@ -134,7 +141,9 @@ export function TreeRowMark({
         {...dataAttributes}
       >
         {children}
-        {word && <span aria-hidden="true">{t(word)}</span>}
+        {word && (
+          <span aria-hidden="true">{qualifier ? `${t(word)} · ${t(qualifier)}` : t(word)}</span>
+        )}
       </span>
     </Tooltip>
   );

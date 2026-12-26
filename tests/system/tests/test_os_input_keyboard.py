@@ -334,7 +334,9 @@ class TestOsKeyboardGrades(
         assert self._echo_after_interrupt(osi, tab_id, "INT") == "ok"
 
         self.driver.context_menu(f"tab-{tab_id}")
-        self.wait(lambda: self.driver.exists("tab-context-copy"), what="the tab context menu")
+        self.wait(lambda: self.driver.exists("tab-context-output"), what="the tab context menu")
+        self.driver.click("tab-context-output")  # Output ▸ (#8978)
+        self.wait(lambda: self.driver.exists("tab-context-copy"), what="Copy all")
         self.driver.click("tab-context-copy")
         self.wait(
             lambda: "INT_ok_" in (read_os_clipboard() or ""), what="the buffer on the clipboard"
@@ -487,7 +489,11 @@ class TestOsKeyboardGrades(
         )
         self.driver.context_menu(f"tab-{tab_id}")
         self.wait(
-            lambda: self.driver.exists("tab-context-open-in-editor"), what="the tab context menu"
+            lambda: self.driver.exists("tab-context-output"), what="the tab context menu"
+        )
+        self.driver.click("tab-context-output")  # Output ▸ (#8978)
+        self.wait(
+            lambda: self.driver.exists("tab-context-open-in-editor"), what="Open in editor"
         )
         self.driver.click("tab-context-open-in-editor")
         self.wait(

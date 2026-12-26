@@ -112,14 +112,28 @@ describe("PreferenceFileSettings (#8914)", () => {
     );
   });
 
-  it("opens Back up with only Settings ticked and the credentials off", async () => {
+  it("opens Export settings with only Settings ticked and the credentials off", async () => {
     await render();
     await click("import-migration-settings-export-btn");
-    expect(q("backup-export-title")?.textContent).toBe("Back up");
+    expect(q("backup-export-title")?.textContent).toBe("Export settings");
     expect(isChecked("backup-export-section-settings")).toBe(true);
     expect(isChecked("backup-export-section-connections")).toBe(false);
     expect(isChecked("backup-export-section-workspaces")).toBe(false);
     expect(isChecked("backup-export-credentials")).toBe(false);
+  });
+
+  it("starts the settings export without a passphrase (#8987)", async () => {
+    await render();
+    await click("import-migration-settings-export-btn");
+    await click("backup-export-next");
+    expect(isChecked("backup-export-plain")).toBe(true);
+    expect(q("backup-export-passphrase")).toBeNull();
+  });
+
+  it("opens Import settings, not Restore backup (#8987)", async () => {
+    await render();
+    await click("import-migration-settings-import-btn");
+    expect(q("backup-restore-title")?.textContent).toBe("Import settings");
   });
 
   it("explains why a built-in theme cannot be exported", async () => {

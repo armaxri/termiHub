@@ -2,7 +2,9 @@
  * The Settings exports' picker (#8203) in the rendered app, at the minimum
  * window and the usual one, dark and light: the connection export with the
  * picker above the credentials choice, the automation export with an automation
- * that runs others (one of them left out), and the workspace export.
+ * that runs others (one of them left out), the workspace export, and the
+ * settings export and import (#8987): settings titles and no passphrase by
+ * default.
  *
  * Screenshots land in screens/export-picker/ for human review.
  */
@@ -59,6 +61,18 @@ const AUTOMATION_DATA = {
   ],
 };
 
+/** What "Export settings…" can tick: Settings, beside a connection. */
+const BACKUP_SECTIONS = [
+  { id: "connections", label: "Connections", itemCount: 3 },
+  { id: "settings", label: "Settings", itemCount: 1 },
+].map((sec) => ({
+  ...sec,
+  description: sec.label,
+  containsSecrets: false,
+  requiresEncryption: false,
+  present: true,
+}));
+
 async function settle(page: Page): Promise<void> {
   await page.evaluate(
     () =>
@@ -73,7 +87,11 @@ async function boot(page: Page, theme: string): Promise<void> {
     (s) => {
       window.__VISUAL_SCENARIO__ = s;
     },
-    { populated: true, automationData: AUTOMATION_DATA }
+    {
+      populated: true,
+      automationData: AUTOMATION_DATA,
+      answers: { list_backup_sections: BACKUP_SECTIONS },
+    }
   );
   await page.goto("/tests/visual/harness/index.html");
   await page.waitForFunction(() => window.__visual !== undefined);
@@ -136,6 +154,26 @@ for (const viewport of [
         await page.locator(id(`${picker}-check-notify`)).click();
         await expect(page.locator(id(`${picker}-missing`))).toContainText("“Notify the team”");
         await check(page, "automations-missing");
+      });
+
+      test("settings export and import", async ({ page }) => {
+        await boot(page, theme);
+        await page.locator(id("import-migration-settings-export-btn")).click();
+        await expect(page.locator(id("backup-export-title"))).toHaveText("Export settings");
+        await page.locator(id("backup-export-section-settings")).waitFor();
+        await check(page, "settings-export");
+        await page.locator(id("backup-export-next")).click();
+        await expect(page.locator(id("backup-export-plain"))).toHaveAttribute(
+          "aria-checked",
+          "true"
+        );
+        await expect(page.locator(id("backup-export-passphrase"))).toHaveCount(0);
+        await check(page, "settings-export-passphrase");
+        await page.keyboard.press("Escape");
+        await page.locator(MODAL).waitFor({ state: "detached" });
+        await page.locator(id("import-migration-settings-import-btn")).click();
+        await expect(page.locator(id("backup-restore-title"))).toHaveText("Import settings");
+        await check(page, "settings-import");
       });
 
       test("workspaces", async ({ page }) => {

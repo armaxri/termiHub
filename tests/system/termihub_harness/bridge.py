@@ -695,6 +695,17 @@ class Driver:
         """
         return self._call({"action": "getValue", "testId": test_id})
 
+    def get_focused(self) -> Optional[str]:
+        """The ``data-testid`` of the element that holds the keyboard focus.
+
+        ``None`` when the focused element has no testid or nothing is focused
+        (the focus is on ``<body>``). Use it to check that an action put the
+        focus on a control, e.g. a setting's control after its "Reset to
+        default" (#8922).
+        """
+        focused = self._call({"action": "getFocused"}) or {}
+        return focused.get("testId")
+
     def get_computed_style(self, property: str, test_id: Optional[str] = None) -> str:
         """Read a *computed* CSS property (including custom properties).
 
@@ -889,6 +900,39 @@ class Driver:
         Read-only. Active tab unless ``tab_id`` is given.
         """
         return self._call({"action": "measureTerminal", "tabId": tab_id})
+
+    def point_terminal(
+        self,
+        y: int,
+        col: int,
+        *,
+        gesture: str = "hover",
+        link_modifier: bool = False,
+        tab_id: Optional[str] = None,
+    ) -> Optional[str]:
+        """Hover or click terminal cell (``y``, ``col``) with the mouse (#8871, #8940).
+
+        ``y`` is a buffer line, the ``y`` of :meth:`read_terminal_cells`, and must
+        be in the visible viewport; ``col`` is 0-based. ``gesture`` is ``"hover"``
+        (a ``mousemove`` to the cell's centre) or ``"click"`` (also press and
+        release the left button). ``link_modifier`` holds Cmd (macOS) / Ctrl
+        (elsewhere), the key that opens a terminal link. Links in output (URLs,
+        OSC 8 hyperlinks, file paths) are found only under the pointer, so this
+        is how a test reaches them. Returns the terminal element's ``title``
+        afterwards: the hovered link's target and the key that opens it, or
+        ``None`` while no link is hovered. Active tab unless ``tab_id`` is given.
+        """
+        value = self._call(
+            {
+                "action": "pointTerminal",
+                "tabId": tab_id,
+                "y": y,
+                "col": col,
+                "gesture": gesture,
+                "linkModifier": link_modifier or None,
+            }
+        )
+        return (value or {}).get("title")
 
     def read_terminal_cells(
         self, contains: Optional[str] = None, *, tab_id: Optional[str] = None

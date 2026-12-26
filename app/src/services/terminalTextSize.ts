@@ -52,6 +52,8 @@ export interface TerminalTextSizeMenuActions {
   onDecreaseTextSize: () => void;
   /** Only while the tab has an override: there is nothing to reset otherwise. */
   onResetTextSize?: () => void;
+  /** The tab's own size in px while it differs from the setting (#8978). */
+  textSizeOverride?: number;
 }
 
 /**
@@ -66,5 +68,6 @@ export function terminalTextSizeMenuActions(
     onIncreaseTextSize: () => stepTerminalTextSize(tabId, 1),
     onDecreaseTextSize: () => stepTerminalTextSize(tabId, -1),
     onResetTextSize: override != null ? () => resetTerminalTextSize(tabId) : undefined,
+    textSizeOverride: override ?? undefined,
   };
 }

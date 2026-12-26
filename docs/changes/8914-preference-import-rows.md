@@ -7,4 +7,4 @@
   code as the buttons on Settings → Keyboard and Settings → Appearance, including the shortcut
   import preview. Settings search finds all three (#8914).
 
-<!-- system-test-gap: #8949 the rows are covered by vitest; a real-app test through each row is filed -->
+<!-- system-test: tests/system/tests/test_import_migration_preferences.py -->

@@ -14,6 +14,8 @@ export interface RemotePaneLink {
   host: string | null;
   /** Reconnect the session; `null` while there is nothing to reconnect. */
   reconnect: (() => void) | null;
+  /** Start a new shell when the session is lost for good (#8996); else `null`. */
+  startNewShell: (() => void) | null;
   /**
    * Why changes into the remote pane and copies across are unavailable right
    * now, or `null` while the link is up.
@@ -32,7 +34,7 @@ export function useRemotePaneLink(
   remoteTab: TabContent | null,
   relist: () => void
 ): RemotePaneLink {
-  const { link, reconnect } = useSessionLink(remoteTab?.id ?? null);
+  const { link, reconnect, lost, startNewShell } = useSessionLink(remoteTab?.id ?? null);
   const host = remoteTab
     ? readConfigString(remoteTab.config, "host")?.trim() || remoteTab.title
     : null;
@@ -46,6 +48,7 @@ export function useRemotePaneLink(
     link,
     host,
     reconnect,
-    changesUnavailable: link === "up" ? null : sessionLinkChangesUnavailable(link, host),
+    startNewShell,
+    changesUnavailable: link === "up" ? null : sessionLinkChangesUnavailable(link, host, lost),
   };
 }

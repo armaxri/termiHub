@@ -8,7 +8,10 @@ import { ConnectionPicker } from "@/components/WorkspaceEditor/ConnectionPicker"
 import { findLeafByTab } from "@/utils/panelTree";
 import { getLayoutRenderTree } from "@/store/layoutSelectors";
 import { deletedConnectionLabel } from "@/utils/deletedConnection";
-import { t } from "@/i18n/catalog";
+import { t, tf } from "@/i18n/catalog";
+import { quoteName } from "@/utils/joinWords";
+import { useActiveWorkspaceSummary } from "@/components/WorkspaceSidebar/activeWorkspace";
+import { pickInDeletedConnectionTab } from "./deletedConnectionRepick";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./AgentErrorTab.css";
 
@@ -23,14 +26,19 @@ interface DeletedConnectionTabProps {
  * shares the agent-error placeholder's look: the tab opens nothing and runs no
  * command. "Pick another connection…" opens the workspace layout's connection
  * picker and replaces this tab with the chosen connection; "Close tab" closes it.
+ * After a pick, a confirmation offers the same connection for the other
+ * placeholders of the deleted connection and Update of the active workspace,
+ * which keeps the deleted connection until it is updated (#9001).
  */
 export function DeletedConnectionTab({ tabId, meta, isVisible }: DeletedConnectionTabProps) {
   const [picking, setPicking] = useState(false);
   const detailsId = useId();
   const closeTab = useAppStore((s) => s.closeTab);
-  const replaceDeletedConnectionTab = useAppStore((s) => s.replaceDeletedConnectionTab);
+  const workspace = useActiveWorkspaceSummary();
+  const workspaceName = workspace?.name ?? null;
+  const connectionRef = meta.deletedConnection.connectionRef;
 
-  const heading = deletedConnectionLabel(meta.deletedConnection.connectionRef);
+  const heading = deletedConnectionLabel(connectionRef);
 
   const handleClose = useCallback(() => {
     const leaf = findLeafByTab(getLayoutRenderTree(), tabId);
@@ -40,9 +48,9 @@ export function DeletedConnectionTab({ tabId, meta, isVisible }: DeletedConnecti
   const handlePick = useCallback(
     (picked: WorkspaceTabDef) => {
       setPicking(false);
-      replaceDeletedConnectionTab(tabId, picked);
+      pickInDeletedConnectionTab({ tabId, connectionRef, picked, workspaceName });
     },
-    [replaceDeletedConnectionTab, tabId]
+    [tabId, connectionRef, workspaceName]
   );
 
   return (
@@ -94,6 +102,17 @@ export function DeletedConnectionTab({ tabId, meta, isVisible }: DeletedConnecti
               {meta.error}
             </span>
           </div>
+          {workspaceName && (
+            <div className="agent-error-tab__row">
+              <span className="agent-error-tab__label">{t("workspace.deletedTab.workspace")}</span>
+              <span
+                className="agent-error-tab__value"
+                data-testid="deleted-connection-workspace-note"
+              >
+                {tf("workspace.deletedTab.keepsRef", { workspace: quoteName(workspaceName) })}
+              </span>
+            </div>
+          )}
         </div>
       </ContentOverlay>
       {picking && <ConnectionPicker onSelect={handlePick} onCancel={() => setPicking(false)} />}

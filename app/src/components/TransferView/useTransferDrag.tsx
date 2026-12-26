@@ -36,7 +36,13 @@ export interface TransferDrag {
  */
 export function useTransferDrag(
   sessionId: string | null,
-  requestCopy: (from: PaneSide, entries: FileEntry[], destDir?: string) => void
+  requestCopy: (from: PaneSide, entries: FileEntry[], destDir?: string) => void,
+  /**
+   * Why copies are unavailable right now (the remote link is down or
+   * reconnecting, #8997), or `null`. Every drop copies into or out of the
+   * remote pane, so while set the chip over a folder says this reason.
+   */
+  blockedReason: string | null = null
 ): TransferDrag {
   const [drag, setDrag] = useState<FileDragData | null>(null);
   const hostOf = useCallback(
@@ -82,7 +88,7 @@ export function useTransferDrag(
         <FileDragChip
           entries={drag.entries}
           operation="copy"
-          target={target.chipTarget(null)}
+          target={target.chipTarget(blockedReason)}
           testId="transfer-view-drag-chip"
         />
       )}

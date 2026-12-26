@@ -47,6 +47,9 @@ import { rovingTabIndexFromKey, focusRovingTab } from "@/utils/rovingTablist";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { leaveUnsavedDialog, unsavedSaveBlocked } from "@/components/ui/unsavedSaveBlocked";
 import { t } from "@/i18n/catalog";
+import { StillNeededMessage } from "@/components/ui/StillNeededMessage";
+import { useRefusedSave } from "@/components/ui/useRefusedSave";
+import { workspaceNameError } from "@/utils/workspaceName";
 interface WorkspaceEditorProps {
   tabId: string;
   meta: WorkspaceEditorMeta;
@@ -132,6 +135,10 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
   const [renameValue, setRenameValue] = useState("");
   const [settings, setSettings] = useState<WorkspaceSettings>(carriedDraft?.settings ?? {});
   const [nameError, setNameError] = useState<string | undefined>(undefined);
+  // A name another workspace has (#8955): shown on the field at once and
+  // blocks Save, as a connection's duplicate name does.
+  const allWorkspaces = useAppStore((s) => s.workspaces);
+  const nameTaken = workspaceNameError(allWorkspaces, meta.workspaceId ?? null, name);
   const nameInputRef = useRef<HTMLInputElement>(null);
   // Carried through unchanged so editing a multi-window workspace keeps its windows.
   const [windows, setWindows] = useState<WorkspaceWindowDef[] | undefined>(undefined);
@@ -324,10 +331,22 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
     return true;
   }, [name]);
 
+  // Save needs a name no other workspace has (#8955). Like the connection
+  // editor, Save stays focusable but aria-disabled, and a click says why.
+  const canSave = name.trim() !== "" && !nameTaken;
+  const refusedSave = useRefusedSave(canSave);
+  const markSaveRefused = refusedSave.markRefused;
+  /** A refused Save: say so in the footer and go to the name. */
+  const refuseSave = useCallback(() => {
+    markSaveRefused();
+    if (!flagMissingName()) nameInputRef.current?.focus();
+  }, [markSaveRefused, flagMissingName]);
+
   const handleSave = useCallback(
     async (options?: { replaceUnloaded?: boolean }) => {
       // Callers check the name first; a missing one never saves as "Untitled".
       if (flagMissingName()) throw new Error(NAME_REQUIRED);
+      if (nameTaken) throw new Error(nameTaken);
       // A saved workspace that never loaded is not written from this draft
       // unless the user confirmed replacing it (#8958); the store refuses too.
       if (unloadedExisting && !options?.replaceUnloaded) {
@@ -377,6 +396,7 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
       windows,
       saveWorkspace,
       flagMissingName,
+      nameTaken,
       closeTab,
       rootPanel,
       tabId,
@@ -386,12 +406,36 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
   // Save from the form: a carried draft over a workspace that never loaded
   // asks before it replaces the stored one (#8958).
   const requestSave = useCallback(() => {
+    if (!canSave) {
+      refuseSave();
+      return undefined;
+    }
     if (unloadedExisting) {
       setConfirmReplaceOpen(true);
       return undefined;
     }
     return handleSave();
-  }, [unloadedExisting, handleSave]);
+  }, [canSave, refuseSave, unloadedExisting, handleSave]);
+
+  /**
+   * Why Save cannot save, in the connection editor's words (#8955): a missing
+   * name is "Still needed: a name" with its link, a taken one is said in full.
+   */
+  const renderSaveBlocker = (
+    lead: string | undefined,
+    onGoToField: () => void,
+    testIdPrefix: string
+  ) =>
+    !name.trim() ? (
+      <StillNeededMessage
+        lead={lead}
+        fields={[{ key: "name", label: t("server.editor.missing.name") }]}
+        onGoToField={onGoToField}
+        testIdPrefix={testIdPrefix}
+      />
+    ) : nameTaken ? (
+      `Not saved: Name: ${nameTaken}`
+    ) : null;
 
   // Report unsaved edits like ConnectionEditor does, so the tab-bar close guard
   // and every bulk close (panel, group, window) see this tab as dirty.
@@ -462,7 +506,7 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
       onSaveAndClose={async () => {
         // No name yet (#8893): leave the prompt and go to the name field, as
         // the connection editor does (#8886), instead of an error toast.
-        if (!name.trim()) return leaveUnsavedDialog(stopAsking, flagMissingName);
+        if (!canSave) return leaveUnsavedDialog(stopAsking, refuseSave);
         // A carried draft over a workspace that never loaded: ask before
         // replacing the stored one (#8958).
         if (unloadedExisting) {
@@ -475,10 +519,14 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
         await handleSave();
         stopAsking();
       }}
-      saveBlocked={unsavedSaveBlocked(
-        name.trim() ? [] : [{ key: "name", label: t("server.editor.missing.name") }],
-        () => leaveUnsavedDialog(stopAsking, flagMissingName)
-      )}
+      saveBlocked={
+        nameTaken
+          ? renderSaveBlocker(undefined, refuseSave, "unsaved-changes-still-needed-")
+          : unsavedSaveBlocked(
+              name.trim() ? [] : [{ key: "name", label: t("server.editor.missing.name") }],
+              () => leaveUnsavedDialog(stopAsking, flagMissingName)
+            )
+      }
     />
   );
 
@@ -549,6 +597,12 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
         testId="workspace-editor"
         isVisible
         title={meta.workspaceId ? "Edit workspace" : "New workspace"}
+        // Why Save is refused once clicked; a missing name is said before (#8955).
+        note={
+          refusedSave.refused || !name.trim()
+            ? renderSaveBlocker(refusedSave.lead, refuseSave, "workspace-editor-still-needed-")
+            : null
+        }
         actions={
           <>
             <Button variant="secondary" onClick={handleCancel} data-testid="workspace-cancel-btn">
@@ -556,8 +610,10 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
             </Button>
             <Button
               variant="primary"
-              // A missing name is shown on the field, not as an error toast.
-              onClick={() => (flagMissingName() ? undefined : requestSave())}
+              // A missing or taken name is shown on the field, not as an error toast.
+              onClick={requestSave}
+              aria-disabled={!canSave}
+              data-invalid={!canSave || undefined}
               data-testid="workspace-save-btn"
             >
               Save
@@ -576,7 +632,7 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
           label="Name"
           htmlFor="ws-name"
           required
-          error={nameError}
+          error={nameError ?? nameTaken ?? undefined}
           className="workspace-editor__field"
         >
           <Input

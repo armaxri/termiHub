@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode } from "react";
 import {
+  ALargeSmall,
   ClipboardCopy,
   Eraser,
   FileDown,
@@ -9,10 +10,19 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
+  ScrollText,
   type LucideIcon,
 } from "lucide-react";
-import { MenuCheckboxItem, MenuItem, MenuSeparator, StopIcon } from "@/components/ui";
-import { t } from "@/i18n/catalog";
+import {
+  MenuCheckboxItem,
+  MenuItem,
+  MenuSeparator,
+  MenuSub,
+  MenuSubContent,
+  MenuSubTrigger,
+  StopIcon,
+} from "@/components/ui";
+import { t, tf } from "@/i18n/catalog";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { actionMenuEntry } from "@/services/actionLabel";
@@ -151,8 +161,13 @@ export interface TerminalTabMenuInput extends Pick<
   onIncreaseTextSize?: () => void;
   /** Make this terminal's text 1 px smaller, for this session (#8835). */
   onDecreaseTextSize?: () => void;
-  /** Back to the setting's text size; given only while the tab differs from it. */
+  /**
+   * Back to the setting's text size; given only while the tab differs from it.
+   * Without it the submenu's Reset row is shown disabled (#8978).
+   */
   onResetTextSize?: () => void;
+  /** The tab's own text size in px while it differs from the setting (#8978). */
+  textSizeOverride?: number;
   horizontalScrolling?: boolean;
   onToggleHorizontalScrolling?: () => void;
   /** Maximize the tab over the window, or restore it (#8864). */
@@ -175,6 +190,8 @@ export type TabMenuEntry =
       icon: LucideIcon;
       /** The key hint from the one keymap; `null` when the action has none. */
       shortcut?: string | null;
+      /** Shown but not selectable (a submenu's Reset with nothing to reset). */
+      disabled?: boolean;
       onSelect: () => void;
     }
   | {
@@ -186,8 +203,24 @@ export type TabMenuEntry =
       onSelect: () => void;
     }
   | { kind: "separator" }
+  /**
+   * One row that opens a submenu of items (#8978): the shared `MenuSub`, so
+   * a group of related actions costs one row of a long menu.
+   */
+  | {
+      kind: "submenu";
+      testId: string;
+      label: string;
+      icon: LucideIcon;
+      /** Trailing secondary text on the row (the tab's own text size). */
+      hint?: string;
+      items: TabMenuItemEntry[];
+    }
   /** A shared section that renders its own items (rename, colour, close, move). */
   | { kind: "node"; key: string; node: ReactNode };
+
+/** A plain item row, as a submenu holds them. */
+export type TabMenuItemEntry = Extract<TabMenuEntry, { kind: "item" }>;
 
 /**
  * The ordered item list of a terminal tab's menu (#7928). Items whose action
@@ -266,8 +299,11 @@ export function terminalTabMenuItems(input: TerminalTabMenuInput): TabMenuEntry[
     });
   }
 
+  // The view of the tab (#8978), one group: Maximize panel (#8864), then for a
+  // terminal Text size ▸ (#8835; three rows of their own pushed the Close items
+  // below the fold at the minimum window) and Horizontal scrolling.
+  sep();
   if (input.onToggleMaximize) {
-    sep();
     entries.push({
       kind: "node",
       key: "maximize",
@@ -279,38 +315,42 @@ export function terminalTabMenuItems(input: TerminalTabMenuInput): TabMenuEntry[
       ),
     });
   }
+  if (input.onIncreaseTextSize && input.onDecreaseTextSize) {
+    entries.push(
+      textSizeSubmenu(
+        input.onIncreaseTextSize,
+        input.onDecreaseTextSize,
+        input.onResetTextSize,
+        input.textSizeOverride
+      )
+    );
+  }
+  if (input.onToggleHorizontalScrolling) {
+    entries.push({
+      kind: "check",
+      testId: "tab-context-horizontal-scroll",
+      label: "Horizontal scrolling",
+      checked: input.horizontalScrolling ?? false,
+      onSelect: input.onToggleHorizontalScrolling,
+    });
+  }
 
   if (input.moveSection) {
     sep();
     entries.push({ kind: "node", key: "move", node: input.moveSection });
   }
 
+  // The terminal's output (#8978): Copy all, Save to file… and Open in editor
+  // share one "Output ▸" row, so the menus fit the minimum window whole.
   sep();
-  if (input.onSave) {
+  const outputItems = terminalOutputItems(input);
+  if (outputItems.length > 0) {
     entries.push({
-      kind: "item",
-      testId: "tab-context-save",
-      label: "Save to file…",
-      icon: FileDown,
-      onSelect: input.onSave,
-    });
-  }
-  if (input.onOpenInEditor) {
-    entries.push({
-      kind: "item",
-      testId: "tab-context-open-in-editor",
-      label: "Open in editor",
-      icon: FileSearch,
-      onSelect: input.onOpenInEditor,
-    });
-  }
-  if (input.onCopyAll) {
-    entries.push({
-      kind: "item",
-      testId: "tab-context-copy",
-      label: "Copy all",
-      icon: ClipboardCopy,
-      onSelect: input.onCopyAll,
+      kind: "submenu",
+      testId: "tab-context-output",
+      label: t("terminal.output.menu"),
+      icon: ScrollText,
+      items: outputItems,
     });
   }
   if (input.onClear) {
@@ -329,36 +369,6 @@ export function terminalTabMenuItems(input: TerminalTabMenuInput): TabMenuEntry[
       icon: ListRestart,
       ...actionMenuEntry("reset-terminal"),
       onSelect: input.onReset,
-    });
-  }
-
-  // Text size (#8835): the Cmd/Ctrl + = / - / 0 actions, named and keyed as in
-  // the palette. Reset only while the tab differs from the setting.
-  sep();
-  const textSizeRows: [string, string, (() => void) | undefined][] = [
-    ["tab-context-text-bigger", "increase-terminal-text", input.onIncreaseTextSize],
-    ["tab-context-text-smaller", "decrease-terminal-text", input.onDecreaseTextSize],
-    ["tab-context-text-reset", "reset-terminal-text", input.onResetTextSize],
-  ];
-  for (const [testId, action, onSelect] of textSizeRows) {
-    if (!onSelect) continue;
-    entries.push({
-      kind: "item",
-      testId,
-      icon: commandIcon(action),
-      ...actionMenuEntry(action),
-      onSelect,
-    });
-  }
-
-  if (input.onToggleHorizontalScrolling) {
-    sep();
-    entries.push({
-      kind: "check",
-      testId: "tab-context-horizontal-scroll",
-      label: "Horizontal scrolling",
-      checked: input.horizontalScrolling ?? false,
-      onSelect: input.onToggleHorizontalScrolling,
     });
   }
 
@@ -390,6 +400,72 @@ export function terminalTabMenuItems(input: TerminalTabMenuInput): TabMenuEntry[
     });
   }
   return entries;
+}
+
+/** The items of the Output submenu (#8978); those whose action is not given are left out. */
+function terminalOutputItems(input: TerminalTabMenuInput): TabMenuItemEntry[] {
+  const rows: [string, string, LucideIcon, (() => void) | undefined][] = [
+    ["tab-context-copy", "Copy all", ClipboardCopy, input.onCopyAll],
+    ["tab-context-save", "Save to file…", FileDown, input.onSave],
+    ["tab-context-open-in-editor", "Open in editor", FileSearch, input.onOpenInEditor],
+  ];
+  return rows.flatMap(([testId, label, icon, onSelect]) =>
+    onSelect ? [{ kind: "item" as const, testId, label, icon, onSelect }] : []
+  );
+}
+
+/** The rows of the Text size submenu (#8978): test id and palette action. */
+export const TEXT_SIZE_SUBMENU_ROWS = [
+  { testId: "tab-context-text-bigger", action: "increase-terminal-text" },
+  { testId: "tab-context-text-smaller", action: "decrease-terminal-text" },
+  { testId: "tab-context-text-reset", action: "reset-terminal-text" },
+] as const;
+
+/**
+ * "Text size ▸" (#8978): the Cmd/Ctrl + = / - / 0 actions of one tab, named
+ * and keyed as in the palette. The row names the tab's own size while it
+ * differs from the setting; Reset stays in place, disabled, while it does not.
+ */
+function textSizeSubmenu(
+  onIncrease: () => void,
+  onDecrease: () => void,
+  onReset: (() => void) | undefined,
+  override: number | undefined
+): TabMenuEntry {
+  const handlers = [onIncrease, onDecrease, onReset];
+  return {
+    kind: "submenu",
+    testId: "tab-context-text-size",
+    label: t("terminal.textSize.menu"),
+    icon: ALargeSmall,
+    hint: override != null ? tf("terminal.textSize.badge", { size: override }) : undefined,
+    items: TEXT_SIZE_SUBMENU_ROWS.map(({ testId, action }, i) => {
+      const onSelect = handlers[i];
+      return {
+        kind: "item",
+        testId,
+        icon: commandIcon(action),
+        ...actionMenuEntry(action),
+        disabled: !onSelect,
+        onSelect: () => onSelect?.(),
+      };
+    }),
+  };
+}
+
+/** One item row of a tab menu or of one of its submenus. */
+function TabMenuItemRow({ entry }: { entry: TabMenuItemEntry }) {
+  const Icon = entry.icon;
+  return (
+    <MenuItem
+      shortcut={entry.shortcut ?? undefined}
+      disabled={entry.disabled}
+      onSelect={() => entry.onSelect()}
+      data-testid={entry.testId}
+    >
+      <Icon size={ICON_SIZE.sm} /> {entry.label}
+    </MenuItem>
+  );
 }
 
 /** Drop leading, trailing and doubled separators. */
@@ -427,17 +503,25 @@ export function TabMenuEntries({ entries }: { entries: readonly TabMenuEntry[] }
               </MenuCheckboxItem>
             );
           }
-          case "item": {
+          case "item":
+            return <TabMenuItemRow key={entry.testId} entry={entry} />;
+          case "submenu": {
             const Icon = entry.icon;
             return (
-              <MenuItem
-                key={entry.testId}
-                shortcut={entry.shortcut ?? undefined}
-                onSelect={() => entry.onSelect()}
-                data-testid={entry.testId}
-              >
-                <Icon size={ICON_SIZE.sm} /> {entry.label}
-              </MenuItem>
+              <MenuSub key={entry.testId}>
+                <MenuSubTrigger
+                  icon={<Icon size={ICON_SIZE.sm} />}
+                  hint={entry.hint}
+                  data-testid={entry.testId}
+                >
+                  {entry.label}
+                </MenuSubTrigger>
+                <MenuSubContent sideOffset={4} data-testid={`${entry.testId}-submenu`}>
+                  {entry.items.map((item) => (
+                    <TabMenuItemRow key={item.testId} entry={item} />
+                  ))}
+                </MenuSubContent>
+              </MenuSub>
             );
           }
         }

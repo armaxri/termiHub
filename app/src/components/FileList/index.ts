@@ -24,7 +24,7 @@ export type {
   FileDropJudge,
   FileRowDnd,
 } from "./fileListDnd";
-export { FileDragChip } from "./FileDragChip";
+export { FileDragChip, FileDropRefusal } from "./FileDragChip";
 export { useFileDragTarget } from "./useFileDragTarget";
 export { registerTerminalFileDropTarget } from "./fileTerminalDrop";
 export type { FileRowHost, TerminalHost } from "./fileTerminalDrop";

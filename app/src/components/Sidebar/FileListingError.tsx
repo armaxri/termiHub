@@ -1,6 +1,5 @@
 import { X } from "lucide-react";
 import { Button } from "@/components/ui";
-import { ReconnectAndRetryButton } from "@/components/FileEditor/ReconnectAndRetryButton";
 import { isConnectionLostFailure } from "@/utils/fileOpError";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
@@ -30,11 +29,6 @@ interface FileBrowserErrorActionsProps {
    * dismissing keeps that folder's listing.
    */
   currentFolder?: string;
-  /**
-   * Reconnect the session, then list again (#8930). When given, it replaces
-   * Retry as the primary action: the cause is a lost connection.
-   */
-  onReconnect?: () => void;
 }
 
 /**
@@ -53,18 +47,9 @@ export function FileBrowserErrorActions({
   testIdPrefix,
   permanent = false,
   currentFolder,
-  onReconnect,
 }: FileBrowserErrorActionsProps) {
   const stepBackLeads = permanent && onDismiss !== undefined;
-  // A lost connection: Retry would fail again while the link is down, so the
-  // one action that helps leads, as on the editor's failed open (#8314).
-  const retry = onReconnect ? (
-    <ReconnectAndRetryButton
-      onClick={onReconnect}
-      title="Reconnect the session, then list this folder again"
-      testId={`${testIdPrefix}-reconnect`}
-    />
-  ) : (
+  const retry = (
     <Button
       variant={stepBackLeads ? "ghost" : "secondary"}
       size="sm"
@@ -123,17 +108,20 @@ export interface FileListingErrorProps {
    */
   currentFolder?: string;
   /**
-   * Reconnect the session, then list again (#8930). Offered as "Reconnect
-   * and retry" in place of Retry when the error says the connection was lost.
+   * The surface's lost-link line (`SessionLinkLine`) is showing (#8996).
+   * It already names a dropped session and offers its way back, so a listing
+   * that failed for a lost connection shows no second notice. Other causes
+   * still show.
    */
-  onReconnect?: (() => void) | null;
+  sessionLineShown?: boolean;
 }
 
 /**
  * A file listing's failure block: the failure glyph in the failure tone, the
  * reason, the "Retry won't help…" hint when the cause is permanent (#6522),
- * then Retry ("Reconnect and retry" for a lost connection the surface can
- * reconnect, #8930) and Close. The sidebar file browser, each transfer-view pane and
+ * then Retry and Close. A lost connection while the surface's lost-link line
+ * shows renders nothing: the line names it once, with its one Reconnect
+ * (#8996). The sidebar file browser, each transfer-view pane and
  * the remote desktop's "Upload to folder" picker (#8479) render this one
  * block (#8389), so a failed listing looks the same everywhere.
  */
@@ -144,10 +132,10 @@ export function FileListingError({
   testIdPrefix,
   "data-testid": testId,
   currentFolder,
-  onReconnect,
+  sessionLineShown = false,
 }: FileListingErrorProps) {
+  if (sessionLineShown && isConnectionLostFailure(error)) return null;
   const hint = permanentFailureHint(error);
-  const reconnect = onReconnect && isConnectionLostFailure(error) ? onReconnect : undefined;
   return (
     <div className="file-browser__error" role="alert" data-testid={testId}>
       <div className="file-browser__error-message">
@@ -170,7 +158,6 @@ export function FileListingError({
         testIdPrefix={testIdPrefix}
         permanent={hint !== null}
         currentFolder={currentFolder}
-        onReconnect={reconnect}
       />
     </div>
   );

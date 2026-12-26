@@ -27,7 +27,8 @@ export interface ConnectionsNewMenuProps {
  * entry names what it creates. The test ids are the ones the icons had, so the
  * harness keeps finding them once the menu is open. It holds only new things:
  * import and export sit in the toolbar's "…" (#8178). "New terminal" opens
- * the local shell choices, the same rows as the tab bar's "+ ▾" (#8845).
+ * the local shell choices, the same rows as the tab bar's "+ ▾" (#8845), its empty-state row
+ * included: the submenu opens even while the list is empty (#8979).
  */
 export function connectionsNewAction({
   onNewConnection,
@@ -67,7 +68,6 @@ export function connectionsNewAction({
         label: FIRST_STEP_ACTIONS.newTerminal.label,
         icon: <FIRST_STEP_ACTIONS.newTerminal.icon size={ICON_SIZE.sm} />,
         entries: shellChoiceMenuEntries(shellChoices, onNewTerminal, "connection-list-new-shell"),
-        disabled: shellChoices.choices.length === 0,
         testId: "connection-list-new-terminal",
         contentTestId: "connection-list-new-terminal-menu",
       },

@@ -62,6 +62,7 @@ import type { WorkspaceSaveResult } from "@/components/WorkspaceSidebar/workspac
 import { announceSkippedRestoreTabs, shownGroupIndex } from "../restoredLayout";
 import { quoteName } from "@/utils/joinWords";
 import { assessLayoutReplace, type LayoutLoss } from "@/utils/layoutReplaceGuard";
+import { openLayoutKey, workspaceLayoutKey } from "@/utils/workspaceLayoutKey";
 
 /** A workspace launch waiting on confirmation, and what it would lose (#8542). */
 export interface PendingWorkspaceLaunch {
@@ -465,6 +466,13 @@ export const createLayoutPersistenceSlice: StateCreator<
           tabColors: { ...get().tabColors, ...outcome.tabColors },
           tabTerminalOptions: { ...get().tabTerminalOptions, ...outcome.tabTerminalOptions },
         });
+        // What the open tabs are compared with to say "changed" (#8956).
+        set({
+          activeWorkspaceBaseline: {
+            id: definition.id,
+            key: openLayoutKey(curLayout(), currentConnectionsView().connections, get().tabColors),
+          },
+        });
         announceSkippedRestoreTabs(outcome.skipped);
         // #1146: register the placed tabs as a cohort so a single
         // summary toast fires once every tab has connected or failed.
@@ -493,6 +501,8 @@ export const createLayoutPersistenceSlice: StateCreator<
         // main window). Full scope aggregates every open window (#1905/#1925) so a
         // saved multi-window layout restores its window arrangement.
         let stampedGroups: WorkspaceTabGroupDef[];
+        // This window's groups as saved, keyed for the "changed" state (#8956).
+        let savedKey: string;
         let windows: WorkspaceWindowDef[] | undefined;
         const capturedGroups = scope === "active" && activeGroup ? [activeGroup] : state.tabGroups;
         // The open tabs a workspace cannot hold (Settings, …), named in the
@@ -512,6 +522,7 @@ export const createLayoutPersistenceSlice: StateCreator<
             currentConnectionsView().connections,
             { tabColors: get().tabColors, activePanelId: state.activePanelId }
           );
+          savedKey = workspaceLayoutKey(tabGroups);
           stampedGroups = stampWindowId(tabGroups, currentWindowLabel());
           windows = buildWindowsMeta(stampedGroups);
         } else {
@@ -522,6 +533,7 @@ export const createLayoutPersistenceSlice: StateCreator<
             currentConnectionsView().connections,
             { tabColors: get().tabColors, activePanelId: state.activePanelId }
           );
+          savedKey = workspaceLayoutKey(tabGroups);
           const activeGroupIndex = Math.max(
             0,
             state.tabGroups.findIndex((g) => g.id === state.activeTabGroupId)
@@ -546,7 +558,7 @@ export const createLayoutPersistenceSlice: StateCreator<
           ...(settings ? { settings } : {}),
         });
         await get().loadWorkspaces();
-        set({ activeWorkspaceName: name });
+        set({ activeWorkspaceName: name, activeWorkspaceBaseline: { id, key: savedKey } });
         await activateWorkspace(id);
         const tabCount = stampedGroups.reduce((n, g) => n + countWorkspaceTabs(g.layout), 0);
         return { id, name, tabCount, skippedTabs };

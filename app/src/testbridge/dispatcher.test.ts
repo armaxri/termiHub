@@ -120,6 +120,26 @@ describe("dispatchCommand", () => {
     });
   });
 
+  describe("getFocused", () => {
+    it("returns the focused element's testid and tag", async () => {
+      const { deps, container } = setup(`<button data-testid="ctl">x</button>`);
+      (container.querySelector("button") as HTMLButtonElement).focus();
+      const res = await dispatchCommand({ action: "getFocused" }, deps);
+      expect(res).toEqual({
+        ok: true,
+        action: "getFocused",
+        value: { testId: "ctl", tag: "button" },
+      });
+    });
+
+    it("returns a null testid when the focus is on the body", async () => {
+      const { deps } = setup(`<button data-testid="ctl">x</button>`);
+      (document.activeElement as HTMLElement | null)?.blur();
+      const res = await dispatchCommand({ action: "getFocused" }, deps);
+      expect(res).toEqual({ ok: true, action: "getFocused", value: { testId: null, tag: "body" } });
+    });
+  });
+
   describe("getComputedStyle", () => {
     it("reads a computed property of an element by testId", async () => {
       const { deps, container } = setup(`<div data-testid="handle"></div>`);

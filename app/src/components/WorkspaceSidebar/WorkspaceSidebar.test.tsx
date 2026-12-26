@@ -267,6 +267,46 @@ describe("WorkspaceSidebar", () => {
     );
   });
 
+  // #8955: a name another workspace has, in any case or with spaces around it,
+  // is refused in place with the reason; the workspace's own name is not.
+  it.each(["Production", "  production  ", "PRODUCTION"])(
+    "refuses renaming to the taken name %j (#8955)",
+    async (typed) => {
+      const saveWorkspaceToBackend = vi.fn().mockResolvedValue(undefined);
+      useAppStore.setState({ workspaces: sampleWorkspaces, saveWorkspaceToBackend });
+      act(() => {
+        root.render(withTooltip(<WorkspaceSidebar />));
+      });
+      pressOnRow(query("workspace-item-ws-1")!, "F2");
+      typeIn(renameField()!, typed);
+      keyDown(renameField()!, "Enter");
+      await flush();
+      await flush();
+      expect(saveWorkspaceToBackend).not.toHaveBeenCalled();
+      expect(renameField()).not.toBeNull();
+      expect(query("inline-rename-error")?.textContent).toContain(
+        `A workspace named “${typed.trim()}” already exists.`
+      );
+    }
+  );
+
+  it("accepts the workspace's own name in another case (#8955)", async () => {
+    const saveWorkspaceToBackend = vi.fn().mockResolvedValue(undefined);
+    useAppStore.setState({ workspaces: sampleWorkspaces, saveWorkspaceToBackend });
+    act(() => {
+      root.render(withTooltip(<WorkspaceSidebar />));
+    });
+    pressOnRow(query("workspace-item-ws-1")!, "F2");
+    typeIn(renameField()!, "dev setup");
+    keyDown(renameField()!, "Enter");
+    await flush();
+    await flush();
+    expect(query("inline-rename-error")).toBeNull();
+    expect(saveWorkspaceToBackend).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "ws-1", name: "dev setup" })
+    );
+  });
+
   it("deletes with the Delete key through the shared confirmation (#7908)", () => {
     useAppStore.setState({ workspaces: [sampleWorkspaces[0]] });
     act(() => {

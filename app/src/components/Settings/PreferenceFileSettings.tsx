@@ -21,7 +21,8 @@ export const THEME_EXPORT_NEEDS_CUSTOM_HINT =
  * Settings ▸ Import & migration ▸ your preferences (#8914): settings only,
  * keyboard shortcuts and themes, beside connections, automations and
  * workspaces. Each row runs the same code as its home page: the settings row
- * opens Back up and Restore with only Settings ticked, the shortcut row shares
+ * opens Back up and Restore with only Settings ticked, worded as "Export
+ * settings" / "Import settings" (#8987), the shortcut row shares
  * Keyboard's handlers (with the #8911 preview) and the theme row shares
  * Appearance's.
  */
@@ -159,11 +160,13 @@ export function PreferenceFileSettings() {
         open={backupOpen}
         onOpenChange={setBackupOpen}
         preset={SETTINGS_ONLY_SECTIONS}
+        purpose="settings"
       />
       <BackupRestoreDialog
         open={restoreOpen}
         onOpenChange={setRestoreOpen}
         preset={SETTINGS_ONLY_SECTIONS}
+        purpose="settings"
       />
     </>
   );

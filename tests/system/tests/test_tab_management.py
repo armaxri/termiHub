@@ -66,7 +66,7 @@ class TestTabManagement(TerminalUi, TabsUi, SystemTest):
         tab = self.tab_ids()[0]
         self.driver.context_menu(f"tab-{tab}")
         self.wait(lambda: self.driver.exists("tab-context-rename"), what="the tab context menu")
-        assert self.driver.exists("tab-context-save")
+        assert self.driver.exists("tab-context-output")
         assert self.driver.exists("tab-context-set-color")
         self.driver.press_key("Escape")
 
