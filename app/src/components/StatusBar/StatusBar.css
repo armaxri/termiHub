@@ -509,6 +509,55 @@
   font-size: var(--font-size-sm);
 }
 
+/* The window's span: "Last 3 min · every 2 s" (#9207). */
+.monitoring-history__span {
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+/* A View history chart: scale label, point marker, time axis (#9207). */
+.metric-history {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xxs);
+}
+
+/* The top border is the top of the y scale the label above names. */
+.metric-history__plot {
+  position: relative;
+  border-top: 1px dashed var(--border-primary);
+  cursor: crosshair;
+}
+
+.metric-history__scale {
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.metric-history__marker {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background-color: var(--text-secondary);
+  pointer-events: none;
+}
+
+.metric-history__axis {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--spacing-md);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.metric-history__readout {
+  color: var(--text-primary);
+}
+
 /* Said once above the list when metrics have one reading (#8441). */
 .monitoring-history__note {
   display: flex;
