@@ -162,7 +162,8 @@ async function settle(page: Page): Promise<void> {
 async function boot(
   page: Page,
   entry: Record<string, unknown>,
-  others: Record<string, unknown>[] = []
+  others: Record<string, unknown>[] = [],
+  cpuSeries: number[] = []
 ): Promise<void> {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.addInitScript(() => {
@@ -172,7 +173,7 @@ async function boot(
   await page.waitForFunction(() => window.__visual !== undefined);
   await page.locator(id("sidebar")).waitFor();
   await page.evaluate(
-    ({ host, key, stats, patch, extra }) => {
+    ({ host, key, stats, patch, extra, cpu }) => {
       const monitor = {
         key,
         host,
@@ -187,9 +188,17 @@ async function boot(
         intervalMs: 2000,
         ...patch,
       };
-      const history = monitor.stats
-        ? [1, 2, 3, 4, 5].map((sampleCount) => ({ sampleCount, stats }))
-        : [];
+      // A CPU series (#9207) gives View history a shape; otherwise 5 flat samples.
+      const shaped = (cpuUsagePercent: number, i: number) => ({
+        ...stats,
+        cpuUsagePercent,
+        netRxBytesPerSec: stats.netRxBytesPerSec * (0.5 + (i % 7) / 7),
+      });
+      const history = !monitor.stats
+        ? []
+        : cpu.length > 0
+          ? cpu.map((v, i) => ({ sampleCount: i + 1, stats: shaped(v, i) }))
+          : [1, 2, 3, 4, 5].map((sampleCount) => ({ sampleCount, stats }));
       window.__visual.setMonitors({
         monitors: {
           [key]: monitor,
@@ -209,7 +218,7 @@ async function boot(
         { contentType: "terminal", sessionId: key }
       );
     },
-    { host: HOST, key: BUSY_SESSION_ID, stats: STATS, patch: entry, extra: others }
+    { host: HOST, key: BUSY_SESSION_ID, stats: STATS, patch: entry, extra: others, cpu: cpuSeries }
   );
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   await settle(page);
@@ -233,6 +242,13 @@ test.beforeAll(() => {
           situation:
             "A background host's monitor went offline: its toast and the monitoring-attention chip (#9206).",
           screenshots: WINDOWS.map((w) => `background-attention--bar--${w.width}x${w.height}.png`),
+        },
+        {
+          name: "history--dialog",
+          situation:
+            "View history with 45 readings at 2 s: the span, each scale, latest/peak/avg, " +
+            "and the CPU read-out on a point (#9207).",
+          screenshots: WINDOWS.map((w) => `history--dialog--${w.width}x${w.height}.png`),
         },
       ],
       null,
@@ -356,6 +372,35 @@ for (const viewport of WINDOWS) {
         await page.screenshot({ path: join(DIR, `${name}--menu--${size}.png`) });
       });
     }
+
+    // #9207: View history says its span, its scales, peak and average, and
+    // reads out a point from the keyboard.
+    test("history dialog", async ({ page }) => {
+      const cpu = Array.from({ length: 45 }, (_, i) => (i === 30 ? 92 : 20 + ((i * 7) % 30)));
+      await boot(page, { ...live, sampleCount: cpu.length }, [], cpu);
+      await page.locator(inBar("monitoring-host")).first().click();
+      await page.locator(id("monitoring-history-open")).click();
+      const panel = page.locator(id("monitoring-history-panel"));
+      await panel.waitFor();
+      await expect(panel.locator(id("monitoring-history-span"))).toHaveText(
+        "Last 1.5 min · every 2 s"
+      );
+      await expect(panel.locator(id("monitoring-history-cpu"))).toContainText("peak 92%");
+      await expect(panel.locator(id("monitoring-history-cpu-scale"))).toHaveText("100%");
+      await expect(panel.locator(id("monitoring-history-netRx-scale"))).toHaveText(/^max /);
+      await expect(panel.locator(id("monitoring-history-cpu-summary"))).toContainText(
+        "CPU over the last 1.5 min"
+      );
+      const chart = panel.locator(id("monitoring-history-cpu-chart"));
+      await chart.focus();
+      await page.keyboard.press("Home");
+      for (let i = 0; i < 30; i += 1) await page.keyboard.press("ArrowRight");
+      await expect(panel.locator(id("monitoring-history-cpu-readout"))).toHaveText(
+        "CPU 92% · 28 s ago"
+      );
+      await settle(page);
+      await page.screenshot({ path: join(DIR, `history--dialog--${size}.png`) });
+    });
 
     // #9206: a background host that goes offline gets the attention chip.
     test("background host needs a look", async ({ page }) => {
