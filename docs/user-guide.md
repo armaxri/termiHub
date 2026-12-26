@@ -330,9 +330,10 @@ Open terminals appear as tabs with type-specific icons and optional colored bord
   **Rename** in its menu. <kbd>Enter</kbd> or clicking elsewhere saves, <kbd>Escape</kbd> cancels,
   and an empty name brings back the tab's own name (the connection's). A zoomed tab, which has no
   tab strip, renames in a small dialog.
-- **Right-click** a tab for its menu: Rename, Pin tab (Unpin tab on a pinned one), Run automation…, End session (or
-  Disconnect), the Move items, Save to file…, Open in editor, Copy all, Clear terminal, Reset
-  terminal, the text size items, Horizontal scrolling, Set color… and the Close items.
+- **Right-click** a tab for its menu: Rename, Pin tab (Unpin tab on a pinned one), Run
+  automation…, End session (or Disconnect), Maximize panel, **Text size ▸**, Horizontal scrolling,
+  the Move items, **Output ▸** (Copy all, Save to file…, Open in editor), Clear terminal, Reset
+  terminal, Set color… and the Close items. The terminal's right-click menu shows the same items.
 - **Clear terminal** removes the scrollback and the output above the prompt, and moves the prompt
   line (with anything typed on it) to the top. While a full-screen program such as vim, htop or
   less is running, Clear leaves its screen alone and says so.
@@ -340,13 +341,14 @@ Open terminals appear as tabs with type-specific icons and optional colored bord
   text, a stuck mouse mode, a hidden cursor or a full-screen program's screen left behind. It keeps
   the scrollback and the session, and asks the program to redraw. It is also in the command
   palette, and can be given a shortcut under **Settings → Keyboard**.
-- **Text size**: **Increase terminal text size** and **Decrease terminal text size** in the tab
-  menu and the terminal's right-click menu change that tab's text size by 1 px for this session, as
-  `Cmd+=` / `Cmd+-` (macOS) or `Ctrl+=` / `Ctrl+-` (Windows, Linux) do. `Cmd`+wheel (macOS),
-  `Ctrl`+wheel (Windows, Linux) and a trackpad pinch over the terminal do the same, unless the
-  program in it uses the mouse (tmux, vim with mouse on), which then gets the wheel. While a tab's
-  size differs from the setting, the tab shows it ("13 px"); hover it for the reset key, click it
-  or choose **Reset terminal text size** in the menu to go back.
+- **Text size**: **Increase terminal text size** and **Decrease terminal text size** under **Text
+  size ▸** in the tab menu and the terminal's right-click menu change that tab's text size by 1 px
+  for this session, as `Cmd+=` / `Cmd+-` (macOS) or `Ctrl+=` / `Ctrl+-` (Windows, Linux) do.
+  `Cmd`+wheel (macOS), `Ctrl`+wheel (Windows, Linux) and a trackpad pinch over the terminal do the
+  same, unless the program in it uses the mouse (tmux, vim with mouse on), which then gets the
+  wheel. While a tab's size differs from the setting, the tab and the **Text size** row show it ("13 px"); hover the
+  tab's mark for the reset key, click it or choose **Reset terminal text size** under **Text
+  size ▸** to go back (it is greyed out while the tab follows the setting).
 - **Pinned tabs** stay at the start of the strip with a pin instead of the close X. When the strip
   is crowded, they shrink to their icon and a short part of their name (`api`, `db…pr`) that tells
   them apart. Hover a pinned tab for its full name, its state and how to unpin it: **Unpin tab** in

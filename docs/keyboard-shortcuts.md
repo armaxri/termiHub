@@ -95,6 +95,8 @@ terminal**; the same keys with <kbd>Shift</kbd> change the **interface size**
   The new size shows briefly in the terminal's bottom-right corner, above the
   **Latest output** pill when that is shown. While the size differs from the
   setting, it also names the reset key ("Text 15 px · Ctrl+0 resets").
+- The same three actions are under **Text size ▸** in the tab menu and the
+  terminal's right-click menu, which shows the tab's size while it differs.
 - `Cmd`+wheel (macOS), `Ctrl`+wheel (Windows, Linux) and a trackpad pinch over a
   terminal step its text size the same way: wheel up or pinch out for bigger. While
   the program in the terminal has mouse reporting on (tmux, vim with mouse on), the
