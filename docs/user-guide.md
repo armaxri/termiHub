@@ -1193,10 +1193,12 @@ interrupts a session.
   each part of the interface (backgrounds, activity bar, sidebar and tabs, text, borders and
   accent, status, indicators, terminal, the 16 ANSI colors, scrollbar). Changes preview live;
   **Cancel** goes back to the previous theme.
-- With a custom theme selected, **Edit**, **Export** (a `.json` file) and **Delete** appear.
-  Deleting the theme in use switches to Dark.
-- **Import** adds a theme from a `.json` file. A name that already exists gets a "(2)" suffix;
-  invalid colors fall back to the base theme's, with a warning.
+- With a custom theme selected, **Edit** and **Delete** appear. Deleting the theme in use
+  switches to Dark.
+- **Import / export themes**, the same row as on **Settings → Import & migration**:
+  **Import theme…** adds a theme from a `.json` file. A name that already exists gets a "(2)"
+  suffix; invalid colors fall back to the base theme's, with a warning. **Export theme…** saves
+  the custom theme in use; with a built-in theme it is off and says why.
 
 **Customize layout** (gear menu) arranges the window. Changes apply immediately:
 

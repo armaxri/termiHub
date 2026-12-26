@@ -929,8 +929,8 @@ own bindings marked †; open it in a browser to print it or save it as PDF. Che
 bindings side by side, for example to share with someone on another OS.
 
 At the top of that editor, under **Find a shortcut by name or key**, sit
-**Changed only · N** and the page actions: **Save HTML cheat sheet**, **Export
-shortcuts** and **Import shortcuts**. **Changed only** lists just the shortcuts
+**Changed only · N**, **Save HTML cheat sheet** and the **Import / export
+keyboard shortcuts** row with **Import shortcuts…** and **Export shortcuts…**. **Changed only** lists just the shortcuts
 you changed, N of them, each tagged **Changed**; the search also finds them by
 "changed" or "custom".
 A shortcut that a **Settings** search lists opens this editor with the whole
@@ -1019,11 +1019,11 @@ and the shortcuts, like the page reset on every other Settings page.
 
 ## Exporting and importing shortcuts
 
-**Settings → Keyboard → Export shortcuts** saves your custom bindings to a
-JSON file, together with the system it was exported on (`"platform": "mac"`,
+**Settings → Keyboard → Export shortcuts…** saves your custom bindings to a
+JSON file (without a custom binding it is off and says why, so no empty file is written), together with the system it was exported on (`"platform": "mac"`,
 `"windows"` or `"linux"`).
 
-**Import shortcuts** replaces your custom bindings with a file's, but shows a
+**Import shortcuts…** replaces your custom bindings with a file's, but shows a
 preview first. Nothing changes until you choose **Import**:
 
 - **Will change** lists each binding as `Action: old → new`.
