@@ -24,6 +24,7 @@ import { RemoteDesktopCanvas } from "./RemoteDesktopCanvas";
 import { RemoteDesktopToolbar, type FilesButtonState } from "./RemoteDesktopToolbar";
 import { RemoteDesktopDropOverlay } from "./RemoteDesktopDropOverlay";
 import { RemoteDesktopFiles } from "./RemoteDesktopFiles";
+import { usePublishRemoteDesktopFileRoute } from "@/store/remoteDesktopFileRouteStore";
 import { dropSubject, unavailableCopy } from "./fileTransfer";
 import { RemoteDesktopOverlay } from "./RemoteDesktopOverlay";
 import { useRemoteDesktopFailureActions } from "./useRemoteDesktopFailureActions";
@@ -184,6 +185,8 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
   const remoteFiles = useRemoteDesktopFiles(session.sessionId, session.state, (dir) => {
     void browseRemote(dir);
   });
+  // The File browser sidebar's empty state reads the same route (#9288).
+  usePublishRemoteDesktopFileRoute(tabId, session.sessionId, remoteFiles.files);
   const handleOsDrop = useCallback(
     (paths: string[]) => {
       if (!sessionLive || evicted || session.viewOnly) return;
