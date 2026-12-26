@@ -107,6 +107,15 @@ stateDiagram-v2
 - **Retry budget.** A transfer gets 3 attempts (`MAX_RETRIES`). After a failed attempt the executor
   waits 1 s, then 2 s (`retry.rs`, cancellable), and re-queues it; `Failed` carries the attempt
   count, so the row shows `failed (n/3)`. After the third failure only a manual Retry re-queues it.
+- **Typed failure cause.** Each executor maps its errors to a `TransferFailure`
+  (`crates/core/src/files/transfer/failure.rs`): the file browser's `FileErrorKind` plus the side
+  that refused (`local` / `remote`). The `transfer-progress` event carries it as `code` (the
+  `IpcErrorCode` slug) and `side`, and the row words it with the file browser's
+  `describeFileOpFailure`, keeping the engine's text for the tooltip. No permission, a missing path
+  and a full disk fail at once, without spending the retry budget. SFTP has no "disk full" status:
+  OpenSSH answers a write that hits `ENOSPC` with the bare `SSH_FX_FAILURE`, so a bare failure on
+  an upload's write or close counts as a full disk only when `statvfs@openssh.com` shows no space
+  left. FTP replies 452 and 552 are a full disk.
 - `Completed` and `Cancelled` are terminal. The state crosses to the frontend as a lowercase string
   in the `transfer-progress` payload.
 

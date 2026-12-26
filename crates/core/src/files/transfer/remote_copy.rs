@@ -50,6 +50,7 @@ use super::attempt::{
     trim_remote_partial, AttemptOutcome, AttemptsResult, PartialProbe, Probed, ProgressReporter,
     RemoteDest, ResumeCursor, StopReason, RELEASE_TIMEOUT, STALL_TIMEOUT,
 };
+use super::failure::{AttemptFailure, TransferFailure};
 #[cfg(feature = "local-transfer")]
 use super::ranged::RangedTransferTarget;
 use super::registry::{TransferHandle, TransferRegistry};
@@ -317,6 +318,14 @@ impl std::fmt::Debug for RemoteCopyEndpoint {
 #[derive(Debug, thiserror::Error)]
 #[error("{0}")]
 pub(crate) struct RemoteCopyError(String);
+
+/// Both ends are remote and their errors arrive as text, so a remote→remote
+/// copy's failure carries no typed cause yet and is retried as before.
+impl AttemptFailure for RemoteCopyError {
+    fn failure(&self) -> TransferFailure {
+        TransferFailure::UNTYPED
+    }
+}
 
 impl RemoteCopyError {
     fn at(prefix: &str, what: impl std::fmt::Display) -> Self {

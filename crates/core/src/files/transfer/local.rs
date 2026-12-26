@@ -67,6 +67,7 @@ use super::attempt::{
     rehydrate_start_offset, settle_attempt, stop_reason, AttemptOutcome, AttemptsResult,
     ProgressReporter, ResumeCursor, StopReason, STALL_TIMEOUT,
 };
+use super::failure::{AttemptFailure, TransferFailure, TransferSide};
 use super::registry::{TransferHandle, TransferRegistry};
 use super::state::TransferEvent;
 use super::{ProgressSink, TransferPhase, CHUNK_SIZE};
@@ -94,20 +95,47 @@ pub fn should_queue_local_copy(size: u64) -> bool {
 
 /// Core-internal error type for the local executor. It never escapes (the
 /// public executor returns `()`); its `Display` becomes the progress message.
+/// Both ends are on this computer, so a typed cause names the local side
+/// (#9130).
 #[derive(Debug, thiserror::Error)]
-enum LocalTransferError {
-    #[error("Local copy error: {0}")]
-    Io(String),
+#[error("Local copy error: {message}")]
+struct LocalTransferError {
+    message: String,
+    failure: TransferFailure,
+}
+
+impl LocalTransferError {
+    /// An error of unknown cause.
+    fn untyped(message: String) -> Self {
+        Self {
+            message,
+            failure: TransferFailure::UNTYPED,
+        }
+    }
+
+    /// A failed file operation `what`, typed by its I/O kind.
+    fn io(what: &str, e: &std::io::Error) -> Self {
+        Self {
+            message: format!("{what}: {e}"),
+            failure: TransferFailure::from_io(e, TransferSide::Local),
+        }
+    }
+}
+
+impl AttemptFailure for LocalTransferError {
+    fn failure(&self) -> TransferFailure {
+        self.failure
+    }
 }
 
 /// Map a chunked-copy phase error, preserving the text.
 fn copy_error(phase: CopyPhase, e: std::io::Error) -> LocalTransferError {
     let what = match phase {
-        CopyPhase::Read => "read",
-        CopyPhase::Write => "write",
-        CopyPhase::Flush => "flush",
+        CopyPhase::Read => "read failed",
+        CopyPhase::Write => "write failed",
+        CopyPhase::Flush => "flush failed",
     };
-    LocalTransferError::Io(format!("{what} failed: {e}"))
+    LocalTransferError::io(what, &e)
 }
 
 /// The hidden sibling temp file a copy to `dest` writes into before the final
@@ -149,7 +177,7 @@ async fn finalize(
     dest: &str,
     handle: &TransferHandle,
 ) -> Result<(), LocalTransferError> {
-    let io = |what: &str, e: std::io::Error| LocalTransferError::Io(format!("{what}: {e}"));
+    let io = |what: &str, e: std::io::Error| LocalTransferError::io(what, &e);
     let file = tokio::fs::OpenOptions::new()
         .write(true)
         .open(part)
@@ -175,7 +203,7 @@ async fn finalize(
         .await
         .map_err(|e| {
             if e.kind() == std::io::ErrorKind::AlreadyExists {
-                LocalTransferError::Io(handle.refuse_existing(&display_path(dest)))
+                LocalTransferError::untyped(handle.refuse_existing(&display_path(dest)))
             } else {
                 io("move temp file into place", e)
             }
@@ -199,21 +227,28 @@ where
 {
     let mut reader = open_local_read(src, offset)
         .await
-        .map_err(|e| LocalTransferError::Io(format!("open source: {e}")))?;
+        .map_err(|e| LocalTransferError::io("open source", &e))?;
     ensure_parent(part)
         .await
-        .map_err(|e| LocalTransferError::Io(format!("create destination folder: {e}")))?;
+        .map_err(|e| LocalTransferError::io("create destination folder", &e))?;
     // Owner-only while the bytes arrive; `finalize` gives it the source's
     // bits (#7727).
     if offset == 0 {
         super::mode::make_local_private(part)
             .await
-            .map_err(|e| LocalTransferError::Io(format!("create temp file: {e}")))?;
+            .map_err(|e| LocalTransferError::io("create temp file", &e))?;
     }
     // The partial's own address: its folder may not be valid UTF-8 (#7853).
     let mut writer = open_local_dest(&address_of(part), offset)
         .await
-        .map_err(|e| LocalTransferError::Io(format!("open temp file: {e}")))?;
+        .map_err(|e| {
+            // A partial that vanished is re-verified on the next attempt.
+            if offset > 0 {
+                LocalTransferError::untyped(format!("open temp file: {e}"))
+            } else {
+                LocalTransferError::io("open temp file", &e)
+            }
+        })?;
     let outcome = run_chunked_copy(
         &mut reader,
         &mut writer,
@@ -226,7 +261,7 @@ where
     .await?;
     close_writer(&mut writer, &outcome)
         .await
-        .map_err(|e| LocalTransferError::Io(format!("close temp file: {e}")))?;
+        .map_err(|e| LocalTransferError::io("close temp file", &e))?;
     drop(writer);
     if matches!(outcome, ChunkedCopyOutcome::Completed { .. }) {
         finalize(src, part, dest, handle).await?;
@@ -285,7 +320,7 @@ async fn run_one(
         &progress,
         handle,
         STALL_TIMEOUT,
-        LocalTransferError::Io,
+        LocalTransferError::untyped,
     )
     .await;
     cursor.offset = progress.load(Ordering::Relaxed);
@@ -462,6 +497,31 @@ mod tests {
     fn copy_error_names_the_phase() {
         let e = copy_error(CopyPhase::Read, std::io::Error::other("eio"));
         assert_eq!(e.to_string(), "Local copy error: read failed: eio");
+    }
+
+    /// A local copy's failure is typed on this computer (#9130).
+    #[test]
+    fn local_errors_are_typed_by_their_io_kind() {
+        use crate::errors::FileErrorKind;
+        use std::io::{Error, ErrorKind as K};
+        for (io, kind) in [
+            (K::PermissionDenied, FileErrorKind::PermissionDenied),
+            (K::NotFound, FileErrorKind::NotFound),
+            (K::StorageFull, FileErrorKind::DiskFull),
+        ] {
+            let e = copy_error(CopyPhase::Write, Error::new(io, "x"));
+            assert_eq!(
+                e.failure(),
+                TransferFailure::new(kind, TransferSide::Local),
+                "{io:?}"
+            );
+            let opened = LocalTransferError::io("open source", &Error::new(io, "x"));
+            assert_eq!(opened.failure().kind, kind);
+        }
+        assert_eq!(
+            LocalTransferError::untyped("stalled".into()).failure(),
+            TransferFailure::UNTYPED
+        );
     }
 
     #[tokio::test]

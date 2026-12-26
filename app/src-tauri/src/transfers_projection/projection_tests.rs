@@ -426,6 +426,8 @@ fn wire_progress(
         attempt: 0,
         max_attempts: 0,
         in_place: false,
+        code: None,
+        side: None,
     }
 }
 

@@ -65,6 +65,17 @@ pub enum TransferQueueState {
     Cancelled,
 }
 
+/// Which end of a failed transfer refused (#9130): this computer, or the far
+/// end (server, container, agent host). Mirrors the engine's `TransferSide`.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[serde(rename_all = "lowercase")]
+pub enum TransferSide {
+    Local,
+    Remote,
+}
+
 /// The legacy `transfer-progress` lifecycle phase (#1245), mapped to a
 /// [`TransferQueueState`] for events that predate the #1336 `state` field.
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -145,6 +156,17 @@ pub struct TransferEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub error: Option<String>,
+    /// The typed cause of [`error`](Self::error) (#9130): the `IpcErrorCode`
+    /// slug the row words it by (`permission_denied`, `disk_full`, …). Absent
+    /// when the cause is unknown or there is no error.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional, as = "Option<crate::utils::errors::IpcErrorCode>"))]
+    pub error_code: Option<String>,
+    /// The end that failed, when [`error_code`](Self::error_code) is set and
+    /// the engine knows it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub error_side: Option<TransferSide>,
     /// Current retry attempt (#1336), when reported.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
@@ -235,6 +257,15 @@ pub struct TransferProgress {
     #[serde(default)]
     #[cfg_attr(test, ts(optional))]
     pub in_place: Option<bool>,
+    /// The typed cause of a failed attempt (#9130), as an `IpcErrorCode`
+    /// slug; omitted when unknown.
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional, as = "Option<crate::utils::errors::IpcErrorCode>"))]
+    pub code: Option<String>,
+    /// The end that failed, when `code` is set and the engine knows it.
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub side: Option<TransferSide>,
 }
 
 impl From<&crate::files::transfer::TransferProgress> for TransferProgress {
@@ -293,6 +324,11 @@ impl From<&crate::files::transfer::TransferProgress> for TransferProgress {
             max_attempts: Some(p.max_attempts),
             // Skipped on the wire when `false`.
             in_place: p.in_place.then_some(true),
+            code: p.code.map(str::to_string),
+            side: p.side.map(|side| match side {
+                crate::files::transfer::TransferSide::Local => TransferSide::Local,
+                crate::files::transfer::TransferSide::Remote => TransferSide::Remote,
+            }),
         }
     }
 }
@@ -403,6 +439,8 @@ impl TransferEntry {
             speed_bytes_per_sec: None,
             eta_seconds: None,
             error: None,
+            error_code: None,
+            error_side: None,
             attempt: None,
             max_attempts: None,
             in_place: false,
@@ -457,6 +495,15 @@ impl TransferEntry {
                         .unwrap_or_else(|| "Transfer failed".to_string()),
                 ),
                 TransferQueueState::Paused => progress.message.clone(),
+                _ => None,
+            },
+            // The cause rides with the error it types (#9130).
+            error_code: match state {
+                TransferQueueState::Failed | TransferQueueState::Paused => progress.code.clone(),
+                _ => None,
+            },
+            error_side: match state {
+                TransferQueueState::Failed | TransferQueueState::Paused => progress.side,
                 _ => None,
             },
             attempt: progress.attempt.or_else(|| prev.and_then(|p| p.attempt)),

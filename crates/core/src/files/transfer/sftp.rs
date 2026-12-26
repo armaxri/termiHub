@@ -27,9 +27,11 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
+use crate::backends::ssh::sftp_failure::{handle_io_kind, is_bare_failure_io};
 use crate::backends::ssh::{
     sftp_unacked_write_window, ReplacePlan, SftpFileBrowser, SftpTransferChannel,
 };
+use crate::errors::{FileError, FileErrorKind};
 use crate::files::copy::run_chunked_copy;
 use tokio::io::AsyncWriteExt;
 use tracing::{debug, warn};
@@ -42,6 +44,7 @@ use super::attempt::{
     trim_remote_partial, AttemptOutcome, AttemptsResult, LocalEnd, PartialProbe, Probed,
     ProgressReporter, RemoteDest, ResumeCursor, StopReason, RELEASE_TIMEOUT,
 };
+use super::failure::{AttemptFailure, TransferFailure, TransferSide};
 use super::mode::{local_mode, refused};
 use super::registry::{TransferHandle, TransferRegistry};
 use super::retry::rewind_unacked;
@@ -56,26 +59,103 @@ const BACKEND: &str = "SFTP";
 ///
 /// It never escapes: all three public executors return `()`, and this type only
 /// carries phase/context text into the throttled `transfer-progress` message via
-/// its `Display`. It replaces the desktop `TerminalError::SshError` the executor
-/// used before the move to core, and its `Display` is **byte-identical** to that
-/// variant's (`"SSH error: {0}"`), so progress-message text is unchanged.
+/// its `Display`, plus the typed cause (#9130). Its `Display` is
+/// **byte-identical** to the desktop `TerminalError::SshError` it replaced
+/// (`"SSH error: {0}"`), so progress-message text is unchanged.
 #[derive(Debug, thiserror::Error)]
-enum SftpTransferError {
-    #[error("SSH error: {0}")]
-    Ssh(String),
+#[error("SSH error: {message}")]
+struct SftpTransferError {
+    message: String,
+    failure: TransferFailure,
+    /// The server answered a read/write/close with the bare
+    /// `SSH_FX_FAILURE`, which may hide a full disk (see [`check_disk_full`]).
+    bare: bool,
+}
+
+impl SftpTransferError {
+    /// An error of unknown cause.
+    fn untyped(message: String) -> Self {
+        Self::typed(message, TransferFailure::UNTYPED)
+    }
+
+    /// An error of a known cause.
+    fn typed(message: String, failure: TransferFailure) -> Self {
+        Self {
+            message,
+            failure,
+            bare: false,
+        }
+    }
+
+    /// A failed read, write or close on an open server file handle.
+    fn remote_io(message: String, e: &std::io::Error) -> Self {
+        Self {
+            message,
+            failure: TransferFailure::new(handle_io_kind(e), TransferSide::Remote),
+            bare: is_bare_failure_io(e),
+        }
+    }
+
+    /// A failed open or other operation on the server.
+    fn remote(what: &str, e: &FileError) -> Self {
+        Self::typed(
+            format!("{what}: {e}"),
+            TransferFailure::from_file_error(e, TransferSide::Remote),
+        )
+    }
+
+    /// A failed open of the local file.
+    fn local(what: &str, e: &std::io::Error) -> Self {
+        Self::typed(
+            format!("{what}: {e}"),
+            TransferFailure::from_io(e, TransferSide::Local),
+        )
+    }
+}
+
+impl AttemptFailure for SftpTransferError {
+    fn failure(&self) -> TransferFailure {
+        self.failure
+    }
 }
 
 /// The resume protocol, shared with the remote→remote copy.
 pub use super::remote_copy::{ResumeMode, DEFAULT_RESUME_MODE};
 
-/// Map a chunked-copy phase error to a [`SftpTransferError`], preserving the text.
-fn copy_error(phase: CopyPhase, e: std::io::Error) -> SftpTransferError {
-    let what = match phase {
-        CopyPhase::Read => "read",
-        CopyPhase::Write => "write",
-        CopyPhase::Flush => "flush",
-    };
-    SftpTransferError::Ssh(format!("transfer {what} failed: {e}"))
+/// Map a chunked-copy phase error to a [`SftpTransferError`], preserving the
+/// text. `server_reads` says which end the read phase touches: the server for
+/// a download, this computer for an upload; the write and flush phases touch
+/// the other end.
+fn copy_error(
+    server_reads: bool,
+) -> impl Fn(CopyPhase, std::io::Error) -> SftpTransferError + Send + Copy {
+    move |phase, e| {
+        let what = match phase {
+            CopyPhase::Read => "read",
+            CopyPhase::Write => "write",
+            CopyPhase::Flush => "flush",
+        };
+        let message = format!("transfer {what} failed: {e}");
+        if (phase == CopyPhase::Read) == server_reads {
+            SftpTransferError::remote_io(message, &e)
+        } else {
+            SftpTransferError::typed(message, TransferFailure::from_io(&e, TransferSide::Local))
+        }
+    }
+}
+
+/// Type a bare `SSH_FX_FAILURE` on an upload's write or close (#9130): OpenSSH
+/// answers a write that hit a full disk with it, so a `statvfs@openssh.com`
+/// that shows no space left makes it a full disk. Any other failure is kept.
+async fn check_disk_full(
+    channel: &SftpTransferChannel,
+    remote_path: &str,
+    mut e: SftpTransferError,
+) -> SftpTransferError {
+    if e.bare && channel.out_of_space(remote_path).await {
+        e.failure = TransferFailure::new(FileErrorKind::DiskFull, TransferSide::Remote);
+    }
+    e
 }
 
 /// Run one download attempt on a fresh dedicated channel, resuming from
@@ -101,17 +181,19 @@ where
             warn!(offset, error = %e, "SFTP server rejected resume read; restarting from zero");
             return Ok(AttemptOutcome::ResumeRejected);
         }
-        Err(e) => return Err(SftpTransferError::Ssh(format!("open remote file: {e}"))),
+        Err(e) => return Err(SftpTransferError::remote("open remote file", &e)),
     };
 
     // Local destination: append to the verified partial, or truncate for a
     // fresh transfer. The partial was written by us and byte-verified by the
     // caller, so a local open/seek failure here is a genuine error.
+    // A partial that vanished is no reason to give up: the next attempt
+    // re-verifies it and restarts from zero, so only a fresh create is typed.
     let mut local = open_local_dest(local_path, offset).await.map_err(|e| {
         if offset > 0 {
-            SftpTransferError::Ssh(format!("open local file for append: {e}"))
+            SftpTransferError::untyped(format!("open local file for append: {e}"))
         } else {
-            SftpTransferError::Ssh(format!("create local file: {e}"))
+            SftpTransferError::local("create local file", &e)
         }
     })?;
 
@@ -122,7 +204,7 @@ where
         offset,
         should_stop,
         on_progress,
-        copy_error,
+        copy_error(true),
     )
     .await;
     // Done with the source: on Windows nothing else can replace or delete it
@@ -136,7 +218,7 @@ where
     let outcome = copied?;
     close_writer(&mut local, &outcome)
         .await
-        .map_err(|e| SftpTransferError::Ssh(format!("close local file: {e}")))?;
+        .map_err(|e| SftpTransferError::local("close local file", &e))?;
     Ok(map_copy_outcome(outcome))
 }
 
@@ -158,7 +240,7 @@ where
     // Local source: seek to the offset already sent (byte-verified by caller).
     let mut local = open_local_read(local_path, offset)
         .await
-        .map_err(|e| SftpTransferError::Ssh(format!("open local file: {e}")))?;
+        .map_err(|e| SftpTransferError::local("open local file", &e))?;
 
     // Remote destination (the server op). Append (no truncate) at offset, or a
     // truncating create for a fresh transfer.
@@ -174,7 +256,7 @@ where
         channel
             .create_write(remote_path)
             .await
-            .map_err(|e| SftpTransferError::Ssh(format!("create remote file: {e}")))?
+            .map_err(|e| SftpTransferError::remote("create remote file", &e))?
     };
 
     let copied = run_chunked_copy(
@@ -184,14 +266,14 @@ where
         offset,
         should_stop,
         on_progress,
-        copy_error,
+        copy_error(false),
     )
     .await;
     let closed = match copied {
         Ok(outcome) => close_writer(&mut remote, &outcome)
             .await
             .map(|()| outcome)
-            .map_err(|e| SftpTransferError::Ssh(format!("close remote file: {e}"))),
+            .map_err(|e| SftpTransferError::remote_io(format!("close remote file: {e}"), &e)),
         Err(e) => Err(e),
     };
     if closed.is_err() {
@@ -207,7 +289,10 @@ where
             debug!("a failed SFTP upload's file may still be open");
         }
     }
-    closed.map(map_copy_outcome)
+    match closed {
+        Ok(outcome) => Ok(map_copy_outcome(outcome)),
+        Err(e) => Err(check_disk_full(channel, remote_path, e).await),
+    }
 }
 
 /// Run attempts (with auto-retry/backoff) for one Active stint. Keeps the slot
@@ -246,14 +331,14 @@ async fn run_attempts(
         let opened =
             match guard_probe(browser.open_dedicated_channel(), handle, STALL_TIMEOUT).await {
                 Probed::Done(Ok(c)) => Ok(c),
-                Probed::Done(Err(e)) => Err(SftpTransferError::Ssh(format!(
+                Probed::Done(Err(e)) => Err(SftpTransferError::untyped(format!(
                     "open SFTP transfer channel: {e}"
                 ))),
                 Probed::Cancelled => {
                     handle.transition(TransferEvent::Cancel);
                     return AttemptsResult::Cancelled;
                 }
-                Probed::TimedOut => Err(SftpTransferError::Ssh(probe_timed_out(
+                Probed::TimedOut => Err(SftpTransferError::untyped(probe_timed_out(
                     "open SFTP transfer channel",
                     STALL_TIMEOUT,
                 ))),
@@ -312,7 +397,7 @@ async fn run_attempts(
                 Probed::TimedOut => {
                     // The fresh channel is wedged: fail this attempt so the
                     // retry opens another one.
-                    let e = SftpTransferError::Ssh(probe_timed_out(
+                    let e = SftpTransferError::untyped(probe_timed_out(
                         "verify resume point",
                         STALL_TIMEOUT,
                     ));
@@ -351,13 +436,13 @@ async fn run_attempts(
                     .await?;
                     // Only a completed download replaces the destination.
                     local.finish(outcome, handle).await.map_err(|e| {
-                        SftpTransferError::Ssh(format!("move the download into place: {e}"))
+                        SftpTransferError::untyped(format!("move the download into place: {e}"))
                     })
                 }
                 TransferDirection::Upload => {
                     // A file the user did not confirm replacing (#7734).
                     if let Some(refusal) = remote.refuse_in_place(handle, cursor.offset) {
-                        return Err(SftpTransferError::Ssh(refusal));
+                        return Err(SftpTransferError::untyped(refusal));
                     }
                     let outcome = upload_attempt(
                         &channel,
@@ -382,10 +467,10 @@ async fn run_attempts(
                         (outcome, remote.rename())
                     {
                         if handle.no_clobber() && channel.remote_file_size(dest).await.is_some() {
-                            return Err(SftpTransferError::Ssh(handle.refuse_existing(dest)));
+                            return Err(SftpTransferError::untyped(handle.refuse_existing(dest)));
                         }
                         browser.replace_with(work, dest).await.map_err(|e| {
-                            SftpTransferError::Ssh(format!("move the upload into place: {e}"))
+                            SftpTransferError::untyped(format!("move the upload into place: {e}"))
                         })?;
                     }
                     Ok(outcome)
@@ -397,7 +482,7 @@ async fn run_attempts(
             &progress,
             handle,
             STALL_TIMEOUT,
-            SftpTransferError::Ssh,
+            SftpTransferError::untyped,
         )
         .await;
         let reached = progress.load(Ordering::Relaxed);
@@ -659,6 +744,10 @@ mod close_tests;
 #[cfg(test)]
 #[path = "sftp_replace_tests.rs"]
 mod replace_tests;
+
+#[cfg(test)]
+#[path = "sftp_disk_full_tests.rs"]
+mod disk_full_tests;
 
 #[cfg(test)]
 mod tests {

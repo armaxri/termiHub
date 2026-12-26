@@ -90,6 +90,8 @@ fn table() -> Vec<WireProgress> {
                                     attempt,
                                     max_attempts,
                                     in_place: false,
+                                    code: None,
+                                    side: None,
                                 });
                             }
                         }
@@ -121,6 +123,8 @@ fn priors() -> Vec<Option<WireProgress>> {
         attempt,
         max_attempts: 5,
         in_place: true,
+        code: None,
+        side: None,
     };
     vec![
         None,
@@ -168,5 +172,31 @@ fn direct_conversion_yields_the_identical_store_transition() {
                 "case {i}: region snapshot diverged"
             );
         }
+    }
+}
+
+/// The typed cause of a failure (#9130) converts like the JSON round trip and
+/// lands on the failed row beside its error.
+#[test]
+fn the_typed_cause_converts_and_folds_onto_the_failed_row() {
+    use termihub_core::errors::FileErrorKind;
+    use termihub_core::files::transfer::{TransferFailure, TransferSide as WireSide};
+    let base = table()
+        .into_iter()
+        .find(|w| w.state == TransferStateTag::Failed && w.message.is_some())
+        .expect("a failed row");
+    for (kind, side) in [
+        (FileErrorKind::DiskFull, WireSide::Remote),
+        (FileErrorKind::PermissionDenied, WireSide::Local),
+        (FileErrorKind::Failed, WireSide::Remote),
+    ] {
+        let wire = base.clone().with_failure(TransferFailure::new(kind, side));
+        assert_eq!(TransferProgress::from(&wire), oracle(&wire), "{kind:?}");
+        let store = TransferStore::new();
+        store.progress(&TransferProgress::from(&wire), NOW);
+        let row = store.get("t-1").expect("row");
+        let typed = kind != FileErrorKind::Failed;
+        assert_eq!(row.error_code.as_deref(), typed.then(|| kind.code()));
+        assert_eq!(row.error_side.is_some(), typed);
     }
 }

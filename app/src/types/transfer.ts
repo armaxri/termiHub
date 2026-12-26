@@ -217,6 +217,13 @@ export function transferEntryFromProgress(
     speedBytesPerSec,
     etaSeconds,
     error: state === "failed" ? (progress.message ?? "Transfer failed") : undefined,
+    // The typed cause rides with the error it types (#9130).
+    ...((state === "failed" || state === "paused") && progress.code
+      ? { errorCode: progress.code }
+      : {}),
+    ...((state === "failed" || state === "paused") && progress.side
+      ? { errorSide: progress.side }
+      : {}),
     attempt: progress.attempt ?? prev?.attempt,
     maxAttempts: progress.maxAttempts ?? prev?.maxAttempts,
     // #7299: the remote file is written in place; every engine event says so.

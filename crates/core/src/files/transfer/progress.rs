@@ -14,6 +14,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+use super::failure::{TransferFailure, TransferSide};
 use super::registry::TransferSnapshot;
 use super::state::TransferStateTag;
 
@@ -111,6 +112,16 @@ pub struct TransferProgress {
     /// written. Omitted from the payload when `false`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub in_place: bool,
+    /// The typed cause of the failure this event reports (#9130): the
+    /// `IpcErrorCode` slug (`permission_denied`, `disk_full`, `not_found`,
+    /// `connection_lost`, …) the frontend words it by. Set on a failed
+    /// attempt (retrying or final) whose cause is known; omitted otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub code: Option<&'static str>,
+    /// The end that failed (`local` / `remote`), when [`code`](Self::code)
+    /// is set and the executor knows it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub side: Option<TransferSide>,
 }
 
 impl TransferProgress {
@@ -139,7 +150,18 @@ impl TransferProgress {
             attempt: snap.attempt,
             max_attempts: snap.max_attempts,
             in_place: snap.in_place,
+            code: None,
+            side: None,
         }
+    }
+
+    /// This payload, carrying the typed cause of `failure` (#9130). An
+    /// untyped failure leaves both fields empty.
+    #[must_use]
+    pub fn with_failure(mut self, failure: TransferFailure) -> Self {
+        self.code = failure.code();
+        self.side = failure.shown_side();
+        self
     }
 }
 

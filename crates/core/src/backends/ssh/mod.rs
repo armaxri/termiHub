@@ -49,6 +49,7 @@ pub mod shell_field;
 // In-process SFTP-only SSH server for files-only tests (#5160), exposed like
 // `ki_test_server` behind `ssh-test-support`.
 pub mod sftp;
+pub mod sftp_failure;
 mod sftp_mutation;
 #[cfg(any(test, feature = "ssh-test-support"))]
 pub mod sftp_only_test_server;

@@ -45,11 +45,11 @@ function handlers() {
   };
 }
 
-function render(e: TransferEntry, h = handlers()) {
+function render(e: TransferEntry, h = handlers(), host: string | null = null) {
   act(() => {
     root.render(
       <TooltipProvider>
-        <TransferEntryRow entry={e} {...h} />
+        <TransferEntryRow entry={e} host={host} {...h} />
       </TooltipProvider>
     );
   });
@@ -558,6 +558,77 @@ describe("TransferEntryRow", () => {
       expect(permanentFailureHint("No such file or directory")).toMatch(/path exists/);
       expect(permanentFailureHint("Connection reset by peer")).toBeNull();
       expect(permanentFailureHint("Operation timed out")).toBeNull();
+    });
+
+    describe("typed reason (#9130)", () => {
+      const raw =
+        "Permission denied (os error 13) while opening /Users/visual/Library/Mobile Documents/" +
+        `${"deep/".repeat(20)}quarterly-report-final.pdf for writing on this computer`;
+
+      it("words a typed cause like the file browser, naming the end that failed", () => {
+        render(failed({ error: raw, errorCode: "permission_denied", errorSide: "local" }));
+        const reason = query("transfer-row-reason")!;
+        expect(reason.textContent).toBe(
+          "Couldn't save \u201creport.pdf\u201d on this computer: you don't have permission."
+        );
+        expect(reason.textContent).not.toContain("os error 13");
+        expect(reason.textContent).not.toContain("/Users/visual");
+        expect(query("transfer-row-hint")?.textContent).toBe(
+          "Retry won't help until the permissions allow it."
+        );
+      });
+
+      it("keeps the engine's words in the tooltip, reachable even when the line fits", () => {
+        render(failed({ error: raw, errorCode: "permission_denied", errorSide: "local" }));
+        const reason = query("transfer-row-reason")!;
+        expect(reason.tabIndex).toBe(0);
+        act(() => reason.focus());
+        const tooltip = document.querySelector(".ui-tooltip__content");
+        expect(tooltip?.textContent).toContain(raw);
+        expect(tooltip?.textContent).toContain("you don't have permission");
+      });
+
+      it("names the server for a full disk on the far end", () => {
+        render(
+          failed({
+            direction: "upload",
+            error: "SSH error: transfer write failed: Failure",
+            errorCode: "disk_full",
+            errorSide: "remote",
+          }),
+          handlers(),
+          "Build Box"
+        );
+        expect(query("transfer-row-reason")?.textContent).toBe(
+          "Couldn't save \u201creport.pdf\u201d on Build Box: the disk is full."
+        );
+        expect(query("transfer-row-hint")?.textContent).toBe(
+          "Retry won't help until there is free space."
+        );
+      });
+
+      it("lets the typed cause decide the hint over the text", () => {
+        // The text says "not found", but the cause is a lost connection: Retry may help.
+        render(
+          failed({
+            error: "read failed: host not found",
+            errorCode: "connection_lost",
+            errorSide: "remote",
+          })
+        );
+        expect(query("transfer-row-hint")).toBeNull();
+        expect(query("transfer-row-reason")?.textContent).toBe(
+          "Couldn't read \u201creport.pdf\u201d on the server: the connection was lost."
+        );
+      });
+
+      it("falls back to the engine's words and the text hint for a row with no code", () => {
+        render(failed({ error: "No space left on device" }));
+        expect(query("transfer-row-reason")?.textContent).toBe("No space left on device.");
+        expect(query("transfer-row-hint")?.textContent).toBe(
+          "Retry won't help until there is free space."
+        );
+      });
     });
 
     it("builds a sentence from the error and keeps its own end punctuation", () => {
