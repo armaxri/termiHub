@@ -2,8 +2,10 @@
  * #7160: plugin flows that used to end on a dead end, for a usability review.
  *
  * - "Check for updates" with failed checks beside a found update: the failure
- *   toast names the plugins and offers Retry, and each failed row carries a
- *   red "Update check failed" dot beside the amber update dot.
+ *   toast names the plugins and offers Retry, and each failed row carries the
+ *   "Update check failed" failure glyph beside the amber update dot, with a
+ *   reason line and its own Retry (#9307). The update's row menu leads with
+ *   Update to vX… (#9307).
  * - Uninstall from the detail tab: the tab closes and a toast confirms it.
  * - The plugin-exit strip of a plugin turned off after repeated crashes:
  *   Switch on… instead of a dead Restart session, with the reason, under the
@@ -173,21 +175,40 @@ test("a failed update check names the plugins, offers Retry and marks their rows
   await expect(toast).toContainText("The update server answered 404 Not Found");
   await expect(page.locator("[data-testid=plugin-check-updates-retry]")).toBeVisible();
 
-  // The found update still shows; the failed rows carry the red dot, each
-  // the row's one mark (#8147).
+  // The found update still shows; the failed rows carry the failure glyph,
+  // each the row's one mark (#8147), told from the amber dot by more than
+  // colour (#9307), and say why under the row with Retry.
   await expect(page.locator("[data-testid=plugin-update-badge-kube-exec] .status-dot")).toHaveClass(
     /status-dot--notice/
   );
   for (const id of ["docker-exec", "serial-tools"]) {
     const mark = page.locator(`[data-testid=plugin-update-failed-${id}]`);
-    await expect(mark.locator(".status-dot")).toHaveClass(/status-dot--error/);
+    await expect(mark.locator('[data-icon="failure"]')).toHaveCount(1);
+    await expect(mark.locator(".status-dot")).toHaveCount(0);
     await expect(mark).toHaveAttribute("aria-label", "Update check failed");
+    await expect(page.locator(`[data-testid=plugin-reason-${id}]`)).toContainText(
+      "Couldn't check for updates: The update server answered 404 Not Found"
+    );
+    await expect(
+      page.locator(`[data-testid=plugin-reason-step-retryUpdateCheck-${id}]`)
+    ).toHaveText("Retry");
   }
   await expect(page.locator("[data-testid=plugin-update-failed-syslog]")).toHaveCount(0);
   await expect(page.locator("[data-testid=plugin-update-failed-kube-exec]")).toHaveCount(0);
+  await expect(page.locator("[data-testid=plugin-reason-kube-exec]")).toHaveCount(0);
 
   await shoot(page, page.locator("[data-testid=sidebar]"), "plugins-check-failed", testInfo);
   await shoot(page, toast, "toast-check-failed", testInfo);
+
+  // #9307: the update's row menu leads with Update to vX…, as an agent's
+  // Update agent….
+  await page.keyboard.press("Escape");
+  await page.locator("[data-testid=plugin-row-kube-exec]").click({ button: "right" });
+  const update = page.locator("[data-testid=plugin-menu-update-kube-exec]");
+  await expect(update).toHaveText("Update to v1.1.0…");
+  const menu = page.locator("[role=menu]");
+  await expect(menu).toBeVisible();
+  await shoot(page, page.locator("[data-testid=sidebar]"), "plugins-update-menu", testInfo);
 });
 
 test("uninstall closes the detail tab and confirms with a toast", async ({ page }, testInfo) => {

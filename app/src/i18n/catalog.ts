@@ -2304,6 +2304,8 @@ const en = {
   "plugin.mark.crashed": "Crashed",
   "plugin.menu.switchOn": "Switch on",
   "plugin.menu.switchOff": "Switch off",
+  // A plugin row's update item, as an agent's Update agent… (#9307).
+  "plugin.menu.updateTo": "Update to v{version}…",
   "plugin.toggle.on": "Switch on {name}",
   "plugin.confirm.switchOff": "Switch off {name}?",
   // A plugin row's update mark and tooltip line (#6901, #7160, #8147).

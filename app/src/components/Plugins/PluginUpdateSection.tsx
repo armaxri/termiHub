@@ -1,8 +1,7 @@
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import { openExternalUrl } from "@/services/openExternalUrl";
 import { CircleCheck, Download, RefreshCw, ScrollText } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
-import { downloadPluginFromIndex, downloadPluginUpdate } from "@/services/api";
 import type { InstalledPlugin } from "@/types/plugin";
 import { Button, toast } from "@/components/ui";
 import {
@@ -11,10 +10,7 @@ import {
   hasUpdateSource,
   usePluginUpdateStore,
 } from "@/plugins/pluginUpdateStore";
-import { errorMessage } from "@/utils/errorMessage";
-import { frontendLog } from "@/utils/frontendLog";
-import { PluginInstallDialog } from "./PluginInstallDialog";
-import { reviewDownloadedPackage, type DownloadedPackageReview } from "./pluginDownloadReview";
+import { usePluginUpdateDownload } from "./usePluginUpdateDownload";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./Plugins.css";
 
@@ -48,9 +44,9 @@ export function PluginUpdateSection({ plugin }: PluginUpdateSectionProps) {
   const indexError = usePluginUpdateStore((s) => s.indexError);
   const checkForUpdates = usePluginUpdateStore((s) => s.checkForUpdates);
   const checkIndexForUpdates = usePluginUpdateStore((s) => s.checkIndexForUpdates);
-  const [pending, setPending] = useState<DownloadedPackageReview | null>(null);
+  const { download, dialog } = usePluginUpdateDownload();
 
-  const { id, name } = plugin.manifest;
+  const { id } = plugin.manifest;
   const hasOwnSource = hasUpdateSource(plugin);
   const update = effectiveUpdate(entries, indexOffers, plugin);
   const fromIndex = update?.source === "index";
@@ -59,20 +55,10 @@ export function PluginUpdateSection({ plugin }: PluginUpdateSectionProps) {
     await Promise.all([hasOwnSource ? checkForUpdates([id]) : null, checkIndexForUpdates()]);
   }, [checkForUpdates, checkIndexForUpdates, hasOwnSource, id]);
 
-  const handleDownload = useCallback(async () => {
-    const toastId = toast.loading(`Downloading ${name} update…`);
-    try {
-      const filePath = fromIndex
-        ? await downloadPluginFromIndex(id)
-        : await downloadPluginUpdate(id);
-      const review = await reviewDownloadedPackage(filePath);
-      toast.dismiss(toastId);
-      setPending(review);
-    } catch (err) {
-      frontendLog("plugin_update", `Downloading update for ${id} failed: ${errorMessage(err)}`);
-      toast.failure({ title: `Couldn't download the update`, reason: err, id: toastId });
-    }
-  }, [fromIndex, id, name]);
+  const handleDownload = useCallback(
+    () => (update ? download(plugin, update) : undefined),
+    [download, plugin, update]
+  );
 
   const handleChangelog = useCallback(async (url: string) => {
     try {
@@ -216,20 +202,7 @@ export function PluginUpdateSection({ plugin }: PluginUpdateSectionProps) {
         )}
       </div>
 
-      {pending && (
-        <PluginInstallDialog
-          filePath={pending.filePath}
-          manifest={pending.manifest}
-          trust={pending.trust}
-          hostPlatform={pending.hostPlatform}
-          platformSupported={pending.platformSupported}
-          resolvedFilesystemPaths={pending.resolvedFilesystemPaths}
-          refusedFilesystemPaths={pending.refusedFilesystemPaths}
-          installedVersion={pending.installedVersion}
-          accessDiff={pending.accessDiff}
-          onClose={() => setPending(null)}
-        />
-      )}
+      {dialog}
     </div>
   );
 }
