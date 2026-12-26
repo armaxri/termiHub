@@ -421,3 +421,10 @@
 :root.th-toast-narrow .th-toast-more {
   width: var(--app-toast-width);
 }
+
+/* How many times the same notification was raised while up (#9228), as its history row (#9109). */
+.th-toast__count {
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+}

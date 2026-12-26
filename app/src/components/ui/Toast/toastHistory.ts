@@ -167,6 +167,11 @@ export interface ToastRecord {
   cancel?: ToastAction;
   link?: ToastAction;
   glyph?: ToastGlyph;
+  /**
+   * The toast stack folded this repeat into the toast already showing under
+   * `id` (#9228): it counts as one more raise of that entry.
+   */
+  repeat?: true;
 }
 
 /** The buttons to give the recorded toast, see {@link recordToast}. */
@@ -175,15 +180,37 @@ export interface RecordedButtons {
   cancel?: ToastAction;
 }
 
-/** Whether `entry` says the same as `record`, so `record` is a repeat of it (#9109). */
-function sameNotification(entry: ToastHistoryEntry, record: ToastRecord): boolean {
+/** What makes two notifications the same: their kind and their words. */
+export interface NotificationText {
+  kind: ToastHistoryKind;
+  message: string;
+  description?: string;
+  details?: readonly string[];
+}
+
+/**
+ * Whether `a` says the same as `b`, so one is a repeat of the other (#9109):
+ * the same kind, message, description and details. Recent notifications folds
+ * such repeats into one row, and the toast stack into one toast (#9228).
+ */
+export function sameNotification(a: NotificationText, b: NotificationText): boolean {
   const lines = (d: readonly string[] | undefined) => (d ?? []).join("\n");
   return (
-    entry.kind === record.kind &&
-    entry.message === record.message &&
-    (entry.description ?? "") === (record.description ?? "") &&
-    lines(entry.details) === lines(record.details)
+    a.kind === b.kind &&
+    a.message === b.message &&
+    (a.description ?? "") === (b.description ?? "") &&
+    lines(a.details) === lines(b.details)
   );
+}
+
+/**
+ * The count `record` gives its own id's entry: the same notification re-raised
+ * in place keeps its count, one more when the toast stack folded a repeat into
+ * it (#9228); anything else starts at one.
+ */
+function sameIdCount(sameId: ToastHistoryEntry | undefined, record: ToastRecord): number {
+  if (!sameId || !sameNotification(sameId, record)) return 1;
+  return sameId.count + (record.repeat ? 1 : 0);
 }
 
 /**
@@ -208,7 +235,7 @@ export function recordToast(record: ToastRecord): RecordedButtons {
     ...(record.description !== undefined ? { description: record.description } : {}),
     ...(record.details && record.details.length > 0 ? { details: record.details } : {}),
     at: clock.now(),
-    count: (repeat?.count ?? 0) + (sameId && sameNotification(sameId, record) ? sameId.count : 1),
+    count: (repeat?.count ?? 0) + sameIdCount(sameId, record),
     action: record.action,
     ...(record.cancel ? { cancel: record.cancel } : {}),
     ...(record.link ? { link: record.link } : {}),
