@@ -50,6 +50,7 @@ vi.mock("@/store/appStore", () => ({
   useAppStore: <T,>(selector: (s: typeof store) => T) => selector(store),
 }));
 vi.mock("@/store/useProjectedSettings", () => ({ useProjectedSettings: () => ({}) }));
+vi.mock("./usePanelSplitRefusal", () => ({ usePanelSplitRefusal: () => null }));
 vi.mock("@/utils/platform", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/utils/platform")>()),
   isWindows: () => false,

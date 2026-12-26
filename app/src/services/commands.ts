@@ -6,6 +6,12 @@ import { CONTEXT_COMMANDS, ContextCommand } from "@/services/contextCommands";
 import type { LucideIcon } from "lucide-react";
 import { buildAppCommands } from "@/services/appCommands";
 import { commandIcon } from "@/services/commandIcons";
+import { getActivePanelId, getLayoutRenderTree } from "@/store/layoutSelectors";
+import {
+  canSplitRenderedPanel,
+  splitRefusalReason,
+  type SplitDirection,
+} from "@/utils/panelSplitFit";
 
 /**
  * A runnable application command surfaced in the command palette (#1484, #1527).
@@ -54,8 +60,6 @@ const STORE_RUNNERS: Record<string, () => void> = {
   "new-window": () => {
     void useAppStore.getState().openNewWindow();
   },
-  "split-right": () => splitActivePanel("horizontal"),
-  "split-down": () => splitActivePanel("vertical"),
   "zoom-panel": () => useAppStore.getState().toggleZoomActiveTab(),
   "zoom-in": () => useAppStore.getState().zoomIn(),
   "zoom-out": () => useAppStore.getState().zoomOut(),
@@ -67,12 +71,33 @@ const STORE_RUNNERS: Record<string, () => void> = {
 };
 
 /**
+ * Split right / Split down: off while the active panel is too small to split
+ * that way, with the reason on the palette row (#9034).
+ */
+function splitRunner(direction: SplitDirection): ContextCommand {
+  return {
+    run: () => splitActivePanel(direction),
+    isAvailable: () => {
+      const panelId = getActivePanelId();
+      return !panelId || canSplitRenderedPanel(getLayoutRenderTree(), panelId, direction);
+    },
+    unavailableReason: splitRefusalReason(direction),
+  };
+}
+
+const SPLIT_RUNNERS: Record<string, ContextCommand> = {
+  "split-right": splitRunner("horizontal"),
+  "split-down": splitRunner("vertical"),
+};
+
+/**
  * Resolve the runner for a keybinding action, or `undefined` when the action is
  * not surfaced in the palette. Store-only runners are wrapped so every runner
  * exposes the same `{ run, isAvailable? }` shape.
  */
 function getRunner(action: string): ContextCommand | undefined {
   if (action in CONTEXT_COMMANDS) return CONTEXT_COMMANDS[action];
+  if (action in SPLIT_RUNNERS) return SPLIT_RUNNERS[action];
   if (action in STORE_RUNNERS) return { run: STORE_RUNNERS[action], isAvailable: () => true };
   return undefined;
 }

@@ -71,10 +71,8 @@ describe("canSplitPanel", () => {
     expect(canSplitPanel(narrowBeside, "wide", "vertical", undefined)).toBe(true);
   });
 
-  it("refuses a panel that is not in the layout", () => {
-    expect(canSplitPanel(narrowBeside, "gone", "vertical", { width: 900, height: 900 })).toBe(
-      false
-    );
+  it("refuses a panel that is neither rendered nor in the layout", () => {
+    expect(canSplitPanel(narrowBeside, "gone", "vertical", undefined)).toBe(false);
   });
 });
 
