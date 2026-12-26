@@ -422,6 +422,7 @@ export function TerminalView() {
         open={runDialog !== null}
         automations={runItems}
         startOnActive={runDialog?.tabId !== undefined}
+        pickTabIds={runDialog?.targetTabIds}
         emptyText="No automations yet. Record what you type in a terminal first."
         onOpenChange={(open) => {
           if (!open) setRunDialog(null);
