@@ -60,6 +60,16 @@ describe("MonitoringReadingsFields", () => {
     expect(q("settings-monitoring-interval")!.textContent).toContain("10 s");
   });
 
+  it("names the metrics that alert, and says CPU does not (#9342)", () => {
+    render();
+    expect(q("settings-monitoring-critical-percent-hint")!.textContent).toContain(
+      "Memory, disk or swap"
+    );
+    const hint = q("settings-monitoring-host-alerts-hint")!.textContent;
+    expect(hint).toContain("memory, disk or swap");
+    expect(hint).toContain("CPU does not alert");
+  });
+
   it("turns host alerts off (#9206)", () => {
     render();
     expect(checked("toggle-monitoring-host-alerts")).toBe(true);
