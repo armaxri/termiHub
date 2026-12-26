@@ -164,10 +164,14 @@ class TestImportMigrationPreferences(
             lambda: self.driver.exists("backup-export-plain"),
             what="the backup passphrase step",
         )
-        self.driver.click("backup-export-plain")
+        # The settings export starts without a passphrase (#8987): clicking the
+        # box would untick it, so only check it is ticked and its warning shows.
+        assert self._checked("backup-export-plain"), (
+            "Save without a passphrase does not start ticked for the settings export"
+        )
         self.wait(
             lambda: self.driver.exists("backup-export-plain-warning"),
-            what="the backup to be saved without a passphrase",
+            what="the export to be saved without a passphrase",
         )
         target = _scratch("termihub-settings.json")
         self.driver.stub_native_dialog("save", target)
