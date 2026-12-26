@@ -862,6 +862,20 @@ const en = {
     "Unlock to connect to {target} and {count} more connection with their saved credentials.",
   "unlockDialog.waiting.many.other":
     "Unlock to connect to {target} and {count} more connections with their saved credentials.",
+  // A service start or a background read waiting on the unlock (#9318).
+  // {name} is quoted: “share”.
+  "unlockDialog.waiting.fileServer.password":
+    "Unlock to start the file server {name} with its saved password.",
+  "unlockDialog.waiting.tunnel.password":
+    "Unlock to start the SSH tunnel {name} with its saved password.",
+  "unlockDialog.waiting.tunnel.passphrase":
+    "Unlock to start the SSH tunnel {name} with its saved passphrase.",
+  "unlockDialog.waiting.background": "A background task needs a saved password.",
+  "unlockDialog.waiting.background.passphrase": "A background task needs a saved passphrase.",
+  "unlockDialog.waiting.background.short": "a background task",
+  "unlockDialog.waiting.mixed": "Unlock for {first} and {count} more waiting on saved credentials.",
+  "unlockDialog.waiting.mixedTarget.fileServer": "the file server {name}",
+  "unlockDialog.waiting.mixedTarget.tunnel": "the SSH tunnel {name}",
 
   // ── Biometric unlock protection note (Settings ▸ Passwords, #5752) ──────
   // Shown only while unlock with Touch ID / Windows Hello is on. {method} is
