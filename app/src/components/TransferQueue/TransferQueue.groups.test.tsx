@@ -192,4 +192,19 @@ describe("folder copies in the Transfers panel (#9133)", () => {
     });
     expect(vi.mocked(transferRetry).mock.calls).toEqual([["b"]]);
   });
+
+  it("removes every file of a failed folder copy, so each lets go of its partial (#9135)", async () => {
+    const removeTransfer = vi.fn();
+    useAppStore.setState({ removeTransfer });
+    render([
+      file("a", { state: "completed", direction: "download" }),
+      file("b", { state: "failed", direction: "download", transferred: 4096, error: "reset" }),
+      fakeTransferEntry("solo", { state: "failed", error: "reset" }),
+    ]);
+    expect(folderRow().textContent).toContain("Remove discards it");
+    await act(async () => {
+      (folderRow().querySelector('[data-testid="transfer-remove"]') as HTMLButtonElement).click();
+    });
+    expect(removeTransfer.mock.calls.map(([id]) => id).sort()).toEqual(["a", "b"]);
+  });
 });

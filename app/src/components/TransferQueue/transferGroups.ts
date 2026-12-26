@@ -208,3 +208,23 @@ export function groupPendingMembers(row: TransferGroupRow): TransferEntry[] {
 export function isTerminalOnly(row: TransferGroupRow): boolean {
   return row.members.every((m) => isTerminalTransferState(m.state));
 }
+
+/**
+ * What a failed folder copy left behind (#9135), in its files' own words
+ * (`leftoverOf`, see `failureLeftoverText`): the partials of its failed
+ * downloads, summed, which Remove and Clear finished discard with the
+ * folder's rows; or the note that an in-place upload may be partly written.
+ * `null` while the copy is not failed, as Remove only offers itself then.
+ */
+export function groupLeftoverText(
+  row: TransferGroupRow,
+  leftoverOf: (entry: TransferEntry) => string | null
+): string | null {
+  if (row.entry.state !== "failed" || !row.firstFailure) return null;
+  const failed = row.members.filter((m) => m.state === "failed");
+  return leftoverOf({
+    ...row.firstFailure,
+    transferred: failed.reduce((sum, m) => sum + m.transferred, 0),
+    inPlace: failed.some((m) => m.inPlace === true) || undefined,
+  });
+}

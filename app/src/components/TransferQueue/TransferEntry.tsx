@@ -32,6 +32,11 @@ export interface TransferFolderProps {
   status: string;
   /** The failure line ("1 file failed. Couldn't …"), or `null` while none failed. */
   reason: string | null;
+  /**
+   * What the copy's failed files left behind (#9135), summed: the partials
+   * Remove discards. `null` when they left nothing.
+   */
+  leftover: string | null;
   /** Whether the file rows show beneath the folder row. */
   expanded: boolean;
   /** Open or close the file rows. */
@@ -520,7 +525,7 @@ export const TransferEntryRow = memo(function TransferEntryRow({
       reason={reason}
       hint={hint}
       detail={detail}
-      leftover={failureLeftoverText(entry)}
+      leftover={folder ? folder.leftover : failureLeftoverText(entry)}
     />
   ) : null;
 

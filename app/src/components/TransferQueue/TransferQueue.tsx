@@ -31,12 +31,14 @@ import { clock } from "@/utils/clock";
 import { useTransferHosts } from "./useTransferHosts";
 import {
   groupFailureText,
+  groupLeftoverText,
   groupStatusLabel,
   groupTransferRows,
   type TransferGroupRow,
   type TransferQueueRow,
 } from "./transferGroups";
 import { useTransferGroupControls } from "./useTransferGroupControls";
+import { failureLeftoverText } from "./transferLeftover";
 
 /**
  * Where a row sorts in the panel after the rows that need a look (#6599,
@@ -345,6 +347,7 @@ export function TransferQueue() {
                 folder={{
                   status: groupStatusLabel(row),
                   reason: groupFailureText(row, (e) => failureReasonText(e, hostOf(e.sessionId))),
+                  leftover: groupLeftoverText(row, failureLeftoverText),
                   expanded: open,
                   onToggle: () => toggleGroup(row.group.id),
                   filesId: filesIdOf(row),

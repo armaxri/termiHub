@@ -4,6 +4,7 @@ import { fakeTransferEntry } from "@/test/transferHarness";
 import {
   aggregateGroup,
   groupFailureText,
+  groupLeftoverText,
   groupRowId,
   groupState,
   groupStatusLabel,
@@ -90,5 +91,19 @@ describe("folder copy rows (#9133)", () => {
     const first = rows[1];
     expect(first.kind === "group" && first.members.map((m) => m.id)).toEqual(["a", "b"]);
     expect(transferUnits([member("a"), member("b"), fakeTransferEntry("solo")])).toHaveLength(2);
+  });
+
+  it("sums the partials its failed files keep, once the copy stopped (#9135)", () => {
+    const failed = aggregateGroup(group, [
+      member("a", { state: "completed", transferred: 900, direction: "download" }),
+      member("b", { state: "failed", transferred: 300, direction: "download", updatedAt: 1 }),
+      member("c", { state: "failed", transferred: 200, direction: "download", updatedAt: 2 }),
+    ]);
+    expect(groupLeftoverText(failed, (e) => `${e.transferred} kept`)).toBe("500 kept");
+    const running = aggregateGroup(group, [
+      member("b", { state: "failed", transferred: 300, direction: "download" }),
+      member("d", { state: "active" }),
+    ]);
+    expect(groupLeftoverText(running, () => "kept")).toBeNull();
   });
 });
