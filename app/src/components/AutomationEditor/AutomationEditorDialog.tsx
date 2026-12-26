@@ -395,7 +395,8 @@ export function AutomationEditorDialog({
     exemptSelector: "[data-enter-exempt]",
   });
 
-  // Why running it would be refused, in a few words; it can be saved.
+  // Why running it would be refused, and the switch that would let it (#9092);
+  // it can be saved.
   const blockedBy = useMemo(
     () => blockedSummary(draft.steps, (id) => automations.find((a) => a.id === id), localSwitches),
     [draft.steps, automations, localSwitches]
@@ -419,7 +420,7 @@ export function AutomationEditorDialog({
     .map(({ trigger }) => ({ trigger, reason: triggerBlockedBy(trigger) }))
     .find(({ reason }) => reason !== null);
   const footerNote =
-    blockedBy ??
+    blockedBy?.text ??
     (deadTrigger
       ? tf("automation.startBlocked.one", {
           trigger: triggerKindLabel(deadTrigger.trigger.kind),
@@ -539,6 +540,20 @@ export function AutomationEditorDialog({
               data-testid="automation-editor-footer-note"
             >
               {footerNote}
+              {blockedBy?.settings ? (
+                <>
+                  {" "}
+                  {/* The switch the note names, as the step's Open settings (#9092). */}
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => stepEditor.openSettings(blockedBy.settings ?? undefined)}
+                    data-testid="automation-editor-footer-open-settings"
+                  >
+                    Open settings
+                  </Button>
+                </>
+              ) : null}
             </span>
           ) : null}
           {/* Routed through the Modal so a dirty form asks first. */}
