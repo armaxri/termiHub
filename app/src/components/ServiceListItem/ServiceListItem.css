@@ -203,7 +203,8 @@
   color: var(--color-warning);
 }
 
-.service-row__reason[data-state="running"] {
+.service-row__reason[data-state="running"],
+.service-row__reason[data-state="warning"] {
   color: var(--color-warning);
 }
 

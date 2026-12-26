@@ -17,8 +17,11 @@ export interface RowReason<Id extends string = string> {
   host?: string;
   /** What helps, in the order shown. */
   steps: readonly RowReasonStep<Id>[];
-  /** `error`: shown red. `info`: a neutral next step (#6692). */
-  tone: "error" | "info";
+  /**
+   * `error`: shown red. `warning`: it runs but does not work (#9037), in the
+   * warning text tone. `info`: a neutral next step (#6692).
+   */
+  tone: "error" | "warning" | "info";
 }
 
 /** Props for {@link RowReasonLine}. */
