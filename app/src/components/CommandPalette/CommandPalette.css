@@ -67,7 +67,7 @@
 
 /* An available command's name in its description tooltip (#9091). */
 .command-palette__tooltip-name {
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 /* The empty-query list's parts: Recent, Commands, …, Connections (#6478). */
