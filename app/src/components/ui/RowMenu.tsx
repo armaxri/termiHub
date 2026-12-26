@@ -113,6 +113,13 @@ export interface RowMenuButtonProps {
    * focus somewhere else after an item, the connection tree's Paste).
    */
   onCloseAutoFocus?: (event: Event) => void;
+  /**
+   * Portal target of the menu and its submenus; defaults to `document.body`.
+   * A row inside a dialog passes `useModalPortalContainer()` (#9353): the
+   * dialog blocks pointer events and focus outside itself, so a body-portaled
+   * menu would be unclickable and lose focus to the dialog.
+   */
+  container?: HTMLElement | null;
 }
 
 /** The menu's close handler: the list's own first, then a deferred item action. */
@@ -141,6 +148,7 @@ export function RowMenuButton({
   className,
   pointerOnly = false,
   onCloseAutoFocus,
+  container,
 }: RowMenuButtonProps) {
   const afterClose = React.useContext(AfterCloseContext);
   return (
@@ -165,6 +173,7 @@ export function RowMenuButton({
         </DropdownMenuTrigger>
       </Tooltip>
       <DropdownMenuContent
+        container={container}
         align="end"
         sideOffset={4}
         data-testid={contentTestId}
@@ -205,6 +214,8 @@ export interface RowMenuProps {
   disabled?: boolean;
   /** Runs first when either menu closes; see {@link RowMenuButtonProps.onCloseAutoFocus}. */
   onCloseAutoFocus?: (event: Event) => void;
+  /** Portal target of both menus; see {@link RowMenuButtonProps.container}. */
+  container?: HTMLElement | null;
   /**
    * Renders the row. It receives the "…" button to place among the row's
    * actions, and must return one element that forwards its ref and props (a
@@ -237,6 +248,7 @@ export function RowMenu({
   buttonPointerOnly,
   disabled = false,
   onCloseAutoFocus,
+  container,
   children,
 }: RowMenuProps) {
   const afterClose = useAfterClose();
@@ -250,6 +262,7 @@ export function RowMenu({
       className={buttonClassName}
       pointerOnly={buttonPointerOnly}
       onCloseAutoFocus={onCloseAutoFocus}
+      container={container}
     />
   );
   return (
@@ -259,6 +272,7 @@ export function RowMenu({
           {children(more)}
         </ContextMenuTrigger>
         <ContextMenuContent
+          container={container}
           data-testid={contextTestId}
           aria-label={contextLabel}
           onCloseAutoFocus={composeCloseAutoFocus(onCloseAutoFocus, afterClose)}
