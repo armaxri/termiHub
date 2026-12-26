@@ -37,7 +37,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tracing::debug;
 
 use crate::errors::FileError;
-use crate::files::{FileEntry, RangedFileAccess, ReplacePlan};
+use crate::files::{FileEntry, RangedFileAccess, ReplacePlan, ReplacePreview};
 
 use super::attempt::{
     apply_partial_gate, drive_transfer, emit, guard_probe, guard_stall, local_fingerprint,
@@ -88,6 +88,15 @@ pub trait RangedTransferTarget: RangedFileAccess {
     async fn plan_replace(&self, dest: &str, partial: &str) -> Result<ReplacePlan, FileError> {
         let _ = (dest, partial);
         Err(FileError::NotSupported)
+    }
+
+    /// Whether the far side can replace a file in one step at all, when that
+    /// is known without asking it (#9214): `Some(false)` for an agent that
+    /// does not offer it, whose uploads always write in place. The conflict
+    /// question's [`preview_write`] reads it; nothing is sent. The default is
+    /// `None`: not known.
+    fn replaces_in_one_step(&self) -> Option<bool> {
+        None
     }
 
     /// Move the finished `partial` over `dest` in one step (#7361), keeping
@@ -636,6 +645,25 @@ pub(super) async fn plan_write(
     }
 }
 
+/// Tell, without changing anything on the far side, how an upload over
+/// `path` would write it (#9214): the conflict question asks before the user
+/// confirms "Upload and replace", where [`plan_write`]'s plan cannot run (the
+/// far side creates the partial).
+///
+/// [`ReplacePreview::InPlace`] for a far side that cannot replace a file in
+/// one step ([`RangedTransferTarget::replaces_in_one_step`]) or a destination
+/// that is a symbolic link; [`ReplacePreview::Unknown`] otherwise, since only
+/// the far side's own plan can tell the rest (its backend, the link count).
+pub async fn preview_write(target: &dyn RangedTransferTarget, path: &str) -> ReplacePreview {
+    if target.replaces_in_one_step() == Some(false) {
+        return ReplacePreview::InPlace;
+    }
+    match target.stat(path).await {
+        Ok(entry) if entry.is_symlink => ReplacePreview::InPlace,
+        _ => ReplacePreview::Unknown,
+    }
+}
+
 /// Drive a queued ranged transfer to a terminal state on the rich queue model,
 /// emitting `transfer-progress` throughout (#3587).
 ///
@@ -757,3 +785,7 @@ pub async fn run_ranged_transfer(
 #[cfg(test)]
 #[path = "ranged_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "ranged_preview_tests.rs"]
+mod preview_tests;

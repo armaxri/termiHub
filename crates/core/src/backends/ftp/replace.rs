@@ -23,6 +23,7 @@ use tracing::debug;
 use super::{establish, AsyncRustlsFtpStream};
 use crate::config::FtpConfig;
 use crate::errors::SessionError;
+use crate::files::ReplacePreview;
 
 /// How an FTP upload to a remote path writes it (#7299).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -163,6 +164,27 @@ pub async fn plan_upload(config: &FtpConfig, dest: &str, partial: &str) -> FtpUp
     plan
 }
 
+/// Tell, without touching the server, how an upload over an existing file on
+/// the server of `config` would write it (#9214): the conflict question asks
+/// before the user confirms "Upload and replace", where [`plan_upload`]
+/// cannot run (it writes the probe files and the partial).
+///
+/// Whether `RNTO` replaces an existing file is a property of the server, so
+/// this reads the answer an earlier upload's probe remembered:
+/// [`ReplacePreview::InPlace`] when the server refused, `Staged` when it
+/// replaced, and [`ReplacePreview::Unknown`] before any upload asked.
+pub fn preview_upload(config: &FtpConfig) -> ReplacePreview {
+    match overwrite_memo()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get(&server_key(config))
+    {
+        Some(true) => ReplacePreview::Staged,
+        Some(false) => ReplacePreview::InPlace,
+        None => ReplacePreview::Unknown,
+    }
+}
+
 /// Move the finished `partial` over `dest` with `RNFR`/`RNTO` (#7299). Only
 /// for a server [`plan_upload`] staged. On an error `dest` is unchanged.
 pub async fn replace_file(
@@ -206,3 +228,7 @@ mod tests {
         assert_eq!(join("", "x"), "x");
     }
 }
+
+#[cfg(test)]
+#[path = "replace_preview_tests.rs"]
+mod preview_tests;

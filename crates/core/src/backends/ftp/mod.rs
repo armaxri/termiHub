@@ -27,7 +27,7 @@ mod save_tests;
 pub mod test_support;
 mod transfer;
 
-pub use replace::{plan_upload, remove_file, replace_file, FtpUploadPlan};
+pub use replace::{plan_upload, preview_upload, remove_file, replace_file, FtpUploadPlan};
 pub use transfer::{
     probe_remote_file, probe_remote_size, run_attempt, AttemptOutcome, FtpAttemptError,
     FtpDirection, FtpRemoteFile, FtpServerCaps, StopReason, FTP_CHUNK_SIZE,
