@@ -186,12 +186,12 @@ afterEach(() => {
 
 describe("an agent's row action and its menu item are one action (#8257)", () => {
   it.each([
-    ["connecting", { connectionState: "connecting" as const }, "Abort", "lucide-square"],
+    ["connecting", { connectionState: "connecting" as const }, "Abort", "lucide-stop"],
     [
       "reconnecting",
       { connectionState: "reconnecting" as const },
       "Stop reconnecting",
-      "lucide-square",
+      "lucide-stop",
     ],
     [
       "failed",
@@ -217,7 +217,7 @@ describe("an agent's row action and its menu item are one action (#8257)", () =>
       }
       expect(item).toEqual(action);
       expect(action?.glyph).not.toBe("");
-      if (glyph !== "lucide-square") expect(action?.glyph).toBe(glyph);
+      expect(action?.glyph).toBe(glyph);
     }
   );
 

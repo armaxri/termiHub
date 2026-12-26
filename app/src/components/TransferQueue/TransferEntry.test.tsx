@@ -583,7 +583,7 @@ describe("TransferEntryRow", () => {
     expect(query("transfer-row-status")?.textContent?.toLowerCase()).toContain("cancelled");
     // #8393: the stop square, in the status's neutral tone, never the failure octagon.
     const glyph = query("transfer-row-cancelled-glyph");
-    expect(glyph?.classList.contains("lucide-square")).toBe(true);
+    expect(glyph?.classList.contains("lucide-stop")).toBe(true);
     expect(glyph?.getAttribute("class")).not.toContain("ui-meaning-tone--failure");
     expect(query("transfer-row-failed-glyph")).toBeNull();
     expect(query("transfer-retry")).not.toBeNull();
