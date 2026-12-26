@@ -31,6 +31,7 @@ import type { SerialPortAdvisory } from "@/types/generated/SerialPortAdvisory";
 import type { ForegroundProgram } from "@/types/generated/ForegroundProgram";
 import type { SerialLineAction } from "@/types/generated/SerialLineAction";
 import type { SerialLineState } from "@/types/generated/SerialLineState";
+import type { ReplacePreview } from "@/types/generated/ReplacePreview";
 import type {
   ClipboardImageInfo,
   ClipboardImageStatus,
@@ -3116,6 +3117,23 @@ export async function sessionUpload(
       }),
     onRegistered
   );
+}
+
+/**
+ * How an upload over the existing `remotePath` of a session would write it
+ * (#9214), asked without changing anything: `inPlace` when it can only write
+ * the file itself, so a stopped upload leaves it incomplete; `unknown` when
+ * the backend cannot tell. The conflict question asks before "Upload and
+ * replace".
+ */
+export async function sessionUploadReplacePreview(
+  sessionId: string,
+  remotePath: string
+): Promise<ReplacePreview> {
+  return await invoke<ReplacePreview>("session_upload_replace_preview", {
+    sessionId,
+    remotePath,
+  });
 }
 
 /**
