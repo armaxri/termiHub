@@ -262,3 +262,62 @@ def test_miss_without_any_match_lists_names_seen():
 def test_miss_reports_a_match_without_frame():
     node = AxNode("AXTextField", ("retina finder drop",), None, LIST_PATH)
     assert "(no frame)" in describe_miss([node], "retina finder drop", PLACED)
+
+
+# Column view as Finder shows it on macOS 27 (dumped 2026-12-26, #8121): the file's
+# column sits at the window's right edge, so its name runs past the window while
+# its icon (16 pt, 20 pt left of the name) is in view.
+COLUMN_PATH = (
+    "AXWindow", "AXSplitGroup", "AXSplitGroup", "AXBrowser", "AXScrollArea", "AXScrollArea",
+    "AXList", "AXGroup",
+)
+PREVIEW_PATH = ("AXWindow", "AXSplitGroup", "AXSplitGroup", "AXBrowser", "AXScrollArea",
+                "AXScrollArea")
+DUMPED = (100.0, 100.0, 520.0, 320.0)
+
+
+def test_column_view_entry_clipped_by_the_window_edge_is_picked_by_its_icon():
+    field = AxNode("AXTextField", ("retina finder drop",), (571.0, 173.0, 112.0, 18.0), COLUMN_PATH)
+    preview = AxNode(
+        "AXStaticText", ("retina finder drop",), (790.0, 390.0, 203.0, 20.0), PREVIEW_PATH
+    )
+    path_bar = AxNode(
+        "AXStaticText", ("retina finder drop",), (0.0, 1117.0, 0.0, 0.0),
+        ("AXWindow", "AXSplitGroup", "AXSplitGroup", "AXList"),
+    )
+    nodes = [*CHROME, path_bar, preview, field]
+    assert pick_item(nodes, "retina finder drop", DUMPED) == field
+    # pressed on the icon (551..567), not on the name (a press there renames)
+    assert press_point(field) == (560.0, 182.0)
+
+
+def test_column_view_entry_whose_icon_is_off_the_window_is_not_picked():
+    field = AxNode("AXTextField", ("retina finder drop",), (640.0, 173.0, 112.0, 18.0), COLUMN_PATH)
+    assert pick_item([field], "retina finder drop", DUMPED) is None
+
+
+def test_column_preview_name_is_not_taken_for_an_entry():
+    # The preview pane's name is in the browser too, but not beside an icon.
+    preview = AxNode(
+        "AXStaticText", ("retina finder drop",), (590.0, 390.0, 203.0, 20.0), PREVIEW_PATH
+    )
+    assert pick_item([preview], "retina finder drop", DUMPED) is None
+    inside = AxNode("AXStaticText", ("drop",), (300.0, 300.0, 100.0, 20.0), PREVIEW_PATH)
+    assert press_point(inside) == (350.0, 310.0)
+
+
+def test_list_view_shape_dumped_on_macos_27_picks_the_row_name():
+    # The outline is wider than the window (727 pt); the name cell is inside it.
+    path = ("AXWindow", "AXSplitGroup", "AXSplitGroup", "AXScrollArea", "AXOutline", "AXRow",
+            "AXCell")
+    field = AxNode("AXTextField", ("retina finder drop",), (347.0, 200.0, 112.0, 18.0), path)
+    assert pick_item([*CHROME, field], "retina finder drop", DUMPED) == field
+    assert press_point(field) == (336.0, 209.0)
+
+
+def test_icon_view_shape_dumped_on_macos_27_picks_the_icon():
+    path = ("AXWindow", "AXSplitGroup", "AXSplitGroup", "AXScrollArea", "AXList", "AXList",
+            "AXGroup")
+    icon = AxNode("AXImage", ("retina finder drop",) * 3, (335.0, 180.0, 64.0, 64.0), path)
+    assert pick_item([*CHROME, icon], "retina finder drop", DUMPED) == icon
+    assert press_point(icon) == (367.0, 212.0)

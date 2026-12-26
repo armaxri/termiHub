@@ -80,9 +80,9 @@ class TestProductRunRestoreStorageOff(
             "backup.restore.storage-off",
             "Restoring with storage off says the credentials won't be restored, offers "
             "Set up storage…, and Restore is a filled button (#5631)",
-            expect="#5631: the restore preview with Credentials unticked, its line 'Credential "
-            "storage is off, so credentials won't be restored. Set up OS Keychain or Master "
-            "password …', a 'Set up storage…' button, 'Credentials will not be restored.' left "
+            expect="#5631: the restore preview with Credentials unticked, its line 'Passwords "
+            "aren't saved — choose macOS Keychain or Master password to restore them.' "
+            "(#8403), a 'Set up storage…' button, 'Credentials will not be restored.' left "
             "of Cancel, and a filled 'Restore and restart' (Settings is left out by default, "
             "#5824); no focus ring around the dialog",
         ):
@@ -110,7 +110,8 @@ class TestProductRunRestoreStorageOff(
 
             problems = []
             detail = rows.get("backup-restore-credentials-detail", "")
-            if "won't be restored" not in detail or OPTION_NAMES not in detail:
+            # #8403: "Passwords aren't saved — choose <options> to restore them."
+            if "aren't saved" not in detail or OPTION_NAMES not in detail:
                 problems.append(f"credentials row reads {detail!r}")
             if self.driver.get_attribute("backup-restore-include-credentials", "disabled") is None:
                 problems.append("the Credentials checkbox is enabled with storage off")

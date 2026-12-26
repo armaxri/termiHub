@@ -30,6 +30,8 @@ class _Proc:
         self._denied = denied
 
     def name(self):
+        if self._denied == "system":
+            raise SystemError("<built-in function proc_cmdline> returned a result with an exception")
         return self._name
 
     def environ(self):
@@ -56,6 +58,12 @@ def _find(procs, *, pids=(), ports=()):
 
 def test_an_untracked_app_of_this_session_is_a_leak():
     assert _find([_tagged(10, 5000)]) == [10]
+
+
+def test_a_process_psutil_cannot_read_is_skipped_not_raised():
+    # psutil on macOS raises SystemError from proc_cmdline for an unreadable process.
+    unreadable = _Proc(11, "termihub", {}, denied="system")
+    assert _find([unreadable, _tagged(10, 5000)]) == [10]
 
 
 def test_the_app_name_is_matched_on_every_os():

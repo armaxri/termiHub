@@ -507,7 +507,7 @@ class TestProductRunRowsNames(
             expect="Save and start folds the form behind 'New monitor' with 'Saved and started "
             "“Rows monitor …”' beside it and the new monitor's checks in view, as after an "
             "edit; the Network Tools sidebar: 'Rows monitor …' on one line with its monitor "
-            "icon and a red error mark whose tooltip says 'Stopped, last check failed' and "
+            "icon and a red error mark with the word 'Stopped' (#8333) whose tooltip says 'Stopped, last check failed' and "
             "the reason ('Connection refused …'); its menu offers 'Edit…' and 'Start', as a "
             "failed Services row; the page titled 'HTTP monitor' shows its checks by its "
             "name with Edit, Start and Delete on that header and no second list of monitors; "
@@ -587,7 +587,8 @@ class TestProductRunRowsNames(
             )
             self._grade_row(
                 row,
-                [name],
+                # Stopped after a failed check: the red octagon with "Stopped" (#8333).
+                [name, "Stopped"],
                 [
                     "Shop health",
                     url,
