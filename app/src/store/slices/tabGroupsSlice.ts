@@ -271,7 +271,9 @@ export const createTabGroupsSlice: StateCreator<AppState, [], [], TabGroupsSlice
       // closed once, by each tab's Terminal view unmounting — not here.
       const releasedSessions = new Set<string>();
       const closingTabIdSet = new Set(closingTabIds);
-      // The runs in its tabs stop as the user closed them (#9028).
+      // The runs already going in its tabs stop as the user closed them
+      // (#9028). Before the loop, so a run a user-close trigger starts there
+      // is not stopped.
       stopAutomationsOnTabs(get, closingTabs, "closed");
       for (const tab of closingTabs) {
         // Reopen closed tab can bring it back (#6161).
