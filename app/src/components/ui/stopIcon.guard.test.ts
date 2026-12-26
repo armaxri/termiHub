@@ -2,7 +2,7 @@
 /**
  * One Stop icon (#8163). Stopping a running thing (a session, a service, a
  * monitor, a network tool's run, a recording, an automation) shows the shared
- * solid `StopIcon` in every row, menu and panel. Services drew a filled
+ * small solid `StopIcon` in every row, menu and panel. Services drew a filled
  * square while monitors and the network tools drew a stop circle. A tab whose
  * process exited by itself is no stop and keeps its own icon; that file is
  * listed here. A stopped run draws `MEANING_ICONS.stop`, this square (#8245).
@@ -15,11 +15,11 @@ const SRC = fileURLToPath(new URL("../..", import.meta.url));
 
 /** A state, not an action: it may draw a stop circle. */
 const STATE_ICONS = new Set([path.join("components", "Terminal", "tabStatusIcons.ts")]);
-/** The icon itself, and the menu's unticked checkbox. */
-const SQUARE_USERS = new Set([
-  path.join("components", "ui", "StopIcon.tsx"),
-  path.join("components", "ui", "Menu.tsx"),
-]);
+/**
+ * The menu's unticked checkbox. `StopIcon` draws its own smaller square, never
+ * lucide's, which is the check box's size (#9056).
+ */
+const SQUARE_USERS = new Set([path.join("components", "ui", "Menu.tsx")]);
 
 function productionSources(dir = SRC): string[] {
   const out: string[] = [];
@@ -57,6 +57,12 @@ describe("one Stop icon (#8163)", () => {
         !STATE_ICONS.has(file) && names.some((name) => /^(StopCircle|CircleStop)$/.test(name))
     ).map(({ file }) => file);
     expect(circles).toEqual([]);
+  });
+
+  it("StopIcon is not lucide's check-box square (#9056)", () => {
+    expect(
+      FILES.find(({ file }) => file === path.join("components", "ui", "StopIcon.tsx"))?.names
+    ).not.toContain("Square");
   });
 
   it("draws Stop through StopIcon, never its own square", () => {

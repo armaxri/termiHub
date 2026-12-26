@@ -141,6 +141,42 @@ for (const viewport of [
       await check(page, "save-existing", DIALOG);
     });
 
+    // #9056: the "…" menu's "Stop recording" drew a filled square in the text
+    // colour, the size of the empty check box of "Log session output" beside it,
+    // so the two rows read as check boxes, one ticked. Stop is a small red square.
+    test("draws Stop recording in the menu as no check box (#9056)", async ({ page }) => {
+      await boot(page);
+      await startRecording(page);
+      await page.locator(id("terminal-view-more-actions")).click();
+      const row = page.locator(id("terminal-view-record"));
+      await expect(row).toHaveText("Stop recording");
+      const look = await row.evaluate((el) => {
+        const menu = el.closest("[role=menu]")!;
+        const stop = el.querySelector("svg")!;
+        const check = menu.querySelector("[data-menu-check] svg");
+        const probe = document.createElement("span");
+        probe.style.color = "var(--color-error)";
+        document.body.append(probe);
+        const errorColor = getComputedStyle(probe).color;
+        probe.remove();
+        return {
+          isStop: stop.classList.contains("lucide-stop"),
+          red: getComputedStyle(stop).color === errorColor,
+          stopWidth: Number(stop.querySelector("rect")?.getAttribute("width")),
+          checkWidth: Number(check?.querySelector("rect")?.getAttribute("width") ?? 0),
+          checkColor: check ? getComputedStyle(check).color : null,
+          stopColor: getComputedStyle(stop).color,
+        };
+      });
+      expect(look.isStop).toBe(true);
+      expect(look.red).toBe(true);
+      if (look.checkColor !== null) {
+        expect(look.stopWidth).toBeLessThan(look.checkWidth);
+        expect(look.stopColor).not.toBe(look.checkColor);
+      }
+      await check(page, "menu-stop", "[role=menu]");
+    });
+
     test("announces a password prompt and leaves it out", async ({ page }) => {
       await boot(page);
       await startRecording(page);
