@@ -22,6 +22,7 @@ import { join } from "node:path";
 
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 
+import { t } from "../../app/src/i18n/catalog";
 import { allowedBy, ALLOWLIST, type AllowEntry } from "./allowlist";
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
@@ -495,7 +496,11 @@ for (const win of WINDOWS) {
       // A wrong password (the mock rejects every unlock) adds the error line.
       await input.fill("not-the-master-password");
       await page.locator("[data-testid=unlock-dialog-unlock]").click();
-      await page.locator("[data-testid=unlock-dialog-error]").waitFor();
+      const error = page.locator("[data-testid=unlock-dialog-error]");
+      await error.waitFor();
+      // The mock rejects with the backend's typed unlock error (#9322), so the
+      // line reads the app's own wording, never a raw backend string.
+      await expect(error).toHaveText(t("savedPasswords.wrongMasterPassword"));
       await input.focus();
       await report.check(
         "dialog/unlock-wrong-password",

@@ -22,6 +22,8 @@ import {
 } from "./broadcastRegion";
 import type { ConnectionFolder } from "../../../app/src/types/connection";
 import type { OsAuthInfo } from "../../../app/src/types/credential";
+import type { UnlockCredentialStoreError } from "../../../app/src/types/generated/UnlockCredentialStoreError";
+import { t } from "../../../app/src/i18n/catalog";
 import { placeFolder } from "../../../app/src/utils/folderMove";
 import {
   PLUGIN_JS_PACKAGE,
@@ -347,6 +349,20 @@ declare global {
 type Args = Record<string, unknown> | undefined;
 
 const STAMP = "2026-10-01T12:00:00Z";
+
+/**
+ * What `unlock_credential_store` rejects with for a wrong master password
+ * (#9322): the generated wire type with the `wrongMasterPassword` flag set, so
+ * the unlock dialog takes the same branch it takes against the real backend.
+ * The backend's message is its `WRONG_MASTER_PASSWORD_MESSAGE`, which the
+ * catalog entry repeats word for word.
+ */
+const WRONG_MASTER_PASSWORD_UNLOCK_ERROR = {
+  message: t("savedPasswords.wrongMasterPassword"),
+  corrupted: false,
+  unreadable: false,
+  wrongMasterPassword: true,
+} satisfies UnlockCredentialStoreError;
 
 /** A small home folder for the file browser's selected-row check (#5591). */
 const LOCAL_ENTRIES = [
@@ -2198,7 +2214,8 @@ export function handleCommand(cmd: string, args: Args): unknown {
       return scenario.credentialStore ?? { mode: "none", status: "unavailable" };
     case "unlock_credential_store":
       // No master password matches, so the unlock dialog shows its error line.
-      throw new Error("invalid master password");
+      // Rejects with the backend's typed shape (#9322), not a bare `Error`.
+      throw WRONG_MASTER_PASSWORD_UNLOCK_ERROR;
 
     // ── fire-and-forget ──
     case "record_frontend_log":
