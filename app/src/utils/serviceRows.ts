@@ -1,6 +1,8 @@
 /**
  * The rows of the Services sidebar (#6028): which services it shows, in which
- * groups and in which order. Pure, so every rule is a table test.
+ * groups, folders and order. Each group keeps the user's order (#9278);
+ * nothing sorts by state: the count chips and their filter bring problems to
+ * the front. Pure, so every rule is a table test.
  */
 import {
   offlineAgentOf,
@@ -128,11 +130,6 @@ export interface ServiceRowsInput {
   only: ServiceHealth | null;
   /** The groups the user closed, by id. */
   closed: ReadonlySet<string>;
-  /**
-   * The order on screen, by row key, while the pointer or the focus is in the
-   * list: a row must not move away from under it.
-   */
-  held?: readonly string[] | null;
   /** Each group's folders, in sibling order (#9278). */
   folders?: Partial<Record<ServiceKind, readonly TreeFolder[]>>;
   /** Folders whose delete waits for its Undo: gone, what is in them a level up. */
@@ -193,30 +190,19 @@ export const serviceSearchFields = ({ model, texts }: ServiceEntry): (string | u
  */
 export type LookRank = 0 | 1 | 2;
 
-/** The {@link LookRank} of `model`: what Services and Open connections sort by. */
+/**
+ * The {@link LookRank} of `model`: what Open connections sorts by and the
+ * status bar counts. The Services list keeps the user's order (#9278).
+ */
 export function lookRank({ health, nextSteps }: ServiceModel): LookRank {
   if (health === "error" || health === "notKnown" || (health === "waiting" && nextSteps.length > 0))
     return 0;
   return serviceFails({ health }) ? 1 : 2;
 }
 
-/** Whether the user is needed, or cannot tell whether: these come first. */
+/** Whether the user is needed, or cannot tell whether. */
 export function needsLook(model: ServiceModel): boolean {
   return lookRank(model) < 2;
-}
-
-/** What needs a look first, each part in the user's order (#9278); `held` keeps what is on screen. */
-function ordered(units: readonly Unit[], held: readonly string[] | null | undefined): Unit[] {
-  if (held) {
-    const at = (unit: Unit) => {
-      const index = held.indexOf(unit[0].model.id);
-      return index < 0 ? held.length : index;
-    };
-    return [...units].sort((a, b) => at(a) - at(b));
-  }
-  const rank = (unit: Unit) => Math.min(...unit.map(({ model }) => lookRank(model)));
-  // Stable: within a rank the units keep the stored order they came in.
-  return [...units].sort((a, b) => rank(a) - rank(b));
 }
 
 /** The filter that applies: a number that is gone shows all rows again. */
@@ -310,7 +296,6 @@ export function serviceRows({
   query,
   only,
   closed,
-  held,
   folders = {},
   hiddenFolders = new Set(),
 }: ServiceRowsInput): ServiceRow[] {
@@ -344,7 +329,7 @@ export function serviceRows({
     if (shown.length === 0) return undefined;
     const count = shown.flat().length;
     const line = lineOf(id, own, count);
-    return { line, count, shown: line.open ? ordered(shown, held) : [] };
+    return { line, count, shown: line.open ? shown : [] };
   };
   const rowsOf = (shown: readonly Unit[], inAgent: string): EntryRow[] =>
     shown.flatMap((unit) =>
@@ -385,10 +370,7 @@ export function serviceRows({
     // Folders and the user's order are the group's own services' (#9278).
     const own = folderedRows({
       kind,
-      units: ordered(
-        all.filter((unit) => !inAgent.has(unit)),
-        held
-      ),
+      units: all.filter((unit) => !inAgent.has(unit)),
       folders: folders[kind] ?? [],
       hidden: hiddenFolders,
       asked: asked ? { chip, matches } : null,
@@ -401,11 +383,7 @@ export function serviceRows({
       mine,
       name: mine[0][0].model.where.name ?? agentId,
     }));
-    const at = (agentId: string) => {
-      const index = held?.indexOf(agentRowKey(kind, agentId)) ?? -1;
-      return index < 0 ? Number.MAX_SAFE_INTEGER : index;
-    };
-    agents.sort((a, b) => (held ? at(a.agentId) - at(b.agentId) : compareNames(a.name, b.name)));
+    agents.sort((a, b) => compareNames(a.name, b.name));
     const sections = agents.flatMap(({ agentId, mine, name }) => {
       const sub = agentSection(agentGroupId(agentId), mine);
       return sub ? [{ agentId, name, ...sub }] : [];

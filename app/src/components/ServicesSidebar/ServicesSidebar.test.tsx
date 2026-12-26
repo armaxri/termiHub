@@ -803,8 +803,8 @@ describe("the keys", () => {
   });
 });
 
-describe("the order while somebody is in the list", () => {
-  it("stays, and is sorted again when they leave", async () => {
+describe("the order (#9278)", () => {
+  it("does not change when a service fails: the user's order stays", async () => {
     const list = () => shown().slice(1);
     const at = (status: TunnelStatus) =>
       act(async () =>
@@ -815,20 +815,7 @@ describe("the order while somebody is in the list", () => {
       );
     await at("connected");
     await render();
-    const tree = q("services-list")!;
-    const pointer = (type: string) =>
-      act(() => void tree.dispatchEvent(new MouseEvent(type, { bubbles: true })));
-    pointer("pointerover");
     await at("error");
-    expect(list()).toEqual(["tunnel-item-a", "tunnel-item-b"]);
-    pointer("pointerout");
-    expect(list()).toEqual(["tunnel-item-b", "tunnel-item-a"]);
-
-    // The same for the focus.
-    act(() => q("tunnel-item-b")!.focus());
-    await at("connected");
-    expect(list()).toEqual(["tunnel-item-b", "tunnel-item-a"]);
-    act(() => q("tunnel-item-b")!.blur());
     expect(list()).toEqual(["tunnel-item-a", "tunnel-item-b"]);
   });
 });

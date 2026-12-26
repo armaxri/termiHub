@@ -115,10 +115,10 @@ function serviceGroupIdOf(key: string): string | undefined {
  * find, run, change and make one. It replaces the SSH tunnels and the file
  * servers' sidebar.
  *
- * Two groups in a fixed order; in each the rows that need a look come first, and
- * those of an offline agent stand under one line of it at the group's end, which
- * opens and closes as a group does (#9279). While the pointer or the
- * focus is in the list, no row changes its place.
+ * Two groups in a fixed order, each in the user's order with its own folders
+ * (#9278); the services of an offline agent stand under one line of it at the
+ * group's end, which opens and closes as a group does (#9279). Nothing moves by
+ * state: the counts above the list show only the services that need a look.
  */
 export function ServicesSidebar() {
   const tunnels = useAppStore((s) => s.tunnels);
@@ -176,7 +176,6 @@ export function ServicesSidebar() {
   const [creatingIn, setCreatingIn] = useState<
     { kind: ServiceKind; parentId: string | null } | undefined
   >(undefined);
-  const { held, holdProps, show: keepShown } = useHeldOrder();
   const rows = useMemo(
     () =>
       serviceRows({
@@ -184,11 +183,10 @@ export function ServicesSidebar() {
         query,
         only,
         closed,
-        held,
         folders: folderTree.folders,
         hiddenFolders: folderTree.hidden,
       }),
-    [entries, query, only, closed, held, folderTree.folders, folderTree.hidden]
+    [entries, query, only, closed, folderTree.folders, folderTree.hidden]
   );
   // The group lines and the status bar say how many run, so the counts above
   // the list do not say it a third time (#6320, #6342): they are the problems
@@ -198,7 +196,6 @@ export function ServicesSidebar() {
     (count) => count.id !== "running" || filter === "running"
   );
   const showCounts = !searching && counts.length > 0;
-  useEffect(() => keepShown(rows.map(serviceRowKey)), [rows, keepShown]);
 
   const toggleFolder = folderTree.toggle;
   const editService = useCallback(
@@ -578,7 +575,6 @@ export function ServicesSidebar() {
               role="tree"
               aria-label={t("service.list")}
               onKeyDown={onListKeyDown}
-              {...holdProps}
             >
               <ReorderList
                 type={SERVICE_REORDER_TYPE.tunnel}
@@ -778,36 +774,6 @@ function rowLabel(row: ServiceRow): string {
     case "service":
       return row.entry.model.name;
   }
-}
-
-/**
- * The order on screen while the pointer or the focus is in the list, else none:
- * problems move to the top only when nobody is about to press a row.
- */
-function useHeldOrder() {
-  const shown = useRef<readonly string[]>([]);
-  const [held, setHeld] = useState<readonly string[] | null>(null);
-  const inside = useRef({ pointer: false, focus: false });
-  const update = useCallback((part: Partial<typeof inside.current>) => {
-    inside.current = { ...inside.current, ...part };
-    const hold = inside.current.pointer || inside.current.focus;
-    setHeld((now) => (hold ? (now ?? shown.current) : null));
-  }, []);
-  const show = useCallback((keys: readonly string[]) => {
-    shown.current = keys;
-  }, []);
-  const holdProps = useMemo(
-    () => ({
-      onPointerEnter: () => update({ pointer: true }),
-      onPointerLeave: () => update({ pointer: false }),
-      onFocus: () => update({ focus: true }),
-      onBlur: (e: React.FocusEvent<HTMLElement>) => {
-        if (!e.currentTarget.contains(e.relatedTarget)) update({ focus: false });
-      },
-    }),
-    [update]
-  );
-  return { held, holdProps, show };
 }
 
 interface GroupHeaderProps extends RowProps {

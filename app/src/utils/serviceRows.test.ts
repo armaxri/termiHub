@@ -94,44 +94,29 @@ describe("the order", () => {
     entry("bad", { health: "error" }),
   ];
 
-  it("has what needs the user first, each part in the user's order (#9278)", () => {
+  it("keeps the order it is given, whatever their state: the user's (#9278)", () => {
     const step = { nextSteps: [{ id: "unlock" as const, label: "Unlock" }] };
     const all = [...entries, entry("locked", { health: "waiting", model: step })];
-    expect(rows(all)).toEqual(["tunnel 6", "doubt", "bad", "locked", "ok", "wait", "again"]);
+    expect(rows(all)).toEqual(["tunnel 6", "ok", "wait", "doubt", "again", "bad", "locked"]);
   });
 
-  it("puts one that runs but fails after the problems, before the rest (#8499)", () => {
-    const all = [...entries, entry("fails", { health: "failing" })];
-    expect(rows(all)).toEqual(["tunnel 6", "doubt", "bad", "fails", "ok", "wait", "again"]);
-    expect(rows(all, { only: "failing" })).toEqual(["tunnel 1 of 6", "fails"]);
-  });
-
-  it("keeps the order it is given: the user's (#9278)", () => {
+  it("does not sort by name either", () => {
     const some = ["Build 10", "build 2"].map((name) => entry(name, { model: { name } }));
     expect(rows(some)).toEqual(["tunnel 2", "Build 10", "build 2"]);
   });
 
-  it("does not change under the pointer, and takes new rows at the end", () => {
-    const held = ["group tunnel", "wait", "bad", "doubt", "ok", "again"];
-    const added = [entry("new", { health: "error" }), ...entries];
-    expect(rows(added, { held })).toEqual([
-      "tunnel 6",
-      "wait",
-      "bad",
-      "doubt",
-      "ok",
-      "again",
-      "new",
-    ]);
+  it("a chip shows only what it counts, in the same order (#8499)", () => {
+    const all = [...entries, entry("fails", { health: "failing" })];
+    expect(rows(all, { only: "failing" })).toEqual(["tunnel 1 of 6", "fails"]);
   });
 
-  it("keeps a chained pair together, first when either half needs a look", () => {
+  it("keeps a chained pair together, where its parent stands", () => {
     const pair = [
       entry("ok"),
       entry("parent"),
       entry("hop", { parent: "parent", health: "error" }),
     ];
-    expect(rows(pair)).toEqual(["tunnel 3", "parent", ".hop", "ok"]);
+    expect(rows(pair)).toEqual(["tunnel 3", "ok", "parent", ".hop"]);
     expect(rows(pair, { only: "error" })).toEqual(["tunnel 2 of 3", "parent", ".hop"]);
   });
 });
@@ -144,7 +129,7 @@ describe("an offline agent", () => {
       entry("b", { away: "x", health: "waiting" }),
       entry("lone", { away: "y", health: "notKnown" }),
     ];
-    expect(rows(entries)).toEqual(["tunnel 4", "lone", "mid", "agent Agent x 2", ".> a", ".> b"]);
+    expect(rows(entries)).toEqual(["tunnel 4", "mid", "lone", "agent Agent x 2", ".> a", ".> b"]);
   });
 
   it("stands in each group it has services in", () => {
