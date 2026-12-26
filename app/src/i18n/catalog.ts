@@ -2239,6 +2239,7 @@ const en = {
   "monitor.marker.overdue": "Overdue",
   "monitor.marker.overdueDetail":
     "Overdue: last check was more than 2× the {interval} interval ago; this reading may be out of date",
+  "monitor.reason.overdue": "No check since {time}.",
   "monitor.marker.paused": "Paused",
   "monitor.marker.stopped": "Stopped",
   "plugin.tooltip.version": "Version {version}",
