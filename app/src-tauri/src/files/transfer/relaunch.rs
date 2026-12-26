@@ -296,7 +296,7 @@ pub(crate) fn plan_from_record(record: &PersistedTransfer) -> RelaunchPlan {
 /// paths, byte count) plus the supplied message — it never carries a credential.
 /// Fed through the same store fold the transfer engine uses, so the Failed row is
 /// indistinguishable from any other failed transfer.
-fn failed_progress(record: &PersistedTransfer, message: String) -> TransferProgress {
+pub(super) fn failed_progress(record: &PersistedTransfer, message: String) -> TransferProgress {
     settled_progress(record, TransferPhase::Error, Some(message))
 }
 

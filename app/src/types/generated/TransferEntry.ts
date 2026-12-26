@@ -69,7 +69,8 @@ etaSeconds: number | null,
 /**
  * Human-readable error for the `failed` state — or, for a `paused` row, the
  * reason it cannot continue on its own (a relaunch that needs credentials,
- * #3876). Absent otherwise.
+ * #3876; a session that waits to reconnect, #9131), or, for an `active`
+ * row, the error of the attempt it is retrying (#9131). Absent otherwise.
  */
 error?: string, 
 /**

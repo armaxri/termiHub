@@ -152,7 +152,8 @@ pub struct TransferEntry {
     pub eta_seconds: Option<u64>,
     /// Human-readable error for the `failed` state — or, for a `paused` row, the
     /// reason it cannot continue on its own (a relaunch that needs credentials,
-    /// #3876). Absent otherwise.
+    /// #3876; a session that waits to reconnect, #9131), or, for an `active`
+    /// row, the error of the attempt it is retrying (#9131). Absent otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub error: Option<String>,
@@ -494,16 +495,22 @@ impl TransferEntry {
                         .clone()
                         .unwrap_or_else(|| "Transfer failed".to_string()),
                 ),
-                TransferQueueState::Paused => progress.message.clone(),
+                // A paused row's reason, or the error of an attempt that is
+                // retried (#9131): the next attempt's progress clears it.
+                TransferQueueState::Paused | TransferQueueState::Active => progress.message.clone(),
                 _ => None,
             },
             // The cause rides with the error it types (#9130).
             error_code: match state {
-                TransferQueueState::Failed | TransferQueueState::Paused => progress.code.clone(),
+                TransferQueueState::Failed
+                | TransferQueueState::Paused
+                | TransferQueueState::Active => progress.code.clone(),
                 _ => None,
             },
             error_side: match state {
-                TransferQueueState::Failed | TransferQueueState::Paused => progress.side,
+                TransferQueueState::Failed
+                | TransferQueueState::Paused
+                | TransferQueueState::Active => progress.side,
                 _ => None,
             },
             attempt: progress.attempt.or_else(|| prev.and_then(|p| p.attempt)),

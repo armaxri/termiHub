@@ -39,6 +39,7 @@ pub(crate) mod relaunch_auto;
 pub(crate) mod relaunch_credentials;
 pub(crate) mod relaunch_docker;
 pub(crate) mod relaunch_graphical;
+pub(crate) mod relaunch_link;
 pub(crate) mod relaunch_session;
 
 // The FTP/SFTP transfer executors moved to `termihub-core`:
@@ -94,6 +95,12 @@ pub const TRANSFER_PROGRESS_EVENT: &str = "transfer-progress";
 /// copy).
 pub fn app_progress_sink(app: AppHandle) -> ProgressSink {
     Arc::new(move |progress: &TransferProgress| {
+        // A lost connection its session's reconnect can still undo waits,
+        // paused, for the session instead of failing (#9131). Every event
+        // remembers the tab of its still-live session for that.
+        relaunch_link::note_session_tab(&app, progress);
+        let parked = relaunch_link::park_if_waiting(&app, progress);
+        let progress = parked.as_ref().unwrap_or(progress);
         // Server-authority fold (#2387, prerequisite for #2229): reflect every
         // backend-produced transfer transition / progress sample into the shared
         // `TransferStore` at the source — the instant the copy loop / FTP

@@ -1157,7 +1157,8 @@ impl SessionLifecycleStore {
     }
 
     /// Read a session's current lifecycle (test / diagnostics helper).
-    #[cfg(test)]
+    /// A tab's whole lifecycle record, or `None` for an unknown tab. The
+    /// transfers waiting for a dropped session read it (#9131).
     pub fn get(&self, session_id: &str) -> Option<SessionLifecycle> {
         self.lock().sessions.get(session_id).cloned()
     }

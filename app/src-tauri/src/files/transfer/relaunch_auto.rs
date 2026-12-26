@@ -81,6 +81,11 @@ enum WaitFor {
     AgentSession(Vec<AgentEnd>),
     /// An active graphical session of this saved VNC connection (#4205).
     GraphicalSession(String),
+    /// The session `session_id` of the tab `tab_id` dropped mid-transfer
+    /// (#9131): the transfer waits for that tab's session to come back, and
+    /// fails once it is given up ([`super::relaunch_link`]). No trigger
+    /// matches it; the link watch settles it.
+    SessionLink { tab_id: String, session_id: String },
 }
 
 /// One agent end a waiting transfer needs: a session on this agent, for this
@@ -115,6 +120,10 @@ impl AgentEnd {
 #[derive(Debug, Default)]
 pub(crate) struct CredentialWaits {
     waiting: Mutex<HashMap<String, WaitFor>>,
+    /// The tab each transfer session belongs to, by backend session id,
+    /// learnt while the session is live (#9131): a dropped session has lost
+    /// its tab binding by the time its transfer gives up.
+    session_tabs: Mutex<HashMap<String, String>>,
 }
 
 impl CredentialWaits {
@@ -132,6 +141,59 @@ impl CredentialWaits {
     /// it, so nothing may resume it on its own.
     pub(crate) fn forget(&self, transfer_id: &str) {
         self.lock().remove(transfer_id);
+    }
+
+    /// Put `transfer_id` on the list to wait for the dropped session
+    /// `session_id` of the tab `tab_id` to come back (#9131).
+    pub(crate) fn wait_for_link(&self, transfer_id: &str, tab_id: &str, session_id: &str) {
+        self.lock().insert(
+            transfer_id.to_string(),
+            WaitFor::SessionLink {
+                tab_id: tab_id.to_string(),
+                session_id: session_id.to_string(),
+            },
+        );
+    }
+
+    /// The tab and dropped session `transfer_id` waits for, if it waits for
+    /// a session link (#9131).
+    pub(crate) fn link_wait(&self, transfer_id: &str) -> Option<(String, String)> {
+        match self.lock().get(transfer_id) {
+            Some(WaitFor::SessionLink { tab_id, session_id }) => {
+                Some((tab_id.clone(), session_id.clone()))
+            }
+            _ => None,
+        }
+    }
+
+    /// Take `transfer_id` off the list when it waits for a session link;
+    /// `false` when it does not (any more): the user resumed, paused or
+    /// cancelled it, so the link watch leaves it alone.
+    pub(crate) fn take_link_wait(&self, transfer_id: &str) -> bool {
+        let mut waiting = self.lock();
+        if matches!(waiting.get(transfer_id), Some(WaitFor::SessionLink { .. })) {
+            waiting.remove(transfer_id);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Remember that the live session `session_id` belongs to the tab `tab_id`.
+    pub(crate) fn note_session_tab(&self, session_id: &str, tab_id: &str) {
+        self.session_tabs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(session_id.to_string(), tab_id.to_string());
+    }
+
+    /// The tab the session `session_id` belonged to while it was live.
+    pub(crate) fn session_tab(&self, session_id: &str) -> Option<String> {
+        self.session_tabs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(session_id)
+            .cloned()
     }
 
     /// Whether any transfer waits for `trigger`.
