@@ -103,14 +103,47 @@ export function parseTarget(input: string): TargetParse {
   return { ok: true, target: { ...(userPart ? { username: userPart } : {}), host, port } };
 }
 
+/** The connection type each non-SSH target scheme belongs to, for the refusal. */
+const SCHEME_TYPE_NAME: Readonly<Record<string, string>> = {
+  sftp: "an SFTP",
+  telnet: "a Telnet",
+  rdp: "an RDP",
+  vnc: "a VNC",
+  ftp: "an FTP",
+  ftps: "an FTP",
+};
+
+/**
+ * Why quick connect refuses a scheme, or `null` (#9357): it opens SSH only, so
+ * `ssh://` or no scheme is accepted and any other is refused rather than
+ * dropped (`rdp://desk` must not open an SSH session to `desk`).
+ */
+function quickConnectSchemeError(input: string): string | null {
+  const match = /^([A-Za-z][A-Za-z0-9+.-]*):\/\//.exec(input);
+  if (!match) return null;
+  const scheme = match[1].toLowerCase();
+  if (scheme === "ssh") return null;
+  const typeName = SCHEME_TYPE_NAME[scheme];
+  return typeName
+    ? `Quick connect opens SSH only; create ${typeName} connection for ${scheme}://`
+    : QUICK_CONNECT_SSH_ONLY;
+}
+
+/** A scheme quick connect cannot open and no connection type names (`http://`). */
+export const QUICK_CONNECT_SSH_ONLY =
+  "Quick connect opens SSH only; type user@host or ssh://user@host";
+
 /**
  * Parse a quick-connect string into an SSH target, or say why it is not one.
  *
- * {@link parseTarget}, then the quick-connect defaults: when the user is
+ * {@link parseTarget}, accepting only `ssh://` or no scheme (any other is
+ * refused with a reason, #9357), then the quick-connect defaults: when the user is
  * omitted the caller's `defaultUser` is used; when the port is omitted 22 is
  * assumed.
  */
 export function parseQuickConnectInput(input: string, defaultUser?: string): QuickConnectParse {
+  const schemeError = quickConnectSchemeError(input.trim());
+  if (schemeError) return { ok: false, error: schemeError };
   const parsed = parseTarget(input);
   if (!parsed.ok) return parsed;
   const { host, port, username: typedUser } = parsed.target;

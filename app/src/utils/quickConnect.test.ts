@@ -157,12 +157,23 @@ describe("parseTarget (#9357)", () => {
     expect(parseTarget(text)).toEqual({ ok: false, error });
   });
 
-  it("is the parser quick connect reads with: a scheme is dropped there too", () => {
+  it("is the parser quick connect reads with: ssh:// is dropped there too", () => {
     expect(parseQuickConnect("ssh://ops@db01")).toEqual({
       username: "ops",
       host: "db01",
       port: 22,
     });
+  });
+
+  it.each([
+    ["telnet://router", "Quick connect opens SSH only; create a Telnet connection for telnet://"],
+    ["RDP://desk", "Quick connect opens SSH only; create an RDP connection for rdp://"],
+    ["vnc://kiosk:5901", "Quick connect opens SSH only; create a VNC connection for vnc://"],
+    ["sftp://ops@db01", "Quick connect opens SSH only; create an SFTP connection for sftp://"],
+    ["http://db01", "Quick connect opens SSH only; type user@host or ssh://user@host"],
+  ])("quick connect refuses %j instead of opening SSH to it", (text, error) => {
+    expect(parseQuickConnectInput(text)).toEqual({ ok: false, error });
+    expect(parseQuickConnect(text)).toBeNull();
   });
 });
 
