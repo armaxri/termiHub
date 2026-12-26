@@ -3084,12 +3084,20 @@ mod tests {
         #[test]
         fn processes_list_params_match_hand_built_json() {
             assert_eq!(
-                serde_json::to_value(processes_params::list(Some(CONN))).unwrap(),
+                serde_json::to_value(processes_params::list(
+                    Some(CONN),
+                    &termihub_core::monitoring::ProcessListQuery::default()
+                ))
+                .unwrap(),
                 json!({ "connection_id": CONN }),
             );
             // The local (`None`) scope stays a JSON `null`, not a string.
             assert_eq!(
-                serde_json::to_value(processes_params::list(None)).unwrap(),
+                serde_json::to_value(processes_params::list(
+                    None,
+                    &termihub_core::monitoring::ProcessListQuery::default()
+                ))
+                .unwrap(),
                 json!({ "connection_id": null }),
             );
         }
