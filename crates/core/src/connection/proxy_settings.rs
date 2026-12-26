@@ -22,6 +22,7 @@
 //! so the RDP sidecar's slim core build can still render the tunnel group.
 
 use crate::config::{SshProxyConfig, SshProxyType};
+use crate::connection::placeholder::{blank_placeholder, example_placeholder};
 use crate::connection::{Condition, FieldType, SelectOption, SettingsField, SettingsGroup};
 
 /// The settings keys of one set of proxy rows.
@@ -236,7 +237,7 @@ pub fn proxy_fields(
             )
         },
         SettingsField {
-            placeholder: Some("proxy.example.com".to_string()),
+            placeholder: example_placeholder("proxy.example.com"),
             supports_env_expansion: true,
             visible_when: chosen(),
             ..field(
@@ -247,7 +248,7 @@ pub fn proxy_fields(
             )
         },
         SettingsField {
-            placeholder: Some("1080".to_string()),
+            placeholder: blank_placeholder("1080 for SOCKS, 8080 for HTTP"),
             visible_when: chosen(),
             help_text: Some(
                 "Leave empty for the usual port: 1080 for SOCKS, 8080 for HTTP.".to_string(),

@@ -337,7 +337,7 @@ mod tests {
                             field_type: FieldType::Text,
                             required: true,
                             default: None,
-                            placeholder: Some("example.com".to_string()),
+                            placeholder: Some("e.g. example.com".to_string()),
                             supports_env_expansion: true,
                             supports_tilde_expansion: false,
                             visible_when: None,
@@ -398,7 +398,7 @@ mod tests {
                             },
                             required: false,
                             default: None,
-                            placeholder: Some("~/.ssh/id_rsa".to_string()),
+                            placeholder: Some("e.g. ~/.ssh/id_rsa".to_string()),
                             supports_env_expansion: true,
                             supports_tilde_expansion: true,
                             visible_when: Some(Condition {

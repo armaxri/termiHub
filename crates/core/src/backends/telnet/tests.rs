@@ -169,7 +169,7 @@ fn schema_host_field_properties() {
     assert!(!host_field.supports_tilde_expansion);
     assert!(matches!(host_field.field_type, FieldType::Text));
     assert!(host_field.default.is_none());
-    assert_eq!(host_field.placeholder, Some("192.168.1.1".to_string()));
+    assert_eq!(host_field.placeholder.as_deref(), Some("e.g. 192.168.1.1"));
 }
 
 #[test]

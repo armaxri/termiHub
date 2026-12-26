@@ -1,5 +1,7 @@
 //! Settings schema for the telnet connection type (rendered by `DynamicForm`).
 
+use crate::config::DEFAULT_TELNET_CONNECT_TIMEOUT_SECS;
+use crate::connection::placeholder::{default_placeholder, example_placeholder};
 use crate::connection::save_password::{
     SAVE_PASSWORD_DESCRIPTION, SAVE_PASSWORD_KEY, SAVE_PASSWORD_LABEL,
 };
@@ -61,7 +63,7 @@ fn connection_group() -> SettingsGroup {
         fields: vec![
             SettingsField {
                 required: true,
-                placeholder: Some("192.168.1.1".to_string()),
+                placeholder: example_placeholder("192.168.1.1"),
                 supports_env_expansion: true,
                 ..field("host", "Host", FieldType::Text)
             },
@@ -74,12 +76,12 @@ fn connection_group() -> SettingsGroup {
                 description: Some(
                     "Seconds to wait for the TCP connection before giving up".to_string(),
                 ),
-                help_text: Some(
+                help_text: Some(format!(
                     "Bounds how long a connection to an unreachable host blocks before \
-                     failing. Leave empty to use the default (10 s)."
-                        .to_string(),
-                ),
-                placeholder: Some("10".to_string()),
+                     failing. Leave empty to use the default \
+                     ({DEFAULT_TELNET_CONNECT_TIMEOUT_SECS} s)."
+                )),
+                placeholder: default_placeholder(DEFAULT_TELNET_CONNECT_TIMEOUT_SECS, Some("s")),
                 ..field(
                     "connectTimeoutSecs",
                     "Connect timeout (s)",
@@ -98,7 +100,7 @@ fn connection_group() -> SettingsGroup {
                     DEFAULT_TERMINAL_TYPE = quote_name(&DEFAULT_TERMINAL_TYPE)
                 )),
                 default: Some(serde_json::json!(DEFAULT_TERMINAL_TYPE)),
-                placeholder: Some(DEFAULT_TERMINAL_TYPE.to_string()),
+                placeholder: default_placeholder(DEFAULT_TERMINAL_TYPE, None),
                 ..field("terminalType", "Terminal type", FieldType::Text)
             },
             input_mode_field(),
@@ -242,7 +244,7 @@ fn login_group() -> SettingsGroup {
                         .to_string(),
                 ),
                 default: Some(serde_json::json!(DEFAULT_LOGIN_PROMPT)),
-                placeholder: Some(DEFAULT_LOGIN_PROMPT.to_string()),
+                placeholder: default_placeholder(DEFAULT_LOGIN_PROMPT, None),
                 visible_when: when_auto_login(),
                 ..field("loginPrompt", "Login prompt", FieldType::Text)
             },
@@ -254,7 +256,7 @@ fn login_group() -> SettingsGroup {
                         .to_string(),
                 ),
                 default: Some(serde_json::json!(DEFAULT_PASSWORD_PROMPT)),
-                placeholder: Some(DEFAULT_PASSWORD_PROMPT.to_string()),
+                placeholder: default_placeholder(DEFAULT_PASSWORD_PROMPT, None),
                 visible_when: when_auto_login(),
                 ..field("passwordPrompt", "Password prompt", FieldType::Text)
             },
@@ -265,7 +267,7 @@ fn login_group() -> SettingsGroup {
                      stops and the session stays interactive. Leave empty to use the \
                      default ({DEFAULT_AUTO_LOGIN_TIMEOUT_SECS} s)."
                 )),
-                placeholder: Some(DEFAULT_AUTO_LOGIN_TIMEOUT_SECS.to_string()),
+                placeholder: default_placeholder(DEFAULT_AUTO_LOGIN_TIMEOUT_SECS, Some("s")),
                 visible_when: when_auto_login(),
                 ..field(
                     "autoLoginTimeoutSecs",

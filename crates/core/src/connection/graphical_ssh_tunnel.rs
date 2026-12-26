@@ -19,6 +19,7 @@
 //! credential store (schema field secrets, #4289) and fills them in only at
 //! connect time. `Debug` redacts both.
 
+use crate::connection::placeholder::example_placeholder;
 use serde::{Deserialize, Deserializer};
 
 use crate::config::{SshConfig, SshProxyConfig};
@@ -250,7 +251,7 @@ pub fn ssh_tunnel_group(server_kind: &str) -> SettingsGroup {
         SettingsField {
             required: true,
             supports_env_expansion: true,
-            placeholder: Some("bastion.example.com".to_string()),
+            placeholder: example_placeholder("bastion.example.com"),
             visible_when: tunnel_on(),
             ..field("sshHost", "SSH host", FieldType::Text)
         },
@@ -287,7 +288,7 @@ pub fn ssh_tunnel_group(server_kind: &str) -> SettingsGroup {
         SettingsField {
             supports_tilde_expansion: true,
             supports_env_expansion: true,
-            placeholder: Some("~/.ssh/id_ed25519".to_string()),
+            placeholder: example_placeholder("~/.ssh/id_ed25519"),
             description: Some("Private key used to authenticate the SSH tunnel.".to_string()),
             visible_when: when_equals("sshAuthMethod", serde_json::json!("key")),
             ..field(

@@ -5,6 +5,7 @@
 //! calls `portable_pty::native_pty_system()`; tests inject `MockLocalShellSpawner`
 //! which returns in-memory pipes and never forks a real process.
 
+use crate::connection::placeholder::example_placeholder;
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -673,7 +674,7 @@ pub fn local_shell_settings_schema(
                         },
                         required: false,
                         default: None,
-                        placeholder: Some("/usr/local/bin/myshell".to_string()),
+                        placeholder: example_placeholder("/usr/local/bin/myshell"),
                         supports_env_expansion: true,
                         supports_tilde_expansion: true,
                         visible_when: Some(Condition {

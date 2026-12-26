@@ -42,7 +42,7 @@ const SHELLS: [(&str, &str); 3] = [
 const DISTROS: [&str; 2] = ["Ubuntu-24.04", "Debian"];
 
 /// The serial port placeholder off Windows.
-const SERIAL_PORT_PLACEHOLDER: &str = "/dev/ttyUSB0";
+const SERIAL_PORT_PLACEHOLDER: &str = "e.g. /dev/ttyUSB0";
 
 /// Type ids registered only by test/demo builds, never shipped.
 const TEST_ONLY_TYPES: [&str; 1] = ["mock-remote-desktop"];

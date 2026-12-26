@@ -4,6 +4,7 @@
 //! implementation shared by both the desktop and agent crates.
 
 use crate::connection::connect_progress::{self, ConnectStage};
+use crate::connection::placeholder::example_placeholder;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -583,9 +584,9 @@ impl ConnectionType for Serial {
                         required: true,
                         default: None,
                         placeholder: if cfg!(windows) {
-                            Some("COM3".to_string())
+                            example_placeholder("COM3")
                         } else {
-                            Some("/dev/ttyUSB0".to_string())
+                            example_placeholder("/dev/ttyUSB0")
                         },
                         supports_env_expansion: true,
                         supports_tilde_expansion: false,

@@ -12,6 +12,7 @@
 //! also derives [`Serialize`]: it crosses the sidecar IPC boundary
 //! (`HostMessage::Connect`) as the connect payload, so it must round-trip.
 
+use crate::connection::placeholder::{default_placeholder, example_placeholder};
 use serde::{Deserialize, Serialize};
 
 use crate::connection::graphical_monitors::{
@@ -547,7 +548,7 @@ fn domain_field() -> SettingsField {
              user@domain UPN."
                 .to_string(),
         ),
-        placeholder: Some("WORKGROUP".to_string()),
+        placeholder: example_placeholder("WORKGROUP"),
         ..field("domain", "Domain", FieldType::Text)
     }
 }
@@ -639,7 +640,7 @@ pub fn rdp_settings_schema() -> SettingsSchema {
                      Only this folder is shared, never the whole filesystem."
                         .to_string(),
                 ),
-                placeholder: Some("/path/to/shared/folder".to_string()),
+                placeholder: example_placeholder("/path/to/shared/folder"),
                 ..field("sharedFolderPath", "Shared folder", FieldType::Text)
             },
             SettingsField {
@@ -649,7 +650,7 @@ pub fn rdp_settings_schema() -> SettingsSchema {
                      \"<name> on termiHub\"). Defaults to \"termiHub\"."
                         .to_string(),
                 ),
-                placeholder: Some("termiHub".to_string()),
+                placeholder: default_placeholder("termiHub", None),
                 ..field("driveName", "Drive name", FieldType::Text)
             },
             SettingsField {

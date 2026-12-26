@@ -18,6 +18,7 @@
 
 use super::schema::{Condition, FieldType, SelectOption, SettingsField};
 use super::MAX_FRAMEBUFFER_DIMENSION;
+use crate::connection::placeholder::default_placeholder;
 
 /// Settings key of the resolution-mode select.
 pub const RESOLUTION_MODE_KEY: &str = "resolutionMode";
@@ -91,7 +92,7 @@ fn size_field(key: &str, label: &str, default: u16, description: &str) -> Settin
         },
         required: false,
         default: Some(serde_json::json!(default)),
-        placeholder: Some(default.to_string()),
+        placeholder: default_placeholder(default, Some("px")),
         supports_env_expansion: false,
         supports_tilde_expansion: false,
         visible_when: when_fixed(),

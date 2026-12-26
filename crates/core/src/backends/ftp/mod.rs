@@ -31,6 +31,7 @@ pub use transfer::{
     FtpServerCaps, StopReason, FTP_CHUNK_SIZE,
 };
 
+use crate::connection::placeholder::example_placeholder;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -353,7 +354,7 @@ fn server_group() -> SettingsGroup {
         fields: vec![
             SettingsField {
                 required: true,
-                placeholder: Some("ftp.example.com".to_string()),
+                placeholder: example_placeholder("ftp.example.com"),
                 supports_env_expansion: true,
                 ..base_field("host", "Host", FieldType::Text)
             },
@@ -477,7 +478,7 @@ fn transfer_group() -> SettingsGroup {
             },
             SettingsField {
                 supports_env_expansion: true,
-                placeholder: Some("/pub".to_string()),
+                placeholder: example_placeholder("/pub"),
                 ..base_field("initialDirectory", "Initial dir", FieldType::Text)
             },
             SettingsField {
