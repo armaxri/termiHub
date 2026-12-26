@@ -277,13 +277,24 @@ describe("the others", () => {
     expect(actions.openServerEditorTab).toHaveBeenCalledWith("s");
   });
 
-  it("Unlock opens the unlock dialog", async () => {
+  it("Unlock names the service in the unlock dialog and starts it once unlocked (#9318)", async () => {
     await tunnel({}, { status: "waiting", cause: "storeLocked" });
     await press("tunnel-unlock-t");
-    expect(actions.setUnlockDialogOpen).toHaveBeenLastCalledWith(true);
+    expect(useAppStore.getState().unlockDialogOpen).toBe(true);
+    expect(useAppStore.getState().unlockWaiters).toEqual([
+      expect.objectContaining({ service: "tunnel" }),
+    ]);
+    expect(actions.startTunnel).not.toHaveBeenCalled();
+    await act(async () => useAppStore.getState().resolveUnlock(true));
+    expect(actions.startTunnel).toHaveBeenCalledWith("t");
+
     await server({}, { status: "waiting", cause: "storeLocked" });
     await press("server-unlock-s");
-    expect(actions.setUnlockDialogOpen).toHaveBeenCalledTimes(2);
+    expect(useAppStore.getState().unlockWaiters).toEqual([
+      expect.objectContaining({ service: "fileServer" }),
+    ]);
+    await act(async () => useAppStore.getState().resolveUnlock(true));
+    expect(actions.startEmbeddedServer).toHaveBeenCalledWith("s");
   });
 
   it("Edit connection opens the SSH connection", async () => {

@@ -404,6 +404,8 @@ describe("SecuritySettings", () => {
       setValue("master-password-input", "strongpass1");
       setValue("master-password-confirm-input", "strongpass1");
     });
+    // The shared strength meter rates the new master password (#9317).
+    expect(query("master-password-strength")?.getAttribute("data-strength")).toBe("weak");
 
     // Click Confirm
     const confirmBtn = query("master-password-confirm-btn") as HTMLElement;

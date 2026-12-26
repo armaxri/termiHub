@@ -13,6 +13,7 @@ import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 
 import { TerminalConnectionOverlay } from "./TerminalConnectionOverlay";
+import { fingerprintGlyphSignature } from "@/components/ui/FingerprintGlyph";
 import { useAppStore } from "@/store/appStore";
 import { connectionErrorKindFromCode } from "@/utils/connectionErrorHints";
 
@@ -112,6 +113,14 @@ describe("TerminalConnectionOverlay — revoked host key (#7818)", () => {
     renderRevoked();
     expect(query("terminal-connection-refused-key-type")?.textContent).toBe("ssh-ed25519");
     expect(query("terminal-connection-refused-key-fingerprint")?.textContent).toBe(KEY.fingerprint);
+  });
+
+  it("draws the refused key with the host-key prompt's glyph (#9320)", () => {
+    renderRevoked();
+    const facts = query("terminal-connection-refused-key")!;
+    const glyph = query("terminal-connection-refused-key-glyph");
+    expect(facts.contains(glyph)).toBe(true);
+    expect(glyph?.getAttribute("data-glyph")).toBe(fingerprintGlyphSignature(KEY.fingerprint));
   });
 
   it("copies the refused key's fingerprint, the action that takes focus (#7859)", async () => {

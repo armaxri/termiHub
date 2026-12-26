@@ -142,6 +142,40 @@ describe("StatusBar — severity, disk mount and host attention", () => {
     expect(chip.getAttribute("data-status-warning")).toBe("true");
   });
 
+  /** Open the attention chip's menu and read each host line's glyph meaning. */
+  function attentionMenuGlyph(key: string): string | null | undefined {
+    act(() => {
+      q("monitoring-attention")!.dispatchEvent(
+        new PointerEvent("pointerdown", { bubbles: true, button: 0, ctrlKey: false })
+      );
+    });
+    const line = document.body.querySelector(`[data-testid="monitoring-attention-host-${key}"]`);
+    return line?.querySelector("[data-meaning]")?.getAttribute("data-meaning");
+  }
+
+  const dotTone = (tone: string) =>
+    q("monitoring-attention-dot")!.classList.contains(`status-dot--${tone}`);
+
+  it("shows an offline host as a warning on the dot and its menu line, as its toast (#9342)", async () => {
+    useHostMonitorAlerts.setState({
+      hosts: [{ key: "other", host: "build-box-01", reason: "offline" }],
+    });
+    await render({}, {});
+    expect(dotTone("warning")).toBe(true);
+    expect(attentionMenuGlyph("other")).toBe("warning");
+  });
+
+  it("shows a critical host as a failure on the dot and its menu line (#9342)", async () => {
+    useHostMonitorAlerts.setState({
+      hosts: [
+        { key: "other", host: "build-box-01", reason: "critical", metric: "disk", value: 97 },
+      ],
+    });
+    await render({}, {});
+    expect(dotTone("error")).toBe(true);
+    expect(attentionMenuGlyph("other")).toBe("failure");
+  });
+
   it("shows no attention chip when host alerts are off", async () => {
     useHostMonitorAlerts.setState({
       hosts: [{ key: "other", host: "build-box-01", reason: "offline" }],

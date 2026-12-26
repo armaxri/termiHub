@@ -105,6 +105,14 @@ describe("Change master password (#8645)", () => {
     ]);
   });
 
+  it("rates the new master password with the shared strength meter (#9317)", async () => {
+    await openDialog();
+    await fill("oldpass12", "Password1", "Password1");
+    expect(q("change-master-password-strength")?.dataset.strength).toBe("weak");
+    await fill("oldpass12", "correct horse battery staple", "");
+    expect(q("change-master-password-strength")?.dataset.strength).toBe("strong");
+  });
+
   it("puts a missing current password on its own field", async () => {
     await openDialog();
     await fill("", "newpass123", "newpass123");

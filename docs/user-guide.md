@@ -322,7 +322,7 @@ bastion, or a linked SSH connection on another machine), every label names the S
 that is where the files go. When the SSH server
 refuses SFTP, the Files button shows a warning dot and VNC keeps running.
 
-To fetch files back, use **Files → Browse remote files**: the regular File Browser opens on the
+To fetch files back, use **Files → Browse remote files…**: the regular File Browser opens on the
 same SSH or agent host, at the upload folder, with a line at the top naming the account, host and
 carrier. Download works as in any File Browser: you pick the local folder, the file runs in the
 Transfers queue, and remote names are sanitised before they touch your disk. **Upload to folder…**
@@ -1038,7 +1038,9 @@ What each tool adds:
   To ping it properly, run the tool from a remote agent that may send ICMP.
 - **Port check** sorts ports into open, closed and filtered (no answer, usually a firewall).
   **Ping sweep** and **Port check** ask first when a run would take a while.
-- **DNS lookup** queries A, AAAA, MX, CNAME, NS, TXT, SRV, SOA, PTR or ANY records.
+- **DNS lookup** queries A, AAAA, MX, CNAME, NS, TXT, SRV, SOA, PTR or ANY records. For PTR,
+  enter an IP address: the lookup asks its reverse name (`in-addr.arpa` or `ip6.arpa`) and shows
+  which name it asked.
 - **HTTP monitor** keeps checking a URL in the background. A monitor that goes down shows a toast
   and a badge on the Network tools icon until it answers again or you open it. Monitors are listed
   in the Network tools view; open one to see its checks, with **Edit**, **Pause**, **Start**,
@@ -1191,6 +1193,12 @@ shows its latest value, peak and average, and its chart names the top of its sca
 usage, the highest rate for network. Hover a chart, or focus it and use the arrow keys, to read
 a point's value and how long ago it was taken.
 
+Usage charts draw faint lines at your warning and critical thresholds (Settings ▸ Monitoring),
+and the latest value takes the same amber or red as the status bar, with the "Amber from … · Red
+from …" legend under the span. When monitoring is paused, stale, reconnecting or offline, the
+dialog leads with the same state line as the menu, the charts turn grey, and the span and the
+axis end at the last reading ("1 min 30 s ending 2 min ago") instead of "now".
+
 **View processes** lists the host's top 50 processes by the sorted column: click **MEM%** to see
 the top 50 by memory, not just the busiest 50 re-sorted. The line above the table says what it
 holds. The **Search processes** box finds processes by name, user or PID across the whole host. While the
@@ -1211,6 +1219,9 @@ the panel says to update the agent.
   disk or swap stays critical, or whose monitor goes offline, shows a notification (kept under
   the notification bell) and a status-bar chip such as **1 host needs a look**. Down HTTP
   monitors are listed in the same chip. Pick an entry to bring its tab or monitor to the front.
+  CPU never alerts: a busy CPU is not running out. Critical usage shows red; a monitor that went
+  offline shows amber, on the notification and in the chip alike. An alert names the machine,
+  or `user@host` when another monitored tab is on the same machine.
 
 Disk figures cover one filesystem, named beside the reading: **Disk (/)** for a remote host,
 **Disk (Data)** for a Mac, **Disk (C:)** for Windows. A separately mounted `/var` or `/home` is
@@ -1311,6 +1322,12 @@ passphrases. The first time you tick a save box, termiHub asks.
   the old file stays where it is. One message, **Incorrect master password.**, means the master
   password was wrong wherever you type it. If the file cannot be read (another program holds it open, or permissions are
   wrong), the dialog says so and offers **Try again**; nothing is reset. The status bar shows **Locked** / **Unlocked**; click it to unlock or to lock now.
+  The **Unlock saved passwords** dialog says what asked for it: a connect ("Unlock to connect to
+  prod-db (SSH) with its saved password."), a file server or SSH tunnel that could not start
+  ("Unlock to start the file server “share” with its saved password."), or an agent reading a
+  saved password. After the unlock the file server or tunnel starts again by itself. A background
+  read that belongs to nothing termiHub can name says "A background task needs a saved
+  password." and starts nothing afterwards.
   **Auto-lock timeout** locks saved passwords after inactivity (Never, 5, 15 or 30 minutes, or 1 hour;
   15 minutes by default). **Change master password** is under **Master password options**. You
   can also unlock with Touch ID or Windows Hello.

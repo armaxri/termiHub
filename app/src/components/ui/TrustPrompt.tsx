@@ -1,11 +1,9 @@
 import { Fragment, useId, useRef, type KeyboardEvent, type ReactNode } from "react";
-import { ShieldAlert, Copy } from "lucide-react";
-import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
+import { ShieldAlert } from "lucide-react";
 import { Modal } from "./Modal";
 import { Button } from "./Button";
-import { toast } from "./Toast";
-import { FingerprintGlyph } from "./FingerprintGlyph";
-import { FingerprintText, fingerprintChunks, fingerprintGroups } from "./FingerprintText";
+import { FingerprintFact } from "./FingerprintFact";
+import { fingerprintChunks, fingerprintGroups } from "./FingerprintText";
 import { InlineStatus } from "./InlineStatus";
 import { ICON_SIZE } from "./iconSize";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
@@ -13,25 +11,27 @@ import "./ui.css";
 
 /**
  * One host/identity fact rendered in the {@link TrustPrompt} `<dl>` (a host,
- * a key type, a fingerprint, …). A `copyable` fact grows a copy affordance that
- * writes {@link value} to the clipboard and confirms via a toast.
+ * a key type, a fingerprint, …). A {@link mono} fact is a fingerprint: it is
+ * drawn by the shared {@link FingerprintFact} (#9320), with the block glyph and
+ * a copy button that confirms via a toast, exactly as every other surface
+ * that shows a fingerprint draws it.
  */
 export interface TrustFact {
   /** The `<dt>` label, e.g. `Host`, `Fingerprint`. */
   label: string;
   /** The `<dd>` value. */
   value: string;
-  /** Render the value monospaced (fingerprints, keys). */
+  /**
+   * The value is a fingerprint: render it through {@link FingerprintFact}
+   * (full-width row, glyph, wrapped monospace text, copy button).
+   */
   mono?: boolean;
-  /** Show a copy button that copies {@link value} to the clipboard. */
-  copyable?: boolean;
   /** `data-testid` forwarded to the `<dd>`. */
   testId?: string;
-  /** `data-testid` forwarded to the copy button (when `copyable`). */
+  /** `data-testid` forwarded to the copy button (on a {@link mono} fact). */
   copyTestId?: string;
   /**
-   * A short secondary line above the value, e.g. a fingerprint's key type
-   * (#5627).
+   * A short secondary line above a fingerprint, e.g. its key type (#5627).
    */
   detail?: string;
   /** `data-testid` forwarded to the {@link detail} line. */
@@ -42,12 +42,7 @@ export interface TrustFact {
    * fingerprint to clipboard". Defaults to the lower-cased {@link label}.
    */
   copyNoun?: string;
-  /**
-   * Draw a {@link FingerprintGlyph} beside the value (#5862), so two
-   * fingerprints shown together are told apart at a glance.
-   */
-  glyph?: boolean;
-  /** `data-testid` forwarded to the glyph (when {@link glyph}). */
+  /** `data-testid` forwarded to the glyph (on a {@link mono} fact). */
   glyphTestId?: string;
 }
 
@@ -173,8 +168,8 @@ export interface TrustPromptProps {
  * and so does Escape.
  *
  * Composed from the shared {@link Modal} + {@link Button} primitives; all values
- * come from design tokens. Facts marked `copyable` grow a copy button that
- * confirms via a toast.
+ * come from design tokens. Fingerprint facts render through the shared
+ * {@link FingerprintFact}: block glyph, full value and a copy button.
  */
 export function TrustPrompt({
   open,
@@ -222,18 +217,6 @@ export function TrustPrompt({
     // Handled here, so the focused Reject's native click does not fire twice.
     e.preventDefault();
     onReject();
-  };
-
-  const copyFact = (fact: TrustFact): Promise<void> => {
-    const noun = fact.copyNoun ?? fact.label.toLowerCase();
-    return writeClipboard(fact.value)
-      .then(() => {
-        // toast-policy: no-in-place-surface — the value is on the clipboard
-        toast.success(`Copied ${noun} to clipboard`);
-      })
-      .catch((err: unknown) => {
-        toast.failure({ title: `Couldn't copy ${noun}`, reason: err });
-      });
   };
 
   return (
@@ -355,49 +338,28 @@ export function TrustPrompt({
           <InlineStatus kind="info" message={notice} detail={noticeDetail} testId={noticeTestId} />
         )}
         <dl className="ui-trust-prompt__facts">
-          {facts.map((fact, i) => (
-            <Fragment key={fact.testId ?? `${fact.label}-${i}`}>
-              {/* A monospaced value (a fingerprint) gets a full-width row of its
-                  own under its label, so it does not have to squeeze in beside
-                  the label column (#5662). */}
-              <dt className={fact.mono ? "ui-trust-prompt__fact-label--block" : undefined}>
-                {fact.label}
-              </dt>
-              <dd
-                className={fact.mono ? "ui-trust-prompt__fact-value--mono" : undefined}
-                data-testid={fact.testId}
-              >
-                {fact.glyph && <FingerprintGlyph value={fact.value} testId={fact.glyphTestId} />}
-                <span className="ui-trust-prompt__fact-text">
-                  {fact.detail && (
-                    <span className="ui-trust-prompt__fact-detail" data-testid={fact.detailTestId}>
-                      {fact.detail}
-                    </span>
-                  )}
-                  {fact.mono ? (
-                    // The full value in a monospace block of its own, wrapped
-                    // onto as many lines as it needs: never cut, never
-                    // scrolled, never ellipsized (#6699).
-                    <FingerprintText value={fact.value} />
-                  ) : (
-                    fact.value
-                  )}
-                </span>
-                {fact.copyable && (
-                  <Button
-                    iconOnly
-                    size="xs"
-                    variant="ghost"
-                    className="ui-trust-prompt__copy"
-                    aria-label={`Copy ${fact.copyNoun ?? fact.label.toLowerCase()}`}
-                    data-testid={fact.copyTestId}
-                    icon={<Copy size={ICON_SIZE.xs} aria-hidden="true" />}
-                    onClick={() => copyFact(fact)}
-                  />
-                )}
-              </dd>
-            </Fragment>
-          ))}
+          {facts.map((fact, i) =>
+            fact.mono ? (
+              <FingerprintFact
+                key={fact.testId ?? `${fact.label}-${i}`}
+                label={fact.label}
+                value={fact.value}
+                detail={fact.detail}
+                detailTestId={fact.detailTestId}
+                copyNoun={fact.copyNoun}
+                testId={fact.testId}
+                glyphTestId={fact.glyphTestId}
+                copyTestId={fact.copyTestId}
+              />
+            ) : (
+              <Fragment key={fact.testId ?? `${fact.label}-${i}`}>
+                <dt>{fact.label}</dt>
+                <dd data-testid={fact.testId}>
+                  <span className="ui-trust-prompt__fact-text">{fact.value}</span>
+                </dd>
+              </Fragment>
+            )
+          )}
         </dl>
         {changed && changes && changes.length > 0 && (
           <ul className="ui-trust-prompt__changes" data-testid={changesTestId}>

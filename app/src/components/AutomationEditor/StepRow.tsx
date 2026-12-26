@@ -1,8 +1,6 @@
 import type React from "react";
 import { flushSync } from "react-dom";
-import { useSortable } from "@dnd-kit/sortable";
-import { sortableTransform } from "@/components/ui/sortableTransform";
-import { pointerDragAttributes } from "@/components/ui/dragAttributes";
+import { useReorderRow } from "@/hooks/useListReorder";
 import { ChevronRight, GripVertical } from "lucide-react";
 import { BLOCKED_GLYPH, BLOCKED_WORD } from "@/components/Sidebar/wordMark";
 import { t } from "@/i18n/catalog";
@@ -25,6 +23,16 @@ import {
   stepSummary,
 } from "./stepMeta";
 import { StepRowMenu } from "./StepRowMenu";
+import { stepKeyAction, stepKeyShortcuts } from "./stepKeys";
+import {
+  findStep,
+  moveStepOut,
+  moveStepIntoAbove,
+  moveStepTo,
+  stepIntoTarget,
+  stepListTargets,
+} from "./stepMoves";
+import { STEP_DRAG_TYPE, useStepTree } from "./stepTreeContext";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /** Props of {@link StepRow}. */
@@ -72,14 +80,17 @@ export function StepRow({
     clearStepNote,
   } = useStepEditor();
   const localSwitchOff = localProcessSwitchOff(useLocalProcessSwitches());
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+  const tree = useStepTree();
+  const location = findStep(tree.steps, draft.uid);
+  const ancestors = location?.ancestors;
+  // One drag area for the whole tree (#9306): the row is dragged by its handle
+  // and takes a drop of any step but one it sits in.
+  const reorder = useReorderRow({
     id: draft.uid,
+    type: STEP_DRAG_TYPE,
+    data: { uid: draft.uid, name: stepKindLabel(draft.step.kind) },
+    accepts: (active) => !(ancestors ?? []).some((a) => a.uid === active.uid),
   });
-  const style: React.CSSProperties = {
-    transform: sortableTransform(transform),
-    transition,
-    opacity: isDragging ? 0.5 : undefined,
-  };
 
   const step = fromStepDraft(draft);
   const open = expanded.has(draft.uid);
@@ -110,17 +121,34 @@ export function StepRow({
     document.querySelector<HTMLElement>(selector)?.focus();
   };
 
+  const moveOut = (focus: boolean) =>
+    tree.apply(moveStepOut(tree.steps, draft.uid), draft.uid, focus);
+  const moveInto = (focus: boolean) =>
+    tree.apply(moveStepIntoAbove(tree.steps, draft.uid), draft.uid, focus);
+
+  // The shared reorder chord moves the step; with Left / Right it leaves or
+  // enters a condition or loop; Delete deletes it, with Undo (#9306).
   const handleGripKey = (e: React.KeyboardEvent) => {
-    if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+    const action = stepKeyAction(e);
+    if (!action) return;
     e.preventDefault();
-    onMove(e.key === "ArrowUp" ? -1 : 1, true);
+    if (action.kind === "move") onMove(action.delta, true);
+    else if (action.kind === "out") moveOut(true);
+    else if (action.kind === "into") moveInto(true);
+    else onDelete();
   };
+
+  const into = stepIntoTarget(tree.steps, draft.uid);
+  const intoLabel = into
+    ? stepListTargets(tree.steps).find(
+        (t) => t.ref.parent === into.to.parent && t.ref.list === into.to.list
+      )?.label
+    : undefined;
 
   return (
     <li
-      ref={setNodeRef}
-      style={style}
-      className="automation-step"
+      ref={reorder.setNodeRef}
+      className={reorder.className ? `automation-step ${reorder.className}` : "automation-step"}
       data-step-uid={draft.uid}
       data-testid={`automation-editor-step-${path}`}
     >
@@ -129,9 +157,10 @@ export function StepRow({
           type="button"
           className="automation-step__grip"
           data-testid={`automation-editor-step-grip-${path}`}
-          {...pointerDragAttributes(attributes)}
-          {...listeners}
+          {...reorder.attributes}
+          {...reorder.listeners}
           onKeyDown={handleGripKey}
+          aria-keyshortcuts={stepKeyShortcuts()}
           aria-label={`Reorder step ${index + 1}`}
         >
           <GripVertical size={ICON_SIZE.sm} />
@@ -206,6 +235,19 @@ export function StepRow({
               : undefined
           }
           onMove={(direction) => onMove(direction, false)}
+          moveTargets={stepListTargets(tree.steps, draft.uid)}
+          currentList={location?.list}
+          onMoveTo={(to) =>
+            tree.apply(
+              moveStepTo(tree.steps, draft.uid, to, Number.MAX_SAFE_INTEGER),
+              draft.uid,
+              true
+            )
+          }
+          onMoveOut={location && location.list.parent !== null ? () => moveOut(true) : undefined}
+          intoLabel={intoLabel}
+          onMoveInto={into ? () => moveInto(true) : undefined}
+          onWrap={(kind) => tree.wrap(draft.uid, kind)}
           onDuplicate={onDuplicate}
           onDelete={onDelete}
         />

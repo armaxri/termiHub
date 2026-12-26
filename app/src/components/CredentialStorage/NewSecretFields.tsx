@@ -85,7 +85,9 @@ export interface NewSecretFieldsProps {
  *   short secret is, then that it is met — or, with `strength`, the meter;
  * - one mismatch rule: live, once the confirmation stops being a prefix of
  *   the secret, with one wording from the catalog;
- * - an optional warning callout leading the fields (#5560).
+ * - an optional warning callout leading the fields (#5560);
+ * - with `checklist`, the hard rules move to a live checklist, and the meter
+ *   (with `strength`) stays under the first field (#9317).
  */
 export function NewSecretFields({
   secret,
@@ -132,8 +134,13 @@ export function NewSecretFields({
     ? tf("newSecret.label.optional", { label: newSecretLabel(noun) })
     : newSecretLabel(noun);
 
+  // The checklist carries the hard rules (length, match); with `strength` the
+  // meter still rates the secret under the first field once it meets the
+  // minimum (#9317). It is advice only and never blocks submit.
   const hint = checklist
-    ? undefined
+    ? strength && secret && secretLength(secret) >= min
+      ? strengthMeter({ secret, min, id: hintId, strengthTestId })
+      : undefined
     : secretHint({ secret, min, strength, emptyHint, id: hintId, hintTestId, strengthTestId });
 
   return (
@@ -163,7 +170,9 @@ export function NewSecretFields({
         inputClassName={inputClassName}
         value={secret}
         onChange={(e) => onSecretChange(e.target.value)}
-        aria-describedby={checklist ? checklistId : hint ? hintId : undefined}
+        aria-describedby={
+          checklist ? (hint ? `${hintId} ${checklistId}` : checklistId) : hint ? hintId : undefined
+        }
         autoComplete="new-password"
         autoFocus={autoFocus}
         disabled={disabled}
@@ -246,23 +255,38 @@ function secretHint({
     );
   }
   if (secret && strength && (!requirement || requirement.met)) {
-    const rating = ratePassphrase(secret, min);
-    return (
-      <span
-        id={id}
-        className={`credential-vault__strength credential-vault__strength--${rating.strength}`}
-        data-testid={strengthTestId}
-        data-strength={rating.strength}
-        aria-live="polite"
-      >
-        {rating.hint}
-      </span>
-    );
+    return strengthMeter({ secret, min, id, strengthTestId });
   }
   if (!requirement) return undefined;
   return (
     <span id={id} data-testid={hintTestId} data-met={requirement.met || undefined}>
       {requirement.text}
+    </span>
+  );
+}
+
+/** The shared strength meter: one rating and its hint, announced politely. */
+function strengthMeter({
+  secret,
+  min,
+  id,
+  strengthTestId,
+}: {
+  secret: string;
+  min: number;
+  id: string;
+  strengthTestId: string;
+}): ReactNode {
+  const rating = ratePassphrase(secret, min);
+  return (
+    <span
+      id={id}
+      className={`credential-vault__strength credential-vault__strength--${rating.strength}`}
+      data-testid={strengthTestId}
+      data-strength={rating.strength}
+      aria-live="polite"
+    >
+      {rating.hint}
     </span>
   );
 }

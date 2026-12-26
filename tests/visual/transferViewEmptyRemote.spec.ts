@@ -123,7 +123,24 @@ test("with nothing to browse the pane offers a new connection (#7547)", async ({
     (sc) => {
       window.__VISUAL_SCENARIO__ = sc;
     },
-    { populated: false, builtinTypes: true } satisfies VisualScenario
+    {
+      populated: false,
+      builtinTypes: true,
+      // A file to press F5 on (#9291).
+      answers: {
+        local_list_dir: [
+          {
+            name: "notes.txt",
+            path: "/home/visual/notes.txt",
+            isDirectory: false,
+            size: 1_834,
+            modified: "2026-12-17T11:17:46Z",
+            permissions: "-rw-r--r--",
+            writable: true,
+          },
+        ],
+      },
+    } satisfies VisualScenario
   );
   await page.goto("/tests/visual/harness/index.html");
   await page.waitForFunction(() => window.__visual !== undefined);
@@ -153,6 +170,15 @@ test("with nothing to browse the pane offers a new connection (#7547)", async ({
     "Open a remote connection first"
   );
   await shot(page, testInfo, "no-connections", "the remote pane with nothing to browse");
+
+  // F5 with nowhere to copy to says why in the pane, in the arrow's words (#9291).
+  await page.mouse.move(0, 0);
+  await tid(page, "transfer-pane-local-list").locator('[role="option"]').first().focus();
+  await page.keyboard.press("F5");
+  const refusal = tid(page, "transfer-pane-local-copy-refusal");
+  await expect(refusal).toHaveText("Open a remote connection first");
+  await expect(refusal).toHaveAttribute("role", "status");
+  await shot(page, testInfo, "f5-refused", "F5 with no remote says why in the local pane");
 });
 
 // #7426: an 800x600 window with the sidebar open left each pane 216px side by

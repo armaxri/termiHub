@@ -9,6 +9,7 @@ import {
   rowActionsClassName,
 } from "@/components/ui/rowState";
 import { TREE_ROW_MARK_WORD_CLASS } from "@/components/Sidebar/TreeListRow";
+import { RowReasonLine } from "@/components/Sidebar/RowReasonLine";
 import { TreeItemRenameRow, TreeRowMenu } from "@/components/Sidebar/TreeRowMenu";
 import { TreeRowActions } from "@/components/Sidebar/TreeRowActions";
 import { TreeRowMark } from "@/components/Sidebar/TreeListRow";
@@ -29,7 +30,12 @@ import { modKeyAccelerator } from "@/services/keybindings";
 import { isMacroShaped } from "@/store/slices/automationViews";
 import type { Automation } from "@/types/generated/Automation";
 import { runToneClass } from "@/utils/automationRunTone";
-import { blockedByMissingCallee, blockedReasonParts, missingCalleeStep } from "@/utils/runBlocked";
+import {
+  blockedByMissingCallee,
+  blockedReasonParts,
+  missingCalleeStep,
+  type BlockingSettingCategory,
+} from "@/utils/runBlocked";
 import {
   automationRowTooltip,
   triggerState,
@@ -38,6 +44,11 @@ import {
   type TriggerState,
 } from "./automationRowInfo";
 import { AutomationRowMenu, type AutomationRowActions } from "./AutomationRowMenu";
+import {
+  automationRowReason,
+  type AutomationReasonKind,
+  type AutomationReasonStepId,
+} from "./automationRowReason";
 import { runStateGlyph } from "./runStateGlyph";
 import { AUTOMATION_REORDER_TYPE } from "./useAutomationTree";
 
@@ -76,6 +87,11 @@ export interface AutomationRowProps {
   resolve: (id: string) => Automation | undefined;
   /** Turn its triggers, hotkeys included, on or off (#5674). */
   onSetTriggers: (automationId: string, on: boolean) => void;
+  /**
+   * The Settings category of the switch that blocks it (#9092), `null` when
+   * none does: it runs, or a step keeps it from running.
+   */
+  blockingSetting: BlockingSettingCategory | null;
   /** Open Settings where the switch that blocks it is (#6492). */
   onOpenBlockingSetting: () => void;
   /** Every other action. */
@@ -100,6 +116,15 @@ export interface AutomationRowProps {
  * whether it may type into a terminal by itself must read at a glance.
  */
 type RowMark = "waiting" | "running" | "failed" | "blocked" | "attention" | "triggers-off";
+
+/**
+ * A mark's state in one word, for a tooltip under whose row a reason line says
+ * the rest (#9304): "Blocked", "Failed"; nothing for a look it needs.
+ */
+function stateWord(mark: RowMark, markText: string): string | null {
+  if (mark === "blocked") return t(BLOCKED_WORD);
+  return mark === "failed" ? markText : null;
+}
 
 /**
  * The icon an automation row leads with (#8097), as a connection row leads
@@ -140,6 +165,7 @@ export function AutomationRow({
   connectionName,
   resolve,
   onSetTriggers,
+  blockingSetting,
   onOpenBlockingSetting,
   actions,
   justSaved = false,
@@ -216,6 +242,23 @@ export function AutomationRow({
   const blockedText = blocked === null ? null : blockedReasonParts(blocked).text;
   // Held back until something changes: the one "Blocked" mark of every list (#8200).
   const held = blocked === null ? null : blockedMark(blockedText);
+  // Why it needs a look, said under it at rest with the step that fixes it
+  // (#9304), the shared reason line of services, agents and plugins.
+  const reason = automationRowReason({
+    automation,
+    running,
+    blocked,
+    blockingSetting,
+    failedRun: failed ? runs?.failedRun : undefined,
+    attention: attentionText,
+    calleeStep,
+  });
+  const takeReasonStep = (step: AutomationReasonStepId) => {
+    if (step === "openSettings") onOpenBlockingSetting();
+    else if (step === "again") actions.onRunOn(id);
+    else if (step === "history") actions.onShowHistory(id);
+    else actions.onEdit(id, reason?.editStep);
+  };
 
   // The row's own name says its state, so moving through the list reads
   // "Deploy prep, Running" instead of every line the row used to show.
@@ -267,18 +310,24 @@ export function AutomationRow({
             : attentionText;
   // Everything the row no longer shows, in its tooltip (#8097) in the shared
   // recipe (#8199): what its mark says once, then the rest; also its description.
-  const details = automationRowTooltip(automation, connectionName, {
-    state: mark === null ? null : markText,
-    progress: targets.map((target) => target.progress).join(" · ") || null,
-    triggers: triggers?.text,
-    nextRun,
-    lastRun: runs?.last,
-    notes: [
-      // Held back but showing another mark: the one "Blocked · …" line (#8200).
-      mark !== "blocked" && held ? held.text : null,
-      mark !== "attention" ? attentionText : null,
-    ],
-  });
+  // Under a reason line the tooltip says the state word only, not the reason
+  // again (#9304), as a plugin row's does (#9055). The row's description keeps
+  // it: moving through the tree reads the rows, not the line under one.
+  const detailsSaying = (said: AutomationReasonKind | undefined) =>
+    automationRowTooltip(automation, connectionName, {
+      state: mark === null ? null : mark !== said ? markText : stateWord(mark, markText),
+      progress: targets.map((target) => target.progress).join(" · ") || null,
+      triggers: triggers?.text,
+      nextRun,
+      lastRun: runs?.last,
+      notes: [
+        // Held back but showing another mark: the one "Blocked · …" line (#8200).
+        mark !== "blocked" && held && said !== "blocked" ? held.text : null,
+        mark !== "attention" && said !== "attention" ? attentionText : null,
+      ],
+    });
+  const description = detailsSaying(undefined);
+  const details = reason ? detailsSaying(reason.kind) : description;
   const title = [name, ...details].join("\n");
   const markNode =
     mark === null ? null : mark === "blocked" ? (
@@ -379,7 +428,7 @@ export function AutomationRow({
     </Tooltip>
   );
 
-  return (
+  const row = (
     <TreeRowMenu
       items={
         <AutomationRowMenu
@@ -388,9 +437,9 @@ export function AutomationRow({
           folderId={folderId}
           targets={targets}
           blockedReason={blockedText}
-          blockingSetting={blocked !== null && blockedReasonParts(blocked).action !== null}
-          onOpenBlockingSetting={onOpenBlockingSetting}
-          failed={failed}
+          reason={reason}
+          blockingSetting={blockingSetting}
+          onReasonStep={takeReasonStep}
           triggersOn={triggers === null ? null : triggers.on}
           onSetTriggers={(on) => onSetTriggers(id, on)}
           canUseInNew={isMacroShaped(automation)}
@@ -423,7 +472,7 @@ export function AutomationRow({
             dragListeners={reorder.listeners}
             title={title}
             // The lines also as the row's description, as every sidebar row has (#5757).
-            aria-description={details.join("\n")}
+            aria-description={description.join("\n")}
             testId={`automation-item-${id}`}
             aria-label={rowLabel}
             data-roving-index={rowProps["data-roving-index"]}
@@ -446,5 +495,20 @@ export function AutomationRow({
         </div>
       )}
     </TreeRowMenu>
+  );
+  if (!reason) return row;
+  return (
+    <>
+      {row}
+      <RowReasonLine
+        reason={reason}
+        onStep={takeReasonStep}
+        // In the roving tree the steps are reached from their row only (#8593).
+        tabbable={tabIndex === 0}
+        testId={`automation-reason-${id}`}
+        stepsTestId={`automation-reason-steps-${id}`}
+        stepTestId={(step) => `automation-reason-step-${step}-${id}`}
+      />
+    </>
   );
 }

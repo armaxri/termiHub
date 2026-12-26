@@ -189,16 +189,18 @@ async function boot(
         ...patch,
       };
       // A CPU series (#9207) gives View history a shape; otherwise 5 flat samples.
+      // History follows the entry's own stats, so a patched Disk shows in it too.
+      const sample = monitor.stats ?? stats;
       const shaped = (cpuUsagePercent: number, i: number) => ({
-        ...stats,
+        ...sample,
         cpuUsagePercent,
-        netRxBytesPerSec: stats.netRxBytesPerSec * (0.5 + (i % 7) / 7),
+        netRxBytesPerSec: sample.netRxBytesPerSec * (0.5 + (i % 7) / 7),
       });
       const history = !monitor.stats
         ? []
         : cpu.length > 0
           ? cpu.map((v, i) => ({ sampleCount: i + 1, stats: shaped(v, i) }))
-          : [1, 2, 3, 4, 5].map((sampleCount) => ({ sampleCount, stats }));
+          : [1, 2, 3, 4, 5].map((sampleCount) => ({ sampleCount, stats: sample }));
       window.__visual.setMonitors({
         monitors: {
           [key]: monitor,
@@ -240,15 +242,31 @@ test.beforeAll(() => {
         {
           name: "background-attention--bar",
           situation:
-            "A background host's monitor went offline: its toast and the monitoring-attention chip (#9206).",
+            "A background host's monitor went offline: its amber toast, named deploy@build-box-01 " +
+            "since the front tab is on the same machine, and the amber monitoring-attention chip " +
+            "(#9206, #9342).",
           screenshots: WINDOWS.map((w) => `background-attention--bar--${w.width}x${w.height}.png`),
         },
         {
           name: "history--dialog",
           situation:
             "View history with 45 readings at 2 s: the span, each scale, latest/peak/avg, " +
-            "and the CPU read-out on a point (#9207).",
+            "and the CPU read-out on a point (#9207). Disk 91% is amber in its header, " +
+            "under the 90% and 95% guides, with the legend under the span (#9341).",
           screenshots: WINDOWS.map((w) => `history--dialog--${w.width}x${w.height}.png`),
+        },
+        {
+          name: "history--critical",
+          situation:
+            "View history with Disk at 97%: the header is red, past the 95% guide (#9341).",
+          screenshots: WINDOWS.map((w) => `history--critical--${w.width}x${w.height}.png`),
+        },
+        {
+          name: "history--paused",
+          situation:
+            "View history of a paused monitor: the menu's Paused line on top, neutral charts, " +
+            "the span and axis dated from the last reading, never 'now' (#9341).",
+          screenshots: WINDOWS.map((w) => `history--paused--${w.width}x${w.height}.png`),
         },
       ],
       null,
@@ -383,13 +401,28 @@ for (const viewport of WINDOWS) {
       const panel = page.locator(id("monitoring-history-panel"));
       await panel.waitFor();
       await expect(panel.locator(id("monitoring-history-span"))).toHaveText(
-        "Last 1.5 min · every 2 s"
+        "Last 1 min 30 s · every 2 s"
+      );
+      // #9341: one spelling for the span and the axis start.
+      await expect(panel.locator(id("monitoring-history-cpu-axis-start"))).toHaveText(
+        "1 min 30 s ago"
+      );
+      await expect(panel.locator(id("monitoring-history-cpu-axis-end"))).toHaveText("now");
+      // #9341: Disk 91% is amber, as in the menu, under the 90% and 95% guides.
+      await expect(panel.locator(id("monitoring-history-disk-value"))).toHaveClass(
+        /ui-progress--warning/
+      );
+      await expect(panel.locator(id("monitoring-history-disk-guide-warning"))).toHaveText("90%");
+      await expect(panel.locator(id("monitoring-history-disk-guide-critical"))).toHaveText("95%");
+      await expect(panel.locator(id("monitoring-history-netRx-guide-warning"))).toHaveCount(0);
+      await expect(panel.locator(id("monitoring-thresholds"))).toHaveText(
+        "Amber from 90%Red from 95%"
       );
       await expect(panel.locator(id("monitoring-history-cpu"))).toContainText("peak 92%");
       await expect(panel.locator(id("monitoring-history-cpu-scale"))).toHaveText("100%");
       await expect(panel.locator(id("monitoring-history-netRx-scale"))).toHaveText(/^max /);
       await expect(panel.locator(id("monitoring-history-cpu-summary"))).toContainText(
-        "CPU over the last 1.5 min"
+        "CPU over the last 1 min 30 s"
       );
       const chart = panel.locator(id("monitoring-history-cpu-chart"));
       await chart.focus();
@@ -400,6 +433,62 @@ for (const viewport of WINDOWS) {
       );
       await settle(page);
       await page.screenshot({ path: join(DIR, `history--dialog--${size}.png`) });
+    });
+
+    // #9341: a critical reading is red in the header, past the critical guide.
+    test("history dialog critical", async ({ page }) => {
+      const cpu = Array.from({ length: 45 }, (_, i) => 20 + ((i * 7) % 30));
+      await boot(
+        page,
+        { ...live, sampleCount: cpu.length, stats: { ...STATS, diskUsedPercent: 97 } },
+        [],
+        cpu
+      );
+      await page.locator(inBar("monitoring-host")).first().click();
+      await page.locator(id("monitoring-history-open")).click();
+      const panel = page.locator(id("monitoring-history-panel"));
+      await panel.waitFor();
+      await expect(panel.locator(id("monitoring-history-disk-value"))).toHaveClass(
+        /ui-progress--critical/
+      );
+      await expect(panel.locator(id("monitoring-history-memory-value"))).not.toHaveClass(
+        /ui-progress--/
+      );
+      await settle(page);
+      await page.screenshot({ path: join(DIR, `history--critical--${size}.png`) });
+    });
+
+    // #9341: a paused monitor's history says so, frozen, and never "now".
+    test("history dialog paused", async ({ page }) => {
+      const cpu = Array.from({ length: 45 }, (_, i) => 20 + ((i * 7) % 30));
+      await boot(
+        page,
+        { ...live, status: "paused", paused: true, sampleCount: cpu.length },
+        [],
+        cpu
+      );
+      await page.locator(inBar("monitoring-host")).first().click();
+      await page.locator(id("monitoring-history-open")).click();
+      const panel = page.locator(id("monitoring-history-panel"));
+      await panel.waitFor();
+      const line = panel.locator(id("monitoring-history-state"));
+      await expect(line).toHaveAttribute("data-state", "paused");
+      await expect(line).toContainText("numbers frozen at the last reading");
+      await expect(panel.locator(id("monitoring-history-span"))).toHaveText(
+        /^1 min 30 s ending \d+ s ago · every 2 s$/
+      );
+      await expect(panel.locator(id("monitoring-history-cpu-axis-end"))).toHaveText(/^\d+ s ago$/);
+      for (const spark of await panel.locator(".metric-sparkline").all()) {
+        await expect(spark).toHaveAttribute("data-frozen", "true");
+      }
+      await expect(panel.locator(id("monitoring-history-disk-value"))).not.toHaveClass(
+        /ui-progress--warning/
+      );
+      await expect(panel.locator(id("monitoring-history-disk-guide-warning"))).toHaveClass(
+        /ui-progress--neutral/
+      );
+      await settle(page);
+      await page.screenshot({ path: join(DIR, `history--paused--${size}.png`) });
     });
 
     // #9206: a background host that goes offline gets the attention chip.
@@ -421,6 +510,14 @@ for (const viewport of WINDOWS) {
       ]);
       const chip = page.locator(inBar("monitoring-attention")).first();
       await expect(chip).toContainText("1 host needs a look");
+      // #9342: the front tab is on the same machine, so the alert names the
+      // user too, and an offline monitor is amber on the toast and the dot.
+      const alert = page.locator(id("host-alert")).first();
+      await expect(alert).toContainText("deploy@build-box-01: host monitoring is offline");
+      await expect(alert).toHaveAttribute("data-type", "warning");
+      await expect(page.locator(inBar("monitoring-attention-dot"))).toHaveClass(
+        /status-dot--warning/
+      );
       await settle(page);
       await page.screenshot({ path: join(DIR, `background-attention--bar--${size}.png`) });
     });

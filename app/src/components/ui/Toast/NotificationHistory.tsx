@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Bell, CheckCircle2, Info } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Button } from "../Button";
-import { Chip } from "../Chip";
+import { NewMark } from "../NewMark";
 import { EmptyState } from "../EmptyState";
 import { Modal, ModalClose } from "../Modal";
 import { ICON_SIZE } from "../iconSize";
@@ -161,9 +161,11 @@ function NotificationRow({ entry, now }: { entry: ToastHistoryEntry; now: number
         <span className="th-notification-history__title">
           <span className="sr-only">{`${entry.fresh ? "New, " : ""}${label}: `}</span>
           {entry.fresh && (
-            <span className="th-notification-history__new" aria-hidden="true">
-              <Chip label="New" data-testid="notification-history-new" />
-            </span>
+            <NewMark
+              className="th-notification-history__new"
+              announced={false}
+              data-testid="notification-history-new"
+            />
           )}
           {entry.message}
         </span>

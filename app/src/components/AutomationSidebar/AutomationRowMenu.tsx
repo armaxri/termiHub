@@ -14,8 +14,12 @@ import {
 import { MoveToFolderSubmenu } from "@/components/Sidebar/MoveToFolderSubmenu";
 import type { FolderMoveTarget } from "@/utils/connectionKeyboardMove";
 import { t, tf } from "@/i18n/catalog";
+import { EXPERIMENTAL_SETTING_LABEL } from "@/utils/experimentalSetting";
 import { LOCAL_PROGRAMS_SETTING_LABEL } from "@/utils/localProcessGate";
+import type { BlockingSettingCategory } from "@/utils/runBlocked";
+import { editStepLabel, type FailedStep } from "@/store/slices/automationRunActions";
 import type { AutomationRunTarget } from "./AutomationRow";
+import type { AutomationReasonStepId, AutomationRowReason } from "./automationRowReason";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /** Everything a row's menus can do with one automation. */
@@ -26,8 +30,8 @@ export interface AutomationRowActions {
   onStop: (automationId: string) => void;
   /** Open the run picker. */
   onRunOn: (automationId: string) => void;
-  /** Open its editor. */
-  onEdit: (automationId: string) => void;
+  /** Open its editor, at `step` when given (a failed run's, #9304). */
+  onEdit: (automationId: string, step?: FailedStep) => void;
   /** Rename it in place (F2). */
   onRename: (automationId: string) => void;
   /** Open the schedule editor with it picked. */
@@ -69,11 +73,15 @@ interface AutomationRowMenuProps {
    * Run and Run on… are off with this reason (#9023).
    */
   blockedReason: string | null;
-  /** A setting keeps it from running, which the menu can open (#6492). */
-  blockingSetting: boolean;
-  onOpenBlockingSetting: () => void;
-  /** Its last run failed: Show in History leads the menu. */
-  failed: boolean;
+  /**
+   * What its reason line says (#9304), `null` without one: its steps lead the
+   * menu, as a service's menu lists its reason's steps first (#8787).
+   */
+  reason: AutomationRowReason | null;
+  /** The Settings category its Open settings step opens, which the item names. */
+  blockingSetting: BlockingSettingCategory | null;
+  /** Take one of the reason's steps, as the reason line does. */
+  onReasonStep: (step: AutomationReasonStepId) => void;
   /** Its triggers' switch (#5674); `null` when nothing could start it. */
   triggersOn: boolean | null;
   onSetTriggers: (on: boolean) => void;
@@ -97,15 +105,17 @@ export function AutomationRowMenu({
   folderId,
   targets,
   blockedReason,
+  reason,
   blockingSetting,
-  onOpenBlockingSetting,
-  failed,
+  onReasonStep,
   triggersOn,
   onSetTriggers,
   canUseInNew,
   actions,
 }: AutomationRowMenuProps) {
   const running = targets.length > 0;
+  const steps = reason?.steps ?? [];
+  const leads = (step: AutomationReasonStepId) => steps.some((s) => s.id === step);
   return (
     <>
       {targets.map((target) => (
@@ -129,22 +139,18 @@ export function AutomationRowMenu({
             </MenuItem>
           ))
         : null}
-      {failed ? (
-        <ShowInHistoryMenuItem
-          onSelect={() => actions.onShowHistory(id)}
-          testId={`automation-menu-history-${id}`}
+      {steps.map((step) => (
+        <ReasonStepItem
+          key={step.id}
+          automationId={id}
+          step={step.id}
+          label={step.label}
+          editStep={reason?.editStep}
+          setting={blockingSetting}
+          onSelect={() => onReasonStep(step.id)}
         />
-      ) : null}
-      {blockingSetting ? (
-        <MenuItem
-          icon={<Settings size={ICON_SIZE.sm} />}
-          onSelect={onOpenBlockingSetting}
-          data-testid={`automation-menu-turn-on-${id}`}
-        >
-          {tf("automation.blocked.turnOnLabel", { setting: LOCAL_PROGRAMS_SETTING_LABEL })}
-        </MenuItem>
-      ) : null}
-      {running || failed || blockingSetting ? <MenuSeparator /> : null}
+      ))}
+      {running || steps.length > 0 ? <MenuSeparator /> : null}
       {running ? (
         <MenuItem
           icon={<StopIcon size={ICON_SIZE.sm} />}
@@ -194,18 +200,20 @@ export function AutomationRowMenu({
           {t(triggersOn ? "automation.menu.triggersOff" : "automation.menu.triggersOn")}
         </MenuItem>
       ) : null}
-      {failed ? null : (
+      {leads("history") ? null : (
         <ShowInHistoryMenuItem
           onSelect={() => actions.onShowHistory(id)}
           testId={`automation-menu-history-${id}`}
         />
       )}
       <MenuSeparator />
-      <EditMenuItem
-        onSelect={() => actions.onEdit(id)}
-        enterOpens
-        testId={`automation-menu-edit-${id}`}
-      />
+      {leads("edit") ? null : (
+        <EditMenuItem
+          onSelect={() => actions.onEdit(id)}
+          enterOpens
+          testId={`automation-menu-edit-${id}`}
+        />
+      )}
       <RenameMenuItem
         onSelect={() => actions.onRename(id)}
         testId={`automation-menu-rename-${id}`}
@@ -241,4 +249,68 @@ export function AutomationRowMenu({
       />
     </>
   );
+}
+
+/** Props of {@link ReasonStepItem}. */
+interface ReasonStepItemProps {
+  automationId: string;
+  step: AutomationReasonStepId;
+  /** The step's words on the reason line. */
+  label: string;
+  /** The step Edit opens the editor on, as the History's row menu names it. */
+  editStep?: FailedStep;
+  /** The Settings category Open settings opens. */
+  setting: BlockingSettingCategory | null;
+  onSelect: () => void;
+}
+
+/**
+ * One step of the row's reason line as a menu item (#9304): the same steps,
+ * in the same order, as the line under the row, worded as the History's run
+ * menu words them. A menu has no line above it to say which switch, so the
+ * setting's item names it in full.
+ */
+function ReasonStepItem({
+  automationId: id,
+  step,
+  label,
+  editStep,
+  setting,
+  onSelect,
+}: ReasonStepItemProps) {
+  switch (step) {
+    case "history":
+      return <ShowInHistoryMenuItem onSelect={onSelect} testId={`automation-menu-history-${id}`} />;
+    case "edit":
+      return (
+        <EditMenuItem
+          onSelect={onSelect}
+          label={editStep ? `${editStepLabel(editStep)}…` : undefined}
+          enterOpens={!editStep}
+          testId={`automation-menu-edit-${id}`}
+        />
+      );
+    case "again":
+      return (
+        <MenuItem
+          icon={<MEANING_ICONS.runAgain size={ICON_SIZE.sm} />}
+          onSelect={onSelect}
+          data-testid={`automation-menu-again-${id}`}
+        >
+          {label}
+        </MenuItem>
+      );
+    case "openSettings":
+      return (
+        <MenuItem
+          icon={<Settings size={ICON_SIZE.sm} />}
+          onSelect={onSelect}
+          data-testid={`automation-menu-turn-on-${id}`}
+        >
+          {setting === "general"
+            ? tf("automation.blocked.turnOnLabelGeneral", { setting: EXPERIMENTAL_SETTING_LABEL })
+            : tf("automation.blocked.turnOnLabel", { setting: LOCAL_PROGRAMS_SETTING_LABEL })}
+        </MenuItem>
+      );
+  }
 }

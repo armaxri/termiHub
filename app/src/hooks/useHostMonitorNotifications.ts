@@ -15,7 +15,9 @@ import {
 } from "@/store/systemMonitorBridge";
 import {
   HostAlertTracker,
+  hostAttentionSeverity,
   useHostMonitorAlerts,
+  type MonitorTabTitle,
   type HostAttention,
 } from "@/components/StatusBar/hostMonitorAlerts";
 import { resolveSeverityThresholds } from "@/components/StatusBar/monitoringSeverity";
@@ -37,30 +39,42 @@ function toastId(key: string): string {
   return `host-monitor-${key}`;
 }
 
-/** Alert `attention` the way a down HTTP monitor is alerted (#6829). */
+/** The title of the tab that owns monitor `key` (#9342), or `null`. */
+export function monitoredTabTitle(key: string): string | null {
+  return getAllTabsAcrossGroupTrees().find((tab) => tab.sessionId === key)?.title ?? null;
+}
+
+/**
+ * Alert `attention` the way a down HTTP monitor is alerted (#6829), in the
+ * tone of its severity (#9342): critical usage is a red failure, a monitor
+ * that went offline an amber warning, as the status-bar chip shows it.
+ */
 function alertHost(attention: HostAttention): void {
   frontendLog("host_monitor_notify", `${attention.key} needs a look: ${attention.reason}`);
   const host = attention.host;
   const value = Math.round(attention.value ?? 0);
+  const options = {
+    id: toastId(attention.key),
+    link: {
+      label: t("hostAlert.show"),
+      onClick: () => showMonitoredHost(attention.key),
+      testId: "host-alert-show",
+    },
+    testId: "host-alert",
+  };
+  if (hostAttentionSeverity(attention) === "warning") {
+    toast.warning(tf("hostAlert.offline", { host }), options);
+    return;
+  }
   // The title is an i18n key per case, as the HTTP monitor's down alert passes
   // one (#6829), so the error-toast copy guard (#6903) can read it.
   toast.error(
-    attention.reason === "offline"
-      ? tf("hostAlert.offline", { host })
-      : attention.metric === "memory"
-        ? tf("hostAlert.memory", { host, value })
-        : attention.metric === "swap"
-          ? tf("hostAlert.swap", { host, value })
-          : tf("hostAlert.disk", { host, value }),
-    {
-      id: toastId(attention.key),
-      link: {
-        label: t("hostAlert.show"),
-        onClick: () => showMonitoredHost(attention.key),
-        testId: "host-alert-show",
-      },
-      testId: "host-alert",
-    }
+    attention.metric === "memory"
+      ? tf("hostAlert.memory", { host, value })
+      : attention.metric === "swap"
+        ? tf("hostAlert.swap", { host, value })
+        : tf("hostAlert.disk", { host, value }),
+    options
   );
 }
 
@@ -78,13 +92,15 @@ function reportRecovered(attention: HostAttention): void {
  * Create the listener that turns monitor views into alerts (#9206). Exported
  * for tests; {@link useHostMonitorNotifications} wires it to the region.
  */
-export function createHostMonitorAlertListener(): (view: SystemMonitorsView) => void {
+export function createHostMonitorAlertListener(
+  tabTitleOf: MonitorTabTitle = monitoredTabTitle
+): (view: SystemMonitorsView) => void {
   const tracker = new HostAlertTracker();
   // Hosts whose alert toast was shown, so only they get a recovery toast.
   const alerted = new Set<string>();
   return (view) => {
     const settings = currentSettingsView();
-    const update = tracker.update(view.monitors, resolveSeverityThresholds(settings));
+    const update = tracker.update(view.monitors, resolveSeverityThresholds(settings), tabTitleOf);
     useHostMonitorAlerts.getState().setHosts(update.current);
     for (const attention of update.recovered) {
       if (alerted.delete(attention.key)) reportRecovered(attention);
