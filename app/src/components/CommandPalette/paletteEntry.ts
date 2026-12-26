@@ -38,6 +38,12 @@ export type PaletteEntry =
       icon?: LucideIcon;
       /** What it does, on its row, when its name alone does not say (#8562). */
       description?: string;
+      /**
+       * It opens the browser (#9137): its row draws the shared external mark
+       * after its name and says "(opens in browser)", as Buttons and menu rows
+       * do for `opensExternal` (#9112).
+       */
+      opensExternal?: boolean;
       /** A service's action, making one or stopping all: listed under "Services" (#6676, #8419). */
       service?: boolean;
       /** A remote agent's action, or making one: listed under "Remote agents" (#8516). */

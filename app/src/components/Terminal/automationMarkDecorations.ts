@@ -19,7 +19,7 @@ export type AutomationMarkTerminal = Pick<
  * - A tint under the row, on the layer below the text: the text stays as it is
  *   for reading, selecting, copying and searching.
  * - A badge at the row's right end, on top, whose tooltip says which automation
- *   typed it, what started it and when; a click opens its runs in History.
+ *   typed it, what started it and when; a click opens that run in History.
  *
  * Both hang on one xterm marker, so they move with the line when it scrolls and
  * reflows, and go when the scrollback drops it. Returns what removes them, or
@@ -28,7 +28,7 @@ export type AutomationMarkTerminal = Pick<
 export function decorateAutomationTyping(
   term: AutomationMarkTerminal,
   typing: AutomationTyping,
-  openHistory: (automationId: string) => void,
+  openHistory: (automationId: string, runId?: string) => void,
   /** Rows from the cursor to the line to mark (negative: above it). */
   offset = 0
 ): IDisposable | undefined {
@@ -46,7 +46,8 @@ export function decorateAutomationTyping(
     el.setAttribute("role", "button");
     el.dataset.testid = "automation-mark-badge";
     el.setAttribute("aria-label", label);
-    el.addEventListener("click", () => openHistory(typing.automationId));
+    // At the run that typed it, opened and focused (#9162).
+    el.addEventListener("click", () => openHistory(typing.automationId, typing.runId));
   });
   return {
     dispose: () => {
@@ -96,7 +97,7 @@ export type AutomationMarkHost = AutomationMarkTerminal &
 export function placeAutomationMark(
   term: AutomationMarkHost,
   typing: AutomationTyping,
-  openHistory: (automationId: string) => void
+  openHistory: (automationId: string, runId?: string) => void
 ): IDisposable {
   let mark: IDisposable | undefined;
   const text = typing.text?.trim() ?? "";

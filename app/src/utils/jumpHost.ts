@@ -22,7 +22,8 @@ import { hasSshRoute, routeHops } from "@/utils/sshRoute";
  * Extract the jump-host chain from a connection config.
  *
  * Returns an empty array for a type without an SSH route or a connection
- * without a `proxyJump` chain. SSH, RDP and VNC share the chain (#9101).
+ * without a `proxyJump` chain. SSH, RDP, VNC and telnet share the chain
+ * (#9101, #9147).
  * Tolerates the legacy `jumpHosts` key the Rust model accepts as a serde alias.
  */
 export function getJumpHosts(config: ConnectionConfig | undefined | null): JumpHostConfig[] {

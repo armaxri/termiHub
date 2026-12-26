@@ -14,8 +14,16 @@ export type CloseLossAction = "move" | "close";
 
 /** Props of {@link CloseLossList}. */
 export interface CloseLossListProps {
-  /** The line above the rows: "If you close the panel:". */
-  caption: string;
+  /**
+   * The line above the rows: "If you close the panel:". The later window
+   * groups of one quit dialog (#9150) leave it out; the first one says it.
+   */
+  caption?: string;
+  /**
+   * The window these rows belong to ("Main window", "Window 2"), when one quit
+   * dialog lists the losses of several windows (#9150).
+   */
+  heading?: string;
   /** The sessions the close touches, each with its outcome. */
   sessions: ReadonlyArray<WindowCloseSessionRow>;
   /** The unsaved editors still to save: a saved one leaves the list. */
@@ -60,33 +68,44 @@ export function CloseLossList({
   children,
   blockedEditor,
   spaced,
+  heading,
 }: CloseLossListProps) {
+  const showSaveAll = offerSaveAll === true && editors.length > 1;
   return (
     <div
       className={`close-loss${spaced ? " close-loss--spaced" : ""}`}
       data-testid="close-loss-list"
     >
-      <div className="close-loss__caption-row">
-        <p className="close-loss__caption" data-testid="close-loss-caption" aria-live="polite">
-          {caption}
-        </p>
-        {offerSaveAll && editors.length > 1 && (
-          <Button
-            variant="secondary"
-            size="xs"
-            icon={<Save className="li" aria-hidden="true" />}
-            disabled={saves.busy}
-            successFlash={false}
-            errorToast={false}
-            onClick={async () => {
-              await saves.saveAll(editors.map((editor) => editor.tabId));
-            }}
-            data-testid="close-loss-save-all"
-          >
-            Save all
-          </Button>
-        )}
-      </div>
+      {(caption !== undefined || showSaveAll) && (
+        <div className="close-loss__caption-row">
+          {caption !== undefined && (
+            <p className="close-loss__caption" data-testid="close-loss-caption" aria-live="polite">
+              {caption}
+            </p>
+          )}
+          {showSaveAll && (
+            <Button
+              variant="secondary"
+              size="xs"
+              icon={<Save className="li" aria-hidden="true" />}
+              disabled={saves.busy}
+              successFlash={false}
+              errorToast={false}
+              onClick={async () => {
+                await saves.saveAll(editors.map((editor) => editor.tabId));
+              }}
+              data-testid="close-loss-save-all"
+            >
+              Save all
+            </Button>
+          )}
+        </div>
+      )}
+      {heading && (
+        <h3 className="close-loss__heading" data-testid="close-loss-heading">
+          {heading}
+        </h3>
+      )}
       {sessions.map((session) => (
         <SessionRow
           key={session.tabId}

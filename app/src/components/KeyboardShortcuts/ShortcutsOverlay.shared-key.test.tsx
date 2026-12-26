@@ -86,7 +86,7 @@ describe("ShortcutsOverlay shared-key mark (#8917)", () => {
     );
   });
 
-  it("goes to Settings ▸ Keyboard from the note's Change", () => {
+  it("goes to the action's row in Settings ▸ Keyboard from the note's Change (#9143)", () => {
     const openSettingsTab = vi.fn();
     useAppStore.setState({ openSettingsTab });
     const onOpenChange = vi.fn();
@@ -97,6 +97,10 @@ describe("ShortcutsOverlay shared-key mark (#8917)", () => {
       (byTestId("keybinding-collision-change-open-settings") as HTMLButtonElement).click();
     });
     expect(onOpenChange).toHaveBeenCalledWith(false);
-    expect(openSettingsTab).toHaveBeenCalledWith({ category: "keyboard" });
+    expect(openSettingsTab).toHaveBeenCalledWith({
+      category: "keyboard",
+      shortcutSearch: "",
+      shortcutAction: "open-settings",
+    });
   });
 });

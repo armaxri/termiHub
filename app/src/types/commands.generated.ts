@@ -805,6 +805,7 @@ export interface Commands {
   };
   projection_unsubscribe: { args: { region: string; subscriptionId: string }; result: unknown };
   prune_dead_agents: { args: undefined; result: Array<string> };
+  quit_lead_window: { args: undefined; result: null | string };
   quit_request_reason: { args: undefined; result: QuitReason };
   quit_window_listening: { args: undefined; result: boolean };
   quit_window_prompting: { args: undefined; result: unknown };

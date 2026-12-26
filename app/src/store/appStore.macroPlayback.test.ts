@@ -53,6 +53,12 @@ import { layoutState, seedLayoutState } from "@/test/layoutState";
 import { registerTerminalInputInjector } from "@/services/macroPlayback";
 import { toast } from "@/components/ui";
 import { installSessionLifecycleHarness } from "@/test/sessionLifecycleRegionTestHarness";
+import { subscribeAutomationTyping, type AutomationTyping } from "@/services/automationTypingMarks";
+import {
+  SHOW_AUTOMATION_RUNS_EVENT,
+  type AutomationEventDetail,
+} from "./slices/automationRunActions";
+import type { AutomationRun } from "@/types/generated/AutomationRun";
 
 const macro = (id: string, steps: Macro["steps"]): Macro => ({
   id,
@@ -320,6 +326,39 @@ describe("appStore — macro playback slice (#1675)", () => {
       })
     );
     expect(useAppStore.getState().macroPlayback).toBeNull();
+  });
+
+  it("its toast's History link and its terminal marks open the run's record (#9162)", async () => {
+    seedConnectedTerminal();
+    const recorded = vi.mocked(recordAutomationRun);
+    recorded.mockClear();
+    const marks: AutomationTyping[] = [];
+    const unsubscribe = subscribeAutomationTyping("tab-active", (typing) => marks.push(typing));
+    registerTerminalInputInjector(async (_tabId, data) => {
+      injected.push(data);
+      return data !== "b";
+    });
+    useAppStore.setState({
+      macros: [
+        macro("m1", [
+          { data: "a\r", delayMs: 0 },
+          { data: "b", delayMs: 0 },
+        ]),
+      ],
+    });
+
+    await useAppStore.getState().playMacro("m1");
+    unsubscribe();
+
+    const runId = (recorded.mock.calls[0] as unknown as [AutomationRun])[0].id;
+    expect(runId).toBeTruthy();
+    expect(marks.map((m) => m.runId)).toEqual([runId, runId]);
+    const asked: AutomationEventDetail[] = [];
+    const listen = (e: Event) => asked.push((e as CustomEvent<AutomationEventDetail>).detail);
+    window.addEventListener(SHOW_AUTOMATION_RUNS_EVENT, listen);
+    vi.mocked(toast.error).mock.calls[0][1]!.link!.onClick();
+    window.removeEventListener(SHOW_AUTOMATION_RUNS_EVENT, listen);
+    expect(asked).toEqual([{ automationId: "m1", runId }]);
   });
 
   it("cancels an in-flight playback when a new one starts (#2979)", async () => {

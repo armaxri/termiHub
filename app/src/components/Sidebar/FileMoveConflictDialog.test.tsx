@@ -367,3 +367,151 @@ describe("FileMoveConflictDialog folder merge wording (#9132)", () => {
     expect(buttons()).toEqual(["Cancel", "Copy and replace"]);
   });
 });
+
+describe("FileMoveConflictDialog merge count and blocked moves (#9154)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    vi.clearAllMocks();
+  });
+
+  const title = () => dialog().querySelector(".ui-modal__title, h2")?.textContent ?? "";
+  const confirm = () =>
+    dialog().querySelector('[data-testid="file-move-conflict-confirm"]') as HTMLButtonElement;
+  const isDanger = () => confirm().className.includes("ui-btn--danger");
+  const show = (pending: React.ComponentProps<typeof FileMoveConflictDialog>["pending"]) =>
+    render(
+      <FileMoveConflictDialog
+        pending={pending}
+        onConfirm={vi.fn()}
+        onKeepBoth={vi.fn()}
+        onCancel={vi.fn()}
+        onBatchAnswer={vi.fn()}
+      />
+    );
+  const folder = (path: string, isDirectory = true): FileEntry => ({
+    name: path.split("/").pop() ?? path,
+    path,
+    isDirectory,
+    size: 0,
+    modified: "",
+    permissions: null,
+    writable: null,
+  });
+  const copy: PendingFileMoveConflict = {
+    entries: [folder("/home/projects")],
+    destDir: "/srv",
+    operation: "copy",
+    conflicts: ["projects"],
+    folders: ["projects"],
+  };
+
+  it("shows how many files a folder copy replaces, with the danger button", () => {
+    show({ ...copy, replacedInside: 3 });
+    expect(dialog().textContent).toContain("3 files with the same name will be replaced");
+    expect(isDanger()).toBe(true);
+  });
+
+  it("is a plain Merge when no file inside has the same name", () => {
+    show({ ...copy, replacedInside: 0 });
+    expect(dialog().textContent).toContain("nothing is replaced");
+    expect(confirm().textContent).toBe("Merge");
+    expect(isDanger()).toBe(false);
+  });
+
+  it("keeps the danger button when the count is unknown", () => {
+    show({ ...copy, replacedInside: null });
+    expect(dialog().textContent).toContain("Files with the same name inside it will be replaced");
+    expect(isDanger()).toBe(true);
+  });
+
+  it("counts in a mixed copy and stays a danger (its files are replaced)", () => {
+    show({
+      ...copy,
+      entries: [folder("/home/a.txt", false), folder("/home/projects")],
+      conflicts: ["a.txt", "projects"],
+      replacedInside: 0,
+    });
+    expect(dialog().textContent).toContain("nothing is replaced");
+    expect(isDanger()).toBe(true);
+  });
+
+  const upload: PendingFileWriteConflict = {
+    kind: "write",
+    verb: "Upload",
+    destDir: "/srv",
+    name: "projects",
+    conflicts: ["projects"],
+    keepBothName: "projects (1)",
+    mergesFolder: true,
+  };
+
+  it("counts in a single folder upload", () => {
+    show({ ...upload, replacedInside: 1 });
+    expect(dialog().textContent).toContain("1 file with the same name will be replaced");
+    expect(isDanger()).toBe(true);
+    show({ ...upload, replacedInside: 0 });
+    expect(isDanger()).toBe(false);
+  });
+
+  it("counts in a batch's per-item folder prompt", () => {
+    show({ ...upload, replacedInside: 0, batch: { index: 1, total: 2 } });
+    expect(isDanger()).toBe(false);
+    show({ ...upload, replacedInside: 2, batch: { index: 1, total: 2 } });
+    expect(isDanger()).toBe(true);
+  });
+
+  it("counts in the batch question and merges plainly when nothing is replaced", () => {
+    const batchMerge: PendingFileBatchConflict = {
+      ...batch,
+      total: 2,
+      conflicts: ["src", "docs"],
+      folders: ["src", "docs"],
+      replacedInside: 0,
+    };
+    const pickMerge = () =>
+      act(() => {
+        (
+          document.querySelector('[data-testid="file-batch-conflict-replace"]') as HTMLElement
+        ).click();
+      });
+    show(batchMerge);
+    pickMerge();
+    expect(dialog().textContent).toContain("nothing is replaced");
+    expect(isDanger()).toBe(false);
+    show({ ...batchMerge, replacedInside: 4 });
+    pickMerge();
+    expect(dialog().textContent).toContain("4 files with the same name will be replaced");
+    expect(isDanger()).toBe(true);
+  });
+
+  it("says a move onto an existing folder can't be done, and can't confirm", () => {
+    show({
+      entries: [folder("/home/projects")],
+      destDir: "/srv",
+      operation: "move",
+      conflicts: ["projects"],
+      blocked: ["projects"],
+    });
+    expect(title()).toBe("Can’t move onto the folder “projects”");
+    expect(dialog().textContent).toContain("can’t replace or merge into a folder");
+    expect(dialog().textContent).not.toMatch(/Replace it\?|Move and replace/);
+    expect(confirm().disabled).toBe(true);
+    expect(isDanger()).toBe(false);
+    expect(
+      dialog().querySelector('[data-testid="file-move-conflict-confirm-reason"]')?.textContent
+    ).toBe("A folder of the same name is in the way");
+  });
+
+  it("says a rename onto an existing folder can't be done", () => {
+    show({ ...upload, verb: "Rename", keepBothName: null, mergesFolder: undefined, blocked: true });
+    expect(title()).toBe("Can’t rename onto the folder “projects”");
+    expect(confirm().disabled).toBe(true);
+  });
+});

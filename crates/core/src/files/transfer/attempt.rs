@@ -1388,6 +1388,14 @@ mod tests {
     use crate::files::transfer::{TransferDirection, TransferProgress, TransferStateTag};
     use std::sync::Mutex;
 
+    /// The engine abandons a quiet attempt after 60 s (#3567). The UI's stall
+    /// notice (#9176, `STALL_NOTICE_SECONDS` in the Transfer Queue) only warns
+    /// after 10 s without data; it must not shorten or replace this abort.
+    #[test]
+    fn stall_timeout_stays_sixty_seconds() {
+        assert_eq!(STALL_TIMEOUT, Duration::from_secs(60));
+    }
+
     fn fp(size: u64, mtime: u64) -> Option<SourceFingerprint> {
         Some(SourceFingerprint {
             size,

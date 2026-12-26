@@ -7,6 +7,12 @@
  *
  * #8996: a listing that fails on the dropped link adds no second notice, and
  * a session lost for good offers "Start new shell" instead of Reconnect.
+ *
+ * #9176 (after #9131): with the link down, the lost-link line names the
+ * session's transfers that wait for it, and the docked Transfers panel shows
+ * the retried attempt ("Connection lost, retrying (2 of 3)…") and the parked
+ * transfer ("Waiting for ci@build.example.com (SFTP) to reconnect"), both amber.
+ * Screenshots of the panel land in screens/transfer-link-rows/.
  */
 
 import { expect, test, type Page } from "@playwright/test";
@@ -22,6 +28,7 @@ import {
   store,
 } from "./captureKit";
 import { LINK_TARGET_CUT, LISTING_NAMES, listingIn } from "./harness/fileListing";
+import { linkTransfers, RETRYING_NAME, WAITING_NAME } from "./harness/linkTransfers";
 import type { VisualScenario } from "./harness/mockBackend";
 
 const SIDEBAR = id("sidebar");
@@ -34,10 +41,20 @@ const STATES = {
     "A listing failed on the dropped link: is the loss named once, with one Reconnect?",
   "session-lost":
     "The live session can't be resumed: does the line offer a way back that works, not Reconnect?",
+  "link-down-waiting-transfers":
+    "Transfers wait for the dropped link: does the lost line name them and say they resume?",
 } as const;
 type State = keyof typeof STATES;
 
 const CAPTURES = new CaptureSet<State>("file-browser-session-link", STATES);
+
+const ROW_STATES = {
+  "retrying-and-waiting":
+    "The link dropped mid-transfer: is it clear one transfer is being retried and one waits for the reconnect?",
+} as const;
+type RowState = keyof typeof ROW_STATES;
+
+const ROW_CAPTURES = new CaptureSet<RowState>("transfer-link-rows", ROW_STATES);
 
 /** An SSH terminal whose session lists files. */
 const SCENARIO: VisualScenario = {
@@ -90,7 +107,10 @@ async function openSshFiles(page: Page, theme: string): Promise<string> {
   return tabId as string;
 }
 
-test.beforeAll(() => CAPTURES.writeIndex());
+test.beforeAll(() => {
+  CAPTURES.writeIndex();
+  ROW_CAPTURES.writeIndex();
+});
 
 for (const win of CAPTURE_WINDOWS) {
   for (const theme of CAPTURE_THEMES) {
@@ -174,6 +194,54 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(page.locator(id("file-browser-link-reconnect"))).toHaveCount(0);
         await restPointer(page);
         await CAPTURES.shoot(page, "session-lost", win, theme, SIDEBAR, [LINK_TARGET_CUT]);
+      });
+
+      test("a dropped session with waiting transfers: named in the line and the panel", async ({
+        page,
+      }) => {
+        const tabId = await openSshFiles(page, theme);
+        const sessionId = await page.evaluate(
+          () =>
+            (window.__visual.store.getState() as unknown as { sessionFileBrowserId: string | null })
+              .sessionFileBrowserId
+        );
+        expect(sessionId, "the browsed session").not.toBeNull();
+        await page.evaluate(
+          (rows) => window.__visual.setTransfers(rows),
+          linkTransfers(sessionId!)
+        );
+        await page.evaluate(
+          (tid) =>
+            window.__visual.setSessions({
+              [tid]: {
+                status: "failed",
+                error: "timed out",
+                reconnect: { phase: "idle", attempt: 0, delayMs: 0 },
+              },
+            }),
+          tabId
+        );
+        const banner = page.locator(id("file-browser-link-banner"));
+        await expect(banner).toContainText("The connection to build.example.com was lost.");
+        await expect(banner).toContainText("2 transfers wait for the connection");
+        await expect(banner).toContainText(RETRYING_NAME);
+        await expect(banner).toContainText(WAITING_NAME);
+        await restPointer(page);
+        await CAPTURES.shoot(page, "link-down-waiting-transfers", win, theme, SIDEBAR, [
+          LINK_TARGET_CUT,
+        ]);
+
+        const panel = page.locator(id("transfer-queue"));
+        await expect(panel).toBeVisible();
+        const statuses = panel.locator(id("transfer-row-status"));
+        await expect(
+          statuses.filter({ hasText: "Connection lost, retrying (2 of 3)…" })
+        ).toHaveCount(1);
+        await expect(
+          statuses.filter({ hasText: /^Waiting for \S*build\.example\.com.* to reconnect$/ })
+        ).toHaveCount(1);
+        await expect(panel.locator(".ui-progress--warning")).toHaveCount(2);
+        await ROW_CAPTURES.shoot(page, "retrying-and-waiting", win, theme, id("transfer-queue"));
       });
     });
   }

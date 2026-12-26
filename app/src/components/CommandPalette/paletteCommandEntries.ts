@@ -79,6 +79,7 @@ function appCommandEntries(stateLabels: Readonly<Record<string, string>>): Palet
     aliases: [...(COMMAND_ALIASES[cmd.id] ?? []), ...(cmd.aliases ?? []), cmd.label],
     icon: cmd.icon,
     ...(COMMAND_DESCRIPTIONS[cmd.id] ? { description: COMMAND_DESCRIPTIONS[cmd.id] } : {}),
+    ...(cmd.opensExternal ? { opensExternal: true } : {}),
     // From the palette, "Go to tab…" is its sub-picker (#7930).
     ...(cmd.id === "go-to-tab" ? { picker: "tabs" as const } : {}),
     // Listed under "Services", after the commands that make one (#8419).

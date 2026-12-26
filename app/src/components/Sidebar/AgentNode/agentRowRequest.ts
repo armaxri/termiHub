@@ -8,7 +8,7 @@
 import { useEffect } from "react";
 import { create } from "zustand";
 import { clock } from "@/utils/clock";
-import { showRemoteAgent } from "../agentAttention";
+import { showRemoteAgent } from "../showRemoteAgent";
 import type { AgentRowActionKind } from "./agentRowAction";
 
 /** What the row is asked to do: a header action, or its menu's Disconnect. */

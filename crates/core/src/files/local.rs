@@ -1199,6 +1199,51 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&new).unwrap(), "content");
     }
 
+    /// A folder `name` in a new subfolder `parent` of `root`, holding
+    /// `files` (name, contents).
+    fn folder_with(
+        root: &Path,
+        parent: &str,
+        name: &str,
+        files: &[(&str, &str)],
+    ) -> std::path::PathBuf {
+        let dir = root.join(parent).join(name);
+        std::fs::create_dir_all(&dir).unwrap();
+        for (file, contents) in files {
+            std::fs::write(dir.join(file), contents).unwrap();
+        }
+        dir
+    }
+
+    /// A move of a folder onto a folder of the same name that holds files
+    /// (#9154) — the file browser's confirmed move — neither merges nor
+    /// replaces: the rename fails and both folders keep their files.
+    #[test]
+    fn rename_sync_fails_onto_a_folder_that_holds_files() {
+        let root = tempfile::tempdir().unwrap();
+        let from = folder_with(root.path(), "a", "projects", &[("new.txt", "n")]);
+        let to = folder_with(root.path(), "b", "projects", &[("old.txt", "o")]);
+        rename_sync(from.to_str().unwrap(), to.to_str().unwrap())
+            .expect_err("a folder that holds files is not replaced");
+        assert_eq!(std::fs::read_to_string(from.join("new.txt")).unwrap(), "n");
+        assert_eq!(std::fs::read_to_string(to.join("old.txt")).unwrap(), "o");
+        assert!(!to.join("new.txt").exists(), "nothing is merged");
+    }
+
+    /// A file moved onto a folder of the same name fails too (#9154).
+    #[test]
+    fn rename_sync_fails_to_move_a_file_onto_a_folder() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir(root.path().join("a")).unwrap();
+        let from = root.path().join("a").join("projects");
+        std::fs::write(&from, "file").unwrap();
+        let to = folder_with(root.path(), "b", "projects", &[("old.txt", "o")]);
+        rename_sync(from.to_str().unwrap(), to.to_str().unwrap())
+            .expect_err("a folder is not replaced by a file");
+        assert_eq!(std::fs::read_to_string(&from).unwrap(), "file");
+        assert_eq!(std::fs::read_to_string(to.join("old.txt")).unwrap(), "o");
+    }
+
     #[test]
     fn rename_no_replace_sync_moves_file_when_target_is_free() {
         let dir = tempfile::tempdir().unwrap();

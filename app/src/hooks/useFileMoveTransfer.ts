@@ -8,6 +8,7 @@ import { frontendDurableInfo, frontendLog } from "@/utils/frontendLog";
 import {
   describeEntries,
   caseVariantNames,
+  compareKey,
   findNameConflicts,
   localNamesIgnoreCase,
   isAlreadyExistsError,
@@ -19,6 +20,13 @@ import {
 import { errorMessage } from "@/utils/errorMessage";
 import { parentDir } from "@/utils/paths";
 import { displayAddress, entryNameKey } from "@/utils/rawPath";
+import {
+  countMergeReplacements,
+  folderLister,
+  type FolderLister,
+  type FolderSource,
+  type MergePair,
+} from "./folderMergeCount";
 
 /** A move/copy waiting on the user's overwrite confirmation. */
 export interface PendingFileMoveConflict {
@@ -43,6 +51,17 @@ export interface PendingFileMoveConflict {
    * (#9132): the dialog words those as a merge.
    */
   folders?: string[];
+  /**
+   * How many files inside the merged `folders` have a name the existing
+   * folders already hold, and are replaced (#9154). `null` when it could not
+   * be counted.
+   */
+  replacedInside?: number | null;
+  /**
+   * The conflicts a move cannot complete (#9154): it renames in one step,
+   * which local, SFTP and FTP all refuse onto an existing folder.
+   */
+  blocked?: string[];
 }
 
 /**
@@ -88,6 +107,11 @@ export interface FileWriteRequest {
    */
   incoming?: FileConflictDetails | null;
   /**
+   * The folder being written, so a merge into an existing folder can count
+   * the files it replaces (#9154). Without it the count is unknown.
+   */
+  source?: FolderSource;
+  /**
    * Perform the write as `name`. `overwrite` is `true` only once the user
    * confirmed replacing the existing entry; otherwise the transport should
    * refuse to clobber where it can (an atomic no-replace rename / exclusive
@@ -120,6 +144,13 @@ export interface PendingFileWriteConflict {
    * merges into it rather than replacing it (#9132).
    */
   mergesFolder?: boolean;
+  /** Files the merge replaces inside the folder (#9154); `null` = unknown. */
+  replacedInside?: number | null;
+  /**
+   * `true` when a rename meets an existing folder, which it cannot replace
+   * or merge into (#9154).
+   */
+  blocked?: boolean;
   /**
    * Set when this prompt is one of a multi-file batch's per-file questions
    * (#6521): which conflict of how many it is. The dialog then shows the
@@ -147,6 +178,8 @@ export interface PendingFileBatchConflict {
    * replaces (#9132).
    */
   folders?: string[];
+  /** Files the merges replace inside `folders` (#9154); `null` = unknown. */
+  replacedInside?: number | null;
 }
 
 /** Whatever the conflict dialog is currently asking about. */
@@ -192,6 +225,25 @@ function mergesFolder(request: FileWriteRequest, listing: FileEntry[] | null): b
     FOLDER_MERGING_VERBS.has(request.verb) &&
     !!listing?.find((e) => e.name === request.name)?.isDirectory
   );
+}
+
+/**
+ * The folder pairs the requests that merge (#9132) write, or `null` when one
+ * of them does not name its source folder (the count is then unknown).
+ */
+function mergePairs(requests: FileWriteRequest[], listing: FileEntry[]): MergePair[] | null {
+  const pairs: MergePair[] = [];
+  for (const request of requests) {
+    const dest = listing.find((e) => e.name === request.name);
+    if (!request.source || !dest) return null;
+    pairs.push({ source: request.source.path, dest: dest.path });
+  }
+  return pairs;
+}
+
+/** Whether a rename meets a folder already in `listing` (#9154). */
+function renameBlocked(request: FileWriteRequest, listing: FileEntry[] | null): boolean {
+  return request.verb === "Rename" && !!listing?.find((e) => e.name === request.name)?.isDirectory;
 }
 
 /** Whether a pending conflict is a single-entry write (#5157) rather than a move/copy. */
@@ -342,33 +394,65 @@ export function useFileMoveTransfer({
     [mode, sessionId]
   );
 
+  /** Whether names in the pane's folders compare without case (#7728). */
+  const paneIgnoresCase = useCallback(() => mode === "local" && localNamesIgnoreCase(), [mode]);
+
   /**
    * The names of `entries` that `listing` already holds, and the existing
    * spelling each replaces. A local folder on macOS or Windows compares names
-   * without case (#7728), so Readme.md replaces README.md there. On a copy,
-   * `folders` lists the conflicts that are folders onto folders, which merge
-   * rather than replace (#9132).
+   * without case (#7728), so Readme.md replaces README.md there. When the
+   * request `merges` (a copy, or a move between filesystems that copies
+   * then deletes), `folders` lists the folders onto folders, which merge
+   * rather than replace (#9132), and `pairs` their paths on both sides.
+   * Otherwise it is a move by rename, which fails onto an existing folder:
+   * `blocked` lists those (#9154).
    */
   const conflictsIn = useCallback(
-    (entries: FileEntry[], listing: FileEntry[] | null, operation: FileTransferOperation) => {
-      if (listing === null) return { conflicts: null, destNames: undefined, folders: undefined };
+    (entries: FileEntry[], listing: FileEntry[] | null, merges: boolean) => {
+      if (listing === null) return { conflicts: null, pairs: [] };
       // A name that is not valid UTF-8 is keyed by its bytes (#7842).
       const names = listing.map(entryNameKey);
-      const ignoreCase = mode === "local" && localNamesIgnoreCase();
+      const ignoreCase = paneIgnoresCase();
       const conflicts = findNameConflicts(entries, names, ignoreCase);
       const variants = ignoreCase ? caseVariantNames(entries, names) : {};
       const destNames = Object.keys(variants).length > 0 ? variants : undefined;
-      const folders =
-        operation === "copy"
-          ? findNameConflicts(
-              entries.filter((e) => e.isDirectory),
-              listing.filter((e) => e.isDirectory).map(entryNameKey),
-              ignoreCase
-            )
-          : [];
-      return { conflicts, destNames, folders: folders.length > 0 ? folders : undefined };
+      const key = (e: FileEntry) => compareKey(entryNameKey(e), ignoreCase);
+      const existingFolders = new Map(
+        listing.filter((e) => e.isDirectory).map((e) => [key(e), e] as const)
+      );
+      const met = entries.flatMap((entry) => {
+        const dest = existingFolders.get(key(entry));
+        return dest ? [{ entry, dest }] : [];
+      });
+      if (!merges) {
+        const blocked = met.map((m) => m.entry.name);
+        return { conflicts, destNames, pairs: [], ...(blocked.length > 0 && { blocked }) };
+      }
+      const merged = met.filter((m) => m.entry.isDirectory);
+      return {
+        conflicts,
+        destNames,
+        ...(merged.length > 0 && { folders: merged.map((m) => m.entry.name) }),
+        pairs: merged.map((m) => ({ source: m.entry.path, dest: m.dest.path })),
+      };
     },
-    [mode]
+    [paneIgnoresCase]
+  );
+
+  /** The files merging `pairs` replaces (#9154), when there are any pairs. */
+  const countInside = useCallback(
+    async (pairs: MergePair[], listSource: FolderLister, listDest: FolderLister) =>
+      pairs.length === 0
+        ? {}
+        : {
+            replacedInside: await countMergeReplacements(
+              pairs,
+              listSource,
+              listDest,
+              paneIgnoresCase()
+            ),
+          },
+    [paneIgnoresCase]
   );
 
   const requestTransfer = useCallback(
@@ -396,7 +480,8 @@ export function useFileMoveTransfer({
         return;
       }
       const listing = await listDestination(destDir);
-      const { conflicts, destNames, folders } = conflictsIn(plan.entries, listing, operation);
+      const { pairs, ...found } = conflictsIn(plan.entries, listing, operation === "copy");
+      const { conflicts } = found;
       if (conflicts === null || conflicts.length > 0) {
         frontendDurableInfo(
           "file_browser",
@@ -405,19 +490,14 @@ export function useFileMoveTransfer({
         );
         // Never replace (or blindly write into an unverifiable destination)
         // without the user's say-so.
-        setPendingConflict({
-          entries: plan.entries,
-          destDir,
-          operation,
-          conflicts,
-          destNames,
-          folders,
-        });
+        // The entries come from this pane, so both sides list the same way.
+        const inside = await countInside(pairs, listDestination, listDestination);
+        setPendingConflict({ entries: plan.entries, destDir, operation, ...found, ...inside });
         return;
       }
       await execute(plan.entries, destDir, operation);
     },
-    [mode, sessionId, listDestination, conflictsIn, execute]
+    [mode, sessionId, listDestination, conflictsIn, countInside, execute]
   );
 
   const requestPaste = useCallback(
@@ -450,16 +530,21 @@ export function useFileMoveTransfer({
         entries = plan.entries;
       }
       const listing = await listDestination(destDir);
-      const { conflicts, destNames, folders } = conflictsIn(entries, listing, operation);
-      if (conflicts === null || conflicts.length > 0) {
+      // A move between filesystems copies then deletes, so it merges too.
+      const merges = operation === "copy" || !sameFilesystem;
+      const { pairs, ...found } = conflictsIn(entries, listing, merges);
+      if (found.conflicts === null || found.conflicts.length > 0) {
+        const source = folderLister(
+          clipboard.sourceMode === "session" ? (clipboard.terminalSessionId ?? sessionId) : null
+        );
+        const inside = await countInside(pairs, source, listDestination);
         setPendingConflict({
           entries,
           destDir,
           operation,
-          conflicts,
           fromClipboard: true,
-          destNames,
-          folders,
+          ...found,
+          ...inside,
         });
         return;
       }
@@ -469,7 +554,7 @@ export function useFileMoveTransfer({
       );
       await pasteEntry({ destDir });
     },
-    [mode, sessionId, pasteEntry, listDestination, conflictsIn]
+    [mode, sessionId, pasteEntry, listDestination, conflictsIn, countInside]
   );
 
   /** Settle a pending write's `requestWrite` promise (the prompt is done with it). */
@@ -515,6 +600,41 @@ export function useFileMoveTransfer({
     []
   );
 
+  /**
+   * The files writing the merging `requests` into `listing`'s folder
+   * replaces (#9154), listed where `like` writes.
+   */
+  const countWrites = useCallback(
+    async (requests: FileWriteRequest[], listing: FileEntry[], like: FileWriteRequest) => {
+      const pairs = mergePairs(requests, listing);
+      if (pairs === null) return { replacedInside: null };
+      const sources = new Set(requests.map((r) => r.source?.sessionId ?? null));
+      // One lister per source; a batch's entries share one in practice.
+      const listSource: FolderLister =
+        sources.size === 1 ? folderLister([...sources][0]) : () => Promise.resolve(null);
+      const listDest: FolderLister = (dir) => listDestination(dir, like.localDestination);
+      const destLocal = like.localDestination || mode !== "session";
+      return {
+        replacedInside: await countMergeReplacements(
+          pairs,
+          listSource,
+          listDest,
+          destLocal && localNamesIgnoreCase()
+        ),
+      };
+    },
+    [listDestination, mode]
+  );
+
+  /** `mergesFolder` and the count of what the merge replaces, for one write. */
+  const mergeDetails = useCallback(
+    async (request: FileWriteRequest, listing: FileEntry[] | null) =>
+      listing && mergesFolder(request, listing)
+        ? { mergesFolder: true, ...(await countWrites([request], listing, request)) }
+        : {},
+    [countWrites]
+  );
+
   const requestWrite = useCallback(
     (request: FileWriteRequest): Promise<void> =>
       new Promise<void>((resolve) => {
@@ -551,11 +671,12 @@ export function useFileMoveTransfer({
               : null,
             existing: entryDetails(listing, request.name),
             incoming: request.incoming ?? null,
-            ...(mergesFolder(request, listing) && { mergesFolder: true }),
+            ...(await mergeDetails(request, listing)),
+            ...(renameBlocked(request, listing) && { blocked: true }),
           });
         })();
       }),
-    [listDestination, attemptWrite, settlePendingWrite]
+    [listDestination, attemptWrite, settlePendingWrite, mergeDetails]
   );
 
   /** Show a batch question and wait for its answer (#6521). */
@@ -627,7 +748,8 @@ export function useFileMoveTransfer({
       }
       const existing = new Set(names);
       const conflicts = requests.filter((r) => existing.has(r.name)).map((r) => r.name);
-      const folders = requests.filter((r) => mergesFolder(r, listing)).map((r) => r.name);
+      const merging = requests.filter((r) => mergesFolder(r, listing));
+      const folders = merging.map((r) => r.name);
       let applied: "replace" | "keepBoth" | "skip" | null = null;
       if (conflicts.length > 0) {
         frontendDurableInfo(
@@ -644,7 +766,10 @@ export function useFileMoveTransfer({
             total,
             conflicts,
             allowKeepBoth,
-            ...(folders.length > 0 && { folders }),
+            ...(folders.length > 0 && {
+              folders,
+              ...(await countWrites(merging, listing ?? [], requests[0])),
+            }),
           });
           if (answer.choice === "cancel") return;
           if (answer.choice !== "perItem") applied = answer.choice;
@@ -674,7 +799,7 @@ export function useFileMoveTransfer({
               : null,
             existing: entryDetails(listing, request.name),
             incoming: request.incoming ?? null,
-            ...(mergesFolder(request, listing) && { mergesFolder: true }),
+            ...(await mergeDetails(request, listing)),
             batch: { index: conflictIndex, total: conflictTotal },
           });
           if (answer.choice === "cancel") {
@@ -702,7 +827,7 @@ export function useFileMoveTransfer({
         }
       }
     },
-    [requestWrite, answerBatch, listDestination, askBatch, runBatchWrite]
+    [requestWrite, answerBatch, listDestination, askBatch, runBatchWrite, countWrites, mergeDetails]
   );
 
   const keepBothConflict = useCallback(async () => {

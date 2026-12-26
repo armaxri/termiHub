@@ -255,6 +255,7 @@ export function toastRunOutcome(
           },
           ...(left !== undefined ? { lineLeft: left } : {}),
           ...(where && showTerminal ? { show: showTerminal } : {}),
+          ...(result.historyRunId ? { runId: result.historyRunId } : {}),
         },
       ],
     });
@@ -379,7 +380,7 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
         reason: words?.reason,
         next: words?.next ?? undefined,
         id: `automation-wait-refused-${workflowId}`,
-        ...failedRunActions(workflowId, words?.retryable === true),
+        ...failedRunActions(workflowId, { again: words?.retryable === true, runId: notRun.id }),
       });
     }
     return {
@@ -393,6 +394,9 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
   // This run's key in the workflow-run region (#3418): concurrent targets of a
   // fan-out each get their own entry, progressing and settling independently.
   const runId = newId("wfrun");
+  // This run's history id, known from the start so the runs it starts can name
+  // and link it (#6183, history-2), and the lines it types open it (#9162).
+  const historyRunId = newId("workflow-run");
 
   // The workflow runner reuses the macro `send_input` injector seam, bound to
   // the target tab, so send-based steps (send-command, run-script) route
@@ -405,6 +409,8 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
       automationId: workflowId,
       name: workflow.name,
       origin: triggeredBy,
+      // Its mark opens this run in the History (#9162).
+      runId: historyRunId,
     });
   // What it typed and left on the input line without an Enter, and in which
   // step (#6926), so a stop can say so.
@@ -732,9 +738,6 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
   // Captured at the start so the persisted history record carries the
   // real run duration; `triggeredBy` defaults to a manual launch.
   let startedAt = "";
-  // This run's history id, known from the start so the runs it starts can name
-  // and link it (#6183, history-2).
-  const historyRunId = newId("workflow-run");
   const nestedRuns = new Map<string, AutomationRun>();
   const deps: WorkflowRunnerDeps = {
     send,
@@ -913,7 +916,8 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
     if (!fanout) {
       toastRunOutcome(
         workflow.name,
-        result,
+        // Its record, so the toast's History link opens it (#9162).
+        { ...result, historyRunId: runRecord.id },
         total,
         toastId,
         automation,

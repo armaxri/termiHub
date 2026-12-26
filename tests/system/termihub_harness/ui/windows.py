@@ -38,6 +38,11 @@ CLOSE_DIALOG_TERMINATE_ROW = "close-loss-outcome-terminate"
 #: A row's outcome under the default Move tabs: the rows follow the focused
 #: button (#6474), so this shows until the destructive button is focused.
 CLOSE_DIALOG_MOVE_ROW = "close-loss-outcome-move"
+#: A quit with several windows that would lose something is one dialog in the
+#: window that leads it (#9150): one group per window (``data-window`` holds
+#: its label), each under a heading ("Main window (this window)", "Window 2").
+QUIT_DIALOG_WINDOW_GROUP = "close-window-decision-window"
+QUIT_DIALOG_WINDOW_HEADING = "close-loss-heading"
 
 #: The group chip menu's "Move group to window ▸" trigger (#8685). Its rows are
 #: ``tab-group-ctx-move-window-new`` and ``tab-group-ctx-move-window-<label>``.

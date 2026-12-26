@@ -45,6 +45,15 @@ const FRONTEND_EMITTED: Record<string, string> = {
     "a settings reset in one window resets keybindings and layout live in every window (#7138)",
   "window-show-tab":
     "the palette or Open Connections asks the window holding a tab to show it (#8683)",
+  "app-quit-window-losses":
+    "a window sends what it would lose to the window that leads the quit (#9150)",
+  "app-quit-window-losses-listed":
+    "the quit's lead tells a window its losses are in the one quit dialog (#9150)",
+  "app-quit-save-editor": "the quit's lead asks the window owning an editor to save it (#9150)",
+  "app-quit-editor-saved": "that window tells the quit's lead how the save went (#9150)",
+  "app-quit-save-recording":
+    "the quit's lead asks the recording window to save its recording (#9150)",
+  "app-quit-confirmed": "the quit's lead tells the listed windows the user chose Quit (#9150)",
 };
 
 /**

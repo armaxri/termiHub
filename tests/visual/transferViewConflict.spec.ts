@@ -7,7 +7,9 @@
  * A file is copied from the remote pane onto a local folder deep enough that
  * its path cannot fit on one line, at 1280x768 and 800x600, dark and light.
  * A folder copied onto a folder of the same name asks to merge into it, not
- * to replace it (#9132): every folder copy merges.
+ * to replace it (#9132): every folder copy merges. It says how many files
+ * inside have the same name, with the danger button only when some do
+ * (#9154).
  *
  * Screenshots land in screens/transfer-view-conflict/ for human review.
  */
@@ -59,8 +61,31 @@ function folderEntry(dir: string) {
   };
 }
 
+/** A file inside {@link FOLDER}, on whichever side `dir` names. */
+function inner(dir: string, name: string) {
+  return { ...fileEntry(`${dir}/${FOLDER}`), name, path: `${dir}/${FOLDER}/${name}` };
+}
+
+/**
+ * The folder's contents on each side (#9154): `notes.md` is in both, so the
+ * merge replaces one file; the remote `todo.txt` is new.
+ */
+const FOLDER_LISTINGS = {
+  local_list_dir: { [`${DEEP}/${FOLDER}`]: [inner(DEEP, "notes.md")] },
+  session_list_files: {
+    [`/srv/app/${FOLDER}`]: [inner("/srv/app", "notes.md"), inner("/srv/app", "todo.txt")],
+  },
+};
+
+/** The same, sharing no file name: the merge replaces nothing. */
+const DISJOINT_LISTINGS = {
+  local_list_dir: { [`${DEEP}/${FOLDER}`]: [inner(DEEP, "readme.md")] },
+  session_list_files: { [`/srv/app/${FOLDER}`]: [inner("/srv/app", "todo.txt")] },
+};
+
 const SCENARIO: VisualScenario = {
   builtinTypes: true,
+  answersByPath: FOLDER_LISTINGS,
   answers: {
     local_list_dir: [folderEntry(DEEP), fileEntry(DEEP)],
     session_list_files: [folderEntry("/srv/app"), fileEntry("/srv/app")],
@@ -86,10 +111,14 @@ async function shot(page: Page, testInfo: TestInfo, name: string): Promise<void>
 }
 
 /** Open the transfer view paired with an SSH session, its local pane on {@link DEEP}. */
-async function openPaired(page: Page, theme: string): Promise<void> {
+async function openPaired(
+  page: Page,
+  theme: string,
+  scenario: VisualScenario = SCENARIO
+): Promise<void> {
   await page.addInitScript((sc) => {
     window.__VISUAL_SCENARIO__ = sc;
-  }, SCENARIO);
+  }, scenario);
   await page.goto("/tests/visual/harness/index.html");
   await page.waitForFunction(() => window.__visual !== undefined);
   await page.evaluate((t) => window.__visual.applyTheme(t), theme);
@@ -178,13 +207,33 @@ for (const viewport of [
       const dialog = tid(page, "file-move-conflict-dialog");
       await expect(dialog).toContainText(`Merge into “${FOLDER}”?`);
       await expect(dialog).toContainText(
-        "Files with the same name inside it will be replaced; other files there stay."
+        "1 file with the same name will be replaced; other files there stay."
       );
       await expect(dialog).not.toContainText("Replace it");
       await expect(tid(page, "file-move-conflict-cancel")).toHaveText("Skip");
       await expect(tid(page, "file-move-conflict-alternate")).toHaveText("Keep both");
       await expect(tid(page, "file-move-conflict-confirm")).toHaveText("Merge");
+      await expect(tid(page, "file-move-conflict-confirm")).toHaveClass(/ui-btn--danger/);
       await shot(page, testInfo, `folder-merge-${size}-${theme}`);
+    });
+
+    test(`a folder merge that replaces nothing is a plain Merge at ${size} (${theme})`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize(viewport);
+      await openPaired(page, theme, { ...SCENARIO, answersByPath: DISJOINT_LISTINGS });
+      await tid(page, `transfer-pane-remote-row-${FOLDER}`).click();
+      await tid(page, "transfer-view-copy-to-local").click();
+
+      const dialog = tid(page, "file-move-conflict-dialog");
+      await expect(dialog).toContainText(`Merge into “${FOLDER}”?`);
+      await expect(dialog).toContainText(
+        "No files inside have the same name, so nothing is replaced."
+      );
+      const confirm = tid(page, "file-move-conflict-confirm");
+      await expect(confirm).toHaveText("Merge");
+      await expect(confirm).toHaveClass(/ui-btn--primary/);
+      await shot(page, testInfo, `folder-merge-nothing-replaced-${size}-${theme}`);
     });
   }
 }

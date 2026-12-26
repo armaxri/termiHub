@@ -176,10 +176,13 @@ describe("AgentSetupDialog — the agent row's setup phase (#5906)", () => {
     expect(phase()).toBe("installed");
   });
 
-  it("forgets the setup when it fails", async () => {
+  it("keeps a failed setup for the row (#9168)", async () => {
     await startSetup();
     act(() => progressCallback?.("agent-1", "error", "upload failed"));
-    expect(phase()).toBeUndefined();
+    expect(phase()).toBe("failed");
+    expect(useAgentSetupStatus.getState().failures["agent-1"]).toEqual({
+      message: "upload failed",
+    });
   });
 
   it("forgets the setup when it cannot even start", async () => {

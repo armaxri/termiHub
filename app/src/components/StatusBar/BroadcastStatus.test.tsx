@@ -118,6 +118,18 @@ describe("BroadcastStatus (#1957)", () => {
     expect(row("broadcast-status-stop").textContent).toBe("Stop broadcast");
   });
 
+  it("names the scope, and Custom once a member is removed by hand (#9165)", () => {
+    seedTabs([makeTab("src"), makeTab("t2"), makeTab("t3")]);
+    useAppStore.getState().startBroadcast("all", "src", ["t2", "t3"]);
+    render();
+    openMenu("broadcast-status");
+    expect(row("broadcast-status-scope").textContent).toBe(
+      "Scope: All terminals in this tab group"
+    );
+    act(() => useAppStore.getState().removeBroadcastTargetByHand("t3"));
+    expect(row("broadcast-status-scope").textContent).toBe("Scope: Custom selection");
+  });
+
   it("stops broadcast from the menu", () => {
     seedTabs([makeTab("src"), makeTab("t2")]);
     useAppStore.getState().startBroadcast("all", "src", ["t2"]);

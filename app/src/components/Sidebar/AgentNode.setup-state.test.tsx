@@ -9,7 +9,8 @@
  *     never the red "Disconnected" + "Reconnect" failure state.
  *  2. After the setup reported success: the neutral "Not connected" + "Connect",
  *     even though the failed connect that offered the setup left a `lastError`.
- *  3. A failed or cancelled setup falls back to what the row showed before.
+ *  3. A cancelled setup falls back to what the row showed before. A failed one
+ *     stays on the row (#9168): "Setup failed: <reason>" with Set up again.
  *  4. Starting a new connect forgets the finished setup, so a later failure
  *     shows as one again.
  */
@@ -68,8 +69,16 @@ vi.mock("@/utils/resolveConnectionCredential", () => ({
 vi.mock("@/utils/ensureCredentialStoreUnlocked", () => ({
   ensureCredentialStoreUnlocked: vi.fn(() => Promise.resolve(true)),
 }));
-vi.mock("./AgentSetupDialog", () => ({ AgentSetupDialog: () => null }));
-vi.mock("./ConnectionErrorDialog", () => ({ ConnectionErrorDialog: () => null }));
+vi.mock("./AgentSetupDialog", () => ({
+  AgentSetupDialog: ({ open, mode }: { open: boolean; mode: string }) =>
+    open ? React.createElement("div", { "data-testid": `setup-dialog-open-${mode}` }) : null,
+}));
+vi.mock("./ConnectionErrorDialog", () => ({
+  ConnectionErrorDialog: ({ open, error }: { open: boolean; error: { title: string } | null }) =>
+    open && error
+      ? React.createElement("div", { "data-testid": "connection-error-open" }, error.title)
+      : null,
+}));
 vi.mock("./InlineFolderInput", () => ({ InlineFolderInput: () => null }));
 
 // The header's other action buttons wrap their icons in the Radix-backed
@@ -145,6 +154,13 @@ async function settle() {
   });
 }
 
+/** The reason line's sentence, without its steps. */
+const reasonText = () => {
+  const line = byTestId(`agent-reason-${AGENT_ID}`);
+  const steps = byTestId(`agent-reason-steps-${AGENT_ID}`)?.textContent ?? "";
+  return line?.textContent?.slice(0, (line.textContent?.length ?? 0) - steps.length);
+};
+
 const NOT_INSTALLED = "[thub-code:agent_missing] termihub-agent: not found";
 
 function setPhase(phase: "installing" | "installed" | null): void {
@@ -186,7 +202,7 @@ describe("AgentNode — row state during and after an agent setup (#5906)", () =
     document.body.appendChild(container);
     root = createRoot(container);
     useAppStore.setState(useAppStore.getInitialState());
-    useAgentSetupStatus.setState({ phases: {} });
+    useAgentSetupStatus.setState({ phases: {}, failures: {} });
   });
 
   afterEach(() => {
@@ -243,10 +259,10 @@ describe("AgentNode — row state during and after an agent setup (#5906)", () =
     expectNeutral();
   });
 
-  it("falls back to 'Set up agent' when the setup failed", () => {
+  it("falls back to 'Set up agent' when the setup was cancelled", () => {
     renderAgent(makeAgent({ lastError: NOT_INSTALLED }));
     setPhase("installing");
-    act(() => useAgentSetupStatus.getState().applyProgress(AGENT_ID, "error"));
+    act(() => useAgentSetupStatus.getState().applyProgress(AGENT_ID, "cancelled"));
     expect(installingMarker()).toBeNull();
     expect(stateDot()?.getAttribute("aria-label")).toBe("Offline · Agent not installed");
     expect(setupButton()).not.toBeNull();
@@ -270,14 +286,15 @@ describe("AgentNode — row state during and after an agent setup (#5906)", () =
     }
   );
 
-  it("a Windows setup found failed on the host does not clear the row's failure", () => {
+  it("a Windows setup found failed on the host reads as a failed setup (#9168)", () => {
     renderAgent(makeAgent({ lastError: "boom" }));
     setPhase("installing");
     act(() => useAgentSetupStatus.getState().applyProgress(AGENT_ID, "sent"));
     expectInstalling();
-    act(() => useAgentSetupStatus.getState().applyProgress(AGENT_ID, "failed"));
-    expect(reconnectButton()).not.toBeNull();
+    act(() => useAgentSetupStatus.getState().applyProgress(AGENT_ID, "failed", "exit 1"));
     expect(stateDot()?.className).toContain("tree-row-mark--error");
+    expect(reasonText()).toBe("Setup failed: exit 1.");
+    expect(setupButton()?.textContent).toBe("Set up again");
   });
 
   it("forgets the finished setup when a new connect starts", async () => {
@@ -294,5 +311,88 @@ describe("AgentNode — row state during and after an agent setup (#5906)", () =
     act(() => useAgentSetupStatus.getState().markInstalling("some-other-agent"));
     expect(installingMarker()).toBeNull();
     expect(setupButton()).not.toBeNull();
+  });
+});
+
+describe("AgentNode — a failed setup stays on the row (#9168)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    useAppStore.setState(useAppStore.getInitialState());
+    useAgentSetupStatus.setState({ phases: {}, failures: {} });
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    vi.clearAllMocks();
+  });
+
+  function failSetup(message = "HTTP 404", kind: "notPublished" | null = "notPublished") {
+    act(() => {
+      useAgentSetupStatus.getState().markInstalling(AGENT_ID);
+      useAgentSetupStatus
+        .getState()
+        .applyProgress(AGENT_ID, "error", message, null, kind ?? undefined);
+    });
+  }
+
+  it("says the setup failed, why, and leads with Set up again", () => {
+    renderAgent(makeAgent({ lastError: NOT_INSTALLED }));
+    failSetup();
+    expect(stateDot()?.className).toContain("tree-row-mark--error");
+    expect(stateDot()?.getAttribute("aria-label")).toContain("Setup failed");
+    expect(reasonText()).toBe("Setup failed: No agent build is published for this version.");
+    const steps = byTestId(`agent-reason-steps-${AGENT_ID}`);
+    expect([...(steps?.querySelectorAll("button") ?? [])].map((b) => b.textContent)).toEqual([
+      "Set up again",
+      "Show error",
+    ]);
+    expect(connectButton()).toBeNull();
+    expect(reconnectButton()).toBeNull();
+  });
+
+  it("also on a never-connected agent with no stored error", () => {
+    renderAgent(makeAgent());
+    failSetup("install.sh: exit 3", null);
+    expect(reasonText()).toBe("Setup failed: install.sh: exit 3.");
+    expect(connectButton()).toBeNull();
+  });
+
+  it("Set up again reopens the setup", () => {
+    renderAgent(makeAgent());
+    failSetup();
+    expect(byTestId("setup-dialog-open-setup")).toBeNull();
+    act(() => setupButton()?.click());
+    expect(byTestId("setup-dialog-open-setup")).not.toBeNull();
+  });
+
+  it("Show error shows the setup's error", () => {
+    renderAgent(makeAgent());
+    failSetup();
+    act(() => byTestId<HTMLButtonElement>(`agent-reason-step-details-${AGENT_ID}`)?.click());
+    expect(byTestId("connection-error-open")?.textContent).toBe(
+      "No agent build is published for this version"
+    );
+  });
+
+  it("a successful retry clears it", () => {
+    renderAgent(makeAgent());
+    failSetup();
+    setPhase("installing");
+    expectInstalling();
+    setPhase("installed");
+    expectNeutral();
+    expect(byTestId(`agent-reason-${AGENT_ID}`)).toBeNull();
+  });
+
+  it("a successful connect forgets it", () => {
+    const agent = makeAgent();
+    renderAgent(agent);
+    failSetup();
+    renderAgent({ ...agent, connectionState: "connected" });
+    expect(useAgentSetupStatus.getState().phases[AGENT_ID]).toBeUndefined();
+    expect(useAgentSetupStatus.getState().failures[AGENT_ID]).toBeUndefined();
   });
 });

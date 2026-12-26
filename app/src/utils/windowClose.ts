@@ -29,6 +29,7 @@ import type { TabSessionLiveness } from "@/utils/tabLiveSession";
 import { quoteName } from "@/utils/joinWords";
 import type { TerminalTab } from "@/types/terminal";
 import type {
+  QuitWindowLosses,
   WindowCloseRequest,
   WindowCloseSessionActivity,
   WindowCloseSessionRow,
@@ -89,6 +90,22 @@ export function windowCloseWords(mode: WindowCloseMode | boolean | undefined): W
 /** Whether `mode` answers an app-wide quit or restart rather than one window's close. */
 export function windowCloseIsAppWide(mode: WindowCloseMode | undefined): boolean {
   return mode !== undefined && mode !== "close";
+}
+
+/**
+ * The request the decision dialog shows (#9150): this window's own, and when
+ * other windows sent what they would lose to the quit this window leads, a
+ * quit request even when this window itself loses nothing, so their losses
+ * are asked about here in one dialog. A close of this window stays as it is
+ * until no quit lists other windows. `null` when nothing is to be decided.
+ */
+export function quitDialogRequest(
+  own: WindowCloseRequest | null,
+  others: readonly QuitWindowLosses[]
+): WindowCloseRequest | null {
+  if (others.length === 0) return own;
+  if (own && windowCloseIsAppWide(own.mode)) return own;
+  return { sessions: [], otherWindows: [], mode: others[0]?.request.mode ?? "quit" };
 }
 
 /**

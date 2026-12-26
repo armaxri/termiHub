@@ -53,39 +53,44 @@ import { showUndoToast } from "@/utils/undoableDelete";
 import { restoreKeybindings } from "./restoreKeybindings";
 import { orderKeyPairs, pairKeyNote, settingsRowLabel } from "./keybindingPairs";
 import { useKeybindingFileTransfer } from "./useKeybindingFileTransfer";
-import type { ListFilterFields } from "@/hooks/useListFilter";
 import { useExperimentalFeatures } from "@/hooks/useExperimentalFeatures";
 import { isShortcutCategoryVisible } from "@/utils/experimentalTypes";
 import "./KeyboardSettings.css";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
-import { containsEveryWord, searchWords } from "./settingsRegistry";
-import { SHORTCUT_CATEGORY_LABELS } from "./shortcutSearch";
+import {
+  bindingMatchesQuery,
+  SHORTCUT_CATEGORY_LABELS,
+} from "@/components/KeyboardShortcuts/shortcutSearch";
 import { UNSET_SHORTCUT_TEXT } from "@/components/KeyboardShortcuts/unsetShortcutText";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { searchPlaceholder } from "@/utils/searchHighlight";
 import { flashSettingsAnchor, settingAnchor, settingAnchorProps } from "./settingsAnchors";
 /**
- * Searchable text of a keybinding: its label, action id, category, and its
- * currently-effective combo string. Module-level so the {@link useListFilter}
- * memo stays stable across renders.
+ * The words and key text a row is found by besides its names (#9143): "not
+ * set" and its alias "unbound" (#8538), the "Changed" tag it shows and its
+ * synonym "custom" (#8913, #8985), and the keys it shows.
  */
-const keybindingFields: ListFilterFields<KeyBinding> = (binding) => {
+function keybindingSearchExtras(binding: KeyBinding): {
+  extraWords: string[];
+  keyTexts: string[];
+} {
   const effective = getEffectiveCombo(binding.action);
   const combo = effective ?? binding.winLinuxDefault;
-  // "unbound" stays findable as an alias of the word the row shows (#8538).
-  const comboStr = isUnboundCombo(effective)
-    ? `${UNSET_SHORTCUT_TEXT} unbound`
+  const unbound = isUnboundCombo(effective);
+  const keyText = unbound
+    ? ""
     : effective
       ? (formatActionBindings(binding.action) ?? "")
       : combo
         ? formatBindingForDisplay(combo)
         : "";
-  // A changed row is findable by the tag it shows (#8913, #8985); "custom"
-  // stays a synonym.
-  const changed = isActionCustomized(binding.action) ? "changed custom" : "";
-  return [binding.label, binding.action, binding.category, comboStr, changed];
-};
+  const extraWords = [
+    ...(unbound ? [`${UNSET_SHORTCUT_TEXT} unbound`] : []),
+    ...(isActionCustomized(binding.action) ? ["changed", "custom"] : []),
+  ];
+  return { extraWords, keyTexts: keyText ? [keyText] : [] };
+}
 
 const CATEGORY_LABELS = SHORTCUT_CATEGORY_LABELS;
 
@@ -168,14 +173,15 @@ interface KeyboardSettingsProps {
 }
 
 /**
- * The bindings whose label, action, group or keys contain every word of
- * `query`, in any order (#7139), as the Settings search matches.
+ * The bindings the shortcut search finds (#9143): by name, alias or former
+ * name, every word in any order, or by keys however they are written (`⌘⇧P`,
+ * `cmd shift p`, `Strg+K`, `option`), as the shortcuts overlay and the
+ * Settings search find them.
  */
 function filterBindings(bindings: KeyBinding[], query: string): KeyBinding[] {
-  const words = searchWords(query);
-  if (words.length === 0) return bindings;
+  if (!query.trim()) return bindings;
   return bindings.filter((binding) =>
-    containsEveryWord(keybindingFields(binding).filter(Boolean).join(" "), words)
+    bindingMatchesQuery(binding, query, keybindingSearchExtras(binding))
   );
 }
 
@@ -190,7 +196,8 @@ export function KeyboardSettings({
   // A refused or conflicting recording, shown under the recorded row (#5842).
   const [notice, setNotice] = useState<(RowNotice & { action: string }) | null>(null);
   // Text of the polite live region that tells screen-reader users what a
-  // rebinding did: recording started, binding set/cleared/reset, or cancelled.
+  // rebinding did: recording started, binding set, or cancelled. A change that
+  // shows an Undo toast (clear, reset, reassign) leaves it empty (#9025).
   const [announcement, setAnnouncement] = useState("");
   // The overlay shows only this platform (#4711); the exported cheat sheet can
   // still list every platform for sharing.
@@ -307,7 +314,9 @@ export function KeyboardSettings({
       unbindAction(binding.action);
       persistOverrides();
       setNotice(null);
-      setAnnouncement(`${binding.label} shortcut cleared.`);
+      // The Undo toast is itself a live region; announcing too would say it
+      // twice (#9025, #9173). Clear the polite region so stale text is not repeated.
+      setAnnouncement("");
       showUndoToast(`Shortcut for ${binding.label} cleared`, {
         testId: "keybinding-unbind-toast",
         onUndo: () => {
@@ -478,9 +487,9 @@ export function KeyboardSettings({
       persistOverrides();
       setNotice(null);
       const keys = formatBindingForDisplay(combo);
-      setAnnouncement(
-        `${binding.label} shortcut set to ${keys}. ${other.label} is now ${describeEffective(other.action)}.`
-      );
+      // The Undo toast is itself a live region; announcing too would say it
+      // twice (#9025, #9173). Clear the polite region so stale text is not repeated.
+      setAnnouncement("");
       showUndoToast(`${keys} moved from ${other.label} to ${binding.label}`, {
         testId: "keybinding-reassign-toast",
         onUndo: () => {
@@ -504,9 +513,9 @@ export function KeyboardSettings({
       void releaseAutomationHotkey(automation, combo).then((before) => {
         setOverride(binding.action, combo);
         persistOverrides();
-        setAnnouncement(
-          `${binding.label} shortcut set to ${keys}. ${automation.name} no longer has a hotkey on it.`
-        );
+        // The Undo toast is itself a live region; announcing too would say it
+        // twice (#9025, #9173). Clear the polite region so stale text is not repeated.
+        setAnnouncement("");
         showUndoToast(`${keys} moved from ${automation.name} to ${binding.label}`, {
           testId: "keybinding-reassign-toast",
           onUndo: () => {

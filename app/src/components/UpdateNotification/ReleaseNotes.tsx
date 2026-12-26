@@ -1,5 +1,6 @@
 import { Fragment, useMemo, type ReactNode } from "react";
 import { toast } from "@/components/ui";
+import { ExternalMark } from "@/components/ui/ExternalMark";
 import { safeOpenExternal } from "@/utils/safeOpenExternal";
 import { parseReleaseNotes, type NotesBlock, type NotesInline } from "./releaseNotesMarkdown";
 import "./ReleaseNotes.css";
@@ -43,6 +44,8 @@ function renderInline(runs: NotesInline[]): ReactNode {
           </code>
         );
       case "link":
+        // A link leaves termiHub: the one shared mark after its text and
+        // "(opens in browser)", as Buttons and menu rows say it (#9137).
         return (
           <a
             key={i}
@@ -54,6 +57,7 @@ function renderInline(runs: NotesInline[]): ReactNode {
             }}
           >
             {run.text}
+            <ExternalMark />
           </a>
         );
       default:

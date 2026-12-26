@@ -60,10 +60,18 @@ describe("decorateAutomationTyping", () => {
     expect(badge.el.getAttribute("role")).toBe("button");
     expect(badge.el.getAttribute("aria-label")).toBe(badge.el.getAttribute("title"));
     badge.el.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    expect(open).toHaveBeenCalledWith("a1");
+    expect(open).toHaveBeenCalledWith("a1", undefined);
     mark?.dispose();
     expect(row.dispose).toHaveBeenCalled();
     expect(badge.dispose).toHaveBeenCalled();
+  });
+
+  it("opens the run that typed the line, when the mark knows it (#9162)", () => {
+    const term = fakeTerm();
+    const open = vi.fn();
+    decorateAutomationTyping(term as never, { ...TYPING, runId: "run-7" }, open);
+    term.decorations[1].el.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(open).toHaveBeenCalledWith("a1", "run-7");
   });
 
   it("does nothing where xterm cannot place a marker", () => {

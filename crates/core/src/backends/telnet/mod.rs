@@ -4,7 +4,8 @@
 //! window-size (NAWS, RFC 1073), terminal-type (RFC 1091), ECHO (RFC 857) and
 //! SUPPRESS-GO-AHEAD (RFC 858) negotiation — see `negotiation` — an optional
 //! local line-editing input mode — see `line_editor` — plus an optional
-//! prompt-driven auto-login — see `auto_login`. This is the canonical telnet implementation, used by both
+//! prompt-driven auto-login — see `auto_login` — and the optional SSH route
+//! through the shared Jump host chain — see `route` (#9147). This is the canonical telnet implementation, used by both
 //! the desktop and agent crates (the desktop crate previously had its own
 //! implementation in `app/src-tauri/src/terminal/telnet.rs`).
 
@@ -12,6 +13,7 @@ mod auto_login;
 mod line_editor;
 mod negotiation;
 mod reader;
+mod route;
 mod schema;
 
 use std::io::Write;
@@ -118,6 +120,10 @@ struct ConnectedState {
     /// `negotiator` → `editor` → `writer`.
     editor: Mutex<LineEditor>,
     alive: Arc<AtomicBool>,
+    /// The SSH forward the socket rides when the connection has jump hosts
+    /// (#9147). Held for the session's lifetime: dropping it — on disconnect
+    /// or when the state is dropped — closes the forward.
+    _route: Option<route::RouteGuard>,
     /// Set to `true` by a graceful [`disconnect()`](ConnectionType::disconnect)
     /// before the state is dropped, so the [`Drop`] guard below becomes a no-op.
     /// The graceful path and the guard must never both tear the socket down.
@@ -428,6 +434,29 @@ async fn connect_tcp_cancellable(
     }
 }
 
+/// Open the SSH route ([`route::open`]), abortable like the direct connect:
+/// an already-cancelled or cancelled token returns the shared
+/// [`connect_cancelled`](super::connect_cancelled) error promptly and drops
+/// the half-built route.
+async fn open_route_cancellable(
+    ssh_config: &crate::config::SshConfig,
+    host: String,
+    port: u16,
+    cancel: Option<&CancellationToken>,
+) -> Result<(u16, route::RouteGuard), SessionError> {
+    let Some(token) = cancel else {
+        return route::open(ssh_config, host, port).await;
+    };
+    if token.is_cancelled() {
+        return Err(super::connect_cancelled());
+    }
+    tokio::select! {
+        biased;
+        _ = token.cancelled() => Err(super::connect_cancelled()),
+        res = route::open(ssh_config, host, port) => res,
+    }
+}
+
 /// The session socket's write side, shared by user input and the reader
 /// thread's negotiation replies.
 ///
@@ -592,17 +621,34 @@ impl ConnectionType for Telnet {
         // an already-resolved `SocketAddr`, so a hostname (`router.local`,
         // `bbs.example.com`) must be resolved first — a bare IP-literal parse
         // would reject every hostname.
-        connect_progress::report(
-            ConnectStage::Resolve,
-            Some(format!("Resolving {}", config.host)),
-        );
-        let stream = connect_tcp_cancellable(
-            config.host.clone(),
-            config.port,
-            config.connect_timeout(),
-            cancel,
-        )
-        .await?;
+        // Through the jump hosts (#9147): the SSH forward on the innermost hop
+        // dials the telnet server, and the socket connects to its loopback end.
+        let (dial_host, dial_port, route_guard) = match route::route_ssh_config(&settings)? {
+            Some(ssh_config) => {
+                info!(
+                    jump_host = %ssh_config.host,
+                    hops = ssh_config.proxy_jump.len() + 1,
+                    "Opening the telnet SSH route"
+                );
+                let (local_port, guard) = open_route_cancellable(
+                    &ssh_config,
+                    config.host.clone(),
+                    config.port,
+                    cancel.as_ref(),
+                )
+                .await?;
+                ("127.0.0.1".to_string(), local_port, Some(guard))
+            }
+            None => {
+                connect_progress::report(
+                    ConnectStage::Resolve,
+                    Some(format!("Resolving {}", config.host)),
+                );
+                (config.host.clone(), config.port, None)
+            }
+        };
+        let stream =
+            connect_tcp_cancellable(dial_host, dial_port, config.connect_timeout(), cancel).await?;
 
         // Enable TCP keepalive so a half-open connection (peer vanishes with no
         // FIN/RST — cable pull, NAT timeout, crashed host) is eventually torn
@@ -671,6 +717,7 @@ impl ConnectionType for Telnet {
             negotiator,
             editor: Mutex::new(LineEditor::new()),
             alive,
+            _route: route_guard,
             disconnected: false,
         });
 
@@ -815,3 +862,7 @@ mod eof_tests;
 #[cfg(test)]
 #[path = "end_cause_tests.rs"]
 mod end_cause_tests;
+
+#[cfg(test)]
+#[path = "route_tests.rs"]
+mod route_tests;

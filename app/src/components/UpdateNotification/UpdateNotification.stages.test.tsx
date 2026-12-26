@@ -171,7 +171,8 @@ describe("popup release notes (#8575)", () => {
     expect(notes.querySelector("[role=heading]")!.textContent).toBe("What's Changed");
 
     const link = notes.querySelector("a")!;
-    expect(link.textContent).toBe("#8100");
+    // The shared opens-in-browser mark says where it goes (#9137).
+    expect(link.textContent).toBe("#8100 (opens in browser)");
     await act(async () => link.click());
     await flush();
     expect(vi.mocked(openExternalUrl)).toHaveBeenCalledWith("https://github.com/o/r/pull/8100");
