@@ -209,7 +209,9 @@ test("stacked panes drop the heading and share the path and action line (#9054)"
   expect(await sideBySide(page), "the panes stack beside the split").toBe(false);
 
   // No "Local" heading: the path bar's first segment says which side it is.
-  await expect(page.locator("[data-testid=transfer-pane-local] .transfer-pane__title")).toBeHidden();
+  await expect(
+    page.locator("[data-testid=transfer-pane-local] .transfer-pane__title")
+  ).toBeHidden();
   // The remote picker stays: it is the remote pane's control, not a heading.
   await expect(tid(page, "transfer-view-remote-picker")).toBeVisible();
   for (const side of ["local", "remote"] as const) {
