@@ -8,6 +8,8 @@
  *   Change links.
  * - Settings ▸ Import & migration says onboarding from a file needs a
  *   host-based connection before a file is picked, and offers New connection.
+ * - A profile whose saved connections all live on remote agents is no first
+ *   run: the empty window lists them, each naming its agent (#9171).
  *
  * Each is screenshotted in every built-in theme for human review.
  */
@@ -42,10 +44,10 @@ async function settle(page: Page): Promise<void> {
   );
 }
 
-async function boot(page: Page): Promise<void> {
+async function boot(page: Page, scenario: VisualScenario = SCENARIO): Promise<void> {
   await page.addInitScript((s) => {
     window.__VISUAL_SCENARIO__ = s;
-  }, SCENARIO);
+  }, scenario);
   await page.goto("/tests/visual/harness/index.html");
   await page.waitForFunction(() => window.__visual !== undefined);
   await page.locator("[data-testid=sidebar]").waitFor();
@@ -121,4 +123,48 @@ test("onboarding from a file says it needs a host-based connection first", async
   await expect(newConnection).toBeVisible();
   await page.locator("[data-testid=import-migration-inventory]").scrollIntoViewIfNeeded();
   await captureThemes(page, testInfo, "onboard-needs-template");
+});
+
+/** A shell definition saved on an agent, used at `lastUsedAt` when given. */
+function agentShell(id: string, name: string, lastUsedAt?: number) {
+  return {
+    id,
+    name,
+    sessionType: "shell",
+    config: {},
+    persistent: false,
+    folderId: null,
+    ...(lastUsedAt === undefined ? {} : { lastUsedAt }),
+  };
+}
+
+test("a profile with only agent connections is no first run: they are listed with their agent", async ({
+  page,
+}, testInfo) => {
+  await boot(page, {
+    populated: false,
+    agentsOnly: true,
+    agentDefinitions: {
+      "agent-lab": [agentShell("def-lab", "Lab shell", 1_700_000_000_000)],
+      "agent-edge": [agentShell("def-gw", "Gateway console")],
+    },
+  });
+  const empty = page.locator("[data-testid=empty-window-state]");
+  await expect(empty).toContainText("This window is empty");
+  await expect(empty).not.toContainText("Start with a connection");
+  await expect(page.locator("[data-testid=empty-window-new-connection]")).toHaveCount(0);
+  const recent = page.locator("[data-testid=empty-window-recent]");
+  await expect(recent).toContainText("Recent connections");
+  // The used one first, then the rest in the sidebar's order.
+  await expect(recent.locator("button")).toHaveCount(2);
+  await expect(recent.locator("button").first()).toHaveAttribute(
+    "data-testid",
+    "empty-window-recent-agent-agent-lab-def-lab"
+  );
+  await expect(recent.locator("button").first()).toContainText("Lab shell");
+  await expect(recent.locator("button").first()).toContainText(
+    "On Raspberry Pi in the lab behind the office firewall"
+  );
+  await expect(recent.locator("button").nth(1)).toContainText("Gateway console");
+  await captureThemes(page, testInfo, "agent-connections-only");
 });

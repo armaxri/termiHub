@@ -1,7 +1,14 @@
 import { describe, it, expect } from "vitest";
 import type { SavedConnection } from "@/types/connection";
 import type { SessionHistoryEntry } from "@/types/sessionHistory";
-import { pickRecentConnections, RECENT_CONNECTION_LIMIT } from "./recentConnections";
+import type { AgentDefinitionInfo } from "@/types/generated/AgentDefinitionInfo";
+import {
+  agentDefinitionLastUsed,
+  pickRecentConnections,
+  pickRecentEntries,
+  RECENT_CONNECTION_LIMIT,
+  type RecentEntries,
+} from "./recentConnections";
 
 function ssh(id: string, host: string, username = "admin"): SavedConnection {
   return {
@@ -125,5 +132,64 @@ describe("pickRecentConnections ranks by lastUsedAt (#5940)", () => {
     const r = pickRecentConnections([stamped(ssh("a", "h1"), 0), ssh("b", "h2")], []);
     expect(ids(r)).toEqual(["a", "b"]);
     expect(r.fromHistory).toBe(false);
+  });
+});
+
+describe("pickRecentEntries: local and agent connections together (#9171)", () => {
+  interface AgentConn {
+    id: string;
+    lastUsedAt?: number;
+  }
+  const agent = (id: string, lastUsedAt?: number): AgentConn => ({ id, lastUsedAt });
+  const pick = (
+    conns: SavedConnection[],
+    agents: AgentConn[],
+    history: SessionHistoryEntry[] = [],
+    limit?: number
+  ) => pickRecentEntries(conns, agents, (a) => a.lastUsedAt, history, limit);
+  const keys = (r: RecentEntries<AgentConn>) =>
+    r.entries.map((e) => (e.kind === "saved" ? e.connection.id : `agent:${e.agentConnection.id}`));
+  const stampedConn = (c: SavedConnection, lastUsedAt: number) => ({ ...c, lastUsedAt });
+
+  it("offers agent connections when there are no local ones", () => {
+    const r = pick([], [agent("lab"), agent("bench")]);
+    expect(keys(r)).toEqual(["agent:lab", "agent:bench"]);
+    expect(r.fromHistory).toBe(false);
+  });
+
+  it("ranks both lists by last use, then local before agent in sidebar order", () => {
+    const r = pick(
+      [stampedConn(ssh("web", "h1"), 100), ssh("db", "h2")],
+      [agent("bench"), agent("lab", 500)]
+    );
+    expect(keys(r)).toEqual(["agent:lab", "web", "db", "agent:bench"]);
+    expect(r.fromHistory).toBe(true);
+  });
+
+  it("ranks a local connection by its session history against agent stamps", () => {
+    const r = pick(
+      [ssh("web", "h1"), ssh("db", "h2")],
+      [agent("lab", 150)],
+      [used("admin@h2", 200)]
+    );
+    expect(keys(r)).toEqual(["db", "agent:lab", "web"]);
+  });
+
+  it("offers at most the limit across both lists", () => {
+    const conns = Array.from({ length: 4 }, (_, i) => ssh(`c${i}`, `h${i}`));
+    const r = pick(conns, [agent("a1"), agent("a2", 9)]);
+    expect(r.entries).toHaveLength(RECENT_CONNECTION_LIMIT);
+    expect(keys(r)[0]).toBe("agent:a2");
+  });
+});
+
+describe("agentDefinitionLastUsed (#9171)", () => {
+  const defs = {
+    pi: [{ id: "lab", lastUsedAt: 42 } as AgentDefinitionInfo, { id: "x" } as AgentDefinitionInfo],
+  };
+  it("reads the definition's own stamp", () => {
+    expect(agentDefinitionLastUsed(defs, "pi", "lab")).toBe(42);
+    expect(agentDefinitionLastUsed(defs, "pi", "x")).toBeUndefined();
+    expect(agentDefinitionLastUsed(defs, "other", "lab")).toBeUndefined();
   });
 });

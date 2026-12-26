@@ -72,6 +72,11 @@ export interface VisualScenario {
   /** Seed the sidebars with populated fixture rows (default true). */
   populated?: boolean;
   /**
+   * With `populated: false`, still list the remote agents (and their
+   * `agentDefinitions`): a profile whose saved connections all live on agents (#9171).
+   */
+  agentsOnly?: boolean;
+  /**
    * Seed confirmed imported workspace commands (#4445): `ws-1` holds two of
    * them, and one more key matches no saved workspace.
    */
@@ -1384,7 +1389,7 @@ function regionView(region: string, populated: boolean): unknown {
     };
   }
   if (region === "agents") {
-    if (!populated) return {};
+    if (!populated && !window.__VISUAL_SCENARIO__?.agentsOnly) return {};
     if (window.__VISUAL_SCENARIO__?.agentsView) return window.__VISUAL_SCENARIO__.agentsView;
     const labAgent = window.__VISUAL_SCENARIO__?.labAgent;
     if (labAgent) {
