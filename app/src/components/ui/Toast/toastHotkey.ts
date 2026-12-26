@@ -29,8 +29,8 @@ export function toastHotkeyCombo(mac: boolean = isMac()): KeyCombo {
 }
 
 /**
- * The toast hotkey as the rest of the app writes keys (#8590): `Cmd+Alt+T` on
- * macOS, `Ctrl+Shift+F8` elsewhere — never sonner's raw `ctrl+shift+F8`.
+ * The toast hotkey as the rest of the app writes keys (#8590): `Option+Cmd+T`
+ * on macOS (#9144), `Ctrl+Shift+F8` elsewhere — never sonner's raw `ctrl+shift+F8`.
  */
 export function toastHotkeyLabel(mac: boolean = isMac()): string {
   return formatComboForDisplay(toastHotkeyCombo(mac), mac);
