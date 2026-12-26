@@ -62,7 +62,7 @@ async function notify(result: HttpCheckResult): Promise<void> {
     frontendLog("http_monitor_notify", `monitor ${id} went DOWN: ${detail}`);
     const message = tf("monitor.alert.down", { name, detail });
     if (quietWhileShowing(id, toastId, "error", message)) return;
-    toast.error(message, {
+    toast.error(tf("monitor.alert.down", { name, detail }), {
       id: toastId,
       action: {
         label: t("monitor.alert.open"),
