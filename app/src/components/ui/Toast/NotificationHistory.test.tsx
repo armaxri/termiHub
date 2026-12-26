@@ -5,7 +5,12 @@ import { drainSonnerRemovalTimers } from "@/test/sonnerTimers";
 import { ToastProvider } from "./ToastProvider";
 import { NotificationHistory } from "./NotificationHistory";
 import { toast } from "./toast";
-import { openNotificationHistory, resetToastHistory } from "./toastHistory";
+import {
+  closeNotificationHistory,
+  openNotificationHistory,
+  resetToastHistory,
+} from "./toastHistory";
+import { showUndoToast, UNDO_WINDOW_MS } from "@/utils/undoableDelete";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -162,8 +167,9 @@ describe("Recent notifications panel (#6904)", () => {
       </>
     );
     act(() => {
-      toast.info("Deleted “a”", { id: "undo-a", action: { label: "Undo", onClick: vi.fn() } });
-      toast.info("Deleted “b”", { id: "undo-b", action: { label: "Undo", onClick: vi.fn() } });
+      const undo = () => ({ label: "Undo", onClick: vi.fn(), expires: true as const });
+      toast.info("Deleted “a”", { id: "undo-a", action: undo() });
+      toast.info("Deleted “b”", { id: "undo-b", action: undo() });
       toast.dismiss("undo-a");
     });
     act(() => openNotificationHistory());
@@ -173,6 +179,129 @@ describe("Recent notifications panel (#6904)", () => {
     expect(
       rows.map((r) => r.querySelector('[data-testid="notification-history-action"]') !== null)
     ).toEqual([true, false]);
+  });
+
+  it("keeps a past notification's Details and link, as its toast drew them (#9109)", async () => {
+    const show = vi.fn();
+    render(
+      <>
+        <ToastProvider />
+        <NotificationHistory />
+      </>
+    );
+    act(() => {
+      toast.failure({
+        id: "partial",
+        title: "Imported 9 of 12 connections",
+        reason: "3 could not be read",
+        details: ["“a”: bad port", "“b”: bad host", "“c”: no type"],
+        link: { label: "Show", onClick: show },
+      });
+      toast.dismiss("partial");
+    });
+    act(() => openNotificationHistory());
+    await waitFor(() => q("notification-history") !== null);
+
+    const [row] = all("notification-history-entry");
+    const details = row.querySelector('details[data-testid="notification-history-details"]');
+    expect(details?.querySelector("summary")?.textContent).toBe("Details");
+    expect(Array.from(details?.querySelectorAll("li") ?? []).map((li) => li.textContent)).toEqual([
+      "“a”: bad port",
+      "“b”: bad host",
+      "“c”: no type",
+    ]);
+    // The details are behind the disclosure, not flattened into the description.
+    expect(row.querySelector(".th-toast__summary")?.textContent).toBe("3 could not be read");
+
+    const link = row.querySelector<HTMLButtonElement>('[data-testid="notification-history-link"]');
+    expect(link?.textContent).toBe("Show");
+    act(() => link?.click());
+    expect(show).toHaveBeenCalledTimes(1);
+    await waitFor(() => q("notification-history") === null);
+  });
+
+  it("shows the toast's decline before its action, in the toast's order (#9109)", async () => {
+    const retry = vi.fn();
+    const undo = vi.fn();
+    render(
+      <>
+        <ToastProvider />
+        <NotificationHistory />
+      </>
+    );
+    act(() => {
+      toast.failure({
+        id: "partial-undo",
+        title: "Imported 9 of 12 connections",
+        action: { label: "Retry 3", onClick: retry },
+        // toast-decline: undo — test fixture
+        cancel: { label: "Undo", onClick: undo },
+      });
+      toast.dismiss("partial-undo");
+    });
+    act(() => openNotificationHistory());
+    await waitFor(() => q("notification-history") !== null);
+
+    const [row] = all("notification-history-entry");
+    const buttons = Array.from(row.querySelectorAll("button")).map((b) => b.dataset.testid);
+    expect(buttons).toEqual(["notification-history-cancel", "notification-history-action"]);
+    act(() => q("notification-history-cancel")?.click());
+    expect(undo).toHaveBeenCalledTimes(1);
+    expect(retry).not.toHaveBeenCalled();
+  });
+
+  it("keeps a lasting next step such as Restart to update after its toast went (#9109)", async () => {
+    const restart = vi.fn();
+    render(
+      <>
+        <ToastProvider />
+        <NotificationHistory />
+      </>
+    );
+    act(() => {
+      // toast-policy: background — test fixture: an update finished downloading
+      toast.success("Update downloaded and verified", {
+        id: "update-ready",
+        description: "Restart to finish.",
+        action: { label: "Restart to update", onClick: restart },
+      });
+    });
+    // Its toast goes on its own after the action minimum.
+    await tick(30_000);
+    expect(toast.isActive("update-ready")).toBe(false);
+
+    act(() => openNotificationHistory());
+    await waitFor(() => q("notification-history") !== null);
+    const button = q("notification-history-action") as HTMLButtonElement;
+    expect(button?.textContent).toBe("Restart to update");
+    expect(q("notification-history-expired")).toBeNull();
+    act(() => button.click());
+    expect(restart).toHaveBeenCalledTimes(1);
+  });
+
+  it("says an Undo is no longer available once its window passed (#9109)", async () => {
+    render(
+      <>
+        <ToastProvider />
+        <NotificationHistory />
+      </>
+    );
+    act(() => {
+      showUndoToast("Deleted “prod-db”", { id: "undo-prod", onUndo: vi.fn() });
+    });
+    act(() => openNotificationHistory());
+    await waitFor(() => q("notification-history-action") !== null);
+    expect(q("notification-history-action")?.textContent).toBe("Undo");
+    expect(q("notification-history-expired")).toBeNull();
+
+    // The panel holds the offer back while it is open (#5914); its window runs once it closes.
+    act(() => closeNotificationHistory());
+    await waitFor(() => q("notification-history") === null);
+    await tick(UNDO_WINDOW_MS + 5_000);
+    expect(toast.isActive("undo-prod")).toBe(false);
+    act(() => openNotificationHistory());
+    await waitFor(() => q("notification-history-action") === null);
+    expect(q("notification-history-expired")?.textContent).toBe("Undo no longer available");
   });
 
   it("says so when there is nothing yet, and Clear empties it", async () => {

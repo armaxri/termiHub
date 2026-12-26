@@ -145,6 +145,8 @@ export function showReopenToast(payload: ReopenTabPayload | null): void {
     action: {
       label: closed.length === 1 ? "Reopen" : "Reopen all",
       testId: "reopen-tab-toast-action",
+      // Bound to its window: Recent notifications says when it has passed (#9109).
+      expires: true,
       onClick: () => {
         // Only this toast's tabs: a later close starts a new batch.
         if (closedBatch === closed) resetReopenToastBatch();

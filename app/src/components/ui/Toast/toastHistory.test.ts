@@ -5,6 +5,7 @@ const sonner = vi.hoisted(() => ({
   success: vi.fn((_m: unknown, _o?: unknown) => "s"),
   info: vi.fn((_m: unknown, _o?: unknown) => "i"),
   error: vi.fn((_m: unknown, _o?: unknown) => "e"),
+  warning: vi.fn((_m: unknown, _o?: unknown) => "w"),
   loading: vi.fn((_m: unknown, _o?: unknown) => "sonner-loading"),
   dismiss: vi.fn(),
 }));
@@ -178,6 +179,94 @@ describe("notification history (#6904)", () => {
     expect(getToastHistory().open).toBe(true);
     closeNotificationHistory();
     expect(getToastHistory().open).toBe(false);
+  });
+
+  it("records details as lines, and the toast's link and decline (#9109)", () => {
+    const show = { label: "Show", onClick: vi.fn() };
+    const undo = { label: "Undo", onClick: vi.fn() };
+    toast.failure({
+      title: "Imported 9 of 12 connections",
+      reason: "3 could not be read",
+      details: ["“a”: bad port", "“b”: bad host"],
+      retry: vi.fn(),
+      // toast-decline: undo — test fixture
+      cancel: undo,
+      link: show,
+    });
+    const [entry] = entries();
+    expect(entry.description).toBe("3 could not be read");
+    expect(entry.details).toEqual(["“a”: bad port", "“b”: bad host"]);
+    expect(entry.action?.label).toBe("Retry");
+    expect(entry.cancel).toBe(undo);
+    expect(entry.link).toBe(show);
+  });
+
+  it("runs the decline from the history once and drops both buttons, not the link", () => {
+    const undo = vi.fn();
+    const retry = vi.fn();
+    // toast-decline: undo — test fixture
+    toast.failure({
+      title: "Imported 9 of 12",
+      retry,
+      cancel: { label: "Undo", onClick: undo },
+      link: { label: "Show", onClick: vi.fn() },
+    });
+    runHistoryAction(entries()[0].key, "cancel");
+    runHistoryAction(entries()[0].key, "action");
+    expect(undo).toHaveBeenCalledTimes(1);
+    expect(retry).not.toHaveBeenCalled();
+    expect(entries()[0].action).toBeUndefined();
+    expect(entries()[0].cancel).toBeUndefined();
+    expect(entries()[0].link?.label).toBe("Show");
+  });
+
+  it("drops both buttons once the decline was pressed on the toast", () => {
+    const undo = vi.fn();
+    toast.error("Imported 9 of 12", {
+      action: { label: "Retry", onClick: vi.fn() },
+      // toast-decline: undo — test fixture
+      cancel: { label: "Undo", onClick: undo },
+    });
+    (lastOpts(sonner.error).cancel as { onClick: () => void }).onClick();
+    expect(undo).toHaveBeenCalledTimes(1);
+    expect(entries()[0].action).toBeUndefined();
+    expect(entries()[0].cancel).toBeUndefined();
+  });
+
+  it("folds a repeat into one row at the top, counting it, with the newest button (#9109)", () => {
+    const first = vi.fn();
+    const newest = vi.fn();
+    toast.error("Agent “pi” disconnected", {
+      description: "timed out",
+      action: { label: "Reconnect", onClick: first },
+    });
+    toast.error("Couldn't save");
+    toast.error("Agent “pi” disconnected", { description: "timed out" });
+    toast.error("Agent “pi” disconnected", {
+      description: "timed out",
+      action: { label: "Reconnect", onClick: newest },
+    });
+    expect(entries().map((e) => [e.message, e.count])).toEqual([
+      ["Agent “pi” disconnected", 3],
+      ["Couldn't save", 1],
+    ]);
+    runHistoryAction(entries()[0].key);
+    expect(newest).toHaveBeenCalledTimes(1);
+    expect(first).not.toHaveBeenCalled();
+  });
+
+  it("does not fold what differs in kind, description or details", () => {
+    toast.error("Couldn't connect", { description: "refused" });
+    toast.error("Couldn't connect", { description: "timed out" });
+    toast.warning("Couldn't connect", { description: "refused" });
+    toast.error("Couldn't connect", { description: "refused", details: ["port 22"] });
+    expect(entries().map((e) => e.count)).toEqual([1, 1, 1, 1]);
+  });
+
+  it("does not count a toast updated in place under its id as a repeat", () => {
+    toast.error("Couldn't connect", { id: "connect" });
+    toast.error("Couldn't connect", { id: "connect" });
+    expect(entries().map((e) => [e.message, e.count])).toEqual([["Couldn't connect", 1]]);
   });
 
   it("clears on request", () => {

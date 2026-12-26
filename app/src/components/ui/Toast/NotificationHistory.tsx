@@ -6,7 +6,8 @@ import { Modal, ModalClose } from "../Modal";
 import { ICON_SIZE } from "../iconSize";
 import { clock } from "@/utils/clock";
 import { formatClockTime, formatRelativeAgo } from "@/utils/formatters";
-import { toast } from "./toast";
+import { toast, type ToastAction } from "./toast";
+import { toastDescription } from "./toastDescription";
 import { TOAST_GLYPHS } from "./toastGlyphs";
 import {
   clearToastHistory,
@@ -29,20 +30,77 @@ const KIND: Record<ToastHistoryKind, { label: string; Icon: typeof Info }> = {
 };
 
 /**
- * Whether the button of `entry` can still be pressed. An error's or a
- * warning's recovery (Retry, Show…) can always run again — the copy rule only offers it when that
- * is safe. An undo offer stands only while its toast is still on offer.
+ * Whether `action` of `entry` can still be pressed (#9109). A lasting next step
+ * (Retry, Restart to update, Show…) stands until it is pressed: the copy rule
+ * only offers it when running it again is safe. An offer bound to its moment
+ * (`expires`: Undo, Reopen) stands only while its toast is still on offer.
  */
-function actionStands(entry: ToastHistoryEntry): boolean {
-  if (!entry.action) return false;
-  return entry.kind === "error" || entry.kind === "warning" || toast.isActive(entry.id);
+function stands(entry: ToastHistoryEntry, action: ToastAction | undefined): boolean {
+  if (!action) return false;
+  return !action.expires || toast.isActive(entry.id);
 }
 
-/** Press `entry`'s button from the history: run it, take its toast down, close. */
-function pressAction(entry: ToastHistoryEntry): void {
-  runHistoryAction(entry.key);
+/** Press a button of `entry` from the history: run it, take its toast down, close. */
+function pressAction(entry: ToastHistoryEntry, slot: "action" | "cancel"): void {
+  runHistoryAction(entry.key, slot);
   toast.dismiss(entry.id);
   closeNotificationHistory();
+}
+
+/** `entry`'s link, closing the panel as it leads away; the toast stays up. */
+function historyLink(entry: ToastHistoryEntry): ToastAction | undefined {
+  const { link } = entry;
+  if (!link) return undefined;
+  return {
+    label: link.label,
+    testId: "notification-history-link",
+    onClick: () => {
+      closeNotificationHistory();
+      link.onClick();
+    },
+  };
+}
+
+/**
+ * The row's buttons, in the toast's order and look (#9110): the decline as a
+ * ghost button before the action, which is then the primary one. An expired
+ * offer reads "Undo no longer available" in place of its button (#9109).
+ */
+function RowActions({ entry }: { entry: ToastHistoryEntry }) {
+  const { action, cancel } = entry;
+  const expired = [action, cancel].find((a) => a?.expires && !stands(entry, a));
+  const live = (["cancel", "action"] as const).filter((slot) => stands(entry, entry[slot]));
+  if (live.length === 0 && !expired) return null;
+  return (
+    <div className="th-notification-history__actions">
+      {expired && live.length === 0 && (
+        <span
+          className="th-notification-history__expired"
+          data-testid="notification-history-expired"
+        >
+          {`${expired.label} no longer available`}
+        </span>
+      )}
+      {live.map((slot) => {
+        const button = entry[slot] as ToastAction;
+        const variant = slot === "cancel" ? "ghost" : cancel ? "primary" : "secondary";
+        return (
+          <Button
+            key={slot}
+            size="sm"
+            variant={variant}
+            data-testid={
+              slot === "cancel" ? "notification-history-cancel" : "notification-history-action"
+            }
+            aria-label={`${button.label}: ${entry.message}`}
+            onClick={() => pressAction(entry, slot)}
+          >
+            {button.label}
+          </Button>
+        );
+      })}
+    </div>
+  );
 }
 
 /** One notification in the list. */
@@ -50,7 +108,13 @@ function NotificationRow({ entry, now }: { entry: ToastHistoryEntry; now: number
   const { label, Icon: kindIcon } = KIND[entry.kind];
   // A toast that drew a meaning glyph (#8561) draws the same one here.
   const Icon = entry.glyph ? TOAST_GLYPHS[entry.glyph] : kindIcon;
-  const stands = actionStands(entry);
+  // The toast's own description, Details and link (#9109).
+  const description = toastDescription(
+    entry.description,
+    entry.details,
+    "notification-history",
+    historyLink(entry)
+  );
   return (
     <li
       className={`th-notification-history__row th-notification-history__row--${entry.kind}`}
@@ -64,29 +128,27 @@ function NotificationRow({ entry, now }: { entry: ToastHistoryEntry; now: number
           <span className="sr-only">{`${label}: `}</span>
           {entry.message}
         </span>
-        {entry.description && (
-          <span className="th-notification-history__description">{entry.description}</span>
-        )}
+        {description && <div className="th-notification-history__description">{description}</div>}
       </div>
-      <time
-        className="th-notification-history__time"
-        dateTime={new Date(entry.at).toISOString()}
-        title={formatClockTime(entry.at)}
-      >
-        {formatRelativeAgo(now - entry.at, { seconds: true })}
-      </time>
-      {stands && entry.action && (
-        <Button
-          size="sm"
-          variant="secondary"
-          className="th-notification-history__action"
-          data-testid="notification-history-action"
-          aria-label={`${entry.action.label}: ${entry.message}`}
-          onClick={() => pressAction(entry)}
+      <span className="th-notification-history__when">
+        {entry.count > 1 && (
+          <span
+            className="th-notification-history__count"
+            data-testid="notification-history-count"
+            aria-label={`${entry.count} times`}
+          >
+            {`×${entry.count}`}
+          </span>
+        )}
+        <time
+          className="th-notification-history__time"
+          dateTime={new Date(entry.at).toISOString()}
+          title={formatClockTime(entry.at)}
         >
-          {entry.action.label}
-        </Button>
-      )}
+          {formatRelativeAgo(now - entry.at, { seconds: true })}
+        </time>
+      </span>
+      <RowActions entry={entry} />
     </li>
   );
 }
