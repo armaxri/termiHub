@@ -327,13 +327,14 @@ describe("UpdateSettings", () => {
     expect(mockedOpenUrl).not.toHaveBeenCalled();
   });
 
-  it("renders a 'Clear' button for a skipped version and clears it", async () => {
+  it("offers a skipped version again with 'Offer again' (#9111)", async () => {
     const clearSkippedUpdateVersion = vi.fn().mockResolvedValue(undefined);
     useAppStore.setState({ clearSkippedUpdateVersion });
     seedSettings({ updates: { autoCheck: true, skippedVersion: "1.0.0" } });
     await render();
     const btn = query("update-clear-skipped") as HTMLButtonElement | null;
     expect(btn).not.toBeNull();
+    expect(btn?.textContent).toBe("Offer again");
     await act(async () => {
       btn?.click();
     });
@@ -468,7 +469,7 @@ describe("UpdateSettings", () => {
       expect(query("update-install-download")).not.toBeNull();
     });
 
-    it("toasts a dropped download with a Retry that downloads again (#6898)", async () => {
+    it("toasts a dropped download with a Retry download that downloads again (#6898, #9111)", async () => {
       const error = vi.spyOn(toast, "error");
       const downloadAppUpdate = vi
         .fn()
@@ -487,10 +488,18 @@ describe("UpdateSettings", () => {
         "Couldn't download the update",
         expect.objectContaining({
           description:
-            "The download stopped before it finished. Nothing was installed. Check your connection and retry.",
-          action: expect.objectContaining({ label: "Retry" }),
+            "The download stopped before it finished. Nothing was installed. Check your connection, then use “Retry download”.",
+          action: expect.objectContaining({ label: "Retry download" }),
         })
       );
+      // The page's own button now says the same as the toast's (#9111). The
+      // store records the failure; its action is mocked here.
+      await act(async () => {
+        useAppStore.setState({
+          appUpdateFailure: { kind: "network", message: "reset", version: "0.2.0" },
+        });
+      });
+      expect(query("update-install-download")?.textContent).toBe("Retry download");
       const retry = error.mock.calls[0][1]?.action;
       await act(async () => {
         retry?.onClick();
@@ -498,7 +507,18 @@ describe("UpdateSettings", () => {
       expect(downloadAppUpdate).toHaveBeenCalledTimes(2);
     });
 
-    it("toasts a refused signature without a Retry and without the raw error twice (#6898)", async () => {
+    it("hides Open downloads page while the update downloads (#9111)", async () => {
+      useAppStore.setState({
+        updateCheckState: "available",
+        updateInfo: { ...update, installMethod: "inApp" },
+        appUpdateInstall: { phase: "downloading", version: "0.2.0", downloaded: 1, total: 4 },
+      });
+      await render();
+      expect(query("update-install-progress")).not.toBeNull();
+      expect(query("update-open-downloads")).toBeNull();
+    });
+
+    it("toasts a refused signature with Open downloads page, no Retry and no raw error twice (#6898, #9111)", async () => {
       const error = vi.spyOn(toast, "error");
       const downloadAppUpdate = vi.fn().mockRejectedValue({
         kind: "signature",
@@ -520,7 +540,16 @@ describe("UpdateSettings", () => {
       expect(opts?.description).toMatch(/failed its signature check and was discarded/);
       expect(opts?.description).toMatch(/Nothing was installed/);
       expect(opts?.description).not.toMatch(/download failed/i);
-      expect(opts?.action).toBeUndefined();
+      expect(opts?.action).toEqual(
+        expect.objectContaining({
+          label: "Open downloads page",
+          testId: "update-install-open-downloads",
+        })
+      );
+      await act(async () => {
+        opts?.action?.onClick();
+      });
+      expect(mockedOpenUrl).toHaveBeenCalledWith(update.releaseUrl);
     });
 
     it("has no a11y violations while downloading", async () => {

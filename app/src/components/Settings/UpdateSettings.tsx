@@ -5,7 +5,6 @@ import { setUpdateAutoCheck } from "@/services/api";
 import { BuildInfoBlock } from "@/components/Help/BuildInfoBlock";
 import { BuildInfoRow } from "@/components/Help/BuildInfoRow";
 import { frontendLog } from "@/utils/frontendLog";
-import { safeOpenExternal } from "@/utils/safeOpenExternal";
 import { formatDateTime } from "@/utils/formatters";
 import { Button, StatusDot, Toggle, toast } from "@/components/ui";
 import { errorMessage } from "@/utils/errorMessage";
@@ -20,6 +19,7 @@ import {
   manualInstallHint,
 } from "@/components/UpdateNotification/installRoute";
 import { AppUpdateFailureLine } from "@/components/UpdateNotification/AppUpdateFailureLine";
+import { OpenUpdateDownloadsButton } from "@/components/UpdateNotification/OpenUpdateDownloadsButton";
 import { UpdateFailureNotice } from "@/components/UpdateNotification/UpdateFailureNotice";
 import { CHECK_FAILED_COPY } from "@/components/UpdateNotification/appUpdateError";
 import { ReleaseNotes } from "@/components/UpdateNotification/ReleaseNotes";
@@ -127,19 +127,6 @@ export function UpdateSettings({
     }
   };
 
-  const handleOpenDownloads = async () => {
-    if (!updateInfo?.releaseUrl) return;
-    try {
-      const opened = await safeOpenExternal(updateInfo.releaseUrl);
-      if (!opened) {
-        throw new Error("Could not open the downloads page in your browser.");
-      }
-    } catch (err) {
-      frontendLog("update", `Failed to open release URL: ${errorMessage(err)}`);
-      throw err;
-    }
-  };
-
   const handleClearSkipped = async () => {
     await clearSkippedUpdateVersion();
   };
@@ -237,14 +224,11 @@ export function UpdateSettings({
             <CheckForUpdatesButton data-testid="update-check-now" />
             {inApp && <AppUpdateInstallActions testIdPrefix="update-install" />}
             {showUpdateActions && (
-              <Button
-                variant={inApp && !rejected ? "secondary" : "primary"}
-                size="sm"
-                onClick={handleOpenDownloads}
+              <OpenUpdateDownloadsButton
+                primary={!inApp || rejected}
+                develop={isDevelop}
                 data-testid="update-open-downloads"
-              >
-                {isDevelop ? "Open download page" : "Open downloads page"}
-              </Button>
+              />
             )}
             {hasNotes && (
               <ReleaseNotesToggle
@@ -319,7 +303,8 @@ export function UpdateSettings({
                 onClick={handleClearSkipped}
                 data-testid="update-clear-skipped"
               >
-                Clear
+                {/* Says what clearing does: the update is offered again (#9111). */}
+                Offer again
               </Button>
             </span>
           </div>
