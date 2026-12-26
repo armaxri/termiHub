@@ -98,6 +98,14 @@ def run_target(run: "dict[str, Any]") -> str:
     return str(label)
 
 
+def row_outcome_label(status: str, continued_failures: int = 0) -> str:
+    """The outcome a row's line says: "1 step failed" for a completed run whose
+    failures were tolerated, its warning icon saying "Completed" (#9095)."""
+    if status == "completed" and continued_failures > 0:
+        return f"{continued_failures} step{'' if continued_failures == 1 else 's'} failed"
+    return STATUS_LABELS.get(status, status)
+
+
 def row_problems(
     row_text: str,
     name: str,
@@ -106,6 +114,7 @@ def row_problems(
     target: str = "",
     origin: str = "",
     started_by_name: str = "",
+    continued_failures: int = 0,
 ) -> list[str]:
     """A history row at rest: the name, the outcome in words, the time and the terminal.
 
@@ -124,7 +133,7 @@ def row_problems(
     counts = STEP_COUNT.findall(shown)
     if counts:
         problems.append(f"the row shows a step count {counts}: {shown!r}")
-    outcome = STATUS_LABELS.get(status, status)
+    outcome = row_outcome_label(status, continued_failures)
     if outcome not in shown:
         problems.append(f"the row does not say {outcome!r}: {shown!r}")
     if target and target not in shown:
@@ -178,9 +187,9 @@ def tag_prefix_problems(prefix: Mapping[str, Any], row: Mapping[str, Any]) -> li
     return problems
 
 
-def outcome_word_problems(shown: str, status: str) -> list[str]:
+def outcome_word_problems(shown: str, status: str, continued_failures: int = 0) -> list[str]:
     """Every row says its outcome in visible words, not only by colour (#6214)."""
-    want = STATUS_LABELS.get(status, status)
+    want = row_outcome_label(status, continued_failures)
     text = " ".join(shown.split())
     if not text.startswith(want):
         return [f"the row's visible outcome reads {text!r}, want {want!r}"]

@@ -249,7 +249,9 @@ def test_grade_trigger_prefix_is_never_cut():
 
 def test_grade_outcome_is_a_visible_word():
     assert outcome_word_problems("Completed", "completed") == []
-    assert outcome_word_problems("Completed, 2 steps failed", "completed") == []
+    # #9095: a tolerated-failure row says what failed; its icon says "Completed".
+    assert outcome_word_problems("2 steps failed", "completed", 2) == []
+    assert outcome_word_problems("1 step failed", "completed", 1) == []
     assert outcome_word_problems("Stopped", "cancelled") == []
     assert outcome_word_problems("", "completed") == [
         "the row's visible outcome reads '', want 'Completed'"
@@ -446,6 +448,7 @@ class TestProductRunAutomationHistory(
                     run_target(run),
                     origin=run["origin"],
                     started_by_name=run.get("startedByName") or "",
+                    continued_failures=run.get("continuedFailures") or 0,
                 )
                 # "by" / "from" is never cut at the sidebar's width (#6326).
                 problems += tag_prefix_problems(
@@ -456,7 +459,9 @@ class TestProductRunAutomationHistory(
                 shown_outcome = (
                     self.driver.get_text(outcome_id) if self.driver.exists(outcome_id) else ""
                 )
-                problems += outcome_word_problems(shown_outcome, run["status"])
+                problems += outcome_word_problems(
+                    shown_outcome, run["status"], run.get("continuedFailures") or 0
+                )
                 self.evidence(f"{rid} row {' '.join(text.split())!r}: {problems or 'ok'}")
                 assert not problems, problems
             for run in self.runs:

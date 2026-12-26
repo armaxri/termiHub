@@ -1974,9 +1974,9 @@ for (const viewport of WINDOWS) {
         // #6492: the caller by its name, never an internal id.
         await expect(page.locator(id("automation-run-tag-r6"))).not.toContainText(/[0-9a-f]{8}/);
         // #6492: steps failed but the run went on: said so, beside a warning icon.
-        await expect(page.locator(id("automation-run-outcome-r4"))).toHaveText(
-          "Completed, 1 step failed"
-        );
+        // #9095: short on the row, so it still says when it ran, like its neighbours.
+        await expect(page.locator(id("automation-run-outcome-r4"))).toHaveText("1 step failed");
+        await expect(page.locator(id("automation-run-time-r4"))).toBeVisible();
         await expect(page.locator(id("automation-run-outcome-icon-r4"))).toHaveAttribute(
           "data-tone",
           "warning"
@@ -1997,6 +1997,9 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("automation-run-tag-r2"))).toHaveText("from palette");
         await expect(page.locator(id("automation-run-name-r3"))).toHaveText("Release");
         await expect(page.locator(id("automation-run-tag-r3"))).toHaveText("by hotkey");
+        // #9095: the warning run says when it ran, like the runs beside it.
+        await expect(page.locator(id("automation-run-outcome-r4"))).toHaveText("1 step failed");
+        await expect(page.locator(id("automation-run-time-r4"))).toBeVisible();
         expect.soft(await page.evaluate(historyRowProblems)).toEqual([]);
         await shot(page, "run--history-filtered", SIDEBAR);
         // The clear names the shown runs, in the header's "…" (#6247, #8180).
