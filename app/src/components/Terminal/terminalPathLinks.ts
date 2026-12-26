@@ -24,6 +24,9 @@
  * `delta`) open the same way when they name a file on the tab's machine: no
  * host, `localhost` or the host its shell reports in OSC 7. A `file://` link
  * from another host stays plain text.
+ *
+ * A Windows remote host (#8975) names its files `C:/…`: its drive paths, Git
+ * Bash's `/c/…` and paths relative to a `C:/…` cwd open there in that form.
  */
 
 import type { IBufferLine, ILink, ILinkProvider, Terminal as XTerm } from "@xterm/xterm";
@@ -186,11 +189,10 @@ export function fileTargetFromUri(
   }
   let path: string | null;
   if (/^\/[A-Za-z]:\//.test(pathname)) {
-    // file:///C:/x on Windows.
-    path =
-      ctx.flavor === "posix" || ctx.flavor === "remote"
-        ? null
-        : pathname.slice(1).replace(/\//g, "\\");
+    // file:///C:/x on Windows: this machine, or a Windows remote host (#8975).
+    if (ctx.flavor === "posix") path = null;
+    else if (ctx.flavor === "remote") path = resolveTerminalPath(pathname.slice(1), ctx);
+    else path = pathname.slice(1).replace(/\//g, "\\");
   } else {
     path = resolveTerminalPath(pathname, {
       ...ctx,
