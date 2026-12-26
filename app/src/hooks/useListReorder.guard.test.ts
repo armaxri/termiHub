@@ -65,6 +65,11 @@ const REORDERABLE_LISTS: { name: string; row: string; list: string }[] = [
     row: "components/Sidebar/FavoriteRow.tsx",
     list: "components/Sidebar/FavoritesGroup.tsx",
   },
+  {
+    name: "Services",
+    row: "components/ServicesSidebar/ServiceReorderRow.tsx",
+    list: "components/ServicesSidebar/ServicesSidebar.tsx",
+  },
 ];
 
 /**
@@ -119,6 +124,7 @@ describe("one reorder implementation (#7906)", () => {
   const TREES = [
     "components/Sidebar/ConnectionList.tsx",
     "components/AutomationSidebar/AutomationSidebar.tsx",
+    "components/ServicesSidebar/ServicesSidebar.tsx",
   ];
 
   it.each(REORDERABLE_LISTS.filter((l) => !TREES.includes(l.list)))(
@@ -145,6 +151,18 @@ describe("one reorder implementation (#7906)", () => {
     const list = read("components/AutomationSidebar/AutomationSidebar.tsx");
     expect(list).toMatch(/<ReorderList\b/);
     expect(list).toMatch(/onMove:/);
+  });
+
+  it("the services tree moves through the shared helpers and ReorderList (#9278)", () => {
+    const tree = read("components/ServicesSidebar/useServiceTree.ts");
+    expect(tree).toMatch(/\bneighbourReorderMove\(/);
+    expect(tree).toMatch(/\bdropReorderMove\(/);
+    const list = read("components/ServicesSidebar/ServicesSidebar.tsx");
+    expect(list).toMatch(/<ReorderList\b/);
+    expect(list).toMatch(/onMove:/);
+    for (const slice of ["store/slices/tunnelSlice.ts", "store/slices/embedded-serversSlice.ts"]) {
+      expect(read(slice)).toMatch(/\breorderAndPersist\(/);
+    }
   });
 
   it("no sidebar uses dnd-kit's useSortable", () => {

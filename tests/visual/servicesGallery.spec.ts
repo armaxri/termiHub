@@ -57,6 +57,7 @@ const STATES = {
   "services--empty": "There is no service yet: what is this for, and make one.",
   "services--palette": "Find the tunnels from the command palette.",
   "services--narrow": "The narrowest sidebar, both kinds.",
+  "services--folders": "Your tunnels in folders: find the shop's, and what is in the closed one.",
   "services--kinds": "Which is the HTTP share, which the TFTP server, which the SOCKS proxy?",
   "tunnels--stopped": "Find the tunnel you need and start it.",
   "tunnels--starts-by-itself": "Which stopped tunnels come back by themselves, and when?",
@@ -845,9 +846,51 @@ const BOTH_ROWS: Partial<Record<State, { tunnels: Row[]; servers: Row[] }>> = {
   "services--nothing": BOTH,
   "services--palette": BOTH,
   "services--narrow": BOTH,
+  // #9278: each group's folders, in the user's order.
+  "services--folders": {
+    tunnels: BOTH.tunnels.map((row, index) =>
+      index < 3 || index === 5
+        ? { ...row, over: { ...row.over, folderId: index === 5 ? "old" : "staging" } }
+        : row.id === "chain"
+          ? { ...row, over: { ...row.over, folderId: "shop" } }
+          : row
+    ),
+    servers: BOTH.servers.map((row) =>
+      row.id === "wide" ? { ...row, over: { ...row.over, folderId: "team" } } : row
+    ),
+  },
   // #8198: one row of each of the six kinds, at rest.
   "services--kinds": { tunnels: tunnelsIn("disconnected"), servers: serversIn("stopped") },
 };
+
+/** The folders of a state's groups (#9278), as the regions publish them. */
+const FOLDERS: Partial<Record<State, { tunnels: Fields[]; servers: Fields[] }>> = {
+  "services--folders": {
+    tunnels: [
+      { id: "staging", name: "Staging", parentId: null, isExpanded: true },
+      { id: "shop", name: "Shop", parentId: null, isExpanded: true },
+      { id: "old", name: "Old", parentId: null, isExpanded: false },
+    ],
+    servers: [
+      { id: "team", name: "Team shares", parentId: null, isExpanded: true },
+      { id: "spare", name: "Spare", parentId: null, isExpanded: true },
+    ],
+  },
+};
+
+/** A state's service data, with its folders in the user's order (#9278). */
+function withFolders(
+  state: State,
+  serviceData: NonNullable<VisualScenario["serviceData"]>
+): NonNullable<VisualScenario["serviceData"]> {
+  const folders = FOLDERS[state];
+  if (!folders) return serviceData;
+  const { tunnels, services } = serviceData as { tunnels: Fields; services: Fields };
+  return {
+    tunnels: { ...tunnels, folders: folders.tunnels, userOrder: true },
+    services: { ...services, folders: folders.servers, userOrder: true },
+  };
+}
 
 /** The service whose Activity a state shows, the first row (#6028, slice 9). */
 const ACTIVITY_ROWS: Partial<Record<State, { tunnels: Row[]; servers: Row[] }>> = {
@@ -987,16 +1030,19 @@ async function boot(page: Page, theme: string, state: State): Promise<void> {
     },
     {
       populated: true,
-      serviceData: data(
-        ACTIVITY_ROWS[state]?.tunnels ??
-          CONNECTION_ROWS[state] ??
-          BOTH_ROWS[state]?.tunnels ??
-          TUNNEL_ROWS[state] ??
-          (state.startsWith("tunnel-editor--") ? tunnelsIn("connected") : []),
-        ACTIVITY_ROWS[state]?.servers ??
-          BOTH_ROWS[state]?.servers ??
-          SERVER_ROWS[state] ??
-          (state.startsWith("server-editor--") ? serversIn("running") : [])
+      serviceData: withFolders(
+        state,
+        data(
+          ACTIVITY_ROWS[state]?.tunnels ??
+            CONNECTION_ROWS[state] ??
+            BOTH_ROWS[state]?.tunnels ??
+            TUNNEL_ROWS[state] ??
+            (state.startsWith("tunnel-editor--") ? tunnelsIn("connected") : []),
+          ACTIVITY_ROWS[state]?.servers ??
+            BOTH_ROWS[state]?.servers ??
+            SERVER_ROWS[state] ??
+            (state.startsWith("server-editor--") ? serversIn("running") : [])
+        )
       ),
       serviceEvents: Object.fromEntries(
         ["db", "web", "silent", "refusing"].map((key) => [key, EVENTS[state] ?? []])
@@ -1959,6 +2005,29 @@ for (const viewport of WINDOWS) {
                   .sort()
               );
               await expect(page.locator(".service-row svg.lucide-folder-open")).toHaveCount(0);
+              break;
+            }
+            case "services--folders": {
+              // The one folder tree's rows (#9278): folders first in their
+              // group, a closed one says how many it holds, an empty one how
+              // to fill it, and a chained pair stays together in its folder.
+              const order = await page
+                .locator(`${id("services-list")} [role=treeitem]`)
+                .evaluateAll((items) => items.map((item) => item.getAttribute("data-testid")));
+              expect(order.slice(0, 4)).toEqual([
+                "service-group-tunnels",
+                "service-folder-toggle-staging",
+                "tunnel-item-m0",
+                "tunnel-item-m1",
+              ]);
+              expect(order.indexOf("tunnel-item-hop")).toBe(order.indexOf("tunnel-item-chain") + 1);
+              expect(order.indexOf("service-folder-toggle-team")).toBe(
+                order.indexOf("service-group-file-servers") + 1
+              );
+              await expect(page.locator(id("service-folder-toggle-old-count"))).toHaveText("1");
+              await expect(page.locator(id("services-sidebar"))).toContainText(
+                "Empty — drag file servers here."
+              );
               break;
             }
             case "services--narrow": {

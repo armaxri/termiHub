@@ -6,6 +6,15 @@
   margin-top: var(--spacing-xs);
 }
 
+/* Why Copy and Install are off (#9319): the shared off-reason line, on its
+   own line under the row instead of at the left of a dialog footer. */
+.ssh-key-actions__off-reason {
+  display: block;
+  flex: none;
+  align-self: stretch;
+  margin-top: var(--spacing-xs);
+}
+
 .ssh-key-actions__public-key {
   font-family: var(--font-mono);
   font-size: var(--font-size-xs);

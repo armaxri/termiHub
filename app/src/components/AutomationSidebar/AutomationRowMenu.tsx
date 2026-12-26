@@ -64,8 +64,11 @@ interface AutomationRowMenuProps {
   folderId: string | null;
   /** The terminals it runs on right now (#8097): each one to show or stop. */
   targets: readonly AutomationRunTarget[];
-  /** It cannot run; the row's tooltip says why. */
-  blocked: boolean;
+  /**
+   * Why it cannot run (the row's tooltip says it too), or `null` when it can.
+   * Run and Run on… are off with this reason (#9023).
+   */
+  blockedReason: string | null;
   /** A setting keeps it from running, which the menu can open (#6492). */
   blockingSetting: boolean;
   onOpenBlockingSetting: () => void;
@@ -79,6 +82,9 @@ interface AutomationRowMenuProps {
   actions: AutomationRowActions;
 }
 
+/** Why Run on… is off while the automation runs (#9023). */
+const ALREADY_RUNNING = "It is already running";
+
 /**
  * The entries of a row's "…" menu and of its right-click menu: every action as
  * text, so nothing depends on recognising an icon. What the row used to show
@@ -90,7 +96,7 @@ export function AutomationRowMenu({
   name,
   folderId,
   targets,
-  blocked,
+  blockedReason,
   blockingSetting,
   onOpenBlockingSetting,
   failed,
@@ -150,7 +156,7 @@ export function AutomationRowMenu({
       ) : (
         <MenuItem
           icon={<Play size={ICON_SIZE.sm} />}
-          disabled={blocked}
+          disabledReason={blockedReason}
           onSelect={() => actions.onRun(id)}
           data-testid={`automation-menu-run-${id}`}
         >
@@ -159,7 +165,7 @@ export function AutomationRowMenu({
       )}
       <MenuItem
         icon={<ListChecks size={ICON_SIZE.sm} />}
-        disabled={running || blocked}
+        disabledReason={running ? ALREADY_RUNNING : blockedReason}
         onSelect={() => actions.onRunOn(id)}
         data-testid={`automation-menu-run-on-${id}`}
       >

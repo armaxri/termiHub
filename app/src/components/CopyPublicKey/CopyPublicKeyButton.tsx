@@ -12,6 +12,13 @@ export interface CopyPublicKeyButtonProps {
   size?: "sm";
   /** Disable it even when there is a key (the caller's own reason). */
   disabled?: boolean;
+  /**
+   * The id of the caller's on-screen line saying why there is no key to copy
+   * (#9319). Given, the button is off with a reason while there is no key
+   * (focusable, inert, the line as its description) instead of plainly
+   * disabled.
+   */
+  disabledReasonId?: string;
   testId: string;
 }
 
@@ -20,7 +27,14 @@ export interface CopyPublicKeyButtonProps {
  * wherever a public key is offered. Its result shows in place through
  * {@link CopyPublicKeyResult}, not in a toast.
  */
-export function CopyPublicKeyButton({ action, size, disabled, testId }: CopyPublicKeyButtonProps) {
+export function CopyPublicKeyButton({
+  action,
+  size,
+  disabled,
+  disabledReasonId,
+  testId,
+}: CopyPublicKeyButtonProps) {
+  const noKeyReasonId = action.canCopy ? undefined : disabledReasonId;
   return (
     <Button
       type="button"
@@ -29,7 +43,8 @@ export function CopyPublicKeyButton({ action, size, disabled, testId }: CopyPubl
       icon={<Copy size={ICON_SIZE.sm} aria-hidden="true" />}
       onClick={action.copy}
       errorToast={false}
-      disabled={disabled || !action.canCopy}
+      disabled={disabled || (!action.canCopy && noKeyReasonId === undefined)}
+      disabledReasonId={noKeyReasonId}
       data-testid={testId}
     >
       {t("connection.action.copyPublicKey")}

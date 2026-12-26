@@ -68,11 +68,16 @@ fn server(run: &Run, id: &str) -> EmbeddedServerConfig {
     config
 }
 
+/// The view with no servers: none in the user's order and no folders (#9278).
+static EMPTY_VIEW: std::sync::LazyLock<Value> = std::sync::LazyLock::new(
+    || json!({"servers": [], "states": {}, "userOrder": false, "folders": []}),
+);
+
 #[test]
 fn every_window_sees_what_one_saves_starts_stops_and_deletes() {
     let run = run();
     let (a, b) = (Window::open(&run, "a"), Window::open(&run, "b"));
-    assert_eq!(a.view(), json!({"servers": [], "states": {}}));
+    assert_eq!(a.view(), EMPTY_VIEW.clone());
 
     run.manager.save_config(server(&run, "web")).unwrap();
     for window in [&a, &b] {
@@ -84,7 +89,7 @@ fn every_window_sees_what_one_saves_starts_stops_and_deletes() {
     run.manager.stop_server("web").unwrap();
     assert_eq!(b.view()["states"]["web"]["status"], "stopped");
     run.manager.delete_config("web").unwrap();
-    assert_eq!(a.view(), json!({"servers": [], "states": {}}));
+    assert_eq!(a.view(), EMPTY_VIEW.clone());
     assert_eq!(a.view(), b.view());
 
     // A window opened later starts from the same.

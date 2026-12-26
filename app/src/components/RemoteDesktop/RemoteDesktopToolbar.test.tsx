@@ -4,6 +4,7 @@ import { createRoot, Root } from "react-dom/client";
 import { RemoteDesktopToolbar, type FilesButtonState } from "./RemoteDesktopToolbar";
 import type { MonitorRect, ScaleMode } from "@/types/remoteDesktop";
 import { RELEASE_CHORD_ACTION, clearOverrides, setOverride } from "@/services/keybindings";
+import { offReasonOf } from "@/test/offReason";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -333,7 +334,7 @@ describe("RemoteDesktopToolbar", () => {
       expect(btn.getAttribute("aria-disabled")).toBe("true");
       // The reason is its description and the tooltip its own focus opens.
       expect(btn.getAttribute("aria-label")).toBe("Files");
-      expect(btn.getAttribute("aria-description")).toBe("Add a jump host");
+      expect(offReasonOf(btn)).toBe("Add a jump host");
       act(() => btn.focus());
       expect(document.activeElement).toBe(btn);
       expect(document.querySelector(".ui-tooltip__content")?.textContent).toContain(
@@ -346,7 +347,7 @@ describe("RemoteDesktopToolbar", () => {
     it("has no description and opens the popover while a route exists", () => {
       render({ filesButton: "active", filesTitle: "Files", onToggleFiles: vi.fn() });
       const btn = query("remote-desktop-files-btn") as HTMLButtonElement;
-      expect(btn.hasAttribute("aria-description")).toBe(false);
+      expect(btn.hasAttribute("aria-describedby")).toBe(false);
       expect(btn.hasAttribute("aria-disabled")).toBe(false);
     });
 

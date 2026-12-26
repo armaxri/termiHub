@@ -266,3 +266,17 @@ test("stacked panes drop the heading and share the path and action line (#9054)"
     await expect(field).toBeHidden();
   }
 });
+
+test("the File browser beside a transfer view says its files are in the panes (#9288)", async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openPaired(page);
+  const sidebar = page.locator(".sidebar");
+  await expect(sidebar).toBeVisible();
+  // A transfer tab has no session of its own: never "Waiting for the connection".
+  const placeholder = sidebar.locator('[data-testid="file-browser-placeholder"]');
+  await expect(placeholder).toHaveText("This tab's files are in its two panes");
+  await expect(sidebar).not.toContainText("Waiting for the connection");
+  await shot(page, testInfo, "1280x800-sidebar-placeholder");
+});

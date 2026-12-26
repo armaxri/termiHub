@@ -8,7 +8,9 @@
 //! ```json
 //! {
 //!   "servers": [ EmbeddedServerConfig, ... ],  // the saved configs, no passwords
-//!   "states":  { "<serverId>": ServerState }   // state, reason, traffic
+//!   "states":  { "<serverId>": ServerState },  // state, reason, traffic
+//!   "userOrder": bool,                          // the user ordered them (#9278)
+//!   "folders": [ ListFolder, ... ]              // their folders (#9278)
 //! }
 //! ```
 //!
@@ -43,10 +45,13 @@ pub fn services_view_from(servers: Vec<EmbeddedServerConfig>, states: Vec<Server
 
 /// The current `services` view of `manager`.
 pub fn build_services_view<R: Runtime>(manager: &EmbeddedServerManager<R>) -> Value {
-    services_view_from(
+    let mut view = services_view_from(
         manager.get_configs().unwrap_or_default(),
         manager.get_states().unwrap_or_default(),
-    )
+    );
+    view["userOrder"] = Value::Bool(manager.user_order());
+    view["folders"] = serde_json::to_value(manager.folders()).unwrap_or(Value::Null);
+    view
 }
 
 /// Publish the `services` region. A no-op while it or the manager is not managed

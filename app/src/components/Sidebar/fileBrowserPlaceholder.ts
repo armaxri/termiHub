@@ -1,4 +1,7 @@
 import type { ConnectionTypeInfo } from "@/services/api";
+import type { RemoteDesktopFilesStatus } from "@/hooks/useRemoteDesktopFiles";
+import type { FileChannelUnavailable } from "@/types/generated/FileChannelUnavailable";
+import { unavailableCopy } from "@/components/RemoteDesktop/fileTransfer";
 
 /**
  * Why the File Browser has nothing to list (#5299).
@@ -16,14 +19,25 @@ import type { ConnectionTypeInfo } from "@/services/api";
  * - `disabled` — the type can browse files, but browsing is turned off for this
  *   connection (per-connection override or the global setting).
  * - `connecting` — the type can browse files, but the session is not up yet.
+ * - `transfer-view` — a transfer view (#9288): its files are in its own two
+ *   panes. The tab has no session of its own, so it must never read as
+ *   `connecting`.
+ * - `remote-files-ready` — a remote desktop whose file route is ready but not
+ *   open here yet (#9288): the copy names the file host and the empty state
+ *   offers "Browse remote files", as the toolbar's Files popover does.
+ * - `remote-files-unavailable` — a remote desktop whose route says why there is
+ *   no file transfer: the route's own reason (`unavailableCopy`).
  * - `unavailable` — any other tab without a browser (e.g. a remote desktop whose
- *   "Browse remote files" side channel is not open).
+ *   route is still resolving or failed).
  */
 export type FileBrowserPlaceholder =
   | { kind: "no-tab" }
   | { kind: "unsupported"; typeLabel: string }
   | { kind: "disabled" }
   | { kind: "connecting" }
+  | { kind: "transfer-view" }
+  | { kind: "remote-files-ready"; host: string }
+  | { kind: "remote-files-unavailable"; reason: FileChannelUnavailable }
   | { kind: "unavailable" };
 
 /**
@@ -46,9 +60,24 @@ export function fileBrowserPlaceholderTitle(placeholder: FileBrowserStatusPlaceh
       return "File browsing is turned off for this connection";
     case "connecting":
       return "Waiting for the connection to open";
+    case "transfer-view":
+      return "This tab's files are in its two panes";
+    case "remote-files-ready":
+      return `Remote files on ${placeholder.host} are ready to browse`;
+    case "remote-files-unavailable":
+      return unavailableCopy(placeholder.reason).title;
     case "unavailable":
       return "This tab has no file system to browse";
   }
+}
+
+/** The second line of a {@link FileBrowserStatusPlaceholder}, when it has one. */
+export function fileBrowserPlaceholderDescription(
+  placeholder: FileBrowserStatusPlaceholder
+): string | undefined {
+  return placeholder.kind === "remote-files-unavailable"
+    ? unavailableCopy(placeholder.reason).hint
+    : undefined;
 }
 
 /** Inputs to {@link resolveFileBrowserPlaceholder}: the active tab and its context. */
@@ -70,6 +99,11 @@ export interface FileBrowserPlaceholderInput {
    * `undefined` when the agent (or its type) is unknown.
    */
   agentTypeInfo?: ConnectionTypeInfo;
+  /**
+   * For a `remote-desktop` tab: its file route as the tab resolved it
+   * (`remoteDesktopFileRouteStore`), or `null`/`undefined` when unknown.
+   */
+  remoteDesktopRoute?: RemoteDesktopFilesStatus | null;
 }
 
 /**
@@ -82,7 +116,9 @@ export function resolveFileBrowserPlaceholder(
 ): FileBrowserPlaceholder {
   const { hasActiveTab, contentType, connectionType } = input;
   if (!hasActiveTab || contentType === "settings") return { kind: "no-tab" };
-  if (contentType === "remote-desktop" || contentType === "editor") return { kind: "unavailable" };
+  if (contentType === "transfer-view") return { kind: "transfer-view" };
+  if (contentType === "remote-desktop") return remoteDesktopPlaceholder(input.remoteDesktopRoute);
+  if (contentType === "editor") return { kind: "unavailable" };
   if (!connectionType) return { kind: "no-tab" };
 
   if (connectionType === "remote-session") {
@@ -99,4 +135,15 @@ export function resolveFileBrowserPlaceholder(
     return { kind: "unavailable" };
   }
   return { kind: "unsupported", typeLabel: info?.displayName ?? connectionType };
+}
+
+/** A remote desktop's placeholder, from its file route (#9288). */
+function remoteDesktopPlaceholder(
+  route: RemoteDesktopFilesStatus | null | undefined
+): FileBrowserPlaceholder {
+  if (route?.status === "ready") return { kind: "remote-files-ready", host: route.channel.host };
+  if (route?.status === "unavailable") {
+    return { kind: "remote-files-unavailable", reason: route.reason };
+  }
+  return { kind: "unavailable" };
 }

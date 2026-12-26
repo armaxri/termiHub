@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { ConfirmDialog } from "@/components/ui";
 import { t, tf } from "@/i18n/catalog";
 import { useAppStore } from "@/store/appStore";
-import type { TransferEntry } from "@/types/transfer";
+import { isTerminalTransferState, type TransferEntry } from "@/types/transfer";
 import { formatBytes } from "@/utils/formatters";
 import { quoteName } from "@/utils/joinWords";
 import { largeKeptPartial } from "./transferLeftover";
@@ -10,7 +10,7 @@ import { largeKeptPartial } from "./transferLeftover";
 /** What the open confirm would discard. */
 type PendingDiscard =
   | { kind: "remove"; ids: string[]; name: string; size: number }
-  | { kind: "clear"; count: number; size: number };
+  | { kind: "clear"; count: number; size: number; ids: string[] | null };
 
 /** The confirm handlers and the dialog they open. */
 export interface DiscardPartialConfirm {
@@ -22,7 +22,10 @@ export interface DiscardPartialConfirm {
    * partials.
    */
   requestRemoveAll: (ids: string[], name: string) => void;
-  /** Clear the finished rows; asks first when they keep large partials. */
+  /**
+   * Clear the finished rows (only those of `queue` when scoped); asks first
+   * when they keep large partials.
+   */
   requestClearFinished: () => void;
   /** The confirm dialog, to render beside the rows. */
   dialog: ReactNode;
@@ -35,10 +38,14 @@ export interface DiscardPartialConfirm {
  * that keep nothing, go at once as before.
  *
  * `queue` is the rows the handlers look their ids up in. The handlers stay
- * the same across renders, so memoised rows do not re-render.
+ * the same across renders, so memoised rows do not re-render. With `scoped`,
+ * `queue` is one surface's share of the transfers (the remote desktop's Files
+ * popover lists its session's, #9287): Clear finished then removes only the
+ * finished rows of `queue` and leaves every other surface's rows alone.
  */
 export function useDiscardPartialConfirm(
-  queue: Record<string, TransferEntry>
+  queue: Record<string, TransferEntry>,
+  { scoped = false }: { scoped?: boolean } = {}
 ): DiscardPartialConfirm {
   const removeTransfer = useAppStore((s) => s.removeTransfer);
   const clearFinished = useAppStore((s) => s.clearFinished);
@@ -68,20 +75,30 @@ export function useDiscardPartialConfirm(
     [requestRemoveAll]
   );
 
+  const clear = useCallback(
+    (ids: string[] | null) => {
+      if (ids === null) clearFinished();
+      else for (const id of ids) removeTransfer(id);
+    },
+    [clearFinished, removeTransfer]
+  );
+
   const requestClearFinished = useCallback(() => {
-    const kept = Object.values(queueRef.current)
-      .map(largeKeptPartial)
-      .filter((size): size is number => size !== null);
+    const entries = Object.values(queueRef.current);
+    const ids = scoped
+      ? entries.filter((e) => isTerminalTransferState(e.state)).map((e) => e.id)
+      : null;
+    const kept = entries.map(largeKeptPartial).filter((size): size is number => size !== null);
     if (kept.length === 0) {
-      clearFinished();
+      clear(ids);
       return;
     }
-    setPending({ kind: "clear", count: kept.length, size: kept.reduce((a, b) => a + b, 0) });
-  }, [clearFinished]);
+    setPending({ kind: "clear", count: kept.length, size: kept.reduce((a, b) => a + b, 0), ids });
+  }, [clear, scoped]);
 
   const confirm = () => {
     if (pending?.kind === "remove") for (const id of pending.ids) removeTransfer(id);
-    else if (pending?.kind === "clear") clearFinished();
+    else if (pending?.kind === "clear") clear(pending.ids);
     setPending(null);
   };
 

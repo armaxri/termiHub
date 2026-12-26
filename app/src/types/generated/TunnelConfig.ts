@@ -65,4 +65,10 @@ reconnectOnDisconnect: boolean,
  * Defaulted on deserialize and skipped when absent, so tunnels saved before
  * chaining existed round-trip byte-for-byte unchanged.
  */
-companionOf?: string, };
+companionOf?: string, 
+/**
+ * The folder of the Services list's tunnels it is in (#9278); absent at
+ * the top level. Only the folder intents change it: a save keeps the
+ * stored one. A chained hop shows in its parent's folder.
+ */
+folderId?: string, };

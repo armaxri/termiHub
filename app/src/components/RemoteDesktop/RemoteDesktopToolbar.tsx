@@ -365,39 +365,38 @@ export function RemoteDesktopToolbar({
           />
         </Tooltip>
         {showFiles && (
-          // The span anchors the tooltip (rd-tab-1, #7524). A Files button
-          // without a file route is aria-disabled, not disabled, so it stays
-          // in the tab order and its reason shows on keyboard focus too, and
-          // screen readers hear the reason as its description (#7622).
-          <Tooltip content={filesTitle} side="bottom">
-            <span className="rd-toolbar__files">
-              <Button
-                ref={filesButtonRef}
-                variant="ghost"
-                size="sm"
-                iconOnly
-                icon={<FolderOpen size={ICON_SIZE.sm} />}
-                aria-label="Files"
-                aria-description={filesButton === "disabled" ? filesTitle : undefined}
-                aria-pressed={filesOpen}
-                aria-disabled={filesButton === "disabled" || undefined}
-                onClick={filesButton === "disabled" ? undefined : onToggleFiles}
-                data-testid="remote-desktop-files-btn"
-                data-state={filesButton}
-              />
-              {filesButton === "warning" && (
-                // The warning triangle, not a coloured dot, so the warning
-                // never differs from the normal state by colour alone (#8477).
-                <span className="rd-toolbar__warning" data-testid="remote-desktop-files-warning">
-                  <MEANING_ICONS.warning
-                    size={ICON_SIZE.xs}
-                    className={MEANING_TONE_CLASS.warning}
-                    aria-hidden
-                  />
-                </span>
-              )}
-            </span>
-          </Tooltip>
+          // The span holds the warning badge (rd-tab-1, #7524). A Files button
+          // without a file route is off with a reason (#7622, #9023): it stays
+          // in the tab order, its tooltip says why on keyboard focus too, and
+          // screen readers hear the reason as its description.
+          <span className="rd-toolbar__files">
+            <Button
+              ref={filesButtonRef}
+              variant="ghost"
+              size="sm"
+              iconOnly
+              icon={<FolderOpen size={ICON_SIZE.sm} />}
+              aria-label="Files"
+              aria-pressed={filesOpen}
+              tooltip={filesTitle}
+              tooltipSide="bottom"
+              disabledReason={filesButton === "disabled" ? filesTitle : null}
+              onClick={onToggleFiles}
+              data-testid="remote-desktop-files-btn"
+              data-state={filesButton}
+            />
+            {filesButton === "warning" && (
+              // The warning triangle, not a coloured dot, so the warning
+              // never differs from the normal state by colour alone (#8477).
+              <span className="rd-toolbar__warning" data-testid="remote-desktop-files-warning">
+                <MEANING_ICONS.warning
+                  size={ICON_SIZE.xs}
+                  className={MEANING_TONE_CLASS.warning}
+                  aria-hidden
+                />
+              </span>
+            )}
+          </span>
         )}
         {!fit.overflowActions && (
           // A drop-down of the three modes (#8477), drawn like every toolbar

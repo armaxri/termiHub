@@ -13,6 +13,7 @@ import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
 import type { PasswordPromptAnswer } from "@/store/slices/passwordPromptSlice";
 import type { RemoteAgentDefinition } from "@/types/connection";
+import { offReasonOf } from "@/test/offReason";
 import { PasswordPrompt } from "./PasswordPrompt";
 
 vi.mock("@/utils/ensureCredentialStoreUnlocked", () => ({
@@ -92,12 +93,17 @@ describe("empty connect prompt (#9018)", () => {
     });
     render();
     const connect = q("password-prompt-connect") as HTMLButtonElement;
-    expect(connect.disabled).toBe(true);
-    expect(connect.title).toBe("Enter the password to connect.");
+    // Off with a reason (#9023, #9319): a footer line, not a hover tooltip.
+    expect(connect.getAttribute("aria-disabled")).toBe("true");
+    expect(offReasonOf(connect)).toBe("Enter the password to connect.");
+    expect(connect.title).toBe("");
+    const reason = q("password-prompt-connect-reason")!;
+    expect(reason.closest(".ui-modal__foot-note")).not.toBeNull();
 
     typePassword("pw");
-    expect(connect.disabled).toBe(false);
-    expect(connect.title).toBe("");
+    expect(connect.hasAttribute("aria-disabled")).toBe(false);
+    expect(offReasonOf(connect)).toBeNull();
+    expect(q("password-prompt-connect-reason")).toBeNull();
   });
 
   it("names a passphrase in the reason for a key passphrase prompt", async () => {
@@ -105,9 +111,7 @@ describe("empty connect prompt (#9018)", () => {
       void useAppStore.getState().requestPassword("srv", "alice", "", "key_passphrase");
     });
     render();
-    expect((q("password-prompt-connect") as HTMLButtonElement).title).toBe(
-      "Enter the passphrase to connect."
-    );
+    expect(offReasonOf(q("password-prompt-connect"))).toBe("Enter the passphrase to connect.");
   });
 
   it("terminal connect: an empty Enter or click sends nothing and keeps the prompt", async () => {

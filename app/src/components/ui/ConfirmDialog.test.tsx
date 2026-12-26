@@ -138,10 +138,16 @@ describe("ConfirmDialog", () => {
     const reason = document.querySelector(
       '[data-testid="confirm-dialog-skip-reason"]'
     ) as HTMLElement;
-    expect(skip.disabled).toBe(true);
+    // Off with a reason (#9023): focusable, inert, its reason in the foot-note.
+    expect(skip.disabled).toBe(false);
+    expect(skip.getAttribute("aria-disabled")).toBe("true");
     expect(reason.textContent).toBe("Nothing to skip.");
-    expect(reason.classList.contains("ui-confirm__disabled-reason")).toBe(true);
+    expect(reason.closest(".ui-modal__foot-note")).not.toBeNull();
     expect(skip.getAttribute("aria-describedby")).toBe(reason.id);
+    act(() => skip.focus());
+    expect(document.activeElement).toBe(skip);
+    act(() => skip.click());
+    expect(onSkip).not.toHaveBeenCalled();
   });
 
   it("renders a secondary action's full literal test id as given (#8693)", () => {
@@ -327,9 +333,11 @@ describe("ConfirmDialog", () => {
     const reason = document.querySelector(
       '[data-testid="confirm-dialog-confirm-reason"]'
     ) as HTMLElement;
-    expect(confirmBtn.disabled).toBe(true);
+    // Off with a reason (#9023): Tab reaches it, and its reason is spoken.
+    expect(confirmBtn.disabled).toBe(false);
+    expect(confirmBtn.getAttribute("aria-disabled")).toBe("true");
     expect(reason.textContent).toBe("Tick at least one tab to reopen it.");
-    expect(reason.classList.contains("ui-modal__foot-note")).toBe(true);
+    expect(reason.closest(".ui-modal__foot-note")).not.toBeNull();
     expect(confirmBtn.getAttribute("aria-describedby")).toBe(reason.id);
   });
 
@@ -350,6 +358,30 @@ describe("ConfirmDialog", () => {
     const field = document.querySelector('[data-testid="body-field"]') as HTMLInputElement;
     act(() => {
       field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it("lets Tab reach an off confirm, which ignores Enter and clicks (#9023)", () => {
+    const onConfirm = vi.fn();
+    render(
+      <ConfirmDialog
+        confirmVariant="primary"
+        open
+        title="Reopen?"
+        confirmDisabledReason="Tick at least one tab to reopen it."
+        onConfirm={onConfirm}
+        onCancel={vi.fn()}
+      />
+    );
+    const confirmBtn = document.querySelector(
+      '[data-testid="confirm-dialog-confirm"]'
+    ) as HTMLButtonElement;
+    act(() => confirmBtn.focus());
+    expect(document.activeElement).toBe(confirmBtn);
+    act(() => {
+      confirmBtn.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      confirmBtn.click();
     });
     expect(onConfirm).not.toHaveBeenCalled();
   });

@@ -11,6 +11,8 @@ export interface DeleteMenuItemsProps {
   /** How many items the menu acts on; above one the labels say so. */
   count: number;
   disabled?: boolean;
+  /** Why the items are off (#9023): they stay reachable and say why. */
+  disabledReason?: string | null;
   onDelete: () => void;
   /** Skip the Trash; only offered for local files. */
   onDeletePermanently: () => void;
@@ -29,6 +31,7 @@ export function DeleteMenuItems({
   local,
   count,
   disabled,
+  disabledReason,
   onDelete,
   onDeletePermanently,
   testIdPrefix,
@@ -39,6 +42,7 @@ export function DeleteMenuItems({
       <MenuItem
         danger
         disabled={disabled}
+        disabledReason={disabledReason}
         onSelect={onDelete}
         shortcut={fileListShortcut("delete")}
         data-testid={`${testIdPrefix}-delete`}
@@ -50,6 +54,7 @@ export function DeleteMenuItems({
         <MenuItem
           danger
           disabled={disabled}
+          disabledReason={disabledReason}
           onSelect={onDeletePermanently}
           shortcut={fileListShortcut("deletePermanently")}
           data-testid={`${testIdPrefix}-delete-permanently`}

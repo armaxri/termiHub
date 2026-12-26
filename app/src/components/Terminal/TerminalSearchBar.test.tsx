@@ -10,7 +10,8 @@ import { act } from "react";
 import { flushAsync as flush } from "@/test/flushAsync";
 import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
-import { withTooltip } from "@/test/tooltip";
+import { tooltipOf, withTooltip } from "@/test/tooltip";
+import { offReasonOf } from "@/test/offReason";
 import { TerminalSearchBar } from "./TerminalSearchBar";
 
 const findNext = vi.fn();
@@ -39,8 +40,7 @@ let container: HTMLDivElement;
 let root: Root;
 
 function buttonByLabel(label: string): HTMLButtonElement {
-  // Prefix match: an off Previous/Next appends its reason to the name (#8493).
-  const el = container.querySelector<HTMLButtonElement>(`[aria-label^="${label}"]`);
+  const el = container.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`);
   if (!el) throw new Error(`No button with aria-label "${label}"`);
   return el;
 }
@@ -398,10 +398,18 @@ describe("TerminalSearchBar Previous/Next with nothing to go to (#8493)", () => 
 
     const previous = buttonByLabel("Previous match");
     const next = buttonByLabel("Next match");
-    expect(previous.disabled).toBe(true);
-    expect(next.disabled).toBe(true);
-    expect(next.getAttribute("aria-label")).toBe("Next match: No matches to go to");
-    expect(previous.getAttribute("aria-label")).toBe("Previous match: No matches to go to");
+    // Off with a reason (#9023): still in the tab order, the reason is the
+    // description, and keyboard focus shows it in the tooltip.
+    expect(previous.disabled).toBe(false);
+    expect(next.disabled).toBe(false);
+    expect(offReasonOf(next)).toBe("No matches to go to");
+    expect(offReasonOf(previous)).toBe("No matches to go to");
+    expect(tooltipOf(next)).toBe("No matches to go to");
+
+    // Clicking an off button does nothing.
+    findNext.mockClear();
+    act(() => next.click());
+    expect(findNext).not.toHaveBeenCalled();
 
     // Enter in the field does not search on either.
     findNext.mockClear();
@@ -421,19 +429,13 @@ describe("TerminalSearchBar Previous/Next with nothing to go to (#8493)", () => 
     await render();
     // The bar remembers the last query per tab; start from an empty field.
     await typeQuery("");
-    expect(buttonByLabel("Next match").disabled).toBe(true);
-    expect(buttonByLabel("Next match").getAttribute("aria-label")).toBe(
-      "Next match: Type something to find"
-    );
+    expect(offReasonOf(buttonByLabel("Next match"))).toBe("Type something to find");
 
     await act(async () => {
       buttonByLabel("Use regular expression").click();
     });
     await typeQuery("foo(");
-    expect(buttonByLabel("Previous match").disabled).toBe(true);
-    expect(buttonByLabel("Previous match").getAttribute("aria-label")).toBe(
-      "Previous match: Fix the pattern to search"
-    );
+    expect(offReasonOf(buttonByLabel("Previous match"))).toBe("Fix the pattern to search");
   });
 
   it("turns both back on once there are matches", async () => {
@@ -443,8 +445,9 @@ describe("TerminalSearchBar Previous/Next with nothing to go to (#8493)", () => 
     await act(async () => emit!({ resultIndex: 0, resultCount: 2 }));
     await flush();
     const next = buttonByLabel("Next match");
-    expect(next.disabled).toBe(false);
-    expect(next.getAttribute("aria-label")).toBe("Next match");
+    expect(next.getAttribute("aria-disabled")).toBeNull();
+    expect(offReasonOf(next)).toBeNull();
+    expect(tooltipOf(next)).toBe("Next (Enter)");
   });
 
   it("searches from the current match when Match case is toggled", async () => {

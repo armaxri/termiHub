@@ -190,7 +190,7 @@ export function EditorContextMenu({
           <MenuItem
             icon={<History size={ICON_SIZE.sm} />}
             shortcut={getActionAccelerator("editor-revert")}
-            disabled={revertOffReason !== null}
+            disabledReason={revertOffReason}
             description={revertOffReason ?? undefined}
             onSelect={command("editor-revert")}
             data-testid="editor-context-revert"

@@ -225,11 +225,14 @@ mod tests {
             }),
             max_transfer_bytes: None,
             max_concurrent_sessions: None,
+            folder_id: None,
             host: Default::default(),
             extra: Default::default(),
         };
         let store = EmbeddedServerStore {
             version: "1".to_string(),
+            user_order: false,
+            folders: Vec::new(),
             extra: Default::default(),
             servers: vec![server("a"), server("b")],
         };
@@ -286,6 +289,8 @@ mod tests {
 
         let store = EmbeddedServerStore {
             version: "1".to_string(),
+            user_order: false,
+            folders: Vec::new(),
             extra: Default::default(),
             servers: vec![EmbeddedServerConfig {
                 temporary: false,
@@ -303,6 +308,7 @@ mod tests {
                 http_auth: None,
                 max_transfer_bytes: None,
                 max_concurrent_sessions: None,
+                folder_id: None,
                 host: Default::default(),
                 extra: Default::default(),
             }],
@@ -380,6 +386,8 @@ mod tests {
 
         let good = EmbeddedServerStore {
             version: "1".to_string(),
+            user_order: false,
+            folders: Vec::new(),
             extra: Default::default(),
             servers: vec![EmbeddedServerConfig {
                 temporary: false,
@@ -397,6 +405,7 @@ mod tests {
                 http_auth: None,
                 max_transfer_bytes: None,
                 max_concurrent_sessions: None,
+                folder_id: None,
                 host: Default::default(),
                 extra: Default::default(),
             }],

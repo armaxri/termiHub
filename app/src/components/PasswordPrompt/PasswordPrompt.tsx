@@ -1,7 +1,14 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useId } from "react";
 import { LockOpen } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
-import { Modal, Button, SecretField, Disclosure, TruncatedText } from "@/components/ui";
+import {
+  Modal,
+  Button,
+  SecretField,
+  Disclosure,
+  OffReasonNote,
+  TruncatedText,
+} from "@/components/ui";
 import "./PasswordPrompt.css";
 import { isImeComposing } from "@/utils/imeComposition";
 import { t, tf } from "@/i18n/catalog";
@@ -197,8 +204,10 @@ export function PasswordPrompt() {
 
   // An empty field never submits (#9018), the same as Unlock and sudo: a
   // terminal would spend a server auth attempt on it, an agent would read it
-  // as a cancel. Connect is disabled and Enter does nothing until it is typed.
+  // as a cancel. Connect is off and Enter does nothing until it is typed; the
+  // footer says why (#9319), a line rather than a hover-only tooltip.
   const empty = password === "";
+  const connectReasonId = useId();
   const handleSubmit = useCallback(() => {
     if (password === "") return;
     submitPassword(password, saveable && savePassword);
@@ -221,6 +230,15 @@ export function PasswordPrompt() {
       title={<span data-testid="password-prompt-title">{title}</span>}
       footer={
         <>
+          <OffReasonNote
+            reasons={[
+              empty && {
+                id: connectReasonId,
+                text: emptyReason,
+                testId: "password-prompt-connect-reason",
+              },
+            ]}
+          />
           <Button
             variant="secondary"
             onClick={dismissPasswordPrompt}
@@ -231,8 +249,7 @@ export function PasswordPrompt() {
           <Button
             variant="primary"
             onClick={handleSubmit}
-            disabled={empty}
-            title={empty ? emptyReason : undefined}
+            disabledReasonId={empty ? connectReasonId : undefined}
             data-testid="password-prompt-connect"
           >
             Connect

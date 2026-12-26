@@ -101,6 +101,7 @@ mod tests {
             agent: None,
             graphical: None,
             no_clobber: false,
+            folder_group: None,
         }
     }
 

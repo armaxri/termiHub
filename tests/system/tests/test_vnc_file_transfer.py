@@ -513,10 +513,11 @@ class TestVncLinkedSshFileRoute(
             timeout=CONNECT_TIMEOUT,
             what="the Files button to report no file route",
         )
-        # The unavailable button carries its reason as its description; the
-        # visible reason is the tooltip its hover or focus opens (#7524, #7622).
-        reason = self.driver.get_attribute(FILES_BTN, "aria-description") or ""
+        # The unavailable button is off with a reason: described by it, and
+        # the tooltip its hover or focus opens shows it (#7524, #7622, #9023).
         assert self.driver.get_attribute(FILES_BTN, "aria-disabled") == "true"
+        assert self.driver.get_attribute(FILES_BTN, "aria-describedby")
+        reason = self.driver.get_text(f"{FILES_BTN}-reason")
         assert "link a saved SSH connection" in reason, reason
         assert self.remote_desktop_phase() == "active", "the session survived the lost route"
         self.close_all_tabs()

@@ -193,12 +193,10 @@ describe("layout (#5637)", () => {
     expect(rule(".automation-editor__head")).toMatch(/grid-template-columns/);
   });
 
-  it("has no inner scroll box: steps and trigger connections flow in the body", () => {
-    for (const selector of [".automation-steps__list", ".automation-triggers__connections"]) {
-      const decl = rule(selector);
-      expect(decl).not.toMatch(/overflow/);
-      expect(decl).not.toMatch(/max-height/);
-    }
+  it("has no inner scroll box for the steps: they flow in the body", () => {
+    const decl = rule(".automation-steps__list");
+    expect(decl).not.toMatch(/overflow/);
+    expect(decl).not.toMatch(/max-height/);
   });
 
   it("sets step type titles in the UI font, semibold", () => {

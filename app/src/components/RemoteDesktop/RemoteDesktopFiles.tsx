@@ -1,14 +1,15 @@
-import { useState, type RefObject } from "react";
+import { useMemo, useState, type RefObject } from "react";
 import { Download, FolderOpen, ShieldCheck, Upload } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
-import { Button, Spinner } from "@/components/ui";
+import { Button, Spinner, Tooltip } from "@/components/ui";
 import {
-  TransferEntryRow,
+  TransferRows,
+  transferListRows,
   useDiscardPartialConfirm,
-  useTransferSiblingNames,
+  useTransferHosts,
 } from "@/components/TransferQueue";
 import { useProjectedTransfers } from "@/store/useProjectedTransfers";
-import { useTransferControls } from "@/hooks/useTransferControls";
+import { isTerminalTransferState, type TransferEntry } from "@/types/transfer";
 import type { RemoteDesktopFilesStatus } from "@/hooks/useRemoteDesktopFiles";
 import { routeCarrier, unavailableCopy } from "./fileTransfer";
 import { RemoteDesktopUploadFolderDialog } from "./RemoteDesktopUploadFolderDialog";
@@ -32,6 +33,14 @@ interface RemoteDesktopFilesProps {
   onClose: () => void;
   /** Where focus returns when the popover closes: the toolbar's Files button (#6593). */
   returnFocusRef?: RefObject<HTMLElement | null>;
+}
+
+/** The rows of `queue` that belong to the session `sessionId`. */
+function sessionTransfers(
+  queue: Record<string, TransferEntry>,
+  sessionId: string
+): Record<string, TransferEntry> {
+  return Object.fromEntries(Object.entries(queue).filter(([, t]) => t.sessionId === sessionId));
 }
 
 /** The route line or the reason there is none, per channel state. */
@@ -101,8 +110,10 @@ function RouteStatus({
  * The toolbar's Files popover:
  * the route line (folder · file host · carrier — the trust statement),
  * **Upload files…**, **Upload to folder…**, **Browse remote files** (the File
- * Browser on the same side channel, #4193) and this session's transfers,
- * mirrored from the Transfers queue with the same rows and controls.
+ * Browser on the same side channel, #4193) and this session's transfers:
+ * the Transfers panel's own list in its compact form (#9287), so a dropped
+ * folder is one folder row and a failed row comes first, with **Clear
+ * finished** for this session's rows.
  */
 export function RemoteDesktopFiles({
   sessionId,
@@ -116,11 +127,19 @@ export function RemoteDesktopFiles({
 }: RemoteDesktopFilesProps) {
   const [folderOpen, setFolderOpen] = useState(false);
   const { queue } = useProjectedTransfers();
-  const { handlePause, handleResume, handleCancel, handleRetry } = useTransferControls();
-  // Remove asks before discarding a large partial (#9200).
-  const { requestRemove, dialog: discardDialog } = useDiscardPartialConfirm(queue);
-  const transfers = Object.values(queue).filter((t) => t.sessionId === sessionId);
-  const transferNames = useTransferSiblingNames(transfers);
+  const sessionQueue = useMemo(() => sessionTransfers(queue, sessionId), [queue, sessionId]);
+  const transfers = useMemo(() => Object.values(sessionQueue), [sessionQueue]);
+  const rows = useMemo(() => transferListRows(transfers), [transfers]);
+  const { hostOf } = useTransferHosts(transfers);
+  // Remove and Clear finished ask before discarding a large partial (#9200);
+  // Clear finished leaves other sessions' rows alone (#9287).
+  const {
+    requestRemove,
+    requestRemoveAll,
+    requestClearFinished,
+    dialog: discardDialog,
+  } = useDiscardPartialConfirm(sessionQueue, { scoped: true });
+  const hasFinished = transfers.some((t) => isTerminalTransferState(t.state));
   const ready = files.status === "ready";
 
   return (
@@ -171,25 +190,34 @@ export function RemoteDesktopFiles({
           <span className="rd-files__hint">download</span>
         </Button>
       </div>
-      {transfers.length > 0 && (
-        <div
-          className="rd-files__transfers transfer-grid transfer-grid--compact"
-          data-testid="remote-desktop-files-transfers"
-        >
-          {transfers.map((t) => (
-            <TransferEntryRow
-              key={t.id}
-              entry={t}
-              compact
-              siblingNames={transferNames}
-              onPause={handlePause}
-              onResume={handleResume}
-              onCancel={handleCancel}
-              onRetry={handleRetry}
-              onRemove={requestRemove}
-            />
-          ))}
-        </div>
+      {rows.length > 0 && (
+        <>
+          <TransferRows
+            rows={rows}
+            compact
+            hostOf={hostOf}
+            onRemove={requestRemove}
+            onRemoveAll={requestRemoveAll}
+            className="rd-files__transfers transfer-grid transfer-grid--compact"
+            testId="remote-desktop-files-transfers"
+          />
+          <div className="rd-files__transfers-footer">
+            <Tooltip
+              content="Remove this session's transfers that are no longer running"
+              side="top"
+            >
+              <Button
+                variant="secondary"
+                size="xs"
+                disabled={!hasFinished}
+                data-testid="remote-desktop-files-clear-finished"
+                onClick={requestClearFinished}
+              >
+                Clear finished
+              </Button>
+            </Tooltip>
+          </div>
+        </>
       )}
       {ready && (
         <RemoteDesktopUploadFolderDialog

@@ -13,6 +13,7 @@ import type { TabStatus } from "@/utils/tabStatus";
 import { useAppStore } from "@/store/appStore";
 import { actionLabel } from "@/services/actionLabel";
 import { getActionAccelerator } from "@/services/keybindings";
+import { offReasonOf } from "@/test/offReason";
 
 vi.mock("@dnd-kit/sortable", () => ({
   useSortable: () => ({
@@ -225,8 +226,12 @@ describe("Maximize panel in the tab menu (#8864)", () => {
 describe("the tab menu's Text size submenu (#8835, #8978)", () => {
   afterEach(() => act(() => useAppStore.getState().setTabTextSize("t1", null)));
 
+  // The row's own words: without its shortcut and an off row's reason (#9023).
   const label = (id: string) =>
-    q(id)!.textContent!.replace(q(id)!.querySelector(".ui-menu__shortcut")?.textContent ?? "", "");
+    [".ui-menu__shortcut", ".ui-menu__off-reason"].reduce(
+      (text, part) => text.replace(q(id)!.querySelector(part)?.textContent ?? "", ""),
+      q(id)!.textContent!
+    );
   const openTextSize = () => act(() => q("tab-context-text-size")!.click());
   const ROWS = ["tab-context-text-bigger", "tab-context-text-smaller", "tab-context-text-reset"];
 
@@ -255,6 +260,8 @@ describe("the tab menu's Text size submenu (#8835, #8978)", () => {
     );
     // Nothing to reset while the tab follows the setting: Reset is disabled, not hidden.
     expect(q("tab-context-text-reset")!.getAttribute("aria-disabled")).toBe("true");
+    // Off with a reason (#9023): still reachable, and it says why.
+    expect(offReasonOf(q("tab-context-text-reset"))).toBe("Already at the text size in Settings");
     expect(q("tab-context-text-bigger")!.hasAttribute("aria-disabled")).toBe(false);
   });
 
