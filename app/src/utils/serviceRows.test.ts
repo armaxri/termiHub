@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ServiceHealth, ServiceKind, ServiceModel } from "./serviceModel";
 import {
   serviceRowKey,
+  serviceRowLevel,
   serviceRows,
   standaloneServiceName,
   standaloneServiceNames,
@@ -44,9 +45,10 @@ const show = (rows: ServiceRow[]) =>
       case "group":
         return `${row.kind} ${row.shown === undefined ? "" : `${row.shown} of `}${row.models.length}${row.open ? "" : " closed"}`;
       case "agent":
-        return `agent ${row.name} ${row.models.length}`;
+        return `agent ${row.name} ${row.models.length}${row.open ? "" : " closed"}`;
       case "service":
-        return `${row.underAgent ? "> " : ""}${row.entry.model.id}`;
+        // A dot for each level below its group's line.
+        return `${".".repeat(serviceRowLevel(row) - 2)}${row.underAgent ? "> " : ""}${row.entry.model.id}`;
     }
   });
 
@@ -124,34 +126,84 @@ describe("the order", () => {
       entry("parent"),
       entry("hop", { parent: "parent", health: "error" }),
     ];
-    expect(rows(pair)).toEqual(["tunnel 3", "parent", "hop", "ok"]);
-    expect(rows(pair, { only: "error" })).toEqual(["tunnel 2 of 3", "parent", "hop"]);
+    expect(rows(pair)).toEqual(["tunnel 3", "parent", ".hop", "ok"]);
+    expect(rows(pair, { only: "error" })).toEqual(["tunnel 2 of 3", "parent", ".hop"]);
   });
 });
 
 describe("an offline agent", () => {
-  it("gets one line when it has several services here", () => {
+  it("gets one line inside its group, after the group's own services (#9279)", () => {
     const entries = [
       entry("a", { away: "x", health: "notKnown" }),
       entry("mid", { health: "running" }),
       entry("b", { away: "x", health: "waiting" }),
       entry("lone", { away: "y", health: "notKnown" }),
     ];
-    expect(rows(entries)).toEqual(["agent Agent x 2", "> a", "> b", "tunnel 2", "lone", "mid"]);
+    expect(rows(entries)).toEqual(["tunnel 4", "lone", "mid", "agent Agent x 2", ".> a", ".> b"]);
   });
 
-  it("has the services of both kinds under that line", () => {
+  it("stands in each group it has services in", () => {
     const entries = [
       entry("a", { away: "x", health: "error" }),
       entry("other", { health: "error" }),
       entry("s", { away: "x", kind: "fileServer" }),
     ];
-    expect(rows(entries)).toEqual(["agent Agent x 2", "> a", "> s", "tunnel 1", "other"]);
-    expect(rows(entries, { only: "error" })).toEqual([
-      "agent Agent x 2",
-      "> a",
-      "tunnel 1 of 1",
+    expect(rows(entries)).toEqual([
+      "tunnel 2",
       "other",
+      "agent Agent x 1",
+      ".> a",
+      "fileServer 1",
+      "agent Agent x 1",
+      ".> s",
+    ]);
+    expect(rows(entries, { only: "error" })).toEqual([
+      "tunnel 2 of 2",
+      "other",
+      "agent Agent x 1",
+      ".> a",
+    ]);
+  });
+
+  it("can be closed, in every group at once, and opens for what was asked for", () => {
+    const entries = [
+      entry("a", { away: "x", health: "error" }),
+      entry("b", { away: "x" }),
+      entry("s", { away: "x", kind: "fileServer" }),
+      entry("here"),
+    ];
+    const closed = new Set(["agent x"]);
+    expect(rows(entries, { closed })).toEqual([
+      "tunnel 3",
+      "here",
+      "agent Agent x 2 closed",
+      "fileServer 1",
+      "agent Agent x 1 closed",
+    ]);
+    expect(rows(entries, { closed, query: "name b" })).toEqual([
+      "tunnel 3",
+      "agent Agent x 2",
+      ".> b",
+    ]);
+    // A closed group hides its agent too.
+    expect(rows(entries, { closed: new Set(["tunnel"]) })).toEqual([
+      "tunnel 3 closed",
+      "fileServer 1",
+      "agent Agent x 1",
+      ".> s",
+    ]);
+  });
+
+  it("orders several agents by name", () => {
+    const entries = [
+      entry("z1", { away: "z" }),
+      entry("z2", { away: "z" }),
+      entry("m1", { away: "m" }),
+      entry("m2", { away: "m" }),
+    ];
+    expect(rows(entries).filter((row) => row.startsWith("agent"))).toEqual([
+      "agent Agent m 2",
+      "agent Agent z 2",
     ]);
   });
 
@@ -167,18 +219,27 @@ describe("an offline agent", () => {
       entry("here"),
       stoppedThere("s", "fileServer"),
     ];
-    expect(rows(entries)).toEqual(["agent Agent x 3", "> a", "> b", "> s", "tunnel 1", "here"]);
+    expect(rows(entries)).toEqual([
+      "tunnel 3",
+      "here",
+      "agent Agent x 2",
+      ".> a",
+      ".> b",
+      "fileServer 1",
+      "agent Agent x 1",
+      ".> s",
+    ]);
     // An agent that is not offline keeps its services in their kinds.
     expect(rows([stoppedThere("b"), stoppedThere("c")])).toEqual(["tunnel 2", "b", "c"]);
   });
 
-  it("does not take the hop, which runs on this computer", () => {
+  it("does not take the hop, which runs on this computer, but keeps it with its parent", () => {
     const entries = [
       entry("p", { away: "x" }),
       entry("hop", { parent: "p" }),
       entry("q", { away: "x" }),
     ];
-    expect(rows(entries)).toEqual(["agent Agent x 3", "> p", "hop", "> q"]);
+    expect(rows(entries)).toEqual(["tunnel 3", "agent Agent x 3", ".> p", "..hop", ".> q"]);
   });
 });
 
@@ -233,7 +294,9 @@ it("every row has its own key", () => {
   const keys = serviceRows({ entries, query: "", only: null, closed: new Set() }).map(
     serviceRowKey
   );
-  expect(new Set(keys).size).toBe(5);
+  // Two group lines, the agent's line in each, and four services.
+  expect(keys).toHaveLength(8);
+  expect(new Set(keys).size).toBe(8);
 });
 
 /** #8789: out of its list, a hop is named after its parent, as the Quit dialog does. */

@@ -478,7 +478,9 @@ its words are in `serviceModel.ts`. Rules for them
   word Cancel. Two actions never share a name; one that was pressed is not offered again.
 - The **New menu asks what it is for** ("Reach something through a server"), with an example and the
   technical name under it. The search finds all of these words.
-- An **offline agent** with several services is said once, with all of them, whatever kind they are.
+- An **offline agent** with several services gets one line inside each group it has services in,
+  after the group's own services. The line opens and closes like a group, and every row under it
+  still says its state ("Offline", with why and Connect agent).
 - A **group's line says its problems**, also while it is closed; only without any it says how many run,
   and not when the list's counts already say it for the same services. With one group the counts
   above the list are not shown (#6320), unless one of them filters.

@@ -107,8 +107,10 @@ describe("the fix of each cause (#7874)", () => {
     expect(serviceFix(tunnelWith("error", "agentOffline", host))?.id).toBe("connectAgent");
     // Keep running is that row's button already.
     expect(serviceFix(tunnelWith("stopping", "agentOffline", host))).toBeUndefined();
-    // Under the agent's line, which connects it, the row has no fix of its own.
-    expect(serviceFix(withoutAgent(tunnelWith("error", "agentOffline", host)))).toBeUndefined();
+    // Under the agent's line it keeps that fix, as a lone row (#9279).
+    expect(serviceFix(withoutAgent(tunnelWith("error", "agentOffline", host)))?.id).toBe(
+      "connectAgent"
+    );
   });
 
   it("the same for a file server", () => {
