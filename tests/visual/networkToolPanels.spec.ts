@@ -712,6 +712,8 @@ for (const viewport of WINDOWS) {
         expect(runOn!.y).toBeLessThan(url!.y);
         await expectFailureGlyph(page);
         await expect(page.locator(".network-panel__error")).toHaveCount(0);
+        // No second empty state under the notice, the sidebar's is the one (#9094).
+        await expect(page.locator(id("http-monitor-empty"))).toHaveCount(0);
         await shot(page, "http-monitor--error");
       });
     });

@@ -38,21 +38,22 @@ const STATES = {
   sidebar: "Which monitors check, from where, and which do not right now?",
   "sidebar--failed":
     "A monitor stopped after its check failed and one still down: each says why under its row, at rest, with Edit… (and Start once stopped); Stopped differs from Down. An overdue one says since when it has not checked, in the warning tone.",
-  panel: "The monitor page with one open: its actions on its header, and why it does not check.",
+  panel:
+    "The monitor page with one open: its state and actions on its header, and why it does not check.",
   "panel--new":
     "A new monitor's draft: its own heading and Save and start, the URL on a row of its own.",
   "panel--edit":
-    "A saved monitor in the form: titled by its name, Cancel and Save and restart while it runs.",
+    "A saved monitor in the form: titled by its name, Cancel and Save and restart while it runs; its header offers no Edit that would reset the draft.",
   "panel--set-up-again":
-    "termiHub cannot read where one runs: set it up again, choosing where it runs.",
+    "termiHub cannot read where one runs: set it up again, choosing where it runs; the form is headed for what it does.",
   "alert--down":
     "A monitor went down while another view is open: a named toast with Open, and a count on Network tools.",
   "delete--undo":
     "A monitor deleted from its row's menu: gone from the list, a toast naming its checks with Undo.",
   "panel--open-down":
-    "A Down monitor opened from the sidebar: its checks on top, the New monitor form folded; its 503 checks marked failed on the chart and in Recent checks.",
+    "A Down monitor opened from the sidebar: its checks on top with its state, Down, beside its name, the New monitor form folded; its 503 checks marked failed on the chart and in Recent checks.",
   "panel--edit-saved":
-    "An edit saved: the form folded behind New monitor, the edited monitor's checks in view.",
+    "An edit saved: the form folded behind New monitor, the edited monitor's checks in view, its header saying it is Stopped.",
   "panel--new-saved":
     "A new monitor saved and started: the form folded behind New monitor, its checks in view.",
 } as const;
@@ -430,6 +431,8 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("http-monitor-start"))).toHaveText("Save and restart");
         await expect(page.locator(id("http-monitor-save"))).toHaveCount(0);
         await expect(page.locator(id("http-monitor-edit-cancel"))).toBeVisible();
+        // It is in the form: the header has no Edit that would reset it (#9093).
+        await expect(page.locator(id("http-monitor-edit"))).toHaveCount(0);
         await page.locator(id("http-monitor-title")).scrollIntoViewIfNeeded();
         await shot(page, "panel--edit", ".network-panel");
       });
@@ -451,6 +454,12 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("http-monitor-reason"))).toContainText("Connection refused");
         await expect(page.locator(id("http-monitor-actions"))).toHaveText(
           /^Edit\s*Start\s*Delete$/
+        );
+        // Its state in its row's word (#9093); Start named Start (WCAG 2.5.3).
+        await expect(page.locator(id("http-monitor-state"))).toHaveText("Stopped");
+        await expect(page.locator(id("http-monitor-resume"))).toHaveAttribute(
+          "aria-label",
+          "Start monitoring Shop health"
         );
         await page.locator(id("http-monitor-title")).scrollIntoViewIfNeeded();
         await shot(page, "panel--edit-saved", ".network-panel");
@@ -485,9 +494,11 @@ for (const viewport of WINDOWS) {
         await page.locator(id("monitor-step-setUpAgain-cloud")).click();
         await expect(page.locator(id("http-monitor-url"))).toHaveValue("https://status.cloud/");
         // A repair screen: what it repairs, where it runs still to choose (round 2).
-        await expect(page.locator(id("http-monitor-title"))).toHaveText(
+        // The form says what it does; the page keeps its name (#9094).
+        await expect(page.locator(id("http-monitor-form-title"))).toHaveText(
           "Set up status.cloud again"
         );
+        await expect(page.locator(id("http-monitor-title"))).toHaveText("HTTP monitor");
         await expect(page.locator(id("http-monitor-run-location"))).toHaveAttribute(
           "data-value",
           ""
@@ -518,6 +529,11 @@ for (const viewport of WINDOWS) {
         await row("down").click();
         await expect(page.locator(id("http-monitor-displayed-title"))).toContainText("Shop");
         await expect(page.locator(".tab", { hasText: "HTTP monitor" })).toHaveCount(1);
+        // The header says Down beside its row's failure mark (#9093).
+        await expect(page.locator(id("http-monitor-state-word"))).toHaveText("Down");
+        await expect(
+          page.locator(`${id("http-monitor-state-mark")} svg[data-icon=failure]`)
+        ).toHaveCount(1);
         // #8206: a monitor that is down draws the failure mark, never the warning triangle.
         const down = page.locator(id("monitor-marker-down"));
         await expect(down).toHaveClass(/tree-row-mark--error/);

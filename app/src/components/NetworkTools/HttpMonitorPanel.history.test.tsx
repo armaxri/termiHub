@@ -158,9 +158,7 @@ describe("HttpMonitorPanel — persisted check history (#3462)", () => {
     await openMonitor("mon-1");
 
     await act(async () => {
-      container
-        .querySelector<HTMLButtonElement>('[aria-label="Resume monitoring https://example.com"]')!
-        .click();
+      container.querySelector<HTMLButtonElement>('[data-testid="http-monitor-resume"]')!.click();
     });
     await flush();
 

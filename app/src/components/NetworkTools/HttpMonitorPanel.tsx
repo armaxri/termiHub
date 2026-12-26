@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from "react";
-import { Plus, RefreshCw } from "lucide-react";
-import { Button, Tooltip, toast, EmptyState, InlineStatus } from "@/components/ui";
+import { Plus } from "lucide-react";
+import { Button, toast, InlineStatus } from "@/components/ui";
 import { parseBackendError } from "@/utils/backendErrorCode";
 import { useAutofocusSelect } from "@/hooks/useAutofocusSelect";
 import { useAppStore } from "@/store/appStore";
@@ -27,6 +27,8 @@ import {
 } from "./HttpMonitorFailure";
 import { HttpMonitorOpenActions } from "./HttpMonitorOpenActions";
 import { HttpMonitorOpenReason } from "./HttpMonitorOpenReason";
+import { HttpMonitorOpenState } from "./HttpMonitorOpenState";
+import { useMonitorNow } from "./useSidebarMonitors";
 import {
   HttpMonitorEditor,
   monitorTitle,
@@ -87,6 +89,10 @@ export function HttpMonitorPanel() {
   // A deleted monitor leaves the list at once; Undo brings it back (#6831).
   const shownMonitors = useShownMonitors(monitors);
   const setHttpMonitors = useAppStore((s) => s.setHttpMonitors);
+  // The live list the sidebar keeps current on every check (#9093): the open
+  // monitor's state on the header reads it, so it moves as its row does.
+  const liveMonitors = useAppStore((s) => s.httpMonitors);
+  const now = useMonitorNow();
   const [history, setHistory] = useState<HttpCheckResult[]>([]);
   const [activeMonitorId, setActiveMonitorId] = useState<string | null>(null);
   // The last failed action (#8434): its own heading, the raw text and a Retry.
@@ -236,8 +242,6 @@ export function HttpMonitorPanel() {
           },
     [mode, monitors]
   );
-  const repairing = shownMode.kind === "repair" ? shownMode.monitor : null;
-
   /** Make the form a blank new monitor's again (after a save, or leaving "set up again"). */
   const resetDraft = useCallback(() => {
     setFailure(null);
@@ -528,7 +532,9 @@ export function HttpMonitorPanel() {
   // Tear the listener down on unmount.
   useEffect(() => stopListening, [stopListening]);
 
-  const activeMonitor = shownMonitors.find((m) => m.config.id === activeMonitorId);
+  const listedActive = shownMonitors.find((m) => m.config.id === activeMonitorId);
+  const activeMonitor =
+    listedActive && (liveMonitors.find((m) => m.config.id === activeMonitorId) ?? listedActive);
   const activeHost = activeMonitor ? hostChoice(activeMonitor.config.host) : undefined;
   // What the open monitor's header offers (#7955). A monitor missing from the
   // list was just started (the list refresh is still in flight): Stop only.
@@ -554,22 +560,9 @@ export function HttpMonitorPanel() {
       <form className="network-panel" data-testid="http-monitor-panel">
         <NetworkPanelHeader
           titleTestId="http-monitor-title"
-          title={
-            repairing
-              ? tf("monitor.repair.title", { name: monitorTitle(repairing) })
-              : "HTTP monitor"
-          }
-          actions={
-            <Tooltip content="Refresh monitor list" side="bottom">
-              <Button
-                variant="ghost"
-                size="sm"
-                icon={<RefreshCw size={ICON_SIZE.sm} />}
-                onClick={loadMonitors}
-                aria-label="Refresh monitor list"
-              />
-            </Tooltip>
-          }
+          title="HTTP monitor"
+          // No Refresh (#9094): the page lists no monitors, and the sidebar's
+          // list is live (#8180); each action here reloads it.
         />
 
         {!folded ? (
@@ -614,10 +607,23 @@ export function HttpMonitorPanel() {
             intervalMs={activeMonitor?.config.intervalMs}
             onExport={handleExport}
             title={activeMonitor ? monitorTitle(activeMonitor) : (saved?.name ?? "")}
+            state={
+              activeMonitor &&
+              activeHost && (
+                <HttpMonitorOpenState
+                  monitor={activeMonitor}
+                  now={now}
+                  host={activeHost}
+                  agentConnected={activeAgent?.connectionState === "connected"}
+                />
+              )
+            }
             actions={
               <HttpMonitorOpenActions
                 monitor={activeMonitor}
                 runs={activeRuns}
+                // It is in the form already: Edit would reset the draft (#9093).
+                inForm={mode.kind !== "new" && mode.monitor.config.id === activeMonitorId}
                 onEdit={() => handleEdit(activeMonitorId)}
                 onPause={() => handlePauseMonitor(activeMonitorId)}
                 onResume={() => handleResumeMonitor(activeMonitorId)}
@@ -640,15 +646,8 @@ export function HttpMonitorPanel() {
           />
         )}
 
-        {/* The sidebar is the one list of monitors (#7955). */}
-
-        {shownMonitors.length === 0 && !activeMonitorId && (
-          <EmptyState
-            variant="panel"
-            title="No monitors yet. Enter a URL above and click “Save and start”."
-            data-testid="http-monitor-empty"
-          />
-        )}
+        {/* The sidebar is the one list of monitors (#7955), and its shared
+            empty state the one first-use state (#9094). */}
       </form>
       {monitorDelete.dialog}
     </>

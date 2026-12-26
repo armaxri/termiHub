@@ -22,6 +22,20 @@ import { clock } from "@/utils/clock";
 const STALENESS_TICK_MS = 5_000;
 
 /**
+ * A "now" that advances on a fixed cadence, so ages age and overdue monitors
+ * surface without a check event: the sidebar rows and the monitor page's state
+ * (#9093) read the same one.
+ */
+export function useMonitorNow(): number {
+  const [now, setNow] = useState(() => clock.now());
+  useEffect(() => {
+    const id = clock.setInterval(() => setNow(clock.now()), STALENESS_TICK_MS);
+    return () => clock.clearInterval(id);
+  }, []);
+  return now;
+}
+
+/**
  * The sidebar's live monitor list: loads the monitors, refetches on every
  * check and agent change, ticks "now" for ages, and stops, pauses and resumes
  * a monitor with a retrying failure toast.
@@ -32,7 +46,7 @@ export function useSidebarMonitors() {
   // A ticking "now" so relative ages and the overdue flag refresh on their own
   // between check events — otherwise a long-interval monitor's dot would stay a
   // stale "up" until the next poll.
-  const [now, setNow] = useState(() => clock.now());
+  const now = useMonitorNow();
 
   // Load monitors on mount.
   const refreshMonitors = useCallback(async () => {
@@ -78,13 +92,6 @@ export function useSidebarMonitors() {
       unlistenChanged?.();
     };
   }, [refreshMonitors]);
-
-  // Advance "now" on a fixed cadence so ages age and overdue monitors surface
-  // without needing a check event to arrive.
-  useEffect(() => {
-    const id = clock.setInterval(() => setNow(clock.now()), STALENESS_TICK_MS);
-    return () => clock.clearInterval(id);
-  }, []);
 
   const handleStopMonitor = useCallback(
     async (id: string) => {
