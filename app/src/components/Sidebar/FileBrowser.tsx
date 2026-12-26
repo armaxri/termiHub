@@ -1,5 +1,4 @@
 import { useCallback, useState, useEffect, useRef, useMemo } from "react";
-import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
 import {
   Upload,
   FolderPlus,
@@ -16,7 +15,6 @@ import {
   Copy,
   Scissors,
   ClipboardPaste,
-  ExternalLink,
   FolderInput,
 } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
@@ -41,9 +39,6 @@ import {
   ContextMenuTrigger,
   MenuItem,
   MenuSeparator,
-  MenuSub,
-  MenuSubContent,
-  MenuSubTrigger,
   useMenuAfterClose,
 } from "@/components/ui";
 import { TransferSummaryChip } from "@/components/TransferQueue";
@@ -164,6 +159,12 @@ import {
 import { parentDir } from "@/utils/paths";
 import { hasBinaryExtension } from "@/utils/fileTextProbe";
 import { showFileInFolder } from "@/utils/showFileInFolder";
+import {
+  FileCopyTextSubmenu,
+  ShowInFileManagerItem,
+  copyFileText,
+  showEntryInFileManager,
+} from "./FileEntryMenuRows";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { SERVICE_KIND_ICONS } from "@/utils/serviceKindIcons";
@@ -309,13 +310,12 @@ export function FileMenuItems({
       )}
       {entry.isDirectory && onShareVia && (
         <>
-          <MenuItem
-            disabled={blocked("openInExplorer")}
+          <ShowInFileManagerItem
+            entry={entry}
+            local
             onSelect={() => onContextAction(entry, "openInExplorer")}
-            data-testid={`${testIdPrefix}-open-in-explorer`}
-          >
-            <ExternalLink size={ICON_SIZE.sm} /> {fileManagerActionLabel()}
-          </MenuItem>
+            testIdPrefix={testIdPrefix}
+          />
           {vscodeAvailable && (
             <MenuItem
               disabled={blocked("openFolderVscode")}
@@ -364,15 +364,15 @@ export function FileMenuItems({
         </MenuItem>
       )}
       {/* A local file is opened with its app from its folder (#8933): the
-          folder rows' item, worded for the platform. */}
-      {!entry.isDirectory && local && (
-        <MenuItem
-          disabled={blocked("openInExplorer")}
+          folder rows' item, worded for the platform, shared with the
+          transfer panes (#8998). */}
+      {!entry.isDirectory && (
+        <ShowInFileManagerItem
+          entry={entry}
+          local={local}
           onSelect={() => onContextAction(entry, "openInExplorer")}
-          data-testid={`${testIdPrefix}-open-in-explorer`}
-        >
-          <ExternalLink size={ICON_SIZE.sm} /> {fileManagerActionLabel()}
-        </MenuItem>
+          testIdPrefix={testIdPrefix}
+        />
       )}
       <MenuSeparator />
       <MenuItem
@@ -419,26 +419,14 @@ export function FileMenuItems({
         <MEANING_ICONS.duplicate size={ICON_SIZE.sm} /> Copy to…
       </MenuItem>
       {/* Copy name and Copy path share one row (#8933), so the menu fits the
-          minimum window with Delete in view. */}
-      <MenuSub>
-        <MenuSubTrigger
-          icon={<MEANING_ICONS.copyName size={ICON_SIZE.sm} />}
-          data-testid={`${testIdPrefix}-copy-text`}
-        >
-          Copy as text
-        </MenuSubTrigger>
-        <MenuSubContent sideOffset={4} data-testid={`${testIdPrefix}-copy-text-menu`}>
-          <CopyNameMenuItem
-            onSelect={() => onContextAction(entry, "copyName")}
-            testIdPrefix={testIdPrefix}
-          />
-          <CopyPathMenuItem
-            entry={entry}
-            onSelect={() => onContextAction(entry, "copyPath")}
-            testIdPrefix={testIdPrefix}
-          />
-        </MenuSubContent>
-      </MenuSub>
+          minimum window with Delete in view; the transfer panes draw the
+          same row (#8998). */}
+      <FileCopyTextSubmenu
+        entry={entry}
+        onCopyName={() => onContextAction(entry, "copyName")}
+        onCopyPath={() => onContextAction(entry, "copyPath")}
+        testIdPrefix={testIdPrefix}
+      />
       <MenuSeparator />
       <MenuItem
         disabled={changesBlocked || blocked("rename")}
@@ -496,68 +484,6 @@ export function FileMenuItems({
         testIdPrefix={testIdPrefix}
       />
     </>
-  );
-}
-
-/**
- * "Copy name" of a file row's menu. The sidebar file browser and each
- * transfer-view pane render this one item (#8390), so both menus share its
- * label, glyph and test id (`<prefix>-copy-name`).
- */
-export function CopyNameMenuItem({
-  onSelect,
-  testIdPrefix,
-}: {
-  onSelect: () => void;
-  testIdPrefix: string;
-}) {
-  return (
-    <MenuItem onSelect={onSelect} data-testid={`${testIdPrefix}-copy-name`}>
-      <MEANING_ICONS.copyName size={ICON_SIZE.sm} /> Copy name
-    </MenuItem>
-  );
-}
-
-/**
- * "Copy path" of a file row's menu, shared like {@link CopyNameMenuItem}
- * (#8390). Disabled for an entry whose path is not valid UTF-8 text (#7735).
- */
-export function CopyPathMenuItem({
-  entry,
-  onSelect,
-  testIdPrefix,
-}: {
-  entry: FileEntry;
-  onSelect: () => void;
-  testIdPrefix: string;
-}) {
-  return (
-    <MenuItem
-      disabled={undecodableBlocks(entry, "copyPath")}
-      onSelect={onSelect}
-      data-testid={`${testIdPrefix}-copy-path`}
-    >
-      <MEANING_ICONS.copyPath size={ICON_SIZE.sm} /> Copy path
-    </MenuItem>
-  );
-}
-
-/**
- * Put a file's name or path on the clipboard and say so (#8390): the one copy
- * routine behind the sidebar file browser's and the transfer panes' Copy name
- * and Copy path. `text` is already in the form to hand on (see `toDisplayPath`).
- */
-export function copyFileText(kind: "name" | "path", text: string): Promise<void> {
-  return (
-    writeClipboard(text)
-      // toast-policy: no-in-place-surface — the text is on the clipboard
-      .then(() => {
-        toast.success(kind === "name" ? "Copied name" : "Copied path");
-      })
-      .catch((err: unknown) => {
-        frontendLog("file_browser", `Copy ${kind} failed: ${errorMessage(err)}`);
-        toast.failure({ title: `Couldn't copy ${kind}`, reason: err });
-      })
   );
 }
 
@@ -1685,17 +1611,7 @@ export function FileBrowser() {
         case "openInExplorer":
           // Local-only: open the OS-native file manager at this folder, or at
           // a file's folder so it can be opened with its app (#8933).
-          if (!entry.isDirectory) {
-            void showFileInFolder(entry.path, entry.name);
-            break;
-          }
-          localOpenFolder(entry.path).catch((err: unknown) => {
-            frontendLog("file_browser", `Open in file manager failed: ${errorMessage(err)}`);
-            toast.failure({
-              title: `Couldn't open ${quoteName(entry.name)} in the file manager`,
-              reason: err,
-            });
-          });
+          void showEntryInFileManager(entry);
           break;
         case "openFolderVscode":
           // Local-only: open this folder as a VS Code workspace (`code <dir>`).
