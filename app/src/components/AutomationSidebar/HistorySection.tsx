@@ -171,6 +171,9 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
     );
     toggle?.scrollIntoView?.({ block: "nearest" });
     toggle?.focus();
+    // Asked from a toast's link (#9162), focus leaving the toast stack is handed
+    // back to what had it before the toast; it hands back once, so ask again.
+    if (toggle && document.activeElement !== toggle) toggle.focus();
   }, []);
   const handleShowRun = useCallback(
     (runId: string) => {
@@ -190,6 +193,21 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
     focusRun(reveal);
     setReveal(null);
   }, [reveal, shownRunIds, focusRun]);
+
+  // The run a toast's History link or a terminal's mark asked for (#9162):
+  // opened in the one expanded set and focused, as a caller link's run is. One
+  // the History does not hold (yet) waits for its record; one it no longer
+  // holds leaves the History on the automation's runs, nothing opened.
+  const historyReveal = useAutomationSections((s) => s.historyReveal);
+  const clearHistoryReveal = useAutomationSections((s) => s.clearHistoryReveal);
+  useEffect(() => {
+    if (!open || historyReveal === null || !knownRunIds.has(historyReveal.runId)) return;
+    const { runId } = historyReveal;
+    clearHistoryReveal();
+    setExpanded((prev) => new Set(prev).add(runId));
+    setReveal(runId);
+    if (!shownRunIds.has(runId)) onFilterChange(null);
+  }, [open, historyReveal, knownRunIds, shownRunIds, clearHistoryReveal, onFilterChange]);
 
   const clear = useCallback(
     async (of: { runIds?: string[]; automationId: string | null }) => {

@@ -47,6 +47,8 @@ export interface AutomationEventDetail {
   step?: FailedStep;
   /** For Run again…: the terminals to pick, the ones a run failed in (#8583). */
   targetTabIds?: string[];
+  /** For the History: the run to open and focus there (#9162). */
+  runId?: string;
 }
 
 function ask(
@@ -130,18 +132,21 @@ export interface FailedRunOffer {
    * them (#8583).
    */
   targets?: readonly string[];
+  /** Its record in the History, which the History link opens (#9162). */
+  runId?: string;
 }
 
 /**
  * The **History** link of a run's toast (#6026): the Automations view with the
  * automation's runs, where each run offers its editor at the failed step, Run
- * again… and Show output.
+ * again… and Show output. With the run's record, `runId`, the History scrolls
+ * to that run, opens it and focuses its row (#9162).
  */
-export function automationHistoryLink(automationId: string): ToastAction {
+export function automationHistoryLink(automationId: string, runId?: string): ToastAction {
   return {
     label: "History",
     testId: "automation-failed-history",
-    onClick: () => ask(SHOW_AUTOMATION_RUNS_EVENT, automationId),
+    onClick: () => ask(SHOW_AUTOMATION_RUNS_EVENT, automationId, runId ? { runId } : {}),
   };
 }
 
@@ -163,6 +168,7 @@ export function failedRunActions(
     step,
     fixInStep = false,
     targets,
+    runId,
   } = typeof offer === "boolean" ? { again: offer } : offer;
   const edit = {
     label: editStepLabel(step),
@@ -185,6 +191,6 @@ export function failedRunActions(
     link:
       again && fixInStep && step
         ? { ...edit, testId: "automation-failed-edit-step" }
-        : automationHistoryLink(automationId),
+        : automationHistoryLink(automationId, runId),
   };
 }
