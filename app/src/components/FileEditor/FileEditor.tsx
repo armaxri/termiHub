@@ -50,6 +50,7 @@ import { useEditorFontOptions } from "./editorFont";
 import { SaveGuardDialog, type SaveGuardKind } from "./SaveGuardDialog";
 import { fileLocation, isFileGoneFailure } from "./externalChange";
 import { readOnlyRoute, saveWithSudoTitle } from "./readOnly";
+import { closeSaveBlocked } from "./closeSaveBlocked";
 import { EditorLoadError } from "./EditorLoadError";
 import { EditorBinaryFile } from "./EditorBinaryFile";
 import { EditorAdvisoryNotice, FTP_EDIT_LIMITS, type EditorAdvisory } from "./EditorAdvisoryNotice";
@@ -2082,6 +2083,14 @@ export function FileEditor({
     // tab open with its unsaved buffer and the error banner that says why.
   }, [pendingCloseRequest, setPendingCloseRequest, handleSave, closeTab]);
 
+  const closeSaveBlockedReason = closeSaveBlocked({
+    link,
+    linkDown: remoteLinkDown,
+    host: linkHost,
+    readOnlyCopy: readOnly === "copy",
+    encodingReadonly,
+  });
+
   // Which terminal path-link requests this editor takes (#8834, #8872).
   const revealKey = editorRevealKey(meta.filePath, meta.sessionBrowser?.sessionId);
 
@@ -2377,7 +2386,12 @@ export function FileEditor({
         name={meta.scratch ? undefined : fileName}
         onCancel={handleDialogCancel}
         onJustClose={handleDialogJustClose}
-        onSaveAndClose={handleDialogSaveAndClose}
+        // While Save is off, say why up front (#9231). A click keeps editing: a
+        // lost link still raises its banner with Reconnect and retry (#8663).
+        saveBlocked={closeSaveBlockedReason}
+        onSaveAndClose={
+          closeSaveBlockedReason && !remoteLinkDown ? handleDialogCancel : handleDialogSaveAndClose
+        }
       />
       <div className="file-editor__toolbar" data-exec-capable={execCapable}>
         <div className="file-editor__path">
