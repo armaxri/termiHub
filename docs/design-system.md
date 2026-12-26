@@ -523,7 +523,14 @@ Connections, Recent, Workspaces, Automations, Services, Network tools and Plugin
    every view too (#8576): Enter opens the top hit (each view passes `onActivateTopHit`, the same
    action as Enter on that row), ArrowDown moves to the first result (a tree row, or a plain row
    marked `data-sidebar-result`), Escape clears and then leaves the field, and Cmd/Ctrl+F anywhere
-   in the sidebar focuses it (bound by `Sidebar`, so a terminal keeps its find key).
+   in the sidebar focuses it (bound by `Sidebar`, so a terminal keeps its find key). Where a view
+   is short of height, the search folds to a search icon button (`foldable`, #9061): a click opens
+   the field and moves the focus into it, Escape or leaving it empty folds it back (the focus goes
+   to the icon), and a query keeps it open. The component marks the row folded; the view turns the
+   icon on in its CSS (`--sidebar-search-folded-field: none`,
+   `--sidebar-search-folded-toggle: inline-flex`). The stacked transfer panes use it, the icon at
+   the end of the path and action line; the File browser keeps the open field, as its narrow state
+   is short of width, not height.
 4. The content. Collapsible sections use the one section header (`SidebarSectionHeader`): one
    chevron, an optional hint and count, responsive actions, collapse wired with `aria-controls`, and
    the collapse state kept in one store for the app session (`sidebarSections.ts`). A Services
