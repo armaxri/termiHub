@@ -1734,6 +1734,15 @@ label[data-disabled] {
   color: var(--text-secondary);
 }
 /*
+ * A leading action at the left edge of the footer (#5825, #9049): Back in a
+ * stepped dialog, set apart from the dismiss and primary actions on the right.
+ * The actions stay direct children of the footer, so the row reads in DOM
+ * order — lead first, primary last — and never splits into nested groups.
+ */
+.ui-modal__foot > .ui-modal__foot-lead {
+  margin-right: auto;
+}
+/*
  * "3 more below" (#6599, #8420): a list that scrolls says so, since overlay
  * scrollbars hide it. In a dialog's footer it leads, at the left of the
  * actions; the fade above the footer alone read as a cut list.
