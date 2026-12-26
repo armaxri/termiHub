@@ -217,8 +217,11 @@ describe("folders open the file browser there", () => {
   it("reveals a file's folder and a folder itself", () => {
     revealTerminalFileTarget({ path: "/srv/app/src/main.rs", kind: "file", tabId: "t1" });
     expect(useFileBrowserRevealStore.getState().request?.path).toBe("/srv/app/src");
+    // The file is selected in its folder (#9234), as an editor tab's reveal does.
+    expect(useFileBrowserRevealStore.getState().request?.select).toBe("main.rs");
     revealTerminalFileTarget({ path: "/srv/app/src", kind: "dir", tabId: "t1" });
     expect(useFileBrowserRevealStore.getState().request?.path).toBe("/srv/app/src");
+    expect(useFileBrowserRevealStore.getState().request?.select).toBeUndefined();
     expect(useFileBrowserRevealStore.getState().request?.seq).toBe(2);
   });
 

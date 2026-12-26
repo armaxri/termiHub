@@ -225,3 +225,87 @@ describe("FileBrowser — terminal folder links (#8872)", () => {
     expect(lastListedPath()).toBe("/opt");
   });
 });
+
+/** The listing of `path`: a folder and two files, one of them `nginx.conf`. */
+function listingOf(path: unknown): FileEntry[] {
+  const dir = String(path);
+  return ["conf.d", "mime.types", "nginx.conf"].map((name) => ({
+    ...entry(name, name === "conf.d"),
+    path: `${dir === "/" ? "" : dir}/${name}`,
+  }));
+}
+
+/** Make a remote editor tab on session `sessionId` the active tab. */
+function seedRemoteEditor(sessionId: string) {
+  const tab: TerminalTab = {
+    id: "editor-1",
+    sessionId: null,
+    title: "nginx.conf",
+    connectionType: "local",
+    contentType: "editor",
+    config: { type: "local", config: {} },
+    panelId: "panel-1",
+    isActive: true,
+    editorMeta: {
+      filePath: "/etc/nginx/nginx.conf",
+      isRemote: true,
+      sessionBrowser: { sessionId, connectionType: "ssh" },
+    },
+  };
+  const panel: LeafPanel = { type: "leaf", id: tab.panelId, tabs: [tab], activeTabId: tab.id };
+  seedLayoutState({ activePanelId: tab.panelId, rootPanel: panel });
+}
+
+const row = (name: string) =>
+  document.querySelector<HTMLElement>(`[data-testid="file-row-${name}"]`);
+
+describe("FileBrowser — a revealed file is selected in its folder (#9234)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    useAppStore.setState(useAppStore.getInitialState());
+    clearFileBrowserReveal();
+    installBackend({ session_list_files: ({ path }) => listingOf(path) });
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    vi.clearAllMocks();
+  });
+
+  it("selects a terminal tab's revealed file", async () => {
+    seedAgentSession("ssh", "ssh-on-agent");
+    useAppStore.getState().setTabCwd("tab-1", "/srv");
+    requestFileBrowserReveal("tab-1", "/etc/nginx", "/srv", "nginx.conf");
+
+    await renderBrowser();
+
+    expect(lastListedPath()).toBe("/etc/nginx");
+    expect(row("nginx.conf")!.getAttribute("aria-selected")).toBe("true");
+    expect(row("mime.types")!.getAttribute("aria-selected")).toBe("false");
+  });
+
+  it("opens a remote editor tab's folder in its session's pane, the file selected", async () => {
+    seedAgentSession("ssh", "ssh-on-agent");
+    seedRemoteEditor("ssh-on-agent");
+    requestFileBrowserReveal("editor-1", "/etc/nginx", null, "nginx.conf");
+
+    await renderBrowser();
+
+    expect(lastListedPath()).toBe("/etc/nginx");
+    expect(row("nginx.conf")!.getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("selects nothing for a revealed folder", async () => {
+    seedAgentSession("ssh", "ssh-on-agent");
+    useAppStore.getState().setTabCwd("tab-1", "/srv");
+    requestFileBrowserReveal("tab-1", "/etc/nginx", "/srv");
+
+    await renderBrowser();
+
+    expect(lastListedPath()).toBe("/etc/nginx");
+    expect(document.querySelector('[data-testid^="file-row-"][aria-selected="true"]')).toBeNull();
+  });
+});
