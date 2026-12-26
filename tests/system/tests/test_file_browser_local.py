@@ -64,7 +64,7 @@ from termihub_harness.shell import is_absolute_path
 
 pytestmark = pytest.mark.integration
 
-#: The floating chip that follows a file-browser drag ("Move …" / "Copy …").
+#: The floating chip that follows a file-browser drag ("Move … into …" / "Copy … into …").
 DRAG_CHIP = "file-browser-drag-chip"
 
 # The temp dir is seeded with enough entries that the file browser's virtualizer
@@ -503,7 +503,8 @@ class TestFileBrowserLocal(
 
         assert seen[dest_row]["attributes"].get("data-drop-highlight") == "valid"
         assert seen[DRAG_CHIP]["exists"], "no drag chip while dragging"
-        assert seen[DRAG_CHIP]["text"] == f"Move “{source.name}”"
+        # The chip names the folder, then hints the copy modifier (#8932).
+        assert seen[DRAG_CHIP]["text"].startswith(f"Move “{source.name}” into “{dest.name}”")
         moved = dest / source.name
         self.wait(
             lambda: moved.is_file() and not source.exists(),
@@ -570,7 +571,7 @@ class TestFileBrowserLocal(
             file_row_testid(source.name), dest_row, alt=True, observe=[DRAG_CHIP]
         )
 
-        assert seen[DRAG_CHIP]["text"] == f"Copy “{source.name}”"
+        assert seen[DRAG_CHIP]["text"] == f"Copy “{source.name}” into “{dest.name}”"
         copied = dest / source.name
         self.wait(lambda: copied.is_file(), what="the copy to land in the folder")
         self.wait(

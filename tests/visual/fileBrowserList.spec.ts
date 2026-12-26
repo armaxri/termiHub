@@ -108,9 +108,10 @@ const LINK_TARGET_CUT: ByDesign = {
 /** The drag preview follows the pointer, so it lies over the row it is dropped on. */
 const DRAG_PREVIEW_OVER_TARGET: ByDesign = {
   kind: "text-overlap",
-  // "Move …", or over a refused target the refusal "Can't move …" (#8317).
+  // "Move … into …" (its label span, #8932), or over a refused target the
+  // refusal "Can't move …" (#8317).
   match:
-    /^span "(?:Move|Can't move) “.*" — text "(?:Move|Can't move).*" overlaps \[data-testid=file-row-/,
+    /^(?:span|\[data-testid=file-browser-drag-chip-label\]) "(?:Move|Can't move) “.*" — text "(?:Move|Can't move).*" overlaps \[data-testid=file-row-/,
   why: "the drag preview under the pointer covers the folder row it would land in",
 };
 
@@ -584,9 +585,11 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(page.locator(folder)).toHaveAttribute("data-drop-highlight", "valid");
         await expect(page.locator(`.ui-row--drop-over:has(> ${folder})`)).toHaveCount(1);
         await expect(page.locator(".ui-row--dragging")).toHaveCount(1);
-        await expect(page.locator(".ui-drag-preview")).toContainText(
-          `Move “${LISTING_NAMES.notes}”`
+        // The chip names the target and offers the copy modifier (#8932).
+        await expect(page.getByTestId("file-browser-drag-chip-label")).toHaveText(
+          `Move “${LISTING_NAMES.notes}” into “projects”`
         );
+        await expect(page.getByTestId("file-browser-drag-chip-copy-hint")).toBeVisible();
         await CAPTURES.shoot(page, "drop-over", win, theme, SIDEBAR, [
           LINK_TARGET_CUT,
           DRAG_PREVIEW_OVER_TARGET,

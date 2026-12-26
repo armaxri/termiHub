@@ -19,6 +19,7 @@ vi.mock("@/services/detachedSessionInput", () => ({
 import { sendInputDetached } from "@/services/detachedSessionInput";
 import { useAppStore } from "@/store/appStore";
 import { usePaneFileDrop } from "./usePaneFileDrop";
+import { terminalFileDropTargetAt } from "@/components/FileList/fileTerminalDrop";
 
 const panel: LeafPanel = {
   type: "leaf",
@@ -56,4 +57,34 @@ it("records the dropped paths as they are typed", async () => {
   await drop.paths!([]);
   expect(recordInput).toHaveBeenCalledTimes(1);
   act(() => root.unmount());
+});
+
+it("registers the pane as a file-row drop target on the terminal's host (#8932)", async () => {
+  const recordInput = vi.fn();
+  useAppStore.setState({ recordInput });
+  vi.mocked(sendInputDetached).mockClear();
+  const seen: { rowDragOver?: string | null } = {};
+  function Probe() {
+    const drop = usePaneFileDrop(panel);
+    seen.rowDragOver = drop.rowDragOver;
+    return <div ref={drop.terminalAreaRef} />;
+  }
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  act(() => root.render(<Probe />));
+  (host.firstElementChild as HTMLElement).getBoundingClientRect = () => new DOMRect(0, 0, 100, 100);
+
+  const target = terminalFileDropTargetAt(50, 50);
+  expect(target?.title).toBe("bash");
+  expect(target?.host).toEqual({ kind: "local" });
+  act(() => target!.setRowDragOver?.("valid"));
+  expect(seen.rowDragOver).toBe("valid");
+  await target!.insert("'/home/a.txt'");
+  expect(sendInputDetached).toHaveBeenCalledWith("s1", "'/home/a.txt'", "dropped file paths");
+  expect(recordInput).toHaveBeenCalledWith("t1", "'/home/a.txt'");
+
+  act(() => root.unmount());
+  host.remove();
+  expect(terminalFileDropTargetAt(50, 50)).toBeNull();
 });
