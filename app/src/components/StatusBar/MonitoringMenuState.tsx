@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Info, Pause } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
-import { MenuItem, Spinner } from "@/components/ui";
+import { Spinner } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { MonitoringEntry, MonitorStatus, MonitorStatusReason } from "@/types/monitoring";
 import { connectionStateHeading, connectionStateWord } from "@/utils/connectionStateCopy";
@@ -12,6 +12,7 @@ import {
   monitorStartFailureText,
 } from "@/utils/monitorStatusReason";
 import { statslessMonitorChip } from "./monitoringStatsless";
+import { MonitorRetryMenuItem } from "./MonitorMenuItems";
 
 /**
  * The state the host-stats menu leads with (#8334). `live` needs no line; every
@@ -341,15 +342,7 @@ export function MonitoringMenuStateLine({ state, reason, onRetry }: MonitoringMe
   return (
     <>
       {row}
-      {monitorMenuActions(state).retry && (
-        <MenuItem
-          onSelect={onRetry}
-          icon={<MEANING_ICONS.retry size={ICON_SIZE.sm} />}
-          data-testid="monitoring-retry-btn"
-        >
-          Retry
-        </MenuItem>
-      )}
+      {monitorMenuActions(state).retry && <MonitorRetryMenuItem onSelect={onRetry} />}
     </>
   );
 }

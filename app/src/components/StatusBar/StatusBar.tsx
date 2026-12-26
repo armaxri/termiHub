@@ -1,6 +1,6 @@
 import { t } from "@/i18n/catalog";
 import { useState, useMemo, useEffect, useRef, useCallback } from "react";
-import { AppWindow, Highlighter, LineChart, ListTree, Pause, Play, Puzzle, X } from "lucide-react";
+import { AppWindow, Highlighter, LineChart, ListTree, Pause, Puzzle, X } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { useServiceEntries } from "@/components/ServicesSidebar/useServiceEntries";
 import { needsLook } from "@/utils/serviceRows";
@@ -54,7 +54,6 @@ import {
   MenuTick,
   TOAST_AVOID_PROPS,
   StatusDot,
-  StopIcon,
 } from "@/components/ui";
 import { MonitoringHistoryPanel } from "./MonitoringHistoryPanel";
 import { ProcessTablePanel } from "./ProcessTablePanel";
@@ -81,6 +80,7 @@ import { PluginStatusBarWidgets } from "./PluginStatusBarWidgets";
 import { LocalShellStatus, SerialStatus, SshStatus, TelnetStatus } from "./SessionChips";
 import { MonitoringMetricRows } from "./MonitoringMetricRows";
 import { MonitoringRefreshSubmenu } from "./MonitoringRefreshSubmenu";
+import { MonitorPauseMenuItem, MonitorStopMenuItem } from "./MonitorMenuItems";
 import { StatusBarLayoutProvider, StatusBarSlot, useStatusBarCollapse } from "./StatusBarLayout";
 import { hostNamedByTab, metricOnHost } from "./metricHost";
 import { statusBarRank } from "./statusBarRanks";
@@ -1419,19 +1419,13 @@ export function hostWithoutUser(host: string): string {
   return at >= 0 ? host.slice(at + 1) : host;
 }
 
-/** What "Pause monitoring" does, shown under the item (#5840). */
-export const PAUSE_DESCRIPTION = "Keep the numbers, stop updating them";
-/**
- * What "Pause monitoring" does before the first sample (#8441): there are no
- * numbers to keep yet, so it says it stops the attempts.
- */
-export const PAUSE_NO_DATA_DESCRIPTION = "Stop trying until you resume";
-/** What "Resume monitoring" does, shown under the item (#5840). */
-export const RESUME_DESCRIPTION = "Update the numbers again";
-/** What "Resume monitoring" does before the first sample (#8441). */
-export const RESUME_NO_DATA_DESCRIPTION = "Start trying again";
-/** What "Stop monitoring" does, shown under the item (#5840). */
-export const STOP_DESCRIPTION = "Remove the numbers until you start it again";
+export {
+  PAUSE_DESCRIPTION,
+  PAUSE_NO_DATA_DESCRIPTION,
+  RESUME_DESCRIPTION,
+  RESUME_NO_DATA_DESCRIPTION,
+  STOP_DESCRIPTION,
+} from "./MonitorMenuItems";
 
 /** Props for {@link MonitoringDetailDropdown}. */
 interface MonitoringDetailDropdownProps {
@@ -1630,26 +1624,13 @@ function MonitoringDetailDropdown({
             never two names for the same thing. Before the first sample there
             are no numbers to keep, so the line says so (#8441).
           */}
-        {!actions.pause ? null : paused ? (
-          <MenuItem
-            onSelect={() => onSetPaused(false)}
+        {actions.pause && (
+          <MonitorPauseMenuItem
+            paused={paused}
+            hasStats={!!stats}
             disabled={!monitorKey}
-            icon={<Play size={ICON_SIZE.sm} />}
-            description={stats ? RESUME_DESCRIPTION : RESUME_NO_DATA_DESCRIPTION}
-            data-testid="monitoring-resume-btn"
-          >
-            Resume monitoring
-          </MenuItem>
-        ) : (
-          <MenuItem
-            onSelect={() => onSetPaused(true)}
-            disabled={!monitorKey}
-            icon={<Pause size={ICON_SIZE.sm} />}
-            description={stats ? PAUSE_DESCRIPTION : PAUSE_NO_DATA_DESCRIPTION}
-            data-testid="monitoring-pause-btn"
-          >
-            Pause monitoring
-          </MenuItem>
+            onSetPaused={onSetPaused}
+          />
         )}
 
         {/* Cancel an in-flight connect (#1233); Retry sits under the state line. */}
@@ -1681,14 +1662,7 @@ function MonitoringDetailDropdown({
         {(actions.pause || isConnecting || actions.refresh) && <MenuSeparator />}
 
         {/* Only the readings stop, never the session (#5750), so not "Disconnect". */}
-        <MenuItem
-          onSelect={onStop}
-          icon={<StopIcon size={ICON_SIZE.sm} data-testid="monitoring-stop-icon" />}
-          description={STOP_DESCRIPTION}
-          data-testid="monitoring-stop"
-        >
-          Stop monitoring
-        </MenuItem>
+        <MonitorStopMenuItem onSelect={onStop} iconTestId="monitoring-stop-icon" />
       </StatusBarMenu>
       <MonitoringHistoryPanel
         open={historyOpen}
