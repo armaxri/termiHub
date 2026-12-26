@@ -911,4 +911,41 @@ describe("UnlockDialog", () => {
       );
     });
   });
+
+  describe("names a waiting service or background task (#9318)", () => {
+    it.each([
+      [
+        { name: "share", secret: "password" as const, service: "fileServer" as const },
+        "Unlock to start the file server “share” with its saved password.",
+      ],
+      [
+        { name: "db-tunnel", secret: "passphrase" as const, service: "tunnel" as const },
+        "Unlock to start the SSH tunnel “db-tunnel” with its saved passphrase.",
+      ],
+      [{ name: "", secret: "password" as const }, "A background task needs a saved password."],
+    ])("%o", async (waiter, text) => {
+      await act(async () => {
+        root.render(<UnlockDialog open={true} onOpenChange={vi.fn()} waiting={[waiter]} />);
+      });
+      expect(query("unlock-dialog-waiting")?.textContent).toBe(text);
+    });
+
+    it("a service waiting with a connect names the first and counts the rest", async () => {
+      await act(async () => {
+        root.render(
+          <UnlockDialog
+            open={true}
+            onOpenChange={vi.fn()}
+            waiting={[
+              { name: "share", secret: "password", service: "fileServer" },
+              { name: "prod-db", transport: "SSH", secret: "password" },
+            ]}
+          />
+        );
+      });
+      expect(query("unlock-dialog-waiting")?.textContent).toBe(
+        "Unlock for the file server “share” and 1 more waiting on saved credentials."
+      );
+    });
+  });
 });

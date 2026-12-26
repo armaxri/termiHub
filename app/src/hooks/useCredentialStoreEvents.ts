@@ -1,3 +1,4 @@
+import { useCallback } from "react";
 import { t } from "@/i18n/catalog";
 import { useAppStore } from "@/store/appStore";
 import { toast } from "@/components/ui";
@@ -9,7 +10,11 @@ import {
   onCredentialStoreStatusChanged,
   onCredentialStoreUnlockNeeded,
   onRecoveryWarningsAvailable,
+  type UnlockNeededRequest,
 } from "@/services/events";
+import { startService } from "@/hooks/useServiceNextStep";
+import { resolveUnlockNeededOwner } from "@/utils/unlockNeededOwner";
+import { unlockThenStartService } from "@/utils/unlockThenStartService";
 import { errorMessage } from "@/utils/errorMessage";
 import { useTauriSubscription } from "./useTauriListener";
 
@@ -41,6 +46,7 @@ export function useCredentialStoreEvents(): void {
   const setCredentialStoreStatus = useAppStore((s) => s.setCredentialStoreStatus);
   const loadCredentialStoreStatus = useAppStore((s) => s.loadCredentialStoreStatus);
   const setUnlockDialogOpen = useAppStore((s) => s.setUnlockDialogOpen);
+  const requestUnlock = useAppStore((s) => s.requestUnlock);
   const resolveUnlock = useAppStore((s) => s.resolveUnlock);
 
   // When the store locks, refresh status. Do NOT open the unlock dialog
@@ -74,6 +80,22 @@ export function useCredentialStoreEvents(): void {
     "credential_store"
   );
 
+  const onUnlockNeeded = useCallback(
+    (request: UnlockNeededRequest | null) => {
+      const owner = resolveUnlockNeededOwner(request);
+      if (!owner) {
+        frontendLog("credential_store", "unlock needed for a read with no visible owner");
+        return;
+      }
+      if (owner.kind === "service") {
+        void unlockThenStartService(owner.service, () => startService(owner.service));
+        return;
+      }
+      void requestUnlock({ waiter: owner.waiter });
+    },
+    [requestUnlock]
+  );
+
   useTauriSubscription(
     onCredentialStoreStatusChanged,
     setCredentialStoreStatus,
@@ -85,10 +107,8 @@ export function useCredentialStoreEvents(): void {
   useTauriSubscription(onRecoveryWarningsAvailable, showNewRecoveryWarnings, "credential_store");
 
   // Open the unlock dialog only when a credential access is attempted
-  // while the store is locked (demand-driven unlock).
-  useTauriSubscription(
-    onCredentialStoreUnlockNeeded,
-    () => setUnlockDialogOpen(true),
-    "credential_store"
-  );
+  // while the store is locked (demand-driven unlock), naming what asked
+  // (#9318). A file server is started again once unlocked; a read with no
+  // owner the user can see opens nothing.
+  useTauriSubscription(onCredentialStoreUnlockNeeded, onUnlockNeeded, "credential_store");
 }
