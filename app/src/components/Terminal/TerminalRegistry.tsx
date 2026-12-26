@@ -34,6 +34,7 @@ import { reserveSessionInputSlot, type SessionInputSlot } from "@/services/sessi
 import {
   registerTerminalInputInjector,
   registerTerminalReadyProbe,
+  registerTerminalWiper,
 } from "@/services/macroPlayback";
 import { SessionId } from "@/types/terminal";
 import { useAppStore } from "@/store/appStore";
@@ -834,11 +835,14 @@ export function TerminalPortalProvider({ children }: { children: ReactNode }) {
     // A scheduled run waits on this before typing into a tab it just opened
     // on a live session (#3527).
     registerTerminalReadyProbe((tabId) => sessionRegistryRef.current.has(tabId));
+    // A refused run's Reclaim (#9029) wipes the screen as the overlay's does.
+    registerTerminalWiper((tabId) => clearTerminal(tabId, { includeCursorLine: true }));
     return () => {
       registerTerminalInputInjector(null);
       registerTerminalReadyProbe(null);
+      registerTerminalWiper(null);
     };
-  }, [sendInputToTerminal]);
+  }, [sendInputToTerminal, clearTerminal]);
 
   const registerSearchAddon = useCallback((tabId: string, addon: SearchAddon) => {
     searchAddonRegistryRef.current.set(tabId, addon);

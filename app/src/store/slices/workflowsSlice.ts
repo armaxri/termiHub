@@ -23,6 +23,8 @@ import {
   type FanoutOutcome,
   type FanoutTargetStatus,
 } from "./workflowFanout";
+import { refuseRun } from "./runRefusal";
+import { filterConnectedTerminalTabIds } from "../tabQueries";
 import {
   runWorkflowOnTarget,
   workflowTarget,
@@ -295,15 +297,16 @@ export const createWorkflowsSlice: StateCreator<AppState, [], [], WorkflowsSlice
       return;
     }
 
-    // Guard: only run against connected, non-exited terminal sessions. A
+    // Guard: only run against connected terminal sessions (#9029). A
     // multi-target run skips (and reports) the ones that are not connected.
-    const { targets, skipped } = resolveConnectedTargets(state, requested);
+    // The one connected-terminal filter every run uses comes first (#9029).
+    const { targets } = resolveConnectedTargets(
+      state,
+      filterConnectedTerminalTabIds(state, requested)
+    );
+    const skipped = requested.length - targets.length;
     if (targets.length === 0) {
-      toast.error(
-        multi && requested.length > 1
-          ? "None of the selected terminals are connected"
-          : "The target terminal is not connected"
-      );
+      refuseRun(get, workflow, requested);
       return;
     }
 

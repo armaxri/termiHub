@@ -5,7 +5,11 @@ import type { TerminalTab } from "@/types/terminal";
 import { runningAutomationOnTab } from "@/utils/automationTabBadge";
 import { deriveTabStatus } from "@/utils/tabStatus";
 import { tabHoldsSession } from "@/utils/tabLiveSession";
-import { sessionMenuActionFor, type SessionMenuAction } from "./terminalTabMenuItems";
+import {
+  runSessionMenuActionWith,
+  sessionMenuActionFor,
+  type SessionMenuAction,
+} from "./terminalTabMenuItems";
 import { useTerminalTabStatusMaps } from "./useTerminalTabStatusMaps";
 
 /** What a terminal tab's menus need to know about its session (#7928). */
@@ -44,9 +48,7 @@ export function useTerminalTabMenuState(
  * (`startFreshShellForTab`, #2512).
  */
 export function runSessionMenuAction(tabId: string, action: SessionMenuAction): void {
-  const state = useAppStore.getState();
-  if (action === "new-shell") state.startFreshShellForTab(tabId);
-  else state.reconnectTerminal(tabId);
+  runSessionMenuActionWith(useAppStore.getState(), tabId, action);
 }
 
 /** Open the run picker aimed at this terminal (#7159), which is made active first. */
