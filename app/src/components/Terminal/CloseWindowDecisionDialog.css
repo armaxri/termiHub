@@ -80,3 +80,10 @@
 .close-window-decision__lead-lines p + p {
   margin-top: var(--spacing-xxs);
 }
+
+/* One quit, several windows (#9150): a group of rows per window. */
+.close-window-decision__windows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+}

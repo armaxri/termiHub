@@ -811,7 +811,7 @@ describe("stopping has one glyph, apart from Blocked (#8245)", () => {
         path.join("components", "Terminal", "agentSetupOutcomeIcons.ts"),
         /cancelled:\s*MEANING_ICONS\.stop\b/,
       ],
-      [path.join("components", "Terminal", "CloseWindowDecisionDialog.tsx"), stop],
+      [path.join("components", "Terminal", "QuitWindowGroups.tsx"), stop],
       // Cancelling a transfer stops it (#8316).
       [
         path.join("components", "TransferQueue", "TransferControls.tsx"),
