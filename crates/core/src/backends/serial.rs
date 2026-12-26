@@ -4,6 +4,7 @@
 //! implementation shared by both the desktop and agent crates.
 
 use crate::connection::connect_progress::{self, ConnectStage};
+use crate::connection::editor_skeleton::{options_group, EditorSkeleton};
 use crate::connection::placeholder::example_placeholder;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -571,52 +572,49 @@ impl ConnectionType for Serial {
     }
 
     fn settings_schema(&self) -> SettingsSchema {
-        SettingsSchema {
-            groups: vec![
-                SettingsGroup {
-                    collapsed: false,
-                    key: "serial".to_string(),
-                    label: "Serial port".to_string(),
-                    fields: vec![
-                        SettingsField {
-                            key: "port".to_string(),
-                            label: "Port".to_string(),
-                            description: Some(
-                                "Select a detected serial port, or type a device path directly."
-                                    .to_string(),
-                            ),
-                            help_text: None,
-                            field_type: FieldType::SerialPort,
-                            required: true,
-                            default: None,
-                            placeholder: if cfg!(windows) {
-                                example_placeholder("COM3")
-                            } else {
-                                example_placeholder("/dev/ttyUSB0")
-                            },
-                            supports_env_expansion: true,
-                            supports_tilde_expansion: false,
-                            visible_when: None,
-                        },
-                        SettingsField {
-                            key: "baudRate".to_string(),
-                            label: "Baud rate".to_string(),
-                            description: None,
-                            help_text: None,
-                            field_type: FieldType::BaudRate {
-                                options: baud_rate_options(),
-                            },
-                            required: true,
-                            default: Some(serde_json::json!("115200")),
-                            placeholder: None,
-                            supports_env_expansion: false,
-                            supports_tilde_expansion: false,
-                            visible_when: None,
-                        },
-                        local_echo_field(),
-                        auto_reconnect_field(),
-                    ],
+        // The shared editor skeleton (#9102): the device in Connection, local
+        // echo in Serial options, the framing in its collapsed group, and
+        // auto-reconnect in Advanced.
+        EditorSkeleton {
+            connection: vec![
+                SettingsField {
+                    key: "port".to_string(),
+                    label: "Port".to_string(),
+                    description: Some(
+                        "Select a detected serial port, or type a device path directly."
+                            .to_string(),
+                    ),
+                    help_text: None,
+                    field_type: FieldType::SerialPort,
+                    required: true,
+                    default: None,
+                    placeholder: if cfg!(windows) {
+                        example_placeholder("COM3")
+                    } else {
+                        example_placeholder("/dev/ttyUSB0")
+                    },
+                    supports_env_expansion: true,
+                    supports_tilde_expansion: false,
+                    visible_when: None,
                 },
+                SettingsField {
+                    key: "baudRate".to_string(),
+                    label: "Baud rate".to_string(),
+                    description: None,
+                    help_text: None,
+                    field_type: FieldType::BaudRate {
+                        options: baud_rate_options(),
+                    },
+                    required: true,
+                    default: Some(serde_json::json!("115200")),
+                    placeholder: None,
+                    supports_env_expansion: false,
+                    supports_tilde_expansion: false,
+                    visible_when: None,
+                },
+            ],
+            options: vec![
+                options_group("serial", "Serial", vec![local_echo_field()]),
                 // Framing and flow control (#9105): almost every device is 8-N-1
                 // with no flow control, so these sit in a collapsed group whose
                 // header shows the current framing ("8-N-1, no flow control"),
@@ -689,7 +687,10 @@ impl ConnectionType for Serial {
                     ],
                 },
             ],
+            advanced: vec![auto_reconnect_field()],
+            ..Default::default()
         }
+        .into_schema()
     }
 
     fn capabilities(&self) -> Capabilities {
@@ -949,7 +950,7 @@ mod tests {
     fn schema_has_all_fields() {
         let serial = Serial::new();
         let schema = serial.settings_schema();
-        assert_eq!(schema.groups.len(), 2);
+        assert_eq!(schema.groups.len(), 4);
         let keys: Vec<&str> = schema
             .groups
             .iter()
@@ -971,18 +972,34 @@ mod tests {
     fn schema_framing_sits_in_a_collapsed_line_settings_group() {
         // #9105: port and baud rate lead; framing and flow control fold into
         // one collapsed group, in 8-N-1 order, defaulting to 8-N-1 and none.
+        // #9102: the shared skeleton puts local echo in Serial options and
+        // auto-reconnect in the collapsed Advanced group.
         let schema = Serial::new().settings_schema();
-        let lead: Vec<&str> = schema.groups[0]
-            .fields
+        let layout: Vec<(&str, &str, bool, Vec<&str>)> = schema
+            .groups
             .iter()
-            .map(|f| f.key.as_str())
+            .map(|g| {
+                (
+                    g.key.as_str(),
+                    g.label.as_str(),
+                    g.collapsed,
+                    g.fields.iter().map(|f| f.key.as_str()).collect(),
+                )
+            })
             .collect();
         assert_eq!(
-            lead,
-            vec!["port", "baudRate", LOCAL_ECHO_KEY, "autoReconnect"]
+            layout[0],
+            ("connection", "Connection", false, vec!["port", "baudRate"])
         );
-        assert!(!schema.groups[0].collapsed);
-        let line = &schema.groups[1];
+        assert_eq!(
+            layout[1],
+            ("serial", "Serial options", false, vec![LOCAL_ECHO_KEY])
+        );
+        assert_eq!(
+            layout[3],
+            ("advanced", "Advanced", true, vec!["autoReconnect"])
+        );
+        let line = &schema.groups[2];
         assert_eq!(line.key, LINE_SETTINGS_GROUP_KEY);
         assert!(line.collapsed);
         let framing: Vec<(&str, serde_json::Value)> = line
