@@ -215,12 +215,26 @@ describe("KeyboardSettings editing (#5842)", () => {
     expect(byTestId("keybinding-reset-new-terminal")).not.toBeNull();
     expect(byTestId("keybinding-reset-next-tab")).not.toBeNull();
 
+    // Spoken once, through the toast; the polite region stays silent (#9173, #9025).
+    expect(toastInfo).toHaveBeenCalledTimes(1);
+    expect(byTestId("keyboard-settings-announcement")!.textContent).toBe("");
     const [message, opts] = toastInfo.mock.lastCall!;
     expect(message).toBe("Ctrl+Tab moved from Next tab to New terminal");
     expect(opts.testId).toBe("keybinding-reassign-toast");
     await act(async () => opts.action.onClick());
     expect(formatActionBindings("next-tab")).toBe(nextTabBefore);
     expect(overrideOf("new-terminal")).toBeUndefined();
+  });
+
+  it("still announces a recording that shows no toast (#9173)", async () => {
+    await render();
+    await clickChange("toggle-sidebar");
+    press("j", { code: "KeyJ", ctrlKey: true, shiftKey: true });
+    await settle();
+    expect(toastInfo).not.toHaveBeenCalled();
+    expect(byTestId("keyboard-settings-announcement")!.textContent).toBe(
+      "Toggle sidebar shortcut set to Ctrl+Shift+J."
+    );
   });
 
   it("refuses a plain function key for an action that fires in terminals", async () => {

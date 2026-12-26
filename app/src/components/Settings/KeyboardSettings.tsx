@@ -196,7 +196,8 @@ export function KeyboardSettings({
   // A refused or conflicting recording, shown under the recorded row (#5842).
   const [notice, setNotice] = useState<(RowNotice & { action: string }) | null>(null);
   // Text of the polite live region that tells screen-reader users what a
-  // rebinding did: recording started, binding set/cleared/reset, or cancelled.
+  // rebinding did: recording started, binding set, or cancelled. A change that
+  // shows an Undo toast (clear, reset, reassign) leaves it empty (#9025).
   const [announcement, setAnnouncement] = useState("");
   // The overlay shows only this platform (#4711); the exported cheat sheet can
   // still list every platform for sharing.
@@ -313,7 +314,9 @@ export function KeyboardSettings({
       unbindAction(binding.action);
       persistOverrides();
       setNotice(null);
-      setAnnouncement(`${binding.label} shortcut cleared.`);
+      // The Undo toast is itself a live region; announcing too would say it
+      // twice (#9025, #9173). Clear the polite region so stale text is not repeated.
+      setAnnouncement("");
       showUndoToast(`Shortcut for ${binding.label} cleared`, {
         testId: "keybinding-unbind-toast",
         onUndo: () => {
@@ -484,9 +487,9 @@ export function KeyboardSettings({
       persistOverrides();
       setNotice(null);
       const keys = formatBindingForDisplay(combo);
-      setAnnouncement(
-        `${binding.label} shortcut set to ${keys}. ${other.label} is now ${describeEffective(other.action)}.`
-      );
+      // The Undo toast is itself a live region; announcing too would say it
+      // twice (#9025, #9173). Clear the polite region so stale text is not repeated.
+      setAnnouncement("");
       showUndoToast(`${keys} moved from ${other.label} to ${binding.label}`, {
         testId: "keybinding-reassign-toast",
         onUndo: () => {
@@ -510,9 +513,9 @@ export function KeyboardSettings({
       void releaseAutomationHotkey(automation, combo).then((before) => {
         setOverride(binding.action, combo);
         persistOverrides();
-        setAnnouncement(
-          `${binding.label} shortcut set to ${keys}. ${automation.name} no longer has a hotkey on it.`
-        );
+        // The Undo toast is itself a live region; announcing too would say it
+        // twice (#9025, #9173). Clear the polite region so stale text is not repeated.
+        setAnnouncement("");
         showUndoToast(`${keys} moved from ${automation.name} to ${binding.label}`, {
           testId: "keybinding-reassign-toast",
           onUndo: () => {
