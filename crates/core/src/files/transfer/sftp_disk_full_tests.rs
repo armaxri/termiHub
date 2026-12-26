@@ -160,3 +160,68 @@ async fn an_upload_that_fits_is_not_refused() {
     assert!(events.iter().all(|e| e.1.is_none()), "{events:?}");
     assert_eq!(handle.state().tag(), TransferStateTag::Completed);
 }
+
+/// A failed download keeps its hidden partial for a Retry, and cancelling it
+/// (what removing its row does, #9135) discards that partial and leaves the
+/// destination alone.
+#[tokio::test]
+async fn cancelling_a_failed_download_discards_its_partial() {
+    let data: Vec<u8> = (0..300_000).map(|i| (i % 251) as u8).collect();
+    let mut disk = Disk::default();
+    disk.files.insert(REMOTE.to_string(), data.clone());
+    let disk: SharedDisk = Arc::new(Mutex::new(disk));
+    let dir = tempfile::tempdir().expect("tempdir");
+    // A folder that holds a file stands where the download lands, so the
+    // final move fails each time and the transfer fails for good.
+    let dest = dir.path().join("data.bin");
+    std::fs::create_dir(&dest).expect("mkdir");
+    std::fs::write(dest.join("keep.txt"), b"keep").expect("write");
+    let registry = TransferRegistry::new();
+    let handle = registry.enqueue(
+        "t9135",
+        "s",
+        TransferDirection::Download,
+        "data.bin",
+        REMOTE,
+        data.len() as u64,
+    );
+    let failed = Arc::new(Mutex::new(false));
+    let flag = failed.clone();
+    let sink: ProgressSink = Arc::new(move |p| {
+        if p.phase == TransferPhase::Error {
+            *flag.lock().expect("flag") = true;
+        }
+    });
+    let task = tokio::spawn(run_sftp_transfer(
+        browser(&disk).await,
+        TransferDirection::Download,
+        REMOTE.to_string(),
+        dest.to_string_lossy().into_owned(),
+        handle.clone(),
+        registry.clone(),
+        sink,
+        DEFAULT_RESUME_MODE,
+        0,
+    ));
+    tokio::time::timeout(Duration::from_secs(30), async {
+        while !*failed.lock().expect("flag") {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the download fails");
+    let part = crate::files::partial::partial_path(&dest, "t9135");
+    assert_eq!(
+        std::fs::metadata(&part).expect("the partial is kept").len(),
+        data.len() as u64
+    );
+
+    assert!(registry.cancel("t9135"));
+    tokio::time::timeout(Duration::from_secs(10), task)
+        .await
+        .expect("the cancel settles")
+        .expect("no panic");
+    assert!(!part.exists(), "the partial is discarded");
+    assert_eq!(std::fs::read(dest.join("keep.txt")).expect("kept"), b"keep");
+    assert_eq!(handle.state().tag(), TransferStateTag::Cancelled);
+}
