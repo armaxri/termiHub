@@ -243,6 +243,39 @@
               "supportsTildeExpansion": false
             },
             {
+              "default": false,
+              "description": "Show what you type for devices that do not echo it",
+              "fieldType": {
+                "type": "boolean"
+              },
+              "helpText": "Off by default. Turn it on for a device that does not send back what it receives (AT-command modems, many bootloaders and microcontroller command parsers): termiHub then writes typed and pasted text to the terminal as it is sent, and Enter starts a new line.\n\nLeave it off for a device that echoes, such as a Linux login console or a shell: with both on, every character shows twice. Switch it for the open tab with Local echo in the tab's serial menu, next to Line ending (CR, LF or CR+LF), which changes what Enter sends.",
+              "key": "localEcho",
+              "label": "Local echo",
+              "required": false,
+              "supportsEnvExpansion": false,
+              "supportsTildeExpansion": false
+            },
+            {
+              "default": true,
+              "description": "Reopen the port when the device comes back",
+              "fieldType": {
+                "type": "boolean"
+              },
+              "helpText": "On by default. When the port disappears (a USB adapter is unplugged or re-enumerates), termiHub keeps the tab and checks for the port with a growing pause (up to 10 attempts, pauses of at most 30 s). When the same port is back it is reopened with the saved line settings. Stop the retry with Cancel on the reconnect strip.\n\nOnly the configured port is reopened. Where termiHub can read the USB identity (Linux), a different adapter that appears under the same name is not opened.",
+              "key": "autoReconnect",
+              "label": "Auto-reconnect",
+              "required": false,
+              "supportsEnvExpansion": false,
+              "supportsTildeExpansion": false
+            }
+          ],
+          "key": "serial",
+          "label": "Serial port"
+        },
+        {
+          "collapsed": true,
+          "fields": [
+            {
               "default": "8",
               "fieldType": {
                 "options": [
@@ -267,6 +300,31 @@
               },
               "key": "dataBits",
               "label": "Data bits",
+              "required": true,
+              "supportsEnvExpansion": false,
+              "supportsTildeExpansion": false
+            },
+            {
+              "default": "none",
+              "fieldType": {
+                "options": [
+                  {
+                    "label": "None",
+                    "value": "none"
+                  },
+                  {
+                    "label": "Odd",
+                    "value": "odd"
+                  },
+                  {
+                    "label": "Even",
+                    "value": "even"
+                  }
+                ],
+                "type": "select"
+              },
+              "key": "parity",
+              "label": "Parity",
               "required": true,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false
@@ -301,31 +359,6 @@
                     "value": "none"
                   },
                   {
-                    "label": "Odd",
-                    "value": "odd"
-                  },
-                  {
-                    "label": "Even",
-                    "value": "even"
-                  }
-                ],
-                "type": "select"
-              },
-              "key": "parity",
-              "label": "Parity",
-              "required": true,
-              "supportsEnvExpansion": false,
-              "supportsTildeExpansion": false
-            },
-            {
-              "default": "none",
-              "fieldType": {
-                "options": [
-                  {
-                    "label": "None",
-                    "value": "none"
-                  },
-                  {
                     "label": "Hardware (RTS/CTS)",
                     "value": "hardware"
                   },
@@ -341,36 +374,10 @@
               "required": true,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false
-            },
-            {
-              "default": false,
-              "description": "Show what you type for devices that do not echo it",
-              "fieldType": {
-                "type": "boolean"
-              },
-              "helpText": "Off by default. Turn it on for a device that does not send back what it receives (AT-command modems, many bootloaders and microcontroller command parsers): termiHub then writes typed and pasted text to the terminal as it is sent, and Enter starts a new line.\n\nLeave it off for a device that echoes, such as a Linux login console or a shell: with both on, every character shows twice. Switch it for the open tab with Local echo in the tab's serial menu, next to Line ending (CR, LF or CR+LF), which changes what Enter sends.",
-              "key": "localEcho",
-              "label": "Local echo",
-              "required": false,
-              "supportsEnvExpansion": false,
-              "supportsTildeExpansion": false
-            },
-            {
-              "default": true,
-              "description": "Reopen the port when the device comes back",
-              "fieldType": {
-                "type": "boolean"
-              },
-              "helpText": "On by default. When the port disappears (a USB adapter is unplugged or re-enumerates), termiHub keeps the tab and checks for the port with a growing pause (up to 10 attempts, pauses of at most 30 s). When the same port is back it is reopened with the saved line settings. Stop the retry with Cancel on the reconnect strip.\n\nOnly the configured port is reopened. Where termiHub can read the USB identity (Linux), a different adapter that appears under the same name is not opened.",
-              "key": "autoReconnect",
-              "label": "Auto-reconnect",
-              "required": false,
-              "supportsEnvExpansion": false,
-              "supportsTildeExpansion": false
             }
           ],
-          "key": "serial",
-          "label": "Serial port"
+          "key": "lineSettings",
+          "label": "Line settings"
         }
       ]
     },

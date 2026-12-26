@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import type { SettingsField } from "@/types/schema";
 import type { SelectOption } from "@/types/generated/SelectOption";
-import { NumberInput, Select } from "@/components/ui";
+import { Field, NumberInput, Select } from "@/components/ui";
 import { t } from "@/i18n/catalog";
 
 /** The select value that reveals the custom-rate input. */
@@ -74,22 +74,31 @@ export function BaudRateField({
         data-testid={testIdBase}
       />
       {custom && (
-        <NumberInput
-          ref={inputRef}
-          id={customId}
-          className="settings-form__input--narrow"
-          value={text === "" || Number.isNaN(Number(text)) ? "" : Number(text)}
-          onValueChange={(v) => onChange(v === "" ? "" : String(v))}
-          min={1}
-          step={1}
-          inputMode="numeric"
-          placeholder={t("baudRate.customPlaceholder")}
-          aria-label={t("baudRate.customLabel")}
-          aria-required={field.required || undefined}
-          aria-describedby={a11y.describedBy}
-          error={a11y.invalid}
-          data-testid={`${testIdBase}-custom`}
-        />
+        // A labelled field of its own (#9105): a bare number box under the
+        // select said neither what it was nor its unit.
+        <Field
+          variant="settings"
+          className="settings-form__baud-rate-custom"
+          label={t("baudRate.customLabel")}
+          htmlFor={customId}
+          labelTestId={`${testIdBase}-custom-label`}
+        >
+          <NumberInput
+            ref={inputRef}
+            id={customId}
+            className="settings-form__input--narrow"
+            value={text === "" || Number.isNaN(Number(text)) ? "" : Number(text)}
+            onValueChange={(v) => onChange(v === "" ? "" : String(v))}
+            min={1}
+            step={1}
+            inputMode="numeric"
+            placeholder={t("baudRate.customPlaceholder")}
+            aria-required={field.required || undefined}
+            aria-describedby={a11y.describedBy}
+            error={a11y.invalid}
+            data-testid={`${testIdBase}-custom`}
+          />
+        </Field>
       )}
     </div>
   );

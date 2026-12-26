@@ -446,6 +446,11 @@ for (const win of CAPTURE_WINDOWS) {
             await expect(page.locator(`${EDITOR} ${id("field-port-device")}`)).toHaveText(
               "FT232R USB UART"
             );
+            // Framing folds into one collapsed group that says it (#9105).
+            await expect(
+              page.locator(`${EDITOR} ${id("form-group-lineSettings-summary")}`)
+            ).toHaveText("8-N-1, no flow control (the usual setting)");
+            await expect(page.locator(`${EDITOR} ${id("field-parity")}`)).toBeHidden();
           }
           await restPointer(page);
           await CAPTURES.shoot(page, state, win, theme, EDITOR);

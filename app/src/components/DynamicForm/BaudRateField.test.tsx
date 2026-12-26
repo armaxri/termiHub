@@ -97,6 +97,29 @@ describe("BaudRateField (#6931)", () => {
     expect(onChange).toHaveBeenLastCalledWith("250000");
   });
 
+  it("labels the custom rate input with its unit (#9105)", () => {
+    render(1843200);
+    const input = query("field-baudRate-custom") as HTMLInputElement;
+    const label = query("field-baudRate-custom-label") as HTMLLabelElement;
+    expect(label.textContent).toBe("Custom baud rate (bit/s)");
+    expect(label.tagName).toBe("LABEL");
+    expect(label.htmlFor).toBe(input.id);
+  });
+
+  it("shows no required marker: a rate picker with a default always holds one (#9105)", () => {
+    act(() => {
+      root.render(
+        <DynamicField
+          field={{ ...baudField, default: "115200" }}
+          value="115200"
+          onChange={vi.fn()}
+        />
+      );
+    });
+    const label = query("field-baudRate-label") as HTMLElement;
+    expect(label.querySelector(".settings-form__required")).toBeNull();
+  });
+
   it("a cleared custom input stores an empty value for the required check", () => {
     const onChange = vi.fn();
     render("1843200", onChange);

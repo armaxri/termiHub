@@ -19,6 +19,7 @@ import {
   Chip,
   Field,
   HelpTip,
+  helpTipLabel,
   Input,
   NumberInput,
   Select,
@@ -145,6 +146,39 @@ const LABELLESS_FIELD_TYPES: ReadonlySet<FieldType["type"]> = new Set([
   "objectList",
 ]);
 
+/** Option labels that say nothing on their own: "None", "Off", "Auto", a number. */
+const GENERIC_CHOICE_LABEL = /^(none|off|on|auto|automatic|default|any|yes|no|\d+)$/i;
+
+/**
+ * The text of a choice's "More about …" disclosure (#9105). A field whose
+ * options include a generic word (Parity: None/Odd/Even, Flow control,
+ * Security: Auto/NLA/TLS) names the field, "More about parity": its values
+ * qualify the field, and "More about None" under two selects told nothing
+ * apart. Otherwise the chosen value names itself, "More about SSH agent".
+ */
+function choiceAboutLabel(
+  fieldLabel: string,
+  chosenLabel: string,
+  options: readonly { label: string }[]
+): string {
+  const generic = options.some((o) => GENERIC_CHOICE_LABEL.test(o.label.trim()));
+  return helpTipLabel(generic ? fieldLabel : chosenLabel);
+}
+
+/** The pickers whose value is always one of their options. */
+const PICK_ONE_FIELD_TYPES: ReadonlySet<FieldType["type"]> = new Set(["select", "baudRate"]);
+
+/**
+ * Whether `field` always holds a value (#9105): a select or baud rate picker
+ * with a default can't be left empty, so a required marker on it says nothing
+ * and only adds noise. Its control keeps `aria-required`.
+ */
+function alwaysHoldsValue(field: SettingsField): boolean {
+  if (!PICK_ONE_FIELD_TYPES.has(field.fieldType.type)) return false;
+  const preset = field.default;
+  return typeof preset === "number" || (typeof preset === "string" && preset !== "");
+}
+
 /**
  * Renders a single settings field based on its `fieldType`, inside the shared
  * {@link Field} scaffold (label row with required marker and "?" help, inline
@@ -270,7 +304,7 @@ export function DynamicField({
       data-testid={`dynamic-${testIdBase}`}
       label={field.label}
       htmlFor={LABELLESS_FIELD_TYPES.has(field.fieldType.type) ? undefined : controlId}
-      required={field.required}
+      required={field.required && !alwaysHoldsValue(field)}
       labelAccessory={
         labelAction ? (
           <>
@@ -931,7 +965,7 @@ function SelectField({
             onClick={() => setMoreOpen((open) => !open)}
             data-testid={`${testIdBase}-choice-about`}
           >
-            More about {chosenLabel}
+            {choiceAboutLabel(field.label, chosenLabel, fieldType.options)}
             <ChevronDown
               size={ICON_SIZE.xs}
               className="settings-form__choice-chevron"

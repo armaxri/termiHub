@@ -42,6 +42,10 @@ sudo usermod -a -G dialout $USER
 | Flow control   | None, Hardware (RTS/CTS), Software (XON/XOFF)             | None    | Data flow regulation                                    |
 | Auto-reconnect | On, Off                                                   | On      | Reopen the port after the device comes back (see below) |
 
+Data bits, parity, stop bits and flow control sit in the collapsed **Line settings** group. Its
+header shows the current setting, for example "8-N-1, no flow control (the usual setting)", so
+most connections never need to open it.
+
 **Common configurations:** Most embedded devices (Arduino, ESP32, STM32) use 115200/8/1/None/None. Legacy devices typically use 9600/8/1/None/None.
 
 ## Auto-Reconnect

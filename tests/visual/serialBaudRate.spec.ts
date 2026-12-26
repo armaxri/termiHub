@@ -144,6 +144,10 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(page.locator(`${EDITOR} ${id("field-baudRate-custom")}`)).toHaveValue(
           "1843200"
         );
+        // The custom rate has a label of its own, with its unit (#9105).
+        await expect(page.locator(`${EDITOR} ${id("field-baudRate-custom-label")}`)).toHaveText(
+          "Custom baud rate (bit/s)"
+        );
         await CAPTURES.shoot(page, "editor-custom", win, theme, EDITOR);
 
         await openSerialTab(page);
