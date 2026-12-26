@@ -27,7 +27,10 @@ import {
   nextStepAfterGap,
   presentRowParts,
   runsOfAutomation,
+  historyRunWays,
 } from "./historyFormat";
+import { failedRunChoice, failedRunWays } from "@/store/slices/automationRunActions";
+import { describeFailedRun, failedRunLinkDropped } from "./runFailureText";
 import { formatRelativeDay } from "@/utils/formatters";
 
 function run(overrides: Partial<AutomationRun> = {}): AutomationRun {
@@ -439,5 +442,43 @@ describe("automationRunLineOutcome (#9095): short on the row's line", () => {
     ]) {
       expect(automationRunLineOutcome(run)).toBe(automationRunRowOutcome(run));
     }
+  });
+});
+
+describe("one decision for a failed run's ways on, toast and History (#9303)", () => {
+  const failed = (failure: unknown) =>
+    ({ status: "failed", failure }) as Pick<AutomationRun, "status" | "failure">;
+
+  it("leads with Run again… only when running again helps every terminal", () => {
+    const dropped = describeFailedRun({ failure: { kind: "disconnected" } });
+    const broken = describeFailedRun({ failure: { kind: "invalidPattern", pattern: "(" } });
+    expect(failedRunChoice([dropped])).toEqual({ again: true, fixInStep: false });
+    expect(failedRunChoice([dropped, broken]).again).toBe(false);
+    expect(failedRunChoice([null]).again).toBe(false);
+    expect(failedRunWays(true)).toEqual(["again", "edit"]);
+    expect(failedRunWays(false)).toEqual(["edit", "again"]);
+  });
+
+  it("orders a History run's ways like its toast", () => {
+    expect(historyRunWays(failed({ kind: "disconnected" }))).toEqual(["again", "edit"]);
+    expect(
+      historyRunWays(
+        failed({ kind: "outputTimeout", pattern: "$", isRegex: false, timeoutMs: 5000 })
+      )
+    ).toEqual(["again", "edit"]);
+    expect(historyRunWays(failed({ kind: "invalidPattern", pattern: "(" }))).toEqual([
+      "edit",
+      "again",
+    ]);
+    // A record from before #7158 keeps only its text: its editor leads.
+    expect(historyRunWays({ status: "failed", error: "boom" })).toEqual(["edit", "again"]);
+    expect(historyRunWays({ status: "completed" })).toEqual(["edit", "again"]);
+  });
+
+  it("knows a run its terminal's dropped link failed", () => {
+    expect(failedRunLinkDropped({ failure: { kind: "disconnected" } })).toBe(true);
+    expect(failedRunLinkDropped({ failure: { kind: "waitGone" } })).toBe(true);
+    expect(failedRunLinkDropped({ failure: { kind: "invalidPattern", pattern: "(" } })).toBe(false);
+    expect(failedRunLinkDropped({})).toBe(false);
   });
 });

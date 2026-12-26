@@ -14,6 +14,7 @@ import type { AutomationStep } from "@/types/generated/AutomationStep";
 import {
   automationStepAt,
   failedRunActions,
+  failedRunChoice,
   failedStepPath,
   stepPathNumber,
 } from "./automationRunActions";
@@ -184,8 +185,7 @@ export function toastFailedRun({
   const runId = failed.find((f) => f.result.historyRunId)?.result.historyRunId;
   const actions = automationId
     ? failedRunActions(automationId, {
-        again: words.every((w) => w?.retryable === true),
-        fixInStep: words.every((w) => w?.fixInStep === true),
+        ...failedRunChoice(words),
         step:
           shared?.step && shared.path
             ? {

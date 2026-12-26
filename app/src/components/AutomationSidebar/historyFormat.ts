@@ -19,8 +19,11 @@ import { typedProgress } from "@/utils/runProgress";
 import { describeFailedRun } from "./runFailureText";
 import {
   automationStepAt,
+  failedRunChoice,
+  failedRunWays,
   failedStepPath,
   stepPathNumber,
+  type FailedRunWay,
   type FailedStep,
 } from "@/store/slices/automationRunActions";
 import { MIDDLE_TRUNCATION_TAIL_CHARS } from "@/utils/middleTruncation";
@@ -469,6 +472,19 @@ export function failedStepOf(run: AutomationRun, automation?: Automation): Faile
   if (path === undefined) return undefined;
   const note = describeFailedRun(run)?.reason;
   return { path, ...(note ? { note } : {}) };
+}
+
+/**
+ * The ways on a History run offers, its editor and another run, in order
+ * (#9303). A failed run leads with the same one its toast does
+ * ({@link failedRunWays}): **Run again…** when running it again can help,
+ * else its editor at the failed step. Any other run leads with its editor.
+ */
+export function historyRunWays(
+  run: Pick<AutomationRun, "status" | "error" | "failure">
+): readonly [FailedRunWay, FailedRunWay] {
+  if (run.status !== "failed") return ["edit", "again"];
+  return failedRunWays(failedRunChoice([describeFailedRun(run)]).again);
 }
 
 /**
