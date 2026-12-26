@@ -15,6 +15,7 @@ import { XServerConsentDecision, XServerStatusReport } from "@/types/xserver";
 import type { RemoteDesktopFileChannel } from "@/types/generated/RemoteDesktopFileChannel";
 import type { WslDistributionListing } from "@/types/generated/WslDistributionListing";
 import type { TrashReceipt } from "@/types/generated/TrashReceipt";
+import type { TestConnectionOutcome } from "@/types/generated/TestConnectionOutcome";
 import type { RemoteDesktopUploadStarted } from "@/types/generated/RemoteDesktopUploadStarted";
 import type { RemoteDesktopFileBrowser } from "@/types/generated/RemoteDesktopFileBrowser";
 import type { FileAttributeOps } from "@/types/generated/FileAttributeOps";
@@ -299,8 +300,9 @@ export async function createConnection(
  * credentials, then tears it down immediately — nothing is persisted and no tab
  * is opened.
  *
- * Resolves when the connection was successfully established (and torn down);
- * rejects with the structured IPC error envelope on failure, whose machine
+ * Resolves with what the test learned — for RDP the security the server
+ * negotiated (#9119) — when the connection was successfully established (and
+ * torn down); rejects with the structured IPC error envelope on failure, whose machine
  * `code` classifies the reason (`auth_failed`, `unreachable`, …) — decode it
  * with {@link parseBackendError} / {@link backendErrorMessage}.
  *
@@ -319,9 +321,9 @@ async function testConnection(
   connectId?: string,
   reviewCert = false,
   connectionName?: string
-): Promise<void> {
+): Promise<TestConnectionOutcome> {
   const name = connectionName?.trim();
-  await invoke("test_connection", {
+  const outcome = await invoke<TestConnectionOutcome | null | undefined>("test_connection", {
     typeId,
     settings,
     agentId: agentId ?? null,
@@ -329,6 +331,7 @@ async function testConnection(
     reviewCert,
     ...(name ? { connectionName: name } : {}),
   });
+  return outcome ?? { security: null };
 }
 
 /** Options for {@link testTerminal}. */
@@ -371,7 +374,7 @@ export async function testTerminal(
   config: ConnectionConfig,
   connectId?: string,
   options: TestTerminalOptions = {}
-): Promise<void> {
+): Promise<TestConnectionOutcome> {
   const reviewCert = options.reviewCert ?? false;
   const { connectionName } = options;
   if (config.type === "remote-session") {

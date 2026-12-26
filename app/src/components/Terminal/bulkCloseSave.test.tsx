@@ -9,6 +9,7 @@ import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
 import { flushAsync } from "@/test/flushAsync";
+import { toast } from "@/components/ui/Toast/toast";
 import { registerEditorSave, type EditorSaveResult } from "@/utils/editorSave";
 import type { SessionCloseConfirmRequest } from "@/types/terminal";
 import type { CloseLossRows, WindowCloseRequest } from "@/types/window";
@@ -258,16 +259,22 @@ describe("workspace launch offers Save (#9148)", () => {
   it("lists each editor with Save, and Save all and launch", () => {
     open();
     expect(qa("close-loss-save")).toHaveLength(2);
-    expect(q("confirm-launch-workspace-confirm").textContent).toBe("Save all and launch");
-    expect(q("confirm-launch-workspace-alternate").textContent).toBe("Launch");
+    // A session would end: Open in new window keeps it and leads (#9152);
+    // Save all and launch is the red choice beside it.
+    expect(q("confirm-launch-workspace-confirm").textContent).toBe("Open in new window");
+    expect(q("confirm-launch-workspace-alternate").textContent).toBe("Save all and launch");
   });
 
   it("a failed save launches nothing and keeps the dialog", async () => {
     editorSave("e1", { saved: false, reason: "Save As was cancelled" });
     editorSave("e2", { saved: true });
+    const failure = vi.spyOn(toast, "failure");
     open();
-    await click(q("confirm-launch-workspace-confirm"));
+    await click(q("confirm-launch-workspace-alternate"));
     expect(launchWorkspace).not.toHaveBeenCalled();
+    // The rows say why; no second, generic failure toast (#9152).
+    expect(failure).not.toHaveBeenCalled();
+    failure.mockRestore();
     expect(useAppStore.getState().pendingWorkspaceLaunch).not.toBeNull();
     expect(q("close-loss-save-error").textContent).toContain("Save As was cancelled");
   });
@@ -276,7 +283,7 @@ describe("workspace launch offers Save (#9148)", () => {
     editorSave("e1", { saved: true });
     editorSave("e2", { saved: true });
     open();
-    await click(q("confirm-launch-workspace-confirm"));
+    await click(q("confirm-launch-workspace-alternate"));
     expect(launchWorkspace).toHaveBeenCalledWith("ws-2");
   });
 });

@@ -530,6 +530,25 @@ impl SftpTransferChannel {
     /// does not offer the extension or the query fails, so a bare
     /// `SSH_FX_FAILURE` is only read as a full disk on evidence.
     pub async fn out_of_space(&self, path: &str) -> bool {
+        matches!(
+            self.folder_fs_info(path).await,
+            Some(stat) if super::sftp_failure::no_space_left(&stat)
+        )
+    }
+
+    /// Bytes free for this account on the filesystem holding `path`, per
+    /// `statvfs@openssh.com` on its folder (#9135): the pre-flight check of
+    /// an upload. `None` when the server does not offer the extension or the
+    /// query fails, so a server that cannot say is never refused.
+    pub async fn available_space(&self, path: &str) -> Option<u64> {
+        self.folder_fs_info(path)
+            .await
+            .map(|stat| super::sftp_failure::available_bytes(&stat))
+    }
+
+    /// The `statvfs@openssh.com` reply for the folder of `path`, if the
+    /// server gives one.
+    async fn folder_fs_info(&self, path: &str) -> Option<russh_sftp::extensions::Statvfs> {
         // A raw (non-UTF-8) address is asked about itself: the partial a
         // failed write leaves is there.
         let folder = match path.rfind('/') {
@@ -538,13 +557,8 @@ impl SftpTransferChannel {
             Some(i) => &path[..i],
             None => ".",
         };
-        let Ok(bytes) = wire(folder) else {
-            return false;
-        };
-        matches!(
-            self.sftp.fs_info(bytes).await,
-            Ok(Some(stat)) if super::sftp_failure::no_space_left(&stat)
-        )
+        let bytes = wire(folder).ok()?;
+        self.sftp.fs_info(bytes).await.ok().flatten()
     }
 
     /// Best-effort size (in bytes) of a remote file via SFTP `stat`, used to

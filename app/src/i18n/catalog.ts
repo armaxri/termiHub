@@ -2202,6 +2202,13 @@ const en = {
   "workspace.leave.palette": "Leave workspace: {name}",
   "workspace.leave.failed": "Couldn't leave workspace “{name}”",
   "workspace.show": "Show workspaces",
+  // The active workspace's row does not launch it again (#9152).
+  "workspace.showTabs": "Show tabs",
+  "workspace.revert": "Revert to saved…",
+  // Opening a workspace without ending the open tabs (#9152).
+  "workspace.openInNewWindow": "Open in new window",
+  "workspace.palette.newWindow": "{key}: new window",
+  "workspace.saveCurrent.empty": "Open a tab first: an empty layout has nothing to launch",
   // The workspace editor's layout designer (#8544).
   "workspace.layout.sideBySide": "Side by side",
   "workspace.layout.stacked": "Stacked",
@@ -2884,6 +2891,13 @@ const en = {
   "transfer.cancel.inPlace.tooltip":
     "Cancel. This server can't replace the file in one step, so the remote file may be left partly written.",
   "transfer.cancel.inPlace.label": "Cancel transfer (the remote file may be left partly written)",
+  // ... and a failed in-place upload says what it left behind (#9135).
+  "transfer.failed.inPlace.note":
+    "This server can't replace the file in one step, so the remote file may be left partly written. Retry to finish it.",
+  // A failed download keeps its partial for Retry (#9135); Remove discards it.
+  "transfer.failed.kept.note": "{size} kept to resume. Remove discards it.",
+  "transfer.failed.kept.diskFull.note":
+    "Free space, then Retry, or Remove to discard the {size} kept.",
   // Remote entries whose name is not one safe path component (#7293): a copy
   // skips them instead of writing outside the chosen folder.
   "transfer.unsafeName.skipped.title.one": "Couldn't copy “{name}”",

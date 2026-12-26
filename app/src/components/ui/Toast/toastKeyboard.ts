@@ -16,7 +16,7 @@ const REACH_ANNOUNCE_KEY = "toast-reach";
  *   the stack (else the terminal area), the same as the update popup.
  * - A toast that offers a button is followed by the announcement of the key
  *   that reaches it: the toast hotkey ("Press Ctrl+Shift+F8 to reach it.",
- *   Cmd+Alt+T on macOS), which jumps straight to the stack from anywhere
+ *   Option+Cmd+T on macOS), which jumps straight to the stack from anywhere
  *   (#9025). Not Ctrl+F6: that steps to the *next* region, and from a sidebar,
  *   where most Undo toasts start, it lands in the terminal area first. The
  *   announcer collects a burst for a moment first, so it speaks after the toast.

@@ -11,6 +11,8 @@ import {
   teardownAllSessions,
 } from "../restoreHelpers";
 import { captureAllWindows, currentWindowLabel, restoreWindowedLayout } from "../windowHelpers";
+import { openWindow } from "@/services/api";
+import { showOpenTabs } from "@/services/showOpenTabs";
 import { getComposedLayout, tabContentFromGroups } from "../layoutHelpers";
 import {
   stampWindowId,
@@ -69,7 +71,22 @@ export interface PendingWorkspaceLaunch {
   id: string;
   name: string;
   loss: LayoutLoss;
+  /**
+   * The active workspace is reopened as saved (#9152): the confirm says
+   * "Revert to saved" and asks even when nothing else would be lost, since the
+   * changes to the open layout are.
+   */
+  revert?: boolean;
 }
+
+/** What a launch request asks for beyond the plain launch (#9152). */
+export interface LaunchWorkspaceOptions {
+  /** Reopen the active workspace as saved: always confirmed. */
+  revert?: boolean;
+}
+
+/** A loss with nothing in it: a revert asks even when no session ends (#9152). */
+const NO_LOSS: LayoutLoss = { liveCount: 0, runningCount: 0, rows: { sessions: [], editors: [] } };
 
 /** Debounce timer for auto-saving the last session on layout changes. */
 
@@ -110,8 +127,21 @@ export interface LayoutPersistenceSlice {
    * an unsaved editor in any group) it raises {@link pendingWorkspaceLaunch}
    * instead of launching; otherwise it launches directly. Only the startup CLI
    * path calls {@link launchWorkspace} directly, since nothing is live at boot.
+   *
+   * The active workspace whose open tabs still match its saved layout is not
+   * launched again (#9152): that would only end every session to reopen the
+   * same tabs. Its tabs are shown instead. With `revert` it is reopened as
+   * saved, always after a confirm.
    */
-  requestLaunchWorkspace: (workspaceId: string) => void;
+  requestLaunchWorkspace: (workspaceId: string, options?: LaunchWorkspaceOptions) => void;
+
+  /**
+   * Open a workspace in new windows (#9152), keeping this window's tabs and
+   * sessions running: each window the workspace saved opens as a new window
+   * and hydrates its tab groups there, through the multi-window restore
+   * payload. Nothing in this window is torn down.
+   */
+  launchWorkspaceInNewWindow: (workspaceId: string) => Promise<void>;
 
   /**
    * scope "all" captures all tab groups; "active" captures only the active group.
@@ -214,6 +244,16 @@ export const createLayoutPersistenceSlice: StateCreator<
   LayoutPersistenceSlice
 > = (set, get) => {
   const { curLayout, setAndReseed } = createLayoutCommit(set, get);
+  /**
+   * Whether the open tabs are `workspaceId` as saved (#9152): it is the active
+   * workspace and its layout has not changed since it was launched or saved.
+   */
+  const isOpenAsSaved = (workspaceId: string): boolean => {
+    const baseline = get().activeWorkspaceBaseline;
+    if (baseline?.id !== workspaceId) return false;
+    const key = openLayoutKey(curLayout(), currentConnectionsView().connections, get().tabColors);
+    return key === baseline.key;
+  };
   return {
     // Workspaces — `workspaces` / `activeWorkspaceName` state and the
     // `loadWorkspaces` / `saveWorkspaceToBackend` / `deleteWorkspaceFromBackend`
@@ -226,23 +266,68 @@ export const createLayoutPersistenceSlice: StateCreator<
 
     setPendingWorkspaceLaunch: (req) => set({ pendingWorkspaceLaunch: req }),
 
-    requestLaunchWorkspace: (workspaceId) => {
+    requestLaunchWorkspace: (workspaceId, options) => {
+      const revert = options?.revert === true;
+      // The open tabs already are this workspace as saved (#9152): show them.
+      if (!revert && isOpenAsSaved(workspaceId)) {
+        void showOpenTabs();
+        return;
+      }
       const tabs = getComposedLayout(get()).tabGroups.flatMap((g) =>
         getAllLeaves(g.rootPanel).flatMap((l) => l.tabs)
       );
       const loss = assessLayoutReplace(tabs, get());
-      if (loss) {
+      if (loss || revert) {
         const workspace = get().workspaces.find((ws) => ws.id === workspaceId);
         set({
           pendingWorkspaceLaunch: {
             id: workspaceId,
             name: workspace?.name ?? "this workspace",
-            loss,
+            loss: loss ?? NO_LOSS,
+            ...(revert ? { revert: true } : {}),
           },
         });
         return;
       }
       void get().launchWorkspace(workspaceId);
+    },
+
+    launchWorkspaceInNewWindow: async (workspaceId) => {
+      try {
+        const definition = await apiLoadWorkspace(workspaceId);
+        // #4434: this machine's confirmations of imported commands and inline
+        // configs apply here too; whatever is unconfirmed stays held.
+        const trustedGroups = await resolveImportTrust(
+          definition.tabGroups,
+          currentSettingsView().workspaceImportAllowlist,
+          unconfirmedConnectionCheck(currentConnectionsView().connections)
+        );
+        // Every saved window that holds tabs opens as a new one; the saved
+        // main window too, since this window keeps its own tabs.
+        const windows = planWindowRestore(trustedGroups, definition.windows).filter(
+          (entry) => entry.tabGroups.length > 0
+        );
+        if (windows.length === 0) {
+          // toast-policy: explains-outcome — nothing opens, and this says why
+          toast.info(`Workspace ${quoteName(definition.name)} had no launchable tabs`);
+          return;
+        }
+        for (const entry of windows) {
+          // The saved main window's place is this window's: let it open beside.
+          const geometry = entry.isMain ? undefined : entry.geometry;
+          await openWindow(undefined, { tabGroups: entry.tabGroups }, undefined, geometry);
+        }
+      } catch (err) {
+        frontendLog(
+          "workspace",
+          `Failed to open workspace ${workspaceId} in a new window: ${errorMessage(err)}`
+        );
+        toast.failure({
+          title: "Couldn't open workspace in a new window",
+          reason: err,
+          retry: () => void get().launchWorkspaceInNewWindow(workspaceId),
+        });
+      }
     },
 
     launchWorkspace: async (workspaceId) => {

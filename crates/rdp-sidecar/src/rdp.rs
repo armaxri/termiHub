@@ -57,7 +57,7 @@ use termihub_core::backends::rdp_sidecar::protocol::{
 };
 use termihub_core::connection::{
     CursorShape, CursorUpdate, DirtyRect, FrameUpdate, GraphicalState, InputEvent,
-    MAX_FRAMEBUFFER_DIMENSION,
+    NegotiatedSecurity, MAX_FRAMEBUFFER_DIMENSION,
 };
 
 use crate::audio::RdpAudioBackend;
@@ -527,6 +527,15 @@ where
     let upgraded = ironrdp_tokio::mark_as_upgraded(should_upgrade, &mut connector);
     let mut framed = TokioFramed::new_with_leftover(tls_stream, leftover);
 
+    // Which protocol the server selected (#9119): in Auto mode a server may
+    // pick plain TLS, which skips CredSSP, so the credentials are not checked
+    // before the session starts. The host's Test reads this to say so.
+    let security = negotiated_security(&connector);
+    debug!(?security, "rdp security negotiated");
+    write_message(ipc_out, &SidecarMessage::Security(security))
+        .await
+        .context("failed to write the negotiated security")?;
+
     // The host is reached and trusted: the logon starts (#6062).
     write_message(
         ipc_out,
@@ -559,6 +568,17 @@ where
         }
         crate::nla::Finalized::Redirected(pdu) => Connected::Redirected(pdu),
     })
+}
+
+/// The [`NegotiatedSecurity`] of a connect past its security upgrade (#9119):
+/// CredSSP when the server selected it in the X.224 negotiation, else TLS —
+/// the connector then goes straight to the session's logon.
+pub(crate) fn negotiated_security(connector: &ClientConnector) -> NegotiatedSecurity {
+    if connector.should_perform_credssp() {
+        NegotiatedSecurity::CredSsp
+    } else {
+        NegotiatedSecurity::Tls
+    }
 }
 
 /// The certificate identity of a TLS server certificate: the public-key
@@ -3719,3 +3739,7 @@ mod redirect_broker_tests;
 #[cfg(test)]
 #[path = "unresponsive_tests.rs"]
 mod unresponsive_tests;
+
+#[cfg(test)]
+#[path = "negotiated_security_tests.rs"]
+mod negotiated_security_tests;

@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
-import { FileDown, FileInput, FileSpreadsheet, Network } from "lucide-react";
-import { ExportIcon, ImportIcon } from "@/components/ui/transferIcons";
+import { Network } from "lucide-react";
+import { ImportIcon } from "@/components/ui/transferIcons";
 import { BreakableToken, Button, toast } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
@@ -20,6 +20,7 @@ import "./ImportMigrationSettings.css";
 import { AutomationFileSettings } from "./AutomationFileSettings";
 import { WorkspaceFileSettings } from "./WorkspaceFileSettings";
 import { PreferenceFileSettings } from "./PreferenceFileSettings";
+import { FileTransferActions } from "./FileTransferActions";
 import { SettingsField } from "./SettingsField";
 import { SettingsPageLink } from "./SettingsPageLink";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
@@ -164,7 +165,7 @@ export function ImportMigrationSettings() {
           <Button
             variant="secondary"
             size="sm"
-            icon={<FileInput size={ICON_SIZE.sm} />}
+            icon={<ImportIcon size={ICON_SIZE.sm} />}
             onClick={() => setMobaxtermImportOpen(true)}
             data-testid="import-migration-mobaxterm-btn"
           >
@@ -213,7 +214,7 @@ export function ImportMigrationSettings() {
           <Button
             variant="secondary"
             size="sm"
-            icon={<FileInput size={ICON_SIZE.sm} />}
+            icon={<ImportIcon size={ICON_SIZE.sm} />}
             onClick={() => setPuttyImportOpen(true)}
             data-testid="import-migration-putty-btn"
           >
@@ -254,7 +255,7 @@ export function ImportMigrationSettings() {
           <Button
             variant="secondary"
             size="sm"
-            icon={<FileDown size={ICON_SIZE.sm} />}
+            icon={<ImportIcon size={ICON_SIZE.sm} />}
             onClick={() => setSshImportOpen(true)}
             data-testid="import-migration-ssh-config-btn"
           >
@@ -302,7 +303,7 @@ export function ImportMigrationSettings() {
             <Button
               variant="secondary"
               size="sm"
-              icon={<FileSpreadsheet size={ICON_SIZE.sm} />}
+              icon={<ImportIcon size={ICON_SIZE.sm} />}
               onClick={() => void handleImportCsv()}
               disabled={!hasFleetTemplate}
               aria-describedby={
@@ -400,26 +401,13 @@ export function ImportMigrationSettings() {
               </>
             }
             actions={
-              <>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  icon={<ImportIcon size={ICON_SIZE.sm} />}
-                  onClick={() => void handleImportJson()}
-                  data-testid="import-migration-json-import-btn"
-                >
-                  Import connections…
-                </Button>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  icon={<ExportIcon size={ICON_SIZE.sm} />}
-                  onClick={() => setExportDialogOpen(true)}
-                  data-testid="import-migration-json-export-btn"
-                >
-                  Export connections…
-                </Button>
-              </>
+              <FileTransferActions
+                noun="connections"
+                onImport={() => void handleImportJson()}
+                onExport={() => setExportDialogOpen(true)}
+                importTestId="import-migration-json-import-btn"
+                exportTestId="import-migration-json-export-btn"
+              />
             }
           />
         </section>

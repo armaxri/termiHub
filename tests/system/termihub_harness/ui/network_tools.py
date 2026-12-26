@@ -141,7 +141,7 @@ class NetworkToolsUi(HarnessMixin):
 
     def refresh_open_ports(self) -> str:
         """Open the Open Ports panel, click Refresh, and return the panel text
-        once the "N listening port(s)" footer reflects the completed run."""
+        once the "N listening ports" footer reflects the completed run."""
         self.open_tool_panel("open-ports", "open-ports-panel")
         self.wait(
             lambda: not self.driver.exists("open-ports-refresh")
@@ -151,7 +151,7 @@ class NetworkToolsUi(HarnessMixin):
         self.driver.click("open-ports-refresh")
         self.wait(
             lambda: "Refreshing" not in (self.driver.get_text("open-ports-refresh") or "")
-            and "listening port(s)" in (self.driver.get_text("open-ports-panel") or ""),
+            and self.driver.exists("open-ports-footer"),
             what="the open-ports listing to complete",
         )
         return self.driver.get_text("open-ports-panel") or ""

@@ -21,7 +21,7 @@ use crate::files::transfer::{
 };
 use crate::session::graphical_manager::{GraphicalSessionManager, RemoteDesktopCertPromptEvent};
 use crate::session::graphical_probe::{
-    CertReview, CertReviewRequest, CertReviewer, ProbeCertReviews,
+    CertReview, CertReviewRequest, CertReviewer, ProbeCertReviews, TestConnectionOutcome,
 };
 use crate::session::input_log::{describe_input, input_bytes_logged};
 use crate::session::line_ending::LineEnding;
@@ -253,7 +253,8 @@ fn initial_connect_tab_id(connect_id: Option<&str>) -> Option<String> {
 /// persisted and no session is registered. A hung test can be aborted with
 /// [`cancel_connecting`] using the same `connect_id` (#952).
 ///
-/// Returns `Ok(())` on a successful (and torn-down) connection, or a typed
+/// Returns a [`TestConnectionOutcome`] on a successful (and torn-down)
+/// connection — for RDP the security the server negotiated (#9119) — or a typed
 /// [`TerminalError`] whose stable machine code classifies the failure for the
 /// frontend — `auth_failed` (credentials rejected), `unreachable` (host
 /// unreachable / transport / timeout), or another category — via
@@ -282,7 +283,7 @@ pub async fn test_connection(
     conn_manager: State<'_, ConnectionManager>,
     graphical: State<'_, GraphicalSessionManager>,
     cert_reviews: State<'_, ProbeCertReviews>,
-) -> Result<(), TerminalError> {
+) -> Result<TestConnectionOutcome, TerminalError> {
     info!(type_id, agent_id = ?agent_id, "Testing connection");
     // Expand any saved-connection jump-host references to inline hops before the
     // settings reach core, exactly as create_connection does (#940).

@@ -359,3 +359,118 @@ describe("ConnectionEditor — Test Connection", () => {
     expect(outcome()).toBe("failed");
   });
 });
+
+/** A minimal RDP type in Auto security mode: host, port and user preset. */
+const RDP_TYPE: ConnectionTypeInfo = {
+  typeId: "rdp",
+  displayName: "RDP",
+  icon: "rdp",
+  schema: {
+    groups: [
+      {
+        key: "general",
+        label: "General",
+        fields: [
+          {
+            key: "host",
+            label: "Host",
+            fieldType: { type: "text" },
+            required: false,
+            default: "win",
+          },
+          {
+            key: "port",
+            label: "Port",
+            fieldType: { type: "text" },
+            required: false,
+            default: "3389",
+          },
+          {
+            key: "username",
+            label: "Username",
+            fieldType: { type: "text" },
+            required: false,
+            default: "builder",
+          },
+          {
+            key: "securityMode",
+            label: "Security",
+            fieldType: { type: "text" },
+            required: false,
+            default: "auto",
+          },
+        ],
+      },
+    ],
+  },
+  capabilities: { monitoring: false, fileBrowser: false, resize: false, persistent: false },
+};
+
+describe("ConnectionEditor — RDP Test in Auto mode (#9119)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    resetRuntimeCache();
+    useAppStore.setState({
+      ...useAppStore.getInitialState(),
+      connectionTypes: [LOCAL_TYPE, RDP_TYPE],
+      credentialStoreStatus: { mode: "none", status: "unlocked" },
+    });
+    seedConnectionsRegion({ connections: [] });
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    vi.clearAllMocks();
+  });
+
+  /** Pick RDP in the Type select. */
+  async function chooseRdp(): Promise<void> {
+    const trigger = container.querySelector<HTMLElement>(
+      '[data-testid="connection-editor-type-select"]'
+    )!;
+    for (let i = 0; i < 3 && document.querySelectorAll(".ui-select__item").length === 0; i++) {
+      act(() => {
+        trigger.focus();
+        trigger.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, bubbles: true })
+        );
+      });
+    }
+    const option = Array.from(document.querySelectorAll<HTMLElement>(".ui-select__item")).find(
+      (o) => o.getAttribute("data-value") === "rdp"
+    )!;
+    act(() => option.click());
+    await flush();
+  }
+
+  /** Run a Test whose backend reports `security`; return the result line. */
+  async function testWith(security: "tls" | "credSsp"): Promise<string> {
+    mockedInvoke.mockImplementation((cmd) =>
+      Promise.resolve(cmd === "test_connection" ? { security } : undefined)
+    );
+    renderNew();
+    await flush();
+    await chooseRdp();
+    typeName("Build box");
+    await flush();
+    clickTest();
+    await flush();
+    const result = container.querySelector('[data-testid="connection-editor-test-result"]');
+    expect(result?.getAttribute("data-kind")).toBe("success");
+    return result?.textContent ?? "";
+  }
+
+  it("says the sign-in was not checked when the server negotiated TLS", async () => {
+    const line = await testWith("tls");
+    expect(line).toContain("Reached win:3389 · sign-in not checked");
+    expect(line).not.toMatch(/Signed in/);
+  });
+
+  it("says it signed in when the server negotiated CredSSP", async () => {
+    expect(await testWith("credSsp")).toContain("Signed in as builder on win:3389");
+  });
+});

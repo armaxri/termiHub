@@ -102,7 +102,7 @@ describe("ShortcutsOverlay", () => {
         root.render(<ShortcutsOverlay open={true} onOpenChange={vi.fn()} />);
       });
       const row = document.querySelector('[data-testid="shortcut-row-command-palette"]');
-      expect(row?.textContent).toContain("Cmd+P / Cmd+Shift+P");
+      expect(row?.textContent).toContain("Cmd+P / Shift+Cmd+P");
     } finally {
       ua.mockRestore();
     }
@@ -263,8 +263,10 @@ describe("ShortcutsOverlay", () => {
       platform: "macOS",
       userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15",
       sidebar: "Cmd+B",
-      newTabGroup: "Cmd+Shift+T",
+      newTabGroup: "Shift+Cmd+T",
       primary: "Cmd",
+      ctrlAltJ: "Ctrl+Option+J",
+      releaseChord: "Ctrl+Option+Shift",
     },
     {
       platform: "Windows",
@@ -272,6 +274,8 @@ describe("ShortcutsOverlay", () => {
       sidebar: "Ctrl+Shift+B",
       newTabGroup: "Ctrl+Shift+T",
       primary: "Ctrl",
+      ctrlAltJ: "Ctrl+Alt+J",
+      releaseChord: "Ctrl+Shift+Alt",
     },
     {
       platform: "Linux",
@@ -279,55 +283,60 @@ describe("ShortcutsOverlay", () => {
       sidebar: "Ctrl+Shift+B",
       newTabGroup: "Ctrl+Shift+T",
       primary: "Ctrl",
+      ctrlAltJ: "Ctrl+Alt+J",
+      releaseChord: "Ctrl+Shift+Alt",
     },
-  ])("on $platform (#4711)", ({ userAgent, sidebar, newTabGroup, primary }) => {
-    beforeEach(() => {
-      vi.spyOn(navigator, "userAgent", "get").mockReturnValue(userAgent);
-    });
-    afterEach(() => {
-      vi.restoreAllMocks();
-      clearOverrides();
-    });
+  ])(
+    "on $platform (#4711)",
+    ({ userAgent, sidebar, newTabGroup, primary, ctrlAltJ, releaseChord }) => {
+      beforeEach(() => {
+        vi.spyOn(navigator, "userAgent", "get").mockReturnValue(userAgent);
+      });
+      afterEach(() => {
+        vi.restoreAllMocks();
+        clearOverrides();
+      });
 
-    function cells(action: string): string[] {
-      return Array.from(
-        document.querySelectorAll(`[data-testid="shortcut-row-${action}"] td`),
-        (td) => td.textContent ?? ""
-      );
+      function cells(action: string): string[] {
+        return Array.from(
+          document.querySelectorAll(`[data-testid="shortcut-row-${action}"] td`),
+          (td) => td.textContent ?? ""
+        );
+      }
+
+      it("renders one binding column with the platform's bindings, letters upper-cased", () => {
+        act(() => {
+          root.render(<ShortcutsOverlay open={true} onOpenChange={vi.fn()} />);
+        });
+        const row = document.querySelector('[data-testid="shortcut-row-toggle-sidebar"]');
+        expect(row?.querySelectorAll("td")).toHaveLength(2);
+        expect(row?.querySelectorAll("kbd")).toHaveLength(1);
+        expect(cells("toggle-sidebar")[1]).toBe(sidebar);
+        expect(cells("new-tab-group")[1]).toBe(newTabGroup);
+        expect(cells("toggle-sidebar")[1].startsWith(primary)).toBe(true);
+      });
+
+      it("shows a user override in place of the platform default", () => {
+        setOverride("toggle-sidebar", { key: "j", ctrl: true, alt: true });
+        act(() => {
+          root.render(<ShortcutsOverlay open={true} onOpenChange={vi.fn()} />);
+        });
+        expect(cells("toggle-sidebar")[1]).toBe(ctrlAltJ);
+      });
+
+      it("lists the remote-desktop release chord (#4524)", () => {
+        seedSettings({ experimentalFeaturesEnabled: true });
+        act(() => {
+          root.render(<ShortcutsOverlay open={true} onOpenChange={vi.fn()} />);
+        });
+        const kbds = Array.from(
+          document.querySelectorAll(`[data-testid="shortcut-row-${RELEASE_CHORD_ACTION}"] kbd`),
+          (k) => k.textContent
+        );
+        expect(kbds).toEqual([releaseChord]);
+      });
     }
-
-    it("renders one binding column with the platform's bindings, letters upper-cased", () => {
-      act(() => {
-        root.render(<ShortcutsOverlay open={true} onOpenChange={vi.fn()} />);
-      });
-      const row = document.querySelector('[data-testid="shortcut-row-toggle-sidebar"]');
-      expect(row?.querySelectorAll("td")).toHaveLength(2);
-      expect(row?.querySelectorAll("kbd")).toHaveLength(1);
-      expect(cells("toggle-sidebar")[1]).toBe(sidebar);
-      expect(cells("new-tab-group")[1]).toBe(newTabGroup);
-      expect(cells("toggle-sidebar")[1].startsWith(primary)).toBe(true);
-    });
-
-    it("shows a user override in place of the platform default", () => {
-      setOverride("toggle-sidebar", { key: "j", ctrl: true, alt: true });
-      act(() => {
-        root.render(<ShortcutsOverlay open={true} onOpenChange={vi.fn()} />);
-      });
-      expect(cells("toggle-sidebar")[1]).toBe("Ctrl+Alt+J");
-    });
-
-    it("lists the remote-desktop release chord (#4524)", () => {
-      seedSettings({ experimentalFeaturesEnabled: true });
-      act(() => {
-        root.render(<ShortcutsOverlay open={true} onOpenChange={vi.fn()} />);
-      });
-      const kbds = Array.from(
-        document.querySelectorAll(`[data-testid="shortcut-row-${RELEASE_CHORD_ACTION}"] kbd`),
-        (k) => k.textContent
-      );
-      expect(kbds).toEqual(["Ctrl+Shift+Alt"]);
-    });
-  });
+  );
 
   describe("remote-desktop release chord (#4524)", () => {
     // The Remote desktop group is listed only while VNC/RDP are ungated (#5365).

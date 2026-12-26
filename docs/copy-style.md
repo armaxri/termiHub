@@ -128,7 +128,8 @@ in the status bar, or the command palette): failures, background events and undo
 50 of the session, newest first, with the time, the toast's Details and link, and its buttons.
 Retry, Restart to update and Show stay until pressed; an Undo or Reopen shows only while its toast
 is still on offer, and then reads "Undo no longer available". A notification that came again shows
-once, marked "×3". Feedback a dialog showed in its own status line
+once, marked "×3". The ones the bell counted as missed come first, marked "New", and Clear keeps
+the rows whose button still stands. Feedback a dialog showed in its own status line
 and loading toasts are not listed. The list is kept in memory only and is empty after a restart.
 
 Every `toast.success`, `toast.info` and `toast.promise` call carries a `// toast-policy: <reason>`

@@ -1,18 +1,20 @@
-import { useMemo, useState } from "react";
-import { ExportIcon, ImportIcon } from "@/components/ui/transferIcons";
-import { Button, ConfirmDialog } from "@/components/ui";
+import { useId, useMemo, useState } from "react";
+import { ConfirmDialog } from "@/components/ui";
 import { useWorkspaceFiles } from "@/components/WorkspaceSidebar/useWorkspaceFiles";
 import { ExportPickerDialog } from "@/components/ExportImport/ExportPickerDialog";
 import { useAppStore } from "@/store/appStore";
 import type { PickItem } from "@/utils/exportPick";
 import { importPreviewMessage, importsWorkspace } from "@/services/workspaceImportPlan";
+import { FileTransferActions } from "./FileTransferActions";
+import { FileTransferHint } from "./FileTransferHint";
 import { SettingsField } from "./SettingsField";
 import { WorkspaceImportPreview } from "./WorkspaceImportPreview";
 import { IMPORT_WORKSPACES_ANCHOR, settingAnchorProps } from "./settingsAnchors";
 
-import { ICON_SIZE } from "@/components/ui/iconSize";
-
 const WORKSPACE_NOUN = { one: "workspace", many: "workspaces" };
+
+/** Why "Export workspaces…" is off (#9145). */
+export const WORKSPACE_EXPORT_EMPTY_HINT = "No saved workspaces yet.";
 
 /**
  * Settings → Import & migration → workspaces (#8178): moving workspaces between
@@ -25,6 +27,16 @@ export function WorkspaceFileSettings() {
   const files = useWorkspaceFiles();
   const workspaces = useAppStore((s) => s.workspaces);
   const [picking, setPicking] = useState(false);
+  const reasonId = useId();
+  // Nothing to export: Export is off and says why (#9145).
+  const exportBlocked =
+    workspaces.length === 0
+      ? {
+          id: reasonId,
+          text: WORKSPACE_EXPORT_EMPTY_HINT,
+          testId: "import-migration-workspaces-empty",
+        }
+      : undefined;
   const items = useMemo<PickItem[]>(
     () =>
       workspaces.map((w) => ({
@@ -42,29 +54,21 @@ export function WorkspaceFileSettings() {
     >
       <SettingsField
         label="Import / export workspaces"
-        hint="Move saved workspaces between termiHub installs as a JSON file. Tabs of an imported workspace that would run a command wait until you confirm them."
+        hint={
+          <FileTransferHint exportBlocked={exportBlocked}>
+            Move saved workspaces between termiHub installs as a JSON file. Tabs of an imported
+            workspace that would run a command wait until you confirm them.
+          </FileTransferHint>
+        }
         actions={
-          <>
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={<ImportIcon size={ICON_SIZE.sm} />}
-              onClick={files.importFile}
-              data-testid="import-migration-workspaces-import-btn"
-            >
-              Import workspaces…
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={<ExportIcon size={ICON_SIZE.sm} />}
-              onClick={() => setPicking(true)}
-              disabled={workspaces.length === 0}
-              data-testid="import-migration-workspaces-export-btn"
-            >
-              Export workspaces…
-            </Button>
-          </>
+          <FileTransferActions
+            noun="workspaces"
+            onImport={files.importFile}
+            onExport={() => setPicking(true)}
+            exportBlocked={exportBlocked}
+            importTestId="import-migration-workspaces-import-btn"
+            exportTestId="import-migration-workspaces-export-btn"
+          />
         }
       />
       <ExportPickerDialog
