@@ -1321,6 +1321,10 @@ mod shared_fs_tests;
 mod delete_tests;
 
 #[cfg(test)]
+#[path = "file_browser_rename_folder_tests.rs"]
+mod rename_folder_tests;
+
+#[cfg(test)]
 #[path = "sftp_raw_name_tests.rs"]
 mod raw_name_tests;
 
