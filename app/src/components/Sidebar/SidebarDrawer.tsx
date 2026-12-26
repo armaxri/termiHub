@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
-import { useAppStore } from "@/store/appStore";
+import { useAppStore, getActiveTab, getComposedLayout, type AppState } from "@/store/appStore";
+import { findLeafByTab } from "@/utils/panelTree";
 import { modalIsOpen } from "@/services/frameFocus";
 import { focusSidebarWhenShown } from "@/services/sidebarFocus";
 import { Sidebar } from "./Sidebar";
@@ -10,6 +11,31 @@ import "./SidebarDrawer.css";
  * click outside: the activity bar and the toolbar's sidebar toggle.
  */
 const DRAWER_TOGGLES = "[data-testid='activity-bar'], [data-testid='terminal-view-toggle-sidebar']";
+
+/**
+ * Surfaces the drawer opens over itself — menus, dialogs, tooltips, listboxes.
+ * Focus moving into one has not left the drawer, even when it renders outside it.
+ */
+const DRAWER_OWNED_SURFACES =
+  "[role='menu'], [role='menubar'], [role='dialog'], [role='alertdialog'], [role='tooltip'], [role='listbox']";
+
+/**
+ * Whether focus moving to `target` leaves the drawer for the content it covers
+ * (#9024). Focus going nowhere (a window losing focus, a removed element: no
+ * target) is not a move out; nor is focus into the drawer's own menus and
+ * dialogs, portaled outside the app root, or onto what opens and closes it.
+ */
+function focusLeftDrawer(drawer: HTMLElement | null, target: EventTarget | null): boolean {
+  if (!drawer || !(target instanceof Element)) return false;
+  if (drawer.contains(target)) return false;
+  if (!target.closest(".app")) return false;
+  return !target.closest(DRAWER_OWNED_SURFACES) && !target.closest(DRAWER_TOGGLES);
+}
+
+/** The active tab's id, or `null`: what a tab opened or activated changes. */
+function activeTabId(state: AppState): string | null {
+  return getActiveTab(state)?.id ?? null;
+}
 
 interface SidebarDrawerProps {
   /** The side the sidebar stands on; the drawer opens from there. */
@@ -25,9 +51,11 @@ interface SidebarDrawerProps {
  * so it takes no width from the terminal.
  *
  * An activity-bar item opens it (the store's `setSidebarView`), the same item
- * again closes it, and so do Escape and a click outside it. Focus moves into
- * it as it opens; Escape returns focus to what opened it. Neither the user's
- * `sidebarCollapsed` nor their width is written.
+ * again closes it, and so do Escape and a click outside it. Like any overlay,
+ * it also closes when focus leaves it (F6, Tab) and when a tab is opened or
+ * activated from it, so focus never lands on a terminal it covers (#9024).
+ * Focus moves into it as it opens; Escape returns focus to what opened it.
+ * Neither the user's `sidebarCollapsed` nor their width is written.
  */
 export function SidebarDrawer({ side, width }: SidebarDrawerProps) {
   const open = useAppStore((s) => s.sidebarDrawerOpen);
@@ -77,13 +105,40 @@ export function SidebarDrawer({ side, width }: SidebarDrawerProps) {
       closeSidebarDrawer();
     };
 
+    // Focus leaving for the terminal or another region closes the drawer:
+    // focus is then where F6, Tab or the action sent it (#9024). Only focus
+    // leaving the drawer itself counts: a palette or menu handing
+    // focus back elsewhere as the drawer opens is not the user leaving it.
+    const onFocusOut = (e: FocusEvent) => {
+      if (!(e.target instanceof Node) || !drawerRef.current?.contains(e.target)) return;
+      if (focusLeftDrawer(drawerRef.current, e.relatedTarget)) closeSidebarDrawer();
+    };
+
+    // A tab opened or activated (a connection, a file, a run, a workspace)
+    // goes under the drawer: close it. A tab closed from the drawer, which
+    // activates a neighbour, is not one the user opened, so it stays.
+    let shownTabId = activeTabId(useAppStore.getState());
+    const unsubscribe = useAppStore.subscribe((state) => {
+      const tabId = activeTabId(state);
+      if (tabId === shownTabId) return;
+      const previous = shownTabId;
+      shownTabId = tabId;
+      if (tabId === null) return;
+      const previousRemoved =
+        previous !== null && findLeafByTab(getComposedLayout(state).rootPanel, previous) === null;
+      if (!previousRemoved) closeSidebarDrawer();
+    });
+
     window.addEventListener("keydown", onKeyDownFirst, true);
     document.addEventListener("keydown", onKeyDown);
     document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("focusout", onFocusOut);
     return () => {
+      unsubscribe();
       window.removeEventListener("keydown", onKeyDownFirst, true);
       document.removeEventListener("keydown", onKeyDown);
       document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("focusout", onFocusOut);
     };
   }, [open, closeSidebarDrawer]);
 
