@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type React from "react";
 import { Play, Plus, Server } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
-import { ServiceCounts } from "@/components/ServiceListItem";
 import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
 import { SidebarSectionHeader } from "@/components/Sidebar/SidebarSectionHeader";
 import { useSidebarSections } from "@/components/Sidebar/sidebarSections";
@@ -12,6 +11,8 @@ import {
   MenuItem,
   SidebarEmptyState,
   SidebarSearch,
+  ShowOnlyChips,
+  ShowOnlyShown,
   StopIcon,
   rowClassName,
   toast,
@@ -417,25 +418,21 @@ export function ServicesSidebar() {
             }}
           />
           {showCounts && (
-            <ServiceCounts
-              counts={counts}
+            <ShowOnlyChips
+              chips={counts}
               only={filter}
               onOnly={setOnly}
+              chipTestId={(id) => `service-count-${id}`}
               data-testid="services-counts"
             />
           )}
           {filter !== null && rows.length > 0 && (
-            <div className="services-sidebar__shown" data-testid="services-shown">
-              <span>{serviceOnlyLabel(filter, models)}</span>
-              <button
-                type="button"
-                className="service-row__next"
-                onClick={() => setOnly(null)}
-                data-testid="services-show-all"
-              >
-                {t("service.only.all")}
-              </button>
-            </div>
+            <ShowOnlyShown
+              label={serviceOnlyLabel(filter, models)}
+              onShowAll={() => setOnly(null)}
+              showAllTestId="services-show-all"
+              data-testid="services-shown"
+            />
           )}
           {rows.length > 0 && (
             // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys

@@ -167,6 +167,9 @@ export type { SidebarNoResultsProps } from "./SidebarNoResults";
 
 export { Chip } from "./Chip";
 export type { ChipProps } from "./Chip";
+export { NewMark } from "./NewMark";
+export { ShowOnlyChips, ShowOnlyShown } from "./ShowOnly";
+export type { ShowOnlyChip, ShowOnlyChipsProps, ShowOnlyShownProps } from "./ShowOnly";
 
 export { StatusDot } from "./StatusDot";
 export {
