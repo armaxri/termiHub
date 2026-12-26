@@ -37,14 +37,19 @@ vi.mock("@/utils/platform", async (importOriginal) => {
 
 import { offerTrashUndo, movedToTrashMessage } from "./trashUndo";
 
-/** The message and action of the only info toast raised. */
-function shownToast(): { message: string; action: ToastAction; testId?: string } {
+/** The message, action and link of the only info toast raised. */
+function shownToast(): {
+  message: string;
+  action: ToastAction;
+  link?: ToastAction;
+  testId?: string;
+} {
   expect(info).toHaveBeenCalledTimes(1);
   const [message, options] = info.mock.calls[0] as [
     string,
-    { action: ToastAction; testId?: string },
+    { action: ToastAction; link?: ToastAction; testId?: string },
   ];
-  return { message, action: options.action, testId: options.testId };
+  return { message, action: options.action, link: options.link, testId: options.testId };
 }
 
 describe("offerTrashUndo (#8812)", () => {
@@ -83,12 +88,14 @@ describe("offerTrashUndo (#8812)", () => {
     expect(failure).not.toHaveBeenCalled();
   });
 
-  it("offers Show in Trash, not a fake Undo, where the OS can't put items back", () => {
+  it("links Show in Trash, not a fake Undo, where the OS can't put items back (#9226)", () => {
     offerTrashUndo([trashReceipt("/home/u/a.txt", { restorable: false })], vi.fn());
-    const { message, action } = shownToast();
+    const { message, action, link } = shownToast();
     expect(message).toBe("Moved “a.txt” to the Trash");
-    expect(action.label).toBe("Show in Trash");
-    action.onClick();
+    expect(action).toBeUndefined();
+    expect(link?.label).toBe("Show in Trash");
+    expect(link?.testId).toBe("file-trash-show-link");
+    link?.onClick();
     expect(showTrash).toHaveBeenCalledTimes(1);
     expect(restore).not.toHaveBeenCalled();
   });
@@ -105,7 +112,8 @@ describe("offerTrashUndo (#8812)", () => {
     expect(failure).toHaveBeenCalledTimes(1);
     const f = failure.mock.calls[0][0] as ToastFailure;
     expect(f.title).toBe("Couldn't put back “a.txt”");
-    expect(f.action?.label).toBe("Show in Trash");
+    expect(f.action).toBeUndefined();
+    expect(f.link?.label).toBe("Show in Trash");
   });
 
   it("names the items that stayed and counts the ones put back", async () => {

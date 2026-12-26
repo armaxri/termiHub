@@ -117,11 +117,11 @@ describe("settling restored shortcuts at startup (#8935)", () => {
     );
     const [, opts] = info.mock.calls[0] as [
       string,
-      { action: { label: string; onClick: () => void } },
+      { link: { label: string; onClick: () => void } },
     ];
-    expect(opts.action.label).toBe("Show in Keyboard");
+    expect(opts.link.label).toBe("Show in Keyboard");
     expect(show).not.toHaveBeenCalled();
-    opts.action.onClick();
+    opts.link.onClick();
     expect(show).toHaveBeenCalledTimes(1);
   });
 });

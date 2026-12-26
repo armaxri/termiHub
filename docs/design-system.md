@@ -231,7 +231,10 @@ its program's output links Show output instead. The History row of the run offer
 again… and Show output. A refused run's "Run on…" is its link beside the terminal's own action.
 Every `cancel:` carries a `// toast-decline: <reason>` comment naming `not-now`, `hide`, `undo` or
 `stop` (`toastDeclineSlot.test.ts`); the guard also fails on an Undo button raised outside
-`showUndoToast`.
+`showUndoToast`, and on an `action` that leads somewhere: a label starting with Show, Reveal or
+Go to, an "Open … in …", or a label helper such as `fileManagerActionLabel()` (#9226). An Open
+that opens the file itself is an action. A failed connect away from the agent's row offers Retry,
+with Show agent as its link.
 
 A copy of several items that fails on one stops there (`TransferBatch`, `hooks/transferBatch.ts`):
 its failure toast names what failed and what was not tried, with Continue (skip it, copy the rest)

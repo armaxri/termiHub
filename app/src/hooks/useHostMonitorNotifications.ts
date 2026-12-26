@@ -54,7 +54,7 @@ function alertHost(attention: HostAttention): void {
           : tf("hostAlert.disk", { host, value }),
     {
       id: toastId(attention.key),
-      action: {
+      link: {
         label: t("hostAlert.show"),
         onClick: () => showMonitoredHost(attention.key),
         testId: "host-alert-show",

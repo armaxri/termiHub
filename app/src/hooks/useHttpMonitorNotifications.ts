@@ -64,7 +64,7 @@ async function notify(result: HttpCheckResult): Promise<void> {
     if (quietWhileShowing(id, toastId, "error", message)) return;
     toast.error(tf("monitor.alert.down", { name, detail }), {
       id: toastId,
-      action: {
+      link: {
         label: t("monitor.alert.open"),
         onClick: () => openMonitor(id),
         testId: "monitor-alert-open",
@@ -92,7 +92,7 @@ async function notify(result: HttpCheckResult): Promise<void> {
  * and reports only the *edge*, naming the monitor (#6829):
  *
  * - a failing first check (a monitor started, or the app restarted, while its
- *   site is down), or up → down: `toast.error` with an Open action, and the
+ *   site is down), or up → down: `toast.error` with a Show monitor link (#9226), and the
  *   monitor is marked down for the activity-bar badge until it recovers or
  *   the user opens it
  * - down → up: `toast.success`, and the marker goes
