@@ -782,3 +782,33 @@ describe("names that are not valid UTF-8 between this computer and an agent (#78
     expect(ui.toast.failure).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("folder copy groups (#9133)", () => {
+  it("files every transfer of one folder copy under one group", async () => {
+    api.localListDir.mockImplementation(async (path: string) =>
+      path === "/l/site"
+        ? [file("/l/site/a.html"), dir("/l/site/css")]
+        : [file("/l/site/css/b.css")]
+    );
+    await copyPaneEntry("local", dir("/l/site"), "/srv", queued);
+    const groups = feedback.seedTransferQueueRow.mock.calls.map(([seed]) => seed.group);
+    expect(groups).toHaveLength(2);
+    expect(groups[0]).toEqual({ id: expect.any(String), name: "site", destination: "/srv/site" });
+    expect(groups[1]).toEqual(groups[0]);
+  });
+
+  it("gives two folder copies two groups", async () => {
+    api.sessionListFiles.mockImplementation(async (path: string) => [file(`${path}/x`)]);
+    await copyPaneEntry("remote", dir("/r/one"), "/l", queued);
+    await copyPaneEntry("remote", dir("/r/two"), "/l", queued);
+    const [first, second] = feedback.seedTransferQueueRow.mock.calls.map(([seed]) => seed.group);
+    expect(first.name).toBe("one");
+    expect(second.name).toBe("two");
+    expect(first.id).not.toBe(second.id);
+  });
+
+  it("leaves a single file copy outside any group", async () => {
+    await copyPaneEntry("local", file("/l/a.txt"), "/srv", queued);
+    expect(feedback.seedTransferQueueRow.mock.calls[0][0].group).toBeUndefined();
+  });
+});

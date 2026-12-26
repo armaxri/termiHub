@@ -67,3 +67,26 @@ describe("transfer summaries (#8310)", () => {
     }
   });
 });
+
+describe("a folder copy counts once (#9133)", () => {
+  const group = { id: "g1", name: "site", destination: "/srv/site" };
+  const folder = (...states: TransferEntry["state"][]): TransferEntry[] =>
+    states.map((state, i) => ({ id: `g${i}`, state, group }) as TransferEntry);
+
+  it("the panel header counts a running folder copy as one active transfer", () => {
+    const entries = [...folder("active", "completed", "completed"), ...rows("queued")];
+    expect(summaryText(panelSummaryParts(entries))).toBe("1 active · 1 queued");
+  });
+
+  it("the status-bar item counts a folder copy once", () => {
+    expect(summaryText(indicatorSummaryParts(folder("active", "queued", "completed")))).toBe(
+      "1 transferring"
+    );
+  });
+
+  it("the file browser's line counts a folder copy with a failed file as one failure", () => {
+    expect(summaryText(sessionSummaryParts(folder("completed", "failed", "completed")))).toBe(
+      "1 transfer failed"
+    );
+  });
+});
