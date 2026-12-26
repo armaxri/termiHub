@@ -31,7 +31,12 @@ import { useConnectAgent } from "@/hooks/useConnectAgent";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
 import { useSiblingNames } from "@/hooks/useSiblingNames";
 import { TreeListRow, TreeRowMark, type TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
-import { failingGlyph, failureGlyph, wordMark } from "@/components/Sidebar/wordMark";
+import { wordMark } from "@/components/Sidebar/wordMark";
+import {
+  GROUP_LINE_CLASS,
+  GroupCounts,
+  type GroupCountPart,
+} from "@/components/Sidebar/GroupCounts";
 import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
 import {
   ROW_ACTION_BUTTON_SIZE,
@@ -784,6 +789,12 @@ interface GroupHeaderProps extends RowProps {
   countsAbove?: boolean;
 }
 
+/** A group's problem count, marked as its rows are: errors red, failing amber. */
+function problemPart({ id, label }: { id: string; label: string }): GroupCountPart {
+  if (id === "error" || id === "failing") return { id, label, tone: id };
+  return { id, label };
+}
+
 /** How many problems the line of a group names; the rest is in its tooltip. */
 const NAMED_PROBLEMS = 2;
 
@@ -807,7 +818,7 @@ function GroupHeader({ row, onToggle, countsAbove = false, rowRef, rowProps }: G
         testId,
       }}
       treeItem={{ ref: rowRef, props: rowProps }}
-      className={`${rowClassName()} services-sidebar__group`}
+      className={`${rowClassName()} ${GROUP_LINE_CLASS} services-sidebar__group`}
       actions={
         row.shown !== undefined ? (
           <GroupCounts
@@ -823,48 +834,10 @@ function GroupHeader({ row, onToggle, countsAbove = false, rowRef, rowProps }: G
           // The counts above say it all, once (#6320, #6326).
           <GroupCounts parts={countsAbove ? [] : [{ id: "running", label: running }]} />
         ) : (
-          <GroupCounts parts={problems.slice(0, NAMED_PROBLEMS)} problem />
+          <GroupCounts parts={problems.slice(0, NAMED_PROBLEMS).map(problemPart)} problem />
         )
       }
     />
-  );
-}
-
-interface GroupCountsProps {
-  parts: readonly { id: string; label: string }[];
-  /** The parts are problems ("1 error"), not how many run or are shown. */
-  problem?: boolean;
-}
-
-/**
- * The counts on a group's line (#8501): whole parts only. Where the line is
- * too narrow, the parts that do not fit drop out whole, from the end (the chips
- * above and the line's tooltip still say them); none is ever cut mid-word.
- */
-function GroupCounts({ parts, problem = false }: GroupCountsProps) {
-  return (
-    <span className="services-sidebar__group-count">
-      {/* An empty first item: a part that does not fit wraps out of sight. */}
-      <span className="services-sidebar__count-lead" aria-hidden="true" />
-      {parts.map(({ id, label }, index) => (
-        <span
-          key={id}
-          className={[
-            "services-sidebar__count-part",
-            problem && `services-sidebar__problem services-sidebar__problem--${id}`,
-          ]
-            .filter(Boolean)
-            .join(" ")}
-        >
-          {index > 0 && <span className="services-sidebar__count-sep">{" · "}</span>}
-          {/* The failure glyph its rows draw, decorative beside its words (#8419). */}
-          {id === "error" && failureGlyph("services-sidebar__problem-dot")}
-          {/* Its rows' warning triangle, for one that runs but fails (#8499). */}
-          {id === "failing" && failingGlyph("services-sidebar__problem-dot")}
-          {label}
-        </span>
-      ))}
-    </span>
   );
 }
 

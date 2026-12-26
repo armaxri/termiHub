@@ -88,6 +88,93 @@ function monitorStateKind(monitor: HttpMonitorState, now: number): MonitorStateK
   return lastResult.ok ? "up" : "down";
 }
 
+/**
+ * The states of a monitor that need a look (#9344), the most urgent first, as
+ * Services counts its problems: the ones marked as failed, then overdue, then
+ * those whose agent is gone. Up, checking, paused and stopped by the user are
+ * not counted; neither are starting and stopping, which pass on their own.
+ */
+export type MonitorProblem = "down" | "notStarted" | "lastCheckFailed" | "overdue" | "agentOffline";
+
+const PROBLEMS: readonly MonitorProblem[] = [
+  "down",
+  "notStarted",
+  "lastCheckFailed",
+  "overdue",
+  "agentOffline",
+];
+
+const COUNT_WORDS: Record<MonitorProblem, MessageId> = {
+  down: "monitor.counts.down",
+  notStarted: "monitor.counts.notStarted",
+  lastCheckFailed: "monitor.counts.lastCheckFailed",
+  overdue: "monitor.counts.overdue",
+  agentOffline: "monitor.counts.agentOffline",
+};
+
+const ONLY_WORDS: Record<MonitorProblem, MessageId> = {
+  down: "monitor.only.down",
+  notStarted: "monitor.only.notStarted",
+  lastCheckFailed: "monitor.only.lastCheckFailed",
+  overdue: "monitor.only.overdue",
+  agentOffline: "monitor.only.agentOffline",
+};
+
+/** One number of the Monitors list (#9344): "2 down", and how its rows are marked. */
+export interface MonitorCount {
+  id: MonitorProblem;
+  label: string;
+  /** The mark its rows show: the failure glyph or the warning triangle; none when offline. */
+  tone?: "error" | "failing";
+}
+
+/**
+ * The tone of a count, read off the mark its rows show (#9039, #8333): failed
+ * rows are red with the failure glyph, overdue ones carry the warning triangle.
+ */
+function problemTone(id: MonitorProblem): MonitorCount["tone"] {
+  switch (id === "lastCheckFailed" ? "failed" : monitorRunState(id)) {
+    case "failed":
+      return "error";
+    case "failing":
+      return "failing";
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * How many of `monitors` are in each state that needs a look (#9344), the most
+ * urgent first; states no monitor is in are left out. Read off the same state
+ * word each row shows, so a count always matches the rows behind it.
+ */
+export function monitorProblems(
+  monitors: readonly HttpMonitorState[],
+  now: number
+): MonitorCount[] {
+  const kinds = monitors.map((monitor) => monitorRowMarker(monitor, now).kind);
+  return PROBLEMS.flatMap((id) => {
+    const count = kinds.filter((kind) => kind === id).length;
+    if (count === 0) return [];
+    const tone = problemTone(id);
+    return [{ id, label: tf(COUNT_WORDS[id], { count }), ...(tone ? { tone } : {}) }];
+  });
+}
+
+/** "Only monitors that are down.": what pressing a count shows. */
+export function monitorOnlyLabel(id: MonitorProblem): string {
+  return t(ONLY_WORDS[id]);
+}
+
+/** Whether `monitor` is in state `only`; every monitor is while none is pressed. */
+export function monitorShownBy(
+  monitor: HttpMonitorState,
+  only: MonitorProblem | null,
+  now: number
+): boolean {
+  return only === null || monitorRowMarker(monitor, now).kind === only;
+}
+
 /** What a monitor row offers to run now, as a Services row does. */
 export interface MonitorRunActions {
   pause: boolean;
