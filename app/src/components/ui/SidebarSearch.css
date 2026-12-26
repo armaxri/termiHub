@@ -12,6 +12,21 @@
   min-width: 0;
 }
 
+/* A foldable search's icon button (#9061). It shows only on a folded row, and
+   only where the view turns folding on by setting the two properties below
+   (the stacked transfer panes); everywhere else the field shows as usual. */
+.sidebar-search > .sidebar-search__toggle {
+  display: none;
+}
+
+.sidebar-search--folded > .sidebar-search__toggle {
+  display: var(--sidebar-search-folded-toggle, none);
+}
+
+.sidebar-search--folded > .ui-search-input {
+  display: var(--sidebar-search-folded-field, flex);
+}
+
 .sidebar-search__count {
   flex-shrink: 0;
   margin-left: var(--spacing-sm);

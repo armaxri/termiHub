@@ -1,9 +1,14 @@
-import { forwardRef, useRef } from "react";
+import { forwardRef, useEffect, useId, useImperativeHandle, useRef, useState } from "react";
 import type React from "react";
+import { flushSync } from "react-dom";
+import { Search } from "lucide-react";
 import { t } from "@/i18n/catalog";
 import { searchPlaceholder } from "@/utils/searchHighlight";
 import { isImeComposing } from "@/utils/imeComposition";
+import { Button } from "./Button";
+import { ICON_SIZE } from "./iconSize";
 import { SearchInput } from "./SearchInput";
+import { Tooltip } from "./Tooltip";
 import { SidebarNoResults } from "./SidebarNoResults";
 import "./SidebarSearch.css";
 
@@ -54,8 +59,22 @@ export interface SidebarSearchProps {
    * Escape). A handler that calls `preventDefault()` keeps the shared key out.
    */
   onKeyDown?: React.KeyboardEventHandler<HTMLInputElement>;
+  /**
+   * The search may fold into a search icon button (#9061). Folded, the icon
+   * stands in for the field until it is used: a click expands the field and
+   * moves the focus into it; Escape or leaving it empty folds it back, and a
+   * query keeps it open. The component only marks the row folded
+   * (`sidebar-search--folded`); whether a folded row shows the icon is the
+   * view's call, made in its CSS by setting `--sidebar-search-folded-field:
+   * none` and `--sidebar-search-folded-toggle: inline-flex` where it is short
+   * of room (the stacked transfer panes). Elsewhere a foldable search looks
+   * and works like any other.
+   */
+  foldable?: boolean;
   /** `data-testid` of the field. */
   "data-testid"?: string;
+  /** `data-testid` of the fold icon button of a `foldable` search. */
+  toggleTestId?: string;
   /** `data-testid` of the clear button. */
   clearTestId?: string;
   /** `data-testid` of the match count. */
@@ -116,14 +135,30 @@ export const SidebarSearch = forwardRef<HTMLInputElement, SidebarSearchProps>(
       noResultsClearTestId,
       onActivateTopHit,
       onKeyDown,
+      foldable = false,
       "data-testid": testId,
       clearTestId,
       countTestId,
+      toggleTestId,
     },
     ref
   ) {
     const fieldRef = useRef<HTMLDivElement>(null);
+    const inputRef = useRef<HTMLInputElement>(null);
+    const toggleRef = useRef<HTMLButtonElement>(null);
+    // No deps: the field mounts only once the list has items.
+    useImperativeHandle(ref, () => inputRef.current as HTMLInputElement);
+    const inputId = useId();
+    // Whether a foldable search is open though empty: it was expanded, or it
+    // has the focus. A query always keeps it open.
+    const [expanded, setExpanded] = useState(false);
+    useEffect(() => {
+      // Cleared from outside (the no-results block's Clear search) while the
+      // field has no focus: nothing keeps it open any more.
+      if (!value && document.activeElement !== inputRef.current) setExpanded(false);
+    }, [value]);
     if (!hasItems) return null;
+    const folded = foldable && !expanded && !value;
     const label = searchPlaceholder(things);
     const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
       onKeyDown?.(event);
@@ -145,6 +180,13 @@ export const SidebarSearch = forwardRef<HTMLInputElement, SidebarSearchProps>(
         if (value) {
           event.stopPropagation();
           onValueChange("");
+        } else if (foldable) {
+          // Fold, and hand the focus to the icon where it shows (#9061);
+          // where it does not, leave the field as any search does.
+          const input = event.currentTarget;
+          flushSync(() => setExpanded(false));
+          toggleRef.current?.focus();
+          if (document.activeElement === input) input.blur();
         } else {
           event.currentTarget.blur();
         }
@@ -152,9 +194,43 @@ export const SidebarSearch = forwardRef<HTMLInputElement, SidebarSearchProps>(
     };
     return (
       <>
-        <div className="sidebar-search" ref={fieldRef}>
+        <div
+          className={`sidebar-search${foldable ? " sidebar-search--foldable" : ""}${folded ? " sidebar-search--folded" : ""}`}
+          ref={fieldRef}
+        >
+          {/* Only while folded: an open field unmounts the icon and its tooltip,
+              so Escape in the field is the field's, not a lingering tooltip's. */}
+          {folded && (
+            <Tooltip content={label} side="top">
+              <Button
+                ref={toggleRef}
+                variant="ghost"
+                size="sm"
+                iconOnly
+                icon={<Search size={ICON_SIZE.sm} aria-hidden="true" />}
+                className="sidebar-search__toggle"
+                aria-label={label}
+                aria-expanded={false}
+                aria-controls={inputId}
+                data-testid={toggleTestId}
+                onClick={() => {
+                  flushSync(() => setExpanded(true));
+                  inputRef.current?.focus();
+                }}
+              />
+            </Tooltip>
+          )}
           <SearchInput
-            ref={ref}
+            ref={inputRef}
+            id={foldable ? inputId : undefined}
+            onFocus={foldable ? () => setExpanded(true) : undefined}
+            onBlur={
+              foldable
+                ? (event) => {
+                    if (!event.currentTarget.value) setExpanded(false);
+                  }
+                : undefined
+            }
             value={value}
             onValueChange={onValueChange}
             onKeyDown={handleKeyDown}

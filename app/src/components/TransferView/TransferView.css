@@ -48,6 +48,12 @@
   display: none;
 }
 
+/* The path and action line and the search (#9061): side by side, each its own
+   row, as if the wrapper were not there. */
+.transfer-pane__bars {
+  display: contents;
+}
+
 /* #7426: side by side, each pane needs 240px to keep its names readable; with
    the padding, the gaps and the copy buttons' column that is about 530px of
    view. Narrower (beside a split, or a wide sidebar), the remote pane moves
@@ -102,6 +108,32 @@
 
   .transfer-pane__toolbar .file-browser__actions {
     flex-shrink: 0;
+  }
+
+  /* #9061: stacked, the search folds to its icon (SidebarSearch's `foldable`)
+     at the end of the path and action line until it is used, so each pane
+     keeps that row for its files. Opened, or holding a query, the field takes
+     its own row under the line again, as do its no-results block. */
+  .transfer-pane__bars {
+    --sidebar-search-folded-field: none;
+    --sidebar-search-folded-toggle: inline-flex;
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .transfer-pane__bars > * {
+    flex-basis: 100%;
+  }
+
+  .transfer-pane__bars > .transfer-pane__toolbar {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .transfer-pane__bars > .sidebar-search--folded {
+    flex: 0 0 auto;
+    padding-left: 0;
+    border-bottom-color: var(--border-secondary);
   }
 }
 
