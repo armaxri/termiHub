@@ -14,13 +14,19 @@ import { currentSettingsView } from "@/store/settingsBridge";
 import { useAppStore } from "@/store/appStore";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
-import { buildLocalShellChoices, type LocalShellChoices } from "@/utils/localShellChoices";
+import {
+  buildLocalShellChoices,
+  type LocalShellChoices,
+  type ShellDetection,
+} from "@/utils/localShellChoices";
 
 interface LocalShellSourcesState {
   /** The detected shells, or `null` before the first read. */
   shells: string[] | null;
   /** The WSL listing, or `null` before the first read. */
   wsl: WslDistributionListing | null;
+  /** Whether the last read failed (#8979); a new read clears it. */
+  failed: boolean;
   /** Read both again; concurrent calls share one read. */
   refresh: () => Promise<void>;
 }
@@ -40,10 +46,16 @@ async function readWsl(): Promise<WslDistributionListing> {
 export const useLocalShellSources = create<LocalShellSourcesState>((set) => ({
   shells: null,
   wsl: null,
+  failed: false,
   refresh: () => {
     if (inFlight) return inFlight;
+    set({ failed: false });
     inFlight = Promise.all([detectAvailableShells(), readWsl()])
       .then(([shells, wsl]) => set({ shells, wsl }))
+      .catch((err: unknown) => {
+        set({ failed: true });
+        throw err;
+      })
       .finally(() => {
         inFlight = null;
       });
@@ -69,6 +81,7 @@ export function refreshLocalShellSources(): void {
 export function useLocalShellChoices(): LocalShellChoices {
   const shells = useLocalShellSources((s) => s.shells);
   const wsl = useLocalShellSources((s) => s.wsl);
+  const failed = useLocalShellSources((s) => s.failed);
   const platformDefault = useAppStore((s) => s.defaultShell);
   useEffect(() => {
     if (useLocalShellSources.getState().shells === null) refreshLocalShellSources();
@@ -80,5 +93,12 @@ export function useLocalShellChoices(): LocalShellChoices {
     wsl,
     settings: currentSettingsView(),
     platformDefault,
+    detection: shellDetection(shells, failed),
   });
+}
+
+/** Where the detection stands: a read landed, failed, or is still awaited. */
+export function shellDetection(shells: string[] | null, failed: boolean): ShellDetection {
+  if (shells !== null) return "done";
+  return failed ? "failed" : "pending";
 }
