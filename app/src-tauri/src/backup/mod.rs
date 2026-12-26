@@ -92,6 +92,8 @@ mod tests_embedded_servers;
 #[cfg(test)]
 mod tests_key_details;
 #[cfg(test)]
+mod tests_keybinding_platform;
+#[cfg(test)]
 mod tests_named_credentials;
 #[cfg(test)]
 mod tests_permissions;
@@ -126,6 +128,21 @@ pub const MIN_SUPPORTED_BACKUP_FORMAT_VERSION: u32 = 1;
 /// exhaust memory before it is even parsed.
 pub const MAX_BACKUP_FILE_BYTES: usize = 64 * 1024 * 1024;
 
+/// The platform names a backup records, as the shortcuts file names them.
+pub const BACKUP_PLATFORMS: &[&str] = &["mac", "windows", "linux"];
+
+/// The running platform as a backup records it (#8935): `mac`, `windows` or
+/// `linux` (every other Unix counts as `linux`, like the frontend's).
+pub fn current_platform() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "mac"
+    } else if cfg!(windows) {
+        "windows"
+    } else {
+        "linux"
+    }
+}
+
 /// The on-disk backup file.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -139,6 +156,11 @@ pub struct BackupFile {
     /// termiHub version that wrote the backup (informational).
     #[serde(default)]
     pub app_version: String,
+    /// The platform that wrote the backup (`mac`, `windows` or `linux`, see
+    /// [`current_platform`]), so a restore on another one can convert the
+    /// keyboard shortcuts' Cmd and Ctrl (#8935). Absent in older backups.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub platform: Option<String>,
     /// Whether [`Self::envelope`] (true) or [`Self::contents`] (false) holds the data.
     pub encrypted: bool,
     /// The sealed [`BackupContents`] (encrypted backups only).

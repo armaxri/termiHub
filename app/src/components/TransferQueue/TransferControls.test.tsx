@@ -22,11 +22,15 @@ function handlers() {
   };
 }
 
-function render(state: TransferQueueState, h = handlers()) {
+function render(
+  state: TransferQueueState,
+  h = handlers(),
+  extra: { retryUnavailableReason?: string | null } = {}
+) {
   act(() => {
     root.render(
       <TooltipProvider>
-        <TransferControls state={state} {...h} />
+        <TransferControls state={state} {...h} {...extra} />
       </TooltipProvider>
     );
   });
@@ -182,5 +186,51 @@ describe("TransferControls", () => {
   it("Cancel of a staged transfer reads plainly", () => {
     render("active");
     expect(query("transfer-cancel")?.getAttribute("aria-label")).toBe("Cancel transfer");
+  });
+
+  // #8961: a Retry that cannot help keeps its place, unavailable with a reason.
+  describe("a failed row whose Retry cannot help", () => {
+    const REASON = "Retry won't help until the path exists.";
+    const order = () =>
+      Array.from(container.querySelectorAll("button")).map((b) => b.getAttribute("data-testid"));
+
+    it("keeps Retry and Remove in the same order as a retryable row", () => {
+      render("failed");
+      const retryable = order();
+      render("failed", handlers(), { retryUnavailableReason: REASON });
+      expect(order()).toEqual(retryable);
+      expect(order()).toEqual(["transfer-retry", "transfer-remove"]);
+    });
+
+    it("marks Retry aria-disabled and ignores a click", () => {
+      const h = render("failed", handlers(), { retryUnavailableReason: REASON });
+      const retry = query("transfer-retry") as HTMLButtonElement;
+      expect(retry.getAttribute("aria-disabled")).toBe("true");
+      // Still focusable, so its tooltip shows on keyboard focus.
+      expect(retry.disabled).toBe(false);
+      act(() => retry.click());
+      expect(h.onRetry).not.toHaveBeenCalled();
+    });
+
+    it("shows the reason as Retry's tooltip", () => {
+      render("failed", handlers(), { retryUnavailableReason: REASON });
+      const retry = query("transfer-retry") as HTMLButtonElement;
+      // Radix opens on focus in jsdom, where pointer hover does not open it.
+      act(() => {
+        retry.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+      });
+      const tips = Array.from(document.querySelectorAll('[role="tooltip"]')).map(
+        (el) => el.textContent
+      );
+      expect(tips).toContain(REASON);
+    });
+
+    it("leaves Retry of a cancelled row available", () => {
+      const h = render("cancelled", handlers(), { retryUnavailableReason: REASON });
+      const retry = query("transfer-retry") as HTMLButtonElement;
+      expect(retry.hasAttribute("aria-disabled")).toBe(false);
+      act(() => retry.click());
+      expect(h.onRetry).toHaveBeenCalledTimes(1);
+    });
   });
 });

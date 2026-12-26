@@ -11,6 +11,7 @@ import { monitorKeyForTab } from "../tabQueries";
 import type { TerminalExitInfo } from "@/types/terminal";
 import type { SessionEndCause } from "@/types/generated/SessionEndCause";
 import type { RefusedHostKey } from "@/types/generated/RefusedHostKey";
+import type { JumpHostFailure } from "@/types/generated/JumpHostFailure";
 import {
   cancelConnecting as apiCancelConnecting,
   closeTerminal as apiCloseTerminal,
@@ -123,6 +124,12 @@ export interface TerminalSessionStateSlice {
    * error details: the failure screen names them. Travels with the error.
    */
   terminalAuthAcceptedMethods: Record<string, readonly string[]>;
+  /**
+   * Per-tab jump host of the chain the failed connect stopped at (#8925), from
+   * the backend's structured error details: the failure screen names the hop
+   * and Edit connection goes to its field. Travels with the error.
+   */
+  terminalJumpHostFailures: Record<string, JumpHostFailure>;
   terminalRetryCounters: Record<string, number>;
   /**
    * Per-tab wall-clock deadline (epoch ms + kind) for the active timed
@@ -136,7 +143,8 @@ export interface TerminalSessionStateSlice {
     error: string | null,
     kind?: ConnectionErrorKind,
     refusedHostKey?: RefusedHostKey,
-    acceptedAuthMethods?: readonly string[]
+    acceptedAuthMethods?: readonly string[],
+    jumpHost?: JumpHostFailure
   ) => void;
   retryTerminalSpawn: (tabId: string) => void;
   /**
@@ -371,13 +379,14 @@ export const createTerminalSessionStateSlice: StateCreator<
   terminalSpawnErrorKinds: {},
   terminalRefusedHostKeys: {},
   terminalAuthAcceptedMethods: {},
+  terminalJumpHostFailures: {},
   terminalRetryCounters: {},
   terminalConnectDeadline: {},
   terminalStartContainerOnConnect: {},
   terminalAutoRetryCount: {},
   terminalAutoRetryNextAt: {},
   terminalWaitingForAgent: {},
-  setTerminalSpawnError: (tabId, error, kind, refusedHostKey, acceptedAuthMethods) => {
+  setTerminalSpawnError: (tabId, error, kind, refusedHostKey, acceptedAuthMethods, jumpHost) => {
     // #2205 PR-B: the resilient-reconnect loop is owned by the backend redrive,
     // so a spawn error here is a plain error write — the client no longer feeds a
     // failed attempt into a local `driveAutoReconnect` engine. A genuine drop that
@@ -403,6 +412,11 @@ export const createTerminalSessionStateSlice: StateCreator<
         error === null || acceptedAuthMethods === undefined
           ? omitKey(state.terminalAuthAcceptedMethods, tabId)
           : { ...state.terminalAuthAcceptedMethods, [tabId]: acceptedAuthMethods },
+      // And the jump host it failed at (#8925).
+      terminalJumpHostFailures:
+        error === null || jumpHost === undefined
+          ? omitKey(state.terminalJumpHostFailures, tabId)
+          : { ...state.terminalJumpHostFailures, [tabId]: jumpHost },
     }));
   },
   retryTerminalSpawn: (tabId) =>
@@ -411,6 +425,7 @@ export const createTerminalSessionStateSlice: StateCreator<
       terminalSpawnErrorKinds: omitKey(state.terminalSpawnErrorKinds, tabId),
       terminalRefusedHostKeys: omitKey(state.terminalRefusedHostKeys, tabId),
       terminalAuthAcceptedMethods: omitKey(state.terminalAuthAcceptedMethods, tabId),
+      terminalJumpHostFailures: omitKey(state.terminalJumpHostFailures, tabId),
       terminalAutoRetryCount: omitKey(state.terminalAutoRetryCount, tabId),
       terminalAutoRetryNextAt: omitKey(state.terminalAutoRetryNextAt, tabId),
       terminalWaitingForAgent: omitKey(state.terminalWaitingForAgent, tabId),
@@ -519,6 +534,7 @@ export const createTerminalSessionStateSlice: StateCreator<
             : omitKey(state.terminalSpawnErrorKinds, tabId),
         terminalRefusedHostKeys: omitKey(state.terminalRefusedHostKeys, tabId),
         terminalAuthAcceptedMethods: omitKey(state.terminalAuthAcceptedMethods, tabId),
+        terminalJumpHostFailures: omitKey(state.terminalJumpHostFailures, tabId),
       };
     }),
   abortTerminalConnect: (tabId) =>
@@ -543,6 +559,7 @@ export const createTerminalSessionStateSlice: StateCreator<
         terminalSpawnErrorKinds: omitKey(state.terminalSpawnErrorKinds, tabId),
         terminalRefusedHostKeys: omitKey(state.terminalRefusedHostKeys, tabId),
         terminalAuthAcceptedMethods: omitKey(state.terminalAuthAcceptedMethods, tabId),
+        terminalJumpHostFailures: omitKey(state.terminalJumpHostFailures, tabId),
       };
     }),
 

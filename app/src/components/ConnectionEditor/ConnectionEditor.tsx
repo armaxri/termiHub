@@ -88,6 +88,7 @@ import {
 import { SettingsField } from "@/components/Settings/SettingsField";
 import { EditorFavoriteField, type EditorFavoriteTarget } from "./EditorFavoriteField";
 import { ConnectionSettingsForm, AGENT_SCHEMA } from "@/components/DynamicForm";
+import type { FieldSlot, GroupSlot } from "@/components/DynamicForm";
 import {
   buildDefaults,
   filterRuntimeOptions,
@@ -260,6 +261,12 @@ const DEFAULT_STORAGE_FILE = "__default__";
  * (#3557): the connection's own password and its "save" toggle.
  */
 const SHARED_CREDENTIAL_HIDDEN_FIELDS = ["password", "savePassword"] as const;
+
+/** The SSH schema group the route (Jump host, SSH tunnels) follows (#8890). */
+const SSH_AUTH_GROUP_KEY = "authentication";
+
+/** The SSH field "Forward SSH agent" sits just above, in Advanced (#8890). */
+const SSH_X11_FORWARDING_KEY = "enableX11Forwarding";
 
 /**
  * The field the shared-credential picker follows. With key auth it sits under
@@ -2271,6 +2278,140 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     !!existingConnection ||
     (!isAnyAgentMode && enabledExternalFiles.length > 0);
 
+  // The SSH page reads in task order (#8890): Method's own helper right under
+  // it, the route (Jump host, SSH tunnels) after Authentication, both
+  // forwarding toggles together in Advanced, and Details last.
+
+  /** "Set up SSH agent", right under Method while Method is SSH agent. */
+  const sshAgentSetupSlot: FieldSlot | null = showSshAgentSetup
+    ? {
+        key: "authMethod",
+        node: (
+          <div className="settings-form__field" data-testid="ssh-agent-setup-section">
+            <Button
+              variant="secondary"
+              size="sm"
+              className="connection-editor__setup-agent"
+              icon={<KeyRound size={ICON_SIZE.xs} aria-hidden />}
+              onClick={handleSetupSshAgent}
+              data-testid="ssh-setup-agent"
+            >
+              Set up SSH agent
+            </Button>
+            <p className="settings-form__hint">
+              Opens a terminal that starts your SSH agent and adds your keys (<code>ssh-add</code>),
+              so agent authentication can find them.
+            </p>
+          </div>
+        ),
+      }
+    : null;
+
+  /** The shared-credential picker after Method (or Key path) (#3557). */
+  const credentialPickerSlot: FieldSlot | null =
+    sharedCredentialsSupported && currentSchema
+      ? {
+          key: credentialPickerAnchor(connSettings.authMethod, currentSchema),
+          node: (
+            <NamedCredentialPicker
+              authMethod={
+                typeof connSettings.authMethod === "string" ? connSettings.authMethod : undefined
+              }
+              value={credentialRef}
+              onChange={handleCredentialRefChange}
+            />
+          ),
+        }
+      : null;
+
+  const afterFieldSlots = [sshAgentSetupSlot, credentialPickerSlot].filter(
+    (slot): slot is FieldSlot => slot !== null
+  );
+
+  /**
+   * "Forward SSH agent", just above X11 forwarding in Advanced, so both
+   * forwarding toggles sit together. A schema without X11 forwarding gets it
+   * as its own section after the route instead.
+   */
+  const agentForwardingField = showAgentForwarding ? (
+    <div data-testid="ssh-agent-forwarding-section">
+      <SettingsField
+        label="Forward SSH agent"
+        hint={
+          <>
+            Make your local <code>ssh-agent</code> keys available on the target — and through the
+            jump-host chain — so onward SSH from the host works without copying private keys.
+            <span
+              className="settings-form__hint settings-form__hint--warning connection-editor__forward-agent-risk"
+              data-testid="connection-editor-forward-agent-risk"
+            >
+              <MEANING_ICONS.warning
+                className={MEANING_TONE_CLASS.warning}
+                size={ICON_SIZE.xs}
+                aria-hidden
+              />{" "}
+              Anyone with admin rights on this host can use your keys while you're connected. Only
+              turn this on for hosts you trust.
+            </span>
+          </>
+        }
+      >
+        <Toggle
+          checked={(connSettings as SshEditorSettings).forwardAgent === true}
+          onCheckedChange={handleForwardAgentChange}
+          data-testid="connection-editor-forward-agent"
+        />
+      </SettingsField>
+    </div>
+  ) : null;
+  const schemaHasX11Forwarding = !!currentSchema?.groups.some((g) =>
+    g.fields.some((f) => f.key === SSH_X11_FORWARDING_KEY)
+  );
+  const forwardingSlots: FieldSlot[] =
+    agentForwardingField && schemaHasX11Forwarding
+      ? [{ key: SSH_X11_FORWARDING_KEY, node: agentForwardingField }]
+      : [];
+
+  /**
+   * The SSH route — Jump host, then SSH tunnels — right after Authentication.
+   * A schema without that group gets it after the form instead.
+   */
+  const routeSections = showJumpHostSection ? (
+    <>
+      <JumpHostSection
+        value={connSettings.proxyJump as JumpHostConfig[] | undefined}
+        targetHost={connSettings.host as string | undefined}
+        onChange={handleJumpHostChange}
+        savedConnections={jumpHostOptions}
+        sshSchema={currentTypeInfo?.schema}
+        errors={jumpHostChainErrors}
+        fieldErrors={jumpHostFieldErrors}
+        showAllErrors={saveAttempted}
+        warnings={jumpHostValidation.warnings}
+        storedHopSecrets={storedSecrets.hops}
+      />
+      {/* Per-connection port forwards: same SSH, non-agent gate as the
+                  jump-host section. Bound tunnels need a saved connection id. */}
+      <ConnectionPortForwardingSection
+        connectionId={existingConnection?.id}
+        canSave={canSave}
+        // Refused the same way as Save (#8888).
+        onSaveAndAddTunnel={() =>
+          saveUnlessRefused(canSave, focusFirstInvalidField, handleSaveAndAddTunnel)
+        }
+      />
+      {agentForwardingField && !schemaHasX11Forwarding && (
+        <div className="settings-panel__category">
+          <h3 className="settings-panel__category-title">Forwarding</h3>
+          {agentForwardingField}
+        </div>
+      )}
+    </>
+  ) : null;
+  const schemaHasAuthGroup = !!currentSchema?.groups.some((g) => g.key === SSH_AUTH_GROUP_KEY);
+  const routeSlots: GroupSlot[] =
+    routeSections && schemaHasAuthGroup ? [{ key: SSH_AUTH_GROUP_KEY, node: routeSections }] : [];
+
   const renderConnectionContent = () => (
     <>
       <div className="settings-panel__category">
@@ -2431,24 +2572,9 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
                 }
               : undefined
           }
-          afterField={
-            sharedCredentialsSupported
-              ? {
-                  key: credentialPickerAnchor(connSettings.authMethod, currentSchema),
-                  node: (
-                    <NamedCredentialPicker
-                      authMethod={
-                        typeof connSettings.authMethod === "string"
-                          ? connSettings.authMethod
-                          : undefined
-                      }
-                      value={credentialRef}
-                      onChange={handleCredentialRefChange}
-                    />
-                  ),
-                }
-              : undefined
-          }
+          afterField={afterFieldSlots}
+          beforeField={forwardingSlots}
+          afterGroup={routeSlots}
           emptySelectNotice={
             // No distribution installed: say how to get one instead of an
             // empty, locked select (#6991). Only this computer can re-detect.
@@ -2514,6 +2640,8 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
           }
         />
       )}
+
+      {!schemaHasAuthGroup && routeSections}
 
       {/* The type's own fields come first, so a small window shows what the
           connection needs (host, user) rather than these optional ones (#7912). */}
@@ -2599,88 +2727,6 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
           <p className="settings-form__hint">
             No Unix shell detected. Install Git for Windows to run bash, grep, curl and ssh from
             this local connection.
-          </p>
-        </div>
-      )}
-
-      {showJumpHostSection && (
-        <JumpHostSection
-          value={connSettings.proxyJump as JumpHostConfig[] | undefined}
-          targetHost={connSettings.host as string | undefined}
-          onChange={handleJumpHostChange}
-          savedConnections={jumpHostOptions}
-          sshSchema={currentTypeInfo?.schema}
-          errors={jumpHostChainErrors}
-          fieldErrors={jumpHostFieldErrors}
-          showAllErrors={saveAttempted}
-          warnings={jumpHostValidation.warnings}
-          storedHopSecrets={storedSecrets.hops}
-        />
-      )}
-
-      {showJumpHostSection && (
-        // Per-connection port forwards: same SSH, non-agent gate as
-        // the jump-host section. Bound tunnels need a saved connection id.
-        <ConnectionPortForwardingSection
-          connectionId={existingConnection?.id}
-          canSave={canSave}
-          // Refused the same way as Save (#8888).
-          onSaveAndAddTunnel={() =>
-            saveUnlessRefused(canSave, focusFirstInvalidField, handleSaveAndAddTunnel)
-          }
-        />
-      )}
-
-      {showAgentForwarding && (
-        <div className="settings-panel__category" data-testid="ssh-agent-forwarding-section">
-          <h3 className="settings-panel__category-title">SSH agent forwarding</h3>
-          <SettingsField
-            label="Forward SSH agent"
-            hint={
-              <>
-                Make your local <code>ssh-agent</code> keys available on the target — and through
-                the jump-host chain — so onward SSH from the host works without copying private
-                keys.
-                <span
-                  className="settings-form__hint settings-form__hint--warning connection-editor__forward-agent-risk"
-                  data-testid="connection-editor-forward-agent-risk"
-                >
-                  <MEANING_ICONS.warning
-                    className={MEANING_TONE_CLASS.warning}
-                    size={ICON_SIZE.xs}
-                    aria-hidden
-                  />{" "}
-                  Anyone with admin rights on this host can use your keys while you're connected.
-                  Only turn this on for hosts you trust.
-                </span>
-              </>
-            }
-          >
-            <Toggle
-              checked={(connSettings as SshEditorSettings).forwardAgent === true}
-              onCheckedChange={handleForwardAgentChange}
-              data-testid="connection-editor-forward-agent"
-            />
-          </SettingsField>
-        </div>
-      )}
-
-      {showSshAgentSetup && (
-        <div className="settings-panel__category" data-testid="ssh-agent-setup-section">
-          <h3 className="settings-panel__category-title">SSH agent</h3>
-          <Button
-            variant="secondary"
-            size="sm"
-            className="connection-editor__setup-agent"
-            icon={<KeyRound size={ICON_SIZE.xs} aria-hidden />}
-            onClick={handleSetupSshAgent}
-            data-testid="ssh-setup-agent"
-          >
-            Set up SSH agent
-          </Button>
-          <p className="settings-form__hint">
-            Opens a terminal that starts your SSH agent and adds your keys (<code>ssh-add</code>),
-            so agent authentication can find them.
           </p>
         </div>
       )}

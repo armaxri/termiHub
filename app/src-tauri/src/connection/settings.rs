@@ -134,6 +134,23 @@ pub struct LastBackup {
     pub file_name: String,
 }
 
+/// Keyboard shortcuts a backup restore wrote that the app has not checked yet
+/// (#8935). The restore stamps it on the settings when the backup carries
+/// `keybindingOverrides`; on the next start the frontend converts Cmd and Ctrl
+/// when the backup comes from another platform, drops the entries this build
+/// refuses or that collide, reports what it skipped, and clears the marker.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[serde(rename_all = "camelCase")]
+pub struct PendingKeybindingRestore {
+    /// The platform the backup was made on (`mac`, `windows` or `linux`);
+    /// `None` for a backup from before the field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub platform: Option<String>,
+}
+
 /// Persisted state for the update checker.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -882,6 +899,14 @@ pub struct AppSettings {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(type = "\"visual\" | \"off\"", optional))]
     pub terminal_bell: Option<String>,
+    /// Where Settings ▸ General ▸ New terminal starts in opens a new local
+    /// terminal (#8847): `"home"` (the home folder, or the workspace's
+    /// directory) or `"current"` (the folder of the current terminal). `None`
+    /// → the frontend default (`"current"`). Owned by the frontend
+    /// `AppSettings.newTerminalStartFolder`; the backend only persists it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(type = "\"home\" | \"current\"", optional))]
+    pub new_terminal_start_folder: Option<String>,
     /// Row order of Network Tools host lists (Ping Sweep, Port Scanner, #5067):
     /// `"address"` (numeric address order) or `"response"` (the order hosts
     /// answered). `None` → the frontend default (`"address"`). Owned by the
@@ -951,6 +976,12 @@ pub struct AppSettings {
     #[serde(default, with = "lenient", skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(as = "Option<LastBackup>", optional))]
     pub last_backup: Option<LastBackup>,
+    /// Keyboard shortcuts a backup restore wrote that the frontend still has to
+    /// check (#8935); see [`PendingKeybindingRestore`]. Set only by a restore
+    /// and cleared by the frontend on the next start; backups leave it out.
+    #[serde(default, with = "lenient", skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(as = "Option<PendingKeybindingRestore>", optional))]
+    pub pending_keybinding_restore: Option<PendingKeybindingRestore>,
     /// Forward-compatibility catch-all (#2311).
     ///
     /// Preserves any field the frontend `AppSettings` interface
@@ -1071,6 +1102,7 @@ impl Default for AppSettings {
             combine_emoji: None,
             background_tab_output_mark: None,
             terminal_bell: None,
+            new_terminal_start_folder: None,
             network_host_order: None,
             remote_desktop_command_key: None,
             monitor_local_shells: None,
@@ -1079,6 +1111,7 @@ impl Default for AppSettings {
             serial_device_memory: None,
             favorites_order: None,
             last_backup: None,
+            pending_keybinding_restore: None,
             extra: serde_json::Map::new(),
         }
     }
@@ -3421,6 +3454,30 @@ mod tests {
         assert_eq!(value["combineEmoji"], serde_json::json!(true));
         let reloaded = storage.load_with_recovery().unwrap().data;
         assert_eq!(reloaded.combine_emoji, Some(true));
+    }
+
+    #[test]
+    fn new_terminal_start_folder_defaults_unset_and_survives_save_load() {
+        // #8847: unset means the frontend default ("current"); a choice of the
+        // home folder must persist.
+        assert!(AppSettings::default().new_terminal_start_folder.is_none());
+
+        let dir = TempDir::new().unwrap();
+        let storage = create_test_storage(&dir);
+        let incoming = r#"{
+            "version": "1",
+            "externalConnectionFiles": [],
+            "newTerminalStartFolder": "home"
+        }"#;
+        let settings: AppSettings = serde_json::from_str(incoming).unwrap();
+        assert!(settings.extra.is_empty(), "{:?}", settings.extra);
+        storage.save(&settings).unwrap();
+
+        let persisted = std::fs::read_to_string(&storage.file_path).unwrap();
+        let value: serde_json::Value = serde_json::from_str(&persisted).unwrap();
+        assert_eq!(value["newTerminalStartFolder"], serde_json::json!("home"));
+        let reloaded = storage.load_with_recovery().unwrap().data;
+        assert_eq!(reloaded.new_terminal_start_folder.as_deref(), Some("home"));
     }
 
     #[test]

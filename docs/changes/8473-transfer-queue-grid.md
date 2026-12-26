@@ -9,6 +9,5 @@
   up the same way (#8473).
 - Transfers panel: the header counts a paused transfer as "paused", not
   "active". Failed rows, and pauses that wait on credentials, are listed first,
-  so a failure is never hidden below "N more below". A failed row whose Retry
-  won't help offers Remove first and "Retry anyway" after it, and a transfer
-  you paused draws a neutral bar instead of an amber one (#8474).
+  so a failure is never hidden below "N more below", and a transfer you paused
+  draws a neutral bar instead of an amber one (#8474).

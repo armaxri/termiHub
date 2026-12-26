@@ -7,6 +7,7 @@ import {
   ActiveWorkspaceInfo,
   WorkspaceDefinition,
   WorkspaceExportResult,
+  WorkspaceImportOptions,
   WorkspaceImportResult,
   WorkspaceSummary,
 } from "@/types/workspace";
@@ -72,9 +73,18 @@ export async function exportWorkspaces(
 }
 
 /**
- * Import workspaces from portable JSON. Returns the number imported plus any
- * non-fatal warnings (e.g. dangling connection references) for the UI to surface.
+ * Import workspaces from portable JSON. Returns the number imported, what
+ * happened to each workspace of the file, and any non-fatal warnings (e.g.
+ * dangling connection references) for the UI to surface. `options` (#8954)
+ * asks for a dry run (the preview) or gives the choice per workspace; absent,
+ * names already taken are skipped and reported.
  */
-export async function importWorkspaces(json: string): Promise<WorkspaceImportResult> {
-  return await invoke<WorkspaceImportResult>("import_workspaces", { json });
+export async function importWorkspaces(
+  json: string,
+  options?: WorkspaceImportOptions
+): Promise<WorkspaceImportResult> {
+  return await invoke<WorkspaceImportResult>("import_workspaces", {
+    json,
+    options: options ?? null,
+  });
 }

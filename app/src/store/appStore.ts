@@ -167,6 +167,12 @@ export interface AddTabOptions {
    * here (#6065): it does not connect, and shows what would run.
    */
   heldUntilConfirmed?: boolean;
+  /**
+   * The folder a local or WSL shell starts in (#8847), set as the tab config's
+   * `startingDirectory`. The session history keeps the config without it, so
+   * a one-off folder does not become a history entry of its own.
+   */
+  startingDirectory?: string;
 }
 
 /**

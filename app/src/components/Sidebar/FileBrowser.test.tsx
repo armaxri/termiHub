@@ -18,7 +18,7 @@ import { OpenTestMenu } from "@/test/OpenTestMenu";
 import type { TerminalTab, LeafPanel } from "@/types/terminal";
 import { DEFAULT_AGENT_SETTINGS, type FileEntry } from "@/types/connection";
 import { layoutState, seedLayoutState } from "@/test/layoutState";
-import { findFileBrowserAction, isActionDisabled } from "@/test/fileBrowserMenu";
+import { findFileBrowserAction, isActionDisabled, openCopyAsText } from "@/test/fileBrowserMenu";
 import { MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 
 vi.mock("@tauri-apps/api/window", () => ({
@@ -977,9 +977,10 @@ describe("FileBrowser – Copy Name / Copy Path", () => {
       );
     });
     await flushAsync();
+    await openCopyAsText();
 
-    expect(container.querySelector('[data-testid="file-menu-copy-name"]')).toBeTruthy();
-    expect(container.querySelector('[data-testid="file-menu-copy-path"]')).toBeTruthy();
+    expect(document.querySelector('[data-testid="file-menu-copy-name"]')).toBeTruthy();
+    expect(document.querySelector('[data-testid="file-menu-copy-path"]')).toBeTruthy();
   });
 
   it("shows Copy Name and Copy Path items for a directory", async () => {
@@ -1000,9 +1001,10 @@ describe("FileBrowser – Copy Name / Copy Path", () => {
       );
     });
     await flushAsync();
+    await openCopyAsText();
 
-    expect(container.querySelector('[data-testid="file-menu-copy-name"]')).toBeTruthy();
-    expect(container.querySelector('[data-testid="file-menu-copy-path"]')).toBeTruthy();
+    expect(document.querySelector('[data-testid="file-menu-copy-name"]')).toBeTruthy();
+    expect(document.querySelector('[data-testid="file-menu-copy-path"]')).toBeTruthy();
   });
 
   it("triggers copyName action when Copy Name is clicked", async () => {
@@ -1023,8 +1025,9 @@ describe("FileBrowser – Copy Name / Copy Path", () => {
       );
     });
     await flushAsync();
+    await openCopyAsText();
 
-    const item = container.querySelector('[data-testid="file-menu-copy-name"]') as HTMLElement;
+    const item = document.querySelector('[data-testid="file-menu-copy-name"]') as HTMLElement;
     act(() => {
       item.click();
     });
@@ -1050,8 +1053,9 @@ describe("FileBrowser – Copy Name / Copy Path", () => {
       );
     });
     await flushAsync();
+    await openCopyAsText();
 
-    const item = container.querySelector('[data-testid="file-menu-copy-path"]') as HTMLElement;
+    const item = document.querySelector('[data-testid="file-menu-copy-path"]') as HTMLElement;
     act(() => {
       item.click();
     });
@@ -1077,8 +1081,9 @@ describe("FileBrowser – Copy Name / Copy Path", () => {
       );
     });
     await flushAsync();
+    await openCopyAsText();
 
-    const item = container.querySelector('[data-testid="file-menu-copy-name"]') as HTMLElement;
+    const item = document.querySelector('[data-testid="file-menu-copy-name"]') as HTMLElement;
     act(() => {
       item.click();
     });
@@ -1104,8 +1109,9 @@ describe("FileBrowser – Copy Name / Copy Path", () => {
       );
     });
     await flushAsync();
+    await openCopyAsText();
 
-    const item = container.querySelector('[data-testid="file-menu-copy-path"]') as HTMLElement;
+    const item = document.querySelector('[data-testid="file-menu-copy-path"]') as HTMLElement;
     act(() => {
       item.click();
     });

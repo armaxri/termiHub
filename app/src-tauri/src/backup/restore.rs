@@ -165,6 +165,9 @@ pub struct OpenedBackup {
     pub created_at: String,
     pub app_version: String,
     pub encrypted: bool,
+    /// The platform that wrote the backup (#8935); `None` for an older backup
+    /// or a value this build does not know.
+    pub platform: Option<String>,
     pub sections: Vec<BackupSection>,
     pub credentials: Option<OpenedVault>,
     /// Credential keys a restore's safety copy says to remove on undo (#6811).
@@ -269,6 +272,9 @@ pub fn open(json: &str, passphrase: Option<&str>) -> Result<OpenedBackup, VaultE
         created_at: file.created_at,
         app_version: file.app_version,
         encrypted: file.encrypted,
+        platform: file
+            .platform
+            .filter(|p| super::BACKUP_PLATFORMS.contains(&p.as_str())),
         sections: contents.sections,
         credentials,
         absent_credentials: contents.absent_credentials,
@@ -359,7 +365,7 @@ fn count(n: usize) -> u32 {
 fn preview_section(
     section: &BackupSection,
     config_dir: &Path,
-    encrypted: bool,
+    (encrypted, platform): (bool, Option<&str>),
 ) -> BackupSectionPreview {
     if section.id == plugins::SECTION_ID {
         return plugins::preview(section, config_dir, encrypted);
@@ -443,6 +449,9 @@ fn preview_section(
     preview
         .notes
         .extend(sections::permission_notes(spec, &backup_doc));
+    preview
+        .notes
+        .extend(sections::keybinding_notes(spec, &backup_doc, platform));
     match sections::compare(spec, &backup_doc, &current_doc) {
         Ok(cmp) => {
             preview.item_count = cmp.item_count;
@@ -493,7 +502,13 @@ pub fn plan(
     let sections = opened
         .sections
         .iter()
-        .map(|s| preview_section(s, config_dir, opened.encrypted))
+        .map(|s| {
+            preview_section(
+                s,
+                config_dir,
+                (opened.encrypted, opened.platform.as_deref()),
+            )
+        })
         .collect();
     BackupRestorePreview {
         created_at: opened.created_at.clone(),
@@ -605,7 +620,7 @@ fn prepare_section(
     section: &BackupSection,
     choice: (RestoreMode, vault::ConflictStrategy),
     config_dir: &Path,
-    encrypted: bool,
+    (encrypted, platform): (bool, Option<&str>),
 ) -> Result<PreparedSection, VaultError> {
     let (mode, strategy) = choice;
     if spec.integrity_sensitive && !encrypted {
@@ -645,6 +660,7 @@ fn prepare_section(
                     _ => None,
                 };
                 sections::preserve_local_settings(&mut doc, current_doc);
+                sections::mark_restored_keybindings(&mut doc, platform);
             }
             doc
         }
@@ -773,7 +789,7 @@ pub fn prepare(
             section,
             (choice.mode, choice.conflicts),
             config_dir,
-            opened.encrypted,
+            (opened.encrypted, opened.platform.as_deref()),
         )?;
         // The trusted keys' display details (#6976, #8656): best-effort, never
         // an error.

@@ -20,7 +20,7 @@ termiHub uses a VS Code-inspired three-column layout:
 
 - **Activity Bar** — The narrow left column with icon buttons for the sidebar views: Connections, File browser, Recent sessions, Workspaces, Automations, Services (SSH tunnels and file servers), Network tools and Plugins. At the bottom, the **Log Viewer** button opens the live log, and the gear menu holds **Open settings**, **Customize layout…**, **Open connections** and **Updates**; under **Help**, **Open command palette…**, **Show keyboard shortcuts**, **Documentation**, **Release notes**, **Log viewer**, **Export diagnostics…**, **Report a problem…** and **About termiHub**; and **New window**, plus **Quit termiHub** on Windows and Linux. Click an active icon to toggle the sidebar; right-click the bar to hide or show views. When the window is too short for every icon (a small window, the Transfers panel open, a large interface size), the ones that do not fit move into **More views** (**…**) above the gear; the gear, Connections and the open view always stay in the bar.
 - **Sidebar** — Shows the view selected in the Activity Bar. Drag its edge to resize it. In a narrow window it is drawn narrower so the terminal keeps about 40 columns; your width comes back when the window grows again. When even its narrowest width would leave the terminal less (a small window at a large interface size), the sidebar steps out of the row: click an Activity Bar icon to open that view as a panel over the terminal, and close it with Escape, a click outside it or the same icon. The sidebar toggle in the terminal toolbar says when this is the case. Your sidebar layout comes back as you left it when the window grows.
-- **Terminal View** — The main area with a tab bar, terminal content, toolbar (New terminal, Split, Close panel), and status bar.
+- **Terminal View** — The main area with a tab bar, terminal content, toolbar (New terminal, Split, Close panel), and status bar. **+** opens the default shell; the **▾** beside it lists every installed shell, and on Windows each WSL distribution, and opens the one you pick.
 
 ## Managing Connections
 
@@ -68,7 +68,7 @@ The import lives under **Settings → Import & migration**. It always shows a pr
 
 ## Connection Types
 
-- **Local shell** — Opens a local terminal using an auto-detected shell (zsh, bash, sh on macOS/Linux; PowerShell, cmd, Git Bash on Windows). Select the shell in the connection editor. For a shell termiHub does not detect (tcsh, ksh, a shell under a custom prefix, a wrapper script), choose **Custom...** and type or choose its **Shell executable path**. **Settings → General → Default shell** picks the shell **New terminal** opens; its **Other shell…** option takes such a path the same way and warns when the file is missing, a folder or not executable. A connection's **Initial command** is typed once the shell waits at its prompt, never into a question an rc file asks during startup. bash and zsh from 5.1 announce their prompt by turning bracketed paste on; if you turned it off (`unset zle_bracketed_paste`, `set enable-bracketed-paste off`), the tab shows "Waiting for the shell prompt — initial command not sent yet" after about 10 seconds. Choose **Send now** to type the command at once, or **Hide** the notice to leave it unsent. termiHub never sends it on its own; the notice goes away by itself if the prompt appears and the command goes out. With **Command marks** on, the shell-integration setup waits for the same prompt, and the initial command waits for the marks it brings: the notice then reads "command marks and initial command not sent yet" (or "command marks not set up yet" without an initial command), and **Send now** types the setup, then the command. Older bash / zsh (before 5.1, such as macOS's `/bin/bash` 3.2) never type the setup blind either: if the startup files take longer than about 10 seconds, the same notice appears, and the setup still goes in by itself once the prompt shows.
+- **Local shell** — Opens a local terminal using an auto-detected shell (zsh, bash, sh on macOS/Linux; PowerShell, cmd, Git Bash on Windows). Select the shell in the connection editor. For a shell termiHub does not detect (tcsh, ksh, a shell under a custom prefix, a wrapper script), choose **Custom...** and type or choose its **Shell executable path**. **Settings → General → New terminal starts in** picks where it starts: **Folder of the current terminal** (the default) opens it in the folder of the local or WSL terminal you are in, when termiHub knows that folder; otherwise, and with **Home folder**, it starts in your home folder or in the active workspace's default directory, which always comes first for a local shell. A WSL terminal's folder only carries over to the same distribution. **Settings → General → Default shell** picks the shell **New terminal** opens: a detected shell or, on Windows, a WSL distribution (which opens as a WSL tab); a distribution that is no longer installed shows as "(not found)". To open another shell once, without changing the default, use the **▾** beside the toolbar's **+**, **New ▾ → New terminal** in the Connections sidebar, or the command palette's **New terminal: …** entries (such as **New terminal: Fish**; type `fish`, `pwsh` or `ubuntu`). All three list the same shells in the same order. The Default shell's **Other shell…** option takes such a path the same way and warns when the file is missing, a folder or not executable. A connection's **Initial command** is typed once the shell waits at its prompt, never into a question an rc file asks during startup. bash and zsh from 5.1 announce their prompt by turning bracketed paste on; if you turned it off (`unset zle_bracketed_paste`, `set enable-bracketed-paste off`), the tab shows "Waiting for the shell prompt — initial command not sent yet" after about 10 seconds. Choose **Send now** to type the command at once, or **Hide** the notice to leave it unsent. termiHub never sends it on its own; the notice goes away by itself if the prompt appears and the command goes out. With **Command marks** on, the shell-integration setup waits for the same prompt, and the initial command waits for the marks it brings: the notice then reads "command marks and initial command not sent yet" (or "command marks not set up yet" without an initial command), and **Send now** types the setup, then the command. Older bash / zsh (before 5.1, such as macOS's `/bin/bash` 3.2) never type the setup blind either: if the startup files take longer than about 10 seconds, the same notice appears, and the setup still goes in by itself once the prompt shows.
 - **SSH** — Remote terminal via SSH. See [SSH configuration](ssh.md) for authentication, jump hosts, X11 forwarding, and SFTP details.
 - **Telnet** — Remote terminal via Telnet protocol. Configure host and port (default: 23). See [Telnet](telnet.md) for window size, terminal type, and auto-login.
 - **Serial** — Connect to serial devices (USB-to-serial adapters, IoT, networking equipment). Configure port, baud rate, data/stop bits, parity, and flow control. Resizing the tab does not tell the device the new size (serial has no channel for it). See [Serial port setup](serial.md) for platform-specific instructions and [Terminal Size](serial.md#terminal-size).
@@ -417,20 +417,25 @@ real target. Web links never open inside termiHub.
 
 ### File paths
 
-In a local or WSL tab, file paths in the output are links too: compiler and test output
-(`src/main.rs:42:7`, `app/src/foo.ts(12,5)`), `grep -n` hits, `git status` paths and stack
+In local, WSL, SSH and agent tabs, file paths in the output are links too: compiler and test
+output (`src/main.rs:42:7`, `app/src/foo.ts(12,5)`), `grep -n` hits, `git status` paths and stack
 traces. `Cmd`+click (macOS) or `Ctrl`+click (Windows, Linux) opens the file in termiHub's editor
-with the cursor on that line and column. A relative path is read from the tab's current folder,
-which the shell reports through its shell integration (OSC 7 or OSC 9;9); without it only
-absolute paths open. Hovering a path underlines it only when the file exists, and shows the full
-path and the key that opens it. Right-click a path for **Open file** and **Copy path**, which
-copies the full path.
+with the cursor on that line and column. A folder path opens the file browser at that folder. A
+relative path is read from the tab's current folder, which the shell reports through its shell
+integration (OSC 7 or OSC 9;9); without it only absolute paths open. Hovering a path underlines it
+only when the file or folder exists, and shows the full path and the key that opens it.
+Right-click a path for **Open file**, **Reveal in file browser** (the folder holding the file, or
+the folder itself) and **Copy path**, which copies the full path.
+
+In an SSH or agent tab the path is on the remote host. termiHub checks and opens it through that
+session's own file access, the same one its file browser uses, so the editor saves back to the
+remote file. A `~/` path is not a link there.
 
 OSC 8 `file://` hyperlinks (`ls --hyperlink`, `rg --hyperlink-format`, `delta`) open the same
-way when they name a file on this computer. A `file://` link from another host stays plain text.
-A file path never goes to another program: termiHub opens it in its own editor or not at all.
-Paths in SSH and agent tabs are not links yet. A path with spaces opens only through an OSC 8
-link.
+way when they name a file or folder on the tab's machine: no host, `localhost`, or the host the
+shell reports. A `file://` link from another host stays plain text. A file path never goes to
+another program: termiHub opens it in its own editor or file browser, or not at all. A path with
+spaces opens only through an OSC 8 link.
 
 ## Syntax Highlighting
 
@@ -723,10 +728,16 @@ The sidebar file browser operates in different modes based on the active tab:
 **Header:** Back and Forward, **Go up one folder**, **Refresh file list**, **New** (**File** or
 **Folder**), **Upload files…**, **Upload folder…** (each picks several at once) and **Paste**.
 As the sidebar narrows, these move into the ⋯ menu,
-which also holds **Copy path**, **Bookmarks**, the **Terminal** pair (**Go to the terminal's
-folder** shows the shell's folder here, **cd the terminal here** moves the shell to this folder),
-**Show hidden files**, **Open dual-pane transfer view**, **Sort by**, showing the folder in your
+which also holds **Copy path**, **Bookmarks**, the **Terminal** entries (**Go to the terminal's
+folder** shows the shell's folder here, **cd the terminal here** moves the shell to this folder,
+**Open a terminal here** opens a new terminal in this folder), **Show hidden files**, **Open dual-pane transfer view**, **Sort by**, showing the folder in your
 system's file manager and **Open folder in VS Code**.
+
+**Open a terminal here** is also in each folder's menu. On this computer it opens **New
+terminal** (your default shell) in that folder, with or without a terminal open. On an SSH
+connection it opens another session of that saved connection and changes to the folder once
+it is up. Other connections (SFTP only, FTP, a container) have no shell to start there, so the
+entry is not offered.
 
 **An empty folder** says "This folder is empty" and offers **New file**, **New folder**,
 **Upload files…** (on a connection) and **Paste** (while something is copied). A folder whose
@@ -1112,6 +1123,11 @@ passphrase-locked file and restores it on any computer.
   **Cancel** and **Undo and restart**. **Restore and restart** and **Undo and restart** ask, as
   quitting does, before they end a session that cannot keep running or discard an unsaved editor;
   **Cancel** there changes nothing.
+
+A backup records the system it was made on. Keyboard shortcuts restored from a Mac backup on
+Windows or Linux use **Ctrl** where the Mac used **Cmd** (and the reverse on a Mac), and they get
+the same checks as **Import shortcuts**: unknown actions, keys termiHub refuses and keys another
+action has are skipped. After the restart a notice lists what was converted or skipped.
 
 Imports from other tools, and import or export of single parts such as connections, are on
 **Settings → Import & migration**.

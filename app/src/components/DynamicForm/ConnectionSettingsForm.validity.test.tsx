@@ -139,6 +139,51 @@ describe("ConnectionSettingsForm — validity reporting", () => {
     expect(container.querySelector("[data-testid='after-port']")).not.toBeNull();
   });
 
+  it("places before/after-field and after-group slots in order (#8890)", async () => {
+    await act(async () => {
+      root.render(
+        <ConnectionSettingsForm
+          schema={SCHEMA}
+          settings={{ host: "example.com", port: 22 }}
+          onChange={() => {}}
+          beforeField={{ key: "port", node: <span data-testid="before-port">b</span> }}
+          afterField={[
+            { key: "host", node: <span data-testid="after-host-1">1</span> },
+            { key: "host", node: <span data-testid="after-host-2">2</span> },
+          ]}
+          afterGroup={[{ key: "connection", node: <div data-testid="after-connection">g</div> }]}
+        />
+      );
+    });
+    await flush();
+
+    const ids = Array.from(container.querySelectorAll("[data-testid]"))
+      .map((el) => el.getAttribute("data-testid"))
+      .filter((id) =>
+        [
+          "dynamic-field-host",
+          "after-host-1",
+          "after-host-2",
+          "before-port",
+          "dynamic-field-port",
+          "form-group-connection",
+          "after-connection",
+        ].includes(id ?? "")
+      );
+    expect(ids).toEqual([
+      "form-group-connection",
+      "dynamic-field-host",
+      "after-host-1",
+      "after-host-2",
+      "before-port",
+      "dynamic-field-port",
+      "after-connection",
+    ]);
+    const group = container.querySelector("[data-testid='form-group-connection']")!;
+    expect(group.contains(container.querySelector("[data-testid='before-port']"))).toBe(true);
+    expect(group.contains(container.querySelector("[data-testid='after-connection']"))).toBe(false);
+  });
+
   it("shows the cleared required field's zod error inline", async () => {
     const onValidity = vi.fn();
     await act(async () => {

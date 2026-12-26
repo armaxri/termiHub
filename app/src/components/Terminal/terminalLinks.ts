@@ -20,11 +20,12 @@
  * names the modifier, and the link under the pointer is remembered per tab so
  * the terminal's context menu can offer Open link and Copy link address.
  *
- * File paths (#8834): an OSC 8 `file://` link naming this machine in a local or
- * WSL tab, and a plain path the path link provider finds
+ * File paths (#8834, #8872): an OSC 8 `file://` link naming the tab's machine,
+ * and a plain path the path link provider finds
  * ({@link import("./terminalPathLinks")}), open in termiHub's own editor at
- * their line and column, never through the OS opener. Their context-menu rows
- * are Open file and Copy path.
+ * their line and column (a folder in the file browser), never through the OS
+ * opener. In an SSH or agent tab they are read through that session. Their
+ * context-menu rows are Open file, Reveal in file browser and Copy path.
  */
 
 import type { IBufferRange, ILinkHandler, ILinkProvider, Terminal as XTerm } from "@xterm/xterm";
@@ -166,8 +167,9 @@ export interface HoveredTerminalLink {
   /** What the terminal shows for it; equals `uri` for a plain URL. */
   text: string;
   /**
-   * Set when the link names a local file (#8834): a path in the output or an
-   * OSC 8 `file://` link. The menu then offers Open file and Copy path.
+   * Set when the link names a file or folder (#8834, #8872): a path in the
+   * output or an OSC 8 `file://` link. The menu then offers Open file (for a
+   * file), Reveal in file browser and Copy path.
    */
   file?: TerminalFileTarget;
 }
@@ -201,7 +203,10 @@ function hideLinkHover(term: XTerm, tabId: string | undefined): void {
   if (tabId !== undefined) hoveredLinks.delete(tabId);
 }
 
-/** Open a file link in termiHub's editor (#8834); never the OS opener. */
+/**
+ * Open a file link in termiHub's editor (#8834), a folder link in the file
+ * browser (#8872); never the OS opener.
+ */
 export function activateTerminalFileLink(target: TerminalFileTarget): void {
   fireAndForget(openTerminalFileTarget(target), "open terminal file link");
 }

@@ -218,11 +218,46 @@ pub const LOCAL_PERMISSION_KEYS: &[&str] = &[
 
 /// Settings keys that are **this machine's own records**, not configuration:
 /// the USB identities last seen on its serial ports (#6969) and when it last
-/// saved a backup (#8577). They are left out of a backup
+/// saved a backup (#8577), and the keyboard shortcuts a restore left for the
+/// frontend to check (#8935, see [`mark_restored_keybindings`]). They are left out of a backup
 /// ([`strip_machine_only_settings`]) and a restore keeps this machine's value,
 /// so device serial numbers never travel in a backup file and restoring an
 /// older file never turns back the "Last backup" line.
-pub const MACHINE_ONLY_SETTINGS_KEYS: &[&str] = &["serialDeviceMemory", "lastBackup"];
+pub const MACHINE_ONLY_SETTINGS_KEYS: &[&str] = &[
+    "serialDeviceMemory",
+    "lastBackup",
+    PENDING_KEYBINDING_RESTORE_KEY,
+];
+
+/// The settings key of [`AppSettings::pending_keybinding_restore`].
+pub const PENDING_KEYBINDING_RESTORE_KEY: &str = "pendingKeybindingRestore";
+
+/// For a settings restore (#8935): when the restored settings carry keyboard
+/// shortcuts, mark them for the frontend to check on the next start, with the
+/// `platform` the backup was made on (`None` for an older backup). The
+/// frontend converts Cmd and Ctrl for another platform, drops what this build
+/// refuses or what collides, and reports it. Without shortcuts no mark is left.
+pub fn mark_restored_keybindings(doc: &mut Value, platform: Option<&str>) {
+    let Some(obj) = doc.as_object_mut() else {
+        return;
+    };
+    let has_overrides = obj
+        .get("keybindingOverrides")
+        .and_then(Value::as_array)
+        .is_some_and(|a| !a.is_empty());
+    if !has_overrides {
+        obj.remove(PENDING_KEYBINDING_RESTORE_KEY);
+        return;
+    }
+    let mut mark = serde_json::Map::new();
+    if let Some(platform) = platform {
+        mark.insert("platform".to_string(), Value::String(platform.to_string()));
+    }
+    obj.insert(
+        PENDING_KEYBINDING_RESTORE_KEY.to_string(),
+        Value::Object(mark),
+    );
+}
 
 /// Remove the [`MACHINE_ONLY_SETTINGS_KEYS`] from a settings document before it
 /// goes into a backup.
@@ -987,6 +1022,35 @@ fn automations_with_local_programs(doc: &Value) -> usize {
     doc.get("automations")
         .and_then(Value::as_array)
         .map_or(0, |list| list.iter().filter(|a| has(&a["steps"])).count())
+}
+
+/// What the user should know about the keyboard shortcuts of a settings backup
+/// made on another platform (#8935): on the next start Cmd and Ctrl are
+/// converted and what this computer cannot use is skipped and listed.
+pub fn keybinding_notes(spec: &SectionSpec, backup: &Value, platform: Option<&str>) -> Vec<String> {
+    let has_overrides = backup
+        .get("keybindingOverrides")
+        .and_then(Value::as_array)
+        .is_some_and(|a| !a.is_empty());
+    let Some(platform) = platform else {
+        return Vec::new();
+    };
+    if spec.shape != Shape::Settings || !has_overrides {
+        return Vec::new();
+    }
+    let here_mac = super::current_platform() == "mac";
+    if (platform == "mac") == here_mac {
+        return Vec::new();
+    }
+    let (made_on, from, to) = match (platform, here_mac) {
+        ("mac", _) => ("a Mac", "Cmd", "Ctrl"),
+        ("windows", _) => ("Windows", "Ctrl", "Cmd"),
+        _ => ("Linux", "Ctrl", "Cmd"),
+    };
+    vec![format!(
+        "The keyboard shortcuts were set on {made_on}. When termiHub starts again, {from} \
+         becomes {to}, and shortcuts this computer can't use are skipped and listed."
+    )]
 }
 
 /// What the user should know about permissions before restoring a section (#6018).
