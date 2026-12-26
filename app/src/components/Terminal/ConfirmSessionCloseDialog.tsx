@@ -113,7 +113,7 @@ export function ConfirmSessionCloseDialog() {
       title={title}
       message={message}
       confirmLabel={mergeLabelText ?? confirmLabel}
-      confirmVariant={mergeLabelText ? "primary" : undefined}
+      confirmVariant={mergeLabelText ? "primary" : "danger"}
       // Merge, the red close and Cancel do not fit one row of the default
       // width; the wide dialog keeps them on one line (#6750).
       size={mergeLabelText ? "lg" : undefined}

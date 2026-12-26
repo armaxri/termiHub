@@ -84,6 +84,7 @@ export function usePluginActions(): PluginActions {
   const dialogs = (
     <>
       <ConfirmDialog
+        confirmVariant="danger"
         open={uninstalling !== null}
         title={`Uninstall ${uninstalling?.manifest.name ?? ""}?`}
         variant="danger"
@@ -98,6 +99,7 @@ export function usePluginActions(): PluginActions {
         testIdBase="plugin-uninstall"
       />
       <ConfirmDialog
+        confirmVariant="danger"
         open={disabling !== null}
         title={tf("plugin.confirm.switchOff", { name: disabling?.manifest.name ?? "" })}
         variant="warn"

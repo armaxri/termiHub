@@ -152,6 +152,7 @@ describe("ui primitives — accessibility", () => {
   it("ConfirmDialog has no a11y violations", async () => {
     render(
       <ConfirmDialog
+        confirmVariant="danger"
         open
         title="Delete connection?"
         message="This cannot be undone."

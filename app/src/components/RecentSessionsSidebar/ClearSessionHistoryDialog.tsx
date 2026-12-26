@@ -50,6 +50,7 @@ export function ClearSessionHistoryDialog({
 
   return (
     <ConfirmDialog
+      confirmVariant="danger"
       open={open}
       title="Clear session history?"
       variant="danger"

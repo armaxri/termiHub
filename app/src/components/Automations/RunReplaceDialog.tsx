@@ -18,6 +18,7 @@ export function RunReplaceDialog() {
   );
   return (
     <ConfirmDialog
+      confirmVariant="danger"
       open={prompt !== null}
       variant="warn"
       title={tf("automation.replace.title", { name: prompt?.name ?? "" })}

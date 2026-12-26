@@ -500,6 +500,7 @@ export function LogViewer({ isVisible }: LogViewerProps) {
         )}
       </div>
       <ConfirmDialog
+        confirmVariant="danger"
         open={confirmClear}
         variant="danger"
         title="Clear the log list?"

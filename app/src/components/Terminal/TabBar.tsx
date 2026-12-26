@@ -604,6 +604,7 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
         }}
       />
       <ConfirmDialog
+        confirmVariant="danger"
         open={unsavedCloseTabId !== null}
         title="Unsaved changes"
         message="This tab has unsaved changes. Discard them and close the tab?"

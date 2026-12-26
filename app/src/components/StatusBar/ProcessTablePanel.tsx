@@ -335,6 +335,7 @@ export function ProcessTablePanel({
       </Modal>
 
       <ConfirmDialog
+        confirmVariant="danger"
         open={killTarget !== null}
         variant="danger"
         title={t("process.kill.title")}
