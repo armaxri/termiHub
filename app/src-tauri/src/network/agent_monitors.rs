@@ -275,12 +275,18 @@ impl AgentMonitors {
     /// or `None` when it reads as stopped (#7429). That is when a stop was
     /// pressed meanwhile, or when the agent cancelled the start because a stop
     /// of it arrived (`REQUEST_CANCELLED`, protocol 0.61.0).
-    pub(super) fn start_failed(&self, ticket: Ticket, error: &TerminalError) -> Option<String> {
+    /// `agent` is the name of the agent, when known (#9038).
+    pub(super) fn start_failed(
+        &self,
+        ticket: Ticket,
+        error: &TerminalError,
+        agent: Option<&str>,
+    ) -> Option<String> {
         let finished = self.hosted.finish(ticket, Outcome::Failed, Instant::now());
         if finished == Finished::Stopped || matches!(error, TerminalError::Cancelled) {
             return None;
         }
-        Some(agent_start_error(error).text)
+        Some(agent_start_error(error, agent).text)
     }
 
     /// End a start; a stop pressed meanwhile is the caller's to send.

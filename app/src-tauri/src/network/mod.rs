@@ -39,7 +39,7 @@ use crate::agent_service::hosted::{
     is_unanswered, HostedServices, Outcome, Sample, StopPlan, Target,
 };
 use crate::agent_service::{
-    agent_for_start, stopping_reason, AgentStatusPollDelegate, AgentStatusPoller,
+    agent_for_start, agent_name, stopping_reason, AgentStatusPollDelegate, AgentStatusPoller,
 };
 use crate::app_tasks::AppTasks;
 use crate::connection::recovery::RecoveryWarning;
@@ -571,7 +571,8 @@ impl NetworkManager {
                 }
             }
             Err(e) => {
-                return match monitors.start_failed(ticket, &e) {
+                let name = self.app_handle().and_then(|app| agent_name(&app, agent_id));
+                return match monitors.start_failed(ticket, &e, name.as_deref()) {
                     Some(reason) => refuse(reason),
                     // Stopped while it started (#7429): stopped, not refused.
                     None => {

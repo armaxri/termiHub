@@ -58,8 +58,8 @@ pub fn agent_rpc_client<R: Runtime>(app: &AppHandle<R>) -> Option<Arc<dyn AgentR
 }
 
 /// Why a service does not run: the sentence its row shows, and the kind of cause
-/// its remedy is chosen by (#6063). The row names the machine once, beside the
-/// service, so the sentences say "its agent".
+/// its remedy is chosen by (#6063). The row names the machine beside the
+/// service; a start the agent refused names it in the sentence too (#9038).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reason {
     pub text: String,
@@ -146,19 +146,61 @@ pub fn agent_for_start<R: Runtime>(
         })
 }
 
-/// The reason to show on a service's row when its agent did not start it
-/// (#6028). Not for an [unanswered](hosted::is_unanswered) start: that one may
-/// run there.
-pub fn agent_start_error(error: &TerminalError) -> Reason {
-    match error {
-        TerminalError::AgentUnsupported(_) => {
-            "Not started: its agent is too old to run it. Update the agent.".into()
-        }
-        error => Reason::new(
-            format!("Not started: its agent could not start it: {error}"),
-            agent_start_cause(error),
-        ),
+/// The saved name of agent `agent_id`, for a row that names the machine a
+/// service did not start on (#9038); `None` when it is unknown or unnamed.
+pub fn agent_name<R: Runtime>(app: &AppHandle<R>, agent_id: &str) -> Option<String> {
+    app.try_state::<ConnectionManager>()?
+        .saved_agent_name(agent_id)
+}
+
+/// The reason to show on a service's row when its agent, named `agent` when
+/// known, did not start it (#6028). Not for an [unanswered](hosted::is_unanswered)
+/// start: that one may run there.
+///
+/// The one wording for every kind of service on an agent (#9038): a cause this
+/// computer also knows reads as it does here, on the agent's machine ("Port
+/// 2121 is already in use on Edge gateway."); anything else is what the agent
+/// said, without the `Remote agent error:` of the transport.
+pub fn agent_start_error(error: &TerminalError, agent: Option<&str>) -> Reason {
+    if let TerminalError::AgentUnsupported(_) = error {
+        return "Not started: its agent is too old to run it. Update the agent.".into();
     }
+    let cause = agent_start_cause(error);
+    let said = agent_said(error);
+    let on = agent.unwrap_or("its agent");
+    let classified = match cause {
+        Some(ServiceCause::PortInUse) => sentence_before(&said, "Port ", " is already in use"),
+        Some(ServiceCause::FolderMissing) => {
+            sentence_before(&said, "The folder ", " does not exist")
+        }
+        _ => None,
+    };
+    let text = match classified {
+        Some(sentence) => format!("{sentence} on {on}."),
+        None => match agent {
+            Some(name) => format!("{name} could not start it: {said}"),
+            None => format!("Its agent could not start it: {said}"),
+        },
+    };
+    Reason::new(text, cause)
+}
+
+/// What the agent said, without the words that only say it came from an agent.
+fn agent_said(error: &TerminalError) -> String {
+    let text = error.display_message();
+    match text.strip_prefix("Remote agent error: ") {
+        Some(said) => said.trim().to_string(),
+        None => text,
+    }
+}
+
+/// The sentence of `text` that begins with `start` and goes on to `end`, up to
+/// and with `end`: "Port 2121 is already in use" of "… Port 2121 is already in
+/// use. Choose another one, or stop what uses it."
+fn sentence_before(text: &str, start: &str, end: &str) -> Option<String> {
+    let from = text.find(start)?;
+    let to = from + text[from..].find(end)? + end.len();
+    Some(text[from..to].to_string())
 }
 
 /// What an agent's refusal to start is about, for the remedy beside it (#6028,
@@ -791,7 +833,7 @@ mod tests {
     #[test]
     fn an_agent_that_did_not_start_it_says_what_about() {
         use termihub_core::errors::{ConnectFailureKind, SessionError};
-        let cause = |error: TerminalError| agent_start_error(&error).cause;
+        let cause = |error: TerminalError| agent_start_error(&error, None).cause;
         assert_eq!(
             cause(TerminalError::RemoteError(
                 "The folder ~/fw does not exist.".into()
@@ -816,10 +858,65 @@ mod tests {
             Some(ServiceCause::ServerSilent)
         );
         assert_eq!(cause(TerminalError::RemoteError("disk full".into())), None);
-        let reason = agent_start_error(&TerminalError::RemoteError("disk full".into()));
-        assert_eq!(
-            reason.text,
-            "Not started: its agent could not start it: Remote agent error: disk full"
+        let reason = agent_start_error(&TerminalError::RemoteError("disk full".into()), None);
+        assert_eq!(reason.text, "Its agent could not start it: disk full");
+    }
+
+    /// The same failure has the same words on an agent as here, and names the
+    /// machine; nothing internal reaches the row (#9038).
+    #[test]
+    fn an_agent_that_did_not_start_it_names_itself_in_this_computers_words() {
+        let edge = Some("Edge gateway");
+        let port = agent_start_error(
+            &TerminalError::RemoteError(termihub_core::util::service_cause::port_in_use_reason(
+                2121,
+            )),
+            edge,
         );
+        assert_eq!(
+            port,
+            Reason::new(
+                "Port 2121 is already in use on Edge gateway.",
+                Some(ServiceCause::PortInUse)
+            )
+        );
+        // The same sentence as a service of this computer, but for the machine.
+        assert_eq!(
+            port.text.replace("Edge gateway", "this computer"),
+            super::port_in_use_here(2121)
+        );
+        let folder = agent_start_error(
+            &TerminalError::RemoteError(termihub_core::util::service_cause::folder_missing_reason(
+                "~/firmware",
+            )),
+            edge,
+        );
+        assert_eq!(
+            folder,
+            Reason::new(
+                "The folder ~/firmware does not exist on Edge gateway.",
+                Some(ServiceCause::FolderMissing)
+            )
+        );
+        let other = agent_start_error(&TerminalError::RemoteError("disk full".into()), edge);
+        assert_eq!(
+            other,
+            Reason::new("Edge gateway could not start it: disk full", None)
+        );
+        let unnamed = agent_start_error(
+            &TerminalError::RemoteError(termihub_core::util::service_cause::port_in_use_reason(
+                2121,
+            )),
+            None,
+        );
+        assert_eq!(unnamed.text, "Port 2121 is already in use on its agent.");
+        for reason in [port, folder, other, unnamed] {
+            assert!(
+                !reason.text.contains("Remote agent error"),
+                "{}",
+                reason.text
+            );
+            assert!(!reason.text.contains("Not started:"), "{}", reason.text);
+        }
     }
 }
