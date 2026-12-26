@@ -5,7 +5,7 @@ import { isMac } from "@/utils/platform";
 /**
  * The key a row menu shows beside Copy, Cut, Paste or Delete (#6642), as the
  * running platform types it: Cmd+C / Ctrl+C, and Cmd+Backspace on macOS
- * (Finder's delete) or Delete elsewhere; a permanent delete is Cmd+Alt+Backspace
+ * (Finder's delete) or Delete elsewhere; a permanent delete is Option+Cmd+Backspace
  * (Finder's "Delete Immediately") or Shift+Delete (#8802). The list answers to all of them; see
  * the `fileList` keys in `services/localKeys.ts`.
  */

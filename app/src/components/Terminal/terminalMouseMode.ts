@@ -36,12 +36,12 @@ export function enablesMouseReporting(params: readonly (number | number[])[]): b
 
 /**
  * The chip's text for `platform`. Modifiers are named as the rest of the app
- * names them (`formatComboForDisplay`): "Alt" on every platform, which is also
- * what a German Mac keyboard prints on the Option key.
+ * names them (`formatComboForDisplay`): "Option" on macOS (#9144), as Mac
+ * keyboards label the key.
  */
 export function terminalMouseModeHintText(platform: Platform = getPlatform()): string {
   return platform === "macos"
-    ? tf("terminal.mouseMode.hint", { select: "Alt+drag" })
+    ? tf("terminal.mouseMode.hint", { select: "Option+drag" })
     : tf("terminal.mouseMode.hint", { select: "Shift+drag" });
 }
 
