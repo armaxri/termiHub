@@ -180,8 +180,14 @@ async fn check_free_space(
         TransferDirection::Upload => {
             let mut available = channel.available_space(remote.path()).await;
             // A file written in place from its start gives its own space back.
-            if let (RemoteDest::InPlace { dest, existed: true }, 0, Some(free)) =
-                (remote, cursor.offset, available)
+            if let (
+                RemoteDest::InPlace {
+                    dest,
+                    existed: true,
+                },
+                0,
+                Some(free),
+            ) = (remote, cursor.offset, available)
             {
                 let own = channel.remote_file_size(dest).await.unwrap_or(0);
                 available = Some(free.saturating_add(own));

@@ -855,8 +855,7 @@ impl LocalEnd {
     )]
     pub(super) async fn space_refusal(&self, needed: u64) -> Option<String> {
         self.replaces.as_ref()?;
-        let available =
-            crate::files::free_space::local_available_async(&self.work_path()).await;
+        let available = crate::files::free_space::local_available_async(&self.work_path()).await;
         crate::files::free_space::shortfall(needed, available)
             .map(|short| short.message("this computer"))
     }
