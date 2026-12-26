@@ -34,7 +34,7 @@ import "./EmptyWindowState.css";
 const COMPACT_RECENT = 3;
 
 /** One label and glyph per first step, shared with the sidebar and the palette (#8537). */
-const { newConnection, newTerminal, restoreFromBackup } = FIRST_STEP_ACTIONS;
+const { newConnection, newTerminal } = FIRST_STEP_ACTIONS;
 
 /** The welcome of a window with no saved connections yet (#6578). */
 export const WELCOME_TITLE = "Start with a connection";
@@ -113,14 +113,16 @@ export interface EmptyWindowStateProps {
  *   as one-click buttons that connect exactly like the sidebar. No generic
  *   "Open connection…" and no "New connection" (the sidebar has one).
  * - **No saved connection** (a fresh or wiped profile): a welcome that says what
- *   termiHub is for, with **one** primary button, "New connection" (#6578);
- *   "New terminal" and "Restore from backup…" are secondary. Under them,
- *   the import route ({@link FirstRunImportActions}): a MobaXterm configuration
- *   or `~/.ssh/config` hosts found on this computer, or a link to Settings ▸
- *   Import & migration. Last, one muted line says termiHub checks GitHub for
- *   updates, with links to the privacy notice and Settings ▸ Updates (#7198);
- *   it shows only while automatic update checks are on. The sidebar's first-run card steps its own button down
- *   to secondary meanwhile, so there is one primary on screen.
+ *   termiHub is for, with **one** primary button, "New connection" (#6578),
+ *   and "New terminal" as secondary. Under them, the import route
+ *   ({@link FirstRunImportActions}): a MobaXterm configuration or
+ *   `~/.ssh/config` hosts found on this computer, a link to Settings ▸
+ *   Import & migration and, as a second quiet link beside it, "Restore from
+ *   backup…" (#9106: few first-run users have a backup). Last, one muted line
+ *   says termiHub checks GitHub for updates, with links to the privacy notice
+ *   and Settings ▸ Updates (#7198); it shows only while automatic update checks
+ *   are on. The sidebar's first-run card collapses to its compact line
+ *   meanwhile (#9106), so the pitch and the first steps appear once.
  *
  * The power-user "Move to window" hint is shown only when more than one window
  * is actually open.
@@ -235,17 +237,8 @@ export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
                   >
                     {newTerminal.label}
                   </Button>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    icon={<restoreFromBackup.icon size={ICON_SIZE.sm} />}
-                    onClick={() => setRestoreOpen(true)}
-                    data-testid="empty-window-restore"
-                  >
-                    {restoreFromBackup.label}
-                  </Button>
                 </div>
-                <FirstRunImportActions />
+                <FirstRunImportActions onRestore={() => setRestoreOpen(true)} />
               </>
             ) : (
               <div className="empty-window__row">
