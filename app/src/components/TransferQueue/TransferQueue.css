@@ -609,6 +609,7 @@
   color: var(--text-secondary);
 }
 
-.transfer-queue__item--file .transfer-row__name {
+.transfer-queue__item--file .transfer-row__name,
+.transfer-queue__item--file .transfer-row__failure {
   padding-left: var(--spacing-xl);
 }
