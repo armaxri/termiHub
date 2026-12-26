@@ -1145,9 +1145,12 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   // a connect-time backend error.
   const [schemaValid, setSchemaValid] = useState(true);
   const [schemaErrors, setSchemaErrors] = useState<Record<string, string>>({});
+  // Whether the schema form has reported once, so `stillNeeded` is known (#9359).
+  const [schemaValidityReported, setSchemaValidityReported] = useState(false);
   const handleFormValidityChange = useCallback((valid: boolean, errors: Record<string, string>) => {
     setSchemaValid(valid);
     setSchemaErrors(errors);
+    setSchemaValidityReported(true);
   }, []);
 
   /** Whether the connection can be saved: named, unique, valid form + jump hosts. */
@@ -2235,8 +2238,27 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     exemptSelector: '[data-testid="jump-host-section"]',
   });
 
-  // Autofocus (and select any prefilled name when editing) the primary field.
-  const nameRef = useAutofocusSelect<HTMLInputElement>();
+  // Where the caret starts (#9359), decided once at mount:
+  // - editing: the Name, selected, for a rename;
+  // - a new connection whose type the caller did not choose: the Type, the
+  //   decision every field below depends on;
+  // - a new connection opened on a type or target (a prefill, a carried draft,
+  //   a new remote agent): the first still-needed field, else the primary
+  //   action.
+  // A failed connect's focus request (#5183) wins over all three.
+  const [initialFocus] = useState<"name" | "type" | "still-needed" | null>(() => {
+    if (meta.focusRequest) return null;
+    const isEditing = isAgentDefinitionMode
+      ? !!existingAgentDef
+      : editingConnectionId !== "new" && editingConnectionId !== "new-remote-agent";
+    if (isEditing) return "name";
+    if (prefilled || carriedDraft || editingConnectionId === "new-remote-agent") {
+      return "still-needed";
+    }
+    return "type";
+  });
+  // Autofocus (and select any prefilled name when editing) the Name.
+  const nameRef = useAutofocusSelect<HTMLInputElement>(initialFocus === "name");
 
   // A "Still needed" link: the Name is a top-level input, the rest are schema
   // fields (#7912).
@@ -2389,6 +2411,25 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     credentialStorageChoose,
     isPortableMode,
   ]);
+
+  // A new connection's first focus (#9359): the Type at once; the first
+  // still-needed field once the schema form has said what is missing.
+  const initialFocusDoneRef = useRef(false);
+  useEffect(() => {
+    if (initialFocusDoneRef.current || !initialFocus || initialFocus === "name") return;
+    if (initialFocus === "type") {
+      initialFocusDoneRef.current = true;
+      containerRef.current
+        ?.querySelector<HTMLElement>('[data-testid="connection-editor-type-select"]')
+        ?.focus();
+      return;
+    }
+    if (currentSchema && !schemaValidityReported) return;
+    initialFocusDoneRef.current = true;
+    const first = stillNeeded[0];
+    if (first) goToStillNeededField(first.key);
+    else primaryButtonRef.current?.focus();
+  }, [initialFocus, currentSchema, schemaValidityReported, stillNeeded, goToStillNeededField]);
 
   // Guided Git-for-Windows setup for the local-shell picker (#1692), mirroring
   // the Settings → Default Shell affordance (#1672). The local schema's `shell`
