@@ -25,16 +25,7 @@ import {
   DragOverlay,
 } from "@dnd-kit/core";
 import { DND_KEYBOARD_ROUTE, useDndSetup } from "@/components/ui/dndSetup";
-import {
-  ClipboardCopy,
-  Eraser,
-  FileDown,
-  FileInput,
-  ListRestart,
-  Palette,
-  Pencil,
-} from "lucide-react";
-import { actionLabel } from "@/services/actionLabel";
+import { FileInput } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedBroadcast } from "@/store/useProjectedBroadcast";
 import {
@@ -104,7 +95,7 @@ import { AgentForwardingStrip } from "@/components/Terminal/AgentForwardingStrip
 import { ImportedConnectionPrompt } from "@/components/Terminal/ImportedConnectionPrompt";
 import { ConnectOnShowGate } from "./ConnectOnShowGate";
 import { RemoteEditorGate } from "./RemoteEditorGate";
-import { Spinner, MenuCheckboxItem, MenuItem, MenuSeparator } from "@/components/ui";
+import { Spinner } from "@/components/ui";
 import { PanelDropZone } from "./PanelDropZone";
 import { keepDragChipInWindow } from "./tabDragPreview";
 import { EmptyWindowState } from "./EmptyWindowState";
@@ -113,6 +104,7 @@ import { ZoomOverlay } from "./ZoomOverlay";
 import { NetworkToolHost } from "./NetworkToolHost";
 import { NetworkToolSlot } from "./NetworkToolSlot";
 import { TerminalContextMenu, useTerminalQuickActionMode } from "./TerminalContextMenu";
+import { TerminalTabMenuSection } from "./TerminalTabMenuSection";
 import { requestTabClose } from "@/utils/tabCloseFlow";
 import {
   isSerialTerminalTab,
@@ -300,9 +292,6 @@ export function SplitView() {
   const tabColorsZoom = useAppStore((s) => s.tabColors);
   const setTabColorZoom = useAppStore((s) => s.setTabColor);
   const renameTabZoom = useAppStore((s) => s.renameTabByUser);
-
-  const { clearTerminal, resetTerminal, saveTerminalToFile, copyTerminalToClipboard } =
-    useTerminalRegistry();
 
   const [zoomColorPickerOpen, setZoomColorPickerOpen] = useState(false);
   const [zoomRenameOpen, setZoomRenameOpen] = useState(false);
@@ -545,63 +534,21 @@ export function SplitView() {
           onClose={dismissZoom}
           icon={<TabKindGlyph tab={zoomedTab} size={ICON_SIZE.sm} />}
           menu={
-            <>
-              {zoomedTab.contentType === "terminal" && (
-                <>
-                  <MenuItem
-                    onSelect={() => setZoomRenameOpen(true)}
-                    data-testid="zoom-context-rename"
-                  >
-                    <Pencil size={ICON_SIZE.sm} /> Rename
-                  </MenuItem>
-                  <MenuSeparator />
-                  <MenuItem
-                    onSelect={() => saveTerminalToFile(zoomedTabId)}
-                    data-testid="zoom-context-save"
-                  >
-                    <FileDown size={ICON_SIZE.sm} /> Save to file
-                  </MenuItem>
-                  <MenuItem
-                    onSelect={() => copyTerminalToClipboard(zoomedTabId)}
-                    data-testid="zoom-context-copy"
-                  >
-                    <ClipboardCopy size={ICON_SIZE.sm} /> Copy all
-                  </MenuItem>
-                  <MenuItem
-                    onSelect={() => clearTerminal(zoomedTabId)}
-                    data-testid="zoom-context-clear"
-                  >
-                    <Eraser size={ICON_SIZE.sm} /> Clear terminal
-                  </MenuItem>
-                  <MenuItem
-                    onSelect={() => resetTerminal(zoomedTabId)}
-                    data-testid="zoom-context-reset"
-                  >
-                    <ListRestart size={ICON_SIZE.sm} /> {actionLabel("reset-terminal")}
-                  </MenuItem>
-                  <MenuSeparator />
-                  <MenuCheckboxItem
-                    checked={tabHorizontalScrollingZoom[zoomedTabId] ?? false}
-                    onSelect={() =>
-                      setTabHorizontalScrollingZoom(
-                        zoomedTabId,
-                        !(tabHorizontalScrollingZoom[zoomedTabId] ?? false)
-                      )
-                    }
-                    data-testid="zoom-context-horizontal-scroll"
-                  >
-                    Horizontal scrolling
-                  </MenuCheckboxItem>
-                  <MenuSeparator />
-                </>
-              )}
-              <MenuItem
-                onSelect={() => setZoomColorPickerOpen(true)}
-                data-testid="zoom-context-set-color"
-              >
-                <Palette size={ICON_SIZE.sm} /> Set color…
-              </MenuItem>
-            </>
+            // The tab's own item list, the one its strip menu renders minus the
+            // strip-only items (#9032): Restore panel, Close tab and key hints.
+            <TerminalTabMenuSection
+              tab={zoomedTab}
+              horizontalScrolling={tabHorizontalScrollingZoom[zoomedTabId] ?? false}
+              onToggleHorizontalScrolling={() =>
+                setTabHorizontalScrollingZoom(
+                  zoomedTabId,
+                  !(tabHorizontalScrollingZoom[zoomedTabId] ?? false)
+                )
+              }
+              onRename={() => setZoomRenameOpen(true)}
+              onSetColor={() => setZoomColorPickerOpen(true)}
+              onClose={() => requestTabClose(zoomedTab, zoomedTab.panelId, "pointer")}
+            />
           }
         >
           <PanelErrorBoundary label={`zoom ${zoomedTabId}`} tabTitle={zoomedTabTitle}>

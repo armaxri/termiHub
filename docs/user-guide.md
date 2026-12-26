@@ -520,7 +520,8 @@ Moving a tab keeps its session running.
 right-click a tab or a terminal, double-click the empty space of a tab strip, or press
 `Cmd+Shift+Enter` / `Ctrl+Shift+Enter`. To go back to the panels, click **Restore panel** at the
 top right of the maximized view, or press `Shift+Esc` or the same shortcut again. Restoring keeps
-the tab and its session.
+the tab and its session. Right-click the tab's title in the maximized view for the tab's own
+menu, with **Restore panel** in place of **Maximize panel**.
 
 ### Close or merge a panel
 

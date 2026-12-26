@@ -268,9 +268,9 @@ class TestLayoutGrades(ConnectionsUi, FilesUi, SidebarUi, TerminalUi, TabsUi, Sy
         assert self.driver.exists("zoom-overlay"), "plain Escape closed the zoom overlay"
         assert self.driver.get_state("zoomedTabId") == tab
         self.driver.context_menu("zoom-overlay-title")
-        self.wait(lambda: self.driver.exists("zoom-context-set-color"), what="the title menu")
+        self.wait(lambda: self.driver.exists("tab-context-set-color"), what="the title menu")
         self.driver.press_key("Escape")  # dismiss the menu only
-        self.wait(lambda: not self.driver.exists("zoom-context-set-color"), what="menu closed")
+        self.wait(lambda: not self.driver.exists("tab-context-set-color"), what="menu closed")
         assert self.driver.exists("zoom-overlay"), "dismissing the title menu closed the overlay"
         self.driver.press_key("Escape", f"terminal-input-{tab}", shift=True)
         self.wait(
@@ -285,14 +285,14 @@ class TestLayoutGrades(ConnectionsUi, FilesUi, SidebarUi, TerminalUi, TabsUi, Sy
         tab = self._fresh_terminal()
         self._zoom(tab)
         self.driver.context_menu("zoom-overlay-title")
-        self.wait(lambda: self.driver.exists("zoom-context-rename"), what="the title menu")
-        for item in ("zoom-context-rename", "zoom-context-set-color"):
+        self.wait(lambda: self.driver.exists("tab-context-rename"), what="the title menu")
+        for item in ("tab-context-rename", "tab-context-set-color"):
             style = self.driver.get_computed_style
             # A menu portalled outside the modal inherits its pointer-events:none
             # and is dead under the scrim (#1868).
             assert style("pointer-events", item) != "none", f"{item} is under the scrim"
             assert style("visibility", item) == "visible", item
-        self.driver.click("zoom-context-rename")
+        self.driver.click("tab-context-rename")
         self.wait(lambda: self.driver.exists("rename-dialog-cancel"), what="the rename dialog")
         self.driver.click("rename-dialog-cancel")
         self.wait(lambda: not self.driver.exists("rename-dialog-cancel"), what="rename closed")
