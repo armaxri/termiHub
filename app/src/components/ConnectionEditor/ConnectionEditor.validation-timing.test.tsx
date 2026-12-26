@@ -7,6 +7,7 @@ import { setupSettingsRegion } from "@/test/settingsRegionTestHarness";
 import { setupConnectionsRegion, seedConnectionsRegion } from "@/test/connectionsHarness";
 import { setupAgentsRegion } from "@/test/agentsRegionTestHarness";
 import { resetRuntimeCache } from "@/hooks/useAvailableRuntimes";
+import { REDUCE_MOTION_ATTRIBUTE } from "@/utils/reduceMotion";
 import { ConnectionEditor } from "./ConnectionEditor";
 import { TooltipProvider } from "@/components/ui";
 import type { ConnectionTypeInfo } from "@/types/connection";
@@ -242,6 +243,35 @@ describe("ConnectionEditor validation timing (#5909)", () => {
     expect(q("field-username-error")).not.toBeNull();
     expect(document.activeElement).toBe(input("field-host"));
   });
+
+  // #9026: the refused Save jumps to the first invalid field with Reduce motion on.
+  it.each([
+    ["on", "auto"],
+    ["off", "smooth"],
+  ] as const)(
+    "scrolls to the first invalid field with Reduce motion %s using behavior %s",
+    async (choice, behavior) => {
+      const calls: { el: Element; opts: unknown }[] = [];
+      const original = Element.prototype.scrollIntoView;
+      Element.prototype.scrollIntoView = function (this: Element, opts?: unknown) {
+        calls.push({ el: this, opts });
+      };
+      document.documentElement.setAttribute(REDUCE_MOTION_ATTRIBUTE, choice);
+      try {
+        await openNewSsh();
+        act(() => (q("connection-editor-save") as HTMLButtonElement).click());
+        await flush();
+        await settleFrame();
+        const host = input("field-host");
+        expect(document.activeElement).toBe(host);
+        const call = calls.find((c) => c.el === host);
+        expect(call?.opts).toEqual({ block: "center", behavior });
+      } finally {
+        Element.prototype.scrollIntoView = original;
+        document.documentElement.removeAttribute(REDUCE_MOTION_ATTRIBUTE);
+      }
+    }
+  );
 
   it("focuses the first invalid connection field when the name is valid", async () => {
     await openNewSsh();
