@@ -1476,6 +1476,9 @@ const en = {
   "automationHistory.lastFailed.hint": "Failed since you last opened History",
   "automationHistory.outcome.tolerated.one": "Completed, 1 step failed",
   "automationHistory.outcome.tolerated.many": "Completed, {count} steps failed",
+  // A History row's second line: its warning icon already says "Completed" (#9095).
+  "automationHistory.outcome.toleratedShort.one": "1 step failed",
+  "automationHistory.outcome.toleratedShort.many": "{count} steps failed",
   "automationHistory.origin.you": "You",
   "automationHistory.origin.hotkey": "Hotkey",
   "automationHistory.origin.trigger": "Trigger",

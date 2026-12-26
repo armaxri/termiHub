@@ -3,6 +3,8 @@ import type { Automation } from "@/types/generated/Automation";
 import type { AutomationRun } from "@/types/generated/AutomationRun";
 import type { AutomationRunOrigin } from "@/types/generated/AutomationRunOrigin";
 import {
+  automationRunLineOutcome,
+  automationRunRowOutcome,
   runsSharingAMinute,
   runsToldApartByTarget,
   automationFilterOptions,
@@ -416,5 +418,26 @@ describe("runsToldApartByTarget (#7246, #8076)", () => {
     ]);
     expect(twins.get("a")).toEqual(["pr-auto-ssh-1", "pr-auto-local-1"]);
     expect(twins.get("b")).toBe(twins.get("a"));
+  });
+});
+
+describe("automationRunLineOutcome (#9095): short on the row's line", () => {
+  it("drops 'Completed' from a run whose failures were tolerated", () => {
+    expect(automationRunLineOutcome({ status: "completed", continuedFailures: 1 })).toBe(
+      "1 step failed"
+    );
+    expect(automationRunLineOutcome({ status: "completed", continuedFailures: 3 })).toBe(
+      "3 steps failed"
+    );
+  });
+
+  it("reads like the row's outcome for every other run", () => {
+    for (const run of [
+      { status: "completed" as const },
+      { status: "failed" as const, continuedFailures: 1 },
+      { status: "cancelled" as const },
+    ]) {
+      expect(automationRunLineOutcome(run)).toBe(automationRunRowOutcome(run));
+    }
   });
 });

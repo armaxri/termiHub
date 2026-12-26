@@ -213,7 +213,8 @@ describe("HistorySection (#5818, slice 9)", () => {
       expect(said("run-1")).toBe("Completed");
       expect(said("run-2")).toBe("Failed");
       expect(said("run-3")).toBe("Stopped");
-      expect(said("run-4")).toBe("Completed, 2 steps failed");
+      // Its warning icon says it completed; the line says what failed (#9095).
+      expect(said("run-4")).toBe("2 steps failed");
       // No coloured dot alone: each outcome has its own icon, and tones differ.
       expect(query("automation-run-run-1")!.querySelector(".status-dot")).toBeNull();
       const icon = (id: string) => query(`automation-run-outcome-icon-${id}`)!;
@@ -404,7 +405,13 @@ describe("HistorySection (#5818, slice 9)", () => {
 
   it("marks a completed run with failed steps as a warning, in words (#6492)", () => {
     render([run({ id: "r-one", continuedFailures: 1 })]);
-    expect(query("automation-run-outcome-r-one")!.textContent).toBe("Completed, 1 step failed");
+    // Short on the line, whole in its tooltip (#9095).
+    expect(query("automation-run-outcome-r-one")!.textContent).toBe("1 step failed");
+    expect(
+      query("automation-run-toggle-r-one")!
+        .querySelector(".automation-history__line")!
+        .getAttribute("title")
+    ).toContain("Completed, 1 step failed");
     const icon = query("automation-run-outcome-icon-r-one")!;
     expect(icon.dataset.tone).toBe("warning");
     expect(icon.getAttribute("class")).toContain("triangle-alert");
