@@ -10,6 +10,9 @@
  * for a failed setup, the stop glyph for a cancelled one, as soon as the strip
  * says it, while the shell is still open (#8285) and once it ended.
  * #8520: once the setup has its outcome, no loading toast spins beside it.
+ * #9168: with the setup tab closed, the agent's row still says the setup
+ * failed and why, with Set up again leading and Show error, and the status-bar
+ * chip counts it as failed.
  * At the default and the minimum window, in dark and light, audited for layout.
  *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts agentSetupTab.spec --workers=1`.
@@ -27,6 +30,8 @@ const STATES = {
   installed: "The agent setup finished: how do I connect the agent I just installed?",
   failed: "The agent setup failed: how do I try again without losing what went wrong?",
   reconnecting: "The agent is installed and already reconnecting: what is it doing now?",
+  "failed-row":
+    "The setup failed and its tab is closed: does the agent's row still say so, with Set up again?",
 } as const;
 type State = keyof typeof STATES;
 
@@ -205,6 +210,48 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(page.locator(id("agent-setup-last-download-failed"))).toBeVisible();
         await expect(page.locator(id("agent-setup-binary-path"))).toBeVisible();
         await expect(strip).toBeAttached();
+      });
+
+      test("failed row", async ({ page }) => {
+        await boot(page, { populated: true, choiceHelp: true }, theme);
+        await installAgent(
+          page,
+          "failed",
+          "Failed to obtain agent binary: Download failed: HTTP 404 Not Found",
+          "notPublished"
+        );
+        await page.locator(id("agent-setup-tab-close-btn")).click();
+        await expect(page.locator(STRIP)).toHaveCount(0);
+        const row = page.locator(id("agent-node-agent-edge"));
+        const reason = page.locator(id("agent-reason-agent-edge"));
+        await expect(reason).toContainText(
+          "Setup failed: No agent build is published for this version."
+        );
+        await expect(reason).toHaveAttribute("data-state", "error");
+        const again = page.locator(id("agent-reason-step-setup-agent-edge"));
+        await expect(again).toHaveText("Set up again");
+        await expect(page.locator(id("agent-reason-step-details-agent-edge"))).toHaveText(
+          "Show error"
+        );
+        await expect(page.locator(id("agent-reason-step-reconnect-agent-edge"))).toHaveCount(0);
+        await expect(row.locator(id("agent-state-agent-edge"))).toHaveAttribute(
+          "aria-label",
+          /Setup failed/
+        );
+        // The status-bar chip counts it as failed, as its row says, beside the
+        // scenario's unreachable build server.
+        await expect(page.locator(id("agent-updates-indicator"))).toHaveAttribute(
+          "aria-label",
+          /\b2 failed\b/
+        );
+        await restPointer(page);
+        await CAPTURES.shoot(page, "failed-row", win, theme, id("sidebar"));
+
+        // Set up again opens the setup again, on the local file (#7881).
+        await again.click();
+        await page.locator(id("password-prompt-input")).fill("secret");
+        await page.locator(id("password-prompt-connect")).click();
+        await expect(page.locator(id("agent-setup-last-download-failed"))).toBeVisible();
       });
 
       test("failed tab mark", async ({ page }) => {

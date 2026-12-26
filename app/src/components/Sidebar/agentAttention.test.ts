@@ -85,6 +85,16 @@ describe("which agents failed (#7128)", () => {
     expect(failedAgents([down], [], { f: "installing" })).toEqual([]);
     expect(failedAgents([down], [], {})).toEqual([down]);
   });
+
+  it("is an agent whose setup failed, as its row says Setup failed (#9168)", () => {
+    // A never-connected agent: no stored error, no drop; only the setup failed.
+    const idle = agent("g", "disconnected");
+    expect(isAgentFailed(idle, [])).toBe(false);
+    expect(isAgentFailed(idle, [], "failed")).toBe(true);
+    expect(failedAgents([idle], [], { g: "failed" })).toEqual([idle]);
+    // Up again, it is not failed, whatever the setup left behind.
+    expect(isAgentFailed(agent("g", "connected"), [], "failed")).toBe(false);
+  });
 });
 
 describe("the lost-agent toast (#7128)", () => {
