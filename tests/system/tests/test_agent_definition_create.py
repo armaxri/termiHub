@@ -1,7 +1,7 @@
 """``AgentUi.create_agent_definition`` picks selects before it types fields (#8768).
 
 The agent-hosted telnet auto-login test saves a telnet definition whose
-Username and Password fields show only once Login is set to Auto-login, so the
+Username and Password fields show only once Method is set to Auto-login, so the
 helper must pick ``selects`` before it waits for and types ``fields``. This
 drives the helper against a fake driver, without an app.
 """
