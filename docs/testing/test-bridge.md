@@ -249,6 +249,7 @@ unmount.
 | `inspectTerminal`          | Read a terminal's OSC 133 marks, inline images and selection   |
 | `measureTerminal`          | Read a terminal's real fit, cell size, renderer and thumb      |
 | `readTerminalCells`        | Read xterm's buffer cells: characters and column width         |
+| `pointTerminal`            | Test-only: hover or Cmd/Ctrl+click one terminal cell (links)   |
 | `readTerminalOutput`       | Read the raw stream a terminal was handed (flash grades)       |
 | `readFrontendLog`          | Read the Log Viewer history, optionally filtered by message    |
 | `getJsErrors`              | Read the page's JS errors (rejections, errors, console.error)  |
