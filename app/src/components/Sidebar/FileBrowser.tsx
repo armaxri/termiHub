@@ -50,13 +50,7 @@ import { TransferSummaryChip } from "@/components/TransferQueue";
 import { useFileBrowser } from "@/hooks/useFileBrowser";
 import { onVscodeEditComplete } from "@/services/events";
 import { showVscodeEditOutcome } from "./vscodeEditFeedback";
-import {
-  getHomeDir,
-  localMoveToTrash,
-  localOpenFolder,
-  localStat,
-  vscodeEditUpload,
-} from "@/services/api";
+import { getHomeDir, localMoveToTrash, localOpenFolder, vscodeEditUpload } from "@/services/api";
 import { sendInputDetached } from "@/services/detachedSessionInput";
 import { FileEntry } from "@/types/connection";
 import type { ConnectionTypeInfo } from "@/services/api";
@@ -74,8 +68,8 @@ import {
 import { resolveFeatureEnabled } from "@/utils/featureFlags";
 import { fileManagerActionLabel, getPlatform, isMac } from "@/utils/platform";
 import { frontendLog } from "@/utils/frontendLog";
-import { getBasename, joinPath, normalizeDirPath, toDisplayPath } from "@/utils/paths";
-import { withLoggedFallback } from "@/utils/loggedFallback";
+import { getBasename, toDisplayPath } from "@/utils/paths";
+import { osDropWriteRequest, refuseOsFileDrop } from "@/utils/osFileDrop";
 import { readConfigString } from "@/utils/connectionConfigFields";
 import { localKeyShortcut } from "@/services/localKeys";
 import { useOsFileDrop } from "@/hooks/useOsFileDrop";
@@ -669,6 +663,51 @@ export function FileDropOverlayLabel({
         </>
       )}
     </span>
+  );
+}
+
+/**
+ * The OS-drop overlay over a file list while files dragged in from Finder or
+ * Explorer hover it, one for the File browser and the Transfer panes (#8999).
+ * It names where a drop lands (`dropDir`, the folder row under the pointer,
+ * #8932, else `currentPath`) or, while changes are unavailable (`refusal`,
+ * #8997), says why with the drag chip's refused look.
+ */
+export function FileDropOverlay({
+  refusal,
+  dropDir,
+  mode,
+  currentPath,
+  host,
+  testId,
+}: {
+  refusal: string | null;
+  dropDir: string | null;
+  mode: "local" | "session" | "none";
+  currentPath: string;
+  host: string | null;
+  testId: string;
+}) {
+  if (refusal) {
+    return (
+      <div
+        className="file-browser__drag-overlay file-browser__drag-overlay--refused"
+        data-testid={testId}
+        data-refused="true"
+      >
+        <FileDropRefusal hint={refusal} testId={`${testId}-refusal`} />
+      </div>
+    );
+  }
+  return (
+    <div
+      className={`file-browser__drag-overlay${dropDir ? " file-browser__drag-overlay--folder" : ""}`}
+      data-testid={testId}
+      data-drop-dir={dropDir ?? undefined}
+    >
+      <Upload size={ICON_SIZE.xl} />
+      <FileDropOverlayLabel mode={mode} currentPath={dropDir ?? currentPath} host={host} />
+    </div>
   );
 }
 
@@ -1522,41 +1561,14 @@ export function FileBrowser() {
   // Several files are checked as one batch: one question covers all their
   // existing names, with Cancel stopping the rest (#6521).
   const buildUploadRequest = useCallback(
-    async (localPath: string, destDir: string): Promise<FileWriteRequest | null> => {
-      const name = getBasename(localPath) || (mode === "local" ? "file" : "upload");
-      // Dropping a local file onto its own folder is a no-op, not a conflict.
-      if (mode === "local" && normalizeDirPath(localPath) === joinPath(destDir, name)) {
-        return null;
-      }
-      // Shapes the "Keep Both" name and the prompt's size/date line; an
-      // unreadable path counts as a file of unknown size.
-      const stat = await withLoggedFallback(
-        localStat(localPath),
-        null,
-        "file_browser",
-        `stat of ${localPath} before upload`,
-        "debug"
-      );
-      return {
-        verb: "Upload",
-        destDir,
-        name,
-        isDirectory: stat?.isDirectory ?? false,
-        allowKeepBoth: true,
-        // Shown beside the existing file's size and date in the prompt (#6621).
-        incoming:
-          stat && !stat.isDirectory ? { size: stat.size, modified: stat.modified || null } : null,
-        // The upload legs own their progress/success/error feedback, except a
-        // no-clobber refusal, which re-opens the prompt. Only a confirmed
-        // Replace writes over the file there (#7734).
-        run: (destName, overwrite) =>
-          uploadFileFromPath(localPath, {
-            destName,
-            overwrite,
-            ...(destDir !== currentPath && { destDir }),
-          }),
-      };
-    },
+    (localPath: string, destDir: string): Promise<FileWriteRequest | null> =>
+      osDropWriteRequest(localPath, destDir, mode === "local", (destName, overwrite) =>
+        uploadFileFromPath(localPath, {
+          destName,
+          overwrite,
+          ...(destDir !== currentPath && { destDir }),
+        })
+      ),
     [mode, currentPath, uploadFileFromPath]
   );
 
@@ -1580,13 +1592,7 @@ export function FileBrowser() {
   );
   const handleOsDrop = useCallback(
     (paths: string[], dir: string | null) => {
-      // The overlay already said why; the release says it once more (#8997).
-      if (refuseAgentChangeWhileReconnecting(changesBlocked)) return;
-      const destEntry = dir ? fileEntries.find((e) => e.path === dir) : undefined;
-      if (destEntry?.writable === false) {
-        toast.error(`Couldn't upload into ${quoteName(destEntry.name)}: it is read-only`);
-        return;
-      }
+      if (refuseOsFileDrop(changesBlocked, dir, fileEntries)) return;
       void guardedUploadMany(paths, dir ?? currentPath);
     },
     [fileEntries, guardedUploadMany, currentPath, changesBlocked]
@@ -2156,35 +2162,15 @@ export function FileBrowser() {
             blockedReason={changesBlocked}
           >
             <OsFileDropTargetProvider dir={osDropDir}>
-              {isDragOver && changesBlocked && (
-                // Changes unavailable (#8997): the overlay says why, with the
-                // drag chip's refused look, instead of naming a target folder.
-                <div
-                  className="file-browser__drag-overlay file-browser__drag-overlay--refused"
-                  data-testid="file-browser-drag-overlay"
-                  data-refused="true"
-                >
-                  <FileDropRefusal
-                    hint={changesBlocked}
-                    testId="file-browser-drag-overlay-refusal"
-                  />
-                </div>
-              )}
-              {isDragOver && !changesBlocked && (
-                <div
-                  className={`file-browser__drag-overlay${
-                    osDropDir ? " file-browser__drag-overlay--folder" : ""
-                  }`}
-                  data-testid="file-browser-drag-overlay"
-                  data-drop-dir={osDropDir ?? undefined}
-                >
-                  <Upload size={ICON_SIZE.xl} />
-                  <FileDropOverlayLabel
-                    mode={mode}
-                    currentPath={osDropDir ?? currentPath}
-                    host={remoteHostLabel(host)}
-                  />
-                </div>
+              {isDragOver && (
+                <FileDropOverlay
+                  refusal={changesBlocked}
+                  dropDir={osDropDir}
+                  mode={mode}
+                  currentPath={currentPath}
+                  host={remoteHostLabel(host)}
+                  testId="file-browser-drag-overlay"
+                />
               )}
               {mode === "session" && <RemoteDesktopBrowseRoute sessionId={sessionFileBrowserId} />}
               <div className="file-browser__toolbar">
