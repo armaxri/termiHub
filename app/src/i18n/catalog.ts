@@ -2141,6 +2141,10 @@ const en = {
   // The active workspace (#6523).
   "workspace.tooltip.active": "Active: the open tabs come from this workspace",
   "workspace.activeMarker": "Active",
+  // The open tabs differ from the active workspace's saved layout (#8956).
+  "workspace.changedMarker": "changed",
+  "workspace.tooltip.changed": "The open tabs differ from the saved workspace",
+  "workspace.update.matches": "Matches the saved workspace",
   // Leaving the active workspace (#8543): its settings stop applying, the tabs stay.
   "workspace.leave": "Leave workspace",
   "workspace.leave.palette": "Leave workspace: {name}",
@@ -2157,6 +2161,13 @@ const en = {
   "workspace.deletedTab.pick": "Pick another connection…",
   "workspace.deletedTab.connection": "Connection",
   "workspace.deletedTab.reason": "Reason",
+  "workspace.deletedTab.workspace": "Workspace",
+  // After a pick in a deleted connection's placeholder (#9001).
+  "workspace.deletedTab.opened": "Opened {name} in place of the deleted connection",
+  "workspace.deletedTab.openedMany":
+    "Opened {name} in {count} tabs in place of the deleted connection",
+  "workspace.deletedTab.keepsRef": "{workspace} keeps the deleted connection until you update it",
+  "workspace.deletedTab.useForAll": "Use for all {count} tabs",
   "workspace.layout.tabHeld": "Needs confirming on this machine before it runs or connects",
   "agent.tooltip.address": "{user}@{host}:{port}",
   "agent.tooltip.version": "Agent version {version}",
@@ -2227,6 +2238,10 @@ const en = {
   // The tab's mark while its text size differs from the setting (#8835).
   "terminal.textSize.badge": "{size} px",
   "terminal.textSize.badgeClick": "Click to reset",
+  // The tab menus' one Text size ▸ row (#8978), holding bigger, smaller and reset.
+  "terminal.textSize.menu": "Text size",
+  // The tab menus' one Output ▸ row (#8978): Copy all, Save to file…, Open in editor.
+  "terminal.output.menu": "Output",
 
   // ── Terminal toolbar (#5756) ────────────────────────────────────────────
   // Layout icons stay visible; session and automation actions live in the "…"

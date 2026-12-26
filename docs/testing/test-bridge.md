@@ -240,6 +240,7 @@ unmount.
 | `getText`                  | Read an element's visible text                                 |
 | `getAttribute`             | Read an element's markup attribute                             |
 | `getValue`                 | Read the live `value` of an `<input>`/`<textarea>`/`<select>`  |
+| `getFocused`               | Read the focused element's testid and tag (`activeElement`)    |
 | `getComputedStyle`         | Read a _computed_ CSS property — incl. theme custom properties |
 | `measureElement`           | Read an element's box, overflow and visible buttons / text     |
 | `scrollIntoView`           | Scroll an element into view inside its scroll containers       |
@@ -249,6 +250,7 @@ unmount.
 | `inspectTerminal`          | Read a terminal's OSC 133 marks, inline images and selection   |
 | `measureTerminal`          | Read a terminal's real fit, cell size, renderer and thumb      |
 | `readTerminalCells`        | Read xterm's buffer cells: characters and column width         |
+| `pointTerminal`            | Test-only: hover or Cmd/Ctrl+click one terminal cell (links)   |
 | `readTerminalOutput`       | Read the raw stream a terminal was handed (flash grades)       |
 | `readFrontendLog`          | Read the Log Viewer history, optionally filtered by message    |
 | `getJsErrors`              | Read the page's JS errors (rejections, errors, console.error)  |

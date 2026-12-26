@@ -218,6 +218,32 @@ async function expectFits(page: Page, label: string): Promise<Box> {
   return box;
 }
 
+/**
+ * #8978: the menu shows every row at once, without scrolling, and the Close
+ * rows lie fully inside it. The terminal-tab menus must fit the minimum window
+ * whole: three text-size rows had pushed Close others / Close all below the
+ * fold, so closing a tab meant scrolling a context menu.
+ */
+async function expectWhole(page: Page, label: string, closeIds: string[]): Promise<void> {
+  const menu = page.locator(MENU).first();
+  const { scrollHeight, clientHeight } = await menu.evaluate((el) => ({
+    scrollHeight: el.scrollHeight,
+    clientHeight: el.clientHeight,
+  }));
+  expect(
+    scrollHeight,
+    `${label}: fits at 800x600 without scrolling (rows ${scrollHeight}px, room ${clientHeight}px)`
+  ).toBeLessThanOrEqual(clientHeight + 1);
+  const mb = (await menu.boundingBox())!;
+  for (const id of closeIds) {
+    const ib = await page.locator(`${MENU} [data-testid='${id}']`).boundingBox();
+    expect(ib, `${label}: ${id} is shown`).not.toBeNull();
+    expect(ib!.y + ib!.height, `${label}: ${id} inside the menu`).toBeLessThanOrEqual(
+      mb.y + mb.height + 0.5
+    );
+  }
+}
+
 async function shoot(page: Page, name: string): Promise<void> {
   await page.screenshot({ path: join(SCREENS, "menu-fit", `${name}--800x600.png`) });
 }
@@ -410,6 +436,14 @@ test.describe("every tab kind offers the shared tab menu (#7061)", () => {
       expect(tabId, `${name}: a tab was opened`).not.toBe("");
       await page.locator(`[data-testid='tab-${tabId}']`).click({ button: "right" });
       await expectFits(page, `${name} tab menu`);
+      if (name === "terminal") {
+        await expectWhole(page, "terminal tab menu", [
+          "tab-context-close",
+          "tab-context-close-others",
+          "tab-context-close-right",
+          "tab-context-close-all",
+        ]);
+      }
       for (const id of SHARED_TAB_ITEMS) {
         await expect(page.locator(`[data-testid='${id}']`), `${name}: ${id}`).toHaveCount(1);
       }
@@ -458,16 +492,17 @@ test.describe("both terminal-tab menus show one item list (#7928)", () => {
       .locator(`[data-testid='terminal-context-trigger-${tabId}']`)
       .click({ button: "right", position: { x: 200, y: 150 } });
     await expectFits(page, "terminal menu");
+    await expectWhole(page, "terminal menu", ["tab-context-close"]);
     const fromTerminal = await tabItemIds(page);
     // The strip's move items and bulk closes are the only ones left out.
     const stripOnly = /^tab-context-(move-|close-(others|right|all)$|focus-|stop-)/;
     expect(fromTerminal).toEqual(fromTab.filter((id) => !stripOnly.test(id)));
     await expect(page.locator("[data-testid='terminal-context-paste']")).toHaveCount(1);
-    await expect(page.locator("[data-testid='tab-context-save']")).toHaveText("Save to file…");
+    await expect(page.locator("[data-testid='tab-context-output']")).toHaveText("Output");
     // The on/off row's check box takes the icon's place: its label starts in
     // the same column as a command row's (#8367).
     expect(await menuLabelLeft(page, "tab-context-horizontal-scroll")).toBeCloseTo(
-      await menuLabelLeft(page, "tab-context-save"),
+      await menuLabelLeft(page, "tab-context-clear"),
       0
     );
     await page
@@ -476,5 +511,69 @@ test.describe("both terminal-tab menus show one item list (#7928)", () => {
       .evaluate((el) => el.scrollTo({ top: 0 }));
     await settle(page);
     await shoot(page, "terminal-menu");
+  });
+});
+
+test.describe("the terminal-tab menus fit the minimum window whole (#8978)", () => {
+  test("the in-terminal menu on a file path", async ({ page }) => {
+    const tabId = await openTabKind(page, "terminal", {
+      ...SCENARIO,
+      settingsOverrides: { rightClickBehavior: "contextMenu" },
+    });
+    await page.locator(`[data-testid='tab-${tabId}']`).click();
+    // A path under the pointer adds Open file, Reveal in file browser, Copy path.
+    await page.evaluate((id) => {
+      window.__visual.hoverTerminalLink(id, {
+        uri: "/home/visual/notes.txt",
+        text: "/home/visual/notes.txt",
+        file: { path: "/home/visual/notes.txt", kind: "file" },
+      });
+    }, tabId);
+    await page
+      .locator(`[data-testid='terminal-context-trigger-${tabId}']`)
+      .click({ button: "right", position: { x: 200, y: 150 } });
+    await expect(page.locator("[data-testid='terminal-context-open-file']")).toHaveCount(1);
+    await expect(page.locator("[data-testid='terminal-context-copy-path']")).toHaveCount(1);
+    await expectFits(page, "terminal menu on a path");
+    await expectWhole(page, "terminal menu on a path", ["tab-context-close"]);
+    await shoot(page, "terminal-menu-path");
+  });
+
+  test("Text size ▸ holds bigger, smaller and reset", async ({ page }) => {
+    const tabId = await openTabKind(page, "terminal");
+    await page.locator(`[data-testid='tab-${tabId}']`).click({ button: "right" });
+    await page.locator("[data-testid='tab-context-text-size']").click();
+    const sub = page.locator("[data-testid='tab-context-text-size-submenu']");
+    await expect(sub).toBeVisible();
+    const rows = await sub
+      .locator("[role=menuitem]")
+      .evaluateAll((els) => els.map((el) => el.getAttribute("data-testid")));
+    expect(rows).toEqual([
+      "tab-context-text-bigger",
+      "tab-context-text-smaller",
+      "tab-context-text-reset",
+    ]);
+    // Nothing to reset while the tab follows the setting.
+    await expect(sub.locator("[data-testid='tab-context-text-reset']")).toHaveAttribute(
+      "aria-disabled",
+      "true"
+    );
+    const box = (await sub.boundingBox())!;
+    expect(box.y + box.height, "the submenu inside the window").toBeLessThanOrEqual(WINDOW.height);
+    expect(box.x + box.width, "the submenu inside the window").toBeLessThanOrEqual(WINDOW.width);
+    await shoot(page, "tab-menu-text-size");
+  });
+
+  test("Output ▸ holds Copy all, Save to file… and Open in editor", async ({ page }) => {
+    const tabId = await openTabKind(page, "terminal");
+    await page.locator(`[data-testid='tab-${tabId}']`).click({ button: "right" });
+    await page.locator("[data-testid='tab-context-output']").click();
+    const sub = page.locator("[data-testid='tab-context-output-submenu']");
+    await expect(sub).toBeVisible();
+    const rows = await sub
+      .locator("[role=menuitem]")
+      .evaluateAll((els) => els.map((el) => el.textContent?.trim()));
+    expect(rows).toEqual(["Copy all", "Save to file…", "Open in editor"]);
+    await shoot(page, "tab-menu-output");
   });
 });

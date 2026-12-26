@@ -238,7 +238,99 @@ describe("OSC 8 file:// links in a remote tab", () => {
     expect(target).toEqual({ path: "/srv/app/README.md", session: SESSION, tabId: "t1" });
     expect(osc8LinkAllowed("file://build-01/srv/app", "t1", REMOTE)).toBe(true);
     expect(osc8LinkAllowed("file://other-host/srv/app", "t1", REMOTE)).toBe(false);
-    expect(fileTargetFromUri("file:///C:/x.txt", "t1", REMOTE)).toBeNull();
+    // A POSIX host's tab has no C: drive, but the path is not guessed away either:
+    // it is a drive path, checked through the session like any other (#8975).
+    expect(fileTargetFromUri("file:///C:/x.txt", "t1", REMOTE)?.path).toBe("C:/x.txt");
     forgetTabHost("t1");
+  });
+});
+
+/** An SSH tab to a Windows host whose Git Bash hook reports `pwd -W` (#8975). */
+const WIN_REMOTE: PathLinkContext = { ...REMOTE, cwd: "C:/Users/me/proj" };
+
+describe("resolveTerminalPath in a tab to a Windows host (#8975)", () => {
+  it("reads drive paths in either slash direction as the server's C:/ form", () => {
+    expect(resolveTerminalPath("C:/Users/me/proj/src/main.rs", WIN_REMOTE)).toBe(
+      "C:/Users/me/proj/src/main.rs"
+    );
+    expect(resolveTerminalPath("C:\\Users\\me\\proj\\src\\main.rs", WIN_REMOTE)).toBe(
+      "C:/Users/me/proj/src/main.rs"
+    );
+    expect(resolveTerminalPath("d:\\data\\..\\logs\\app.log", WIN_REMOTE)).toBe("D:/logs/app.log");
+  });
+
+  it("reads a drive path while the cwd is still unknown", () => {
+    expect(resolveTerminalPath("C:\\temp\\out.txt", { ...REMOTE, cwd: null })).toBe(
+      "C:/temp/out.txt"
+    );
+  });
+
+  it("maps Git Bash's /c/… to the drive", () => {
+    expect(resolveTerminalPath("/c/Users/me/proj/src/main.rs", WIN_REMOTE)).toBe(
+      "C:/Users/me/proj/src/main.rs"
+    );
+    expect(resolveTerminalPath("/d/logs", WIN_REMOTE)).toBe("D:/logs");
+  });
+
+  it("resolves relative paths against the drive cwd from OSC 7", () => {
+    expect(resolveTerminalPath("src/main.rs", WIN_REMOTE)).toBe("C:/Users/me/proj/src/main.rs");
+    expect(resolveTerminalPath("src\\main.rs", WIN_REMOTE)).toBe("C:/Users/me/proj/src/main.rs");
+    expect(resolveTerminalPath("..\\other\\a.py", WIN_REMOTE)).toBe("C:/Users/me/other/a.py");
+    expect(resolveTerminalPath("./b.txt", { ...WIN_REMOTE, cwd: "C:\\Users\\me" })).toBe(
+      "C:/Users/me/b.txt"
+    );
+  });
+
+  it("roots a backslash path on the cwd's drive", () => {
+    expect(resolveTerminalPath("\\Windows\\win.ini", { ...WIN_REMOTE, cwd: "D:/x" })).toBe(
+      "D:/Windows/win.ini"
+    );
+  });
+
+  it("keeps Git Bash's own root, and skips UNC shares and the home", () => {
+    expect(resolveTerminalPath("/usr/bin/git", WIN_REMOTE)).toBe("/usr/bin/git");
+    expect(resolveTerminalPath("\\\\server\\share\\a.txt", WIN_REMOTE)).toBeNull();
+    expect(resolveTerminalPath("~/notes.md", WIN_REMOTE)).toBeNull();
+  });
+
+  it("still reads only POSIX paths relative to a POSIX cwd", () => {
+    expect(resolveTerminalPath("src\\main.rs", REMOTE)).toBeNull();
+    expect(resolveTerminalPath("/c/data/x.txt", REMOTE)).toBe("/c/data/x.txt");
+  });
+});
+
+describe("the link provider in a tab to a Windows host (#8975)", () => {
+  it("checks and links Git Bash, drive and relative paths in the C:/ form", async () => {
+    sessionStat.mockImplementation(async (_id: string, path: string) => {
+      if (path === "C:/Users/me/proj/src/main.rs") return { isDirectory: false };
+      throw new Error("no such file");
+    });
+    for (const row of [
+      "ABS /c/Users/me/proj/src/main.rs",
+      "WIN C:\\Users\\me\\proj\\src\\main.rs:3:2",
+      "REL src/main.rs:3:2",
+    ]) {
+      const links = await provide([row], WIN_REMOTE);
+      expect(links, row).toHaveLength(1);
+    }
+    expect(sessionStat.mock.calls.every(([, p]) => p === "C:/Users/me/proj/src/main.rs")).toBe(
+      true
+    );
+    expect(localStat).not.toHaveBeenCalled();
+  });
+});
+
+describe("OSC 8 file:// links in a tab to a Windows host (#8975)", () => {
+  it("opens file:///C:/… and Git Bash file:///c/… through the session", () => {
+    expect(fileTargetFromUri("file:///C:/Users/me/proj/a.txt#L4", "t1", WIN_REMOTE)).toEqual({
+      path: "C:/Users/me/proj/a.txt",
+      line: 4,
+      session: SESSION,
+      tabId: "t1",
+    });
+    expect(fileTargetFromUri("file:///c/Users/me/a%20b.txt", "t1", WIN_REMOTE)?.path).toBe(
+      "C:/Users/me/a b.txt"
+    );
+    expect(osc8LinkAllowed("file:///C:/Users/me", "t1", WIN_REMOTE)).toBe(true);
   });
 });

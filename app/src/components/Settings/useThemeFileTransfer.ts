@@ -15,6 +15,8 @@ import {
 } from "@/themes";
 import type { ThemeDefinition, ThemeImportResult } from "@/themes";
 import { quoteName } from "@/utils/joinWords";
+import { showUndoToast } from "@/utils/undoableDelete";
+import { undoThemeImport } from "./restoreTheme";
 
 /** What {@link useThemeFileTransfer} hands to the page that shows the buttons. */
 export interface ThemeFileTransfer {
@@ -22,7 +24,7 @@ export interface ThemeFileTransfer {
   selectedCustom: ThemeDefinition | undefined;
   /** Save the custom theme in use to a JSON file; does nothing for a built-in one. */
   exportTheme: () => Promise<void>;
-  /** Pick a theme file, add it to the custom themes and switch to it. */
+  /** Pick a theme file, add it to the custom themes and switch to it, with Undo. */
   importTheme: () => Promise<void>;
 }
 
@@ -91,6 +93,7 @@ export function useThemeFileTransfer(
     // Regenerate id-free name collisions with a "(2)" suffix (the
     // import-rename behavior), then add and select the new theme.
     const existing = settings.customThemes ?? [];
+    const previousSelection = settings.theme;
     const name = dedupeThemeName(result.theme.name, existing);
     const imported: ThemeDefinition = { ...result.theme, name };
     onChange({
@@ -98,13 +101,15 @@ export function useThemeFileTransfer(
       customThemes: [...existing, imported],
       theme: customThemeSetting(imported.id),
     });
-    // The imported theme is applied at once; that is the confirmation (#5859).
-    if (result.hadInvalidColors) {
-      // toast-policy: explains-outcome — some colors fell back, which the theme alone does not say
-      toast.info(`Theme ${quoteName(name)} imported with fallback colors`, {
-        description: "Some colors were invalid and fell back to the base theme's defaults.",
-      });
-    }
+    // The standard Undo (#8989), like every other import and reset in
+    // Settings: it removes the imported theme and re-selects the previous one.
+    showUndoToast(`Theme ${quoteName(name)} imported and applied`, {
+      testId: "theme-import-undo-toast",
+      description: result.hadInvalidColors
+        ? "Some colors were invalid and fell back to the base theme's defaults."
+        : undefined,
+      onUndo: () => undoThemeImport(imported.id, previousSelection),
+    });
   }, [settings, onChange]);
 
   return { selectedCustom, exportTheme, importTheme };

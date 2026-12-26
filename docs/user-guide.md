@@ -330,9 +330,10 @@ Open terminals appear as tabs with type-specific icons and optional colored bord
   **Rename** in its menu. <kbd>Enter</kbd> or clicking elsewhere saves, <kbd>Escape</kbd> cancels,
   and an empty name brings back the tab's own name (the connection's). A zoomed tab, which has no
   tab strip, renames in a small dialog.
-- **Right-click** a tab for its menu: Rename, Pin tab (Unpin tab on a pinned one), Run automation…, End session (or
-  Disconnect), the Move items, Save to file…, Open in editor, Copy all, Clear terminal, Reset
-  terminal, the text size items, Horizontal scrolling, Set color… and the Close items.
+- **Right-click** a tab for its menu: Rename, Pin tab (Unpin tab on a pinned one), Run
+  automation…, End session (or Disconnect), Maximize panel, **Text size ▸**, Horizontal scrolling,
+  the Move items, **Output ▸** (Copy all, Save to file…, Open in editor), Clear terminal, Reset
+  terminal, Set color… and the Close items. The terminal's right-click menu shows the same items.
 - **Clear terminal** removes the scrollback and the output above the prompt, and moves the prompt
   line (with anything typed on it) to the top. While a full-screen program such as vim, htop or
   less is running, Clear leaves its screen alone and says so.
@@ -340,13 +341,14 @@ Open terminals appear as tabs with type-specific icons and optional colored bord
   text, a stuck mouse mode, a hidden cursor or a full-screen program's screen left behind. It keeps
   the scrollback and the session, and asks the program to redraw. It is also in the command
   palette, and can be given a shortcut under **Settings → Keyboard**.
-- **Text size**: **Increase terminal text size** and **Decrease terminal text size** in the tab
-  menu and the terminal's right-click menu change that tab's text size by 1 px for this session, as
-  `Cmd+=` / `Cmd+-` (macOS) or `Ctrl+=` / `Ctrl+-` (Windows, Linux) do. `Cmd`+wheel (macOS),
-  `Ctrl`+wheel (Windows, Linux) and a trackpad pinch over the terminal do the same, unless the
-  program in it uses the mouse (tmux, vim with mouse on), which then gets the wheel. While a tab's
-  size differs from the setting, the tab shows it ("13 px"); hover it for the reset key, click it
-  or choose **Reset terminal text size** in the menu to go back.
+- **Text size**: **Increase terminal text size** and **Decrease terminal text size** under **Text
+  size ▸** in the tab menu and the terminal's right-click menu change that tab's text size by 1 px
+  for this session, as `Cmd+=` / `Cmd+-` (macOS) or `Ctrl+=` / `Ctrl+-` (Windows, Linux) do.
+  `Cmd`+wheel (macOS), `Ctrl`+wheel (Windows, Linux) and a trackpad pinch over the terminal do the
+  same, unless the program in it uses the mouse (tmux, vim with mouse on), which then gets the
+  wheel. While a tab's size differs from the setting, the tab and the **Text size** row show it ("13 px"); hover the
+  tab's mark for the reset key, click it or choose **Reset terminal text size** under **Text
+  size ▸** to go back (it is greyed out while the tab follows the setting).
 - **Pinned tabs** stay at the start of the strip with a pin instead of the close X. When the strip
   is crowded, they shrink to their icon and a short part of their name (`api`, `db…pr`) that tells
   them apart. Hover a pinned tab for its full name, its state and how to unpin it: **Unpin tab** in
@@ -459,28 +461,86 @@ changed.
 
 ## Split Views
 
-Split the terminal area into multiple panels:
+Split the terminal area into panels, each with its own tab strip. Every action below is in the
+command palette, and every shortcut is a default you can rebind under **Settings → Keyboard**
+(macOS first, then Windows/Linux).
 
-- Click the **Split** button in the toolbar, or **drag a tab** to the edge of a panel
-- **Drag the divider** to resize panels. A focused divider also takes the arrow keys
-- **Resize from the keyboard** with **Grow panel width**, **Shrink panel width**, **Grow panel
-  height** and **Shrink panel height** in the command palette. On macOS they are
-  `Cmd+Ctrl+<Arrow>`. Each step is 24 px, and a panel never gets smaller than its minimum size.
-  They work while a terminal has focus and resize the nearest split around the active panel in
-  that direction
-- **Close panel** (X) removes a panel and moves its tabs to an adjacent one
-- When a panel closes (Close panel, closing its last tab, or dragging its last tab away), the
-  neighbouring panel it merges into takes all of its space: the panel before it (to its left or
-  above), or the one after it if it was first. The other panels keep their size. If the closed
-  panel had focus, focus moves to that neighbour.
-- Splits can be nested (horizontal within vertical and vice versa)
-- Drag tabs between panels or to panel edges to create new splits. While you drag, the highlighted
-  area says what the drop does: **Split right**, **Split down** (and left/up), or **Move here**
-- **Maximize panel** shows one tab over the whole window. Choose it in the toolbar's **…** menu,
-  right-click a tab or a terminal, double-click the empty space of a tab strip, or press
-  `Cmd+Shift+Enter` / `Ctrl+Shift+Enter`. To go back to the panels, click **Restore panel** at
-  the top right of the maximized view, or press `Shift+Esc` or the same shortcut again. Restoring
-  keeps the tab and its session
+### Split a panel
+
+- **Split right** (`Cmd+\` / `Alt+Shift+\`) and **Split down** (`Cmd+Shift+\` / `Alt+Shift+-`)
+  split the active panel. They are also the split buttons in the toolbar and in a terminal's
+  right-click menu. The new panel opens empty and gets the focus (see
+  [An empty panel](#an-empty-panel)). A panel that is too small to split says so and stays as it
+  is.
+- **Drag a tab** to the edge of a panel to split there with that tab. While you drag, the
+  highlighted area says what the drop does: **Split right**, **Split down** (and left/up), or
+  **Move here**.
+- Right-click a tab for **Move to new panel**, or a connection for **Connect in new panel**.
+- Splits can be nested (horizontal within vertical and vice versa).
+
+### Move between panels
+
+With two or more panels, the active panel (the one the toolbar and the panel shortcuts act on)
+has a frame around it and a tinted tab strip. Click a panel to make it active, or use
+**Focus panel left / right / above / below** (`Cmd+Alt+<Arrow>` / `Alt+Shift+<Arrow>`).
+
+### Move tabs to another panel
+
+Moving a tab keeps its session running.
+
+- Drag a tab into another panel's tab strip, or onto the panel (**Move here**).
+- Right-click a tab and choose **Move to panel ▸**. It lists the other panels by where they sit
+  and the tab each one shows.
+- **Move tab to panel left / right / above / below** move the active tab: `Cmd+Alt+Shift+<Arrow>`
+  on macOS, unbound on Windows/Linux.
+
+### Resize panels
+
+- **Drag the divider.** A focused divider also takes the arrow keys. A panel never gets narrower
+  than 160 px or lower than 96 px.
+- **Grow panel width**, **Shrink panel width**, **Grow panel height** and **Shrink panel height**
+  resize the active panel by 24 px, also while a terminal has focus. They act on the nearest split
+  around the panel in that direction. On macOS they are `Cmd+Ctrl+<Arrow>` (Right and Left for
+  the width, Down and Up for the height); on Windows/Linux they are unbound.
+- **Even out panels** (the toolbar's **…** menu; unbound) gives every panel of each split the same
+  size. **Double-click a divider** to even out the two panels beside it.
+
+### Maximize a panel
+
+**Maximize panel** shows one tab over the whole window. Choose it in the toolbar's **…** menu,
+right-click a tab or a terminal, double-click the empty space of a tab strip, or press
+`Cmd+Shift+Enter` / `Ctrl+Shift+Enter`. To go back to the panels, click **Restore panel** at the
+top right of the maximized view, or press `Shift+Esc` or the same shortcut again. Restoring keeps
+the tab and its session.
+
+### Close or merge a panel
+
+- **Merge panels** (the toolbar's **…** menu; unbound) moves every tab of the active panel into
+  its neighbour and removes the split. No session ends. This is how to undo a split and keep
+  everything running.
+- **Close panel** (the **X** in the toolbar, `Cmd+Alt+W` / `Alt+Shift+W`) closes the panel's tabs
+  and **ends their sessions**. When that would end a live session or discard an unsaved editor,
+  termiHub asks first. The dialog leads with **Merge into … panel** (for example **Merge into
+  left panel**), which keeps every session; **Close and end N sessions** is the second choice.
+  Only **Never** in **Ask before closing a live session** closes the panel without asking.
+- Closing a panel's last tab, or moving it to another panel, removes the panel too.
+- When a panel goes away, the neighbouring panel takes all of its space: the panel before it (to
+  its left or above), or the one after it if it was first. That is the panel **Merge panels** and
+  the dialog name. The other panels keep their size. If the closed panel had focus, focus moves to
+  that neighbour.
+
+### An empty panel
+
+An empty panel says **This panel is empty** and offers **New terminal** and up to three recent
+connections, which open in that panel. You can also drag a tab into it, or click **Close panel**
+to remove it. When it is the only panel of its tab group, it says **This tab group is empty** and
+offers **Close group** instead, if the window has other groups.
+
+### After a restart
+
+When termiHub reopens your tabs (**Reopen last tabs on startup**, see
+[Recent Sessions and Session Restore](#recent-sessions-and-session-restore)), the splits, their
+sizes and the focused panel come back. A maximized panel comes back as a normal panel.
 
 ## Tab Groups
 
@@ -631,7 +691,11 @@ Open the **Workspaces** view in the Activity Bar.
 - **Save current layout** saves the open tabs and splits as a new workspace. With several tab
   groups you choose **All tab groups** or **Active group only**. While a workspace is active,
   **Update "name"** replaces its saved layout with the open tabs, and **Save as new workspace**
-  keeps it as a copy.
+  keeps it as a copy. Once you open, close or move tabs, the workspace item in the status bar
+  reads "name · changed" and the workspace's row is marked **Active · changed**; **Update
+  "name"** is also in the status-bar item's menu. While the open tabs match the saved
+  workspace, Update is disabled ("Matches the saved workspace"). Settings tabs are never saved
+  in a workspace, so they do not count as a change.
 - **New workspace** opens the workspace editor: name and description, its tab groups (add,
   rename, remove), and a layout designer where you split panels right or down,
   set their sizes and add saved or inline connections to each panel. **Workspace settings**

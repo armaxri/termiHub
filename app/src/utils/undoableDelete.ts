@@ -19,6 +19,8 @@ export interface UndoToastOptions {
   id?: string | number;
   /** `data-testid` for the toast element; its Undo button gets `<testId>-undo`. */
   testId?: string;
+  /** A second line under the message, e.g. a caveat about what was done. */
+  description?: string;
 }
 
 /**
@@ -32,6 +34,7 @@ export function showUndoToast(message: string, opts: UndoToastOptions): string |
   // toast-policy: undo — offers Undo for what was just deleted
   return toast.info(message, {
     id: opts.id,
+    description: opts.description,
     duration: UNDO_WINDOW_MS,
     testId: opts.testId,
     action: {

@@ -261,7 +261,8 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
       (from: PaneSide, entries: FileEntry[], destDir?: string) =>
         void requestCopy(from, entries, destDir),
       [requestCopy]
-    )
+    ),
+    linkBlocked
   );
 
   const connected = sessionId !== null;
@@ -305,7 +306,7 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
         onDragEnd={drag.onDragEnd}
         onDragCancel={drag.onDragCancel}
       >
-        <FileDragSourceProvider judge={otherPaneOnly}>
+        <FileDragSourceProvider judge={otherPaneOnly} blocked={linkBlocked}>
           <div className="transfer-view__panes">
             <TransferPane
               side="local"

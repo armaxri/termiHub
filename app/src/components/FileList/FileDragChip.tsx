@@ -59,6 +59,24 @@ export interface FileDragChipProps {
 }
 
 /**
+ * The refused chip: the "no" sign and why the drop is refused (#8317). The
+ * drag chip shows it over a refusing target, and the File browser's OS-drop
+ * overlay shows it while changes are unavailable (#8997).
+ */
+export function FileDropRefusal({ hint, testId }: { hint: string; testId: string }) {
+  return (
+    <div
+      className="ui-drag-preview ui-drag-preview--refused"
+      data-testid={testId}
+      data-refused="true"
+    >
+      <BLOCKED_GLYPH size={ICON_SIZE.xs} aria-hidden="true" />
+      <span>{hint}</span>
+    </div>
+  );
+}
+
+/**
  * The chip under the pointer of a file-row drag, one for the File browser and
  * the Transfer panes (#8932): it says what releasing does there — "Move
  * “notes.md” into “projects”", the path typed into a terminal, a dimmed
@@ -72,19 +90,8 @@ export function FileDragChip({
   copyHint = false,
   testId,
 }: FileDragChipProps) {
+  if (target.kind === "refused") return <FileDropRefusal hint={target.hint} testId={testId} />;
   const text = fileDragChipText(entries, operation, target);
-  if (target.kind === "refused") {
-    return (
-      <div
-        className="ui-drag-preview ui-drag-preview--refused"
-        data-testid={testId}
-        data-refused="true"
-      >
-        <BLOCKED_GLYPH size={ICON_SIZE.xs} aria-hidden="true" />
-        <span>{text}</span>
-      </div>
-    );
-  }
   const icon =
     target.kind === "terminal" ? (
       <FileInput size={ICON_SIZE.xs} />

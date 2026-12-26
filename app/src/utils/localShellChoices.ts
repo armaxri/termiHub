@@ -32,9 +32,18 @@ export interface LocalShellChoice {
   wsl: boolean;
 }
 
+/**
+ * Where the shell detection stands (#8979): `pending` until the first read
+ * lands, `failed` when it could not be done, else `done`. A picker tells
+ * "still looking" from "nothing found" by it.
+ */
+export type ShellDetection = "pending" | "failed" | "done";
+
 /** The shell choices and what is known about the WSL distributions. */
 export interface LocalShellChoices {
   choices: LocalShellChoice[];
+  /** Where the shell detection stands, so an empty list can say why. */
+  detection: ShellDetection;
   /**
    * Why the WSL distributions are missing from {@link choices}: the reason the
    * list could not be read (#8848), else `null`.
@@ -71,6 +80,8 @@ export interface LocalShellChoiceSources {
   settings: Pick<AppSettings, "defaultShell" | "defaultCustomShellPath">;
   /** The platform default shell. */
   platformDefault: string;
+  /** Where the shell detection stands; `done` when omitted. */
+  detection?: ShellDetection;
 }
 
 /**
@@ -79,7 +90,7 @@ export interface LocalShellChoiceSources {
  * program's name.
  */
 export function buildLocalShellChoices(sources: LocalShellChoiceSources): LocalShellChoices {
-  const { shells, wsl, settings, platformDefault } = sources;
+  const { shells, wsl, settings, platformDefault, detection = "done" } = sources;
   const resolved = newTerminalShell(settings, platformDefault);
   const choices: LocalShellChoice[] = localShellValues(shells, wsl).map((value) => ({
     key: value,
@@ -97,7 +108,7 @@ export function buildLocalShellChoices(sources: LocalShellChoiceSources): LocalS
       wsl: false,
     });
   }
-  return { choices, wslUnreadable: wslUnreadableReason(wsl) };
+  return { choices, detection, wslUnreadable: wslUnreadableReason(wsl) };
 }
 
 /** The one label of a shell choice: `Zsh`, or `Zsh (default)` for the default. */
@@ -109,6 +120,12 @@ export function shellChoiceLabel(choice: LocalShellChoice): string {
 export function newTerminalChoiceLabel(choice: LocalShellChoice): string {
   return `New terminal: ${shellChoiceLabel(choice)}`;
 }
+
+/** The disabled row of an empty shell list while the shells are still being looked for. */
+export const SHELLS_PENDING_LABEL = "Looking for shells…";
+
+/** The disabled row of an empty shell list once the look is over (or failed). */
+export const NO_SHELLS_LABEL = "No other shells found";
 
 /** The disabled row shown in place of the WSL distributions when they could not be read. */
 export const WSL_UNREADABLE_LABEL = "WSL distributions could not be read";

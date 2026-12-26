@@ -34,7 +34,13 @@ import { getAllLeaves, updateLeaf } from "@/utils/panelTree";
 import { currentAgentsView } from "@/store/agentsBridge";
 import { currentConnectionsView } from "@/store/connectionsBridge";
 import { createLayoutCommit } from "./layoutCommit";
-import { agentContextFrom, replaceDeletedConnectionTabIn } from "../deletedConnectionTabs";
+import {
+  agentContextFrom,
+  deletedConnectionRefOf,
+  deletedConnectionTabIds,
+  layoutPanels,
+  replaceDeletedConnectionTabIn,
+} from "../deletedConnectionTabs";
 import type { WorkspaceTabDef } from "@/types/workspace";
 import { getBasename } from "@/utils/paths";
 import { isIdleNetworkToolTab, networkToolTabTitle } from "@/utils/networkToolTabTitle";
@@ -268,8 +274,14 @@ export interface TabOpenersSlice {
   /**
    * Replace a deleted connection's placeholder tab (#8957) with the tab the
    * picked connection opens. The old startup command is not carried over.
+   * With `all` (#9001), every placeholder of the same deleted connection, in
+   * any group, is replaced the same way. Returns the ids of the replaced tabs.
    */
-  replaceDeletedConnectionTab: (tabId: string, picked: WorkspaceTabDef) => void;
+  replaceDeletedConnectionTab: (
+    tabId: string,
+    picked: WorkspaceTabDef,
+    options?: { all?: boolean }
+  ) => string[];
 
   // SSH Tunnels — tunnel data + lifecycle live in TunnelSlice (#2077); the
   // tab-opening action lives here as it belongs to the panel/tab domain.
@@ -928,18 +940,27 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
       });
     },
 
-    replaceDeletedConnectionTab: (tabId, picked) => {
+    replaceDeletedConnectionTab: (tabId, picked, options) => {
       const ctx = {
         picked,
         savedConnections: currentConnectionsView().connections,
         defaultShell: get().defaultShell,
         agentContext: agentContextFrom(currentAgentsView()),
       };
+      let replaced: string[] = [];
       setAndReseed((s) => {
-        const rootPanel = replaceDeletedConnectionTabIn(s.rootPanel, tabId, ctx);
+        const panels = layoutPanels(s);
+        const ref = panels
+          .flatMap((p) => getAllLeaves(p).flatMap((l) => l.tabs))
+          .map((t) => (t.id === tabId ? deletedConnectionRefOf(t) : undefined))
+          .find((r) => r !== undefined);
+        if (ref === undefined) return s;
+        replaced = options?.all ? deletedConnectionTabIds(panels, ref) : [tabId];
+        const tabIds = new Set(replaced);
+        const rootPanel = replaceDeletedConnectionTabIn(s.rootPanel, tabIds, ctx);
         const tabGroups = s.tabGroups.map((g) => ({
           ...g,
-          rootPanel: replaceDeletedConnectionTabIn(g.rootPanel, tabId, ctx),
+          rootPanel: replaceDeletedConnectionTabIn(g.rootPanel, tabIds, ctx),
         }));
         return {
           rootPanel,
@@ -947,6 +968,7 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
           tabContent: tabContentFromGroups(tabGroups, s.activeTabGroupId, rootPanel),
         };
       });
+      return replaced;
     },
 
     openServerEditorTab: (serverId, options) =>

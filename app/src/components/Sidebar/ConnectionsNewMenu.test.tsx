@@ -38,6 +38,7 @@ const SHELLS: LocalShellChoices = {
       wsl: true,
     },
   ],
+  detection: "done",
   wslUnreadable: null,
 };
 
@@ -137,12 +138,34 @@ describe("ConnectionsNewMenu (#5848)", () => {
   });
 
   it("says when the WSL distributions could not be read (#8845)", async () => {
-    render({ choices: SHELLS.choices.slice(0, 1), wslUnreadable: "wsl.exe did not answer" });
+    render({
+      ...SHELLS,
+      choices: SHELLS.choices.slice(0, 1),
+      wslUnreadable: "wsl.exe did not answer",
+    });
     await openTerminalSubmenu();
     const row = document.querySelector('[data-testid="connection-list-new-shell-wsl-unreadable"]');
     expect(row?.textContent).toBe("WSL distributions could not be read");
     expect(row?.getAttribute("aria-disabled")).toBe("true");
   });
+
+  it.each([
+    ["pending", "Looking for shells…"],
+    ["done", "No other shells found"],
+    ["failed", "No other shells found"],
+  ] as const)(
+    "an empty list (%s) opens to one disabled row that says why (#8979)",
+    async (detection, label) => {
+      render({ choices: [], detection, wslUnreadable: null });
+      await openTerminalSubmenu();
+      const sub = document.querySelector('[data-testid="connection-list-new-terminal-menu"]');
+      const rows = Array.from(sub?.querySelectorAll('[role="menuitem"]') ?? []);
+      expect(rows.map((el) => [el.getAttribute("data-testid"), el.textContent])).toEqual([
+        ["connection-list-new-shell-empty", label],
+      ]);
+      expect(rows[0].getAttribute("aria-disabled")).toBe("true");
+    }
+  );
 
   it("runs each entry's action", async () => {
     const handlers = render();

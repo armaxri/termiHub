@@ -76,3 +76,51 @@ describe("EditorLinkBanner Reconnect (#8314)", () => {
     expect(container.querySelector("[data-testid='file-editor-link-reconnect']")).toBeNull();
   });
 });
+
+describe("EditorLinkBanner session lost for good (#9004)", () => {
+  it.each(["failed", "ended"] as const)(
+    "says it can't be resumed and offers Start new shell in place of Reconnect (%s)",
+    (link) => {
+      const onStartNewShell = vi.fn();
+      const onReconnect = vi.fn();
+      act(() =>
+        root.render(
+          <EditorLinkBanner
+            link={link}
+            host="box"
+            dirty
+            onSaveLocalCopy={() => {}}
+            onReconnect={onReconnect}
+            onStartNewShell={onStartNewShell}
+          />
+        )
+      );
+      const banner = container.querySelector("[data-testid='file-editor-link-banner']");
+      expect(banner?.textContent).toMatch(/The session on box can't be resumed\./);
+      expect(banner?.textContent).toMatch(
+        /Your changes are kept here\. Start a new shell to save\./
+      );
+      expect(banner?.textContent).not.toMatch(/Reconnect/);
+      expect(container.querySelector("[data-testid='file-editor-link-reconnect']")).toBeNull();
+      // The unsaved text can still be kept on this computer.
+      expect(container.querySelector("[data-testid='file-editor-link-save-local']")).not.toBeNull();
+      const btn = container.querySelector<HTMLButtonElement>(
+        "[data-testid='file-editor-link-new-shell']"
+      );
+      expect(btn?.textContent).toBe("Start new shell");
+      act(() => btn?.click());
+      expect(onStartNewShell).toHaveBeenCalledTimes(1);
+      expect(onReconnect).not.toHaveBeenCalled();
+    }
+  );
+
+  it("never asks for a Reconnect it does not offer", () => {
+    act(() =>
+      root.render(
+        <EditorLinkBanner link="ended" host="box" dirty={false} onSaveLocalCopy={() => {}} />
+      )
+    );
+    const banner = container.querySelector("[data-testid='file-editor-link-banner']");
+    expect(banner?.textContent).not.toMatch(/Reconnect/);
+  });
+});

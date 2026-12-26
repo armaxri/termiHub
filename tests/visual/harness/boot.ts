@@ -30,6 +30,11 @@ const { markRowSaved } = await import("../../../app/src/store/savedRows");
 // `startupRestore` seeds what startup did with the tabs from last time (#8573),
 // so a spec can show the crash notice's tabs line for each restore mode.
 const { useStartupRestoreStore } = await import("../../../app/src/utils/startupRestore");
+// `hoverTerminalLink` marks a link as under the pointer in a terminal tab
+// (#8978), so a spec can open the terminal menu on a file path without
+// printing and hovering one.
+const { rememberHoveredTerminalLink } =
+  await import("../../../app/src/components/Terminal/terminalLinks");
 (window as unknown as { __visual: unknown }).__visual = {
   store: useAppStore,
   pluginUpdates: usePluginUpdateStore,
@@ -41,4 +46,5 @@ const { useStartupRestoreStore } = await import("../../../app/src/utils/startupR
   setMonitors,
   markRowSaved,
   startupRestore: useStartupRestoreStore,
+  hoverTerminalLink: rememberHoveredTerminalLink,
 };

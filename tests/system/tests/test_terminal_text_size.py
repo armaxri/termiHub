@@ -198,8 +198,10 @@ class TestTerminalTextSize(SettingsUi, TerminalUi, TabsUi, SystemTest):
         base_width = self._cell_width(tab_id)
         assert self.tab_text_size_override(tab_id) is None
         assert not self.driver.exists(self.tab_text_size_badge(tab_id))
-        # The tab follows the setting: nothing to reset, so no Reset row.
-        rows = self.tab_menu_items(tab_id, (TAB_TEXT_BIGGER, TAB_TEXT_SMALLER, TAB_TEXT_RESET))
+        # The tab follows the setting: nothing to reset, so Reset is greyed out (#8978).
+        rows = self.tab_text_size_rows(
+            tab_id, (TAB_TEXT_BIGGER, TAB_TEXT_SMALLER, TAB_TEXT_RESET)
+        )
         assert rows == {TAB_TEXT_BIGGER: True, TAB_TEXT_SMALLER: True, TAB_TEXT_RESET: False}
 
         self.increase_tab_text_size(tab_id)
@@ -214,16 +216,16 @@ class TestTerminalTextSize(SettingsUi, TerminalUi, TabsUi, SystemTest):
         self._wait_size(tab_id, bigger + 1, "Increase terminal text size again")
         self._wait_wider(tab_id, one_up, "xterm's font two steps bigger")
 
-        # One step back keeps the override; the Reset row is offered now.
+        # One step back keeps the override; the Reset row is enabled now.
         self.decrease_tab_text_size(tab_id)
         self._wait_size(tab_id, bigger, "Decrease terminal text size")
         self._wait_width(tab_id, one_up, "xterm's font one step bigger again")
-        assert self.tab_menu_items(tab_id, (TAB_TEXT_RESET,)) == {TAB_TEXT_RESET: True}
+        assert self.tab_text_size_rows(tab_id, (TAB_TEXT_RESET,)) == {TAB_TEXT_RESET: True}
 
         self.reset_tab_text_size(tab_id)
         self._wait_size(tab_id, None, "Reset terminal text size")
         self._wait_width(tab_id, base_width, "xterm's font back at the setting's size")
-        assert self.tab_menu_items(tab_id, (TAB_TEXT_RESET,)) == {TAB_TEXT_RESET: False}
+        assert self.tab_text_size_rows(tab_id, (TAB_TEXT_RESET,)) == {TAB_TEXT_RESET: False}
 
         # Decrease from the setting's size: the badge shows the smaller size.
         self.decrease_tab_text_size(tab_id)

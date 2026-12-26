@@ -1,9 +1,10 @@
 /**
  * A dropped session in the sidebar file browser (#8930): the browser reads the
  * owning tab's link like the remote editor does, says when it is reconnecting
- * or gone, offers Reconnect, disables the changes, offers "Reconnect and retry"
- * on a listing that failed for a lost connection, and lists the folder again
- * once the link is back.
+ * or gone, offers Reconnect, disables the changes, names a lost connection
+ * once when a listing fails too (#8996), offers "Start new shell" when the
+ * session is lost for good (#8996), and lists the folder again once the link
+ * is back.
  */
 import { setupSettingsRegion } from "@/test/settingsRegionTestHarness";
 import { setupAgentsRegion } from "@/test/agentsRegionTestHarness";
@@ -204,7 +205,7 @@ describe("FileBrowser on a dropped session (#8930)", () => {
     expect(backend.callsTo("session_list_files").length).toBeGreaterThan(before);
   });
 
-  it("offers 'Reconnect and retry' on a listing that failed for a lost connection", async () => {
+  it("names a lost connection once, with one Reconnect, when a listing fails (#8996)", async () => {
     const reconnectTerminal = vi.fn();
     useAppStore.setState({ reconnectTerminal } as never);
     await renderSshBrowser();
@@ -215,10 +216,33 @@ describe("FileBrowser on a dropped session (#8930)", () => {
     });
     await flushAsync();
 
-    expect(el("file-browser-error-retry")).toBeNull();
-    const button = el("file-browser-error-reconnect") as HTMLButtonElement;
-    expect(button.textContent).toBe("Reconnect and retry");
-    await act(async () => button.click());
+    // The line is the one notice: no second block, no second Reconnect.
+    expect(el("file-browser-link-banner")).not.toBeNull();
+    expect(container.querySelectorAll(".file-browser__error")).toHaveLength(0);
+    const reconnects = Array.from(container.querySelectorAll("button")).filter((b) =>
+      /Reconnect/.test(b.textContent ?? "")
+    );
+    expect(reconnects).toHaveLength(1);
+    await act(async () => reconnects[0].click());
     expect(reconnectTerminal).toHaveBeenCalledWith(OWNER_TAB);
+  });
+
+  it("offers 'Start new shell' when the session is lost for good (#8996)", async () => {
+    const startFreshShellForTab = vi.fn();
+    useAppStore.setState({ startFreshShellForTab } as never);
+    await renderSshBrowser();
+    await lifecycle("sessionLost");
+
+    const banner = el("file-browser-link-banner")!;
+    expect(banner).not.toBeNull();
+    expect(banner.textContent).toContain("The session on build.example.com can't be resumed.");
+    expect(banner.textContent).toContain("Start a new shell to browse and make changes.");
+    expect(banner.textContent).not.toContain("Reconnect");
+    expect(el("file-browser-link-reconnect")).toBeNull();
+
+    const action = el("file-browser-link-new-shell") as HTMLButtonElement;
+    expect(action.textContent).toBe("Start new shell");
+    await act(async () => action.click());
+    expect(startFreshShellForTab).toHaveBeenCalledWith(OWNER_TAB);
   });
 });

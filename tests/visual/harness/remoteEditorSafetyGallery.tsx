@@ -1,7 +1,8 @@
 /**
  * The remote file editor's safety states (#7097), from the real components in
  * an editor frame: `?state=reconnecting` / `ended` (the toolbar badge and the
- * connection banner), `save-error` (the save-error banner) and `load-error`
+ * connection banner), `session-lost` (the banner of a session lost for good,
+ * offering Start new shell, #9004), `save-error` (the save-error banner) and `load-error`
  * (the view in place of a file that could not be read: a lost connection),
  * `load-permission` (a file the user may not read), the external-change
  * banners (#8663): `conflict` (the file changed on the server), `gone` (it was
@@ -62,7 +63,16 @@ const BUFFER = [
 const noop = (): void => {};
 
 /** The editor around a state: toolbar, banners, then the (static) buffer. */
-function Frame({ link, children }: { link: RemoteLink; children?: React.ReactNode }) {
+function Frame({
+  link,
+  lost = false,
+  children,
+}: {
+  link: RemoteLink;
+  /** The live session is lost for good (#9004): Start new shell, not Reconnect. */
+  lost?: boolean;
+  children?: React.ReactNode;
+}) {
   const down = link !== "up";
   return (
     <div className="file-editor" data-testid="remote-editor-frame">
@@ -90,7 +100,8 @@ function Frame({ link, children }: { link: RemoteLink; children?: React.ReactNod
         host={HOST}
         dirty
         onSaveLocalCopy={noop}
-        onReconnect={link === "reconnecting" ? null : noop}
+        onReconnect={link === "reconnecting" || lost ? null : noop}
+        onStartNewShell={lost ? noop : null}
       />
       {children}
       <pre className="file-editor__editor-container" style={{ margin: 0, padding: 12 }}>
@@ -291,6 +302,7 @@ function Gallery(): React.ReactElement {
       </Frame>
     );
   }
+  if (state === "session-lost") return <Frame link="ended" lost />;
   return <Frame link={state === "ended" ? "ended" : "reconnecting"} />;
 }
 

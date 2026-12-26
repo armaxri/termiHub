@@ -21,6 +21,7 @@ import {
   readTerminalWebglFrame,
 } from "./terminalRender";
 import { readTerminalCells } from "./terminalCells";
+import { pointTerminal } from "./terminalPointer";
 import { readWindowGeometry } from "./windowGeometry";
 import { ensureJsErrorCapture } from "./jsErrors";
 import { isTestBridgeEnabled, getTestBridgePort } from "./testMode";
@@ -131,6 +132,12 @@ export function TestBridge() {
       readTerminalCells: (tabId, contains) => {
         const handles = getTerminalHandles(tabId);
         return handles ? readTerminalCells(handles.xterm, contains) : undefined;
+      },
+      // Hover / Cmd+click one terminal cell, as links in output need (#8871).
+      pointTerminal: (tabId, command) => {
+        if (!isTestBridgeEnabled()) throw new Error("test bridge is not enabled");
+        const handles = getTerminalHandles(tabId);
+        return handles ? pointTerminal(handles.xterm, command) : undefined;
       },
       // The terminal's hidden input textarea, where a real IME composes (#3059).
       getTerminalInputElement: (tabId) => getTerminalHandles(tabId)?.xterm.textarea,

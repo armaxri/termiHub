@@ -57,6 +57,12 @@ interface FileBrowserDndProviderProps {
    * there only when it runs on the same host (#8932). `null`: never.
    */
   rowHost?: FileRowHost | null;
+  /**
+   * Why changes are unavailable right now (the session's link is down or
+   * reconnecting, #8997), or `null`. While set, every folder refuses the drop
+   * and the chip and the announcements say this reason.
+   */
+  blockedReason?: string | null;
   children: React.ReactNode;
 }
 
@@ -107,8 +113,12 @@ function hasCopyModifier(event: Event | null | undefined): boolean {
   return !!event && "altKey" in event && (event as KeyboardEvent).altKey === true;
 }
 
-/** Screen-reader announcements that name files, not internal dnd-kit ids. */
-function announcements(copy: () => boolean): Announcements {
+/**
+ * Screen-reader announcements that name files, not internal dnd-kit ids.
+ * `blocked` is why changes are unavailable now (#8997), said ahead of the
+ * move guards' refusal.
+ */
+function announcements(copy: () => boolean, blocked: () => string | null): Announcements {
   const label = (data: unknown) => {
     const drag = asFileDragData(data);
     return drag ? describeEntries(drag.entries) : "item";
@@ -117,7 +127,9 @@ function announcements(copy: () => boolean): Announcements {
   const verb = () => (copy() ? "copy" : "move");
   const refusal = (activeData: unknown, overData: unknown) => {
     const drag = asFileDragData(activeData);
-    return drag ? dropRefusal(drag.entries, asFileDropData(overData), verb()) : null;
+    const drop = asFileDropData(overData);
+    if (!drag) return null;
+    return (drop && blocked()) || dropRefusal(drag.entries, drop, verb());
   };
   return {
     onDragStart: ({ active }) => `Picked up ${label(active.data.current)}.`,
@@ -125,7 +137,9 @@ function announcements(copy: () => boolean): Announcements {
       if (!over) return `${label(active.data.current)} is not over a folder.`;
       const refused = refusal(active.data.current, over.data.current);
       return refused
-        ? `${refused}.`
+        ? /[.!?]$/.test(refused)
+          ? refused
+          : `${refused}.`
         : `${label(active.data.current)} will ${verb()} into ${dest(over.data.current)}.`;
     },
     onDragEnd: ({ active, over }) =>
@@ -150,6 +164,7 @@ export function FileBrowserDndProvider({
   onDrop,
   onDragOut,
   rowHost = null,
+  blockedReason = null,
   children,
 }: FileBrowserDndProviderProps) {
   const [dragging, setDragging] = useState<FileEntry[] | null>(null);
@@ -163,11 +178,20 @@ export function FileBrowserDndProvider({
   const target = useFileDragTarget(dragInProgress);
   const { setDrop: setOverDrop, releaseOnTerminal } = target;
   const copyRef = useRef(false);
+  const blockedRef = useRef(blockedReason);
+  blockedRef.current = blockedReason;
   // An 8px activation distance keeps plain clicks, double-clicks and the
   // right-click context menu working on rows. "Move to…" in a row's menu is
   // the keyboard way (#8589). The announcements
   // say move or copy, from the held modifier.
-  const fileAnnouncements = useMemo(() => announcements(() => copyRef.current), []);
+  const fileAnnouncements = useMemo(
+    () =>
+      announcements(
+        () => copyRef.current,
+        () => blockedRef.current
+      ),
+    []
+  );
   const dnd = useDndSetup({
     pointer: POINTER_SENSOR_OPTIONS,
     keyboardRoute: DND_KEYBOARD_ROUTE.menu,
@@ -373,14 +397,16 @@ export function FileBrowserDndProvider({
         setActiveDrag(null);
       }}
     >
-      <FileDragSourceProvider judge={moveJudge}>{children}</FileDragSourceProvider>
+      <FileDragSourceProvider judge={moveJudge} blocked={blockedReason}>
+        {children}
+      </FileDragSourceProvider>
       <DragOverlay dropAnimation={null} className={DRAG_OVERLAY_CLASS}>
         {dragging && (
           <FileDragChip
             entries={dragging}
             operation={copyMode ? "copy" : "move"}
             target={target.chipTarget(
-              dropRefusal(dragging, target.drop, copyMode ? "copy" : "move")
+              blockedReason ?? dropRefusal(dragging, target.drop, copyMode ? "copy" : "move")
             )}
             copyHint
             testId="file-browser-drag-chip"
