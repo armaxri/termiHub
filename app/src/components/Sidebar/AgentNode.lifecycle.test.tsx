@@ -19,6 +19,7 @@ import { DEFAULT_AGENT_SETTINGS, type RemoteAgentDefinition } from "@/types/conn
 import { setupAgentsRegion, seedAgentsRegion } from "@/test/agentsRegionTestHarness";
 import { currentAgentsView } from "@/store/agentsBridge";
 import { openAgentMoreMenu } from "@/test/agentMoreMenu";
+import { useDiagnosticsDialogStore } from "@/components/Diagnostics/diagnosticsDialogStore";
 
 vi.mock("@dnd-kit/sortable", () => ({
   useSortable: () => ({
@@ -246,6 +247,16 @@ describe("AgentNode — Disconnect vs Shut down agent (#1237, #7123)", () => {
     expect(at("disconnect")).toBeGreaterThan(at("refresh"));
     expect(at("shutdown")).toBe(at("disconnect") + 1);
     expect(at("shutdown")).toBeLessThan(at("edit"));
+  });
+
+  it("opens the agent's crash reports from Crash reports… (#9170)", async () => {
+    useDiagnosticsDialogStore.setState({ viewedAgentReportsOf: null });
+    render();
+    await openAgentMoreMenu(AGENT_ID);
+    const item = document.querySelector(`[data-testid="agent-crash-reports-${AGENT_ID}"]`);
+    expect(item?.textContent).toBe("Crash reports…");
+    await clickEntry(`agent-crash-reports-${AGENT_ID}`);
+    expect(useDiagnosticsDialogStore.getState().viewedAgentReportsOf).toBe(AGENT_ID);
   });
 
   it("Shut down's confirm says the agent stops on the host (#8522)", async () => {

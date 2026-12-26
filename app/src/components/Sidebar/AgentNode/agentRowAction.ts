@@ -97,6 +97,8 @@ export const AGENT_CONNECTED_ITEMS = {
   newShell: { label: "New shell session", Icon: Terminal },
   runningSessions: { label: "Running sessions…", Icon: MEANING_ICONS.runningSessions },
   refresh: { label: "Refresh sessions", Icon: RefreshCw },
+  // The agent's crash reports, reachable after their one-time notice (#9170).
+  crashReports: { label: "Crash reports…", Icon: MEANING_ICONS.crashReports },
   disconnect: {
     label: t("agent.disconnect.label"),
     Icon: MEANING_ICONS.disconnect,

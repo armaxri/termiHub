@@ -5,7 +5,8 @@ import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import * as api from "@/services/api";
 import { useReportProblemStore } from "@/components/Help/reportProblemStore";
 import { CrashReportViewer } from "./CrashReportViewer";
-import { useDiagnosticsDialogStore } from "./diagnosticsDialogStore";
+import { openAgentCrashReports, useDiagnosticsDialogStore } from "./diagnosticsDialogStore";
+import { crashReportLabel, crashReportMeta } from "@/utils/crashReportName";
 
 vi.mock("@/services/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/services/api")>();
@@ -13,9 +14,16 @@ vi.mock("@/services/api", async (importOriginal) => {
     ...actual,
     readCrashReport: vi.fn(),
     readAgentCrashReport: vi.fn(),
+    listAgentCrashReports: vi.fn(),
     redactDiagnosticText: vi.fn(),
   };
 });
+
+vi.mock("@/store/useProjectedAgents", () => ({
+  useProjectedAgents: () => ({
+    remoteAgents: [{ id: "agent-a", name: "Build box", connectionState: "connected" }],
+  }),
+}));
 
 const mockedApi = vi.mocked(api);
 const mockedWriteText = vi.mocked(writeText);
@@ -36,6 +44,7 @@ describe("CrashReportViewer", () => {
       exportOpen: false,
       viewedReport: null,
       viewedAgentReport: null,
+      viewedAgentReportsOf: null,
     });
     mockedApi.readCrashReport.mockResolvedValue("termiHub crash report\nmessage: boom");
     mockedApi.readAgentCrashReport.mockResolvedValue("termihub-agent crash report\nmessage: oops");
@@ -140,6 +149,83 @@ describe("CrashReportViewer", () => {
     expect(line?.textContent).toContain("agent is not connected");
     // The failure glyph, so the failure does not differ by colour alone (#8629).
     expect(line?.querySelector(".ui-inline-status__icon")).not.toBeNull();
+  });
+
+  describe("an agent's crash reports (#9170)", () => {
+    const R1 = "crash-20260926T120102Z-1.txt";
+    const R2 = "crash-20260925T080000Z-2.txt";
+
+    beforeEach(() => {
+      mockedApi.listAgentCrashReports.mockResolvedValue([
+        {
+          agentId: "agent-a",
+          supported: true,
+          reports: [
+            { name: R1, size: 900 },
+            { name: R2, size: 800 },
+          ],
+        },
+      ]);
+    });
+
+    async function openList() {
+      await act(async () => {
+        root.render(<CrashReportViewer />);
+      });
+      await act(async () => {
+        openAgentCrashReports("agent-a");
+      });
+    }
+
+    it("lists the agent's reports by date, file name second, each with View report", async () => {
+      await openList();
+      expect(byTestId("crash-report-viewer")?.textContent).toContain("Crash reports — Build box");
+      expect(byTestId("agent-crash-reports-summary")?.textContent).toContain("2 crash reports");
+      for (const r of [R1, R2]) {
+        const when = crashReportLabel(r, crashReportMeta(r, null));
+        expect(when).not.toBe(r);
+        expect(byTestId(`agent-crash-report-time-${r}`)?.textContent).toBe(when);
+        expect(byTestId(`agent-crash-report-view-${r}`)?.textContent).toBe("View report");
+      }
+      expect(byTestId("agent-crash-reports")?.textContent).toContain(R1);
+    });
+
+    it("views a report from the list and goes back to the list on Close", async () => {
+      await openList();
+      await act(async () => {
+        byTestId(`agent-crash-report-view-${R2}`)?.click();
+      });
+      expect(mockedApi.readAgentCrashReport).toHaveBeenCalledWith("agent-a", R2);
+      expect(byTestId("crash-report-viewer-text")?.textContent).toContain("message: oops");
+      await act(async () => {
+        byTestId("crash-report-viewer-close")?.click();
+      });
+      expect(byTestId("agent-crash-reports")).not.toBeNull();
+      await act(async () => {
+        byTestId("crash-report-viewer-close")?.click();
+      });
+      expect(byTestId("crash-report-viewer")).toBeNull();
+    });
+
+    it("says when the agent is not connected", async () => {
+      mockedApi.listAgentCrashReports.mockResolvedValue([]);
+      await openList();
+      expect(byTestId("agent-crash-reports-summary")?.textContent).toContain(
+        "Build box is not connected"
+      );
+    });
+
+    it("says why the listing failed, and retries it", async () => {
+      mockedApi.listAgentCrashReports.mockRejectedValueOnce(new Error("timed out"));
+      await openList();
+      expect(byTestId("agent-crash-reports-error")?.textContent).toContain(
+        "Couldn't list the crash reports on Build box: timed out"
+      );
+      await act(async () => {
+        byTestId("agent-crash-reports-retry")?.click();
+      });
+      expect(byTestId(`agent-crash-report-view-${R1}`)).not.toBeNull();
+    });
   });
 
   describe("Copy and Report a problem (#7020)", () => {
