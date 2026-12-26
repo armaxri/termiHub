@@ -1,7 +1,7 @@
 //! List local listening ports — platform-specific implementations.
 
 use crate::network::error::NetworkError;
-use crate::network::types::OpenPort;
+use crate::network::types::OpenPortsListing;
 
 #[cfg(windows)]
 mod windows;
@@ -23,10 +23,18 @@ mod unix;
 /// - **macOS / Linux**: `lsof` subprocess or `/proc/net` parsing
 /// - **Windows**: `GetExtendedTcpTable` / `GetExtendedUdpTable` + a Toolhelp
 ///   process snapshot via `windows-sys` — no child process (#3814)
-pub fn list_open_ports() -> Result<Vec<OpenPort>, NetworkError> {
+///
+/// The listing says when it is known to be incomplete (#9211): `lsof` run
+/// without root sees only the user's own sockets, and `/proc` run without
+/// root cannot name the process behind other users' sockets.
+pub fn list_open_ports() -> Result<OpenPortsListing, NetworkError> {
     #[cfg(windows)]
     {
-        windows::list_open_ports()
+        // The socket tables name every owner, so the list is complete.
+        windows::list_open_ports().map(|ports| OpenPortsListing {
+            ports,
+            partial: None,
+        })
     }
     #[cfg(unix)]
     {
