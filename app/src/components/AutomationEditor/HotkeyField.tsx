@@ -1,23 +1,19 @@
 import { useState } from "react";
 import type React from "react";
 import { Field, Input } from "@/components/ui";
+import { recordedKeyFromEvent, shellKeepsKeyText } from "@/components/Settings/keybindingRecorder";
 import {
-  isPlainFunctionKey,
-  recordedKeyFromEvent,
-  shellKeepsKeyText,
-} from "@/components/Settings/keybindingRecorder";
+  findShortcutOwner,
+  hotkeyComboOf,
+  hotkeyRefusalText,
+  shortcutTakenText,
+} from "@/components/Settings/shortcutKeyRules";
 import {
-  DEFAULT_BINDINGS,
-  checkConflict,
   eventMatchesCombo,
   formatBindingForDisplay,
-  firesOnlyInItsOwnView,
-  getActionScope,
   isShellReservedKey,
-  isUnboundCombo,
   parseBinding,
   serializeCombo,
-  suggestedModifiersText,
 } from "@/services/keybindings";
 import type { Automation } from "@/types/generated/Automation";
 import type { KeyCombo } from "@/types/keybindings";
@@ -32,50 +28,23 @@ export interface HotkeyFieldProps {
   onChange: (binding: string) => void;
 }
 
-/** The one combination a stored hotkey means, or `null`. */
-function comboOf(binding: string): KeyCombo | null {
-  if (binding.trim() === "") return null;
-  const parsed = parseBinding(binding.trim());
-  if (isUnboundCombo(parsed)) return null;
-  return (Array.isArray(parsed) ? parsed[0] : parsed) ?? null;
-}
-
-/** Two bindings are the same keys, however they are written. */
-function sameKeys(a: KeyCombo, b: KeyCombo): boolean {
-  const key = (c: KeyCombo) =>
-    [c.ctrl, c.shift, c.alt, c.meta].map(Boolean).join() + c.key.toLowerCase();
-  return key(a) === key(b);
-}
-
-/** Who else answers to the keys, so that this automation does not start, or `null`. */
+/**
+ * Who else answers to the keys, so that this automation does not start, or
+ * `null`. The shared conflict check of both recorders (#9142).
+ */
 export function hotkeyConflict(
   binding: string,
   automations: readonly Automation[]
-): { keys: string; user: string } | null {
-  const combo = comboOf(binding);
+): { keys: string; user: string; text: string } | null {
+  const combo = hotkeyComboOf(binding);
   if (!combo) return null;
-  const keys = formatBindingForDisplay(combo);
-  const action = checkConflict(combo);
-  const scope = action === null ? null : getActionScope(action);
-  // Those two only answer inside their own view.
-  if (action !== null && scope !== null && !firesOnlyInItsOwnView(scope)) {
-    return { keys, user: DEFAULT_BINDINGS.find((b) => b.action === action)?.label ?? action };
-  }
-  const other = automations.find((a) =>
-    a.triggers.some((trigger) => {
-      const taken = trigger.kind === "hotkey" ? comboOf(trigger.binding) : null;
-      return taken !== null && sameKeys(taken, combo);
-    })
-  );
-  return other ? { keys, user: other.name } : null;
-}
-
-/** Why the pressed keys cannot be a hotkey, or `null`. */
-function refusal(combo: KeyCombo): string | null {
-  if (isPlainFunctionKey(combo)) return "That key stays with terminal programs. Add Ctrl or Alt.";
-  if (!combo.ctrl && !combo.alt && !combo.meta)
-    return `Add ${suggestedModifiersText()} to the key.`;
-  return null;
+  const owner = findShortcutOwner(combo, { automations });
+  if (!owner) return null;
+  return {
+    keys: formatBindingForDisplay(combo),
+    user: owner.label,
+    text: `${shortcutTakenText(combo, owner)} It will not start this automation.`,
+  };
 }
 
 /**
@@ -101,7 +70,7 @@ export function HotkeyField({ index, binding, error, automations, onChange }: Ho
       setNote("That key starts an accent on your keyboard layout. Pick another one.");
       return;
     }
-    const refused = refusal(pressed.combo);
+    const refused = hotkeyRefusalText(pressed.combo);
     const { key } = pressed.combo;
     // A letter as it is printed on its key.
     const written = serializeCombo({
@@ -119,11 +88,7 @@ export function HotkeyField({ index, binding, error, automations, onChange }: Ho
   };
 
   const conflict = hotkeyConflict(binding, automations);
-  const warning =
-    note ??
-    (conflict
-      ? `${conflict.keys} is used by “${conflict.user}”, so it will not start this.`
-      : null);
+  const warning = note ?? conflict?.text ?? null;
   return (
     <Field
       label="Hotkey (press the keys)"

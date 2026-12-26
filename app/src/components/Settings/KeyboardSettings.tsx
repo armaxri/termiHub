@@ -31,9 +31,18 @@ import {
 import {
   deadKeyRejectionText,
   shellKeepsShortcutText,
-  takesKeyFromTerminalPrograms,
   terminalKeyRejectionText,
 } from "./keybindingRecorder";
+import {
+  actionKeyRefusal,
+  findShortcutOwner,
+  noModifierRejectionText,
+  shortcutTakenText,
+  type ShortcutOwner,
+} from "./shortcutKeyRules";
+import { releaseAutomationHotkey, restoreAutomation } from "./releaseAutomationHotkey";
+import { useAutomationEditor } from "@/components/AutomationEditor/automationEditorStore";
+import type { Automation } from "@/types/generated/Automation";
 import { KeybindingRow, type RecordRejection } from "./KeybindingRow";
 import type { RowNotice } from "./KeybindingNoticeRow";
 import { rowCollisionOf } from "./KeybindingCollisionNote";
@@ -54,7 +63,6 @@ import { SHORTCUT_CATEGORY_LABELS } from "./shortcutSearch";
 import { UNSET_SHORTCUT_TEXT } from "@/components/KeyboardShortcuts/unsetShortcutText";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { quoteName } from "@/utils/joinWords";
 import { searchPlaceholder } from "@/utils/searchHighlight";
 import { flashSettingsAnchor, settingAnchor, settingAnchorProps } from "./settingsAnchors";
 /**
@@ -107,16 +115,26 @@ const RECORDING_INSTRUCTIONS =
 function takenNoticeText(
   binding: KeyBinding,
   combo: KeyCombo | KeyCombo[],
-  otherLabel: string,
+  owner: Pick<ShortcutOwner, "kind" | "label">,
   reset: boolean
 ): string {
-  const keys = quoteName(formatBindingForDisplay(combo));
-  const what = reset ? `The default ${keys}` : keys;
   return (
-    `${what} is already used by ${quoteName(otherLabel)}. ` +
-    `Reassign it to ${binding.label} (${otherLabel} loses it), or cancel to keep both ` +
+    `${shortcutTakenText(combo, owner, reset)} ` +
+    `Reassign it to ${binding.label} (${owner.label} loses it), or cancel to keep both ` +
     `shortcuts unchanged.`
   );
+}
+
+/** Why a recorded key cannot be `binding`'s shortcut (#4773, #9142), or `null`. */
+function refusalText(binding: KeyBinding, combo: KeyCombo | KeyCombo[]): string | null {
+  switch (actionKeyRefusal(binding.action, combo)) {
+    case "plain-function-key":
+      return terminalKeyRejectionText(binding.label, combo);
+    case "no-modifier":
+      return noModifierRejectionText(binding.label, combo);
+    default:
+      return null;
+  }
 }
 
 /** Human-readable effective binding of `action` ("not set" when it has none). */
@@ -175,6 +193,8 @@ export function KeyboardSettings({
   // still list every platform for sharing.
   const [cheatSheetAllPlatforms, setCheatSheetAllPlatforms] = useState(false);
   const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
+  // Automation hotkeys count as taken keys too (#9142).
+  const automations = useAppStore((s) => s.automations);
   // A focused terminal keeps the shell's keys while this is on (#8909).
   const passthroughEnabled = useProjectedSettings().terminalKeyPassthrough !== false;
 
@@ -243,7 +263,8 @@ export function KeyboardSettings({
       const conflict = checkResetConflict(binding.action);
       if (conflict) {
         const other = bindings.find((b) => b.action === conflict.other);
-        const text = takenNoticeText(binding, conflict.combo, other?.label ?? conflict.other, true);
+        const owner = { kind: "action" as const, label: other?.label ?? conflict.other };
+        const text = takenNoticeText(binding, conflict.combo, owner, true);
         showNotice(binding, {
           text,
           conflict: other ? { combo: conflict.combo, other, reset: true } : undefined,
@@ -323,17 +344,25 @@ export function KeyboardSettings({
         return;
       }
 
-      // Plain function keys stay with terminal programs (#4773).
-      if (takesKeyFromTerminalPrograms(action, combo)) {
-        showNotice(binding, { text: terminalKeyRejectionText(binding.label, combo) });
+      // Plain function keys stay with terminal programs (#4773); a key
+      // without Ctrl, Alt or Cmd would fire while typing (#9142).
+      const refused = refusalText(binding, combo);
+      if (refused) {
+        showNotice(binding, { text: refused });
         return;
       }
 
-      const conflict = checkConflict(combo, action);
-      if (conflict) {
-        const other = bindings.find((b) => b.action === conflict);
-        const text = takenNoticeText(binding, combo, other?.label ?? conflict, false);
-        showNotice(binding, { text, conflict: other ? { combo, other } : undefined });
+      // Taken by another action or an automation's hotkey (#9142).
+      const owner = findShortcutOwner(combo, { action, automations });
+      if (owner) {
+        const text = takenNoticeText(binding, combo, owner, false);
+        const other =
+          owner.kind === "action" ? bindings.find((b) => b.action === owner.action) : undefined;
+        const automation = owner.kind === "automation" ? owner.automation : undefined;
+        showNotice(binding, {
+          text,
+          conflict: other || automation ? { combo, other, automation } : undefined,
+        });
         return;
       }
 
@@ -361,6 +390,7 @@ export function KeyboardSettings({
       clearWithUndo,
       showNotice,
       passthroughEnabled,
+      automations,
     ]
   );
 
@@ -441,6 +471,39 @@ export function KeyboardSettings({
     },
     [persistOverrides, bindings]
   );
+
+  /**
+   * "Reassign" from an automation (#9142): clear its hotkey on these keys and
+   * give them to `binding`, with an Undo that brings both back.
+   */
+  const handleReassignFromAutomation = useCallback(
+    (binding: KeyBinding, combo: KeyCombo | KeyCombo[], automation: Automation) => {
+      const snapshot = getOverrides();
+      const keys = formatBindingForDisplay(combo);
+      setNotice(null);
+      void releaseAutomationHotkey(automation, combo).then((before) => {
+        setOverride(binding.action, combo);
+        persistOverrides();
+        setAnnouncement(
+          `${binding.label} shortcut set to ${keys}. ${automation.name} no longer has a hotkey on it.`
+        );
+        showUndoToast(`${keys} moved from ${automation.name} to ${binding.label}`, {
+          testId: "keybinding-reassign-toast",
+          onUndo: () => {
+            restoreKeybindings(snapshot);
+            forceRender((n) => n + 1);
+            void restoreAutomation(before);
+          },
+        });
+      });
+    },
+    [persistOverrides]
+  );
+
+  /** "Show" an automation that holds the keys: open it in its editor (#9142). */
+  const handleShowAutomation = useCallback((automation: Automation) => {
+    useAutomationEditor.getState().open(automation, false);
+  }, []);
 
   // A search that matches only the switches above the table shows just those.
   if (visibleFields && !visibleFields.has("keybindings")) {
@@ -610,18 +673,21 @@ export function KeyboardSettings({
                   onCancel={() => handleCancelRecording(binding)}
                   onReset={() => handleResetOne(binding)}
                   onUnbind={() => clearWithUndo(binding)}
-                  onReassign={() =>
-                    notice?.conflict &&
-                    handleReassign(
-                      binding,
-                      notice.conflict.combo,
-                      notice.conflict.other,
-                      notice.conflict.reset
-                    )
-                  }
+                  onReassign={() => {
+                    const conflict = notice?.conflict;
+                    if (conflict?.other) {
+                      handleReassign(binding, conflict.combo, conflict.other, conflict.reset);
+                    } else if (conflict?.automation) {
+                      handleReassignFromAutomation(binding, conflict.combo, conflict.automation);
+                    }
+                  }}
                   onShowConflict={
                     notice?.conflict
-                      ? () => notice.conflict && handleShowConflict(notice.conflict.other)
+                      ? () => {
+                          const conflict = notice.conflict;
+                          if (conflict?.other) handleShowConflict(conflict.other);
+                          else if (conflict?.automation) handleShowAutomation(conflict.automation);
+                        }
                       : undefined
                   }
                   onDismissNotice={() => setNotice(null)}
