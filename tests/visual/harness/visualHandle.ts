@@ -18,6 +18,17 @@ export interface VisualHandle {
   startupRestore: { setState(partial: Record<string, unknown>): void };
   /** Emit a backend event to the app's mocked listeners (terminal output, #4949). */
   emit(event: string, payload: unknown): Promise<void>;
+  /**
+   * End terminal tab `tabId`'s session as the backend does (#9140): emit
+   * `terminal-exit` for the session the tab is bound to, with the exit code
+   * (`null`, the default, for a dropped link) and the end cause (`"io_error"`,
+   * `"remote_closed"`, …). The terminal drops its session, so its input pauses
+   * and its cursor hides (#9117). Rejects when the tab has no session yet.
+   */
+  endSession(
+    tabId: string,
+    exit?: { code?: number | null; endCause?: string | null }
+  ): Promise<void>;
   /** Apply a theme setting (`"dark"`, `"light"`, …) without a settings round trip. */
   applyTheme(setting: string): void;
   /**
