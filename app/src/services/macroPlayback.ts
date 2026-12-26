@@ -218,6 +218,26 @@ export function getTerminalInputInjector(): TerminalInputInjector | null {
 }
 
 /**
+ * Wipes a terminal tab's screen, cursor line included, before its session's
+ * scrollback is repainted into it (a Reclaim of a session another desktop took
+ * over, #9029). Registered by the terminal registry next to the injector, so a
+ * toast's Reclaim clears the screen as the tab's own overlay does.
+ */
+export type TerminalWiper = (tabId: string) => void;
+
+let terminalWiper: TerminalWiper | null = null;
+
+/** Register (or clear, with `null`) the terminal wiper. */
+export function registerTerminalWiper(fn: TerminalWiper | null): void {
+  terminalWiper = fn;
+}
+
+/** The currently-registered terminal wiper, or `null` when none. */
+export function getTerminalWiper(): TerminalWiper | null {
+  return terminalWiper;
+}
+
+/**
  * Whether a terminal tab's session is attached and can take input through the
  * injector. A tab opened on a live session (a scheduled run's unattended
  * connect, #3527) needs a moment to mount before input can reach it.

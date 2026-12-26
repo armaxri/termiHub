@@ -31,6 +31,8 @@ import { useRunTargets } from "./useRunTargets";
 import { RUN_PREVIEW_STEPS, runPreview, stepCountText } from "./runPreview";
 import "./RunTargetsDialog.css";
 import { connectionStateWord } from "@/utils/connectionStateCopy";
+import { tf } from "@/i18n/catalog";
+import { runBlockReason, terminalRunBlock } from "@/store/slices/runRefusal";
 
 /** An automation the picker can run. */
 export interface RunPickerAutomation {
@@ -71,6 +73,20 @@ export interface RunTargetsDialogProps {
    * order) and whether several run at the same time.
    */
   onRun: (automationId: string, tabIds: string[], options: { parallel: boolean }) => void;
+}
+
+/**
+ * Why "This terminal" reaches no terminal, in the words a refused run's toast
+ * uses (#9029): "This terminal is not connected: Reconnecting."
+ */
+function activeNotLiveHint(active: RunTargetOptions["active"]): string {
+  const block = active ? terminalRunBlock(useAppStore.getState(), active.id) : null;
+  return block
+    ? runBlockReason(block, "This terminal")
+    : tf("automation.refused.reason", {
+        subject: "This terminal",
+        state: connectionStateWord("notConnected"),
+      });
 }
 
 /** The radio options the current tabs support, in a fixed order. */
@@ -263,7 +279,7 @@ export function RunTargetsDialog({
           ? choice.kind === "active"
             ? options.terminals.length === 0
               ? "No terminal is connected. Open one first."
-              : "This terminal is not connected."
+              : activeNotLiveHint(options.active)
             : "No live terminals in this choice."
           : null;
 

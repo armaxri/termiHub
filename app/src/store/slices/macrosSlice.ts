@@ -12,8 +12,6 @@ import type { AutomationRun } from "@/types/generated/AutomationRun";
 import type { Macro } from "@/types/macro";
 import { frontendLog } from "@/utils/frontendLog";
 
-import { currentSessionView, regionExited } from "../sessionBridge";
-
 import { runProgressToast } from "./runProgressToast";
 import { noticeRunFinished, ranInTerminal, terminalShower, watchingRun } from "./runFinishedNotice";
 import { stopRunningAutomation } from "@/utils/automationTabBadge";
@@ -24,6 +22,7 @@ import { filterConnectedTerminalTabIds } from "../tabQueries";
 import { automationToMacro, isMacroShaped } from "./automationViews";
 import { createTargetInjector, tallyMacroTargets, typedKeysResult } from "./macroFanout";
 import { toastFanoutSummary } from "./workflowFanout";
+import { refuseRun } from "./runRefusal";
 import {
   playAutomationKeys,
   playAutomationKeysOnTargets,
@@ -207,7 +206,7 @@ export const createMacrosSlice: StateCreator<AppState, [], [], MacrosSlice> = (s
     const targets = filterConnectedTerminalTabIds(get(), requested);
     const skipped = requested.length - targets.length;
     if (targets.length === 0) {
-      toast.error("None of the selected terminals are connected");
+      refuseRun(get, macro, requested);
       return null;
     }
     if (macro.steps.length === 0) {
@@ -370,17 +369,11 @@ export const createMacrosSlice: StateCreator<AppState, [], [], MacrosSlice> = (s
         return null;
       }
 
-      // Guard: only inject into a connected, non-exited terminal session.
+      // Guard: the one connected-terminal filter every run uses (#9029), so a
+      // connecting, reconnecting, ended or taken-over tab is never typed into.
       const tab = collectLiveTabs(state).find((t) => t.id === targetTabId);
-      if (
-        !tab ||
-        tab.contentType !== "terminal" ||
-        !tab.sessionId ||
-        // #2625: exited is region-only now the per-client `terminalExitedTabs` slice
-        // is deleted.
-        regionExited(currentSessionView()[targetTabId])
-      ) {
-        toast.error("The target terminal is not connected");
+      if (!tab || filterConnectedTerminalTabIds(state, [targetTabId]).length === 0) {
+        refuseRun(get, macro, [targetTabId]);
         return null;
       }
 
@@ -394,12 +387,15 @@ export const createMacrosSlice: StateCreator<AppState, [], [], MacrosSlice> = (s
       stopActivePlayback(tf("automation.stoppedBy", { name: macro.name }));
 
       const raw = getTerminalInputInjector();
-      // Each line it starts typing is marked in the terminal (#6021).
-      const injector = raw && markAutomationInput(raw, typingOf(macro, opts));
-      const inject: MacroInjector = (data) => {
-        if (!injector) return false;
-        return injector(targetTabId, data);
-      };
+      // Each line it starts typing is marked in the terminal (#6021). Every chunk
+      // re-checks the guard, as a run on several terminals does (#9029): a tab
+      // that drops or is taken over mid-run stops the run instead of reporting
+      // input the backend never accepted.
+      const targeted = createTargetInjector(
+        raw && markAutomationInput(raw, typingOf(macro, opts)),
+        (tabId) => filterConnectedTerminalTabIds(get(), [tabId]).length > 0
+      );
+      const inject: MacroInjector = (data) => targeted(targetTabId, data);
 
       const toastId = `macro-playback-${macroId}-${targetTabId}`;
       const total = macro.steps.length;

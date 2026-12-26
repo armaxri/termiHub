@@ -2313,6 +2313,13 @@ const en = {
   "localProcess.terminal": "Terminal",
   "localProcess.terminals": "Terminals",
   "localProcess.terminalsShared": "{terminals} (one answer for all of them)",
+  // A run refused because its terminal can't take input (#9029): its state in
+  // the tab mark's words, and that state's action.
+  "automation.refused.title": "Couldn't run “{name}”",
+  "automation.refused.reason": "{subject} is not connected: {state}.",
+  "automation.refused.noneConnected": "None of the selected terminals are connected.",
+  "automation.refused.show": "Show {title}",
+  "automation.refused.runOn": "Run on…",
   // Why a run stopped, in its History (#6042).
   "automation.stoppedBy": "“{name}” was started",
   "automation.stoppedHere": "“{name}” was started in this terminal",
