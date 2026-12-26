@@ -92,6 +92,33 @@ test("the tab menu shows the keys for its actions", async ({ page }) => {
   await shoot(page, "tab-menu");
 });
 
+test("the tab menu offers Reopen closed tab with its key after a close (#9149)", async ({
+  page,
+}) => {
+  await boot(page);
+  const ids = await page.evaluate(() => {
+    const store = window.__visual.store;
+    const local = { type: "local", config: {} };
+    const made = ["api", "build", "logs"].map(
+      (title) =>
+        store.getState().addTab(title, "local", local, { contentType: "terminal" }) as string
+    );
+    const logs = made[2];
+    const panelId = (store.getState().getAllPanels() as { id: string }[])[0].id;
+    store.getState().closeTab(logs, panelId);
+    return made;
+  });
+  await page.locator(`[data-testid="tab-${ids[1]}"]`).click({ button: "right" });
+  const item = page.locator("[data-testid=tab-context-reopen-closed]");
+  await expect(item).toContainText("Reopen closed tab");
+  await expect(shortcut(page, "tab-context-reopen-closed")).toHaveText(/T$/);
+  const close = await menuLabelLeft(page, "tab-context-close");
+  expect(await menuLabelLeft(page, "tab-context-reopen-closed")).toBeCloseTo(close, 0);
+  await shoot(page, "tab-menu-reopen");
+  await item.click();
+  await expect(page.locator("[role=tab]", { hasText: "logs" })).toHaveCount(1);
+});
+
 test("the tab-group chip menu shows the tab menu's icons and keys (#8362)", async ({ page }) => {
   await boot(page);
   const middle = await page.evaluate(() => {

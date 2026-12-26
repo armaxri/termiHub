@@ -1,67 +1,302 @@
 /**
- * The tabs that can be reopened (#6161): each closed terminal tab — by its X,
- * a shortcut, Close others, a panel or a tab group close — newest last, up to
+ * The tabs that can be reopened (#6161): each closed tab — by its X, a
+ * shortcut, Close others, a panel or a tab group close — newest last, up to
  * {@link CLOSED_TAB_LIMIT}. "Reopen closed tab" takes the newest; the undo
  * toast's Reopen takes its own tabs out, so neither reopens a tab twice.
+ *
+ * Every tab kind that can be opened again from its definition is kept
+ * (#9149): terminals, file editors (by path and connection, never an unsaved
+ * buffer), file browsers, remote desktops, network tools, transfer views,
+ * Settings and the log viewer. Each keeps where it was (panel, place, tab
+ * group), its colour and its pin. A tab that cannot come back leaves a marker
+ * instead, so Reopen says it cannot rather than reopening an older tab.
  */
-import type { ReopenTabPayload, TerminalTab } from "@/types/terminal";
+import { useSyncExternalStore } from "react";
+import type {
+  EditorTabMeta,
+  PanelNode,
+  ReopenTabOrigin,
+  ReopenTabPayload,
+  ReopenableTab,
+  TerminalTab,
+} from "@/types/terminal";
+import { getAllLeaves } from "@/utils/panelTree";
 
 /** How many closed tabs are remembered. */
 export const CLOSED_TAB_LIMIT = 20;
 
-let stack: ReopenTabPayload[] = [];
+/** A closed tab that cannot come back (#9149): Reopen names it instead. */
+export interface UnreopenableClosedTab {
+  title: string;
+  unreopenable: true;
+}
+
+/** One remembered close. */
+export type ClosedTabEntry = ReopenTabPayload | UnreopenableClosedTab;
+
+/** Whether `entry` is a marker for a tab that cannot come back. */
+export function isUnreopenable(entry: ClosedTabEntry): entry is UnreopenableClosedTab {
+  return "unreopenable" in entry;
+}
+
+let stack: readonly ClosedTabEntry[] = [];
+const listeners = new Set<() => void>();
+
+function commit(next: readonly ClosedTabEntry[]): void {
+  stack = next;
+  for (const listener of listeners) listener();
+}
+
+/**
+ * Remember a close. A marker for a tab that cannot come back stands only on
+ * top: the next close replaces it, so it never hides the tabs below for long.
+ */
+function push(entry: ClosedTabEntry): void {
+  const kept = stack.filter((e) => !isUnreopenable(e));
+  commit([...kept, entry].slice(-CLOSED_TAB_LIMIT));
+}
 
 /** Remember a closed tab; the oldest falls off past the limit. */
 export function recordClosedTab(payload: ReopenTabPayload | null): void {
   if (!payload) return;
-  stack = [...stack, payload].slice(-CLOSED_TAB_LIMIT);
+  push(payload);
 }
 
-/** Whether a closed tab can be reopened. */
+/**
+ * Remember the close of `tab` (#9149): what reopens it, or a marker when its
+ * kind cannot come back. A tab whose close undoes nothing (a persistent
+ * session's, one still waiting for its confirmation) leaves nothing.
+ */
+export function recordTabClose(
+  tab: ClosedTabSource,
+  place: { origin?: ReopenTabOrigin; color?: string } = {}
+): void {
+  const payload = reopenPayloadForTab(tab, place);
+  if (payload) {
+    push(payload);
+    return;
+  }
+  if (cannotReopen(tab)) push({ title: tab.title, unreopenable: true });
+}
+
+/** Whether there is a close to answer: a tab to reopen, or one that cannot be. */
 export function hasClosedTab(): boolean {
   return stack.length > 0;
 }
 
-/** Take the newest closed tab, or `null`. */
-export function takeLastClosedTab(): ReopenTabPayload | null {
+/** The newest close, without taking it, or `null`. */
+export function peekClosedTab(): ClosedTabEntry | null {
+  return stack[stack.length - 1] ?? null;
+}
+
+/** Take the newest close, or `null`. */
+export function takeLastClosedTab(): ClosedTabEntry | null {
   const last = stack[stack.length - 1] ?? null;
-  stack = stack.slice(0, -1);
+  if (last) commit(stack.slice(0, -1));
   return last;
+}
+
+/**
+ * Take the remembered closes of these ids out (reopened another way), and
+ * return them by id: the toast's Reopen restores the place they recorded.
+ */
+export function takeClosedTabs(
+  tabIds: readonly (string | undefined)[]
+): Map<string, ReopenTabPayload> {
+  const ids = new Set(tabIds.filter((id): id is string => !!id));
+  const taken = new Map<string, ReopenTabPayload>();
+  if (ids.size === 0) return taken;
+  const rest: ClosedTabEntry[] = [];
+  for (const entry of stack) {
+    if (!isUnreopenable(entry) && entry.closedTabId && ids.has(entry.closedTabId)) {
+      taken.set(entry.closedTabId, entry);
+    } else {
+      rest.push(entry);
+    }
+  }
+  if (taken.size > 0) commit(rest);
+  return taken;
 }
 
 /** Forget the closed tabs with these ids (reopened another way). */
 export function forgetClosedTabs(tabIds: readonly (string | undefined)[]): void {
-  const ids = new Set(tabIds.filter((id): id is string => !!id));
-  if (ids.size === 0) return;
-  stack = stack.filter((p) => !p.closedTabId || !ids.has(p.closedTabId));
+  takeClosedTabs(tabIds);
+}
+
+/** What "Reopen closed tab" runs; set by `reopenTab` when it loads. */
+let reopenHandler: (() => void) | null = null;
+
+/**
+ * Set what {@link reopenClosedTab} runs (#9149). `reopenTab` registers its
+ * reopen here, so a menu can offer it without importing the store.
+ */
+export function setReopenClosedTabHandler(handler: (() => void) | null): void {
+  reopenHandler = handler;
+}
+
+/** Run "Reopen closed tab", as its shortcut does (#9149). */
+export function reopenClosedTab(): void {
+  reopenHandler?.();
 }
 
 /** Forget every closed tab (tests). */
 export function resetClosedTabs(): void {
-  stack = [];
+  commit([]);
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/** The newest close, kept current as tabs close and reopen (#9149). */
+export function useNewestClosedTab(): ClosedTabEntry | null {
+  const entries = useSyncExternalStore(subscribe, () => stack);
+  return entries[entries.length - 1] ?? null;
+}
+
+/**
+ * Where tab `tabId` sits in `root` (#9149): its panel and place there, with
+ * the tab group given, and its colour from `tabColors`. `undefined` when the
+ * tab is not in `root`.
+ */
+export function closedTabPlace(
+  root: PanelNode,
+  tabId: string,
+  tabColors: Readonly<Record<string, string>>,
+  tabGroupId?: string | null
+): { origin?: ReopenTabOrigin; color?: string } {
+  const color = tabColors[tabId];
+  for (const leaf of getAllLeaves(root)) {
+    const index = leaf.tabs.findIndex((t) => t.id === tabId);
+    if (index < 0) continue;
+    return {
+      origin: { panelId: leaf.id, index, ...(tabGroupId ? { tabGroupId } : {}) },
+      ...(color ? { color } : {}),
+    };
+  }
+  return color ? { color } : {};
+}
+
+/** The fields of a live tab a close reads. */
+export type ClosedTabSource = Pick<
+  TerminalTab,
+  "title" | "connectionType" | "config" | "contentType" | "persistentConnectionId"
+> &
+  Partial<
+    Pick<
+      TerminalTab,
+      | "id"
+      | "pendingImportedConnection"
+      | "connectionId"
+      | "pinned"
+      | "editorMeta"
+      | "networkDiagnosticMeta"
+      | "transferViewMeta"
+    >
+  >;
+
+/** Kinds opened again from a connection; they connect once shown. */
+const CONNECTION_KINDS: ReadonlySet<string> = new Set(["remote-desktop", "file-browser"]);
+
+/** Kinds that hold nothing of their own: one opens again as it was. */
+const PLAIN_KINDS: ReadonlySet<string> = new Set(["settings", "log-viewer"]);
+
+/** Whether `tab` is a kind or state that cannot be opened again (#9149). */
+function cannotReopen(tab: ClosedTabSource): boolean {
+  if (tab.contentType === "terminal") return false;
+  if (CONNECTION_KINDS.has(tab.contentType)) return false;
+  return reopenableTab(tab) === null;
+}
+
+/** What reopens an editor: its file, never its buffer; `null` for a scratch buffer. */
+function reopenableEditorMeta(meta: EditorTabMeta | undefined): EditorTabMeta | null {
+  if (!meta || meta.scratch || !meta.filePath) return null;
+  if (!meta.isRemote) {
+    return {
+      filePath: meta.filePath,
+      isRemote: false,
+      ...(meta.permissions !== undefined ? { permissions: meta.permissions } : {}),
+    };
+  }
+  // A remote file of a saved connection opens again by that connection, as a
+  // restart does (#7070); otherwise on the session it was read from.
+  if (meta.connectionId) {
+    return { filePath: meta.filePath, isRemote: true, connectionId: meta.connectionId };
+  }
+  if (!meta.sessionBrowser) return null;
+  return {
+    filePath: meta.filePath,
+    isRemote: true,
+    sessionBrowser: meta.sessionBrowser,
+    ...(meta.sessionKey ? { sessionKey: meta.sessionKey } : {}),
+    ...(meta.permissions !== undefined ? { permissions: meta.permissions } : {}),
+  };
+}
+
+/** The non-terminal tab to open again, or `null` when its kind cannot come back. */
+function reopenableTab(tab: ClosedTabSource): ReopenableTab | null {
+  const base = {
+    sessionId: null,
+    title: tab.title,
+    connectionType: tab.connectionType,
+    contentType: tab.contentType,
+    config: tab.config,
+  };
+  if (CONNECTION_KINDS.has(tab.contentType)) {
+    if (tab.pendingImportedConnection) return null;
+    return {
+      ...base,
+      ...(tab.connectionId ? { connectionId: tab.connectionId } : {}),
+      connectOnShow: true,
+    };
+  }
+  if (PLAIN_KINDS.has(tab.contentType)) return base;
+  if (tab.contentType === "editor") {
+    const editorMeta = reopenableEditorMeta(tab.editorMeta);
+    return editorMeta ? { ...base, editorMeta } : null;
+  }
+  if (tab.contentType === "network-diagnostic") {
+    const meta = tab.networkDiagnosticMeta;
+    if (!meta) return null;
+    const { hasRun: _hasRun, edited: _edited, ...definition } = meta;
+    return { ...base, networkDiagnosticMeta: definition };
+  }
+  if (tab.contentType === "transfer-view") {
+    return tab.transferViewMeta ? { ...base, transferViewMeta: tab.transferViewMeta } : null;
+  }
+  return null;
 }
 
 /**
  * Build the {@link ReopenTabPayload} for a tab, or `null` when the tab cannot be
- * meaningfully reopened (non-terminal tabs, or tabs attached to a persistent
- * session — closing those only detaches, so there is nothing to undo).
+ * meaningfully reopened: a kind that cannot be opened again from its
+ * definition (#9149), or a tab attached to a persistent session — closing
+ * those only detaches, so there is nothing to undo. `place` is where it was
+ * and its colour, restored on reopen.
  */
 export function reopenPayloadForTab(
-  tab: Pick<
-    TerminalTab,
-    "title" | "connectionType" | "config" | "contentType" | "persistentConnectionId"
-  > &
-    Partial<Pick<TerminalTab, "id" | "pendingImportedConnection">>
+  tab: ClosedTabSource,
+  place: { origin?: ReopenTabOrigin; color?: string } = {}
 ): ReopenTabPayload | null {
-  if (tab.contentType !== "terminal") return null;
   if (tab.persistentConnectionId) return null;
   // A tab that waited for its connection to be confirmed never ran it here:
   // reopening must not connect it unasked (#6065).
   if (tab.pendingImportedConnection) return null;
+  let reopened: ReopenableTab | undefined;
+  if (tab.contentType !== "terminal") {
+    const built = reopenableTab(tab);
+    if (!built) return null;
+    reopened = built;
+  }
   return {
     title: tab.title,
     connectionType: tab.connectionType,
     config: tab.config,
     ...(tab.id ? { closedTabId: tab.id } : {}),
+    ...(reopened ? { tab: reopened } : {}),
+    ...(place.origin ? { origin: place.origin } : {}),
+    ...(place.color ? { color: place.color } : {}),
+    ...(tab.pinned ? { pinned: true } : {}),
   };
 }

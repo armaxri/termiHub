@@ -109,6 +109,39 @@ for (const [width, height] of [
   }
 }
 
+test.describe("empty split panel Reopen closed tab (#9149)", () => {
+  test.use({ viewport: { width: 800, height: 600 } });
+
+  test("names the closed tab, fits the card and reopens it in its own panel", async ({ page }) => {
+    await bootEmptySplit(page, 1);
+    await page.evaluate(() => {
+      const store = window.__visual.store;
+      const local = { type: "local", config: {} };
+      const left = (store.getState().getAllPanels() as { id: string }[])[0].id;
+      const id = store.getState().addTab("a-long-build-server-name", "local", local, {
+        contentType: "terminal",
+        panelId: left,
+      }) as string;
+      store.getState().closeTab(id, left);
+    });
+    const panel = page.locator("[data-testid=empty-panel-state]");
+    const card = panel.locator(".ui-empty--card");
+    const reopen = panel.locator("[data-testid=empty-window-reopen-closed]");
+    await expect(reopen).toHaveText("Reopen “a-long-build-server-name”");
+    await expectInside(reopen, card);
+    await settle(page);
+    await page.screenshot({
+      path: join(SCREENS, "empty-split-panel", "reopen-closed-tab--800x600.png"),
+    });
+    await reopen.click();
+    // It went back to the left panel it closed from; the right one stays empty.
+    await expect(page.locator("[data-testid=empty-panel-state]")).toHaveCount(1);
+    await expect(page.locator("[role=tab]", { hasText: "a-long-build-server-name" })).toHaveCount(
+      1
+    );
+  });
+});
+
 test.describe("empty split panel Close panel (#7058)", () => {
   test.use({ viewport: { width: 800, height: 600 } });
 

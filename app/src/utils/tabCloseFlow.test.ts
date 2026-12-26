@@ -130,8 +130,8 @@ describe.each(TRIGGERS)("close decision — %s trigger", (trigger) => {
     requestTabClose(settingsTab(), PANEL, trigger);
     expect(closeTab).toHaveBeenCalledWith("settings", PANEL);
     expect(pending()).toEqual({ session: null, detach: null, shortcut: null });
-    // Nothing reconnectable to offer.
-    expect(toastInfo).not.toHaveBeenCalled();
+    // Settings can be opened again, so its close offers Reopen (#9149).
+    expect(toastInfo).toHaveBeenCalledWith("Closed “Settings”", expect.anything());
   });
 
   it("a persistent session gets the background notice, never the live-session warning", () => {
