@@ -8,6 +8,7 @@
 //!
 //! ```
 //! use termihub_core::connection::shared_fields::starting_directory;
+//! use termihub_core::connection::placeholder::example_placeholder;
 //! use termihub_core::connection::SettingsField;
 //!
 //! let field = SettingsField {
