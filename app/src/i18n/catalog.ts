@@ -651,6 +651,8 @@ const en = {
   "kbdInteractive.retry": "That answer was not accepted. Try again.",
   // The server asked new questions after an accepted round.
   "kbdInteractive.step": "Step {n}",
+  // Why Continue is off: an empty answer would spend a sign-in attempt (#9316).
+  "kbdInteractive.emptyReason": "Answer every field to continue.",
 
   // ── SSH host-key prompt: a host known under another key type (#7768) ─────
   // OpenSSH's "keys of a different type are already known for this host":
