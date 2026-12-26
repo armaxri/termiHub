@@ -4,11 +4,35 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import type { AgentAddressesResult } from "@/types/generated/AgentAddressesResult";
+import type { ListFolder } from "@/types/generated/ListFolder";
 import { EmbeddedServerConfig, NetworkInterface, ServerActivity } from "@/types/embeddedServer";
 
 /** Add or update an embedded server configuration. */
 export async function saveEmbeddedServer(config: EmbeddedServerConfig): Promise<void> {
   await invoke("save_embedded_server", { config });
+}
+
+/** Store the user's order of the file servers: the full id order (#9278). */
+export async function reorderEmbeddedServers(serverIds: string[]): Promise<void> {
+  await invoke("reorder_embedded_servers", { serverIds });
+}
+
+/** Store the whole folder list of the file servers (#9278). */
+export async function saveEmbeddedServerFolders(folders: ListFolder[]): Promise<void> {
+  await invoke("save_embedded_server_folders", { folders });
+}
+
+/** Delete a file-server folder; what is in it moves to its parent (#9278). */
+export async function deleteEmbeddedServerFolder(folderId: string): Promise<void> {
+  await invoke("delete_embedded_server_folder", { folderId });
+}
+
+/** Put file servers into a folder; `null` is the top level (#9278). */
+export async function moveEmbeddedServersToFolder(
+  serverIds: string[],
+  folderId: string | null
+): Promise<void> {
+  await invoke("move_embedded_servers_to_folder", { serverIds, folderId });
 }
 
 /** Delete an embedded server configuration by ID. */

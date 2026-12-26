@@ -1,7 +1,9 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use termihub_core::util::list_folders::{self, ListFolder};
 use termihub_core::util::quote_name::quote_name;
+use termihub_core::util::reorder::reorder_by_ids;
 
 use anyhow::{Context, Result};
 use chrono::{DateTime, Local};
@@ -525,7 +527,11 @@ impl<R: Runtime> TunnelManager<R> {
     /// loads the file on a mock app (#5313). The caller reports
     /// `loaded.warnings` first; they are not kept on the manager.
     pub fn from_loaded(app_handle: &AppHandle<R>, loaded: LoadedTunnels) -> Self {
-        let LoadedTunnels { storage, store, .. } = loaded;
+        let LoadedTunnels {
+            storage, mut store, ..
+        } = loaded;
+        // A hand-edited folder list cannot hide a tunnel or loop (#9278).
+        list_folders::repair_loaded(&mut store.folders, &mut store.tunnels);
         let tasks = AppTasks::for_app(app_handle);
         // Stops agents owed before the app ended are sent again (#6051).
         let hosted = HostedServices::stored(storage.owed_stops_path());
@@ -555,6 +561,15 @@ impl<R: Runtime> TunnelManager<R> {
             .lock()
             .map_err(|e| TerminalError::TunnelError(format!("Lock error: {}", e)))?;
         Ok(store.tunnels.clone())
+    }
+
+    /// Whether the user has put the tunnels in an order of their own (#9278);
+    /// until then the sidebar shows them by name.
+    pub fn user_order(&self) -> bool {
+        self.tunnel_configs
+            .lock()
+            .map(|store| store.user_order)
+            .unwrap_or(false)
     }
 
     /// The id of the companion tunnel linked to `parent_id`, if a chained
@@ -602,6 +617,85 @@ impl<R: Runtime> TunnelManager<R> {
         if moved {
             self.stop_tunnel(&id)?;
         }
+        Ok(())
+    }
+
+    /// Put the tunnels in the order of `ids`, the user's order in the Services
+    /// sidebar (#9278), and persist it. From then on the list shows the stored
+    /// order; tunnels not named keep their order after the named ones.
+    pub fn reorder_tunnels(&self, ids: &[String]) -> Result<(), TerminalError> {
+        self.update_store(|next| {
+            let moved = reorder_by_ids(&mut next.tunnels, ids, |t| t.id.as_str());
+            let first = !next.user_order;
+            next.user_order = true;
+            moved || first
+        })
+    }
+
+    /// The folders of the Services list's tunnels (#9278), in sibling order.
+    pub fn folders(&self) -> Vec<ListFolder> {
+        self.tunnel_configs
+            .lock()
+            .map(|store| store.folders.clone())
+            .unwrap_or_default()
+    }
+
+    /// Store the whole folder list (#9278): created, renamed, moved, sorted or
+    /// opened and closed folders. A list that does not hold together is refused
+    /// with the reason; a tunnel whose folder is no longer in it moves to the
+    /// top level.
+    pub fn save_folders(&self, folders: Vec<ListFolder>) -> Result<(), TerminalError> {
+        self.try_update_store(|next| {
+            list_folders::replace_folders(&mut next.folders, &mut next.tunnels, folders)
+                .map(|()| true)
+        })
+    }
+
+    /// Delete a folder; what is in it moves to its parent (#9278).
+    pub fn delete_folder(&self, folder_id: &str) -> Result<(), TerminalError> {
+        self.try_update_store(|next| {
+            list_folders::delete_folder(&mut next.folders, &mut next.tunnels, folder_id)
+                .map(|()| true)
+        })
+    }
+
+    /// Put tunnels into a folder (`None` = the top level) (#9278).
+    pub fn move_to_folder(
+        &self,
+        ids: &[String],
+        folder_id: Option<&str>,
+    ) -> Result<(), TerminalError> {
+        self.try_update_store(|next| {
+            list_folders::move_to_folder(&next.folders, &mut next.tunnels, ids, folder_id)
+        })
+    }
+
+    /// Apply `change` to a copy of the store and persist it when it says it
+    /// changed something; memory is updated only after the write succeeded.
+    fn update_store(
+        &self,
+        change: impl FnOnce(&mut TunnelStore) -> bool,
+    ) -> Result<(), TerminalError> {
+        self.try_update_store(|next| Ok(change(next)))
+    }
+
+    /// [`Self::update_store`] for a change that can be refused, with the reason.
+    fn try_update_store(
+        &self,
+        change: impl FnOnce(&mut TunnelStore) -> Result<bool, String>,
+    ) -> Result<(), TerminalError> {
+        let mut store = self
+            .tunnel_configs
+            .lock()
+            .map_err(|e| TerminalError::TunnelError(format!("Lock error: {}", e)))?;
+        let mut next = store.clone();
+        if !change(&mut next).map_err(TerminalError::TunnelError)? {
+            return Ok(());
+        }
+        self.storage
+            .save(&next)
+            .map_err(|e| TerminalError::TunnelError(format!("Failed to save tunnels: {}", e)))?;
+        *store = next;
         Ok(())
     }
 
@@ -3769,6 +3863,7 @@ mod tests {
             start_with_connection: false,
             reconnect_on_disconnect: false,
             companion_of: companion_of.map(str::to_string),
+            folder_id: None,
             extra: Default::default(),
         }
     }
@@ -4253,3 +4348,7 @@ mod agent_tests;
 #[cfg(test)]
 #[path = "tunnel_manager_desktop_tests.rs"]
 mod desktop_tests;
+
+#[cfg(test)]
+#[path = "tunnel_manager_order_tests.rs"]
+mod order_tests;

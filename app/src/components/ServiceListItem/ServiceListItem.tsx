@@ -25,6 +25,7 @@ import {
   EditMenuItem,
   MenuItem,
   MenuSeparator,
+  MoveMenuItems,
   RenameMenuItem,
   StatusDot,
   StopIcon,
@@ -66,6 +67,9 @@ import {
   type ServiceNextStepId,
 } from "@/utils/serviceModel";
 import { RowReasonLine } from "@/components/Sidebar/RowReasonLine";
+import { MoveToFolderSubmenu } from "@/components/Sidebar/MoveToFolderSubmenu";
+import type { ReorderRow } from "@/hooks/useListReorder";
+import type { FolderMoveTarget } from "@/utils/connectionKeyboardMove";
 import { serviceRowTestIds, type ServiceReasonStepId } from "./serviceRowTestIds";
 import { serviceRowReason } from "./serviceRowReason";
 import { serviceRowTooltip, type ServiceKindTooltip } from "./serviceRowTooltip";
@@ -109,6 +113,27 @@ export interface ServiceListItemProps {
   rename?: InlineRenameInputProps;
   /** It was just saved from its editor: the shared just-saved mark (#8029). */
   justSaved?: boolean;
+  /** The shared reorder row, in a list with a user order (#9278). */
+  reorder?: ReorderRow;
+  /** Where its menu moves it: Move to folder, Move up and down (#9278). */
+  place?: ServiceRowPlace;
+}
+
+/**
+ * The menu moves of a row in the user's order (#9278): the shared "Move to
+ * folder ▸" and Move up / Move down, as an automation's row has them.
+ */
+export interface ServiceRowPlace {
+  /** Whether it can move one row up (`-1`) or down (`1`) among its folder's rows. */
+  canMove: (delta: -1 | 1) => boolean;
+  /** Move it one row up or down and store the order. */
+  onMove: (delta: -1 | 1) => void;
+  /** The folder it shows in (`null` = the top level of its group). */
+  folderId?: string | null;
+  /** Its group's folders by their path; none without folders. */
+  folderTargets?: readonly FolderMoveTarget[];
+  /** Put it into a folder of its group (`null` = the top level). */
+  onMoveToFolder?: (folderId: string | null) => void;
 }
 
 const ICONS: Record<ServiceActionId, LucideIcon> = {
@@ -320,6 +345,8 @@ export function ServiceListItem({
   onRename,
   rename,
   justSaved = false,
+  reorder,
+  place,
 }: ServiceListItemProps) {
   const ids = serviceRowTestIds(model.kind, model.id);
   const { address } = model;
@@ -503,7 +530,18 @@ export function ServiceListItem({
             <DuplicateMenuItem key={action.id} onSelect={select} testId={testId("duplicate")} />
           );
         case "delete":
-          return <DeleteMenuItem key={action.id} onSelect={select} testId={testId("delete")} />;
+          return (
+            <MenuEntry key={action.id} separated={separated}>
+              {place && (
+                <PlaceMenuItems
+                  place={place}
+                  prefix={`${model.kind === "tunnel" ? "tunnel" : "server"}-${menu === "context" ? "ctx" : "more"}-move`}
+                  id={model.id}
+                />
+              )}
+              <DeleteMenuItem onSelect={select} testId={testId("delete")} />
+            </MenuEntry>
+          );
         default:
           return (
             <MenuEntry key={action.id} separated={separated}>
@@ -574,6 +612,7 @@ export function ServiceListItem({
       ariaLabel={[model.name, model.stateLabel].join(", ")}
       rowProps={{ ...rowProps, "aria-keyshortcuts": shortcuts || rowProps["aria-keyshortcuts"] }}
       justSaved={justSaved}
+      reorder={reorder}
       indentPx={treeItemPaddingLeft(Math.max(0, level - 2))}
       wrapperTestId={ids.wrapperTestId}
       siblingNames={siblingNames}
@@ -602,6 +641,37 @@ export function ServiceListItem({
         testId={ids.reasonLineTestId}
         stepsTestId={ids.reasonStepsTestId}
         stepTestId={ids.reasonStepTestId}
+      />
+    </>
+  );
+}
+
+/** The row menu's moves (#9278), the shared items every user-ordered list has. */
+function PlaceMenuItems({
+  place,
+  prefix,
+  id,
+}: {
+  place: ServiceRowPlace;
+  /** Test hooks: `<prefix>-folder-<id>` and `<prefix>-up-<id>` / `<prefix>-down-<id>`. */
+  prefix: string;
+  id: string;
+}) {
+  return (
+    <>
+      {place.onMoveToFolder && place.folderTargets && (
+        <MoveToFolderSubmenu
+          currentFolderId={place.folderId ?? null}
+          targets={place.folderTargets}
+          onMove={place.onMoveToFolder}
+          testIdPrefix={`${prefix}-folder-${id}`}
+        />
+      )}
+      <MoveMenuItems
+        onMove={place.onMove}
+        canMoveUp={place.canMove(-1)}
+        canMoveDown={place.canMove(1)}
+        testIdOf={(direction) => `${prefix}-${direction}-${id}`}
       />
     </>
   );

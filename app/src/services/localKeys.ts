@@ -151,6 +151,17 @@ export const LOCAL_KEY_CONTEXTS: readonly LocalKeyContext[] = [
       },
       { id: "edit", keys: ["Enter"], action: "Edit the service" },
       { id: "delete", keys: ["Delete"], action: "Delete the service" },
+      // Each group's order and folders (#9278).
+      {
+        id: "reorder",
+        keys: ["Mod+Shift+ArrowUp", "Mod+Shift+ArrowDown"],
+        action: "Move the service, or a folder, up or down within its group",
+      },
+      {
+        id: "expand",
+        keys: ["ArrowLeft", "ArrowRight"],
+        action: "Close or open a folder; from a service in a folder, go to the folder",
+      },
     ],
   },
   {

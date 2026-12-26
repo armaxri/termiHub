@@ -1082,6 +1082,16 @@ Retry, **Copy address**, **Open in browser**, **Activity**, **Edit**, **Restart*
 **Duplicate**, **Delete**. **Stop all services** ends everything the view lists; when two or more
 run it first asks, saying how many stop and listing the ones someone is connected to.
 
+Each group keeps the order you give it: drag a row onto another of its group, press
+Ctrl/Cmd+Shift+Up/Down, or choose **Move up** / **Move down** in the row's menu. Each group also
+has folders, which work as connection and automation folders do: **New ▾ ▸ Folder for SSH
+tunnels** or **Folder for file servers** creates one, F2 renames it, and you drag services into
+it or use **Move to folder** in the row's menu. Folders nest, open and close with the arrow keys
+and remember it, and the toolbar's **⋯** has **Collapse all**, **Expand all** and **Sort by
+name**. Deleting a folder asks first, can be undone, and moves what it held a level up. A service
+stays in its own group, and the services of an offline agent stay under its line at the group's
+end. To see only the services that need a look, press a count above the list.
+
 ## Automations
 
 An automation types into a terminal for you: a recording of what you typed, or steps you put

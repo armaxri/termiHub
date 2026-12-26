@@ -128,6 +128,8 @@ mod tests {
 
         let good = TunnelStore {
             version: "1".to_string(),
+            user_order: false,
+            folders: Vec::new(),
             extra: Default::default(),
             tunnels: vec![TunnelConfig {
                 description: None,
@@ -145,6 +147,7 @@ mod tests {
                 start_with_connection: false,
                 reconnect_on_disconnect: false,
                 companion_of: None,
+                folder_id: None,
                 extra: Default::default(),
             }],
         };

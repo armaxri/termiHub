@@ -36,6 +36,15 @@ const FOLDERED_LISTS: { name: string; files: string[] }[] = [
     ],
   },
   {
+    name: "Services",
+    files: [
+      "components/ServicesSidebar/ServicesSidebar.tsx",
+      "components/ServicesSidebar/ServiceFolderNode.tsx",
+      "components/ServicesSidebar/useServiceFolders.ts",
+      "utils/serviceRows.ts",
+    ],
+  },
+  {
     name: "Agent connections",
     files: [
       "components/Sidebar/AgentNode/AgentFolderNode.tsx",
@@ -70,7 +79,11 @@ const SHARED_WORDS: { text: RegExp; owner: string }[] = [
   { text: /Collapse all folders/, owner: "components/Sidebar/FolderTreeMenu.tsx" },
 ];
 
-const SIDEBAR_DIRS = ["components/Sidebar", "components/AutomationSidebar"];
+const SIDEBAR_DIRS = [
+  "components/Sidebar",
+  "components/AutomationSidebar",
+  "components/ServicesSidebar",
+];
 
 function sourceFiles(dir: string): string[] {
   const out: string[] = [];
@@ -95,6 +108,19 @@ describe("one folder tree (#7907)", () => {
     const source = read("components/AutomationSidebar/useAutomationTree.ts");
     for (const helper of ["flattenFolderTree", "filterFolderTree", "withoutHiddenFolders"]) {
       expect(source).toContain(helper);
+    }
+  });
+
+  it("Services builds its groups' trees with the shared tree helpers (#9278)", () => {
+    const source = read("utils/serviceRows.ts");
+    for (const helper of ["flattenFolderTree", "filterFolderTree", "withoutHiddenFolders"]) {
+      expect(source).toContain(helper);
+    }
+  });
+
+  it("every foldered list's store goes through the one folder store half (#9278)", () => {
+    for (const slice of ["automationFolders.ts", "tunnelSlice.ts", "embedded-serversSlice.ts"]) {
+      expect(read(`store/slices/${slice}`)).toMatch(/folderListActions</);
     }
   });
 

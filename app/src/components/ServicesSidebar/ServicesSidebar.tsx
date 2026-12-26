@@ -1,9 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type React from "react";
-import { Play, Plus, Server } from "lucide-react";
+import { FolderPlus, Play, Plus, Server } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
-import { ServiceCounts } from "@/components/ServiceListItem";
+import { ServiceCounts, type ServiceRowPlace } from "@/components/ServiceListItem";
+import { ReorderList } from "@/components/ui/ReorderList";
+import type { ReorderRow } from "@/hooks/useListReorder";
 import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
+import { folderTreeMenuEntries } from "@/components/Sidebar/FolderTreeMenu";
+import { InlineFolderInput } from "@/components/Sidebar/InlineFolderInput";
+import { handleFolderTreeKey, type FolderTreeKeyNode } from "@/hooks/folderTreeKeys";
+import { useFolderRename } from "@/hooks/useFolderRename";
+import { reorderShortcutDelta } from "@/hooks/useListReorder";
 import { SidebarSectionHeader } from "@/components/Sidebar/SidebarSectionHeader";
 import { useSidebarSections } from "@/components/Sidebar/sidebarSections";
 import {
@@ -61,6 +68,8 @@ import {
   type GroupRow,
   type ServiceRow,
 } from "@/utils/serviceRows";
+import { ServiceFolderNode } from "./ServiceFolderNode";
+import { useServiceFolders } from "./useServiceFolders";
 import { findCompanion, isCompanionRedundant } from "@/utils/tunnelChain";
 import { EmbeddedServerItem } from "./EmbeddedServerItem";
 import { newServiceGroups, type NewServiceEntry } from "./newServiceEntries";
@@ -68,6 +77,9 @@ import { GROUP_LABEL, pairStatusOf, useServiceEntries } from "./useServiceEntrie
 import { keepEmbeddedServerRunning } from "@/services/embeddedServerApi";
 import { useServicesView } from "./servicesView";
 import { TunnelListItem } from "./TunnelListItem";
+import { ServiceReorderRow } from "./ServiceReorderRow";
+import { SERVICE_REORDER_TYPE, useServiceTree } from "./useServiceTree";
+import { SERVICE_FOLDER_DRAG_TYPE } from "./useServiceFolders";
 import { useFileServerActions } from "./useFileServerActions";
 import { useTunnelActions } from "./useTunnelActions";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -103,10 +115,10 @@ function serviceGroupIdOf(key: string): string | undefined {
  * find, run, change and make one. It replaces the SSH tunnels and the file
  * servers' sidebar.
  *
- * Two groups in a fixed order; in each the rows that need a look come first, and
- * those of an offline agent stand under one line of it at the group's end, which
- * opens and closes as a group does (#9279). While the pointer or the
- * focus is in the list, no row changes its place.
+ * Two groups in a fixed order, each in the user's order with its own folders
+ * (#9278); the services of an offline agent stand under one line of it at the
+ * group's end, which opens and closes as a group does (#9279). Nothing moves by
+ * state: the counts above the list show only the services that need a look.
  */
 export function ServicesSidebar() {
   const tunnels = useAppStore((s) => s.tunnels);
@@ -155,13 +167,27 @@ export function ServicesSidebar() {
   const [query, setQuery] = useState("");
   const [only, setOnly] = useState<ServiceHealth | null>(null);
 
-  const { held, holdProps, show: keepShown } = useHeldOrder();
-  const rows = useMemo(
-    () => serviceRows({ entries, query, only, closed, held }),
-    [entries, query, only, closed, held]
-  );
   const filter = activeFilter(entries, only);
   const searching = query.trim() !== "";
+  // Each group's folders (#9278): what was asked for shows open, so a search
+  // or a chip leaves nothing to open or close.
+  const folderTree = useServiceFolders(searching || filter !== null);
+  /** Where the new-folder input shows; none while `undefined`. */
+  const [creatingIn, setCreatingIn] = useState<
+    { kind: ServiceKind; parentId: string | null } | undefined
+  >(undefined);
+  const rows = useMemo(
+    () =>
+      serviceRows({
+        entries,
+        query,
+        only,
+        closed,
+        folders: folderTree.folders,
+        hiddenFolders: folderTree.hidden,
+      }),
+    [entries, query, only, closed, folderTree.folders, folderTree.hidden]
+  );
   // The group lines and the status bar say how many run, so the counts above
   // the list do not say it a third time (#6320, #6342): they are the problems
   // that need a look, and pressing one shows only those rows. "Running" stays
@@ -170,8 +196,8 @@ export function ServicesSidebar() {
     (count) => count.id !== "running" || filter === "running"
   );
   const showCounts = !searching && counts.length > 0;
-  useEffect(() => keepShown(rows.map(serviceRowKey)), [rows, keepShown]);
 
+  const toggleFolder = folderTree.toggle;
   const editService = useCallback(
     (kind: ServiceKind, id: string) =>
       kind === "tunnel" ? tunnelActions.edit(id) : serverActions.edit(id),
@@ -184,15 +210,18 @@ export function ServicesSidebar() {
           return toggleGroup(row.id);
         case "agent":
           return void connectAgent(row.agentId);
+        case "folder":
+          return toggleFolder(row.kind, row.folder.id);
         case "service":
           return editService(row.entry.model.kind, row.entry.model.id);
       }
     },
-    [toggleGroup, connectAgent, editService]
+    [toggleGroup, connectAgent, editService, toggleFolder]
   );
   // F2 and the row menu's Rename rename a tunnel or file server in place
   // (#7908). Its name is not part of what runs, so a running one keeps going.
   const saveTunnel = useAppStore((s) => s.saveTunnel);
+  const reorderTunnels = useAppStore((s) => s.reorderTunnels);
   const saveEmbeddedServer = useAppStore((s) => s.saveEmbeddedServer);
   const renaming = useInlineRename({
     rename: async (key, name) => {
@@ -216,14 +245,87 @@ export function ServicesSidebar() {
   });
   // The rows' names side by side: the shared cut keeps what parts them (#8114).
   const serviceNames = useSiblingNames(
-    rows.flatMap((row) => (row.type === "service" ? [row.entry.model.name] : []))
+    rows.flatMap((row) =>
+      row.type === "service"
+        ? [row.entry.model.name]
+        : row.type === "folder"
+          ? [row.folder.name]
+          : []
+    )
   );
+  // A folder's inline name, the one every folder tree has (#9278).
+  const folderIndex = (id: string) =>
+    rows.findIndex((row) => row.type === "folder" && row.folder.id === id);
+  const tunnelFolderRename = useFolderRename({
+    folders: folderTree.folders.tunnel,
+    updateFolder: folderTree.actions.tunnel.update,
+    getNodeIndex: folderIndex,
+    focusRow: (index) => nav.focusRow(index),
+  });
+  const serverFolderRename = useFolderRename({
+    folders: folderTree.folders.fileServer,
+    updateFolder: folderTree.actions.fileServer.update,
+    getNodeIndex: folderIndex,
+    focusRow: (index) => nav.focusRow(index),
+  });
+  const folderRename = { tunnel: tunnelFolderRename, fileServer: serverFolderRename };
+  /** Show the new-folder input in a group (its top, or a folder), opening what holds it. */
+  const startNewFolder = (kind: ServiceKind, parentId: string | null = null) => {
+    setQuery("");
+    setOnly(null);
+    if (closed.has(kind)) toggleGroup(kind);
+    setCreatingIn({ kind, parentId });
+  };
+  // The user's order within each group (#9278): drag, the move keys and the
+  // menu's Move up / down, as in every list with a user order.
+  const tree = useServiceTree(rows);
   const nav = useFlatRovingNav<ServiceRow, HTMLElement>(rows, rowLabel, activate, {
     onRename: (row) => {
       if (row.type === "service")
         renaming.start(serviceItemKey(row.entry.model.kind, row.entry.model.id));
+      if (row.type === "folder") folderRename[row.kind].start(row.folder.id);
+    },
+    onDelete: (row) => {
+      if (row.type === "folder") folderTree.requestDelete(row.kind, row.folder.id);
+    },
+    onMove: (row, delta) => {
+      if (row.type === "service") tree.move(row, delta);
     },
   });
+  // A moved folder keeps focus by its id: its rows move with it (#9278).
+  const refocusFolderRef = useRef<string | null>(null);
+  useEffect(() => {
+    const id = refocusFolderRef.current;
+    if (id === null) return;
+    const index = folderIndex(id);
+    if (index < 0) return;
+    refocusFolderRef.current = null;
+    nav.focusRow(index);
+  });
+  /** The folder keys of every folder tree, then the list's own (#9278). */
+  const onListKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
+    const target = e.target as HTMLElement;
+    const index = Number(target.dataset?.rovingIndex);
+    const row = target.getAttribute("role") === "treeitem" ? rows[index] : undefined;
+    const inFolder = row?.type === "folder" || (row?.type === "service" && Boolean(row.folderId));
+    if (row && e.currentTarget.contains(target) && inFolder) {
+      const nodes = rows.map(folderKeyNode);
+      const toggleFolder = (id: string) => {
+        const folder = rows.find((r) => r.type === "folder" && r.folder.id === id);
+        if (folder?.type === "folder") folderTree.toggle(folder.kind, id);
+      };
+      if (handleFolderTreeKey(e, { nodes, index, toggleFolder, focusRow: nav.focusRow })) return;
+      const delta = row.type === "folder" ? reorderShortcutDelta(e) : null;
+      if (row.type === "folder" && delta !== null) {
+        e.preventDefault();
+        e.stopPropagation();
+        refocusFolderRef.current = row.folder.id;
+        folderTree.moves[row.kind].moveBy(row.folder.id, delta);
+        return;
+      }
+    }
+    nav.onKeyDown(e);
+  };
 
   const noConnection = !context.connections.some(({ config }) => config.type === "ssh");
   const groups = useMemo(() => newServiceGroups(), []);
@@ -281,16 +383,30 @@ export function ServicesSidebar() {
       ),
     [keepTunnelRunning]
   );
-  const menu = groups.flatMap(({ id, label, entries: items }): ToolbarMenuEntry[] => [
-    { type: "label", id: `label-${id}`, label },
-    ...items.map((entry) => ({
-      id: entry.id,
-      label: <NewEntryLabel entry={entry} />,
-      icon: <entry.icon size={ICON_SIZE.sm} />,
-      onSelect: entry.open,
-      testId: `service-new-${entry.id}`,
+  const menu: ToolbarMenuEntry[] = [
+    ...groups.flatMap(({ id, label, entries: items }): ToolbarMenuEntry[] => [
+      { type: "label", id: `label-${id}`, label },
+      ...items.map((entry) => ({
+        id: entry.id,
+        label: <NewEntryLabel entry={entry} />,
+        icon: <entry.icon size={ICON_SIZE.sm} />,
+        onSelect: entry.open,
+        testId: `service-new-${entry.id}`,
+      })),
+    ]),
+    // A folder of each group (#9278), as every foldered list's New has one.
+    { type: "label", id: "label-folder", label: t("service.new.group.folder") },
+    ...(["tunnel", "fileServer"] as const).map((kind) => ({
+      id: `folder-${kind}`,
+      label: t(kind === "tunnel" ? "service.new.folder.tunnel" : "service.new.folder.fileServer"),
+      icon: <FolderPlus size={ICON_SIZE.sm} />,
+      onSelect: () => startNewFolder(kind),
+      // The name field opens once the menu has closed, or its focus return
+      // would blur and so cancel it (#5323).
+      afterClose: true,
+      testId: `service-new-folder-${kind}`,
     })),
-  ]);
+  ];
 
   const tunnelRow = (row: ServiceRow & { type: "service" }, props: ServiceRowProps) => {
     const tunnel = tunnels.find((item) => item.id === row.entry.model.id);
@@ -375,6 +491,20 @@ export function ServicesSidebar() {
             testId: "services-open-connections",
           },
         ]}
+        // Collapse / Expand all and Sort, as in every foldered list (#9278).
+        menuEntries={folderTreeMenuEntries({
+          testIdPrefix: "services-list",
+          hasFolders: folderTree.folders.tunnel.length + folderTree.folders.fileServer.length > 0,
+          onCollapseAll: () => {
+            setQuery("");
+            folderTree.setAllExpanded(false);
+          },
+          onExpandAll: () => {
+            setQuery("");
+            folderTree.setAllExpanded(true);
+          },
+          onSortByName: folderTree.sortTopByName,
+        })}
         overflowLabel={t("service.more")}
         overflowTestId="services-more"
       />
@@ -444,59 +574,136 @@ export function ServicesSidebar() {
               data-testid="services-list"
               role="tree"
               aria-label={t("service.list")}
-              onKeyDown={nav.onKeyDown}
-              {...holdProps}
+              onKeyDown={onListKeyDown}
             >
-              {rows.map((row, index) => {
-                // A header has no row keys; a service row takes them with `getRowProps`.
-                const { ref, "aria-keyshortcuts": _rowKeys, ...item } = nav.getItemProps(index);
-                const key = serviceRowKey(row);
-                switch (row.type) {
-                  case "group":
-                    return (
-                      <GroupHeader
-                        key={key}
-                        row={row}
-                        countsAbove={showCounts && row.models.length === models.length}
-                        onToggle={() => toggleGroup(row.id)}
-                        rowRef={ref}
-                        rowProps={item}
-                      />
-                    );
-                  case "agent":
-                    return (
-                      <AgentHeader
-                        key={key}
-                        row={row}
-                        onToggle={() => toggleGroup(row.id)}
-                        onConnect={async () => {
-                          await connectAgent(row.agentId);
-                        }}
-                        onKeepAll={keepAll}
-                        rowProps={{ ref, ...item, "aria-level": 2 }}
-                      />
-                    );
-                  case "service": {
-                    const level = serviceRowLevel(row);
-                    const { kind, id, name } = row.entry.model;
-                    const props = {
-                      rowProps: { ...nav.getRowProps(index), "aria-level": level },
-                      siblingNames: serviceNames,
-                      searchHit: searchHit(serviceSearchFields(row.entry), query),
-                      onRename: () => renaming.start(serviceItemKey(kind, id)),
-                      rename: renaming.fieldFor(serviceItemKey(kind, id), name),
-                      justSaved: justSaved?.id === serviceItemKey(kind, id),
-                    };
-                    return (
-                      <div key={key} role="none">
-                        {row.entry.model.kind === "tunnel"
-                          ? tunnelRow(row, props)
-                          : serverRow(row, props)}
-                      </div>
-                    );
-                  }
+              <ReorderList
+                type={SERVICE_REORDER_TYPE.tunnel}
+                items={tunnels}
+                onReorder={(move) => void reorderTunnels(move.oldIndex, move.newIndex)}
+                onDrop={(event) => folderTree.onDrop(event) || tree.onDrop(event)}
+                previewTypes={[SERVICE_REORDER_TYPE.fileServer, SERVICE_FOLDER_DRAG_TYPE]}
+                nameOf={(id) =>
+                  tunnels.find((item) => item.id === id)?.name ??
+                  servers.find((item) => item.id === id)?.name ??
+                  [...folderTree.folders.tunnel, ...folderTree.folders.fileServer].find((folder) =>
+                    id.endsWith(`:${folder.id}`)
+                  )?.name ??
+                  id
                 }
-              })}
+              >
+                {rows.map((row, index) => {
+                  // A header has no row keys; a service row takes them with `getRowProps`.
+                  const { ref, "aria-keyshortcuts": _rowKeys, ...item } = nav.getItemProps(index);
+                  const key = serviceRowKey(row);
+                  switch (row.type) {
+                    case "group":
+                      return (
+                        <div key={key} role="none">
+                          <GroupHeader
+                            row={row}
+                            countsAbove={showCounts && row.models.length === models.length}
+                            onToggle={() => toggleGroup(row.id)}
+                            rowRef={ref}
+                            rowProps={item}
+                          />
+                          {creatingIn?.kind === row.kind && creatingIn.parentId === null && (
+                            <InlineFolderInput
+                              depth={0}
+                              validate={(name) => folderRename[row.kind].validateNew(null, name)}
+                              onConfirm={(name) => {
+                                setCreatingIn(undefined);
+                                void folderTree.actions[row.kind].add(name, null);
+                              }}
+                              onCancel={() => setCreatingIn(undefined)}
+                            />
+                          )}
+                        </div>
+                      );
+                    case "folder":
+                      return (
+                        <ServiceFolderNode
+                          key={key}
+                          row={row}
+                          query={query}
+                          siblingNames={serviceNames}
+                          rowProps={{ ...nav.getItemProps(index), "aria-level": 2 + row.depth }}
+                          rename={folderRename[row.kind]}
+                          moves={folderTree.moves[row.kind]}
+                          creating={
+                            creatingIn?.kind === row.kind && creatingIn.parentId === row.folder.id
+                          }
+                          setCreatingIn={(parentId) =>
+                            setCreatingIn(
+                              parentId === undefined ? undefined : { kind: row.kind, parentId }
+                            )
+                          }
+                          onCreate={(name) =>
+                            void folderTree.actions[row.kind].add(name, row.folder.id)
+                          }
+                          onToggle={(subtree) =>
+                            folderTree.toggle(row.kind, row.folder.id, subtree)
+                          }
+                          onSortByName={() =>
+                            folderTree.actions[row.kind].sortByName(row.folder.id)
+                          }
+                          onDelete={() => folderTree.requestDelete(row.kind, row.folder.id)}
+                        />
+                      );
+                    case "agent":
+                      return (
+                        <AgentHeader
+                          key={key}
+                          row={row}
+                          onToggle={() => toggleGroup(row.id)}
+                          onConnect={async () => {
+                            await connectAgent(row.agentId);
+                          }}
+                          onKeepAll={keepAll}
+                          rowProps={{ ref, ...item, "aria-level": 2 }}
+                        />
+                      );
+                    case "service": {
+                      const level = serviceRowLevel(row);
+                      const { kind, id, name } = row.entry.model;
+                      // An offline agent's service stays under its line: no folders.
+                      const folders = row.inAgent === undefined ? folderTree.targets[kind] : [];
+                      const place: ServiceRowPlace = {
+                        canMove: (delta) => tree.canMove(row, delta),
+                        onMove: (delta) => tree.move(row, delta),
+                        folderId: row.folderId ?? null,
+                        ...(folders.length > 0
+                          ? {
+                              folderTargets: folders,
+                              onMoveToFolder: (folderId: string | null) =>
+                                folderTree.actions[kind].moveItemsToFolder([id], folderId),
+                            }
+                          : {}),
+                      };
+                      const props = {
+                        rowProps: { ...nav.getRowProps(index), "aria-level": level },
+                        place: row.entry.parentId === undefined ? place : undefined,
+                        siblingNames: serviceNames,
+                        searchHit: searchHit(serviceSearchFields(row.entry), query),
+                        onRename: () => renaming.start(serviceItemKey(kind, id)),
+                        rename: renaming.fieldFor(serviceItemKey(kind, id), name),
+                        justSaved: justSaved?.id === serviceItemKey(kind, id),
+                      };
+                      const renamingThis = props.rename !== undefined;
+                      return (
+                        <div key={key} role="none">
+                          <ServiceReorderRow row={row} disabled={renamingThis}>
+                            {(reorder) =>
+                              row.entry.model.kind === "tunnel"
+                                ? tunnelRow(row, { ...props, reorder })
+                                : serverRow(row, { ...props, reorder })
+                            }
+                          </ServiceReorderRow>
+                        </div>
+                      );
+                    }
+                  }
+                })}
+              </ReorderList>
             </div>
           )}
         </>
@@ -511,6 +718,7 @@ export function ServicesSidebar() {
       />
       {tunnelActions.deleteDialog}
       {serverActions.deleteDialog}
+      {folderTree.deleteDialog}
     </div>
   );
 }
@@ -532,6 +740,27 @@ interface ServiceRowProps {
   rename?: InlineRenameInputProps;
   /** The service was just saved from its editor (#8029). */
   justSaved?: boolean;
+  /** The shared reorder row (#9278). */
+  reorder?: ReorderRow;
+  /** Where its menu moves it (#9278); none on a chained hop. */
+  place?: ServiceRowPlace;
+}
+
+/** A row as the shared folder keys see it (#9278). */
+function folderKeyNode(row: ServiceRow): FolderTreeKeyNode {
+  if (row.type === "folder") {
+    const { folder, depth, isExpanded, hasChildren, parentId } = row;
+    return { id: folder.id, kind: "folder", depth, isExpanded, hasChildren, parentId };
+  }
+  const service = row.type === "service";
+  return {
+    id: serviceRowKey(row),
+    kind: "item",
+    depth: service ? (row.depth ?? 0) : 0,
+    isExpanded: false,
+    hasChildren: false,
+    parentId: service ? (row.folderId ?? null) : null,
+  };
 }
 
 function rowLabel(row: ServiceRow): string {
@@ -540,39 +769,11 @@ function rowLabel(row: ServiceRow): string {
       return t(GROUP_LABEL[row.kind]);
     case "agent":
       return row.name;
+    case "folder":
+      return row.folder.name;
     case "service":
       return row.entry.model.name;
   }
-}
-
-/**
- * The order on screen while the pointer or the focus is in the list, else none:
- * problems move to the top only when nobody is about to press a row.
- */
-function useHeldOrder() {
-  const shown = useRef<readonly string[]>([]);
-  const [held, setHeld] = useState<readonly string[] | null>(null);
-  const inside = useRef({ pointer: false, focus: false });
-  const update = useCallback((part: Partial<typeof inside.current>) => {
-    inside.current = { ...inside.current, ...part };
-    const hold = inside.current.pointer || inside.current.focus;
-    setHeld((now) => (hold ? (now ?? shown.current) : null));
-  }, []);
-  const show = useCallback((keys: readonly string[]) => {
-    shown.current = keys;
-  }, []);
-  const holdProps = useMemo(
-    () => ({
-      onPointerEnter: () => update({ pointer: true }),
-      onPointerLeave: () => update({ pointer: false }),
-      onFocus: () => update({ focus: true }),
-      onBlur: (e: React.FocusEvent<HTMLElement>) => {
-        if (!e.currentTarget.contains(e.relatedTarget)) update({ focus: false });
-      },
-    }),
-    [update]
-  );
-  return { held, holdProps, show };
 }
 
 interface GroupHeaderProps extends RowProps {

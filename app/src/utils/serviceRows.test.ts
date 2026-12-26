@@ -18,10 +18,12 @@ interface Over {
   away?: string;
   texts?: string[];
   model?: Partial<ServiceModel>;
+  /** The folder of its group it is in (#9278). */
+  folder?: string;
 }
 
 function entry(id: string, over: Over = {}): ServiceEntry {
-  const { kind = "tunnel", health = "quiet", parent, away, texts = [], model } = over;
+  const { kind = "tunnel", health = "quiet", parent, away, texts = [], model, folder } = over;
   return {
     model: {
       id,
@@ -36,6 +38,7 @@ function entry(id: string, over: Over = {}): ServiceEntry {
     } as ServiceModel,
     parentId: parent,
     texts,
+    ...(folder !== undefined ? { folderId: folder } : {}),
   };
 }
 
@@ -46,6 +49,8 @@ const show = (rows: ServiceRow[]) =>
         return `${row.kind} ${row.shown === undefined ? "" : `${row.shown} of `}${row.models.length}${row.open ? "" : " closed"}`;
       case "agent":
         return `agent ${row.name} ${row.models.length}${row.open ? "" : " closed"}`;
+      case "folder":
+        return `${".".repeat(row.depth)}[${row.folder.name}]${row.isExpanded ? "" : ` ${row.count}`}${row.matched ? " *" : ""}`;
       case "service":
         // A dot for each level below its group's line.
         return `${".".repeat(serviceRowLevel(row) - 2)}${row.underAgent ? "> " : ""}${row.entry.model.id}`;
@@ -89,44 +94,29 @@ describe("the order", () => {
     entry("bad", { health: "error" }),
   ];
 
-  it("has what needs the user first, each part by name", () => {
+  it("keeps the order it is given, whatever their state: the user's (#9278)", () => {
     const step = { nextSteps: [{ id: "unlock" as const, label: "Unlock" }] };
     const all = [...entries, entry("locked", { health: "waiting", model: step })];
-    expect(rows(all)).toEqual(["tunnel 6", "bad", "doubt", "locked", "again", "ok", "wait"]);
+    expect(rows(all)).toEqual(["tunnel 6", "ok", "wait", "doubt", "again", "bad", "locked"]);
   });
 
-  it("puts one that runs but fails after the problems, before the rest (#8499)", () => {
+  it("does not sort by name either", () => {
+    const some = ["Build 10", "build 2"].map((name) => entry(name, { model: { name } }));
+    expect(rows(some)).toEqual(["tunnel 2", "Build 10", "build 2"]);
+  });
+
+  it("a chip shows only what it counts, in the same order (#8499)", () => {
     const all = [...entries, entry("fails", { health: "failing" })];
-    expect(rows(all)).toEqual(["tunnel 6", "bad", "doubt", "fails", "again", "ok", "wait"]);
     expect(rows(all, { only: "failing" })).toEqual(["tunnel 1 of 6", "fails"]);
   });
 
-  it("sorts numbers in names as numbers", () => {
-    const some = ["Build 10", "build 2"].map((name) => entry(name, { model: { name } }));
-    expect(rows(some)).toEqual(["tunnel 2", "build 2", "Build 10"]);
-  });
-
-  it("does not change under the pointer, and takes new rows at the end", () => {
-    const held = ["group tunnel", "wait", "bad", "doubt", "ok", "again"];
-    const added = [entry("new", { health: "error" }), ...entries];
-    expect(rows(added, { held })).toEqual([
-      "tunnel 6",
-      "wait",
-      "bad",
-      "doubt",
-      "ok",
-      "again",
-      "new",
-    ]);
-  });
-
-  it("keeps a chained pair together, first when either half needs a look", () => {
+  it("keeps a chained pair together, where its parent stands", () => {
     const pair = [
       entry("ok"),
       entry("parent"),
       entry("hop", { parent: "parent", health: "error" }),
     ];
-    expect(rows(pair)).toEqual(["tunnel 3", "parent", ".hop", "ok"]);
+    expect(rows(pair)).toEqual(["tunnel 3", "ok", "parent", ".hop"]);
     expect(rows(pair, { only: "error" })).toEqual(["tunnel 2 of 3", "parent", ".hop"]);
   });
 });
@@ -139,7 +129,7 @@ describe("an offline agent", () => {
       entry("b", { away: "x", health: "waiting" }),
       entry("lone", { away: "y", health: "notKnown" }),
     ];
-    expect(rows(entries)).toEqual(["tunnel 4", "lone", "mid", "agent Agent x 2", ".> a", ".> b"]);
+    expect(rows(entries)).toEqual(["tunnel 4", "mid", "lone", "agent Agent x 2", ".> a", ".> b"]);
   });
 
   it("stands in each group it has services in", () => {
@@ -323,5 +313,114 @@ describe("standaloneServiceName", () => {
       ["a", "Shop database"],
       ["hop", "Shop database (hop on this computer)"],
     ]);
+  });
+});
+
+describe("folders (#9278)", () => {
+  const folder = (id: string, parentId: string | null = null, isExpanded = true) => ({
+    id,
+    name: `F ${id}`,
+    parentId,
+    isExpanded,
+  });
+
+  it("come first in their group, each service in its folder, all in the user's order", () => {
+    const entries = [
+      entry("top"),
+      entry("in-a", { folder: "a" }),
+      entry("in-b", { folder: "b" }),
+      entry("hop", { parent: "in-b", folder: "elsewhere" }),
+      entry("s", { kind: "fileServer", folder: "a" }),
+    ];
+    const folders = { tunnel: [folder("a"), folder("b", "a")] };
+    expect(rows(entries, { folders })).toEqual([
+      "tunnel 4",
+      "[F a]",
+      ".[F b]",
+      "..in-b",
+      // A hop shows in its parent's folder.
+      "...hop",
+      ".in-a",
+      "top",
+      // The other group's folders are its own: none here, so "a" is the top.
+      "fileServer 1",
+      "s",
+    ]);
+  });
+
+  it("a closed folder says how many services it holds, its subfolders' too", () => {
+    const entries = [entry("x", { folder: "b" }), entry("y", { folder: "a" }), entry("top")];
+    const folders = { tunnel: [folder("a", null, false), folder("b", "a")] };
+    expect(rows(entries, { folders })).toEqual(["tunnel 3", "[F a] 2", "top"]);
+  });
+
+  it("a search opens the folders above a match, and a folder whose name matches", () => {
+    const entries = [entry("x", { folder: "b" }), entry("y", { folder: "c" }), entry("top")];
+    const folders = {
+      tunnel: [folder("a", null, false), folder("b", "a", false), folder("c", null, false)],
+    };
+    expect(rows(entries, { folders, query: "name x" })).toEqual([
+      "tunnel 3",
+      "[F a]",
+      ".[F b]",
+      "..x",
+    ]);
+    expect(rows(entries, { folders, query: "F c" })).toEqual(["tunnel 3", "[F c] *", ".y"]);
+  });
+
+  it("a chip shows the folders above what it leaves, and counts only those", () => {
+    const entries = [
+      entry("bad", { folder: "a", health: "error" }),
+      entry("ok", { folder: "a" }),
+      entry("top"),
+    ];
+    const folders = { tunnel: [folder("a", null, false)] };
+    expect(rows(entries, { folders, only: "error" })).toEqual(["tunnel 1 of 3", "[F a]", ".bad"]);
+  });
+
+  it("a folder whose delete waits for its Undo is gone, and what it held a level up", () => {
+    const entries = [entry("x", { folder: "b" })];
+    const folders = { tunnel: [folder("a"), folder("b", "a")] };
+    expect(rows(entries, { folders, hiddenFolders: new Set(["b"]) })).toEqual([
+      "tunnel 1",
+      "[F a]",
+      ".x",
+    ]);
+  });
+
+  it("an offline agent's line stays after the group's own services and folders", () => {
+    const entries = [
+      entry("a1", { away: "x", folder: "a" }),
+      entry("a2", { away: "x" }),
+      entry("in", { folder: "a" }),
+    ];
+    const folders = { tunnel: [folder("a")] };
+    expect(rows(entries, { folders })).toEqual([
+      "tunnel 3",
+      "[F a]",
+      ".in",
+      "agent Agent x 2",
+      ".> a1",
+      ".> a2",
+    ]);
+  });
+
+  it("a group with only folders still shows, to put a service in, but not for a search", () => {
+    const entries = [entry("s", { kind: "fileServer" })];
+    const folders = { tunnel: [folder("a")] };
+    expect(rows(entries, { folders })).toEqual(["tunnel 0", "[F a]", "fileServer 1", "s"]);
+    expect(rows(entries, { folders, query: "name s" })).toEqual(["fileServer 1", "s"]);
+  });
+
+  it("a folder row has its own key, apart from the other group's", () => {
+    const all = serviceRows({
+      entries: [entry("s", { kind: "fileServer" })],
+      query: "",
+      only: null,
+      closed: new Set(),
+      folders: { tunnel: [folder("a")], fileServer: [folder("a")] },
+    });
+    const keys = all.filter((row) => row.type === "folder").map(serviceRowKey);
+    expect(keys).toEqual(["folder tunnel a", "folder fileServer a"]);
   });
 });
