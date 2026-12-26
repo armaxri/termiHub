@@ -127,6 +127,54 @@ vi.mock("@/utils/connectSavedConnection", () => ({
   connectSavedConnection: (c: SavedConnection) => connectSpy(c),
 }));
 
+// Connections saved on remote agents (#9171): the agents and their reported
+// definitions, while experimental features (remote agents) are on.
+let mockRemoteAgents: unknown[] = [];
+let mockAgentDefinitions: Record<string, unknown[]> = {};
+let mockExperimental = true;
+vi.mock("@/store/useProjectedAgents", () => ({
+  useProjectedAgents: () => ({
+    remoteAgents: mockRemoteAgents,
+    agentDefinitions: mockAgentDefinitions,
+    agentSessions: {},
+    agentFolders: {},
+  }),
+}));
+vi.mock("@/hooks/useExperimentalFeatures", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/useExperimentalFeatures")>()),
+  useExperimentalFeatures: () => mockExperimental,
+}));
+const connectAgentStub = vi.fn((_agentId: string) => Promise.resolve(true));
+vi.mock("@/hooks/useConnectAgent", () => ({ useConnectAgent: () => connectAgentStub }));
+const openAgentConnectionSpy = vi.fn((_ref: unknown, _connect: unknown) => Promise.resolve());
+vi.mock("@/utils/openAgentConnection", () => ({
+  openAgentConnection: (ref: unknown, connect: unknown) => openAgentConnectionSpy(ref, connect),
+}));
+
+/** A remote agent `id` named `name`, offline. */
+function fakeAgent(id: string, name: string): unknown {
+  return {
+    id,
+    name,
+    config: { host: `${id}.lan` },
+    connectionState: "disconnected",
+    favoriteConnections: [],
+  };
+}
+
+/** A shell definition saved on an agent, last used at `lastUsedAt`. */
+function fakeDefinition(id: string, name: string, lastUsedAt?: number): unknown {
+  return {
+    id,
+    name,
+    sessionType: "shell",
+    config: {},
+    persistent: false,
+    folderId: null,
+    ...(lastUsedAt === undefined ? {} : { lastUsedAt }),
+  };
+}
+
 const closePanelSpy = vi.fn((_panelId: string) => {});
 const closeGroupSpy = vi.fn((_groupId: string) => {});
 vi.mock("@/utils/tabGroupCloseGuard", async (importOriginal) => ({
@@ -197,6 +245,10 @@ describe("EmptyWindowState (#1902)", () => {
     resetClosedTabs();
     setLayout([group("g1", split("s1", leaf("left"), leaf("right")))], "g1");
     mockConnections = [];
+    mockRemoteAgents = [];
+    mockAgentDefinitions = {};
+    mockExperimental = true;
+    openAgentConnectionSpy.mockClear();
     mockWindowCount = 1;
     mockMobaxterm = [];
     mockSshHosts = [];
@@ -577,6 +629,74 @@ describe("EmptyWindowState (#1902)", () => {
       mockConnections = Array.from({ length: 7 }, (_, i) => fakeConnection(`c${i}`, `h${i}`));
       act(() => root.render(withTooltip(<EmptyWindowState />)));
       expect(q("empty-window-recent")!.querySelectorAll("button")).toHaveLength(5);
+    });
+  });
+
+  describe("with connections saved on remote agents (#9171)", () => {
+    it("an agent-only user is a returning user, not shown the first-run welcome", () => {
+      mockRemoteAgents = [fakeAgent("pi", "Raspberry Pi")];
+      mockAgentDefinitions = { pi: [fakeDefinition("lab", "Lab shell")] };
+      act(() => root.render(withTooltip(<EmptyWindowState />)));
+
+      expect(container.textContent).not.toContain(WELCOME_TITLE);
+      expect(container.textContent).toContain("This window is empty");
+      expect(q("empty-window-new-connection")).toBeNull();
+      expect(q("empty-window-privacy")).toBeNull();
+      expect(container.textContent).toContain("Your connections");
+    });
+
+    it("lists an agent connection with its agent, and opens it as its Favorites row does", () => {
+      mockRemoteAgents = [fakeAgent("pi", "Raspberry Pi")];
+      mockAgentDefinitions = { pi: [fakeDefinition("lab", "Lab shell")] };
+      act(() => root.render(withTooltip(<EmptyWindowState />)));
+
+      const row = q("empty-window-recent-agent-pi-lab")!;
+      expect(row).not.toBeNull();
+      expect(row.textContent).toContain("Lab shell");
+      expect(row.textContent).toContain("On Raspberry Pi");
+
+      clickTestId(container, "empty-window-recent-agent-pi-lab");
+      expect(openAgentConnectionSpy).toHaveBeenCalledTimes(1);
+      const [ref, connect] = openAgentConnectionSpy.mock.calls[0];
+      expect(ref).toMatchObject({
+        agent: { id: "pi", name: "Raspberry Pi" },
+        definitionId: "lab",
+        details: { name: "Lab shell" },
+      });
+      // Connecting the agent first when needed, as every "Connect agent" does.
+      expect(connect).toBe(connectAgentStub);
+    });
+
+    it("ranks local and agent connections together by their last use", () => {
+      mockConnections = [
+        { ...fakeConnection("web"), lastUsedAt: 100 },
+        fakeConnection("db", "db-host"),
+      ];
+      mockRemoteAgents = [fakeAgent("pi", "Raspberry Pi")];
+      mockAgentDefinitions = {
+        pi: [fakeDefinition("bench", "Bench board"), fakeDefinition("lab", "Lab shell", 500)],
+      };
+      act(() => root.render(withTooltip(<EmptyWindowState />)));
+
+      // Used most recently first, then the rest in sidebar order: local first.
+      expect(buttonLabels()).toEqual([
+        "New terminal",
+        "Lab shellOn Raspberry Pi",
+        "web",
+        "db",
+        "Bench boardOn Raspberry Pi",
+      ]);
+      expect(container.textContent).toContain("Recent connections");
+    });
+
+    it("leaves agent connections out while remote agents (experimental) are off", () => {
+      mockExperimental = false;
+      mockRemoteAgents = [fakeAgent("pi", "Raspberry Pi")];
+      mockAgentDefinitions = { pi: [fakeDefinition("lab", "Lab shell")] };
+      act(() => root.render(withTooltip(<EmptyWindowState />)));
+
+      expect(container.textContent).toContain(WELCOME_TITLE);
+      expect(q("empty-window-recent-agent-pi-lab")).toBeNull();
     });
   });
 

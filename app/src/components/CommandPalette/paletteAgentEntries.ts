@@ -208,11 +208,12 @@ export function remoteAgentEntries(src: AgentPaletteSources): PaletteEntry[] {
 
 /**
  * The connections saved on the agents (#8516), as a saved connection is
- * listed, naming the agent they open on.
+ * listed, naming the agent they open on. The empty window lists the same
+ * entries (#9171).
  */
 export function agentConnectionEntries(
   candidates: readonly AgentFavoriteCandidate[]
-): PaletteEntry[] {
+): Extract<PaletteEntry, { kind: "agent-connection" }>[] {
   return candidates.map((candidate) => ({
     kind: "agent-connection",
     key: `agent-connection:${candidate.agent.id}:${candidate.definitionId}`,
