@@ -236,7 +236,7 @@ function agent(id: string, name: string): PaletteEntry {
     aliases: [`${id}.lan`, "", "remote agent server"],
     agentId: id,
     state: "Connected",
-    action: "disconnect",
+    action: "new-connection",
   };
 }
 
