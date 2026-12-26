@@ -190,7 +190,7 @@ export function useLocalFileSystem() {
   const uploadFileFromPath = useCallback(
     async (localPath: string, options?: UploadTargetOptions) => {
       const fileName = options?.destName ?? (getBasename(localPath) || "file");
-      const destPath = joinPath(currentPath, fileName);
+      const destPath = joinPath(options?.destDir ?? currentPath, fileName);
       if (normalizeDirPath(localPath) === destPath) return;
       const overwrite = !!options?.overwrite;
       // A no-clobber refusal, held back from the copy's own feedback.

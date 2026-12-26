@@ -156,6 +156,18 @@
   color: var(--color-error);
 }
 
+/* Over nothing that takes the drop (#8932): the chip says where to drop,
+   dimmed, so it reads as a hint rather than what the release does. */
+.ui-drag-preview--idle {
+  color: var(--text-secondary);
+}
+
+/* The modifier that turns a move into a copy ("Alt: copy", #8932). */
+.ui-drag-preview__hint {
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+}
+
 /* Inline row actions (#7915): one reveal for every row that has them (the
    tree's Connect, star and background-session actions, and every
    TreeListRow's action and "…"). Hidden at rest, shown while the row
