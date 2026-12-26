@@ -13,6 +13,7 @@ import {
 } from "./localKeys";
 import { treeRowKeyShortcuts } from "@/utils/treeRowKeys";
 import { SERVICE_ROW_SHORTCUTS } from "@/utils/serviceModel";
+import { stepKeyShortcuts } from "@/components/AutomationEditor/stepKeys";
 
 const SRC = resolve(__dirname, "..");
 const DOCS = resolve(SRC, "..", "..", "docs", "keyboard-shortcuts.md");
@@ -25,6 +26,8 @@ const FILE_CONTEXTS: Record<string, LocalKeyContextId[]> = {
   "components/AutomationSidebar/AutomationFolderRow.tsx": ["treeRow"],
   // An automation row is the connection tree's row (#8097).
   "components/AutomationSidebar/AutomationRow.tsx": ["treeRow"],
+  // An automation step's handle (#9306).
+  "components/AutomationEditor/StepRow.tsx": ["automationStep"],
   "components/Sidebar/AgentNode/AgentConnectionItem.tsx": ["treeRow"],
   "components/Sidebar/AgentNode/AgentFolderNode.tsx": ["treeRow"],
   "components/Sidebar/AgentNode/AgentHeader.tsx": ["treeRow"],
@@ -56,6 +59,7 @@ const DYNAMIC_VALUES: Record<string, () => string[]> = {
     treeRowKeyShortcuts({ rename: true, delete: true }),
   ],
   shortcuts: () => Object.values(SERVICE_ROW_SHORTCUTS),
+  "stepKeyShortcuts()": () => [stepKeyShortcuts(true), stepKeyShortcuts(false)],
   // Checked where each surface passes its keys in as `ariaKeyShortcuts=`.
   ariaKeyShortcuts: () => [],
 };
