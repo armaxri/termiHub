@@ -92,10 +92,11 @@ const STATES = {
   "history-bell":
     "Four notifications came while termiHub was in the background: they are in the toast " +
     "stack, and the bell at the right of the status bar shows '4' (its name says '4 missed'). " +
+    "The failure came three times and is one toast marked '×3' (#9228). " +
     "Can the bell be found and read?",
   history:
-    "The bell was pressed: 'Recent notifications' lists them newest first, each with how long " +
-    "ago it came. The failure came three times and is one row marked '×3', with its Details " +
+    "The bell was pressed: 'Recent notifications' lists the four missed ones first, each marked " +
+    "'New', then the upload the user already saw, each with how long ago it came. The failure came three times and is one row marked '×3', with its Details " +
     "and 'Show output' link, and still offers Retry; the deleted connection still offers Undo; " +
     "the earlier delete's Undo has passed and says 'Undo no longer available'. Is each row's " +
     "state clear?",
@@ -483,8 +484,12 @@ for (const viewport of WINDOWS) {
         await boot(page, theme);
         await page.evaluate(async () => {
           const { toast } = await import("/app/src/components/ui/Toast/toast.ts");
-          // The window is in the background while they come.
           const hasFocus = document.hasFocus.bind(document);
+          // One came while the user looked: no "New" mark in the panel (#9232).
+          document.hasFocus = () => true;
+          // toast-policy: background — a transfer finished while in front
+          toast.success("Uploaded “notes.txt”", { description: "to build-01:~/" });
+          // The window is in the background while the rest come.
           document.hasFocus = () => false;
           // The same failure three times folds into one row, "×3" (#9109),
           // with its Details and link as the toast drew them.
@@ -516,13 +521,33 @@ for (const viewport of WINDOWS) {
         await expect(bell).toBeVisible();
         await expect(bell).toHaveAttribute("aria-label", /4 missed/);
         await expect(page.locator(id("notification-bell-count"))).toHaveText("4");
+        // The stack folds the same three failures into one toast, "×3" (#9228).
+        const stopToasts = page.locator("[data-sonner-toast]", {
+          hasText: "Couldn't stop tunnel “db”",
+        });
+        await expect(stopToasts).toHaveCount(1);
+        await expect(stopToasts.locator(id("toast-count"))).toHaveText("×3");
+        // A short window shows only the newest toast, the undo offer, which
+        // outranks the failure (#8553, #8766): the row under it counts the
+        // held failure. Expand it so the folded failure is in view.
+        if (viewport.height < SHORT_WINDOW) {
+          await expect(page.locator(id("toast-more-button"))).toContainText("1 failed");
+          await expandShortStack(page);
+        }
+        await expect
+          .poll(async () => (await visibleToasts(page)).map((t) => t.text).join(" | "))
+          .toContain("Couldn't stop tunnel “db”");
         await shot(page, "history-bell");
 
         await bell.click();
         const panel = page.locator(id("notification-history"));
         await expect(panel).toBeVisible();
         const rows = panel.locator(id("notification-history-entry"));
-        await expect(rows).toHaveCount(4);
+        await expect(rows).toHaveCount(5);
+        // The four the bell counted say "New" and come first (#9232).
+        await expect(panel.locator(id("notification-history-new"))).toHaveCount(4);
+        await expect(rows.nth(4)).toContainText("Uploaded “notes.txt”");
+        await expect(rows.nth(4).locator(id("notification-history-new"))).toHaveCount(0);
         await expect(rows.nth(0)).toContainText("Deleted “prod-db”");
         await expect(rows.nth(3)).toContainText("Couldn't stop tunnel “db”");
         // Its history row draws the same failure glyph as the toast (#8221).
@@ -546,7 +571,7 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("notification-bell-count"))).toHaveCount(0);
         // Every row is whole inside the panel.
         const panelBox = (await panel.boundingBox())!;
-        for (let i = 0; i < 4; i++) {
+        for (let i = 0; i < 5; i++) {
           const box = (await rows.nth(i).boundingBox())!;
           expect(contains(panelBox, box), `history: row ${i} sticks out of the panel`).toBe(true);
         }

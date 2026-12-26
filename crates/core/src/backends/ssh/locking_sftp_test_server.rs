@@ -80,6 +80,8 @@ pub struct Disk {
     /// What `realpath(".")` answers, as Win32-OpenSSH names the home folder
     /// (`/C:/Users/alice`); `.` itself when unset.
     pub home: Option<String>,
+    /// Paths whose open for writing answers `PermissionDenied` (#9157).
+    pub write_denied: std::collections::HashSet<String>,
 }
 
 impl Disk {
@@ -313,6 +315,9 @@ impl russh_sftp::server::Handler for Subsystem {
         let path = key(&path);
         let writes = flags.contains(OpenFlags::WRITE);
         let mut disk = self.disk.lock().expect("disk");
+        if writes && disk.write_denied.contains(&path) {
+            return Err(StatusCode::PermissionDenied);
+        }
         let (readers, writers) = disk.open(&path);
         if writers > 0 || (writes && readers > 0) {
             return Err(StatusCode::Failure);

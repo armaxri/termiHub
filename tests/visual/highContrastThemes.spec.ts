@@ -482,6 +482,12 @@ for (const theme of THEMES) {
       await dialog.waitFor();
       await page.locator("[data-testid=automation-editor-add-step]").click();
       await page.locator("[data-testid=automation-editor-add-step-type-keys]").click();
+      // The menu has closed once the new step's keys field has the focus: its
+      // close moves the focus there. Clicking Save before that is a race: the
+      // forced click lands while the menu still holds the pointer, or Save
+      // focuses Name and the menu's close then takes the focus back.
+      await expect(page.locator("[data-testid=automation-editor-keys-text-0-0]")).toBeFocused();
+      await expect(page.getByRole("menu")).toHaveCount(0);
       // Save lists every reason and focuses the first invalid field.
       await page.locator("[data-testid=automation-editor-save-run]").click({ force: true });
       const error = page.locator("[data-testid=automation-editor-keys-error-0-0]");

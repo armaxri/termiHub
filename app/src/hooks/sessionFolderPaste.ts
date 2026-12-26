@@ -49,6 +49,8 @@ import {
 } from "@/services/folderPasteRecord";
 import { getAllTabsAcrossGroupTrees } from "@/store/layoutSelectors";
 import type { FileEntry } from "@/types/connection";
+import type { TransferGroup } from "@/types/transfer";
+import { newTransferGroup } from "@/services/transferGroup";
 import {
   copyPaneFolder,
   probeKeepsRawNames,
@@ -74,7 +76,8 @@ function startSessionRemoteCopy(
   dstSession: string,
   dstPath: string,
   overwrite: boolean,
-  pasteId?: string
+  pasteId?: string,
+  group?: TransferGroup
 ): Promise<number> {
   return sessionCopyRemote(srcSession, srcPath, dstSession, dstPath, overwrite, (transferId) => {
     seedTransferQueueRow({
@@ -82,6 +85,7 @@ function startSessionRemoteCopy(
       sessionId: dstSession,
       direction: "upload",
       remotePath: dstPath,
+      group,
     });
     linkToFolderPaste(pasteId, transferId);
   });
@@ -129,6 +133,11 @@ export interface PasteTransport {
    * quit comes back with the folder's notice, not as an orphan paused row.
    */
   pasteId?: string;
+  /**
+   * The folder copy each tracked file transfer belongs to (#9133), so the
+   * Transfers panel shows the paste as one folder row.
+   */
+  group?: TransferGroup;
 }
 
 /**
@@ -166,7 +175,15 @@ export async function pasteFileLeg(
     // remote copy, so it keeps the read/write fallback below.
     let tracked: boolean;
     if (t.srcRemoteCopy && t.destRemoteCopy) {
-      await startSessionRemoteCopy(src, srcPath, t.destSession, destPath, overwrite, t.pasteId);
+      await startSessionRemoteCopy(
+        src,
+        srcPath,
+        t.destSession,
+        destPath,
+        overwrite,
+        t.pasteId,
+        t.group
+      );
       tracked = true;
     } else {
       // Byte-based fallback: blocking read/write round-trip, which registers no
@@ -189,7 +206,8 @@ export async function pasteFileLeg(
     srcPath,
     destPath,
     !!(t.overwrite || t.continueExisting),
-    (transferId) => linkToFolderPaste(t.pasteId, transferId)
+    (transferId) => linkToFolderPaste(t.pasteId, transferId),
+    t.group
   );
 }
 
@@ -366,7 +384,9 @@ export async function pasteFolderTree(
   try {
     const nodes = await snapshotSource(t, srcDir, { nameGuard, walk });
     sourceKept = t.operation === "cut" && skippedAny(nameGuard, walk);
-    return await copySnapshot(t, srcDir, nodes, destPath, sourceKept);
+    // One folder paste, one group (#9133): the panel shows it as one row.
+    const grouped = t.group ? t : { ...t, group: newTransferGroup(destPath) };
+    return await copySnapshot(grouped, srcDir, nodes, destPath, sourceKept);
   } finally {
     nameGuard.report(sourceKept);
     walk.report(sourceKept);

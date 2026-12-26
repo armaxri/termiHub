@@ -23,7 +23,8 @@ interface PaletteQuery {
 
 /**
  * The palette's search and sub-picker, reset each time it opens; "Go to tab…"
- * opens it on the open tabs (#7930).
+ * opens it on the open tabs (#7930), and Settings opens it with its search
+ * typed in (#9223).
  */
 export function usePaletteQuery(open: boolean): PaletteQuery {
   const startPicker = useAppStore((s) => s.commandPalettePicker);
@@ -44,10 +45,13 @@ export function usePaletteQuery(open: boolean): PaletteQuery {
   const [recentKeys, setRecentKeys] = useState<readonly string[]>(paletteRecents);
 
   // Reset the query (and, via the nav hook's reset key, the selection) each
-  // time the palette opens.
+  // time the palette opens; a search handed over from elsewhere (Settings'
+  // "Open the command palette", #9223) is filled in once instead.
   useEffect(() => {
     if (open) {
-      setQuery("");
+      const pending = useAppStore.getState().pendingPaletteQuery;
+      if (pending !== null) useAppStore.setState({ pendingPaletteQuery: null });
+      setQuery(pending ?? "");
       setPickerMode(startPicker ?? "root");
       setRootShown(startPicker === null);
       setRecentKeys(paletteRecents());

@@ -1,16 +1,27 @@
 {
-  "networkOpenPorts": [
-    {
-      "localAddr": "127.0.0.1:5432",
-      "pid": 4242,
-      "process": "postgres",
-      "protocol": "TCP"
+  "networkOpenPorts": {
+    "partial": null,
+    "ports": [
+      {
+        "localAddr": "127.0.0.1:5432",
+        "pid": 4242,
+        "process": "postgres",
+        "protocol": "TCP"
+      },
+      {
+        "localAddr": "[::]:5353",
+        "pid": null,
+        "process": null,
+        "protocol": "UDP"
+      }
+    ]
+  },
+  "networkOpenPortsPartial": {
+    "partial": {
+      "hiddenOwners": 3,
+      "reason": "otherUsersProcessesHidden",
+      "user": "deploy"
     },
-    {
-      "localAddr": "[::]:5353",
-      "pid": null,
-      "process": null,
-      "protocol": "UDP"
-    }
-  ]
+    "ports": []
+  }
 }

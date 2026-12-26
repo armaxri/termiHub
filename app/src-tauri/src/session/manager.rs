@@ -1181,7 +1181,8 @@ impl SessionManager {
     /// interactive Test in the connection editor, #4510), and otherwise
     /// reported, never prompted for.
     ///
-    /// Returns `Ok(())` when the connection was established (and then torn down),
+    /// Returns what the Test learned (the negotiated security of a remote
+    /// desktop, #9119) when the connection was established (and then torn down),
     /// or a typed [`SessionError`] classifying the failure — [`AuthFailed`] when
     /// credentials were rejected, [`ConnectionFailed`] when the host was
     /// unreachable / a transport failed / the connect timed out, or another
@@ -1203,7 +1204,10 @@ impl SessionManager {
         connect_id: Option<&str>,
         rdp_trust: Option<&crate::session::rdp_trust_store::RdpTrustStore>,
         cert_reviewer: Option<&dyn crate::session::graphical_probe::CertReviewer>,
-    ) -> Result<(), termihub_core::errors::SessionError> {
+    ) -> Result<
+        crate::session::graphical_probe::TestConnectionOutcome,
+        termihub_core::errors::SessionError,
+    > {
         // A graphical backend that negotiates after `connect()` (RDP) is judged
         // by its first definitive outcome, bounded by the graphical connect
         // timeout (#4320); read what that needs before `settings` moves.
@@ -1268,19 +1272,24 @@ impl SessionManager {
         // `connect()` returned, so "connected" only means "helper started":
         // await the real outcome (#4320). Backends that establish
         // inside `connect()` (VNC, terminals) resolve at once.
+        // The negotiated security is read once established (#9119): an RDP
+        // server in Auto mode may have skipped CredSSP.
         let verdict = match connection.graphical() {
-            Some(backend) => {
-                crate::session::graphical_probe::await_verdict(
-                    backend,
-                    &probe_host,
-                    rdp_trust,
-                    cert_reviewer,
-                    probe_timeout,
-                    cancel_token.as_ref(),
-                )
-                .await
-            }
-            None => Ok(()),
+            Some(backend) => crate::session::graphical_probe::await_verdict(
+                backend,
+                &probe_host,
+                rdp_trust,
+                cert_reviewer,
+                probe_timeout,
+                cancel_token.as_ref(),
+            )
+            .await
+            .map(
+                |()| crate::session::graphical_probe::TestConnectionOutcome {
+                    security: backend.negotiated_security(),
+                },
+            ),
+            None => Ok(Default::default()),
         };
 
         // Validate-and-teardown: the probe must never leave a live session. The

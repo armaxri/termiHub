@@ -1,6 +1,5 @@
 import { useState, useCallback, useEffect, useId } from "react";
 import { Download } from "lucide-react";
-import { ExportIcon, ImportIcon } from "@/components/ui/transferIcons";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { KeyCombo, KeyBinding, ShortcutCategory } from "@/types/keybindings";
@@ -52,6 +51,7 @@ import { hasVisibleKeyboardField, KeyboardBehaviourFields } from "./KeyboardBeha
 import { showUndoToast } from "@/utils/undoableDelete";
 import { restoreKeybindings } from "./restoreKeybindings";
 import { orderKeyPairs, pairKeyNote, settingsRowLabel } from "./keybindingPairs";
+import { ShortcutFileTransferField } from "./ShortcutFileTransferField";
 import { useKeybindingFileTransfer } from "./useKeybindingFileTransfer";
 import { useExperimentalFeatures } from "@/hooks/useExperimentalFeatures";
 import { isShortcutCategoryVisible } from "@/utils/experimentalTypes";
@@ -253,11 +253,7 @@ export function KeyboardSettings({
   // JSON export/import of the custom bindings, shared with Settings ▸ Import &
   // migration (#8914). The import opens its preview first (#8911).
   const rerender = useCallback(() => forceRender((n) => n + 1), []);
-  const {
-    exportShortcuts: handleExportJson,
-    importShortcuts: handleImportJson,
-    importDialog,
-  } = useKeybindingFileTransfer(rerender);
+  const shortcutFiles = useKeybindingFileTransfer(rerender);
 
   /** Show `text` under `binding`'s row; the role="alert" line announces it assertively. */
   const showNotice = useCallback((binding: KeyBinding, notice: RowNotice) => {
@@ -616,27 +612,16 @@ export function KeyboardSettings({
             data-testid="keyboard-settings-cheat-sheet-all-platforms"
           />
         </Field>
-        <Button
-          variant="secondary"
-          size="sm"
-          icon={<ExportIcon size={ICON_SIZE.sm} />}
-          onClick={handleExportJson}
-          data-testid="keyboard-settings-export-json"
-          title="Export your custom keyboard shortcuts to a JSON file"
-        >
-          Export shortcuts
-        </Button>
-        <Button
-          variant="secondary"
-          size="sm"
-          icon={<ImportIcon size={ICON_SIZE.sm} />}
-          onClick={handleImportJson}
-          data-testid="keyboard-settings-import-json"
-          title="Import keyboard shortcuts from a JSON file, replacing your custom bindings"
-        >
-          Import shortcuts
-        </Button>
       </div>
+
+      {/* The same row as Import & migration's (#9145): Import first, Export off
+          with the reason while every shortcut uses its default. */}
+      <ShortcutFileTransferField
+        transfer={shortcutFiles}
+        importTestId="keyboard-settings-import-json"
+        exportTestId="keyboard-settings-export-json"
+        emptyTestId="keyboard-settings-export-json-empty"
+      />
 
       <div
         className="sr-only"
@@ -727,7 +712,7 @@ export function KeyboardSettings({
         </div>
       ))}
 
-      {importDialog}
+      {shortcutFiles.importDialog}
     </div>
   );
 }

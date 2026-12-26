@@ -1,0 +1,143 @@
+/**
+ * "Open in new window" (#9152): switching workspaces always threw the open
+ * tabs away. `launchWorkspaceInNewWindow` opens each saved window of the
+ * workspace as a new window, seeded through the multi-window restore payload,
+ * and leaves this window's tabs and sessions running.
+ */
+import { describe, it, expect, beforeEach, vi } from "vitest";
+
+const openWindow = vi.fn((..._args: unknown[]) => Promise.resolve("win-2"));
+vi.mock("@/services/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/api")>()),
+  openWindow: (...args: unknown[]) => openWindow(...args),
+}));
+
+const loadWorkspace = vi.fn();
+vi.mock("@/services/workspaceApi", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/workspaceApi")>()),
+  loadWorkspace: (id: string) => loadWorkspace(id),
+}));
+
+const teardown = vi.fn();
+vi.mock("@/store/restoreHelpers", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/store/restoreHelpers")>()),
+  teardownAllSessions: (...args: unknown[]) => teardown(...args),
+}));
+
+vi.mock("@/components/ui", () => ({
+  toast: {
+    success: vi.fn(),
+    error: vi.fn(),
+    failure: vi.fn(),
+    info: vi.fn(),
+    loading: vi.fn(),
+    promise: vi.fn(),
+    dismiss: vi.fn(),
+  },
+}));
+
+import { useAppStore } from "./appStore";
+import { getAllTabsAcrossGroupTrees } from "./layoutSelectors";
+import { seedLayoutState } from "@/test/layoutState";
+import { toast } from "@/components/ui";
+import type { LeafPanel, TerminalTab } from "@/types/terminal";
+import type { WorkspaceDefinition, WorkspaceTabGroupDef } from "@/types/workspace";
+
+/** A group of one local terminal titled `title`. */
+function group(title: string, windowId?: string): WorkspaceTabGroupDef {
+  return {
+    name: title,
+    layout: {
+      type: "leaf",
+      tabs: [{ inlineConfig: { type: "local", config: {} }, title }],
+    },
+    ...(windowId ? { windowId } : {}),
+  } as WorkspaceTabGroupDef;
+}
+
+/** This window holds one live terminal. */
+function seedLiveTab() {
+  const tab = {
+    id: "t0",
+    sessionId: "sess-0",
+    title: "here",
+    connectionType: "local",
+    contentType: "terminal",
+    config: { type: "local", config: {} },
+    panelId: "p1",
+    isActive: true,
+  } as TerminalTab;
+  const leaf: LeafPanel = { type: "leaf", id: "p1", tabs: [tab], activeTabId: "t0" };
+  seedLayoutState({
+    rootPanel: leaf,
+    activePanelId: "p1",
+    activeTabGroupId: "g1",
+    tabGroups: [{ id: "g1", name: "Main", rootPanel: leaf, activePanelId: "p1" }],
+  });
+}
+
+beforeEach(() => {
+  useAppStore.setState(useAppStore.getInitialState());
+  vi.clearAllMocks();
+  seedLiveTab();
+});
+
+describe("launchWorkspaceInNewWindow (#9152)", () => {
+  it("opens the workspace in a new window and keeps this window's sessions", async () => {
+    const definition: WorkspaceDefinition = {
+      id: "ws-1",
+      name: "sshtest",
+      tabGroups: [group("a")],
+    } as WorkspaceDefinition;
+    loadWorkspace.mockResolvedValueOnce(definition);
+
+    await useAppStore.getState().launchWorkspaceInNewWindow("ws-1");
+
+    expect(openWindow).toHaveBeenCalledTimes(1);
+    const [handoff, restore, , geometry] = openWindow.mock.calls[0];
+    expect(handoff).toBeUndefined();
+    expect(restore).toEqual({ tabGroups: [expect.objectContaining({ name: "a" })] });
+    expect(geometry).toBeUndefined();
+    expect(teardown).not.toHaveBeenCalled();
+    expect(getAllTabsAcrossGroupTrees().map((t) => t.sessionId)).toEqual(["sess-0"]);
+    expect(useAppStore.getState().activeWorkspaceName).toBeNull();
+  });
+
+  it("opens one new window per saved window that holds tabs", async () => {
+    loadWorkspace.mockResolvedValueOnce({
+      id: "ws-1",
+      name: "sshtest",
+      tabGroups: [group("main"), group("second", "w2")],
+      windows: [{ id: "w2", geometry: { x: 10, y: 20, width: 800, height: 600 } }],
+    } as unknown as WorkspaceDefinition);
+
+    await useAppStore.getState().launchWorkspaceInNewWindow("ws-1");
+
+    expect(openWindow).toHaveBeenCalledTimes(2);
+    expect(openWindow.mock.calls[1][1]).toEqual({
+      tabGroups: [expect.objectContaining({ name: "second" })],
+    });
+    // A saved secondary window opens where it was saved.
+    expect(openWindow.mock.calls[1][3]).toEqual({ x: 10, y: 20, width: 800, height: 600 });
+  });
+
+  it("opens nothing for an empty workspace and says why", async () => {
+    loadWorkspace.mockResolvedValueOnce({ id: "ws-1", name: "empty", tabGroups: [] });
+
+    await useAppStore.getState().launchWorkspaceInNewWindow("ws-1");
+
+    expect(openWindow).not.toHaveBeenCalled();
+    expect(vi.mocked(toast.info)).toHaveBeenCalledWith("Workspace “empty” had no launchable tabs");
+  });
+
+  it("reports a failure with a retry", async () => {
+    loadWorkspace.mockRejectedValueOnce(new Error("boom"));
+
+    await useAppStore.getState().launchWorkspaceInNewWindow("ws-1");
+
+    expect(vi.mocked(toast.failure)).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "Couldn't open workspace in a new window" })
+    );
+    expect(getAllTabsAcrossGroupTrees().map((t) => t.sessionId)).toEqual(["sess-0"]);
+  });
+});

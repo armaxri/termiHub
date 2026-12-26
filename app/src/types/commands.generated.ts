@@ -116,13 +116,14 @@ import type { NativePluginTrust } from "@/types/generated/NativePluginTrust";
 import type { NativeTrustSnapshot } from "@/types/generated/NativeTrustSnapshot";
 import type { NetworkInterface } from "@/types/generated/NetworkInterface";
 import type { NetworkToolRun } from "@/types/generated/NetworkToolRun";
-import type { OpenPort } from "@/types/generated/OpenPort";
+import type { OpenPortsListing } from "@/types/generated/OpenPortsListing";
 import type { OsAuthInfo } from "@/types/generated/OsAuthInfo";
 import type { PluginIndexResult } from "@/types/generated/PluginIndexResult";
 import type { PluginPackagePreview } from "@/types/generated/PluginPackagePreview";
 import type { PluginTrustInfo } from "@/types/generated/PluginTrustInfo";
 import type { PluginUpdateCheckResult } from "@/types/generated/PluginUpdateCheckResult";
-import type { ProcessInfo } from "@/types/generated/ProcessInfo";
+import type { ProcessListing } from "@/types/generated/ProcessListing";
+import type { ProcessListQuery } from "@/types/generated/ProcessListQuery";
 import type { PuttyImportPreview } from "@/types/generated/PuttyImportPreview";
 import type { RdpTrustedHost } from "@/types/generated/RdpTrustedHost";
 import type { RecoveryWarning } from "@/types/generated/RecoveryWarning";
@@ -174,6 +175,7 @@ import type { SshKnownHostsReplacePreview } from "@/types/generated/SshKnownHost
 import type { SshNegotiatedAlgorithms } from "@/types/generated/SshNegotiatedAlgorithms";
 import type { SshTrustedHost } from "@/types/generated/SshTrustedHost";
 import type { StoredConnectionSecrets } from "@/types/generated/StoredConnectionSecrets";
+import type { TestConnectionOutcome } from "@/types/generated/TestConnectionOutcome";
 import type { TrashReceipt } from "@/types/generated/TrashReceipt";
 import type { TrustedPublisher } from "@/types/generated/TrustedPublisher";
 import type { UpdateInfo } from "@/types/generated/UpdateInfo";
@@ -588,7 +590,7 @@ export interface Commands {
     result: Array<NetworkToolRun>;
   };
   list_plugins: { args: undefined; result: Array<InstalledPlugin> };
-  list_processes: { args: { sessionId: string }; result: Array<ProcessInfo> };
+  list_processes: { args: { sessionId: string; query: ProcessListQuery }; result: ProcessListing };
   list_restored_off: { args: undefined; result: Array<RestoredStart> };
   list_saved_secret_owners: { args: undefined; result: null | Array<SavedSecretOwner> };
   list_schedules: { args: undefined; result: SchedulerState };
@@ -710,7 +712,7 @@ export interface Commands {
     };
     result: unknown;
   };
-  network_open_ports: { args: undefined; result: Array<OpenPort> };
+  network_open_ports: { args: undefined; result: OpenPortsListing };
   network_ping_start: {
     args: {
       host: string;
@@ -1263,7 +1265,7 @@ export interface Commands {
       connectId: null | string;
       reviewCert: boolean;
     };
-    result: unknown;
+    result: undefined | null | TestConnectionOutcome;
   };
   test_connection_cert_decision: {
     args: { connectId: string; accept: boolean; remember: boolean };

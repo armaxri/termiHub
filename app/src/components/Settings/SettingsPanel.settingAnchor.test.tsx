@@ -49,6 +49,9 @@ const NOT_RENDERED_HERE: Record<string, string> = {
   shellIntegrationLinux: "Linux only",
 };
 
+/** How long the lazy Editor page may take to render on a loaded CI runner. */
+const LAZY_PAGE_TIMEOUT_MS = 10_000;
+
 let container: HTMLDivElement;
 let root: Root;
 
@@ -178,6 +181,9 @@ describe("Settings field anchors (#8736)", () => {
     useAppStore.setState({
       credentialStoreStatus: { mode: "master_password", status: "unlocked" },
     });
+    // Load the lazy Editor page's module up front, so its React.lazy resolves
+    // from the module cache instead of racing a cold import under load.
+    await import("./EditorSettingsSection");
     render();
     await settle();
 
@@ -186,9 +192,12 @@ describe("Settings field anchors (#8736)", () => {
       act(() => useAppStore.getState().openSettingsTab({ category }));
       await settle();
       // The Editor page loads lazily: wait for it rather than miss its anchors.
+      // Its module is imported before the render, and the wait allows for a
+      // loaded runner: vi.waitFor's 1 s default ran out on Windows CI.
       if (category === "editor") {
-        await vi.waitFor(() =>
-          expect(anchorEl(settingAnchor("fileLanguageMappings"))).not.toBeNull()
+        await vi.waitFor(
+          () => expect(anchorEl(settingAnchor("fileLanguageMappings"))).not.toBeNull(),
+          { timeout: LAZY_PAGE_TIMEOUT_MS, interval: 50 }
         );
       }
       for (const setting of paletteSettings(true)) {
@@ -200,7 +209,7 @@ describe("Settings field anchors (#8736)", () => {
       }
     }
     expect(missing).toEqual([]);
-  });
+  }, 30_000);
 
   it("keeps the not-rendered list honest: each is still a palette setting", () => {
     const ids = new Set(paletteSettings(true).map((s) => s.key.replace(/^setting:/, "")));

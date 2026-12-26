@@ -11,7 +11,7 @@ use tracing::{debug, info};
 
 use termihub_core::connection::ConnectionTypeInfo;
 use termihub_core::files::FileEntry;
-use termihub_core::monitoring::{KillSignal, ProcessError, ProcessInfo};
+use termihub_core::monitoring::{KillSignal, ProcessError, ProcessListQuery, ProcessListing};
 use termihub_core::session::shell_start::ShellProgramProblem;
 
 use crate::connection::manager::ConnectionManager;
@@ -21,7 +21,7 @@ use crate::files::transfer::{
 };
 use crate::session::graphical_manager::{GraphicalSessionManager, RemoteDesktopCertPromptEvent};
 use crate::session::graphical_probe::{
-    CertReview, CertReviewRequest, CertReviewer, ProbeCertReviews,
+    CertReview, CertReviewRequest, CertReviewer, ProbeCertReviews, TestConnectionOutcome,
 };
 use crate::session::input_log::{describe_input, input_bytes_logged};
 use crate::session::line_ending::LineEnding;
@@ -253,7 +253,8 @@ fn initial_connect_tab_id(connect_id: Option<&str>) -> Option<String> {
 /// persisted and no session is registered. A hung test can be aborted with
 /// [`cancel_connecting`] using the same `connect_id` (#952).
 ///
-/// Returns `Ok(())` on a successful (and torn-down) connection, or a typed
+/// Returns a [`TestConnectionOutcome`] on a successful (and torn-down)
+/// connection — for RDP the security the server negotiated (#9119) — or a typed
 /// [`TerminalError`] whose stable machine code classifies the failure for the
 /// frontend — `auth_failed` (credentials rejected), `unreachable` (host
 /// unreachable / transport / timeout), or another category — via
@@ -282,7 +283,7 @@ pub async fn test_connection(
     conn_manager: State<'_, ConnectionManager>,
     graphical: State<'_, GraphicalSessionManager>,
     cert_reviews: State<'_, ProbeCertReviews>,
-) -> Result<(), TerminalError> {
+) -> Result<TestConnectionOutcome, TerminalError> {
     info!(type_id, agent_id = ?agent_id, "Testing connection");
     // Expand any saved-connection jump-host references to inline hops before the
     // settings reach core, exactly as create_connection does (#940).
@@ -1858,17 +1859,22 @@ pub async fn session_get_capabilities(
 
 /// List the top processes for a session.
 ///
-/// Read-only: returns the top processes by CPU (capped by the core
-/// `MAX_PROCESSES`). Runs on whichever backend owns the session — a local shell
-/// via `sysinfo`, or SSH / Docker / WSL via a single `ps` exec — and, for an
-/// agent-hosted session, forwards to the agent. A backend with no process
-/// capability yields [`ProcessError::NotSupported`].
+/// Read-only: returns the top processes by the query's sort key (CPU or
+/// memory), after its optional name / user / pid filter, capped by the core
+/// `MAX_PROCESSES` (#9208). The listing says which key ranked it and the cap,
+/// so the panel can state "Top 50 by memory". `query` is optional: absent is
+/// the top by CPU, unfiltered. Runs on whichever backend owns the session — a
+/// local shell via `sysinfo`, or SSH / Docker / WSL via a single `ps` exec —
+/// and, for an agent-hosted session, forwards to the agent. A backend with no
+/// process capability yields [`ProcessError::NotSupported`].
 #[tauri::command]
 pub async fn list_processes(
     session_id: String,
+    query: Option<ProcessListQuery>,
     manager: State<'_, SessionManager>,
-) -> Result<Vec<ProcessInfo>, ProcessError> {
-    crate::session::process_ops::list_processes(&manager, &session_id).await
+) -> Result<ProcessListing, ProcessError> {
+    crate::session::process_ops::list_processes(&manager, &session_id, &query.unwrap_or_default())
+        .await
 }
 
 /// The cipher, MAC, key exchange and host-key algorithm an SSH session's

@@ -845,6 +845,24 @@ impl LocalEnd {
         Ok(outcome)
     }
 
+    /// The refusal of a download whose remaining `needed` bytes cannot fit on
+    /// this computer (#9135), checked on the partial's filesystem before an
+    /// attempt writes it. `None` for an upload, or when it fits, or when the
+    /// OS does not say how much is free.
+    #[cfg_attr(
+        not(feature = "ssh"),
+        allow(dead_code, reason = "the SFTP executor asks for the message itself")
+    )]
+    pub(super) async fn space_refusal(&self, needed: u64) -> Option<String> {
+        local_space_refusal(&self.download_partial()?, needed).await
+    }
+
+    /// The partial a download writes on this computer; `None` for an upload,
+    /// which writes nothing here.
+    pub(super) fn download_partial(&self) -> Option<std::path::PathBuf> {
+        self.replaces.as_ref().map(|_| self.work_path())
+    }
+
     /// Best-effort removal of a cancelled download's partial. The destination
     /// is never touched, and neither is an upload's source.
     pub(super) async fn discard(&self) {
@@ -1077,6 +1095,74 @@ pub(super) async fn guard_probe<F: Future>(
 /// The message of a probe that timed out after `timeout`.
 pub(super) fn probe_timed_out(what: &str, timeout: Duration) -> String {
     format!("{what}: timed out after {}s", timeout.as_secs())
+}
+
+/// The refusal of writing `needed` more bytes to `work` on this computer
+/// (#9135): "Not enough space on this computer: …", or `None` when it fits
+/// or the OS does not say how much is free.
+async fn local_space_refusal(work: &std::path::Path, needed: u64) -> Option<String> {
+    let available = crate::files::free_space::local_available_async(work).await;
+    crate::files::free_space::shortfall(needed, available)
+        .map(|short| short.message("this computer"))
+}
+
+/// A transfer refused before it starts because the rest of it cannot fit on
+/// this computer (#9200); its typed cause is `disk_full` on the local side.
+#[cfg(any(feature = "docker", feature = "ftp", feature = "local-transfer"))]
+#[derive(Debug)]
+struct NoLocalSpace(String);
+
+#[cfg(any(feature = "docker", feature = "ftp", feature = "local-transfer"))]
+impl Display for NoLocalSpace {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+#[cfg(any(feature = "docker", feature = "ftp", feature = "local-transfer"))]
+impl AttemptFailure for NoLocalSpace {
+    fn failure(&self) -> TransferFailure {
+        TransferFailure::new(
+            crate::errors::FileErrorKind::DiskFull,
+            super::failure::TransferSide::Local,
+        )
+    }
+}
+
+/// Refuse an attempt up front when the rest of the file cannot fit where it
+/// is written on this computer (#9200), the way the SFTP executor does
+/// (#9135). `work` is the file the attempt writes here (a download's
+/// partial, a local copy's temp file), or `None` when it writes nothing
+/// here. Call it after the resume gate settled `cursor.offset`.
+///
+/// Returns `Some(..)` when the stint ends: the transfer fails at once with
+/// the typed `disk_full` cause (a full disk is not retried), or it was
+/// cancelled during the check. An unknown size, an unknown free space or a
+/// check that does not answer in time lets the attempt run.
+#[cfg(any(feature = "docker", feature = "ftp", feature = "local-transfer"))]
+pub(super) async fn refuse_short_local_space(
+    work: Option<std::path::PathBuf>,
+    cursor: &ResumeCursor,
+    handle: &Arc<TransferHandle>,
+    sink: &ProgressSink,
+    attempt: u32,
+    backend: &'static str,
+) -> Option<AttemptsResult> {
+    let work = work?;
+    let needed = cursor.total.saturating_sub(cursor.offset);
+    if cursor.total == 0 || needed == 0 {
+        return None;
+    }
+    let refusal = match guard_probe(local_space_refusal(&work, needed), handle, STALL_TIMEOUT).await
+    {
+        Probed::Done(refusal) => refusal?,
+        Probed::Cancelled => {
+            handle.transition(TransferEvent::Cancel);
+            return Some(AttemptsResult::Cancelled);
+        }
+        Probed::TimedOut => return None,
+    };
+    handle_attempt_error(handle, sink, attempt, &NoLocalSpace(refusal), backend).await
 }
 
 /// Apply the retry/backoff policy after a failed attempt. Returns `Some(...)`
@@ -1387,6 +1473,27 @@ mod tests {
     use crate::files::transfer::registry::TransferRegistry;
     use crate::files::transfer::{TransferDirection, TransferProgress, TransferStateTag};
     use std::sync::Mutex;
+
+    /// A download that cannot fit on this computer is refused before it
+    /// writes its partial (#9135); one that fits, and an upload's source,
+    /// are not.
+    #[cfg(feature = "ssh")]
+    #[tokio::test]
+    async fn a_download_that_cannot_fit_locally_is_refused() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let dest = dir.path().join("big.iso").to_string_lossy().into_owned();
+        let download = LocalEnd::new(true, &dest, "space").await;
+        let refusal = download.space_refusal(u64::MAX / 2).await;
+        assert!(
+            refusal
+                .as_deref()
+                .is_some_and(|r| r.starts_with("Not enough space on this computer: ")),
+            "{refusal:?}"
+        );
+        assert_eq!(download.space_refusal(1).await, None);
+        let upload = LocalEnd::new(false, &dest, "space").await;
+        assert_eq!(upload.space_refusal(u64::MAX / 2).await, None);
+    }
 
     /// The engine abandons a quiet attempt after 60 s (#3567). The UI's stall
     /// notice (#9176, `STALL_NOTICE_SECONDS` in the Transfer Queue) only warns

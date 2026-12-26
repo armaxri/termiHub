@@ -28,6 +28,24 @@ import type { AppState } from "./appStore";
 import { collectLiveTabs, getComposedLayout, type LayoutViewState } from "./layoutHelpers";
 
 /**
+ * What the editor lookups read: the active group's live tree, plus, when
+ * given, the other tab groups, whose trees are kept in `tabGroups` (#9229).
+ */
+export interface EditorLookupState {
+  rootPanel: PanelNode;
+  tabGroups?: readonly TabGroup[];
+  activeTabGroupId?: string;
+}
+
+/** Every tab of the window: the live tree's, then the other groups'. */
+function windowTabsOf(state: EditorLookupState): TerminalTab[] {
+  const others = (state.tabGroups ?? []).filter((g) => g.id !== state.activeTabGroupId);
+  return [state.rootPanel, ...others.map((g) => g.rootPanel)].flatMap((root) =>
+    getAllLeaves(root).flatMap((l) => l.tabs)
+  );
+}
+
+/**
  * Resolve the stable identity of the remote session backing an editor tab, used
  * as part of the {@link AppState.openEditorTab} dedup key (#1599).
  *
@@ -46,15 +64,13 @@ import { collectLiveTabs, getComposedLayout, type LayoutViewState } from "./layo
  * preserving the pre-#1599 behaviour.
  */
 export function resolveEditorSessionKey(
-  state: { rootPanel: PanelNode },
+  state: EditorLookupState,
   isRemote: boolean,
   sessionBrowser?: EditorSessionRef
 ): string | undefined {
   if (!isRemote) return undefined;
   if (sessionBrowser) {
-    const owner = getAllLeaves(state.rootPanel)
-      .flatMap((l) => l.tabs)
-      .find((t) => t.sessionId === sessionBrowser.sessionId);
+    const owner = windowTabsOf(state).find((t) => t.sessionId === sessionBrowser.sessionId);
     return owner ? `session:${owner.id}` : undefined;
   }
   return undefined;
@@ -67,14 +83,36 @@ export function resolveEditorSessionKey(
  * for a local tab or a session not opened from a saved connection.
  */
 export function resolveEditorConnectionId(
-  state: { rootPanel: PanelNode },
+  state: EditorLookupState,
   isRemote: boolean,
   sessionBrowser?: EditorSessionRef
 ): string | undefined {
   if (!isRemote || !sessionBrowser) return undefined;
-  return getAllLeaves(state.rootPanel)
-    .flatMap((l) => l.tabs)
-    .find((t) => t.sessionId === sessionBrowser.sessionId)?.connectionId;
+  return windowTabsOf(state).find((t) => t.sessionId === sessionBrowser.sessionId)?.connectionId;
+}
+
+/**
+ * Whether `tab` is the editor of `filePath` on the same session (#1599), or a
+ * restored remote editor still waiting for that session's saved connection
+ * (#7070): the identity {@link AppState.openEditorTab} reuses a tab by, in any
+ * tab group of the window (#9229).
+ */
+export function isEditorOfFile(
+  tab: TerminalTab,
+  filePath: string,
+  isRemote: boolean,
+  sessionKey: string | undefined,
+  connectionId: string | undefined
+): boolean {
+  const meta = tab.editorMeta;
+  return (
+    tab.contentType === "editor" &&
+    !meta?.scratch &&
+    meta?.filePath === filePath &&
+    meta?.isRemote === isRemote &&
+    (meta?.sessionKey === sessionKey ||
+      (!!connectionId && !meta?.sessionBrowser && meta?.connectionId === connectionId))
+  );
 }
 
 /**

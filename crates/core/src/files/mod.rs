@@ -3,6 +3,7 @@ pub mod copy;
 pub mod copy_guard;
 pub mod drives;
 pub mod entry_name;
+pub mod free_space;
 pub mod listing;
 pub mod local;
 pub mod owner;

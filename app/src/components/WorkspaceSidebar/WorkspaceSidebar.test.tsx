@@ -88,6 +88,8 @@ vi.mock("@/components/ui", async (importOriginal) => {
 
 import { useAppStore } from "@/store/appStore";
 import { useSavedRows } from "@/store/savedRows";
+import { seedLayoutState } from "@/test/layoutState";
+import type { LeafPanel, TerminalTab } from "@/types/terminal";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -130,6 +132,30 @@ function openDialogAndConfirm(name: string) {
   act(() => (query("save-workspace-confirm") as HTMLButtonElement).click());
 }
 
+/**
+ * One open tab, so "Save current layout" has a layout to save: it is disabled
+ * in an empty window (#9152).
+ */
+function seedOpenTab() {
+  const tab = {
+    id: "open-1",
+    sessionId: null,
+    title: "Terminal",
+    connectionType: "local",
+    contentType: "terminal",
+    config: { type: "local", config: {} },
+    panelId: "p1",
+    isActive: true,
+  } as TerminalTab;
+  const leaf: LeafPanel = { type: "leaf", id: "p1", tabs: [tab], activeTabId: tab.id };
+  seedLayoutState({
+    rootPanel: leaf,
+    activePanelId: "p1",
+    activeTabGroupId: "g1",
+    tabGroups: [{ id: "g1", name: "Main", rootPanel: leaf, activePanelId: "p1" }],
+  });
+}
+
 const sampleWorkspaces: WorkspaceSummary[] = [
   { id: "ws-1", name: "Dev Setup", description: "Daily dev layout", connectionCount: 3 },
   { id: "ws-2", name: "Production", connectionCount: 1 },
@@ -141,6 +167,7 @@ describe("WorkspaceSidebar", () => {
     document.body.appendChild(container);
     root = createRoot(container);
     vi.clearAllMocks();
+    seedOpenTab();
   });
 
   afterEach(() => {
@@ -240,6 +267,7 @@ describe("WorkspaceSidebar", () => {
       entries.map((e) => e.replace(/(Enter|F2|Delete|Ctrl\+Shift\+[↑↓]|⌘⇧[↑↓])$/, ""))
     ).toEqual([
       "Launch",
+      "Open in new window",
       "---",
       "Edit…",
       "Rename",

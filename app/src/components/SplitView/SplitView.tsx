@@ -617,12 +617,7 @@ export function SplitView() {
                 <LogViewer isVisible={true} />
               ) : zoomedTab.contentType === "editor" && zoomedTab.editorMeta ? (
                 <RemoteEditorGate key={`zoom-${zoomedTabId}`} tabId={zoomedTabId}>
-                  <FileEditor
-                    tabId={zoomedTabId}
-                    meta={zoomedTab.editorMeta}
-                    isVisible={true}
-                    keepModel={true}
-                  />
+                  <FileEditor tabId={zoomedTabId} meta={zoomedTab.editorMeta} isVisible={true} />
                 </RemoteEditorGate>
               ) : zoomedTab.contentType === "connection-editor" &&
                 zoomedTab.connectionEditorMeta ? (
@@ -1053,10 +1048,10 @@ function LeafPanelView({ panel, setActivePanel, activeDragTab }: LeafPanelViewPr
                     meta={tab.editorMeta}
                     isVisible={tab.id === panel.activeTabId && zoomedTabId !== tab.id}
                     // While this tab is zoomed, the zoom overlay mounts the authoritative
-                    // FileEditor for it (`keepModel`). This in-panel copy stays mounted to
-                    // own the shared Monaco model's lifecycle, but goes dormant so it does
-                    // not run a second OS file watch or fight the overlay for the global
-                    // editor status bar.
+                    // FileEditor for it, on the same Monaco model. This in-panel copy stays
+                    // mounted but goes dormant so it does not run a second OS file watch or
+                    // fight the overlay for the global editor status bar; the overlay hands
+                    // its buffer back when it closes (#9227).
                     supersededByZoom={zoomedTabId === tab.id}
                   />
                 </RemoteEditorGate>

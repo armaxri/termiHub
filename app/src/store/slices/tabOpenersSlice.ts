@@ -3,13 +3,14 @@ import { StateCreator } from "zustand";
 import type { AppState } from "../appStore";
 import {
   createTab,
+  getComposedLayout,
   type LayoutAwareState,
   type LayoutReducerResult,
   patchTabContentEntry,
   setTabContentEntry,
   tabContentFromGroups,
 } from "../layoutHelpers";
-import { resolveEditorConnectionId, resolveEditorSessionKey } from "../tabQueries";
+import { isEditorOfFile, resolveEditorConnectionId, resolveEditorSessionKey } from "../tabQueries";
 import {
   TerminalTab,
   PanelNode,
@@ -685,7 +686,24 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
         };
       }),
 
-    openEditorTab: (filePath, isRemote, permissions, sessionBrowser) =>
+    openEditorTab: (filePath, isRemote, permissions, sessionBrowser) => {
+      // The file's editor in another tab group: go to that group, so the file
+      // keeps one editor and one buffer (#9229). The reducer below then finds
+      // the tab in the live tree and shows it.
+      const layout = getComposedLayout(get());
+      const layoutKey = resolveEditorSessionKey(layout, isRemote, sessionBrowser);
+      const layoutConnection = resolveEditorConnectionId(layout, isRemote, sessionBrowser);
+      const holdsEditor = (root: PanelNode) =>
+        getAllLeaves(root).some((leaf) =>
+          leaf.tabs.some((t) => isEditorOfFile(t, filePath, isRemote, layoutKey, layoutConnection))
+        );
+      if (!holdsEditor(layout.rootPanel)) {
+        const other = layout.tabGroups.find(
+          (g) => g.id !== layout.activeTabGroupId && holdsEditor(g.rootPanel)
+        );
+        if (other) get().setActiveTabGroup(other.id);
+      }
+
       setAndReseed((state) => {
         const allLeaves = getAllLeaves(state.rootPanel);
 
@@ -698,16 +716,8 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
 
         // Look for an existing editor tab for this file on the same session.
         for (const leaf of allLeaves) {
-          const existing = leaf.tabs.find(
-            (t) =>
-              t.contentType === "editor" &&
-              t.editorMeta?.filePath === filePath &&
-              t.editorMeta?.isRemote === isRemote &&
-              (t.editorMeta?.sessionKey === sessionKey ||
-                // A restored remote tab still waiting for its connection (#7070).
-                (!!connectionId &&
-                  !t.editorMeta?.sessionBrowser &&
-                  t.editorMeta?.connectionId === connectionId))
+          const existing = leaf.tabs.find((t) =>
+            isEditorOfFile(t, filePath, isRemote, sessionKey, connectionId)
           );
           if (existing) {
             // Refresh the backing session so a reconnected session works.
@@ -768,7 +778,8 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
           // Track the new tab's content (incl. editorMeta) in the by-id map (#2283).
           tabContent: setTabContentEntry(state.tabContent, newTab),
         };
-      }),
+      });
+    },
 
     openScratchEditorTab: (title, fileName, content) =>
       setAndReseed((state) => {

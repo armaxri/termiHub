@@ -1,8 +1,8 @@
 import { displayAddress } from "@/utils/rawPath";
 import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowUp, ArrowDown, Clock } from "lucide-react";
+import { ArrowUp, ArrowDown, ChevronDown, ChevronRight, Clock, Folder } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
-import { Progress, Tooltip, type ProgressTone } from "@/components/ui";
+import { Button, Progress, Tooltip, type ProgressTone } from "@/components/ui";
 import {
   formatThroughput,
   isTerminalTransferState,
@@ -16,10 +16,35 @@ import { permanentFailureHint } from "@/utils/permanentFailureHint";
 import { hasSeparateDetail, type FileOpFailure } from "@/utils/fileOpError";
 import { describeTransferFailure, transferFailureKind } from "@/utils/transferFailure";
 import { transferDirectionLabel } from "@/utils/transferHost";
+import { failureLeftoverText } from "./transferLeftover";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { CutName } from "@/components/ui/TruncatedText";
+import { CutName, TruncatedText } from "@/components/ui/TruncatedText";
 import { stallLabel, useTransferStallSeconds } from "./transferStall";
+/**
+ * What a folder row adds to a file row (#9133). A folder copy's row is a
+ * {@link TransferEntryRow} too, built from its files; it opens and closes the
+ * file rows beneath it, counts its files in the status cell and names the
+ * first failure on its reason line.
+ */
+export interface TransferFolderProps {
+  /** The status cell: "38 of 212 files". */
+  status: string;
+  /** The failure line ("1 file failed. Couldn't …"), or `null` while none failed. */
+  reason: string | null;
+  /**
+   * What the copy's failed files left behind (#9135), summed: the partials
+   * Remove discards. `null` when they left nothing.
+   */
+  leftover: string | null;
+  /** Whether the file rows show beneath the folder row. */
+  expanded: boolean;
+  /** Open or close the file rows. */
+  onToggle: () => void;
+  /** Id of the element holding the file rows, for `aria-controls`. */
+  filesId: string;
+}
+
 /** Props for {@link TransferEntryRow}. */
 export interface TransferEntryProps {
   /** The transfer to render. */
@@ -62,6 +87,11 @@ export interface TransferEntryProps {
    * it once when every row shares it. The arrow still names it.
    */
   hideHost?: boolean;
+  /**
+   * Draw the row as a folder copy's row (#9133): `entry` is the folder's
+   * aggregate, and the row leads with the disclosure of its files.
+   */
+  folder?: TransferFolderProps;
 }
 
 /** The typed cause of a dropped link (#9130). */
@@ -270,6 +300,8 @@ interface FailureDetailsProps {
   hint: string | null;
   /** The engine's words behind a typed reason (see {@link failureDetailText}). */
   detail: string | null;
+  /** What the failure left behind (see {@link failureLeftoverText}), #9135. */
+  leftover?: string | null;
 }
 
 /**
@@ -278,14 +310,19 @@ interface FailureDetailsProps {
  * cut, so the most actionable part of the row stays visible however long the
  * reason is; the reason's tooltip still carries the whole text.
  */
-function FailureDetails({ reasonId, hintId, reason, hint, detail }: FailureDetailsProps) {
-  const fullText = [reason, detail, hint].filter(Boolean).join(" ");
+function FailureDetails({ reasonId, hintId, reason, hint, detail, leftover }: FailureDetailsProps) {
+  const fullText = [reason, detail, hint, leftover].filter(Boolean).join(" ");
   return (
     <div className="transfer-row__failure" data-testid="transfer-row-failure">
       <FailureReason id={reasonId} text={reason} fullText={fullText} hasDetail={!!detail} />
       {hint && (
         <span id={hintId} className="transfer-row__hint" data-testid="transfer-row-hint">
           {hint}
+        </span>
+      )}
+      {leftover && (
+        <span className="transfer-row__hint" data-testid="transfer-row-leftover">
+          {leftover}
         </span>
       )}
     </div>
@@ -396,6 +433,32 @@ function StatusGlyph({ state }: { state: TransferQueueState }) {
 }
 
 /**
+ * The lead of a folder row's name (#9133): the button that opens and closes
+ * its file rows, with the tree's chevron, then the folder glyph.
+ */
+function FolderDisclosure({ name, folder }: { name: string; folder: TransferFolderProps }) {
+  const Chevron = folder.expanded ? ChevronDown : ChevronRight;
+  const label = `${folder.expanded ? "Hide" : "Show"} the files of ${name}`;
+  return (
+    <>
+      <Button
+        iconOnly
+        variant="ghost"
+        size="sm"
+        className="transfer-row__disclosure"
+        aria-label={label}
+        aria-expanded={folder.expanded}
+        aria-controls={folder.expanded ? folder.filesId : undefined}
+        data-testid="transfer-folder-toggle"
+        icon={<Chevron size={ICON_SIZE.sm} aria-hidden="true" />}
+        onClick={folder.onToggle}
+      />
+      <Folder size={ICON_SIZE.sm} className="transfer-row__folder-icon" aria-hidden="true" />
+    </>
+  );
+}
+
+/**
  * A single Transfer Queue row (#1337): direction icon, name, remote path, a
  * per-state coloured progress bar, percent, transferred/total bytes, throughput,
  * an estimated time-remaining, a status label, and the state-appropriate
@@ -425,6 +488,7 @@ export const TransferEntryRow = memo(function TransferEntryRow({
   siblingNames,
   host = null,
   hideHost = false,
+  folder,
 }: TransferEntryProps) {
   const isUpload = entry.direction === "upload";
   const dirTitle = isUpload ? "Upload" : "Download";
@@ -432,11 +496,21 @@ export const TransferEntryRow = memo(function TransferEntryRow({
   const shownHost = host && !hideHost ? host : null;
   const stallSeconds = useTransferStallSeconds(entry);
   const stalled = stallSeconds != null;
-  const status = statusLabel(entry, host, stallSeconds);
+  const status = folder ? folder.status : statusLabel(entry, host, stallSeconds);
   // A stalled row's status is amber, like its bar (#9176).
   const statusClass = `transfer-row__status transfer-row__status--${entry.state}${
     stalled ? " transfer-row__status--stalled" : ""
   }`;
+  // The status is cut at the cell's cap and names itself in full in the shared
+  // tooltip when cut (#9192). Only a retried attempt keeps the engine's words
+  // behind its typed label on the native title (#9131), and then that is its
+  // one tooltip; a failed row's reason has its own line (#6522).
+  const statusDetail = entry.state === "active" ? (entry.error ?? undefined) : undefined;
+  const statusText = (
+    <TruncatedText className="transfer-row__status-text" noTooltip={statusDetail !== undefined}>
+      {status}
+    </TruncatedText>
+  );
   const indeterminate = entry.percent == null && entry.state === "active";
   const state: TransferQueueState = entry.state;
   // A path that is not valid UTF-8 shows as its lossy text (#7842).
@@ -445,9 +519,11 @@ export const TransferEntryRow = memo(function TransferEntryRow({
   const revealPath = revealableDownloadPath(entry);
   const reasonId = useId();
   const hintId = useId();
-  const reason = failureReasonText(entry, host);
-  const detail = failureDetailText(entry);
-  const hint = transferPermanentFailureHint(entry);
+  // A folder row names its first failed file; that file's own row keeps the
+  // engine's words and the "Retry won't help" hint (#9133).
+  const reason = folder ? folder.reason : failureReasonText(entry, host);
+  const detail = folder ? null : failureDetailText(entry);
+  const hint = folder ? null : transferPermanentFailureHint(entry);
   // A finished row has no speed or time left (#8392): it drops those cells, so
   // its name and its one-line status take the room.
   const settled = isTerminalTransferState(state);
@@ -459,6 +535,7 @@ export const TransferEntryRow = memo(function TransferEntryRow({
       reason={reason}
       hint={hint}
       detail={detail}
+      leftover={folder ? folder.leftover : failureLeftoverText(entry)}
     />
   ) : null;
 
@@ -513,14 +590,9 @@ export const TransferEntryRow = memo(function TransferEntryRow({
             </span>
           )}
           {status && (
-            <span
-              className={statusClass}
-              // A paused reason is the status text itself; a failed one has its own line (#6522).
-              title={state === "paused" || state === "active" ? entry.error : undefined}
-              data-testid="transfer-row-status"
-            >
+            <span className={statusClass} title={statusDetail} data-testid="transfer-row-status">
               <StatusGlyph state={state} />
-              <span className="transfer-row__status-text">{status}</span>
+              {statusText}
             </span>
           )}
           {controls}
@@ -538,7 +610,9 @@ export const TransferEntryRow = memo(function TransferEntryRow({
     );
   }
 
-  const rowClass = settled ? "transfer-row transfer-row--settled" : "transfer-row";
+  const rowClass = `transfer-row${settled ? " transfer-row--settled" : ""}${
+    folder ? " transfer-row--folder" : ""
+  }`;
 
   const cells = (
     <>
@@ -547,6 +621,7 @@ export const TransferEntryRow = memo(function TransferEntryRow({
       </span>
 
       <span className="transfer-row__name" data-testid="transfer-row-name">
+        {folder && <FolderDisclosure name={entry.name} folder={folder} />}
         <CutName text={entry.name} siblings={siblingNames} tooltip />
       </span>
 
@@ -596,14 +671,9 @@ export const TransferEntryRow = memo(function TransferEntryRow({
         </span>
       )}
 
-      <span
-        className={statusClass}
-        // A paused reason is the status text itself; a failed one has its own line (#6522).
-        title={state === "paused" || state === "active" ? entry.error : undefined}
-        data-testid="transfer-row-status"
-      >
+      <span className={statusClass} title={statusDetail} data-testid="transfer-row-status">
         <StatusGlyph state={state} />
-        {status && <span className="transfer-row__status-text">{status}</span>}
+        {status && statusText}
       </span>
 
       {controls}

@@ -335,3 +335,70 @@ async fn a_completed_container_copy_replaces_the_destination() {
     assert!(disk.read("data.bin") == data);
     assert!(disk.partials().is_empty(), "{:?}", disk.partials());
 }
+
+/// A download from the container that is larger than this computer's free
+/// space fails at once with the typed `disk_full` on the local side, before
+/// a byte is written (#9200). The container's file is sparse, so it claims
+/// more than any disk holds while taking no space.
+#[tokio::test]
+async fn a_download_that_cannot_fit_locally_fails_at_once_with_disk_full() {
+    let disk = Disk::new();
+    let huge = disk.path("huge.bin");
+    // 15 TiB: within ext4's and APFS's largest file, past any free space.
+    std::fs::File::create(&huge)
+        .and_then(|f| f.set_len(15 << 40))
+        .expect("sparse file");
+    let local = tempfile::tempdir().expect("tempdir");
+    let dest = local.path().join("huge.bin");
+    let registry = TransferRegistry::new();
+    let handle = registry.enqueue(
+        "t9200",
+        "s",
+        TransferDirection::Download,
+        "huge.bin",
+        &huge.to_string_lossy(),
+        0,
+    );
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let rec = events.clone();
+    let sink: ProgressSink = Arc::new(move |p| {
+        rec.lock()
+            .expect("events")
+            .push((p.phase, p.code, p.side, p.attempt));
+    });
+    let task = tokio::spawn(run_docker_transfer(
+        disk.target(),
+        TransferDirection::Download,
+        huge.to_string_lossy().into_owned(),
+        dest.to_string_lossy().into_owned(),
+        handle.clone(),
+        registry.clone(),
+        sink,
+        0,
+    ));
+    until("the download fails", || {
+        handle.state().tag() == TransferStateTag::Failed
+    })
+    .await;
+    // A failed transfer waits for a manual retry; cancel ends it.
+    assert!(registry.cancel("t9200"));
+    task.await.expect("join");
+
+    let events = events.lock().expect("events").clone();
+    let failures: Vec<_> = events.iter().filter(|e| e.1.is_some()).collect();
+    assert_eq!(
+        failures,
+        [&(
+            TransferPhase::Error,
+            Some("disk_full"),
+            Some(TransferSide::Local),
+            1
+        )],
+        "{events:?}"
+    );
+    assert!(
+        !crate::files::partial::partial_path(&dest, "t9200").exists(),
+        "no partial was written"
+    );
+    assert!(!dest.exists());
+}

@@ -57,7 +57,12 @@ export function useAgentUpdateOutcome(): void {
         reportAgentUpdateFailure(
           "rolledBack",
           { agentName: agent.name, restoredVersion: version ?? w.fromVersion },
-          { testId: `agent-update-error-${agentId}`, id: agentUpdateProgressToastId(agentId) }
+          {
+            testId: `agent-update-error-${agentId}`,
+            id: agentUpdateProgressToastId(agentId),
+            // The strip under the row says it, when it shows (#9169).
+            agentId,
+          }
         );
       }
     }

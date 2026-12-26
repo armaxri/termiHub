@@ -333,6 +333,53 @@ describe("TransferEntryRow", () => {
       b.getAttribute("data-testid")
     );
 
+  describe("what a failure leaves behind (#9135)", () => {
+    const failed = {
+      state: "failed",
+      error: "Connection reset by peer",
+      speedBytesPerSec: null,
+    } as const;
+
+    it("says how much a failed download keeps for Retry and that Remove discards it", () => {
+      render(entry({ ...failed, transferred: 312 * 1024 * 1024, totalBytes: 700 * 1024 * 1024 }));
+      expect(query("transfer-row-leftover")?.textContent).toBe(
+        "312.0 MB kept to resume. Remove discards it."
+      );
+    });
+
+    it("leads with freeing space after a full disk on this computer", () => {
+      render(
+        entry({
+          ...failed,
+          error: "No space left on device",
+          errorCode: "disk_full",
+          errorSide: "local",
+          transferred: 1024 * 1024,
+        })
+      );
+      expect(query("transfer-row-leftover")?.textContent).toBe(
+        "Free space, then Retry, or Remove to discard the 1.0 MB kept."
+      );
+    });
+
+    it("says nothing is kept by a download that wrote nothing", () => {
+      render(entry({ ...failed, transferred: 0 }));
+      expect(query("transfer-row-leftover")).toBeNull();
+    });
+
+    it("says a failed in-place upload may have left the remote file partly written", () => {
+      render(entry({ ...failed, direction: "upload", inPlace: true }));
+      expect(query("transfer-row-leftover")?.textContent).toContain(
+        "the remote file may be left partly written. Retry to finish it."
+      );
+    });
+
+    it("says nothing of a staged upload, which leaves the remote file as it was", () => {
+      render(entry({ ...failed, direction: "upload" }));
+      expect(query("transfer-row-leftover")).toBeNull();
+    });
+  });
+
   it("keeps Retry before Remove whether or not a retry may help", () => {
     render(entry({ state: "failed", error: "Connection reset by peer", speedBytesPerSec: null }));
     const retryable = actionOrder();
@@ -384,7 +431,10 @@ describe("TransferEntryRow", () => {
     render(entry({ state: "paused", percent: 31, error: reason }));
     const status = query("transfer-row-status");
     expect(status?.textContent).toContain(reason);
-    expect(status?.getAttribute("title")).toBe(reason);
+    // Cut at the cell's cap, it names itself in the shared tooltip (#9192), not
+    // in a native title as well.
+    expect(status?.querySelector("[data-full-text-tooltip]")?.textContent).toBe(reason);
+    expect(status?.hasAttribute("title")).toBe(false);
     expect(query("transfer-resume")).not.toBeNull();
     expect(query("transfer-cancel")).not.toBeNull();
   });

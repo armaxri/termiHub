@@ -24,8 +24,10 @@ import { customBindingCount, restoreKeybindings } from "./restoreKeybindings";
 
 /** What {@link useKeybindingFileTransfer} hands to the page that shows the buttons. */
 export interface KeybindingFileTransfer {
-  /** Save the custom shortcuts to a JSON file. */
+  /** Save the custom shortcuts to a JSON file; does nothing without any (#9145). */
   exportShortcuts: () => void;
+  /** Whether there is a custom shortcut to export; Export is off without one (#9145). */
+  hasCustom: boolean;
   /** Pick a shortcuts file and open its preview (#8911). */
   importShortcuts: () => void;
   /** The import preview; render it once on the page. */
@@ -51,6 +53,8 @@ export function useKeybindingFileTransfer(onChanged?: () => void): KeybindingFil
   const importFromFile = useJsonFileImport("keyboard shortcuts");
 
   const exportShortcuts = useCallback(() => {
+    // Never write an empty shortcuts file that reads as a successful move (#9145).
+    if (getOverrides().length === 0) return;
     void exportToFile({
       defaultPath: "termihub-keyboard-shortcuts.json",
       content: () => serializeKeybindings(getOverrides()),
@@ -151,7 +155,10 @@ export function useKeybindingFileTransfer(onChanged?: () => void): KeybindingFil
     </ConfirmDialog>
   );
 
-  return { exportShortcuts, importShortcuts, importDialog };
+  // Read on every render: this hook re-renders with the settings that hold them.
+  const hasCustom = getOverrides().length > 0;
+
+  return { exportShortcuts, hasCustom, importShortcuts, importDialog };
 }
 
 /** A shortcuts file awaiting its preview's confirmation (#8911). */

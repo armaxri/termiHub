@@ -65,8 +65,8 @@ use tracing::{debug, warn};
 use crate::connection::{
     AuthKind, Capabilities, CertPrompt, CertPromptReceiver, ClipboardImage, ClipboardTextReceiver,
     ConnectionType, CursorReceiver, FrameReceiver, GraphicalBackend, GraphicalCapabilities,
-    GraphicalState, InputEvent, MonitorLayout, MonitorRect, MultiMonitorCapability, OutputReceiver,
-    RemoteClipboardFile, SettingsSchema,
+    GraphicalState, InputEvent, MonitorLayout, MonitorRect, MultiMonitorCapability,
+    NegotiatedSecurity, OutputReceiver, RemoteClipboardFile, SettingsSchema,
 };
 use crate::errors::{ConnectFailureKind, SessionError};
 use crate::files::FileBrowser;
@@ -406,6 +406,10 @@ struct SidecarShared {
     /// The sidecar's last lifecycle state (#6062): `Connecting` while it dials,
     /// `Authenticating` once it signs in.
     helper_state: tokio::sync::watch::Sender<GraphicalState>,
+    /// The security protocol the server selected (#9119), from the sidecar's
+    /// [`SidecarMessage::Security`]; a redirected session keeps the last hop's.
+    /// `None` until reported — and always for an older sidecar.
+    security: StdMutex<Option<NegotiatedSecurity>>,
 }
 
 /// The connect outcome the host has observed from the sidecar (#4320).
@@ -433,6 +437,7 @@ impl SidecarShared {
             monitor_layout: StdMutex::new(monitor_layout),
             phase: tokio::sync::watch::channel(ConnectPhase::Pending).0,
             helper_state: tokio::sync::watch::channel(GraphicalState::Connecting).0,
+            security: StdMutex::new(None),
         }
     }
 
@@ -807,6 +812,12 @@ async fn route_messages<R>(
                 shared.helper_state.send_replace(state);
                 if state == GraphicalState::Active {
                     shared.mark_established();
+                }
+            }
+            Ok(SidecarMessage::Security(security)) => {
+                debug!(?security, "rdp sidecar negotiated security");
+                if let Ok(mut slot) = shared.security.lock() {
+                    *slot = Some(security);
                 }
             }
             Ok(SidecarMessage::Failure { kind, message }) => {
@@ -1420,6 +1431,11 @@ impl GraphicalBackend for SidecarRdp {
 
     fn connect_states(&self) -> Option<tokio::sync::watch::Receiver<GraphicalState>> {
         Some(self.runtime.as_ref()?.shared.helper_state.subscribe())
+    }
+
+    fn negotiated_security(&self) -> Option<NegotiatedSecurity> {
+        let shared = &self.runtime.as_ref()?.shared;
+        shared.security.lock().ok().and_then(|slot| *slot)
     }
 
     async fn wait_until_established(&self) -> Result<(), SessionError> {

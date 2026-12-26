@@ -45,6 +45,7 @@ from termihub_harness import (
 )
 from termihub_harness.ui.files import same_local_folder
 from termihub_harness.ui.session_log import scratch_shell_env
+from termihub_harness.ui.settings import SETTINGS_REGION
 from termihub_harness.ui.terminal import terminal_tail
 
 pytestmark = [
@@ -122,10 +123,19 @@ class TestTerminalStartFolder(
 
     # ── helpers ──────────────────────────────────────────────────────────
     def _choose_start_folder(self, value: str) -> None:
-        """Pick New terminal starts in ▸ ``value`` like a user; close Settings after."""
-        self.select_setting(
-            "general", START_FOLDER_SELECT, value, key=START_FOLDER_KEY, expected=value
-        )
+        """Pick New terminal starts in ▸ ``value`` like a user; close Settings after.
+
+        Idempotent (#9239): ``current`` is the default, so on a fresh profile
+        the select already shows it and picking it again changes nothing, fires
+        no save and leaves the key unset. When the setting already resolves to
+        ``value`` there is nothing to pick.
+        """
+        stored = self.projection_region_cache(SETTINGS_REGION).get(START_FOLDER_KEY)
+        effective = CURRENT_FOLDER if stored is None else stored
+        if effective != value:
+            self.select_setting(
+                "general", START_FOLDER_SELECT, value, key=START_FOLDER_KEY, expected=value
+            )
         self.close_all_tabs()
 
     def _active_tab_id(self) -> str:

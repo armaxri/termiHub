@@ -960,3 +960,38 @@ describe("pasteFolderTree — session names that are not valid UTF-8 across sess
     expect(ui.toast.failure).not.toHaveBeenCalled();
   });
 });
+
+describe("folder paste groups (#9133)", () => {
+  it("files every streamed copy of one folder paste under one group", async () => {
+    const { seedTransferQueueRow } = await import("./transferFeedback");
+    vi.mocked(sessionListFiles).mockImplementation(async (id, path) =>
+      id === "sftp-src" && path === "/src/site"
+        ? [entry("a.txt", "/src/site/a.txt", 5), entry("b.txt", "/src/site/b.txt", 5)]
+        : []
+    );
+    vi.mocked(sessionCopyRemote).mockImplementation(async (_s, _p, _d, _dp, _o, onRegistered) => {
+      onRegistered?.("remote-1");
+      return 5;
+    });
+
+    await pasteFolderTree(
+      {
+        operation: "copy",
+        sourceMode: "session",
+        srcSession: "sftp-src",
+        destSession: "sftp-dst",
+        srcRemoteCopy: true,
+        destRemoteCopy: true,
+        destSftp: true,
+        destQueueCapable: true,
+      },
+      "/src/site",
+      "/dst/site"
+    );
+
+    const groups = vi.mocked(seedTransferQueueRow).mock.calls.map(([seed]) => seed.group);
+    expect(groups).toHaveLength(2);
+    expect(groups[0]).toEqual({ id: expect.any(String), name: "site", destination: "/dst/site" });
+    expect(groups[1]).toEqual(groups[0]);
+  });
+});

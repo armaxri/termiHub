@@ -1,4 +1,5 @@
 import { ConfirmDialog } from "@/components/ui";
+import { showEditorTab } from "@/utils/showEditorTab";
 import { CloseLossList } from "./CloseLossList";
 import { useCloseLossSaves } from "./useCloseLossSaves";
 import { SavesIncompleteError } from "./closeLossSaveAll";
@@ -55,6 +56,10 @@ export function UnsavedTabCloseDialog({ tab, onClose, onCancel }: UnsavedTabClos
         action="close"
         saves={saves}
         spaced
+        onShowEditor={(tabId) => {
+          onCancel();
+          showEditorTab(tabId);
+        }}
       />
     </ConfirmDialog>
   );
