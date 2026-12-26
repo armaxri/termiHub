@@ -49,10 +49,23 @@ function conflictVerb(pending: PendingFileConflict | null): string {
 
 /**
  * What a folder copied onto a folder of the same name does (#9132): it merges,
- * so only the files inside with the same name are replaced.
+ * so only the files inside with the same name are replaced. `replaced` is how
+ * many those are (#9154), or `null`/absent when they could not be counted.
  */
-function mergeNote(count: number): string {
+function mergeNote(count: number, replaced?: number | null): string {
+  if (replaced === 0) return "No files inside have the same name, so nothing is replaced.";
+  if (typeof replaced === "number") {
+    return `${replaced} ${replaced === 1 ? "file" : "files"} with the same name will be replaced; other files there stay.`;
+  }
   return `Files with the same name inside ${count === 1 ? "it" : "them"} will be replaced; other files there stay.`;
+}
+
+/**
+ * The confirm button's look: the danger one only when something is replaced
+ * — or may be, when the merge could not be counted (#9154).
+ */
+function replaceVariant(replaces: boolean): "danger" | "primary" {
+  return replaces ? "danger" : "primary";
 }
 
 /** Whether a single-entry prompt is a folder merge (#9132) rather than a replace. */
@@ -60,8 +73,15 @@ function isMerge(pending: PendingFileWriteConflict): boolean {
   return !!pending.mergesFolder && pending.conflicts !== null;
 }
 
+/** Whether a single-entry prompt is a rename onto a folder (#9154), which fails. */
+function isBlockedRename(pending: PendingFileWriteConflict): boolean {
+  return !!pending.blocked && pending.conflicts !== null;
+}
+
 /** The title of a rename / upload / New File prompt. */
 function writeTitle(pending: PendingFileWriteConflict): string {
+  if (isBlockedRename(pending))
+    return `Can\u2019t rename onto the folder ${quoteName(pending.name)}`;
   return isMerge(pending)
     ? `Merge into ${quoteName(pending.name)}?`
     : `${pending.verb} and replace?`;
@@ -69,6 +89,7 @@ function writeTitle(pending: PendingFileWriteConflict): string {
 
 /** The confirm label of a rename / upload / New File prompt. */
 function writeConfirmLabel(pending: PendingFileWriteConflict): string {
+  if (isBlockedRename(pending)) return pending.verb;
   return isMerge(pending) ? "Merge" : `${pending.verb} and replace`;
 }
 
@@ -77,24 +98,69 @@ function writeMessage(pending: PendingFileWriteConflict): string {
   if (pending.conflicts === null) {
     return `Could not check ${pending.destDir} for existing items. ${pending.verb} ${quoteName(pending.name)} anyway? An item with the same name will be replaced.`;
   }
+  if (isBlockedRename(pending)) {
+    return `${quoteName(pending.name)} already exists in ${pending.destDir} as a folder. A rename can\u2019t replace or merge into a folder, so nothing would change. Choose another name.`;
+  }
   const keepBoth = pending.keepBothName
     ? ` or keep both as ${quoteName(pending.keepBothName)}`
     : "";
   if (isMerge(pending)) {
-    return `${quoteName(pending.name)} already exists in ${pending.destDir}. Merge into it${keepBoth}? ${mergeNote(1)}`;
+    return `${quoteName(pending.name)} already exists in ${pending.destDir}. Merge into it${keepBoth}? ${mergeNote(1, pending.replacedInside)}`;
   }
   return `${quoteName(pending.name)} already exists in ${pending.destDir}. Replace it${keepBoth}?`;
+}
+
+/** Whether confirming a single-entry prompt replaces anything (#9154). */
+function writeReplaces(pending: PendingFileWriteConflict): boolean {
+  return !(isMerge(pending) && pending.replacedInside === 0);
+}
+
+/** The wording of a dialog, and how its confirm button looks and works. */
+interface Wording {
+  title: string;
+  message: string;
+  confirmLabel: string;
+  /** Whether confirming replaces something (#9154): the danger button. */
+  replaces: boolean;
+  /** Why confirming cannot work (#9154): the button is then disabled. */
+  blockedReason?: string;
+}
+
+/** Why a move or rename onto an existing folder cannot be confirmed (#9154). */
+const BLOCKED_REASON = "A folder of the same name is in the way";
+
+/**
+ * A move onto an existing folder of the same name (#9154). The move renames
+ * in one step, and local, SFTP and FTP all refuse that onto a folder: it
+ * neither replaces nor merges, so the dialog says so and cannot confirm.
+ */
+function blockedMoveWording(blocked: string[], destDir: string, verb: string): Wording {
+  const one = blocked.length === 1;
+  return {
+    title: one
+      ? `Can\u2019t move onto the folder ${quoteName(blocked[0])}`
+      : "Can\u2019t move onto existing folders",
+    message: `${conflictSummary(blocked)} already ${one ? "exists" : "exist"} in ${destDir} as ${
+      one ? "a folder" : "folders"
+    }. A move can\u2019t replace or merge into a folder of the same name, so nothing would move. Rename ${
+      one ? "it" : "them"
+    } first, or copy instead to merge.`,
+    confirmLabel: verb,
+    replaces: false,
+    blockedReason: BLOCKED_REASON,
+  };
 }
 
 /**
  * The title, body and confirm label of a move / copy / paste prompt. A copy
  * whose conflicts include folders says those merge (#9132).
  */
-function transferWording(
-  pending: PendingFileMoveConflict,
-  verb: string
-): { title: string; message: string; confirmLabel: string } {
-  const replace = { title: `${verb} and replace?`, confirmLabel: `${verb} and replace` };
+function transferWording(pending: PendingFileMoveConflict, verb: string): Wording {
+  const replace = {
+    title: `${verb} and replace?`,
+    confirmLabel: `${verb} and replace`,
+    replaces: true,
+  };
   const { conflicts, destDir } = pending;
   if (conflicts === null) {
     return {
@@ -105,7 +171,9 @@ function transferWording(
   const exist = `${conflictSummary(conflicts)} already ${
     conflicts.length === 1 ? "exists" : "exist"
   } in ${destDir}.`;
+  if (pending.blocked?.length) return blockedMoveWording(pending.blocked, destDir, verb);
   const folders = pending.folders ?? [];
+  const replaced = pending.replacedInside;
   if (folders.length === 0) {
     return { ...replace, message: `${exist} Replace ${conflicts.length === 1 ? "it" : "them"}?` };
   }
@@ -113,14 +181,20 @@ function transferWording(
     return {
       title:
         conflicts.length === 1 ? `Merge into ${quoteName(conflicts[0])}?` : "Merge into folders?",
-      message: `${exist} Merge into ${conflicts.length === 1 ? "it" : "them"}? ${mergeNote(conflicts.length)}`,
+      message: `${exist} Merge into ${conflicts.length === 1 ? "it" : "them"}? ${mergeNote(conflicts.length, replaced)}`,
       confirmLabel: "Merge",
+      replaces: replaced !== 0,
     };
   }
+  const inside =
+    typeof replaced === "number"
+      ? mergeNote(folders.length, replaced)
+      : "Files with the same name inside those folders will be replaced; other files there stay.";
   return {
     title: "Replace files and merge folders?",
-    message: `${exist} Replace the files and merge into the folders (${conflictSummary(folders)})? Files with the same name inside those folders will be replaced; other files there stay.`,
+    message: `${exist} Replace the files and merge into the folders (${conflictSummary(folders)})? ${inside}`,
     confirmLabel: "Replace and merge",
+    replaces: true,
   };
 }
 
@@ -219,10 +293,15 @@ function BatchConflictDialog({
   const conflicts = pending?.conflicts ?? [];
   const allConflict = pending !== null && conflicts.length >= pending.total;
   const merge = batchMerge(pending);
+  const replaced = pending?.replacedInside;
   const mergeSentence =
     merge === "none"
       ? ""
-      : ` Folders are merged: files with the same name inside them are replaced; other files there stay.`;
+      : typeof replaced === "number"
+        ? ` Folders are merged: ${mergeNote(2, replaced)}`
+        : ` Folders are merged: files with the same name inside them are replaced; other files there stay.`;
+  // Merging only folders that share no file names replaces nothing (#9154).
+  const replaces = choice === "replace" && !(merge === "all" && replaced === 0);
   const options = [
     { value: "skip", label: "Skip them", "data-testid": "file-batch-conflict-skip" },
     ...(pending?.allowKeepBoth
@@ -256,7 +335,7 @@ function BatchConflictDialog({
           : ""
       )}
       confirmLabel={batchConfirmLabel(choice, verb, allConflict, merge)}
-      confirmVariant={choice === "replace" ? "danger" : "primary"}
+      confirmVariant={replaceVariant(replaces)}
       cancelLabel={`Cancel ${verb.toLowerCase()}`}
       testIdBase="file-move-conflict"
       data-testid="file-move-conflict-dialog"
@@ -300,7 +379,7 @@ function BatchItemConflictDialog({
       variant="warn"
       message={wrapped(`${position}${writeMessage(pending)}`)}
       confirmLabel={writeConfirmLabel(pending)}
-      confirmVariant="danger"
+      confirmVariant={replaceVariant(writeReplaces(pending))}
       cancelLabel={`Cancel ${pending.verb.toLowerCase()}`}
       secondaryActions={[
         { label: "Skip", onClick: () => answer("skip"), testId: "file-move-conflict-skip" },
@@ -346,7 +425,10 @@ function BatchItemConflictDialog({
  * A multi-file upload or drop asks one question for all its existing names,
  * then (on "Choose for each item") one per-file prompt each (#6521).
  * A folder copied onto a folder of the same name merges into it, so that
- * question says Merge rather than Replace (#9132).
+ * question says Merge rather than Replace (#9132), and says how many files
+ * inside it replaces: with none it is a plain Merge, not a danger (#9154).
+ * A move or rename onto an existing folder fails on every backend, so that
+ * question says it cannot be done (#9154).
  */
 export function FileMoveConflictDialog({
   pending,
@@ -368,13 +450,20 @@ export function FileMoveConflictDialog({
   }
   const verb = conflictVerb(pending);
   const write = isWriteConflict(pending) ? pending : null;
-  const wording = !pending
-    ? { title: `${verb} and replace?`, message: "", confirmLabel: `${verb} and replace` }
+  const wording: Wording = !pending
+    ? {
+        title: `${verb} and replace?`,
+        message: "",
+        confirmLabel: `${verb} and replace`,
+        replaces: true,
+      }
     : write
       ? {
           title: writeTitle(write),
           message: writeMessage(write),
           confirmLabel: writeConfirmLabel(write),
+          replaces: writeReplaces(write) && !isBlockedRename(write),
+          ...(isBlockedRename(write) && { blockedReason: BLOCKED_REASON }),
         }
       : transferWording(pending as PendingFileMoveConflict, verb);
   const keepBoth =
@@ -386,7 +475,8 @@ export function FileMoveConflictDialog({
       variant="warn"
       message={wrapped(wording.message)}
       confirmLabel={wording.confirmLabel}
-      confirmVariant="danger"
+      confirmVariant={replaceVariant(wording.replaces)}
+      confirmDisabledReason={wording.blockedReason}
       cancelLabel={cancelSkips(write) ? "Skip" : "Cancel"}
       alternateAction={keepBoth}
       testIdBase="file-move-conflict"

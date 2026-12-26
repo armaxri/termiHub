@@ -17,6 +17,8 @@ pub(crate) mod mock_server;
 pub(crate) mod reconnect;
 // Test-only extra FTPS trust anchors (#4006). Never in a shipping build: only
 // the `ftp-test-support` feature compiles it, and only tests enable that.
+#[cfg(test)]
+mod rename_folder_tests;
 mod replace;
 mod save;
 #[cfg(test)]

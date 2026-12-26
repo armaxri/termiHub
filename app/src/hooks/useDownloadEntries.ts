@@ -34,6 +34,8 @@ export function downloadEntriesWords(local: boolean, entries: FileEntry[]): Down
 interface UseDownloadEntriesOptions {
   /** Whether the browser shows this computer's files (its download is a copy). */
   local: boolean;
+  /** The session the entries live in, `null` for this computer's (#9154). */
+  sessionId?: string | null;
   downloadEntryTo: (
     entry: FileEntry,
     targetDir: string,
@@ -50,6 +52,7 @@ interface UseDownloadEntriesOptions {
  */
 export function useDownloadEntries({
   local,
+  sessionId = null,
   downloadEntryTo,
   requestWriteBatch,
 }: UseDownloadEntriesOptions): (entries: FileEntry[]) => Promise<void> {
@@ -70,6 +73,8 @@ export function useDownloadEntries({
             isDirectory: entry.isDirectory,
             allowKeepBoth: true,
             localDestination: true,
+            // Lets a merge count the files it replaces (#9154).
+            ...(entry.isDirectory && { source: { path: entry.path, sessionId } }),
             incoming: entry.isDirectory
               ? null
               : { size: entry.size, modified: entry.modified || null },
@@ -83,6 +88,6 @@ export function useDownloadEntries({
         )
       );
     },
-    [local, downloadEntryTo, requestWriteBatch]
+    [local, sessionId, downloadEntryTo, requestWriteBatch]
   );
 }

@@ -124,7 +124,7 @@ export function foldFileName(name: string): string {
  * except a name that is not valid UTF-8, which only its own bytes match
  * (#7842).
  */
-function compareKey(name: string, ignoreCase: boolean): string {
+export function compareKey(name: string, ignoreCase: boolean): string {
   return ignoreCase && !isRawAddress(name) ? foldFileName(name) : name;
 }
 

@@ -160,6 +160,11 @@ export interface VisualScenario {
   /** Answer these commands with these values (#6056, #6057). */
   answers?: Record<string, unknown>;
   /**
+   * Answer these commands by their `path` argument (#9154): a folder listing
+   * per folder. A path missing here falls back to {@link answers}.
+   */
+  answersByPath?: Record<string, Record<string, unknown>>;
+  /**
    * Why writing every session transcript fails now (#8817), as the backend's
    * `session_logging_status` reports it; unset while writes succeed.
    */
@@ -1711,6 +1716,9 @@ export function handleCommand(cmd: string, args: Args): unknown {
   (window.__VISUAL_INVOKED__ ??= []).push(intentKind ? `${cmd}:${intentKind}` : cmd);
   // The backend stamps the last-check time on every check (#8575).
   if (cmd === "check_for_updates") stampLastCheck();
+  const byPath = scenario.answersByPath?.[cmd];
+  const path = typeof args?.path === "string" ? args.path : undefined;
+  if (byPath && path !== undefined && path in byPath) return byPath[path];
   if (scenario.answers && cmd in scenario.answers) return scenario.answers[cmd];
   // mockIPC awaits this, so a throw rejects the command.
   if (scenario.rejects && cmd in scenario.rejects) throw scenario.rejects[cmd];
