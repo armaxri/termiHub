@@ -71,6 +71,13 @@ the same name, or a per-connection terminal font always wins.
   clear it. The backend broadcasts
   `active-workspace-changed` to every window, including when the active workspace is
   edited or deleted; a newly opened window reads `get_active_workspace`.
+- **Changed state.** The store keeps `activeWorkspaceBaseline`, the active workspace's saved
+  layout as a `workspaceLayoutKey` (`app/src/utils/workspaceLayoutKey.ts`, the editors'
+  `draftKey` over the captured groups without the shown tab, panel or group, split sizes and
+  window stamps). Launch, Save as new / Update and the editor's Save of the active workspace
+  set it; Leave clears it. `useActiveWorkspaceChanged()` keys the open layout the same way and
+  compares: `changed`, `unchanged`, or `unknown` when this window has no baseline (the
+  workspace was active before the app started), where Update stays enabled.
 - **Active workspace across restarts.** The active workspace id is persisted in
   `last-session.json` (`activeWorkspaceId`). The
   backend stamps it on every `save_last_session` and patches the stored session when the

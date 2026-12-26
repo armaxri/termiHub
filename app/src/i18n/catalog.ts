@@ -2141,6 +2141,10 @@ const en = {
   // The active workspace (#6523).
   "workspace.tooltip.active": "Active: the open tabs come from this workspace",
   "workspace.activeMarker": "Active",
+  // The open tabs differ from the active workspace's saved layout (#8956).
+  "workspace.changedMarker": "changed",
+  "workspace.tooltip.changed": "The open tabs differ from the saved workspace",
+  "workspace.update.matches": "Matches the saved workspace",
   // Leaving the active workspace (#8543): its settings stop applying, the tabs stay.
   "workspace.leave": "Leave workspace",
   "workspace.leave.palette": "Leave workspace: {name}",

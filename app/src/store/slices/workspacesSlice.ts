@@ -14,6 +14,7 @@ import { tf } from "@/i18n/catalog";
 import type { WorkspaceSummary, WorkspaceDefinition } from "@/types/workspace";
 import { frontendLog } from "@/utils/frontendLog";
 import { isWorkspaceUnloaded, UNLOADED_WORKSPACE_SAVE_REFUSED } from "@/store/unloadedWorkspaces";
+import { workspaceLayoutKey } from "@/utils/workspaceLayoutKey";
 
 import type { AppState } from "../appStore";
 import { errorMessage } from "@/utils/errorMessage";
@@ -49,11 +50,28 @@ export interface SaveWorkspaceOptions {
   replaceUnloaded?: boolean;
 }
 
+/**
+ * The saved layout of the active workspace, keyed (#8956): what the open tabs
+ * are compared with to tell whether they still match it.
+ */
+export interface ActiveWorkspaceBaseline {
+  /** The workspace whose saved layout `key` is. */
+  id: string;
+  /** Its layout's `workspaceLayoutKey`. */
+  key: string;
+}
+
 export interface WorkspacesSlice {
   /** Saved workspace summaries, as listed by the WorkspaceSidebar. */
   workspaces: WorkspaceSummary[];
   /** Name of the workspace currently reflected by the live layout, or `null`. */
   activeWorkspaceName: string | null;
+  /**
+   * The active workspace's saved layout (#8956), set when it is launched or
+   * saved, or `null` when it is not known (no workspace launched or saved in
+   * this window since it opened).
+   */
+  activeWorkspaceBaseline: ActiveWorkspaceBaseline | null;
   /** Load the saved-workspace summaries from the backend into `workspaces`. */
   loadWorkspaces: () => Promise<void>;
   /**
@@ -87,6 +105,7 @@ export const createWorkspacesSlice: StateCreator<AppState, [], [], WorkspacesSli
 ) => ({
   workspaces: [],
   activeWorkspaceName: null,
+  activeWorkspaceBaseline: null,
 
   loadWorkspaces: async () => {
     try {
@@ -105,6 +124,16 @@ export const createWorkspacesSlice: StateCreator<AppState, [], [], WorkspacesSli
     }
     try {
       await apiSaveWorkspace(definition);
+      // The editor's Save of the active workspace changes what the open tabs
+      // are compared with (#8956). Only this window's groups count.
+      if (definition.id === (getActiveWorkspace()?.id ?? get().activeWorkspaceBaseline?.id)) {
+        set({
+          activeWorkspaceBaseline: {
+            id: definition.id,
+            key: workspaceLayoutKey(definition.tabGroups.filter((g) => !g.windowId)),
+          },
+        });
+      }
       await get().loadWorkspaces();
     } catch (err) {
       frontendLog("app_store", `Failed to save workspace: ${errorMessage(err)}`);
@@ -150,7 +179,7 @@ export const createWorkspacesSlice: StateCreator<AppState, [], [], WorkspacesSli
     }
     // The feedback is in place: the "Active" mark and the status-bar item go,
     // and the global theme and font return.
-    set({ activeWorkspaceName: null });
+    set({ activeWorkspaceName: null, activeWorkspaceBaseline: null });
   },
 
   duplicateWorkspaceInBackend: async (workspaceId) => {
