@@ -92,7 +92,7 @@ describe("file transfer actions look the same everywhere (#9145)", () => {
   });
 
   it("draws the same theme pair on Appearance and on Import & migration", async () => {
-    const settings = { theme: "custom:custom-1", customThemes: [CUSTOM] } as AppSettings;
+    const settings = { theme: "custom:custom-1", customThemes: [CUSTOM] } as unknown as AppSettings;
     seedSettings(settings);
     await render(<AppearanceSettings settings={settings} onChange={vi.fn()} />);
     expect(inRowActionsSlot(q("appearance-theme-export"))).toBe(true);
