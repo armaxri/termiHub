@@ -2243,7 +2243,8 @@ const en = {
   "terminal.textSize.resetHint": "{accelerator} resets",
   // The tab's mark while its text size differs from the setting (#8835).
   "terminal.textSize.badge": "{size} px",
-  "terminal.textSize.badgeClick": "Click to reset",
+  // The tab badge menu's reset (#9033), with Undo.
+  "terminal.textSize.resetTo": "Reset to {size} px",
   // The tab menus' one Text size ▸ row (#8978), holding bigger, smaller and reset.
   "terminal.textSize.menu": "Text size",
   // The tab menus' one Output ▸ row (#8978): Copy all, Save to file…, Open in editor.
