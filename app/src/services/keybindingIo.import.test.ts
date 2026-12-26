@@ -147,6 +147,21 @@ describe("keybinding import planning (#8911)", () => {
       expect(importResultText(applied, 4 - applied)).toBe("Imported 1 shortcut, skipped 3");
     });
 
+    it("skips a key without Ctrl, Alt or Cmd on an action that fires while typing (#9142)", () => {
+      const plan = planKeybindingImport([
+        { action: "new-terminal", key: "n" },
+        { action: "close-tab", key: "Space" },
+        { action: "open-settings", key: "Shift+N" },
+      ]);
+      expect(plan.changes).toEqual([]);
+      expect(plan.skipped.map((s) => [s.entry.action, s.reason])).toEqual([
+        ["new-terminal", "no-modifier"],
+        ["close-tab", "no-modifier"],
+        ["open-settings", "no-modifier"],
+      ]);
+      expect(plan.skipped[0].text).toMatch(/^N on its own would fire while you type\. Add Ctrl/);
+    });
+
     it("keeps the first of two entries on one key", () => {
       const plan = planKeybindingImport([
         { action: "close-tab", key: "Ctrl+Alt+q" },

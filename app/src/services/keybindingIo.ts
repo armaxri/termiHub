@@ -36,7 +36,7 @@ import {
   suggestedModifiersText,
   takeBinding,
 } from "@/services/keybindings";
-import { takesKeyFromTerminalPrograms } from "@/components/Settings/keybindingRecorder";
+import { actionKeyRefusal } from "@/components/Settings/shortcutKeyRules";
 import { modifierOnlyRejectionText } from "@/components/Settings/modifierOnlyRecorder";
 import { UNSET_SHORTCUT_TEXT } from "@/components/KeyboardShortcuts/unsetShortcutText";
 import { getPlatform } from "@/utils/platform";
@@ -247,6 +247,8 @@ export type KeybindingSkipReason =
   | "unknown-action"
   | "unusable"
   | "terminal-key"
+  /** A key without Ctrl, Alt or Cmd on an action that fires while typing (#9142). */
+  | "no-modifier"
   | "old-default"
   | "duplicate";
 
@@ -327,6 +329,11 @@ function skipText(reason: KeybindingSkipReason, binding: KeyCombo | KeyCombo[] |
       const key = first ? formatBindingForDisplay(first) : "";
       return `${key} on its own stays with terminal programs. Add ${suggestedModifiersText()}.`;
     }
+    case "no-modifier": {
+      const first = Array.isArray(binding) ? binding[0] : binding;
+      const key = first ? formatBindingForDisplay(first) : "";
+      return `${key} on its own would fire while you type. Add ${suggestedModifiersText()}.`;
+    }
     case "old-default":
       return "Repeats an old default; the current default is used.";
     case "duplicate":
@@ -341,7 +348,8 @@ function skipText(reason: KeybindingSkipReason, binding: KeyCombo | KeyCombo[] |
  *
  * Each entry is checked like a recording: an unknown action, a chord a
  * modifier-only action refuses, a plain function key on an action that fires
- * in a terminal (#4773) and an old interface size default are skipped. The
+ * in a terminal (#4773), a key without Ctrl, Alt or Cmd on an action that fires
+ * while typing (#9142) and an old interface size default are skipped. The
  * rest are checked together with {@link findKeybindingCollisions}; while any
  * entry collides, the last one in the file that does is moved to the
  * conflicts, so of two entries on one key the first is kept.
@@ -363,8 +371,11 @@ export function planKeybindingImport(
     if (!known) reason = "unknown-action";
     else if (seen.has(entry.action)) reason = "duplicate";
     else reason = overrideRejection(entry.action, binding);
-    if (reason === null && takesKeyFromTerminalPrograms(entry.action, binding)) {
-      reason = "terminal-key";
+    if (reason === null) {
+      // The recorder's rules (#4773, #9142): the import takes no key it refuses.
+      const refusal = actionKeyRefusal(entry.action, binding);
+      if (refusal === "plain-function-key") reason = "terminal-key";
+      else if (refusal === "no-modifier") reason = "no-modifier";
     }
     seen.add(entry.action);
     const item = {

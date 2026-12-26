@@ -4,7 +4,12 @@ import { act } from "react";
 
 vi.mock("@/themes", () => ({ applyTheme: vi.fn(), onThemeChange: vi.fn() }));
 
-import { DEFAULT_BINDINGS, formatActionBindings } from "@/services/keybindings";
+import {
+  DEFAULT_BINDINGS,
+  clearOverrides,
+  formatActionBindings,
+  setOverride,
+} from "@/services/keybindings";
 import { useAppStore } from "@/store/appStore";
 import { automationLibraryState } from "@/store/slices/automationStoreState";
 import {
@@ -66,6 +71,9 @@ describe("the hotkey field", () => {
 
   it.each<[string, KeyboardEventInit, RegExp]>([
     ["a plain letter", { key: "k", code: "KeyK" }, /Add Ctrl or Alt to the key/],
+    ["a digit", { key: "5", code: "Digit5" }, /Add Ctrl or Alt to the key/],
+    ["Space", { key: " ", code: "Space" }, /Add Ctrl or Alt to the key/],
+    ["Shift and a letter", { key: "K", code: "KeyK", shiftKey: true }, /Add Ctrl or Alt/],
     ["a plain function key", { key: "F5", code: "F5" }, /stays with terminal programs/],
     [
       "a key that cannot be written",
@@ -100,15 +108,26 @@ describe("the hotkey field", () => {
 
   it("names the automation that has the same keys", async () => {
     await open("ctrl+alt+j");
-    expect(hint()).toContain("is used by “Other”, so it will not start this.");
+    expect(hint()).toContain(
+      "“Ctrl+Alt+J” is already used by the automation “Other”. It will not start this automation."
+    );
   });
 });
 
 describe("hotkeyConflict", () => {
+  it("names an app shortcut the user set, so app keys and hotkeys meet both ways (#9142)", () => {
+    setOverride("new-terminal", { key: "b", ctrl: true, alt: true });
+    try {
+      expect(hotkeyConflict("Ctrl+Alt+B", [])).toMatchObject({ user: "New terminal" });
+    } finally {
+      clearOverrides();
+    }
+  });
+
   it("names the app shortcut that wins", () => {
     const taken = DEFAULT_BINDINGS.find((b) => b.action === "command-palette")!;
     const keys = formatActionBindings(taken.action)!;
-    expect(hotkeyConflict(keys, [])).toEqual({ keys, user: taken.label });
+    expect(hotkeyConflict(keys, [])).toMatchObject({ keys, user: taken.label });
     expect(hotkeyConflict("Ctrl+Alt+Shift+9", [])).toBeNull();
     expect(hotkeyConflict("", [])).toBeNull();
   });

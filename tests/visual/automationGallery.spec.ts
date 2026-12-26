@@ -1742,7 +1742,9 @@ for (const viewport of WINDOWS) {
         const hotkey = page.locator(id("automation-trigger-binding-0"));
         await hotkey.scrollIntoViewIfNeeded();
         await hotkey.press("Control+Shift+P");
-        await expect(page.locator(id("automation-editor-trigger-0"))).toContainText("is used by");
+        await expect(page.locator(id("automation-editor-trigger-0"))).toContainText(
+          "is already used by"
+        );
         await shot(page, "editor--hotkey", EDITOR);
         await hotkey.press("Control+Alt+R");
         await expect(page.locator(id("automation-editor-trigger-0"))).toContainText("“Release”");

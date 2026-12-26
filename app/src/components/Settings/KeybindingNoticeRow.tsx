@@ -1,4 +1,5 @@
 import type { KeyBinding, KeyCombo } from "@/types/keybindings";
+import type { Automation } from "@/types/generated/Automation";
 import { Button } from "@/components/ui";
 import { InlineStatus } from "@/components/ui/InlineStatus";
 import { formatBindingForDisplay } from "@/services/keybindings";
@@ -10,7 +11,10 @@ export interface RowNotice {
   /** Set when the new shortcut is taken: the row offers Cancel · Reassign. */
   conflict?: {
     combo: KeyCombo | KeyCombo[];
-    other: KeyBinding;
+    /** The action that has the keys. */
+    other?: KeyBinding;
+    /** Or the automation whose hotkey they are (#9142): Reassign clears its hotkey. */
+    automation?: Automation;
     /** From Reset to default (#8910): Reassign restores the default. */
     reset?: boolean;
   };
@@ -69,7 +73,7 @@ export function KeybindingNoticeRow({
                     onClick={onShowConflict}
                     data-testid="keybinding-conflict-show"
                   >
-                    {`Show ${quoteName(notice.conflict.other.label)}`}
+                    {`Show ${quoteName(notice.conflict.other?.label ?? notice.conflict.automation?.name ?? "")}`}
                   </Button>
                 </>
               ) : (
