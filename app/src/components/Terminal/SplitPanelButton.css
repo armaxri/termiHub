@@ -1,0 +1,5 @@
+/* Anchors the tooltip of a split button that is off (#9034): an aria-disabled
+   button takes no pointer events, so the span shows the reason on hover. */
+.split-panel-button__anchor {
+  display: inline-flex;
+}

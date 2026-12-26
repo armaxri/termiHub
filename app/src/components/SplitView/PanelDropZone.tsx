@@ -10,9 +10,20 @@ interface PanelDropZoneProps {
   panelId: string;
   /** Whether to hide edge zones (e.g. source panel with only 1 tab) */
   hideEdges: boolean;
+  /**
+   * Which ways the panel can split (#9034). The edges of a refused direction
+   * are not offered, so the drag never promises a split the drop refuses.
+   * Both ways when omitted.
+   */
+  splittable?: { horizontal: boolean; vertical: boolean };
 }
 
 const EDGES: DropEdge[] = ["left", "right", "top", "bottom"];
+
+/** The split direction an edge drop makes: left/right split side by side. */
+function edgeDirection(edge: DropEdge): "horizontal" | "vertical" {
+  return edge === "left" || edge === "right" ? "horizontal" : "vertical";
+}
 
 /**
  * Drop zone overlay for a leaf panel — shown only during active drag.
@@ -20,15 +31,15 @@ const EDGES: DropEdge[] = ["left", "right", "top", "bottom"];
  * Each zone mirrors dnd-kit's committed `isOver` into `data-drop-over`, so the
  * test bridge's `dragTo` can release only once the drop will land here (#5268).
  */
-export function PanelDropZone({ panelId, hideEdges }: PanelDropZoneProps) {
+export function PanelDropZone({ panelId, hideEdges, splittable }: PanelDropZoneProps) {
   const [activeZone, setActiveZone] = useState<ActiveZone>(null);
+  const edges = hideEdges ? [] : EDGES.filter((edge) => splittable?.[edgeDirection(edge)] ?? true);
 
   return (
     <div className="panel-drop-zone">
-      {!hideEdges &&
-        EDGES.map((edge) => (
-          <EdgeZone key={edge} panelId={panelId} edge={edge} setActiveZone={setActiveZone} />
-        ))}
+      {edges.map((edge) => (
+        <EdgeZone key={edge} panelId={panelId} edge={edge} setActiveZone={setActiveZone} />
+      ))}
       <CenterZone panelId={panelId} setActiveZone={setActiveZone} />
       <DropPreview activeZone={activeZone} />
     </div>

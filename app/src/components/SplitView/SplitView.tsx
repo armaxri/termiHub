@@ -60,6 +60,8 @@ import {
   usePanePositions,
 } from "./paneA11y";
 import { getAllLeaves, findLeafByTab, isWindowEmpty, normalizeSizes } from "@/utils/panelTree";
+import { usePanelSizeReport } from "./usePanelSizeReport";
+import { usePanelSplitRefusal } from "./usePanelSplitRefusal";
 import { broadcastPanelClass } from "@/utils/broadcastPanel";
 import { getTabDisplayTitle } from "@/utils/editorTabTitle";
 import { usePaneFileDrop } from "@/hooks/usePaneFileDrop";
@@ -977,6 +979,12 @@ function LeafPanelView({ panel, setActivePanel, activeDragTab }: LeafPanelViewPr
   // Hide edges on source panel if it has only 1 tab (dragging it out would leave it empty)
   const hideEdges =
     activeDragTab !== null && activeDragTab.panelId === panel.id && panel.tabs.length <= 1;
+  // The drag offers only the splits the drop would make (#9034).
+  const sizeRef = usePanelSizeReport(panel.id);
+  const splittable = {
+    horizontal: usePanelSplitRefusal(panel.id, "horizontal") === null,
+    vertical: usePanelSplitRefusal(panel.id, "vertical") === null,
+  };
 
   const zoomedTabId = useAppStore((s) => s.zoomedTabId);
   // The panel's inline tab rename (#7929): the strip shows the field, and the
@@ -1048,6 +1056,7 @@ function LeafPanelView({ panel, setActivePanel, activeDragTab }: LeafPanelViewPr
       // from another panel, the sidebar or a dialog.
       data-overlay-host
       data-testid={`panel-content-${panel.id}`}
+      ref={sizeRef}
       // Not a control: a click anywhere in the panel makes it the active one.
       // Keyboard users switch panels through its tabs or the panel shortcuts.
       role={paneName ? "group" : "presentation"}
@@ -1254,7 +1263,9 @@ function LeafPanelView({ panel, setActivePanel, activeDragTab }: LeafPanelViewPr
             )}
           </div>
         ))}
-        {activeDragTab && <PanelDropZone panelId={panel.id} hideEdges={hideEdges} />}
+        {activeDragTab && (
+          <PanelDropZone panelId={panel.id} hideEdges={hideEdges} splittable={splittable} />
+        )}
       </div>
       <ColorPickerDialog
         open={colorPickerTabId !== null}

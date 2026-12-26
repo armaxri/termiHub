@@ -40,8 +40,8 @@ import { emptyRestoreOutcome } from "@/utils/workspaceTabKinds";
 import { announceSkippedRestoreTabs, shownGroupIndex } from "../restoredLayout";
 import { newId } from "@/services/transport/ids";
 import { frontendLog } from "@/utils/frontendLog";
+import { canSplitRenderedPanel, notifySplitRefused } from "@/utils/panelSplitFit";
 import {
-  canSplitLeaf,
   createLeafPanel,
   edgeToSplit,
   findLeaf,
@@ -429,13 +429,14 @@ export const createTabGroupsSlice: StateCreator<AppState, [], [], TabGroupsSlice
       const pre = currentLayoutSnapshot(prev);
       const layout = curLayout();
       // The same soft guard as an in-group edge drop.
+      const edgeSplit = edgeToSplit(edge);
       if (
         toGroupId === layout.activeTabGroupId &&
         toPanelId !== null &&
-        edgeToSplit(edge) &&
-        !canSplitLeaf(layout.rootPanel, toPanelId)
+        edgeSplit &&
+        !canSplitRenderedPanel(layout.rootPanel, toPanelId, edgeSplit.direction)
       ) {
-        toast.error("Pane too small to split further");
+        notifySplitRefused(layout.rootPanel, edgeSplit.direction);
         return;
       }
       let moved = false;

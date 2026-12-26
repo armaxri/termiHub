@@ -52,7 +52,7 @@ export function focusActivePanelWhenShown(panelId: string): void {
 
 /**
  * Split the active panel and, when the split makes a new panel active, move
- * focus into it and announce the split. A blocked split (the pane is too small
+ * focus into it and announce the split. A blocked split (the panel is too small
  * to split) changes nothing; its own toast says why. Returns whether a new panel
  * became active.
  */
