@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { act } from "react";
+import { act, useState } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { JumpHostEntry } from "./JumpHostEntry";
 import { checkA11y } from "@/test/axe";
@@ -7,6 +7,7 @@ import { pressRadioArrow } from "@/test/radioKeyboard";
 import { withTooltip } from "@/test/tooltip";
 import type { JumpHostConfig } from "@/types/connection";
 import type { SavedConnectionOption } from "@/utils/jumpHost";
+import type { SettingsField } from "@/types/schema";
 
 function hop(overrides: Partial<JumpHostConfig> = {}): JumpHostConfig {
   return {
@@ -182,5 +183,76 @@ describe("JumpHostEntry", () => {
       render({ hop: hop({ connectionId: "conn-a" }) });
       expect(await checkA11y(container)).toHaveNoViolations();
     });
+  });
+});
+
+/** The hop target fields, as the SSH schema gives them (#9357). */
+const TARGET_FIELDS: SettingsField[] = [
+  { key: "host", label: "Host", fieldType: { type: "text" }, required: true },
+  { key: "port", label: "Port", fieldType: { type: "number", min: 1, max: 65535 }, required: true },
+  { key: "username", label: "Username", fieldType: { type: "text" }, required: true },
+];
+
+/** A hop editor that merges each patch, as JumpHostSection does. */
+function StatefulHop({ initial }: { initial: JumpHostConfig }) {
+  const [h, setH] = useState(initial);
+  return withTooltip(
+    <JumpHostEntry
+      hop={h}
+      index={0}
+      fields={TARGET_FIELDS}
+      onChange={(patch) => setH((prev) => ({ ...prev, ...patch }))}
+      savedConnections={[]}
+    />
+  );
+}
+
+describe("JumpHostEntry host split (#9357)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  const input = (testId: string) => query(testId) as HTMLInputElement;
+
+  async function blurHostWith(value: string) {
+    const host = input("jump-host-host-0");
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set?.call(
+        host,
+        value
+      );
+      host.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => {
+      host.dispatchEvent(new Event("focusout", { bubbles: true }));
+    });
+  }
+
+  it("splits user@host:port into Host, Port and an empty Username", async () => {
+    act(() => root.render(<StatefulHop initial={hop()} />));
+    await blurHostWith("ops@bastion:2222");
+
+    expect(input("jump-host-host-0").value).toBe("bastion");
+    expect(input("jump-host-port-0").value).toBe("2222");
+    expect(input("jump-host-username-0").value).toBe("ops");
+  });
+
+  it("drops an ssh:// scheme and keeps a filled Username, saying so", async () => {
+    act(() => root.render(<StatefulHop initial={hop({ username: "root" })} />));
+    await blurHostWith("ssh://ops@bastion");
+
+    expect(input("jump-host-host-0").value).toBe("bastion");
+    expect(input("jump-host-port-0").value).toBe("22");
+    expect(input("jump-host-username-0").value).toBe("root");
+    expect(query("jump-host-username-0-kept-user")?.textContent).toBe(
+      "Kept user root; the host you typed named ops."
+    );
   });
 });
