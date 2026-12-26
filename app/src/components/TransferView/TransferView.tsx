@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DndContext } from "@dnd-kit/core";
 import { DND_KEYBOARD_ROUTE, useDndSetup } from "@/components/ui/dndSetup";
 import { Plus } from "lucide-react";
 import { Button, Select } from "@/components/ui";
 import { FileMoveConflictDialog } from "@/components/Sidebar/FileMoveConflictDialog";
 import { useFileMoveTransfer, type FileWriteRequest } from "@/hooks/useFileMoveTransfer";
+import { copyBatchWords, TransferBatch } from "@/hooks/transferBatch";
 import { localStat, sessionSupportsTransferQueue } from "@/services/api";
 import {
   copyBetweenPanes,
@@ -26,6 +27,7 @@ import { fileBrowserHost, remoteHostLabel } from "@/utils/fileBrowserHost";
 import { withLoggedFallback } from "@/utils/loggedFallback";
 import { osDropWriteRequest } from "@/utils/osFileDrop";
 import { getBasename } from "@/utils/paths";
+import { displayAddress } from "@/utils/rawPath";
 import { transferRemoteOptions } from "@/utils/transferViewRemotes";
 import { TransferConnectActions, useTransferConnectChoices } from "./TransferConnectActions";
 import { copyDisabledReason, TransferCopyButton, type CopyBlocker } from "./TransferCopyButton";
@@ -212,9 +214,11 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
    * folder by default, or a folder row dropped on, #6643). Names that clash
    * there are asked about in the file browser's shared conflict dialog
    * (#8039): replace, keep both or skip, for all of them or per item.
+   * The entries copy as one batch (#9134): a failure stops it, and its
+   * Continue copies the rest through here again, in the same `batch`.
    */
   const requestCopy = useCallback(
-    async (from: PaneSide, entries: FileEntry[], destDir?: string) => {
+    async (from: PaneSide, entries: FileEntry[], destDir?: string, continued?: TransferBatch) => {
       if (!sessionId || entries.length === 0) return;
       // A key or drag that reaches a copy while the link is down says why.
       if (refuseAgentChangeWhileReconnecting(linkBlocked)) return;
@@ -224,11 +228,13 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
       // An upload keeps a name that is not valid UTF-8 onto a session that
       // holds names as bytes (an agent host, #7853).
       const rawNames = from === "local" && (await probeKeepsRawNames(sessionId));
+      const batch = continued ?? new TransferBatch(copyBatchWords(displayAddress(target)));
       const base: PaneCopyRequest = {
         from,
         entries,
         destDir: target,
         remote: { sessionId, queueCapable, rawNames },
+        batch,
       };
       frontendLog(
         "transfer_view",
@@ -267,9 +273,18 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
           }),
       }));
       await (from === "local" ? writeToRemote : writeToLocal)(requests);
+      // Continue copies what was not tried, with the view as it is then.
+      batch.finish((rest) => {
+        const left = entries.filter((e) => rest.includes(e.name));
+        void requestCopyRef.current(from, left, target, batch);
+      });
     },
     [sessionId, linkBlocked, queueCapable, local, remoteListing, run, writeToRemote, writeToLocal]
   );
+  const requestCopyRef = useRef(requestCopy);
+  useEffect(() => {
+    requestCopyRef.current = requestCopy;
+  }, [requestCopy]);
 
   // Files dropped from Finder or Explorer (#8999), as on the File browser:
   // onto the remote pane they upload through the copy path above (so they

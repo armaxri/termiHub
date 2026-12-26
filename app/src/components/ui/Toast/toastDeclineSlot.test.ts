@@ -30,6 +30,8 @@ export const DECLINES = {
   hide: "takes the toast away; what it reports goes on",
   /** It takes back what the toast reports, beside a Retry that leads. */
   undo: "takes back what the toast reports was done, beside a leading Retry",
+  /** It ends a run that stopped part-way ("Stop" beside "Continue", #9134). */
+  stop: "ends a run part-way; what was not tried stays untried",
 } as const;
 
 /**

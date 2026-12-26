@@ -24,9 +24,6 @@
  * way and never reports a half-copied folder as complete.
  */
 import {
-  folderPasteBegin,
-  folderPasteEnd,
-  folderPasteLinkTransfer,
   localListDir,
   sessionCheckPaste,
   sessionCopy,
@@ -44,10 +41,14 @@ import {
   type FolderPasteOperation,
   type InterruptedFolderPaste,
 } from "@/services/api";
+import {
+  linkToFolderPaste,
+  localEndpoint,
+  recordFolderPaste,
+  sessionEndpoint,
+} from "@/services/folderPasteRecord";
 import { getAllTabsAcrossGroupTrees } from "@/store/layoutSelectors";
 import type { FileEntry } from "@/types/connection";
-import { errorMessage } from "@/utils/errorMessage";
-import { frontendLog } from "@/utils/frontendLog";
 import {
   copyPaneFolder,
   probeKeepsRawNames,
@@ -61,18 +62,6 @@ import { seedTransferQueueRow } from "./transferFeedback";
 import { withLoggedFallback } from "@/utils/loggedFallback";
 import { joinRemotePath } from "@/utils/paths";
 import { displayAddress, joinEntryName } from "@/utils/rawPath";
-
-/**
- * Link a file transfer to the recorded folder paste it belongs to (#3643), so
- * the file in flight at a quit is reported with its folder's notice instead of
- * as its own paused row. Best-effort, like the manifest itself.
- */
-function linkToFolderPaste(pasteId: string | undefined, transferId: string): void {
-  if (!pasteId) return;
-  folderPasteLinkTransfer(pasteId, transferId).catch((err) =>
-    frontendLog("folder_paste", `Could not link transfer to folder paste: ${errorMessage(err)}`)
-  );
-}
 
 /**
  * Stream a file between two sessions (SFTP or Docker at either end) as ONE
@@ -384,22 +373,6 @@ export async function pasteFolderTree(
   }
 }
 
-/** Describe a session endpoint from the tab that owns it (for the manifest). */
-function sessionEndpoint(sessionId: string, path: string): FolderPasteEndpoint {
-  const tab = getAllTabsAcrossGroupTrees().find((t) => t.sessionId === sessionId);
-  return {
-    sessionId,
-    connectionId: tab?.connectionId ?? null,
-    label: tab?.title ?? null,
-    path,
-  };
-}
-
-/** The local disk as a manifest endpoint (no session). */
-function localEndpoint(path: string): FolderPasteEndpoint {
-  return { sessionId: null, connectionId: null, label: "Local", path };
-}
-
 /** The manifest endpoints of a paste of `srcDir` → `destPath`. */
 function manifestEndpoints(
   t: PasteTransport,
@@ -411,36 +384,6 @@ function manifestEndpoints(
       ? localEndpoint(srcDir)
       : sessionEndpoint(t.srcSession ?? t.destSession, srcDir);
   return [source, sessionEndpoint(t.destSession, destPath)];
-}
-
-/**
- * Run a file-by-file folder paste recorded as a folder-paste manifest (#3630).
- * The manifest is removed only once `paste` resolves, so a paste interrupted
- * by a quit, crash or failure is reported after the next launch rather than
- * silently left half-copied. Recording is best-effort: a persistence failure
- * never blocks the paste (`paste` then gets no manifest id).
- */
-async function recordFolderPaste<T>(
-  operation: FolderPasteOperation,
-  source: FolderPasteEndpoint,
-  destination: FolderPasteEndpoint,
-  paste: (pasteId: string | undefined) => Promise<T>
-): Promise<T> {
-  let pasteId: string | undefined;
-  try {
-    pasteId = await folderPasteBegin(operation, source, destination);
-  } catch (err) {
-    frontendLog("folder_paste", `Could not record folder paste: ${errorMessage(err)}`);
-  }
-  const result = await paste(pasteId);
-  if (pasteId) {
-    try {
-      await folderPasteEnd(pasteId);
-    } catch (err) {
-      frontendLog("folder_paste", `Could not clear folder paste: ${errorMessage(err)}`);
-    }
-  }
-  return result;
 }
 
 /**

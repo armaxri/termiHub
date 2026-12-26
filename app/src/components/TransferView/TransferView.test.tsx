@@ -70,7 +70,8 @@ vi.mock("@dnd-kit/core", async () => {
   };
 });
 
-import { TooltipProvider } from "@/components/ui";
+import { toast, TooltipProvider, type ToastFailure } from "@/components/ui";
+import type { PaneCopyRequest } from "@/services/paneTransfer";
 import { setupVirtualListSizing } from "@/test/virtualListSize";
 import { findFileBrowserAction } from "@/test/fileBrowserMenu";
 
@@ -255,6 +256,7 @@ describe("TransferView", () => {
       entries: [LOCAL["/home/me"][2]],
       destDir: "/srv/app",
       remote: { sessionId: "s1", queueCapable: true, rawNames: false },
+      batch: expect.any(Object),
     });
     // The destination is re-listed once the copy finished.
     expect(api.sessionListFiles).toHaveBeenLastCalledWith("s1", "/srv/app");
@@ -307,6 +309,45 @@ describe("TransferView", () => {
     expect(engine.copyBetweenPanes).toHaveBeenCalledWith(
       expect.objectContaining({ from: "local", entries: [LOCAL["/home/me"][2]] })
     );
+  });
+
+  it("copies a selection as one batch: a failure stops it, Continue copies the rest (#9134)", async () => {
+    // The remote folder is empty, so no name asks the conflict question.
+    api.sessionListFiles.mockResolvedValue([]);
+    const failure = vi.spyOn(toast, "failure").mockReturnValue("t");
+    const warning = vi.spyOn(toast, "warning").mockReturnValue("t");
+    vi.spyOn(toast, "loading").mockReturnValue("t");
+    engine.copyBetweenPanes.mockImplementation(async (request: PaneCopyRequest) => {
+      for (const e of request.entries) {
+        await request.batch!.run(e.name, async () => {
+          if (e.name === "a.txt") throw new Error("permission denied");
+          return true;
+        });
+      }
+      return true;
+    });
+    await render({ remoteTabId: "tab-ssh" });
+    const list = q("transfer-pane-local-list") as HTMLElement;
+    list.focus();
+    key(list, "a", { code: "KeyA", ctrlKey: true });
+    await click("transfer-view-copy-to-remote");
+    await flush();
+    // docs copied, a.txt failed, b.txt not tried: one interruption says so.
+    expect(failure).toHaveBeenCalledTimes(1);
+    const interruption = failure.mock.calls[0][0] as ToastFailure;
+    expect(interruption.title).toBe("Couldn't copy “a.txt”");
+    expect(interruption.next).toContain("Not tried yet: “b.txt”.");
+    const calls = engine.copyBetweenPanes.mock.calls.length;
+    await act(async () => interruption.action!.onClick());
+    await flush();
+    // Continue copies only b.txt, in the same batch, and counts the failure.
+    const continued = engine.copyBetweenPanes.mock.calls.slice(calls);
+    expect(continued.map((c) => (c[0] as PaneCopyRequest).entries.map((e) => e.name))).toEqual([
+      ["b.txt"],
+    ]);
+    expect(warning).toHaveBeenCalledWith("Copied 2 of 3 items to ~", {
+      description: "1 failed: “a.txt”.",
+    });
   });
 
   it("selects all by the physical A key on a non-QWERTY layout (#4374)", async () => {
