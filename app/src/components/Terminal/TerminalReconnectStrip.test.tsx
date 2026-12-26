@@ -9,6 +9,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { TerminalDisconnectOverlay } from "./TerminalDisconnectOverlay";
 import { INPUT_PAUSED_NOTE, LAST_ATTEMPT_PREFIX } from "./TerminalReconnectStrip";
+import { INPUT_DROPPED_EVENT } from "./inputDroppedEvent";
 import { withTooltip } from "@/test/tooltip";
 import { useAppStore } from "@/store/appStore";
 import {
@@ -177,40 +178,42 @@ describe("reconnect strip (#5179)", () => {
     expect(fullInsetCovers()).toEqual([]);
   });
 
-  it("says typing is paused, and flags it when the user types into the terminal", async () => {
+  it("says input is paused, and flags it when the terminal drops a key (#9117)", async () => {
     await renderWith(reconnecting(waiting()));
     const note = byTestId("terminal-reconnect-input-paused") as HTMLElement;
     // The note's second clause, after "; " (#8040: one sentence).
-    expect(note.textContent).toBe("typing waits until it reconnects.");
-    expect(INPUT_PAUSED_NOTE).toBe("Typing waits until it reconnects.");
+    expect(note.textContent).toBe("input is paused: keys you press now are not sent.");
+    expect(INPUT_PAUSED_NOTE).toBe("Input is paused: keys you press now are not sent.");
     expect(note.className).not.toContain("--typed");
+    const strip = byTestId("terminal-disconnect-overlay") as HTMLElement;
+    expect(strip.getAttribute("data-attention")).toBeNull();
 
-    // A copy shortcut is not typing: no nudge.
-    act(() => {
-      scrollback.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "c", metaKey: true, bubbles: true })
-      );
-    });
-    expect(note.className).not.toContain("--typed");
-
+    // A key alone is no drop: only the terminal knows what it did not send.
     act(() => {
       scrollback.dispatchEvent(new KeyboardEvent("keydown", { key: "l", bubbles: true }));
     });
+    expect(note.className).not.toContain("--typed");
+
+    // The terminal reports a key it did not send: the note is emphasised and
+    // the shared notice pulses.
+    act(() => {
+      scrollback.dispatchEvent(new CustomEvent(INPUT_DROPPED_EVENT, { bubbles: true }));
+    });
     expect(note.className).toContain("--typed");
-    expect(byTestId("terminal-reconnect-strip-announcement")?.textContent).toContain(
-      INPUT_PAUSED_NOTE
-    );
+    expect(strip.getAttribute("data-attention")).toBe("true");
+    expect(strip.className).toContain("ui-pane-notice--attention");
   });
 
-  it("ignores keys typed outside its own terminal slot", async () => {
+  it("ignores a drop reported by another terminal slot", async () => {
     await renderWith(reconnecting(waiting()));
-    const elsewhere = document.createElement("input");
+    const elsewhere = document.createElement("div");
     document.body.appendChild(elsewhere);
     act(() => {
-      elsewhere.dispatchEvent(new KeyboardEvent("keydown", { key: "x", bubbles: true }));
+      elsewhere.dispatchEvent(new CustomEvent(INPUT_DROPPED_EVENT, { bubbles: true }));
     });
     elsewhere.remove();
     expect(byTestId("terminal-reconnect-input-paused")?.className).not.toContain("--typed");
+    expect(byTestId("terminal-disconnect-overlay")?.getAttribute("data-attention")).toBeNull();
   });
 });
 

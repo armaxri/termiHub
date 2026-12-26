@@ -41,6 +41,13 @@ export interface TerminalKeyRoutingContext {
    * (Restart / Reconnect), as their button does.
    */
   runSessionEndAction?: () => void;
+  /**
+   * Whether the "Session lost" strip is up (#9117): the live session could not
+   * be recovered and the strip says "Press Enter to start a new shell.".
+   */
+  isSessionLostUp?: () => boolean;
+  /** Start a new shell in the tab, as the "Session lost" strip's button does. */
+  startNewShell?: () => void;
   /** Copy the terminal selection to the clipboard. */
   copySelection: () => void;
   /** Paste the clipboard into the terminal. */
@@ -61,6 +68,14 @@ export interface TerminalKeyRoutingContext {
  */
 export function routeTerminalKeyEvent(e: KeyboardEvent, ctx: TerminalKeyRoutingContext): boolean {
   if (e.type !== "keydown") return true;
+
+  // "Session lost" says "Press Enter to start a new shell." (#9117): Enter
+  // runs its button's action. The lost session takes no input, whether or not
+  // the terminal still holds its id.
+  if (e.key === "Enter" && ctx.isSessionLostUp?.()) {
+    ctx.startNewShell?.();
+    return false;
+  }
 
   // In view mode the session is dead and the banner says "Press Enter to
   // reconnect / restart" (#7439): Enter runs that action, as the banner's button

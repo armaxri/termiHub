@@ -198,3 +198,31 @@
   z-index: auto;
   flex-shrink: 0;
 }
+
+/* The attention pulse (#9117): a key typed into a paused terminal was not
+   sent, so the notice that says why draws a ring in its accent once. The bell
+   flash's ring (Terminal.css); under reduced motion it holds still while the
+   attention lasts. */
+.ui-pane-notice--attention {
+  box-shadow: inset 0 0 0 var(--focus-ring-width) var(--text-accent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ui-pane-notice--attention {
+    animation: ui-pane-notice-attention var(--transition-slow) 2 alternate;
+  }
+}
+
+@keyframes ui-pane-notice-attention {
+  from {
+    box-shadow: inset 0 0 0 var(--focus-ring-width) transparent;
+  }
+}
+
+@media (forced-colors: active) {
+  .ui-pane-notice--attention {
+    box-shadow: none;
+    outline: var(--focus-ring-width) solid Highlight;
+    outline-offset: calc(-1 * var(--focus-ring-width));
+  }
+}

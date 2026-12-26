@@ -22,6 +22,7 @@ import {
   disconnectCauseOf,
   dropTransportOf,
   ENTER_TO_RETRY_HINT,
+  ENTER_TO_START_NEW_SHELL_HINT,
   isLinkDrop,
   sessionEndActionLabel,
   sessionEndEnterHint,
@@ -291,7 +292,8 @@ export function TerminalDisconnectOverlay({
           <SessionLostIcon size={PANE_NOTICE_ICON_SIZE} data-testid="terminal-session-lost-icon" />
         }
         heading="Session lost"
-        subheading={`The connection was restored, but the live session could not be recovered. Its process has ended. ${SCROLLBACK_KEPT}`}
+        // Says "Press Enter to …" as every session-end notice does (#9117).
+        subheading={`The connection was restored, but the live session could not be recovered. Its process has ended. ${SCROLLBACK_KEPT} ${ENTER_TO_START_NEW_SHELL_HINT}`}
         announce="assertive"
         // Without a backend cause, the heading + subheading are announced.
         announcement={

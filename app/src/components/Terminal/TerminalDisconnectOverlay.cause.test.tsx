@@ -288,7 +288,7 @@ describe("TerminalReconnectStrip — one model with the cause (#5831)", () => {
     expect(noticeName(strip)).toBe("Device disconnected — reconnecting…");
     const detail = container.querySelector("[data-testid='terminal-reconnect-detail']");
     expect(detail?.textContent).toBe(
-      "Waiting for usb-Prolific_PL2303-if00-port0-ttyPR0; typing waits until it reconnects."
+      "Waiting for usb-Prolific_PL2303-if00-port0-ttyPR0; input is paused: keys you press now are not sent."
     );
     expect(detail?.getAttribute("title")).toBe(SERIAL.config.port);
     expect(

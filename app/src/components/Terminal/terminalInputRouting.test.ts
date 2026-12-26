@@ -197,6 +197,32 @@ describe("routeTerminalKeyEvent", () => {
     expect(run).toHaveBeenCalledTimes(1);
   });
 
+  it("Enter on Session lost starts a new shell, as its button does (#9117)", () => {
+    const startNewShell = vi.fn();
+    const run = vi.fn();
+    // The terminal may still hold the lost session's id: Enter still acts.
+    for (const hasSession of [false, true]) {
+      const ctx = makeContext({ hasSession, isViewMode: false });
+      ctx.isSessionLostUp = () => true;
+      ctx.startNewShell = startNewShell;
+      ctx.runSessionEndAction = run;
+      expect(routeTerminalKeyEvent(new KeyboardEvent("keydown", { key: "Enter" }), ctx)).toBe(
+        false
+      );
+    }
+    expect(startNewShell).toHaveBeenCalledTimes(2);
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("Enter starts no new shell while Session lost is not up (#9117)", () => {
+    const startNewShell = vi.fn();
+    const ctx = makeContext({ hasSession: true });
+    ctx.isSessionLostUp = () => false;
+    ctx.startNewShell = startNewShell;
+    expect(routeTerminalKeyEvent(new KeyboardEvent("keydown", { key: "Enter" }), ctx)).toBe(true);
+    expect(startNewShell).not.toHaveBeenCalled();
+  });
+
   it("Enter runs no end action while the strip is not up or a session runs (#5955)", () => {
     const run = vi.fn();
     const down = makeContext({ hasSession: false, isViewMode: false });

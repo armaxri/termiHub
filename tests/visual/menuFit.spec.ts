@@ -498,6 +498,10 @@ test.describe("both terminal-tab menus show one item list (#7928)", () => {
     const stripOnly = /^tab-context-(move-|close-(others|right|all)$|focus-|stop-)/;
     expect(fromTerminal).toEqual(fromTab.filter((id) => !stripOnly.test(id)));
     await expect(page.locator("[data-testid='terminal-context-paste']")).toHaveCount(1);
+    // A live terminal takes input: Paste is on (#9117).
+    await expect(page.locator("[data-testid='terminal-context-paste']")).not.toHaveAttribute(
+      "data-disabled"
+    );
     await expect(page.locator("[data-testid='tab-context-output']")).toHaveText("Output");
     // The on/off row's check box takes the icon's place: its label starts in
     // the same column as a command row's (#8367).
