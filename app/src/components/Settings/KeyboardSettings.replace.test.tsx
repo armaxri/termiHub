@@ -1,7 +1,8 @@
 /**
- * "Reset to safer defaults" and the JSON import replace every custom binding:
- * both confirm first with a summary of what changes, and offer a 10 s Undo that
- * restores the previous bindings exactly (#5375).
+ * The JSON import replaces every custom binding: it previews what changes
+ * first, and offers a 10 s Undo that restores the previous bindings exactly
+ * (#5375). Resetting every shortcut is the page's "Reset this page" (#8985),
+ * covered in `SettingsPanel.changedReset.test.tsx`.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
@@ -13,7 +14,6 @@ import { clearOverrides, getOverrides, setOverrides } from "@/services/keybindin
 import { serializeKeybindings } from "@/services/keybindingIo";
 import { setupSettingsRegion, seedSettings } from "@/test/settingsRegionTestHarness";
 import { currentSettingsView } from "@/store/settingsBridge";
-import { UNDO_WINDOW_MS } from "@/utils/undoableDelete";
 import { KeyboardSettings } from "./KeyboardSettings";
 
 const toastInfo = vi.fn((_message: string, _opts?: ToastOptions) => "toast-id");
@@ -84,7 +84,7 @@ const persisted = () => currentSettingsView().keybindingOverrides ?? [];
 
 setupSettingsRegion();
 
-describe("KeyboardSettings — confirmed reset / import with undo (#5375)", () => {
+describe("KeyboardSettings — previewed import with undo (#5375)", () => {
   beforeEach(() => {
     toastInfo.mockClear();
     openDialog.mockReset();
@@ -100,58 +100,6 @@ describe("KeyboardSettings — confirmed reset / import with undo (#5375)", () =
     act(() => root.unmount());
     container.remove();
     clearOverrides();
-  });
-
-  describe("Reset to safer defaults", () => {
-    it("asks first with a summary, and resets on confirm", async () => {
-      await renderComponent();
-      await click("keyboard-settings-reset-all");
-
-      // Nothing changes until the user confirms.
-      expect(getOverrides()).toEqual(CUSTOM);
-      expect(byTestId("confirm-keybinding-replace-dialog")?.textContent).toContain(
-        "3 custom bindings will be replaced with the built-in defaults."
-      );
-
-      await click("confirm-keybinding-replace-confirm");
-
-      expect(getOverrides()).toEqual([]);
-      expect(persisted()).toEqual([]);
-      expect(toastInfo).toHaveBeenCalledWith(
-        "Keyboard shortcuts reset to safer defaults",
-        expect.objectContaining({ duration: UNDO_WINDOW_MS, testId: "keybinding-undo-toast" })
-      );
-    });
-
-    it("cancel leaves every custom binding in place", async () => {
-      await renderComponent();
-      await click("keyboard-settings-reset-all");
-      await click("confirm-keybinding-replace-cancel");
-
-      expect(getOverrides()).toEqual(CUSTOM);
-      expect(persisted()).toEqual(CUSTOM);
-      expect(byTestId("confirm-keybinding-replace-dialog")).toBeNull();
-      expect(toastInfo).not.toHaveBeenCalled();
-    });
-
-    it("Undo restores exactly the previous bindings", async () => {
-      await renderComponent();
-      await click("keyboard-settings-reset-all");
-      await click("confirm-keybinding-replace-confirm");
-      await undoLastToast();
-
-      expect(getOverrides()).toEqual(CUSTOM);
-      expect(persisted()).toEqual(CUSTOM);
-      expect(byTestId("keybinding-unbind-open-settings")).toBeNull(); // still unbound
-    });
-
-    it("is not offered when there are no custom bindings to lose (#8913)", async () => {
-      clearOverrides();
-      seedSettings({ keybindingOverrides: undefined });
-      await renderComponent();
-
-      expect(byTestId("keyboard-settings-reset-all")).toBeNull();
-    });
   });
 
   describe("JSON import (#8911)", () => {

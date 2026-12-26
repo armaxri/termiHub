@@ -926,10 +926,10 @@ own bindings marked †; open it in a browser to print it or save it as PDF. Che
 bindings side by side, for example to share with someone on another OS.
 
 At the top of that editor, under **Find a shortcut by name or key**, sit
-**Custom only · N** and the page actions: **Reset to safer defaults** (shown
-only while a shortcut is custom), **Save HTML cheat sheet**, **Export
-shortcuts** and **Import shortcuts**. **Custom only** lists just the shortcuts
-you changed, N of them; the search also finds them by "custom" or "changed".
+**Changed only · N** and the page actions: **Save HTML cheat sheet**, **Export
+shortcuts** and **Import shortcuts**. **Changed only** lists just the shortcuts
+you changed, N of them, each tagged **Changed**; the search also finds them by
+"changed" or "custom".
 A shortcut that a **Settings** search lists opens this editor with the whole
 table showing, scrolled to its row, with focus on the row and a brief
 highlight. An action without a shortcut reads **Not set** there, as it does in
@@ -997,8 +997,11 @@ Recorded chords fire through the same chord matcher the built-in defaults use.
 ## Restoring the safer defaults
 
 If a user has previously customized their bindings into a conflicting state,
-**Settings → Keyboard → Reset to safer defaults** clears every
-override and re-applies the conflict-avoiding defaults.
+**Settings → Keyboard → Reset this page (N changed)** clears every changed
+shortcut and re-applies the conflict-avoiding defaults, together with the
+page's changed switches. N counts both, as the Settings **Changed · N** chip
+does. It resets at once and offers one **Undo** that brings back the switches
+and the shortcuts, like the page reset on every other Settings page.
 
 ## Exporting and importing shortcuts
 

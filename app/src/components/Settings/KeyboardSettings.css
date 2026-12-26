@@ -2,7 +2,7 @@
   margin-bottom: var(--spacing-sm);
 }
 
-/* The table search with its "Custom only" chip beside it (#8913). */
+/* The table search with its "Changed only" chip beside it (#8913). */
 .keyboard-settings__search-row {
   display: flex;
   align-items: center;
@@ -116,13 +116,13 @@
 }
 
 /* A changed row's state (#6698): muted, not a pill, so it never looks clickable. */
-.keyboard-settings__custom-tag {
+.keyboard-settings__changed-tag {
   margin-left: var(--spacing-xs);
   color: var(--text-secondary);
   font-size: var(--font-size-xs);
 }
 
-.keyboard-settings__legend .keyboard-settings__custom-tag {
+.keyboard-settings__legend .keyboard-settings__changed-tag {
   margin-left: 0;
 }
 

@@ -1,6 +1,7 @@
 /**
  * What differs from its default in Settings (#8912): the settings and keyboard
- * shortcuts the Changed chip counts, and the settings "Reset this page" resets.
+ * shortcuts the Changed chip counts, and what "Reset this page" resets: the
+ * page's settings, and on Keyboard its shortcuts too (#8985).
  */
 import { useMemo } from "react";
 import type { AppSettings } from "@/types/connection";
@@ -21,6 +22,11 @@ export interface SettingsChanges {
   count: number;
   /** The changed settings of `category` that "Reset this page" resets. */
   pageResetIds: string[];
+  /**
+   * The changed shortcut actions "Reset this page" also resets: all of them on the
+   * Keyboard page (#8985), where they live, and none on every other page.
+   */
+  pageShortcutActions: string[];
 }
 
 /**
@@ -53,8 +59,13 @@ export function useSettingsChanges(
   );
   // Read on every render: the overrides live in the keybindings service, and
   // a shortcut edit saves the settings, which renders the panel again.
-  const shortcutCount = changedShortcutActions("", { experimental }).length;
-  return { changedIds, count: rows.length + shortcutCount, pageResetIds };
+  const shortcutActions = changedShortcutActions("", { experimental }).map((s) => s.action);
+  return {
+    changedIds,
+    count: rows.length + shortcutActions.length,
+    pageResetIds,
+    pageShortcutActions: category === "keyboard" ? shortcutActions : [],
+  };
 }
 
 /** `query` with the "changed" filter turned on or off (#8912). */

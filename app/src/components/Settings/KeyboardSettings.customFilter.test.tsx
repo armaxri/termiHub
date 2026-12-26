@@ -1,5 +1,5 @@
 /**
- * Settings ▸ Keyboard lists 86 actions (#8913): a "Custom only" chip lists just
+ * Settings ▸ Keyboard lists 86 actions (#8913): a "Changed only" chip lists just
  * the shortcuts the user changed, the page actions sit above the groups, and a
  * Settings search hit lands on its row with focus.
  */
@@ -55,7 +55,7 @@ async function click(id: string) {
 
 setupSettingsRegion();
 
-describe("KeyboardSettings — custom filter, actions on top, landing on a row (#8913)", () => {
+describe("KeyboardSettings — changed filter, actions on top, landing on a row (#8913)", () => {
   beforeEach(() => {
     setOverrides(CUSTOM);
     seedSettings({ keybindingOverrides: CUSTOM });
@@ -70,32 +70,32 @@ describe("KeyboardSettings — custom filter, actions on top, landing on a row (
     clearOverrides();
   });
 
-  describe("Custom only", () => {
-    it("is a pressable Settings chip that counts the custom shortcuts", async () => {
+  describe("Changed only", () => {
+    it("is a pressable Settings chip that counts the changed shortcuts", async () => {
       await renderComponent();
-      const chip = byTestId("keyboard-settings-custom-only");
+      const chip = byTestId("keyboard-settings-changed-only");
       expect(chip?.tagName).toBe("BUTTON");
       expect(chip?.className).toContain("ui-chip");
       expect(chip?.getAttribute("aria-pressed")).toBe("false");
-      expect(chip?.textContent).toBe("Custom only · 2");
+      expect(chip?.textContent).toBe("Changed only · 2");
     });
 
-    it("lists only the custom shortcuts while pressed, and every row again after", async () => {
+    it("lists only the changed shortcuts while pressed, and every row again after", async () => {
       await renderComponent();
       const all = rowActions().length;
       expect(all).toBeGreaterThan(2);
 
-      await click("keyboard-settings-custom-only");
-      expect(byTestId("keyboard-settings-custom-only")?.getAttribute("aria-pressed")).toBe("true");
+      await click("keyboard-settings-changed-only");
+      expect(byTestId("keyboard-settings-changed-only")?.getAttribute("aria-pressed")).toBe("true");
       expect(rowActions().sort()).toEqual(["open-settings", "toggle-sidebar"]);
 
-      await click("keyboard-settings-custom-only");
+      await click("keyboard-settings-changed-only");
       expect(rowActions()).toHaveLength(all);
     });
 
     it("combines with the shortcut search", async () => {
       await renderComponent();
-      await click("keyboard-settings-custom-only");
+      await click("keyboard-settings-changed-only");
       const input = byTestId("keyboard-settings-search") as HTMLInputElement;
       await act(async () => {
         const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
@@ -105,19 +105,31 @@ describe("KeyboardSettings — custom filter, actions on top, landing on a row (
       expect(rowActions()).toEqual(["toggle-sidebar"]);
     });
 
-    it("says so when nothing is custom", async () => {
+    it("says so when nothing is changed", async () => {
       clearOverrides();
       seedSettings({ keybindingOverrides: undefined });
       await renderComponent();
-      expect(byTestId("keyboard-settings-custom-only")?.textContent).toBe("Custom only · 0");
-      await click("keyboard-settings-custom-only");
+      expect(byTestId("keyboard-settings-changed-only")?.textContent).toBe("Changed only · 0");
+      await click("keyboard-settings-changed-only");
       expect(rowActions()).toEqual([]);
-      expect(byTestId("keyboard-settings-no-match")?.textContent).toContain("No custom shortcuts");
+      expect(byTestId("keyboard-settings-no-match")?.textContent).toContain("No changed shortcuts");
     });
 
-    it("the table search finds the custom rows by 'custom'", async () => {
+    it("the table search finds the changed rows by 'changed' and by 'custom'", async () => {
+      await renderComponent({ requestedQuery: "changed" });
+      expect(rowActions().sort()).toEqual(["open-settings", "toggle-sidebar"]);
+      act(() => root.unmount());
+      root = createRoot(container);
       await renderComponent({ requestedQuery: "custom" });
       expect(rowActions().sort()).toEqual(["open-settings", "toggle-sidebar"]);
+    });
+
+    it("says Changed, not Custom, on the chip, the rows and the legend (#8985)", async () => {
+      await renderComponent();
+      expect(byTestId("keyboard-settings-changed-only")?.textContent).toMatch(/^Changed only · /);
+      expect(byTestId("keybinding-changed-toggle-sidebar")?.textContent).toBe("Changed");
+      expect(byTestId("keyboard-settings-legend")?.textContent).toContain("Rows marked Changed");
+      expect(container.textContent).not.toMatch(/\bCustom\b/);
     });
   });
 
@@ -135,16 +147,10 @@ describe("KeyboardSettings — custom filter, actions on top, landing on a row (
       expect(byTestId("keyboard-settings-export-json")).not.toBeNull();
     });
 
-    it("offer Reset to safer defaults only when a shortcut is custom", async () => {
-      await renderComponent();
-      expect(byTestId("keyboard-settings-reset-all")).not.toBeNull();
-
-      clearOverrides();
-      seedSettings({ keybindingOverrides: undefined });
-      act(() => root.unmount());
-      root = createRoot(container);
+    it("have no second reset: the page's Reset this page covers the shortcuts (#8985)", async () => {
       await renderComponent();
       expect(byTestId("keyboard-settings-reset-all")).toBeNull();
+      expect(container.textContent).not.toContain("Reset to safer defaults");
     });
   });
 

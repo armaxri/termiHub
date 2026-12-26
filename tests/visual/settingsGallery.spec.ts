@@ -925,9 +925,9 @@ for (const viewport of WINDOWS) {
         expect(shortcutSearch!.y - (settingsSearch!.y + settingsSearch!.height)).toBeGreaterThan(
           80
         );
-        // "Custom only" sits beside the table search, and the page actions
-        // right under it, above the 86 rows (#8913).
-        await expect(page.locator(id("keyboard-settings-custom-only"))).toBeInViewport();
+        // "Changed only" sits beside the table search, and the page actions
+        // right under it, above the 86 rows (#8913, #8985).
+        await expect(page.locator(id("keyboard-settings-changed-only"))).toBeInViewport();
         await expect(page.locator(id("keyboard-settings-import-json"))).toBeInViewport();
         await expect(page.locator(id("keyboard-settings-export-json"))).toBeInViewport();
         await shot(page, "keyboard--page");
