@@ -2285,6 +2285,9 @@ const en = {
   // Why a run stopped, in its History (#6042).
   "automation.stoppedBy": "“{name}” was started",
   "automation.stoppedHere": "“{name}” was started in this terminal",
+  // Its tab closed or moved to another window (#9028): a stop, never a failure.
+  "automation.stoppedClosed": "You closed {tab}",
+  "automation.stoppedMoved": "{tab} moved to another window",
   // A target stopped while it waited for its turn (#6133).
   "automation.notRunBecause": "Not run: {why}",
   "automation.notRun": "Not run: it was stopped before its turn",

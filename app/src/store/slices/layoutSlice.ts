@@ -79,6 +79,7 @@ import { mergeTargetLeaf } from "@/utils/panelTargets";
 import { numberedTabTitle } from "@/utils/defaultTabTitle";
 import { shellDisplayName } from "@/utils/shellLabels";
 import { prunedSessionState, prunedTabState, releaseTabFromSharedRegions } from "../tabTeardown";
+import { stopAutomationsOnTabs } from "../stopTabAutomations";
 import { runsReplacedBy } from "./runningAutomations";
 import { tf } from "@/i18n/catalog";
 import { clampToPinGroup, isPinned, pinnedCount } from "@/utils/pinnedTabs";
@@ -809,6 +810,9 @@ export const createLayoutSlice: StateCreator<AppState, [], [], LayoutSlice> = (s
       const closingTab = getAllLeaves(curLayout().rootPanel)
         .flatMap((l) => l.tabs)
         .find((t) => t.id === tabId);
+      // A run in the tab stops as the user closed it (#9028), before its
+      // terminal goes: stopped in History, never failed.
+      if (closingTab) stopAutomationsOnTabs(get, [closingTab], "closed");
       const closingSessionId = closingTab?.sessionId;
       // Reopen closed tab can bring it back (#6161).
       if (closingTab) recordClosedTab(reopenPayloadForTab(closingTab));
@@ -1042,10 +1046,12 @@ export const createLayoutSlice: StateCreator<AppState, [], [], LayoutSlice> = (s
       // the removed panel held it (#8863).
       // The sole-leaf case is a no-op both here and in the store, so skip it.
       if (getAllLeaves(curLayout().rootPanel).length <= 1) return;
+      const closingTabs =
+        getAllLeaves(curLayout().rootPanel).find((leaf) => leaf.id === panelId)?.tabs ?? [];
       // Reopen closed tab can bring its tabs back (#6161).
-      getAllLeaves(curLayout().rootPanel)
-        .find((leaf) => leaf.id === panelId)
-        ?.tabs.forEach((tab) => recordClosedTab(reopenPayloadForTab(tab)));
+      closingTabs.forEach((tab) => recordClosedTab(reopenPayloadForTab(tab)));
+      // The runs in its tabs stop as the user closed them (#9028).
+      stopAutomationsOnTabs(get, closingTabs, "closed");
       const prev = get();
       const pre = currentLayoutSnapshot(prev);
       const next = setLayoutLocal((state) => {

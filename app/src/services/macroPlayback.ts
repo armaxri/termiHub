@@ -185,7 +185,10 @@ export function runMacroPlayback(
       await sleep(computeStepDelay(steps[i], i, options));
       if (cancelled) return { status: "cancelled", stepsPlayed: i, lineLeft };
       const delivered = await inject(steps[i].data);
-      if (!delivered) return { status: "error", stepsPlayed: i, lineLeft };
+      // A send that failed because the run was stopped meanwhile (its tab
+      // closed, #9028) is a stop, not an error.
+      if (!delivered)
+        return { status: cancelled ? "cancelled" : "error", stepsPlayed: i, lineLeft };
       lineLeft = lineLeftAfter(lineLeft, steps[i].data);
       hooks?.onProgress?.(i + 1, steps.length);
     }

@@ -7,6 +7,7 @@ import { Button, PANE_NOTICE_ICON_SIZE } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { t, tf } from "@/i18n/catalog";
 import { findLeafByTab } from "@/utils/panelTree";
+import { requestTabClose } from "@/utils/tabCloseFlow";
 import { TerminalPaneNotice } from "./TerminalPaneNotice";
 import { withReclaimHint } from "./takenOverCopy";
 
@@ -134,7 +135,6 @@ function EvictedNotice({
   onReclaim: () => Promise<void>;
   isActive: boolean;
 }) {
-  const closeTab = useAppStore((s) => s.closeTab);
   const [dismissed, setDismissed] = useState(false);
 
   useEffect(() => {
@@ -143,10 +143,16 @@ function EvictedNotice({
 
   const handleDismiss = useCallback(() => setDismissed(true), []);
 
+  // The one close decision every tab close takes (#9027): the strip's Close
+  // tab asks exactly when the tab X does (a run in the tab, a background
+  // session's notice), and a taken-over session ends nothing, so it asks
+  // nothing about it. A terminal holds no unsaved edits, so the generic
+  // unsaved-changes prompt never applies here.
   const handleClose = useCallback(() => {
     const leaf = findLeafByTab(getComposedLayout(useAppStore.getState()).rootPanel, tabId);
-    if (leaf) closeTab(tabId, leaf.id);
-  }, [tabId, closeTab]);
+    const tab = leaf?.tabs.find((t) => t.id === tabId);
+    if (leaf && tab) requestTabClose(tab, leaf.id, "pointer");
+  }, [tabId]);
 
   if (dismissed) return null;
 
