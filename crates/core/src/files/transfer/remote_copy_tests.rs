@@ -73,6 +73,10 @@ struct MockEndpoint {
     trim: Trim,
     /// Length of every trim requested, in order.
     trims: Arc<Mutex<Vec<u64>>>,
+    /// Refuse every write open with this cause (#9157).
+    refuse_write_open: Option<FileErrorKind>,
+    /// Fail every write with an I/O error of this kind (#9157).
+    fail_writes: Option<io::ErrorKind>,
 }
 
 impl MockEndpoint {
@@ -91,6 +95,8 @@ impl MockEndpoint {
             park_link_from: 0,
             trim: Trim::Supported,
             trims: Arc::new(Mutex::new(Vec::new())),
+            refuse_write_open: None,
+            fail_writes: None,
         })
     }
 
@@ -117,6 +123,8 @@ impl MockEndpoint {
             park_link_from: 0,
             trim: Trim::Supported,
             trims: Arc::new(Mutex::new(Vec::new())),
+            refuse_write_open: None,
+            fail_writes: None,
         };
         f(&mut ep);
         Arc::new(ep)
@@ -175,6 +183,8 @@ impl CopyEndpoint for MockEndpoint {
             opens: self.opens.clone(),
             trim: self.trim,
             trims: self.trims.clone(),
+            refuse_write_open: self.refuse_write_open,
+            fail_writes: self.fail_writes,
         }))
     }
 
@@ -203,6 +213,8 @@ struct MockLink {
     opens: Arc<Mutex<Vec<Open>>>,
     trim: Trim,
     trims: Arc<Mutex<Vec<u64>>>,
+    refuse_write_open: Option<FileErrorKind>,
+    fail_writes: Option<io::ErrorKind>,
 }
 
 impl MockLink {
@@ -268,7 +280,7 @@ impl EndpointLink for MockLink {
             .expect("fs")
             .get(path)
             .map(|f| f.data.clone())
-            .ok_or_else(|| OpenError::Failed("no such file".into()))?;
+            .ok_or_else(|| OpenError::Failed("no such file".into(), FileErrorKind::Failed))?;
         Ok(Box::new(MockReader {
             data,
             pos: offset as usize,
@@ -281,6 +293,9 @@ impl EndpointLink for MockLink {
         if offset > 0 && self.reject_offset_open {
             return Err(OpenError::ResumeRejected("append refused".into()));
         }
+        if let Some(kind) = self.refuse_write_open {
+            return Err(OpenError::Failed("create refused".into(), kind));
+        }
         let mut fs = self.fs.lock().expect("fs");
         if offset == 0 {
             fs.insert(
@@ -291,13 +306,17 @@ impl EndpointLink for MockLink {
                 },
             );
         } else if !fs.contains_key(path) {
-            return Err(OpenError::Failed("no partial to append to".into()));
+            return Err(OpenError::Failed(
+                "no partial to append to".into(),
+                FileErrorKind::Failed,
+            ));
         }
         Ok(Box::new(MockWriter {
             fs: self.fs.clone(),
             path: path.to_string(),
             pos: offset as usize,
             on_write: self.on_write.clone(),
+            fail: self.fail_writes,
         }))
     }
 }
@@ -340,6 +359,7 @@ struct MockWriter {
     path: String,
     pos: usize,
     on_write: Option<WriteHook>,
+    fail: Option<io::ErrorKind>,
 }
 
 impl AsyncWrite for MockWriter {
@@ -348,6 +368,9 @@ impl AsyncWrite for MockWriter {
         _cx: &mut Context<'_>,
         buf: &[u8],
     ) -> Poll<io::Result<usize>> {
+        if let Some(kind) = self.fail {
+            return Poll::Ready(Err(io::Error::new(kind, "write refused")));
+        }
         let pos = self.pos;
         {
             let mut fs = self.fs.lock().expect("fs");
@@ -905,31 +928,26 @@ fn resume_mode_default_is_resume() {
     assert_eq!(DEFAULT_RESUME_MODE, ResumeMode::Resume);
 }
 
-#[test]
-fn copy_errors_name_the_end_that_failed() {
-    let read = copy_error(
-        CopyPhase::Read,
-        io::Error::other("reset"),
-        "SSH error",
-        "Docker error",
-    );
+#[tokio::test]
+async fn copy_errors_name_the_end_that_failed() {
+    let src = MockEndpoint::server().link().await.expect("src link");
+    let dst = MockEndpoint::container().link().await.expect("dst link");
+    let ends = AttemptEnds {
+        src: src.as_ref(),
+        dst: dst.as_ref(),
+        src_prefix: "SSH error",
+        dst_prefix: "Docker error",
+        src_path: SRC,
+        dst_path: DST,
+    };
+    let read = copy_error(CopyPhase::Read, io::Error::other("reset"), ends);
     assert_eq!(read.to_string(), "SSH error: transfer read failed: reset");
-    let write = copy_error(
-        CopyPhase::Write,
-        io::Error::other("pipe"),
-        "SSH error",
-        "Docker error",
-    );
+    let write = copy_error(CopyPhase::Write, io::Error::other("pipe"), ends);
     assert_eq!(
         write.to_string(),
         "Docker error: transfer write failed: pipe"
     );
-    let flush = copy_error(
-        CopyPhase::Flush,
-        io::Error::other("x"),
-        "SSH error",
-        "Docker error",
-    );
+    let flush = copy_error(CopyPhase::Flush, io::Error::other("x"), ends);
     assert_eq!(flush.to_string(), "Docker error: transfer flush failed: x");
 }
 
@@ -951,6 +969,9 @@ impl Run {
 #[cfg(feature = "local-transfer")]
 #[path = "remote_copy_ranged_tests.rs"]
 mod ranged;
+
+#[path = "remote_copy_failure_tests.rs"]
+mod failure;
 
 // ── a cancel while an endpoint open is parked settles promptly (#4672) ──────
 
