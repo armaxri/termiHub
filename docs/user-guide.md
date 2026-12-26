@@ -1116,8 +1116,11 @@ setting on top, "help" or "docs" finds **Documentation**, and "ssh" finds **New 
 example "Lab · Right panel") and its status, then the tabs of your other windows, each named with
 its window ("Window 2 · Lab"). Choosing one shows its group, panel and tab and focuses it, bringing
 its window to the front; it is found by its title or its connection's name. A saved connection that
-is already open, in this window or another, goes to its tab instead of opening a second session,
-and its row says where; `Alt+Enter` (or `Alt`+click) opens another session. **Go to tab…** opens the palette on the open tabs alone; it is
+is already open, in this window or another, here or on a remote agent, is listed once, as its
+connection's row: Enter goes to its tab instead of opening a second session, the row says where,
+and `Alt+Enter` (or `Alt`+click) opens another session. **Open tabs** then lists only the tabs
+that have no saved connection. A workspace's `Alt+Enter` opens it in a new window; on any other row
+`Alt+Enter` does nothing. **Go to tab…** opens the palette on every open tab; it is
 unbound by default, so bind it under **Settings → Keyboard** if you use it often.
 
 **Services** finds each SSH tunnel and file server by its name, with its kind's icon: start, retry

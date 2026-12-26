@@ -9,6 +9,14 @@ export interface UseComboboxListNavOptions<T> {
   /** Called when an option is picked with Enter or a click. */
   onSelect: (item: T) => void;
   /**
+   * Called for Alt+Enter on the active option (#9224): a picker's second
+   * action, such as the palette's "another session". When given, Alt+Enter
+   * is never Enter: with no active option it does nothing, so it never runs
+   * the plain pick the user pressed it to avoid. Without it, Alt+Enter acts
+   * as Enter.
+   */
+  onAltEnter?: (item: T) => void;
+  /**
    * Any value whose change re-targets the top option (typically the query).
    * Compared by identity, like an effect dependency.
    */
@@ -117,7 +125,8 @@ function idPart(value: string): string {
  * `aria-activedescendant` points at the active option of a `role="listbox"`.
  *
  * Owns the active index (clamped when the list shrinks), ArrowUp/ArrowDown with
- * wrap-around, optional Home/End, Enter to pick, the IME-composition guard
+ * wrap-around, optional Home/End, Enter to pick, Alt+Enter for an optional
+ * second action (then never a plain pick, #9224), the IME-composition guard
  * (#3767), reset-to-top whenever `resetKey` changes, scrolling the active option
  * into view, and the listbox / option DOM ids. Hovering an option makes it
  * active and clicking it picks it.
@@ -129,6 +138,7 @@ function idPart(value: string): string {
 export function useComboboxListNav<T>({
   items,
   onSelect,
+  onAltEnter,
   resetKey,
   startIndex = 0,
   listId: listIdOption,
@@ -200,6 +210,10 @@ export function useComboboxListNav<T>({
       } else if (homeEnd && event.key === "End") {
         event.preventDefault();
         setActiveIndex(Math.max(0, count - 1));
+      } else if (event.key === "Enter" && event.altKey && onAltEnter) {
+        // Never Enter where a second action is given (#9224): it, or nothing.
+        event.preventDefault();
+        if (activeItem !== undefined) onAltEnter?.(activeItem);
       } else if (event.key === "Enter" && (!autocomplete || activeItem !== undefined)) {
         event.preventDefault();
         if (activeItem !== undefined) onSelect(activeItem);
@@ -219,6 +233,7 @@ export function useComboboxListNav<T>({
       autocomplete,
       activeItem,
       onSelect,
+      onAltEnter,
       onClose,
       onUnhandledKeyDown,
     ]

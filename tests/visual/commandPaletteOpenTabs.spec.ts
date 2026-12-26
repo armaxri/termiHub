@@ -4,8 +4,9 @@
  *
  * - with nothing typed, "Open tabs" comes first and each row says where its
  *   tab is ("Group 1 · Right panel") and shows its status mark;
- * - a saved connection that already has a tab says "Go to open tab · …", and
- *   its highlighted row names Alt+Enter for another session;
+ * - a saved connection that already has a tab is listed once, as its
+ *   connection's row (#9224): the top hit, it says "Go to open tab · …" and
+ *   names Alt+Enter for another session;
  * - choosing a tab in another group brings it to the front.
  *
  * Screenshots land in screens/command-palette/ for human review.
@@ -135,11 +136,19 @@ for (const viewport of [
         await audit(page, "open-tabs");
         await shoot(page, "open-tabs");
 
-        // A connection that is open goes to its tab; Alt+Enter is named on its row.
+        // A connection that is open is listed once (#9224): its own row, the
+        // top hit, goes to its tab and names Alt+Enter; its tab has no row.
         await page.locator(id("command-palette-input")).fill(name);
         const connRow = page.locator(id(`command-palette-item-connection:${connId}`));
         await expect(connRow).toContainText("Go to open tab");
-        await connRow.hover();
+        await expect(page.locator('[role="option"]').first()).toHaveAttribute(
+          "data-testid",
+          `command-palette-item-connection:${connId}`
+        );
+        await expect(connRow).toHaveAttribute("aria-selected", "true");
+        await expect(
+          page.locator('[data-testid^="command-palette-item-tab:"]', { hasText: name })
+        ).toHaveCount(0);
         await expect(
           page.locator(id(`command-palette-another-connection:${connId}`))
         ).toBeVisible();
