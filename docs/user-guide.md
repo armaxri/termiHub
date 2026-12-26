@@ -1217,6 +1217,9 @@ the panel says to update the agent.
   disk or swap stays critical, or whose monitor goes offline, shows a notification (kept under
   the notification bell) and a status-bar chip such as **1 host needs a look**. Down HTTP
   monitors are listed in the same chip. Pick an entry to bring its tab or monitor to the front.
+  CPU never alerts: a busy CPU is not running out. Critical usage shows red; a monitor that went
+  offline shows amber, on the notification and in the chip alike. An alert names the machine,
+  or `user@host` when another monitored tab is on the same machine.
 
 Disk figures cover one filesystem, named beside the reading: **Disk (/)** for a remote host,
 **Disk (Data)** for a Mac, **Disk (C:)** for Windows. A separately mounted `/var` or `/home` is
