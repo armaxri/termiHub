@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useState } from "react";
+import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import {
   pointerWithin,
   useDndMonitor,
@@ -75,23 +75,30 @@ const acceptEverything: FileDropJudge = () => "valid";
 interface FileDragSource {
   drag: FileDragData | null;
   judge: FileDropJudge;
+  /** Why no drop may land right now (the session's link is down, #8997), or `null`. */
+  blocked: string | null;
 }
 
 const FileDragSourceContext = createContext<FileDragSource>({
   drag: null,
   judge: acceptEverything,
+  blocked: null,
 });
 
 /**
  * Tracks the file drag in the enclosing `DndContext` for the rows and drop
- * targets below, and says where it may land (`judge`). Render it inside the
- * `DndContext`.
+ * targets below, and says where it may land (`judge`). While `blocked` holds
+ * a reason (changes are unavailable, #8997), every target the judge would
+ * take draws the refused look instead, for row drags and OS drags alike.
+ * Render it inside the `DndContext`.
  */
 export function FileDragSourceProvider({
   judge,
+  blocked = null,
   children,
 }: {
   judge: FileDropJudge;
+  blocked?: string | null;
   children: React.ReactNode;
 }) {
   const [drag, setDrag] = useState<FileDragData | null>(null);
@@ -101,7 +108,7 @@ export function FileDragSourceProvider({
     onDragCancel: () => setDrag(null),
   });
   return (
-    <FileDragSourceContext.Provider value={{ drag, judge }}>
+    <FileDragSourceContext.Provider value={{ drag, judge, blocked }}>
       {children}
     </FileDragSourceContext.Provider>
   );
@@ -113,17 +120,27 @@ export function FileDragSourceProvider({
  * hit-tests them with {@link fileDropDirAt} hands the folder down here, and
  * that folder's drop target draws the same move-into look.
  */
-const OsDropDirContext = createContext<string | null>(null);
+const OsDropDirContext = createContext<{ dir: string | null; refused: boolean | null }>({
+  dir: null,
+  refused: null,
+});
 
-/** Hands the folder an OS file drag hovers to the drop targets below. */
+/**
+ * Hands the folder an OS file drag hovers to the drop targets below.
+ * `refused`: whether this list refuses OS drops now (its own link is down,
+ * #8999); unset, it refuses them while row drags are refused.
+ */
 export function OsFileDropTargetProvider({
   dir,
+  refused,
   children,
 }: {
   dir: string | null;
+  refused?: boolean;
   children: React.ReactNode;
 }) {
-  return <OsDropDirContext.Provider value={dir}>{children}</OsDropDirContext.Provider>;
+  const value = useMemo(() => ({ dir, refused: refused ?? null }), [dir, refused]);
+  return <OsDropDirContext.Provider value={value}>{children}</OsDropDirContext.Provider>;
 }
 
 /** The attribute every enabled drop target carries: the folder it lands in. */
@@ -158,9 +175,11 @@ export function useFileDropTarget(
   data: FileDropData,
   disabled = false
 ): { setNodeRef: (el: HTMLElement | null) => void; highlight: FileDropHighlight } {
-  const { drag, judge } = useContext(FileDragSourceContext);
-  const osDropDir = useContext(OsDropDirContext);
-  const verdict = drag ? judge(drag, data) : null;
+  const { drag, judge, blocked } = useContext(FileDragSourceContext);
+  const { dir: osDropDir, refused: osRefused } = useContext(OsDropDirContext);
+  const judged = drag ? judge(drag, data) : null;
+  // Changes unavailable (#8997): a target that would take the drop refuses it.
+  const verdict: FileDropHighlight = judged === "valid" && blocked ? "invalid" : judged;
   const { setNodeRef: setDroppableRef, isOver } = useDroppable({
     id,
     data,
@@ -178,7 +197,7 @@ export function useFileDropTarget(
   );
   const osHighlight: FileDropHighlight =
     !disabled && osDropDir !== null && osDropDir === destDir
-      ? data.destEntry?.writable === false
+      ? (osRefused ?? !!blocked) || data.destEntry?.writable === false
         ? "invalid"
         : "valid"
       : null;

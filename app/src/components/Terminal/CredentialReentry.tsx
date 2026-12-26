@@ -1,6 +1,6 @@
 import { useCallback, useId, useMemo, useState, type ReactNode } from "react";
 import { useAppStore } from "@/store/appStore";
-import { Button, Checkbox, Field, Input, SecretField } from "@/components/ui";
+import { Button, Field, Input, SecretField } from "@/components/ui";
 import { toastReentrySaveFailed } from "@/utils/credentialSaveFailure";
 import { KeyPathInput } from "@/components/Settings/KeyPathInput";
 import { t, tf } from "@/i18n/catalog";
@@ -10,12 +10,8 @@ import {
   type CredentialReentryInput,
   type CredentialReentryTarget,
 } from "@/utils/credentialReentry";
-import {
-  chooseCredentialStorageForSave,
-  credentialStoreActive,
-  credentialStorageNeedsChoice,
-} from "@/utils/credentialStorageChoice";
-import { credentialStorageChosenText } from "@/utils/credentialStorageCopy";
+import { SaveSecretRow, useSaveSecretRowState } from "@/components/PasswordPrompt/SaveSecretRow";
+import { openCredentialStorageSetup } from "@/components/CredentialStorage/openCredentialStorageSetup";
 import { CopyPublicKeyAction } from "./CopyPublicKeyAction";
 import "./CredentialReentry.css";
 
@@ -57,13 +53,6 @@ interface CredentialReentryProps {
 interface CredentialReentryFormProps {
   tabId: string;
   target: CredentialReentryTarget;
-  /** Whether a credential store is configured, so a "Save" box makes sense. */
-  storeActive: boolean;
-  /**
-   * No storage choice exists yet (#5187): the "Save" box shows unticked and
-   * ticking it opens the one-time storage chooser first.
-   */
-  needsStorageChoice: boolean;
   onCancel: () => void;
   onSubmit?: CredentialReentrySubmit;
   copyPublicKey: boolean;
@@ -72,14 +61,18 @@ interface CredentialReentryFormProps {
 /**
  * The expanded re-entry form: the secret the tab's auth method needs (password,
  * or key file + passphrase) — for RDP also the user name and domain (#6933) —
- * the connect-time prompt's "Save" box, and
- * Reconnect / Cancel. Submitting reconnects the tab with the new credential.
+ * the connect-time prompt's shared "Save" row (#9016), and Reconnect / Cancel.
+ * Submitting reconnects the tab with the new credential.
+ *
+ * The save row is the connect prompt's {@link SaveSecretRow} (same look = same
+ * implementation): live while a store is active or not chosen yet, a "…
+ * aren't saved. Turn on saving…" line while storage is off by choice. A tick
+ * with no store chosen only ticks; where to store is asked once the reconnect
+ * has succeeded, never over the failed tab (#5867).
  */
 function CredentialReentryForm({
   tabId,
   target,
-  storeActive,
-  needsStorageChoice,
   onCancel,
   onSubmit,
   copyPublicKey,
@@ -90,11 +83,13 @@ function CredentialReentryForm({
   const [username, setUsername] = useState(target.username);
   const [domain, setDomain] = useState(target.identity?.domain ?? "");
   const hasIdentity = target.identity !== undefined;
-  const canSave = (storeActive || needsStorageChoice) && target.credentialId !== null;
-  const [save, setSave] = useState(target.saveDefault);
-  // The store the chooser just set up from the save box (#5825), named under
-  // it in place of a toast.
-  const [storageChosenNote, setStorageChosenNote] = useState<string | null>(null);
+  // No per-connection entry to write (unsaved tab, agent-hosted, shared
+  // credential): no save row at all.
+  const saveRowState = useSaveSecretRowState(target.credentialId !== null);
+  const { showSave, saveable } = saveRowState;
+  // The box starts as the connection's own Save choice once a store is
+  // active; before any storage choice it starts unticked, as the prompt's does.
+  const [save, setSave] = useState(showSave && target.saveDefault);
   const baseId = useId();
   const isKey = target.authMethod === "key";
 
@@ -104,8 +99,8 @@ function CredentialReentryForm({
     const input: CredentialReentryInput = {
       secret,
       keyPath: isKey ? keyPath : undefined,
-      // Only ever into a store the user chose (#5187).
-      save: storeActive && canSave && save,
+      // A store not chosen yet is asked for after the reconnect (#5867).
+      save: saveable && save,
       ...(hasIdentity ? { username, domain } : {}),
     };
     const saved = onSubmit
@@ -119,8 +114,7 @@ function CredentialReentryForm({
     secret,
     isKey,
     keyPath,
-    storeActive,
-    canSave,
+    saveable,
     save,
     hasIdentity,
     username,
@@ -128,29 +122,25 @@ function CredentialReentryForm({
     onSubmit,
   ]);
 
-  const handleSaveChange = useCallback(
-    (checked: boolean) => {
-      if (storeActive) {
-        setSave(checked);
-        return;
-      }
-      // No store chosen yet: ask where first, and tick only once one is set up.
-      if (checked) {
-        void chooseCredentialStorageForSave().then(({ active, chosen }) => {
-          if (active) setSave(true);
-          setStorageChosenNote(chosen ? credentialStorageChosenText(chosen) : null);
-        });
-      }
-    },
-    [storeActive]
-  );
-
   const secretLabel = isKey
     ? t("credentialReentry.passphrase.label")
     : t("credentialReentry.password.label");
-  const saveLabel = isKey
-    ? t("credentialReentry.save.passphrase")
-    : t("credentialReentry.save.password");
+  const secretNoun = isKey ? "passphrase" : "password";
+  // A connection that saves its secret had the rejected one saved: the box
+  // replaces it, as the connect prompt's "Replace saved password" does.
+  const replacing = showSave && target.saveDefault;
+  const saveLabel = replacing
+    ? isKey
+      ? t("credentialReentry.replace.passphrase")
+      : t("credentialReentry.replace.password")
+    : isKey
+      ? t("credentialReentry.save.passphrase")
+      : t("credentialReentry.save.password");
+  const saveHint = replacing
+    ? isKey
+      ? t("credentialReentry.replace.passphraseHint")
+      : t("credentialReentry.replace.passwordHint")
+    : t("credentialReentry.save.hint");
 
   return (
     <form className="credential-reentry" data-testid="terminal-credential-reentry-form">
@@ -231,26 +221,16 @@ function CredentialReentryForm({
         autoFocus
         data-testid="terminal-credential-reentry-secret"
       />
-      {canSave && (
-        <label className="credential-reentry__save">
-          <Checkbox
-            checked={storeActive && save}
-            onCheckedChange={handleSaveChange}
-            aria-label={saveLabel}
-            data-testid="terminal-credential-reentry-save"
-          />
-          <span>{saveLabel}</span>
-        </label>
-      )}
-      {canSave && storeActive && save && storageChosenNote && (
-        <p
-          className="credential-reentry__storage-chosen"
-          role="status"
-          data-testid="terminal-credential-reentry-storage-chosen"
-        >
-          {storageChosenNote}
-        </p>
-      )}
+      <SaveSecretRow
+        state={saveRowState}
+        checked={save}
+        onCheckedChange={setSave}
+        secretNoun={secretNoun}
+        label={saveLabel}
+        hint={saveHint}
+        onTurnOnSaving={openCredentialStorageSetup}
+        testIdPrefix="terminal-credential-reentry"
+      />
       <div className="credential-reentry__actions">
         <Button
           type="button"
@@ -324,7 +304,6 @@ export function useCredentialReentry({
   copyPublicKey = true,
   shown = true,
 }: CredentialReentryOptions): CredentialReentryParts {
-  const storeStatus = useAppStore((s) => s.credentialStoreStatus);
   const [open, setOpen] = useState(false);
   const derived = useCredentialReentryTarget(tabId);
   const target = targetOverride !== undefined ? targetOverride : derived;
@@ -355,8 +334,6 @@ export function useCredentialReentry({
       <CredentialReentryForm
         tabId={tabId}
         target={target}
-        storeActive={credentialStoreActive(storeStatus)}
-        needsStorageChoice={credentialStorageNeedsChoice(storeStatus)}
         onCancel={() => setOpen(false)}
         onSubmit={onSubmit}
         copyPublicKey={copyPublicKey}

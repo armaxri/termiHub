@@ -163,6 +163,7 @@ export function PasswordPrompt() {
     ? t("passwordPrompt.input.keyPassphrase")
     : secretLabel || tf("passwordPrompt.input.password", { transport: transportName });
   const secretNoun = isPassphrase ? "passphrase" : "password";
+  const emptyReason = `Enter the ${secretNoun} to connect.`;
   const saveLabel = savedRejected ? `Replace saved ${secretNoun}` : `Save ${secretNoun}`;
   const saveHint = savedRejected
     ? `The saved ${secretNoun} is kept. Ticked, it is replaced once this one connects.`
@@ -194,7 +195,12 @@ export function PasswordPrompt() {
     setSavePassword(initialSave);
   }
 
+  // An empty field never submits (#9018), the same as Unlock and sudo: a
+  // terminal would spend a server auth attempt on it, an agent would read it
+  // as a cancel. Connect is disabled and Enter does nothing until it is typed.
+  const empty = password === "";
   const handleSubmit = useCallback(() => {
+    if (password === "") return;
     submitPassword(password, saveable && savePassword);
   }, [password, saveable, savePassword, submitPassword]);
 
@@ -222,7 +228,13 @@ export function PasswordPrompt() {
           >
             Cancel
           </Button>
-          <Button variant="primary" onClick={handleSubmit} data-testid="password-prompt-connect">
+          <Button
+            variant="primary"
+            onClick={handleSubmit}
+            disabled={empty}
+            title={empty ? emptyReason : undefined}
+            data-testid="password-prompt-connect"
+          >
             Connect
           </Button>
         </>

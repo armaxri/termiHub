@@ -8,7 +8,8 @@ use crate::connection::config::SavedConnection;
 use crate::connection::manager::ConnectionManager;
 use crate::utils::errors::TerminalError;
 use crate::workspace::config::{
-    WorkspaceDefinition, WorkspaceExportResult, WorkspaceImportResult, WorkspaceSummary,
+    WorkspaceDefinition, WorkspaceExportResult, WorkspaceImportOptions, WorkspaceImportResult,
+    WorkspaceSummary,
 };
 use crate::workspace::connection_refs::ConnectionRefMap;
 use crate::workspace::import_trust::mark_groups_untrusted;
@@ -221,16 +222,24 @@ pub fn export_workspaces(
 }
 
 /// Import workspaces from portable JSON (connection names resolved to IDs).
-/// Returns the number of workspaces imported plus any non-fatal warnings
-/// (e.g. dangling or ambiguous connection references) for the UI to surface.
+/// Returns the number of workspaces imported, what happened to each, and any
+/// non-fatal warnings (e.g. dangling or ambiguous connection references) for
+/// the UI to surface. `options` (#8954) chooses per workspace what to do with a
+/// name clash, or asks for a dry run for the import preview; absent, names
+/// already taken are skipped and reported.
 #[tauri::command]
 pub fn import_workspaces(
     json: String,
+    options: Option<WorkspaceImportOptions>,
     workspace_manager: State<'_, WorkspaceManager>,
     connection_manager: State<'_, ConnectionManager>,
 ) -> Result<WorkspaceImportResult, TerminalError> {
     let connections = unified_connections(&connection_manager)?;
-    workspace_manager.import_json(&json, &ConnectionRefMap::for_import(&connections))
+    workspace_manager.import_json_with(
+        &json,
+        &ConnectionRefMap::for_import(&connections),
+        &options.unwrap_or_default(),
+    )
 }
 
 /// Persist the current session (open tab groups and layout, plus the active

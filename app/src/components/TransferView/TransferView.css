@@ -77,6 +77,8 @@
 }
 
 .transfer-pane {
+  /* Holds the File browser's OS-drop overlay (#8999). */
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;

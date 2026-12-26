@@ -139,7 +139,8 @@ class TestProductRunTunnelServiceControls(
             )
         finally:
             self.driver.force_hover(None)
-        others = {row, f"{kind}-more-{item_id}"}
+        # A running service's Copy address (#8416) is a second action, not a run control.
+        others = {row, f"{kind}-more-{item_id}", f"{kind}-copy-address-{item_id}"}
         run = [b for b in buttons if b.get("visible") and b.get("testId") not in others]
         labels = [b.get("label") for b in run]
         classes = [self.driver.get_attribute(b["testId"], "class") for b in run if b.get("testId")]

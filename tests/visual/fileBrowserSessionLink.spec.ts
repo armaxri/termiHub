@@ -21,7 +21,7 @@ import {
   showSidebar,
   store,
 } from "./captureKit";
-import { LISTING_NAMES, listingIn } from "./harness/fileListing";
+import { LINK_TARGET_CUT, LISTING_NAMES, listingIn } from "./harness/fileListing";
 import type { VisualScenario } from "./harness/mockBackend";
 
 const SIDEBAR = id("sidebar");
@@ -115,7 +115,7 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(page.locator(id("file-browser-link-reconnect"))).toBeVisible();
         await expect(page.locator(id("file-browser-list"))).toHaveAttribute("data-stale", "true");
         await restPointer(page);
-        await CAPTURES.shoot(page, "link-down", win, theme, SIDEBAR);
+        await CAPTURES.shoot(page, "link-down", win, theme, SIDEBAR, [LINK_TARGET_CUT]);
       });
 
       test("a listing fails on the dropped link: one notice, one Reconnect", async ({ page }) => {
@@ -150,7 +150,9 @@ for (const win of CAPTURE_WINDOWS) {
           1
         );
         await restPointer(page);
-        await CAPTURES.shoot(page, "link-down-listing-failed", win, theme, SIDEBAR);
+        await CAPTURES.shoot(page, "link-down-listing-failed", win, theme, SIDEBAR, [
+          LINK_TARGET_CUT,
+        ]);
       });
 
       test("a session lost for good: Start new shell, no Reconnect", async ({ page }) => {
@@ -171,7 +173,7 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(page.locator(id("file-browser-link-new-shell"))).toHaveText("Start new shell");
         await expect(page.locator(id("file-browser-link-reconnect"))).toHaveCount(0);
         await restPointer(page);
-        await CAPTURES.shoot(page, "session-lost", win, theme, SIDEBAR);
+        await CAPTURES.shoot(page, "session-lost", win, theme, SIDEBAR, [LINK_TARGET_CUT]);
       });
     });
   }

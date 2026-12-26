@@ -15,6 +15,7 @@ import { serializeKeybindings } from "@/services/keybindingIo";
 import { setupSettingsRegion, seedSettings } from "@/test/settingsRegionTestHarness";
 import { currentSettingsView } from "@/store/settingsBridge";
 import { KeyboardSettings } from "./KeyboardSettings";
+import { NOTHING_CHANGES_TEXT } from "./useKeybindingFileTransfer";
 
 const toastInfo = vi.fn((_message: string, _opts?: ToastOptions) => "toast-id");
 const { openDialog, readTextFile } = vi.hoisted(() => ({
@@ -189,6 +190,79 @@ describe("KeyboardSettings — previewed import with undo (#5375)", () => {
       await click("confirm-keybinding-import-confirm");
 
       expect(getOverrides()).toEqual([{ action: "close-tab", key: "Ctrl+Alt+q" }]);
+    });
+
+    it("uses a normal Import button, since Undo follows (#8986)", async () => {
+      await startImport();
+
+      const confirm = byTestId("confirm-keybinding-import-confirm");
+      expect(confirm?.className).toContain("ui-btn--primary");
+      expect(confirm?.className).not.toContain("ui-btn--danger");
+      expect(byTestId("confirm-keybinding-import-dialog")?.getAttribute("role")).toBe("dialog");
+      expect(byTestId("confirm-keybinding-import-confirm-reason")).toBeNull();
+    });
+
+    describe("a file that would change nothing (#8986)", () => {
+      /** Only an unknown action and a key kept for terminal programs. */
+      const NOTHING = serializeKeybindings(
+        [
+          { action: "no-such-action", key: "Ctrl+Alt+z" },
+          { action: "new-terminal", key: "F5" },
+        ],
+        "linux"
+      );
+
+      beforeEach(() => {
+        clearOverrides();
+        seedSettings({ keybindingOverrides: undefined });
+      });
+
+      it("greys Import out with the reason and shows no toast", async () => {
+        await startImport(NOTHING);
+
+        const confirm = byTestId("confirm-keybinding-import-confirm") as HTMLButtonElement;
+        expect(confirm.disabled).toBe(true);
+        expect(byTestId("confirm-keybinding-import-confirm-reason")?.textContent).toBe(
+          NOTHING_CHANGES_TEXT
+        );
+        expect(NOTHING_CHANGES_TEXT).toMatch(/^Nothing would change: /);
+
+        await click("confirm-keybinding-import-confirm");
+
+        expect(toastInfo).not.toHaveBeenCalled();
+        expect(byTestId("confirm-keybinding-import-dialog")).not.toBeNull();
+        expect(getOverrides()).toEqual([]);
+      });
+
+      it("leaves out the replaced sentence without custom bindings", async () => {
+        await startImport(NOTHING);
+
+        expect(dialogText()).toContain("0 shortcuts from this file will change, 2 will not.");
+        expect(dialogText()).not.toContain("will be replaced");
+      });
+
+      it("turns Import on once a conflict is ticked", async () => {
+        await startImport(
+          serializeKeybindings([{ action: "open-settings", key: "Ctrl+Shift+B" }], "linux")
+        );
+        const confirm = () => byTestId("confirm-keybinding-import-confirm") as HTMLButtonElement;
+        expect(confirm().disabled).toBe(true);
+
+        await click("keybinding-import-take-open-settings");
+
+        expect(confirm().disabled).toBe(false);
+        expect(byTestId("confirm-keybinding-import-confirm-reason")).toBeNull();
+      });
+
+      it("counts a custom binding going back to default as a change", async () => {
+        setOverrides(CUSTOM);
+        seedSettings({ keybindingOverrides: CUSTOM });
+        await startImport(NOTHING);
+
+        const confirm = byTestId("confirm-keybinding-import-confirm") as HTMLButtonElement;
+        expect(confirm.disabled).toBe(false);
+        expect(dialogText()).toContain("3 custom bindings will be replaced.");
+      });
     });
 
     it("cancel leaves every custom binding in place", async () => {

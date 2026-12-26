@@ -109,13 +109,16 @@ export interface TabOpenersSlice {
    * An optional `section` scrolls to that part of the category (the element
    * marked `data-settings-anchor="<section>"`), e.g. Plugins ▸ Browse (#6476).
    * An optional `search` fills in the Settings search, e.g. from the command
-   * palette's "Search settings for …" (#6675).
+   * palette's "Search settings for …" (#6675). `changedShortcuts` turns on
+   * the Keyboard page's "Changed only" filter, e.g. from the restored-shortcuts
+   * notice (#8988).
    */
   openSettingsTab: (target?: {
     category?: string;
     pluginId?: string;
     section?: string;
     search?: string;
+    changedShortcuts?: boolean;
   }) => void;
 
   /**
@@ -154,6 +157,13 @@ export interface TabOpenersSlice {
    * the panel after it applies.
    */
   pendingSettingsFocusSearch: boolean;
+
+  /**
+   * Whether the Keyboard settings page should turn on its "Changed only"
+   * filter when the panel next reads this (#8988). Set by
+   * {@link openSettingsTab} and cleared by the panel after it applies.
+   */
+  pendingSettingsChangedShortcuts: boolean;
 
   openLogViewerTab: () => void;
 
@@ -381,6 +391,8 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
 
     pendingSettingsFocusSearch: false,
 
+    pendingSettingsChangedShortcuts: false,
+
     openSettingsTab: (target) =>
       setAndReseed((state) => {
         // Deep-link target (#2000): a null category leaves the panel's current
@@ -390,6 +402,7 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
           pendingSettingsPluginId: target?.pluginId ?? null,
           pendingSettingsSection: target?.section ?? null,
           pendingSettingsSearch: target?.search ?? null,
+          pendingSettingsChangedShortcuts: target?.changedShortcuts === true,
           // No deep link: the search is where the user goes next (#7174).
           pendingSettingsFocusSearch: !target?.category && !target?.pluginId && !target?.section,
         };

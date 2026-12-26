@@ -26,6 +26,13 @@ vi.mock("@/utils/frontendLog", () => ({
   frontendLog: vi.fn(),
 }));
 
+// The Undo toast is a live region of its own: a reset with one is spoken by the
+// toast, never announced as well (#9025).
+const announced = vi.hoisted(() => [] as string[]);
+vi.mock("@/services/announcer", () => ({
+  announce: (text: string) => announced.push(text),
+}));
+
 vi.mock("@/utils/undoableDelete", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/utils/undoableDelete")>()),
   showUndoToast: vi.fn(() => "undo-toast"),
@@ -98,6 +105,7 @@ describe("SettingsPanel — changed chip and resets (#8912)", () => {
 
     useAppStore.setState(useAppStore.getInitialState());
     mockedUndoToast.mockClear();
+    announced.length = 0;
     clearOverrides();
 
     mockedInvoke.mockImplementation((cmd) => {
@@ -152,6 +160,8 @@ describe("SettingsPanel — changed chip and resets (#8912)", () => {
     expect(byTestId("settings-page-reset")).toBeNull();
     expect(mockedUndoToast).toHaveBeenCalledTimes(1);
     expect(mockedUndoToast.mock.calls[0][0]).toBe("Terminal page reset (2 settings)");
+    // Spoken once, by the toast (#9025).
+    expect(announced).not.toContain("Terminal page reset (2 settings)");
 
     await act(async () => lastUndo()());
     await settle();
@@ -192,6 +202,7 @@ describe("SettingsPanel — changed chip and resets (#8912)", () => {
       expect(byTestId("keybinding-changed-toggle-sidebar")).toBeNull();
       expect(mockedUndoToast).toHaveBeenCalledTimes(1);
       expect(mockedUndoToast.mock.calls[0][0]).toBe("Keyboard page reset (1 setting, 2 shortcuts)");
+      expect(announced).not.toContain("Keyboard page reset (1 setting, 2 shortcuts)");
     });
 
     it("brings the switches and the shortcuts back with one Undo", async () => {
@@ -250,6 +261,8 @@ describe("SettingsPanel — changed chip and resets (#8912)", () => {
     expect(document.activeElement).toBe(byTestId("settings-terminal-combine-emoji"));
     expect(mockedUndoToast).toHaveBeenCalledTimes(1);
     expect(mockedUndoToast.mock.calls[0][0]).toBe("Combine emoji (experimental) reset to default");
+    // Spoken once, by the toast (#9025).
+    expect(announced).not.toContain("Combine emoji (experimental) reset to default");
 
     await act(async () => lastUndo()());
     await settle();

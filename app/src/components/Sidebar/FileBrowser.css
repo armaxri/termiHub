@@ -45,6 +45,13 @@
   box-shadow: var(--shadow-dropdown);
 }
 
+/* An OS drag while changes are unavailable (#8997): the drop is refused, so
+   the dashed outline turns the refusal red and the drag chip's refused look
+   says why, in place of the line naming a folder. */
+.file-browser__drag-overlay--refused {
+  border-color: var(--color-error);
+}
+
 .file-browser__toolbar {
   display: flex;
   flex-direction: column;

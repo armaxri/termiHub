@@ -958,6 +958,39 @@ test("a rejected sign-in leads to new credentials on SSH and FTP", async ({ page
   }
 });
 
+// #9016: the re-entry form of a saved connection carries the connect prompt's
+// shared save row. With saving off by choice it says so and offers "Turn on
+// saving…", never a hidden row.
+test("the re-entry form says passwords aren't saved when storage is off", async ({
+  page,
+}, testInfo) => {
+  await boot(page, undefined, {
+    credentialStore: { mode: "none", status: "unavailable", storageChosen: true },
+  });
+  await page.evaluate(() => {
+    window.__VISUAL_HOLD_CONNECT__ = false;
+  });
+  await openTab(
+    page,
+    "rejected.example",
+    {
+      type: "ssh",
+      config: { host: "rejected.example", port: 22, username: "admin", authMethod: "password" },
+    },
+    "conn-rejected"
+  );
+  await page.locator(`${OVERLAY} [data-testid=terminal-credential-reentry-open-btn]`).click();
+  const off = page.locator(`${OVERLAY} [data-testid=terminal-credential-reentry-storage-off]`);
+  await expect(off).toContainText("Passwords aren't saved.");
+  await expect(
+    page.locator(`${OVERLAY} [data-testid=terminal-credential-reentry-enable-storage]`)
+  ).toHaveText("Turn on saving…");
+  await expect(
+    page.locator(`${OVERLAY} [data-testid=terminal-credential-reentry-save-checkbox]`)
+  ).toHaveCount(0);
+  await shoot(page, "ssh-password-reentry-storage-off", testInfo);
+});
+
 // #7075: a rejected key names its likely cause (the public key is not in the
 // server's authorized_keys) and offers Copy public key, on the overlay and in
 // the re-entry form.

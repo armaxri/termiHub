@@ -604,6 +604,96 @@ pub struct WorkspaceImportResult {
     /// connection config, which now wait for confirmation on this machine
     /// before they run or connect (#4434).
     pub untrusted_tabs: Vec<UntrustedImportedTab>,
+    /// What happened to each workspace of the file, in file order (#8954):
+    /// imported, replaced, kept beside a same-name one under a new name, or
+    /// skipped because the name is taken. A dry run fills it without changing
+    /// anything, for the import preview.
+    #[serde(default)]
+    pub entries: Vec<WorkspaceImportEntry>,
+}
+
+/// How to import one workspace of a file (#8954), chosen in the import preview.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Default, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[serde(rename_all = "camelCase")]
+pub enum WorkspaceImportChoice {
+    /// Import it, unless a workspace with its name is already here: then it is
+    /// skipped and reported as a clash.
+    #[default]
+    Import,
+    /// Leave it out.
+    Skip,
+    /// Overwrite the same-name workspace here, keeping its id.
+    Replace,
+    /// Import it beside the same-name workspace, as "Name (2)".
+    KeepBoth,
+}
+
+/// Options of a workspace import (#8954). Absent, the import behaves as
+/// before: everything is imported except names already taken.
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceImportOptions {
+    /// Work out what would happen without changing anything (the preview).
+    #[serde(default)]
+    pub dry_run: bool,
+    /// One choice per workspace of the file, by position. Missing entries
+    /// mean [`WorkspaceImportChoice::Import`].
+    #[serde(default)]
+    pub choices: Vec<WorkspaceImportChoice>,
+}
+
+/// What an import did with one workspace of the file (#8954).
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[serde(rename_all = "camelCase")]
+pub enum WorkspaceImportOutcome {
+    /// Added under its own name.
+    Imported,
+    /// Overwrote the same-name workspace here.
+    Replaced,
+    /// Added beside the same-name workspace under a new name.
+    Renamed,
+    /// Not imported.
+    Skipped,
+}
+
+/// One workspace of an import file and what the import did with it (#8954).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceImportEntry {
+    /// The workspace's name in the file.
+    pub name: String,
+    /// The name it has here: the file's name, or "Name (2)" when kept beside
+    /// a same-name workspace. Equals `name` when skipped.
+    pub imported_name: String,
+    /// What the import did (or, on a dry run, would do) with it.
+    pub outcome: WorkspaceImportOutcome,
+    /// Whether a workspace with this name was already here (or earlier in the
+    /// same file).
+    pub clash: bool,
+    /// The id of the same-name workspace that was here before the import.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub existing_id: Option<String>,
+    /// The id it has here; absent when skipped. A replaced workspace keeps the
+    /// id of the one it overwrote.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// How many tabs it has.
+    pub tab_count: usize,
+    /// How many connections its tabs name that are not on this machine (or
+    /// match several here).
+    pub unlinked_connections: usize,
+    /// How many of its tabs wait for confirmation before they run or connect.
+    pub held_tabs: usize,
 }
 
 impl Default for WorkspaceStore {

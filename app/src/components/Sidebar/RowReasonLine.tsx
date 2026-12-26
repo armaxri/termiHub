@@ -17,8 +17,11 @@ export interface RowReason<Id extends string = string> {
   host?: string;
   /** What helps, in the order shown. */
   steps: readonly RowReasonStep<Id>[];
-  /** `error`: shown red. `info`: a neutral next step (#6692). */
-  tone: "error" | "info";
+  /**
+   * `error`: shown red. `warning`: it runs but does not work (#9037), in the
+   * warning text tone. `info`: a neutral next step (#6692).
+   */
+  tone: "error" | "warning" | "info";
 }
 
 /** Props for {@link RowReasonLine}. */
@@ -47,11 +50,18 @@ export interface RowReasonLineProps<Id extends string> {
 function ReasonText({ reason }: { reason: RowReason }) {
   const at = reason.host ? reason.text.indexOf(reason.host) : -1;
   if (!reason.host || at < 0) return <BreakableToken text={reason.text} />;
+  const after = reason.text.slice(at + reason.host.length);
+  // The text right after the host up to the next space (a closing "." or ":")
+  // shares the host's no-wrap run, so it never wraps onto a line alone (#9019).
+  const glued = /^\S*/.exec(after)?.[0] ?? "";
   return (
     <>
       {reason.text.slice(0, at)}
-      <TruncatedText className="ui-token-host">{reason.host}</TruncatedText>
-      {reason.text.slice(at + reason.host.length)}
+      <span className="row-reason__host-run">
+        <TruncatedText className="ui-token-host">{reason.host}</TruncatedText>
+        {glued}
+      </span>
+      {after.slice(glued.length)}
     </>
   );
 }
@@ -61,7 +71,8 @@ function ReasonText({ reason }: { reason: RowReason }) {
  * readable without hovering, under the row. A failed agent's connect and a
  * failed or stopped HTTP monitor say it the same way. Its next steps sit on
  * their own line under the sentence, as padded buttons apart from each other
- * with a "·", so two of them never read as one link (#6526).
+ * with a "·", so two of them never read as one link (#6526). Each step wraps
+ * whole, its "·" with it, so a line never ends in a "·" (#9019).
  */
 export function RowReasonLine<Id extends string>({
   reason,
@@ -84,7 +95,7 @@ export function RowReasonLine<Id extends string>({
             <span key={step.id} className="service-row__step">
               {index > 0 && (
                 <span className="agent-node__step-sep" aria-hidden="true">
-                  {" · "}
+                  ·
                 </span>
               )}
               <button

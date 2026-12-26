@@ -88,7 +88,7 @@ export function AgentSetupStallLine({ agentId, host, quietFor }: AgentSetupStall
         <span className="service-row__step">
           {canShow && (
             <span className="agent-node__step-sep" aria-hidden="true">
-              {" · "}
+              ·
             </span>
           )}
           <button

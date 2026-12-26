@@ -17,13 +17,15 @@ verb moves the pointer to a printed path like a user's mouse and Cmd+clicks
   shows the folder holding it.
 
 Runs against the Docker ``ssh-password`` fixture on Linux and the native sshd
-on macOS (#5176). The Windows native sshd is skipped: its SFTP server names
-files ``C:/…``, and a remote tab's path links read only POSIX paths (#8975).
+on macOS and Windows (#5176). On Windows the login shell is Git Bash: it
+prints ``$PWD`` as ``/c/…`` while the link resolves to the ``C:/…`` form the
+Win32-OpenSSH SFTP server reads (#8975), so paths are compared through
+:func:`_norm`.
 """
 
 from __future__ import annotations
 
-import sys
+import re
 import uuid
 from typing import Iterator
 
@@ -43,20 +45,28 @@ from termihub_harness import (
 )
 from termihub_harness.ui.terminal_links import LINK_TITLE_TAIL, MENU_COPY_PATH, MENU_REVEAL
 
-pytestmark = [
-    pytest.mark.integration,
-    pytest.mark.skipif(
-        sys.platform == "win32",
-        reason="a Windows SFTP server names files C:/…, which remote path links do not read (#8975)",
-    ),
-]
+pytestmark = pytest.mark.integration
 
 #: The printed relative path with its line and column.
 REL_LINK = "src/main.rs:3:2"
 
+#: A Git Bash (MSYS) drive path: ``/c`` or ``/c/…``.
+_MSYS_DRIVE = re.compile(r"^/([A-Za-z])(?=/|$)")
+#: A Windows drive path, also behind the leading ``/`` of ``/C:/…``.
+_DRIVE = re.compile(r"^/?([A-Za-z]):(?=/|$)")
+
+
+def _norm(path: str) -> str:
+    """``path`` in one spelling for comparison: forward slashes, and a Windows
+    drive (``C:\\x``, ``/C:/x``, Git Bash's ``/c/x``) as ``C:/x`` (#8975).
+    A POSIX path stays as it is."""
+    p = path.replace("\\", "/")
+    p = _MSYS_DRIVE.sub(lambda m: f"{m.group(1).upper()}:", p, count=1)
+    return _DRIVE.sub(lambda m: f"{m.group(1).upper()}:", p, count=1)
+
 
 @pytest.mark.usefixtures("ssh_password_fixtures")
-@pytest.mark.native_sshd(platforms=("darwin",))
+@pytest.mark.native_sshd(platforms=("darwin", "win32"))
 class TestSshPathLinks(
     TerminalLinksUi, TerminalUi, TabsUi, SidebarUi, ConnectionsUi, PasswordPromptUi, SshUi,
     SftpUi, SystemTest,
@@ -76,9 +86,11 @@ class TestSshPathLinks(
             f"cd ~ && mkdir -p {d}/src/sub && printf 'a\\nb\\nc\\nd\\n' > {d}/src/main.rs && cd {d}"
         )
         self.wait(
-            lambda: ((self.driver.get_state("tabCwds") or {}).get(self.tab_id) or "")
-            .rstrip("/")
-            .endswith(f"/{d}"),
+            lambda: (
+                _norm((self.driver.get_state("tabCwds") or {}).get(self.tab_id) or "")
+                .rstrip("/")
+                .endswith(f"/{d}")
+            ),
             what=f"the SSH tab to report ~/{d} as its folder",
         )
         yield
@@ -105,7 +117,8 @@ class TestSshPathLinks(
         return cells
 
     def _remote(self, rel: str) -> str:
-        """The tail every spelling of ``~/<dir>/<rel>`` ends with."""
+        """The tail every spelling of ``~/<dir>/<rel>`` ends with, once
+        :func:`_norm`'d."""
         return f"/{self.dir_name}/{rel}"
 
     # -- tests -------------------------------------------------------------------
@@ -113,11 +126,11 @@ class TestSshPathLinks(
         cells = self._print_paths()
         y, col, printed = cells["ABS"]
         target, _, how = self.hover_link(self.tab_id, y, col).partition(" · ")
-        assert target == printed, (target, printed)
+        assert _norm(target) == _norm(printed), (target, printed)
         assert how.endswith(LINK_TITLE_TAIL), how
         y, col, _ = cells["REL"]
         target, _, how = self.hover_link(self.tab_id, y, col).partition(" · ")
-        assert target.endswith(self._remote(REL_LINK)), target
+        assert _norm(target).endswith(self._remote(REL_LINK)), target
         assert how.endswith(LINK_TITLE_TAIL), how
 
     def test_click_opens_a_remote_editor_at_the_line(self):
@@ -126,8 +139,10 @@ class TestSshPathLinks(
         self.hover_link(self.tab_id, y, col)
         self.link_click(self.tab_id, y, col)
         self.wait_editor_tab(
-            lambda meta: bool(meta.get("isRemote"))
-            and str(meta.get("filePath", "")).endswith(self._remote("src/main.rs")),
+            lambda meta: (
+                bool(meta.get("isRemote"))
+                and _norm(str(meta.get("filePath", ""))).endswith(self._remote("src/main.rs"))
+            ),
             what="a remote editor tab on src/main.rs",
         )
         self.wait_editor_cursor(3, 2)
@@ -139,7 +154,7 @@ class TestSshPathLinks(
         self.hover_link(self.tab_id, y, col)
         self.link_click(self.tab_id, y, col)
         self.wait(
-            lambda: self.file_browser_path().rstrip("/").endswith(self._remote("src/sub")),
+            lambda: _norm(self.file_browser_path()).rstrip("/").endswith(self._remote("src/sub")),
             what="the file browser at src/sub",
         )
 
@@ -152,6 +167,6 @@ class TestSshPathLinks(
         assert self.driver.exists(MENU_COPY_PATH), "no Copy path row for a file path"
         self.driver.click(MENU_REVEAL)
         self.wait(
-            lambda: self.file_browser_path().rstrip("/").endswith(self._remote("src")),
+            lambda: _norm(self.file_browser_path()).rstrip("/").endswith(self._remote("src")),
             what="the file browser at src",
         )

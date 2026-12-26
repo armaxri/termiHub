@@ -105,19 +105,23 @@ export function useKeybindingFileTransfer(onChanged?: () => void): KeybindingFil
     });
   }, [pendingImport, importPlan, updateSettingsWith, onChanged]);
 
+  const taken = importPlan && pendingImport ? takenCount(importPlan, pendingImport.take) : 0;
+  // Like the backup and workspace previews: an import that changes nothing
+  // is greyed out with the reason, not a no-op followed by an Undo (#8986).
+  const nothingChanges =
+    importPlan !== null &&
+    importPlan.changes.length + taken + importPlan.backToDefault.length === 0;
+
+  // Undo follows, so Import is a normal button, not a destructive one (#8986).
   const importDialog = (
     <ConfirmDialog
       open={pendingImport !== null}
       title="Import shortcuts?"
-      variant="danger"
       size="lg"
-      message={
-        importPlan && pendingImport
-          ? importSummary(importPlan, takenCount(importPlan, pendingImport.take))
-          : ""
-      }
+      message={importPlan && pendingImport ? importSummary(importPlan, taken) : ""}
       confirmLabel="Import"
-      confirmVariant="danger"
+      confirmVariant="primary"
+      confirmDisabledReason={nothingChanges ? NOTHING_CHANGES_TEXT : undefined}
       testIdBase="confirm-keybinding-import"
       data-testid="confirm-keybinding-import-dialog"
       onConfirm={confirmImport}
@@ -163,16 +167,22 @@ interface PendingImport {
   take: Set<string>;
 }
 
+/** Why Import is off when it would change nothing (#8986), in the backup's words. */
+export const NOTHING_CHANGES_TEXT =
+  "Nothing would change: no shortcut from this file would be imported.";
+
 /**
  * "3 custom bindings will be replaced. 2 shortcuts from this file will change,
- * 1 will not." `taken` counts the conflicts the user ticked.
+ * 1 will not." `taken` counts the conflicts the user ticked. Without custom
+ * bindings the first sentence is left out: it would warn about nothing (#8986).
  */
 function importSummary(plan: KeybindingImportPlan, taken: number): string {
-  const replaced = `${customBindingCount(getOverrides().length)} will be replaced.`;
+  const custom = getOverrides().length;
+  const replaced = custom > 0 ? `${customBindingCount(custom)} will be replaced. ` : "";
   const changes = plan.changes.length + taken;
   const left = plan.conflicts.length + plan.skipped.length - taken;
   const change = `${changes} shortcut${changes === 1 ? "" : "s"} from this file will change`;
-  return left > 0 ? `${replaced} ${change}, ${left} will not.` : `${replaced} ${change}.`;
+  return left > 0 ? `${replaced}${change}, ${left} will not.` : `${replaced}${change}.`;
 }
 
 /** How many of the plan's conflicts are ticked in `take`. */

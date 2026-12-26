@@ -137,6 +137,11 @@ interface KeyboardSettingsProps {
    * highlighted. Applied together with {@link requestedQuery}.
    */
   requestedAction?: string | null;
+  /**
+   * Turn on "Changed only", e.g. from the restored-shortcuts notice (#8988).
+   * Applied together with {@link requestedQuery}.
+   */
+  requestedChangedOnly?: boolean;
   /** Called once {@link requestedQuery} is in the search box. */
   onRequestedQueryApplied?: () => void;
 }
@@ -157,6 +162,7 @@ export function KeyboardSettings({
   visibleFields,
   requestedQuery = null,
   requestedAction = null,
+  requestedChangedOnly = false,
   onRequestedQueryApplied,
 }: KeyboardSettingsProps) {
   const [recordingAction, setRecordingAction] = useState<string | null>(null);
@@ -194,14 +200,16 @@ export function KeyboardSettings({
   // The row to bring into view and focus once it is rendered (#8406).
   const [focusAction, setFocusAction] = useState<string | null>(null);
   useEffect(() => {
-    if (requestedQuery === null && requestedAction === null) return;
+    if (requestedQuery === null && requestedAction === null && !requestedChangedOnly) return;
     setQuery(requestedQuery ?? "");
     if (requestedAction !== null) {
       setChangedOnly(false);
       setFocusAction(requestedAction);
+    } else if (requestedChangedOnly) {
+      setChangedOnly(true);
     }
     onRequestedQueryApplied?.();
-  }, [requestedQuery, requestedAction, onRequestedQueryApplied]);
+  }, [requestedQuery, requestedAction, requestedChangedOnly, onRequestedQueryApplied]);
 
   const persistOverrides = useCallback(() => {
     const overrideEntries = getOverrides();

@@ -26,22 +26,43 @@ vi.mock("@/components/ui", async (importOriginal) => {
 const { storeCredentialMock } = vi.hoisted(() => ({ storeCredentialMock: vi.fn() }));
 vi.mock("@/services/api", () => ({ storeCredential: storeCredentialMock }));
 
-const { credStatus } = vi.hoisted(() => ({
+const { credStatus, updateConnectionMock } = vi.hoisted(() => ({
   credStatus: { value: null as CredentialStoreStatusInfo | null },
+  updateConnectionMock: vi.fn(),
 }));
 vi.mock("@/store/appStore", () => ({
   useAppStore: (
-    selector: (s: { credentialStoreStatus: CredentialStoreStatusInfo | null }) => unknown
-  ) => selector({ credentialStoreStatus: credStatus.value }),
+    selector: (s: {
+      credentialStoreStatus: CredentialStoreStatusInfo | null;
+      updateConnection: typeof updateConnectionMock;
+    }) => unknown
+  ) =>
+    selector({ credentialStoreStatus: credStatus.value, updateConnection: updateConnectionMock }),
 }));
 
-const { ensureStorageMock } = vi.hoisted(() => ({ ensureStorageMock: vi.fn() }));
-vi.mock("@/utils/credentialStorageChoice", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/utils/credentialStorageChoice")>()),
-  chooseCredentialStorageForSave: async () => {
-    const active = (await ensureStorageMock()) as boolean;
-    return { active, chosen: active ? "os_keychain" : null };
-  },
+// The storage chooser is asked only by the save path, after the connection is
+// saved (#9016): `ensureStorageMock` stands in for it while no store is chosen.
+const { ensureStorageMock, chooserAskedBeforeSave } = vi.hoisted(() => ({
+  ensureStorageMock: vi.fn(),
+  chooserAskedBeforeSave: { value: false },
+}));
+vi.mock("@/utils/credentialStorageChoice", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/utils/credentialStorageChoice")>();
+  return {
+    ...actual,
+    saveAfterStorageChoice: async (save: () => Promise<void>) => {
+      if (actual.credentialStorageNeedsChoice(credStatus.value)) {
+        if (!((await ensureStorageMock()) as boolean)) return false;
+      }
+      await save();
+      return true;
+    },
+  };
+});
+
+const { openSetupMock } = vi.hoisted(() => ({ openSetupMock: vi.fn() }));
+vi.mock("@/components/CredentialStorage/openCredentialStorageSetup", () => ({
+  openCredentialStorageSetup: openSetupMock,
 }));
 
 let container: HTMLDivElement;
@@ -161,21 +182,36 @@ describe("SaveAsConnectionDialog", () => {
     expect(toastError).toHaveBeenCalled();
   });
 
-  it("disables the save-password checkbox when no credential store is active", () => {
-    credStatus.value = { mode: "none", status: "unlocked" };
-    render();
-    const box = query("save-as-connection-save-password") as HTMLButtonElement;
-    expect(box.disabled).toBe(true);
+  it("storage off: the shared row says passwords aren't saved, with Turn on saving (#9016)", () => {
+    credStatus.value = { mode: "none", status: "unlocked", storageChosen: true };
+    const { onOpenChange } = render();
+    // No disabled private box and no plain-text Settings path.
+    expect(query("save-as-connection-save-checkbox")).toBeNull();
     expect(query("save-as-connection-password")).toBeNull();
+    expect(container.textContent).not.toContain("Settings ▸ Passwords");
+    const line = query("save-as-connection-storage-off");
+    expect(line?.className).toBe("password-prompt__storage-off");
+    expect(line?.textContent).toContain("Passwords aren't saved.");
+
+    act(() => (query("save-as-connection-enable-storage") as HTMLButtonElement).click());
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(openSetupMock).toHaveBeenCalledTimes(1);
   });
 
-  it("stores the password before writing the connection when save-password is used", async () => {
+  it("active store: the shared row with its hint (#9016)", () => {
+    credStatus.value = { mode: "master_password", status: "unlocked" };
+    render();
+    expect(query("save-as-connection-save-label")?.className).toBe("password-prompt__save-label");
+    expect(query("save-as-connection-save-hint")?.textContent).toBe("Saved with the connection.");
+  });
+
+  it("stores the password once the connection is saved", async () => {
     credStatus.value = { mode: "master_password", status: "unlocked" };
     const onSave = vi.fn().mockResolvedValue(undefined);
     render({ onSave });
 
     await act(async () => {
-      (query("save-as-connection-save-password") as HTMLButtonElement).click();
+      (query("save-as-connection-save-checkbox") as HTMLButtonElement).click();
       await Promise.resolve();
     });
     typeInto(query("save-as-connection-password") as HTMLInputElement, "s3cret");
@@ -189,9 +225,8 @@ describe("SaveAsConnectionDialog", () => {
     const [connection] = onSave.mock.calls[0] as [SavedConnection];
     expect(connection.id).toBe(connId);
     expect(connection.config.config).toMatchObject({ savePassword: true });
-    // Credential must be stored before the connection is written.
-    expect(storeCredentialMock.mock.invocationCallOrder[0]).toBeLessThan(
-      onSave.mock.invocationCallOrder[0]
+    expect(onSave.mock.invocationCallOrder[0]).toBeLessThan(
+      storeCredentialMock.mock.invocationCallOrder[0]
     );
   });
 
@@ -200,7 +235,7 @@ describe("SaveAsConnectionDialog", () => {
     render();
 
     await act(async () => {
-      (query("save-as-connection-save-password") as HTMLButtonElement).click();
+      (query("save-as-connection-save-checkbox") as HTMLButtonElement).click();
       await Promise.resolve();
     });
 
@@ -216,22 +251,54 @@ describe("SaveAsConnectionDialog", () => {
     expect(input.type).toBe("text");
   });
 
-  it("aborts the save when storing the password fails", async () => {
+  it("says so when storing the password fails; the connection stays saved", async () => {
     credStatus.value = { mode: "master_password", status: "unlocked" };
     storeCredentialMock.mockRejectedValueOnce(new Error("locked"));
     const onSave = vi.fn().mockResolvedValue(undefined);
     render({ onSave });
 
     await act(async () => {
-      (query("save-as-connection-save-password") as HTMLButtonElement).click();
+      (query("save-as-connection-save-checkbox") as HTMLButtonElement).click();
       await Promise.resolve();
     });
     typeInto(query("save-as-connection-password") as HTMLInputElement, "s3cret");
     await clickSave();
 
+    expect(onSave).toHaveBeenCalledTimes(1);
     expect(storeCredentialMock).toHaveBeenCalledTimes(1);
-    expect(onSave).not.toHaveBeenCalled();
     expect(toastError).toHaveBeenCalled();
+    // The flag never claims a password that was not stored.
+    const [saved] = onSave.mock.calls[0] as [SavedConnection];
+    expect(updateConnectionMock).toHaveBeenCalledTimes(1);
+    const [updated] = updateConnectionMock.mock.calls[0] as [SavedConnection];
+    expect(updated.id).toBe(saved.id);
+    expect(updated.config.config).toMatchObject({ savePassword: false });
+  });
+
+  it("leaves the flag on and updates nothing when the password is stored", async () => {
+    credStatus.value = { mode: "master_password", status: "unlocked" };
+    render();
+    await act(async () => {
+      (query("save-as-connection-save-checkbox") as HTMLButtonElement).click();
+      await Promise.resolve();
+    });
+    typeInto(query("save-as-connection-password") as HTMLInputElement, "s3cret");
+    await clickSave();
+    expect(storeCredentialMock).toHaveBeenCalledTimes(1);
+    expect(updateConnectionMock).not.toHaveBeenCalled();
+  });
+
+  it("never sets the flag when the box is ticked but no password typed", async () => {
+    credStatus.value = { mode: "master_password", status: "unlocked" };
+    const { onSave } = render();
+    await act(async () => {
+      (query("save-as-connection-save-checkbox") as HTMLButtonElement).click();
+      await Promise.resolve();
+    });
+    await clickSave();
+    const [connection] = onSave.mock.calls[0] as [SavedConnection];
+    expect(connection.config.config).not.toHaveProperty("savePassword");
+    expect(storeCredentialMock).not.toHaveBeenCalled();
   });
 
   describe("first-use storage chooser (#5187)", () => {
@@ -244,33 +311,49 @@ describe("SaveAsConnectionDialog", () => {
     it("keeps the save box live before any storage choice exists", () => {
       credStatus.value = fresh;
       render();
-      const box = query("save-as-connection-save-password") as HTMLButtonElement;
+      const box = query("save-as-connection-save-checkbox") as HTMLButtonElement;
       expect(box.disabled).toBe(false);
       expect(box.getAttribute("aria-checked")).toBe("false");
     });
 
-    it("asks where to store, then saves into the chosen store", async () => {
+    it("shows the choose hint, and ticking only ticks: no chooser before the save", async () => {
       credStatus.value = fresh;
+      render();
+      expect(query("save-as-connection-save-choose-hint")).not.toBeNull();
+      await act(async () => {
+        (query("save-as-connection-save-checkbox") as HTMLButtonElement).click();
+        await Promise.resolve();
+      });
+      expect(ensureStorageMock).not.toHaveBeenCalled();
+      expect(query("save-as-connection-save-checkbox")?.getAttribute("aria-checked")).toBe("true");
+      expect(query("save-as-connection-password")).not.toBeNull();
+    });
+
+    it("asks where to store after the connection is saved, then stores", async () => {
+      credStatus.value = fresh;
+      const onSave = vi.fn().mockImplementation(() => {
+        chooserAskedBeforeSave.value = ensureStorageMock.mock.calls.length > 0;
+        return Promise.resolve();
+      });
       ensureStorageMock.mockImplementation(() => {
         credStatus.value = { mode: "os_keychain", status: "unlocked", storageChosen: true };
         return Promise.resolve(true);
       });
-      const onSave = vi.fn().mockResolvedValue(undefined);
       render({ onSave });
 
       await act(async () => {
-        (query("save-as-connection-save-password") as HTMLButtonElement).click();
+        (query("save-as-connection-save-checkbox") as HTMLButtonElement).click();
         await Promise.resolve();
       });
-      expect(ensureStorageMock).toHaveBeenCalledTimes(1);
-      render({ onSave }); // the store status changed: re-render from it
-      // The chosen store is named in place, under the box (#5825).
-      expect(query("save-as-connection-storage-chosen")?.textContent).toBe(
-        "Passwords will be stored in the Secret Service keyring."
-      );
       typeInto(query("save-as-connection-password") as HTMLInputElement, "s3cret");
       await clickSave();
+      await act(async () => {
+        for (let i = 0; i < 5; i++) await Promise.resolve();
+      });
 
+      expect(onSave).toHaveBeenCalledTimes(1);
+      expect(chooserAskedBeforeSave.value).toBe(false);
+      expect(ensureStorageMock).toHaveBeenCalledTimes(1);
       expect(storeCredentialMock).toHaveBeenCalledTimes(1);
       expect(storeCredentialMock.mock.calls[0][2]).toBe("s3cret");
     });
@@ -282,16 +365,22 @@ describe("SaveAsConnectionDialog", () => {
       render({ onSave });
 
       await act(async () => {
-        (query("save-as-connection-save-password") as HTMLButtonElement).click();
+        (query("save-as-connection-save-checkbox") as HTMLButtonElement).click();
         await Promise.resolve();
       });
-      expect(query("save-as-connection-password")).toBeNull();
-      expect(query("save-as-connection-storage-chosen")).toBeNull();
+      typeInto(query("save-as-connection-password") as HTMLInputElement, "s3cret");
       await clickSave();
+      await act(async () => {
+        for (let i = 0; i < 5; i++) await Promise.resolve();
+      });
 
+      expect(onSave).toHaveBeenCalledTimes(1);
+      expect(ensureStorageMock).toHaveBeenCalledTimes(1);
       expect(storeCredentialMock).not.toHaveBeenCalled();
-      const [connection] = onSave.mock.calls[0] as [SavedConnection];
-      expect(connection.config.config).not.toHaveProperty("savePassword");
+      // Declined: the saved connection's flag is turned back off.
+      expect(updateConnectionMock).toHaveBeenCalledTimes(1);
+      const [updated] = updateConnectionMock.mock.calls[0] as [SavedConnection];
+      expect(updated.config.config).toMatchObject({ savePassword: false });
     });
   });
 });

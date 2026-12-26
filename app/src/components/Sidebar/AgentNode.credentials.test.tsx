@@ -167,17 +167,6 @@ describe("AgentNode — connect credential paths (#5322)", () => {
       expect(mockConnect).not.toHaveBeenCalled();
     });
 
-    it("a prompt answered with an empty password counts as cancelled", async () => {
-      vi.mocked(resolveConnectionCredential).mockResolvedValue(resolution({}));
-      mockRequestPassword.mockResolvedValue({ password: "", shouldSave: true });
-      renderAgent(makeAgent({ savePassword: false }));
-
-      await clickConnect();
-
-      expect(mockConnect).not.toHaveBeenCalled();
-      expect(storeCredential).not.toHaveBeenCalled();
-    });
-
     it("a cancelled retry after a rejected saved password does not reconnect", async () => {
       vi.mocked(resolveConnectionCredential).mockResolvedValue(
         resolution({ password: "saved-pw", usedStoredCredential: true })

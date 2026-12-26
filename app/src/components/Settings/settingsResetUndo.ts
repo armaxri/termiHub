@@ -30,7 +30,7 @@ export const SettingsResetContext = createContext<SettingsResetApi | null>(null)
 /** Test id of the Undo toast after a per-setting reset. */
 export const SETTING_RESET_UNDO_TEST_ID = "settings-reset-undo-toast";
 
-/** The toast and announcement after resetting the setting named `label`. */
+/** The toast (or, without Undo, the announcement) after resetting the setting named `label`. */
 export function settingResetMessage(label: string): string {
   return `${label} reset to default`;
 }
@@ -58,8 +58,9 @@ export function focusSettingsFieldControl(fieldId: string): void {
 
 /**
  * The click handler of a field's "Reset to default" (#8912): runs the page's
- * own reset, moves focus to the field's control, announces the reset and, when
- * the reset is a plain document edit, offers Undo.
+ * own reset, moves focus to the field's control and, when the reset is a plain
+ * document edit, offers Undo in a toast. Without a toast it announces the reset
+ * instead: the toast speaks for itself (#9025).
  */
 export function useSettingReset(
   fieldId: string,
@@ -74,10 +75,13 @@ export function useSettingReset(
     defaultState.onReset();
     focusSettingsFieldControl(fieldId);
     const message = settingResetMessage(label);
-    announce(message, "polite");
-    if (!api || !before || id === undefined) return;
-    const undo = resetUndoPatch([id], before);
-    if (Object.keys(undo).length === 0) return;
+    // The Undo toast is itself a live region, so it speaks the message; an
+    // announcement too would say it twice (#9025). Announce only without one.
+    const undo = api && before && id !== undefined ? resetUndoPatch([id], before) : {};
+    if (!api || Object.keys(undo).length === 0) {
+      announce(message, "polite");
+      return;
+    }
     showUndoToast(message, {
       testId: SETTING_RESET_UNDO_TEST_ID,
       onUndo: () => api.restore(undo),
