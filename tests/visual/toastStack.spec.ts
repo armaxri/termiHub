@@ -27,6 +27,9 @@
  *   opens (#6904): each notification with its time and the button still on
  *   offer, its Details and link, repeats folded as "×N" and a passed undo
  *   saying so (#9109).
+ * - Navigation is the link (#9226): the workspace-saved and Show in Trash
+ *   toasts, raised by their real call sites, draw "Show" as the link under the
+ *   text and no action button.
  *
  * jsdom has no layout, so `toastStack.test.tsx` can only read the CSS rules;
  * this spec checks what they render to.
@@ -100,6 +103,10 @@ const STATES = {
     "and 'Show output' link, and still offers Retry; the deleted connection still offers Undo; " +
     "the earlier delete's Undo has passed and says 'Undo no longer available'. Is each row's " +
     "state clear?",
+  "navigation-link":
+    "A workspace was saved while the Workspaces list was hidden, and a file went to a Trash " +
+    "that can't put it back: each toast offers 'Show' / 'Show in Trash' as the link under its " +
+    "text, not as a grey button (#9226). Is it clear the link takes you somewhere?",
 } as const;
 type State = keyof typeof STATES;
 
@@ -622,6 +629,37 @@ for (const viewport of WINDOWS) {
           form.y + 0.5
         );
         await shot(page, "pinned");
+      });
+
+      test("navigation goes in the link, not the action slot (#9226)", async ({ page }) => {
+        await boot(page, theme);
+        await page.evaluate(async () => {
+          const { confirmWorkspaceSaved } =
+            await import("/app/src/components/WorkspaceSidebar/workspaceSaveConfirm.ts");
+          const { offerTrashUndo } = await import("/app/src/utils/trashUndo.ts");
+          window.__visual.store.setState({ sidebarView: "connections" } as never);
+          confirmWorkspaceSaved({ id: "ws-nav", name: "Deploy", tabCount: 3, skippedTabs: [] });
+          offerTrashUndo(
+            [{ path: "/home/u/build.log", restorable: false } as never],
+            () => undefined
+          );
+        });
+        // A short window shows one toast and "+1 more": expand it to both.
+        if (viewport.height < SHORT_WINDOW) await expandShortStack(page);
+        // The harness runs as Windows, where the Trash is the Recycle Bin.
+        const links: [string, string, string | RegExp][] = [
+          ["workspace-saved-toast", "workspace-saved-toast-show", "Show"],
+          ["file-trash-show", "file-trash-show-link", /^Show in (Trash|Recycle Bin)$/],
+        ];
+        for (const [toastId, linkId, label] of links) {
+          const toast = page.locator(id(toastId));
+          await expect(toast).toBeVisible();
+          await expect(toast.locator(id(linkId))).toHaveText(label);
+          await expect(toast.locator(id(linkId))).toHaveClass(/ui-btn--link/);
+          await expect(toast.locator("[data-button]")).toHaveCount(0);
+        }
+        await expectNoOverlap(page, 2, "navigation-link");
+        await shot(page, "navigation-link");
       });
 
       test("the result toast after a dialog closed itself", async ({ page }) => {

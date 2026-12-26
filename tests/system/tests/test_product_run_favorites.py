@@ -195,7 +195,7 @@ class TestProductRunFavorites(
         with self.step(
             "sidebar.favorites.failed-open",
             "Opening an agent favorite whose agent cannot be reached says so and keeps the star",
-            expect="a failure toast naming 'Build box' with a Show agent button; the "
+            expect="a failure toast naming 'Build box' with Retry and the link Show agent; the "
             "favorite still listed, no new tab",
         ):
             self.require("sidebar.favorites.offline-agent")

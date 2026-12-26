@@ -460,10 +460,10 @@ describe("DiagnosticsExportDialog — redacted preview and Show in folder (#7020
 
     expect(success).toHaveBeenCalledTimes(1);
     const options = success.mock.calls[0][1] as {
-      action: { label: string; onClick: () => void; testId: string };
+      link: { label: string; onClick: () => void; testId: string };
     };
-    expect(options.action.testId).toBe("diagnostics-export-reveal");
-    options.action.onClick();
+    expect(options.link.testId).toBe("diagnostics-export-reveal");
+    options.link.onClick();
     expect(mockedApi.localOpenFolder).toHaveBeenCalledWith("/home/visual/Downloads");
   });
 

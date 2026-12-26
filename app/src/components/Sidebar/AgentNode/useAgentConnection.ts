@@ -126,7 +126,7 @@ export function useAgentConnection(agent: RemoteAgentDefinition) {
           toast.failure({
             title: connectFailureTitle(agent.name),
             reason: agentFailureReason(classified, agent.config.host).text,
-            action: {
+            link: {
               label: "Show error",
               onClick: () => {
                 setConnectionError(classified);

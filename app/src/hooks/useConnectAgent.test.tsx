@@ -1,13 +1,19 @@
 /**
- * A connect started away from the agent's row says why in the row's words and
- * offers Show agent, which goes to the row and its next steps (#6591).
+ * A connect started away from the agent's row says why in the row's words,
+ * offers Retry, and links Show agent, which goes to the row and its next steps
+ * (#6591, #9226).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
 
-const toastMock = vi.hoisted(() => ({ error: vi.fn(), failure: vi.fn(), success: vi.fn() }));
+const toastMock = vi.hoisted(() => ({
+  error: vi.fn(),
+  failure: vi.fn(),
+  success: vi.fn(),
+  dismiss: vi.fn(),
+}));
 vi.mock("@/components/ui", () => ({ toast: toastMock }));
 
 const connectMock = vi.hoisted(() => vi.fn());
@@ -43,14 +49,38 @@ describe("useConnectAgent (#6591)", () => {
     vi.clearAllMocks();
   });
 
-  it("toasts the row's words with Show agent", async () => {
+  it("toasts the row's words with Retry and the link Show agent (#9226)", async () => {
     connectMock.mockRejectedValueOnce("[thub-code:timeout] timed out");
     await act(async () => connect("agent-1"));
     expect(toastMock.failure).toHaveBeenCalledWith({
+      id: "agent-connect-failure-agent-1",
       title: "Couldn't connect to “Edge gateway”",
       reason: "Timed out connecting to edge.example.",
-      action: { label: "Show agent", onClick: expect.any(Function) },
+      retry: expect.any(Function),
+      retryTestId: "agent-connect-retry-agent-1",
+      link: {
+        label: "Show agent",
+        onClick: expect.any(Function),
+        testId: "agent-connect-show-agent-1",
+      },
     });
+    // Navigation is the link, never the action slot.
+    expect(toastMock.failure.mock.calls[0][0].action).toBeUndefined();
+  });
+
+  it("Retry connects again; a second failure replaces the toast, a success takes it down", async () => {
+    connectMock.mockRejectedValueOnce("[thub-code:timeout] timed out");
+    await act(async () => connect("agent-1"));
+    connectMock.mockRejectedValueOnce("[thub-code:timeout] timed out");
+    await act(async () => toastMock.failure.mock.calls[0][0].retry());
+    expect(connectMock).toHaveBeenCalledTimes(2);
+    expect(toastMock.failure).toHaveBeenCalledTimes(2);
+    expect(toastMock.failure.mock.calls[1][0].id).toBe("agent-connect-failure-agent-1");
+    connectMock.mockResolvedValueOnce(true);
+    await act(async () => toastMock.failure.mock.calls[1][0].retry());
+    expect(connectMock).toHaveBeenCalledTimes(3);
+    expect(toastMock.failure).toHaveBeenCalledTimes(2);
+    expect(toastMock.dismiss).toHaveBeenCalledWith("agent-connect-failure-agent-1");
   });
 
   it("says whether the agent connected (#7249)", async () => {
