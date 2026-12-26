@@ -125,16 +125,24 @@ for (const theme of ["dark", "light"]) {
     await page.screenshot({ path: join(DIR, `row-stop-confirm-${theme}.png`) });
   });
 
-  test(`Running sessions with Stop and Stop all (${theme}, #7124)`, async ({ page }) => {
+  test(`Running sessions with Stop and Stop all (${theme}, #7124, #9172)`, async ({ page }) => {
     await boot(page, theme);
     await page.locator(id(`agent-more-${AGENT}`)).focus();
     await page.keyboard.press("Enter");
     await page.locator(id(`agent-running-sessions-${AGENT}`)).click();
     const dialog = page.locator(id("running-sessions-dialog"));
     await expect(dialog).toBeVisible();
+    // The sidebar rows' verbs and marks (#9172).
     for (const sid of ["s-build", "s-logs", "s-deploy"]) {
-      await expect(page.locator(id(`running-session-stop-${sid}`))).toHaveText("Stop");
+      await expect(page.locator(id(`running-session-stop-${sid}`))).toHaveText("Stop session…");
     }
+    await expect(page.locator(id("running-session-open-s-build"))).toHaveText("Show tab");
+    await expect(page.locator(id("running-session-open-s-logs"))).toHaveText("Open in a tab");
+    await expect(page.locator(id("running-session-takeover-s-deploy"))).toHaveText("Take over…");
+    await expect(page.locator(id("running-session-holder-s-build"))).toHaveAttribute(
+      "aria-label",
+      "Open in this termiHub"
+    );
     await expect(page.locator(id("running-sessions-stop-all"))).toHaveText("Stop all…");
     await settle(page);
     await page.screenshot({ path: join(DIR, `running-sessions-${theme}.png`) });

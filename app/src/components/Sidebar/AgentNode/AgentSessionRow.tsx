@@ -21,6 +21,7 @@ import { TabStatusMark } from "@/components/Terminal/TabStatusMark";
 import { OpenSessionMarker } from "../OpenSessionMarker";
 import { TreeItemRow, TreeLabel } from "../TreeRow";
 import { agentSessionStatusLabel } from "./agentRowPresentation";
+import { sessionOpenVerb } from "./SessionHolderMark";
 
 /**
  * How a listed session ended: its tab is disconnected (#7484), or its process
@@ -167,7 +168,9 @@ export function AgentSessionRow({
           icon={<AppWindow size={ICON_SIZE.sm} />}
           data-testid={`context-agent-session-open-${session.sessionId}`}
         >
-          {t("agent.session.open")}
+          {/* The Running sessions dialog's verb for the same session (#9172):
+              a tab here shows it (open, or ended in its tab) → Show tab. */}
+          {sessionOpenVerb(isOpen || ended ? "self" : "none")}
         </MenuItem>
         <MenuSeparator />
         <MenuItem

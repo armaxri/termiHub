@@ -7,6 +7,7 @@ import {
 } from "./AgentRunningSessionsDialog";
 import type { AgentHostSessionInfo, AgentHostSessionsResult } from "@/services/api";
 import * as api from "@/services/api";
+import { TooltipProvider } from "@/components/ui";
 
 vi.mock("@/services/api", async () => {
   const actual = await vi.importActual<typeof import("@/services/api")>("@/services/api");
@@ -52,13 +53,15 @@ async function renderDialog(result: AgentHostSessionsResult | Error) {
   const onOpenSession = vi.fn();
   await act(async () => {
     root.render(
-      <AgentRunningSessionsDialog
-        open
-        onOpenChange={onOpenChange}
-        agentId="agent-1"
-        agentName="build-box"
-        onOpenSession={onOpenSession}
-      />
+      <TooltipProvider>
+        <AgentRunningSessionsDialog
+          open
+          onOpenChange={onOpenChange}
+          agentId="agent-1"
+          agentName="build-box"
+          onOpenSession={onOpenSession}
+        />
+      </TooltipProvider>
     );
   });
   return { onOpenChange, onOpenSession };
@@ -91,14 +94,62 @@ describe("AgentRunningSessionsDialog (#3369)", () => {
     });
 
     expect(mockedList).toHaveBeenCalledWith("agent-1");
-    expect(q("running-session-holder-a")?.textContent).toBe("Unattached");
-    expect(q("running-session-holder-b")?.textContent).toBe("Open in another termiHub");
-    expect(q("running-session-holder-c")?.textContent).toBe("Open in this termiHub");
+    // The holder is the shared mark, named by its words (#9172).
+    expect(q("running-session-holder-a")?.getAttribute("aria-label")).toBe("Unattached");
+    expect(q("running-session-holder-b")?.getAttribute("aria-label")).toBe(
+      "Open in another termiHub"
+    );
+    expect(q("running-session-holder-c")?.getAttribute("aria-label")).toBe("Open in this termiHub");
     // Unattached / own sessions open directly; another desktop's needs a takeover.
     expect(q("running-session-open-a")).not.toBeNull();
     expect(q("running-session-takeover-a")).toBeNull();
     expect(q("running-session-takeover-b")).not.toBeNull();
     expect(q("running-session-open-b")).toBeNull();
+  });
+
+  describe("reads as the sidebar's session rows (#9172)", () => {
+    const rows = () =>
+      renderDialog({
+        supported: true,
+        sessions: [session("a", "none"), session("b", "other"), session("c", "self")],
+      });
+
+    it("draws the holder with the sidebar's shared marks, not coloured words", async () => {
+      await rows();
+      // Shown here: the open tab's mark, as on an Active sessions row.
+      expect(q("running-session-holder-c")!.classList).toContain("tab__state-dot--connected");
+      // Held by another termiHub: the taken-over tab's mark.
+      expect(q("running-session-holder-b")!.classList).toContain("tab__state-dot--evicted");
+      // Nobody shows it: the background session's ∞ mark.
+      expect(q("running-session-holder-a")!.classList).toContain("tree-row-mark");
+      expect(q("running-session-holder-a")!.getAttribute("data-run-state")).toBe("running");
+      for (const id of ["a", "b", "c"]) {
+        const mark = q(`running-session-holder-${id}`)!;
+        expect(mark.getAttribute("role")).toBe("img");
+        expect(mark.textContent).toBe("");
+        expect(mark.className).not.toMatch(/running-sessions__holder/);
+      }
+    });
+
+    it("says the sidebar's verbs, by who holds the session", async () => {
+      await rows();
+      expect(q("running-session-open-c")?.textContent).toBe("Show tab");
+      expect(q("running-session-open-a")?.textContent).toBe("Open in a tab");
+      expect(q("running-session-takeover-b")?.textContent).toBe("Take over…");
+      for (const id of ["a", "b", "c"]) {
+        expect(q(`running-session-stop-${id}`)?.textContent).toBe("Stop session…");
+      }
+    });
+
+    it("never says Open twice in a row", async () => {
+      await rows();
+      for (const id of ["a", "b", "c"]) {
+        const text = q(`running-session-${id}`)!.textContent ?? "";
+        expect(text.match(/Open/g)?.length ?? 0).toBeLessThanOrEqual(1);
+      }
+      // The session open here offers no bare "Open" beside "Open in this termiHub".
+      expect(q("running-session-c")!.textContent).not.toContain("Open");
+    });
   });
 
   it("opens an unattached session without a takeover", async () => {

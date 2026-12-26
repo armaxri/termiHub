@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState, type ReactElement } from "react";
 import { ConfirmDialog, toast } from "@/components/ui";
 import { listAgentHostSessions, type AgentHostSessionInfo } from "@/services/api";
 import { endListedAgentSession, stopAgentSessions } from "@/components/Sidebar/agentSessionStop";
-import { holderLabel, sessionTitle } from "@/components/Sidebar/AgentRunningSessionsDialog";
+import { sessionTitle } from "@/components/Sidebar/AgentRunningSessionsDialog";
+import { holderLabel } from "@/components/Sidebar/AgentNode/SessionHolderMark";
 import { STOP_ALL_LIST_CAP } from "@/hooks/useServiceLifecycleConfirm";
 import { t, tf } from "@/i18n/catalog";
 

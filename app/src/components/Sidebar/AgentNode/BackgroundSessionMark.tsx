@@ -80,16 +80,47 @@ export function BackgroundSessionMark({
   const text = [`Background session: ${persistentRunStateLabel(runState)}. ${SURVIVES}`, tabsLine]
     .filter(Boolean)
     .join("\n");
+  return (
+    <BackgroundRunMark
+      runState={runState}
+      text={text}
+      testId={testId}
+      dataAttributes={{ "data-attached-tabs": manyTabs ? String(attachedCount) : undefined }}
+    />
+  );
+}
+
+/** Props of {@link BackgroundRunMark}. */
+export interface BackgroundRunMarkProps {
+  /** The session's run state, or `null` when it never started. */
+  runState: PersistentRunState | null;
+  /** Its tooltip and accessible name. */
+  text: string;
+  /** Test hook. */
+  testId?: string;
+  /** Extra data attributes for the mark. */
+  dataAttributes?: Record<`data-${string}`, string | undefined>;
+}
+
+/**
+ * The mark of a session that lives on the agent (#8148): the ∞ in its run
+ * state's tone. {@link BackgroundSessionMark} draws it on a background
+ * session's row, and the Running sessions dialog draws it for a session no
+ * termiHub shows (#9172), so one session reads the same in both lists.
+ */
+export function BackgroundRunMark({
+  runState,
+  text,
+  testId,
+  dataAttributes,
+}: BackgroundRunMarkProps) {
   const look = backgroundSessionMarkLook(runState);
   return (
     <TreeRowMark
       text={text}
       tone={look.tone}
       testId={testId}
-      dataAttributes={{
-        "data-run-state": runState ?? "stopped",
-        "data-attached-tabs": manyTabs ? String(attachedCount) : undefined,
-      }}
+      dataAttributes={{ "data-run-state": runState ?? "stopped", ...dataAttributes }}
     >
       {look.icon === "spinner" ? (
         <Spinner size={ICON_SIZE.xs} label={null} />

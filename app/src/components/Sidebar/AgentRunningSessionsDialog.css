@@ -37,17 +37,3 @@
   font-size: var(--font-size-xs);
   color: var(--text-secondary);
 }
-
-.running-sessions__holder {
-  flex-shrink: 0;
-  font-size: var(--font-size-xs);
-  color: var(--text-secondary);
-}
-
-.running-sessions__holder--other {
-  color: var(--color-warning);
-}
-
-.running-sessions__holder--self {
-  color: var(--color-success);
-}
