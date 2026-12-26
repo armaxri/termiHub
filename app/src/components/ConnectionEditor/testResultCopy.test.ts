@@ -1,5 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { classifyTestFailure, schemaFieldLabel, testReachedText } from "./testResultCopy";
+import {
+  SIGN_IN_UNCHECKED_SUFFIX,
+  classifyTestFailure,
+  schemaFieldLabel,
+  testReachedText,
+  testVerified,
+} from "./testResultCopy";
 import type { SettingsSchema } from "@/types/schema";
 
 describe("testReachedText (#6645)", () => {
@@ -11,7 +17,9 @@ describe("testReachedText (#6645)", () => {
 
   it("leaves out the parts the form does not set", () => {
     expect(testReachedText("telnet", { host: "switch-1" }, "")).toBe("Reached switch-1");
-    expect(testReachedText("vnc", { host: "kiosk", port: "5901" }, "")).toBe("Reached kiosk:5901");
+    expect(testReachedText("vnc", { host: "kiosk", port: "5901" }, "")).toBe(
+      "Signed in to kiosk:5901"
+    );
   });
 
   it("names a serial port, a container and a shell", () => {
@@ -32,6 +40,59 @@ describe("testReachedText (#6645)", () => {
   it("falls back to the name, then to 'the target'", () => {
     expect(testReachedText("ssh", { host: "  " }, "Lab")).toBe("Reached Lab");
     expect(testReachedText("plugin-x", {}, "")).toBe("Reached the target");
+  });
+});
+
+describe("the success line claims exactly what the Test verified (#9104)", () => {
+  it("says an RDP or VNC test signed in, as whom, like SSH", () => {
+    expect(
+      testReachedText(
+        "rdp",
+        { host: "build-win.example.com", port: 3389, username: "builder", domain: "CORP" },
+        "Build"
+      )
+    ).toBe("Signed in as builder on build-win.example.com:3389");
+    expect(testReachedText("vnc", { host: "lab-screen", port: 5900, username: "viewer" }, "")).toBe(
+      "Signed in as viewer on lab-screen:5900"
+    );
+    expect(testVerified("rdp", { securityMode: "nla" })).toBe("signed-in");
+    expect(testVerified("vnc", {})).toBe("signed-in");
+  });
+
+  it("does not claim a telnet auto-login the Test never tried", () => {
+    const settings = {
+      host: "console.lab.example",
+      port: 23,
+      authMethod: "password",
+      username: "admin",
+    };
+    expect(testVerified("telnet", settings)).toBe("sign-in-unchecked");
+    const line = testReachedText("telnet", settings, "Console");
+    expect(line).toBe("Reached console.lab.example:23 · sign-in not checked");
+    expect(line).not.toContain("admin");
+    expect(line).not.toMatch(/Signed in/);
+  });
+
+  it("a telnet connection without auto-login only says it reached the host", () => {
+    expect(testVerified("telnet", { authMethod: "none" })).toBe("reached");
+    expect(testReachedText("telnet", { host: "switch-1", port: 23, authMethod: "none" }, "")).toBe(
+      "Reached switch-1:23"
+    );
+  });
+
+  it("an RDP test in TLS mode, without CredSSP, does not claim a sign-in", () => {
+    const settings = { host: "win", port: 3389, username: "builder", securityMode: "tls" };
+    expect(testVerified("rdp", settings)).toBe("sign-in-unchecked");
+    expect(testReachedText("rdp", settings, "")).toBe(
+      `Reached win:3389${SIGN_IN_UNCHECKED_SUFFIX}`
+    );
+  });
+
+  it("a type without a sign-in says it reached the target", () => {
+    expect(testVerified("ftp", { host: "ftp.example.com" })).toBe("reached");
+    expect(testReachedText("ftp", { host: "ftp.example.com", port: 21 }, "")).toBe(
+      "Reached ftp.example.com:21"
+    );
   });
 });
 
