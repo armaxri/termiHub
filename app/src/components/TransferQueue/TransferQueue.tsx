@@ -28,6 +28,7 @@ import { MEANING_ICONS } from "@/utils/meaningIcons";
 import "./TransferQueue.css";
 import { clock } from "@/utils/clock";
 import { useTransferHosts } from "./useTransferHosts";
+import { useDiscardPartialConfirm } from "./useDiscardPartialConfirm";
 
 /**
  * Where a row sorts in the panel after the rows that need a look (#6599,
@@ -151,8 +152,8 @@ function useAutoCollapse(
 export function TransferQueue() {
   // Render from the authoritative `transfers` region (#2229).
   const { queue: transferQueue, minimized } = useProjectedTransfers();
-  const removeTransfer = useAppStore((s) => s.removeTransfer);
-  const clearFinished = useAppStore((s) => s.clearFinished);
+  // Remove / Clear finished ask before discarding a large partial (#9200).
+  const { requestRemove, requestClearFinished, dialog } = useDiscardPartialConfirm(transferQueue);
   const setMinimized = useAppStore((s) => s.setTransferQueueMinimized);
 
   const entries = useMemo(() => Object.values(transferQueue), [transferQueue]);
@@ -275,7 +276,7 @@ export function TransferQueue() {
               onResume={handleResume}
               onCancel={handleCancel}
               onRetry={handleRetry}
-              onRemove={removeTransfer}
+              onRemove={requestRemove}
             />
           </div>
         ))}
@@ -319,7 +320,7 @@ export function TransferQueue() {
             size="sm"
             disabled={!hasFinished}
             data-testid="transfer-clear-finished"
-            onClick={() => clearFinished()}
+            onClick={requestClearFinished}
           >
             Clear finished
           </Button>
@@ -336,6 +337,7 @@ export function TransferQueue() {
           </Button>
         )}
       </div>
+      {dialog}
     </section>
   );
 }
