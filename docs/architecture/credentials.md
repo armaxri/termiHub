@@ -65,7 +65,22 @@ Credential storage is managed through the Security section in Settings.
   that many minutes without credential access, clears the decrypted map and emits
   `credential-store-locked` with `auto: true`. Established connections stay open. If the timer
   thread cannot start, the store stays locked and refuses to unlock (fail-safe).
-- There is no recovery for a forgotten master password; the saved secrets must be entered again.
+- **Forgotten master password.** The secrets cannot be decrypted without it. **Forgot master
+  password?** resets the store (`reset_credential_store`): the file is renamed to an owner-only
+  `credentials.enc.reset-<UTC stamp>` (`reset_backup.rs`), never deleted, and the mode stays
+  master password with no file. `set_up_master_password` then creates the new, empty store; it
+  refuses while a file exists. A waiting connect falls back to a typed password.
+- **Restoring a kept file.** `list_credential_reset_backups` lists the kept files by name.
+  `preview_credential_reset_restore` and `restore_credential_reset_backup` take a listed name
+  (never a path) and the old master password, decrypt the file read-only through a throwaway
+  `MasterPasswordStore`, and merge it into the current store through the older-export import
+  (`vault::plan_import` / `apply_import`): missing entries are added, an entry saved since the
+  reset is kept (`skip`, the default) or replaced (`overwrite`), and the write is all-or-nothing.
+  The kept file is never renamed over the live one and stays in place.
+- **Wrong master password.** Every path reports it as one typed kind with one message,
+  `WRONG_MASTER_PASSWORD_MESSAGE` ("Incorrect master password."): the unlock error's
+  `wrongMasterPassword` flag, and the `wrongMasterPassword` kind of `ChangeMasterPasswordError`,
+  `BiometricUnlockError` and `VaultError`. The frontend branches on the kind, never on the text.
 
 ### Credential types
 
