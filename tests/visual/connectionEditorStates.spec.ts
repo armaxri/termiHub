@@ -113,8 +113,6 @@ const PORT_INFOS = [
 
 /** Each long page's state: the connection, and the group whose end the shot shows. */
 const LOWER_HALF = {
-  "remote-agent-tested":
-    "Add a remote agent and test its SSH sign-in before saving: did it work, and how do I save and connect it?",
   "telnet-lower": { row: ROWS.telnet, group: "authentication" },
   "rdp-lower": { row: ROWS.rdp, group: "display" },
   "vnc-lower": { row: ROWS.vnc, group: "display" },
@@ -145,6 +143,8 @@ const STATES: Record<State, string> = {
     "Edit a serial connection whose device is unplugged: is the saved port still shown?",
   "serial-test-busy": "Test a serial port another program holds open: what went wrong?",
   "serial-test-denied": "Test a serial port I may not open: what went wrong and how do I fix it?",
+  "remote-agent-tested":
+    "Add a remote agent and test its SSH sign-in before saving: did it work, and how do I save and connect it?",
   "telnet-lower":
     "Scroll down a Telnet connection to the end of Authentication: the prompts and the login timeout.",
   "rdp-lower": "Scroll down an RDP connection to the end of its Display settings.",
