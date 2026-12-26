@@ -133,6 +133,7 @@ import type { RemoteDesktopCertPromptEvent } from "@/types/generated/RemoteDeskt
 import type { RemoteDesktopFileBrowser } from "@/types/generated/RemoteDesktopFileBrowser";
 import type { RemoteDesktopFileChannel } from "@/types/generated/RemoteDesktopFileChannel";
 import type { RemoteDesktopUploadStarted } from "@/types/generated/RemoteDesktopUploadStarted";
+import type { ResetBackupInfo } from "@/types/generated/ResetBackupInfo";
 import type { ResetCredentialStoreResult } from "@/types/generated/ResetCredentialStoreResult";
 import type { RestoredStart } from "@/types/generated/RestoredStart";
 import type { RestorePrompt } from "@/types/generated/RestorePrompt";
@@ -562,6 +563,7 @@ export interface Commands {
   list_config_files: { args: { dir: string }; result: Array<ConfigFileStatus> };
   list_confirmed_local_commands: { args: undefined; result: Array<ConfirmedLocalCommands> };
   list_crash_reports: { args: undefined; result: Array<LocalCrashReport> };
+  list_credential_reset_backups: { args: undefined; result: Array<ResetBackupInfo> };
   list_docker_containers: { args: { runtime: null | string }; result: Array<DockerContainerInfo> };
   list_file_browser_bookmarks: { args: { scope: null | string }; result: Array<FileBookmark> };
   list_http_monitor_checks: {
@@ -766,6 +768,10 @@ export interface Commands {
   preview_backup_restore: {
     args: { json: string; passphrase: null | string };
     result: BackupRestorePreview;
+  };
+  preview_credential_reset_restore: {
+    args: { name: string; password: string };
+    result: VaultImportPreview;
   };
   preview_credential_vault_import: {
     args: { json: string; passphrase: string };
@@ -979,6 +985,10 @@ export interface Commands {
     result: ShellSpawn;
   };
   restart_after_backup_restore: { args: undefined; result: unknown };
+  restore_credential_reset_backup: {
+    args: { name: string; password: string; strategy: ConflictStrategy };
+    result: VaultImportResult;
+  };
   restore_embedded_server: { args: { serverId: string }; result: unknown };
   restore_filter_session_by_selection: {
     args: { session: LastSession; selected: Array<number> };
@@ -1165,6 +1175,7 @@ export interface Commands {
   set_schedules_paused: { args: { paused: boolean }; result: SchedulerState };
   set_session_line_ending: { args: { sessionId: string; lineEnding: LineEnding }; result: unknown };
   set_terminal_output_paused: { args: { sessionId: string; paused: boolean }; result: unknown };
+  set_up_master_password: { args: { password: string }; result: unknown };
   set_update_auto_check: { args: { enabled: boolean }; result: unknown };
   set_window_appearance: {
     args: { colorScheme: null | "dark" | "light"; background: string };

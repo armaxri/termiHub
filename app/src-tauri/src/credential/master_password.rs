@@ -22,6 +22,21 @@ use super::types::{CredentialKey, CredentialStoreStatus};
 use super::CredentialStore;
 use crate::utils::fs::write_atomic;
 
+/// The one message for a wrong master password (#9017). Unlock, biometric
+/// setup, change master password and export re-authentication all say this, and
+/// the frontend shows the same text for the typed `wrongMasterPassword` kind.
+pub const WRONG_MASTER_PASSWORD_MESSAGE: &str = "Incorrect master password.";
+
+/// A typed "the master password given was wrong" error (#9017).
+///
+/// Returned (inside an [`anyhow::Error`]) by
+/// [`MasterPasswordStore::change_password`] so callers can tell a wrong current
+/// password apart from every other failure with
+/// [`anyhow::Error::downcast_ref`], never by matching the message.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("{}", WRONG_MASTER_PASSWORD_MESSAGE)]
+pub struct WrongMasterPassword;
+
 /// Why an unlock attempt failed.
 ///
 /// Distinguishing these lets the UI (#1144) offer the right recovery: a
@@ -500,7 +515,7 @@ impl MasterPasswordStore {
             .verify_password(current_password)
             .context("Store is locked — cannot change password")?;
         if !verified {
-            bail!("Current password is incorrect");
+            return Err(WrongMasterPassword.into());
         }
 
         // Generate a new salt and derive a new key. Re-keying adopts the current
@@ -1207,6 +1222,24 @@ mod tests {
         store.lock();
         store.unlock("pw").unwrap();
         assert_eq!(store.get(&key).unwrap(), Some("secret".to_string()));
+    }
+
+    #[test]
+    fn change_password_with_wrong_current_is_typed_and_changes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = make_store(dir.path());
+        store.setup("old-pw").unwrap();
+        let key = CredentialKey::new("conn-1", CredentialType::Password);
+        store.set(&key, "my-secret").unwrap();
+
+        let err = store.change_password("not-it", "new-pw").unwrap_err();
+        assert!(err.downcast_ref::<WrongMasterPassword>().is_some());
+        assert_eq!(err.to_string(), WRONG_MASTER_PASSWORD_MESSAGE);
+
+        // The old password still opens the file, with the secret intact.
+        store.lock();
+        store.unlock("old-pw").unwrap();
+        assert_eq!(store.get(&key).unwrap(), Some("my-secret".to_string()));
     }
 
     #[test]

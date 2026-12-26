@@ -7,6 +7,7 @@ vi.mock("@/services/api", async () => {
   const actual = await vi.importActual<typeof import("@/services/api")>("@/services/api");
   return {
     isBiometricUnlockError: actual.isBiometricUnlockError,
+    isWrongMasterPasswordError: actual.isWrongMasterPasswordError,
     unlockCredentialStore: vi.fn(),
     resetCredentialStore: vi.fn(),
     getOsAuthInfo: vi.fn(),
@@ -156,7 +157,13 @@ describe("UnlockDialog", () => {
   });
 
   it("shows error on failed unlock and clears password", async () => {
-    mockedUnlock.mockRejectedValueOnce(new Error("bad password"));
+    // The backend's typed wrong-password flag (#9017), not its text, picks the wording.
+    mockedUnlock.mockRejectedValueOnce({
+      message: "anything",
+      corrupted: false,
+      unreadable: false,
+      wrongMasterPassword: true,
+    });
     const onOpenChange = vi.fn();
 
     await act(async () => {
@@ -185,6 +192,24 @@ describe("UnlockDialog", () => {
     // Password should be cleared
     const updatedInput = query("unlock-dialog-input") as HTMLInputElement;
     expect(updatedInput.value).toBe("");
+  });
+
+  it("shows any other unlock failure as its own reason, never as a wrong password (#9017)", async () => {
+    mockedUnlock.mockRejectedValueOnce({
+      message: "Auto-lock is unavailable, so saved passwords cannot be unlocked safely.",
+      corrupted: false,
+      unreadable: false,
+      wrongMasterPassword: false,
+    });
+    await act(async () => {
+      root.render(<UnlockDialog open={true} onOpenChange={vi.fn()} />);
+    });
+
+    await submitPassword("my-password");
+
+    const error = query("unlock-dialog-error")?.textContent ?? "";
+    expect(error).toContain("Auto-lock is unavailable");
+    expect(error).not.toContain("Incorrect master password");
   });
 
   it("cancel calls onOpenChange(false)", async () => {
@@ -572,6 +597,68 @@ describe("UnlockDialog", () => {
 
     expect(mockedReset).toHaveBeenCalledTimes(1);
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("offers the new master-password setup on the reset toast (#9017)", async () => {
+    mockedReset.mockResolvedValueOnce({ backupPath: null });
+    const success = vi.spyOn(toast, "success");
+    const onOpenChange = (open: boolean) =>
+      root.render(<UnlockDialog open={open} onOpenChange={onOpenChange} />);
+    await act(async () => {
+      root.render(<UnlockDialog open={true} onOpenChange={onOpenChange} />);
+    });
+
+    await act(async () => {
+      (query("unlock-dialog-forgot") as HTMLButtonElement).click();
+    });
+    await act(async () => {
+      (query("confirm-dialog-confirm") as HTMLButtonElement).click();
+    });
+
+    expect(success).toHaveBeenCalledTimes(1);
+    const options = success.mock.calls[0][1];
+    expect(options?.action?.label).toBe("Set master password");
+    expect(options?.action?.testId).toBe("unlock-dialog-reset-set-up");
+  });
+
+  it("lets a waiting connect go on with a typed password after a reset (#9017)", async () => {
+    mockedReset.mockResolvedValueOnce({ backupPath: null });
+    const onOpenChange = vi.fn();
+    const onConnectWithoutSaved = vi.fn();
+    await act(async () => {
+      root.render(
+        <UnlockDialog
+          open={true}
+          onOpenChange={onOpenChange}
+          connectFallback
+          onConnectWithoutSaved={onConnectWithoutSaved}
+        />
+      );
+    });
+
+    await act(async () => {
+      (query("unlock-dialog-forgot") as HTMLButtonElement).click();
+    });
+    await act(async () => {
+      (query("confirm-dialog-confirm") as HTMLButtonElement).click();
+    });
+
+    expect(mockedReset).toHaveBeenCalledTimes(1);
+    // The connect is not canceled: it falls back to "Type password instead".
+    expect(onConnectWithoutSaved).toHaveBeenCalledTimes(1);
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
+  });
+
+  it("says in the forgot confirm that the old passwords can be restored later (#9017)", async () => {
+    await act(async () => {
+      root.render(<UnlockDialog open={true} onOpenChange={vi.fn()} />);
+    });
+    await act(async () => {
+      (query("unlock-dialog-forgot") as HTMLButtonElement).click();
+    });
+    const text = query("unlock-dialog-reset-confirm")!.textContent ?? "";
+    expect(text).toContain("Settings ▸ Passwords");
+    expect(text).toContain("Passwords you save in the meantime are kept");
   });
 
   it("does not reset when the forgot-password confirm is cancelled", async () => {

@@ -14,6 +14,7 @@ use zeroize::Zeroizing;
 
 use crate::connection::manager::ConnectionManager;
 use crate::credential::named::NamedCredentialRegistry;
+use crate::credential::reset_backup::{self, ResetBackupInfo};
 use crate::credential::vault::{
     self, ConflictStrategy, VaultError, VaultImportPreview, VaultImportResult,
 };
@@ -143,4 +144,77 @@ pub async fn import_credential_vault(
 
     let opened = vault::open_json(&json, &passphrase)?;
     vault::apply_import(&opened, &**manager, strategy)
+}
+
+/// The kept `credentials.enc.reset-*` files a master-password reset left
+/// behind (#7669), newest first. Settings ▸ Passwords offers to restore them
+/// while any exists (#9017). Reads names only, never a file's contents.
+#[tauri::command]
+pub async fn list_credential_reset_backups(
+    manager: State<'_, Arc<CredentialManager>>,
+) -> Result<Vec<ResetBackupInfo>, String> {
+    reset_backup::list(&manager.master_password_file())
+        .map_err(|e| format!("Could not look for saved passwords kept from before a reset: {e}"))
+}
+
+/// Open the kept file `name` with its old master password and preview merging
+/// it into the **current** store (#9017). Writes nothing.
+///
+/// Conflicts are passwords saved since the reset under the same connection:
+/// the preview names them so the dialog can ask before replacing any.
+///
+/// This is async because Argon2id key derivation is CPU-intensive.
+#[tauri::command]
+pub async fn preview_credential_reset_restore(
+    name: String,
+    password: String,
+    manager: State<'_, Arc<CredentialManager>>,
+    connection_manager: State<'_, ConnectionManager>,
+    app_handle: AppHandle,
+) -> Result<VaultImportPreview, VaultError> {
+    let password = Zeroizing::new(password);
+    vault::authorize_import(&manager)?;
+    let opened = open_reset_backup(&manager, &name, &password)?;
+    let owners = known_owners(&connection_manager, &app_handle).unwrap_or_else(|e| {
+        warn!("Could not read saved connections for the reset restore preview: {e}");
+        HashMap::new()
+    });
+    vault::plan_import(&opened, &**manager, &manager.get_mode(), &owners)
+}
+
+/// Merge the kept file `name` into the **current** store (#9017).
+///
+/// Never renames the kept file over the live one. Entries missing from the
+/// current store are added; a password saved since the reset is kept with
+/// `"skip"` and replaced only with `"overwrite"`. All-or-nothing: a wrong
+/// password, a damaged file or a failed write changes nothing. The kept file
+/// is left in place either way.
+///
+/// This is async because Argon2id key derivation is CPU-intensive.
+#[tauri::command]
+pub async fn restore_credential_reset_backup(
+    name: String,
+    password: String,
+    strategy: ConflictStrategy,
+    manager: State<'_, Arc<CredentialManager>>,
+) -> Result<VaultImportResult, VaultError> {
+    let password = Zeroizing::new(password);
+    info!(
+        mode = manager.get_mode().to_settings_str(),
+        strategy = ?strategy,
+        "Restoring saved passwords kept from before a reset"
+    );
+    vault::authorize_import(&manager)?;
+    let opened = open_reset_backup(&manager, &name, &password)?;
+    vault::apply_import(&opened, &**manager, strategy)
+}
+
+/// Resolve and decrypt the kept file `name` next to the master-password file.
+fn open_reset_backup(
+    manager: &CredentialManager,
+    name: &str,
+    password: &str,
+) -> Result<vault::OpenedVault, VaultError> {
+    let (path, info) = reset_backup::resolve(&manager.master_password_file(), name)?;
+    reset_backup::open(&path, info.reset_at, password)
 }
