@@ -647,7 +647,7 @@ pub(super) async fn plan_write(
 
 /// Tell, without changing anything on the far side, how an upload over
 /// `path` would write it (#9214): the conflict question asks before the user
-/// confirms "Upload and replace", where [`plan_write`]'s plan cannot run (the
+/// confirms "Upload and replace", where the upload's own plan cannot run (the
 /// far side creates the partial).
 ///
 /// [`ReplacePreview::InPlace`] for a far side that cannot replace a file in
