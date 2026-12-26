@@ -74,13 +74,13 @@ describe("withActionAccelerator", () => {
   it("shows the macOS default with Cmd", () => {
     setUserAgent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)");
     expect(withActionAccelerator("New Tab Group", "new-tab-group")).toBe(
-      "New Tab Group (Cmd+Shift+T)"
+      "New Tab Group (Shift+Cmd+T)"
     );
   });
 
   it("names the Close panel default on every platform (#5779)", () => {
     setUserAgent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)");
-    expect(withActionAccelerator("Close panel", "close-panel")).toBe("Close panel (Cmd+Alt+W)");
+    expect(withActionAccelerator("Close panel", "close-panel")).toBe("Close panel (Option+Cmd+W)");
     setUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
     expect(withActionAccelerator("Close panel", "close-panel")).toBe("Close panel (Shift+Alt+W)");
     setUserAgent("Mozilla/5.0 (X11; Linux x86_64)");
@@ -138,7 +138,7 @@ describe("display formatting (#4598)", () => {
 
   it("New Tab Group renders primary modifier first per platform", () => {
     setUserAgent(MAC_UA);
-    expect(getActionAccelerator("new-tab-group")).toBe("Cmd+Shift+T");
+    expect(getActionAccelerator("new-tab-group")).toBe("Shift+Cmd+T");
     setUserAgent(WIN_UA);
     expect(getActionAccelerator("new-tab-group")).toBe("Ctrl+Shift+T");
   });
@@ -151,7 +151,7 @@ describe("display formatting (#4598)", () => {
 
   it("orders modifiers in the platform convention", () => {
     const combo = { key: "x", ctrl: true, shift: true, alt: true, meta: true };
-    expect(formatComboForDisplay(combo, true)).toBe("Cmd+Ctrl+Shift+Alt+X");
+    expect(formatComboForDisplay(combo, true)).toBe("Ctrl+Option+Shift+Cmd+X");
     setUserAgent(WIN_UA);
     expect(formatComboForDisplay(combo, false)).toBe("Ctrl+Shift+Alt+Win+X");
   });
@@ -183,7 +183,7 @@ describe("display formatting (#4598)", () => {
     ];
     setOverrides(stored);
     // Rendering must not leak into persistence.
-    expect(getActionAccelerator("toggle-sidebar")).toBe("Cmd+Shift+B");
+    expect(getActionAccelerator("toggle-sidebar")).toBe("Shift+Cmd+B");
     expect(getOverrides()).toEqual(stored);
     expect(JSON.stringify(getOverrides())).toBe(JSON.stringify(stored));
   });

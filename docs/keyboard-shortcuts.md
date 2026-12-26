@@ -27,6 +27,11 @@ in the shell's keymap, so the conflict surface there is small. Windows/Linux
 shortcuts use `Ctrl+Shift+…` and `Alt+Shift+…` to stay out of the
 single-modifier readline / tmux range.
 
+On macOS termiHub names and orders keys as the Mac menu bar does: the Alt key
+is **Option**, and modifiers come in the order Ctrl, Option, Shift, Cmd
+(⌃⌥⇧⌘), so `Option+Cmd+W` is ⌥⌘W. Windows and Linux use `Ctrl+Shift+Alt+Key`.
+The shortcut search finds a key by either name (`alt`, `option`, `opt`, `⌥`).
+
 ## Windows / Linux defaults vs. the keys termiHub avoids
 
 | termiHub action         | Default (Win/Linux)  | Avoided                                                                          |
@@ -42,19 +47,19 @@ single-modifier readline / tmux range.
 | Jump to prompt ↑↓       | `Ctrl+Shift+<Up/Dn>` | `Ctrl+<Up/Down>` — word/paragraph movement in shells and editors                 |
 
 macOS keeps the more conventional single-modifier forms (`Cmd+B`, `Cmd+W`,
-`Cmd+\`, `Cmd+K Cmd+S`, `Cmd+Alt+<Arrow>`) because `Cmd` does not appear in the
+`Cmd+\`, `Cmd+K Cmd+S`, `Option+Cmd+<Arrow>`) because `Cmd` does not appear in the
 shell keymap and cannot collide with `Ctrl+<key>` shell shortcuts. Close panel
-is `Cmd+Alt+W` there, next to Close tab (`Cmd+W`) and Close tab group
+is `Option+Cmd+W` there, next to Close tab (`Cmd+W`) and Close tab group
 (`Cmd+Shift+W`).
 
 **Move tab to panel ↑↓←→** moves the active tab into the panel on that side,
-keeping its session. On macOS it is `Cmd+Alt+Shift+<Arrow>`, the Focus
+keeping its session. On macOS it is `Option+Shift+Cmd+<Arrow>`, the Focus
 panel chord plus Shift. On Windows/Linux it ships unbound:
 `Ctrl+Alt+Shift+<Arrow>` moves the window to another workspace on GNOME and KDE.
 Bind it in Settings → Keyboard if you want it.
 
 **Grow / Shrink panel width / height** resize the active panel by 24 px, down
-to the panel's smallest size. On macOS they are `Cmd+Ctrl+<Arrow>`: Right and
+to the panel's smallest size. On macOS they are `Ctrl+Cmd+<Arrow>`: Right and
 Left grow and shrink the width, Down and Up grow and shrink the height. On
 Windows/Linux they ship unbound: `Alt+Shift+<Arrow>` is Focus panel,
 `Ctrl+Shift+<Arrow>` is Jump to prompt and word selection, and
@@ -70,7 +75,7 @@ them from the command palette.
   Window ▸ Close Window menu items have no accelerator. Close a window with the
   red title-bar button or either Close Window menu item.
 - **`Alt+T` reaches the terminal** (readline `transpose-words`). The
-  notification list does not use it; jump into the list with `Cmd+Alt+T`
+  notification list does not use it; jump into the list with `Option+Cmd+T`
   (macOS) or `Ctrl+Shift+F8` (Windows/Linux), or with <kbd>F6</kbd> (see
   [Notification keys](#notification-keys)).
 
@@ -147,7 +152,7 @@ an action's old name in the palette still finds it.
 | ------------------------ | ----------------------- | ----------------------------- |
 | New terminal             | `` Cmd+Shift+` ``       | `` Ctrl+Shift+` ``            |
 | Split right / Split down | `Cmd+\` / `Cmd+Shift+\` | `Alt+Shift+\` / `Alt+Shift+-` |
-| Close panel              | `Cmd+Alt+W`             | `Alt+Shift+W`                 |
+| Close panel              | `Option+Cmd+W`          | `Alt+Shift+W`                 |
 | Merge panels             | unbound                 | unbound                       |
 | Even out panels          | unbound                 | unbound                       |
 | Toggle sidebar           | `Cmd+B`                 | `Ctrl+Shift+B`                |
@@ -190,7 +195,7 @@ the active serial tab only; the connection editor's **Local echo** switch and
 Terminal programs rely on bare function keys — <kbd>F1</kbd> is help in htop,
 Midnight Commander, nano and vim, <kbd>F6</kbd> is Rename/Move in
 Midnight Commander. So a default bound to a function key without
-<kbd>Ctrl</kbd>, <kbd>Alt</kbd> or <kbd>Cmd</kbd> **yields to a focused
+<kbd>Ctrl</kbd>, <kbd>Alt</kbd>/<kbd>Option</kbd> or <kbd>Cmd</kbd> **yields to a focused
 terminal**: the key goes to the program, and a modifier variant does the same
 job from inside the terminal.
 
@@ -303,7 +308,7 @@ this order:
 - Toasts (Notifications) are visited only while one shows. <kbd>F6</kbd> lands
   on the newest toast's button, such as **Retry**. A screen reader hears the
   toast, then the toast hotkey that jumps straight to it from anywhere
-  (`Ctrl+Shift+F8`, or `Cmd+Option+T` on macOS). <kbd>Escape</kbd> inside the toasts
+  (`Ctrl+Shift+F8`, or `Option+Cmd+T` on macOS). <kbd>Escape</kbd> inside the toasts
   returns focus to where it was; see [Notification keys](#notification-keys).
 - Focus inside a dialog stays there; the keys do nothing until the dialog
   closes.
@@ -548,7 +553,7 @@ panel 2 of 3 right**.
 
 - Double-click a divider to give the two panels beside it the same size.
 - **Grow panel width**, **Shrink panel width**, **Grow panel height** and
-  **Shrink panel height** (the command palette; `Cmd+Ctrl+<Arrow>` on macOS)
+  **Shrink panel height** (the command palette; `Ctrl+Cmd+<Arrow>` on macOS)
   resize the active panel by 24 px from the keyboard, even while a terminal
   has focus. They act on the nearest split around the panel in that direction,
   and a screen reader hears the panel's new share.
@@ -713,14 +718,13 @@ shows them, and **Settings → Keyboard → File editor** rebinds them. They wor
 only inside a file editor, so a focused terminal keeps
 <kbd>Ctrl</kbd>+<kbd>S</kbd>, <kbd>Ctrl</kbd>+<kbd>F</kbd>,
 <kbd>Ctrl</kbd>+<kbd>H</kbd> and <kbd>Ctrl</kbd>+<kbd>G</kbd> for its programs.
-On macOS the <kbd>Alt</kbd> key is <kbd>Option</kbd>.
 
-| Action          | macOS                                      | Windows / Linux              |
-| --------------- | ------------------------------------------ | ---------------------------- |
-| Save file       | <kbd>Cmd</kbd>+<kbd>S</kbd>                | <kbd>Ctrl</kbd>+<kbd>S</kbd> |
-| Find in file    | <kbd>Cmd</kbd>+<kbd>F</kbd>                | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
-| Replace in file | <kbd>Cmd</kbd>+<kbd>Alt</kbd>+<kbd>F</kbd> | <kbd>Ctrl</kbd>+<kbd>H</kbd> |
-| Go to line…     | <kbd>Ctrl</kbd>+<kbd>G</kbd>               | <kbd>Ctrl</kbd>+<kbd>G</kbd> |
+| Action          | macOS                                         | Windows / Linux              |
+| --------------- | --------------------------------------------- | ---------------------------- |
+| Save file       | <kbd>Cmd</kbd>+<kbd>S</kbd>                   | <kbd>Ctrl</kbd>+<kbd>S</kbd> |
+| Find in file    | <kbd>Cmd</kbd>+<kbd>F</kbd>                   | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
+| Replace in file | <kbd>Option</kbd>+<kbd>Cmd</kbd>+<kbd>F</kbd> | <kbd>Ctrl</kbd>+<kbd>H</kbd> |
+| Go to line…     | <kbd>Ctrl</kbd>+<kbd>G</kbd>                  | <kbd>Ctrl</kbd>+<kbd>G</kbd> |
 
 Monaco's own command palette and right-click menu are off, so the app's palette
 and menu are the only ones; <kbd>F1</kbd> in the editor shows the keyboard
@@ -787,10 +791,10 @@ Toasts sit in the **Notifications** region. Besides <kbd>F6</kbd>, a key moves
 focus straight into them; it is not a terminal key, so it works while a
 terminal has focus:
 
-| Key                                                                                                | Action                                                        |
-| -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F8</kbd> (macOS: <kbd>Cmd</kbd>+<kbd>Alt</kbd>+<kbd>T</kbd>) | While a notification shows: move focus into the notifications |
-| <kbd>Esc</kbd>                                                                                     | In a notification: go back to where you were                  |
+| Key                                                                                                   | Action                                                        |
+| ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F8</kbd> (macOS: <kbd>Option</kbd>+<kbd>Cmd</kbd>+<kbd>T</kbd>) | While a notification shows: move focus into the notifications |
+| <kbd>Esc</kbd>                                                                                        | In a notification: go back to where you were                  |
 
 ## Connection and agent tree keys
 
@@ -955,14 +959,14 @@ or <kbd>Tab</kbd> to it and press <kbd>Enter</kbd> or <kbd>Space</kbd> — to
 - A bare <kbd>Tab</kbd> or <kbd>Shift</kbd>+<kbd>Tab</kbd> is reserved for
   moving focus: pressing it leaves recording without changing the shortcut, so
   the recorder never traps the keyboard. Combined with <kbd>Ctrl</kbd>,
-  <kbd>Alt</kbd> or <kbd>Cmd</kbd> (e.g. <kbd>Ctrl</kbd>+<kbd>Tab</kbd>), Tab is
+  <kbd>Alt</kbd>/<kbd>Option</kbd> or <kbd>Cmd</kbd> (e.g. <kbd>Ctrl</kbd>+<kbd>Tab</kbd>), Tab is
   recorded like any other key.
 - Keyboard layouts with <kbd>Option</kbd> / <kbd>AltGr</kbd> characters and
   dead keys (a German Mac types "@" with <kbd>Option</kbd>+<kbd>L</kbd>) record
   the key itself, so <kbd>Option</kbd>+<kbd>L</kbd> is stored as Alt+L and
   fires on that key again. A dead key that is not a letter or digit (´ ` ^ on a
   German layout) produces no key of its own and is refused with a reason.
-- Every other key needs <kbd>Ctrl</kbd>, <kbd>Alt</kbd> or <kbd>Cmd</kbd>
+- Every other key needs <kbd>Ctrl</kbd>, <kbd>Alt</kbd>/<kbd>Option</kbd> or <kbd>Cmd</kbd>
   (<kbd>Shift</kbd> alone does not count): a plain letter, digit,
   <kbd>Space</kbd> or <kbd>Enter</kbd> would fire while you type in a field or
   a terminal, so the recorder refuses it with the reason and leaves the
@@ -974,7 +978,7 @@ or <kbd>Tab</kbd> to it and press <kbd>Enter</kbd> or <kbd>Space</kbd> — to
   <kbd>Shift</kbd>) is refused for an action that fires while a terminal has
   focus: terminal programs keep those keys (see
   [Function keys belong to the terminal program](#function-keys-belong-to-the-terminal-program)).
-  Add <kbd>Ctrl</kbd>, <kbd>Alt</kbd> or <kbd>Cmd</kbd>. Actions that already
+  Add <kbd>Ctrl</kbd>, <kbd>Alt</kbd>/<kbd>Option</kbd> or <kbd>Cmd</kbd>. Actions that already
   yield to a focused terminal (their row says so) accept the plain key.
 - A shell-reserved key (see
   [Terminal-focus pass-through](#terminal-focus-pass-through)) is set, but
@@ -1033,7 +1037,7 @@ preview first. Nothing changes until you choose **Import**:
 - **Skipped** lists entries that are never applied, each with its reason: an
   action this version does not have, a key the recorder refuses (a plain
   function key on an action that works in terminals, a key without
-  <kbd>Ctrl</kbd>, <kbd>Alt</kbd> or <kbd>Cmd</kbd> on an action that fires
+  <kbd>Ctrl</kbd>, <kbd>Alt</kbd>/<kbd>Option</kbd> or <kbd>Cmd</kbd> on an action that fires
   while you type, or an unusable release chord), an old default, or an action listed twice.
 - **Back to default** lists your custom bindings the file does not set.
 - A file from a Mac imported on Windows or Linux offers **Convert Cmd to

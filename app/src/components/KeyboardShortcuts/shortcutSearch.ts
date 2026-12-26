@@ -1,10 +1,11 @@
 import {
   CHORD_STEP_SEPARATOR,
   formatActionBindings,
-  metaKeyDisplayName,
+  formatComboForDisplay,
 } from "@/services/keybindings";
 import type { KeyBinding, ShortcutCategory } from "@/types/keybindings";
 import { textFieldsMatchQuery } from "@/utils/searchMatching";
+import { isMac } from "@/utils/platform";
 
 /**
  * The one shortcut search (#6905, #9143): "what does this key do?" and "where
@@ -229,7 +230,6 @@ export function isKeyQuery(query: string): boolean {
 const KEY_DISPLAY_NAMES: Record<string, string> = {
   ctrl: "Ctrl",
   shift: "Shift",
-  alt: "Alt",
   esc: "Esc",
   enter: "Enter",
   space: "Space",
@@ -250,18 +250,25 @@ const KEY_DISPLAY_NAMES: Record<string, string> = {
 
 /**
  * A key search written as the app writes keys (#9143): `ctrl shift w` and
- * `Strg+Umschalt+W` read `Ctrl+Shift+W`, `⌘⇧P` reads `Cmd+Shift+P` on macOS,
- * modifiers first.
+ * `Strg+Umschalt+W` read `Ctrl+Shift+W`, `⌘⇧P` reads `Shift+Cmd+P` on macOS,
+ * modifiers first, named and ordered as {@link formatComboForDisplay} does
+ * (`option shift p` reads `Option+Shift+P` on macOS, #9144).
  */
-export function formatKeyQuery(query: string): string {
+export function formatKeyQuery(query: string, mac: boolean = isMac()): string {
   const keys = keyNames(query.trim());
-  const ordered = [
-    ...keys.filter((k) => MODIFIER_KEYS.has(k)),
-    ...keys.filter((k) => !MODIFIER_KEYS.has(k)),
-  ];
-  return ordered
-    .map((k) => (k === "cmd" ? metaKeyDisplayName() : (KEY_DISPLAY_NAMES[k] ?? k.toUpperCase())))
-    .join("+");
+  const has = (k: string) => keys.includes(k);
+  const modifiers = keys.some((k) => MODIFIER_KEYS.has(k))
+    ? [
+        formatComboForDisplay(
+          { key: "", ctrl: has("ctrl"), alt: has("alt"), shift: has("shift"), meta: has("cmd") },
+          mac
+        ),
+      ]
+    : [];
+  const others = keys
+    .filter((k) => !MODIFIER_KEYS.has(k))
+    .map((k) => KEY_DISPLAY_NAMES[k] ?? k.toUpperCase());
+  return [...modifiers, ...others].join("+");
 }
 
 /** Each shortcut group's name on the Keyboard page, so "navigation" finds its rows. */
