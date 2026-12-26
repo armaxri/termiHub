@@ -32,6 +32,7 @@ fn record(id: &str, connection: Option<&str>) -> PersistedTransfer {
         agent: None,
         graphical: None,
         no_clobber: false,
+        folder_group: None,
     }
 }
 

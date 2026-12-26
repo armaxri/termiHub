@@ -292,6 +292,20 @@ pub(crate) fn apply_client_seed(
     }
 }
 
+/// Keep the folder copy a client seed names with the transfer's durable record
+/// (#9216), so a relaunch after a quit restores the file under its folder row.
+/// The seed lands after the start command returned, so the engine has already
+/// recorded the transfer; a transfer that settled meanwhile has no record left
+/// and is skipped. A seed without a group changes nothing.
+pub(crate) fn persist_seed_group(
+    persist: Option<&crate::files::transfer::TransferPersistenceManager>,
+    seed: &TransferSeed,
+) {
+    if let (Some(persist), Some(group)) = (persist, seed.group.as_ref()) {
+        persist.record_folder_group(&seed.id, group);
+    }
+}
+
 /// Let go of what the failed transfers `ids` keep for a Retry (#9135), as
 /// their rows are removed or cleared.
 ///
@@ -329,6 +343,8 @@ pub fn register_transfer_intents(registry: &mut HandlerRegistry, app_handle: App
         let seed = parse_field::<TransferSeed>(intent, "seed")?;
         let transfers = handle.try_state::<TransferRegistry>();
         apply_client_seed(&store, transfers.as_deref(), &seed, now_ms());
+        let persist = handle.try_state::<crate::files::transfer::TransferPersistenceManager>();
+        persist_seed_group(persist.as_deref(), &seed);
         Ok(publish_transfers(projector, &store))
     });
 
