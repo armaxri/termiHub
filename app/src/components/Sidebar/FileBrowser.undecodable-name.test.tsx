@@ -8,6 +8,7 @@ import { createRoot, Root } from "react-dom/client";
 import { setupSettingsRegion } from "@/test/settingsRegionTestHarness";
 import { FileMenuItems, fileRowAccessibleName } from "./FileBrowser";
 import { OpenTestMenu } from "@/test/OpenTestMenu";
+import { openCopyAsText } from "@/test/fileBrowserMenu";
 import type { FileEntry } from "@/types/connection";
 
 setupSettingsRegion();
@@ -53,7 +54,8 @@ describe("FileMenuItems — name that is not valid UTF-8 (#7735)", () => {
     container.remove();
   });
 
-  function renderMenu(entry: FileEntry) {
+  /** Render the menu with its "Copy as text" submenu open (#8933). */
+  async function renderMenu(entry: FileEntry) {
     const onContextAction = vi.fn();
     act(() => {
       root.render(
@@ -73,17 +75,20 @@ describe("FileMenuItems — name that is not valid UTF-8 (#7735)", () => {
         </OpenTestMenu>
       );
     });
+    await openCopyAsText();
     return onContextAction;
   }
 
+  // The submenu renders outside the container, so look in the whole document.
   const item = (id: string) =>
-    container.querySelector<HTMLElement>(`[data-testid="file-menu-${id}"]`);
+    document.querySelector<HTMLElement>(`[data-testid="file-menu-${id}"]`);
   const note = () => container.querySelector('[data-testid="undecodable-name-menu-note"]');
 
-  it("says why and disables every action that addresses the entry", () => {
-    const onContextAction = renderMenu({ ...base, undecodableName: true });
+  it("says why and disables every action that addresses the entry", async () => {
+    const onContextAction = await renderMenu({ ...base, undecodableName: true });
     expect(note()?.textContent).toContain("not valid text (UTF-8)");
     for (const id of ADDRESSING) {
+      expect(item(id), id).not.toBeNull();
       expect(item(id)?.getAttribute("data-disabled"), id).not.toBeNull();
     }
     expect(item("copy-name")?.getAttribute("data-disabled")).toBeNull();
@@ -91,8 +96,12 @@ describe("FileMenuItems — name that is not valid UTF-8 (#7735)", () => {
     expect(onContextAction).toHaveBeenCalledWith(expect.anything(), "copyName");
   });
 
-  it("enables every action that works by the raw path (#7824, #7842)", () => {
-    const onContextAction = renderMenu({ ...base, undecodableName: true, rawPath: "Y2Fm6S50eHQ" });
+  it("enables every action that works by the raw path (#7824, #7842)", async () => {
+    const onContextAction = await renderMenu({
+      ...base,
+      undecodableName: true,
+      rawPath: "Y2Fm6S50eHQ",
+    });
     expect(note()?.textContent).toContain("its path can't be copied");
     const textOnly = ["vscode", "copy-path", "symlink"];
     for (const id of ADDRESSING) {
@@ -104,8 +113,8 @@ describe("FileMenuItems — name that is not valid UTF-8 (#7735)", () => {
     expect(onContextAction).toHaveBeenCalledWith(expect.anything(), "edit");
   });
 
-  it("explains the limits on an item inside a raw folder (#7842)", () => {
-    renderMenu({ ...base, name: "notes.txt", path: "\u0000raw:L2Mv6S9ub3Rlcy50eHQ" });
+  it("explains the limits on an item inside a raw folder (#7842)", async () => {
+    await renderMenu({ ...base, name: "notes.txt", path: "\u0000raw:L2Mv6S9ub3Rlcy50eHQ" });
     // The note names the folder to rename (#7868).
     expect(note()?.textContent).toContain("The folder “\uFFFD” above this item");
     expect(note()?.textContent).toContain("Rename “\uFFFD” to valid text");
@@ -113,8 +122,8 @@ describe("FileMenuItems — name that is not valid UTF-8 (#7735)", () => {
     expect(item("copy")?.getAttribute("data-disabled")).toBeNull();
   });
 
-  it("leaves a real name with U+FFFD alone when it is not flagged", () => {
-    renderMenu(base);
+  it("leaves a real name with U+FFFD alone when it is not flagged", async () => {
+    await renderMenu(base);
     expect(note()).toBeNull();
     for (const id of ADDRESSING) {
       expect(item(id)?.getAttribute("data-disabled"), id).toBeNull();

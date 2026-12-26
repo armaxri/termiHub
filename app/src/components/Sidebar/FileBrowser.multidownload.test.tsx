@@ -224,14 +224,15 @@ describe("FileBrowser — multi-download", () => {
     await vi.waitFor(() => expect(copies()).toEqual(["/home/sub -> /downloads/sub"]));
   });
 
-  it("offers Download… on a folder's own menu, through the same folder picker", async () => {
+  it("offers Save a copy… on a local folder's own menu, through the same folder picker", async () => {
     listings();
     await renderLocal();
     await act(async () => {
       row("sub").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
     });
     const item = q("context-file-download");
-    expect(item.textContent).toContain("Download…");
+    // A local folder is saved as a copy (#8933).
+    expect(item.textContent).toContain("Save a copy…");
     await act(async () => {
       item.click();
     });

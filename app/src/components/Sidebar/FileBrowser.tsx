@@ -41,6 +41,9 @@ import {
   ContextMenuTrigger,
   MenuItem,
   MenuSeparator,
+  MenuSub,
+  MenuSubContent,
+  MenuSubTrigger,
   useMenuAfterClose,
 } from "@/components/ui";
 import { TransferSummaryChip } from "@/components/TransferQueue";
@@ -334,13 +337,15 @@ export function FileMenuItems({
           testIdPrefix={testIdPrefix}
         />
       )}
-      {/* A file opens Save as; a folder asks for a target folder (#8801). */}
+      {/* A file opens Save as; a folder asks for a target folder (#8801). A
+          local entry is already on this computer, so it is saved as a copy,
+          in the editor's words (#8933). */}
       <MenuItem
         disabled={blocked("download")}
         onSelect={() => onContextAction(entry, "download")}
         data-testid={`${testIdPrefix}-download`}
       >
-        <Download size={ICON_SIZE.sm} /> Download…
+        <Download size={ICON_SIZE.sm} /> {local ? "Save a copy…" : "Download…"}
       </MenuItem>
       {!entry.isDirectory && (
         <MenuItem
@@ -360,6 +365,17 @@ export function FileMenuItems({
           <CodeXml size={ICON_SIZE.sm} /> Open in VS Code
         </MenuItem>
       )}
+      {/* A local file is opened with its app from its folder (#8933): the
+          folder rows' item, worded for the platform. */}
+      {!entry.isDirectory && local && (
+        <MenuItem
+          disabled={blocked("openInExplorer")}
+          onSelect={() => onContextAction(entry, "openInExplorer")}
+          data-testid={`${testIdPrefix}-open-in-explorer`}
+        >
+          <ExternalLink size={ICON_SIZE.sm} /> {fileManagerActionLabel()}
+        </MenuItem>
+      )}
       <MenuSeparator />
       <MenuItem
         disabled={blocked("copy")}
@@ -377,14 +393,19 @@ export function FileMenuItems({
       >
         <Scissors size={ICON_SIZE.sm} /> Cut
       </MenuItem>
-      <MenuItem
-        disabled={!hasClipboard || changesBlocked}
-        onSelect={onPaste}
-        shortcut={fileListShortcut("paste")}
-        data-testid={`${testIdPrefix}-paste`}
-      >
-        <ClipboardPaste size={ICON_SIZE.sm} /> Paste
-      </MenuItem>
+      {/* Paste shows only when there is something to paste (#8933), as a
+          context menu hides what it cannot do: the menu stays short enough
+          to show Delete at 800x600. */}
+      {hasClipboard && (
+        <MenuItem
+          disabled={changesBlocked}
+          onSelect={onPaste}
+          shortcut={fileListShortcut("paste")}
+          data-testid={`${testIdPrefix}-paste`}
+        >
+          <ClipboardPaste size={ICON_SIZE.sm} /> Paste
+        </MenuItem>
+      )}
       <MenuItem
         disabled={changesBlocked || blocked("moveTo")}
         onSelect={() => onContextAction(entry, "moveTo")}
@@ -399,15 +420,27 @@ export function FileMenuItems({
       >
         <MEANING_ICONS.duplicate size={ICON_SIZE.sm} /> Copy to…
       </MenuItem>
-      <CopyNameMenuItem
-        onSelect={() => onContextAction(entry, "copyName")}
-        testIdPrefix={testIdPrefix}
-      />
-      <CopyPathMenuItem
-        entry={entry}
-        onSelect={() => onContextAction(entry, "copyPath")}
-        testIdPrefix={testIdPrefix}
-      />
+      {/* Copy name and Copy path share one row (#8933), so the menu fits the
+          minimum window with Delete in view. */}
+      <MenuSub>
+        <MenuSubTrigger
+          icon={<MEANING_ICONS.copyName size={ICON_SIZE.sm} />}
+          data-testid={`${testIdPrefix}-copy-text`}
+        >
+          Copy as text
+        </MenuSubTrigger>
+        <MenuSubContent sideOffset={4} data-testid={`${testIdPrefix}-copy-text-menu`}>
+          <CopyNameMenuItem
+            onSelect={() => onContextAction(entry, "copyName")}
+            testIdPrefix={testIdPrefix}
+          />
+          <CopyPathMenuItem
+            entry={entry}
+            onSelect={() => onContextAction(entry, "copyPath")}
+            testIdPrefix={testIdPrefix}
+          />
+        </MenuSubContent>
+      </MenuSub>
       <MenuSeparator />
       <MenuItem
         disabled={changesBlocked || blocked("rename")}
@@ -590,7 +623,7 @@ export function MultiSelectMenuItems({
       </MenuItem>
       <MenuSeparator />
       <MenuItem onSelect={() => onAction("download")} data-testid="multi-select-download">
-        <Download size={ICON_SIZE.sm} /> Download… ({count} items)
+        <Download size={ICON_SIZE.sm} /> {local ? "Save a copy…" : "Download…"} ({count} items)
       </MenuItem>
       <MenuSeparator />
       <DeleteMenuItems
@@ -1599,7 +1632,12 @@ export function FileBrowser() {
           });
           break;
         case "openInExplorer":
-          // Local-only: open the OS-native file manager at this folder.
+          // Local-only: open the OS-native file manager at this folder, or at
+          // a file's folder so it can be opened with its app (#8933).
+          if (!entry.isDirectory) {
+            void showFileInFolder(entry.path, entry.name);
+            break;
+          }
           localOpenFolder(entry.path).catch((err: unknown) => {
             frontendLog("file_browser", `Open in file manager failed: ${errorMessage(err)}`);
             toast.failure({
