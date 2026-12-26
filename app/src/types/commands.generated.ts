@@ -174,6 +174,7 @@ import type { SshKnownHostsReplacePreview } from "@/types/generated/SshKnownHost
 import type { SshNegotiatedAlgorithms } from "@/types/generated/SshNegotiatedAlgorithms";
 import type { SshTrustedHost } from "@/types/generated/SshTrustedHost";
 import type { StoredConnectionSecrets } from "@/types/generated/StoredConnectionSecrets";
+import type { TestConnectionOutcome } from "@/types/generated/TestConnectionOutcome";
 import type { TrashReceipt } from "@/types/generated/TrashReceipt";
 import type { TrustedPublisher } from "@/types/generated/TrustedPublisher";
 import type { UpdateInfo } from "@/types/generated/UpdateInfo";
@@ -1262,7 +1263,7 @@ export interface Commands {
       connectId: null | string;
       reviewCert: boolean;
     };
-    result: unknown;
+    result: undefined | null | TestConnectionOutcome;
   };
   test_connection_cert_decision: {
     args: { connectId: string; accept: boolean; remember: boolean };

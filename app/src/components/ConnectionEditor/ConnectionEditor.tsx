@@ -2067,17 +2067,19 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     });
     try {
       // An SSH host-key prompt of the test names the connection (#5943).
-      await testTerminal(config, connectId, {
+      const outcome = await testTerminal(config, connectId, {
         reviewCert: unlistenCertPrompt !== null,
         connectionName: name,
       });
-      // A jump host that references a saved connection is named by it (#8889).
+      // A jump host that references a saved connection is named by it (#8889);
+      // an RDP line reads the security the server negotiated (#9119).
       setTestReached(
         testReachedText(
           selectedType,
           connSettings,
           name,
-          (id) => connections.find((c) => c.id === id)?.name
+          (id) => connections.find((c) => c.id === id)?.name,
+          outcome
         )
       );
       setTestFailure(null);
