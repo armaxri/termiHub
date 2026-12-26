@@ -181,6 +181,34 @@ describe("notification history (#6904)", () => {
     expect(getToastHistory().open).toBe(false);
   });
 
+  it("keeps the entries the bell counted as fresh when the panel opens, until it opens again (#9232)", () => {
+    toast.error("Seen");
+    vi.mocked(document.hasFocus).mockReturnValue(false);
+    toast.error("Missed 1");
+    toast.success("Missed 2");
+    vi.mocked(document.hasFocus).mockReturnValue(true);
+    const counted = getToastHistory().missed;
+    openNotificationHistory();
+    const fresh = entries().filter((e) => e.fresh);
+    expect(fresh.map((e) => e.message)).toEqual(["Missed 2", "Missed 1"]);
+    expect(fresh).toHaveLength(counted);
+    // Opening it again while open keeps the marks.
+    openNotificationHistory();
+    expect(entries().filter((e) => e.fresh)).toHaveLength(counted);
+    closeNotificationHistory();
+    openNotificationHistory();
+    expect(entries().filter((e) => e.fresh)).toHaveLength(0);
+  });
+
+  it("clears only the entries the caller does not keep (#9232)", () => {
+    toast.error("Couldn't connect", { action: { label: "Retry", onClick: vi.fn() } });
+    toast.error("Couldn't save");
+    clearToastHistory((e) => e.action !== undefined);
+    expect(entries().map((e) => e.message)).toEqual(["Couldn't connect"]);
+    clearToastHistory();
+    expect(entries()).toHaveLength(0);
+  });
+
   it("records details as lines, and the toast's link and decline (#9109)", () => {
     const show = { label: "Show", onClick: vi.fn() };
     const undo = { label: "Undo", onClick: vi.fn() };
