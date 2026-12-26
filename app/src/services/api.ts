@@ -844,6 +844,15 @@ export async function quitRequestReason(): Promise<QuitReason> {
 }
 
 /**
+ * The window that shows the one quit dialog of the pending quit or restart
+ * (#9150), or `null` while nothing is pending. Every other window sends it
+ * what it would lose instead of raising a dialog of its own.
+ */
+export async function quitLeadWindow(): Promise<string | null> {
+  return await invoke<string | null>("quit_lead_window");
+}
+
+/**
  * Ask every window whether termiHub may restart for `reason` (#8569), with the
  * question a quit asks. Resolves `true` once every window agreed (at once when
  * nothing would be lost) and `false` when the user cancelled. It never
