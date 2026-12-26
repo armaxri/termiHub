@@ -606,6 +606,8 @@ class ConnectionsUi(HarnessMixin):
         self.driver.type("field-host", str(host))
         self.driver.type("field-port", str(port))
         if connect_timeout_secs is not None:
+            # The connect timeout lives in the collapsed Advanced group (#9102).
+            self.expand_form_group("advanced")
             self.driver.type("field-connectTimeoutSecs", str(connect_timeout_secs))
         if before_save is not None:
             before_save()
@@ -710,6 +712,8 @@ class ConnectionsUi(HarnessMixin):
                 lambda: self.driver.exists("field-autoReconnect"),
                 what="the Auto-reconnect toggle",
             )
+            # Auto-reconnect lives in the collapsed Advanced group (#9102).
+            self.expand_form_group("advanced")
             if self.driver.get_attribute("field-autoReconnect", "aria-checked") != "false":
                 self.driver.click("field-autoReconnect")
             self.wait(

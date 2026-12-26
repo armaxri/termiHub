@@ -68,6 +68,14 @@ The import lives under **Settings → Import & migration**. It always shows a pr
 
 ## Connection Types
 
+Every type's connection editor uses the same groups, in the same order, so a setting sits in the
+same place whatever the type: **Connection** (what to connect to: host and port, the serial port,
+the container, the shell or the WSL distribution), **Authentication**, the **Jump host** section
+where the type has one, the type's own options (such as **Telnet options**, **RDP options**,
+**Line settings** or **Environment**), then the collapsed **Advanced** group with the connect
+timeout, keepalive, auto-reconnect and terminal type, and the collapsed **Proxy** group where the
+type can use one. The `${VAR}` hint sits once, at the first field that expands it.
+
 - **Local shell** — Opens a local terminal using an auto-detected shell (zsh, bash, sh on macOS/Linux; PowerShell, cmd, Git Bash on Windows). Select the shell in the connection editor. For a shell termiHub does not detect (tcsh, ksh, a shell under a custom prefix, a wrapper script), choose **Custom...** and type or choose its **Shell executable path**. **Settings → General → New terminal starts in** picks where it starts: **Folder of the current terminal** (the default) opens it in the folder of the local or WSL terminal you are in, when termiHub knows that folder; otherwise, and with **Home folder**, it starts in your home folder or in the active workspace's default directory, which always comes first for a local shell. A WSL terminal's folder only carries over to the same distribution. **Settings → General → Default shell** picks the shell **New terminal** opens: a detected shell or, on Windows, a WSL distribution (which opens as a WSL tab); a distribution that is no longer installed shows as "(not found)". To open another shell once, without changing the default, use the **▾** beside the toolbar's **+**, the **▾** beside an empty window's or empty panel's **New terminal**, **New ▾ → New terminal** in the Connections sidebar, or the command palette's **New terminal: …** entries (such as **New terminal: Fish**; type `fish`, `pwsh` or `ubuntu`). All of them list the same shells in the same order. The menus end with **Choose default shell…**, which opens **Settings → General → Default shell** with the setting focused. The Default shell's **Other shell…** option takes such a path the same way and warns when the file is missing, a folder or not executable. A connection's **Initial command** is typed once the shell waits at its prompt, never into a question an rc file asks during startup. bash and zsh from 5.1 announce their prompt by turning bracketed paste on; if you turned it off (`unset zle_bracketed_paste`, `set enable-bracketed-paste off`), the tab shows "Waiting for the shell prompt — initial command not sent yet" after about 10 seconds. Choose **Send now** to type the command at once, or **Hide** the notice to leave it unsent. termiHub never sends it on its own; the notice goes away by itself if the prompt appears and the command goes out. With **Command marks** on, the shell-integration setup waits for the same prompt, and the initial command waits for the marks it brings: the notice then reads "command marks and initial command not sent yet" (or "command marks not set up yet" without an initial command), and **Send now** types the setup, then the command. Older bash / zsh (before 5.1, such as macOS's `/bin/bash` 3.2) never type the setup blind either: if the startup files take longer than about 10 seconds, the same notice appears, and the setup still goes in by itself once the prompt shows.
 - **SSH** — Remote terminal via SSH. See [SSH configuration](ssh.md) for authentication, jump hosts, X11 forwarding, and SFTP details.
 - **Telnet** — Remote terminal via Telnet protocol. Configure host and port (default: 23). A console server behind a bastion is reached through the same **Jump host** section as SSH: one or more hops, each typed in or a saved SSH connection. See [Telnet](telnet.md) for jump hosts, window size, terminal type, and auto-login.
@@ -83,9 +91,10 @@ The import lives under **Settings → Import & migration**. It always shows a pr
 - **Remote agent** — Attach to a `termihub-agent` for background sessions on a headless server. Experimental; enable **Settings → General → Allow experimental features** to use it. An agent is not a connection type: you add it in its own **Remote agents** section (see [Set up a remote agent](#set-up-a-remote-agent)), then create connections on it. The agent hosts a subset of the connection types; see [Connection Types on a Remote Agent](#connection-types-on-a-remote-agent).
 
 **FTP / FTPS details.** Choose the **TLS mode**: **None (plain FTP)**, **Explicit (STARTTLS)** or
-**Implicit** (the port switches to 990). **Use anonymous login** hides the username and password.
-Under **Transfer**, pick passive or active mode, binary or ASCII transfers, an initial folder, the
-timeout and a keep-alive interval (0 turns it off). An FTP connection opens straight into the file
+**Implicit** (the port switches to 990), right under the host and port. **Use anonymous login**
+hides the username and password. Under **FTP options**, pick passive or active mode, binary or
+ASCII transfers and an initial folder; the collapsed **Advanced** group holds the connect timeout
+and a keep-alive interval (0 turns it off). An FTP connection opens straight into the file
 browser; it has no terminal. Before a plain-FTP connect, an **Insecure connection** dialog says
 that the username, password and files travel in cleartext: choose **Connect anyway**, or tick
 **Don't warn again for this connection**.
@@ -262,8 +271,9 @@ problem, the Files button carries a warning triangle.
   **Image** and **Files**. **Send … to remote** moves data from this computer to the remote;
   **Copy … to this computer** moves it the other way. When the remote copies new text while you
   edit the box, **Use it** puts that text in the box.
-- **Auto-reconnect** — after an unexpected drop, termiHub retries up to 10 times with a growing
-  delay, then offers **Reconnect**.
+- **Auto-reconnect** (in the editor's collapsed **Advanced** group, with the connect timeout) —
+  after an unexpected drop, termiHub retries up to 10 times with a growing delay, then offers
+  **Reconnect**.
 - **RDP options** — **Domain**, **Security** (**Auto**, **NLA (CredSSP)** or **TLS**), colour
   depth, **Redirect audio output**, **Redirect a local drive** (a shared folder, with a drive
   name), **Receive clipboard files** (into that shared folder) and **Paste local files into

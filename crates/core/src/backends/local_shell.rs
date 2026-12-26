@@ -14,11 +14,12 @@ use std::sync::{Arc, Mutex};
 use tracing::{debug, info, warn};
 
 use crate::config::{home_directory, ShellConfig};
+use crate::connection::editor_skeleton::{environment_group, options_group, EditorSkeleton};
 use crate::connection::shared_fields;
 use crate::connection::{
     Capabilities, Condition, ConnectionType, DirectoryFallback, FieldType, FilePathKind,
     GatedSetup, OutputReceiver, OutputSender, PromptProbe, SelectOption, SettingsField,
-    SettingsGroup, SettingsSchema,
+    SettingsSchema,
 };
 use crate::errors::SessionError;
 use crate::files::{FileBrowser, LocalFileBrowser};
@@ -641,13 +642,10 @@ pub fn local_shell_settings_schema(
         description: None,
     });
 
-    SettingsSchema {
-        groups: vec![
-            SettingsGroup {
-                collapsed: false,
-                key: "shell".to_string(),
-                label: "Shell".to_string(),
-                fields: vec![
+    // The shared editor skeleton (#9102): the shell to run is the
+    // connection target; where and how it starts are Shell options.
+    EditorSkeleton {
+        connection: vec![
                     SettingsField {
                         key: "shell".to_string(),
                         label: "Shell".to_string(),
@@ -683,6 +681,12 @@ pub fn local_shell_settings_schema(
                             ..Default::default()
                         }),
                     },
+                    ],
+        options: vec![
+            options_group(
+                "shell",
+                "Shell",
+                vec![
                     shared_fields::starting_directory("startingDirectory"),
                     SettingsField {
                         key: "initialCommand".to_string(),
@@ -738,15 +742,12 @@ pub fn local_shell_settings_schema(
                         visible_when: None,
                     },
                 ],
-            },
-            SettingsGroup {
-                collapsed: false,
-                key: "environment".to_string(),
-                label: "Environment".to_string(),
-                fields: vec![shared_fields::environment_variables("envVars")],
-            },
+            ),
+            environment_group(vec![shared_fields::environment_variables("envVars")]),
         ],
+        ..Default::default()
     }
+    .into_schema()
 }
 
 #[async_trait::async_trait]
@@ -1878,8 +1879,11 @@ mod tests {
     fn schema_has_starting_directory() {
         let shell = LocalShell::new();
         let schema = shell.settings_schema();
-        let fields = &schema.groups[0].fields;
-        let dir_field = fields.iter().find(|f| f.key == "startingDirectory");
+        let dir_field = schema
+            .groups
+            .iter()
+            .flat_map(|g| g.fields.iter())
+            .find(|f| f.key == "startingDirectory");
         assert!(dir_field.is_some());
         let f = dir_field.unwrap();
         assert!(!f.required);
@@ -1891,8 +1895,11 @@ mod tests {
     fn schema_has_initial_command() {
         let shell = LocalShell::new();
         let schema = shell.settings_schema();
-        let fields = &schema.groups[0].fields;
-        let cmd_field = fields.iter().find(|f| f.key == "initialCommand");
+        let cmd_field = schema
+            .groups
+            .iter()
+            .flat_map(|g| g.fields.iter())
+            .find(|f| f.key == "initialCommand");
         assert!(cmd_field.is_some());
         let f = cmd_field.unwrap();
         assert!(!f.required);

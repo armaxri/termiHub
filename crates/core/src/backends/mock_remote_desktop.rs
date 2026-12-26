@@ -396,7 +396,7 @@ impl ConnectionType for MockRemoteDesktop {
         // The mock renders the shared field base only — it is the reference for
         // the seam a real protocol backend layers its extra group onto.
         SettingsSchema {
-            groups: crate::connection::shared_field_base(5900),
+            groups: crate::connection::shared_field_base(5900).into_groups(),
         }
     }
 
@@ -713,7 +713,13 @@ mod tests {
         let keys: Vec<&str> = schema.groups.iter().map(|g| g.key.as_str()).collect();
         assert_eq!(
             keys,
-            vec!["connection", "authentication", "display", "features"]
+            vec![
+                "connection",
+                "authentication",
+                "display",
+                "features",
+                "advanced"
+            ]
         );
     }
 
