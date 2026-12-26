@@ -1108,15 +1108,18 @@ async fn local_space_refusal(work: &std::path::Path, needed: u64) -> Option<Stri
 
 /// A transfer refused before it starts because the rest of it cannot fit on
 /// this computer (#9200); its typed cause is `disk_full` on the local side.
+#[cfg(any(feature = "docker", feature = "ftp", feature = "local-transfer"))]
 #[derive(Debug)]
 struct NoLocalSpace(String);
 
+#[cfg(any(feature = "docker", feature = "ftp", feature = "local-transfer"))]
 impl Display for NoLocalSpace {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.0)
     }
 }
 
+#[cfg(any(feature = "docker", feature = "ftp", feature = "local-transfer"))]
 impl AttemptFailure for NoLocalSpace {
     fn failure(&self) -> TransferFailure {
         TransferFailure::new(
@@ -1136,6 +1139,7 @@ impl AttemptFailure for NoLocalSpace {
 /// the typed `disk_full` cause (a full disk is not retried), or it was
 /// cancelled during the check. An unknown size, an unknown free space or a
 /// check that does not answer in time lets the attempt run.
+#[cfg(any(feature = "docker", feature = "ftp", feature = "local-transfer"))]
 pub(super) async fn refuse_short_local_space(
     work: Option<std::path::PathBuf>,
     cursor: &ResumeCursor,
