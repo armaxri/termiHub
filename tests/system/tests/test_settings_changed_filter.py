@@ -15,14 +15,24 @@ which is the reset path under test as well, so the list it grades holds only
 what the test changed. Resetting the update check turns it back on, so the
 suite points the update client at a loopback feed: the frontend's startup
 check, a few seconds after launch, must not reach GitHub.
+
+The second test drives the **Changed · N** chip, **Reset this page** and the
+per-setting **Reset to default** with their Undo (#8922, feature #8912): one
+Terminal setting and one keyboard shortcut are changed, the chip counts both
+and lists both, the page reset and its Undo round-trip the setting through
+``settings.json``, and a field's reset leaves the focus on the field's control
+and offers its own Undo.
 """
 
 from __future__ import annotations
+
+import time
 
 import pytest
 
 from termihub_harness import SettingsUi, SystemTest
 from termihub_harness.release_feed import HTTP_BASE_ENV, ReleaseFeed
+from termihub_harness.product_run.keyboard_shortcuts import CHORD_WINDOW_S
 from termihub_harness.ui.settings import SETTINGS_REGION
 
 pytestmark = pytest.mark.integration
@@ -54,6 +64,22 @@ UNCHANGED_CONTROLS = (
 )
 
 EVERY_DEFAULT = "Every setting is at its default."
+
+CHIP = "settings-changed-chip"
+PAGE_RESET = "settings-page-reset"
+PAGE_RESET_UNDO = "settings-page-reset-undo-toast-undo"
+SETTING_RESET_UNDO = "settings-reset-undo-toast-undo"
+
+#: The shortcut the chip test rebinds, and the unbound chord it records
+#: (terminal-safe: it has modifiers), as ``test_terminal_leave_keys`` does.
+SHORTCUT_ACTION = "focus-next-region-anywhere"
+SHORTCUT_KEY = ("j", {"ctrl": True, "alt": True})
+SHORTCUT_LABEL = "Ctrl+Alt+J"  # unbound: the chord this test records
+
+
+def chip_label(count: int) -> str:
+    """The Changed chip's text for ``count`` changes (``SettingsSearch.tsx``)."""
+    return f"Changed \u00b7 {count}"
 
 
 class TestSettingsChangedFilter(SettingsUi, SystemTest):
@@ -147,3 +173,142 @@ class TestSettingsChangedFilter(SettingsUi, SystemTest):
             what=f"the changed search to say {EVERY_DEFAULT!r} again",
         )
         self._search("")
+
+    # ── the Changed chip, Reset this page and Reset to default (#8922) ───────
+    def _clear_harness_seeded(self) -> None:
+        """Reset the harness profile's non-defaults, so the chip counts only ours."""
+        self._search("changed")
+        self._announced_or_empty()
+        for reset in HARNESS_SEEDED:
+            if self.driver.exists(reset):
+                self._reset(reset)
+        self._search("")
+
+    def _announced_or_empty(self) -> None:
+        """Wait until the changed search rendered: results or the empty state."""
+        self.wait(
+            lambda: self.driver.exists(NO_RESULTS)
+            or self.driver.exists("settings-shortcut-results")
+            or any(self.driver.exists(reset) for reset in HARNESS_SEEDED),
+            what="the changed search to show its results",
+        )
+
+    def _chip_reads(self, count: int) -> None:
+        label = chip_label(count)
+        self.wait(
+            lambda: (self.driver.get_text(CHIP) or "").strip() == label,
+            what=f"the Changed chip to read {label!r}",
+        )
+
+    def _combine_emoji(self) -> tuple[object, object]:
+        """``combineEmoji`` in the settings region and in ``settings.json``."""
+        key = SWITCH[2]
+        return (
+            self.projection_region_cache(SETTINGS_REGION).get(key),
+            self.persisted_settings().get(key),
+        )
+
+    def _wait_combine_emoji(self, on: bool, what: str) -> None:
+        """Wait until the region and the file both hold ``on`` (off = unset or False)."""
+
+        def holds() -> bool:
+            region, saved = self._combine_emoji()
+            return (region is True) == on and (saved is True) == on
+
+        self.wait(holds, what=what)
+
+    def _rebind_shortcut(self) -> None:
+        self._search("")
+        self.open_settings_category("keyboard")
+        keys = f"keybinding-keys-{SHORTCUT_ACTION}"
+        self.wait(lambda: self.driver.exists(keys), what=f"the {SHORTCUT_ACTION} row")
+        key, mods = SHORTCUT_KEY
+        self.driver.click(f"keybinding-change-{SHORTCUT_ACTION}")
+        time.sleep(0.2)
+        self.driver.press_key(key, f"keybinding-binding-{SHORTCUT_ACTION}", **mods)
+        time.sleep(CHORD_WINDOW_S)
+        self.wait(
+            lambda: self.driver.get_text(keys).strip() == SHORTCUT_LABEL,
+            what=f"{SHORTCUT_ACTION} to read {SHORTCUT_LABEL}",
+        )
+
+    def _restore_defaults(self) -> None:
+        """Put the shortcut and the switch back (best effort, never masks a failure)."""
+        try:
+            self.dismiss_modals()
+            self._search("")
+            self.open_settings_category("keyboard")
+            reset = f"keybinding-reset-{SHORTCUT_ACTION}"
+            if self.driver.exists(reset):
+                self.driver.click(reset)
+            category, switch, key, _ = SWITCH
+            self.set_setting_toggle(category, switch, key=key, on=False)
+        except Exception:  # noqa: BLE001 - cleanup must not mask the failure
+            pass
+
+    def test_changed_chip_page_reset_and_setting_reset_offer_undo(self):
+        self.open_settings_tab()
+        self._clear_harness_seeded()
+        self._chip_reads(0)
+        category, switch, switch_key, _ = SWITCH
+        try:
+            # One Terminal setting and one keyboard shortcut away from default.
+            self.set_setting_toggle(category, switch, key=switch_key, on=True)
+            self._rebind_shortcut()
+            self._chip_reads(2)
+
+            # The chip turns the changed filter on and lists both: the setting
+            # with its Reset to default, the shortcut as a shortcut result.
+            self.driver.click(CHIP)
+            self.wait(
+                lambda: self.driver.get_attribute(CHIP, "aria-pressed") == "true",
+                what="the Changed chip to be pressed",
+            )
+            self.wait(
+                lambda: self.driver.exists(f"{switch}-reset")
+                and self.driver.exists(f"settings-shortcut-result-{SHORTCUT_ACTION}"),
+                what="the changed setting and the changed shortcut in the list",
+            )
+            self.delay4user(2, reason="the Changed chip lists the setting and the shortcut")
+            self.driver.click(CHIP)
+            self.wait(
+                lambda: self.driver.get_attribute(CHIP, "aria-pressed") == "false",
+                what="the Changed chip to be released",
+            )
+
+            # Reset this page: the Terminal setting goes back to its default in
+            # settings.json, the shortcut (another page) stays changed.
+            self.open_settings_category(category)
+            self.wait(lambda: self.driver.exists(PAGE_RESET), what="Reset this page")
+            assert "(1 changed)" in self.driver.get_text(PAGE_RESET)
+            self.driver.click(PAGE_RESET)
+            self._wait_combine_emoji(False, "Reset this page to save combineEmoji at default")
+            self.wait(
+                lambda: not self.driver.exists(PAGE_RESET),
+                what="Reset this page to go once nothing on the page is changed",
+            )
+            self._chip_reads(1)
+
+            # Its Undo brings the setting back.
+            self.wait(lambda: self.driver.exists(PAGE_RESET_UNDO), what="the page reset's Undo")
+            self.driver.click(PAGE_RESET_UNDO)
+            self._wait_combine_emoji(True, "the page reset's Undo to save combineEmoji again")
+            self._chip_reads(2)
+            self.delay4user(2, reason="Undo brought the page's setting back")
+
+            # A field's Reset to default keeps the focus on the field's control
+            # (the reset button goes away) and offers its own Undo.
+            reset = f"{switch}-reset"
+            self.wait(lambda: self.driver.exists(reset), what=f"the {reset} button")
+            self.driver.click(reset)
+            self._wait_combine_emoji(False, "Reset to default to save combineEmoji at default")
+            self.wait(
+                lambda: self.driver.get_focused() == switch,
+                what=f"the focus on {switch} after its reset",
+            )
+            self.wait(lambda: self.driver.exists(SETTING_RESET_UNDO), what="the reset's Undo")
+            self.driver.click(SETTING_RESET_UNDO)
+            self._wait_combine_emoji(True, "the reset's Undo to save combineEmoji again")
+            self.delay4user(2, reason="Undo brought the setting back")
+        finally:
+            self._restore_defaults()
