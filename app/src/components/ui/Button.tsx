@@ -1,6 +1,7 @@
 import React, { forwardRef, useCallback, useEffect, useRef, useState } from "react";
 import { frontendLog } from "@/utils/frontendLog";
 import { toast } from "./Toast/toast";
+import { ExternalMark, opensInBrowserLabel } from "./ExternalMark";
 import "./ui.css";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { clock } from "@/utils/clock";
@@ -99,6 +100,14 @@ export interface ButtonProps extends Omit<
    * first), or the result shows elsewhere.
    */
   successFlash?: boolean;
+  /**
+   * The action opens a page in the browser (#9112): draws the shared trailing
+   * {@link ExternalMark} and adds "(opens in browser)" to the accessible name.
+   * A caller's `aria-label` gets the words appended. Every Button whose click
+   * leaves the app sets it — the
+   * `externalLink.guard.test.ts` guard enforces that.
+   */
+  opensExternal?: boolean;
   /** Test hook forwarded to the DOM node. */
   "data-testid"?: string;
 }
@@ -143,6 +152,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     pendingLabel,
     errorToast = true,
     successFlash = true,
+    opensExternal = false,
     disabled,
     ...rest
   },
@@ -290,6 +300,8 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       disabled={disabled || pending}
       aria-busy={pending || undefined}
       {...rest}
+      // A caller's own accessible name gets the browser cue too (#9112).
+      aria-label={opensExternal && ariaLabel ? opensInBrowserLabel(ariaLabel) : ariaLabel}
     >
       {pending ? (
         <span className="ui-btn__spinner motion-essential-spinner" aria-hidden />
@@ -297,6 +309,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
         <span className="ui-btn__icon">{icon}</span>
       ) : null}
       {pending ? pendingText : children}
+      {opensExternal ? <ExternalMark withText={!ariaLabel && !ariaLabelledby} /> : null}
     </button>
   );
 });

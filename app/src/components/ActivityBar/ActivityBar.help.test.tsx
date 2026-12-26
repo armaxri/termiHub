@@ -95,6 +95,17 @@ describe("gear menu Help group (#6900)", () => {
     expect(item("settings-menu-release-notes")?.textContent).toContain("Release notes for v0.3.0");
   });
 
+  it("marks Documentation and Release notes as opening the browser (#9112)", async () => {
+    await openSettingsMenu();
+    for (const id of ["settings-menu-docs", "settings-menu-release-notes"]) {
+      expect(item(id)?.querySelector("[data-testid='external-mark']"), id).not.toBeNull();
+      expect(item(id)?.textContent).toContain("(opens in browser)");
+    }
+    for (const id of ["settings-menu-log-viewer", "settings-menu-report-problem"]) {
+      expect(item(id)?.querySelector("[data-testid='external-mark']"), id).toBeNull();
+    }
+  });
+
   it("opens the documentation in the browser", async () => {
     await openSettingsMenu();
     await act(async () => {

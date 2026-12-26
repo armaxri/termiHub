@@ -314,6 +314,13 @@ import of a type's glyph.
 | Restart, Reset to default and Reload (a session, plugin, service, monitor or app update; a setting, layout or zoom; a crashed window or a changed file; "Set up again")                           | `rotate-ccw`                                     | direct import, listed in the guard |
 | Run again, a past run once more: a History run's Run again… in its details and row menu, a network tool's Re-run (#8585)                                                                          | `rotate-ccw`                                     | `MEANING_ICONS.runAgain`           |
 
+An action that opens a page in the browser says so one way (#9112): it keeps its leading subject
+glyph and sets `opensExternal` on `Button` or `MenuItem`, which draws the shared `ExternalMark`, a
+small trailing `arrow-up-right` after the label, and adds "(opens in browser)" to the accessible
+name. No surface draws its own external glyph: `external-link` stays the move-to-new-window and
+open-in-file-manager glyph. `components/ui/externalLink.guard.test.ts` fails when a Button or menu
+row whose click reaches a browser opener does not set `opensExternal`.
+
 The first steps a new user is offered (New connection, New terminal, Import from another tool and
 Restore from backup) have one label and one glyph, defined once in `FIRST_STEP_ACTIONS`
 (`utils/firstStepActions.ts`). The start screen, the Connections empty state and "New" menu, the

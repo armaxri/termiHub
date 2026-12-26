@@ -100,7 +100,9 @@ describe("SerialAdvisoryStrip (#7497)", () => {
     const text = strip()?.textContent ?? "";
     expect(text).toContain("ModemManager may swallow input right after connecting");
     expect(text).toContain("ModemManager runs on this computer and probes /dev/ttyUSB0");
-    expect(byId("serial-advisory-docs-btn")?.textContent).toBe("Show how to fix");
+    expect(byId("serial-advisory-docs-btn")?.textContent).toBe(
+      "Show how to fix (opens in browser)"
+    );
     expect(strip()?.dataset.variant).toBe("serial-advisory");
     // A live-session note, not taken for a disconnect notice.
     expect(container.querySelector('[data-testid="terminal-disconnect-overlay"]')).toBeNull();

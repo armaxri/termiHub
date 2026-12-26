@@ -54,6 +54,38 @@ describe("Button", () => {
     expect(btn.classList.contains(expectedClass)).toBe(true);
   });
 
+  it("draws the shared trailing browser marker for opensExternal (#9112)", () => {
+    render(
+      <>
+        <Button data-testid="ext" opensExternal>
+          Docs
+        </Button>
+        <Button data-testid="plain">Docs</Button>
+      </>
+    );
+    const ext = document.querySelector('[data-testid="ext"]') as HTMLButtonElement;
+    const mark = ext.querySelector('[data-testid="external-mark"]');
+    expect(mark).not.toBeNull();
+    expect(mark?.getAttribute("aria-hidden")).toBe("true");
+    // Trailing: after the label.
+    expect(ext.lastElementChild?.textContent).toBe(" (opens in browser)");
+    expect(ext.textContent).toBe("Docs (opens in browser)");
+    expect(
+      document.querySelector('[data-testid="plain"] [data-testid="external-mark"]')
+    ).toBeNull();
+  });
+
+  it("appends the browser cue to a caller's own aria-label (#9112)", () => {
+    render(
+      <Button data-testid="ext" opensExternal aria-label="Privacy notice">
+        Privacy
+      </Button>
+    );
+    const ext = document.querySelector('[data-testid="ext"]') as HTMLButtonElement;
+    expect(ext.getAttribute("aria-label")).toBe("Privacy notice (opens in browser)");
+    expect(ext.querySelector(".ui-visually-hidden")).toBeNull();
+  });
+
   it("applies the sm size modifier and omits it for md", () => {
     render(
       <Button data-testid="sm" size="sm">

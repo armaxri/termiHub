@@ -431,6 +431,8 @@ export function ServiceListItem({
             e.stopPropagation();
             return perform(run.id);
           }}
+          // The run control starts, stops or restarts it, so this stays false.
+          opensExternal={run.id === "openInBrowser"}
           onDoubleClick={(e) => e.stopPropagation()}
         />
       </Tooltip>
@@ -467,7 +469,7 @@ export function ServiceListItem({
         errorToast={false}
         onClick={(e) => {
           e.stopPropagation();
-          return perform("copyAddress");
+          return copyServiceAddress(address);
         }}
         onDoubleClick={(e) => e.stopPropagation()}
       />
@@ -531,6 +533,7 @@ export function ServiceListItem({
                     : undefined
                 }
                 onSelect={select}
+                opensExternal={action.id === "openInBrowser"}
                 {...testIds[action.id]}
               >
                 {action.label}

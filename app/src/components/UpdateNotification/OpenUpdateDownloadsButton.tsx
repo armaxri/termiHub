@@ -41,6 +41,7 @@ export function OpenUpdateDownloadsButton({
       variant={primary ? "primary" : "secondary"}
       size="sm"
       onClick={handleOpen}
+      opensExternal
       data-landmark-entry={landmarkEntry || undefined}
       data-testid={testId}
     >
