@@ -244,6 +244,27 @@
   border-color: color-mix(in srgb, var(--color-error) 50%, transparent);
 }
 
+/*
+ * Off with a reason (`ui-btn--off`, #9023): the Button's `disabledReason`. It
+ * is aria-disabled, so it keeps focus and pointer events and its tooltip can
+ * say why on hover and on keyboard focus, but it looks exactly like the
+ * natively disabled button above, not like the half-strength aria-disabled
+ * look: an off control looks the same whatever its implementation. The
+ * primary already shares one look in both (#6798).
+ */
+.ui-btn--off[aria-disabled="true"]:not([disabled]):not(.ui-btn--primary) {
+  background: var(--bg-tertiary);
+  color: var(--text-muted);
+  border-color: var(--border-primary);
+}
+.ui-btn--ghost.ui-btn--off[aria-disabled="true"]:not([disabled]),
+.ui-btn--link.ui-btn--off[aria-disabled="true"]:not([disabled]) {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-disabled);
+  cursor: default;
+}
+
 /* Async lifecycle: idle → pending (disabled + spinner) → success (brief). */
 .ui-btn--pending {
   cursor: progress;

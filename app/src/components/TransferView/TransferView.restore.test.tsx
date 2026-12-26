@@ -59,6 +59,7 @@ import { connectSavedConnection } from "@/utils/connectSavedConnection";
 import type { SavedConnection } from "@/types/connection";
 import type { TabContent, TransferViewMeta } from "@/types/terminal";
 import { TransferView } from "./TransferView";
+import { offReasonOf } from "@/test/offReason";
 
 setupConnectionsRegion();
 
@@ -265,10 +266,8 @@ describe("TransferView with no remote open (#7328)", () => {
     await act(async () => button.click());
     useAppStore.setState({ openConnectionEditorTab: original });
     expect(openConnectionEditorTab).toHaveBeenCalledWith("new");
-    // Off, the arrows say why in their names (#7547).
-    expect(q("transfer-view-copy-to-remote")?.getAttribute("aria-label")).toBe(
-      "Copy selected local items to the remote folder: Open a remote connection first"
-    );
+    // Off, the arrows say why as their description (#7547, #9023).
+    expect(offReasonOf(q("transfer-view-copy-to-remote"))).toBe("Open a remote connection first");
   });
 
   it("offers no new connection while saved connections can be connected", async () => {

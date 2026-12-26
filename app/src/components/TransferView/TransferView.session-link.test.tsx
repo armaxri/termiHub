@@ -49,6 +49,7 @@ import { useFileBookmarksStore } from "@/store/fileBookmarksStore";
 import { __emitSessionViewForTest, type ProjectedSessionLifecycle } from "@/store/sessionBridge";
 import type { TabContent } from "@/types/terminal";
 import { TransferView } from "./TransferView";
+import { offReasonOf } from "@/test/offReason";
 
 setupVirtualListSizing({
   listClass: "transfer-pane__list",
@@ -209,9 +210,7 @@ describe("TransferView remote pane on a dropped session (#8938)", () => {
     expect(q(`${PREFIX}-more-menu-note`)?.textContent).toBe(reason);
 
     for (const id of ["transfer-view-copy-to-remote", "transfer-view-copy-to-local"]) {
-      const button = q(id) as HTMLButtonElement;
-      expect(button.disabled, id).toBe(true);
-      expect(button.getAttribute("aria-label"), id).toContain(reason);
+      expect(offReasonOf(q(id)), id).toBe(reason);
     }
 
     // A key that reaches a change does nothing: F2 opens no rename field and
@@ -291,9 +290,7 @@ describe("TransferView remote pane on a dropped session (#8938)", () => {
     await act(async () => action.click());
     expect(startFreshShellForTab).toHaveBeenCalledWith(REMOTE_TAB);
 
-    const button = q("transfer-view-copy-to-remote") as HTMLButtonElement;
-    expect(button.disabled).toBe(true);
-    expect(button.getAttribute("aria-label")).toContain(
+    expect(offReasonOf(q("transfer-view-copy-to-remote"))).toBe(
       "The session on build.example.com can't be resumed. Start a new shell to make changes."
     );
   });
@@ -305,8 +302,6 @@ describe("TransferView remote pane on a dropped session (#8938)", () => {
     await lifecycle("connected");
     expect(q(`${PREFIX}-link-banner`)).toBeNull();
     expect(api.sessionListFiles.mock.calls.length).toBeGreaterThan(before);
-    expect(
-      (q("transfer-view-copy-to-local") as HTMLButtonElement).getAttribute("aria-label")
-    ).not.toContain("lost");
+    expect(offReasonOf(q("transfer-view-copy-to-local")) ?? "").not.toContain("lost");
   });
 });

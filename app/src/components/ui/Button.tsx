@@ -1,7 +1,8 @@
-import React, { forwardRef, useCallback, useEffect, useRef, useState } from "react";
+import React, { forwardRef, useCallback, useEffect, useId, useRef, useState } from "react";
 import { frontendLog } from "@/utils/frontendLog";
 import { toast } from "./Toast/toast";
 import { ExternalMark, opensInBrowserLabel } from "./ExternalMark";
+import { Tooltip, type TooltipProps } from "./Tooltip";
 import "./ui.css";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { clock } from "@/utils/clock";
@@ -108,6 +109,36 @@ export interface ButtonProps extends Omit<
    * `externalLink.guard.test.ts` guard enforces that.
    */
   opensExternal?: boolean;
+  /**
+   * Why the action is off (#9023), or `null` while it is on. Set, the button
+   * is "off with a reason": `aria-disabled` rather than native `disabled`, so
+   * it stays in the tab order; a click or Enter does nothing; the reason is its
+   * `aria-describedby` description and shows in its tooltip on hover and on
+   * keyboard focus. It looks exactly like a natively disabled button. Prefer it
+   * over a bare `disabled` whenever there is a reason to give. Passing `null`
+   * (rather than leaving it out) keeps the tooltip mounted while the button is
+   * on, so it shows {@link ButtonProps.tooltip} then.
+   */
+  disabledReason?: string | null;
+  /**
+   * The id (or space-separated ids) of an element already on screen that says
+   * why the button is off, e.g. a dialog's foot-note. Set, the button is off
+   * and its description points there instead of at a hidden copy of the
+   * reason. Given without {@link ButtonProps.disabledReason} or
+   * {@link ButtonProps.tooltip}, no tooltip is drawn, so the reason shows in
+   * one place.
+   */
+  disabledReasonId?: string;
+  /**
+   * The button's tooltip while it is on (e.g. "Next (Enter)"). Drawn by the
+   * button with its {@link ButtonProps.disabledReason}, which replaces it
+   * while the button is off: one tooltip, opened from the button itself.
+   */
+  tooltip?: React.ReactNode;
+  /** Side of the button the tooltip opens on. Defaults to `"top"`. */
+  tooltipSide?: TooltipProps["side"];
+  /** Test hook forwarded to the tooltip's content. */
+  tooltipTestId?: string;
   /** Test hook forwarded to the DOM node. */
   "data-testid"?: string;
 }
@@ -154,6 +185,12 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     successFlash = true,
     opensExternal = false,
     disabled,
+    disabledReason,
+    disabledReasonId,
+    tooltip,
+    tooltipSide = "top",
+    tooltipTestId,
+    "aria-describedby": callerDescribedBy,
     ...rest
   },
   ref
@@ -162,6 +199,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   const successTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mounted = useRef(true);
   const isSubmit = type === "submit";
+  // Off with a reason (#9023): reachable, inert, and saying why.
+  const off = !!disabledReason || disabledReasonId !== undefined;
+  const reasonNodeId = useId();
 
   // Internal handle to the DOM node, merged with the forwarded ref. The submit
   // bridge below needs it to reach the owning <form> and to re-dispatch a native
@@ -205,7 +245,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       // so it drives the SAME idle→pending→success lifecycle a click does,
       // gated by the button's disabled state (the single shared gate).
       event.preventDefault();
-      if (node.disabled) return;
+      if (node.disabled || node.getAttribute("aria-disabled") === "true") return;
       node.click();
     };
 
@@ -230,6 +270,11 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
 
   const handleClick = useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {
+      if (off) {
+        // Inert, like a disabled button: no action and no form submission.
+        event.preventDefault();
+        return;
+      }
       if (!onClick || asyncState === "pending") return;
 
       // A type="submit" Button drives its own lifecycle, so stop the native form
@@ -261,7 +306,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
         }
       );
     },
-    [onClick, asyncState, errorToast, successFlash, isSubmit]
+    [onClick, asyncState, errorToast, successFlash, isSubmit, off]
   );
 
   const pending = asyncState === "pending";
@@ -286,20 +331,34 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     fullWidth ? "ui-btn--full" : "",
     pending ? "ui-btn--pending" : "",
     success ? "ui-btn--success" : "",
+    off ? "ui-btn--off" : "",
     className ?? "",
   ]
     .filter(Boolean)
     .join(" ");
 
-  return (
+  // The reason's description: the caller's on-screen line, or a hidden copy
+  // of the tooltip's text (the tooltip itself only exists while it is open).
+  const reasonRef = disabledReasonId ?? (disabledReason ? reasonNodeId : undefined);
+  const describedIds = [off ? reasonRef : undefined, callerDescribedBy]
+    .join(" ")
+    .split(/\s+/)
+    .filter(Boolean);
+  const describedBy = [...new Set(describedIds)].join(" ") || undefined;
+
+  const button = (
     <button
       ref={setRef}
       type={type ?? "button"}
       className={classes}
       onClick={handleClick}
-      disabled={disabled || pending}
+      disabled={(disabled && !off) || pending}
       aria-busy={pending || undefined}
       {...rest}
+      aria-disabled={off ? true : rest["aria-disabled"]}
+      // Only when there is one: an explicit `undefined` would hide the
+      // description a wrapping tooltip gives while it is open.
+      {...(describedBy ? { "aria-describedby": describedBy } : {})}
       // A caller's own accessible name gets the browser cue too (#9112).
       aria-label={opensExternal && ariaLabel ? opensInBrowserLabel(ariaLabel) : ariaLabel}
     >
@@ -311,5 +370,29 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       {pending ? pendingText : children}
       {opensExternal ? <ExternalMark withText={!ariaLabel && !ariaLabelledby} /> : null}
     </button>
+  );
+
+  // The reason shown in a dialog's own line needs no tooltip; neither does a
+  // button that has neither a tooltip nor the reason prop.
+  if (tooltip === undefined && disabledReason === undefined) return button;
+  const tip = disabledReason || tooltip;
+  return (
+    <>
+      <Tooltip
+        content={tip}
+        side={tooltipSide}
+        data-testid={tooltipTestId}
+        // Held shut while there is nothing to say, so the tree (and focus)
+        // stays put when the reason comes and goes.
+        open={tip ? undefined : false}
+      >
+        {button}
+      </Tooltip>
+      {disabledReason && disabledReasonId === undefined ? (
+        <span id={reasonNodeId} hidden>
+          {disabledReason}
+        </span>
+      ) : null}
+    </>
   );
 });
