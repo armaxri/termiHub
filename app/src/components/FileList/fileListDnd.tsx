@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useState } from "react";
+import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import {
   pointerWithin,
   useDndMonitor,
@@ -120,17 +120,27 @@ export function FileDragSourceProvider({
  * hit-tests them with {@link fileDropDirAt} hands the folder down here, and
  * that folder's drop target draws the same move-into look.
  */
-const OsDropDirContext = createContext<string | null>(null);
+const OsDropDirContext = createContext<{ dir: string | null; refused: boolean | null }>({
+  dir: null,
+  refused: null,
+});
 
-/** Hands the folder an OS file drag hovers to the drop targets below. */
+/**
+ * Hands the folder an OS file drag hovers to the drop targets below.
+ * `refused`: whether this list refuses OS drops now (its own link is down,
+ * #8999); unset, it refuses them while row drags are refused.
+ */
 export function OsFileDropTargetProvider({
   dir,
+  refused,
   children,
 }: {
   dir: string | null;
+  refused?: boolean;
   children: React.ReactNode;
 }) {
-  return <OsDropDirContext.Provider value={dir}>{children}</OsDropDirContext.Provider>;
+  const value = useMemo(() => ({ dir, refused: refused ?? null }), [dir, refused]);
+  return <OsDropDirContext.Provider value={value}>{children}</OsDropDirContext.Provider>;
 }
 
 /** The attribute every enabled drop target carries: the folder it lands in. */
@@ -166,7 +176,7 @@ export function useFileDropTarget(
   disabled = false
 ): { setNodeRef: (el: HTMLElement | null) => void; highlight: FileDropHighlight } {
   const { drag, judge, blocked } = useContext(FileDragSourceContext);
-  const osDropDir = useContext(OsDropDirContext);
+  const { dir: osDropDir, refused: osRefused } = useContext(OsDropDirContext);
   const judged = drag ? judge(drag, data) : null;
   // Changes unavailable (#8997): a target that would take the drop refuses it.
   const verdict: FileDropHighlight = judged === "valid" && blocked ? "invalid" : judged;
@@ -187,7 +197,7 @@ export function useFileDropTarget(
   );
   const osHighlight: FileDropHighlight =
     !disabled && osDropDir !== null && osDropDir === destDir
-      ? blocked || data.destEntry?.writable === false
+      ? (osRefused ?? !!blocked) || data.destEntry?.writable === false
         ? "invalid"
         : "valid"
       : null;
