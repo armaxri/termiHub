@@ -329,7 +329,8 @@ function unlockActionLookIssues(): LayoutIssue[] {
   }
   const issues: LayoutIssue[] = [];
   const unlockBg = getComputedStyle(unlock).backgroundColor;
-  if (!(unlock as HTMLButtonElement).disabled) {
+  // Off with a reason (#9319): aria-disabled, so it stays focusable.
+  if (unlock.getAttribute("aria-disabled") !== "true") {
     issues.push({ kind: "expectation", where: "unlock", detail: "Unlock enabled on empty field" });
   } else if (unlockBg === getComputedStyle(cancel).backgroundColor) {
     issues.push({

@@ -79,9 +79,11 @@ for (const win of CAPTURE_WINDOWS) {
           "aria-disabled",
           "true"
         );
-        await expect(editor.locator("[data-testid$=key-path-actions-reason]")).toHaveText(
+        const reason = editor.locator("[data-testid$=key-path-actions-reason]");
+        await expect(reason).toHaveText(
           "Pick a key file or generate a new one to copy or install its public key."
         );
+        await reason.scrollIntoViewIfNeeded();
         await restPointer(page);
         await CAPTURES.shoot(page, "key-actions", win, theme, EDITOR);
 
