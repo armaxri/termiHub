@@ -196,13 +196,22 @@ describe("useComboboxListNav", () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 
-  it("does nothing on Alt+Enter without onAltEnter, rather than picking (#9224)", () => {
+  it("does nothing on Alt+Enter with onAltEnter and no active option (#9224)", () => {
     const onSelect = vi.fn();
-    const onUnhandled = vi.fn();
-    render(<Harness items={["a1"]} onSelect={onSelect} onUnhandledKeyDown={onUnhandled} />);
+    const onAltEnter = vi.fn();
+    render(<Harness items={["a1"]} onSelect={onSelect} onAltEnter={onAltEnter} />);
+    type("zz");
     key("Enter", { altKey: true });
     expect(onSelect).not.toHaveBeenCalled();
-    expect(onUnhandled).not.toHaveBeenCalled();
+    expect(onAltEnter).not.toHaveBeenCalled();
+  });
+
+  it("treats Alt+Enter as Enter without onAltEnter, as before", () => {
+    const onSelect = vi.fn();
+    render(<Harness items={["a1", "a2"]} onSelect={onSelect} />);
+    key("ArrowDown");
+    key("Enter", { altKey: true });
+    expect(onSelect).toHaveBeenCalledWith("a2");
   });
 
   it("makes a hovered option active", () => {
