@@ -1,6 +1,9 @@
+import { Plus } from "lucide-react";
+
 import { Button, PANE_NOTICE_ICON_SIZE, PaneNotice, type PaneNoticeTone } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { SESSION_END_ICONS } from "@/components/Terminal/sessionEndIcons";
+import { START_NEW_SHELL_LABEL } from "@/components/Terminal/terminalTabMenuItems";
 import { connectionLostReason, type RemoteLink } from "@/components/FileEditor/remoteEditorSafety";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 
@@ -26,6 +29,14 @@ export function sessionLinkHeading(link: Exclude<RemoteLink, "up">, host: string
   return link === "reconnecting"
     ? `Reconnecting to ${host ?? "the server"}…`
     : connectionLostReason(host);
+}
+
+/**
+ * The heading of a session lost for good (#8996): the link came back or ended,
+ * but its live session cannot be resumed, so Reconnect would not bring it back.
+ */
+export function sessionLostHeading(host: string | null): string {
+  return `The session on ${host ?? "the server"} can't be resumed.`;
 }
 
 /** A running reconnect is a warning; a lost link a failure (#7097). */
@@ -62,15 +73,47 @@ export function SessionReconnectButton({ onClick, title, testId }: SessionReconn
   );
 }
 
+/** Props for {@link SessionNewShellButton}. */
+export interface SessionNewShellButtonProps {
+  onClick: () => void;
+  /** The tooltip, naming what works again once the new shell runs. */
+  title: string;
+  testId: string;
+}
+
+/**
+ * "Start new shell", the terminal's session-lost action (#2512), as the
+ * notice's primary button when the session is lost for good (#8996).
+ */
+export function SessionNewShellButton({ onClick, title, testId }: SessionNewShellButtonProps) {
+  return (
+    <Button
+      variant="primary"
+      size="sm"
+      icon={<Plus size={ICON_SIZE.sm} />}
+      onClick={onClick}
+      title={title}
+      data-testid={testId}
+    >
+      {START_NEW_SHELL_LABEL}
+    </Button>
+  );
+}
+
 /**
  * Why a change action is disabled while the session is down or reconnecting
  * (#8930): the heading, then what it waits for. A disabled menu's note and a
- * refused key or drag say it.
+ * refused key or drag say it. A session lost for good (#8996) names the new
+ * shell, not Reconnect.
  */
 export function sessionLinkChangesUnavailable(
   link: Exclude<RemoteLink, "up">,
-  host: string | null
+  host: string | null,
+  lost = false
 ): string {
+  if (lost && link !== "reconnecting") {
+    return `${sessionLostHeading(host)} Start a new shell to make changes.`;
+  }
   const next =
     link === "reconnecting" ? "Changes wait until it is back." : "Reconnect to make changes.";
   return `${sessionLinkHeading(link, host)} ${next}`;
@@ -82,41 +125,71 @@ export interface SessionLinkLineProps {
   link: Exclude<RemoteLink, "up">;
   /** The host the session reaches, named in the heading. */
   host: string | null;
-  /** Reconnect the session; `null` offers no button (reconnecting, or lost for good). */
+  /** Reconnect the session; `null` offers no Reconnect (reconnecting, or lost for good). */
   reconnect: (() => void) | null;
-  /** Root of the line's test ids (`<prefix>-link-banner`, `<prefix>-link-reconnect`). */
+  /**
+   * Start a new shell in the owning tab; set when the session is lost for good
+   * (#8996). The line then says so and offers this in place of Reconnect.
+   */
+  startNewShell?: (() => void) | null;
+  /**
+   * Root of the line's test ids (`<prefix>-link-banner`, `<prefix>-link-reconnect`,
+   * `<prefix>-link-new-shell`).
+   */
   testIdPrefix: string;
 }
 
 /**
  * The line a file listing shows under its toolbar while its session is down
  * or reconnecting (#8930, #8938): "Reconnecting to box…" or "The connection to
- * box was lost.", what the list shows meanwhile, and Reconnect. The sidebar
- * file browser and the transfer view's remote pane render this one line.
+ * box was lost.", what the list shows meanwhile, and Reconnect. A session lost
+ * for good (#8996) says it can't be resumed and offers "Start new shell", the
+ * terminal's own next step. The sidebar file browser and the transfer view's
+ * remote pane render this one line; while it shows, their listing error leaves
+ * out a lost connection, so the cause is named once.
  */
-export function SessionLinkLine({ link, host, reconnect, testIdPrefix }: SessionLinkLineProps) {
+export function SessionLinkLine({
+  link,
+  host,
+  reconnect,
+  startNewShell,
+  testIdPrefix,
+}: SessionLinkLineProps) {
+  // Lost for good: the new shell is the way back, so it replaces Reconnect.
+  const newShell = link !== "reconnecting" ? (startNewShell ?? null) : null;
+  const lost = newShell !== null;
   return (
     <PaneNotice
       placement="stacked"
       {...sessionLinkTone(link)}
       data-testid={`${testIdPrefix}-link-banner`}
       icon={<SessionLinkIcon testId={`${testIdPrefix}-link-banner-icon`} />}
-      heading={sessionLinkHeading(link, host)}
+      heading={lost ? sessionLostHeading(host) : sessionLinkHeading(link, host)}
       subheading={
         link === "reconnecting"
           ? "Changes wait until it is back."
-          : "The list shows the last known contents. Reconnect to browse and make changes."
+          : lost
+            ? "The list shows the last known contents. Start a new shell to browse and make changes."
+            : "The list shows the last known contents. Reconnect to browse and make changes."
       }
       announce="polite"
       liveTestId={`${testIdPrefix}-link-banner-live`}
       autoFocusPrimaryAction={false}
       actions={
-        reconnect && (
-          <SessionReconnectButton
-            onClick={reconnect}
-            title="Reconnect the session so you can browse and make changes"
-            testId={`${testIdPrefix}-link-reconnect`}
+        newShell ? (
+          <SessionNewShellButton
+            onClick={newShell}
+            title="Start a new shell in the session's tab so you can browse and make changes"
+            testId={`${testIdPrefix}-link-new-shell`}
           />
+        ) : (
+          reconnect && (
+            <SessionReconnectButton
+              onClick={reconnect}
+              title="Reconnect the session so you can browse and make changes"
+              testId={`${testIdPrefix}-link-reconnect`}
+            />
+          )
         )
       }
     />

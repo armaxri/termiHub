@@ -18,6 +18,16 @@ export interface SessionLink {
    * for good (the terminal offers a new shell there instead).
    */
   reconnect: (() => void) | null;
+  /**
+   * The live session is lost for good (#8996): the link is down and cannot be
+   * reconnected, so a surface names the terminal's own next step instead.
+   */
+  lost: boolean;
+  /**
+   * Start a new shell in the owning tab, the terminal's session-lost action
+   * (#2512, #8996). Set only while {@link lost}.
+   */
+  startNewShell: (() => void) | null;
 }
 
 /**
@@ -29,13 +39,22 @@ export interface SessionLink {
  */
 export function useSessionLink(ownerTabId: string | null): SessionLink {
   const reconnectTerminal = useAppStore((s) => s.reconnectTerminal);
+  const startFreshShellForTab = useAppStore((s) => s.startFreshShellForTab);
   // An empty id subscribes to nothing: no record, so the link reads as up.
   const lifecycle = useProjectedSessionLifecycle(ownerTabId ?? "");
   const link = ownerTabId ? remoteLinkFromLifecycle(lifecycle) : "up";
-  const canReconnect =
-    ownerTabId !== null && (link === "failed" || link === "ended") && !lifecycle.sessionLost;
+  const down = ownerTabId !== null && (link === "failed" || link === "ended");
+  const lost = down && Boolean(lifecycle.sessionLost);
   const reconnect = useCallback(() => {
     if (ownerTabId) reconnectTerminal(ownerTabId);
   }, [ownerTabId, reconnectTerminal]);
-  return { link, reconnect: canReconnect ? reconnect : null };
+  const startNewShell = useCallback(() => {
+    if (ownerTabId) startFreshShellForTab(ownerTabId);
+  }, [ownerTabId, startFreshShellForTab]);
+  return {
+    link,
+    reconnect: down && !lost ? reconnect : null,
+    lost,
+    startNewShell: lost ? startNewShell : null,
+  };
 }
