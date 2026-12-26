@@ -2205,6 +2205,13 @@ const en = {
   "workspace.leave.palette": "Leave workspace: {name}",
   "workspace.leave.failed": "Couldn't leave workspace “{name}”",
   "workspace.show": "Show workspaces",
+  // The active workspace's row does not launch it again (#9152).
+  "workspace.showTabs": "Show tabs",
+  "workspace.revert": "Revert to saved…",
+  // Opening a workspace without ending the open tabs (#9152).
+  "workspace.openInNewWindow": "Open in new window",
+  "workspace.palette.newWindow": "{key}: new window",
+  "workspace.saveCurrent.empty": "Open a tab first: an empty layout has nothing to launch",
   // The workspace editor's layout designer (#8544).
   "workspace.layout.sideBySide": "Side by side",
   "workspace.layout.stacked": "Stacked",

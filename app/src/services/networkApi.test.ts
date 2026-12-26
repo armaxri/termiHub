@@ -165,13 +165,16 @@ describe("networkApi", () => {
 
   describe("open ports", () => {
     it("networkOpenPorts returns listening ports", async () => {
-      const ports = [{ port: 22, protocol: "tcp", process: "sshd", pid: 1234 }];
-      mockedInvoke.mockResolvedValue(ports);
+      const listing = {
+        ports: [{ protocol: "TCP", localAddr: "0.0.0.0:22", process: "sshd", pid: 1234 }],
+        partial: null,
+      };
+      mockedInvoke.mockResolvedValue(listing);
 
       const result = await networkOpenPorts();
 
       expect(mockedInvoke).toHaveBeenCalledWith("network_open_ports");
-      expect(result).toEqual(ports);
+      expect(result).toEqual(listing);
     });
   });
 

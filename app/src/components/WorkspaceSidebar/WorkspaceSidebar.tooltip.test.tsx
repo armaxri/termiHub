@@ -55,6 +55,9 @@ function renderItem(): void {
         <WorkspaceListItem
           workspace={WORKSPACE}
           onLaunch={noop}
+          onShowTabs={noop}
+          onRevert={noop}
+          onOpenInNewWindow={noop}
           onEdit={noop}
           onRename={noop}
           onDuplicate={noop}

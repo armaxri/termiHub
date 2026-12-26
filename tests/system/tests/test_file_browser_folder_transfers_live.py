@@ -63,6 +63,8 @@ FILE_BROWSER_UPLOAD_FOLDER = "file-browser-upload-folder"
 CONFLICT_DIALOG = "file-move-conflict-dialog"
 CONFLICT_CONFIRM = "file-move-conflict-confirm"
 BATCH_SKIP = "file-batch-conflict-skip"
+#: Skip on the per-file prompt, which a lone conflict goes straight to.
+ITEM_SKIP = "file-move-conflict-skip"
 
 #: The files of the nested tree each journey moves: relative path → contents.
 TREE = {"top.txt": "top\n", "sub/nested.txt": "nested\n"}
@@ -95,9 +97,14 @@ class TestFileBrowserFolderTransfersLive(
         try:
             yield
         finally:
-            self.close_all_tabs()
-            self.switch_to_connections_sidebar()
-            shutil.rmtree(self._local, ignore_errors=True)
+            try:
+                # A failed test can leave the conflict question open over the
+                # tabs; close it so the failure does not cascade.
+                self.dismiss_modals(CONFLICT_DIALOG)
+            finally:
+                self.close_all_tabs()
+                self.switch_to_connections_sidebar()
+                shutil.rmtree(self._local, ignore_errors=True)
             for path in self._remote_paths:
                 try:
                     self._host.remove_path(path)
@@ -210,11 +217,11 @@ class TestFileBrowserFolderTransfersLive(
         self.driver.stub_native_dialog("open", self._local)
         self.driver.click(MULTI_SELECT_DOWNLOAD)
 
-        # One question for the batch, naming the clash.
-        self.wait(lambda: self.driver.exists(CONFLICT_DIALOG), what="the batch conflict question")
+        # A lone clash goes straight to its per-file prompt, naming it.
+        self.wait(lambda: self.driver.exists(CONFLICT_DIALOG), what="the per-file conflict prompt")
         assert file_a in self.driver.get_text(CONFLICT_DIALOG)
-        self.driver.click(BATCH_SKIP)
-        self.driver.click(CONFLICT_CONFIRM)
+        assert not self.driver.exists(BATCH_SKIP), "one clash asks no batch question"
+        self.driver.click(ITEM_SKIP)
         self.wait(lambda: not self.driver.exists(CONFLICT_DIALOG), what="the question to close")
 
         # The others still land; the existing file is left as it was.
@@ -225,6 +232,34 @@ class TestFileBrowserFolderTransfersLive(
             what="the file without a clash to land",
         )
         assert existing.read_bytes() == b"local original\n", "Skip leaves the local file untouched"
+
+    def test_multi_download_asks_one_question_for_several_clashes(self):
+        prefix = f"{unique_name('fxfer-clashes')}_"
+        file_a, file_b, tree = f"{prefix}a.txt", f"{prefix}b.txt", f"{prefix}tree"
+        self._seed_remote_file(file_a, "remote a\n")
+        self._seed_remote_file(file_b, "remote b\n")
+        self._seed_remote_tree(tree)
+        existing_a, existing_b = self._local / file_a, self._local / file_b
+        existing_a.write_bytes(b"local a\n")
+        existing_b.write_bytes(b"local b\n")
+
+        self._open_browser()
+        self._select_all(prefix, [file_a, file_b, tree])
+        self.driver.stub_native_dialog("open", self._local)
+        self.driver.click(MULTI_SELECT_DOWNLOAD)
+
+        # Two clashes: one question for the batch, naming both.
+        self.wait(lambda: self.driver.exists(BATCH_SKIP), what="the batch conflict question")
+        text = self.driver.get_text(CONFLICT_DIALOG)
+        assert file_a in text and file_b in text
+        self.driver.click(BATCH_SKIP)
+        self.driver.click(CONFLICT_CONFIRM)
+        self.wait(lambda: not self.driver.exists(CONFLICT_DIALOG), what="the question to close")
+
+        # The tree still lands; both existing files are left as they were.
+        self._wait_local_tree(self._local / tree)
+        assert existing_a.read_bytes() == b"local a\n", "Skip leaves the local file untouched"
+        assert existing_b.read_bytes() == b"local b\n", "Skip leaves the local file untouched"
 
     def test_upload_folder_recreates_the_tree_on_the_host(self):
         name = unique_name("fxfer-up")

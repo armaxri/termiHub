@@ -89,9 +89,9 @@ export function typeInto(value: string) {
 }
 
 /** Press a key in the search field. */
-export function keydown(key: string) {
+export function keydown(key: string, init: KeyboardEventInit = {}) {
   act(() => {
-    getInput().dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    getInput().dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, ...init }));
   });
 }
 

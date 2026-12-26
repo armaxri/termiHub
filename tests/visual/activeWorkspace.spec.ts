@@ -120,6 +120,12 @@ for (const viewport of [
 test("the save dialog offers Update beside Save as new (1280x800)", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await openWithActiveWorkspace(page);
+  // An empty window has no layout to save (#9152): open a tab first.
+  await page.evaluate(() =>
+    window.__visual.store
+      .getState()
+      .addTab("shell", "local", { type: "local", config: {} }, { contentType: "terminal" })
+  );
   // A narrow sidebar folds the save actions into the "⋯" menu.
   const save = page.locator(id("workspace-save-current-btn"));
   if (!(await save.isVisible())) {
@@ -143,7 +149,7 @@ test("the save dialog offers Update beside Save as new (1280x800)", async ({ pag
 
 /**
  * Leaving the active workspace (#8543): the active row's menu offers "Leave
- * workspace" right after Launch, the status-bar item opens a menu with "Show
+ * workspace" after its own actions (Show tabs, not Launch, #9152), the status-bar item opens a menu with "Show
  * workspaces", "Update <name>" (#8956) and "Leave workspace", and leaving drops the Active mark and the
  * status item while the tabs stay. Leaving closes nothing, so it never asks.
  */
@@ -161,13 +167,16 @@ test("the active workspace can be left from its row and the status bar (1280x800
   const tabCount = await tabs.count();
   expect(tabCount).toBeGreaterThan(0);
 
-  // The row menu: Leave workspace right after Launch.
+  // The row menu: the active row shows its tabs instead of launching again,
+  // opens in a new window or reverts to saved (#9152), then Leave workspace.
   await page.locator(id("workspace-item-ws-2")).click({ button: "right" });
   const leaveRow = page.locator(id("workspace-menu-leave-ws-2"));
   await expect(leaveRow).toBeVisible();
   const items = page.getByRole("menuitem");
-  await expect(items.nth(0)).toContainText("Launch");
-  await expect(items.nth(1)).toHaveText("Leave workspace");
+  await expect(items.nth(0)).toContainText("Show tabs");
+  await expect(items.nth(1)).toHaveText("Open in new window");
+  await expect(items.nth(2)).toHaveText("Revert to saved…");
+  await expect(items.nth(3)).toHaveText("Leave workspace");
   for (const theme of ["dark", "light"] as const) {
     await page.evaluate((t) => window.__visual.applyTheme(t), theme);
     await settle(page);

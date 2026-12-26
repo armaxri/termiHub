@@ -756,7 +756,8 @@ Open the **Workspaces** view in the Activity Bar.
   reads "name · changed" and the workspace's row is marked **Active · changed**; **Update
   "name"** is also in the status-bar item's menu. While the open tabs match the saved
   workspace, Update is disabled ("Matches the saved workspace"). Settings tabs are never saved
-  in a workspace, so they do not count as a change.
+  in a workspace, so they do not count as a change. With no tab open, **Save current layout**
+  is disabled ("Open a tab first: an empty layout has nothing to launch").
 - **New workspace** opens the workspace editor: name and description, its tab groups (add,
   rename, remove), and a layout designer where you split panels right or down,
   set their sizes and add saved or inline connections to each panel. **Workspace settings**
@@ -769,6 +770,14 @@ Open the **Workspaces** view in the Activity Bar.
   lists what would be lost ([What a close loses](#what-a-close-loses)), offers **Save all and
   launch** when editors hold unsaved changes, and **Save layout first…** to keep the current
   layout as a workspace before launching. Right-click also offers Edit, Duplicate and Delete.
+- **Open in new window** (right-click, or **Alt+Enter** on a workspace in the command palette)
+  opens the workspace in a new window and keeps the open tabs and their sessions running. The
+  launch confirm offers it too; while live sessions would end it is the main choice, and
+  **Launch** beside it replaces the open tabs.
+- On the **active** workspace's row, double-click, Enter and the first menu item are **Show
+  tabs**: they bring its window to the front instead of launching it again. Once its tabs differ
+  from the saved workspace, **Revert to saved…** reopens it as saved, after a confirm that says
+  how many sessions end.
 - **Import and export** workspaces as JSON files under **Settings → Import & migration →
   Import / export workspaces**; **Import or export…** in the toolbar's **⋯** menu opens it.
   **Export workspaces…** lists every workspace, all ticked; untick the ones to leave out.
@@ -833,7 +842,7 @@ termiHub works with files on this computer and on your servers (SSH/SFTP, FTP/FT
 - **The transfer view** puts this computer and a server side by side to copy files both ways. Open it from a connection's **Open transfer view**, the File browser's ⋯ menu, or **Open transfer view…** in the command palette. Each side looks and works like the File browser: the same rows, the same Back, Forward, Up and Refresh buttons, and the same ⋯ menu with **Bookmarks** and **Show hidden files**, and a row's menu with the same **Copy as text** (**Copy name**, **Copy path**) and, on this computer, the same item that shows the file in your system's file manager. In a small window (800×600) the sidebar steps aside while the transfer view is the active tab, so both sides stay side by side; the activity bar still opens it over the view. Where the sides must stack, each keeps its path and its Back, Forward, Up and Refresh buttons on one line, so more files show.
 - **Names that already exist:** copying, moving, pasting or uploading onto a name the folder already holds asks first, the same way everywhere: **Skip**, **Keep both** (the copy gets a free name like `report (1).txt`) or replace it. For several files one question covers them all, or **Choose for each item**. A folder copied onto a folder of the same name is merged into it: the question says how many files inside have the same name and will be replaced, and with none it is a plain **Merge**. A folder can't be moved or renamed onto a folder of the same name: the question says so, and the move needs a new name first, or a copy to merge.
 - **Naming files and folders:** **New file**, **New folder** and **Rename** open a name field in the list, in the File browser and in the transfer view alike. <kbd>Enter</kbd> or clicking elsewhere saves, <kbd>Escape</kbd> cancels. A name with `/` or `\`, `.` or `..`, or a name the folder already holds is refused under the field. On Windows, a folder on this computer also refuses the names Windows can't hold: `< > : " | ? *`, a name ending with a dot or a space, and the device names CON, PRN, AUX, NUL, COM1–COM9 and LPT1–LPT9 (with or without an extension). When the folder can't take the new file or folder (for example, you don't have permission), the field stays open on what you typed and says why.
-- **Transfers** — uploads and downloads run in the background and are listed in the docked **Transfers** panel, where you can pause, resume, cancel or retry them. Each row names the server it goes to or comes from (for example `deploy@build (SFTP) · /srv/data`), the way the File browser names it; when every row is on one server, the panel header names it once instead. Copies made in the transfer view are listed here too. **Retry failed** retries every failed transfer at once, and **Clear finished** removes every transfer that is no longer running (done, failed or cancelled). Open the panel with **Show transfers** in the palette or the count in the status bar. Failed transfers are counted with the failure mark in the panel header, the status bar and the file browser's transfer line.
+- **Transfers** — uploads and downloads run in the background and are listed in the docked **Transfers** panel, where you can pause, resume, cancel or retry them. Each row names the server it goes to or comes from (for example `deploy@build (SFTP) · /srv/data`), the way the File browser names it; when every row is on one server, the panel header names it once instead. Copies made in the transfer view are listed here too. A folder upload, download or paste is one folder row: it shows the whole copy's progress and how many of its files landed (for example _2 of 5 files_), and its pause, cancel and retry act on that copy's files only, never on other transfers. When a file fails, the folder row names it. Click the arrow before the folder's name to show or hide its files; the panel header and the status bar count the folder copy as one transfer. **Retry failed** retries every failed transfer at once, and **Clear finished** removes every transfer that is no longer running (done, failed or cancelled). Open the panel with **Show transfers** in the palette or the count in the status bar. Failed transfers are counted with the failure mark in the panel header, the status bar and the file browser's transfer line.
 - **Bookmarks** keep the folders you visit often, per server (⋯ ▸ **Bookmarks**).
 - **A folder that won't open** stays closed and the folder you were in stays on screen. The message names the folder that failed and says why ("Couldn't open “secret”: you don't have permission."). When Retry can't help (no permission, the folder is gone), the first button is **Stay in** the folder you were in; **Retry** is still offered next to it.
 - **Editing:** double-click a file to edit it in the [built-in editor](#built-in-editor), remote files included; saving writes it back to the server. Right-click a remote file or folder to rename, delete, change its permissions or owner, or open it in VS Code.
@@ -1107,8 +1116,11 @@ setting on top, "help" or "docs" finds **Documentation**, and "ssh" finds **New 
 example "Lab · Right panel") and its status, then the tabs of your other windows, each named with
 its window ("Window 2 · Lab"). Choosing one shows its group, panel and tab and focuses it, bringing
 its window to the front; it is found by its title or its connection's name. A saved connection that
-is already open, in this window or another, goes to its tab instead of opening a second session,
-and its row says where; `Alt+Enter` (or `Alt`+click) opens another session. **Go to tab…** opens the palette on the open tabs alone; it is
+is already open, in this window or another, here or on a remote agent, is listed once, as its
+connection's row: Enter goes to its tab instead of opening a second session, the row says where,
+and `Alt+Enter` (or `Alt`+click) opens another session. **Open tabs** then lists only the tabs
+that have no saved connection. A workspace's `Alt+Enter` opens it in a new window; on any other row
+`Alt+Enter` does nothing. **Go to tab…** opens the palette on every open tab; it is
 unbound by default, so bind it under **Settings → Keyboard** if you use it often.
 
 **Services** finds each SSH tunnel and file server by its name, with its kind's icon: start, retry

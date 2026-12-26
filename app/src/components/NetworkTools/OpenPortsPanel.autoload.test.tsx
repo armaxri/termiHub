@@ -11,7 +11,7 @@ import { networkOpenPorts } from "@/services/networkApi";
 import { OpenPortsPanel } from "./OpenPortsPanel";
 
 vi.mock("@/services/networkApi", () => ({
-  networkOpenPorts: vi.fn(() => Promise.resolve([])),
+  networkOpenPorts: vi.fn(() => Promise.resolve({ ports: [], partial: null })),
 }));
 
 vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn() }));
@@ -39,9 +39,10 @@ describe("OpenPortsPanel — auto-load", () => {
   });
 
   it("lists ports automatically on mount without a manual Refresh", async () => {
-    vi.mocked(networkOpenPorts).mockResolvedValueOnce([
-      { protocol: "TCP", localAddr: "0.0.0.0:22", pid: 100, process: "sshd" },
-    ]);
+    vi.mocked(networkOpenPorts).mockResolvedValueOnce({
+      ports: [{ protocol: "TCP", localAddr: "0.0.0.0:22", pid: 100, process: "sshd" }],
+      partial: null,
+    });
 
     await act(async () => {
       root.render(<OpenPortsPanel />);

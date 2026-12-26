@@ -348,6 +348,13 @@ impl VncConfig {
     pub fn tunnel_ssh_config(&self) -> SshConfig {
         self.ssh_tunnel().ssh_config()
     }
+
+    /// The SSH file side channel's host and account, as `(host, username)`:
+    /// the innermost jump host, or the old tunnel's gateway — see
+    /// [`SshTunnelSettings::forward_endpoint`] (#9244).
+    pub fn file_route_endpoint(&self) -> (String, String) {
+        self.ssh_tunnel().forward_endpoint()
+    }
 }
 
 fn field(key: &str, label: &str, field_type: FieldType) -> SettingsField {

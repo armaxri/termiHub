@@ -316,6 +316,50 @@ pub struct OpenPort {
     pub process: Option<String>,
 }
 
+/// Why an open-ports listing shows only part of what listens (#9211).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
+#[serde(rename_all = "camelCase")]
+pub enum OpenPortsPartialReason {
+    /// Only the listing user's own sockets are visible: `lsof` without root
+    /// rights (macOS) omits sockets of the system and of other users.
+    OwnPortsOnly,
+    /// Every socket is listed, but the owning process of other users'
+    /// sockets cannot be read without root rights (Linux `/proc`).
+    OtherUsersProcessesHidden,
+}
+
+/// What a partial open-ports listing leaves out, and why (#9211).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
+#[serde(rename_all = "camelCase")]
+pub struct OpenPortsPartial {
+    pub reason: OpenPortsPartialReason,
+    /// The user the listing ran as (the agent's user on an agent), if known.
+    #[cfg_attr(test, ts(optional = nullable))]
+    pub user: Option<String>,
+    /// How many listed sockets have no readable owning process.
+    #[serde(default)]
+    pub hidden_owners: u32,
+}
+
+/// The result of listing the listening ports (#9211): the ports, plus what
+/// the listing could not see when it ran without enough rights.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
+#[serde(rename_all = "camelCase")]
+pub struct OpenPortsListing {
+    pub ports: Vec<OpenPort>,
+    /// Set when the list is known to be incomplete; `None` when it is
+    /// complete (and from older agents, which never report it).
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional = nullable))]
+    pub partial: Option<OpenPortsPartial>,
+}
+
 // ── Wake-on-LAN ──────────────────────────────────────────────────────────────
 
 /// A saved Wake-on-LAN device.

@@ -297,7 +297,8 @@ impl Tool for DnsTool {
 
 // ── open ports ────────────────────────────────────────────────────────────
 
-/// Local listening ports (one-shot; returns the list under `ports`).
+/// Local listening ports (one-shot; returns the list under `ports`, and under
+/// `partial` what the listing could not see, #9211).
 pub struct OpenPortsTool;
 
 #[async_trait]
@@ -318,7 +319,7 @@ impl Tool for OpenPortsTool {
         // the blocking pool rather than stalling a tokio worker (#3814). A
         // cancel returns immediately; the detached listing finishes on its own.
         let listing = tokio::task::spawn_blocking(open_ports::list_open_ports);
-        let ports = tokio::select! {
+        let listing = tokio::select! {
             biased;
             _ = cancel.cancelled() => {
                 return Err(ToolError::Cancelled(self.tool_id().to_string()));
@@ -326,7 +327,7 @@ impl Tool for OpenPortsTool {
             joined = listing => joined
                 .map_err(|e| ToolError::Execution(format!("open ports listing failed: {e}")))??,
         };
-        aggregate(json!({ "ports": ports }))
+        aggregate(listing)
     }
 }
 
@@ -455,6 +456,8 @@ mod tests {
             .await
             .expect("open_ports must succeed locally");
         assert!(result["ports"].is_array());
+        // The partial marker is always on the wire: `null` or an object (#9211).
+        assert!(result["partial"].is_null() || result["partial"].is_object());
         // One-shot tools stream nothing.
         assert!(host.take().is_empty());
     }

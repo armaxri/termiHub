@@ -101,6 +101,23 @@ impl TransferPhase {
     }
 }
 
+/// The folder copy a transfer belongs to (#9133). A folder upload, download or
+/// paste copies its tree file by file, one transfer per file; every one of
+/// them carries the same group, so the Transfers panel shows the copy as one
+/// folder row with the files beneath it, and summaries count it once.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[serde(rename_all = "camelCase")]
+pub struct TransferGroup {
+    /// Stable id of the folder copy, shared by every file transfer it starts.
+    pub id: String,
+    /// The folder's own name, as the folder row shows it.
+    pub name: String,
+    /// Where the folder lands: its path at the destination.
+    pub destination: String,
+}
+
 /// A single row in the Transfer Queue panel — the render-ready projection of the
 /// frontend `TransferEntry` (#1337). The optional (`?`) frontend fields
 /// (`path`/`error`/`attempt`/`maxAttempts`) skip serialization when absent and
@@ -182,6 +199,11 @@ pub struct TransferEntry {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[cfg_attr(test, ts(as = "Option<bool>", optional))]
     pub in_place: bool,
+    /// The folder copy this transfer is one file of (#9133). Absent for a
+    /// transfer the user started on its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub group: Option<TransferGroup>,
     /// Wall-clock ms of the last update (throughput-delta seed).
     #[cfg_attr(test, ts(type = "number"))]
     pub updated_at: u64,
@@ -208,6 +230,11 @@ pub struct TransferSeed {
     #[serde(default)]
     #[cfg_attr(test, ts(optional, type = "number | null"))]
     pub total_bytes: Option<u64>,
+    /// The folder copy the transfer is one file of (#9133), see
+    /// [`TransferEntry::group`].
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub group: Option<TransferGroup>,
 }
 
 /// Payload of a `transfer-progress` event, mirroring the frontend
@@ -445,6 +472,7 @@ impl TransferEntry {
             attempt: None,
             max_attempts: None,
             in_place: false,
+            group: seed.group.clone(),
             updated_at: now,
         }
     }
@@ -519,6 +547,8 @@ impl TransferEntry {
                 .or_else(|| prev.and_then(|p| p.max_attempts)),
             // Every engine event says it; absent means `false`.
             in_place: progress.in_place.unwrap_or(false),
+            // No event carries it: the seed's folder copy rides along (#9133).
+            group: prev.and_then(|p| p.group.clone()),
             updated_at: now,
         }
     }
@@ -648,7 +678,8 @@ impl TransferStore {
         Self::enrich_row(&mut inner, seed);
     }
 
-    /// Fill the empty seed-only fields of the existing row `seed.id`. Returns
+    /// Fill the empty seed-only fields of the existing row `seed.id` (the
+    /// local destination, the remote path, the folder copy). Returns
     /// whether the row exists.
     fn enrich_row(inner: &mut Inner, seed: &TransferSeed) -> bool {
         let Some(existing) = inner.queue.get_mut(&seed.id) else {
@@ -661,6 +692,10 @@ impl TransferStore {
         }
         if existing.path.is_none() && seed.path.is_some() {
             existing.path = seed.path.clone();
+            changed = true;
+        }
+        if existing.group.is_none() && seed.group.is_some() {
+            existing.group = seed.group.clone();
             changed = true;
         }
         if changed {

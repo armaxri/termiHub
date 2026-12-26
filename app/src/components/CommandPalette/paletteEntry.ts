@@ -137,6 +137,11 @@ export type PaletteEntry =
       details: FavoriteConnectionDetails;
       /** The agent's name and host; never shown. */
       aliases: string[];
+      /**
+       * Its open session tab, in the root list (#9224): Enter goes there and
+       * Alt+Enter opens another session, as on a saved connection (#7930).
+       */
+      openTab?: OpenTabPlace | null;
     }
   | {
       kind: "automation";
@@ -269,9 +274,25 @@ export function isDisabled(entry: PaletteEntry): boolean {
   return (entry.kind === "command" || entry.kind === "broadcast") && !entry.available;
 }
 
-/** Whether an entry is the tab the user is on: going there does nothing (#7930). */
+/**
+ * The open tab an entry goes to (#9224): a tab row's own place, or the open
+ * session of a saved connection or of a connection saved on an agent. `null`
+ * for any other row, and for a connection with no open tab.
+ */
+export function openPlaceOf(entry: PaletteEntry): OpenTabPlace | null {
+  if (entry.kind === "tab") return entry.place;
+  if (entry.kind === "connection" || entry.kind === "agent-connection") {
+    return entry.openTab ?? null;
+  }
+  return null;
+}
+
+/**
+ * Whether Enter on an entry goes to the tab the user is on, so does nothing
+ * (#7930): that tab's row, or its connection's row (#9224).
+ */
 export function isCurrentTab(entry: PaletteEntry): boolean {
-  return entry.kind === "tab" && entry.place.current;
+  return openPlaceOf(entry)?.current === true;
 }
 
 /**
@@ -294,11 +315,18 @@ export function disabledReason(entry: PaletteEntry): string | undefined {
   return GENERIC_UNAVAILABLE;
 }
 
-/** Whether Alt+Enter on `entry` opens another session of it (#7930). */
+/**
+ * Whether Alt+Enter on `entry` opens it again beside what is open: another
+ * session of a connection with an open tab (#7930), here or saved on an agent
+ * (#9224), or a workspace in a new window, keeping the open tabs running
+ * (#9152). On every other row Alt+Enter does nothing (#9224): it is never
+ * Enter, so it never goes to the open tab it was pressed to leave alone.
+ */
 export function opensAnotherSession(
   entry: PaletteEntry | undefined
-): entry is Extract<PaletteEntry, { kind: "connection" }> {
-  return entry?.kind === "connection" && !!entry.openTab;
+): entry is Extract<PaletteEntry, { kind: "connection" | "agent-connection" | "workspace" }> {
+  if (entry?.kind === "connection" || entry?.kind === "agent-connection") return !!entry.openTab;
+  return entry?.kind === "workspace";
 }
 
 /**
