@@ -1,46 +1,83 @@
 import { useCallback } from "react";
 import { useAppStore } from "@/store/appStore";
 import { useHostQueryActions } from "@/hooks/useQuickConnect";
+import { useSettingsSearchFinds } from "@/components/Settings/useSettingsSearchFinds";
 import type { PaletteMode } from "./paletteEntry";
 
 /** The ways on when a search finds nothing. */
 export interface PaletteFallbacks {
-  /** A root search: offer to search Settings for it (#6675). */
+  /**
+   * A root search that Settings would answer (#6675, #9223): its search lists
+   * a setting, a shortcut or a key the palette did not. Never offered when
+   * Settings would only say "No settings or shortcuts match" again.
+   */
   offerSettingsSearch: boolean;
   /** The search reads as a host: offer a new connection to it (#6685). */
   offerNewConnection: boolean;
+  /** A root search that is not a host: offer a blank new connection (#9223). */
+  offerBlankConnection: boolean;
   /** Close the palette and search Settings for what was typed. */
   searchSettings: () => void;
   /** Close the palette and open the editor filled in with the host. */
   newConnection: () => void;
+  /** Close the palette and open a blank connection editor. */
+  blankConnection: () => void;
+  /**
+   * The first way on, the one Enter takes (#9223): a new connection to a host,
+   * else the Settings search, else a blank new connection; `null` when there
+   * is none (a sub-picker), so Enter never leads to a page that finds nothing.
+   */
+  firstOffer: (() => void) | null;
 }
 
-/** What a search that finds nothing offers instead (#6675, #6685). */
+/** What a search that finds nothing offers instead (#6675, #6685, #9223). */
 export function usePaletteFallbacks(mode: PaletteMode, query: string): PaletteFallbacks {
   const setOpen = useAppStore((s) => s.setCommandPaletteOpen);
   const openSettingsTab = useAppStore((s) => s.openSettingsTab);
+  const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
+  const rootSearch = mode === "root" && query.trim() !== "";
 
-  // Nothing matches: offer the Settings search for what was typed (#6675).
-  const searchSettings = useCallback(() => {
+  // Offer the Settings search only when it finds something (#9223): it uses
+  // the palette's own index, so mostly it would say "nothing" a second time.
+  const offerSettingsSearch = useSettingsSearchFinds(query, rootSearch);
+  const searchSettingsFor = useCallback(() => {
     setOpen(false);
     openSettingsTab({ search: query.trim() });
   }, [openSettingsTab, query, setOpen]);
-  const offerSettingsSearch = mode === "root" && query.trim() !== "";
 
   // Nothing matches and the search reads as a host: offer a new connection to
   // it, with the editor filled in (#6685).
   // The same host reading as the Connections search's (#8467).
-  const { hostQuery, saveAsNew } = useHostQueryActions(offerSettingsSearch ? query : "");
+  const { hostQuery, saveAsNew } = useHostQueryActions(rootSearch ? query : "");
   const newConnection = useCallback(() => {
     if (!hostQuery) return;
     setOpen(false);
     saveAsNew();
   }, [hostQuery, saveAsNew, setOpen]);
+  const offerNewConnection = hostQuery !== null;
+
+  // Any other root search: a blank new connection, a real way on (#9223).
+  const blankConnection = useCallback(() => {
+    setOpen(false);
+    openConnectionEditorTab("new");
+  }, [openConnectionEditorTab, setOpen]);
+  const offerBlankConnection = rootSearch && !offerNewConnection;
+
+  const firstOffer = offerNewConnection
+    ? newConnection
+    : offerSettingsSearch
+      ? searchSettingsFor
+      : offerBlankConnection
+        ? blankConnection
+        : null;
 
   return {
     offerSettingsSearch,
-    offerNewConnection: hostQuery !== null,
-    searchSettings,
+    offerNewConnection,
+    offerBlankConnection,
+    searchSettings: searchSettingsFor,
     newConnection,
+    blankConnection,
+    firstOffer,
   };
 }

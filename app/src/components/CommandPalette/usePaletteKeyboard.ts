@@ -33,7 +33,8 @@ interface PaletteKeyboard {
 /**
  * The palette's keys: arrows, Home/End and Enter move and pick (via the shared
  * combobox navigation), Alt+Enter opens another session of an open connection
- * (#7930, #9224) and does nothing on a row without a second action, Enter on no match takes the one way on (#6675, #6685), and
+ * (#7930, #9224) and does nothing on a row without a second action, Enter on
+ * no match takes the first way on (#6685, #9223), and
  * Backspace on an empty sub-picker query returns to the root list. The
  * highlight starts on the first hit where Enter does something (#8733).
  */
@@ -80,32 +81,19 @@ export function usePaletteKeyboard({
     onUnhandledKeyDown: handleUnhandledKeyDown,
   });
 
-  // Enter with no match takes the one way on: search Settings (#6675).
+  // Enter with no match takes the first way on, or does nothing (#9223).
   const { onKeyDown: navKeyDown } = nav.inputProps;
-  const { offerSettingsSearch, offerNewConnection, newConnection, searchSettings } = fallbacks;
+  const { firstOffer } = fallbacks;
   const handleInputKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLInputElement>) => {
-      if (
-        event.key === "Enter" &&
-        !isImeComposing(event) &&
-        results.length === 0 &&
-        offerSettingsSearch
-      ) {
+      if (event.key === "Enter" && !isImeComposing(event) && results.length === 0) {
         event.preventDefault();
-        if (offerNewConnection) newConnection();
-        else searchSettings();
+        firstOffer?.();
         return;
       }
       navKeyDown(event);
     },
-    [
-      navKeyDown,
-      results.length,
-      offerSettingsSearch,
-      searchSettings,
-      offerNewConnection,
-      newConnection,
-    ]
+    [navKeyDown, results.length, firstOffer]
   );
   return { nav, handleInputKeyDown };
 }
