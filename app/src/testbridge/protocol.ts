@@ -1232,6 +1232,12 @@ export interface TerminalMeasurement {
     measured: { width: number; height: number } | null;
     current: { width: number; height: number } | null;
   };
+  /**
+   * xterm's live font size option, in CSS px; `null` when it is not set. A
+   * rendered cell width rounds to whole device pixels, so two sizes can share
+   * one width (WebKitGTK at DPR 1); this tells them apart (#9238).
+   */
+  fontSize: number | null;
   /** The page's size and device pixel ratio (#4937). */
   page: PageMetrics;
   /** Scroll position, as `getTerminalViewport` reports it. */

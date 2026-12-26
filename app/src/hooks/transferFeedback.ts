@@ -2,7 +2,7 @@ import { TransferTerminalError } from "@/services/api";
 import { toast } from "@/components/ui";
 import { frontendLog } from "@/utils/frontendLog";
 import { dispatchTransferIntentBestEffort } from "@/store/transfersBridge";
-import type { TransferDirection } from "@/types/transfer";
+import type { TransferDirection, TransferGroup } from "@/types/transfer";
 import { errorMessage } from "@/utils/errorMessage";
 import { getBasename } from "@/utils/paths";
 import { quoteName } from "@/utils/joinWords";
@@ -49,6 +49,11 @@ export function seedTransferQueueRow(seed: {
    * offers to show the file in the OS file manager.
    */
   localPath?: string;
+  /**
+   * The folder copy the file is one of (#9133): the panel shows it under the
+   * copy's folder row.
+   */
+  group?: TransferGroup;
 }): void {
   dispatchTransferIntentBestEffort("transfer.seed", {
     seed: {
@@ -58,6 +63,7 @@ export function seedTransferQueueRow(seed: {
       name: getBasename(seed.remotePath),
       path: seed.remotePath,
       ...(seed.localPath ? { localPath: seed.localPath } : {}),
+      ...(seed.group ? { group: seed.group } : {}),
     },
   });
 }

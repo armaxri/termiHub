@@ -24,6 +24,8 @@ export interface MonitoringHistoryPanelProps {
   host: string | null;
   /** Rolling per-metric history for the active monitor. */
   histories: MonitorHistories;
+  /** The filesystem the Disk chart measures (#9209); unknown reads as `/`. */
+  diskMount?: string | null;
 }
 
 /** Chart height (px) for a panel metric — taller than the dropdown sparkline. */
@@ -70,8 +72,9 @@ export function MonitoringHistoryPanel({
   onOpenChange,
   host,
   histories,
+  diskMount = null,
 }: MonitoringHistoryPanelProps) {
-  const blocks = useMemo(() => buildMetricBlocks(histories), [histories]);
+  const blocks = useMemo(() => buildMetricBlocks(histories, diskMount), [histories, diskMount]);
   const anyData = blocks.some((b) => b.hasData);
   const withData = blocks.filter((b) => b.hasData);
   const singles = withData.filter(isSingleReading);

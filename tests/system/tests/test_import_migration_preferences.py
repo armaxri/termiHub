@@ -54,9 +54,12 @@ _OTHER_SECTIONS = (
     "rdpKnownHosts",
 )
 
-#: The shortcut the files carry: unbind an action. An empty key is the stored
-#: "unbound" form, so it never collides with another shortcut or a terminal key.
-_SHORTCUT = {"action": "toggle-macro-recording", "key": ""}
+#: The shortcut the files carry: bind an action that ships unbound to a real
+#: combo no other action holds, spelled the way the export writes it
+#: (``serializeCombo``: Ctrl, Shift, Alt, Cmd, key). Unbinding an action that
+#: already ships unbound changes nothing, so the Keyboard page would have
+#: nothing to reset and the import nothing to apply (#9241).
+_SHORTCUT = {"action": "toggle-macro-recording", "key": "Ctrl+Shift+Alt+F9"}
 
 #: The theme the settings backup keeps vs. the one picked afterwards.
 _BACKED_UP_THEME = "light"

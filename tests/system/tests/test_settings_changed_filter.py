@@ -14,14 +14,16 @@ restore the last session). The test resets them from the "changed" list first,
 which is the reset path under test as well, so the list it grades holds only
 what the test changed. Resetting the update check turns it back on, so the
 suite points the update client at a loopback feed: the frontend's startup
-check, a few seconds after launch, must not reach GitHub.
+check, a few seconds after launch, must not reach GitHub. The feed offers no
+release, so no update popup opens over the page's controls (#9240).
 
 The second test drives the **Changed · N** chip, **Reset this page** and the
 per-setting **Reset to default** with their Undo (#8922, feature #8912): one
 Terminal setting and one keyboard shortcut are changed, the chip counts both
 and lists both, the page reset and its Undo round-trip the setting through
 ``settings.json``, and a field's reset leaves the focus on the field's control
-and offers its own Undo.
+and offers its own Undo. It leaves the harness's seeded settings alone and
+counts from the chip's reading on entry (#9240).
 """
 
 from __future__ import annotations
@@ -89,7 +91,9 @@ def chip_label(count: int) -> str:
 class TestSettingsChangedFilter(SettingsUi, SystemTest):
     @classmethod
     def extra_app_env(cls, request: pytest.FixtureRequest) -> dict[str, str]:
-        feed = ReleaseFeed()
+        # No release at all: a check finds nothing newer, so the update popup,
+        # which is not a toast, never covers a Reset button (#9240).
+        feed = ReleaseFeed(releases={})
         request.addfinalizer(feed.close)
         return {**super().extra_app_env(request), HTTP_BASE_ENV: feed.base}
 
@@ -179,23 +183,13 @@ class TestSettingsChangedFilter(SettingsUi, SystemTest):
         self._search("")
 
     # ── the Changed chip, Reset this page and Reset to default (#8922) ───────
-    def _clear_harness_seeded(self) -> None:
-        """Reset the harness profile's non-defaults, so the chip counts only ours."""
-        self._search("changed")
-        self._announced_or_empty()
-        for reset in HARNESS_SEEDED:
-            if self.driver.exists(reset):
-                self._reset(reset)
-        self._search("")
-
-    def _announced_or_empty(self) -> None:
-        """Wait until the changed search rendered: results or the empty state."""
-        self.wait(
-            lambda: self.driver.exists(NO_RESULTS)
-            or self.driver.exists("settings-shortcut-results")
-            or any(self.driver.exists(reset) for reset in HARNESS_SEEDED),
-            what="the changed search to show its results",
-        )
+    def _chip_count(self) -> int:
+        """The count the Changed chip shows now ("Changed · N" -> N)."""
+        self.wait(lambda: self.driver.exists(CHIP), what="the Changed chip")
+        text = (self.driver.get_text(CHIP) or "").strip()
+        prefix = chip_label(0)[:-1]
+        assert text.startswith(prefix), f"unexpected Changed chip text {text!r}"
+        return int(text[len(prefix) :])
 
     def _chip_reads(self, count: int) -> None:
         label = chip_label(count)
@@ -252,14 +246,15 @@ class TestSettingsChangedFilter(SettingsUi, SystemTest):
 
     def test_changed_chip_page_reset_and_setting_reset_offer_undo(self):
         self.open_settings_tab()
-        self._clear_harness_seeded()
-        self._chip_reads(0)
+        # Never reset the harness's seeded settings (#9240): resetting the update
+        # check turns it back on. Count from whatever the chip reads on entry.
+        base = self._chip_count()
         category, switch, switch_key, _ = SWITCH
         try:
             # One Terminal setting and one keyboard shortcut away from default.
             self.set_setting_toggle(category, switch, key=switch_key, on=True)
             self._rebind_shortcut()
-            self._chip_reads(2)
+            self._chip_reads(base + 2)
 
             # The chip turns the changed filter on and lists both: the setting
             # with its Reset to default, the shortcut as a shortcut result.
@@ -291,13 +286,13 @@ class TestSettingsChangedFilter(SettingsUi, SystemTest):
                 lambda: not self.driver.exists(PAGE_RESET),
                 what="Reset this page to go once nothing on the page is changed",
             )
-            self._chip_reads(1)
+            self._chip_reads(base + 1)
 
             # Its Undo brings the setting back.
             self.wait(lambda: self.driver.exists(PAGE_RESET_UNDO), what="the page reset's Undo")
             self.driver.click(PAGE_RESET_UNDO)
             self._wait_combine_emoji(True, "the page reset's Undo to save combineEmoji again")
-            self._chip_reads(2)
+            self._chip_reads(base + 2)
             self.delay4user(2, reason="Undo brought the page's setting back")
 
             # A field's Reset to default keeps the focus on the field's control

@@ -24,6 +24,9 @@ function render(
         <WorkspaceListItem
           workspace={workspace}
           onLaunch={vi.fn()}
+          onShowTabs={vi.fn()}
+          onRevert={vi.fn()}
+          onOpenInNewWindow={vi.fn()}
           onEdit={vi.fn()}
           onRename={vi.fn()}
           onDuplicate={vi.fn()}

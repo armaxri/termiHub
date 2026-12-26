@@ -27,6 +27,7 @@ Win32-OpenSSH SFTP server reads (#8975), so paths are compared through
 from __future__ import annotations
 
 import re
+import sys
 import uuid
 from typing import Iterator
 
@@ -35,6 +36,7 @@ import pytest
 from termihub_harness import (
     ConnectionsUi,
     PasswordPromptUi,
+    SettingsUi,
     SftpUi,
     SidebarUi,
     SshUi,
@@ -52,6 +54,8 @@ from termihub_harness.ui.terminal_links import (
 )
 
 pytestmark = pytest.mark.integration
+
+WINDOWS = sys.platform == "win32"
 
 #: The printed relative path with its line and column.
 REL_LINK = "src/main.rs:3:2"
@@ -75,7 +79,7 @@ def _norm(path: str) -> str:
 @pytest.mark.native_sshd(platforms=("darwin", "win32"))
 class TestSshPathLinks(
     TerminalLinksUi, TerminalUi, TabsUi, SidebarUi, ConnectionsUi, PasswordPromptUi, SshUi,
-    SftpUi, SystemTest,
+    SftpUi, SettingsUi, SystemTest,
 ):  # fmt: skip
     """Paths in an SSH tab's output open through the SSH session (#8872)."""
 
@@ -166,14 +170,31 @@ class TestSshPathLinks(
         )
 
     def test_reveal_row_shows_the_file_folder(self):
-        self.connect_sftp_browser()
-        cells = self._print_paths()
-        y, col, _ = cells["ABS"]
-        self.hover_link(self.tab_id, y, col)
-        self.open_link_menu(self.tab_id, MENU_REVEAL)
-        assert self.driver.exists(MENU_COPY_PATH), "no Copy path row for a file path"
-        self.driver.click(MENU_REVEAL)
-        self.wait(
-            lambda: _norm(self.file_browser_path()).rstrip("/").endswith(self._remote("src")),
-            what="the file browser at src",
-        )
+        if WINDOWS:
+            # Windows defaults the terminal right-click to Quick Copy/Paste, which
+            # renders no context menu (#9243); the twin in test_terminal_path_links
+            # does the same.
+            self.select_setting(
+                "terminal", "settings-right-click-behavior", "contextMenu",
+                key="rightClickBehavior", expected="contextMenu",
+            )  # fmt: skip
+            self.switch_to_tab(self.tab_id)
+        try:
+            self.connect_sftp_browser()
+            cells = self._print_paths()
+            y, col, _ = cells["ABS"]
+            self.hover_link(self.tab_id, y, col)
+            self.open_link_menu(self.tab_id, MENU_REVEAL)
+            assert self.driver.exists(MENU_COPY_PATH), "no Copy path row for a file path"
+            self.driver.click(MENU_REVEAL)
+            self.wait(
+                lambda: _norm(self.file_browser_path()).rstrip("/").endswith(self._remote("src")),
+                what="the file browser at src",
+            )
+        finally:
+            if WINDOWS:
+                self.driver.close_menus()
+                self.select_setting(
+                    "terminal", "settings-right-click-behavior", "__platform_default__",
+                    key="rightClickBehavior", expected=None,
+                )  # fmt: skip

@@ -2,8 +2,8 @@
 
 The real-app half of #8835. The tab menu's **Increase / Decrease / Reset
 terminal text size** rows change the tab's text size for the session; the tab
-shows its size ("15 px") on a badge while it differs from the setting, and a
-click on the badge resets it. Vitest covers the menu entries, the badge and the
+shows its size ("15 px") on a badge while it differs from the setting, and the
+badge's menu (#9073) resets it. Vitest covers the menu entries, the badge and the
 wheel step on their own; this suite proves they meet in the running app: the
 store's ``tabTextSize`` entry, the badge and xterm's font all follow.
 
@@ -165,6 +165,19 @@ class TestTerminalTextSize(SettingsUi, TerminalUi, TabsUi, SystemTest):
         assert width, f"no character cell measured for tab {tab_id}: {measured}"
         return float(width)
 
+    def _font_size(self, tab_id: str) -> Optional[float]:
+        """xterm's live font size option, in CSS px (``None`` when unset)."""
+        return self.driver.measure_terminal(tab_id).get("fontSize")
+
+    def _has_char_cell(self, tab_id: str) -> bool:
+        """Whether the font's unrounded character cell can be measured here.
+
+        WebKitGTK lacks the canvas text metrics, so only xterm's rendered cell
+        width is left there, rounded to whole device pixels: at DPR 1 two
+        neighbouring sizes can share one width (#9238).
+        """
+        return bool((self.driver.measure_terminal(tab_id).get("charCell") or {}).get("current"))
+
     def _badge_text(self, tab_id: str) -> str:
         badge = self.tab_text_size_badge(tab_id)
         return self.driver.get_text(badge) if self.driver.exists(badge) else ""
@@ -196,6 +209,7 @@ class TestTerminalTextSize(SettingsUi, TerminalUi, TabsUi, SystemTest):
     def test_menu_rows_step_the_size_and_reset_it(self):
         tab_id = self._open_terminal()
         base_width = self._cell_width(tab_id)
+        base_font = self._font_size(tab_id)
         assert self.tab_text_size_override(tab_id) is None
         assert not self.driver.exists(self.tab_text_size_badge(tab_id))
         # The tab follows the setting: nothing to reset, so Reset is greyed out (#8978).
@@ -230,16 +244,25 @@ class TestTerminalTextSize(SettingsUi, TerminalUi, TabsUi, SystemTest):
         # Decrease from the setting's size: the badge shows the smaller size.
         self.decrease_tab_text_size(tab_id)
         self._wait_size(tab_id, bigger - 2, "Decrease terminal text size below the setting")
+        # Grade xterm's font size, not only a width: a rounded cell width can be
+        # the same one step down (WebKitGTK at DPR 1, #9238).
         self.wait(
-            lambda: self._cell_width(tab_id) < base_width - 0.01,
+            lambda: self._font_size(tab_id) == bigger - 2,
             what="xterm's font one step smaller",
         )
+        if base_font is not None:
+            assert bigger - 2 < base_font, f"{bigger - 2} px is not below {base_font} px"
+        if self._has_char_cell(tab_id):
+            self.wait(
+                lambda: self._cell_width(tab_id) < base_width - 0.01,
+                what="xterm's cell one step narrower",
+            )
         self.reset_tab_text_size(tab_id)
         self._wait_size(tab_id, None, "Reset terminal text size from smaller")
         self._wait_width(tab_id, base_width, "xterm's font back at the setting's size")
         self.close_all_tabs()
 
-    def test_clicking_the_size_badge_resets_the_size(self):
+    def test_size_badge_menu_resets_the_size(self):
         tab_id = self._open_terminal()
         base_width = self._cell_width(tab_id)
 
@@ -249,8 +272,10 @@ class TestTerminalTextSize(SettingsUi, TerminalUi, TabsUi, SystemTest):
         self._wait_size(tab_id, size, "Increase terminal text size")
         self._wait_wider(tab_id, base_width, "xterm's font one step bigger")
 
-        self.click_tab_text_size_badge(tab_id)
-        self._wait_size(tab_id, None, "a click on the size badge")
+        # A bare click on the badge only opens its menu (#9073); the menu's
+        # "Reset to N px" row resets.
+        self.reset_text_size_from_badge(tab_id)
+        self._wait_size(tab_id, None, "the size badge menu's Reset row")
         self._wait_width(tab_id, base_width, "xterm's font back at the setting's size")
         assert tab_id in self.tab_ids(), "the badge click left the tab open"
         self.close_all_tabs()

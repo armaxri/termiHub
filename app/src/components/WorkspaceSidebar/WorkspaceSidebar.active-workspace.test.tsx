@@ -8,7 +8,7 @@ import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { withTooltip } from "@/test/tooltip";
 import type { WorkspaceSummary } from "@/types/workspace";
-import type { TerminalTab } from "@/types/terminal";
+import type { LeafPanel, TerminalTab } from "@/types/terminal";
 
 function terminalTab(i: number): TerminalTab {
   return { id: `t${i}`, title: `Terminal ${i}`, contentType: "terminal" } as TerminalTab;
@@ -50,6 +50,31 @@ import { setActiveWorkspaceLocal } from "@/services/workspaceSettings";
 import { WorkspaceSidebar } from "./WorkspaceSidebar";
 import { findActiveWorkspace, updateDropsTabs } from "./activeWorkspace";
 import { workspaceRowTooltip } from "./WorkspaceListItem";
+import { seedLayoutState } from "@/test/layoutState";
+
+/**
+ * One open tab, so "Save current layout" has a layout to save: it is disabled
+ * in an empty window (#9152).
+ */
+function seedOpenTab() {
+  const tab = {
+    id: "open-1",
+    sessionId: null,
+    title: "Terminal",
+    connectionType: "local",
+    contentType: "terminal",
+    config: { type: "local", config: {} },
+    panelId: "p1",
+    isActive: true,
+  } as TerminalTab;
+  const leaf: LeafPanel = { type: "leaf", id: "p1", tabs: [tab], activeTabId: tab.id };
+  seedLayoutState({
+    rootPanel: leaf,
+    activePanelId: "p1",
+    activeTabGroupId: "g1",
+    tabGroups: [{ id: "g1", name: "Main", rootPanel: leaf, activePanelId: "p1" }],
+  });
+}
 
 const WORKSPACES: WorkspaceSummary[] = [
   { id: "ws-1", name: "sshtest", description: "Lab hosts", connectionCount: 3 },
@@ -88,6 +113,7 @@ beforeEach(() => {
     activeWorkspaceName: null,
     saveCurrentAsWorkspace: save,
   });
+  seedOpenTab();
 });
 
 afterEach(() => {
@@ -295,12 +321,16 @@ describe("WorkspaceSidebar — Leave workspace (#8543)", () => {
     return [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
   }
 
-  it("offers Leave workspace right after Launch on the active row only", async () => {
+  it("offers Leave workspace after the active row's own actions only", async () => {
     useAppStore.setState({ activeWorkspaceName: "sshtest" });
     render();
     const items = await openRowMenu("ws-1");
-    expect(items.slice(0, 2).map((el) => el.textContent)).toEqual([
-      expect.stringContaining("Launch"),
+    // The active row shows its tabs instead of launching again (#9152); its
+    // saved layout is not known here, so it offers Revert to saved… too.
+    expect(items.slice(0, 4).map((el) => el.textContent)).toEqual([
+      expect.stringContaining("Show tabs"),
+      "Open in new window",
+      "Revert to saved…",
       "Leave workspace",
     ]);
     expect(q("workspace-menu-leave-ws-1")).not.toBeNull();

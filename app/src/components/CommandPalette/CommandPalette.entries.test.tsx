@@ -470,6 +470,23 @@ describe("CommandPalette", () => {
     });
   });
 
+  it("opens a workspace in a new window on Alt+Enter, keeping the open tabs (#9152)", () => {
+    const launchWorkspace = vi.fn(() => Promise.resolve());
+    const launchWorkspaceInNewWindow = vi.fn(() => Promise.resolve());
+    setStore({
+      launchWorkspace,
+      launchWorkspaceInNewWindow,
+      workspaces: [{ id: "ws-1", name: "Dev Layout", connectionCount: 2 }],
+    });
+    typeInto("dev layout");
+    const item = document.querySelector('[data-testid="command-palette-item-workspace:ws-1"]');
+    expect(item?.textContent).toContain("new window");
+    keydown("Enter", { altKey: true });
+    expect(launchWorkspaceInNewWindow).toHaveBeenCalledWith("ws-1");
+    expect(launchWorkspace).not.toHaveBeenCalled();
+    expect(useAppStore.getState().pendingWorkspaceLaunch).toBeNull();
+  });
+
   describe("the empty list in parts (#6478)", () => {
     const sectionLabels = () =>
       Array.from(document.querySelectorAll(".command-palette__section-label"), (el) =>

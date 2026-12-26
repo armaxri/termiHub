@@ -32,6 +32,14 @@ export interface CommandPaletteSlice {
   commandPalettePicker: "tabs" | null;
   /** Open the palette on its open tabs ("Go to tab…", #7930). */
   openGoToTab: () => void;
+  /**
+   * A search to fill in when the palette opens, read once and cleared by the
+   * palette (#9223): Settings' "Open the command palette" carries its search
+   * over, as the palette's "Search settings" carries its own the other way.
+   */
+  pendingPaletteQuery: string | null;
+  /** Open the palette on its root list with `query` typed in (#9223). */
+  openCommandPaletteWithQuery: (query: string) => void;
 
   /** The active standalone overlay view (updates / about), or null when none. */
   overlayView: "updates" | "about" | null;
@@ -51,6 +59,9 @@ export const createCommandPaletteSlice: StateCreator<AppState, [], [], CommandPa
   setCommandPaletteOpen: (open) => set({ commandPaletteOpen: open, commandPalettePicker: null }),
   commandPalettePicker: null,
   openGoToTab: () => set({ commandPaletteOpen: true, commandPalettePicker: "tabs" }),
+  pendingPaletteQuery: null,
+  openCommandPaletteWithQuery: (query) =>
+    set({ commandPaletteOpen: true, commandPalettePicker: null, pendingPaletteQuery: query }),
 
   overlayView: null,
   openOverlayView: (view) => set({ overlayView: view }),

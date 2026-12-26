@@ -14,7 +14,8 @@ import type {
   DnsResult,
   HttpCheckResult,
   HttpMonitorState,
-  OpenPort,
+  NetworkProgress,
+  OpenPortsListing,
   PortScanResult,
   PortScanSummary,
   WolDevice,
@@ -46,6 +47,7 @@ export async function setNetworkToolRunLocation(
 /**
  * Start a port scan. Returns a task ID. Results stream via events:
  * - `network-scan-result` — individual port result
+ * - `network-scan-progress` — throttled `done` of `total` (#9210; not from older agents)
  * - `network-scan-complete` — scan finished
  * - `network-scan-error` — scan failed
  */
@@ -122,6 +124,7 @@ export async function networkPingStop(taskId: string): Promise<void> {
  * Start a subnet / IP-range ping sweep. Returns a task ID. Results stream via
  * events:
  * - `network-sweep-result` — a responding host
+ * - `network-sweep-progress` — throttled `done` of `total` (#9210; not from older agents)
  * - `network-sweep-complete` — sweep finished (with summary)
  * - `network-sweep-error` — sweep failed (e.g. invalid range)
  *
@@ -132,13 +135,16 @@ export async function networkPingSweep(
   host: string,
   timeoutMs?: number,
   concurrency?: number,
-  resolveHostnames?: boolean
+  resolveHostnames?: boolean,
+  runLocation?: RunLocation
 ): Promise<string> {
   return await invoke<string>("network_ping_sweep", {
     host,
     timeoutMs: timeoutMs ?? null,
     concurrency: concurrency ?? null,
     resolveHostnames: resolveHostnames ?? null,
+    // The tab's own run location (#6878); null: the tool's "Run on" choice.
+    runLocation: runLocation ?? null,
   });
 }
 
@@ -167,9 +173,12 @@ export async function networkDnsLookup(
 
 // ── Open Ports ───────────────────────────────────────────────────────────────
 
-/** List local listening ports. */
-export async function networkOpenPorts(): Promise<OpenPort[]> {
-  return await invoke<OpenPort[]>("network_open_ports");
+/**
+ * List the listening ports, with what the listing could not see when it ran
+ * without enough rights (`partial`, #9211).
+ */
+export async function networkOpenPorts(): Promise<OpenPortsListing> {
+  return await invoke<OpenPortsListing>("network_open_ports");
 }
 
 // ── Traceroute ───────────────────────────────────────────────────────────────
@@ -341,6 +350,15 @@ export function onScanResult(
   return listen<{ taskId: string } & PortScanResult>("network-scan-result", (e) => cb(e.payload));
 }
 
+/** Listen for throttled port scan progress: `done` of `total` probes (#9210). */
+export function onScanProgress(
+  cb: (payload: { taskId: string } & NetworkProgress) => void
+): Promise<UnlistenFn> {
+  return listen<{ taskId: string } & NetworkProgress>("network-scan-progress", (e) =>
+    cb(e.payload)
+  );
+}
+
 /** Listen for port scan complete events. */
 export function onScanComplete(
   cb: (payload: { taskId: string; summary: PortScanSummary }) => void
@@ -384,6 +402,15 @@ export function onSweepResult(
   cb: (payload: { taskId: string } & PingSweepResult) => void
 ): Promise<UnlistenFn> {
   return listen<{ taskId: string } & PingSweepResult>("network-sweep-result", (e) => cb(e.payload));
+}
+
+/** Listen for throttled ping sweep progress: `done` of `total` hosts (#9210). */
+export function onSweepProgress(
+  cb: (payload: { taskId: string } & NetworkProgress) => void
+): Promise<UnlistenFn> {
+  return listen<{ taskId: string } & NetworkProgress>("network-sweep-progress", (e) =>
+    cb(e.payload)
+  );
 }
 
 /** Listen for ping sweep complete events. */

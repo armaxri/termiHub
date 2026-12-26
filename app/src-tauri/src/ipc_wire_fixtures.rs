@@ -45,7 +45,9 @@ use crate::terminal::agent_manager::{
     AgentCapabilities, AgentConnectResult, AgentConnectionsData, AgentDefinitionInfo,
 };
 use crate::workspace::config::WorkspaceDefinition;
-use termihub_core::network::{OpenPort, Protocol};
+use termihub_core::network::{
+    OpenPort, OpenPortsListing, OpenPortsPartial, OpenPortsPartialReason, Protocol,
+};
 
 /// Directory (relative to the repo root) the fixtures are written to.
 const FIXTURE_DIR: &str = "app/src/test/fixtures/wire";
@@ -542,7 +544,24 @@ fn open_ports_fixture() -> Value {
             process: None,
         },
     ];
-    json!({ "networkOpenPorts": wire("OpenPort[]", &ports) })
+    // A complete listing has `partial: null`; one without the rights to see
+    // everything names why and as whom (#9211).
+    let complete = OpenPortsListing {
+        ports,
+        partial: None,
+    };
+    let partial = OpenPortsListing {
+        ports: Vec::new(),
+        partial: Some(OpenPortsPartial {
+            reason: OpenPortsPartialReason::OtherUsersProcessesHidden,
+            user: Some("deploy".into()),
+            hidden_owners: 3,
+        }),
+    };
+    json!({
+        "networkOpenPorts": wire("OpenPortsListing", &complete),
+        "networkOpenPortsPartial": wire("OpenPortsListing", &partial),
+    })
 }
 
 // ── in-app update errors (`download_app_update`, `install_app_update_and_restart`) ──

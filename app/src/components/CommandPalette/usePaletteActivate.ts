@@ -38,6 +38,7 @@ interface PaletteRunners {
   runAutomation: AppState["runAutomation"];
   getBroadcastTargetTabIds: AppState["getBroadcastTargetTabIds"];
   requestLaunchWorkspace: AppState["requestLaunchWorkspace"];
+  launchWorkspaceInNewWindow: AppState["launchWorkspaceInNewWindow"];
   openSettingsTab: AppState["openSettingsTab"];
   connect: (connection: SavedConnection) => unknown;
   guardedConnect: ReturnType<typeof useGuardedConnect>["connect"];
@@ -67,14 +68,19 @@ function runPaletteEntry(
       origin: "palette",
     });
   } else if (entry.kind === "workspace") {
-    // The shared entry point confirms first when live sessions would end.
-    run.requestLaunchWorkspace(entry.workspaceId);
+    // Alt+Enter opens it in a new window, keeping the open tabs (#9152);
+    // otherwise the shared entry point confirms first when sessions would end.
+    if (newSession) void run.launchWorkspaceInNewWindow(entry.workspaceId);
+    else run.requestLaunchWorkspace(entry.workspaceId);
   } else if (entry.kind === "setting") {
     // On the setting itself: scrolled to, its control focused, briefly
     // highlighted (#8736), not at the top of its page.
     run.openSettingsTab({ category: entry.category, section: entry.anchor });
   } else if (entry.kind === "agent") {
     runAgentRowEntry(entry);
+  } else if (entry.kind === "agent-connection" && entry.openTab && !newSession) {
+    // Already open: go there, as a saved connection does (#9224).
+    showTabPlace(entry.openTab);
   } else if (entry.kind === "agent-connection") {
     // On its agent, connecting the agent first, as its favorite does (#8516).
     void openAgentConnection(
@@ -116,6 +122,7 @@ export function usePaletteActivate({
   const setOpen = useAppStore((s) => s.setCommandPaletteOpen);
   const runAutomation = useAppStore((s) => s.runAutomation);
   const requestLaunchWorkspace = useAppStore((s) => s.requestLaunchWorkspace);
+  const launchWorkspaceInNewWindow = useAppStore((s) => s.launchWorkspaceInNewWindow);
   const openSettingsTab = useAppStore((s) => s.openSettingsTab);
   const getBroadcastTargetTabIds = useAppStore((s) => s.getBroadcastTargetTabIds);
   const { connect } = useConnectSavedConnection();
@@ -151,6 +158,7 @@ export function usePaletteActivate({
         runAutomation,
         getBroadcastTargetTabIds,
         requestLaunchWorkspace,
+        launchWorkspaceInNewWindow,
         openSettingsTab,
         connect,
         guardedConnect,
@@ -166,6 +174,7 @@ export function usePaletteActivate({
       runAutomation,
       runTarget,
       requestLaunchWorkspace,
+      launchWorkspaceInNewWindow,
       openSettingsTab,
       getBroadcastTargetTabIds,
       setOpen,

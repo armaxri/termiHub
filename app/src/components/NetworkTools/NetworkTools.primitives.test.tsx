@@ -43,6 +43,7 @@ vi.mock("@/services/networkApi", () => {
     networkPortScan: vi.fn(() => Promise.resolve("task-1")),
     networkPortScanCancel: vi.fn(() => Promise.resolve()),
     onScanResult: vi.fn(onEvent),
+    onScanProgress: vi.fn(onEvent),
     onScanComplete: vi.fn(onEvent),
     onScanError: vi.fn(onEvent),
     networkDnsLookup: vi.fn(() => Promise.resolve({ records: [], queryMs: 1 })),
@@ -58,7 +59,7 @@ vi.mock("@/services/networkApi", () => {
     networkHttpMonitorList: vi.fn(() => Promise.resolve([])),
     onHttpMonitorCheck: vi.fn(onEvent),
     onHttpMonitorChanged: vi.fn(() => Promise.resolve(() => {})),
-    networkOpenPorts: vi.fn(() => Promise.resolve([])),
+    networkOpenPorts: vi.fn(() => Promise.resolve({ ports: [], partial: null })),
   };
 });
 

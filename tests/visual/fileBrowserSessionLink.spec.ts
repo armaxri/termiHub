@@ -13,6 +13,9 @@
  * the retried attempt ("Connection lost, retrying (2 of 3)…") and the parked
  * transfer ("Waiting for ci@build.example.com (SFTP) to reconnect"), both amber.
  * Screenshots of the panel land in screens/transfer-link-rows/.
+ *
+ * #9192: that waiting status is cut at the status cell's cap; a hover names
+ * the whole label in the shared tooltip.
  */
 
 import { expect, test, type Page } from "@playwright/test";
@@ -33,6 +36,8 @@ import type { VisualScenario } from "./harness/mockBackend";
 
 const SIDEBAR = id("sidebar");
 const REMOTE_DIR = "/srv/app";
+/** The parked transfer's status: its host as the Transfers panel labels it (#9192). */
+const WAITING_LABEL = "Waiting for ci@build.example.com (SFTP) to reconnect";
 
 const STATES = {
   "link-down":
@@ -51,6 +56,8 @@ const CAPTURES = new CaptureSet<State>("file-browser-session-link", STATES);
 const ROW_STATES = {
   "retrying-and-waiting":
     "The link dropped mid-transfer: is it clear one transfer is being retried and one waits for the reconnect?",
+  "waiting-label-tooltip":
+    "The waiting row's status is cut at its cap: does a hover name the whole label, not the engine's words?",
 } as const;
 type RowState = keyof typeof ROW_STATES;
 
@@ -242,6 +249,24 @@ for (const win of CAPTURE_WINDOWS) {
         ).toHaveCount(1);
         await expect(panel.locator(".ui-progress--warning")).toHaveCount(2);
         await ROW_CAPTURES.shoot(page, "retrying-and-waiting", win, theme, id("transfer-queue"));
+
+        // #9192: the waiting status is cut at the cell's cap. Its whole label
+        // stays reachable: in the DOM (its accessible name) and, when cut, in
+        // the shared tooltip on hover, never the engine's raw message.
+        const waiting = statuses.filter({ hasText: /^Waiting for/ });
+        const waitingText = waiting.locator(".transfer-row__status-text");
+        await expect(waitingText).toHaveText(WAITING_LABEL);
+        expect(await waiting.getAttribute("title"), "no native title").toBeNull();
+        const cut = await waitingText.evaluate((el) => el.scrollWidth > el.clientWidth);
+        if (win.width <= 800) expect(cut, "cut at the small window").toBe(true);
+        if (cut) {
+          // The first pointer contact arms the tooltip; it opens on the next move.
+          const box = (await waitingText.boundingBox())!;
+          await page.mouse.move(box.x + 4, box.y + box.height / 2);
+          await page.mouse.move(box.x + 8, box.y + box.height / 2);
+          await expect(page.getByRole("tooltip")).toHaveText(WAITING_LABEL);
+        }
+        await ROW_CAPTURES.shoot(page, "waiting-label-tooltip", win, theme, id("transfer-queue"));
       });
     });
   }

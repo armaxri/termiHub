@@ -11,6 +11,7 @@ import { closeTabGroupsNow } from "@/utils/tabGroupCloseGuard";
 import type { SessionCloseConfirmRequest } from "@/types/terminal";
 import { joinWordsCapped, quoteName } from "@/utils/joinWords";
 import { windowCloseEndLabel } from "@/utils/windowClose";
+import { showEditorTab } from "@/utils/showEditorTab";
 import { CloseLossList } from "./CloseLossList";
 import { useCloseLossSaves } from "./useCloseLossSaves";
 import { SavesIncompleteError, saveAllLabel } from "./closeLossSaveAll";
@@ -173,6 +174,10 @@ function SessionCloseConfirm({ request }: SessionCloseConfirmProps) {
           saves={saves}
           offerSaveAll={Boolean(mergeLabelText)}
           spaced
+          onShowEditor={(tabId) => {
+            handleCancel();
+            showEditorTab(tabId);
+          }}
         />
       )}
     </ConfirmDialog>

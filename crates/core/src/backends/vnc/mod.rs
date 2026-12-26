@@ -347,8 +347,9 @@ impl Vnc {
 /// with an actionable [`SessionError`] before the connection is attempted.
 /// The SSH file side channel a connected VNC session offers (#4191): only with
 /// an SSH tunnel up, the File Transfer opt-in on, and not view-only. The file
-/// host is the SSH host; it is the desktop host when the VNC target, as seen
-/// from the SSH host, is loopback or the SSH host itself.
+/// host is the SSH host the forward runs on — the innermost jump host (#9101,
+/// #9244), or the old tunnel's gateway; it is the desktop host when the VNC
+/// target, as seen from that host, is loopback or that host itself.
 fn tunnel_file_channel(cfg: &VncConfig, has_tunnel: bool) -> Option<FileSideChannel> {
     let policy = FileChannelPolicy {
         file_transfer: cfg.file_transfer,
@@ -358,11 +359,12 @@ fn tunnel_file_channel(cfg: &VncConfig, has_tunnel: bool) -> Option<FileSideChan
     if !has_tunnel || policy.refusal().is_some() {
         return None;
     }
+    let (host, user) = cfg.file_route_endpoint();
     Some(FileSideChannel {
         kind: FileSideChannelKind::Ssh,
-        host: cfg.ssh_host.clone(),
-        user: cfg.ssh_username.clone(),
-        same_host: is_same_host(&cfg.host, &cfg.ssh_host),
+        same_host: is_same_host(&cfg.host, &host),
+        host,
+        user,
         linked_connection: None,
     })
 }
@@ -1190,6 +1192,55 @@ mod tests {
             ..cfg
         };
         assert!(tunnel_file_channel(&view_only, true).is_none());
+    }
+
+    fn hop(host: &str, username: &str) -> crate::config::JumpHostConfig {
+        crate::config::JumpHostConfig {
+            host: host.to_string(),
+            username: username.to_string(),
+            ..crate::config::JumpHostConfig::default()
+        }
+    }
+
+    #[test]
+    fn tunnel_file_channel_through_a_jump_host_names_that_host_and_account() {
+        // #9244: since #9101 the route is the jump-host chain and the old
+        // `ssh*` rows are empty; the channel must not read them.
+        let cfg = VncConfig {
+            host: "127.0.0.1".to_string(),
+            proxy_jump: vec![hop("tiger-box", "arne")],
+            file_transfer: true,
+            ..VncConfig::default()
+        };
+        let channel = tunnel_file_channel(&cfg, true).unwrap();
+        assert_eq!(channel.kind, FileSideChannelKind::Ssh);
+        assert_eq!(channel.host, "tiger-box");
+        assert_eq!(channel.user, "arne");
+        assert!(channel.same_host, "loopback as seen from the jump host");
+
+        let elsewhere = VncConfig {
+            host: "10.0.4.17".to_string(),
+            ..cfg
+        };
+        assert!(!tunnel_file_channel(&elsewhere, true).unwrap().same_host);
+    }
+
+    #[test]
+    fn tunnel_file_channel_through_a_chain_uses_the_innermost_hop() {
+        let cfg = VncConfig {
+            host: "inner".to_string(),
+            proxy_jump: vec![hop("bastion", "ops"), hop("inner", "arne")],
+            // A stale old tunnel row loses to the chain.
+            ssh_host: "old-gateway".to_string(),
+            ssh_username: "old".to_string(),
+            file_transfer: true,
+            ..VncConfig::default()
+        };
+        let channel = tunnel_file_channel(&cfg, true).unwrap();
+        assert_eq!(channel.host, "inner");
+        assert_eq!(channel.user, "arne");
+        assert!(channel.same_host);
+        assert_eq!(cfg.file_route_endpoint(), ("inner".into(), "arne".into()));
     }
 
     #[test]

@@ -1,4 +1,5 @@
 import { isTerminalTransferState, type TransferEntry } from "@/types/transfer";
+import { transferUnits } from "./transferGroups";
 
 /**
  * One piece of a transfer summary (#8310): its text and whether it counts
@@ -28,7 +29,11 @@ export interface TransferCounts {
   pending: number;
 }
 
-/** Count `entries` by state. */
+/**
+ * Count `entries` by state, a folder copy once (#9133): its files count as
+ * one transfer in the state of its folder row, so a copy of 212 files reads
+ * "1 active", not "212 queued".
+ */
 export function countTransfers(entries: TransferEntry[]): TransferCounts {
   const counts: TransferCounts = {
     active: 0,
@@ -39,7 +44,7 @@ export function countTransfers(entries: TransferEntry[]): TransferCounts {
     cancelled: 0,
     pending: 0,
   };
-  for (const e of entries) {
+  for (const e of transferUnits(entries)) {
     if (!isTerminalTransferState(e.state)) counts.pending++;
     switch (e.state) {
       case "active":
@@ -118,7 +123,7 @@ export function sessionSummaryParts(entries: TransferEntry[]): TransferSummaryPa
   }
   if (c.failed) return [failedPart(`${plural(c.failed)} failed`)];
   if (c.completed) return [{ key: "completed", text: `${plural(c.completed)} done` }];
-  return [{ key: "cancelled", text: `${plural(entries.length)} cancelled` }];
+  return [{ key: "cancelled", text: `${plural(c.cancelled)} cancelled` }];
 }
 
 /** A summary as plain text, its parts joined by ` · `. */

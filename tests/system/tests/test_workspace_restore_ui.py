@@ -65,7 +65,9 @@ SAVE_DIALOG = "save-workspace-dialog"
 SAVE_NAME = "save-workspace-name"
 SAVE_CONFIRM = "save-workspace-confirm"
 CONFIRM_LAUNCH_DIALOG = "confirm-launch-workspace-dialog"
-CONFIRM_LAUNCH = "confirm-launch-workspace-confirm"
+# Launch is the red choice beside "Open in new window", the primary while live
+# sessions would end (#9152).
+CONFIRM_LAUNCH = "confirm-launch-workspace-alternate"
 
 
 def _tag() -> str:

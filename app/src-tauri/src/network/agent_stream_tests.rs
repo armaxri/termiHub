@@ -290,6 +290,23 @@ fn unknown_or_malformed_events_are_skipped() {
     assert_eq!(p["result"]["seq"], 0);
 }
 
+/// #9210: the sweep's and the scan's `progress` events surface as their own
+/// `network-*-progress` events; other tools ignore them.
+#[test]
+fn progress_events_surface_for_sweep_and_scan() {
+    let progress = || event("progress", json!({ "done": 3, "total": 254 }));
+    let (n, p) = StreamTool::PingSweep
+        .event_payload("t", progress())
+        .unwrap();
+    assert_eq!(n, name::SWEEP_PROGRESS);
+    assert_eq!(p, json!({ "taskId": "t", "done": 3, "total": 254 }));
+    let (n, _) = StreamTool::PortScan.event_payload("t", progress()).unwrap();
+    assert_eq!(n, name::SCAN_PROGRESS);
+    assert!(StreamTool::Traceroute
+        .event_payload("t", progress())
+        .is_none());
+}
+
 /// #4542: a current agent streams fractional latencies and an agent from before
 /// #4542 streams whole milliseconds; the desktop surfaces both as numbers.
 #[test]

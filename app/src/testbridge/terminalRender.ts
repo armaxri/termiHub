@@ -339,6 +339,7 @@ export function measureTerminal({
     visibleRect: measureVisibleRect(element),
     domTextRight: measureDomTextRight(element),
     charCell: { measured: readCharSize(xterm) ?? null, current: measureCurrentCharCell(xterm) },
+    fontSize: typeof xterm.options?.fontSize === "number" ? xterm.options.fontSize : null,
     page: {
       devicePixelRatio: view.devicePixelRatio,
       innerWidth: view.innerWidth,

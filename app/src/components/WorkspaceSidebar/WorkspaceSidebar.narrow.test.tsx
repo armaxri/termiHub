@@ -66,6 +66,8 @@ vi.mock("@/components/ui", async (importOriginal) => {
 });
 
 import { useAppStore } from "@/store/appStore";
+import { seedLayoutState } from "@/test/layoutState";
+import type { LeafPanel, TerminalTab } from "@/types/terminal";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -78,7 +80,33 @@ const workspaces: WorkspaceSummary[] = [
   { id: "ws-2", name: "ssh-production-cluster", connectionCount: 2 },
 ];
 
-function render() {
+/** Seed `count` open tabs: "Save current layout" needs one (#9152). */
+function seedOpenTabs(count: number) {
+  const tabs = Array.from(
+    { length: count },
+    (_, i) =>
+      ({
+        id: `open-${i}`,
+        sessionId: null,
+        title: "Terminal",
+        connectionType: "local",
+        contentType: "terminal",
+        config: { type: "local", config: {} },
+        panelId: "p1",
+        isActive: i === 0,
+      }) as TerminalTab
+  );
+  const leaf: LeafPanel = { type: "leaf", id: "p1", tabs, activeTabId: tabs[0]?.id ?? null };
+  seedLayoutState({
+    rootPanel: leaf,
+    activePanelId: "p1",
+    activeTabGroupId: "g1",
+    tabGroups: [{ id: "g1", name: "Main", rootPanel: leaf, activePanelId: "p1" }],
+  });
+}
+
+function render(openTabs = 1) {
+  seedOpenTabs(openTabs);
   useAppStore.setState({ workspaces });
   act(() => {
     root.render(withTooltip(<WorkspaceSidebar />));
@@ -130,6 +158,16 @@ describe("WorkspaceSidebar at narrow widths (#4709)", () => {
     expect(await checkA11y(container)).toHaveNoViolations();
     // "Import or export…" always ends the "…" (#8178).
     expect(overflowNames()).toEqual(["Save current layout", "Import or export…"]);
+  });
+
+  it("disables Save current layout in an empty window and says why in the '…' (#9152)", () => {
+    render(0);
+    ro.resize(184);
+    expect(overflowNames()[0]).toBe(
+      "Save current layoutOpen a tab first: an empty layout has nothing to launch"
+    );
+    const item = document.querySelector('[data-testid="workspace-save-current-btn"]')!;
+    expect(item.hasAttribute("data-disabled")).toBe(true);
   });
 
   it("keeps every action reachable through the overflow menu when even narrower", () => {

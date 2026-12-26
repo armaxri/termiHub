@@ -73,6 +73,7 @@ import { useAgentSetupProgressEvents } from "@/hooks/useAgentSetupProgressEvents
 import { useAgentUpdatePendingEvents } from "@/hooks/useAgentUpdatePendingEvents";
 import { useSpawnChoiceHandler, useSpawnRequests } from "@/hooks/useSpawnRequests";
 import { useHttpMonitorNotifications } from "@/hooks/useHttpMonitorNotifications";
+import { useHostMonitorNotifications } from "@/hooks/useHostMonitorNotifications";
 import { useWebviewZoom } from "@/hooks/useWebviewZoom";
 import { useAccessibilityPreferences } from "@/hooks/useAccessibilityPreferences";
 import { useReportWindowTabCount } from "@/hooks/useReportWindowTabCount";
@@ -99,7 +100,12 @@ import { flushDebouncedWrites } from "@/utils/debouncedWrites";
 import { flushPendingDeletes } from "@/utils/undoableDelete";
 import { clock } from "@/utils/clock";
 import { AppHeading } from "@/components/AppHeading";
-import { SHOW_TAB_EVENT, handleShowTabRequest, type ShowTabRequest } from "@/utils/showTabInWindow";
+import {
+  SHOW_TAB_EVENT,
+  handleShowTabRequest,
+  openEditorFile,
+  type ShowTabRequest,
+} from "@/utils/showTabInWindow";
 
 function App() {
   useKeyboardShortcuts();
@@ -116,6 +122,7 @@ function App() {
   useAgentUpdatePendingEvents();
   useSpawnRequests();
   useHttpMonitorNotifications();
+  useHostMonitorNotifications();
   useWebviewZoom();
   useReportWindowTabCount();
   // Cmd+Q / menu Quit asks the same detach-vs-terminate question as a window
@@ -154,7 +161,6 @@ function App() {
   const openSavedFileDialog = useAppStore((s) => s.openSavedFileDialog);
   const closeOpenSavedFileDialog = useAppStore((s) => s.closeOpenSavedFileDialog);
   const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
-  const openEditorTab = useAppStore((s) => s.openEditorTab);
 
   useEffect(() => {
     let unsubscribe: (() => void) | null = null;
@@ -556,7 +562,7 @@ function App() {
                 updateSettingsWith((s) => ({ ...s, askOpenSavedFileInTab: askAgain }))
               }
               onOpen={() => {
-                openEditorTab(openSavedFileDialog.filePath, false);
+                void openEditorFile(openSavedFileDialog.filePath, false);
                 closeOpenSavedFileDialog();
               }}
               onCancel={closeOpenSavedFileDialog}

@@ -27,10 +27,11 @@ import { PaletteNoMatch } from "./PaletteNoMatch";
  * the group's connected terminals. Every run goes through `runAutomation`. Backspace on an empty
  * picker query returns to the root list.
  *
- * A search also finds settings, listed last (#6675); a search that finds
- * nothing offers to search Settings for it, on a button and on Enter. When
- * that search reads as a host (`db01.example.com`, `user@10.0.0.5:2222`), a
- * new SSH connection to it is offered first, and Enter takes it (#6685).
+ * A search also finds settings, ranked in with the rest (#6675). A search
+ * that finds nothing offers a new SSH connection to it when it reads as a host
+ * (`db01.example.com`, `user@10.0.0.5:2222`, #6685), else a blank new
+ * connection, and the Settings search only when Settings would find
+ * something the palette did not (#9223); Enter takes the first offer.
  */
 export function CommandPalette(): React.ReactElement {
   const open = useAppStore((s) => s.commandPaletteOpen);
@@ -88,7 +89,12 @@ export function CommandPalette(): React.ReactElement {
             onKeyDown={handleInputKeyDown}
             expanded={results.length > 0}
           />
-          <PaletteAnnouncements count={results.length} activeEntry={nav.activeItem} />
+          <PaletteAnnouncements
+            count={results.length}
+            mode={mode}
+            query={query}
+            activeEntry={nav.activeItem}
+          />
           {results.length === 0 ? (
             <PaletteNoMatch mode={mode} query={query} fallbacks={fallbacks} />
           ) : (

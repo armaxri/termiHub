@@ -142,12 +142,12 @@ describe("requestLaunchWorkspace + ConfirmWorkspaceLaunchDialog", () => {
     expect(q("confirm-launch-workspace-dialog")).toBeNull();
   });
 
-  it("confirm launches the workspace", () => {
+  it("Launch, beside Open in new window, launches the workspace (#9152)", () => {
     seedTabs(["sess-a"]);
     render();
     act(() => useAppStore.getState().requestLaunchWorkspace("ws-1"));
 
-    act(() => q("confirm-launch-workspace-confirm")!.click());
+    act(() => q("confirm-launch-workspace-alternate")!.click());
 
     expect(launch).toHaveBeenCalledWith("ws-1");
     expect(useAppStore.getState().pendingWorkspaceLaunch).toBeNull();

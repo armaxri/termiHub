@@ -17,6 +17,7 @@ import {
 import { requestAgentRowAction } from "@/components/Sidebar/AgentNode/agentRowRequest";
 import { openAgentShellSession } from "@/components/Sidebar/AgentNode/openAgentShellSession";
 import { openAgentCrashReports } from "@/components/Diagnostics/diagnosticsDialogStore";
+import { openAgentSessionIn, type OpenTabPlace } from "@/store/openTabPlaces";
 import type { PaletteEntry } from "./paletteEntry";
 
 /** What the palette's remote agent entries are made from. */
@@ -208,11 +209,14 @@ export function remoteAgentEntries(src: AgentPaletteSources): PaletteEntry[] {
 
 /**
  * The connections saved on the agents (#8516), as a saved connection is
- * listed, naming the agent they open on. The empty window lists the same
- * entries (#9171).
+ * listed, naming the agent they open on, each with its open session tab when
+ * `tabPlaces` are given (#9224). The empty window lists the same entries
+ * (#9171), without tabs.
  */
 export function agentConnectionEntries(
-  candidates: readonly AgentFavoriteCandidate[]
+  candidates: readonly AgentFavoriteCandidate[],
+  tabPlaces?: readonly OpenTabPlace[],
+  activeTabGroupId = ""
 ): Extract<PaletteEntry, { kind: "agent-connection" }>[] {
   return candidates.map((candidate) => ({
     kind: "agent-connection",
@@ -223,5 +227,15 @@ export function agentConnectionEntries(
     definitionId: candidate.definitionId,
     details: candidate.details,
     aliases: [candidate.agent.name, candidate.agent.config.host],
+    ...(tabPlaces
+      ? {
+          openTab: openAgentSessionIn(
+            tabPlaces,
+            activeTabGroupId,
+            candidate.agent.id,
+            candidate.definitionId
+          ),
+        }
+      : {}),
   }));
 }

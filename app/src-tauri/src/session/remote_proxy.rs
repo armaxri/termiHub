@@ -59,7 +59,8 @@ use termihub_core::files::{FileAttributeOps, FileBrowser, FileEntry};
 use termihub_core::monitoring::{
     agent_recovery_budget, CollectLoopState, KillSignal, MonitorStatus, MonitorStatusReason,
     MonitorStatusSender, MonitoringProvider, MonitoringReceiver, MonitoringSender,
-    MonitoringSubscription, ProcessError, ProcessInfo, ProcessManager, DEFAULT_STALE_THRESHOLD,
+    MonitoringSubscription, ProcessError, ProcessListQuery, ProcessListing, ProcessManager,
+    DEFAULT_STALE_THRESHOLD,
 };
 use termihub_core::protocol::methods::{
     ConnectionTypesResult, FilesListResult, FilesReadResult, MonitoringStatusNotification,
@@ -1519,12 +1520,20 @@ pub struct RemoteProcessProxy {
 /// defaults; `signal` serializes as the camelCase `KillSignal` (`"term"`,
 /// `"kill"`, `"usr1"`, …).
 mod processes_params {
-    use termihub_core::monitoring::KillSignal;
+    use termihub_core::monitoring::{KillSignal, ProcessListQuery, ProcessSortKey};
     use termihub_core::protocol::methods::{ProcessKillParams, ProcessesListParams};
 
-    pub(super) fn list(connection_id: Option<&str>) -> ProcessesListParams {
+    /// The default query (CPU, no filter) sends the pre-0.66.0 request
+    /// unchanged; anything else adds `sort_by` / `filter`, which an older
+    /// agent ignores (#9208).
+    pub(super) fn list(
+        connection_id: Option<&str>,
+        query: &ProcessListQuery,
+    ) -> ProcessesListParams {
         ProcessesListParams {
             connection_id: connection_id.map(str::to_string),
+            sort_by: (query.sort_by != ProcessSortKey::Cpu).then_some(query.sort_by),
+            filter: query.filter_text().map(str::to_string),
         }
     }
 
@@ -1589,20 +1598,25 @@ impl RemoteProcessProxy {
 
 #[async_trait::async_trait]
 impl ProcessManager for RemoteProcessProxy {
-    async fn list_processes(&self) -> Result<Vec<ProcessInfo>, ProcessError> {
+    async fn list_processes(
+        &self,
+        query: &ProcessListQuery,
+    ) -> Result<ProcessListing, ProcessError> {
         if self.agent_outdated {
             return Err(ProcessError::AgentOutdated);
         }
         let result = self
             .rpc(
                 termihub_core::protocol::methods::CONNECTION_PROCESSES_LIST,
-                processes_params::list(self.connection_id.as_deref()),
+                processes_params::list(self.connection_id.as_deref(), query),
                 None,
             )
             .await?;
-        // Parse the reply into the shared `ProcessesListResult` DTO.
+        // Parse the reply into the shared `ProcessesListResult` DTO. An agent
+        // older than 0.66.0 sends no `ranked_by`: it ranked by CPU and did not
+        // filter, so the filter is applied here to its CPU top-N (#9208).
         serde_json::from_value::<ProcessesListResult>(result)
-            .map(|r| r.processes)
+            .map(|r| ProcessListing::from_reply(r.processes, r.ranked_by, query))
             .map_err(|e| ProcessError::ListFailed(e.to_string()))
     }
 
@@ -3070,12 +3084,20 @@ mod tests {
         #[test]
         fn processes_list_params_match_hand_built_json() {
             assert_eq!(
-                serde_json::to_value(processes_params::list(Some(CONN))).unwrap(),
+                serde_json::to_value(processes_params::list(
+                    Some(CONN),
+                    &termihub_core::monitoring::ProcessListQuery::default()
+                ))
+                .unwrap(),
                 json!({ "connection_id": CONN }),
             );
             // The local (`None`) scope stays a JSON `null`, not a string.
             assert_eq!(
-                serde_json::to_value(processes_params::list(None)).unwrap(),
+                serde_json::to_value(processes_params::list(
+                    None,
+                    &termihub_core::monitoring::ProcessListQuery::default()
+                ))
+                .unwrap(),
                 json!({ "connection_id": null }),
             );
         }

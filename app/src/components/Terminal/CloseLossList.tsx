@@ -46,6 +46,13 @@ export interface CloseLossListProps {
   blockedEditor?: (editor: WindowCloseDirtyEditor) => ReactNode;
   /** Space it from the dialog message above it. */
   spaced?: boolean;
+  /**
+   * Leave the dialog for the editor of tab `tabId` (#9231): cancel the close,
+   * so nothing is lost, and bring that editor into view. When set, an editor
+   * row whose save failed offers "Show editor", since only the editor can
+   * resolve why (not open, its own error, a conflict or password question).
+   */
+  onShowEditor?: (tabId: string) => void;
 }
 
 /**
@@ -69,6 +76,7 @@ export function CloseLossList({
   blockedEditor,
   spaced,
   heading,
+  onShowEditor,
 }: CloseLossListProps) {
   const showSaveAll = offerSaveAll === true && editors.length > 1;
   return (
@@ -122,6 +130,7 @@ export function CloseLossList({
           action={action}
           saves={saves}
           blocked={action === "move" && !editor.movable ? blockedEditor?.(editor) : undefined}
+          onShowEditor={onShowEditor}
         />
       ))}
     </div>
@@ -187,17 +196,22 @@ export function CloseLossPill({
   );
 }
 
-/** An unsaved editor: its outcome and Save, and why a save failed. */
+/**
+ * An unsaved editor: its outcome and Save, and why a save failed, with "Show
+ * editor" beside Save once it failed (#9231).
+ */
 function EditorRow({
   editor,
   action,
   saves,
   blocked,
+  onShowEditor,
 }: {
   editor: WindowCloseDirtyEditor;
   action: CloseLossAction;
   saves: CloseLossSaves;
   blocked?: ReactNode;
+  onShowEditor?: (tabId: string) => void;
 }) {
   const error = saves.errors[editor.tabId];
   const errorId = `close-loss-error-${editor.tabId}`;
@@ -229,21 +243,35 @@ function EditorRow({
           ))
         }
         actions={
-          <Button
-            variant="secondary"
-            size="xs"
-            disabled={saves.busy && !saves.pending.has(editor.tabId)}
-            successFlash={false}
-            errorToast={false}
-            aria-label={`Save ${editor.title}`}
-            aria-describedby={error ? errorId : undefined}
-            onClick={async () => {
-              await saves.save(editor.tabId);
-            }}
-            data-testid="close-loss-save"
-          >
-            Save
-          </Button>
+          <>
+            {error && onShowEditor && (
+              <Button
+                variant="secondary"
+                size="xs"
+                aria-label={`Show editor of ${editor.title}`}
+                aria-describedby={errorId}
+                onClick={() => onShowEditor(editor.tabId)}
+                data-testid="close-loss-show-editor"
+              >
+                Show editor
+              </Button>
+            )}
+            <Button
+              variant="secondary"
+              size="xs"
+              disabled={saves.busy && !saves.pending.has(editor.tabId)}
+              successFlash={false}
+              errorToast={false}
+              aria-label={`Save ${editor.title}`}
+              aria-describedby={error ? errorId : undefined}
+              onClick={async () => {
+                await saves.save(editor.tabId);
+              }}
+              data-testid="close-loss-save"
+            >
+              Save
+            </Button>
+          </>
         }
       />
       {error && (

@@ -61,6 +61,7 @@ import {
   type FakeMonitorTransport,
 } from "@/test/systemMonitorHarness";
 import { DEFAULT_MONITORING_INTERVAL_MS } from "@/types/monitoring";
+import { __emitSettingsViewForTest, DEFAULT_SETTINGS_VIEW } from "./settingsBridge";
 import { THIS_COMPUTER } from "@/types/tunnel";
 import { flushMacrotask } from "@/test/flushAsync";
 import { seedLayoutState } from "@/test/layoutState";
@@ -103,6 +104,18 @@ describe("connectMonitoring", () => {
       DEFAULT_MONITORING_INTERVAL_MS,
       THIS_COMPUTER
     );
+  });
+
+  it("starts a new monitor at the Refresh every default from Settings (#9209)", async () => {
+    mockSessionMonitoringOpen.mockResolvedValue(undefined);
+    __emitSettingsViewForTest({ ...DEFAULT_SETTINGS_VIEW, monitoringIntervalMs: 10000 }, 1);
+    try {
+      await useAppStore.getState().connectMonitoring(SESSION_A, HOST_A);
+    } finally {
+      __emitSettingsViewForTest(DEFAULT_SETTINGS_VIEW, 2);
+    }
+
+    expect(mockSessionMonitoringOpen).toHaveBeenCalledWith(SESSION_A, HOST_A, 10000, THIS_COMPUTER);
   });
 
   it("preserves a previously-chosen interval sourced from the region", async () => {

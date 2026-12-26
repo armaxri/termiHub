@@ -23,6 +23,7 @@ vi.mock("@/services/networkApi", () => ({
   networkPingSweep: vi.fn(() => Promise.resolve("task-1")),
   networkPingSweepCancel: vi.fn(() => Promise.resolve()),
   onSweepResult: vi.fn(() => Promise.resolve(() => {})),
+  onSweepProgress: vi.fn(() => Promise.resolve(() => {})),
   onSweepComplete: vi.fn(() => Promise.resolve(() => {})),
   onSweepError: vi.fn(() => Promise.resolve(() => {})),
 }));

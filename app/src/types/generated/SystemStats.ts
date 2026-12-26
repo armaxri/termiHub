@@ -8,7 +8,13 @@ import type { StatsSource } from "./StatsSource";
  * Fields use `camelCase` serialization to match the JSON convention used
  * by both the desktop frontend and the agent protocol.
  */
-export type SystemStats = { hostname: string, uptimeSeconds: number, loadAverage: [number, number, number], cpuUsagePercent: number, memoryTotalKb: number, memoryAvailableKb: number, memoryUsedPercent: number, diskTotalKb: number, diskUsedKb: number, diskUsedPercent: number, osInfo: string, 
+export type SystemStats = { hostname: string, uptimeSeconds: number, loadAverage: [number, number, number], cpuUsagePercent: number, memoryTotalKb: number, memoryAvailableKb: number, memoryUsedPercent: number, diskTotalKb: number, diskUsedKb: number, diskUsedPercent: number, 
+/**
+ * The mount point the disk figures describe (#9209): `/` for an SSH host
+ * (`df -Pk /`), `/System/Volumes/Data` for a local Mac, `C:\\` for a local
+ * Windows machine. Absent from older agents; the UI then reads it as `/`.
+ */
+diskMount?: string, osInfo: string, 
 /**
  * Total swap space in kB. `0` when the host has no swap or the metric is
  * unavailable (older agents / non-Linux SSH remotes) — never an error.

@@ -83,12 +83,13 @@ async function requestLaunch(page: Page): Promise<Locator> {
 
 /**
  * Cancel, Save layout first…, Launch and Save all and launch keep their labels
- * on one line, in one row.
+ * on one line, in one row; with `newWindow`, "Open in new window" too (#9152).
  */
-async function expectOneRow(page: Page, width: number): Promise<void> {
+async function expectOneRow(page: Page, width: number, newWindow = false): Promise<void> {
   const buttons: Locator[] = [
     page.locator(id("confirm-launch-workspace-cancel")),
     page.locator(id("confirm-launch-workspace-save-layout")),
+    ...(newWindow ? [page.locator(id("confirm-launch-workspace-new-window"))] : []),
     page.locator(id("confirm-launch-workspace-alternate")),
     page.locator(id("confirm-launch-workspace-confirm")),
   ];
@@ -130,7 +131,11 @@ for (const [width, height] of [
       await expect(page.locator(id("confirm-launch-workspace-confirm"))).toHaveText(
         "Save all and launch"
       );
-      await expectOneRow(page, width);
+      // Nothing ends here either way: opening it in a new window is a choice too (#9152).
+      await expect(page.locator(id("confirm-launch-workspace-new-window"))).toHaveText(
+        "Open in new window"
+      );
+      await expectOneRow(page, width, true);
       for (const theme of ["dark", "light"] as const) {
         await page.evaluate((t) => window.__visual.applyTheme(t), theme);
         await settle(page);
@@ -152,6 +157,14 @@ for (const [width, height] of [
       await expect(dialog).toContainText("End sessions and discard changes?");
       await expect(page.locator(id("close-loss-session-row"))).toHaveCount(2);
       await expect(page.locator(id("close-loss-editor-row"))).toContainText("notes.md");
+      // Sessions would end: "Open in new window" keeps them and is the primary,
+      // replacing the layout the red choice beside it (#9152).
+      await expect(page.locator(id("confirm-launch-workspace-confirm"))).toHaveText(
+        "Open in new window"
+      );
+      await expect(page.locator(id("confirm-launch-workspace-alternate"))).toHaveText(
+        "Save all and launch"
+      );
       await expectOneRow(page, width);
       await page.evaluate(() => window.__visual.applyTheme("dark"));
       await settle(page);

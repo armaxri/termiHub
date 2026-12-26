@@ -374,8 +374,10 @@ describe("SettingsPanel — search surfaces every settings section (#3308)", () 
       search("zzz-no-such-setting");
       expect(byTestId("settings-no-results")?.textContent).toContain("zzz-no-such-setting");
 
+      // The palette opens with the search typed in, not empty (#9223).
       act(() => byTestId("settings-no-results-palette")?.click());
       expect(useAppStore.getState().commandPaletteOpen).toBe(true);
+      expect(useAppStore.getState().pendingPaletteQuery).toBe("zzz-no-such-setting");
 
       // Browse carries the search along (#9143).
       act(() => byTestId("settings-no-results-shortcuts")?.click());

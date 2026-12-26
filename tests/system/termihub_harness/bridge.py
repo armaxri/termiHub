@@ -894,6 +894,7 @@ class Driver:
              "domTextRight": float | None,  # DOM renderer's painted text edge, page px
              "charCell": {"measured": {"width", "height"} | None,  # xterm's cell
                           "current": {"width", "height"} | None},  # font now
+             "fontSize": float | None,  # xterm's live font size option (#9238)
              "page": {"devicePixelRatio", "innerWidth", "innerHeight"},  # (#4937)
              "viewportY": int, "baseY": int}
 

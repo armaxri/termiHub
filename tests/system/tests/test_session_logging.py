@@ -4,7 +4,7 @@ The real-app half of #8816 / #8817. A local shell tab starts logging from the
 terminal toolbar's "…" menu; the start toast names the transcript, a file in
 the ``sessions`` folder beside the app log. With another tab shown, the logging
 tab still carries its mark, and its context menu offers **Stop logging
-output**. Clicking the mark stops the log: the mark goes, the saved toast names
+output**. The mark's menu (#9073) stops the log: the mark goes, the saved toast names
 the same file, and the file on disk holds what the shell printed.
 
 Vitest pins the store, the chip, the mark and the toasts against a mocked

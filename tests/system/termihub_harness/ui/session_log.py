@@ -156,5 +156,11 @@ class SessionLogUi(HarnessMixin):
         return self.driver.exists(f"tab-logging-badge-{tab_id}")
 
     def stop_logging_from_mark(self, tab_id: str) -> None:
-        """Click the logging mark on the tab ``tab_id``, which stops its log."""
+        """Pick **Stop logging output** from the logging mark's menu on ``tab_id``.
+
+        A click on the mark only opens its menu (#9073); the menu row stops.
+        """
+        action = f"tab-logging-badge-{tab_id}-action"
         self.driver.click(f"tab-logging-badge-{tab_id}")
+        self.wait(lambda: self.driver.exists(action), what="the logging mark's Stop row")
+        self.driver.click(action)

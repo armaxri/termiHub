@@ -1,6 +1,6 @@
 import { Button, EmptyState } from "@/components/ui";
-import { isChangedFilterQuery, searchWords } from "./settingsRegistry";
-import { noResultsLabel } from "@/utils/searchHighlight";
+import { noResultsHint } from "@/utils/searchHighlight";
+import { settingsNoResultsTitle } from "./settingsSearchA11y";
 
 /** Props for {@link SettingsNoResults}. */
 export interface SettingsNoResultsProps {
@@ -25,7 +25,9 @@ export interface SettingsNoResultsProps {
 
 /**
  * What a Settings search that found nothing offers (#7139): clear it, browse
- * the keyboard shortcuts, or look in the command palette, instead of a dead end.
+ * the keyboard shortcuts, or look in the command palette with the search typed
+ * in (#9223), instead of a dead end. Silent for a screen reader: the Settings
+ * search's own announcement says the same line once (#9230).
  */
 export function SettingsNoResults({
   query,
@@ -40,14 +42,9 @@ export function SettingsNoResults({
     return (
       <EmptyState
         variant="panel"
-        announce
         className="settings-panel__no-results"
         data-testid="settings-no-results"
-        title={
-          isChangedFilterQuery(query) && searchWords(query).length === 1
-            ? "Every setting is at its default."
-            : noResultsLabel("changed settings", query)
-        }
+        title={settingsNoResultsTitle(query)}
         description="A setting you change shows Reset to default and is listed here."
         action={
           <Button
@@ -65,11 +62,10 @@ export function SettingsNoResults({
   return (
     <EmptyState
       variant="panel"
-      announce
       className="settings-panel__no-results"
       data-testid="settings-no-results"
-      title={noResultsLabel("settings or shortcuts", query)}
-      description="Try fewer or other words, or look for it elsewhere."
+      title={settingsNoResultsTitle(query)}
+      description={`${noResultsHint()} Or look for it elsewhere.`}
       action={
         <div className="settings-panel__no-results-actions">
           <Button

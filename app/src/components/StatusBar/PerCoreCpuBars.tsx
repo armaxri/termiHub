@@ -1,5 +1,5 @@
 import { Progress } from "@/components/ui/Progress";
-import { severityTone } from "./monitoringSeverity";
+import { severityTone, useSeverityThresholds } from "./monitoringSeverity";
 import { StatusBarTip } from "./StatusBarTip";
 
 interface PerCoreCpuBarsProps {
@@ -22,6 +22,7 @@ interface PerCoreCpuBarsProps {
  * data is available, leaving hosts without it unaffected.
  */
 export function PerCoreCpuBars({ values, frozen = false }: PerCoreCpuBarsProps) {
+  const thresholds = useSeverityThresholds();
   if (values.length === 0) return null;
   return (
     <div
@@ -42,7 +43,7 @@ export function PerCoreCpuBars({ values, frozen = false }: PerCoreCpuBarsProps) 
                 orientation="vertical"
                 className="monitoring-menu__core-bar"
                 value={pct}
-                tone={frozen ? "neutral" : severityTone(pct)}
+                tone={frozen ? "neutral" : severityTone(pct, thresholds)}
                 label={`Core ${i} usage`}
               />
             </div>

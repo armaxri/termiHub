@@ -205,7 +205,8 @@ class TestProductRunAutomationRunPicker(
                 ), labels
 
             stopped, other = self.tabs
-            self.driver.click(f"tab-automation-badge-{stopped}")
+            # A badge click only opens its menu (#9073); the menu row stops.
+            self.badge_menu_action(f"tab-automation-badge-{stopped}")
             self.wait(
                 lambda: not self.driver.exists(f"tab-automation-badge-{stopped}"),
                 what="the stopped tab's badge to clear",
