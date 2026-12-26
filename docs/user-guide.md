@@ -632,11 +632,13 @@ Broadcast input sends what you type in one terminal to several terminals at once
 keeps its own output.
 
 1. Focus a terminal and choose **Start broadcasting input…** from the toolbar's **More terminal actions**
-   menu.
-2. Under **Broadcast to**, pick **All terminals**, **All in current panel**, **Custom
-   selection…** (tick the terminals) or a saved group. Each choice shows how many terminals it
-   reaches.
-3. Click **Start broadcast**.
+   menu, or **Broadcast input…** from the terminal's tab menu or right-click menu.
+2. Under **Broadcast to**, pick **All terminals in this tab group**, **All in this panel**,
+   **Custom selection…** (tick the terminals) or a saved group. Each choice counts the connected
+   terminals it reaches, yours included, and adds "+1 not connected" when a member would miss the
+   input. Below the choice every terminal it covers is listed with its type and state: yours first
+   ("Typing here"), then "Connected", or muted "Not connected: input is not sent".
+3. Click **Start broadcast**. The button shows the same count.
 
 Input is broadcast only from the **source**, the terminal you started from. While broadcast is on,
 the source's tab shows a radio and a keyboard and every target's tab a radio; a target that is not
@@ -653,8 +655,11 @@ all terminals**, **Start broadcasting input…** or **Stop broadcasting input**.
 you type in also stops it.
 
 - Only connected terminals in the current tab group receive input; tabs that are not terminals
-  are never targets. Under All terminals, new terminals join automatically (under All in current
-  panel, only new terminals in that panel).
+  are never targets. Under All terminals in this tab group, new terminals join automatically
+  (under All in this panel, only new terminals in that panel).
+- While broadcast is on, a terminal's tab menu and right-click menu offer **Add to broadcast**
+  (a terminal of the source's tab group that is not a member), **Remove from broadcast** (a
+  target) and **Stop broadcast**, so one terminal can join or leave without starting over.
 - Pasted text is broadcast like typed text. A multi-line paste to several terminals always asks
   first and names how many terminals receive it.
 - **Save selection as group** in the custom selection keeps it as a named broadcast group. A
