@@ -60,6 +60,8 @@ export interface VisualScenario {
   credentialStore?: {
     mode: "master_password" | "os_keychain" | "none";
     status: "unlocked" | "locked" | "unavailable";
+    /** Whether a storage choice was recorded (#5187); omitted: unknown. */
+    storageChosen?: boolean;
   };
   /** Seed the sidebars with populated fixture rows (default true). */
   populated?: boolean;
