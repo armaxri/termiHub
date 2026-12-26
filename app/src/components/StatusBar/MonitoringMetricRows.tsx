@@ -1,7 +1,7 @@
 import { formatRate } from "@/utils/formatters";
 import { MetricSparkline } from "./MetricSparkline";
 import { Progress, progressToneClass } from "@/components/ui/Progress";
-import { MENU_CRITICAL_PERCENT, MENU_WARNING_PERCENT, severityTone } from "./monitoringSeverity";
+import { severityTone, useSeverityThresholds, type SeverityThresholds } from "./monitoringSeverity";
 import { alignBlockStarts, latestValue, type MetricBlock } from "./monitoringHistoryModel";
 
 /** Inline sparkline geometry for a compact metric row (#5628). */
@@ -30,16 +30,24 @@ function blockValueLabel(block: MetricBlock): string {
 /**
  * A percentage as a usage bar filled to its latest value (#6183, states-3): it
  * reads from the first sample, where a row-sized sparkline drew the same flat
- * rule for every value. It takes the per-core bars' tones.
+ * rule for every value. It takes the status-bar chips' tones (#9205).
  */
-function UsageBar({ block, frozen }: { block: MetricBlock; frozen: boolean }) {
+function UsageBar({
+  block,
+  frozen,
+  thresholds,
+}: {
+  block: MetricBlock;
+  frozen: boolean;
+  thresholds: SeverityThresholds;
+}) {
   const value = latestValue(block.values) ?? 0;
   return (
     <Progress
       kind="meter"
       className="monitoring-menu__usage"
       value={value}
-      tone={frozen ? "neutral" : severityTone(value)}
+      tone={frozen ? "neutral" : severityTone(value, thresholds)}
       label={`${block.label} usage`}
     />
   );
@@ -52,6 +60,7 @@ function UsageBar({ block, frozen }: { block: MetricBlock; frozen: boolean }) {
  * lines share one start so they read on one time axis (#5840).
  */
 export function MonitoringMetricRows({ blocks, frozen = false }: MonitoringMetricRowsProps) {
+  const thresholds = useSeverityThresholds();
   // One shared start column for every line (#5840): rate metrics prime a sample late.
   const shown = alignBlockStarts(blocks.filter((b) => b.hasData));
   if (shown.length === 0) return null;
@@ -71,7 +80,7 @@ export function MonitoringMetricRows({ blocks, frozen = false }: MonitoringMetri
           >
             <span className="monitoring-menu__label">{block.label}</span>
             {block.unit === "percent" ? (
-              <UsageBar block={block} frozen={frozen} />
+              <UsageBar block={block} frozen={frozen} thresholds={thresholds} />
             ) : (
               <MetricSparkline
                 values={block.values}
@@ -87,7 +96,7 @@ export function MonitoringMetricRows({ blocks, frozen = false }: MonitoringMetri
           </div>
         ))}
       </div>
-      {hasBars && !frozen && <UsageThresholds />}
+      {hasBars && !frozen && <UsageThresholds thresholds={thresholds} />}
     </>
   );
 }
@@ -95,8 +104,9 @@ export function MonitoringMetricRows({ blocks, frozen = false }: MonitoringMetri
 /**
  * What the bars' colours mean (#6734): the review could not tell when a bar
  * turns amber or red. Stated once, under the bars, with the colours themselves.
+ * It names the live scale (#9205), the one the status-bar chips use too.
  */
-export function UsageThresholds() {
+export function UsageThresholds({ thresholds }: { thresholds: SeverityThresholds }) {
   return (
     <div className="monitoring-menu__thresholds" data-testid="monitoring-thresholds">
       <span className="monitoring-menu__threshold">
@@ -104,14 +114,14 @@ export function UsageThresholds() {
           className={`monitoring-menu__swatch ${progressToneClass("warning")}`}
           aria-hidden="true"
         />
-        Amber from {MENU_WARNING_PERCENT}%
+        Amber from {thresholds.warning}%
       </span>
       <span className="monitoring-menu__threshold">
         <span
           className={`monitoring-menu__swatch ${progressToneClass("critical")}`}
           aria-hidden="true"
         />
-        Red from {MENU_CRITICAL_PERCENT}%
+        Red from {thresholds.critical}%
       </span>
     </div>
   );

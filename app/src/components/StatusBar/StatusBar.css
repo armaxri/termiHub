@@ -332,7 +332,7 @@
 }
 
 /* Normal stats inherit the muted status-bar text colour (#5563): only values
-   past the actionable thresholds (statusStatSeverity) are coloured. */
+   past the actionable thresholds (monitoringSeverity.ts, #9205) are coloured. */
 .monitoring-status__stat--normal {
   color: inherit;
 }

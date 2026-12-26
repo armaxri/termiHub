@@ -54,7 +54,8 @@ describe("PerCoreCpuBars (#3178)", () => {
   });
 
   it("colours each bar by its severity band", () => {
-    render([10, 75, 95]);
+    // The status-bar chips' scale (#9205): amber from 90%, red from 95%.
+    render([75, 91, 95]);
     const bars = container.querySelectorAll<HTMLElement>('[role="meter"]');
     expect(bars[0].className).toContain(progressToneClass("accent"));
     expect(bars[1].className).toContain(progressToneClass("warning"));
