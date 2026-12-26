@@ -4,6 +4,7 @@ import type { Automation } from "@/types/generated/Automation";
 import type { FavoriteConnectionDetails, SavedConnection } from "@/types/connection";
 import type { SettingsCategory } from "@/components/Settings/settingsRegistry";
 import type { AgentRowActionKind } from "@/components/Sidebar/AgentNode/agentRowAction";
+import { noResultsLabel } from "@/utils/searchHighlight";
 
 /**
  * DOM id of the results listbox the combobox input controls. Option ids are
@@ -298,4 +299,12 @@ export function opensAnotherSession(
   entry: PaletteEntry | undefined
 ): entry is Extract<PaletteEntry, { kind: "connection" }> {
   return entry?.kind === "connection" && !!entry.openTab;
+}
+
+/**
+ * The palette's no-results line, `No results match “x”.`: the empty state's
+ * title, and what the count region says at zero (#9230).
+ */
+export function paletteNoMatchLabel(mode: PaletteMode, query: string): string {
+  return noResultsLabel(mode === "root" ? "results" : PICKERS[mode].things, query);
 }

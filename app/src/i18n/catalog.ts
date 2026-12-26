@@ -1939,6 +1939,9 @@ const en = {
   // middle when it does not fit (#8175): "No {things} match" + "“{query}”.".
   "sidebar.noResults": "No {things} match",
   "sidebar.noResults.query": "“{query}”.",
+  // The hint under a search that found nothing (#9223): the same words in
+  // Settings and the command palette.
+  "search.noResults.hint": "Try fewer or other words.",
   // The one search count (#6840, #8578): beside a list's search, and in a
   // find bar's count slot at zero. A find bar that steps through its matches
   // says where it is the way the editor's find does: "2 of 7".

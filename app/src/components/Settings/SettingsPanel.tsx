@@ -265,7 +265,7 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
     changedOnly?: boolean;
   } | null>(null);
   const clearShortcutQueryRequest = useCallback(() => setShortcutQueryRequest(null), []);
-  const setCommandPaletteOpen = useAppStore((s) => s.setCommandPaletteOpen);
+  const openCommandPaletteWithQuery = useAppStore((s) => s.openCommandPaletteWithQuery);
   const [isCompact, setIsCompact] = useState(false);
   // How the last acknowledged save ended, while its acknowledgment shows:
   // "Saved", or "Not saved" when it failed and the edit was put back (#7135).
@@ -827,7 +827,11 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
   const focusActiveTab = useCallback(() => {
     document.getElementById(settingsTabId(panelId, activeCategory))?.focus();
   }, [panelId, activeCategory]);
-  const openPalette = useCallback(() => setCommandPaletteOpen(true), [setCommandPaletteOpen]);
+  // The palette opens with the search typed in (#9223), not empty.
+  const openPalette = useCallback(
+    () => openCommandPaletteWithQuery(searchQuery.trim()),
+    [openCommandPaletteWithQuery, searchQuery]
+  );
   const visibleFields = useMemo(() => {
     if (!isSearchActive) return undefined;
     // Rows found only in their description drop out while others match better (#8451).
