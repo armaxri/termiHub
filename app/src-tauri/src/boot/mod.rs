@@ -1262,9 +1262,9 @@ fn seed_rehydrated_transfers(
             attempt: None,
             max_attempts: None,
             in_place: false,
-            // The durable queue keeps no folder copy (#9133): a relaunched
-            // file shows on its own row.
-            group: None,
+            // A file of a folder copy comes back under its folder row (#9216);
+            // a record written before the group was kept shows on its own row.
+            group: r.folder_group,
             updated_at: r.updated_at_ms,
         };
         queue.insert(r.transfer_id, entry);
@@ -1760,3 +1760,7 @@ mod phases_tests;
 #[cfg(test)]
 #[path = "later_phases_tests.rs"]
 mod later_phases_tests;
+
+#[cfg(test)]
+#[path = "transfer_restore_tests.rs"]
+mod transfer_restore_tests;
