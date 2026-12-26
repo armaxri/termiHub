@@ -368,7 +368,12 @@ use termihub_core::monitoring::{
 /// agent host: a port free there, which the desktop offers instead. An older
 /// desktop ignores it; an older agent never sends it, and the desktop offers
 /// only to change the port.
-const AGENT_PROTOCOL_VERSION: &str = "0.65.0";
+/// Bumped to 0.66.0 for the additive `sort_by` / `filter` params and the
+/// `ranked_by` result field of `connection.processes.list` (#9208): the host
+/// ranks by memory or CPU before the cap and filters by name, user or pid. An
+/// older agent ignores the params and sends no `ranked_by`, so the desktop
+/// filters that CPU top-N itself and says it is ranked by CPU.
+const AGENT_PROTOCOL_VERSION: &str = "0.66.0";
 
 /// The chmod / chown / symlink operations the agent host's own file system
 /// performs (#4601) — exactly what [`LocalFileBrowser`] answers, which backs
@@ -2334,11 +2339,20 @@ fn register_processes_list(module: &mut RpcModule<Mutex<HandlerState>>) -> anyho
                 resolve_process_manager(&session_manager, &connection_store, p.connection_id)
                     .await?;
 
+            let query = termihub_core::monitoring::ProcessListQuery {
+                sort_by: p.sort_by.unwrap_or_default(),
+                filter: p.filter,
+            };
             manager
-                .list_processes()
+                .list_processes(&query)
                 .await
                 .map_err(map_process_error)
-                .and_then(|processes| to_result_value(&ProcessesListResult { processes }))
+                .and_then(|listing| {
+                    to_result_value(&ProcessesListResult {
+                        processes: listing.processes,
+                        ranked_by: Some(listing.ranked_by),
+                    })
+                })
         },
     )?;
     Ok(())
@@ -4677,7 +4691,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_protocol_version_advertises_the_coordinated_update() {
-        assert_eq!(AGENT_PROTOCOL_VERSION, "0.65.0");
+        assert_eq!(AGENT_PROTOCOL_VERSION, "0.66.0");
     }
 
     /// #3051: a 0.24.0+ client gets the camelCase `initialize` envelope and

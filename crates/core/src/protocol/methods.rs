@@ -16,7 +16,9 @@ pub use crate::connection::ConnectionTypeInfo;
 use crate::connection::{
     AutoLoginFailure, SerialLineAction, SerialLineState, SessionEndCause, SshNegotiatedAlgorithms,
 };
-use crate::monitoring::{KillSignal, MonitorStatus, MonitorStatusReason, ProcessInfo, SystemStats};
+use crate::monitoring::{
+    KillSignal, MonitorStatus, MonitorStatusReason, ProcessInfo, ProcessSortKey, SystemStats,
+};
 use crate::service::ServiceStatus;
 #[cfg(feature = "ssh")]
 use crate::tunnel::config::{
@@ -1820,12 +1822,27 @@ pub struct ProcessesListParams {
     /// Connection/session to scope the operation to. `None` = the agent's own
     /// host (local sessions).
     pub connection_id: Option<String>,
+    /// The key that ranks the processes before the cap (protocol 0.66.0,
+    /// #9208). Absent = CPU. An older agent ignores it and ranks by CPU; its
+    /// reply then carries no [`ProcessesListResult::ranked_by`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sort_by: Option<ProcessSortKey>,
+    /// Keep only processes whose name or user contains this text, or whose pid
+    /// equals it (protocol 0.66.0, #9208). Absent = no filter. An older agent
+    /// ignores it, so the desktop filters its reply itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filter: Option<String>,
 }
 
 /// Result of `connection.processes.list`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProcessesListResult {
     pub processes: Vec<ProcessInfo>,
+    /// The key that picked the top processes, with the filter already applied
+    /// (protocol 0.66.0, #9208). Absent from an older agent's reply: it ranked
+    /// by CPU and did not filter.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ranked_by: Option<ProcessSortKey>,
 }
 
 /// Params for `connection.processes.kill`.
@@ -5596,10 +5613,54 @@ mod tests {
     fn processes_list_result_parses_agent_reply() {
         // Round-trip through the agent-side Serialize so the fixture matches the
         // exact `ProcessInfo` wire without hand-writing its field set.
-        let wire = serde_json::to_value(ProcessesListResult { processes: vec![] }).unwrap();
+        let wire = serde_json::to_value(ProcessesListResult {
+            processes: vec![],
+            ranked_by: None,
+        })
+        .unwrap();
         assert_eq!(wire, json!({ "processes": [] }));
         let parsed: ProcessesListResult = serde_json::from_value(wire).unwrap();
         assert!(parsed.processes.is_empty());
+        assert_eq!(
+            parsed.ranked_by, None,
+            "an older agent's reply has no rankedBy"
+        );
+
+        let wire = serde_json::to_value(ProcessesListResult {
+            processes: vec![],
+            ranked_by: Some(ProcessSortKey::Memory),
+        })
+        .unwrap();
+        assert_eq!(wire, json!({ "processes": [], "ranked_by": "memory" }));
+    }
+
+    #[test]
+    fn processes_list_params_stay_the_old_request_without_a_query() {
+        // An unsorted, unfiltered request is byte-identical to the pre-0.66.0
+        // one, and an old request parses with no sort and no filter.
+        let old = ProcessesListParams {
+            connection_id: Some("s1".into()),
+            sort_by: None,
+            filter: None,
+        };
+        assert_eq!(
+            serde_json::to_value(&old).unwrap(),
+            json!({ "connection_id": "s1" })
+        );
+        let parsed: ProcessesListParams =
+            serde_json::from_value(json!({ "connection_id": null })).unwrap();
+        assert_eq!(parsed.sort_by, None);
+        assert_eq!(parsed.filter, None);
+
+        let new = ProcessesListParams {
+            connection_id: None,
+            sort_by: Some(ProcessSortKey::Memory),
+            filter: Some("node".into()),
+        };
+        assert_eq!(
+            serde_json::to_value(&new).unwrap(),
+            json!({ "connection_id": null, "sort_by": "memory", "filter": "node" })
+        );
     }
 
     // ── agent_manager I/O-task + definition/folder builders ────

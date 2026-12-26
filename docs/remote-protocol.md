@@ -2,7 +2,7 @@
 
 Protocol specification for communication between the termiHub desktop app and remote agents.
 
-**Protocol version**: 0.65.0 (see [Protocol Versioning](#protocol-versioning))
+**Protocol version**: 0.66.0 (see [Protocol Versioning](#protocol-versioning))
 
 ---
 
@@ -355,7 +355,7 @@ Notifications have **no `id` field** and do not expect a response.
 
 ## Protocol Versioning
 
-The current protocol version is **0.65.0**: `AGENT_PROTOCOL_VERSION` in
+The current protocol version is **0.66.0**: `AGENT_PROTOCOL_VERSION` in
 `crates/agent/src/handler/dispatch.rs`. Versions follow [Semantic Versioning](https://semver.org/)
 (`MAJOR.MINOR.PATCH`).
 
@@ -3379,7 +3379,8 @@ Stop periodic monitoring for a host.
 
 ### `connection.processes.list`
 
-List the top processes by CPU. Scoped by `connection_id`:
+List the top 50 processes, ranked by `sort_by` (CPU by default) **before** the cap, after an
+optional `filter`. Scoped by `connection_id`:
 
 | `connection_id`                | Lists processes of                                                            |
 | ------------------------------ | ----------------------------------------------------------------------------- |
@@ -3404,9 +3405,15 @@ connection is not found; it never falls back to the agent host.
 }
 ```
 
-| Param           | Type     | Required | Description                                            |
-| --------------- | -------- | -------- | ------------------------------------------------------ |
-| `connection_id` | `string` | No       | Session id or saved connection id; absent = agent host |
+| Param           | Type     | Required | Description                                                                                      |
+| --------------- | -------- | -------- | ------------------------------------------------------------------------------------------------ |
+| `connection_id` | `string` | No       | Session id or saved connection id; absent = agent host                                           |
+| `sort_by`       | `string` | No       | `"cpu"` (default) or `"memory"`: the key that picks the top 50 (0.66.0)                          |
+| `filter`        | `string` | No       | Keep processes whose name or user contains it (case-insensitive) or whose pid equals it (0.66.0) |
+
+The filter is applied to the parsed process list on the agent, never passed to a shell. An agent
+older than 0.66.0 ignores `sort_by` and `filter` and answers its CPU top 50 without `ranked_by`;
+the desktop then filters and orders those rows itself and tells the user to update the agent.
 
 **Response:**
 
@@ -3423,11 +3430,15 @@ connection is not found; it never falls back to the agent host.
         "memoryPercent": 3.1,
         "memoryKb": null
       }
-    ]
+    ],
+    "ranked_by": "cpu"
   },
   "id": 32
 }
 ```
+
+`ranked_by` (0.66.0) is the key that picked the rows, with the filter already applied. It is absent
+from an older agent's reply.
 
 **Errors:**
 
