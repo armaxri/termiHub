@@ -67,6 +67,9 @@ impl PendingStoreSwitch {
     }
 }
 
+/// The master-password store's file name in the config folder.
+pub const MASTER_PASSWORD_FILE_NAME: &str = "credentials.enc";
+
 /// Manages the active credential store backend and allows runtime switching.
 ///
 /// Wraps the active [`CredentialStore`] implementation behind a [`RwLock`]
@@ -413,7 +416,8 @@ impl CredentialManager {
             match store.verify_password(master_password) {
                 Ok(true) => Ok(()),
                 Ok(false) => Err(BiometricUnlockError::WrongMasterPassword {
-                    message: "The master password is incorrect.".to_string(),
+                    message: crate::credential::master_password::WRONG_MASTER_PASSWORD_MESSAGE
+                        .to_string(),
                 }),
                 Err(e) => Err(BiometricUnlockError::other(format!(
                     "Could not verify the master password: {e}"
@@ -592,11 +596,42 @@ impl CredentialManager {
         Ok(backup)
     }
 
+    /// Where the master-password store keeps its file, whatever mode is active.
+    /// Its reset backups (#7669) sit next to it.
+    pub fn master_password_file(&self) -> PathBuf {
+        self.config_dir.join(MASTER_PASSWORD_FILE_NAME)
+    }
+
+    /// Set up a new master password after a reset left the master-password
+    /// mode without a file (#9017), and unlock the new, empty store.
+    ///
+    /// Refuses when the active mode is not the master password, or when a
+    /// file already exists: that store is unlocked or changed instead, never
+    /// replaced.
+    pub fn set_up_master_password(&self, password: &str) -> Result<()> {
+        self.with_master_password_store(|store| {
+            if store.has_credentials_file() {
+                anyhow::bail!(
+                    "A master password is already set. Unlock saved passwords or change the \
+                     master password instead."
+                );
+            }
+            store.setup(password)
+        })
+        .unwrap_or_else(|| {
+            Err(anyhow::anyhow!(
+                "Passwords are not saved in termiHub (Master password)"
+            ))
+        })?;
+        self.notify_auto_lock_unlocked();
+        Ok(())
+    }
+
     /// Create the appropriate backend for the given mode.
     fn create_backend(mode: &StorageMode, config_dir: &Path) -> StoreBackend {
         match mode {
             StorageMode::MasterPassword => {
-                let file_path = config_dir.join("credentials.enc");
+                let file_path = config_dir.join(MASTER_PASSWORD_FILE_NAME);
                 StoreBackend::MasterPassword(MasterPasswordStore::new(file_path))
             }
             StorageMode::OsKeychain => StoreBackend::OsKeychain(OsKeychainStore::with_index_file(
@@ -947,6 +982,54 @@ mod tests {
         assert_eq!(mgr.get(&key).unwrap(), None);
         assert!(mgr.set(&key, "secret").is_ok());
         assert_eq!(mgr.get(&key).unwrap(), None); // NullStore doesn't persist
+    }
+
+    #[test]
+    fn set_up_master_password_after_a_reset_unlocks_a_new_empty_store() {
+        let dir = tempfile::tempdir().unwrap();
+        let mgr = CredentialManager::new(StorageMode::MasterPassword, dir.path().to_path_buf());
+        mgr.with_master_password_store(|s| s.setup("old-pw"))
+            .unwrap()
+            .unwrap();
+        let key = CredentialKey::new("conn-1", CredentialType::Password);
+        mgr.set(&key, "old-secret").unwrap();
+        let backup = mgr.reset_master_password_store().unwrap().unwrap();
+        assert_eq!(mgr.status(), CredentialStoreStatus::Unavailable);
+
+        mgr.set_up_master_password("new-pw").unwrap();
+        assert_eq!(mgr.status(), CredentialStoreStatus::Unlocked);
+        assert_eq!(mgr.get(&key).unwrap(), None);
+        assert!(backup.exists(), "the kept file stays");
+        assert_eq!(
+            mgr.master_password_file(),
+            dir.path().join("credentials.enc")
+        );
+    }
+
+    #[test]
+    fn set_up_master_password_never_replaces_an_existing_store() {
+        let dir = tempfile::tempdir().unwrap();
+        let mgr = CredentialManager::new(StorageMode::MasterPassword, dir.path().to_path_buf());
+        mgr.with_master_password_store(|s| s.setup("old-pw"))
+            .unwrap()
+            .unwrap();
+        let key = CredentialKey::new("conn-1", CredentialType::Password);
+        mgr.set(&key, "kept").unwrap();
+        mgr.with_master_password_store(|s| s.lock());
+
+        assert!(mgr.set_up_master_password("other-pw").is_err());
+        mgr.with_master_password_store(|s| s.unlock("old-pw"))
+            .unwrap()
+            .unwrap();
+        assert_eq!(mgr.get(&key).unwrap(), Some("kept".to_string()));
+    }
+
+    #[test]
+    fn set_up_master_password_is_refused_outside_master_password_mode() {
+        let dir = tempfile::tempdir().unwrap();
+        let mgr = CredentialManager::new(StorageMode::None, dir.path().to_path_buf());
+        assert!(mgr.set_up_master_password("pw").is_err());
+        assert!(!dir.path().join("credentials.enc").exists());
     }
 
     #[test]

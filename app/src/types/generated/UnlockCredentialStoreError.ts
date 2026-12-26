@@ -21,4 +21,9 @@ corrupted: boolean,
  * `true` when the credentials file could not be read (permission denied,
  * held open by another program, I/O error). Retryable; never corrupt.
  */
-unreadable: boolean, };
+unreadable: boolean, 
+/**
+ * `true` when the master password was wrong (#9017). The message is then
+ * [`WRONG_MASTER_PASSWORD_MESSAGE`], the one wording every surface uses.
+ */
+wrongMasterPassword: boolean, };

@@ -315,7 +315,8 @@ pub fn authorize_export(
                 match store.verify_password(password) {
                     Ok(true) => Ok(()),
                     Ok(false) => Err(VaultError::WrongMasterPassword {
-                        message: "The master password is incorrect.".to_string(),
+                        message: crate::credential::master_password::WRONG_MASTER_PASSWORD_MESSAGE
+                            .to_string(),
                     }),
                     Err(e) => Err(VaultError::other(format!(
                         "Could not verify the master password: {e}"
