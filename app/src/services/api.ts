@@ -13,6 +13,7 @@ import {
 } from "@/types/terminal";
 import { XServerConsentDecision, XServerStatusReport } from "@/types/xserver";
 import type { RemoteDesktopFileChannel } from "@/types/generated/RemoteDesktopFileChannel";
+import type { WslDistributionListing } from "@/types/generated/WslDistributionListing";
 import type { TrashReceipt } from "@/types/generated/TrashReceipt";
 import type { RemoteDesktopUploadStarted } from "@/types/generated/RemoteDesktopUploadStarted";
 import type { RemoteDesktopFileBrowser } from "@/types/generated/RemoteDesktopFileBrowser";
@@ -1628,6 +1629,14 @@ export async function listAgentSerialPorts(agentId: string): Promise<AgentSerial
 /** List available shells on this platform */
 export async function listAvailableShells(): Promise<string[]> {
   return await invoke<string[]>("list_available_shells");
+}
+
+/**
+ * The installed WSL distributions for the local shell pickers (#8845): listed,
+ * none installed (always, off Windows), or unreadable with a reason (#8848).
+ */
+export async function listWslDistributions(): Promise<WslDistributionListing> {
+  return await invoke<WslDistributionListing>("list_wsl_distributions");
 }
 
 /** Detect the user's default shell on this platform */

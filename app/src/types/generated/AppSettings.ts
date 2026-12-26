@@ -426,6 +426,14 @@ backgroundTabOutputMark?: boolean,
  */
 terminalBell?: "visual" | "off", 
 /**
+ * Where Settings ▸ General ▸ New terminal starts in opens a new local
+ * terminal (#8847): `"home"` (the home folder, or the workspace's
+ * directory) or `"current"` (the folder of the current terminal). `None`
+ * → the frontend default (`"current"`). Owned by the frontend
+ * `AppSettings.newTerminalStartFolder`; the backend only persists it.
+ */
+newTerminalStartFolder?: "home" | "current", 
+/**
  * Row order of Network Tools host lists (Ping Sweep, Port Scanner, #5067):
  * `"address"` (numeric address order) or `"response"` (the order hosts
  * answered). `None` → the frontend default (`"address"`). Owned by the

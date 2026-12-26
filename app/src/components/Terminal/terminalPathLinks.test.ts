@@ -15,7 +15,8 @@ const { localStat, getHomeDir, openEditorTab, failure, tabCwds } = vi.hoisted(()
   tabCwds: {} as Record<string, string>,
 }));
 
-vi.mock("@/services/api", () => ({ localStat, getHomeDir }));
+vi.mock("@/services/api", () => ({ localStat, getHomeDir, sessionStat: vi.fn() }));
+vi.mock("@/services/sidebarFocus", () => ({ showSidebarView: vi.fn() }));
 vi.mock("@/store/appStore", () => ({
   useAppStore: { getState: () => ({ openEditorTab, tabCwds }) },
 }));
@@ -164,7 +165,7 @@ describe("resolveTerminalPath", () => {
 });
 
 describe("pathLinkContextFor", () => {
-  it("gives local tabs the tracked cwd and refuses SSH tabs", () => {
+  it("gives local tabs the tracked cwd and refuses an SSH tab without a session", () => {
     tabCwds["t1"] = "/work/repo";
     expect(pathLinkContextFor("t1", { type: "local", config: {} })?.cwd).toBe("/work/repo");
     expect(pathLinkContextFor("t1", { type: "local", config: {} })?.flavor).toBe("posix");
@@ -234,13 +235,11 @@ describe("openTerminalFileTarget", () => {
     expect(takeEditorReveal("/a/b.ts")).toEqual({ line: 3, col: undefined });
   });
 
-  it("says so instead of opening a missing file or a folder", async () => {
+  it("says so instead of opening a missing file", async () => {
     localStat.mockRejectedValueOnce(new Error("ENOENT"));
     expect(await openTerminalFileTarget({ path: "/gone.txt" })).toBe(false);
-    localStat.mockResolvedValueOnce({ isDirectory: true });
-    expect(await openTerminalFileTarget({ path: "/dir" })).toBe(false);
     expect(openEditorTab).not.toHaveBeenCalled();
-    expect(failure).toHaveBeenCalledTimes(2);
+    expect(failure).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -269,7 +268,7 @@ describe("OSC 8 file:// links", () => {
     expect(fileTargetFromUri("file:///C:/work/x.txt", "t1", WIN)?.path).toBe("C:\\work\\x.txt");
   });
 
-  it("leaves another host's link and an SSH tab's link alone", () => {
+  it("leaves another host's link and a tab without path links alone", () => {
     expect(fileTargetFromUri("file://other/etc/hosts", "t1", POSIX)).toBeNull();
     expect(fileTargetFromUri("file:///etc/hosts", "t1", null)).toBeNull();
   });
@@ -323,14 +322,9 @@ describe("createPathLinkProvider", () => {
     result![0].activate(new MouseEvent("click"), result![0].text);
     expect(activate).toHaveBeenCalledWith(
       expect.any(MouseEvent),
-      { path: "/work/repo/src/main.rs", line: 4, col: 2 },
+      { path: "/work/repo/src/main.rs", line: 4, col: 2, kind: "file" },
       "src/main.rs:4:2"
     );
-  });
-
-  it("does not link a folder", async () => {
-    localStat.mockResolvedValue({ isDirectory: true });
-    expect(await provide(fakeTerm(["see src/"]), 1, POSIX).links).toBeUndefined();
   });
 
   it("reads nothing and stats nothing in a tab without path links", async () => {

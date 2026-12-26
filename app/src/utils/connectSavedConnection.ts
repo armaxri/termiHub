@@ -45,6 +45,7 @@
  * `PasswordPrompt` / `UnlockDialog` that the attended flow drives through the
  * store.
  */
+import { sendInputDetached } from "@/services/detachedSessionInput";
 import {
   confirmSavedConnection,
   confirmedWithoutWaiting,
@@ -123,6 +124,12 @@ export interface ConnectSavedConnectionOptions {
    * "Type password instead" in that dialog.
    */
   skipStoredCredential?: boolean;
+  /**
+   * A command to type once the session is up (#8847): "Open a terminal here"
+   * on an SSH folder `cd`s there, since SSH cannot set a start folder at spawn
+   * (#1511). A session the pre-connect already opened gets it at once.
+   */
+  initialCommand?: string;
 }
 
 /** How a {@link connectSavedConnection} call ended. */
@@ -385,11 +392,18 @@ export async function connectSavedConnection(
     opts: AddTabOptions = {}
   ): ConnectSavedConnectionResult => {
     dismissConnecting();
+    const { initialCommand } = options;
     const tabId = addTab(connection.name, connection.config.type, tabConfig, {
       connectionId: connection.id,
       besideSibling: true,
+      // The tab types it on its session's first output; a live session from
+      // the pre-connect is past that, so it is sent here (#8847).
+      ...(initialCommand && !opts.sessionId ? { initialCommand } : {}),
       ...opts,
     });
+    if (initialCommand && opts.sessionId) {
+      void sendInputDetached(opts.sessionId, `${initialCommand}\n`, "initial command");
+    }
     // A tab opened on a session that already connected (the saved-credential
     // pre-connect) is registered in the lifecycle region when the terminal binds
     // it (`setTabSessionId` → `mirrorSessionLive`, #5608/#5645).

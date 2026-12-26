@@ -177,7 +177,7 @@ describe("FileBrowser — multi-download", () => {
     // One folder picker for all three, never a Save-as per item.
     expect(openMock).toHaveBeenCalledTimes(1);
     expect(openMock).toHaveBeenCalledWith(
-      expect.objectContaining({ title: "Download 3 items to…", directory: true })
+      expect.objectContaining({ title: "Save a copy of 3 items to…", directory: true })
     );
     expect(saveMock).not.toHaveBeenCalled();
     // The backend copies the folder recursively (#3567).
@@ -211,10 +211,11 @@ describe("FileBrowser — multi-download", () => {
     expect(copies()).toEqual([]);
     expect(saveMock).not.toHaveBeenCalled();
 
-    // Skipping them copies only the new name.
+    // Skipping them copies only the new name; the local question is a copy (#8945).
     await act(async () => {
       q("file-batch-conflict-skip").click();
     });
+    expect(q("file-move-conflict-confirm").textContent).toBe("Copy");
     await act(async () => {
       q("file-move-conflict-confirm").click();
     });
@@ -239,7 +240,8 @@ describe("FileBrowser — multi-download", () => {
     await flushAsync();
 
     expect(openMock).toHaveBeenCalledWith(
-      expect.objectContaining({ title: "Download \u201csub\u201d to…", directory: true })
+      // The local menu offers "Save a copy…" (#8933); its picker says so (#8945).
+      expect.objectContaining({ title: "Save a copy of \u201csub\u201d to…", directory: true })
     );
     expect(saveMock).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(copies()).toEqual(["/home/sub -> /downloads/sub"]));

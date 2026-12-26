@@ -28,6 +28,7 @@ import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { useProjectedFileBrowsers } from "@/store/useProjectedFileBrowsers";
 import { currentFileBrowsersView } from "@/store/fileBrowsersBridge";
 import { sessionPaneShowsOtherSession } from "@/store/slices/fileBrowsersSlice";
+import { activeFileBrowserReveal, useFileBrowserRevealStore } from "@/store/fileBrowserRevealStore";
 import { findAgentConnectionType } from "@/utils/agentSessionType";
 import {
   SidebarSearch,
@@ -134,6 +135,8 @@ import { useFileDragOut } from "@/hooks/useFileDragOut";
 import { useFileBookmarkScope, useFileBrowserOwnerTab } from "@/hooks/useFileBookmarkScope";
 import { fileBrowserHost, remoteHostLabel } from "@/utils/fileBrowserHost";
 import { FileBrowserHostLabel } from "./FileBrowserHostLabel";
+import { OpenTerminalHereMenuItem } from "./OpenTerminalHereMenuItem";
+import { useOpenTerminalHere } from "./openTerminalHere";
 import { useRemoteDesktopBrowseStore } from "@/store/remoteDesktopBrowseStore";
 import { RemoteDesktopBrowseRoute } from "@/components/RemoteDesktop/RemoteDesktopBrowseRoute";
 import "./FileBrowser.css";
@@ -180,8 +183,7 @@ import {
 import { FileEntryIcon, FileRowCells, fileRowAccessibleName } from "./FileRowCells";
 import { quoteName } from "@/utils/joinWords";
 import { displayAddress } from "@/utils/rawPath";
-import { open as openDialog } from "@/services/nativeDialog";
-import { pickPathOrReport } from "@/hooks/transferFeedback";
+import { useDownloadEntries } from "@/hooks/useDownloadEntries";
 interface FileRowProps {
   entry: FileEntry;
   vscodeAvailable: boolean;
@@ -331,6 +333,13 @@ export function FileMenuItems({
           )}
           <MenuSeparator />
         </>
+      )}
+      {entry.isDirectory && (
+        <OpenTerminalHereMenuItem
+          path={entry.path}
+          disabled={blocked("openTerminalHere")}
+          testIdPrefix={testIdPrefix}
+        />
       )}
       {/* A file opens Save as; a folder asks for a target folder (#8801). A
           local entry is already on this computer, so it is saved as a copy,
@@ -933,6 +942,12 @@ function useFileBrowserSync() {
 
   // Auto-navigate on tab switch or CWD change
   const cwd = activeTabId ? tabCwds[activeTabId] : undefined;
+  // A terminal folder link's reveal request wins over the cwd while the tab's
+  // cwd stays the same (#8872).
+  const revealRequest = useFileBrowserRevealStore((s) => s.request);
+  const reveal = activeFileBrowserReveal(revealRequest, activeTabId, cwd ?? null);
+  const revealPath = reveal?.path ?? null;
+  const revealSeq = reveal?.seq ?? 0;
   useEffect(() => {
     if (sidebarView !== "files") return;
 
@@ -947,6 +962,13 @@ function useFileBrowserSync() {
     }
 
     const currentMode = currentFileBrowsersView().mode;
+    if (revealPath !== null) {
+      if (currentMode === "local") navigateLocal(revealPath);
+      else if (currentMode === "session" && sessionFileBrowserId) {
+        navigateSession(sessionFileBrowserId, revealPath);
+      }
+      return;
+    }
     if (currentMode === "local") {
       if (cwd) {
         navigateLocal(wslDistro ? wslToWindowsPath(cwd, wslDistro) : cwd);
@@ -970,6 +992,8 @@ function useFileBrowserSync() {
     navigateLocal,
     navigateSession,
     sessionFileBrowserId,
+    revealPath,
+    revealSeq,
   ]);
 
   // Auto-navigate when entering local mode with no entries loaded yet.
@@ -980,7 +1004,9 @@ function useFileBrowserSync() {
     const localFileEntries = currentFileBrowsersView().local.entries;
     if (localFileEntries.length > 0) return; // Already loaded
 
-    if (cwd) {
+    if (revealPath !== null) {
+      navigateLocal(revealPath);
+    } else if (cwd) {
       navigateLocal(wslDistro ? wslToWindowsPath(cwd, wslDistro) : cwd);
     } else if (wslDistro) {
       navigateLocal(wslToWindowsPath("/", wslDistro));
@@ -989,7 +1015,7 @@ function useFileBrowserSync() {
         .then((home) => navigateLocal(home))
         .catch(() => navigateLocal("/"));
     }
-  }, [fileBrowserMode, navigateLocal, cwd, wslDistro]);
+  }, [fileBrowserMode, navigateLocal, cwd, wslDistro, revealPath]);
 
   // Auto-navigate when entering session mode with no entries loaded yet — or
   // when the shared session pane still shows another session's directory. The
@@ -1007,8 +1033,15 @@ function useFileBrowserSync() {
       return; // Already loaded for this session
     }
     // Fall back to "~" so the agent resolves the home directory instead of "/".
-    navigateSession(sessionFileBrowserId, cwd ?? "~");
-  }, [fileBrowserMode, sessionFileBrowserId, navigateSession, cwd, remoteDesktopSessionId]);
+    navigateSession(sessionFileBrowserId, revealPath ?? cwd ?? "~");
+  }, [
+    fileBrowserMode,
+    sessionFileBrowserId,
+    navigateSession,
+    cwd,
+    remoteDesktopSessionId,
+    revealPath,
+  ]);
 
   // (Removed in #2421 / #2422) The SSH-specific standalone SFTP browser and its
   // auto-connect effect. SSH now browses through the session layer (mode
@@ -1382,6 +1415,7 @@ export function FileBrowser() {
   const sessionFileBrowserId = useAppStore((s) => s.sessionFileBrowserId);
   const bookmarkScope = useFileBookmarkScope(mode, sessionFileBrowserId);
   const ownerTab = useFileBrowserOwnerTab(mode, sessionFileBrowserId);
+  const openTerminalHere = useOpenTerminalHere();
   const host = useMemo(() => fileBrowserHost(mode, ownerTab), [mode, ownerTab]);
   // Delete (#8802): on this computer to the Trash, Shift+Delete and every
   // remote delete after a permanent-delete confirmation; one flow with the
@@ -1542,42 +1576,13 @@ export function FileBrowser() {
     [uploadFile, guardedUploadMany]
   );
 
-  // Download a folder, or several entries, into one local folder the user
-  // picks once (#8801): no dialog per item. The names already there are asked
-  // about in one question, as for an upload batch (#6521), and each entry is
-  // then its own transfer (queued where the session can).
-  const downloadEntries = useCallback(
-    async (entries: FileEntry[]) => {
-      if (entries.length === 0) return;
-      const what = entries.length === 1 ? quoteName(entries[0].name) : `${entries.length} items`;
-      const targetDir = await pickPathOrReport(`Download ${what}`, () =>
-        openDialog({ title: `Download ${what} to…`, directory: true, multiple: false })
-      );
-      if (!targetDir) return;
-      await requestWriteBatch(
-        entries.map(
-          (entry): FileWriteRequest => ({
-            verb: "Download",
-            destDir: targetDir,
-            name: entry.name,
-            isDirectory: entry.isDirectory,
-            allowKeepBoth: true,
-            localDestination: true,
-            incoming: entry.isDirectory
-              ? null
-              : { size: entry.size, modified: entry.modified || null },
-            // Only a "Keep both" name replaces the entry's own (its raw bytes, #7853).
-            run: (destName, overwrite) =>
-              downloadEntryTo(entry, targetDir, {
-                destName: destName === entry.name ? undefined : destName,
-                overwrite,
-              }),
-          })
-        )
-      );
-    },
-    [downloadEntryTo, requestWriteBatch]
-  );
+  // A folder or several entries, saved into one picked folder (#8801); a local
+  // browser words it as a copy, a remote one as a download (#8945).
+  const downloadEntries = useDownloadEntries({
+    local: mode === "local",
+    downloadEntryTo,
+    requestWriteBatch,
+  });
 
   // Drag rows out of the window onto the OS file manager (#3457).
   const handleDragOut = useFileDragOut(
@@ -2012,6 +2017,7 @@ export function FileBrowser() {
     onNavigateUp: handleNavigateUp,
     onNavigateToCwd: handleNavigateToCwd,
     onCdHere: cdToCurrentPath,
+    onOpenTerminalHere: openTerminalHere ? () => openTerminalHere(currentPath) : undefined,
     onRefresh: refresh,
     onOpenTransferView: handleOpenTransferView,
     onToggleHidden: () => updateLayoutConfig({ showHiddenFiles: !showHiddenFiles }),

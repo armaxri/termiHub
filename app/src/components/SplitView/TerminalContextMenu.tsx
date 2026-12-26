@@ -4,6 +4,7 @@ import {
   Copy,
   ExternalLink,
   FileText,
+  FolderOpen,
   Search,
   SquareSplitHorizontal,
   SquareSplitVertical,
@@ -35,6 +36,7 @@ import {
   getHoveredTerminalLink,
   type HoveredTerminalLink,
 } from "@/components/Terminal/terminalLinks";
+import { revealTerminalFileTarget } from "@/components/Terminal/terminalPathLinks";
 import { useTerminalRightClickRouting } from "./terminalRightClick";
 import { SerialLineMenuItems } from "@/components/Terminal/SerialLineMenuItems";
 import type { TerminalTab } from "@/types/terminal";
@@ -64,25 +66,42 @@ export async function copyTerminalLinkAddress(uri: string, what = "link address"
   toast.success(`Copied the ${what}`);
 }
 
-/** The two rows a link under the pointer adds to the terminal menu (#8494, #8834). */
+/**
+ * The rows a link under the pointer adds to the terminal menu (#8494, #8834):
+ * Open link / Copy link address for a web link; Open file, Reveal in file
+ * browser and Copy path for a file, Reveal in file browser and Copy path for
+ * a folder (#8872).
+ */
 function TerminalLinkMenuItems({ link }: { link: HoveredTerminalLink }) {
   const file = link.file;
+  const isFolder = file?.kind === "dir";
   return (
     <>
-      <MenuItem
-        icon={file ? <FileText size={ICON_SIZE.sm} /> : <ExternalLink size={ICON_SIZE.sm} />}
-        onSelect={() =>
-          file
-            ? activateTerminalFileLink(file)
-            : fireAndForget(
-                activateTerminalLink(link.uri, link.text),
-                "open terminal link from menu"
-              )
-        }
-        data-testid={file ? "terminal-context-open-file" : "terminal-context-open-link"}
-      >
-        {file ? "Open file" : "Open link"}
-      </MenuItem>
+      {!isFolder && (
+        <MenuItem
+          icon={file ? <FileText size={ICON_SIZE.sm} /> : <ExternalLink size={ICON_SIZE.sm} />}
+          onSelect={() =>
+            file
+              ? activateTerminalFileLink(file)
+              : fireAndForget(
+                  activateTerminalLink(link.uri, link.text),
+                  "open terminal link from menu"
+                )
+          }
+          data-testid={file ? "terminal-context-open-file" : "terminal-context-open-link"}
+        >
+          {file ? "Open file" : "Open link"}
+        </MenuItem>
+      )}
+      {file && (
+        <MenuItem
+          icon={<FolderOpen size={ICON_SIZE.sm} />}
+          onSelect={() => revealTerminalFileTarget(file)}
+          data-testid="terminal-context-reveal-in-file-browser"
+        >
+          Reveal in file browser
+        </MenuItem>
+      )}
       <MenuItem
         icon={<Copy size={ICON_SIZE.sm} />}
         onSelect={() =>
@@ -144,7 +163,8 @@ export interface TerminalContextMenuProps {
 /**
  * The right-click surface of a terminal (#4915): the terminal context menu
  * (Open link / Copy link address when the right-click lands on a link, #8494,
- * or Open file / Copy path on a file path, #8834;
+ * or Open file / Reveal in file browser / Copy path on a file path, #8834,
+ * #8872;
  * Copy selection / Paste / Select all / Find…; the serial line items; Split
  * right / Split down; then the tab's own item list, the one its tab menu shows,
  * #7928), or Quick Copy/Paste when that is the configured behaviour. Each row
