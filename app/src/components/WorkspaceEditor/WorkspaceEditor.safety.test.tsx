@@ -161,3 +161,56 @@ describe("WorkspaceEditor — empty name is caught before Save (#6679)", () => {
     expect(document.getElementById("ws-name-error")).not.toBeNull();
   });
 });
+
+describe("WorkspaceEditor — a taken name blocks Save (#8955)", () => {
+  const others = [
+    { id: "ws-1", name: "Ops", connectionCount: 1 },
+    { id: "ws-2", name: "Production", connectionCount: 1 },
+  ];
+  const saveBtn = () => byTestId("workspace-save-btn")!;
+  const nameError = () => document.getElementById("ws-name-error")?.textContent;
+
+  it.each(["Production", "  production ", "PRODUCTION"])(
+    "refuses %j with the reason on the field and beside Save",
+    async (typed) => {
+      useAppStore.setState({ workspaces: others });
+      await render(null);
+      typeInto("workspace-name-input", typed);
+      const reason = `A workspace named “${typed.trim()}” already exists.`;
+      // Shown on the field at once, and Save says it cannot save.
+      expect(nameError()).toContain(reason);
+      expect(saveBtn().getAttribute("aria-disabled")).toBe("true");
+
+      click("workspace-save-btn");
+      await flushAsync();
+      expect(save()).not.toHaveBeenCalled();
+      expect(byTestId("workspace-editor-note")?.textContent).toContain(
+        `Not saved: Name: ${reason}`
+      );
+      expect(document.activeElement).toBe(byTestId("workspace-name-input"));
+    }
+  );
+
+  it("saves once the name is free again", async () => {
+    useAppStore.setState({ workspaces: others });
+    await render(null);
+    typeInto("workspace-name-input", "Production");
+    typeInto("workspace-name-input", "Staging");
+    expect(nameError()).toBeUndefined();
+    expect(saveBtn().getAttribute("aria-disabled")).toBe("false");
+    click("workspace-save-btn");
+    await flushAsync();
+    expect(save()).toHaveBeenCalledWith(expect.objectContaining({ name: "Staging" }));
+  });
+
+  it("keeps a workspace's own name, in any case", async () => {
+    useAppStore.setState({ workspaces: others });
+    loaded.workspace = { id: "ws-1", name: "Ops", tabGroups: [{ name: "Main", layout: empty }] };
+    await render("ws-1");
+    typeInto("workspace-name-input", "OPS");
+    expect(nameError()).toBeUndefined();
+    click("workspace-save-btn");
+    await flushAsync();
+    expect(save()).toHaveBeenCalledWith(expect.objectContaining({ id: "ws-1", name: "OPS" }));
+  });
+});
