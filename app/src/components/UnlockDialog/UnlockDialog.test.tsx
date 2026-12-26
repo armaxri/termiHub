@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
+import { offReasonOf } from "@/test/offReason";
 import { UnlockDialog } from "./UnlockDialog";
 
 vi.mock("@/services/api", async () => {
@@ -246,11 +247,12 @@ describe("UnlockDialog", () => {
     expect(btn.textContent).toBe("Type password instead");
     expect(btn.className).toContain("ui-btn--secondary");
     expect(document.body.textContent).not.toMatch(/\bSkip\b/);
-    // #5838: Cancel stays, first in the row; Unlock is the one primary.
+    // #5838: Cancel stays, first button in the row (after the #9319 reason
+    // line); Unlock is the one primary.
     const cancel = query("unlock-dialog-cancel") as HTMLButtonElement;
     expect(cancel).not.toBeNull();
     const actions = cancel.parentElement!;
-    expect(actions.firstElementChild).toBe(cancel);
+    expect(actions.querySelector("button")).toBe(cancel);
     expect(actions.querySelectorAll(".ui-btn--primary").length).toBe(1);
     act(() => btn.click());
 
@@ -314,13 +316,28 @@ describe("UnlockDialog", () => {
     expect(forgot.closest(".unlock-dialog__forgot-row")).not.toBeNull();
   });
 
-  it("unlock button is disabled when password is empty", async () => {
+  it("unlock button is off with a reason line while the password is empty (#9319)", async () => {
     await act(async () => {
       root.render(<UnlockDialog open={true} onOpenChange={vi.fn()} />);
     });
 
     const unlockBtn = query("unlock-dialog-unlock") as HTMLButtonElement;
-    expect(unlockBtn.disabled).toBe(true);
+    // Off with a reason (#9023): still focusable, and it says why in the footer.
+    expect(unlockBtn.disabled).toBe(false);
+    expect(offReasonOf(unlockBtn)).toBe("Enter your master password to unlock.");
+    const reason = query("unlock-dialog-unlock-reason")!;
+    expect(reason.closest(".ui-modal__foot-note")).not.toBeNull();
+    expect(reason.closest('[data-testid="unlock-dialog-footer"]')).not.toBeNull();
+
+    const input = query("unlock-dialog-input") as HTMLInputElement;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    act(() => {
+      setter.call(input, "pw");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(offReasonOf(unlockBtn)).toBeNull();
+    expect(unlockBtn.hasAttribute("aria-describedby")).toBe(false);
+    expect(query("unlock-dialog-unlock-reason")).toBeNull();
   });
 
   // --- (#1144): corrupt store surfaces a reset affordance, not a wrong-pw loop ---
@@ -511,7 +528,7 @@ describe("UnlockDialog", () => {
     });
     const unlock = query("unlock-dialog-unlock") as HTMLButtonElement;
     const cancel = query("unlock-dialog-cancel") as HTMLButtonElement;
-    expect(unlock.disabled).toBe(true);
+    expect(unlock.getAttribute("aria-disabled")).toBe("true");
     expect(unlock.classList.contains("ui-btn--primary")).toBe(true);
     expect(cancel.classList.contains("ui-btn--secondary")).toBe(true);
   });

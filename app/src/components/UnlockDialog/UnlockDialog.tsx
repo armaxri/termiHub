@@ -1,5 +1,5 @@
 import { t, tf } from "@/i18n/catalog";
-import { useState, useCallback, useEffect, useRef } from "react";
+import { useState, useCallback, useEffect, useId, useRef } from "react";
 import { Fingerprint } from "lucide-react";
 import {
   unlockCredentialStore,
@@ -10,7 +10,15 @@ import {
 } from "@/services/api";
 import { openPasswordsSettings } from "@/utils/credentialSaveFailure";
 import { useOsAuthInfo } from "@/hooks/useOsAuthInfo";
-import { BreakableToken, Button, ConfirmDialog, Modal, SecretField, toast } from "@/components/ui";
+import {
+  BreakableToken,
+  Button,
+  ConfirmDialog,
+  Modal,
+  OffReasonNote,
+  SecretField,
+  toast,
+} from "@/components/ui";
 import { frontendLog } from "@/utils/frontendLog";
 import { useToastAfterClose } from "@/hooks/useToastAfterClose";
 import "./UnlockDialog.css";
@@ -61,6 +69,9 @@ const NO_WAITERS: readonly UnlockWaiter[] = [];
  * secondary beside Cancel, so it never competes with Unlock.
  */
 const TYPE_PASSWORD_INSTEAD_LABEL = "Type password instead";
+
+/** Why Unlock is off while the master password field is empty (#9319). */
+const UNLOCK_OFF_REASON = "Enter your master password to unlock.";
 
 /** Whether the backend's unlock error (see `UnlockCredentialStoreError`) sets `flag`. */
 function hasStoreErrorFlag(err: unknown, flag: "corrupted" | "unreadable"): boolean {
@@ -283,6 +294,10 @@ export function UnlockDialog({
     [attemptUnlock]
   );
 
+  // Off with a reason while the field is empty (#9319), said in the footer.
+  const unlockReasonId = useId();
+  const unlockOffReason = !corrupt && !password ? UNLOCK_OFF_REASON : null;
+
   return (
     <Modal
       open={open}
@@ -292,6 +307,15 @@ export function UnlockDialog({
       footer={
         <div className="unlock-dialog__footer" data-testid="unlock-dialog-footer">
           <div className="unlock-dialog__actions">
+            <OffReasonNote
+              reasons={[
+                unlockOffReason && {
+                  id: unlockReasonId,
+                  text: unlockOffReason,
+                  testId: "unlock-dialog-unlock-reason",
+                },
+              ]}
+            />
             {/* Always a Cancel (#5838): it stops the waiting connect, if any. */}
             <Button variant="secondary" onClick={handleCancel} data-testid="unlock-dialog-cancel">
               Cancel
@@ -319,7 +343,8 @@ export function UnlockDialog({
                 variant="primary"
                 onClick={handleUnlockClick}
                 errorToast={false}
-                disabled={!password || loading}
+                disabled={loading}
+                disabledReasonId={unlockOffReason ? unlockReasonId : undefined}
                 data-testid="unlock-dialog-unlock"
               >
                 {unreadable ? "Try again" : "Unlock"}

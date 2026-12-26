@@ -1,6 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { ServerCog } from "lucide-react";
-import { Modal, Button, Field, Input, InlineStatus, Textarea } from "@/components/ui";
+import {
+  Modal,
+  Button,
+  Field,
+  Input,
+  InlineStatus,
+  OffReasonNote,
+  Textarea,
+} from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { generateSshKey, sshKeygenDefaults, type GeneratedSshKey } from "@/services/api";
 import {
@@ -15,6 +23,16 @@ import { withLoggedFallback } from "@/utils/loggedFallback";
 import { generatedPassphraseNote, useKeyPassphraseHandoff } from "./generatedKeyPassphrase";
 import "@/components/Settings/CredentialVault.css";
 import "./SshKeyActions.css";
+
+/**
+ * Why Generate key is off (#9319), or `null` while it can run: a file to save
+ * to first, then a passphrase (optional) typed twice the same.
+ */
+function generateOffReason(path: string, passphrase: string, confirm: string): string | null {
+  if (path.trim() === "") return "Choose where to save the key.";
+  if (passphrase !== "" && confirm === "") return "Type the passphrase again to confirm it.";
+  return validateNewSecret(passphrase, confirm, { kind: "passphrase", optional: true });
+}
 
 /** Props for {@link GenerateSshKeyDialog}. */
 export interface GenerateSshKeyDialogProps {
@@ -80,9 +98,9 @@ export function GenerateSshKeyDialog({
   }, [open]);
 
   // Any length is accepted, so the strength meter claims no minimum (#8645).
-  const canGenerate =
-    path.trim() !== "" &&
-    validateNewSecret(passphrase, confirm, { kind: "passphrase", optional: true }) === null;
+  const offReason = generateOffReason(path, passphrase, confirm);
+  const canGenerate = offReason === null;
+  const offReasonId = useId();
 
   const handleGenerate = async () => {
     if (!canGenerate) return;
@@ -244,6 +262,16 @@ export function GenerateSshKeyDialog({
           </>
         ) : (
           <>
+            <OffReasonNote
+              key="reason"
+              reasons={[
+                offReason && {
+                  id: offReasonId,
+                  text: offReason,
+                  testId: "generate-ssh-key-submit-reason",
+                },
+              ]}
+            />
             <Button key="cancel" variant="secondary" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
@@ -255,7 +283,7 @@ export function GenerateSshKeyDialog({
               onClick={handleGenerate}
               errorToast={false}
               pendingLabel="Generating…"
-              disabled={!canGenerate}
+              disabledReasonId={offReason ? offReasonId : undefined}
               data-testid="generate-ssh-key-submit"
             >
               Generate key

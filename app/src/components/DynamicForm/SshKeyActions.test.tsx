@@ -6,6 +6,7 @@ import { TooltipProvider } from "@/components/ui";
 import { byTestId } from "@/test/dirtyDismiss";
 import { flushAsync } from "@/test/flushAsync";
 import { t } from "@/i18n/catalog";
+import { offReasonOf } from "@/test/offReason";
 import { SshKeyActions } from "./SshKeyActions";
 import { SshKeyInstallContext, type SshKeyInstallTarget } from "./sshKeyInstall";
 
@@ -19,6 +20,8 @@ const api = vi.hoisted(() => ({
 vi.mock("@/services/api", () => api);
 
 const P = "field-keyPath";
+const KEY_ACTIONS_OFF_REASON =
+  "Pick a key file or generate a new one to copy or install its public key.";
 let container: HTMLDivElement;
 let root: Root;
 let onKeyPathChange: ReturnType<typeof vi.fn<(path: string) => void>>;
@@ -68,10 +71,31 @@ describe("SshKeyActions (#6967)", () => {
     container.remove();
   });
 
-  it("disables Copy public key until a key is chosen", () => {
+  it("turns Copy public key off with a reason until a key is chosen (#9319)", () => {
     render("");
-    expect((byTestId(`${P}-key-path-copy-public`) as HTMLButtonElement).disabled).toBe(true);
-    expect((byTestId(`${P}-key-path-generate`) as HTMLButtonElement).disabled).toBe(false);
+    const copy = byTestId(`${P}-key-path-copy-public`) as HTMLButtonElement;
+    expect(copy.getAttribute("aria-disabled")).toBe("true");
+    expect(offReasonOf(copy)).toBe(KEY_ACTIONS_OFF_REASON);
+    expect(byTestId(`${P}-key-path-generate`)!.hasAttribute("aria-disabled")).toBe(false);
+    expect(offReasonOf(byTestId(`${P}-key-path-generate`))).toBeNull();
+    // Shown once, under the row, not in a tooltip.
+    expect(byTestId(`${P}-key-path-actions-reason`)?.textContent).toBe(KEY_ACTIONS_OFF_REASON);
+
+    render("~/.ssh/id_ed25519");
+    expect(offReasonOf(byTestId(`${P}-key-path-copy-public`))).toBeNull();
+    expect(byTestId(`${P}-key-path-actions-reason`)).toBeNull();
+  });
+
+  it("ties one reason line to both Copy and Install while Key path is empty (#9319)", () => {
+    render("", TARGET);
+    const copy = byTestId(`${P}-key-path-copy-public`);
+    const install = byTestId(`${P}-key-path-install`);
+    expect(offReasonOf(copy)).toBe(KEY_ACTIONS_OFF_REASON);
+    expect(offReasonOf(install)).toBe(KEY_ACTIONS_OFF_REASON);
+    expect(copy!.getAttribute("aria-describedby")).toBe(install!.getAttribute("aria-describedby"));
+    expect(document.querySelectorAll(`[data-testid="${P}-key-path-actions-reason"]`)).toHaveLength(
+      1
+    );
   });
 
   it("copies the key's public half and confirms in place", async () => {
@@ -120,9 +144,9 @@ describe("SshKeyActions (#6967)", () => {
     render("/k/a");
     expect(byTestId(`${P}-key-path-install`)).toBeNull();
     render("", TARGET);
-    expect((byTestId(`${P}-key-path-install`) as HTMLButtonElement).disabled).toBe(true);
+    expect(byTestId(`${P}-key-path-install`)!.getAttribute("aria-disabled")).toBe("true");
     render("/k/a", TARGET);
-    expect((byTestId(`${P}-key-path-install`) as HTMLButtonElement).disabled).toBe(false);
+    expect(byTestId(`${P}-key-path-install`)!.hasAttribute("aria-disabled")).toBe(false);
   });
 
   it("opens the install dialog for the chosen key (#7076)", async () => {
