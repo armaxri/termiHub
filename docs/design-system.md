@@ -236,7 +236,13 @@ Retry, an undo offer) stays in view ahead of one without: the toast that makes w
 
 Toasts that reach the stack are kept in the session's notification history
 (`openNotificationHistory`, `useToastHistory`): errors and warnings always, success and info when
-shown. It is in memory only and starts empty on every launch.
+shown. It is in memory only and starts empty on every launch. A history row draws what its toast
+drew, with the same pieces ([#9109](https://github.com/armaxri/termiHub/issues/9109)): the
+description, Details and link through `toastDescription`, and the decline before the action. Every
+button stands there until it is pressed, except an offer bound to its moment: `ToastAction.expires`,
+set only by `showUndoToast` and the reopen-tab offer, shows while its toast is on offer and then
+reads "Undo no longer available". The same notification raised again folds into its row, moved to
+the top and marked "×N".
 
 ## Scrollbars
 

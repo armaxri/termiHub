@@ -25,7 +25,8 @@
  * - The status bar bell with the count of notifications that came while the
  *   window was in the background, and the "Recent notifications" panel it
  *   opens (#6904): each notification with its time and the button still on
- *   offer.
+ *   offer, its Details and link, repeats folded as "×N" and a passed undo
+ *   saying so (#9109).
  *
  * jsdom has no layout, so `toastStack.test.tsx` can only read the CSS rules;
  * this spec checks what they render to.
@@ -89,12 +90,15 @@ const STATES = {
     "the row under it says '+2 more, 1 failed' with the failure glyph, and the bell counts the " +
     "failure out of view. Is it clear that a failure is hidden, and where to find it?",
   "history-bell":
-    "Three notifications came while termiHub was in the background: they are in the toast " +
-    "stack, and the bell at the right of the status bar shows '3' (its name says '3 missed'). " +
+    "Four notifications came while termiHub was in the background: they are in the toast " +
+    "stack, and the bell at the right of the status bar shows '4' (its name says '4 missed'). " +
     "Can the bell be found and read?",
   history:
-    "The bell was pressed: 'Recent notifications' lists the three newest first, each with how " +
-    "long ago it came; the failure still offers Retry and the deleted connection Undo.",
+    "The bell was pressed: 'Recent notifications' lists them newest first, each with how long " +
+    "ago it came. The failure came three times and is one row marked '×3', with its Details " +
+    "and 'Show output' link, and still offers Retry; the deleted connection still offers Undo; " +
+    "the earlier delete's Undo has passed and says 'Undo no longer available'. Is each row's " +
+    "state clear?",
 } as const;
 type State = keyof typeof STATES;
 
@@ -482,44 +486,67 @@ for (const viewport of WINDOWS) {
           // The window is in the background while they come.
           const hasFocus = document.hasFocus.bind(document);
           document.hasFocus = () => false;
-          toast.failure({
-            title: "Couldn't stop tunnel “db”",
-            reason: "Port 5432 is still in use by another process.",
-            retry: () => {},
+          // The same failure three times folds into one row, "×3" (#9109),
+          // with its Details and link as the toast drew them.
+          for (let i = 0; i < 3; i++) {
+            toast.failure({
+              title: "Couldn't stop tunnel “db”",
+              reason: "Port 5432 is still in use by another process.",
+              details: ["postgres (pid 4112) holds 127.0.0.1:5432"],
+              link: { label: "Show output", onClick: () => {} },
+              retry: () => {},
+            });
+          }
+          // toast-policy: undo — an undo offer whose window has passed (#9109)
+          toast.info("Deleted “staging-db”", {
+            id: "visual-expired-undo",
+            action: { label: "Undo", onClick: () => {}, expires: true },
           });
+          toast.dismiss("visual-expired-undo");
           // toast-policy: background — a transfer finished off-screen
           toast.success("Downloaded “deploy.log”", { description: "to ~/Downloads" });
           // toast-policy: undo — offers Undo for what was just deleted
           toast.info("Deleted “prod-db”", {
             duration: Infinity,
-            action: { label: "Undo", onClick: () => {} },
+            action: { label: "Undo", onClick: () => {}, expires: true },
           });
           document.hasFocus = hasFocus;
         });
         const bell = page.locator(id("notification-bell"));
         await expect(bell).toBeVisible();
-        await expect(bell).toHaveAttribute("aria-label", /3 missed/);
-        await expect(page.locator(id("notification-bell-count"))).toHaveText("3");
+        await expect(bell).toHaveAttribute("aria-label", /4 missed/);
+        await expect(page.locator(id("notification-bell-count"))).toHaveText("4");
         await shot(page, "history-bell");
 
         await bell.click();
         const panel = page.locator(id("notification-history"));
         await expect(panel).toBeVisible();
         const rows = panel.locator(id("notification-history-entry"));
-        await expect(rows).toHaveCount(3);
+        await expect(rows).toHaveCount(4);
         await expect(rows.nth(0)).toContainText("Deleted “prod-db”");
-        await expect(rows.nth(2)).toContainText("Couldn't stop tunnel “db”");
+        await expect(rows.nth(3)).toContainText("Couldn't stop tunnel “db”");
         // Its history row draws the same failure glyph as the toast (#8221).
-        await expect(rows.nth(2).locator("svg.lucide-octagon-x")).toHaveCount(1);
+        await expect(rows.nth(3).locator("svg.lucide-octagon-x")).toHaveCount(1);
         // The failure's Retry stands, and so does the undo offer's Undo: the
         // offer is only hidden while the panel is open (#5914).
-        await expect(rows.nth(2).locator(id("notification-history-action"))).toHaveText("Retry");
+        await expect(rows.nth(3).locator(id("notification-history-action"))).toHaveText("Retry");
         await expect(rows.nth(0).locator(id("notification-history-action"))).toHaveText("Undo");
         await expect(rows.nth(1).locator(id("notification-history-action"))).toHaveCount(0);
+        // The repeated failure is one row, "×3", with the toast's Details and
+        // link; the passed undo says so instead of losing its button (#9109).
+        await expect(rows.nth(3).locator(id("notification-history-count"))).toHaveText("×3");
+        await expect(rows.nth(3).locator(id("notification-history-details"))).toBeVisible();
+        await expect(rows.nth(3).locator(id("notification-history-link"))).toHaveText(
+          "Show output"
+        );
+        await expect(rows.nth(2).locator(id("notification-history-action"))).toHaveCount(0);
+        await expect(rows.nth(2).locator(id("notification-history-expired"))).toHaveText(
+          "Undo no longer available"
+        );
         await expect(page.locator(id("notification-bell-count"))).toHaveCount(0);
         // Every row is whole inside the panel.
         const panelBox = (await panel.boundingBox())!;
-        for (let i = 0; i < 3; i++) {
+        for (let i = 0; i < 4; i++) {
           const box = (await rows.nth(i).boundingBox())!;
           expect(contains(panelBox, box), `history: row ${i} sticks out of the panel`).toBe(true);
         }

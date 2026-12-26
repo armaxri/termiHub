@@ -54,6 +54,8 @@ export function showUndoToast(message: string, opts: UndoToastOptions): string |
     link: opts.link,
     action: {
       label: "Undo",
+      // Bound to its window: Recent notifications says when it has passed (#9109).
+      expires: true,
       testId: opts.undoTestId ?? (opts.testId ? `${opts.testId}-undo` : undefined),
       onClick: () => {
         if (used) return;

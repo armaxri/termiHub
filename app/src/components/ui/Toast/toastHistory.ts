@@ -39,10 +39,21 @@ export interface ToastHistoryEntry {
   kind: ToastHistoryKind;
   message: string;
   description?: string;
-  /** When it was raised (`clock.now()`). */
+  /** The lines behind its "Details" disclosure (#7197), drawn the same way in its row (#9109). */
+  details?: readonly string[];
+  /** When it was last raised (`clock.now()`). */
   at: number;
-  /** Its button, until it was pressed (from the toast or from the history). */
+  /**
+   * How many times the same notification (kind, message, description and
+   * details) was raised (#9109): repeats fold into one row, shown as "×N".
+   */
+  count: number;
+  /** Its button, until it or its decline was pressed (from the toast or from the history). */
   action?: ToastAction;
+  /** Its decline-slot button (#9110), until it or the action was pressed. */
+  cancel?: ToastAction;
+  /** Its link under the description ("Show", "Show output"); pressing it leaves the offer. */
+  link?: ToastAction;
   /** The meaning glyph it drew in place of its kind's (#8561), drawn in its row too. */
   glyph?: ToastGlyph;
   /** Raised while the window was in the background, and not yet seen. */
@@ -115,22 +126,28 @@ function windowInBackground(): boolean {
 }
 
 /** The toast's own button, plus marking the entry as acted on when pressed. */
-function trackedAction(key: number, action: ToastAction): ToastAction {
+function trackedAction(key: number, action: ToastAction | undefined): ToastAction | undefined {
+  if (!action) return undefined;
   return {
     ...action,
     onClick: () => {
-      dropAction(key);
+      dropActions(key);
       action.onClick();
     },
   };
 }
 
-/** Forget the button of entry `key`: it was pressed, its offer is used up. */
-function dropAction(key: number): void {
+/**
+ * Forget the buttons of entry `key`: one was pressed, so the offer is used up.
+ * Pressing either the action or its decline closes the toast, so both go.
+ */
+function dropActions(key: number): void {
   const at = snapshot.entries.findIndex((e) => e.key === key);
-  if (at < 0 || !snapshot.entries[at].action) return;
+  if (at < 0) return;
+  const entry = snapshot.entries[at];
+  if (!entry.action && !entry.cancel) return;
   const entries = snapshot.entries.slice();
-  entries[at] = { ...entries[at], action: undefined };
+  entries[at] = { ...entry, action: undefined, cancel: undefined };
   publish({ ...snapshot, entries });
 }
 
@@ -140,45 +157,74 @@ export interface ToastRecord {
   kind: ToastHistoryKind;
   message: string;
   description?: string;
+  details?: readonly string[];
   action?: ToastAction;
+  cancel?: ToastAction;
+  link?: ToastAction;
   glyph?: ToastGlyph;
+}
+
+/** The buttons to give the recorded toast, see {@link recordToast}. */
+export interface RecordedButtons {
+  action?: ToastAction;
+  cancel?: ToastAction;
+}
+
+/** Whether `entry` says the same as `record`, so `record` is a repeat of it (#9109). */
+function sameNotification(entry: ToastHistoryEntry, record: ToastRecord): boolean {
+  const lines = (d: readonly string[] | undefined) => (d ?? []).join("\n");
+  return (
+    entry.kind === record.kind &&
+    entry.message === record.message &&
+    (entry.description ?? "") === (record.description ?? "") &&
+    lines(entry.details) === lines(record.details)
+  );
 }
 
 /**
  * Record a toast that went on screen. A toast re-raised under the same id (a
  * loading toast resolving, a "Closed 3 tabs" offer growing) replaces its older
- * entry and moves to the top. Returns the action to give the toast: the same
- * button, which also marks the entry as acted on when pressed.
+ * entry and moves to the top. A repeat of an entry already listed, raised
+ * under another id (a flapping agent, a retried connect), folds into it
+ * (#9109): one row, moved to the top, counting the repeats, with the newest
+ * buttons. Returns the buttons to give the toast: the same ones, which also
+ * mark the entry as acted on when pressed.
  */
-export function recordToast(record: ToastRecord): ToastAction | undefined {
+export function recordToast(record: ToastRecord): RecordedButtons {
   const key = ++nextKey;
-  const action = record.action ? trackedAction(key, record.action) : undefined;
+  const sameId = snapshot.entries.find((e) => e.id === record.id);
+  const repeat = snapshot.entries.find((e) => e.id !== record.id && sameNotification(e, record));
+  const missed = !snapshot.open && windowInBackground();
   const entry: ToastHistoryEntry = {
     key,
     id: record.id,
     kind: record.kind,
     message: record.message,
-    description: record.description,
+    ...(record.description !== undefined ? { description: record.description } : {}),
+    ...(record.details && record.details.length > 0 ? { details: record.details } : {}),
     at: clock.now(),
+    count: (repeat?.count ?? 0) + (sameId && sameNotification(sameId, record) ? sameId.count : 1),
     action: record.action,
+    ...(record.cancel ? { cancel: record.cancel } : {}),
+    ...(record.link ? { link: record.link } : {}),
     ...(record.glyph ? { glyph: record.glyph } : {}),
-    missed: !snapshot.open && windowInBackground(),
+    missed: missed || Boolean(repeat?.missed),
     seen: snapshot.open,
   };
-  const rest = snapshot.entries.filter((e) => e.id !== record.id);
+  const rest = snapshot.entries.filter((e) => e.id !== record.id && e !== repeat);
   publish({ ...snapshot, entries: [entry, ...rest].slice(0, MAX_HISTORY) });
-  return action;
+  return { action: trackedAction(key, record.action), cancel: trackedAction(key, record.cancel) };
 }
 
 /**
- * Press the button of history entry `key` (#6904): drops it from the entry and
- * runs it. The caller dismisses the toast, as pressing it there would.
+ * Press the button of history entry `key` (#6904), its action or its decline
+ * (`slot`): drops the entry's buttons and runs it. The caller dismisses the toast, as pressing it there would.
  */
-export function runHistoryAction(key: number): void {
+export function runHistoryAction(key: number, slot: "action" | "cancel" = "action"): void {
   const entry = snapshot.entries.find((e) => e.key === key);
-  const action = entry?.action;
+  const action = entry?.[slot];
   if (!action) return;
-  dropAction(key);
+  dropActions(key);
   action.onClick();
 }
 

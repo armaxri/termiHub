@@ -125,8 +125,10 @@ while keyboard focus is in it, and while the window is hidden. Failures stay unt
 
 **Every toast that reached the stack can be read again** under **Recent notifications** (the bell
 in the status bar, or the command palette): failures, background events and undo offers, the last
-50 of the session, newest first, with the time and any button still on offer. An undo's button
-shows there only while its toast is still on offer. Feedback a dialog showed in its own status line
+50 of the session, newest first, with the time, the toast's Details and link, and its buttons.
+Retry, Restart to update and Show stay until pressed; an Undo or Reopen shows only while its toast
+is still on offer, and then reads "Undo no longer available". A notification that came again shows
+once, marked "×3". Feedback a dialog showed in its own status line
 and loading toasts are not listed. The list is kept in memory only and is empty after a restart.
 
 Every `toast.success`, `toast.info` and `toast.promise` call carries a `// toast-policy: <reason>`
