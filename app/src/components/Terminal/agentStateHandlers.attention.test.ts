@@ -66,7 +66,9 @@ describe("handleAgentStateChange off-row attention (#7128)", () => {
       expect.objectContaining({
         title: "Lost the connection to “Build Box”",
         reason: "connection refused",
-        action: expect.objectContaining({ label: "Show agent" }),
+        // Reconnect is the action, Show agent the link (#9167).
+        action: expect.objectContaining({ label: "Reconnect" }),
+        link: expect.objectContaining({ label: "Show agent" }),
       })
     );
     expect(useAgentFailures.getState().dropped).toEqual([AGENT]);
