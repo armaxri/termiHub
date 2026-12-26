@@ -47,8 +47,11 @@ for (const viewport of [
 
       const panel = page.locator("[data-testid=transfer-queue]");
       await expect(panel.locator("[data-testid=transfer-row]")).toHaveCount(2);
-      // The copy counts once: it and the lone download both run.
-      await expect(panel.locator("[data-testid=transfer-queue-summary]")).toHaveText("2 active");
+      // The copy counts once: it and the lone download both run. Its failed
+      // file still counts as a failure while it runs (#9293).
+      const summary = panel.locator("[data-testid=transfer-queue-summary]");
+      await expect(summary).toHaveText("2 active · 1 failed");
+      await expect(summary.locator("[data-testid=transfer-summary-failed]")).toHaveText("1 failed");
       const folder = panel.locator("[data-testid=transfer-folder] > [data-testid=transfer-row]");
       await expect(folder.locator("[data-testid=transfer-row-name]")).toHaveText("site");
       await expect(folder.locator("[data-testid=transfer-row-status]")).toHaveText("2 of 5 files");

@@ -89,4 +89,44 @@ describe("a folder copy counts once (#9133)", () => {
       "1 transfer failed"
     );
   });
+
+  describe("a failed file inside a running folder copy still counts (#9293)", () => {
+    const running = () => [...folder("active", "failed", "completed"), ...rows("active")];
+
+    it("counts the failed file while the folder stays one active transfer", () => {
+      expect(countTransfers(running())).toMatchObject({ active: 2, failed: 1, pending: 2 });
+    });
+
+    it("the panel header shows the failure beside the running count", () => {
+      expect(summaryText(panelSummaryParts(running()))).toBe("2 active · 1 failed");
+    });
+
+    it("the status-bar item shows the failure beside the running count", () => {
+      expect(summaryText(indicatorSummaryParts(running()))).toBe("2 transferring · 1 failed");
+    });
+
+    it("the file browser's line shows the failure beside the running count", () => {
+      expect(summaryText(sessionSummaryParts(running()))).toBe(
+        "2 transfers in progress · 1 failed"
+      );
+    });
+
+    it("counts every failed file of a running folder copy", () => {
+      const entries = folder("active", "failed", "failed", "paused");
+      expect(summaryText(panelSummaryParts(entries))).toBe("1 active · 2 failed");
+    });
+
+    it("does not count a settled failed folder on top of its failed files", () => {
+      const entries = [...folder("failed", "completed", "failed"), ...rows("failed")];
+      expect(countTransfers(entries).failed).toBe(3);
+      expect(summaryText(indicatorSummaryParts(entries))).toBe("3 failed");
+    });
+
+    it("keeps the same failed count while the folder runs and once it settled", () => {
+      const before = countTransfers(folder("active", "failed")).failed;
+      const after = countTransfers(folder("completed", "failed")).failed;
+      expect(before).toBe(1);
+      expect(after).toBe(before);
+    });
+  });
 });
