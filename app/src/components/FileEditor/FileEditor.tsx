@@ -16,7 +16,8 @@ import { resolveLanguage } from "@/utils/languageMapping";
 import { useDebouncedCallback } from "@/hooks/useDebounce";
 import { suggestedSaveCopyPath } from "@/utils/saveCopyPath";
 import { getAvailableLanguages } from "@/utils/monacoLanguages";
-import { editorModelPath } from "@/utils/editorModelPath";
+import { editorModelPath, isEditorModelOfTab } from "@/utils/editorModelPath";
+import { isTabInWindow } from "@/utils/tabInWindow";
 import { getMonacoTheme } from "@/utils/monacoCustomLanguages";
 import { openMonacoLink } from "@/utils/safeOpenExternal";
 import { getCurrentTheme, onThemeChange } from "@/themes";
@@ -92,7 +93,14 @@ import {
 import { isTestBridgeEnabled } from "@/testbridge/testMode";
 import { fireAndForget, frontendLog, frontendError } from "@/utils/frontendLog";
 import { saveAfterStorageChoice } from "@/utils/credentialStorageChoice";
-import { registerEditorBuffer, takeCarriedBuffer } from "@/utils/editorBufferRegistry";
+import {
+  handBackEditorBuffer,
+  hasEditorBuffer,
+  readEditorBuffer,
+  registerEditorBuffer,
+  stashCarriedBuffer,
+  takeCarriedBuffer,
+} from "@/utils/editorBufferRegistry";
 import "./FileEditor.css";
 import { errorMessage } from "@/utils/errorMessage";
 import { getBasename } from "@/utils/paths";
@@ -267,8 +275,6 @@ interface FileEditorProps {
   tabId: string;
   meta: EditorTabMeta;
   isVisible: boolean;
-  /** When true, the Monaco model is preserved on unmount (used by zoom overlay instances). */
-  keepModel?: boolean;
   /**
    * When true, another FileEditor instance (the zoom overlay) is authoritative
    * for this tab. This instance stays mounted to keep owning the shared Monaco
@@ -316,13 +322,7 @@ type ReloadRetry = "auto" | "discard" | "large" | "compare";
  * Built-in file editor using Monaco Editor.
  * Supports both local and remote (SFTP) files.
  */
-export function FileEditor({
-  tabId,
-  meta,
-  isVisible,
-  keepModel = false,
-  supersededByZoom = false,
-}: FileEditorProps) {
+export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }: FileEditorProps) {
   const setEditorDirty = useAppStore((s) => s.setEditorDirty);
   const setEditorStatus = useAppStore((s) => s.setEditorStatus);
   const setEditorActions = useAppStore((s) => s.setEditorActions);
@@ -364,6 +364,17 @@ export function FileEditor({
 
   const [content, setContent] = useState<string | null>(null);
   const [savedContent, setSavedContent] = useState<string | null>(null);
+  // The unsaved text of another editor of this tab that is still mounted while
+  // this one first renders (#9227): the editor this one replaces when the tab
+  // is split, moved to another panel or tab group, or the in-panel editor when
+  // this one is the zoom overlay. Read once, during the first render, before
+  // React unmounts the editor being replaced; the load uses it instead of the
+  // disk text, like a buffer carried in from another window.
+  const [adoptedBuffer] = useState(() => {
+    const live = readEditorBuffer(tabId);
+    return live?.dirty ? live.content : null;
+  });
+  const adoptedBufferRef = useRef(adoptedBuffer);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   // What the shared probe found in the file's bytes (#8661): a binary file
@@ -553,11 +564,21 @@ export function FileEditor({
 
   // A scratch buffer has no on-disk counterpart until the user saves it.
   const isUnsavedScratch = meta.scratch === true && scratchSavedPath === null;
+  // The unsaved text this editor shows instead of the loaded text, taken once:
+  // a buffer carried in from another window (#4412) or stashed by this tab's
+  // editor that unmounted for a re-mount (#9227), else the adopted text of
+  // another editor of this tab that is still mounted.
+  const takeUnsavedBuffer = (): string | null => {
+    const carried = takeCarriedBuffer(tabId);
+    const adopted = adoptedBufferRef.current;
+    adoptedBufferRef.current = null;
+    return carried ?? adopted;
+  };
   // The effective path used for display, language detection and saving.
   const effectivePath = scratchSavedPath ?? meta.filePath;
   // Stable, per-editor-instance key for the local file watch (#1620). Keyed off
   // React's useId rather than the tab id so a second instance for the same tab
-  // (e.g. the zoom overlay, `keepModel`) gets its own watch and its own cleanup,
+  // (e.g. the zoom overlay) gets its own watch and its own cleanup,
   // and never tears down the other instance's watcher.
   const watchId = useId();
   // A monotonic per-effect-run counter. Combined with the stable `watchId` it
@@ -719,7 +740,7 @@ export function FileEditor({
     // it warns the user.
     if (meta.scratch) {
       const seeded = meta.scratchContent ?? "";
-      setContent(seeded);
+      setContent(takeUnsavedBuffer() ?? seeded);
       setSavedContent(seeded);
       setLoading(false);
       return;
@@ -796,7 +817,7 @@ export function FileEditor({
         if (!cancelled && file.kind === "binary") {
           // No text to show, so nothing to edit or save (#8661). A buffer
           // carried from another window still opens: it is the user's text.
-          const carried = takeCarriedBuffer(tabId);
+          const carried = takeUnsavedBuffer();
           if (carried === null) {
             setBinaryFile(true);
             setLoading(false);
@@ -814,10 +835,10 @@ export function FileEditor({
           const { text, ...format } = file;
           setTextFile(format);
           setEolNoteDismissed(false);
-          // A buffer carried over from another window (#4412) replaces the disk
-          // text in the same render, so the editor never shows (or reports) a
-          // clean buffer in between.
-          setContent(takeCarriedBuffer(tabId) ?? text);
+          // A buffer carried over from another window (#4412) or kept across
+          // a re-mount (#9227) replaces the disk text in the same render, so
+          // the editor never shows (or reports) a clean buffer in between.
+          setContent(takeUnsavedBuffer() ?? text);
           setSavedContent(text);
           setLoading(false);
           if (baselineKey && loadStat) {
@@ -830,7 +851,7 @@ export function FileEditor({
         }
       } catch (err) {
         if (cancelled) return;
-        const carried = takeCarriedBuffer(tabId);
+        const carried = takeUnsavedBuffer();
         if (carried !== null) {
           // The moved buffer must not vanish behind a load error (#4412): keep
           // it editable and dirty, and say why the disk copy is missing.
@@ -1037,11 +1058,12 @@ export function FileEditor({
   // Expose the live buffer so "Move tabs" on window close can carry it to the
   // destination window instead of discarding it (#4412). Read through a ref so
   // the provider always returns the current text without re-registering.
-  const liveBufferRef = useRef({ content, isDirty, isUnsavedScratch, effectivePath });
-  liveBufferRef.current = { content, isDirty, isUnsavedScratch, effectivePath };
-  useEffect(
-    () =>
-      registerEditorBuffer(tabId, () => {
+  const liveBufferRef = useRef({ content, savedContent, isDirty, isUnsavedScratch, effectivePath });
+  liveBufferRef.current = { content, savedContent, isDirty, isUnsavedScratch, effectivePath };
+  useEffect(() => {
+    const unregister = registerEditorBuffer(
+      tabId,
+      () => {
         const live = liveBufferRef.current;
         if (live.content === null) return null;
         return {
@@ -1050,15 +1072,50 @@ export function FileEditor({
           scratch: live.isUnsavedScratch,
           dirty: live.isDirty,
         };
-      }),
-    [tabId]
-  );
+      },
+      // The zoom overlay closing hands its buffer back to this editor (#9227):
+      // it may have saved, so take the saved text too.
+      (handBack) => {
+        setContent(handBack.content);
+        setSavedContent(handBack.savedContent);
+      }
+    );
+    // Unsaved edits outlive this editor while the tab stays open (#9227).
+    // The Monaco model is kept on unmount (`keepCurrentModel`) and disposed
+    // only here, once the tab is gone.
+    return () => {
+      unregister();
+      const live = liveBufferRef.current;
+      if (hasEditorBuffer(tabId)) {
+        // Another editor of this tab stays mounted (the in-panel editor, when
+        // this is the zoom overlay). The in-panel editor, while superseded,
+        // is not the authoritative copy, so it hands nothing back.
+        if (!supersededRef.current && live.content !== null) {
+          handBackEditorBuffer(tabId, { content: live.content, savedContent: live.savedContent });
+        }
+        return;
+      }
+      if (!isTabInWindow(tabId)) {
+        // Closed, or moved to another window: nothing in this window shows the
+        // tab's model again.
+        for (const model of monaco.editor.getModels?.() ?? []) {
+          if (isEditorModelOfTab(model.uri.path, tabId)) model.dispose();
+        }
+        return;
+      }
+      // Re-mounted elsewhere in this window: the editor that mounts next for
+      // the tab takes the text, the same way a window move carries it.
+      if (live.isDirty && live.content !== null) stashCarriedBuffer(tabId, live.content);
+    };
+  }, [tabId]);
 
   // Sync dirty state to the store (drives the tab dirty dot and close prompt).
+  // A superseded in-panel editor leaves it to the zoom overlay, and takes over
+  // again once the overlay has handed its buffer back.
   useEffect(() => {
-    if (content === null || savedContent === null) return;
+    if (content === null || savedContent === null || supersededByZoom) return;
     setEditorDirty(tabId, isDirty);
-  }, [isDirty, content, savedContent, tabId, setEditorDirty]);
+  }, [isDirty, content, savedContent, tabId, setEditorDirty, supersededByZoom]);
 
   // Once the buffer is clean again (saved, or edits reverted), a pending
   // disk-changed conflict notice no longer applies (#1620).
@@ -2089,6 +2146,22 @@ export function FileEditor({
     (editor: monaco.editor.IStandaloneCodeEditor) => {
       editorRef.current = editor;
 
+      // The tab's model outlives a re-mount (#9227), so it can hold text other
+      // than what this editor loaded: the file changed on disk while no editor
+      // showed it. This editor's buffer wins, as one undoable edit. The model
+      // already normalised its line endings, so compare in its own.
+      const kept = editor.getModel();
+      const buffer = liveBufferRef.current.content;
+      if (kept && buffer !== null) {
+        const eol = kept.getEOL();
+        if (kept.getValue() !== buffer.replace(/\r\n|\r|\n/g, eol)) {
+          editor.executeEdits("termihub-remount", [
+            { range: kept.getFullModelRange(), text: buffer, forceMoveMarkers: true },
+          ]);
+          editor.pushUndoStop();
+        }
+      }
+
       // A terminal path link asked for a line:col before the file loaded
       // (#8834; a remote file through its session, #8872).
       if (!meta.scratch) {
@@ -2636,7 +2709,9 @@ export function FileEditor({
           path={monacoPath}
           language={detectedLanguage}
           theme={monacoTheme}
-          keepCurrentModel={keepModel}
+          // Kept across re-mounts with the tab's unsaved edits and undo history;
+          // disposed when the tab closes (#9227).
+          keepCurrentModel
           onChange={(value) => setContent(value ?? "")}
           onMount={handleEditorMount}
           options={{

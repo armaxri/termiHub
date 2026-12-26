@@ -52,11 +52,14 @@ function editorTab(workspaceId: string | null): TerminalTab {
   };
 }
 
-async function render(tabId: string, workspaceId: string | null) {
+/** `parent` is the element the editor renders under: a new one re-mounts it (#9227). */
+async function render(tabId: string, workspaceId: string | null, parent = "panel-1") {
   act(() => {
     root.render(
       withTooltip(
-        <WorkspaceEditor key={tabId} tabId={tabId} meta={{ workspaceId }} isVisible={true} />
+        <div key={parent}>
+          <WorkspaceEditor key={tabId} tabId={tabId} meta={{ workspaceId }} isVisible={true} />
+        </div>
       )
     );
   });
@@ -118,5 +121,21 @@ describe("WorkspaceEditor — Move tabs carries the unsaved draft (#4500)", () =
 
     expect(nameValue()).toBe("Scratch");
     expect(useAppStore.getState().editorDirtyTabs[newTabId]).toBe(true);
+  });
+});
+
+describe("WorkspaceEditor — a re-mount in the same window keeps the draft (#9227)", () => {
+  it("keeps the unsaved edits and the unsaved mark when the tab is split or moved", async () => {
+    seedSingleTab(editorTab("ws-1"));
+    await render("tab-src", "ws-1");
+    typeInto("workspace-name-input", "Ops (night)");
+
+    await render("tab-src", "ws-1", "panel-2");
+
+    expect(nameValue()).toBe("Ops (night)");
+    expect(useAppStore.getState().editorDirtyTabs["tab-src"]).toBe(true);
+    expect(useAppStore.getState().saveWorkspaceToBackend).not.toHaveBeenCalled();
+    typeInto("workspace-name-input", "Ops");
+    expect(useAppStore.getState().editorDirtyTabs["tab-src"]).toBe(false);
   });
 });
