@@ -962,6 +962,14 @@ or <kbd>Tab</kbd> to it and press <kbd>Enter</kbd> or <kbd>Space</kbd> — to
   the key itself, so <kbd>Option</kbd>+<kbd>L</kbd> is stored as Alt+L and
   fires on that key again. A dead key that is not a letter or digit (´ ` ^ on a
   German layout) produces no key of its own and is refused with a reason.
+- Every other key needs <kbd>Ctrl</kbd>, <kbd>Alt</kbd> or <kbd>Cmd</kbd>
+  (<kbd>Shift</kbd> alone does not count): a plain letter, digit,
+  <kbd>Space</kbd> or <kbd>Enter</kbd> would fire while you type in a field or
+  a terminal, so the recorder refuses it with the reason and leaves the
+  shortcut unchanged. Actions that fire only in their own view (file browser,
+  file editor, remote desktop) accept a plain key, such as
+  <kbd>Delete</kbd> in the file browser. The automation hotkey field follows
+  the same rules.
 - A plain function key (<kbd>F1</kbd>–<kbd>F24</kbd>, with or without
   <kbd>Shift</kbd>) is refused for an action that fires while a terminal has
   focus: terminal programs keep those keys (see
@@ -978,9 +986,12 @@ or <kbd>Tab</kbd> to it and press <kbd>Enter</kbd> or <kbd>Space</kbd> — to
   warned. Any row whose binding the shell keeps reads "Not in a focused
   terminal: the program there keeps the key", and loses that note when
   pass-through is switched off.
-- A combination another action already uses is explained in a line under the
-  row, naming that action. **Reassign** moves it to this row (the other action
-  loses it, with an Undo toast); **Cancel** keeps both unchanged.
+- A combination another action or an automation's hotkey already uses is
+  explained in a line under the row, naming that action or automation; the
+  automation hotkey field checks app shortcuts the same way. **Show** goes to
+  the other row or opens the automation. **Reassign** moves the keys to this
+  row (the other action loses them, or the automation loses its hotkey
+  trigger, with an Undo toast); **Cancel** keeps both unchanged.
 - Each row's **Clear shortcut** button (×) unbinds the action and offers Undo.
   An unchanged row reads **Default**; once you change it, that becomes a
   **Reset to default** button that restores the built-in binding. When another
@@ -1021,8 +1032,9 @@ preview first. Nothing changes until you choose **Import**:
   one takes the key, and the other action loses it.
 - **Skipped** lists entries that are never applied, each with its reason: an
   action this version does not have, a key the recorder refuses (a plain
-  function key on an action that works in terminals, or an unusable release
-  chord), an old default, or an action listed twice.
+  function key on an action that works in terminals, a key without
+  <kbd>Ctrl</kbd>, <kbd>Alt</kbd> or <kbd>Cmd</kbd> on an action that fires
+  while you type, or an unusable release chord), an old default, or an action listed twice.
 - **Back to default** lists your custom bindings the file does not set.
 - A file from a Mac imported on Windows or Linux offers **Convert Cmd to
   Ctrl**, on by default, so <kbd>Cmd</kbd>+<kbd>K</kbd> becomes
