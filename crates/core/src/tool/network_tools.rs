@@ -14,7 +14,9 @@ use tokio_util::sync::CancellationToken;
 
 use super::{Tool, ToolError, ToolEvent, ToolHost};
 use crate::network::types::{DnsRecordType, ParseDnsRecordTypeError};
-use crate::network::{defaults, dns, open_ports, ping, ping_sweep, port_scan, traceroute, wol};
+use crate::network::{
+    defaults, dns, open_ports, ping, ping_sweep, port_scan, progress, traceroute, wol,
+};
 
 /// Decode a tool's params, mapping a serde failure onto [`ToolError::InvalidParams`].
 fn decode<T: for<'de> Deserialize<'de>>(tool: &str, params: Value) -> Result<T, ToolError> {
@@ -144,7 +146,7 @@ impl Tool for PortScanTool {
             p.timeout_ms,
             p.concurrency,
             move |r| sink.emit(ToolEvent::new("result", r)),
-            move |pr| progress_sink.emit(ToolEvent::new("progress", pr)),
+            move |pr| progress_sink.emit(ToolEvent::new(progress::PROGRESS_EVENT_KIND, pr)),
             cancel,
         )
         .await?;
@@ -203,7 +205,7 @@ impl Tool for PingSweepTool {
             p.concurrency,
             p.resolve_hostnames,
             move |r| sink.emit(ToolEvent::new("result", r)),
-            move |pr| progress_sink.emit(ToolEvent::new("progress", pr)),
+            move |pr| progress_sink.emit(ToolEvent::new(progress::PROGRESS_EVENT_KIND, pr)),
             cancel,
         )
         .await?;

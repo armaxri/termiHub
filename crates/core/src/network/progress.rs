@@ -14,6 +14,11 @@ use std::time::{Duration, Instant};
 
 use super::types::NetworkProgress;
 
+/// The [`ToolEvent`](crate::tool::ToolEvent) kind a progress report streams
+/// as. It only means something live: a collected one-shot `tool.run` leaves it
+/// out, so its response stays what an older desktop parses.
+pub const PROGRESS_EVENT_KIND: &str = "progress";
+
 /// The shortest gap between two progress reports.
 pub const PROGRESS_INTERVAL: Duration = Duration::from_millis(250);
 

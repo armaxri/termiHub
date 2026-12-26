@@ -20,6 +20,7 @@ use serde_json::{json, Value};
 use tokio::sync::Mutex;
 use tracing::{debug, info, warn, Instrument};
 
+use termihub_core::network::progress::PROGRESS_EVENT_KIND;
 use termihub_core::tool::{CollectingHost, ToolRegistry};
 use termihub_core::util::no_window::no_window_command;
 use tokio_util::sync::CancellationToken;
@@ -2842,6 +2843,9 @@ fn register_tool_run(module: &mut RpcModule<Mutex<HandlerState>>) -> anyhow::Res
             .map_err(tool_run_error)?;
 
         let mut events = host.take();
+        // Progress reports (#9210) only mean something live; a collected
+        // response keeps exactly the events an older desktop parses.
+        events.retain(|e| e.kind != PROGRESS_EVENT_KIND);
         if !fractional_latency {
             // An older desktop parses `latencyMs` as an integer (#4542).
             round_events_for_legacy_client(&mut events);
