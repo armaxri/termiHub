@@ -1,4 +1,5 @@
 import { EmptyState, type EmptyStateProps } from "@/components/ui";
+import "./EditorStatePane.css";
 
 /** Props for {@link EditorStatePane}: a card {@link EmptyState} without its variant. */
 export type EditorStatePaneProps = Omit<EmptyStateProps, "variant">;
