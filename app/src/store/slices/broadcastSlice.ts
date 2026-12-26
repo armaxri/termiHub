@@ -30,6 +30,13 @@ export interface BroadcastSlice {
   /** Leave broadcast mode and clear the source/target selection. */
   stopBroadcast: () => void;
   /**
+   * Move the broadcast source to `tabId` (#9114: "Type from here" on a target),
+   * keeping the scope and every member. Re-issues `broadcast.start`, which
+   * overwrites the running broadcast; the old source stays a member. No-op
+   * while inactive or when `tabId` already is the source.
+   */
+  setBroadcastSource: (tabId: string) => void;
+  /**
    * Toggle broadcast from the keyboard shortcut (#1958). When broadcast is
    * active it stops; otherwise it starts against the active terminal tab using
    * the remembered last scope — skipping the scope dropdown. A remembered
@@ -83,6 +90,12 @@ export const createBroadcastSlice: StateCreator<AppState, [], [], BroadcastSlice
   stopBroadcast: () => {
     // The store retains scope/lastScope across the stop for the keyboard toggle.
     dispatchBroadcastIntentBestEffort("broadcast.stop", {});
+  },
+
+  setBroadcastSource: (tabId) => {
+    const view = currentBroadcastView();
+    if (!view.active || view.sourceTabId === tabId) return;
+    get().startBroadcast(view.scope, tabId, view.targetTabIds);
   },
 
   toggleBroadcast: () => {

@@ -39,6 +39,13 @@
   color: var(--text-primary);
 }
 
+/* A note about broadcast input (#9114), in the broadcast accent of the ring and badges. */
+.ui-pane-notice--broadcast {
+  background: color-mix(in srgb, var(--broadcast-accent) 12%, var(--terminal-bg));
+  border-bottom-color: color-mix(in srgb, var(--broadcast-accent) 30%, transparent);
+  color: var(--text-primary);
+}
+
 /* The icon, then the text and actions; the dismiss "x" sits beside it. */
 .ui-pane-notice__content {
   flex: 1;
@@ -88,6 +95,10 @@
 
 .ui-pane-notice__icon--error {
   color: var(--color-error);
+}
+
+.ui-pane-notice__icon--broadcast {
+  color: var(--broadcast-accent);
 }
 
 .ui-pane-notice__icon--success {

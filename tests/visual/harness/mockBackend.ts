@@ -14,6 +14,12 @@
  */
 
 import connectionsWire from "../../../app/src/test/fixtures/wire/connections.json";
+import {
+  foldBroadcast,
+  isBroadcastRegion,
+  pushBroadcast,
+  subscribeBroadcast,
+} from "./broadcastRegion";
 import type { ConnectionFolder } from "../../../app/src/types/connection";
 import type { OsAuthInfo } from "../../../app/src/types/credential";
 import { placeFolder } from "../../../app/src/utils/folderMove";
@@ -49,7 +55,7 @@ import {
   SSH_DIR_ENTRIES,
   SSH_KEY_VALID,
 } from "./editorPickers";
-import { BUILTIN_CONNECTION_TYPES, TEST_HOSTS } from "./builtinConnectionTypes";
+import { BUILTIN_CONNECTION_TYPES, TEST_HOSTS, TEST_SERIAL_PORTS } from "./builtinConnectionTypes";
 import { type MockDesktop, sendDesktopFrame, subscribeDesktopFrames } from "./remoteDesktopFrames";
 
 /** Per-test knobs the spec sets before the app boots. */
@@ -299,7 +305,8 @@ export interface VisualScenario {
   /**
    * `get_connection_types` answers with the real built-in types and their
    * schemas ({@link BUILTIN_CONNECTION_TYPES}), and `test_connection` answers by
-   * host ({@link TEST_HOSTS}): the editor's Test states (#6648).
+   * host ({@link TEST_HOSTS}) or serial port ({@link TEST_SERIAL_PORTS}): the
+   * editor's Test states (#6648, #9107).
    */
   builtinTypes?: boolean;
 }
@@ -1724,6 +1731,14 @@ export function handleCommand(cmd: string, args: Args): unknown {
       if (region === "system-monitors" && args?.channel) {
         systemMonitors.channels.push(args.channel as { onmessage?: (frame: unknown) => void });
       }
+      if (isBroadcastRegion(region)) {
+        return {
+          kind: "snapshot",
+          region,
+          version: ++version,
+          view: subscribeBroadcast(args?.channel),
+        };
+      }
       if (region === "session-lifecycle") {
         if (args?.channel) {
           sessionLifecycle.channels.push(args.channel as { onmessage?: (frame: unknown) => void });
@@ -1806,6 +1821,21 @@ export function handleCommand(cmd: string, args: Args): unknown {
           intentId: intent.intentId ?? "",
           status: "accepted",
           produced: [{ region: "session-lifecycle", version: 1_000_000 + version++ }],
+        };
+      }
+      if (intentKind?.startsWith("broadcast.")) {
+        const { payload, clientId } = args?.intent as {
+          payload?: Record<string, unknown>;
+          clientId?: string;
+        };
+        foldBroadcast(intentKind, payload ?? {});
+        const frameVersion = ++version;
+        const broadcastRegion = `broadcast@${clientId ?? ""}`;
+        pushBroadcast(broadcastRegion, frameVersion);
+        return {
+          intentId: intent.intentId ?? "",
+          status: "applied",
+          produced: [{ region: broadcastRegion, version: frameVersion }],
         };
       }
       if (intentKind === "agent.status") {
@@ -2181,6 +2211,21 @@ export function handleCommand(cmd: string, args: Args): unknown {
     case "test_connection": {
       if (!scenario.builtinTypes) return null;
       const host = (args?.settings as { host?: string } | undefined)?.host;
+      // A serial port another program holds, or one the OS will not open
+      // (#9107), in the backend's words.
+      const serialPort = (args?.settings as { port?: unknown } | undefined)?.port;
+      if (serialPort === TEST_SERIAL_PORTS.busy) {
+        return Promise.reject({
+          code: "busy",
+          message: `Failed to open serial port “${serialPort}”: Device or resource busy`,
+        });
+      }
+      if (serialPort === TEST_SERIAL_PORTS.denied) {
+        return Promise.reject({
+          code: "permission_denied",
+          message: `Failed to open serial port “${serialPort}”: Permission denied`,
+        });
+      }
       if (host === TEST_HOSTS.refused) {
         return Promise.reject({
           code: "refused",

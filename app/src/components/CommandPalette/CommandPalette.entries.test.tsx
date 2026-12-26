@@ -370,7 +370,11 @@ describe("CommandPalette", () => {
       expect(target("m-1")).toBe("Run in prod-web");
       typeInto("deploy");
       expect(target("wf-1")).toBe("Run in prod-web · Triggers off");
-      expect(target("new-1")).toBe("Blocked · needs a newer termiHub");
+      // Why it cannot run is in the reason slot, as every row says it (#9091).
+      expect(target("new-1")).toBeUndefined();
+      expect(row("new-1")?.querySelector(".command-palette__reason")?.textContent).toBe(
+        "Blocked · needs a newer termiHub"
+      );
       typeInto("deploy later");
       keydown("Enter");
       expect(runAutomation).not.toHaveBeenCalled();
@@ -396,7 +400,9 @@ describe("CommandPalette", () => {
       typeInto("deploy and");
       expect(target("skip-1")).toBe("Run in prod-web · step 2 will be skipped");
       // Refused before step 1 (#6925): the reason, not the notice.
-      expect(target("stop-1")).toBe("Blocked · runs a deleted automation");
+      expect(row("stop-1")?.querySelector(".command-palette__reason")?.textContent).toBe(
+        "Blocked · runs a deleted automation"
+      );
       typeInto("deploy and check");
       keydown("Enter");
       expect(runAutomation).toHaveBeenCalledWith("skip-1", { origin: "palette" });

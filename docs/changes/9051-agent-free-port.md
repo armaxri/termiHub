@@ -6,4 +6,4 @@
   agent. Agents from before this version find no free port, so their rows keep offering
   **Change the port**.
 
-<!-- system-test-gap: #9083 needs a system test that holds a port on the system-test agent host; covered by the agent dispatch test with a bound listener, the desktop server and tunnel manager tests over a scripted agent, and the row model and sidebar vitest -->
+<!-- system-test: tests/system/tests/test_agent_service_free_port_live.py -->

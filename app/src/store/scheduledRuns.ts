@@ -71,6 +71,7 @@ import {
 } from "./scheduledConnect";
 import { activeWorkflowRunCount, runWorkflowOnTarget } from "./slices/workflowRunOnTarget";
 import { watchingRun } from "./slices/runFinishedNotice";
+import { terminalReconnecting } from "./slices/runRefusal";
 
 /** The store access a scheduled run needs. */
 export interface ScheduledRunStore {
@@ -180,7 +181,17 @@ async function runScheduledWorkflow(
   );
   const outcomes: FanoutOutcome[] = [];
   results.forEach((result, index) => {
-    if (result) outcomes.push({ title: targets[index].title, tabId: targets[index].id, result });
+    if (!result) return;
+    const tabId = targets[index].id;
+    // A dropped link on a terminal that is coming back says so (#9030).
+    const reconnecting =
+      result.status === "failed" && terminalReconnecting(store.getState(), tabId);
+    outcomes.push({
+      title: targets[index].title,
+      tabId,
+      result,
+      ...(reconnecting ? { reconnecting } : {}),
+    });
   });
   toastFanoutSummary(
     workflow.name,

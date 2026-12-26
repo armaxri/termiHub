@@ -132,3 +132,37 @@ describe("two runs told apart only by their terminal read apart (#8118)", () => 
     expect(icon.getAttribute("aria-label")).toBeNull();
   });
 });
+
+describe("a run whose failures were tolerated says when and where it ran (#9095)", () => {
+  // At the default sidebar (260 px) the line has about 200 px. Its neighbours
+  // read "on prod-web · 00:41:27 · Completed"; it read only "00:41:27 ·
+  // Completed, 1 step failed", the one warning run that did not say where.
+  const tolerated = (): AutomationRun => ({
+    ...run("warn", "prod-web"),
+    continuedFailures: 1,
+  });
+
+  it("keeps its terminal and time beside the short warning at the default width", () => {
+    // "on prod-web" 66 + "00:41:27" 48 + "1 step failed" 78 = 192.
+    render(200, [tolerated()]);
+    expect(shown("warn")).toEqual(["target", "time", "outcome"]);
+    expect(part("warn", "target").dataset.fit).toBe("full");
+    expect(part("warn", "outcome").textContent).toContain("1 step failed");
+    expect(part("warn", "outcome").textContent).not.toContain("Completed");
+  });
+
+  it("reads like its successful neighbour at the same width", () => {
+    render(200, [run("ok", "prod-web"), tolerated()]);
+    expect(shown("warn")).toEqual(shown("ok"));
+  });
+
+  it("keeps the whole outcome in the line's tooltip", () => {
+    render(200, [tolerated()]);
+    const line = container
+      .querySelector('[data-testid="automation-run-toggle-warn"]')!
+      .querySelector(".automation-history__line")!;
+    expect(line.getAttribute("title")).toBe(
+      "by you · on prod-web · 00:41:27 · Completed, 1 step failed"
+    );
+  });
+});

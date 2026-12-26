@@ -6,6 +6,7 @@
  * Macros view keeps its own progress, toasts and history on top of this.
  */
 import { runAutomation, runAutomationOnTargets } from "@/services/automationRunner";
+import { lineLeftAfter } from "@/services/macroPlayback";
 import type {
   MacroInjector,
   MacroPlaybackHandle,
@@ -40,11 +41,14 @@ export function playAutomationKeys(
   const automation = automationOf(state, macro);
   const total = macro.steps.length;
   let played = 0;
+  // Keys it typed with no Enter after them, left at the prompt by a stop (#6926).
+  let lineLeft = false;
   const handle = runAutomation(automation, {
     send: async (data) => {
       const ok = await inject(data);
       if (ok) {
         played += 1;
+        lineLeft = lineLeftAfter(lineLeft, data);
         hooks.onProgress?.(played, total);
       }
       return ok;
@@ -55,6 +59,7 @@ export function playAutomationKeys(
     done: handle.done.then((result) => ({
       status: result.status === "failed" ? "error" : result.status,
       stepsPlayed: played,
+      lineLeft,
     })),
     cancel: handle.cancel,
   };
@@ -74,6 +79,8 @@ export interface MacroTargetOutcome {
   endedAt?: Date;
   /** It was stopped while it waited for its turn, and never typed (#6133). */
   queued?: boolean;
+  /** Keys it typed are left on the command line, with no Enter after them (#6926). */
+  lineLeft?: boolean;
 }
 
 /** Hooks of {@link playAutomationKeysOnTargets}. */
@@ -112,6 +119,7 @@ export function playAutomationKeysOnTargets(
   const automation = automationOf(state, macro);
   const total = macro.steps.length;
   const played = targets.map(() => 0);
+  const lineLeft = targets.map(() => false);
   // Targets stopped before their run started; they must never type.
   const stopped = new Set<number>();
   const started = new Set<number>();
@@ -126,6 +134,7 @@ export function playAutomationKeysOnTargets(
         const ok = await inject(tabId, data);
         if (ok) {
           played[index] += 1;
+          lineLeft[index] = lineLeftAfter(lineLeft[index], data);
           hooks.onProgress?.(tabId, played[index], total);
         }
         return ok;
@@ -161,6 +170,7 @@ export function playAutomationKeysOnTargets(
         startedAt: startedAt[index],
         endedAt: endedAt[index],
         queued: result === undefined || stopped.has(index),
+        lineLeft: lineLeft[index],
       }))
     ),
     cancel: (tabId) => {

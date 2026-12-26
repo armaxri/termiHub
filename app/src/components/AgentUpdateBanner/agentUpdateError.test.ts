@@ -264,11 +264,13 @@ describe("reportAgentUpdateFailure (#7882)", () => {
     expect(raised.action.testId).toBe("t-setup");
     raised.action.onClick();
     expect(onSetupAgent).toHaveBeenCalledTimes(1);
-    // The log, where its next step reads it, is the secondary button.
+    // The log, where its next step reads it, is the link (#9110): never the
+    // decline slot, which is for a real decline.
+    expect(raised.cancel).toBeUndefined();
     if (kind === "rolledBack" || kind === "versionMismatch") {
-      expect(raised.cancel.testId).toBe("t-diagnostics");
+      expect(raised.link.testId).toBe("t-diagnostics");
     } else {
-      expect(raised.cancel).toBeUndefined();
+      expect(raised.link).toBeUndefined();
     }
     // The reason names setting the agent up again, which the button does.
     expect(raised.reason).toMatch(/set the agent up again/i);

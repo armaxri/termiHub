@@ -43,9 +43,12 @@
 }
 
 /* Why a row does nothing, said on the row, not only on hover (#6478). Readable
-   secondary text, not the disabled colour, so it can be read. */
+   secondary text, not the disabled colour, so it can be read. Only a row that
+   cannot run has it, of any kind, led by the shared blocked mark (#9091). */
 .command-palette__reason {
   display: flex;
+  align-items: center;
+  gap: var(--spacing-xxs);
   flex-shrink: 0;
   min-width: 0;
   max-width: 45%;
@@ -53,6 +56,18 @@
   font-size: var(--font-size-xs);
   color: var(--text-secondary);
   white-space: nowrap;
+}
+
+/* The blocked mark's amber "no" sign, as a sidebar row's (#8200, #9091). */
+.command-palette__reason-mark {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--color-warning);
+}
+
+/* An available command's name in its description tooltip (#9091). */
+.command-palette__tooltip-name {
+  font-weight: var(--font-weight-semibold);
 }
 
 /* The empty-query list's parts: Recent, Commands, …, Connections (#6478). */
@@ -98,6 +113,15 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+/* The name of a row with a description: the tooltip's trigger, laid out as
+   the label's own content, so it cuts the same way (#9091). */
+.command-palette__name {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
 }
 
 /* Enter on it types into a terminal at once: the verb says so. */
@@ -173,6 +197,12 @@
   font-size: var(--font-size-xs);
   /* Sentence case, as the copy style asks (#5848, #6183). */
   color: var(--text-secondary);
+}
+
+/* A kind right after a reason, with no target between them (a blocked
+   automation, #9091), keeps the reason's distance. */
+.command-palette__reason + .command-palette__trail > .command-palette__type:first-child {
+  padding-left: var(--spacing-md);
 }
 
 /* Sub-picker breadcrumb (#3430): shows which picker is open; click to go back. */

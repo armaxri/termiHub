@@ -16,11 +16,14 @@ import {
   connectionErrorKindFromCode,
   editFieldsForFailure,
   hopEditFieldForFailure,
+  startsAShell,
   type BackendFamily,
   type ConnectionErrorKind,
 } from "@/utils/connectionErrorHints";
 import { restingConnectHeading } from "@/components/Terminal/ConnectFailure";
 import { connectionStateHeading } from "@/utils/connectionStateCopy";
+import { connectOverlayIdentity } from "@/utils/connectStages";
+import { containerImageOf } from "@/utils/containerImage";
 import { getPlatform } from "@/utils/platform";
 import { hopFieldLabel, hopFieldTestId, hopLabelPrefix } from "./jumpHostFields";
 
@@ -76,12 +79,51 @@ function viaText(
 }
 
 /**
+ * How far a successful Test of a connection got (#9104), the one rule every
+ * type's success line follows:
+ *
+ * - `"signed-in"`: the Test signed in. SSH authenticates during the connect,
+ *   VNC runs its whole handshake and authentication inside `connect()`, and
+ *   the RDP probe waits for CredSSP before tearing down
+ *   (`graphical_probe.rs`).
+ * - `"sign-in-unchecked"`: the connection signs in, but the Test ended before
+ *   the server's verdict. Telnet's auto-login runs later in the session's
+ *   reader thread, after the Test has torn down; RDP's TLS mode sends the
+ *   credentials without CredSSP, so the server decides only in the session.
+ * - `"reached"`: the target answered and there is no sign-in to check.
+ */
+export type TestVerified = "signed-in" | "sign-in-unchecked" | "reached";
+
+/** How far a successful Test of `typeId` with `settings` got (#9104). */
+export function testVerified(typeId: string, settings: Record<string, unknown>): TestVerified {
+  switch (typeId) {
+    case "ssh":
+    case "vnc":
+      return "signed-in";
+    case "rdp":
+      return text(settings, "securityMode") === "tls" ? "sign-in-unchecked" : "signed-in";
+    case "telnet":
+      // Auto-login is on exactly when the Login choice is "password", as in
+      // the backend's `parse_session_options`.
+      return text(settings, "authMethod") === "password" ? "sign-in-unchecked" : "reached";
+    default:
+      return "reached";
+  }
+}
+
+/** The words after a target the Test reached but whose sign-in it did not check (#9104). */
+export const SIGN_IN_UNCHECKED_SUFFIX = " · sign-in not checked";
+
+/**
  * The success line of a Test: what it reached, named by the connection's
  * target rather than its name (#6645) — "Opened /dev/ttyUSB0", "Found
- * container web-1". An SSH Test signs in, so it says so and names the route:
- * "Signed in as ops on db:22 via bastion" (#8889). A form without a target
- * setting falls back to the connection's name. `savedHopName` names a jump
- * host that references a saved connection.
+ * container web-1". It claims exactly what the Test verified
+ * ({@link testVerified}, #9104): a Test that signs in says so and names the
+ * user and the route, "Signed in as ops on db:22 via bastion" (#8889), "Signed
+ * in as builder on win:3389"; one that stopped before the sign-in says
+ * "Reached console:23 · sign-in not checked". A form without a target setting
+ * falls back to the connection's name. `savedHopName` names a jump host that
+ * references a saved connection.
  */
 export function testReachedText(
   typeId: string,
@@ -90,15 +132,6 @@ export function testReachedText(
   savedHopName?: (connectionId: string) => string | undefined
 ): string {
   switch (typeId) {
-    case "ssh": {
-      const host = text(settings, "host");
-      if (!host) break;
-      const user = text(settings, "username");
-      const p = port(settings);
-      const where = `${host}${p !== undefined ? `:${p}` : ""}`;
-      const lead = user ? `Signed in as ${user} on ${where}` : `Signed in to ${where}`;
-      return `${lead}${viaText(settings, savedHopName)}`;
-    }
     case "serial": {
       const device = text(settings, "port");
       if (device) return `Opened ${device}`;
@@ -124,7 +157,22 @@ export function testReachedText(
     }
     default: {
       const host = text(settings, "host");
-      if (host) return `Reached ${hostTarget(settings, host)}`;
+      if (!host) break;
+      const via = typeId === "ssh" ? viaText(settings, savedHopName) : "";
+      const p = port(settings);
+      const where = `${host}${p !== undefined ? `:${p}` : ""}`;
+      switch (testVerified(typeId, settings)) {
+        case "signed-in": {
+          const user = text(settings, "username");
+          const lead = user ? `Signed in as ${user} on ${where}` : `Signed in to ${where}`;
+          return `${lead}${via}`;
+        }
+        case "sign-in-unchecked":
+          // No user named: nobody signed in as them.
+          return `Reached ${where}${via}${SIGN_IN_UNCHECKED_SUFFIX}`;
+        case "reached":
+          return `Reached ${hostTarget(settings, host)}${via}`;
+      }
     }
   }
   return `Reached ${name.trim() || "the target"}`;
@@ -236,7 +284,7 @@ export function classifyTestFailure(
     ...(authFailure && { acceptedAuthMethods: authFailure.acceptedMethods }),
   });
   return {
-    heading: testFailureHeading(kind, family, authMethod),
+    heading: testFailureHeading(kind, headingInputs(typeId, settings, authMethod)),
     hint: hint?.text ?? null,
     command: hint?.command ?? null,
     // A test's key or certificate review also ends this way when nobody
@@ -307,34 +355,74 @@ function hopFailureHeading(kind: ConnectionErrorKind, where: string, authMethod?
     case "unreachable":
       return `${where} is unreachable`;
     default: {
-      const heading = testFailureHeading(kind, "ssh", authMethod);
+      const heading = testFailureHeading(kind, headingInputs("ssh", {}, authMethod));
       return `${heading} at ${where.charAt(0).toLowerCase()}${where.slice(1)}`;
     }
   }
 }
 
 /**
- * The heading of a failed Test: the connect overlay's (#5183), except a
- * rejected sign-in names itself, and an unaccepted host key or certificate
- * does not claim the user rejected it — a review left unanswered ends the
- * same way (#6645). A failure without a heading of its own takes the shared
- * connection-state word (#6159), like every other surface.
+ * What the connect overlay heads a failure with (#9118): the backend family,
+ * whether the session starts a shell, the container runtime and image, the
+ * serial port and the sign-in method — read from the form's `settings` the
+ * way the overlay reads them from a tab's config ({@link connectOverlayIdentity}),
+ * so a Test and a connect of the same connection get the same heading.
  */
-function testFailureHeading(
-  kind: ConnectionErrorKind,
-  family: BackendFamily,
+interface HeadingInputs {
+  family: BackendFamily;
+  startsShell: boolean;
+  containerRuntime?: string;
+  serialPort?: string;
+  authMethod?: string;
+  image?: string;
+}
+
+/** The {@link HeadingInputs} of a Test of `typeId` with `settings`. */
+function headingInputs(
+  typeId: string,
+  settings: Record<string, unknown>,
   authMethod?: string
-): string {
+): HeadingInputs {
+  const config = { type: typeId, config: settings };
+  const identity = connectOverlayIdentity(config);
+  return {
+    family: backendFamilyFromSessionType(typeId),
+    startsShell: startsAShell(identity.sessionType, identity.containerName !== undefined),
+    containerRuntime: identity.containerRuntime,
+    serialPort: identity.serialPort,
+    authMethod,
+    image: containerImageOf(config),
+  };
+}
+
+/**
+ * The heading of a failed Test: the connect overlay's (#5183), built by the
+ * same `connectionErrorHeading` with the same inputs (#9118) — a busy serial
+ * port says "/dev/ttyUSB1 is in use" in both — except a rejected sign-in
+ * names itself, and an unaccepted host key or certificate does not claim the
+ * user rejected it — a review left unanswered ends the same way (#6645). A
+ * failure without a heading of its own takes the shared connection-state word
+ * (#6159), like every other surface.
+ */
+function testFailureHeading(kind: ConnectionErrorKind, inputs: HeadingInputs): string {
   switch (kind) {
     case "auth":
       return "Authentication failed";
     case "host-key-rejected":
-      return family === "rdp" ? "Certificate not accepted" : "Host key not accepted";
+      return inputs.family === "rdp" ? "Certificate not accepted" : "Host key not accepted";
     case "timeout":
       return restingConnectHeading("timeout", kind);
-    case "auth-method":
-      return connectionErrorHeading(kind, family, false, undefined, undefined, authMethod) ?? "";
     default:
-      return connectionErrorHeading(kind) ?? connectionStateHeading("failed");
+      return (
+        connectionErrorHeading(
+          kind,
+          inputs.family,
+          inputs.startsShell,
+          inputs.containerRuntime,
+          inputs.serialPort,
+          inputs.authMethod,
+          inputs.image
+        ) ?? connectionStateHeading("failed")
+      );
   }
 }

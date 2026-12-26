@@ -1,7 +1,6 @@
 import type { OpenTabPlace } from "@/store/openTabPlaces";
 import type { Automation } from "@/types/generated/Automation";
-import { blockedText } from "@/components/Sidebar/wordMark";
-import type { PaletteEntry } from "./paletteEntry";
+import { disabledReason, type PaletteEntry } from "./paletteEntry";
 
 /** Where an open tab is, on its row: "Lab · Right panel", "Current tab". */
 export function tabPlaceText({ where, current }: OpenTabPlace): string {
@@ -30,22 +29,37 @@ function automationDoes(automation: Automation, terminal: string): string {
 }
 
 /**
- * An automation row's target line (#6700): why it cannot run, or what Enter
- * does and where, then a step it may stop at and whether its triggers are off.
+ * Why a row cannot run, in the words its reason slot shows (#9091): an
+ * automation's few words, else the entry's {@link disabledReason}. Every kind
+ * of row (command, broadcast, automation, agent) says it there, through the
+ * shared blocked mark, so "off, and why" has one look. Undefined while it can
+ * run.
+ */
+export function rowBlockedReason(entry: PaletteEntry): string | undefined {
+  if (entry.kind === "automation" && entry.blocked !== null) {
+    return entry.blockedShort ?? entry.blocked;
+  }
+  return disabledReason(entry);
+}
+
+/**
+ * An automation row's target line (#6700): what Enter does and where, then a
+ * step it may stop at and whether its triggers are off. Why one cannot run is
+ * said in the reason slot, as every row says it (#9091), not here.
  */
 export function automationTargetText(
   entry: Extract<PaletteEntry, { kind: "automation" }>,
   runTarget: string | null,
   anyTerminal: boolean
 ): string {
+  const triggersOff = entry.triggersOff ? "Triggers off" : "";
+  if (entry.blocked !== null) return triggersOff;
   const does =
-    entry.blocked !== null
-      ? blockedText(entry.blockedShort)
-      : runTarget === null
-        ? anyTerminal
-          ? "Run: asks where"
-          : "Open a terminal first"
-        : automationDoes(entry.automation, runTarget);
-  const notice = entry.blocked === null && entry.notice ? ` · ${entry.notice}` : "";
-  return `${does}${notice}${entry.triggersOff ? " · Triggers off" : ""}`;
+    runTarget === null
+      ? anyTerminal
+        ? "Run: asks where"
+        : "Open a terminal first"
+      : automationDoes(entry.automation, runTarget);
+  const notice = entry.notice ? ` · ${entry.notice}` : "";
+  return `${does}${notice}${triggersOff ? ` · ${triggersOff}` : ""}`;
 }

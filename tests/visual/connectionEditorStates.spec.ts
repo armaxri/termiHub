@@ -1,0 +1,386 @@
+/**
+ * #9107: connection-editor states the usability review could only read from
+ * code, beside the per-type pages of `connectionEditorTypes.spec.ts`:
+ *
+ * - the local-shell editor;
+ * - the unsaved-changes dialog over the editor, saveable and blocked;
+ * - serial with no ports found, a saved port that is not connected, and a
+ *   Test that fails because the port is busy or permission is denied;
+ * - the lower half of the long Telnet (Login) and RDP/VNC (Display) pages.
+ *
+ * Each at the default and the minimum window, in dark and light, audited for
+ * layout. Run `pnpm exec playwright test -c tests/visual/playwright.config.ts
+ * connectionEditorStates --workers=1`. The shots land in
+ * `test-results/screens/editor-states/`, named `<state>--<window>--<theme>.png`,
+ * with `index.json` beside them.
+ */
+
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { expect, test, type Locator, type Page } from "@playwright/test";
+
+import {
+  boot,
+  CAPTURE_THEMES,
+  CAPTURE_WINDOWS,
+  CaptureSet,
+  id,
+  restPointer,
+  store,
+} from "./captureKit";
+import { TEST_SERIAL_PORTS } from "./harness/editorTypeIds";
+import type { VisualScenario } from "./harness/mockBackend";
+
+/** The connection editor of the active tab (inactive editor tabs are `display: none`). */
+const EDITOR = '.connection-editor:not([style*="display: none"])';
+const DIALOG = id("unsaved-changes-dialog");
+
+interface TypeInfo {
+  typeId: string;
+  schema: { groups: { fields: { key: string; default?: unknown }[] }[] };
+}
+
+const TYPES: TypeInfo[] = JSON.parse(
+  readFileSync(join(import.meta.dirname, "harness", "builtinConnectionTypes.json"), "utf8")
+);
+
+/** A type's schema defaults, as the editor stores them in a connection it creates. */
+function schemaDefaults(type: string): Record<string, unknown> {
+  const fields = TYPES.find((t) => t.typeId === type)?.schema.groups.flatMap((g) => g.fields);
+  return Object.fromEntries(
+    (fields ?? []).filter((f) => f.default !== undefined).map((f) => [f.key, f.default])
+  );
+}
+
+/** A saved connection in the wire shape, holding every schema default. */
+const row = <C extends Record<string, unknown>>(name: string, type: string, config: C) => ({
+  id: `Work/${name}`,
+  name,
+  folderId: "Work",
+  config: { type, config: { ...schemaDefaults(type), ...config } },
+});
+
+const SERIAL_FRAMING = {
+  baudRate: "115200",
+  dataBits: "8",
+  stopBits: "1",
+  parity: "none",
+  flowControl: "none",
+};
+
+const ROWS = {
+  local: row("Project shell", "local", {
+    shell: "bash",
+    startingDirectory: "~/src/shop",
+    initialCommand: "nvm use",
+  }),
+  telnet: row("Core switch", "telnet", {
+    host: "switch-core.lab.example",
+    port: 23,
+    authMethod: "password",
+    username: "admin",
+  }),
+  rdp: row("Build desktop", "rdp", {
+    host: "build-win.example.com",
+    port: 3389,
+    username: "builder",
+    domain: "CORP",
+  }),
+  vnc: row("Lab screen", "vnc", { host: "lab-screen.example.com", port: 5900 }),
+  /** Saved on a port that is no longer plugged in. */
+  serialUnplugged: row("Old bench board", "serial", { port: "/dev/ttyUSB7", ...SERIAL_FRAMING }),
+  serialBusy: row("Shared console", "serial", { port: TEST_SERIAL_PORTS.busy, ...SERIAL_FRAMING }),
+  serialDenied: row("Router console", "serial", {
+    port: TEST_SERIAL_PORTS.denied,
+    ...SERIAL_FRAMING,
+  }),
+} as const;
+
+/** The ports the machine lists: the busy and the denied one are among them. */
+const PORT_INFOS = [
+  { path: "/dev/ttyACM0", description: "Arduino Uno", vendorId: "2341", productId: "0043" },
+  {
+    path: TEST_SERIAL_PORTS.busy,
+    description: "CH340 serial converter",
+    vendorId: "1a86",
+    productId: "7523",
+  },
+  { path: TEST_SERIAL_PORTS.denied, description: "Onboard UART" },
+];
+
+/** Each long page's state: the connection, and the group whose end the shot shows. */
+const LOWER_HALF = {
+  "telnet-lower": { row: ROWS.telnet, group: "login" },
+  "rdp-lower": { row: ROWS.rdp, group: "display" },
+  "vnc-lower": { row: ROWS.vnc, group: "display" },
+} as const;
+
+type LowerState = keyof typeof LOWER_HALF;
+
+type State =
+  | "local"
+  | "unsaved-saveable"
+  | "unsaved-blocked"
+  | "serial-no-ports"
+  | "serial-not-connected"
+  | "serial-test-busy"
+  | "serial-test-denied"
+  | LowerState;
+
+const STATES: Record<State, string> = {
+  local: "Edit a local shell connection: which shell, where it starts and what it runs first.",
+  "unsaved-saveable":
+    "Close a connection editor with a changed host: can I save, discard or keep editing?",
+  "unsaved-blocked":
+    "Close a connection editor whose host I cleared: why can't I save, and how do I fix it?",
+  "serial-no-ports":
+    "Create a serial connection with no device plugged in: what do I do to get a port?",
+  "serial-not-connected":
+    "Edit a serial connection whose device is unplugged: is the saved port still shown?",
+  "serial-test-busy": "Test a serial port another program holds open: what went wrong?",
+  "serial-test-denied": "Test a serial port I may not open: what went wrong and how do I fix it?",
+  "telnet-lower":
+    "Scroll down a Telnet connection to the end of Login: the prompts and the login timeout.",
+  "rdp-lower": "Scroll down an RDP connection to the end of its Display settings.",
+  "vnc-lower": "Scroll down a VNC connection to the end of its Display settings.",
+};
+
+const CAPTURES = new CaptureSet("editor-states", STATES);
+
+const SCENARIO: VisualScenario = {
+  builtinTypes: true,
+  extraConnections: Object.values(ROWS),
+  answers: {
+    list_serial_ports: PORT_INFOS.map((p) => p.path),
+    list_serial_port_infos: PORT_INFOS,
+  },
+};
+
+/** The same machine with no serial device plugged in. */
+const NO_PORTS_SCENARIO: VisualScenario = {
+  ...SCENARIO,
+  answers: { list_serial_ports: [], list_serial_port_infos: [] },
+};
+
+test.beforeAll(() => CAPTURES.writeIndex());
+
+/** Open a seeded connection's editor and wait until its form has rendered. */
+async function openEditor(page: Page, connectionId: string): Promise<void> {
+  await store(page, "openConnectionEditorTab", connectionId);
+  await page.locator(`${EDITOR} form, ${EDITOR} [role=tabpanel]`).first().waitFor();
+  await expect(page.locator(`${EDITOR} ${id("connection-editor-test")}`)).toBeVisible();
+}
+
+/** Blur the focused field and scroll `testId` to the top of the editor. */
+async function scrollToField(page: Page, testId: string): Promise<void> {
+  await page.locator(`${EDITOR} ${id(testId)}`).evaluate((el) => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    el.scrollIntoView({ block: "start" });
+  });
+}
+
+/**
+ * Scroll `field` to the bottom edge of the editor's form and return how far the
+ * form scrolled, so a caller can tell the page is taller than the window.
+ */
+async function scrollToBottomOf(field: Locator): Promise<number> {
+  return field.evaluate((el) => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    el.scrollIntoView({ block: "end" });
+    let scroller = el.parentElement;
+    while (scroller && !/(auto|scroll)/.test(getComputedStyle(scroller).overflowY)) {
+      scroller = scroller.parentElement;
+    }
+    return scroller?.scrollTop ?? 0;
+  });
+}
+
+/** The keys of a schema group's fields, in form order. */
+function groupKeys(type: string, group: string): string[] {
+  const info = TYPES.find((t) => t.typeId === type) as
+    | { schema: { groups: { key: string; fields: { key: string }[] }[] } }
+    | undefined;
+  return info?.schema.groups.find((g) => g.key === group)?.fields.map((f) => f.key) ?? [];
+}
+
+/** Change the open editor's host and press its Cancel. */
+async function cancelWithHost(page: Page, host: string): Promise<void> {
+  await openEditor(page, ROWS.telnet.id);
+  await page.locator(`${EDITOR} ${id("field-host")}`).fill(host);
+  await page.locator(`${EDITOR} ${id("connection-editor-cancel")}`).click();
+  await expect(page.locator(DIALOG)).toBeVisible();
+}
+
+/** Run the open serial editor's Test and expect it to fail beside the button. */
+async function runFailingSerialTest(page: Page): Promise<void> {
+  await page.locator(`${EDITOR} ${id("connection-editor-test")}`).click();
+  await expect(page.locator(`${EDITOR} ${id("connection-editor-test")}`)).toHaveAttribute(
+    "data-test-outcome",
+    "failed"
+  );
+  const result = page.locator(`${EDITOR} ${id("connection-editor-test-result")}`);
+  await expect(result).toBeVisible();
+  await expect(result).toHaveAttribute("data-kind", "error");
+  // The heading does not name the port yet (#9118), so its words are not
+  // asserted here. The failure shows in the editor, not in a toast (#6645).
+  await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
+}
+
+/** Open the failed Test's Details: the backend's words name the port. */
+async function expectDetailsNamePort(page: Page, port: string): Promise<void> {
+  const details = page.locator(`${EDITOR} ${id("connection-editor-test-details")}`);
+  await details.locator("summary, button").first().click();
+  await expect(page.locator(`${EDITOR} ${id("connection-editor-test-raw")}`)).toContainText(port);
+}
+
+for (const win of CAPTURE_WINDOWS) {
+  for (const theme of CAPTURE_THEMES) {
+    test.describe(`connection editor states at ${win.width}x${win.height}, ${theme}`, () => {
+      test.use({ viewport: win });
+
+      test("local shell", async ({ page }) => {
+        await boot(page, SCENARIO, theme);
+        await openEditor(page, ROWS.local.id);
+        const editor = page.locator(EDITOR);
+        await expect(editor.locator(id("field-shell"))).toContainText(/bash/i);
+        await expect(editor.locator(id("field-startingDirectory"))).toHaveValue("~/src/shop");
+        await expect(editor.locator(id("field-initialCommand"))).toHaveValue("nvm use");
+        // Only "Custom..." asks for a shell program path.
+        await expect(editor.locator(id("dynamic-field-customShellPath"))).toHaveCount(0);
+        await scrollToField(page, "dynamic-field-shell");
+        await expect(editor.locator(id("dynamic-field-shell"))).toBeInViewport();
+        await restPointer(page);
+        await CAPTURES.shoot(page, "local", win, theme, EDITOR);
+      });
+
+      test("unsaved changes: saveable", async ({ page }) => {
+        await boot(page, SCENARIO, theme);
+        await cancelWithHost(page, "switch-core-2.lab.example");
+        const dialog = page.locator(DIALOG);
+        await expect(dialog.locator(id("unsaved-changes-message"))).toContainText(ROWS.telnet.name);
+        await expect(dialog.locator(id("unsaved-changes-cancel"))).toBeVisible();
+        await expect(dialog.locator(id("unsaved-changes-just-close"))).toBeVisible();
+        const save = dialog.locator(id("unsaved-changes-save-and-close"));
+        await expect(save).toBeVisible();
+        await expect(save).not.toHaveAttribute("aria-disabled", "true");
+        await expect(dialog.locator(id("unsaved-changes-save-blocked"))).toHaveCount(0);
+        await restPointer(page);
+        await CAPTURES.shoot(page, "unsaved-saveable", win, theme, DIALOG);
+        // Keep editing returns to the editor with the change still there.
+        await dialog.locator(id("unsaved-changes-cancel")).click();
+        await expect(dialog).toHaveCount(0);
+        await expect(page.locator(`${EDITOR} ${id("field-host")}`)).toHaveValue(
+          "switch-core-2.lab.example"
+        );
+      });
+
+      test("unsaved changes: blocked", async ({ page }) => {
+        await boot(page, SCENARIO, theme);
+        await cancelWithHost(page, "");
+        const dialog = page.locator(DIALOG);
+        const save = dialog.locator(id("unsaved-changes-save-and-close"));
+        await expect(save).toHaveAttribute("aria-disabled", "true");
+        const blocked = dialog.locator(id("unsaved-changes-save-blocked"));
+        await expect(blocked).toBeVisible();
+        // The blocking line is what describes the unavailable Save and close.
+        const blockedId = await blocked.getAttribute("id");
+        expect(blockedId).toBeTruthy();
+        await expect(save).toHaveAttribute("aria-describedby", blockedId!);
+        const hostLink = dialog.locator(id("unsaved-changes-still-needed-host"));
+        await expect(hostLink).toBeVisible();
+        await restPointer(page);
+        await CAPTURES.shoot(page, "unsaved-blocked", win, theme, DIALOG);
+        // The link closes the dialog and goes to the field.
+        await hostLink.click();
+        await expect(dialog).toHaveCount(0);
+        await expect(page.locator(`${EDITOR} ${id("field-host")}`)).toBeFocused();
+      });
+
+      test("serial: no ports found", async ({ page }) => {
+        await boot(page, NO_PORTS_SCENARIO, theme);
+        await store(page, "openConnectionEditorTab", "new");
+        const editor = page.locator(EDITOR);
+        await editor.locator(id("connection-editor-type-select")).click();
+        await page.getByRole("option", { name: /^Serial/ }).click();
+        const port = editor.locator(id("field-port"));
+        await port.waitFor();
+        await expect(port).toHaveValue("");
+        const count = editor.locator(id("field-port-count"));
+        await expect(count).toBeVisible();
+        await expect(count).not.toContainText(/\d/);
+        await expect(editor.locator(id("field-port-device"))).toHaveCount(0);
+        await expect(editor.locator(id("field-port-disconnected"))).toHaveCount(0);
+        await scrollToField(page, "dynamic-field-port");
+        await expect(count).toBeInViewport();
+        await restPointer(page);
+        await CAPTURES.shoot(page, "serial-no-ports", win, theme, EDITOR);
+      });
+
+      test("serial: saved port not connected", async ({ page }) => {
+        await boot(page, SCENARIO, theme);
+        await openEditor(page, ROWS.serialUnplugged.id);
+        const editor = page.locator(EDITOR);
+        // A rescan never changes the selection: the unplugged port stays.
+        await expect(editor.locator(id("field-port"))).toHaveValue("/dev/ttyUSB7");
+        const disconnected = editor.locator(id("field-port-disconnected"));
+        await expect(disconnected).toBeVisible();
+        await expect(disconnected).toContainText("/dev/ttyUSB7");
+        await expect(editor.locator(id("field-port-device"))).toHaveCount(0);
+        await expect(editor.locator(id("field-port-count"))).toContainText(
+          String(PORT_INFOS.length)
+        );
+        await scrollToField(page, "dynamic-field-port");
+        await expect(disconnected).toBeInViewport();
+        await restPointer(page);
+        await CAPTURES.shoot(page, "serial-not-connected", win, theme, EDITOR);
+      });
+
+      test("serial: Test fails, port busy", async ({ page }) => {
+        await boot(page, SCENARIO, theme);
+        await openEditor(page, ROWS.serialBusy.id);
+        await expect(page.locator(`${EDITOR} ${id("field-port-device")}`)).toHaveText(
+          "CH340 serial converter"
+        );
+        await runFailingSerialTest(page);
+        await restPointer(page);
+        await CAPTURES.shoot(page, "serial-test-busy", win, theme, EDITOR);
+        await expectDetailsNamePort(page, TEST_SERIAL_PORTS.busy);
+      });
+
+      test("serial: Test fails, permission denied", async ({ page }) => {
+        await boot(page, SCENARIO, theme);
+        await openEditor(page, ROWS.serialDenied.id);
+        await runFailingSerialTest(page);
+        await restPointer(page);
+        await CAPTURES.shoot(page, "serial-test-denied", win, theme, EDITOR);
+        await expectDetailsNamePort(page, TEST_SERIAL_PORTS.denied);
+      });
+
+      test("the lower half of the long pages", async ({ page }) => {
+        await boot(page, SCENARIO, theme);
+        for (const state of Object.keys(LOWER_HALF) as LowerState[]) {
+          const { row: saved, group } = LOWER_HALF[state];
+          await openEditor(page, saved.id);
+          const editor = page.locator(EDITOR);
+          const groupBox = editor.locator(id(`form-group-${group}`));
+          await expect(groupBox).toBeVisible();
+          // The group's last field the form shows, scrolled to the form's bottom.
+          const last = editor
+            .locator(
+              groupKeys(saved.config.type, group)
+                .map((key) => id(`dynamic-field-${key}`))
+                .join(", ")
+            )
+            .last();
+          const scrolled = await scrollToBottomOf(last);
+          expect(scrolled, `${state}: the page is taller than the window`).toBeGreaterThan(0);
+          await expect(last).toBeInViewport();
+          await expect(editor.locator(id("connection-editor-actions"))).toBeInViewport();
+          await restPointer(page);
+          await CAPTURES.shoot(page, state, win, theme, EDITOR);
+        }
+      });
+    });
+  }
+}

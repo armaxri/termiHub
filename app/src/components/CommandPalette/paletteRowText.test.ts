@@ -2,7 +2,12 @@ import { describe, it, expect } from "vitest";
 import type { OpenTabPlace } from "@/store/openTabPlaces";
 import type { Automation } from "@/types/generated/Automation";
 import type { PaletteEntry } from "./paletteEntry";
-import { automationTargetText, openTabHint, tabPlaceText } from "./paletteRowText";
+import {
+  automationTargetText,
+  openTabHint,
+  rowBlockedReason,
+  tabPlaceText,
+} from "./paletteRowText";
 
 const place = (where: string, current: boolean) => ({ where, current }) as OpenTabPlace;
 
@@ -47,14 +52,15 @@ describe("automationTargetText (#6700)", () => {
     expect(automationTargetText(automation(), null, false)).toBe("Open a terminal first");
   });
 
-  it("says why it cannot run, a notice and triggers off", () => {
-    expect(
-      automationTargetText(
-        automation({ blocked: "long", blockedShort: "short", notice: "n", triggersOff: true }),
-        "bash",
-        true
-      )
-    ).toBe("Blocked · short · Triggers off");
+  it("leaves why it cannot run to the reason slot (#9091), and says a notice and triggers off", () => {
+    const blocked = automation({ blocked: "long", blockedShort: "short", notice: "n" });
+    expect(automationTargetText(blocked, "bash", true)).toBe("");
+    expect(automationTargetText({ ...blocked, triggersOff: true }, "bash", true)).toBe(
+      "Triggers off"
+    );
+    expect(rowBlockedReason(blocked)).toBe("short");
+    expect(rowBlockedReason({ ...blocked, blockedShort: null })).toBe("long");
+    expect(rowBlockedReason(automation())).toBeUndefined();
     expect(automationTargetText(automation({ notice: "stops at x" }), "bash", true)).toBe(
       "Run in bash · stops at x"
     );

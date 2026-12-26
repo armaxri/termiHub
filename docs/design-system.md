@@ -154,7 +154,8 @@ the reconnect strip and the advisory strips (serial, SSH agent forwarding, start
 plugin exit, agent setup). It has one layout: a 16px icon, the heading in semibold with its status
 on the same line, one short body line under it, the actions at the right edge at their natural
 width, then the dismiss "x" when the notice can be dismissed. The tone is `neutral` (a calm end, an
-advisory), `warning` (a dropped link, a running reconnect) or `error` (a failure). The action that
+advisory), `warning` (a dropped link, a running reconnect), `error` (a failure) or `broadcast` (a
+note about broadcast input, in `--broadcast-accent`). The action that
 resolves the state is the primary button (Reconnect, Restart, Retry now); the others are
 secondary. A running reconnect has no "x": **Stop reconnecting** ends it.
 
@@ -211,6 +212,22 @@ wants a look but is not a failed action, such as unsaved text a restart could no
 `toast.promise` call carries a `// toast-policy: <reason>` comment within three lines above it, with
 one of `background`, `off-screen`, `undo`, `no-in-place-surface`, `dialog-status` or
 `explains-outcome` (`toastPolicy.test.ts`).
+
+A toast's buttons have three slots, each with one job and one look
+([#9110](https://github.com/armaxri/termiHub/issues/9110)):
+
+| Slot     | What goes there                                                                         | Look                                                                              |
+| -------- | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `action` | The one thing to do: Retry, Open, Install, Undo                                         | A grey button under the message; the primary button at the right beside a decline |
+| `cancel` | Only a real decline: "Not now", "Hide" on a progress toast, Undo beside a leading Retry | A ghost button before the action                                                  |
+| `link`   | Where to go: Show, Show in folder, Reveal, Review…, Export diagnostics, Show output     | The shared link button under the description                                      |
+
+Every undo offer goes through `showUndoToast` (`utils/undoableDelete.ts`), so Undo looks the same
+everywhere: the info glyph and one grey Undo button, with a navigation such as the import's Show as
+its `link`. A button that leads somewhere never sits in `cancel`, which would draw it as a decline
+and make the other button primary. Every `cancel:` carries a `// toast-decline: <reason>` comment
+naming `not-now`, `hide` or `undo` (`toastDeclineSlot.test.ts`); the guard also fails on an Undo
+button raised outside `showUndoToast`.
 
 When the stack shows fewer toasts than it holds (three, or one in a short window), a failure or
 warning stays in view ahead of a plain success/info toast, and a toast with a button (Review…,
@@ -405,8 +422,10 @@ stage and the box from the root's `data-tone` alone, and `ConnectProgress.tone.g
 fails when the three diverge or a phase is toned on its own.
 
 Stopping a running thing (a session, a service, a monitor, a network tool's run, a recording, an
-automation) draws `StopIcon` (`components/ui/StopIcon.tsx`): a solid square, in every row, menu and
-panel. It is also `MEANING_ICONS.stop` (#8245): Abort, Stop reconnecting, cancelling a transfer and
+automation) draws `StopIcon` (`components/ui/StopIcon.tsx`): a small solid square, about 60% of the
+icon box, in every row, menu and panel. A full-size solid square is as big as a menu's check box and
+reads as a ticked one, so in a menu row Stop also takes `--color-error`, as on the toolbar's
+recording chip (#9056). It is also `MEANING_ICONS.stop` (#8245): Abort, Stop reconnecting, cancelling a transfer and
 the state a stop leaves ("Connection aborted", a stopped run, "Agent setup cancelled", "Will be
 stopped") draw the same square, in a neutral tone, never amber. Only a tab whose process exited by
 itself keeps its own glyph. The "no" sign means only Blocked (held back until you change something)

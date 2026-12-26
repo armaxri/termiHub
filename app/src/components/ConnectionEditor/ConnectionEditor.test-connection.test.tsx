@@ -296,7 +296,9 @@ describe("ConnectionEditor — Test Connection", () => {
     expect(statusRow()).toBe(true);
   });
 
-  it("keeps an unclassified failure generic, with its text behind Details", async () => {
+  // A local shell's unclassified failure is headed as the connect overlay
+  // heads it, a shell that could not start (#6749, #9118).
+  it("heads an unclassified failure like the overlay, with its text behind Details", async () => {
     mockedInvoke.mockImplementation((cmd) =>
       cmd === "test_connection"
         ? Promise.reject({ code: "connection_failed", message: "something odd" })
@@ -312,7 +314,7 @@ describe("ConnectionEditor — Test Connection", () => {
     await flush();
 
     expect(toastError).not.toHaveBeenCalled();
-    expect(resultLine().textContent).toContain("Connection failed");
+    expect(resultLine().textContent).toContain("Couldn't start the shell");
     expect(container.querySelector('[data-testid="connection-editor-test-raw"]')?.textContent).toBe(
       "something odd"
     );

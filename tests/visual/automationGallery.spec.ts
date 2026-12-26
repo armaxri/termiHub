@@ -1672,6 +1672,11 @@ for (const viewport of WINDOWS) {
       test("editor, a local process step with the switch off", async ({ page }) => {
         await boot(page, theme, { experimentalOff: true });
         await edit(page, "full");
+        // #9092: the footer names the switch that is off, and opens it.
+        await expect(page.locator(id("automation-editor-footer-note"))).toContainText(
+          "Allow experimental features"
+        );
+        await expect(page.locator(id("automation-editor-footer-open-settings"))).toBeVisible();
         await shot(page, "editor--blocked-collapsed", EDITOR);
         await page.locator(id("automation-editor-step-toggle-4")).click();
         await page.locator(id("automation-editor-step-4")).scrollIntoViewIfNeeded();
@@ -1925,8 +1930,9 @@ for (const viewport of WINDOWS) {
         await shot(page, "run--missing-refused", SIDEBAR);
         await edit(page, "missing");
         await expect(page.locator(id("automation-editor-footer-note"))).toHaveText(
-          "Blocked · step 2 runs an automation that was deleted."
+          /^Blocked · Step 2 runs an automation that was deleted/
         );
+        await expect(page.locator(id("automation-editor-footer-open-settings"))).toHaveCount(0);
         await shot(page, "editor--missing-refused", EDITOR);
       });
 
@@ -1968,9 +1974,9 @@ for (const viewport of WINDOWS) {
         // #6492: the caller by its name, never an internal id.
         await expect(page.locator(id("automation-run-tag-r6"))).not.toContainText(/[0-9a-f]{8}/);
         // #6492: steps failed but the run went on: said so, beside a warning icon.
-        await expect(page.locator(id("automation-run-outcome-r4"))).toHaveText(
-          "Completed, 1 step failed"
-        );
+        // #9095: short on the row, so it still says when it ran, like its neighbours.
+        await expect(page.locator(id("automation-run-outcome-r4"))).toHaveText("1 step failed");
+        await expect(page.locator(id("automation-run-time-r4"))).toBeVisible();
         await expect(page.locator(id("automation-run-outcome-icon-r4"))).toHaveAttribute(
           "data-tone",
           "warning"
@@ -1991,6 +1997,9 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("automation-run-tag-r2"))).toHaveText("from palette");
         await expect(page.locator(id("automation-run-name-r3"))).toHaveText("Release");
         await expect(page.locator(id("automation-run-tag-r3"))).toHaveText("by hotkey");
+        // #9095: the warning run says when it ran, like the runs beside it.
+        await expect(page.locator(id("automation-run-outcome-r4"))).toHaveText("1 step failed");
+        await expect(page.locator(id("automation-run-time-r4"))).toBeVisible();
         expect.soft(await page.evaluate(historyRowProblems)).toEqual([]);
         await shot(page, "run--history-filtered", SIDEBAR);
         // The clear names the shown runs, in the header's "…" (#6247, #8180).
@@ -2430,12 +2439,15 @@ for (const viewport of WINDOWS) {
           (window.__visual.store.getState() as unknown as GalleryState).setCommandPaletteOpen(true)
         );
         await page.locator(id("command-palette-input")).fill("re");
-        await page.locator(id("command-palette-item-automation:full")).waitFor();
+        // The shot is about the automation: it is on screen, not only in the DOM (#9090).
+        await expect(page.locator(id("command-palette-item-automation:full"))).toBeInViewport();
         await shot(page, "palette--automations", id("command-palette"));
         await page.locator(id("command-palette-input")).fill("night");
-        await expect(page.locator(id("command-palette-item-automation:off-trigger"))).toContainText(
-          "Triggers off"
-        );
+        const offTrigger = page.locator(id("command-palette-item-automation:off-trigger"));
+        await expect(offTrigger).toContainText("Triggers off");
+        await expect(offTrigger).toBeInViewport();
+        // Scattered n-i-g-h-t hits of commands that cannot run stay out (#9090).
+        await expect(page.locator('[role="option"][aria-disabled="true"]')).toHaveCount(0);
         await shot(page, "palette--triggers-off", id("command-palette"));
       });
 
@@ -2445,10 +2457,16 @@ for (const viewport of WINDOWS) {
           (window.__visual.store.getState() as unknown as GalleryState).setCommandPaletteOpen(true)
         );
         await page.locator(id("command-palette-input")).fill("re");
-        await page.locator(id("command-palette-item-automation:full")).waitFor();
+        await expect(page.locator(id("command-palette-item-automation:full"))).toBeInViewport();
         await shot(page, "palette--no-terminal", id("command-palette"));
         await page.locator(id("command-palette-input")).fill("newer");
-        await page.locator(id("command-palette-item-automation:unknown")).waitFor();
+        const unknown = page.locator(id("command-palette-item-automation:unknown"));
+        await expect(unknown).toBeInViewport();
+        // Why it cannot run is in the reason slot, with the blocked mark, as every row's (#9091).
+        await expect(page.locator(id("command-palette-reason-automation:unknown"))).toHaveText(
+          /^Blocked · /
+        );
+        await expect(unknown.locator(".command-palette__target")).toHaveCount(0);
         await shot(page, "palette--cannot-run", id("command-palette"));
       });
 

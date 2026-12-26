@@ -10,6 +10,8 @@ interface HttpMonitorOpenActionsProps {
   monitor?: HttpMonitorState;
   /** What can be run now. */
   runs: MonitorRunActions;
+  /** It is in the form already (#9093): no Edit, which would reset the draft. */
+  inForm?: boolean;
   onEdit: () => void;
   onPause: () => Promise<void>;
   onResume: () => Promise<void>;
@@ -20,11 +22,14 @@ interface HttpMonitorOpenActionsProps {
 /**
  * What can be done with the monitor the page shows (#7955): Edit, Pause,
  * Start or Resume, Stop and Delete, on its header. The sidebar is the one list
- * of monitors; this is the header of the one that is open.
+ * of monitors; this is the header of the one that is open. Edit is left out
+ * while it is in the form, so it never throws away a draft (#9093), and each
+ * button's accessible name starts with its visible verb (WCAG 2.5.3).
  */
 export function HttpMonitorOpenActions({
   monitor,
   runs,
+  inForm = false,
   onEdit,
   onPause,
   onResume,
@@ -32,9 +37,11 @@ export function HttpMonitorOpenActions({
   onDelete,
 }: HttpMonitorOpenActionsProps) {
   const label = monitor ? monitor.config.name?.trim() || monitor.config.url : undefined;
+  // A paused one resumes; a stopped one starts: the name says the verb shown.
+  const resumeVerb = monitor?.paused ? "Resume" : "Start";
   return (
     <span className="network-panel__open-actions" data-testid="http-monitor-actions">
-      {monitor && label && (
+      {monitor && label && !inForm && (
         <Button
           variant="ghost"
           size="sm"
@@ -66,10 +73,10 @@ export function HttpMonitorOpenActions({
           icon={<Play size={ICON_SIZE.sm} />}
           errorToast={false}
           onClick={onResume}
-          aria-label={label ? `Resume monitoring ${label}` : undefined}
+          aria-label={label ? `${resumeVerb} monitoring ${label}` : undefined}
           data-testid="http-monitor-resume"
         >
-          {monitor?.paused ? "Resume" : "Start"}
+          {resumeVerb}
         </Button>
       )}
       {runs.stop && (

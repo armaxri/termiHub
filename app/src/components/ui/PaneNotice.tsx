@@ -9,9 +9,10 @@ import "./PaneNotice.css";
 
 /**
  * The notice's tint: a calm end or an advisory (`neutral`), a dropped link or
- * a running reconnect (`warning`), a failure (`error`).
+ * a running reconnect (`warning`), a failure (`error`), or the broadcast
+ * accent for a note about broadcast input (`broadcast`, #9114).
  */
-export type PaneNoticeTone = "neutral" | "warning" | "error";
+export type PaneNoticeTone = "neutral" | "warning" | "error" | "broadcast";
 
 /**
  * The icon's colour. Defaults to the notice's tone; a notice may name its own

@@ -77,7 +77,7 @@ describe("CommandPalette — Edit N connections… (#7231)", () => {
     typeInto("edit selected connections");
     expect(q(ITEM)?.getAttribute("aria-disabled")).toBe("true");
     expect(q("command-palette-reason-command:bulk-edit-connections")?.textContent).toBe(
-      "Select two or more connections in the tree"
+      "Blocked · Select two or more connections in the tree"
     );
   });
 });

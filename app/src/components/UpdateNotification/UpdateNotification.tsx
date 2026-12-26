@@ -4,9 +4,6 @@ import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { Button, StatusDot, TOAST_AVOID_PROPS, toast } from "@/components/ui";
 import { useDesktopVersion } from "@/hooks/useAppInfo";
-import { frontendLog } from "@/utils/frontendLog";
-import { safeOpenExternal } from "@/utils/safeOpenExternal";
-import { errorMessage } from "@/utils/errorMessage";
 import { showUndoToast } from "@/utils/undoableDelete";
 import { announce } from "@/services/announcer";
 import { formatActionBindings } from "@/services/keybindings";
@@ -20,6 +17,7 @@ import {
 } from "./developUpdate";
 import { AppUpdateInstallActions } from "./AppUpdateInstallActions";
 import { AppUpdateFailureLine } from "./AppUpdateFailureLine";
+import { OpenUpdateDownloadsButton } from "./OpenUpdateDownloadsButton";
 import { inAppInstallRuledOut, isInAppUpdate } from "./installRoute";
 import { ReleaseNotes } from "./ReleaseNotes";
 import { ReleaseNotesToggle } from "./ReleaseNotesToggle";
@@ -192,20 +190,6 @@ export function UpdateNotification() {
     ? "What's new in this build"
     : `What's new in v${updateInfo.latestVersion}`;
 
-  const handleOpenDownloads = async () => {
-    let opened = false;
-    try {
-      opened = await safeOpenExternal(updateInfo.releaseUrl);
-    } catch (err) {
-      frontendLog("update", `Failed to open release URL: ${errorMessage(err)}`);
-      throw new Error("Could not open the downloads page in your browser.");
-    }
-    if (!opened) {
-      throw new Error("Could not open the downloads page in your browser.");
-    }
-    dismissUpdateNotification();
-  };
-
   const handleSkip = async () => {
     await skipUpdate();
     // The popup is gone and the chip turns neutral: offer the way back (#6899).
@@ -304,18 +288,17 @@ export function UpdateNotification() {
 
       <div className="update-notification__actions">
         {inApp && <AppUpdateInstallActions testIdPrefix="update-notification-install" />}
-        {/* Once verified, only the restart is left (#8575): no downloads page. */}
+        {/* Once verified, only the restart is left (#8575): no downloads page.
+            While it downloads the button hides itself (#9111). */}
         {!ready && (
-          <Button
-            variant={inApp && !rejected ? "secondary" : "primary"}
-            size="sm"
-            onClick={handleOpenDownloads}
+          <OpenUpdateDownloadsButton
+            primary={!inApp || rejected}
+            develop={isDevelop}
+            onOpened={dismissUpdateNotification}
             // The F6 entry point while no primary install action shows (#7172).
-            data-landmark-entry
+            landmarkEntry
             data-testid="update-notification-open-downloads"
-          >
-            {isDevelop ? "Open download page" : "Open downloads page"}
-          </Button>
+          />
         )}
         {ready && (
           <Button

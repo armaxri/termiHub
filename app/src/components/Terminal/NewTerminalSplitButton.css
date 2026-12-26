@@ -1,0 +1,28 @@
+/* The labelled split new-terminal control of the empty window and the empty
+   panel (#9035): the same control as the tab bar's "+ ▾", with a visible label
+   and the button look of its place. Its two halves join into one button with
+   a hairline between them. */
+.terminal-view__split-button.new-terminal-split--labelled {
+  display: inline-flex;
+  gap: 0;
+}
+
+.ui-btn.new-terminal-split__main {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.terminal-view__split-button .ui-btn.new-terminal-split__menu {
+  aspect-ratio: auto;
+  width: var(--control-height-sm);
+  min-width: var(--control-height-sm);
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  box-shadow: inset 1px 0 0 color-mix(in srgb, currentcolor 35%, transparent);
+}
+
+/* A secondary button draws its own border: the halves share one edge instead. */
+.terminal-view__split-button .ui-btn--secondary.new-terminal-split__menu {
+  margin-left: -1px;
+  box-shadow: none;
+}

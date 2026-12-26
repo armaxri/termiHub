@@ -111,6 +111,7 @@ export function FileManagerOffer() {
           );
         },
       },
+      // toast-decline: not-now — puts the offer off
       cancel: {
         label: t("fileManagerIntegration.offer.notNow"),
         testId: "file-manager-offer-not-now",

@@ -227,6 +227,115 @@ describe("searchSections (#6675, #7930)", () => {
   });
 });
 
+/** A remote agent's own row, found by its host and kind words (#8516). */
+function agent(id: string, name: string): PaletteEntry {
+  return {
+    kind: "agent",
+    key: `agent:${id}`,
+    label: name,
+    aliases: [`${id}.lan`, "", "remote agent server"],
+    agentId: id,
+    state: "Connected",
+    action: "new-connection",
+  };
+}
+
+/** An automation that can run. */
+function automation(id: string, name: string): PaletteEntry {
+  return {
+    kind: "automation",
+    key: `automation:${id}`,
+    label: name,
+    aliases: [],
+    automationId: id,
+    automation: { id, name, steps: [] } as never,
+    triggersOff: false,
+    blocked: null,
+    blockedShort: null,
+    notice: null,
+  };
+}
+
+describe("searchSections: the user's words beat the app's words (#9090)", () => {
+  const agents = [agent("vpn", "Build server behind the VPN"), agent("edge", "Edge gateway")];
+
+  it("ranks a name that starts with a two-letter query above a prefix of a kind word", () => {
+    const entries = [...agents, automation("release", "Release")];
+    expect(keysOf(searchSections(entries, "re")[0].entries)).toEqual([
+      "automation:release",
+      "agent:vpn",
+      "agent:edge",
+    ]);
+  });
+
+  it("ranks a name the user gave above the app's command names of the same rank", () => {
+    const blocked = { ...automation("release", "Release"), blocked: "off", blockedShort: "off" };
+    const entries = [
+      command("command:reset", "Reset interface size"),
+      command("command:recent", "Recent notifications"),
+      blocked,
+      setting("restore", "Restore tabs"),
+    ];
+    expect(keysOf(searchSections(entries, "re")[0].entries)).toEqual([
+      "automation:release",
+      "command:recent",
+      "command:reset",
+      "setting:restore",
+    ]);
+  });
+
+  it("still lists the agents first for a whole kind word", () => {
+    const entries = [...agents, automation("deploy", "Deploy the agent build")];
+    // "agent" starts a word of the automation's name, so it leads (#9090);
+    // the agents follow, found by the whole word of what they are (#9041).
+    expect(keysOf(searchSections(entries, "agent")[0].entries)).toEqual([
+      "automation:deploy",
+      "agent:vpn",
+      "agent:edge",
+    ]);
+    const others = [
+      agent("edge", "Edge gateway"),
+      command("command:x", "Show the log", true, ["remote server"]),
+    ];
+    // A command found by an alias of the same rank comes after them.
+    expect(keysOf(searchSections(others, "server")[0].entries)).toEqual([
+      "agent:edge",
+      "command:x",
+    ]);
+    // A prefix of the kind word ("serv") gives no lift: the command's alias is listed first.
+    expect(keysOf(searchSections(others, "serv")[0].entries)).toEqual(["command:x", "agent:edge"]);
+  });
+
+  it("leaves out scattered-letter hits of commands that cannot run", () => {
+    const entries = [
+      command("command:focus-right", "Focus panel right", false),
+      command("command:grow", "Grow panel height", false),
+      automation("nightly", "Nightly backup"),
+    ];
+    expect(keysOf(searchSections(entries, "night")[0].entries)).toEqual(["automation:nightly"]);
+    // A contiguous query still finds them, with their reason.
+    expect(keysOf(searchSections(entries, "panel right")[0].entries)).toEqual([
+      "command:focus-right",
+    ]);
+  });
+
+  it("keeps scattered hits of what can run, and of anything while nothing better matches", () => {
+    const entries = [
+      command("command:on", "Focus panel right"),
+      command("command:off", "Grow panel height", false),
+      automation("nightly", "Nightly backup"),
+    ];
+    expect(keysOf(searchSections(entries, "night")[0].entries)).toEqual([
+      "automation:nightly",
+      "command:on",
+    ]);
+    expect(keysOf(searchSections(entries, "pnlht")[0].entries).sort()).toEqual([
+      "command:off",
+      "command:on",
+    ]);
+  });
+});
+
 describe("isGoneTarget (#6676)", () => {
   it("is true only for a stable key that no longer exists", () => {
     const live = new Set(["connection:a"]);

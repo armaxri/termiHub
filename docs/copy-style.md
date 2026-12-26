@@ -93,13 +93,22 @@ none of these toast. Toasts are for:
   finishes off-screen or outside termiHub (the clipboard, a file on disk).
 - **Undo offers** — "Closed “web” · Reopen", "Deleted folder “prod” · Undo". They use the
   neutral info style, never the green success one: the action button is the point of the toast.
-  A toast for several items names the first three, then "+N more".
+  A toast for several items names the first three, then "+N more". Undo is the only button; a
+  "Show" goes in the link under the message. A decline button says what it declines ("Not now",
+  "Hide"), never where it leads (see the button slots in `docs/design-system.md`).
 - **Why nothing happened** — an info toast when an action changed nothing visible ("No dead agents
   to prune").
 
 Inside an open dialog, success and info messages show in the dialog's own status line instead. A
 result with no other on-screen state shows in an `InlineStatus` line beside its button (the
 connection editor's "Reached web — Nothing was saved.").
+
+A Test's success line claims exactly what the Test checked, by one rule for every connection type
+(`testVerified` in `testResultCopy.ts`): "Signed in as builder on win:3389" when it signed in (SSH,
+VNC, RDP with CredSSP), "Reached console:23 · sign-in not checked" when the connection signs in but
+the Test ended before the server's verdict (telnet auto-login, RDP in TLS mode), and "Reached
+switch-1:23" when there is no sign-in. A failure's "Go to Port" is the same field link as the "Still
+needed:" names.
 
 Opening a dialog dismisses the success and info confirmations still showing: old feedback never sits
 beside a new decision. Undo offers (any toast with a button) are not lost that way

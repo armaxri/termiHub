@@ -127,20 +127,46 @@ export function emptyQuerySections(
 type RankedEntry = RankedSetting<PaletteEntry> & { byKind?: boolean };
 
 /**
+ * Whether a row's name is one the user gave (#9090): a connection, an
+ * automation, a workspace, an agent, an open tab, or an agent's or a
+ * service's action, which leads with its name. A command's or a setting's
+ * name is the app's.
+ */
+function isUserNamed(entry: PaletteEntry): boolean {
+  if (entry.kind === "command") return subjectOf(entry) !== "";
+  return entry.kind !== "setting" && entry.kind !== "broadcast";
+}
+
+/**
+ * How much a hit is on the words the user reads on the row (#9090): its own
+ * text at a word's start or better, a name the user gave above the app's
+ * names ("Release" above "Reset interface size" for "re"); 0 for a hit
+ * anywhere else.
+ */
+function labelWordTier({ item, rank, keyIndex }: RankedEntry): number {
+  if (keyIndex !== 0 || rank < rankings.WORD_STARTS_WITH) return 0;
+  return isUserNamed(item) ? 2 : 1;
+}
+
+/**
  * The better match first (#8536): the higher rank, so a contiguous or
  * word-start match of any kind beats a scattered-letter one; then a match on
- * the row's own text before one on a word it is only found by, except that an
- * agent or a service found by what it is ("tunnel") comes first, as the thing
- * the user searched for (#9041). Among equally
- * good matches an entry that can run beats one that cannot (#6676), so Enter
- * on the top hit does something; an open tab beats the rest, so Enter goes
- * back to a session rather than opening another (#7930), but the tab the user
- * is on comes after the other tabs, as in the unfiltered list (#8733); what
- * the user runs beats a setting (#6675); then alphabetical.
+ * the row's own text before one on a word it is only found by. The user's
+ * words beat the app's words (#9090): a row whose name starts a word with the
+ * query comes first, a name the user gave before the app's own, even one that
+ * cannot run (the highlight still starts on one that can, #8733); then an agent or a service found by a whole word of what
+ * it is ("tunnel"), as the thing the user searched for (#9041); then by which
+ * key matched. Among equally good matches an entry that can run beats one that
+ * cannot (#6676), so Enter on the top hit does something; an open tab beats
+ * the rest, so Enter goes back to a session rather than opening another
+ * (#7930), but the tab the user is on comes after the other tabs, as in the
+ * unfiltered list (#8733); what the user runs beats a setting (#6675); then
+ * alphabetical.
  */
 function compareRanked(a: RankedEntry, b: RankedEntry): number {
   return (
     b.rank - a.rank ||
+    labelWordTier(b) - labelWordTier(a) ||
     Number(!!b.byKind) - Number(!!a.byKind) ||
     a.keyIndex - b.keyIndex ||
     Number(isDisabled(a.item)) - Number(isDisabled(b.item)) ||
@@ -212,6 +238,28 @@ function isFoundByWord({ item, keyIndex }: RankedEntry): boolean {
   return keyIndex >= 1 && keyIndex <= aliasMatchKeys(item).length;
 }
 
+/** The words of `text`, lowercased: letters and digits only. */
+function wordsOf(text: string): string[] {
+  return text
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+}
+
+/**
+ * Whether the query is one or more whole words of one of the entry's aliases
+ * (#9090): "agent" or "remote agent" of "remote agent server", never its
+ * prefix "re". Only then does a row found by what it is stand for its kind.
+ */
+function matchesWholeAliasWords(entry: PaletteEntry, query: string): boolean {
+  const wanted = wordsOf(query);
+  if (wanted.length === 0) return false;
+  return aliasMatchKeys(entry).some((alias) => {
+    const words = wordsOf(alias);
+    return words.some((_, start) => wanted.every((word, i) => words[start + i] === word));
+  });
+}
+
 /**
  * One row per agent or service a search finds only by what it is (#9041), as
  * the empty list shows them (#8737): its first action that can run. Typing
@@ -242,8 +290,23 @@ function oneRowPerSubjectFoundByKind(
   }
   return ranked.flatMap((hit) => {
     if (byNameOrVerb.has(hit.item) || !isFoundByWord(hit)) return [hit];
-    return primary.get(subjectOf(hit.item)) === hit.item ? [{ ...hit, byKind: true }] : [];
+    if (primary.get(subjectOf(hit.item)) !== hit.item) return [];
+    // A prefix of a kind word ("re" of "remote agent") is a plain alias hit (#9090).
+    return [matchesWholeAliasWords(hit.item, query) ? { ...hit, byKind: true } : hit];
   });
+}
+
+/**
+ * Scattered-letter hits of entries that cannot run are left out (#9090) while
+ * anything matches contiguously or at a word's start: "night" lists the
+ * Nightly automations, not "Focus panel right" by n-i-g-h-t. A contiguous
+ * query ("panel right") still finds them, with their reason.
+ */
+function withoutScatteredInert(hits: RankedEntry[]): RankedEntry[] {
+  // match-sorter ranks a scattered hit between MATCHES and ACRONYM, by how close its letters are.
+  const scattered = (hit: RankedEntry) => hit.rank < rankings.ACRONYM;
+  if (hits.every(scattered)) return hits;
+  return hits.filter((hit) => !scattered(hit) || !isDisabled(hit.item));
 }
 
 /**
@@ -270,6 +333,8 @@ export function searchSections(entries: PaletteEntry[], query: string): PaletteS
     entries.filter((e): e is Extract<PaletteEntry, { kind: "setting" }> => e.kind === "setting"),
     query
   );
-  const results = [...ranked, ...settings].sort(compareRanked).map(({ item }) => item);
+  const results = withoutScatteredInert([...ranked, ...settings])
+    .sort(compareRanked)
+    .map(({ item }) => item);
   return results.length > 0 ? [{ id: "results", label: null, entries: results }] : [];
 }

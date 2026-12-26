@@ -137,12 +137,15 @@ export function PaletteOptionTrail({
         />
       );
     case "agent":
-      // Its state, then what Enter does: the row's hover action (#8516).
+      // Its state, then what Enter does: the row's hover action (#8516). One
+      // that offers none says its state in the reason slot instead (#9091).
       return (
         <PaletteTrail
-          target={[entry.state, entry.action ? AGENT_ROW_ACTIONS[entry.action].label : null]
-            .filter(Boolean)
-            .join(PALETTE_TRAIL_SEPARATOR)}
+          target={
+            entry.action
+              ? [entry.state, AGENT_ROW_ACTIONS[entry.action].label].join(PALETTE_TRAIL_SEPARATOR)
+              : undefined
+          }
           kind={t("agent.palette.kind")}
         />
       );

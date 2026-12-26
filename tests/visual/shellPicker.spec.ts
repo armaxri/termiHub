@@ -4,7 +4,9 @@
  * New ▾ ▸ New terminal, and Settings ▸ Default shell, each listing the same
  * shells (the detected ones, then the WSL distributions) with the same names.
  * With no shells found, both menus open to the same disabled row (#8979), and
- * the "▾" keeps the 24px target floor apart from "+".
+ * the "▾" keeps the 24px target floor apart from "+". Both menus end with
+ * "Choose default shell…", which opens Settings ▸ Default shell (#9035), and
+ * the empty window's New terminal offers the same rows (#9035).
  *
  * Screenshots land in the usual screens/ folder for human review.
  */
@@ -27,8 +29,11 @@ declare global {
 const STYLED_CLASSES = styledPrimitiveClasses();
 const id = (testId: string) => `[data-testid="${testId}"]`;
 
-/** The shells every picker lists, in order, the platform default (Bash here) marked. */
-const SHELL_ROWS = ["Bash (default)", "Zsh", "WSL: Ubuntu", "WSL: Debian"];
+/** The route to the setting that ends every shell menu (#9035). */
+const CHOOSE_DEFAULT_ROW = "Choose default shell…";
+
+/** The rows every picker lists, in order, the platform default (Bash here) marked. */
+const SHELL_ROWS = ["Bash (default)", "Zsh", "WSL: Ubuntu", "WSL: Debian", CHOOSE_DEFAULT_ROW];
 
 async function settle(page: Page): Promise<void> {
   await page.evaluate(
@@ -51,17 +56,27 @@ const NO_SHELLS = {
 };
 
 /** The one disabled row an empty shell list shows (#8979). */
-const NO_SHELLS_ROW = ["No other shells found"];
+const NO_SHELLS_ROW = ["No other shells found", CHOOSE_DEFAULT_ROW];
 
-/** Open the app with one terminal and the backend answering `answers`. */
-async function boot(page: Page, answers: Record<string, unknown> = TWO_DISTROS): Promise<void> {
-  await page.addInitScript((scenarioAnswers) => {
-    window.__VISUAL_SCENARIO__ = {
-      populated: true,
-      terminal: true,
-      answers: scenarioAnswers,
-    };
-  }, answers);
+/**
+ * Open the app with one terminal (or, with `terminal: false`, an empty window)
+ * and the backend answering `answers`.
+ */
+async function boot(
+  page: Page,
+  answers: Record<string, unknown> = TWO_DISTROS,
+  terminal = true
+): Promise<void> {
+  await page.addInitScript(
+    ({ scenarioAnswers, withTerminal }) => {
+      window.__VISUAL_SCENARIO__ = {
+        populated: true,
+        terminal: withTerminal,
+        answers: scenarioAnswers,
+      };
+    },
+    { scenarioAnswers: answers, withTerminal: terminal }
+  );
   await page.goto("/tests/visual/harness/index.html");
   await page.waitForFunction(() => window.__visual !== undefined);
   await page.locator("[data-testid=sidebar]").waitFor();
@@ -167,6 +182,25 @@ for (const viewport of [
         "true"
       );
       await check(page, "sidebar-new-menu-empty", menu);
+    });
+
+    test("Choose default shell… opens Settings ▸ Default shell, focused (#9035)", async ({
+      page,
+    }) => {
+      await boot(page);
+      await page.locator(id("terminal-view-new-terminal-menu")).click();
+      await page.locator(id("terminal-view-shell-choose-default")).click();
+      await expect(page.locator(id("settings-default-shell"))).toBeFocused();
+    });
+
+    test("the empty window's New terminal offers the same shells (#9035)", async ({ page }) => {
+      await boot(page, TWO_DISTROS, false);
+      await expect(page.locator(id("empty-window-new-terminal"))).toBeVisible();
+      await page.locator(id("empty-window-new-terminal-menu")).click();
+      const menu = id("empty-window-new-terminal-menu-content");
+      await expect(page.locator(menu)).toBeVisible();
+      await expect.poll(() => rowTexts(page, menu)).toEqual(SHELL_ROWS);
+      await check(page, "empty-window-menu", menu);
     });
 
     test("Settings ▸ Default shell offers the WSL distributions", async ({ page }) => {

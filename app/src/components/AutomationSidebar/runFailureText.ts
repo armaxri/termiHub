@@ -177,9 +177,26 @@ function definition(
   return { reason: tf(reason, params), next: t(next), retryable: false };
 }
 
+/** What is true of a failed run's terminal now, for words said at once (a toast). */
+export interface RunFailureNow {
+  /**
+   * Its terminal is reconnecting on its own (#9030): a run that failed because
+   * the link dropped says a reconnect is in progress, not "Connect the
+   * terminal again". The History, read later, keeps the plain words.
+   */
+  reconnecting?: boolean;
+}
+
+/** The failure kinds a dropped link causes, which a reconnect brings back. */
+const LINK_DROPPED: ReadonlySet<RunFailure["kind"]> = new Set(["disconnected", "waitGone"]);
+
 /** Why a run failed, what to do, and whether running it again can help. */
-export function describeRunFailure(failure: RunFailure): RunFailureText {
-  const text = describeKind(failure);
+export function describeRunFailure(failure: RunFailure, now: RunFailureNow = {}): RunFailureText {
+  const kind = describeKind(failure);
+  const text =
+    now.reconnecting && LINK_DROPPED.has(failure.kind)
+      ? { ...kind, next: t("automationHistory.next.reconnecting") }
+      : kind;
   return failure.attempts !== undefined && failure.attempts > 1
     ? {
         ...text,
@@ -193,12 +210,15 @@ export function describeRunFailure(failure: RunFailure): RunFailureText {
  * (a stored one is checked first), otherwise its free-text `error`, as it was
  * (a History record written before #7158). `null` when there is neither.
  */
-export function describeFailedRun(run: {
-  failure?: unknown;
-  error?: string;
-}): RunFailureText | null {
+export function describeFailedRun(
+  run: {
+    failure?: unknown;
+    error?: string;
+  },
+  now: RunFailureNow = {}
+): RunFailureText | null {
   const failure = parseRunFailure(run.failure);
-  if (failure) return describeRunFailure(failure);
+  if (failure) return describeRunFailure(failure, now);
   if (!run.error) return null;
   return { reason: sentence(run.error), next: null, retryable: false };
 }

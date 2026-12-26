@@ -1,5 +1,8 @@
+import { Settings } from "lucide-react";
 import type { ToolbarMenuEntry } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { DEFAULT_SHELL_ANCHOR } from "@/components/Settings/settingsAnchors";
+import { useAppStore } from "@/store/appStore";
 import { FIRST_STEP_ACTIONS } from "@/utils/firstStepActions";
 import {
   NO_SHELLS_LABEL,
@@ -10,6 +13,17 @@ import {
   type LocalShellChoices,
 } from "@/utils/localShellChoices";
 
+/** The shell menu's last row (#9035): it leads to the setting "+" follows. */
+export const CHOOSE_DEFAULT_SHELL_LABEL = "Choose default shell…";
+
+/**
+ * Open Settings ▸ General ▸ Default shell with its control focused, through
+ * the shared Settings deep link (#6476, #9035).
+ */
+export function openDefaultShellSetting(): void {
+  useAppStore.getState().openSettingsTab({ category: "general", section: DEFAULT_SHELL_ANCHOR });
+}
+
 /**
  * The menu rows of the local shell choices (#8845): one row per shell,
  * labelled by {@link shellChoiceLabel}, and a disabled row in place of the
@@ -18,9 +32,13 @@ import {
  * so the shells look and order the same in both. An empty list shows one
  * disabled row that says why (#8979): "Looking for shells…" while the first
  * detection is in flight, else "No other shells found" — never an empty menu.
+ * After a separator, the last row, "Choose default shell…", opens the Default
+ * shell setting that decides which shell "+" opens (#9035). It runs once the
+ * menu has closed, so the closing menu does not pull the focus back from the
+ * setting's control.
  *
  * `testIdPrefix` names each row `<prefix>-<key>` (`terminal-view-shell-zsh`,
- * `terminal-view-shell-wsl:Ubuntu`).
+ * `terminal-view-shell-wsl:Ubuntu`, `terminal-view-shell-choose-default`).
  */
 export function shellChoiceMenuEntries(
   list: LocalShellChoices,
@@ -53,5 +71,16 @@ export function shellChoiceMenuEntries(
       testId: `${testIdPrefix}-wsl-unreadable`,
     });
   }
+  entries.push(
+    { type: "separator", id: "default-shell-separator" },
+    {
+      id: "choose-default-shell",
+      label: CHOOSE_DEFAULT_SHELL_LABEL,
+      icon: <Settings size={ICON_SIZE.sm} />,
+      onSelect: openDefaultShellSetting,
+      afterClose: true,
+      testId: `${testIdPrefix}-choose-default`,
+    }
+  );
   return entries;
 }

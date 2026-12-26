@@ -168,7 +168,7 @@ describe("TabBar — finished agent setup tab (#5980)", () => {
     const dot = dotFor("t1");
     expect(dot?.className).toBe("tab__state-dot tab__state-dot--cancelled");
     expect(dot?.getAttribute("aria-label")).toBe("Agent setup cancelled");
-    expect(dot?.querySelector("svg")?.classList).toContain("lucide-square");
+    expect(dot?.querySelector("svg")?.classList).toContain("lucide-stop");
   });
 
   it.each([

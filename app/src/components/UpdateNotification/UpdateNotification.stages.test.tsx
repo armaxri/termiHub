@@ -93,11 +93,33 @@ describe("popup stages (#8575)", () => {
     expect(byTestId("update-notification-later")).toBeNull();
   });
 
-  it("offers no Skip while downloading", async () => {
+  it("offers no Skip and no downloads page while downloading (#9111)", async () => {
     setPhase("downloading");
     await render();
     expect(byTestId("update-notification-install-progress")).not.toBeNull();
     expect(byTestId("update-notification-skip")).toBeNull();
+    // A second, manual install of the same version is never invited.
+    expect(byTestId("update-notification-open-downloads")).toBeNull();
+  });
+
+  it("names its download button Retry download after a dropped download (#9111)", async () => {
+    useAppStore.setState({
+      appUpdateFailure: { kind: "network", message: "reset", version: "2.0.0" },
+    });
+    await render();
+    expect(byTestId("update-notification-install-download")!.textContent).toBe("Retry download");
+    // The downloads page is back once the download failed.
+    expect(byTestId("update-notification-open-downloads")).not.toBeNull();
+  });
+
+  it("keeps Download and install for a failure of another version", async () => {
+    useAppStore.setState({
+      appUpdateFailure: { kind: "network", message: "reset", version: "1.9.0" },
+    });
+    await render();
+    expect(byTestId("update-notification-install-download")!.textContent).toBe(
+      "Download and install"
+    );
   });
 
   it("says ready to install and offers only Restart and Later once verified", async () => {

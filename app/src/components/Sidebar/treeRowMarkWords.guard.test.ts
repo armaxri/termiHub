@@ -455,7 +455,8 @@ describe("a warning differs from a failure by more than colour (#8206)", () => {
   const ROWS = [
     path.join("components", "ServiceListItem", "ServiceListItem.tsx"),
     path.join("components", "Schedules", "ScheduleRow.tsx"),
-    path.join("components", "NetworkTools", "MonitorListRow.tsx"),
+    // A monitor's mark, drawn by its row and its page's header (#9093).
+    path.join("components", "NetworkTools", "monitorMark.ts"),
     path.join("components", "AutomationSidebar", "AutomationRow.tsx"),
     path.join("components", "Plugins", "pluginStateMark.ts"),
     // The one mark of a long-running job's state: services and monitors (#9039).
@@ -517,7 +518,7 @@ describe("a warning differs from a failure by more than colour (#8206)", () => {
     expect(runStateMark("failed").tone).toBe(FAILURE_TONE);
     expect(runStateMark("failing").children?.type).toBe(MEANING_ICONS.warning);
     expect(runStateMark("failing").tone).toBe(WARNING_TONE);
-    for (const row of ["ServiceListItem/ServiceListItem.tsx", "NetworkTools/MonitorListRow.tsx"]) {
+    for (const row of ["ServiceListItem/ServiceListItem.tsx", "NetworkTools/monitorMark.ts"]) {
       const text = readFileSync(path.join(SRC, "components", row), "utf8");
       expect({ row, shared: /\brunStateMark\(/.test(text) }).toEqual({ row, shared: true });
     }

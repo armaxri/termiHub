@@ -76,7 +76,7 @@ def lifecycle_menu_problems(
     # The one stop icon is the solid square (StopIcon, #8163): an empty square reads
     # as a box to tick (#6342).
     classes = stop_icon_class.split()
-    if "lucide-square" not in classes:
+    if "lucide-stop" not in classes:
         problems.append(f"stop item has no stop icon ({stop_icon_class!r})")
     elif stop_icon_fill in ("", "none"):
         problems.append("stop item uses the empty-checkbox square icon")
@@ -257,7 +257,7 @@ _STOP = f"{STOP_LABEL}{STOP_DESCRIPTION}"
 
 
 def test_described_items_with_a_stop_icon_pass():
-    assert lifecycle_menu_problems(_PAUSE, _STOP, "lucide lucide-square") == []
+    assert lifecycle_menu_problems(_PAUSE, _STOP, "lucide lucide-stop") == []
 
 
 def test_another_stop_glyph_is_named():
@@ -266,17 +266,17 @@ def test_another_stop_glyph_is_named():
 
 
 def test_the_empty_square_icon_is_named():
-    problems = lifecycle_menu_problems(_PAUSE, _STOP, "lucide lucide-square", "none")
+    problems = lifecycle_menu_problems(_PAUSE, _STOP, "lucide lucide-stop", "none")
     assert "stop item uses the empty-checkbox square icon" in problems
 
 
 def test_an_undescribed_item_is_named():
-    problems = lifecycle_menu_problems(PAUSE_LABEL, STOP_LABEL, "lucide-square")
+    problems = lifecycle_menu_problems(PAUSE_LABEL, STOP_LABEL, "lucide-stop")
     assert problems == ["pause item has no description line", "stop item has no description line"]
 
 
 def test_a_renamed_stop_is_named():
-    assert lifecycle_menu_problems(_PAUSE, f"Disconnect{STOP_DESCRIPTION}", "lucide-square") == [
+    assert lifecycle_menu_problems(_PAUSE, f"Disconnect{STOP_DESCRIPTION}", "lucide-stop") == [
         f"stop item reads 'Disconnect{STOP_DESCRIPTION}'"
     ]
 

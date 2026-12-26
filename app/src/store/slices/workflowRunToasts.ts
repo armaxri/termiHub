@@ -65,9 +65,8 @@ export function lineLeftAt(result: WorkflowRunResult): number | undefined {
  * before typing there." (#6926): what is typed after them runs with them on Enter.
  */
 export function lineLeftNote(where: string, stepIndex?: number): string {
-  const from = stepIndex === undefined ? "a step" : `step ${stepIndex + 1}`;
+  const keys = stepIndex === undefined ? "Keys it typed" : `Keys from step ${stepIndex + 1}`;
   return (
-    `Keys from ${from} may still be on the command line in ${where}. ` +
-    "Clear the line before typing there."
+    `${keys} may still be on the command line in ${where}. ` + "Clear the line before typing there."
   );
 }

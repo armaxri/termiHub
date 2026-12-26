@@ -358,6 +358,23 @@ export function automationRunRowOutcome(
 }
 
 /**
+ * A run's outcome on its History row's second line (#9095): a run that
+ * completed with tolerated failures reads "1 step failed", short, because its
+ * warning icon already says it completed and the line shares its room with the
+ * time and the terminal. The row's tooltip and the details keep the whole
+ * {@link automationRunRowOutcome}. Every other outcome reads as there.
+ */
+export function automationRunLineOutcome(
+  run: Pick<AutomationRun, "status" | "continuedFailures">
+): string {
+  const failed = run.continuedFailures ?? 0;
+  if (run.status !== "completed" || failed === 0) return automationRunRowOutcome(run);
+  return failed === 1
+    ? t("automationHistory.outcome.toleratedShort.one")
+    : tf("automationHistory.outcome.toleratedShort.many", { count: String(failed) });
+}
+
+/**
  * The tone of a run's row (#6492): a completed run in which steps failed is a
  * warning, not a success.
  */

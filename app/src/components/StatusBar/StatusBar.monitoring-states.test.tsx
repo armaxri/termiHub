@@ -149,7 +149,7 @@ describe("StatusBar — monitoring states and host menu (#5840)", () => {
     openMenu();
 
     const icon = q("monitoring-stop")!.querySelector("svg")!;
-    expect(icon.getAttribute("class")).toMatch(/lucide-square\b/);
+    expect(icon.getAttribute("class")).toMatch(/lucide-stop\b/);
     expect(icon.getAttribute("fill")).toBe("currentColor");
   });
 

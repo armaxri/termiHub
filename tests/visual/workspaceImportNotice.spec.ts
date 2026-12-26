@@ -111,6 +111,8 @@ test("an import with held tabs is one short warning with Review", async ({ page 
   // One summary: what came in and what it still needs, with Review and Undo.
   const review = page.locator(id("workspace-import-review"));
   await expect(review).toHaveText("Review…");
+  // Review is the link, so Undo keeps its one look (#9110).
+  await expect(review).toHaveClass(/th-toast__link/);
   const notice = page.locator("[data-sonner-toast]", { has: review });
   await expect(notice).toContainText("Imported 1 workspace");
   await expect(notice).toContainText("1 connection the tabs open is not on this machine.");

@@ -12,10 +12,12 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as lucide from "lucide-react";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { getConnectionTypeIconInfo } from "./connectionIcons";
 import { MEANING_ICONS, MEANING_TONE_CLASS, type IconMeaning } from "./meaningIcons";
 import { SERVICE_KIND_ICONS } from "./serviceKindIcons";
-import { StopIcon } from "@/components/ui/StopIcon";
+import { STOP_ICON_CLASS, StopIcon } from "@/components/ui/StopIcon";
 import { BLOCKED_GLYPH } from "@/components/Sidebar/wordMark";
 import { SESSION_END_ICONS } from "@/components/Terminal/sessionEndIcons";
 import { STATUS_ICON } from "@/components/Terminal/tabStatusIcons";
@@ -740,8 +742,8 @@ describe("a failure / warning glyph carries its meaning's tone everywhere (#8238
  * Cancel transfer drew `Ban`, and so did "Connection aborted", a stopped
  * workflow run (in amber, pixel-identical to a Blocked mark) and "Agent setup
  * cancelled"; an agent's Abort drew the crossed circle and a stopped
- * automation run the stop circle. Stopping now has one glyph, the solid
- * square of `StopIcon` as `MEANING_ICONS.stop`, in a neutral tone. The "no"
+ * automation run the stop circle. Stopping now has one glyph, the small
+ * solid square of `StopIcon` (#9056) as `MEANING_ICONS.stop`, in a neutral tone. The "no"
  * sign means only "held back until you change something": a surface draws it
  * as `BLOCKED_GLYPH`, never by importing `Ban`.
  */
@@ -1633,5 +1635,55 @@ describe("a service's Activity draws a failure as its row does (#8788)", () => {
       /Record<ServiceNextStepId,\s*LucideIcon>/.test(sourceOf(file))
     );
     expect(maps).toEqual([path.join("components", "ServiceListItem", "ServiceListItem.tsx")]);
+  });
+});
+
+/**
+ * Stop in a menu read as a ticked check box (#9056): `StopIcon` was lucide's
+ * `Square` filled in the text colour, as big as the empty box an on/off menu
+ * row draws, so "Log session output" and "Stop recording" looked like two
+ * check boxes, one ticked. Stop is now a small solid square (about 60% of the
+ * box), and a menu row draws it in the error colour. Every Stop item draws it
+ * through `MEANING_ICONS.stop` / `StopIcon`, so they change together.
+ */
+describe("Stop never looks like a menu check box (#9056)", () => {
+  const rectOf = (markup: string) => {
+    const rect = markup.match(/<rect\b[^>]*>/)?.[0] ?? "";
+    const num = (attr: string) => Number(rect.match(new RegExp(`\\b${attr}="([\\d.]+)"`))?.[1]);
+    return { width: num("width"), height: num("height") };
+  };
+  const stopMarkup = renderToStaticMarkup(createElement(MEANING_ICONS.stop, { size: 16 }));
+  const checkBoxMarkup = renderToStaticMarkup(createElement(lucide.Square, { size: 16 }));
+
+  it("is not lucide's check-box square", () => {
+    expect(stopMarkup).not.toContain("lucide-square");
+    expect(rectOf(stopMarkup)).not.toEqual(rectOf(checkBoxMarkup));
+  });
+
+  it("is a solid square at most 60% of the icon box, smaller than the check box", () => {
+    const stop = rectOf(stopMarkup);
+    expect(stop.width).toBe(stop.height);
+    // The 2-unit stroke adds one unit on each side; 24 units is the icon box.
+    expect((stop.width + 2) / 24).toBeLessThanOrEqual(0.6);
+    expect(stop.width).toBeLessThan(rectOf(checkBoxMarkup).width);
+    expect(stopMarkup).toContain('fill="currentColor"');
+  });
+
+  it("draws every Stop item from the one glyph, carrying the menu's Stop class", () => {
+    expect(renderToStaticMarkup(createElement(StopIcon, { size: 16 }))).toBe(stopMarkup);
+    expect(stopMarkup).toContain(STOP_ICON_CLASS);
+    // A caller's class is kept beside it.
+    expect(
+      renderToStaticMarkup(createElement(StopIcon, { size: 16, className: "extra" }))
+    ).toContain(`${STOP_ICON_CLASS} extra`);
+  });
+
+  it("takes the error colour in an enabled menu row, not the text colour", () => {
+    const css = readFileSync(path.join(SRC, "components", "ui", "ui.css"), "utf8");
+    expect(css).toMatch(
+      new RegExp(
+        String.raw`\.ui-menu__item:not\(\[data-disabled\]\) \.${STOP_ICON_CLASS}\s*\{\s*color:\s*var\(--color-error\);`
+      )
+    );
   });
 });

@@ -55,7 +55,7 @@ describe("TransferControls", () => {
   it.each(["active", "paused", "queued"] as const)("Cancel draws the stop glyph (%s)", (state) => {
     render(state);
     const svg = query("transfer-cancel")?.querySelector("svg");
-    expect(svg?.classList.contains("lucide-square")).toBe(true);
+    expect(svg?.classList.contains("lucide-stop")).toBe(true);
     expect(svg?.getAttribute("fill")).toBe("currentColor");
     expect(svg?.classList.contains("lucide-x")).toBe(false);
   });

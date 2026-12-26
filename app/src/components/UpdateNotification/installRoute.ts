@@ -1,5 +1,6 @@
 import type { AppUpdateErrorKind } from "@/types/generated/AppUpdateErrorKind";
 import type { UpdateInfo } from "@/types/connection";
+import { describeAppUpdateError } from "./appUpdateError";
 
 /** Whether this update installs in place through the signed updater (#5758). */
 export function isInAppUpdate(info: UpdateInfo | null | undefined): boolean {
@@ -47,6 +48,19 @@ export function inAppInstallRuledOut(
 ): boolean {
   if (!failure || failure.version !== version) return false;
   return failure.kind === "signature" || failure.kind === "unavailable";
+}
+
+/**
+ * Whether the last in-app failure for `version` was a dropped or stalled
+ * download (#9111): the download button then reads "Retry download", the same
+ * words as the failure toast's button.
+ */
+export function downloadRetryable(
+  failure: { kind: AppUpdateErrorKind; version: string | null } | null | undefined,
+  version: string | null | undefined
+): boolean {
+  if (!failure || failure.version !== version) return false;
+  return describeAppUpdateError(failure.kind).retryable;
 }
 
 /** "Downloading… 42%" (or without a percentage when the size is unknown). */
