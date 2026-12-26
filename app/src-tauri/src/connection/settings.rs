@@ -944,6 +944,46 @@ pub struct AppSettings {
         )
     )]
     pub status_bar_metrics: Option<Vec<String>>,
+    /// Where host usage (CPU, memory, disk, swap) turns amber, in percent
+    /// (#9205): one scale for the status-bar chips, the host menu and its
+    /// legend. `None` → the frontend default (90). Clamped to 1–100. Owned by
+    /// the frontend `AppSettings.monitoringWarnPercent`; the backend only
+    /// persists it.
+    #[serde(
+        default,
+        with = "super::settings_number::monitoring_percent",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(test, ts(as = "Option<u32>", optional))]
+    pub monitoring_warn_percent: Option<u32>,
+    /// Where host usage turns red, in percent (#9205). `None` → the frontend
+    /// default (95). Clamped to 1–100; see `monitoring_warn_percent`.
+    #[serde(
+        default,
+        with = "super::settings_number::monitoring_percent",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(test, ts(as = "Option<u32>", optional))]
+    pub monitoring_critical_percent: Option<u32>,
+    /// Refresh interval new host monitors start at, in milliseconds (#9209).
+    /// `None` → the frontend default (2000). Clamped to 1000–10000; the
+    /// frontend snaps it to one of the host menu's Refresh options. Owned by
+    /// the frontend `AppSettings.monitoringIntervalMs`; the backend only
+    /// persists it.
+    #[serde(
+        default,
+        with = "super::settings_number::monitoring_interval_ms",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(test, ts(as = "Option<u32>", optional))]
+    pub monitoring_interval_ms: Option<u32>,
+    /// Alert when a monitored host in a background tab turns critical or goes
+    /// offline (#9206): a toast, a notification-bell entry and a status-bar
+    /// chip. `None` → the frontend default (on). Owned by the frontend
+    /// `AppSettings.monitoringHostAlerts`; the backend only persists it.
+    #[serde(default, with = "lenient", skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
+    pub monitoring_host_alerts: Option<bool>,
     /// What was picked in the command palette lately (#6676), newest first, as
     /// palette entry keys (`"command:new-terminal"`, `"connection:<id>"`). The
     /// frontend caps and prunes the list; `None` → nothing picked yet. Owned by
@@ -1107,6 +1147,10 @@ impl Default for AppSettings {
             remote_desktop_command_key: None,
             monitor_local_shells: None,
             status_bar_metrics: None,
+            monitoring_warn_percent: None,
+            monitoring_critical_percent: None,
+            monitoring_interval_ms: None,
+            monitoring_host_alerts: None,
             palette_recents: None,
             serial_device_memory: None,
             favorites_order: None,
@@ -3701,6 +3745,42 @@ mod tests {
         let bad = r#"{"version":"1","externalConnectionFiles":[],"statusBarMetrics":"cpu"}"#;
         let lenient: AppSettings = serde_json::from_str(bad).unwrap();
         assert!(lenient.status_bar_metrics.is_none());
+    }
+
+    #[test]
+    fn monitoring_threshold_interval_and_alert_settings_round_trip_clamped() {
+        // #9205 / #9206 / #9209: unset means the frontend defaults; a set value
+        // round-trips, and an out-of-range one is clamped instead of failing the load.
+        let defaults = AppSettings::default();
+        assert!(defaults.monitoring_warn_percent.is_none());
+        assert!(defaults.monitoring_critical_percent.is_none());
+        assert!(defaults.monitoring_interval_ms.is_none());
+        assert!(defaults.monitoring_host_alerts.is_none());
+
+        let dir = TempDir::new().unwrap();
+        let storage = create_test_storage(&dir);
+        let incoming = r#"{
+            "version": "1",
+            "externalConnectionFiles": [],
+            "monitoringWarnPercent": 80,
+            "monitoringCriticalPercent": 250,
+            "monitoringIntervalMs": 10000,
+            "monitoringHostAlerts": false
+        }"#;
+        let settings: AppSettings = serde_json::from_str(incoming).unwrap();
+        assert!(settings.extra.is_empty(), "{:?}", settings.extra);
+        storage.save(&settings).unwrap();
+
+        let reloaded = storage.load_with_recovery().unwrap().data;
+        assert_eq!(reloaded.monitoring_warn_percent, Some(80));
+        assert_eq!(reloaded.monitoring_critical_percent, Some(100));
+        assert_eq!(reloaded.monitoring_interval_ms, Some(10000));
+        assert_eq!(reloaded.monitoring_host_alerts, Some(false));
+
+        let bad = r#"{"version":"1","externalConnectionFiles":[],"monitoringIntervalMs":"x","monitoringHostAlerts":"yes"}"#;
+        let lenient: AppSettings = serde_json::from_str(bad).unwrap();
+        assert!(lenient.monitoring_interval_ms.is_none());
+        assert!(lenient.monitoring_host_alerts.is_none());
     }
 
     #[test]

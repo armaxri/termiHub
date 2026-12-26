@@ -73,6 +73,7 @@ import { useAgentSetupProgressEvents } from "@/hooks/useAgentSetupProgressEvents
 import { useAgentUpdatePendingEvents } from "@/hooks/useAgentUpdatePendingEvents";
 import { useSpawnChoiceHandler, useSpawnRequests } from "@/hooks/useSpawnRequests";
 import { useHttpMonitorNotifications } from "@/hooks/useHttpMonitorNotifications";
+import { useHostMonitorNotifications } from "@/hooks/useHostMonitorNotifications";
 import { useWebviewZoom } from "@/hooks/useWebviewZoom";
 import { useAccessibilityPreferences } from "@/hooks/useAccessibilityPreferences";
 import { useReportWindowTabCount } from "@/hooks/useReportWindowTabCount";
@@ -116,6 +117,7 @@ function App() {
   useAgentUpdatePendingEvents();
   useSpawnRequests();
   useHttpMonitorNotifications();
+  useHostMonitorNotifications();
   useWebviewZoom();
   useReportWindowTabCount();
   // Cmd+Q / menu Quit asks the same detach-vs-terminate question as a window

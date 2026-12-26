@@ -211,6 +211,36 @@ describe("StatusBar — stop monitoring, compact menu, unsupported host (#5628)"
     expect(document.body.textContent).not.toContain("Refresh every");
   });
 
+  it("names the disk's filesystem in its menu row (#9209)", async () => {
+    setMonitor({
+      monitorSessionId: KEY,
+      stats: { ...fakeStats("host", 30), diskMount: "/" },
+      sampleCount: 3,
+    });
+    await renderStatusBar();
+    openMenu();
+    expect(q("monitoring-metric-disk")!.textContent).toContain("Disk (/)");
+  });
+
+  it("marks the Settings refresh default as (default) in the submenu (#9209)", async () => {
+    seedSettings({
+      powerMonitoringEnabled: true,
+      statusBarMetrics: ["cpu", "memory", "disk", "swap", "network"],
+      monitoringIntervalMs: 10000,
+    });
+    liveMonitor();
+    await renderStatusBar();
+    openMenu();
+    const trigger = q("monitoring-refresh-trigger") as HTMLElement;
+    act(() => {
+      trigger.focus();
+      trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    });
+    await flushAsync();
+    expect(q("monitoring-interval-10000")!.textContent).toContain("10 s (default)");
+    expect(q("monitoring-interval-2000")!.textContent).not.toContain("(default)");
+  });
+
   it("shows an unsupported host as muted info without Retry", async () => {
     setMonitor({
       monitorSessionId: KEY,

@@ -60,6 +60,9 @@ export const STATUS_BAR_RANKS = {
   monitoring: { priority: 96, compactPriority: 88 },
   "persistent-sessions": { priority: 33 },
   services: { priority: 36, compactPriority: 24 },
+  // Background hosts that need a look and down HTTP monitors (#9206): always a
+  // warning, so it stays like the other attention chips.
+  "monitoring-attention": { priority: 36, compactPriority: 24 },
   plugins: { priority: 34, compactPriority: 24 },
   agents: { priority: 37, compactPriority: 24 },
   transfers: { priority: 38 },

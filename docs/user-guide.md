@@ -1150,6 +1150,18 @@ readings), **View processes**, **Pause monitoring** and the refresh interval.
 - **Monitor local shells** (off by default) shows the same for this computer in local shell tabs.
 - **Status bar metrics** picks which figures the status bar shows: CPU, memory, disk, swap and
   network.
+- **Warn at** (90 % by default) and **Critical at** (95 %) set where a reading turns amber and
+  red. The status bar, the host menu's bars and the legend under them all use these values.
+- **Refresh every** (2 s by default) is the refresh interval new monitors start at. The host
+  menu still changes it for one session.
+- **Alert when a host needs a look** (on by default): a host in a background tab whose memory,
+  disk or swap stays critical, or whose monitor goes offline, shows a notification (kept under
+  the notification bell) and a status-bar chip such as **1 host needs a look**. Down HTTP
+  monitors are listed in the same chip. Pick an entry to bring its tab or monitor to the front.
+
+Disk figures cover one filesystem, named beside the reading: **Disk (/)** for a remote host,
+**Disk (Data)** for a Mac, **Disk (C:)** for Windows. A separately mounted `/var` or `/home` is
+not included.
 
 ## Plugins
 

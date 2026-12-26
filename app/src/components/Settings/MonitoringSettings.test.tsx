@@ -44,8 +44,10 @@ describe("MonitoringSettings copy (#5930)", () => {
 
   it("names SSH connections in the one-line hint", () => {
     expect(q("settings-power-monitoring-hint")!.textContent).toBe(
-      "Monitor CPU, memory and power events for SSH connections."
+      "Show CPU, memory, disk and network for SSH connections."
     );
+    // Nothing about power is collected (#9209).
+    expect(q("settings-power-monitoring-hint")!.textContent).not.toMatch(/power/i);
     expect(q("settings-monitoring-remote-description")!.textContent).toBe(
       "Default for new SSH connections. Each connection can override it in its SSH settings."
     );
@@ -55,7 +57,7 @@ describe("MonitoringSettings copy (#5930)", () => {
     const help = q("settings-power-monitoring-help");
     expect(help).not.toBeNull();
     expect(help!.getAttribute("aria-label")).toBe("More about host monitoring");
-    expect(POWER_MONITORING_HELP).toMatch(/stops the CPU and memory monitor/);
+    expect(POWER_MONITORING_HELP).toMatch(/stops the host monitor/);
     expect(POWER_MONITORING_HELP).toMatch(/stay connected/);
   });
 });

@@ -29,7 +29,7 @@ import {
   SystemStats,
   MonitorStatus,
   MonitorStatusReason,
-  DEFAULT_MONITORING_INTERVAL_MS,
+  resolveMonitoringIntervalMs,
 } from "@/types/monitoring";
 import { connectionConfigFields, readConfigString } from "@/utils/connectionConfigFields";
 import { CredentialStoreIndicator } from "@/components/CredentialStoreIndicator";
@@ -63,7 +63,13 @@ import { PerCoreCpuBars } from "./PerCoreCpuBars";
 import { MonitoringHostInfo } from "./MonitoringHostInfo";
 import { UnavailableStat } from "./UnavailableStat";
 import { isMetricUnavailable, unavailableTitle } from "./monitoringAvailability";
-import { formatStatusPercent, statusStatSeveritySafe } from "./monitoringSeverity";
+import {
+  formatStatusPercent,
+  statusStatSeveritySafe,
+  useSeverityThresholds,
+} from "./monitoringSeverity";
+import { diskLabel } from "./diskMount";
+import { MonitoringAttentionStatus } from "./MonitoringAttentionStatus";
 import { PortableBadge } from "./PortableBadge";
 import { InterfaceSizeStatus } from "./InterfaceSizeStatus";
 import { UpdateIndicator } from "./UpdateIndicator";
@@ -242,6 +248,13 @@ export function StatusBar() {
             label="Background sessions"
           >
             <PersistentSessionsIndicator />
+          </StatusBarSlot>
+          <StatusBarSlot
+            id="monitoring-attention"
+            {...statusBarRank("monitoring-attention")}
+            label="Monitoring attention"
+          >
+            <MonitoringAttentionStatus />
           </StatusBarSlot>
           <StatusBarSlot id="services" {...statusBarRank("services")} label="Services">
             <ServicesIndicator />
@@ -714,9 +727,12 @@ function MonitoringStatus() {
     powerMonitoringEnabled: globalMonitoringEnabled,
     monitorLocalShells,
     statusBarMetrics,
+    monitoringIntervalMs: defaultIntervalSetting,
   } = useProjectedSettings();
   // Which metric chips the user shows (#5754); unset = CPU, Mem, Disk, Net.
   const shownMetrics = resolveStatusBarMetrics(statusBarMetrics);
+  // One severity scale for the chips, the host menu and its legend (#9205).
+  const severityThresholds = useSeverityThresholds();
   const stopMonitoring = useAppStore((s) => s.stopMonitoring);
   const startMonitoring = useAppStore((s) => s.startMonitoring);
   const setMonitoringPaused = useAppStore((s) => s.setMonitoringPaused);
@@ -757,7 +773,8 @@ function MonitoringStatus() {
   const monitoringStatus = activeMonitor?.status ?? null;
   const monitoringStatusReason = activeMonitor?.statusReason ?? null;
   const monitoringPaused = activeMonitor?.paused ?? false;
-  const monitoringInterval = activeMonitor?.intervalMs ?? DEFAULT_MONITORING_INTERVAL_MS;
+  const monitoringInterval =
+    activeMonitor?.intervalMs ?? resolveMonitoringIntervalMs(defaultIntervalSetting);
 
   const activeTabSupportsMonitoring = typeSupportsMonitoring(
     connectionTypes,
@@ -1177,14 +1194,15 @@ function MonitoringStatus() {
                 }
               >
                 <span
-                  className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeveritySafe(monitoringStats.cpuUsagePercent)}${staleModifier}`}
+                  className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeveritySafe(monitoringStats.cpuUsagePercent, severityThresholds)}${staleModifier}`}
                   role="group"
                   aria-label={
                     named(`CPU ${formatStatusPercent(monitoringStats.cpuUsagePercent)}`).name
                   }
                   data-testid="monitoring-cpu"
                   data-status-warning={
-                    statusStatSeveritySafe(monitoringStats.cpuUsagePercent) === "normal"
+                    statusStatSeveritySafe(monitoringStats.cpuUsagePercent, severityThresholds) ===
+                    "normal"
                       ? undefined
                       : "true"
                   }
@@ -1218,14 +1236,17 @@ function MonitoringStatus() {
                 }
               >
                 <span
-                  className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeveritySafe(monitoringStats.memoryUsedPercent)}${staleModifier}`}
+                  className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeveritySafe(monitoringStats.memoryUsedPercent, severityThresholds)}${staleModifier}`}
                   role="group"
                   aria-label={
                     named(`Mem ${formatStatusPercent(monitoringStats.memoryUsedPercent)}`).name
                   }
                   data-testid="monitoring-mem"
                   data-status-warning={
-                    statusStatSeveritySafe(monitoringStats.memoryUsedPercent) === "normal"
+                    statusStatSeveritySafe(
+                      monitoringStats.memoryUsedPercent,
+                      severityThresholds
+                    ) === "normal"
                       ? undefined
                       : "true"
                   }
@@ -1253,20 +1274,23 @@ function MonitoringStatus() {
               <StatusBarTip
                 content={
                   named(
-                    `Disk ${formatStatusPercent(monitoringStats.diskUsedPercent)}`,
+                    `${diskLabel(monitoringStats.diskMount)} ${formatStatusPercent(monitoringStats.diskUsedPercent)}`,
                     `${formatKb(monitoringStats.diskUsedKb)} / ${formatKb(monitoringStats.diskTotalKb)}`
                   ).title
                 }
               >
                 <span
-                  className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeveritySafe(monitoringStats.diskUsedPercent)}${staleModifier}`}
+                  className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeveritySafe(monitoringStats.diskUsedPercent, severityThresholds)}${staleModifier}`}
                   role="group"
                   aria-label={
-                    named(`Disk ${formatStatusPercent(monitoringStats.diskUsedPercent)}`).name
+                    named(
+                      `${diskLabel(monitoringStats.diskMount)} ${formatStatusPercent(monitoringStats.diskUsedPercent)}`
+                    ).name
                   }
                   data-testid="monitoring-disk"
                   data-status-warning={
-                    statusStatSeveritySafe(monitoringStats.diskUsedPercent) === "normal"
+                    statusStatSeveritySafe(monitoringStats.diskUsedPercent, severityThresholds) ===
+                    "normal"
                       ? undefined
                       : "true"
                   }
@@ -1300,14 +1324,17 @@ function MonitoringStatus() {
                   }
                 >
                   <span
-                    className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeveritySafe(monitoringStats.swapUsedPercent)}${staleModifier}`}
+                    className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeveritySafe(monitoringStats.swapUsedPercent, severityThresholds)}${staleModifier}`}
                     role="group"
                     aria-label={
                       named(`Swap ${formatStatusPercent(monitoringStats.swapUsedPercent)}`).name
                     }
                     data-testid="monitoring-swap"
                     data-status-warning={
-                      statusStatSeveritySafe(monitoringStats.swapUsedPercent) === "normal"
+                      statusStatSeveritySafe(
+                        monitoringStats.swapUsedPercent,
+                        severityThresholds
+                      ) === "normal"
                         ? undefined
                         : "true"
                     }
@@ -1462,7 +1489,11 @@ function MonitoringDetailDropdown({
 }: MonitoringDetailDropdownProps) {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [processesOpen, setProcessesOpen] = useState(false);
-  const metricBlocks = useMemo(() => buildMetricBlocks(histories), [histories]);
+  const diskMount = stats?.diskMount ?? null;
+  const metricBlocks = useMemo(
+    () => buildMetricBlocks(histories, diskMount),
+    [histories, diskMount]
+  );
   const hasAnyHistory = metricBlocks.some((b) => b.hasData);
   const isConnecting = status === "connecting" || (loading && !stats);
   // The menu leads with the monitor's state, dims frozen numbers and offers only
@@ -1664,6 +1695,7 @@ function MonitoringDetailDropdown({
         onOpenChange={setHistoryOpen}
         host={host}
         histories={histories}
+        diskMount={diskMount}
       />
       {monitorKey && (
         <ProcessTablePanel

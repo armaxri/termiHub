@@ -1,20 +1,77 @@
 import type { ProgressTone } from "@/components/ui/Progress";
+import type { AppSettings } from "@/types/connection";
+import { useProjectedSettings } from "@/store/useProjectedSettings";
 
 /**
  * Severity mapping for monitoring percentages (CPU, memory, disk, swap, and
- * per-core CPU). The per-core mini-bars use {@link severityLevel}; the ambient
- * status-bar stats use the stricter {@link statusStatSeverity} (#5563).
+ * per-core CPU). One scale, read from Settings ▸ Monitoring (#9205): the
+ * status-bar chips, the host menu's usage and per-core bars, the legend under
+ * them and the background-host alerts (#9206) all colour a reading the same.
  */
 export type Severity = "normal" | "warning" | "critical";
 
+/** Where a reading turns amber and where it turns red, in percent. */
+export interface SeverityThresholds {
+  /** A reading at or above this is a warning (amber). */
+  warning: number;
+  /** A reading at or above this is critical (red). */
+  critical: number;
+}
+
 /**
- * Map a 0–100 percentage to its severity band. Used where the value is being
- * inspected on purpose (the per-core bars in the monitoring menu), so the
- * warning band starts early.
+ * Default warning threshold (#5563, #9205). The status bar is ambient chrome:
+ * colour there must flag something actionable, or users learn to ignore it. A
+ * disk at 78% or swap at 82% on an idle Mac is normal, so readings stay plain
+ * and are coloured only near exhaustion, in the chip and in the menu alike.
  */
-export function severityLevel(value: number): Severity {
-  if (value >= MENU_CRITICAL_PERCENT) return "critical";
-  if (value >= MENU_WARNING_PERCENT) return "warning";
+export const DEFAULT_MONITORING_WARN_PERCENT = 90;
+/** Default critical threshold (#5563, #9205). */
+export const DEFAULT_MONITORING_CRITICAL_PERCENT = 95;
+/** Smallest threshold Settings accepts. */
+export const MIN_MONITORING_PERCENT = 1;
+/** Largest threshold Settings accepts. */
+export const MAX_MONITORING_PERCENT = 100;
+
+/** The built-in scale: amber from 90%, red from 95%. */
+export const DEFAULT_SEVERITY_THRESHOLDS: SeverityThresholds = {
+  warning: DEFAULT_MONITORING_WARN_PERCENT,
+  critical: DEFAULT_MONITORING_CRITICAL_PERCENT,
+};
+
+/** A stored threshold as a whole percentage in 1–100, or `fallback`. */
+function thresholdOr(value: number | undefined, fallback: number): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
+  return Math.min(MAX_MONITORING_PERCENT, Math.max(MIN_MONITORING_PERCENT, Math.round(value)));
+}
+
+/**
+ * The scale the settings ask for (#9205). A critical threshold below the
+ * warning one is raised to it, so red never starts before amber.
+ */
+export function resolveSeverityThresholds(
+  settings: Pick<AppSettings, "monitoringWarnPercent" | "monitoringCriticalPercent">
+): SeverityThresholds {
+  const warning = thresholdOr(settings.monitoringWarnPercent, DEFAULT_MONITORING_WARN_PERCENT);
+  const critical = thresholdOr(
+    settings.monitoringCriticalPercent,
+    DEFAULT_MONITORING_CRITICAL_PERCENT
+  );
+  return { warning, critical: Math.max(warning, critical) };
+}
+
+/** The severity scale from the projected settings (#9205). */
+export function useSeverityThresholds(): SeverityThresholds {
+  const { monitoringWarnPercent, monitoringCriticalPercent } = useProjectedSettings();
+  return resolveSeverityThresholds({ monitoringWarnPercent, monitoringCriticalPercent });
+}
+
+/** Map a 0–100 percentage to its severity band on `thresholds` (#9205). */
+export function severity(
+  value: number,
+  thresholds: SeverityThresholds = DEFAULT_SEVERITY_THRESHOLDS
+): Severity {
+  if (value >= thresholds.critical) return "critical";
+  if (value >= thresholds.warning) return "warning";
   return "normal";
 }
 
@@ -25,31 +82,12 @@ const SEVERITY_TONE: Record<Severity, ProgressTone> = {
   critical: "critical",
 };
 
-/** The bar tone for a 0–100 percentage in the host menu (#8079). */
-export function severityTone(value: number): ProgressTone {
-  return SEVERITY_TONE[severityLevel(value)];
-}
-
-/** Where the host menu's bars turn amber (#6734 states it under the bars). */
-export const MENU_WARNING_PERCENT = 70;
-/** Where the host menu's bars turn red (#6734 states it under the bars). */
-export const MENU_CRITICAL_PERCENT = 90;
-
-/**
- * Status-bar severity (#5563). The status bar is ambient chrome: colour there
- * must flag something actionable, or users learn to ignore it. A disk at 78% or
- * swap at 82% on an idle Mac is normal, so stats stay in the muted status-bar
- * text colour and are coloured only near exhaustion.
- */
-export const STATUS_STAT_WARNING_PERCENT = 90;
-/** Status-bar critical threshold (#5563). */
-export const STATUS_STAT_CRITICAL_PERCENT = 95;
-
-/** Map a 0–100 percentage to its status-bar severity band (#5563). */
-export function statusStatSeverity(value: number): Severity {
-  if (value >= STATUS_STAT_CRITICAL_PERCENT) return "critical";
-  if (value >= STATUS_STAT_WARNING_PERCENT) return "warning";
-  return "normal";
+/** The bar tone for a 0–100 percentage in the host menu (#8079, #9205). */
+export function severityTone(
+  value: number,
+  thresholds: SeverityThresholds = DEFAULT_SEVERITY_THRESHOLDS
+): ProgressTone {
+  return SEVERITY_TONE[severity(value, thresholds)];
 }
 
 /**
@@ -81,7 +119,10 @@ export function formatStatusPercent(value: number): string {
  * Status-bar severity for a possibly-invalid percentage (#6391): an invalid
  * reading is never coloured, since it says nothing about exhaustion.
  */
-export function statusStatSeveritySafe(value: number): Severity {
+export function statusStatSeveritySafe(
+  value: number,
+  thresholds: SeverityThresholds = DEFAULT_SEVERITY_THRESHOLDS
+): Severity {
   const pct = validPercent(value);
-  return pct === null ? "normal" : statusStatSeverity(pct);
+  return pct === null ? "normal" : severity(pct, thresholds);
 }

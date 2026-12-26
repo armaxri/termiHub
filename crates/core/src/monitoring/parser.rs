@@ -330,6 +330,7 @@ pub fn parse_stats(
     let mut disk_total_kb: u64 = 0;
     let mut disk_used_kb: u64 = 0;
     let mut disk_used_percent: f64 = 0.0;
+    let mut disk_mount: Option<String> = None;
 
     for line in lines.iter().skip(meminfo_end + 1) {
         if line.starts_with("Filesystem") || line.trim().is_empty() {
@@ -347,6 +348,7 @@ pub fn parse_stats(
             disk_total_kb = total;
             disk_used_kb = used;
             disk_used_percent = percent;
+            disk_mount = parse_df_mount(line);
             break;
         }
     }
@@ -385,6 +387,7 @@ pub fn parse_stats(
         disk_total_kb,
         disk_used_kb,
         disk_used_percent,
+        disk_mount,
         os_info,
         swap_total_kb,
         swap_used_kb,
@@ -449,6 +452,23 @@ pub fn parse_df_row(line: &str) -> Option<(u64, u64, f64)> {
         }
         Some((total, used, percent.clamp(0.0, 100.0)))
     })
+}
+
+/// The mount point of one POSIX `df -Pk` data row (#9209): everything after
+/// the capacity token, so a mount point with spaces stays whole. `None` when
+/// the row has no capacity token (see [`parse_df_row`]) or names no mount.
+pub fn parse_df_mount(line: &str) -> Option<String> {
+    let parts: Vec<&str> = line.split_whitespace().collect();
+    let capacity = (4..parts.len()).find(|&i| {
+        parts[i]
+            .strip_suffix('%')
+            .is_some_and(|p| p.parse::<f64>().is_ok())
+            && parts[i - 3].parse::<u64>().is_ok()
+            && parts[i - 2].parse::<u64>().is_ok()
+            && parts[i - 1].parse::<u64>().is_ok()
+    })?;
+    let mount = parts[capacity + 1..].join(" ");
+    (!mount.is_empty()).then_some(mount)
 }
 
 /// Sum cumulative receive/transmit byte counters across all non-loopback
@@ -636,6 +656,8 @@ Inter-|   Receive                                                |  Transmit
         assert_eq!(stats.disk_total_kb, 50000000);
         assert_eq!(stats.disk_used_kb, 20000000);
         assert!((stats.disk_used_percent - 42.0).abs() < 0.1);
+        // The disk names the filesystem it measures (#9209).
+        assert_eq!(stats.disk_mount.as_deref(), Some("/"));
         // os_info must remain uname even though /proc/net/dev now follows it.
         assert_eq!(stats.os_info, "Linux 5.15.0");
         // Swap: used = 4_000_000 - 3_000_000 = 1_000_000 → 25%.
@@ -865,6 +887,18 @@ Filesystem     1024-blocks      Used Available Capacity Mounted on
         assert_eq!(total, 50000000);
         assert_eq!(used, 20000000);
         assert!((pct - 42.0).abs() < 0.1);
+    }
+
+    #[test]
+    fn parse_df_mount_reads_the_mount_column() {
+        let row = "/dev/sda1        50000000  20000000  28000000      42% /";
+        assert_eq!(parse_df_mount(row).as_deref(), Some("/"));
+        let spaced = "C:/Program Files/Git 104855548 78303124 26552424 75% /mnt/my disk";
+        assert_eq!(parse_df_mount(spaced).as_deref(), Some("/mnt/my disk"));
+        assert_eq!(
+            parse_df_mount("Filesystem 1024-blocks Used Available"),
+            None
+        );
     }
 
     #[test]
