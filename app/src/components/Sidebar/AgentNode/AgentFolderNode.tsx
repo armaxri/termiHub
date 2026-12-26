@@ -3,7 +3,11 @@ import type { NetworkTool } from "@/types/terminal";
 import { type FolderMoveTarget } from "@/utils/connectionKeyboardMove";
 import { useAppStore } from "@/store/appStore";
 import { AgentDefinitionInfo, AgentFolderInfo } from "@/services/api";
-import { AgentReconnectingMenuNote, useAgentChangesBlocked } from "../AgentReconnectingMenuNote";
+import {
+  AgentReconnectingMenuNote,
+  useAgentChangesBlocked,
+  useChangesUnavailableReason,
+} from "../AgentReconnectingMenuNote";
 import { refuseAgentChangeWhileReconnecting } from "@/utils/agentReconnectingGate";
 import {
   agentTreeScope,
@@ -190,6 +194,8 @@ export const AgentFolderNode = memo(function AgentFolderNode({
   // The agent is reconnecting (#7346): it refuses changes to its folders and
   // saved connections, so the folder's change actions are disabled and say why.
   const changesBlocked = useAgentChangesBlocked();
+  // The change rows stay reachable by the arrows and say why (#9283).
+  const changesReason = useChangesUnavailableReason();
 
   return (
     <div>
@@ -210,7 +216,7 @@ export const AgentFolderNode = memo(function AgentFolderNode({
               <FolderRowMenuItems
                 folder={folder}
                 testIdPrefix="context-agent-folder"
-                disabled={changesBlocked}
+                disabledReason={changesReason}
                 newItem={{
                   label: "New connection",
                   onSelect: () => onNewConnection(folder.id),

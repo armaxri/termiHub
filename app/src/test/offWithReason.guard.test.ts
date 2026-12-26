@@ -34,33 +34,32 @@ function sources(dir: string): string[] {
 
 /**
  * Radix-`disabled` menu rows per file: rows that are off without a reason to
- * give. Lower a count when a row takes a `disabledReason`.
+ * give (#9283 went through each). Lower a count when a row takes a
+ * `disabledReason`. What is left is one of:
+ *
+ * - nothing to act on: Paste with nothing copied, Manage bookmarks… with none,
+ *   Collapse / Expand all with no folders, a monitor not resolved yet, the
+ *   serial lines before their first reading;
+ * - the current choice or place: the folder a row is in, the current window,
+ *   Move up on the first row and Move down on the last;
+ * - a placeholder line whose label is the message: "No bookmarks yet",
+ *   "Reading drives…", Processes on a host that cannot list them;
+ * - a shared toolbar's drop-down entries, whose callers give no reason.
  */
 const PLAIN_DISABLED_ROWS: Record<string, number> = {
-  "components/ActivityBar/ActivityBar.tsx": 1,
-  "components/Plugins/PluginRow.tsx": 1,
-  "components/Sidebar/AgentNode/AgentHeaderMenuItems.tsx": 2,
   "components/Sidebar/ConnectionRowMenuItems.tsx": 1,
   "components/Sidebar/FileBookmarksMenu.tsx": 4,
   "components/Sidebar/FileBrowser.tsx": 1,
-  "components/Sidebar/FileBrowserActionMenu.tsx": 3,
   "components/Sidebar/FileBrowserDrivePicker.tsx": 3,
-  "components/Sidebar/FileEntryMenuRows.tsx": 2,
-  "components/Sidebar/FolderRowMenuItems.tsx": 3,
   "components/Sidebar/FolderTreeMenu.tsx": 1,
-  "components/Sidebar/MoveToFolderSubmenu.tsx": 3,
-  "components/SplitView/TerminalContextMenu.tsx": 3,
-  "components/StatusBar/EditorStatusItems.tsx": 5,
+  "components/Sidebar/MoveToFolderSubmenu.tsx": 2,
   "components/StatusBar/MonitoringRefreshSubmenu.tsx": 1,
   "components/StatusBar/StatusBar.tsx": 4,
-  "components/StatusBar/WorkspaceStatus.tsx": 1,
   "components/Terminal/SerialLineMenuItems.tsx": 1,
   "components/Terminal/TabManagementMenu.tsx": 2,
   "components/Terminal/WindowPickerItems.tsx": 1,
-  "components/TransferView/PaneRowMenu.tsx": 2,
-  "components/WorkspaceSidebar/WorkspaceListItem.tsx": 2,
-  "components/ui/ResponsiveToolbar.tsx": 4,
-  "components/ui/RowMenuItems.tsx": 7,
+  "components/ui/ResponsiveToolbar.tsx": 2,
+  "components/ui/RowMenuItems.tsx": 2,
 };
 
 const files = sources("components").map((file) => ({

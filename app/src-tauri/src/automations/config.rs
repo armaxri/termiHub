@@ -12,6 +12,7 @@
 //! readers (slice 12).
 
 use serde::{Deserialize, Serialize};
+use termihub_core::util::list_folders::{FolderedEntry, ListFolder};
 use termihub_core::util::quote_name::quote_name;
 
 use crate::workflows::config::{
@@ -481,28 +482,35 @@ pub struct Automation {
     pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
-/// A folder of the Automations list (#7907): the same shape as a connection
-/// folder, so both render through the one folder tree. Sibling order is the
-/// order of the stored list.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
-#[serde(rename_all = "camelCase")]
-pub struct AutomationFolder {
-    /// Unique folder identifier.
-    pub id: String,
-    /// The folder's name, unique among its siblings.
-    pub name: String,
-    /// The folder it is in; `null` at the top level.
-    #[serde(default)]
-    pub parent_id: Option<String>,
-    /// Whether the folder shows its contents (the remembered collapse state).
-    #[serde(default = "default_true")]
-    pub is_expanded: bool,
-    /// Keys this build does not know, kept verbatim (#6009).
-    #[serde(flatten, default)]
-    #[cfg_attr(test, ts(skip))]
-    pub extra: serde_json::Map<String, serde_json::Value>,
+/// A folder of the Automations list (#7907): the shared folder of every
+/// user-ordered list (#9311), so automations, tunnels and file servers follow
+/// one set of folder rules ([`termihub_core::util::list_folders`]). The stored
+/// JSON is unchanged: `id`, `name`, `parentId`, `isExpanded` and any unknown
+/// keys.
+pub type AutomationFolder = ListFolder;
+
+/// A folder of the Automations list (#7907): the shared folder of every
+/// user-ordered list (#9311). Sibling order is the order of the stored list.
+#[cfg(test)]
+#[derive(ts_rs::TS)]
+#[ts(
+    export,
+    rename = "AutomationFolder",
+    export_to = "../../src/types/generated/"
+)]
+#[allow(dead_code)]
+struct AutomationFolderBinding(#[ts(type = "import(\"./ListFolder\").ListFolder")] ListFolder);
+
+impl FolderedEntry for Automation {
+    fn foldered_id(&self) -> &str {
+        &self.id
+    }
+    fn folder_id(&self) -> Option<&str> {
+        self.folder_id.as_deref()
+    }
+    fn set_folder_id(&mut self, folder_id: Option<String>) {
+        self.folder_id = folder_id;
+    }
 }
 
 /// Serde default for [`Automation::triggers_enabled`]: armed.

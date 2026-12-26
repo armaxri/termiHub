@@ -50,6 +50,9 @@ const ROW_ACTION_NAMES: ReadonlySet<AgentMenuItem> = new Set<AgentMenuItem>([
   "new-connection",
 ]);
 
+/** Why Connect is off while a setup still installs the agent (#5518). */
+export const AGENT_SETUP_INSTALLING = "Wait for the setup to finish installing the agent";
+
 /** Props of {@link AgentHeaderMenuItems}. */
 export interface AgentHeaderMenuItemsProps {
   agent: RemoteAgentDefinition;
@@ -138,7 +141,7 @@ export function AgentHeaderMenuItems({ agent, view, actions, menu }: AgentHeader
   const actionItem = (
     kind: AgentRowActionKind,
     run: () => void | Promise<void>,
-    disabled?: boolean,
+    disabledReason?: string | null,
     description?: string
   ) => {
     const { label, Icon } = AGENT_ROW_ACTIONS[kind];
@@ -147,7 +150,7 @@ export function AgentHeaderMenuItems({ agent, view, actions, menu }: AgentHeader
       <MenuItem
         key={kind}
         onSelect={() => void run()}
-        disabled={disabled}
+        disabledReason={disabledReason}
         icon={<Icon size={ICON_SIZE.sm} />}
         description={description}
         data-testid={tid(name)}
@@ -161,13 +164,13 @@ export function AgentHeaderMenuItems({ agent, view, actions, menu }: AgentHeader
     key: keyof typeof AGENT_CONNECTED_ITEMS,
     name: AgentMenuItem,
     run: () => void,
-    opts: { disabled?: boolean; description?: string } = {}
+    opts: { disabledReason?: string | null; description?: string } = {}
   ) => {
     const spec: AgentMenuItemSpec = AGENT_CONNECTED_ITEMS[key];
     return (
       <MenuItem
         onSelect={run}
-        disabled={opts.disabled}
+        disabledReason={opts.disabledReason}
         icon={<spec.Icon size={ICON_SIZE.sm} />}
         description={opts.description ?? spec.description}
         data-testid={tid(name)}
@@ -182,7 +185,7 @@ export function AgentHeaderMenuItems({ agent, view, actions, menu }: AgentHeader
   const connectItem = actionItem(
     agentMenuConnectKind(view),
     handleConnect,
-    setupPhase === "installing"
+    setupPhase === "installing" ? AGENT_SETUP_INSTALLING : null
   );
   const setupItem = actionItem("setup", () => openSetupDialog());
   return (
@@ -220,7 +223,7 @@ export function AgentHeaderMenuItems({ agent, view, actions, menu }: AgentHeader
           {/* The work first (#8522): new sessions, then new connections and
               folders. */}
           {connectedItem("newShell", "new-shell", handleNewShellSession, {
-            disabled: updateRequired,
+            disabledReason: waitsForUpdate,
             description: waitsForUpdate,
           })}
           {!updateRequired && (
@@ -235,7 +238,7 @@ export function AgentHeaderMenuItems({ agent, view, actions, menu }: AgentHeader
           {actionItem(
             "new-connection",
             () => handleNewConnection(null),
-            updateRequired,
+            waitsForUpdate,
             waitsForUpdate
           )}
           <MenuItem

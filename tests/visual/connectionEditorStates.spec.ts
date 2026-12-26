@@ -111,7 +111,7 @@ const PORT_INFOS = [
 
 /** Each long page's state: the connection, and the group whose end the shot shows. */
 const LOWER_HALF = {
-  "telnet-lower": { row: ROWS.telnet, group: "login" },
+  "telnet-lower": { row: ROWS.telnet, group: "authentication" },
   "rdp-lower": { row: ROWS.rdp, group: "display" },
   "vnc-lower": { row: ROWS.vnc, group: "display" },
 } as const;
@@ -141,7 +141,7 @@ const STATES: Record<State, string> = {
   "serial-test-busy": "Test a serial port another program holds open: what went wrong?",
   "serial-test-denied": "Test a serial port I may not open: what went wrong and how do I fix it?",
   "telnet-lower":
-    "Scroll down a Telnet connection to the end of Login: the prompts and the login timeout.",
+    "Scroll down a Telnet connection to the end of Authentication: the prompts and the login timeout.",
   "rdp-lower": "Scroll down an RDP connection to the end of its Display settings.",
   "vnc-lower": "Scroll down a VNC connection to the end of its Display settings.",
 };

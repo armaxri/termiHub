@@ -220,6 +220,8 @@ export type { CrashFallbackProps, CrashFallbackAction } from "./CrashFallback";
 
 export { TrustPrompt } from "./TrustPrompt";
 export { FingerprintText } from "./FingerprintText";
+export { FingerprintFact } from "./FingerprintFact";
+export type { FingerprintFactProps } from "./FingerprintFact";
 export type { TrustPromptProps, TrustFact } from "./TrustPrompt";
 export type { FingerprintTextProps } from "./FingerprintText";
 

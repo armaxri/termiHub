@@ -4,6 +4,7 @@ import {
   ContextMenuRoot,
   ContextMenuTrigger,
   EmptyState,
+  InlineStatus,
   MenuAfterCloseContext,
   Spinner,
   useMenuAfterClose,
@@ -75,6 +76,7 @@ import { PaneNewFolderItem, PaneRowMenuItems, paneClipboardPath } from "./PaneRo
 import { usePaneFileActions } from "./usePaneFileActions";
 import type { RemotePaneLink } from "./useRemotePaneLink";
 import { useTransferPaneOsDrop, type TransferPaneOsDrop } from "./useTransferPaneOsDrop";
+import { copyDisabledReason, type CopyBlocker } from "./TransferCopyButton";
 
 /** Focusable controls a pane offers when it has no list (the remote picker, Connect). */
 const PANE_FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select, [tabindex="0"]';
@@ -108,8 +110,11 @@ export interface TransferPaneProps {
   initialSelected?: readonly string[];
   /** Copy entries to the other pane (F5, or the view's copy buttons). */
   onCopy: (entries: FileEntry[]) => void;
-  /** Whether copying out of this pane is currently possible. */
-  canCopy: boolean;
+  /**
+   * Why the view cannot copy out of this pane yet (no remote, a down link),
+   * or `none`; F5 then says why, as the copy arrow does (#9291).
+   */
+  copyBlocker: CopyBlocker;
   /**
    * Header controls shown in place of the title (the remote picker, which
    * names the connection itself, #6662). The title still labels the pane.
@@ -159,7 +164,7 @@ export function TransferPane({
   onSelectionChange,
   initialSelected,
   onCopy,
-  canCopy,
+  copyBlocker,
   headerControls,
   placeholder,
   placeholderAction,
@@ -239,6 +244,15 @@ export function TransferPane({
     [listing]
   );
 
+  // Why the last F5 copied nothing (#9291), shown and announced in the pane
+  // until the selection, the folder or what blocks copies changes.
+  const [copyRefusal, setCopyRefusal] = useState<{
+    reason: string;
+    selection: ReadonlySet<string>;
+    path: string;
+    blocker: CopyBlocker["kind"];
+  } | null>(null);
+
   /** The pane's own keys (#6643, #7175): ← / →, F5, Delete. True when handled. */
   const handlePaneKey = (e: React.KeyboardEvent, { targets }: FileListKeyContext): boolean => {
     const switchTo = paneSwitchTarget(e, side);
@@ -249,7 +263,13 @@ export function TransferPane({
     }
     if (e.key === "F5") {
       e.preventDefault();
-      if (canCopy && targets.length > 0) onCopy(targets);
+      // Nothing to copy or nowhere to copy to says why, in the arrow's words.
+      const reason = copyDisabledReason(side, copyBlocker, targets.length);
+      if (reason) {
+        setCopyRefusal({ reason, selection: selectedIds, path, blocker: copyBlocker.kind });
+      } else {
+        onCopy(targets);
+      }
       return true;
     }
     const edit = fileListEditKey(e);
@@ -275,6 +295,13 @@ export function TransferPane({
     onKey: handlePaneKey,
   });
   const { selectedIds, selectMany, clearSelection } = list.selection;
+  const copyRefusalShown =
+    copyRefusal &&
+    copyRefusal.selection === selectedIds &&
+    copyRefusal.path === path &&
+    copyRefusal.blocker === copyBlocker.kind
+      ? copyRefusal.reason
+      : null;
   const { reset } = list;
   revealRef.current = list.reveal;
 
@@ -382,7 +409,7 @@ export function TransferPane({
     ...(placeholder
       ? []
       : [
-          newFolderAction(prefix, actions.newFolder, !path || !!changesBlocked),
+          newFolderAction(prefix, actions.newFolder, !path || !!changesBlocked, changesBlocked),
           copyPathAction(prefix, copyCurrentPath, copyPathNote),
           fileBookmarksAction(
             prefix,
@@ -614,6 +641,12 @@ export function TransferPane({
                 )}
               </>
             )}
+            {/* Mounted empty so a refused F5 is announced as it fills (#9291). */}
+            <InlineStatus
+              kind="info"
+              message={copyRefusalShown}
+              testId={`${prefix}-copy-refusal`}
+            />
             {actions.dialogs}
           </section>
         </OsFileDropTargetProvider>

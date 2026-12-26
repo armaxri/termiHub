@@ -532,6 +532,33 @@ describe("CredentialStorageChooser (#5187)", () => {
       expect(match.textContent).toContain("(done)");
     });
 
+    it("rates the master password with the shared strength meter (#9317)", async () => {
+      await openVaultStep();
+      expect(query("credential-storage-chooser-master-password-strength")).toBeNull();
+      await act(async () => {
+        setInputValue(input("input"), "Password1");
+        setInputValue(input("confirm-input"), "Password1");
+      });
+      // Advice only: a weak 8+ character password reads weak and still passes the rules.
+      expect(query("credential-storage-chooser-master-password-strength")?.dataset.strength).toBe(
+        "weak"
+      );
+      expect(
+        query("credential-storage-chooser-master-password-checklist-length")!.hasAttribute(
+          "data-met"
+        )
+      ).toBe(true);
+      expect(
+        query("credential-storage-chooser-master-password-checklist-match")!.hasAttribute(
+          "data-met"
+        )
+      ).toBe(true);
+      await act(async () => setInputValue(input("input"), "correct horse battery staple"));
+      expect(query("credential-storage-chooser-master-password-strength")?.dataset.strength).toBe(
+        "strong"
+      );
+    });
+
     it("says a mismatch through the checklist, not a second error line", async () => {
       await openVaultStep();
       await act(async () => {

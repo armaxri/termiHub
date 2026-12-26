@@ -79,7 +79,7 @@ function render(
             listing={paneListing}
             onSelectionChange={onSelectionChange}
             onCopy={vi.fn()}
-            canCopy
+            copyBlocker={{ kind: "none" }}
             bookmarkScope={null}
             placeholder={placeholder}
           />
@@ -150,7 +150,7 @@ describe("TransferPane reset effect (#4370)", () => {
                 initialSelected={["/home/b"]}
                 onSelectionChange={onSelectionChange}
                 onCopy={vi.fn()}
-                canCopy
+                copyBlocker={{ kind: "none" }}
                 bookmarkScope={null}
               />
             </DndContext>
@@ -345,7 +345,7 @@ describe("TransferPane header (#6662)", () => {
               listing={listing("/srv")}
               onSelectionChange={vi.fn()}
               onCopy={vi.fn()}
-              canCopy
+              copyBlocker={{ kind: "none" }}
               bookmarkScope={null}
               headerControls={headerControls}
             />

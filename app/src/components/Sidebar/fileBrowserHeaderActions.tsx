@@ -245,6 +245,7 @@ export function copyPathAction(
     icon: <MEANING_ICONS.copyPath size={ICON_SIZE.sm} />,
     onClick: onCopyPath,
     disabled: !!textPathUnavailable,
+    disabledReason: textPathUnavailable,
     testId: `${testIdPrefix}-copy-path`,
     group: "navigate",
   };
@@ -257,7 +258,8 @@ export function copyPathAction(
 export function newFolderAction(
   testIdPrefix: string,
   onNewFolder: () => void,
-  disabled = false
+  disabled = false,
+  disabledReason: string | null = null
 ): FileBrowserAction {
   return {
     id: "new-folder",
@@ -265,6 +267,7 @@ export function newFolderAction(
     icon: <FolderPlus size={ICON_SIZE.sm} />,
     onClick: onNewFolder,
     disabled,
+    disabledReason,
     testId: `${testIdPrefix}-new-folder`,
     group: "create",
   };
@@ -300,6 +303,11 @@ export function buildFileBrowserActions(input: FileBrowserActionsInput): FileBro
   const blocked = !!input.changesUnavailable;
   const down = !!input.sessionDown;
   const noTextPath = !!input.textPathUnavailable;
+  // Why an entry is off, said in the "…" menu (#9283): the session down or the
+  // agent reconnecting for a change, the undecodable folder for an action that
+  // hands its path on as text.
+  const changesReason = input.changesUnavailable ?? null;
+  const textPathReason = input.textPathUnavailable ?? null;
   const actions: FileBrowserAction[] = [
     ...buildFileNavActions({
       testIdPrefix: "file-browser",
@@ -330,6 +338,7 @@ export function buildFileBrowserActions(input: FileBrowserActionsInput): FileBro
           icon: <FilePlus size={ICON_SIZE.sm} />,
           onClick: input.onNewFile,
           disabled: down,
+          disabledReason: down ? changesReason : null,
           opensField: true,
           testId: "file-browser-new-file",
           group: "create",
@@ -340,6 +349,7 @@ export function buildFileBrowserActions(input: FileBrowserActionsInput): FileBro
           icon: <FolderPlus size={ICON_SIZE.sm} />,
           onClick: input.onNewFolder,
           disabled: blocked,
+          disabledReason: changesReason,
           opensField: true,
           testId: "file-browser-new-folder",
           group: "create",
@@ -358,6 +368,7 @@ export function buildFileBrowserActions(input: FileBrowserActionsInput): FileBro
         iconName: "upload",
         onClick: input.onUpload,
         disabled: down,
+        disabledReason: down ? changesReason : null,
         testId: "file-browser-upload",
         group: "create",
         inline: 3,
@@ -369,6 +380,7 @@ export function buildFileBrowserActions(input: FileBrowserActionsInput): FileBro
         iconName: "folder-up",
         onClick: input.onUploadFolder,
         disabled: down,
+        disabledReason: down ? changesReason : null,
         testId: "file-browser-upload-folder",
         group: "create",
         inline: 5,
@@ -383,6 +395,8 @@ export function buildFileBrowserActions(input: FileBrowserActionsInput): FileBro
       icon: <ClipboardPaste size={ICON_SIZE.sm} />,
       onClick: input.onPaste,
       disabled: input.pasteTooltip === null || blocked,
+      // Nothing copied has no reason to give, as the row menus' Paste.
+      disabledReason: changesReason,
       testId: "file-browser-paste",
       group: "create",
       // Contextual: an icon only while there is something to paste.
@@ -412,6 +426,8 @@ export function buildFileBrowserActions(input: FileBrowserActionsInput): FileBro
       icon: <MEANING_ICONS.terminal size={ICON_SIZE.sm} />,
       onClick: input.onCdHere,
       disabled: !input.canCd || noTextPath,
+      // Without a terminal the label says so already.
+      disabledReason: input.canCd ? textPathReason : null,
       testId: "file-browser-cd-here",
       group: "terminal",
     },
@@ -424,6 +440,7 @@ export function buildFileBrowserActions(input: FileBrowserActionsInput): FileBro
             icon: <NewTerminalIcon size={ICON_SIZE.sm} />,
             onClick: input.onOpenTerminalHere,
             disabled: noTextPath,
+            disabledReason: textPathReason,
             testId: "file-browser-open-terminal-here",
             group: "terminal" as const,
           },
@@ -457,6 +474,7 @@ export function buildFileBrowserActions(input: FileBrowserActionsInput): FileBro
       icon: <ExternalLink size={ICON_SIZE.sm} />,
       onClick: input.onOpenInFileManager,
       disabled: noTextPath,
+      disabledReason: textPathReason,
       testId: "file-browser-open-in-explorer",
       group: "open",
     });
@@ -467,6 +485,7 @@ export function buildFileBrowserActions(input: FileBrowserActionsInput): FileBro
         icon: <CodeXml size={ICON_SIZE.sm} />,
         onClick: input.onOpenInVscode,
         disabled: noTextPath,
+        disabledReason: textPathReason,
         testId: "file-browser-open-folder-vscode",
         group: "open",
       });

@@ -51,6 +51,12 @@ export interface FileBrowserAction {
   iconName?: string;
   onClick?: () => void;
   disabled?: boolean;
+  /**
+   * Why a disabled action is off (#9283), or `null`: its menu entry stays
+   * reachable by the arrows and says why. Without one the entry is plainly
+   * disabled (nothing to act on: no history to go back to).
+   */
+  disabledReason?: string | null;
   /** `data-testid` of the button and of its menu entry. */
   testId: string;
   /** Overflow-menu section. */

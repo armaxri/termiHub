@@ -115,7 +115,7 @@ export function WorkspaceStatus() {
         {summary && (
           <MenuItem
             icon={<MEANING_ICONS.updateSaved size={ICON_SIZE.sm} aria-hidden="true" />}
-            disabled={change === "unchanged"}
+            disabledReason={change === "unchanged" ? t("workspace.update.matches") : null}
             description={change === "unchanged" ? t("workspace.update.matches") : undefined}
             onSelect={() => void saveFlow.updateActive()}
             data-testid="workspace-status-update"

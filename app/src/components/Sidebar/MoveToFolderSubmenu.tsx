@@ -16,8 +16,11 @@ export interface MoveToFolderSubmenuProps {
   targets: readonly FolderMoveTarget[];
   /** Move it into `folderId` (`null` = the top level). */
   onMove: (folderId: string | null) => void;
-  /** The trigger is disabled (an agent that is reconnecting refuses moves, #7346). */
-  disabled?: boolean;
+  /**
+   * Why the trigger is off (an agent that is reconnecting refuses moves,
+   * #7346), or `null`: it stays reachable and says why (#9023).
+   */
+  disabledReason?: string | null;
   /** The first entry's words; "Top level" by default (an automation step's list says "Steps"). */
   rootLabel?: string;
   /** The glyph of each entry; a folder by default. */
@@ -39,7 +42,7 @@ export function MoveToFolderSubmenu({
   currentFolderId,
   targets,
   onMove,
-  disabled = false,
+  disabledReason = null,
   rootLabel = "Top level",
   itemIcon: ItemIcon = Folder,
   triggerIcon: TriggerIcon = FolderInput,
@@ -48,7 +51,7 @@ export function MoveToFolderSubmenu({
   const atRoot = currentFolderId === null;
   return (
     <MenuSub>
-      <MenuSubTrigger disabled={disabled} data-testid={testIdPrefix}>
+      <MenuSubTrigger disabledReason={disabledReason} data-testid={testIdPrefix}>
         <TriggerIcon size={ICON_SIZE.sm} /> {label}
       </MenuSubTrigger>
       <MenuSubContent data-testid={`${testIdPrefix}-submenu`}>

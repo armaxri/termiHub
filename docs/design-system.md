@@ -101,7 +101,7 @@ color alone.
 | `Menu` (`ContextMenu*`, `DropdownMenu*`, `MenuItem`, …) | Every context and dropdown menu                                                                                                                                                                                                        |
 | `Modal`, `UnsavedChangesDialog`                         | Dialogs (`size` `md`, `lg`, `full`). A modal holding unsaved input sets `dirty`, so closing it asks first                                                                                                                              |
 | `ConfirmDialog`                                         | Confirming an action, see [ConfirmDialog](#confirmdialog)                                                                                                                                                                              |
-| `TrustPrompt`, `FingerprintText`                        | Trust-on-first-use decisions for host keys and certificates; fingerprints grouped for comparison                                                                                                                                       |
+| `TrustPrompt`, `FingerprintFact`, `FingerprintText`     | Trust-on-first-use decisions for host keys and certificates; fingerprints grouped for comparison. Every fingerprint the user checks is a `FingerprintFact` (glyph, full value, copy)                                                   |
 | `Tooltip`, `HelpTip`                                    | Hover/focus hints; a "?" help tip beside a label                                                                                                                                                                                       |
 | `ResponsiveToolbar`                                     | A toolbar that folds its secondary actions into one "…" menu when narrow                                                                                                                                                               |
 | `TruncatedText`, `CutName`, `UrlCut`, `BreakableToken`  | Long names cut in the middle, URLs, and paths that wrap only at `/ \ - _ . : @`                                                                                                                                                        |
@@ -212,12 +212,16 @@ SSH key row puts one line under Copy public key and Install on server while Key 
 **Menu rows.** Give `MenuItem` or `MenuSubTrigger` a `disabledReason`. The row keeps the disabled
 row's look, but keyboard focus highlights it and shows the reason on a line under the label;
 selecting it does nothing and keeps the menu open. An off `MenuSubTrigger` opens nothing. A row
-whose `hint` already says the reason keeps it, and the reason is spoken once. A menu-wide note line
+whose `hint` or `description` already says the reason keeps it, and the reason is spoken once. The
+shared row items (`EditMenuItem`, `RenameMenuItem`, `DeleteMenuItem`, …), `FolderRowMenuItems` and
+"Move to folder ▸" take only a `disabledReason`, and a file browser action's `disabledReason` reaches
+its "…" menu entry. A menu-wide note line
 (the agent-reconnecting note) may stay as a summary, but each row it covers still carries the
 reason.
 
-A control with no reason to give (Paste with nothing copied, the current window in "Move to
-window") may stay plainly disabled. `app/src/test/offWithReason.guard.test.ts` rejects a tooltip on
+A control with no reason to give may stay plainly disabled: nothing to act on (Paste with nothing
+copied), the current choice or place (the current window in "Move to window", Move up on the first
+row), or a placeholder line whose label is the message ("No bookmarks yet"). `app/src/test/offWithReason.guard.test.ts` rejects a tooltip on
 a span around a disabled `Button` and a disabled menu row with a `hint`, and lists every plainly
 disabled menu row, so a new one has to choose.
 
@@ -967,7 +971,7 @@ confirmation of its own.
   Expand all sit in the agent's "…" menu (`FolderTreeMenuItems`). Every list's store goes
   through one store half, `store/folderListActions.ts` (create, rename, open and close, move,
   sort, move items in, delete), over its own backend calls; the backend side is
-  `termihub_core::util::list_folders` for tunnels and file servers.
+  `termihub_core::util::list_folders` for automations, tunnels and file servers.
 - Workspaces, schedules and monitors have no folders.
 - **Services keeps the user's order and folders inside each group** (#9278). A service moves and
   goes into folders only within its own group (SSH tunnels or File servers); a chained hop goes

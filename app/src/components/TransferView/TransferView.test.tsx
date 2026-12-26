@@ -240,9 +240,64 @@ describe("TransferView", () => {
     await click("transfer-pane-local-row-a.txt");
     expect(offReasonOf(toRemote)).toBeNull();
     expect(toRemote.getAttribute("aria-disabled")).toBeNull();
-    expect(toRemote.getAttribute("aria-label")).toBe(
-      "Copy selected local items to the remote folder"
+    expect(toRemote.getAttribute("aria-label")).toBe("Copy a.txt to /srv/app");
+  });
+
+  it("names the count and the destination folder in the arrow (#9291)", async () => {
+    await render({ remoteTabId: "tab-ssh" });
+    const toRemote = q("transfer-view-copy-to-remote") as HTMLButtonElement;
+    const toLocal = q("transfer-view-copy-to-local") as HTMLButtonElement;
+    // One item: its name and the remote folder, in the name and the tooltip.
+    await click("transfer-pane-local-row-a.txt");
+    expect(toRemote.getAttribute("aria-label")).toBe("Copy a.txt to /srv/app");
+    act(() => {
+      toRemote.focus();
+    });
+    expect(document.querySelector(".ui-tooltip__content")?.textContent).toContain(
+      "Copy a.txt to /srv/app (F5)"
     );
+    // The stacked layout's label gives the count and the target pane.
+    expect(toRemote.textContent).toBe("Copy 1 to remote");
+    // Several items: the count.
+    await click("transfer-pane-local-row-b.txt", { ctrlKey: true });
+    expect(toRemote.getAttribute("aria-label")).toBe("Copy 2 items to /srv/app");
+    expect(toRemote.textContent).toBe("Copy 2 to remote");
+    // The other way names the local folder.
+    await click("transfer-pane-remote-row-a.txt");
+    expect(toLocal.getAttribute("aria-label")).toBe("Copy a.txt to /home/me");
+  });
+
+  it("draws a live arrow as the primary and an off one as the flat secondary (#9291)", async () => {
+    await render({ remoteTabId: "tab-ssh" });
+    const toRemote = q("transfer-view-copy-to-remote") as HTMLButtonElement;
+    expect(toRemote.classList.contains("ui-btn--secondary")).toBe(true);
+    expect(toRemote.classList.contains("ui-btn--primary")).toBe(false);
+    await click("transfer-pane-local-row-a.txt");
+    expect(toRemote.classList.contains("ui-btn--primary")).toBe(true);
+    expect(toRemote.classList.contains("ui-btn--secondary")).toBe(false);
+    // The other arrow, with nothing selected in its pane, stays off.
+    const toLocal = q("transfer-view-copy-to-local") as HTMLButtonElement;
+    expect(toLocal.classList.contains("ui-btn--secondary")).toBe(true);
+  });
+
+  it("says why F5 copied nothing, in the arrow's words, without a toast (#9291)", async () => {
+    const info = vi.spyOn(toast, "info");
+    await render({ remoteTabId: null });
+    const list = q("transfer-pane-local-list") as HTMLElement;
+    const status = q("transfer-pane-local-copy-refusal") as HTMLElement;
+    // Mounted empty, a polite live region, so it is announced as it fills.
+    expect(status.getAttribute("role")).toBe("status");
+    expect(status.textContent).toBe("");
+    list.focus();
+    key(list, "F5");
+    await flush();
+    expect(engine.copyBetweenPanes).not.toHaveBeenCalled();
+    expect(status.textContent).toBe("Choose a remote connection first");
+    expect(status.textContent).toBe(offReasonOf(q("transfer-view-copy-to-remote")));
+    expect(info).not.toHaveBeenCalled();
+    // A new selection clears it.
+    await click("transfer-pane-local-row-b.txt");
+    expect(q("transfer-pane-local-copy-refusal")!.textContent).toBe("");
   });
 
   it("copies the local selection to the remote folder", async () => {

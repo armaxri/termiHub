@@ -258,7 +258,7 @@ export function WorkspaceListItem({
       ) : (
         <MenuItem
           icon={<MEANING_ICONS.connect size={ICON_SIZE.sm} />}
-          disabled={launchDisabled}
+          disabledReason={launchWait}
           description={launchWait}
           shortcut={localKeyShortcut("listRow", "activate")}
           onSelect={() => onLaunch(id)}
@@ -277,7 +277,7 @@ export function WorkspaceListItem({
       {active && revertable && (
         <MenuItem
           icon={<MEANING_ICONS.runAgain size={ICON_SIZE.sm} />}
-          disabled={launchDisabled}
+          disabledReason={launchWait}
           description={launchWait}
           onSelect={() => onRevert(id)}
           data-testid={`workspace-menu-revert-${id}`}

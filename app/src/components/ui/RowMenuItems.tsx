@@ -26,8 +26,11 @@ export interface RowMenuItemProps {
   onSelect: () => void;
   /** Test hook. */
   testId?: string;
-  /** Greyed out, with the row saying why. */
-  disabled?: boolean;
+  /**
+   * Why the item is off (#9023), or `null` while it is on: it stays reachable
+   * by the arrows and says why (an agent reconnecting, #7346).
+   */
+  disabledReason?: string | null;
   /**
    * The item's words for a multi-selection ("Delete 3 connections…"); the
    * shared word otherwise.
@@ -39,7 +42,7 @@ export interface RowMenuItemProps {
 export function EditMenuItem({
   onSelect,
   testId,
-  disabled,
+  disabledReason,
   label,
   enterOpens = false,
   shortcut,
@@ -53,7 +56,7 @@ export function EditMenuItem({
     <MenuItem
       icon={<Pencil size={ICON_SIZE.sm} />}
       onSelect={onSelect}
-      disabled={disabled}
+      disabledReason={disabledReason}
       shortcut={shortcut ?? (enterOpens ? localKeyShortcut("listRow", "activate") : undefined)}
       data-testid={testId}
     >
@@ -63,7 +66,7 @@ export function EditMenuItem({
 }
 
 /** "Rename": turns the row's name into an inline field (F2). */
-export function RenameMenuItem({ onSelect, testId, disabled }: RowMenuItemProps) {
+export function RenameMenuItem({ onSelect, testId, disabledReason }: RowMenuItemProps) {
   // The field opens once the menu has closed, so the menu's focus return
   // never ends the rename.
   const afterClose = useRunAfterMenuClose();
@@ -71,7 +74,7 @@ export function RenameMenuItem({ onSelect, testId, disabled }: RowMenuItemProps)
     <MenuItem
       icon={<TextCursorInput size={ICON_SIZE.sm} />}
       onSelect={() => afterClose(onSelect)}
-      disabled={disabled}
+      disabledReason={disabledReason}
       shortcut={localKeyShortcut("listRow", "rename")}
       data-testid={testId}
     >
@@ -84,7 +87,7 @@ export function RenameMenuItem({ onSelect, testId, disabled }: RowMenuItemProps)
 export function DuplicateMenuItem({
   onSelect,
   testId,
-  disabled,
+  disabledReason,
   label,
   shortcut,
 }: RowMenuItemProps & {
@@ -95,7 +98,7 @@ export function DuplicateMenuItem({
     <MenuItem
       icon={<MEANING_ICONS.duplicate size={ICON_SIZE.sm} />}
       onSelect={onSelect}
-      disabled={disabled}
+      disabledReason={disabledReason}
       shortcut={shortcut}
       data-testid={testId}
     >
@@ -105,12 +108,12 @@ export function DuplicateMenuItem({
 }
 
 /** "Show in History": the item's runs in the History list. */
-export function ShowInHistoryMenuItem({ onSelect, testId, disabled }: RowMenuItemProps) {
+export function ShowInHistoryMenuItem({ onSelect, testId, disabledReason }: RowMenuItemProps) {
   return (
     <MenuItem
       icon={<History size={ICON_SIZE.sm} />}
       onSelect={onSelect}
-      disabled={disabled}
+      disabledReason={disabledReason}
       data-testid={testId}
     >
       {t("rowMenu.showInHistory")}
@@ -177,7 +180,7 @@ const DELETE_LABELS = {
 export function DeleteMenuItem({
   onSelect,
   testId,
-  disabled,
+  disabledReason,
   label,
   kind = "item",
 }: RowMenuItemProps & {
@@ -194,7 +197,7 @@ export function DeleteMenuItem({
         icon={<Trash2 size={ICON_SIZE.sm} />}
         danger
         onSelect={onSelect}
-        disabled={disabled}
+        disabledReason={disabledReason}
         shortcut={localKeyShortcut("listRow", "delete")}
         data-testid={testId}
       >

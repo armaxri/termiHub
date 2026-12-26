@@ -2432,24 +2432,6 @@ label[data-disabled] {
   word-break: break-word;
 }
 
-/* A monospaced value (a fingerprint) takes a full-width row under its label
-   (#5662), with a clear gap before its copy button. */
-.ui-trust-prompt__facts .ui-trust-prompt__fact-label--block,
-.ui-trust-prompt__facts .ui-trust-prompt__fact-value--mono {
-  grid-column: 1 / -1;
-}
-
-.ui-trust-prompt__facts .ui-trust-prompt__fact-value--mono {
-  align-items: center;
-  gap: var(--spacing-sm);
-  margin-top: calc(-1 * var(--spacing-xxs));
-}
-
-.ui-trust-prompt__fact-value--mono .ui-trust-prompt__fact-text {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
 /* A fingerprint is shown in full, always (#6699): a monospace block that wraps
    onto as many lines as it needs. It never scrolls, never clips and is never
    ellipsized — on a possible man-in-the-middle screen a cut that falls on a
@@ -2511,14 +2493,46 @@ label[data-disabled] {
   line-height: 1.5;
 }
 
-/* A secondary line above a fact's value, e.g. a fingerprint's key type (#5627). */
-.ui-trust-prompt__fact-detail {
+/* One fingerprint fact (#9320), shared by the trust prompt, the known_hosts
+   replace confirm and the refused-key facts: the label on a full-width row
+   (#5662), then glyph, the wrapped fingerprint and its copy button. It spans
+   every column of a grid `<dl>` and stacks in a flex one. */
+.ui-fingerprint-fact {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xxs);
+  min-width: 0;
+}
+
+.ui-fingerprint-fact .ui-fingerprint-fact__label {
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.ui-fingerprint-fact .ui-fingerprint-fact__value {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  min-width: 0;
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+}
+
+.ui-fingerprint-fact__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  word-break: break-word;
+}
+
+.ui-fingerprint-fact__detail {
   display: block;
   color: var(--text-secondary);
   font-family: var(--font-family);
 }
 
-.ui-trust-prompt__copy {
+.ui-fingerprint-fact__copy {
   flex: 0 0 auto;
   align-self: center;
   color: var(--text-secondary);

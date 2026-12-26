@@ -68,6 +68,8 @@ const EMPTY_HIDDEN_VIEWS: string[] = [];
 
 /** Every item of the bar, in order: the views, then Log viewer and Settings. */
 const ITEM_SELECTOR = ".activity-bar__item";
+/** Why a required view's check box in the bar's menu is off (#9283). */
+const ALWAYS_SHOWN_REASON = "Always shown: this view can't be hidden";
 /** Roving keys of the two items below the views. */
 const LOGS_KEY = LOGS_ITEM_KEY;
 const MORE_KEY = "more";
@@ -435,7 +437,7 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
           <MenuCheckboxItem
             key={item.view}
             checked
-            disabled
+            disabledReason={ALWAYS_SHOWN_REASON}
             data-testid={`activity-bar-context-toggle-${item.view}`}
           >
             {item.label}

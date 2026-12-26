@@ -33,8 +33,8 @@ export interface FolderMoveMenuItemsProps {
   actions: FolderMoveActions;
   /** The test hook prefix of the items (`context-folder` by default). */
   testIdPrefix?: string;
-  /** The list refuses changes now (an agent reconnecting, #7346). */
-  disabled?: boolean;
+  /** Why the list refuses changes now (an agent reconnecting, #7346), or `null`. */
+  disabledReason?: string | null;
 }
 
 /**
@@ -47,7 +47,7 @@ export function FolderMoveMenuItems({
   folder,
   actions,
   testIdPrefix = "context-folder",
-  disabled = false,
+  disabledReason = null,
 }: FolderMoveMenuItemsProps) {
   return (
     <>
@@ -55,14 +55,14 @@ export function FolderMoveMenuItems({
         currentFolderId={folder.parentId}
         targets={actions.targetsFor(folder.id)}
         onMove={(parentId) => actions.moveTo(folder.id, parentId)}
-        disabled={disabled}
+        disabledReason={disabledReason}
         testIdPrefix={`${testIdPrefix}-move-folder`}
       />
       {!actions.nameOrdered && (
         <MoveMenuItems
           onMove={(delta) => actions.moveBy(folder.id, delta)}
-          canMoveUp={!disabled && actions.canMoveBy(folder.id, -1)}
-          canMoveDown={!disabled && actions.canMoveBy(folder.id, 1)}
+          canMoveUp={!disabledReason && actions.canMoveBy(folder.id, -1)}
+          canMoveDown={!disabledReason && actions.canMoveBy(folder.id, 1)}
           testIdOf={(d) => `${testIdPrefix}-move-${d}`}
         />
       )}
