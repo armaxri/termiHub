@@ -1,4 +1,4 @@
-/* #8467: "Connect to <host>" stays inside the sidebar; a long host ellipsizes. */
+/* #8467: "Connect to <host>" stays inside the sidebar; a long host is cut in its middle (#9022). */
 .host-query-actions__connect {
   min-width: 0;
   max-width: 100%;
