@@ -44,6 +44,8 @@ fn progress(id: &str, state: TransferQueueState, transferred: u64) -> TransferPr
         attempt: None,
         max_attempts: None,
         in_place: None,
+        code: None,
+        side: None,
     }
 }
 

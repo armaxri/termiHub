@@ -1257,6 +1257,8 @@ fn seed_rehydrated_transfers(
                 crate::files::transfer::relaunch_graphical::GRAPHICAL_SESSION_UNAVAILABLE
                     .to_string()
             }),
+            error_code: None,
+            error_side: None,
             attempt: None,
             max_attempts: None,
             in_place: false,
