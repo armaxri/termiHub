@@ -650,7 +650,11 @@ running: nothing reconnects, and the scrollback comes along.
   passphrases never move to another window. Each unsaved editor can also be saved from its row,
   and with no other window to move to, **Save all and close** saves them all before closing (see
   [What a close loses](#what-a-close-loses)). A window with nothing to lose closes at once.
-- **Quitting** termiHub asks the same question for every window that would lose something.
+- **Quitting** termiHub asks once, in the window you quit from, which comes to the front. The
+  dialog lists what every window would lose, under each window's name ("Main window (this
+  window)", "Window 2"). **Save** on an editor of another window saves it there; **Quit** ends
+  the listed sessions and discards what is still unsaved in every window; **Cancel** keeps
+  everything open in all windows. Restarting for an update asks the same way.
 - **Taken over**: only one window, or one termiHub, controls a session at a time. When another
   one takes it over, the tab says so in a strip above the session ("Input and resize are paused
   here until you reclaim it."), and a window mark on the tab names the window that has it.

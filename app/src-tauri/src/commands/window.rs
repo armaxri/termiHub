@@ -688,6 +688,15 @@ pub fn quit_request_reason(quit: State<'_, QuitCoordinator>) -> QuitReason {
     quit.reason()
 }
 
+/// The window that shows the one quit dialog of the pending quit or restart
+/// (#9150): the window that was focused when it began. Every other window
+/// sends it what it would lose instead of raising a dialog of its own. `None`
+/// while nothing is pending.
+#[tauri::command]
+pub fn quit_lead_window(quit: State<'_, QuitCoordinator>) -> Option<String> {
+    quit.lead()
+}
+
 /// Ask every window whether termiHub may restart for `reason` (#8569), with
 /// the same decision a quit asks: a window that would end a live session or
 /// discard an unsaved editor shows the dialog. Resolves `true` once every
