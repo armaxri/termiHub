@@ -24,7 +24,7 @@ const HOST_MARKER: &str = "sentinel-host.example";
 /// Stamp `doc` with the schema version the owning store's own writer (its
 /// default document) uses — never a literal — so a store's version bump keeps
 /// these fixtures current instead of silently making them "older" backups.
-fn at_current(file: &str, mut doc: Value) -> Value {
+pub(super) fn at_current(file: &str, mut doc: Value) -> Value {
     let spec = sections::spec_for_file(file).unwrap();
     let obj = doc.as_object_mut().unwrap();
     match spec.default_doc().get("version") {
@@ -669,6 +669,7 @@ pub(super) fn raw_backup(sections: Vec<BackupSection>, format_version: u32) -> S
         format_version,
         created_at: "t".into(),
         app_version: "v".into(),
+        platform: None,
         encrypted: false,
         envelope: None,
         contents: Some(contents),

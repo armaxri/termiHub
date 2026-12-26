@@ -10,6 +10,7 @@ import type { KeybindingOverrideEntry } from "./KeybindingOverrideEntry";
 import type { LastBackup } from "./LastBackup";
 import type { LayoutConfig } from "./LayoutConfig";
 import type { LineEnding } from "./LineEnding";
+import type { PendingKeybindingRestore } from "./PendingKeybindingRestore";
 import type { ReduceMotion } from "./ReduceMotion";
 import type { RememberedSerialDevice } from "./RememberedSerialDevice";
 import type { RestoreLastSessionMode } from "./RestoreLastSessionMode";
@@ -495,4 +496,10 @@ favoritesOrder?: Array<string>,
  * `None` → never backed up. This machine's own record: backups leave it
  * out and a restore keeps it (`backup::sections`).
  */
-lastBackup?: LastBackup, };
+lastBackup?: LastBackup, 
+/**
+ * Keyboard shortcuts a backup restore wrote that the frontend still has to
+ * check (#8935); see [`PendingKeybindingRestore`]. Set only by a restore
+ * and cleared by the frontend on the next start; backups leave it out.
+ */
+pendingKeybindingRestore?: PendingKeybindingRestore, };

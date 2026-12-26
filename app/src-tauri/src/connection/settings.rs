@@ -134,6 +134,23 @@ pub struct LastBackup {
     pub file_name: String,
 }
 
+/// Keyboard shortcuts a backup restore wrote that the app has not checked yet
+/// (#8935). The restore stamps it on the settings when the backup carries
+/// `keybindingOverrides`; on the next start the frontend converts Cmd and Ctrl
+/// when the backup comes from another platform, drops the entries this build
+/// refuses or that collide, reports what it skipped, and clears the marker.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[serde(rename_all = "camelCase")]
+pub struct PendingKeybindingRestore {
+    /// The platform the backup was made on (`mac`, `windows` or `linux`);
+    /// `None` for a backup from before the field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub platform: Option<String>,
+}
+
 /// Persisted state for the update checker.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -959,6 +976,12 @@ pub struct AppSettings {
     #[serde(default, with = "lenient", skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(as = "Option<LastBackup>", optional))]
     pub last_backup: Option<LastBackup>,
+    /// Keyboard shortcuts a backup restore wrote that the frontend still has to
+    /// check (#8935); see [`PendingKeybindingRestore`]. Set only by a restore
+    /// and cleared by the frontend on the next start; backups leave it out.
+    #[serde(default, with = "lenient", skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(as = "Option<PendingKeybindingRestore>", optional))]
+    pub pending_keybinding_restore: Option<PendingKeybindingRestore>,
     /// Forward-compatibility catch-all (#2311).
     ///
     /// Preserves any field the frontend `AppSettings` interface
@@ -1088,6 +1111,7 @@ impl Default for AppSettings {
             serial_device_memory: None,
             favorites_order: None,
             last_backup: None,
+            pending_keybinding_restore: None,
             extra: serde_json::Map::new(),
         }
     }
