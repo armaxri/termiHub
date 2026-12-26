@@ -829,6 +829,13 @@ svg.ui-meaning-tone--warning {
   background-color: transparent;
 }
 
+/* Stop in a menu row (#9056): the error colour, as on the toolbar's recording
+   chip, so its small solid square never reads as the text-coloured check box
+   of an on/off row beside it. A disabled row keeps its muted colour. */
+.ui-menu__item:not([data-disabled]) .ui-stop-icon {
+  color: var(--color-error);
+}
+
 .ui-menu__separator {
   height: 1px;
   background-color: var(--border-secondary);

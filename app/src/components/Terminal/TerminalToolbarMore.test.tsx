@@ -213,7 +213,7 @@ describe("TerminalToolbarMore (#5756)", () => {
     // The chip's words, so the menu says what a click does.
     expect(row.textContent).toBe("Stop recording");
     expect(row.getAttribute("data-active")).toBe("true");
-    expect(row.querySelector(".lucide-square")).not.toBeNull();
+    expect(row.querySelector(".lucide-stop")).not.toBeNull();
     await act(async () => row.click());
     expect(p.onToggleRecording).toHaveBeenCalledTimes(1);
   });

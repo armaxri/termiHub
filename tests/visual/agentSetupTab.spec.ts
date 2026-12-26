@@ -218,7 +218,7 @@ for (const win of CAPTURE_WINDOWS) {
         await installAgent(page, "cancelled", "Setup cancelled");
         await expect(page.locator(STRIP)).toHaveAttribute("data-variant", "agent-setup-cancelled");
         await expectSetupTabMarkOpenThenEnded(page, "cancelled");
-        expect(await glyphOf(page, `${STRIP} .ui-pane-notice__icon`)).toBe("lucide-square");
+        expect(await glyphOf(page, `${STRIP} .ui-pane-notice__icon`)).toBe("lucide-stop");
       });
 
       test("reconnecting", async ({ page }) => {

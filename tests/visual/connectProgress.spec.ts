@@ -80,7 +80,7 @@ test("the connect-progress prototype renders every phase in Dark and Light", asy
     const abortButtons = gallery.getByRole("button", { name: "Abort" });
     expect(await abortButtons.count(), `${theme}: Abort buttons`).toBeGreaterThan(0);
     for (const button of await abortButtons.all())
-      await expect(button.locator("svg.lucide-square")).toHaveCount(1);
+      await expect(button.locator("svg.lucide-stop")).toHaveCount(1);
     // A reconnecting card offers Stop reconnecting, like the reconnect strip and
     // the remote desktop overlay, never a first connect's Abort (#8642).
     const retrying = gallery.locator(".ui-connect-progress[data-phase=retrying]");
@@ -89,13 +89,13 @@ test("the connect-progress prototype renders every phase in Dark and Light", asy
     await expect(stopReconnecting, `${theme}: reconnecting offers Stop reconnecting`).toHaveCount(
       1
     );
-    await expect(stopReconnecting.locator("svg.lucide-square")).toHaveCount(1);
+    await expect(stopReconnecting.locator("svg.lucide-stop")).toHaveCount(1);
     await expect(
       retrying.getByRole("button", { name: "Abort" }),
       `${theme}: no Abort while reconnecting`
     ).toHaveCount(0);
     await expect(
-      gallery.locator(".ui-connect-progress[data-phase=aborted] svg.lucide-square"),
+      gallery.locator(".ui-connect-progress[data-phase=aborted] svg.lucide-stop"),
       `${theme}: "Connection aborted" and its stopped stage draw the stop square`
     ).toHaveCount(2);
 

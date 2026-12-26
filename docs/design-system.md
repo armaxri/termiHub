@@ -398,8 +398,10 @@ stage and the box from the root's `data-tone` alone, and `ConnectProgress.tone.g
 fails when the three diverge or a phase is toned on its own.
 
 Stopping a running thing (a session, a service, a monitor, a network tool's run, a recording, an
-automation) draws `StopIcon` (`components/ui/StopIcon.tsx`): a solid square, in every row, menu and
-panel. It is also `MEANING_ICONS.stop` (#8245): Abort, Stop reconnecting, cancelling a transfer and
+automation) draws `StopIcon` (`components/ui/StopIcon.tsx`): a small solid square, about 60% of the
+icon box, in every row, menu and panel. A full-size solid square is as big as a menu's check box and
+reads as a ticked one, so in a menu row Stop also takes `--color-error`, as on the toolbar's
+recording chip (#9056). It is also `MEANING_ICONS.stop` (#8245): Abort, Stop reconnecting, cancelling a transfer and
 the state a stop leaves ("Connection aborted", a stopped run, "Agent setup cancelled", "Will be
 stopped") draw the same square, in a neutral tone, never amber. Only a tab whose process exited by
 itself keeps its own glyph. The "no" sign means only Blocked (held back until you change something)
