@@ -16,9 +16,19 @@ import { moveShortcutDelta } from "@/utils/connectionKeyboardMove";
 import { useAppStore } from "@/store/appStore";
 import { useAgentListLoad } from "@/store/agentListLoad";
 import { RemoteAgentDefinition } from "@/types/connection";
-import { AgentSetupStallLine } from "./AgentSetupStallLine";
+import {
+  AgentSetupStallLine,
+  agentSetupStallText,
+  useAgentSetupStallSteps,
+  type AgentSetupStallStepId,
+} from "./AgentSetupStallLine";
+import { agentListHintText } from "./AgentListEmptyHint";
 import { AgentReasonLine } from "./AgentReasonLine";
-import { agentReasonMenuSteps, agentUpdateRequiredReason } from "./agentFailureReason";
+import {
+  agentReasonMenuSteps,
+  agentUpdateRequiredReason,
+  type AgentFailureStepId,
+} from "./agentFailureReason";
 import "@/components/ServiceListItem/ServiceListItem.css";
 import { useDesktopVersion } from "@/hooks/useDesktopVersion";
 import { AgentUpdateBanner } from "@/components/AgentUpdateBanner";
@@ -30,7 +40,7 @@ import {
   type FocusTarget,
 } from "@/utils/treeRowKeys";
 import { useOpenAfterMenuClose } from "./useOpenAfterMenuClose";
-import { findMatchRange } from "@/utils/searchHighlight";
+import { findMatchRange, noResultsLabel } from "@/utils/searchHighlight";
 import { useAgentReconnectCause } from "@/store/agentReconnectCause";
 import {
   AGENT_ROW_SELECTOR,
@@ -49,7 +59,7 @@ import { useAgentTree } from "./AgentNode/useAgentTree";
 import { AgentHeader } from "./AgentNode/AgentHeader";
 import { AgentNodeDialogs } from "./AgentNode/AgentNodeDialogs";
 import { AgentNodeTree } from "./AgentNode/AgentNodeTree";
-import { AgentNodeIdleHint } from "./AgentNode/AgentNodeIdleHint";
+import { AgentNodeIdleHint, agentIdleHintText } from "./AgentNode/AgentNodeIdleHint";
 import { useAgentNodeData } from "./AgentNode/useAgentNodeData";
 import type { AgentHeaderActions } from "./AgentNode/agentHeaderTypes";
 import { agentRowActionDeed, agentUpdateFlags } from "./AgentNode/agentRowAction";
@@ -283,6 +293,44 @@ export function AgentNode({
 
   // The header's actions: its hover action, its menu, and what the command
   // palette asks the row to do (#8516).
+  // A setup that has gone quiet (#6692): its line under the row, its steps
+  // also in the row's menu (#9354).
+  const stalled =
+    isDisconnected && rowPresentation.action === "installing" && setupElapsed?.stalled
+      ? setupElapsed
+      : null;
+  const stall = useAgentSetupStallSteps(agent.id);
+  // The lines under the row are hidden from assistive tech in the tree, which
+  // owns only tree items (#9338, #9354): the row says them in its description.
+  const hint = agent.isExpanded ? agentTreeHint() : undefined;
+  function agentTreeHint(): string | undefined {
+    if (!treeActive) {
+      return agentIdleHintText({ agent, action: rowPresentation.action, reasonOffersSetup });
+    }
+    if (agentSessions.length > 0) return undefined;
+    if (tree.filter) {
+      return tree.hasFilterMatches ? undefined : noResultsLabel("connections", tree.filter.query);
+    }
+    if (agentDefinitions.length > 0 || agentFolders.length > 0) return undefined;
+    return agentListHintText({ load: listLoad, isReconnecting, updateRequired });
+  }
+  const headerReason =
+    [
+      failureReason?.text,
+      updateReason?.text,
+      stalled ? agentSetupStallText(agent.config.host, stalled.quietFor) : undefined,
+      hint,
+    ]
+      .filter(Boolean)
+      .join(" ") || undefined;
+  // The steps the row's menu adds for the lines under it (#9338, #9354).
+  const reasonSteps = [...agentReasonMenuSteps(failureReason), ...(stalled ? stall.steps : [])];
+  const takeReasonStep = (step: string) => {
+    if (stalled && stall.steps.some((s) => s.id === step)) {
+      stall.onStep(step as AgentSetupStallStepId);
+    } else handleFailureStep(step as AgentFailureStepId);
+  };
+
   const headerActions: AgentHeaderActions = {
     toggleRemoteAgent,
     handleConnect,
@@ -303,7 +351,7 @@ export function AgentNode({
     startRename: () => startRename(agent.id),
     setConfirmingDelete,
     setAllFoldersExpanded: tree.setAllFoldersExpanded,
-    takeReasonStep: handleFailureStep,
+    takeReasonStep,
   };
   const runRequest = useCallback(
     (kind: AgentRowRequestKind) => {
@@ -352,7 +400,7 @@ export function AgentNode({
         reorder={headerReorder}
         onKeyDown={handleHeaderKeyDown}
         details={headerDetails}
-        reason={[failureReason?.text, updateReason?.text].filter(Boolean).join(" ") || undefined}
+        reason={headerReason}
         mark={headerMark}
         agentNameHighlight={agentNameHighlight}
         rename={renaming.fieldFor(agent.id, agent.name)}
@@ -374,7 +422,7 @@ export function AgentNode({
           canMoveUp,
           canMoveDown,
           hasFolders: agentFolders.length > 0,
-          reasonSteps: agentReasonMenuSteps(failureReason),
+          reasonSteps,
         }}
         actions={headerActions}
       />
@@ -388,11 +436,12 @@ export function AgentNode({
         <AgentReasonLine agentId={agent.id} reason={updateReason} onStep={handleUpdateStep} />
       )}
 
-      {isDisconnected && rowPresentation.action === "installing" && setupElapsed?.stalled && (
+      {stalled && (
         <AgentSetupStallLine
           agentId={agent.id}
           host={agent.config.host}
-          quietFor={setupElapsed.quietFor}
+          quietFor={stalled.quietFor}
+          stall={stall}
         />
       )}
 
