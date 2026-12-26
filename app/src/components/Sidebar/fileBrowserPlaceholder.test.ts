@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { ConnectionTypeInfo } from "@/services/api";
 import {
+  fileBrowserPlaceholderDescription,
   fileBrowserPlaceholderTitle,
   resolveFileBrowserPlaceholder,
   type FileBrowserPlaceholderInput,
@@ -75,6 +76,64 @@ describe("resolveFileBrowserPlaceholder (#5299)", () => {
   it("reports unavailable for a remote desktop without a side channel", () => {
     const p = resolveFileBrowserPlaceholder(
       input({ contentType: "remote-desktop", connectionType: "vnc" })
+    );
+    expect(p.kind).toBe("unavailable");
+  });
+
+  it("never reports connecting for a session-less transfer view (#9288)", () => {
+    // A transfer tab is built with connectionType "local" and no session id.
+    const p = resolveFileBrowserPlaceholder(
+      input({ contentType: "transfer-view", connectionType: "local", sessionId: null })
+    );
+    expect(p).toEqual({ kind: "transfer-view" });
+    expect(fileBrowserPlaceholderTitle({ kind: "transfer-view" })).toBe(
+      "This tab's files are in its two panes"
+    );
+  });
+
+  it("offers the remote files of a remote desktop whose route is ready (#9288)", () => {
+    const p = resolveFileBrowserPlaceholder(
+      input({
+        contentType: "remote-desktop",
+        connectionType: "vnc",
+        sessionId: null,
+        remoteDesktopRoute: {
+          status: "ready",
+          channel: { kind: "ssh", host: "tiger-box", user: "arne", sameHost: true },
+          agentId: null,
+          defaultDir: "/home/arne/Desktop",
+        },
+      })
+    );
+    expect(p).toEqual({ kind: "remote-files-ready", host: "tiger-box" });
+    expect(fileBrowserPlaceholderTitle({ kind: "remote-files-ready", host: "tiger-box" })).toBe(
+      "Remote files on tiger-box are ready to browse"
+    );
+  });
+
+  it("gives an unavailable route's own reason for a remote desktop (#9288)", () => {
+    const p = resolveFileBrowserPlaceholder(
+      input({
+        contentType: "remote-desktop",
+        connectionType: "vnc",
+        remoteDesktopRoute: { status: "unavailable", reason: "viewOnly" },
+      })
+    );
+    expect(p).toEqual({ kind: "remote-files-unavailable", reason: "viewOnly" });
+    if (p.kind !== "remote-files-unavailable") return;
+    expect(fileBrowserPlaceholderTitle(p)).toBe("File transfer isn't available here");
+    expect(fileBrowserPlaceholderDescription(p)).toBe(
+      "View-only session — files can't be sent to the remote host."
+    );
+  });
+
+  it("keeps the no-file-system line while a remote desktop's route resolves", () => {
+    const p = resolveFileBrowserPlaceholder(
+      input({
+        contentType: "remote-desktop",
+        connectionType: "vnc",
+        remoteDesktopRoute: { status: "resolving" },
+      })
     );
     expect(p.kind).toBe("unavailable");
   });

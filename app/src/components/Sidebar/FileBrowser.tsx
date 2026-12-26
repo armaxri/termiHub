@@ -16,6 +16,7 @@ import {
   Scissors,
   ClipboardPaste,
   FolderInput,
+  Columns2,
 } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { useAppStore, getActiveTab } from "@/store/appStore";
@@ -34,6 +35,7 @@ import {
   Spinner,
   EmptyState,
   SidebarEmptyState,
+  Button,
   toast,
   ContextMenuContent,
   ContextMenuRoot,
@@ -75,8 +77,10 @@ import { useFileDelete } from "@/hooks/useFileDelete";
 import { trashName } from "@/utils/fileTrash";
 import {
   FILE_BROWSER_PURPOSE,
+  fileBrowserPlaceholderDescription,
   fileBrowserPlaceholderTitle,
   resolveFileBrowserPlaceholder,
+  type FileBrowserStatusPlaceholder,
 } from "./fileBrowserPlaceholder";
 import { PermissionsDialog } from "./PermissionsDialog";
 import { OwnerDialog } from "./OwnerDialog";
@@ -132,6 +136,11 @@ import { OpenTerminalHereMenuItem } from "./OpenTerminalHereMenuItem";
 import { useOpenTerminalHere } from "./openTerminalHere";
 import { useRemoteDesktopBrowseStore } from "@/store/remoteDesktopBrowseStore";
 import { RemoteDesktopBrowseRoute } from "@/components/RemoteDesktop/RemoteDesktopBrowseRoute";
+import { openRemoteDesktopBrowser } from "@/components/RemoteDesktop/browseRemoteFiles";
+import {
+  remoteDesktopFileRoute,
+  useRemoteDesktopFileRouteStore,
+} from "@/store/remoteDesktopFileRouteStore";
 import "./FileBrowser.css";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { useElementWidth } from "@/hooks/useElementWidth";
@@ -787,6 +796,10 @@ function useFileBrowserSync() {
     activeTabId ? (s.sources[activeTabId] ?? null) : null
   );
   const remoteDesktopSessionId = remoteDesktopSource?.sessionId ?? null;
+  // The tab's file route, for the empty state's "Browse remote files" (#9288).
+  const remoteDesktopRoute = useRemoteDesktopFileRouteStore((s) =>
+    remoteDesktopFileRoute(s.routes, activeTabId)
+  );
 
   // Extract the WSL distro name (if any) from the active tab's shell type
   const activeTabConfigForShell = activeTab?.config;
@@ -1103,8 +1116,10 @@ function useFileBrowserSync() {
           : !!fileBrowserEnabled,
       connectionTypes,
       agentTypeInfo,
+      remoteDesktopRoute: remoteDesktopRoute?.files ?? null,
     });
   }, [
+    remoteDesktopRoute,
     activeTab,
     activeTabContentType,
     activeTabConnectionType,
@@ -1114,6 +1129,14 @@ function useFileBrowserSync() {
     connectionTypes,
   ]);
 
+  // "Browse remote files" from the empty state: the same call as the toolbar's
+  // Files popover, on the tab's own session (#9288).
+  const remoteRouteSessionId = remoteDesktopRoute?.sessionId ?? null;
+  const browseRemoteFiles = useCallback(() => {
+    if (!activeTabId || !remoteRouteSessionId) return;
+    void openRemoteDesktopBrowser(activeTabId, remoteRouteSessionId);
+  }, [activeTabId, remoteRouteSessionId]);
+
   return {
     navigateToCwd,
     cwdTarget,
@@ -1122,12 +1145,35 @@ function useFileBrowserSync() {
     canCd,
     placeholder,
     reveal,
+    browseRemoteFiles,
   };
 }
 
+/** Props for {@link FileBrowserStatusIcon}. */
+interface FileBrowserStatusIconProps {
+  placeholder: FileBrowserStatusPlaceholder;
+}
+
+/** The icon of a status placeholder: the transfer view's own, else "no browser". */
+function FileBrowserStatusIcon({ placeholder }: FileBrowserStatusIconProps) {
+  if (placeholder.kind === "transfer-view") return <Columns2 size={ICON_SIZE.md} aria-hidden />;
+  if (placeholder.kind === "remote-files-ready") {
+    return <FolderOpen size={ICON_SIZE.md} aria-hidden />;
+  }
+  return <MonitorOff size={ICON_SIZE.md} aria-hidden />;
+}
+
 export function FileBrowser() {
-  const { navigateToCwd, cwdTarget, cwdUnavailable, cdToCurrentPath, canCd, placeholder, reveal } =
-    useFileBrowserSync();
+  const {
+    navigateToCwd,
+    cwdTarget,
+    cwdUnavailable,
+    cdToCurrentPath,
+    canCd,
+    placeholder,
+    reveal,
+    browseRemoteFiles,
+  } = useFileBrowserSync();
   // The refresh spinner is static under reduced motion (#4039); the refresh
   // button then carries a steady "Refreshing…" label instead.
   const reducedMotion = usePrefersReducedMotion();
@@ -2046,8 +2092,22 @@ export function FileBrowser() {
           />
         ) : (
           <EmptyState
-            icon={<MonitorOff size={ICON_SIZE.md} aria-hidden />}
+            icon={<FileBrowserStatusIcon placeholder={placeholder} />}
             title={fileBrowserPlaceholderTitle(placeholder)}
+            description={fileBrowserPlaceholderDescription(placeholder)}
+            action={
+              placeholder.kind === "remote-files-ready" ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  icon={<FolderOpen size={ICON_SIZE.sm} />}
+                  onClick={browseRemoteFiles}
+                  data-testid="file-browser-placeholder-browse-remote"
+                >
+                  Browse remote files
+                </Button>
+              ) : undefined
+            }
             data-testid="file-browser-placeholder"
           />
         )}
