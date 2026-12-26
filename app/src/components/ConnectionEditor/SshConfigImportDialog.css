@@ -75,3 +75,8 @@
 .ssh-config-import__row-head .ui-chip__icon {
   color: var(--color-warning);
 }
+
+/* The shared host search (#9360), shown above a long host list. */
+.ssh-config-import__search {
+  margin-bottom: var(--spacing-sm);
+}
