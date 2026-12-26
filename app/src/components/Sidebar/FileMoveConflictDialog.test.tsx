@@ -502,7 +502,7 @@ describe("FileMoveConflictDialog merge count and blocked moves (#9154)", () => {
     expect(title()).toBe("Can’t move onto the folder “projects”");
     expect(dialog().textContent).toContain("can’t replace or merge into a folder");
     expect(dialog().textContent).not.toMatch(/Replace it\?|Move and replace/);
-    expect(confirm().disabled).toBe(true);
+    expect(confirm().getAttribute("aria-disabled")).toBe("true");
     expect(isDanger()).toBe(false);
     expect(
       dialog().querySelector('[data-testid="file-move-conflict-confirm-reason"]')?.textContent
@@ -512,6 +512,6 @@ describe("FileMoveConflictDialog merge count and blocked moves (#9154)", () => {
   it("says a rename onto an existing folder can't be done", () => {
     show({ ...upload, verb: "Rename", keepBothName: null, mergesFolder: undefined, blocked: true });
     expect(title()).toBe("Can’t rename onto the folder “projects”");
-    expect(confirm().disabled).toBe(true);
+    expect(confirm().getAttribute("aria-disabled")).toBe("true");
   });
 });

@@ -2011,11 +2011,10 @@ label[data-disabled] {
   color: var(--text-secondary);
 }
 
-/* Why a ConfirmDialog choice is off, said under the body (#8365). */
-.ui-confirm__disabled-reason {
-  margin: var(--spacing-md) 0 0;
-  color: var(--text-secondary);
-  font-size: var(--font-size-sm);
+/* Why a ConfirmDialog action is off (#8365, #9023): one line each in the
+   footer's foot-note, the reason's one place for every kind of action. */
+.ui-confirm__off-reason {
+  display: block;
 }
 
 /* A name in a ConfirmDialog title or message (ConfirmName, #8365): one line,
