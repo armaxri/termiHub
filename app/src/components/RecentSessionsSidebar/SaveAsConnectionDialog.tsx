@@ -16,6 +16,7 @@ import {
 import { IconPickerDialog } from "@/components/ConnectionEditor/IconPickerDialog";
 import { IconByName } from "@/utils/connectionIcons";
 import { storeCredential } from "@/services/api";
+import { useAppStore } from "@/store/appStore";
 import type { ConnectionFolder, SavedConnection } from "@/types/connection";
 import type { ConnectionConfig } from "@/types/terminal";
 import type { SessionHistoryEntry } from "@/types/sessionHistory";
@@ -92,6 +93,7 @@ export function SaveAsConnectionDialog({
   // Active store, no choice yet, or storage off by choice: the shared row.
   const saveRowState = useSaveSecretRowState();
   const { saveable } = saveRowState;
+  const updateConnection = useAppStore((s) => s.updateConnection);
 
   const [name, setName] = useState("");
   const [folderId, setFolderId] = useState(NO_FOLDER);
@@ -147,7 +149,8 @@ export function SaveAsConnectionDialog({
     if (showPort && port !== "") newInner.port = port;
     if (showUsername) newInner.username = username.trim();
     if (showAuth) newInner.authMethod = authMethod;
-    const keepSecret = saveable && savePassword;
+    // The flag only ever claims a password that is being kept (#9016).
+    const keepSecret = saveable && savePassword && password.trim() !== "";
     if (keepSecret) newInner.savePassword = true;
 
     const config: ConnectionConfig = { ...entry.config, config: newInner };
@@ -164,15 +167,24 @@ export function SaveAsConnectionDialog({
 
     // The secret is kept once the connection is saved; with no storage chosen
     // yet, this is when termiHub asks where to keep it (#5867, #9016). A store
-    // failure leaves the connection saved: its next connect asks again.
-    if (keepSecret && password.trim() !== "") {
+    // failure or a declined chooser leaves the connection saved, with its
+    // "Save credentials" flag turned back off so it never claims a password
+    // that is not there; its next connect asks again.
+    if (keepSecret) {
       const credentialType = authMethod === "key" ? "key_passphrase" : "password";
+      let stored = false;
       try {
-        await saveAfterStorageChoice(() =>
+        stored = await saveAfterStorageChoice(() =>
           storeCredential(connection.id, credentialType, password)
         );
       } catch (err) {
         toast.failure({ title: `Couldn't save password`, reason: err });
+      }
+      if (!stored) {
+        await updateConnection({
+          ...connection,
+          config: { ...config, config: { ...newInner, savePassword: false } },
+        });
       }
     }
   };
