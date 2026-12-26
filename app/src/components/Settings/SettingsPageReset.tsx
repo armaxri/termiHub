@@ -25,7 +25,7 @@ function countOf(n: number, noun: string): string {
 }
 
 /**
- * The toast and announcement after resetting `count` settings and `shortcuts`
+ * The toast (or, without Undo, the announcement) after resetting `count` settings and `shortcuts`
  * shortcuts of the page `label`.
  */
 export function pageResetMessage(label: string, count: number, shortcuts = 0): string {
@@ -91,7 +91,9 @@ export function SettingsPageReset({
         : next;
     });
     const message = pageResetMessage(label, ids.length, shortcutActions.length);
-    announce(message, "polite");
+    // The Undo toast is itself a live region, so it speaks the message; an
+    // announcement too would say it twice (#9025). Announce only without one.
+    if (!api || !before) announce(message, "polite");
     if (api && before) {
       const undo = resetUndoPatch(ids, before);
       showUndoToast(message, {
