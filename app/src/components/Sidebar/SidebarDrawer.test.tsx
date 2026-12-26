@@ -2,7 +2,8 @@
  * The sidebar as a drawer over the terminal in a narrow window (#8770): an
  * activity-bar item opens it and moves focus in, the same item, Escape or a
  * click outside closes it, Escape hands focus back to the item, and the user's
- * `sidebarCollapsed` is never written.
+ * `sidebarCollapsed` is never written. Like any overlay it also closes when
+ * focus leaves it or a tab opens from it, but not for its own menus (#9024).
  *
  * The real activity bar drives a stand-in sidebar (the views' content is not
  * what is tested here) inside an `.app` root beside a stand-in terminal.
@@ -14,6 +15,7 @@ import { useAppStore } from "@/store/appStore";
 import { sidebarShown } from "@/store/slices/uiChromeSlice";
 import { withTooltip } from "@/test/tooltip";
 import { ActivityBar } from "@/components/ActivityBar/ActivityBar";
+import { cycleLandmarkFocus } from "@/services/landmarkFocus";
 import { SidebarDrawer } from "./SidebarDrawer";
 
 vi.mock("@/components/OpenConnections/OpenConnectionsModal", () => ({
@@ -31,6 +33,18 @@ vi.mock("./Sidebar", async () => {
       return (
         <aside className="sidebar" data-testid="sidebar" data-view={view} style={{ width }}>
           <input aria-label={`${view} filter`} data-testid="sidebar-filter" />
+          <button
+            type="button"
+            data-testid="sidebar-row"
+            onKeyDown={(e) => {
+              if (e.key !== "Enter") return;
+              // A connection row: opens a tab and hands focus to its terminal.
+              store.getState().addTab("Local", "local");
+              document.querySelector<HTMLElement>("[data-testid='terminal']")?.focus();
+            }}
+          >
+            Local
+          </button>
         </aside>
       );
     },
@@ -202,5 +216,76 @@ describe("SidebarDrawer (#8770)", () => {
     tip.remove();
     filter.removeEventListener("keydown", consume);
     expect(drawer()).toBeNull();
+  });
+});
+
+describe("SidebarDrawer closes when focus leaves it (#9024)", () => {
+  /** Open the connections drawer with focus inside it. */
+  async function openDrawer() {
+    click(item("connections"));
+    await settle();
+    expect(drawer()).not.toBeNull();
+  }
+
+  it("closes when Enter on a connection row opens its terminal", async () => {
+    await openDrawer();
+    const row = byTestId("sidebar-row")!;
+    act(() => row.focus());
+    act(() => {
+      row.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    expect(drawer()).toBeNull();
+    expect(document.activeElement).toBe(byTestId("terminal"));
+    expectCollapsedNeverWritten();
+  });
+
+  it("closes when a tab opens from it even before focus moves", async () => {
+    await openDrawer();
+    act(() => {
+      useAppStore.getState().addTab("Local", "local");
+    });
+    expect(drawer()).toBeNull();
+  });
+
+  it("closes when F6 moves focus out to the terminal area", async () => {
+    await openDrawer();
+    act(() => {
+      cycleLandmarkFocus(1);
+    });
+    expect(drawer()).toBeNull();
+    expect(byTestId("terminal")!.closest("main")!.contains(document.activeElement)).toBe(true);
+  });
+
+  it("closes when Tab moves focus out to the terminal", async () => {
+    await openDrawer();
+    const terminal = byTestId("terminal")!;
+    // Tab's default action: the browser moves focus to the next control.
+    act(() => terminal.focus());
+    expect(drawer()).toBeNull();
+    expect(document.activeElement).toBe(terminal);
+  });
+
+  it("stays open while focus is in a menu it opened, portaled outside the app", async () => {
+    await openDrawer();
+    const menu = document.createElement("div");
+    menu.setAttribute("role", "menu");
+    const menuItem = document.createElement("div");
+    menuItem.setAttribute("role", "menuitem");
+    menuItem.tabIndex = -1;
+    menu.appendChild(menuItem);
+    document.body.appendChild(menu);
+    act(() => menuItem.focus());
+    expect(drawer()).not.toBeNull();
+    // The menu closing hands focus back into the drawer: still open.
+    act(() => byTestId("sidebar-row")!.focus());
+    menu.remove();
+    expect(drawer()).not.toBeNull();
+  });
+
+  it("stays open when focus moves within it", async () => {
+    await openDrawer();
+    act(() => byTestId("sidebar-row")!.focus());
+    act(() => byTestId("sidebar-filter")!.focus());
+    expect(drawer()).not.toBeNull();
   });
 });
