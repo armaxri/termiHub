@@ -378,12 +378,13 @@ macOS and Windows. Each skip reason has a capped fragment in
 `tests/system/skip-allowlist.d/` (`5176-*.json`), so one more suite skipping for
 that reason fails the lane:
 
-| Suite(s)                                                                                                            | Why                                                                                                                                            |
-| ------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `test_telnet.py`, `test_ftp_file_browser_live.py`, `test_vnc_file_transfer.py`, the VeNCrypt suite of `test_vnc.py` | need a telnet daemon, the `ftp-server` container, or Xvfb-backed VNC servers                                                                   |
-| `test_ssh_kbd_interactive.py`, X11 suites                                                                           | fixture-specific servers: a two-factor PAM module, X11 forwarding                                                                              |
-| `test_editor_permissions_live.py` (Windows only)                                                                    | fixture-specific servers: sudo/no-sudo hosts with a root-owned file                                                                            |
-| `test_network_tools_agent_live.py`                                                                                  | on the native target the agent host is this computer, so "the agent's sockets, not this computer's" cannot be told apart (its own skip reason) |
+| Suite(s)                                                                                                            | Why                                                                                                                                                |
+| ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `test_telnet.py`, `test_ftp_file_browser_live.py`, `test_vnc_file_transfer.py`, the VeNCrypt suite of `test_vnc.py` | need a telnet daemon, the `ftp-server` container, or Xvfb-backed VNC servers                                                                       |
+| `test_ssh_kbd_interactive.py`, X11 suites                                                                           | fixture-specific servers: a two-factor PAM module, X11 forwarding                                                                                  |
+| `test_editor_permissions_live.py` (Windows only)                                                                    | fixture-specific servers: sudo/no-sudo hosts with a root-owned file                                                                                |
+| `test_network_tools_agent_live.py`                                                                                  | on the native target the agent host is this computer, so "the agent's sockets, not this computer's" cannot be told apart (its own skip reason)     |
+| `test_agent_service_free_port_live.py`                                                                              | the suite holds its port, host keys and SSH key in the agent container; on the native target the agent host is this computer (its own skip reason) |
 
 The render, status-bar, resize, reconnect and Tight JPEG suites of
 `test_vnc.py` do run on macOS and Windows: their `vnc_server_fixtures`

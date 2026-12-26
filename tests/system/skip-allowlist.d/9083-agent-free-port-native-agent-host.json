@@ -1,0 +1,10 @@
+{
+  "reason": "^the native sshd's agent host is this computer: the agent free-port suite holds its port in the agent container$",
+  "nodeid": "test_agent_service_free_port_live\\.py",
+  "lanes": ["bulk-macos", "bulk-windows"],
+  "why": "#9083 holds a port, trusts host keys and copies a key in the deployed-agent container, then drives Use <port> on an agent service there. On the macOS and Windows lanes the deployed agent runs on the native sshd fixture, which is this computer; the Linux lane runs it against the agent container.",
+  "max_skips": {
+    "bulk-macos": 2,
+    "bulk-windows": 2
+  }
+}
