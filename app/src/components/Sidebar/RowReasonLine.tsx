@@ -66,13 +66,64 @@ function ReasonText({ reason }: { reason: RowReason }) {
   );
 }
 
+/** Props for {@link RowReasonSteps}. */
+export interface RowReasonStepsProps<Id extends string> {
+  steps: readonly RowReasonStep<Id>[];
+  /** Take one of the steps. */
+  onStep: (step: Id) => void;
+  /** The steps' wrapper's test id. */
+  testId?: string;
+  /** A step button's test id. */
+  stepTestId: (step: Id) => string;
+  /** Whether Tab reaches the steps (#8593). Default `true`. */
+  tabbable?: boolean;
+}
+
+/**
+ * A sidebar line's next steps (#6526): padded buttons on their own line,
+ * apart from each other with a "·", so two of them never read as one link.
+ * Each step wraps whole, its "·" before it, so a line never ends in a "·"
+ * (#9019). Each line's first "·" hangs left of the line's indent, where the
+ * line cuts it off, so a wrapped line never starts with one either (#9167);
+ * the first step holds an empty box of the "·"'s width in its place (CSS). One implementation for
+ * every row that offers steps: agents, services, plugins and a stalled setup.
+ */
+export function RowReasonSteps<Id extends string>({
+  steps,
+  onStep,
+  testId,
+  stepTestId,
+  tabbable = true,
+}: RowReasonStepsProps<Id>) {
+  return (
+    <span className="agent-node__steps" data-testid={testId}>
+      {steps.map((step, index) => (
+        <span key={step.id} className="service-row__step">
+          {index > 0 && (
+            <span className="agent-node__step-sep" aria-hidden="true">
+              ·
+            </span>
+          )}
+          <button
+            type="button"
+            className="service-row__next"
+            onClick={() => onStep(step.id)}
+            tabIndex={tabbable ? undefined : -1}
+            data-testid={stepTestId(step.id)}
+          >
+            {step.label}
+          </button>
+        </span>
+      ))}
+    </span>
+  );
+}
+
 /**
  * The one failed-row line of the sidebar (#6160, #8333): why a row failed,
  * readable without hovering, under the row. A failed agent's connect and a
- * failed or stopped HTTP monitor say it the same way. Its next steps sit on
- * their own line under the sentence, as padded buttons apart from each other
- * with a "·", so two of them never read as one link (#6526). Each step wraps
- * whole, its "·" with it, so a line never ends in a "·" (#9019).
+ * failed or stopped HTTP monitor say it the same way. Its next steps
+ * ({@link RowReasonSteps}) sit on their own line under the sentence.
  */
 export function RowReasonLine<Id extends string>({
   reason,
@@ -90,26 +141,13 @@ export function RowReasonLine<Id extends string>({
     >
       <ReasonText reason={reason} />
       {reason.steps.length > 0 && (
-        <span className="agent-node__steps" data-testid={stepsTestId}>
-          {reason.steps.map((step, index) => (
-            <span key={step.id} className="service-row__step">
-              {index > 0 && (
-                <span className="agent-node__step-sep" aria-hidden="true">
-                  ·
-                </span>
-              )}
-              <button
-                type="button"
-                className="service-row__next"
-                onClick={() => onStep(step.id)}
-                tabIndex={tabbable ? undefined : -1}
-                data-testid={stepTestId(step.id)}
-              >
-                {step.label}
-              </button>
-            </span>
-          ))}
-        </span>
+        <RowReasonSteps
+          steps={reason.steps}
+          onStep={onStep}
+          testId={stepsTestId}
+          stepTestId={stepTestId}
+          tabbable={tabbable}
+        />
       )}
     </p>
   );

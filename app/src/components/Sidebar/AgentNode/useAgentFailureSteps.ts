@@ -2,7 +2,11 @@ import { useCallback, useMemo } from "react";
 import { useAppStore } from "@/store/appStore";
 import { RemoteAgentDefinition } from "@/types/connection";
 import { classifyAgentError } from "@/utils/classifyAgentError";
-import { agentFailureReason, type AgentFailureStepId } from "../agentFailureReason";
+import {
+  agentDropReason,
+  agentFailureReason,
+  type AgentFailureStepId,
+} from "../agentFailureReason";
 import { copyCommand } from "@/components/Terminal/ConnectFailure";
 import { focusRequestForFailure } from "@/utils/connectFailureActions";
 import { type AgentConnection } from "./useAgentConnection";
@@ -30,9 +34,13 @@ export function useAgentFailureSteps(agent: RemoteAgentDefinition, connection: A
     () => connectionError ?? (agent.lastError ? classifyAgentError(agent.lastError) : null),
     [connectionError, agent.lastError]
   );
-  const failureReason =
-    failedError && (rowPresentation.action === "reconnect" || rowPresentation.action === "setup")
+  // A drop with no error still says it was lost, with Reconnect (#9167).
+  const failureReason = failedError
+    ? rowPresentation.action === "reconnect" || rowPresentation.action === "setup"
       ? agentFailureReason(failedError, agent.config.host)
+      : null
+    : rowPresentation.tone === "disconnected"
+      ? agentDropReason(agent.config.host)
       : null;
   // The reason line's "Set up agent" is the row's one Set up action; the icon
   // stands in only when no reason line offers it (#6721).
@@ -56,6 +64,10 @@ export function useAgentFailureSteps(agent: RemoteAgentDefinition, connection: A
   const handleFailureStep = useCallback(
     (step: AgentFailureStepId) => {
       switch (step) {
+        // The header's Reconnect, one deed (#9167).
+        case "reconnect":
+          void handleConnect();
+          return;
         case "edit":
           handleEditForFailure();
           return;

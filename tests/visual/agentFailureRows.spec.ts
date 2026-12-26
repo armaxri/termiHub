@@ -64,6 +64,55 @@ const NOT_INSTALLED_ERRORS = {
   "agent-edge": "[thub-code:agent_missing] termihub-agent: not found",
 };
 
+/** One reason line's steps as the eye reads them (#9167). */
+interface StepLayout {
+  /** The step labels, per line. */
+  lines: string[][];
+  /** Per line: whether its first step's "·" shows (it must not). */
+  leadingSepShows: boolean[];
+  /** Whether every "·" between two steps on one line shows (it must). */
+  innerSepsShow: boolean;
+  /** Per line: how far its first step's text starts from the indent, in px. */
+  textFromIndent: number[];
+}
+
+/**
+ * Where a reason line's steps sit: grouped by line, whether each line's first
+ * "·" is visible (the line cuts it off left of its indent), and where its text
+ * starts against the reason's indent.
+ */
+async function stepLayout(page: Page, stepsTestId: string): Promise<StepLayout> {
+  return page.locator(id(stepsTestId)).evaluate((steps) => {
+    const p = steps.closest("p")!;
+    const indent = p.getBoundingClientRect().left + parseFloat(getComputedStyle(p).paddingLeft);
+    const items = Array.from(steps.children).map((step) => {
+      const button = step.querySelector("button")!;
+      // The first step has no "·", only an empty box in its place. A "·" the
+      // line cuts off is not hit at its centre either: the clip hides it.
+      const sep = step.querySelector(".agent-node__step-sep");
+      const b = button.getBoundingClientRect();
+      const s = sep?.getBoundingClientRect();
+      const hit = s
+        ? document.elementFromPoint((s.left + s.right) / 2, (s.top + s.bottom) / 2)
+        : null;
+      return {
+        label: button.textContent ?? "",
+        top: Math.round(b.top),
+        textLeft: b.left + parseFloat(getComputedStyle(button).paddingLeft),
+        sepShows: !!sep && !!hit && sep.contains(hit),
+      };
+    });
+    const tops = [...new Set(items.map((i) => i.top))].sort((a, b) => a - b);
+    const byLine = tops.map((top) => items.filter((i) => i.top === top));
+    return {
+      lines: byLine.map((line) => line.map((i) => i.label)),
+      leadingSepShows: byLine.map((line) => line[0].sepShows),
+      innerSepsShow: byLine.every((line) => line.slice(1).every((i) => i.sepShows)),
+      textFromIndent: byLine.map((line) => Math.round(line[0].textLeft - indent)),
+    };
+  });
+}
+
 async function settle(page: Page): Promise<void> {
   await page.evaluate(
     () =>
@@ -147,6 +196,34 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("agent-reason-step-copy-command-agent-down"))).toHaveText(
           "Copy start command"
         );
+        // A timeout is what trying again usually fixes: Reconnect leads (#9167),
+        // the rule a service row's Retry follows. Edit and Ping follow it.
+        const edge = await stepLayout(page, "agent-reason-steps-agent-edge");
+        expect(edge.lines.flat()).toEqual([
+          "Reconnect",
+          "Edit remote agent",
+          "Ping host",
+          "Show error",
+        ]);
+        // Starting the SSH agent fixes it: no Reconnect, three steps.
+        const down = await stepLayout(page, "agent-reason-steps-agent-down");
+        expect(down.lines.flat()).toEqual([
+          "Copy start command",
+          "Edit remote agent",
+          "Show error",
+        ]);
+        // At 800x600 the four steps wrap: Reconnect stays first on the first line.
+        expect(edge.lines[0][0]).toBe("Reconnect");
+        // However they wrap, no line starts with a "·", and each line's text
+        // starts at the reason's indent (#9019, #9167).
+        for (const layout of [edge, down]) {
+          expect(
+            layout.leadingSepShows.every((shows) => !shows),
+            JSON.stringify(layout)
+          ).toBe(true);
+          expect(layout.innerSepsShow, JSON.stringify(layout)).toBe(true);
+          for (const from of layout.textFromIndent) expect(Math.abs(from)).toBeLessThanOrEqual(1);
+        }
         await shot(page, "rows", id("sidebar"));
       });
 
