@@ -281,4 +281,76 @@ mod tests {
         };
         assert_eq!(keys(&listed)[1..], keys(&unreadable)[2..]);
     }
+
+    /// A field by key, in whichever group the editor skeleton put it.
+    fn field<'a>(schema: &'a SettingsSchema, key: &str) -> &'a SettingsField {
+        schema
+            .groups
+            .iter()
+            .flat_map(|g| g.fields.iter())
+            .find(|f| f.key == key)
+            .unwrap_or_else(|| panic!("WSL schema has a `{key}` field"))
+    }
+
+    #[test]
+    fn distribution_is_required() {
+        let schema = settings_schema(&["Ubuntu".to_string()]);
+        assert!(field(&schema, "distribution").required);
+    }
+
+    #[test]
+    fn starting_directory_is_optional_and_literal() {
+        let schema = settings_schema(&["Ubuntu".to_string()]);
+        let f = field(&schema, "startingDirectory");
+        assert!(!f.required);
+        // WSL values are literal: the connect path never expands them, and
+        // host-side expansion would corrupt Linux paths.
+        assert!(!f.supports_tilde_expansion);
+        assert!(!f.supports_env_expansion);
+    }
+
+    #[test]
+    fn no_field_advertises_expansion() {
+        // Regression guard for the literal-path contract, over every group
+        // (see `docs/architecture/core.md#wsl-settings-are-literal`).
+        let listed = settings_schema(&["Ubuntu".to_string()]);
+        let unreadable = settings_schema_for(&WslDistroList::Unreadable("x".to_string()));
+        for schema in [&listed, &unreadable] {
+            for f in schema.groups.iter().flat_map(|g| g.fields.iter()) {
+                assert!(
+                    !f.supports_env_expansion,
+                    "WSL field `{}` must not advertise env expansion",
+                    f.key
+                );
+                assert!(
+                    !f.supports_tilde_expansion,
+                    "WSL field `{}` must not advertise tilde expansion",
+                    f.key
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn shell_hook_is_opt_in() {
+        // #5013: nothing is typed into a WSL shell unless the user opts in.
+        let schema = settings_schema(&["Ubuntu".to_string()]);
+        let hook = field(&schema, "shellIntegration");
+        assert_eq!(hook.default, Some(serde_json::json!(false)));
+        assert_eq!(hook.label, "Command marks (shell hook)");
+    }
+
+    #[test]
+    fn initial_command_is_optional() {
+        let schema = settings_schema(&["Ubuntu".to_string()]);
+        assert!(!field(&schema, "initialCommand").required);
+    }
+
+    #[test]
+    fn env_is_an_optional_key_value_list() {
+        let schema = settings_schema(&["Ubuntu".to_string()]);
+        let env = field(&schema, "env");
+        assert!(matches!(env.field_type, FieldType::KeyValueList));
+        assert!(!env.required);
+    }
 }
