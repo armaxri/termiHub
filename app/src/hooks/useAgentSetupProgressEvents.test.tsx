@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { useAgentSetupStatus } from "@/store/agentSetupStatus";
+import { useAppStore } from "@/store/appStore";
 import { useAgentSetupProgressEvents } from "./useAgentSetupProgressEvents";
 import {
   forgetBackgroundSetupToast,
@@ -30,6 +31,7 @@ const toastMock = vi.hoisted(() => ({
   failure: vi.fn(),
   info: vi.fn(),
   loading: vi.fn(),
+  dismiss: vi.fn(),
 }));
 vi.mock("@/components/ui", () => ({ toast: toastMock }));
 
@@ -42,6 +44,8 @@ describe("useAgentSetupProgressEvents (#5906)", () => {
   beforeEach(() => {
     progressCallback = null;
     useAgentSetupStatus.setState({ phases: {}, tabs: {} });
+    // The setup's row is off screen: another sidebar view shows (#9169).
+    useAppStore.setState({ sidebarView: "services", sidebarCollapsed: false });
   });
 
   it("folds every agent's setup progress into its phase, app-wide", async () => {
@@ -150,6 +154,45 @@ describe("useAgentSetupProgressEvents (#5906)", () => {
       reason: "No agent build is published for this version",
       details: ["HTTP 404"],
     });
+    act(() => root.unmount());
+  });
+
+  // #9169: a failure the agent's row already says on screen ("Setup failed",
+  // with Set up again) is not said a second time in a toast.
+  it("toasts no failure while the agent's row in Connections shows it (#9169)", async () => {
+    vi.clearAllMocks();
+    useAppStore.setState({ sidebarView: "connections", sidebarCollapsed: false });
+    useAgentSetupStatus.getState().registerSetupTab("t1", {
+      agentId: "a",
+      agentName: "box",
+      sessionId: "s1",
+      reportsExit: false,
+    });
+    const root = createRoot(document.createElement("div"));
+    await act(async () => {
+      root.render(<Probe />);
+      await Promise.resolve();
+    });
+    act(() => progressCallback?.("a", "sent", "Install commands sent", "s1"));
+    act(() => progressCallback?.("a", "failed", "why", "s1"));
+    expect(useAgentSetupStatus.getState().phases.a).toBe("failed");
+    expect(toastMock.failure).not.toHaveBeenCalled();
+    act(() => root.unmount());
+  });
+
+  it("only takes a closed dialog's loading toast down while the row shows (#9169)", async () => {
+    vi.clearAllMocks();
+    forgetBackgroundSetupToast("a");
+    useAppStore.setState({ sidebarView: "connections", sidebarCollapsed: false });
+    const root = createRoot(document.createElement("div"));
+    await act(async () => {
+      root.render(<Probe />);
+      await Promise.resolve();
+    });
+    showBackgroundSetupToast("a", "box");
+    act(() => progressCallback?.("a", "failed", "HTTP 404", null, { failureKind: "notPublished" }));
+    expect(toastMock.failure).not.toHaveBeenCalled();
+    expect(toastMock.dismiss).toHaveBeenCalledWith("agent-setup-a");
     act(() => root.unmount());
   });
 });

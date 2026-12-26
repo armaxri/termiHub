@@ -3,6 +3,7 @@ import { useAgentSetupStatus } from "@/store/agentSetupStatus";
 import { toast } from "@/components/ui";
 import { settleBackgroundSetupToast } from "@/components/Sidebar/agentSetupToast";
 import { setupFailureToast } from "@/components/Sidebar/agentSetupProgress";
+import { outcomeSurfaceShowing } from "@/components/Sidebar/outcomeSurface";
 import type { AgentSetupFailureKind } from "@/types/generated/AgentSetupFailureKind";
 import type { AgentSetupProgress } from "@/types/generated/AgentSetupProgress";
 import { useTauriSubscription } from "./useTauriListener";
@@ -10,9 +11,11 @@ import { useTauriSubscription } from "./useTauriListener";
 /**
  * The steps that report a setup's outcome after its dialog closed: a checked
  * Windows setup's (#5992), and a POSIX setup's `done` once its shell ended and
- * its path is stored (#5518).
+ * its path is stored (#5518). A failure the setup tab or the agent's row shows
+ * on screen is not toasted: its strip says it, with Set up again (#9169).
  */
 function reportOutcome(
+  agentId: string,
   step: string,
   message: string,
   agentName: string,
@@ -22,6 +25,7 @@ function reportOutcome(
     // toast-policy: background — checked on the host after the setup dialog closed
     toast.success(`Agent installed on ${agentName}`);
   } else if (step === "failed") {
+    if (outcomeSurfaceShowing("setup", agentId)) return;
     toast.failure(setupFailureToast(agentName, failureKind, message));
   } else if (step === "unknown") {
     // toast-policy: background — checked on the host after the setup dialog closed
@@ -57,7 +61,7 @@ export function useAgentSetupProgressEvents(): void {
       const tab = Object.values(useAgentSetupStatus.getState().tabs).find(
         (t) => t.agentId === agentId && t.sessionId === sessionId
       );
-      if (tab) reportOutcome(step, message, tab.agentName, failureKind);
+      if (tab) reportOutcome(agentId, step, message, tab.agentName, failureKind);
     },
     "agent_setup"
   );

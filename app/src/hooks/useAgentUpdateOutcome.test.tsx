@@ -22,6 +22,7 @@ const toastMocks = vi.hoisted(() => ({
   error: vi.fn(),
   loading: vi.fn(),
   failure: vi.fn(),
+  dismiss: vi.fn(),
 }));
 
 vi.mock("@/components/ui", async (importOriginal) => {
@@ -138,6 +139,32 @@ describe("useAgentUpdateOutcome (#7126)", () => {
       kind: "rolledBack",
     });
   });
+
+  // #9169: the strip under the agent's row says the rollback, with Set up
+  // agent…; while it shows on screen, no toast repeats it.
+  it.each([
+    ["shows", "connections", 0],
+    ["is off screen", "services", 1],
+  ] as const)(
+    "toasts a rollback only when the refused strip is off screen: it %s",
+    (_label, sidebarView, toasts) => {
+      act(() => {
+        useAppStore.setState({ sidebarView, sidebarCollapsed: false });
+        useAppStore.getState().setAgentUpdateAvailable(AGENT_ID, {
+          currentVersion: "0.3.0",
+          availableVersion: "0.4.0",
+          staged: true,
+        });
+      });
+      agentOn("connected", "0.3.0");
+      wait("applying");
+      agentOn("disconnected");
+      agentOn("connected", "0.3.0");
+      expect(useAppStore.getState().agentUpdatesRefused[AGENT_ID]?.kind).toBe("rolledBack");
+      expect(toastMocks.failure).toHaveBeenCalledTimes(toasts);
+      if (toasts === 0) expect(toastMocks.dismiss).toHaveBeenCalledWith(TOAST_ID);
+    }
+  );
 
   it("gives up on a restart that never comes back", () => {
     agentOn("connected", "0.3.0");

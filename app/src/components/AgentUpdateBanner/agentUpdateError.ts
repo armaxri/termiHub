@@ -7,6 +7,7 @@ import { useDiagnosticsDialogStore } from "@/components/Diagnostics/diagnosticsD
 import { t, tf } from "@/i18n/catalog";
 import type { AgentUpdateFailureKind } from "./agentUpdateFailureKind";
 import { quoteName } from "@/utils/joinWords";
+import { outcomeSurfaceShowing } from "@/components/Sidebar/outcomeSurface";
 
 export type { AgentUpdateFailureKind } from "./agentUpdateFailureKind";
 export { AGENT_UPDATE_FAILURE_KINDS } from "./agentUpdateFailureKind";
@@ -397,6 +398,12 @@ export interface AgentUpdateFailureOptions {
   onRetry?: () => void;
   /** Open the agent's setup; offered as "Set up agent…" where that is the next step (#8521). */
   onSetupAgent?: () => void;
+  /**
+   * The agent the update was for. While its update strip shows the refusal on
+   * screen, no toast repeats it (#9169): a toast `id` (a progress toast) is
+   * only taken down.
+   */
+  agentId?: string;
 }
 
 /**
@@ -409,13 +416,19 @@ export interface AgentUpdateFailureOptions {
  * kind whose next step reads the agent's log offers "Export diagnostics…",
  * which bundles it (#7882), beside "Set up agent…" when both apply. Never the async Button's generic
  * "Couldn't complete that action". An info outcome (a downgrade: nothing to
- * do) is a neutral {@link toast.info} with its sentence and next step.
+ * do) is a neutral {@link toast.info} with its sentence and next step. With
+ * `agentId`, nothing is raised while that agent's update strip shows the
+ * refusal on screen (#9169).
  */
 export function reportAgentUpdateFailure(
   kind: AgentUpdateFailureKind,
   context: AgentUpdateFailureContext,
   options: AgentUpdateFailureOptions
 ): void {
+  if (options.agentId !== undefined && outcomeSurfaceShowing("update", options.agentId)) {
+    if (options.id !== undefined) toast.dismiss(options.id);
+    return;
+  }
   const copy = describeAgentUpdateFailure(kind, context);
   if (agentUpdateOutcomeMeaning(kind) === "info") {
     // toast-policy: explains-outcome — the update did not run: nothing to do
