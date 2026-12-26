@@ -200,9 +200,11 @@ describe("appStore — macro playback slice (#1675)", () => {
           "Stopped in term with 50 % typed. Keys it typed may still be on the command line " +
           "in term. Clear the line before typing there.",
         action: expect.objectContaining({ label: "Show term" }),
-        cancel: expect.objectContaining({ label: "History" }),
+        link: expect.objectContaining({ label: "History" }),
       })
     );
+    // History is a link, never a decline (#9123).
+    expect(vi.mocked(toast.info).mock.calls[0]?.[1]?.cancel).toBeUndefined();
   });
 
   it("says a reconnect is in progress when its terminal drops and reconnects (#9030)", async () => {
@@ -313,7 +315,8 @@ describe("appStore — macro playback slice (#1675)", () => {
       expect.objectContaining({
         description: expect.stringContaining("The terminal stopped accepting input after 0 of 1"),
         action: expect.objectContaining({ label: "Run again…" }),
-        cancel: expect.objectContaining({ label: "History" }),
+        link: expect.objectContaining({ label: "History" }),
+        cancel: undefined,
       })
     );
     expect(useAppStore.getState().macroPlayback).toBeNull();

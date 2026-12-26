@@ -157,12 +157,14 @@ beforeEach(() => {
       id?: string;
       action?: unknown;
       cancel?: unknown;
+      link?: unknown;
     }) =>
       mocks.toast.error(f.title, {
         id: f.id,
         description: [f.reason, f.next].filter(Boolean).join(" ") || undefined,
         ...(f.action ? { action: f.action } : {}),
         ...(f.cancel ? { cancel: f.cancel } : {}),
+        ...(f.link ? { link: f.link } : {}),
       })
   );
   mocks.outputListeners.length = 0;
@@ -487,7 +489,7 @@ describe("runWorkflowOnTarget — refusal toasts (#7164)", () => {
     expect(toast.next).toBe(t("automationHistory.next.attended"));
     expect(toast.id).toBe("automation-wait-refused-wf-wf");
     expect(toast.action.testId).toBe("automation-failed-again");
-    expect(toast.cancel.testId).toBe("automation-failed-history");
+    expect(toast.link.testId).toBe("automation-failed-history");
   });
 
   it("says local programs are off in Settings, and what to turn on", async () => {
@@ -598,7 +600,7 @@ describe("toastRunOutcome", () => {
     const [message, options] = mocks.toast.error.mock.calls[0];
     expect(message).toBe("“wf” failed at step 2 (Run command: make)");
     options.action.onClick();
-    options.cancel.onClick();
+    options.link.onClick();
     window.removeEventListener(EDIT_AUTOMATION_EVENT, listen);
     window.removeEventListener(SHOW_AUTOMATION_RUNS_EVENT, listen);
     expect(asked).toEqual([
@@ -732,8 +734,9 @@ describe("A stop while it types (#6926)", () => {
       "Keys from step 2 may still be on the command line in Terminal. " +
         "Clear the line before typing there."
     );
-    // The tab is not in the layout: nothing to show, so History stays the action.
-    expect(options.action.testId).toBe("automation-failed-history");
+    // The tab is not in the layout: nothing to show, only the History link.
+    expect(options.action).toBeUndefined();
+    expect(options.link.testId).toBe("automation-failed-history");
   });
 
   it("says nothing of the command line when stopped during a wait", async () => {
@@ -797,7 +800,7 @@ describe("toastRunOutcome — keys left on the command line (#6926)", () => {
     expect(options.action).toMatchObject({ label: "Show bash" });
     options.action.onClick();
     expect(show).toHaveBeenCalledTimes(1);
-    expect(options.cancel.testId).toBe("automation-failed-history");
+    expect(options.link.testId).toBe("automation-failed-history");
   });
 
   it("says nothing of the command line when nothing is left, and offers Show and History (#9030)", () => {
@@ -813,6 +816,6 @@ describe("toastRunOutcome — keys left on the command line (#6926)", () => {
     const [, options] = mocks.toast.info.mock.calls[0];
     expect(options.description).not.toContain("command line");
     expect(options.action.testId).toBe("automation-stopped-show");
-    expect(options.cancel.testId).toBe("automation-failed-history");
+    expect(options.link.testId).toBe("automation-failed-history");
   });
 });

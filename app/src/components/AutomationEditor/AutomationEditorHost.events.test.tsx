@@ -46,12 +46,12 @@ describe("the buttons of a failed run's toast", () => {
     vi.restoreAllMocks();
   });
 
-  const press = (id: string, which: "action" | "cancel") =>
+  const press = (id: string, which: "action" | "link") =>
     act(() => failedRunActions(id)[which]?.onClick());
   const editing = () => useAutomationEditor.getState().editing?.automation.id;
 
   it("Edit opens the automation's editor, History its runs", () => {
-    press("a", "cancel");
+    press("a", "link");
     expect(useAppStore.getState().sidebarView).toBe("automations");
     expect(automationSectionOpen("history")).toBe(true);
     expect(useAutomationSections.getState().historyAutomationId).toBe("a");

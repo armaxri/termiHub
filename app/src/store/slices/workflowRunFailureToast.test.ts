@@ -76,8 +76,8 @@ describe("a failed run's toast (#7158)", () => {
     expect(toast.action.testId).toBe("automation-failed-again");
     expect(toast.action.label).toBe("Run again…");
     // Changing the step can fix it too: its editor, at that step, instead of History (#8295).
-    expect(toast.cancel.testId).toBe("automation-failed-edit-step");
-    expect(toast.cancel.label).toBe("Edit step 2");
+    expect(toast.link.testId).toBe("automation-failed-edit-step");
+    expect(toast.link.label).toBe("Edit step 2");
     expect(mocks.toast.error).not.toHaveBeenCalled();
   });
 
@@ -92,7 +92,7 @@ describe("a failed run's toast (#7158)", () => {
     const seen: unknown[] = [];
     const listen = (e: Event) => seen.push((e as CustomEvent).detail);
     window.addEventListener(EDIT_AUTOMATION_EVENT, listen);
-    shown().cancel.onClick();
+    shown().link.onClick();
     window.removeEventListener(EDIT_AUTOMATION_EVENT, listen);
     expect(seen).toEqual([
       {
@@ -141,7 +141,7 @@ describe("a failed run's toast (#7158)", () => {
     const toast = shown();
     expect(toast.action.testId).toBe("automation-failed-edit");
     expect(toast.action.label).toBe("Edit step 2");
-    expect(toast.cancel.testId).toBe("automation-failed-history");
+    expect(toast.link.testId).toBe("automation-failed-history");
   });
 
   it.each<[RunFailure, string]>([
@@ -166,7 +166,7 @@ describe("a failed run's toast (#7158)", () => {
     toastRunOutcome("Deploy", failAt(failure), 2, "t1", AUTOMATION);
     const toast = shown();
     expect(toast.action.testId).toBe(testId);
-    expect(toast.cancel.testId).toBe("automation-failed-history");
+    expect(toast.link.testId).toBe("automation-failed-history");
   });
 
   it("names a failed local process by its program; the command is in the details (#8082)", () => {
@@ -262,7 +262,7 @@ describe("a failed fan-out's summary toast (#7164)", () => {
     expect(toast.next).toBe(t("automationHistory.next.pattern"));
     expect(toast.id).toBe("fan");
     expect(toast.action.testId).toBe("automation-failed-again");
-    expect(toast.cancel.testId).toBe("automation-failed-history");
+    expect(toast.link.testId).toBe("automation-failed-history");
     expect(mocks.toast.error).not.toHaveBeenCalled();
   });
 
@@ -298,7 +298,7 @@ describe("a failed fan-out's summary toast (#7164)", () => {
     );
     const toast = shown();
     expect(toast.action.testId).toBe(testId);
-    expect(toast.cancel.testId).toBe("automation-failed-history");
+    expect(toast.link.testId).toBe("automation-failed-history");
   });
 
   it("offers Edit for a terminal that failed without a kind", () => {
@@ -341,7 +341,7 @@ describe("a failed fan-out's summary toast (#7164)", () => {
     const [again, edit] = mocks.toast.failure.mock.calls.map(([f]) => f);
     again.action.onClick();
     edit.action.onClick();
-    edit.cancel.onClick();
+    edit.link.onClick();
     stops.forEach((stop) => stop());
     expect(seen).toEqual([
       `${RUN_AUTOMATION_AGAIN_EVENT}:verify`,
@@ -354,6 +354,6 @@ describe("a failed fan-out's summary toast (#7164)", () => {
     toastFanoutSummary("Deploy", [{ title: "a", result: failAt(TIMEOUT) }], 1, 0, "fan");
     const toast = shown();
     expect(toast.action).toBeUndefined();
-    expect(toast.cancel).toBeUndefined();
+    expect(toast.link).toBeUndefined();
   });
 });

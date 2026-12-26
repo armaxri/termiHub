@@ -5,13 +5,13 @@
  * square (`glyph: "stopped"`), the glyph the run's row, output panel and
  * History draw for Stopped; says where it stopped, what ran and whether keys
  * are left on the command line (#6926); and offers **Show <terminal>** (one
- * terminal that is still there) and **History**.
+ * terminal that is still there) and the **History** link.
  */
 import { toast, type ToastOptions } from "@/components/ui";
 import type { AutomationStep } from "@/types/generated/AutomationStep";
 import { stepProgress, typedProgress } from "@/utils/runProgress";
 
-import { failedRunActions } from "./automationRunActions";
+import { automationHistoryLink } from "./automationRunActions";
 import { ranBefore, stepWhat } from "./failedRunToast";
 import {
   collapseWorkflowRunOutcome,
@@ -83,7 +83,7 @@ export function stoppedRunToastSpec({
   summary,
 }: Omit<StoppedRunToast, "id">): {
   title: string;
-  options: Pick<ToastOptions, "description" | "action" | "cancel" | "glyph">;
+  options: Pick<ToastOptions, "description" | "action" | "link" | "glyph">;
   keep: boolean;
 } {
   const fanout = summary !== undefined;
@@ -108,7 +108,8 @@ export function stoppedRunToastSpec({
     .filter(Boolean)
     .join(" ");
 
-  const history = automationId ? failedRunActions(automationId).cancel : undefined;
+  // Where to go, under the description as every run toast has it (#9123).
+  const history = automationId ? automationHistoryLink(automationId) : undefined;
   const show = one?.show
     ? { label: `Show ${one.title}`, testId: "automation-stopped-show", onClick: one.show }
     : undefined;
@@ -117,8 +118,8 @@ export function stoppedRunToastSpec({
     options: {
       description,
       glyph: "stopped",
-      ...(show ? { action: show, ...(history ? { cancel: history } : {}) } : {}),
-      ...(!show && history ? { action: history } : {}),
+      ...(show ? { action: show } : {}),
+      ...(history ? { link: history } : {}),
     },
     keep: left.length > 0,
   };
@@ -127,7 +128,7 @@ export function stoppedRunToastSpec({
 /**
  * Show the toast of a stopped run (#9030): “Deploy” stopped, "Stopped in Bash 2
  * at step 2 of 5 (Run command: make). Step 1 was run.", with **Show Bash 2** and
- * **History**. A warning about keys left on the command line stays until
+ * the **History** link. A warning about keys left on the command line stays until
  * dismissed; otherwise it replaces the previous run's clean outcome (#5675).
  */
 export function toastStoppedRun({ id, ...run }: StoppedRunToast): void {
