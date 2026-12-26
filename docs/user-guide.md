@@ -347,8 +347,14 @@ Open terminals appear as tabs with type-specific icons and optional colored bord
   `Cmd`+wheel (macOS), `Ctrl`+wheel (Windows, Linux) and a trackpad pinch over the terminal do the
   same, unless the program in it uses the mouse (tmux, vim with mouse on), which then gets the
   wheel. While a tab's size differs from the setting, the tab and the **Text size** row show it ("13 px"); hover the
-  tab's mark for the reset key, click it or choose **Reset terminal text size** under **Text
-  size ▸** to go back (it is greyed out while the tab follows the setting).
+  tab's mark for the reset key. Clicking the mark selects the tab and opens a small menu with
+  **Reset to 13 px** (your setting's size), which offers **Undo** for a few seconds; **Reset
+  terminal text size** under **Text size ▸** does the same (it is greyed out while the tab follows
+  the setting).
+- **Tab marks** (text size, recording, logging, a running automation) are selected like the rest
+  of the tab: clicking one never stops or resets anything by itself. It opens a small menu that
+  says what the mark means and offers its action, such as **Stop recording**, **Stop logging
+  output** or **Stop automation**.
 - **Pinned tabs** stay at the start of the strip with a pin instead of the close X. When the strip
   is crowded, they shrink to their icon and a short part of their name (`api`, `db…pr`) that tells
   them apart. Hover a pinned tab for its full name, its state and how to unpin it: **Unpin tab** in
@@ -656,8 +662,8 @@ that a command printed, so treat it like the session itself.
   While it runs, the toolbar shows a **Stop logging** chip, whose tooltip names the file; click it
   to stop. The toolbar-started log prefixes each line with a timestamp.
 - **See which terminals log** — every logging terminal carries a scroll mark on its tab, also
-  while another tab is shown. Click the mark, or choose **Stop logging output** in the tab's
-  context menu, to stop.
+  while another tab is shown. Click the mark and choose **Stop logging output** in its menu, or
+  choose it in the tab's context menu, to stop.
 - **Stop and find the file** — when logging stops, a notice names the saved transcript with
   **Open** (in termiHub's editor) and **Show in folder**. **Open transcripts folder** under
   **Settings → Terminal → Session transcripts** opens the `sessions` folder at any time.
