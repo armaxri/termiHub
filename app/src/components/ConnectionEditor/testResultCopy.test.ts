@@ -7,6 +7,7 @@ import {
   testVerified,
 } from "./testResultCopy";
 import type { SettingsSchema } from "@/types/schema";
+import { connectionErrorHeading } from "@/utils/connectionErrorHints";
 
 describe("testReachedText (#6645)", () => {
   it("says an SSH test signed in, as whom and on which host (#8889)", () => {
@@ -185,6 +186,62 @@ describe("classifyTestFailure (#6645)", () => {
     );
     expect(failure.heading).toBe("Verification failed");
     expect(failure.fields).toEqual([]);
+  });
+});
+
+describe("a Test failure is headed like the connect overlay (#9118)", () => {
+  it("names a busy serial port", () => {
+    const failure = classifyTestFailure(
+      { code: "busy", message: "Device or resource busy" },
+      "serial",
+      {
+        port: "/dev/ttyUSB1",
+      }
+    );
+    expect(failure.heading).toBe(
+      connectionErrorHeading("busy", "serial", false, undefined, "/dev/ttyUSB1")
+    );
+    expect(failure.heading).toBe("/dev/ttyUSB1 is in use");
+  });
+
+  it("names a serial port the OS will not open", () => {
+    const failure = classifyTestFailure(
+      { code: "permission_denied", message: "Permission denied" },
+      "serial",
+      { port: "/dev/ttyS-denied" }
+    );
+    expect(failure.heading).toBe("No permission to open /dev/ttyS-denied");
+  });
+
+  it("says a missing serial port is not found", () => {
+    const failure = classifyTestFailure({ code: "not_found", message: "No such file" }, "serial", {
+      port: "/dev/ttyUSB9",
+    });
+    expect(failure.heading).toBe("Serial port not found");
+  });
+
+  it("falls back to the unnamed serial heading without a port", () => {
+    const failure = classifyTestFailure({ code: "busy", message: "busy" }, "serial", { port: " " });
+    expect(failure.heading).toBe("Serial port in use");
+  });
+
+  it("leaves the other kinds' headings as they were", () => {
+    const serial = { port: "/dev/ttyUSB1" };
+    expect(classifyTestFailure(new Error("boom"), "serial", serial).heading).toBe(
+      "Connection failed"
+    );
+    expect(classifyTestFailure({ code: "timeout", message: "t" }, "serial", serial).heading).toBe(
+      "Timed out"
+    );
+    expect(classifyTestFailure({ code: "busy", message: "busy" }, "ssh").heading).toBe(
+      "Connection failed"
+    );
+    expect(classifyTestFailure({ code: "refused", message: "r" }, "telnet").heading).toBe(
+      "Connection refused"
+    );
+    expect(classifyTestFailure({ code: "auth_failed", message: "d" }, "ssh").heading).toBe(
+      "Authentication failed"
+    );
   });
 });
 
