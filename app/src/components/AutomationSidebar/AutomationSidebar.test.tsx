@@ -913,10 +913,10 @@ describe("reason line (#9304)", () => {
     expect(items.filter((id) => id === "automation-menu-edit-workflow-1")).toHaveLength(1);
   });
 
-  it("reaches the steps by Tab from their row only while it is the tree's Tab stop (#8593)", async () => {
+  it("keeps the steps out of the tree's Tab order; the row menu reaches them (#9338)", async () => {
     await render([localProgram, typed]);
     const step = query("automation-reason-step-openSettings-workflow-1")!;
-    expect(step.tabIndex).toBe(0);
+    expect(step.tabIndex).toBe(-1);
     act(() => query("automation-item-macro-1")!.focus());
     expect(step.tabIndex).toBe(-1);
   });
