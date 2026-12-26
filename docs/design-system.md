@@ -971,7 +971,7 @@ confirmation of its own.
   Expand all sit in the agent's "…" menu (`FolderTreeMenuItems`). Every list's store goes
   through one store half, `store/folderListActions.ts` (create, rename, open and close, move,
   sort, move items in, delete), over its own backend calls; the backend side is
-  `termihub_core::util::list_folders` for tunnels and file servers.
+  `termihub_core::util::list_folders` for automations, tunnels and file servers.
 - Workspaces, schedules and monitors have no folders.
 - **Services keeps the user's order and folders inside each group** (#9278). A service moves and
   goes into folders only within its own group (SSH tunnels or File servers); a chained hop goes
