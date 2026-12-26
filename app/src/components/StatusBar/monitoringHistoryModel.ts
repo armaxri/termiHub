@@ -8,6 +8,7 @@
 import type { MonitorHistories, MonitorMetricKey } from "@/store/useMonitorHistory";
 import { formatRate } from "@/utils/formatters";
 import { diskLabel } from "./diskMount";
+import { severity, type Severity, type SeverityThresholds } from "./monitoringSeverity";
 
 /** How a metric's value should be formatted / y-scaled. */
 export type MetricUnit = "percent" | "rate";
@@ -173,12 +174,23 @@ export function seriesStats(values: (number | null)[]): SeriesStats {
   return { peak, average: n > 0 ? sum / n : null };
 }
 
-/** Format a whole number of seconds as `45 s`, `3 min`, `1.5 min` or `1.5 h`. */
-function formatSpanSeconds(seconds: number): string {
-  if (seconds < 60) return `${Math.round(seconds)} s`;
-  const trim = (n: number): string => String(Math.round(n * 10) / 10);
-  if (seconds < 3600) return `${trim(seconds / 60)} min`;
-  return `${trim(seconds / 3600)} h`;
+/**
+ * The one way the history panel says a stretch of time (#9341): `45 s`,
+ * `1 min 30 s`, `3 min`, `1 h 5 min`. The span line, the axis, the read-out
+ * and the screen-reader summary all use it, so one window is never spelled
+ * two ways ("Last 1.5 min" over an axis that says "1 min 30 s ago").
+ */
+export function formatDuration(seconds: number): string {
+  const total = Math.max(0, Math.round(seconds));
+  if (total < 60) return `${total} s`;
+  if (total < 3600) {
+    const min = Math.floor(total / 60);
+    const rest = total % 60;
+    return rest === 0 ? `${min} min` : `${min} min ${rest} s`;
+  }
+  const hours = Math.floor(total / 3600);
+  const min = Math.floor((total % 3600) / 60);
+  return min === 0 ? `${hours} h` : `${hours} h ${min} min`;
 }
 
 /** How many samples the window holds: the longest series (#9207). */
@@ -191,32 +203,54 @@ export function windowLength(blocks: MetricBlock[]): number {
  * said as "Last 3 min · every 2 s" (#9207). The ring holds a fixed number of
  * samples, so the span follows the refresh rate: 90 samples are 3 minutes at
  * 2 s and 15 minutes at 10 s.
+ *
+ * A frozen monitor (paused, stale, reconnecting, offline; #9341) passes
+ * `sinceLastMs`, the time since its last reading: the window then ended that
+ * long ago and is said so, "3 min ending 2 min ago · every 2 s", never "Last".
  */
-export function formatHistorySpan(samples: number, intervalMs: number): string {
-  const every = formatSpanSeconds(intervalMs / 1000);
-  return `Last ${formatSpanSeconds((samples * intervalMs) / 1000)} · every ${every}`;
+export function formatHistorySpan(
+  samples: number,
+  intervalMs: number,
+  sinceLastMs?: number | null
+): string {
+  const length = formatDuration((samples * intervalMs) / 1000);
+  const every = `every ${formatDuration(intervalMs / 1000)}`;
+  if (sinceLastMs == null) return `Last ${length} · ${every}`;
+  return `${length} ending ${formatAgo(0, intervalMs, sinceLastMs)} · ${every}`;
 }
 
 /**
  * How long ago a reading `stepsBack` samples before the newest was taken, at
  * the refresh `intervalMs`: `now`, `40 s ago`, `2 min ago`, `1 min 20 s ago`.
+ *
+ * A frozen monitor passes `sinceLastMs`, the time since its newest reading
+ * (#9341): every age grows by it, and the newest is never "now" (at least
+ * `1 s ago`), because nothing new is arriving.
  */
-export function formatAgo(stepsBack: number, intervalMs: number): string {
-  const seconds = Math.round((stepsBack * intervalMs) / 1000);
-  if (seconds <= 0) return "now";
-  if (seconds < 60) return `${seconds} s ago`;
-  const min = Math.floor(seconds / 60);
-  const rest = seconds % 60;
-  return rest === 0 ? `${min} min ago` : `${min} min ${rest} s ago`;
+export function formatAgo(
+  stepsBack: number,
+  intervalMs: number,
+  sinceLastMs?: number | null
+): string {
+  const frozen = sinceLastMs != null;
+  const seconds = Math.round((stepsBack * intervalMs + (frozen ? sinceLastMs : 0)) / 1000);
+  if (!frozen && seconds <= 0) return "now";
+  return `${formatDuration(Math.max(1, seconds))} ago`;
 }
 
 /**
  * The read-out for one point of a block: "CPU 88% · 40 s ago" (#9207). A gap
  * (frozen, paused or not yet primed) says "no reading" instead of a value.
+ * `sinceLastMs` ages a frozen monitor's points from its last reading (#9341).
  */
-export function sampleReadout(block: MetricBlock, index: number, intervalMs: number): string {
+export function sampleReadout(
+  block: MetricBlock,
+  index: number,
+  intervalMs: number,
+  sinceLastMs?: number | null
+): string {
   const value = block.values[index];
-  const ago = formatAgo(block.values.length - 1 - index, intervalMs);
+  const ago = formatAgo(block.values.length - 1 - index, intervalMs, sinceLastMs);
   const shown = value == null ? "no reading" : formatMetricValue(block.unit, value);
   return `${block.label} ${shown} · ${ago}`;
 }
@@ -245,15 +279,59 @@ export function formatBlockStats(block: MetricBlock): string {
 /**
  * The text a screen reader hears for a block's chart (#9207): what it covers
  * and its latest, peak and average, e.g. "CPU over the last 3 min: latest 37%,
- * peak 92%, average 41%."
+ * peak 92%, average 41%." A frozen monitor's chart says when its window ended
+ * (#9341): "CPU over 3 min ending 2 min ago: …".
  */
-export function blockSummary(block: MetricBlock, intervalMs: number): string {
-  const span = formatSpanSeconds((block.values.length * intervalMs) / 1000);
+export function blockSummary(
+  block: MetricBlock,
+  intervalMs: number,
+  sinceLastMs?: number | null
+): string {
+  const length = formatDuration((block.values.length * intervalMs) / 1000);
+  const span =
+    sinceLastMs == null
+      ? `the last ${length}`
+      : `${length} ending ${formatAgo(0, intervalMs, sinceLastMs)}`;
   const latest = formatMetricValue(block.unit, latestValue(block.values));
   const { peak, average } = seriesStats(block.values);
   return (
-    `${block.label} over the last ${span}: latest ${latest}, ` +
+    `${block.label} over ${span}: latest ${latest}, ` +
     `peak ${formatMetricValue(block.unit, peak)}, ` +
     `average ${formatMetricValue(block.unit, average)}.`
   );
+}
+
+/** A warn or critical guide line on a percentage chart (#9341). */
+export interface ThresholdGuide {
+  /** The band the line starts. */
+  severity: Exclude<Severity, "normal">;
+  /** Where it sits, in percent. */
+  value: number;
+}
+
+/**
+ * The guide lines a block's chart draws at the user's thresholds (#9341), on
+ * the one scale the status bar and the host menu use (#9205): warn and
+ * critical on a percentage chart, none on a rate chart. When both thresholds
+ * are the same, red starts where amber would, so only the critical line shows.
+ */
+export function thresholdGuides(
+  block: MetricBlock,
+  thresholds: SeverityThresholds
+): ThresholdGuide[] {
+  if (block.unit !== "percent") return [];
+  const critical: ThresholdGuide = { severity: "critical", value: thresholds.critical };
+  if (thresholds.warning >= thresholds.critical) return [critical];
+  return [{ severity: "warning", value: thresholds.warning }, critical];
+}
+
+/**
+ * The severity of a block's latest reading on the shared scale (#9341), the
+ * band the host menu's bar for it shows. A rate, or a block with no reading,
+ * is normal.
+ */
+export function blockSeverity(block: MetricBlock, thresholds: SeverityThresholds): Severity {
+  if (block.unit !== "percent") return "normal";
+  const latest = latestValue(block.values);
+  return latest == null ? "normal" : severity(latest, thresholds);
 }

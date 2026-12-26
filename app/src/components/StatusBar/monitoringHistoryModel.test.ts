@@ -1,8 +1,11 @@
 import { describe, it, expect } from "vitest";
 import {
   alignBlockStarts,
+  blockSeverity,
   blockSummary,
   buildMetricBlocks,
+  formatDuration,
+  thresholdGuides,
   formatAgo,
   formatBlockStats,
   formatHistorySpan,
@@ -162,7 +165,7 @@ describe("history span, stats and read-out (#9207)", () => {
 
   it("says the span from samples × interval, following the refresh rate", () => {
     expect(formatHistorySpan(90, 2000)).toBe("Last 3 min · every 2 s");
-    expect(formatHistorySpan(90, 1000)).toBe("Last 1.5 min · every 1 s");
+    expect(formatHistorySpan(90, 1000)).toBe("Last 1 min 30 s · every 1 s");
     expect(formatHistorySpan(90, 10_000)).toBe("Last 15 min · every 10 s");
     expect(formatHistorySpan(20, 2000)).toBe("Last 40 s · every 2 s");
   });
@@ -199,5 +202,88 @@ describe("history span, stats and read-out (#9207)", () => {
     expect(blockSummary(cpu([20, 92, null, 11]), 2000)).toBe(
       "CPU over the last 8 s: latest 11%, peak 92%, average 41%."
     );
+  });
+
+  it("spells the span and the axis start the same way (#9341)", () => {
+    // 45 readings at 2 s: the header and the axis name one duration, one way.
+    expect(formatHistorySpan(45, 2000)).toBe("Last 1 min 30 s · every 2 s");
+    expect(formatAgo(45, 2000)).toBe("1 min 30 s ago");
+  });
+});
+
+describe("one duration formatter (#9341)", () => {
+  it("says seconds, minutes and hours with spaced units", () => {
+    expect(formatDuration(0)).toBe("0 s");
+    expect(formatDuration(45)).toBe("45 s");
+    expect(formatDuration(90)).toBe("1 min 30 s");
+    expect(formatDuration(180)).toBe("3 min");
+    expect(formatDuration(3600)).toBe("1 h");
+    expect(formatDuration(3900)).toBe("1 h 5 min");
+  });
+});
+
+describe("a frozen monitor's history is dated from its last reading (#9341)", () => {
+  const cpu = (values: (number | null)[]): MetricBlock => ({
+    key: "cpu",
+    label: "CPU",
+    unit: "percent",
+    values,
+    min: 0,
+    max: 100,
+    hasData: true,
+  });
+
+  it("never calls the newest reading 'now' once frozen", () => {
+    expect(formatAgo(0, 2000, 120_000)).toBe("2 min ago");
+    expect(formatAgo(0, 2000, 0)).toBe("1 s ago");
+    expect(formatAgo(45, 2000, 120_000)).toBe("3 min 30 s ago");
+  });
+
+  it("says when the window ended instead of 'Last'", () => {
+    expect(formatHistorySpan(45, 2000, 120_000)).toBe("1 min 30 s ending 2 min ago · every 2 s");
+  });
+
+  it("ages the read-out and the summary by the time since the last reading", () => {
+    expect(sampleReadout(cpu([88, 30]), 1, 2000, 60_000)).toBe("CPU 30% · 1 min ago");
+    expect(blockSummary(cpu([20, 92, null, 11]), 2000, 60_000)).toBe(
+      "CPU over 8 s ending 1 min ago: latest 11%, peak 92%, average 41%."
+    );
+  });
+});
+
+describe("severity on the history charts (#9341)", () => {
+  const block = (unit: "percent" | "rate", values: (number | null)[]): MetricBlock => ({
+    key: unit === "percent" ? "disk" : "netRx",
+    label: unit === "percent" ? "Disk" : "Net ↓",
+    unit,
+    values,
+    min: 0,
+    max: 100,
+    hasData: true,
+  });
+
+  it("draws warn and critical guides at the user's thresholds on percent charts", () => {
+    expect(thresholdGuides(block("percent", [1]), { warning: 70, critical: 85 })).toEqual([
+      { severity: "warning", value: 70 },
+      { severity: "critical", value: 85 },
+    ]);
+  });
+
+  it("draws only the critical guide when both thresholds meet", () => {
+    expect(thresholdGuides(block("percent", [1]), { warning: 80, critical: 80 })).toEqual([
+      { severity: "critical", value: 80 },
+    ]);
+  });
+
+  it("draws no guides on a rate chart", () => {
+    expect(thresholdGuides(block("rate", [1]), { warning: 70, critical: 85 })).toEqual([]);
+  });
+
+  it("bands the latest reading on the shared scale", () => {
+    const t = { warning: 90, critical: 95 };
+    expect(blockSeverity(block("percent", [50, 91]), t)).toBe("warning");
+    expect(blockSeverity(block("percent", [99, 96, null]), t)).toBe("critical");
+    expect(blockSeverity(block("percent", [91, 40]), t)).toBe("normal");
+    expect(blockSeverity(block("rate", [99]), t)).toBe("normal");
   });
 });

@@ -35,6 +35,8 @@ function render(
     onCycleViewport: () => void;
     filesButton: FilesButtonState;
     filesTitle: string;
+    filesOpen: boolean;
+    clipboardOpen: boolean;
     onToggleFiles: () => void;
     captured: boolean;
     scaleModes: readonly ScaleMode[];
@@ -60,6 +62,8 @@ function render(
         onCycleViewport={overrides.onCycleViewport}
         filesButton={overrides.filesButton}
         filesTitle={overrides.filesTitle}
+        filesOpen={overrides.filesOpen}
+        clipboardOpen={overrides.clipboardOpen}
         onToggleFiles={overrides.onToggleFiles}
         captured={overrides.captured}
         scaleModes={overrides.scaleModes}
@@ -364,6 +368,34 @@ describe("RemoteDesktopToolbar", () => {
         expect(btn.hasAttribute("title")).toBe(false);
         act(() => btn.focus());
         expect(document.querySelector(".ui-tooltip__content")?.textContent).toContain(label);
+        act(() => btn.blur());
+      }
+    });
+
+    it("holds a toggle's tooltip shut while its popover is open (#9292)", () => {
+      // The tooltip opens below the button, right over the popover's header
+      // and its close button, so it stays shut while that popover shows.
+      render({
+        filesButton: "active",
+        onToggleFiles: vi.fn(),
+        filesOpen: true,
+        clipboardOpen: true,
+      });
+      for (const id of ["remote-desktop-files-btn", "remote-desktop-clipboard-btn"]) {
+        const btn = query(id)!;
+        act(() => btn.focus());
+        expect(document.querySelector(".ui-tooltip__content"), id).toBeNull();
+        act(() => btn.blur());
+      }
+      // Closed again, each names itself as before.
+      render({ filesButton: "active", onToggleFiles: vi.fn() });
+      for (const [id, label] of [
+        ["remote-desktop-files-btn", "Files"],
+        ["remote-desktop-clipboard-btn", "Clipboard"],
+      ] as const) {
+        const btn = query(id)!;
+        act(() => btn.focus());
+        expect(document.querySelector(".ui-tooltip__content")?.textContent, id).toContain(label);
         act(() => btn.blur());
       }
     });

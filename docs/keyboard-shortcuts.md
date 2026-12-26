@@ -638,6 +638,26 @@ Automations, Schedules and Workspaces keep the order you give them: drag a row o
 another, or use the move keys or the menu's **Move up** / **Move down**, as in the
 Connections tree. The order is saved.
 
+## Automation step keys
+
+In the automation editor, a step's handle (the grip at the start of its row) answers
+to the same move keys as the saved-item lists, plus two that take a step into or out
+of a condition or loop:
+
+| Key                                                                         | Action                                                             |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd> | Move the step up / down in its list                                |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>←</kbd>                | Move the step out of its condition or loop, to just after it       |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>→</kbd>                | Move the step into the end of the condition or loop right above it |
+| <kbd>Delete</kbd>                                                           | Delete the step (Undo brings it back)                              |
+
+The step's **…** menu has the same moves with their keys beside them: **Move up**,
+**Move down**, **Move out**, **Move into** the condition or loop right above, and
+**Move to** any list of the automation (its steps, a condition's Then or Otherwise, a
+loop's Do). **Wrap in condition** and **Wrap in loop** put the step into a new
+container that takes its place. You can also drag a step by its handle into any list,
+or out of one. After a delete, **Undo** brings the step back.
+
 ## Command palette keys
 
 The command palette (<kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>P</kbd>) keeps focus in its

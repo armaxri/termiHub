@@ -8,6 +8,8 @@ import type { StepDraft, StepListName } from "./automationDraft";
 export interface NestedStepList {
   /** Path of the step it sits in (`0`, `2-then-1`). */
   parent: string;
+  /** Uid of the step it sits in: moves between lists name the list by it (#9306). */
+  parentUid: string;
   list: StepListName;
   /** Its heading ("Then", "Do"). */
   label: string;

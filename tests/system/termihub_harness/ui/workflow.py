@@ -16,6 +16,7 @@ a run target) and :class:`~termihub_harness.SystemTest`.
 
 from __future__ import annotations
 
+import sys
 from typing import Any, Optional
 
 from .automation_sidebar import EDITOR, EDITOR_SAVE, AutomationSidebarUi
@@ -135,8 +136,10 @@ class WorkflowUi(AutomationSidebarUi):
         self.choose_step_option(index, "down")
 
     def move_step_with_key(self, index: int, key: str) -> None:
-        """Move the step at ``index`` with ``ArrowUp`` / ``ArrowDown`` on its handle."""
-        self.driver.press_key(key, f"automation-editor-step-grip-{index}")
+        """Move the step at ``index`` with the shared move chord on its handle:
+        Cmd/Ctrl+Shift with ``ArrowUp`` / ``ArrowDown`` (#9306)."""
+        mods = {"meta": True} if sys.platform == "darwin" else {"ctrl": True}
+        self.driver.press_key(key, f"automation-editor-step-grip-{index}", shift=True, **mods)
 
     def delete_step(self, index: int) -> None:
         """Remove the step at ``index``; asserts the count drops by one."""

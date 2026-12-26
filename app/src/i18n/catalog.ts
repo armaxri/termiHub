@@ -648,6 +648,8 @@ const en = {
   "kbdInteractive.retry": "That answer was not accepted. Try again.",
   // The server asked new questions after an accepted round.
   "kbdInteractive.step": "Step {n}",
+  // Why Continue is off: an empty answer would spend a sign-in attempt (#9316).
+  "kbdInteractive.emptyReason": "Answer every field to continue.",
 
   // ── SSH host-key prompt: a host known under another key type (#7768) ─────
   // OpenSSH's "keys of a different type are already known for this host":
@@ -822,6 +824,25 @@ const en = {
     "Unlock saved passwords to see which connections have a saved password.",
   "savedPasswords.connections.removeMessage":
     "Their saved passwords and passphrases are deleted. The connection itself stays; its next connect asks for them again.",
+  "savedPasswords.connections.leftovers.title": "Not used by any connection ({count})",
+  "savedPasswords.connections.leftovers.description":
+    "Left over from deleted or moved connections. termiHub no longer uses them.",
+  "savedPasswords.connections.leftovers.forgetAll": "Forget all",
+  "savedPasswords.connections.leftovers.forgetAllLabel":
+    "Forget the saved secrets of all {count} unused entries",
+  "savedPasswords.connections.leftovers.confirmTitle.one": "Forget 1 unused saved secret entry?",
+  "savedPasswords.connections.leftovers.confirmTitle.many":
+    "Forget {count} unused saved secret entries?",
+  "savedPasswords.connections.leftovers.confirmMessage":
+    "No connection uses them, so nothing you connect to changes. This cannot be undone.",
+  "savedPasswords.connections.leftovers.failed": "Couldn't forget {count} of the unused entries",
+  "savedPasswords.connections.origin.deletedConnection": "Deleted connection",
+  "savedPasswords.connections.origin.connectionFile": "Connection from a removed file",
+  "savedPasswords.connections.origin.embeddedServer": "Removed embedded server",
+  "savedPasswords.connections.origin.agentRemoteDesktop": "Remote desktop on a removed agent",
+  "savedPasswords.connections.openLabel": "Open {name} in the editor",
+  "savedPasswords.connections.editItem": "Edit connection…",
+  "savedPasswords.connections.forgetItem": "Forget…",
   "savedPasswords.shared.removeMessage": "The saved secret is deleted. This cannot be undone.",
   "savedPasswords.saved.password": "Password saved",
   "savedPasswords.saved.passphrase": "Key passphrase saved",
@@ -860,6 +881,20 @@ const en = {
     "Unlock to connect to {target} and {count} more connection with their saved credentials.",
   "unlockDialog.waiting.many.other":
     "Unlock to connect to {target} and {count} more connections with their saved credentials.",
+  // A service start or a background read waiting on the unlock (#9318).
+  // {name} is quoted: “share”.
+  "unlockDialog.waiting.fileServer.password":
+    "Unlock to start the file server {name} with its saved password.",
+  "unlockDialog.waiting.tunnel.password":
+    "Unlock to start the SSH tunnel {name} with its saved password.",
+  "unlockDialog.waiting.tunnel.passphrase":
+    "Unlock to start the SSH tunnel {name} with its saved passphrase.",
+  "unlockDialog.waiting.background": "A background task needs a saved password.",
+  "unlockDialog.waiting.background.passphrase": "A background task needs a saved passphrase.",
+  "unlockDialog.waiting.background.short": "a background task",
+  "unlockDialog.waiting.mixed": "Unlock for {first} and {count} more waiting on saved credentials.",
+  "unlockDialog.waiting.mixedTarget.fileServer": "the file server {name}",
+  "unlockDialog.waiting.mixedTarget.tunnel": "the SSH tunnel {name}",
 
   // ── Biometric unlock protection note (Settings ▸ Passwords, #5752) ──────
   // Shown only while unlock with Touch ID / Windows Hello is on. {method} is
@@ -1462,6 +1497,7 @@ const en = {
   "automation.blocked.localPrograms": "It starts a program on this computer, and {path} is off.",
   "automation.blocked.turnOn": "Turn it on.",
   "automation.blocked.turnOnLabel": "Turn on {setting} in Settings ▸ Local programs",
+  "automation.blocked.turnOnLabelGeneral": "Turn on {setting} in Settings ▸ General",
   "automation.blocked.label": "Blocked. Edit {name}",
   "automation.marker.waiting": "Waiting for you",
   "automation.running.step": "in {tab}, step {step} of {total}",
@@ -1476,6 +1512,12 @@ const en = {
   "automation.marker.triggersOff": "Off",
   "automation.marker.triggersOffHint": "They do not start it. You can still run it.",
   "automation.marker.failedLabel": "Last run failed. Show recent runs of {name}",
+  // An automation row's reason line (#9304) and its steps.
+  "automation.reason.failed": "Last run failed. {reason}",
+  "automation.reason.failedBare": "Last run failed.",
+  "automation.reason.openSettings": "Open settings",
+  "automation.reason.runAgain": "Run again…",
+  "automation.reason.history": "History",
   "automation.tooltip.lastRun": "Last run: {when}",
   "automation.tooltip.moreSteps": "{line} (+{count} more)",
   "automation.more.label": "More actions for {name}",

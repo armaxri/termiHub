@@ -55,6 +55,7 @@ import { insertRecording, recordedNote, withRecordedSecrets } from "./recordedSt
 import { RecordStepsButton } from "./RecordStepsButton";
 import { StepEditorProvider, type StepEditorContextValue } from "./stepEditorContext";
 import { StepList } from "./StepList";
+import { StepTree } from "./StepTree";
 import { hotkeyConflict } from "./HotkeyField";
 import { tf } from "@/i18n/catalog";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
@@ -698,7 +699,7 @@ export function AutomationEditorDialog({
             </p>
           )}
           <StepEditorProvider value={stepEditor}>
-            <StepList steps={draft.steps} onChange={(steps) => patch({ steps })} />
+            <StepTree steps={draft.steps} onChange={(steps) => patch({ steps })} />
           </StepEditorProvider>
         </section>
 

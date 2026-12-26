@@ -351,7 +351,9 @@ export function RemoteDesktopToolbar({
             />
           </Tooltip>
         )}
-        <Tooltip content="Clipboard" side="bottom">
+        {/* A toggle's name tooltip is held shut while its popover is open, so
+            it never covers the popover's header and close button (#9292). */}
+        <Tooltip content="Clipboard" side="bottom" open={clipboardOpen ? false : undefined}>
           <Button
             ref={clipboardButtonRef}
             variant="ghost"
@@ -378,7 +380,7 @@ export function RemoteDesktopToolbar({
               icon={<FolderOpen size={ICON_SIZE.sm} />}
               aria-label="Files"
               aria-pressed={filesOpen}
-              tooltip={filesTitle}
+              tooltip={filesOpen ? null : filesTitle}
               tooltipSide="bottom"
               disabledReason={filesButton === "disabled" ? filesTitle : null}
               onClick={onToggleFiles}

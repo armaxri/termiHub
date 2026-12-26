@@ -8,13 +8,16 @@ use hickory_resolver::config::{NameServerConfig, ResolverConfig, ResolverOpts};
 use hickory_resolver::net::runtime::TokioRuntimeProvider;
 use hickory_resolver::net::{DnsError, NetError};
 use hickory_resolver::proto::op::ResponseCode;
-use hickory_resolver::proto::rr::RecordType;
+use hickory_resolver::proto::rr::{Name, RecordType};
 use hickory_resolver::TokioResolver;
 
 use super::error::NetworkError;
 use super::types::{DnsRecord, DnsRecordType, DnsResult};
 
 /// Look up DNS records for `hostname`.
+///
+/// A PTR lookup of an IP address asks its reverse name (`in-addr.arpa` /
+/// `ip6.arpa`, #9343) and reports that name in [`DnsResult::query_name`].
 ///
 /// * `record_type` – The record type to query.
 /// * `server` – Optional custom nameserver: an IP (e.g. `"8.8.8.8"`, queried on
@@ -28,9 +31,11 @@ pub async fn dns_lookup(
 ) -> Result<DnsResult, NetworkError> {
     let resolver = build_resolver(server)?;
     let rtype = to_hickory_type(&record_type);
+    let query_name = reverse_query_name(hostname, &record_type);
+    let asked = query_name.as_deref().unwrap_or(hostname);
 
     let started = Instant::now();
-    let lookup = match resolver.lookup(hostname, rtype).await {
+    let lookup = match resolver.lookup(asked, rtype).await {
         Ok(lookup) => lookup,
         Err(e) => {
             return match lookup_failure(&e) {
@@ -39,8 +44,9 @@ pub async fn dns_lookup(
                 LookupFailure::NoData => Ok(DnsResult {
                     records: Vec::new(),
                     query_ms: started.elapsed().as_millis() as u64,
+                    query_name,
                 }),
-                failure => Err(failure.into_error(hostname, &e)),
+                failure => Err(failure.into_error(asked, &e)),
             };
         }
     };
@@ -59,7 +65,11 @@ pub async fn dns_lookup(
         }
     }
 
-    Ok(DnsResult { records, query_ms })
+    Ok(DnsResult {
+        records,
+        query_ms,
+        query_name,
+    })
 }
 
 /// Best-effort reverse-DNS (PTR) lookup for an IP address.
@@ -83,6 +93,21 @@ pub async fn reverse_lookup(ip: std::net::IpAddr) -> Option<String> {
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
+
+/// The reverse name a PTR lookup of an IP address asks (#9343): `8.8.8.8` →
+/// `8.8.8.8.in-addr.arpa.`, an IPv6 address → its nibble `ip6.arpa.` name.
+///
+/// `None` when the name is asked as typed: any other record type, or an input
+/// that is not an IP literal (a hostname, or an already-reverse `arpa` name).
+/// The name comes from hickory's `Name::from(IpAddr)`, the same conversion its
+/// resolver's `reverse_lookup` (used by [`reverse_lookup`]) asks.
+fn reverse_query_name(input: &str, record_type: &DnsRecordType) -> Option<String> {
+    if *record_type != DnsRecordType::Ptr {
+        return None;
+    }
+    let ip = input.trim().parse::<IpAddr>().ok()?;
+    Some(Name::from(ip).to_ascii())
+}
 
 /// What a failed hickory lookup means (#8815). hickory 0.26 reports both
 /// "the name does not exist" and "the name has no record of this type" as a
@@ -314,7 +339,7 @@ mod tests {
     /// graded deterministically, with no network and no privileged port.
     mod stub {
         use hickory_resolver::proto::op::{Message, MessageType, ResponseCode};
-        use hickory_resolver::proto::rr::rdata::{CNAME, MX, NS, TXT};
+        use hickory_resolver::proto::rr::rdata::{CNAME, MX, NS, PTR, TXT};
         use hickory_resolver::proto::rr::{Name, RData, Record, RecordType};
         use tokio::net::UdpSocket;
 
@@ -322,6 +347,13 @@ mod tests {
         pub const TTL: u32 = 300;
         /// Names under this label do not exist: the stub answers NXDOMAIN.
         pub const MISSING: &str = "missing.stub.termihub.test.";
+        /// The PTR target the stub serves for [`PTR_V4`] and [`PTR_V6`] (#9343).
+        pub const PTR_HOST: &str = "host.stub.termihub.test.";
+        /// Reverse name of `192.0.2.7`, which has a PTR record in the stub.
+        pub const PTR_V4: &str = "7.2.0.192.in-addr.arpa.";
+        /// Reverse name of `2001:db8::7`, which has a PTR record in the stub.
+        pub const PTR_V6: &str =
+            "7.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.8.b.d.0.1.0.0.2.ip6.arpa.";
 
         fn name(s: &str) -> Name {
             Name::from_ascii(s).expect("valid stub name")
@@ -351,6 +383,9 @@ mod tests {
                     zone.clone(),
                     RData::TXT(TXT::new(vec!["v=spf1 -all".to_string()])),
                 )],
+                RecordType::PTR if *qname == name(PTR_V4) || *qname == name(PTR_V6) => {
+                    vec![(qname.clone(), RData::PTR(PTR(name(PTR_HOST))))]
+                }
                 RecordType::CNAME if *qname == alias => vec![(
                     alias.clone(),
                     RData::CNAME(CNAME(name(&format!("target.{ZONE}")))),
@@ -539,6 +574,86 @@ mod tests {
         // The zone exists but has no AAAA record: NOERROR with no answer.
         let result = stub_lookup(stub::ZONE, DnsRecordType::Aaaa).await;
         assert!(result.records.is_empty(), "{result:?}");
+    }
+
+    // ── PTR on an IP address asks the reverse name (#9343) ──────────────────
+
+    #[test]
+    fn ptr_on_ipv4_queries_in_addr_arpa() {
+        assert_eq!(
+            reverse_query_name("8.8.8.8", &DnsRecordType::Ptr).as_deref(),
+            Some("8.8.8.8.in-addr.arpa.")
+        );
+        assert_eq!(
+            reverse_query_name(" 192.0.2.7 ", &DnsRecordType::Ptr).as_deref(),
+            Some(stub::PTR_V4)
+        );
+    }
+
+    #[test]
+    fn ptr_on_ipv6_queries_ip6_arpa() {
+        assert_eq!(
+            reverse_query_name("2001:db8::7", &DnsRecordType::Ptr).as_deref(),
+            Some(stub::PTR_V6)
+        );
+    }
+
+    #[test]
+    fn ptr_on_a_name_queries_it_unchanged() {
+        for input in ["8.8.8.8.in-addr.arpa", stub::PTR_V4, "example.com", "host"] {
+            assert_eq!(
+                reverse_query_name(input, &DnsRecordType::Ptr),
+                None,
+                "{input:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn other_types_on_an_ip_query_it_unchanged() {
+        for rt in [DnsRecordType::A, DnsRecordType::Aaaa, DnsRecordType::Any] {
+            assert_eq!(reverse_query_name("8.8.8.8", &rt), None, "{rt:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn stub_server_ptr_on_ipv4_answers_the_name() {
+        let result = stub_lookup("192.0.2.7", DnsRecordType::Ptr).await;
+        assert_eq!(
+            values(&result, DnsRecordType::Ptr),
+            vec![stub::PTR_HOST.to_string()]
+        );
+        assert_eq!(result.records[0].name, stub::PTR_V4);
+        assert_eq!(result.query_name.as_deref(), Some(stub::PTR_V4));
+    }
+
+    #[tokio::test]
+    async fn stub_server_ptr_on_ipv6_answers_the_name() {
+        let result = stub_lookup("2001:db8::7", DnsRecordType::Ptr).await;
+        assert_eq!(
+            values(&result, DnsRecordType::Ptr),
+            vec![stub::PTR_HOST.to_string()]
+        );
+        assert_eq!(result.records[0].name, stub::PTR_V6);
+        assert_eq!(result.query_name.as_deref(), Some(stub::PTR_V6));
+    }
+
+    #[tokio::test]
+    async fn stub_server_ptr_on_an_arpa_name_is_asked_as_typed() {
+        let result = stub_lookup(stub::PTR_V4, DnsRecordType::Ptr).await;
+        assert_eq!(
+            values(&result, DnsRecordType::Ptr),
+            vec![stub::PTR_HOST.to_string()]
+        );
+        assert_eq!(result.query_name, None);
+    }
+
+    #[tokio::test]
+    async fn stub_server_ptr_on_a_hostname_is_asked_as_typed() {
+        // The zone has no PTR record: an empty answer for the name itself.
+        let result = stub_lookup(stub::ZONE, DnsRecordType::Ptr).await;
+        assert!(result.records.is_empty(), "{result:?}");
+        assert_eq!(result.query_name, None);
     }
 
     #[tokio::test]
