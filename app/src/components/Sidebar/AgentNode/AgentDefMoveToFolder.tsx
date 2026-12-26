@@ -10,15 +10,15 @@ interface AgentDefMoveToFolderProps {
   definition: AgentDefinitionInfo;
   folderTargets: FolderMoveTarget[];
   onMoveToFolder: (defId: string, folderId: string | null) => void;
-  /** The agent is reconnecting and refuses the move (#7346). */
-  disabled?: boolean;
+  /** Why the move is off: the agent is reconnecting (#7346); `null` while it is on. */
+  disabledReason?: string | null;
 }
 
 export function AgentDefMoveToFolder({
   definition,
   folderTargets,
   onMoveToFolder,
-  disabled = false,
+  disabledReason = null,
 }: AgentDefMoveToFolderProps) {
   // The one "Move to folder ▸" of every foldered list (#7907).
   return (
@@ -26,7 +26,7 @@ export function AgentDefMoveToFolder({
       currentFolderId={definition.folderId ?? null}
       targets={folderTargets}
       onMove={(folderId) => onMoveToFolder(definition.id, folderId)}
-      disabled={disabled}
+      disabledReason={disabledReason}
       testIdPrefix="context-agent-def-move-folder"
     />
   );

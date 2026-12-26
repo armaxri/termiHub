@@ -41,6 +41,9 @@ import { TreeItemRow, TreeLabel, treeItemRowClassName, treeRowPaddingLeft } from
 /** The drag type of a Favorites row (#7977). */
 export const FAVORITE_REORDER_TYPE = "favorite";
 
+/** Why an agent's starred connection cannot be renamed yet (#7966, #9283). */
+export const RENAME_WAITS_FOR_AGENT = "Available once its agent has reported this connection";
+
 /** A row's moves in the user's order (#7977), from the group's shared list moves. */
 export interface FavoriteRowMoves {
   /** Move it one place up (`-1`) or down (`1`). */
@@ -202,7 +205,7 @@ export function FavoriteRow({
           />
           <EditMenuItem onSelect={onEdit} testId="context-favorite-edit" />
           <RenameMenuItem
-            disabled={!canRename}
+            disabledReason={canRename ? null : RENAME_WAITS_FOR_AGENT}
             onSelect={onRename}
             testId="context-favorite-rename"
           />

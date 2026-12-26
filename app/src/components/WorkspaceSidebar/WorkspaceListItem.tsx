@@ -186,6 +186,8 @@ export function WorkspaceListItem({
     type: WORKSPACE_REORDER_TYPE,
     disabled: rename !== undefined,
   });
+  // A launch is running: Launch and Revert are off and say so (#9283).
+  const launchOffReason = launchDisabled ? "Launching…" : null;
   // One item list for the right-click menu, "…" and Shift+F10 (#7908). The
   // active row's first item shows its tabs instead of launching it again
   // (#9152); reopening it as saved is the explicit "Revert to saved…".
@@ -203,7 +205,7 @@ export function WorkspaceListItem({
       ) : (
         <MenuItem
           icon={<MEANING_ICONS.connect size={ICON_SIZE.sm} />}
-          disabled={launchDisabled}
+          disabledReason={launchOffReason}
           shortcut={localKeyShortcut("listRow", "activate")}
           onSelect={() => onLaunch(id)}
           data-testid={`workspace-menu-launch-${id}`}
@@ -221,7 +223,7 @@ export function WorkspaceListItem({
       {active && revertable && (
         <MenuItem
           icon={<MEANING_ICONS.runAgain size={ICON_SIZE.sm} />}
-          disabled={launchDisabled}
+          disabledReason={launchOffReason}
           onSelect={() => onRevert(id)}
           data-testid={`workspace-menu-revert-${id}`}
         >

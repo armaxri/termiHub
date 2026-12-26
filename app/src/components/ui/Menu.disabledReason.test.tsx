@@ -139,6 +139,18 @@ describe("menu rows off with a reason (#9023)", () => {
     expect(offReasonOf(row)).toBe("Can't start: no hotkeys");
   });
 
+  it("speaks a description that already says the reason only once (#9283)", () => {
+    render(
+      <MenuItem data-testid="off" disabledReason="Input is paused" description="Input is paused">
+        Paste
+      </MenuItem>
+    );
+    const row = q("off")!;
+    expect(row.querySelector(".ui-menu__description")!.getAttribute("aria-hidden")).toBe("true");
+    expect(row.querySelector(".ui-menu__off-reason")!.parentElement!.hidden).toBe(true);
+    expect(offReasonOf(row)).toBe("Input is paused");
+  });
+
   it("works on an on/off row too", () => {
     const onSelect = vi.fn();
     render(

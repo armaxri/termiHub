@@ -208,6 +208,16 @@ function runFromMenu(action: ToolbarAction): void {
 }
 
 /**
+ * Why a disabled action is off, as its overflow-menu row says it (#9283): its
+ * tooltip, when that is text of its own. `null` while it is on, or when it has
+ * no tooltip beyond its label (nothing to say).
+ */
+function overflowOffReason(action: ToolbarAction): string | null {
+  if (!action.disabled || typeof action.tooltip !== "string") return null;
+  return action.tooltip && action.tooltip !== action.label ? action.tooltip : null;
+}
+
+/**
  * Render a drop-down action's entries with the shared Menu parts. `select`
  * keeps the focus an entry's action moves ({@link useKeepFocusFromMenuItem}).
  */
@@ -444,6 +454,7 @@ export function ResponsiveToolbar({
                   <MenuSubTrigger
                     icon={action.icon}
                     disabled={action.disabled}
+                    disabledReason={overflowOffReason(action)}
                     data-testid={action.testId}
                   >
                     {action.label}
@@ -458,7 +469,9 @@ export function ResponsiveToolbar({
                   icon={action.icon}
                   disabled={action.disabled}
                   // A disabled action says why in the menu too (#9152): its
-                  // tooltip, which a menu row cannot show, is its second line.
+                  // tooltip, which a menu row cannot show, is its second line,
+                  // and the row stays reachable by the arrows (#9283).
+                  disabledReason={overflowOffReason(action)}
                   description={action.disabled ? action.tooltip : undefined}
                   onSelect={overflowMenu.select(() => runFromMenu(action))}
                   data-testid={action.testId}

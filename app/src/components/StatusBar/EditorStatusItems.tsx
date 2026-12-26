@@ -214,6 +214,13 @@ export interface EncodingMenuProps {
  * the file's bytes, and text that is not UTF-8 stays read-only (#8661), so the
  * other choices show disabled with the reason.
  */
+/** Why Reopen with another encoding is off (#8667). */
+const REOPEN_ENCODING_REASON =
+  "termiHub reads the encoding from the file's bytes and can't reinterpret them.";
+/** Why Save as UTF-8 is off for a read-only file (#8667). */
+const SAVE_UTF8_REASON =
+  "Converting would rewrite every non-ASCII byte, so this file stays read-only.";
+
 export function EncodingMenu({ encoding, editable }: EncodingMenuProps) {
   return (
     <StatusBarMenu
@@ -239,16 +246,16 @@ export function EncodingMenu({ encoding, editable }: EncodingMenuProps) {
       </MenuRadioGroup>
       <MenuSeparator />
       <MenuItem
-        disabled
-        description="termiHub reads the encoding from the file's bytes and can't reinterpret them."
+        disabledReason={REOPEN_ENCODING_REASON}
+        description={REOPEN_ENCODING_REASON}
         data-testid="encoding-reopen"
       >
         Reopen with another encoding
       </MenuItem>
       {!editable && (
         <MenuItem
-          disabled
-          description="Converting would rewrite every non-ASCII byte, so this file stays read-only."
+          disabledReason={SAVE_UTF8_REASON}
+          description={SAVE_UTF8_REASON}
           data-testid="encoding-save-utf8"
         >
           Save as UTF-8
@@ -287,7 +294,7 @@ function lineEndingSummary(eol: "LF" | "CRLF", mixed: boolean, editable: boolean
  * the tab turns dirty; a read-only file shows both choices disabled.
  */
 export function LineEndingMenu({ eol, mixed, editable, onSelect }: LineEndingMenuProps) {
-  const reason = editable ? undefined : "Read-only file: its line endings can't change.";
+  const reason = editable ? null : "Read-only file: its line endings can't change.";
   return (
     <StatusBarMenu
       value={mixed ? "Mixed" : eol}
@@ -309,8 +316,8 @@ export function LineEndingMenu({ eol, mixed, editable, onSelect }: LineEndingMen
         <MenuRadioItem
           value="LF"
           icon={<MenuTick />}
-          disabled={!editable}
-          description={reason}
+          disabledReason={reason}
+          description={reason ?? undefined}
           data-testid="eol-lf"
         >
           {mixed ? `Convert to ${EOL_NAMES.LF}` : EOL_NAMES.LF}
@@ -318,8 +325,8 @@ export function LineEndingMenu({ eol, mixed, editable, onSelect }: LineEndingMen
         <MenuRadioItem
           value="CRLF"
           icon={<MenuTick />}
-          disabled={!editable}
-          description={reason}
+          disabledReason={reason}
+          description={reason ?? undefined}
           data-testid="eol-crlf"
         >
           {mixed ? `Convert to ${EOL_NAMES.CRLF}` : EOL_NAMES.CRLF}
@@ -382,6 +389,7 @@ export function LanguageSelector({
 
   const filtered = useMemo(() => filterLanguages(languages, search), [languages, search]);
   const alreadyMapped = alwaysOpen?.mappedLanguage === currentLanguage;
+  const alreadyMappedReason = alreadyMapped ? `Already set in ${FILE_TYPE_SETTINGS}.` : null;
 
   return (
     <StatusBarMenu
@@ -434,8 +442,8 @@ export function LanguageSelector({
         <>
           <MenuSeparator />
           <MenuItem
-            disabled={alreadyMapped}
-            description={alreadyMapped ? `Already set in ${FILE_TYPE_SETTINGS}.` : undefined}
+            disabledReason={alreadyMappedReason}
+            description={alreadyMappedReason ?? undefined}
             onSelect={() => alwaysOpen.onSelect(currentLanguage, displayName)}
             data-testid="lang-always-open"
           >

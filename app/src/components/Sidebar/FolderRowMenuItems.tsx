@@ -28,10 +28,11 @@ export interface FolderRowMenuItemsProps {
   /** A list's own items after Sort by name (Connections: Paste). */
   afterSort?: React.ReactNode;
   /**
-   * The list refuses changes now (an agent reconnecting, #7346): every item
-   * shows, disabled; the list says why above them.
+   * Why the list refuses changes now (an agent reconnecting, #7346), or `null`:
+   * every item shows, off with that reason (#9023), still reachable by the
+   * arrows; the list says it above them too.
    */
-  disabled?: boolean;
+  disabledReason?: string | null;
   /**
    * The test hook prefix: `<prefix>-new-subfolder`, `-rename`, `-sort-by-name`,
    * `-move-folder`, `-move-up`/`-down`, `-delete`. `context-folder` by default.
@@ -56,28 +57,36 @@ export function FolderRowMenuItems({
   move,
   beforeRename,
   afterSort,
-  disabled = false,
+  disabledReason = null,
   testIdPrefix = "context-folder",
 }: FolderRowMenuItemsProps) {
   return (
     <>
       {newItem && (
-        <MenuItem disabled={disabled} onSelect={newItem.onSelect} data-testid={newItem.testId}>
+        <MenuItem
+          disabledReason={disabledReason}
+          onSelect={newItem.onSelect}
+          data-testid={newItem.testId}
+        >
           <Plus size={ICON_SIZE.sm} /> {newItem.label}
         </MenuItem>
       )}
       <MenuItem
-        disabled={disabled}
+        disabledReason={disabledReason}
         onSelect={onNewSubfolder}
         data-testid={`${testIdPrefix}-new-subfolder`}
       >
         <FolderPlus size={ICON_SIZE.sm} /> New subfolder
       </MenuItem>
       {beforeRename}
-      <RenameMenuItem disabled={disabled} onSelect={onRename} testId={`${testIdPrefix}-rename`} />
+      <RenameMenuItem
+        disabledReason={disabledReason}
+        onSelect={onRename}
+        testId={`${testIdPrefix}-rename`}
+      />
       {onSortByName && (
         <MenuItem
-          disabled={disabled}
+          disabledReason={disabledReason}
           onSelect={onSortByName}
           data-testid={`${testIdPrefix}-sort-by-name`}
         >
@@ -90,12 +99,12 @@ export function FolderRowMenuItems({
         folder={folder}
         actions={move}
         testIdPrefix={testIdPrefix}
-        disabled={disabled}
+        disabledReason={disabledReason}
       />
       {/* The shared "Delete folder…", after its own separator (#7966). */}
       <DeleteMenuItem
         kind="folder"
-        disabled={disabled}
+        disabledReason={disabledReason}
         onSelect={onDelete}
         testId={`${testIdPrefix}-delete`}
       />
