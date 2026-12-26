@@ -4,7 +4,8 @@
  * View processes on a host that reports no processes shows the shared empty
  * state with a Refresh instead of a bare column header, and View history with
  * one reading per metric marks each with a dot and says so once, above the
- * list (#8441), instead of a blank chart.
+ * list (#8441), instead of a blank chart. On a busy host the process list
+ * states its cap, ranks by memory on the host and filters by name (#9208).
  */
 import { join } from "node:path";
 
@@ -28,6 +29,35 @@ for (const theme of THEMES) {
     await expect(page.locator('[role="columnheader"]')).toHaveCount(0);
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     await page.screenshot({ path: join(DIR, `processes--${theme}.png`) });
+  });
+
+  test(`the process list states its cap, filters, and ranks by memory in ${theme}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 900, height: 720 });
+    await page.goto(
+      `/tests/visual/harness/monitoring-empty-states.html?theme=${theme}&surface=process-list`
+    );
+    const caption = page.locator(id("process-table-caption"));
+    await expect(caption).toHaveText("Top 50 processes by CPU.");
+    await expect(page.locator(id("process-row-4242"))).toHaveCount(0);
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    await page.screenshot({ path: join(DIR, `process-list-cpu--${theme}.png`) });
+
+    // MEM% asks the host for its memory top-50: the idle hog leads it (#9208).
+    await page.locator(id("process-sort-mem")).click();
+    await expect(caption).toHaveText("Top 50 processes by memory.");
+    await expect(page.locator('[data-testid^="process-row-"]').first()).toHaveAttribute(
+      "data-testid",
+      "process-row-4242"
+    );
+    await page.mouse.move(0, 0);
+    await page.screenshot({ path: join(DIR, `process-list-memory--${theme}.png`) });
+
+    await page.locator(id("process-filter")).fill("node");
+    await expect(caption).toHaveText("20 matching processes.");
+    await expect(page.locator('[data-testid^="process-row-"]')).toHaveCount(20);
+    await page.screenshot({ path: join(DIR, `process-list-filtered--${theme}.png`) });
   });
 
   test(`one reading per metric is shown, not a blank chart, in ${theme}`, async ({ page }) => {

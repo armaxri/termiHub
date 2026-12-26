@@ -39,7 +39,7 @@ import type {
   RemoteDesktopInput,
 } from "@/types/remoteDesktop";
 import type { RunLocation } from "@/types/tunnel";
-import type { KillSignal, ProcessInfo } from "@/types/monitoring";
+import type { KillSignal, ProcessListQuery, ProcessListing } from "@/types/monitoring";
 import type {
   BiometricUnlockError,
   BiometricUnlockStatus,
@@ -3606,14 +3606,22 @@ export async function serialLineControl(
 }
 
 /**
- * List the top processes on the session's host by CPU.
+ * List the top processes on the session's host, ranked by `query.sortBy` (CPU
+ * or memory) after its optional name / user / pid filter (#9208).
+ *
+ * The host ranks before it caps, so a memory query shows the memory hogs. The
+ * listing says which key ranked it, the cap, and whether the host applied the
+ * query (an older agent sends its CPU top-N instead).
  *
  * Runs on whichever host owns the session (local machine, SSH/Docker/WSL target,
  * or — for an agent-hosted session — the agent). Rejects with a typed error when
  * the backend has no process capability.
  */
-export async function listProcesses(sessionId: string): Promise<ProcessInfo[]> {
-  return await invoke<ProcessInfo[]>("list_processes", { sessionId });
+export async function listProcesses(
+  sessionId: string,
+  query: ProcessListQuery = { sortBy: "cpu" }
+): Promise<ProcessListing> {
+  return await invoke<ProcessListing>("list_processes", { sessionId, query });
 }
 
 /**

@@ -11,7 +11,7 @@ import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { ProcessTablePanel } from "./ProcessTablePanel";
 import { TooltipProvider } from "@/components/ui/Tooltip";
-import type { KillSignal, ProcessInfo } from "@/types/monitoring";
+import type { KillSignal, ProcessInfo, ProcessListing } from "@/types/monitoring";
 
 const listProcesses = vi.fn();
 const killProcess = vi.fn();
@@ -43,6 +43,15 @@ const SAMPLE: ProcessInfo[] = [
   { pid: 1, name: "systemd", user: "root", cpuPercent: 0.1, memoryPercent: 0.2, memoryKb: null },
 ];
 
+/** The host's answer: `processes` ranked by `rankedBy`, capped at 50. */
+function listing(
+  processes: ProcessInfo[],
+  rankedBy: ProcessListing["rankedBy"] = "cpu",
+  queryApplied = true
+): ProcessListing {
+  return { processes, rankedBy, limit: 50, queryApplied };
+}
+
 let container: HTMLDivElement;
 let root: Root;
 
@@ -64,7 +73,7 @@ describe("ProcessTablePanel", () => {
     document.body.appendChild(container);
     root = createRoot(container);
     vi.clearAllMocks();
-    listProcesses.mockResolvedValue(SAMPLE);
+    listProcesses.mockResolvedValue(listing(SAMPLE));
     killProcess.mockResolvedValue(undefined);
     platformMock.value = "linux";
   });
@@ -127,12 +136,12 @@ describe("ProcessTablePanel", () => {
   }
 
   it("says no processes were reported, with a Refresh, instead of a bare header (#8343)", async () => {
-    listProcesses.mockResolvedValue([]);
+    listProcesses.mockResolvedValue(listing([]));
     await render();
     const empty = byTestId("monitoring-processes-empty");
     expect(empty?.textContent).toContain("No processes reported");
     expect(document.querySelector('[role="columnheader"]')).toBeNull();
-    listProcesses.mockResolvedValue(SAMPLE);
+    listProcesses.mockResolvedValue(listing(SAMPLE));
     await act(async () => {
       byTestId("monitoring-processes-refresh")?.dispatchEvent(
         new MouseEvent("click", { bubbles: true })
@@ -297,7 +306,7 @@ describe("ProcessTablePanel", () => {
     it("lists and kills in an agent-hosted session with the full signal menu", async () => {
       platformMock.value = "windows";
       await render("remote-session");
-      expect(listProcesses).toHaveBeenCalledWith("sess-1");
+      expect(listProcesses).toHaveBeenCalledWith("sess-1", { sortBy: "cpu" });
       expect(byTestId("process-row-4321")).not.toBeNull();
       await openKillConfirm();
       const options = openSignalMenu();

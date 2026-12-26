@@ -11,7 +11,7 @@ use tracing::{debug, info};
 
 use termihub_core::connection::ConnectionTypeInfo;
 use termihub_core::files::FileEntry;
-use termihub_core::monitoring::{KillSignal, ProcessError, ProcessInfo};
+use termihub_core::monitoring::{KillSignal, ProcessError, ProcessListQuery, ProcessListing};
 use termihub_core::session::shell_start::ShellProgramProblem;
 
 use crate::connection::manager::ConnectionManager;
@@ -1858,17 +1858,22 @@ pub async fn session_get_capabilities(
 
 /// List the top processes for a session.
 ///
-/// Read-only: returns the top processes by CPU (capped by the core
-/// `MAX_PROCESSES`). Runs on whichever backend owns the session — a local shell
-/// via `sysinfo`, or SSH / Docker / WSL via a single `ps` exec — and, for an
-/// agent-hosted session, forwards to the agent. A backend with no process
-/// capability yields [`ProcessError::NotSupported`].
+/// Read-only: returns the top processes by the query's sort key (CPU or
+/// memory), after its optional name / user / pid filter, capped by the core
+/// `MAX_PROCESSES` (#9208). The listing says which key ranked it and the cap,
+/// so the panel can state "Top 50 by memory". `query` is optional: absent is
+/// the top by CPU, unfiltered. Runs on whichever backend owns the session — a
+/// local shell via `sysinfo`, or SSH / Docker / WSL via a single `ps` exec —
+/// and, for an agent-hosted session, forwards to the agent. A backend with no
+/// process capability yields [`ProcessError::NotSupported`].
 #[tauri::command]
 pub async fn list_processes(
     session_id: String,
+    query: Option<ProcessListQuery>,
     manager: State<'_, SessionManager>,
-) -> Result<Vec<ProcessInfo>, ProcessError> {
-    crate::session::process_ops::list_processes(&manager, &session_id).await
+) -> Result<ProcessListing, ProcessError> {
+    crate::session::process_ops::list_processes(&manager, &session_id, &query.unwrap_or_default())
+        .await
 }
 
 /// The cipher, MAC, key exchange and host-key algorithm an SSH session's

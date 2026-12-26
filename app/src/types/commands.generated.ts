@@ -122,7 +122,8 @@ import type { PluginIndexResult } from "@/types/generated/PluginIndexResult";
 import type { PluginPackagePreview } from "@/types/generated/PluginPackagePreview";
 import type { PluginTrustInfo } from "@/types/generated/PluginTrustInfo";
 import type { PluginUpdateCheckResult } from "@/types/generated/PluginUpdateCheckResult";
-import type { ProcessInfo } from "@/types/generated/ProcessInfo";
+import type { ProcessListing } from "@/types/generated/ProcessListing";
+import type { ProcessListQuery } from "@/types/generated/ProcessListQuery";
 import type { PuttyImportPreview } from "@/types/generated/PuttyImportPreview";
 import type { RdpTrustedHost } from "@/types/generated/RdpTrustedHost";
 import type { RecoveryWarning } from "@/types/generated/RecoveryWarning";
@@ -588,7 +589,7 @@ export interface Commands {
     result: Array<NetworkToolRun>;
   };
   list_plugins: { args: undefined; result: Array<InstalledPlugin> };
-  list_processes: { args: { sessionId: string }; result: Array<ProcessInfo> };
+  list_processes: { args: { sessionId: string; query: ProcessListQuery }; result: ProcessListing };
   list_restored_off: { args: undefined; result: Array<RestoredStart> };
   list_saved_secret_owners: { args: undefined; result: null | Array<SavedSecretOwner> };
   list_schedules: { args: undefined; result: SchedulerState };

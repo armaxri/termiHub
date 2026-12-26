@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Skull } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Modal } from "@/components/ui/Modal";
@@ -7,9 +7,10 @@ import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Select, SelectItem } from "@/components/ui/Select";
 import { Tooltip } from "@/components/ui/Tooltip";
+import { SearchInput } from "@/components/ui/SearchInput";
 import { toast } from "@/components/ui/Toast";
 import { listProcesses, killProcess } from "@/services/api";
-import type { KillSignal, ProcessInfo } from "@/types/monitoring";
+import type { KillSignal, ProcessInfo, ProcessListing } from "@/types/monitoring";
 import { t, tf } from "@/i18n/catalog";
 import { frontendLog } from "@/utils/frontendLog";
 import { parseBackendError } from "@/utils/backendErrorCode";
@@ -30,8 +31,15 @@ import {
 } from "./killSignals";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./StatusBar.css";
+import "./ProcessTablePanel.css";
 import { clock } from "@/utils/clock";
 import { StatusBarTip } from "./StatusBarTip";
+import {
+  HOST_SORT,
+  processListCaption,
+  processMatchesFilter,
+  type SortKey,
+} from "./processListQuery";
 
 /** Props for {@link ProcessTablePanel}. */
 export interface ProcessTablePanelProps {
@@ -55,8 +63,8 @@ export interface ProcessTablePanelProps {
  * loop from the 2s stats sampling, torn down when the panel closes. */
 const PROCESS_REFRESH_INTERVAL_MS = 5000;
 
-/** Which column the table is sorted by. */
-type SortKey = "cpu" | "mem";
+/** How long typing in the filter waits before asking the host again (ms). */
+const FILTER_DEBOUNCE_MS = 250;
 
 /**
  * Backend code for a session on a remote agent too old to manage its
@@ -65,8 +73,14 @@ type SortKey = "cpu" | "mem";
 const AGENT_OUTDATED_CODE = "process_agent_outdated";
 
 /**
- * The process table: the top processes on the active session's host
- * by CPU, with a mandatory-confirm kill action.
+ * The process table: the top processes on the active session's host, ranked
+ * by the sorted column (CPU or memory) on the host itself, with a name / user /
+ * pid filter and a mandatory-confirm kill action. A visible line states the
+ * cap ("Top 50 processes by memory", #9208).
+ *
+ * The row order holds while the pointer is over the rows or focus is in them:
+ * a refresh updates the values in place and the list re-sorts on leave, so the
+ * row the user is about to act on never moves away.
  *
  * Reads on open and auto-refreshes every {@link PROCESS_REFRESH_INTERVAL_MS}
  * **only while open** — the interval is torn down when the panel closes, so it
@@ -87,7 +101,8 @@ export function ProcessTablePanel({
   sessionId,
   connectionType = null,
 }: ProcessTablePanelProps) {
-  const [processes, setProcesses] = useState<ProcessInfo[]>([]);
+  const [listing, setListing] = useState<ProcessListing | null>(null);
+  const processes = useMemo(() => listing?.processes ?? [], [listing]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   // The session's agent must be updated before its processes can be listed
@@ -95,6 +110,16 @@ export function ProcessTablePanel({
   const [agentOutdated, setAgentOutdated] = useState(false);
   const [sortKey, setSortKey] = useState<SortKey>("cpu");
   const [sortDesc, setSortDesc] = useState(true);
+  // The filter as typed, and the value last sent to the host (debounced).
+  const [filter, setFilter] = useState("");
+  const [hostFilter, setHostFilter] = useState("");
+  // Hold the row order while the pointer is over the rows or focus is in them.
+  const [hovered, setHovered] = useState(false);
+  const [focusWithin, setFocusWithin] = useState(false);
+  const [heldOrder, setHeldOrder] = useState<number[] | null>(null);
+  // Drops a reply that a newer request (another sort key / filter) overtook.
+  const requestSeq = useRef(0);
+  const hostSort = HOST_SORT[sortKey];
   // The process pending kill confirmation (`null` when no confirm is open). The
   // kill never fires until the ConfirmDialog is explicitly confirmed.
   const [killTarget, setKillTarget] = useState<ProcessInfo | null>(null);
@@ -107,12 +132,19 @@ export function ProcessTablePanel({
   const refresh = useCallback(
     async (initial: boolean) => {
       if (initial) setLoading(true);
+      const seq = ++requestSeq.current;
       try {
-        const list = await listProcesses(sessionId);
-        setProcesses(list);
+        const trimmed = hostFilter.trim();
+        const next = await listProcesses(sessionId, {
+          sortBy: hostSort,
+          ...(trimmed ? { filter: trimmed } : {}),
+        });
+        if (seq !== requestSeq.current) return;
+        setListing(next);
         setError(null);
         setAgentOutdated(false);
       } catch (e) {
+        if (seq !== requestSeq.current) return;
         const { code, message } = parseBackendError(e);
         frontendLog("process_table", `list_processes failed: ${message}`);
         if (code === AGENT_OUTDATED_CODE) {
@@ -127,35 +159,79 @@ export function ProcessTablePanel({
         if (initial) setLoading(false);
       }
     },
-    [sessionId]
+    [sessionId, hostSort, hostFilter]
   );
 
   // Fetch on open + auto-refresh only while open; tear the interval down on
   // close/unmount so it never runs in the background.
+  // A new sort key or filter re-asks the host at once (refresh changes). Only
+  // the first load after opening is "initial": a re-ask keeps the table and
+  // the filter box on screen.
+  const loadedSinceOpen = useRef(false);
   useEffect(() => {
-    if (!open) return;
-    void refresh(true);
+    if (!open) {
+      loadedSinceOpen.current = false;
+      return;
+    }
+    const initial = !loadedSinceOpen.current;
+    loadedSinceOpen.current = true;
+    void refresh(initial);
   }, [open, refresh]);
+  useEffect(() => {
+    const id = clock.setTimeout(() => setHostFilter(filter), FILTER_DEBOUNCE_MS);
+    return () => clock.clearTimeout(id);
+  }, [filter]);
   useEffect(() => {
     if (!open || agentOutdated) return;
     const id = clock.setInterval(() => void refresh(false), PROCESS_REFRESH_INTERVAL_MS);
     return () => clock.clearInterval(id);
   }, [open, agentOutdated, refresh]);
 
+  const trimmedFilter = filter.trim();
+  const filterActive = trimmedFilter !== "" || hostFilter.trim() !== "";
   const sorted = useMemo(() => {
     const value = (p: ProcessInfo) => (sortKey === "cpu" ? p.cpuPercent : p.memoryPercent);
-    const rows = [...processes].sort((a, b) => value(b) - value(a));
+    // Narrow at once on screen; the host's filtered answer follows.
+    const visible = trimmedFilter
+      ? processes.filter((p) => processMatchesFilter(p, trimmedFilter))
+      : processes;
+    const rows = [...visible].sort((a, b) => value(b) - value(a));
     if (!sortDesc) rows.reverse();
     return rows;
-  }, [processes, sortKey, sortDesc]);
+  }, [processes, sortKey, sortDesc, trimmedFilter]);
+
+  // Hold the order while pointed at or focused: capture it once, then keep it
+  // until the pointer and focus leave. A user's own sort or filter change
+  // clears the capture (see onSort / onFilter) so it applies at once.
+  const holdOrder = hovered || focusWithin;
+  useEffect(() => {
+    if (!holdOrder) setHeldOrder(null);
+    else if (heldOrder === null) setHeldOrder(sorted.map((p) => p.pid));
+  }, [holdOrder, heldOrder, sorted]);
+
+  const rows = useMemo(() => {
+    if (!holdOrder || heldOrder === null) return sorted;
+    const rank = new Map(heldOrder.map((pid, i) => [pid, i]));
+    // Rows keep their held place with fresh values; a process that appeared
+    // since goes to the end, one that exited drops out.
+    return [...sorted].sort(
+      (a, b) => (rank.get(a.pid) ?? Infinity) - (rank.get(b.pid) ?? Infinity)
+    );
+  }, [sorted, holdOrder, heldOrder]);
 
   const onSort = (key: SortKey) => {
+    setHeldOrder(null);
     if (key === sortKey) {
       setSortDesc((d) => !d);
     } else {
       setSortKey(key);
       setSortDesc(true);
     }
+  };
+
+  const onFilter = (value: string) => {
+    setHeldOrder(null);
+    setFilter(value);
   };
 
   const sortIndicator = (key: SortKey) => (sortKey === key ? (sortDesc ? " ↓" : " ↑") : "");
@@ -183,7 +259,7 @@ export function ProcessTablePanel({
         open={open}
         onOpenChange={onOpenChange}
         title={host ? `Processes — ${host}` : "Processes"}
-        description="Top processes by CPU on the active host. Select Kill to terminate a process."
+        description="Processes on the active host, ranked by the sorted column. Select Kill to send a signal to a process."
         size="lg"
         data-testid="monitoring-processes-panel"
       >
@@ -193,13 +269,13 @@ export function ProcessTablePanel({
             description="This session runs on a remote agent that is too old to list or stop its processes. Update the agent on this host to manage them."
             data-testid="monitoring-processes-agent-outdated"
           />
-        ) : loading && processes.length === 0 ? (
+        ) : loading && listing === null ? (
           <EmptyState
             loading
             title="Loading processes…"
             data-testid="monitoring-processes-loading"
           />
-        ) : error && processes.length === 0 ? (
+        ) : error && processes.length === 0 && !filterActive ? (
           <EmptyState
             announce
             title="Couldn't list processes"
@@ -217,7 +293,7 @@ export function ProcessTablePanel({
             }
             data-testid="monitoring-processes-error"
           />
-        ) : processes.length === 0 ? (
+        ) : processes.length === 0 && !filterActive ? (
           // The host answered with no rows (#8343): say so instead of a bare header.
           <EmptyState
             title="No processes reported"
@@ -237,6 +313,28 @@ export function ProcessTablePanel({
           />
         ) : (
           <>
+            <div className="process-table__toolbar">
+              <SearchInput
+                size="sm"
+                value={filter}
+                onValueChange={onFilter}
+                placeholder="Filter by name, user or PID"
+                aria-label="Filter processes by name, user or PID"
+                clearLabel="Clear filter"
+                className="process-table__filter"
+                data-testid="process-filter"
+                clearTestId="process-filter-clear"
+              />
+              {listing && (
+                <p
+                  className="process-table__caption"
+                  role="status"
+                  data-testid="process-table-caption"
+                >
+                  {processListCaption(listing, sorted.length, hostSort, trimmedFilter)}
+                </p>
+              )}
+            </div>
             {killBlocked && (
               // A disabled button shows no tooltip everywhere: say it in text too.
               <p
@@ -280,8 +378,25 @@ export function ProcessTablePanel({
                   <span className="sr-only">Actions</span>
                 </span>
               </div>
-              <div className="process-table__body">
-                {sorted.map((p) => (
+              <div
+                className="process-table__body"
+                data-testid="process-table-body"
+                data-order-held={holdOrder || undefined}
+                onPointerEnter={() => setHovered(true)}
+                onPointerLeave={() => setHovered(false)}
+                onFocus={() => setFocusWithin(true)}
+                onBlur={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                    setFocusWithin(false);
+                  }
+                }}
+              >
+                {rows.length === 0 && (
+                  <p className="process-table__no-match" data-testid="process-table-no-match">
+                    No process matches this filter.
+                  </p>
+                )}
+                {rows.map((p) => (
                   <div
                     key={p.pid}
                     className="process-table__row"
