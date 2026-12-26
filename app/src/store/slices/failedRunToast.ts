@@ -23,7 +23,13 @@ import { keepWorkflowRunFailure } from "./workflowRunToasts";
 /** What a failed run's toast reads of its result. */
 export type FailedRunResult = Pick<
   WorkflowRunResult,
-  "stepsCompleted" | "failedStepIndex" | "failedStepPath" | "error" | "failure" | "notStarted"
+  | "stepsCompleted"
+  | "failedStepIndex"
+  | "failedStepPath"
+  | "error"
+  | "failure"
+  | "notStarted"
+  | "historyRunId"
 >;
 
 /**
@@ -175,6 +181,7 @@ export function toastFailedRun({
   // Run again… when nothing in the automation needs changing for any of them;
   // else its editor, opened at the step they failed at (#8295).
   const tabIds = failed.flatMap((f) => (f.tabId ? [f.tabId] : []));
+  const runId = failed.find((f) => f.result.historyRunId)?.result.historyRunId;
   const actions = automationId
     ? failedRunActions(automationId, {
         again: words.every((w) => w?.retryable === true),
@@ -188,6 +195,8 @@ export function toastFailedRun({
             : undefined,
         // Run again on the terminals that failed, not the last choice (#8583).
         ...(fanout && tabIds.length === failed.length ? { targets: tabIds } : {}),
+        // History opens at its record: the first terminal it failed in (#9162).
+        ...(runId ? { runId } : {}),
       })
     : {};
   toast.failure({

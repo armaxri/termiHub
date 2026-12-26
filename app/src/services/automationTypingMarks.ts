@@ -16,6 +16,8 @@ import { clock } from "@/utils/clock";
 /** Which run typed a line, and when it started that line. */
 export interface AutomationTyping {
   automationId: string;
+  /** The run's record in the History, which the mark opens (#9162). */
+  runId?: string;
   name: string;
   origin: AutomationRunOrigin;
   /** When the line was started, in ms. */
@@ -57,13 +59,23 @@ const endsLine = (data: string): boolean => /[\r\n]$/.test(data);
  */
 export function markAutomationInput<R>(
   inject: (tabId: string, data: string) => R,
-  run: Omit<AutomationTyping, "at">,
+  run: Omit<AutomationTyping, "at" | "runId"> & {
+    /** The run's record, or one per terminal for a run on several (#9162). */
+    runId?: string | ((tabId: string) => string | undefined);
+  },
   now: () => number = clock.now
 ): (tabId: string, data: string) => R {
   const midLine = new Set<string>();
+  const { runId: runIdOf, ...about } = run;
   return (tabId, data) => {
     if (!midLine.has(tabId) && data.length > 0) {
-      const typing: AutomationTyping = { ...run, at: now(), text: data.split(/[\r\n]/)[0] };
+      const runId = typeof runIdOf === "function" ? runIdOf(tabId) : runIdOf;
+      const typing: AutomationTyping = {
+        ...about,
+        ...(runId ? { runId } : {}),
+        at: now(),
+        text: data.split(/[\r\n]/)[0],
+      };
       for (const listener of [...(listeners.get(tabId) ?? [])]) listener(typing);
     }
     if (endsLine(data)) midLine.delete(tabId);

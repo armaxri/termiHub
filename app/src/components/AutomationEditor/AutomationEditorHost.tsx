@@ -51,7 +51,9 @@ export function AutomationEditorHost() {
       if (automation) openEditor(automation, false, step ? { step } : undefined);
       else toast.failure({ title: "Couldn't open the automation", reason: "It no longer exists." });
     };
-    const onRuns = (e: Event) => showHistoryInSidebar(idOf(e));
+    // At the run the toast is about, opened and focused (#9162).
+    const onRuns = (e: Event) =>
+      showHistoryInSidebar(idOf(e), (e as CustomEvent<AutomationEventDetail>).detail.runId);
     const onAgain = (e: Event) => {
       setRunOnPick((e as CustomEvent<AutomationEventDetail>).detail.targetTabIds);
       setRunOnId(idOf(e));

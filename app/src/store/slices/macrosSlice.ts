@@ -2,6 +2,7 @@ import { StateCreator } from "zustand";
 
 import { tf } from "@/i18n/catalog";
 import { markAutomationInput } from "@/services/automationTypingMarks";
+import { newId } from "@/services/transport/ids";
 import { toast } from "@/components/ui";
 import {
   getTerminalInputInjector,
@@ -217,10 +218,16 @@ export const createMacrosSlice: StateCreator<AppState, [], [], MacrosSlice> = (s
     }
     stopActivePlayback(tf("automation.stoppedBy", { name: macro.name }));
 
+    // Each terminal's record, named now so its marks and toast open it (#9162).
+    const runIds = new Map(targets.map((tabId) => [tabId, newId("mrun")]));
     const injector = getTerminalInputInjector();
     const inject = createTargetInjector(
       // Each line it starts typing is marked in the terminal (#6021).
-      injector && markAutomationInput(injector, typingOf(macro, opts)),
+      injector &&
+        markAutomationInput(injector, {
+          ...typingOf(macro, opts),
+          runId: (tabId) => runIds.get(tabId),
+        }),
       (tabId) => filterConnectedTerminalTabIds(get(), [tabId]).length > 0
     );
     const firstTab = targets[0];
@@ -312,7 +319,10 @@ export const createMacrosSlice: StateCreator<AppState, [], [], MacrosSlice> = (s
       outcomes.map((outcome) => ({
         title: targetLabels[targets.indexOf(outcome.tabId)],
         tabId: outcome.tabId,
-        result: typedKeysResult(outcome.queued ? undefined : outcome.status, outcome, total),
+        result: {
+          ...typedKeysResult(outcome.queued ? undefined : outcome.status, outcome, total),
+          historyRunId: runIds.get(outcome.tabId),
+        },
         ...(terminalReconnecting(get(), outcome.tabId) ? { reconnecting: true } : {}),
       })),
       targets.length,
@@ -328,6 +338,7 @@ export const createMacrosSlice: StateCreator<AppState, [], [], MacrosSlice> = (s
       const status = outcome.queued ? "cancelled" : (outcome.status ?? "cancelled");
       const now = new Date();
       const record = buildMacroRun({
+        id: runIds.get(outcome.tabId),
         macro,
         startedAt: outcome.queued ? now : (outcome.startedAt ?? startedAt),
         endedAt: outcome.queued ? now : (outcome.endedAt ?? now),
@@ -388,13 +399,15 @@ export const createMacrosSlice: StateCreator<AppState, [], [], MacrosSlice> = (s
       // Only one playback at a time — cancel any in-flight run first.
       stopActivePlayback(tf("automation.stoppedBy", { name: macro.name }));
 
+      // Its record, named now so its marks and toast open it (#9162).
+      const historyRunId = newId("mrun");
       const raw = getTerminalInputInjector();
       // Each line it starts typing is marked in the terminal (#6021). Every chunk
       // re-checks the guard, as a run on several terminals does (#9029): a tab
       // that drops or is taken over mid-run stops the run instead of reporting
       // input the backend never accepted.
       const targeted = createTargetInjector(
-        raw && markAutomationInput(raw, typingOf(macro, opts)),
+        raw && markAutomationInput(raw, { ...typingOf(macro, opts), runId: historyRunId }),
         (tabId) => filterConnectedTerminalTabIds(get(), [tabId]).length > 0
       );
       const inject: MacroInjector = (data) => targeted(targetTabId, data);
@@ -465,6 +478,7 @@ export const createMacrosSlice: StateCreator<AppState, [], [], MacrosSlice> = (s
               // Keys it typed with no Enter after them stay on the line (#6926).
               ...(result.lineLeft ? { lineLeft: true as const } : {}),
               ...(show ? { show } : {}),
+              runId: historyRunId,
             },
           ],
         });
@@ -478,13 +492,14 @@ export const createMacrosSlice: StateCreator<AppState, [], [], MacrosSlice> = (s
             {
               title: targetLabel,
               tabId: targetTabId,
-              result: typedKeysResult(result.status, result, total),
+              result: { ...typedKeysResult(result.status, result, total), historyRunId },
               ...(terminalReconnecting(get(), targetTabId) ? { reconnecting: true } : {}),
             },
           ],
         });
       }
       const record = buildMacroRun({
+        id: historyRunId,
         macro,
         startedAt,
         endedAt: new Date(),

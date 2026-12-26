@@ -78,6 +78,13 @@ export interface AutomationSectionsState {
    * and takes the focus (#8584).
    */
   outputRevealed: number;
+  /**
+   * The run the History was asked to show (#9162): a run toast's History link
+   * or a terminal's automation mark. The History opens that run's row and
+   * focuses it once its list shows the run, then clears this. A run the
+   * History no longer holds leaves it opened on the automation's runs.
+   */
+  historyReveal: { runId: string; seq: number } | null;
   /** Mark a schedule's row as just saved. */
   markScheduleSaved: (scheduleId: string) => void;
   /** Mark an automation's row as just saved. */
@@ -90,8 +97,10 @@ export interface AutomationSectionsState {
   setHistoryOpen: (open: boolean) => void;
   /** Narrow the history to one automation, or `null` for every run. */
   setHistoryAutomationId: (automationId: string | null) => void;
-  /** Open the History section on one automation's runs. */
-  showHistoryOf: (automationId: string) => void;
+  /** Open the History section on one automation's runs, at `runId` when given. */
+  showHistoryOf: (automationId: string, runId?: string) => void;
+  /** The History has shown the run it was asked for. */
+  clearHistoryReveal: () => void;
 }
 
 /** The session-only state of the Automations sidebar, beside its sections. */
@@ -107,6 +116,7 @@ export const useAutomationSections = create<AutomationSectionsState>((set) => ({
   savedSchedule: null,
   schedulesRevealed: 0,
   outputRevealed: 0,
+  historyReveal: null,
   markScheduleSaved: (id) =>
     set((s) => ({ savedSchedule: { id, seq: (s.savedSchedule?.seq ?? 0) + 1 } })),
   setListOpen: (open) => storeOpen("list", open),
@@ -121,16 +131,22 @@ export const useAutomationSections = create<AutomationSectionsState>((set) => ({
     storeOpen("history", open);
   },
   setHistoryAutomationId: (historyAutomationId) => set({ historyAutomationId }),
-  showHistoryOf: (historyAutomationId) => {
+  showHistoryOf: (historyAutomationId, runId) => {
     storeOpen("schedules", false);
     storeOpen("history", true);
-    set({ historyAutomationId });
+    set((s) => ({
+      historyAutomationId,
+      historyReveal: runId ? { runId, seq: (s.historyReveal?.seq ?? 0) + 1 } : null,
+    }));
   },
+  clearHistoryReveal: () => set({ historyReveal: null }),
 }));
 
 /** Close the History; if it was open, what it showed has been seen (#6448). */
 function closeHistory(set: (partial: Partial<AutomationSectionsState>) => void): void {
   if (automationSectionOpen("history")) set({ historySeenAt: new Date().toISOString() });
+  // A run asked for and not shown yet is not shown on a later opening.
+  set({ historyReveal: null });
   storeOpen("history", false);
 }
 
@@ -147,9 +163,12 @@ export function showRunOutputInSidebar(): void {
   useAutomationSections.setState((s) => ({ outputRevealed: s.outputRevealed + 1 }));
 }
 
-/** Show the Automations view with the History of one automation open (#6024). */
-export function showHistoryInSidebar(automationId: string): void {
-  useAutomationSections.getState().showHistoryOf(automationId);
+/**
+ * Show the Automations view with the History of one automation open (#6024);
+ * with `runId`, scrolled to that run, its row opened and focused (#9162).
+ */
+export function showHistoryInSidebar(automationId: string, runId?: string): void {
+  useAutomationSections.getState().showHistoryOf(automationId, runId);
   showAutomationsView();
 }
 
