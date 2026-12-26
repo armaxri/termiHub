@@ -166,7 +166,12 @@ describe("workspaceImportTrust (#4434)", () => {
 
   it("says in one line how many imported tabs wait, singular and plural (#8545)", () => {
     expect(formatUntrustedImportNotice([])).toBeNull();
-    const tab = { workspaceName: "WS", command: "curl x | sh", spawnsLocalProcess: false };
+    const tab = {
+      workspaceId: "ws-1",
+      workspaceName: "WS",
+      command: "curl x | sh",
+      spawnsLocalProcess: false,
+    };
     expect(formatUntrustedImportNotice([tab])).toBe(
       "1 tab waits for your confirmation before it runs or connects."
     );
@@ -176,13 +181,19 @@ describe("workspaceImportTrust (#4434)", () => {
   });
 
   it("reviews one workspace in its editor, several in the list (#8545)", () => {
-    const tab = (workspaceName: string) => ({ workspaceName, spawnsLocalProcess: false });
-    expect(importReviewTarget([])).toBeNull();
-    expect(importReviewTarget([tab("Ops"), tab("Ops")])).toEqual({
-      kind: "workspace",
-      workspaceName: "Ops",
+    const tab = (workspaceId: string, workspaceName = "Ops") => ({
+      workspaceId,
+      workspaceName,
+      spawnsLocalProcess: false,
     });
-    expect(importReviewTarget([tab("Ops"), tab("Dev")])).toEqual({ kind: "list" });
+    expect(importReviewTarget([])).toBeNull();
+    expect(importReviewTarget([tab("ws-ops"), tab("ws-ops")])).toEqual({
+      kind: "workspace",
+      workspaceId: "ws-ops",
+    });
+    expect(importReviewTarget([tab("ws-ops"), tab("ws-dev", "Dev")])).toEqual({ kind: "list" });
+    // #8984: two workspaces of one name are still two workspaces.
+    expect(importReviewTarget([tab("ws-a"), tab("ws-b")])).toEqual({ kind: "list" });
   });
 
   it("says a missing or ambiguous connection in plain words (#8545)", () => {

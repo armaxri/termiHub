@@ -191,21 +191,20 @@ pub(crate) fn build_app_window(
         Some(p) => builder.inner_size(p.width, p.height).position(p.x, p.y),
         None => builder.inner_size(1280.0, 800.0),
     };
-    // Windows/Linux: the saved theme's title bar and background from the first
-    // frame (#7187); the window then follows live theme changes itself.
+    // The saved theme's title bar and background from the first frame (#7187,
+    // #9053); the window then follows live theme changes itself. On macOS the
+    // builder's theme would set the whole app's appearance, so the window gets
+    // its own once built.
+    let os_dark = app
+        .webview_windows()
+        .values()
+        .find_map(|w| w.theme().ok())
+        .is_none_or(|t| t == tauri::Theme::Dark);
+    let appearance = crate::window::chrome::appearance_for_new_window(os_dark);
+    let builder = builder.background_color(appearance.background);
     #[cfg(not(target_os = "macos"))]
-    let builder = {
-        let os_dark = app
-            .webview_windows()
-            .values()
-            .find_map(|w| w.theme().ok())
-            .is_none_or(|t| t == tauri::Theme::Dark);
-        let appearance = crate::window::chrome::appearance_for_new_window(os_dark);
-        builder
-            .theme(appearance.theme)
-            .background_color(appearance.background)
-    };
-    builder
+    let builder = builder.theme(appearance.theme);
+    let window = builder
         // No webview ever opens a popup (#7759): a `window.open` from page code
         // (e.g. a terminal link activated outside the app's own link flow) is
         // denied here, not turned into an in-app window that loads a remote page.
@@ -216,7 +215,12 @@ pub(crate) fn build_app_window(
             &crate::utils::portable::detect_app_mode()
                 .unwrap_or(crate::utils::portable::AppMode::Installed),
         ))
-        .build()
+        .build()?;
+    #[cfg(target_os = "macos")]
+    if let Err(e) = crate::window::chrome::apply_window_theme(&window, appearance.theme) {
+        tracing::warn!("Failed to set the new window's title bar theme: {e}");
+    }
+    Ok(window)
 }
 
 /// Claim `session_id` for the **calling** window (the grant side of the
@@ -623,7 +627,7 @@ pub(crate) fn request_app_quit_with(exit: impl FnOnce(i32)) {
 }
 
 /// Make the **calling** window's native title bar and background follow the
-/// app theme (#7187). `color_scheme` is `"dark"` or `"light"`, or absent for
+/// app theme (#7187, #9053 on macOS). `color_scheme` is `"dark"` or `"light"`, or absent for
 /// the "System" theme (the title bar follows the OS); `background` is the
 /// theme's `#rrggbb` background, painted while the window resizes or reloads.
 #[tauri::command]
@@ -633,7 +637,7 @@ pub fn set_window_appearance(
     background: Option<String>,
 ) -> Result<(), String> {
     let theme = crate::window::chrome::parse_color_scheme(color_scheme.as_deref())?;
-    window.set_theme(theme).map_err(|e| e.to_string())?;
+    crate::window::chrome::apply_window_theme(&window, theme).map_err(|e| e.to_string())?;
     if let Some(color) = background
         .as_deref()
         .and_then(crate::window::chrome::parse_hex_color)

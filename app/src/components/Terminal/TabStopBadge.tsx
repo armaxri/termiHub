@@ -1,13 +1,13 @@
 import type { ReactNode } from "react";
-import { Tooltip } from "@/components/ui";
+import { TabBadgeMenu } from "./TabBadgeMenu";
 import "./TabStopBadge.css";
 
 /** Props of {@link TabStopBadge}. */
 export interface TabStopBadgeProps {
-  /** What runs, as the badge's accessible name: "Recording what you type here". */
+  /** What runs, as the badge's accessible name and tooltip: "Recording what you type here". */
   label: string;
-  /** The tooltip; names the click: "… Click to stop." */
-  tooltip: string;
+  /** The menu's stop action: "Stop recording". */
+  stopLabel: string;
   /** The capture's glyph, decorative (`aria-hidden`). */
   icon: ReactNode;
   /** The kind's class, which gives its colour (`tab__stop-badge` gives the rest). */
@@ -19,33 +19,27 @@ export interface TabStopBadgeProps {
 /**
  * The one look and behaviour of a tab's "something captures this tab" mark
  * (#5818 slice 8, #8817): recording and session logging alike. A labelled
- * image inside the tab, clickable with the pointer to stop; not a nested
- * button (a focusable control inside `role="tab"` is invalid), so keyboard
- * users stop it in the toolbar or the tab's context menu.
+ * image inside the tab; a click selects the tab and opens the shared badge
+ * menu (#9033), which says what runs and offers the stop. Keyboard users stop
+ * it in the toolbar or the tab's context menu.
  */
 export function TabStopBadge({
   label,
-  tooltip,
+  stopLabel,
   icon,
   className,
   testId,
   onStop,
 }: TabStopBadgeProps) {
   return (
-    <Tooltip content={tooltip} side="bottom">
-      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/click-events-have-key-events -- a pointer shortcut on a labelled image inside role="tab" (no nested control); keyboard users use the tab's context menu (Stop …) */}
-      <span
-        className={`tab__stop-badge ${className}`}
-        role="img"
-        aria-label={label}
-        onClick={(e) => {
-          e.stopPropagation();
-          onStop?.();
-        }}
-        data-testid={testId}
-      >
-        {icon}
-      </span>
-    </Tooltip>
+    <TabBadgeMenu
+      label={label}
+      tooltip={label}
+      className={`tab__stop-badge ${className}`}
+      testId={testId}
+      action={onStop ? { label: stopLabel, danger: true, onSelect: onStop } : undefined}
+    >
+      {icon}
+    </TabBadgeMenu>
   );
 }

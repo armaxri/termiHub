@@ -326,7 +326,7 @@ describe("the tab's text size badge (#8835)", () => {
     expect(q("tab-text-size-badge-t1")).toBeNull();
   });
 
-  it("names the size and the reset key while it differs, and a click resets", () => {
+  it("names the size and the reset key while it differs, and its menu resets", () => {
     useAppStore.getState().setTabTextSize("t1", 18);
     renderStripTab(makeTab(SSH), makeActions(), { liveSession: true, sessionAction: null });
     const badge = q("tab-text-size-badge-t1")!;
@@ -335,6 +335,8 @@ describe("the tab's text size badge (#8835)", () => {
       `Text 18 px · ${getActionAccelerator("reset-terminal-text")} resets`
     );
     act(() => badge.click());
+    expect(useAppStore.getState().tabTextSize["t1"]).toBe(18);
+    act(() => q("tab-text-size-badge-t1-action")!.click());
     expect(useAppStore.getState().tabTextSize["t1"]).toBeUndefined();
     expect(q("tab-text-size-badge-t1")).toBeNull();
   });

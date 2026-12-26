@@ -1,6 +1,7 @@
 import { useAppStore } from "@/store/appStore";
 import { currentEffectiveSettings } from "@/services/workspaceSettings";
 import { DEFAULT_FONT_SIZE } from "@/components/Terminal/terminalDefaults";
+import { showUndoToast } from "@/utils/undoableDelete";
 
 /**
  * Terminal text size shortcuts (#6754): Cmd/Ctrl + = / - / 0 step the focused
@@ -18,7 +19,7 @@ export const MAX_TERMINAL_TEXT_SIZE = 32;
  * The size a tab has without a shortcut override: its connection's font size,
  * else the effective (workspace-projected) setting, else the default.
  */
-function baseTerminalTextSize(tabId: string): number {
+export function baseTerminalTextSize(tabId: string): number {
   const tabOpts = useAppStore.getState().tabTerminalOptions[tabId];
   return tabOpts?.fontSize ?? currentEffectiveSettings().fontSize ?? DEFAULT_FONT_SIZE;
 }
@@ -46,6 +47,21 @@ export function resetTerminalTextSize(tabId: string): void {
   useAppStore.getState().setTabTextSize(tabId, null);
 }
 
+/**
+ * Reset a tab's text size from a menu (#9033) and offer Undo: a toast that
+ * puts the tab's own size back. The shortcut resets without one; the reset
+ * there is the key the user just pressed.
+ */
+export function resetTerminalTextSizeWithUndo(tabId: string): void {
+  const previous = useAppStore.getState().tabTextSize[tabId];
+  if (previous == null) return;
+  resetTerminalTextSize(tabId);
+  showUndoToast(`Text size reset to ${baseTerminalTextSize(tabId)} px`, {
+    testId: `text-size-reset-${tabId}`,
+    onUndo: () => useAppStore.getState().setTabTextSize(tabId, previous),
+  });
+}
+
 /** The text size items of a terminal tab's menus (#8835). */
 export interface TerminalTextSizeMenuActions {
   onIncreaseTextSize: () => void;
@@ -67,7 +83,7 @@ export function terminalTextSizeMenuActions(
   return {
     onIncreaseTextSize: () => stepTerminalTextSize(tabId, 1),
     onDecreaseTextSize: () => stepTerminalTextSize(tabId, -1),
-    onResetTextSize: override != null ? () => resetTerminalTextSize(tabId) : undefined,
+    onResetTextSize: override != null ? () => resetTerminalTextSizeWithUndo(tabId) : undefined,
     textSizeOverride: override ?? undefined,
   };
 }

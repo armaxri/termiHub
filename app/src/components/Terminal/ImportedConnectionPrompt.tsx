@@ -1,7 +1,7 @@
 import { useCallback } from "react";
 import { ShieldAlert } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
-import { BreakableToken, Button, ContentOverlay } from "@/components/ui";
+import { BreakableToken, Button, ContentOverlay, DetailsList, DetailsRow } from "@/components/ui";
 import { runsByItself } from "@/services/savedConnectionTrust";
 import { describeImportedConnection } from "@/services/workspaceImportTrust";
 import { ConnectionTypeIcon } from "@/utils/connectionIcons";
@@ -103,65 +103,54 @@ export function ImportedConnectionPrompt({ tabId, isVisible }: ImportedConnectio
           </>
         }
       >
-        <dl className="imported-tab-confirm__details">
-          <div className="imported-tab-confirm__row">
-            <dt>Type</dt>
-            <dd data-testid="imported-connection-type" className="imported-tab-confirm__type">
-              <ConnectionTypeIcon type={summary.type} size={ICON_SIZE.sm} aria-hidden />
-              {registeredName ?? summary.typeLabel}
-            </dd>
-          </div>
+        <DetailsList>
+          <DetailsRow
+            label="Type"
+            data-testid="imported-connection-type"
+            valueClassName="imported-tab-confirm__type"
+          >
+            <ConnectionTypeIcon type={summary.type} size={ICON_SIZE.sm} aria-hidden />
+            {registeredName ?? summary.typeLabel}
+          </DetailsRow>
           {summary.target && (
-            <div className="imported-tab-confirm__row">
-              <dt>Opens</dt>
-              <dd>
-                <BreakableToken text={summary.target} data-testid="imported-connection-target" />
-              </dd>
-            </div>
+            <DetailsRow label="Opens">
+              <BreakableToken text={summary.target} data-testid="imported-connection-target" />
+            </DetailsRow>
           )}
           {runs.map((row) => (
-            <div className="imported-tab-confirm__row" key={row.text}>
-              <dt>{row.label}</dt>
-              <dd data-testid="imported-connection-runs">
-                {row.command !== undefined ? (
-                  <>
-                    <code className="imported-tab-confirm__command">
-                      <BreakableToken text={row.command} />
-                    </code>
-                    <span className="imported-tab-confirm__hint">{row.when}</span>
-                  </>
-                ) : (
-                  row.text
-                )}
-              </dd>
-            </div>
+            <DetailsRow label={row.label} key={row.text} data-testid="imported-connection-runs">
+              {row.command !== undefined ? (
+                <>
+                  <code className="imported-tab-confirm__command">
+                    <BreakableToken text={row.command} />
+                  </code>
+                  <span className="imported-tab-confirm__hint">{row.when}</span>
+                </>
+              ) : (
+                row.text
+              )}
+            </DetailsRow>
           ))}
           {!changed && summary.embeddedCommand && (
-            <div className="imported-tab-confirm__row">
-              <dt>Runs</dt>
-              <dd>
-                <code
-                  className="imported-tab-confirm__command"
-                  data-testid="imported-connection-embedded-command"
-                >
-                  <BreakableToken text={summary.embeddedCommand} />
-                </code>
-                <span className="imported-tab-confirm__hint">once connected</span>
-              </dd>
-            </div>
+            <DetailsRow label="Runs">
+              <code
+                className="imported-tab-confirm__command"
+                data-testid="imported-connection-embedded-command"
+              >
+                <BreakableToken text={summary.embeddedCommand} />
+              </code>
+              <span className="imported-tab-confirm__hint">once connected</span>
+            </DetailsRow>
           )}
           {tab.pendingImportedCommand && (
-            <div className="imported-tab-confirm__row">
-              <dt>Then</dt>
-              <dd>
-                <code className="imported-tab-confirm__command">
-                  <BreakableToken text={tab.pendingImportedCommand} />
-                </code>
-                <span className="imported-tab-confirm__hint">(asks again once connected)</span>
-              </dd>
-            </div>
+            <DetailsRow label="Then">
+              <code className="imported-tab-confirm__command">
+                <BreakableToken text={tab.pendingImportedCommand} />
+              </code>
+              <span className="imported-tab-confirm__hint">(asks again once connected)</span>
+            </DetailsRow>
           )}
-        </dl>
+        </DetailsList>
       </ContentOverlay>
     </div>
   );

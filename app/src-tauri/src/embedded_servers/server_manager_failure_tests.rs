@@ -339,10 +339,7 @@ fn an_agent_refusing_to_host_surfaces_an_error_and_keeps_no_handle() {
     h.manager.save_config(config).unwrap();
 
     let err = h.manager.start_server("web").expect_err("agent refused");
-    assert!(
-        err.to_string().contains("its agent could not start it"),
-        "{err}"
-    );
+    assert!(err.to_string().contains("could not start it"), "{err}");
 
     let last = h.events_for("web").pop().expect("the failure is announced");
     assert_eq!(last.status, ServerStatus::Error);

@@ -40,8 +40,8 @@ import { emptyRestoreOutcome } from "@/utils/workspaceTabKinds";
 import { announceSkippedRestoreTabs, shownGroupIndex } from "../restoredLayout";
 import { newId } from "@/services/transport/ids";
 import { frontendLog } from "@/utils/frontendLog";
+import { canSplitRenderedPanel, notifySplitRefused } from "@/utils/panelSplitFit";
 import {
-  canSplitLeaf,
   createLeafPanel,
   edgeToSplit,
   findLeaf,
@@ -56,6 +56,7 @@ import { currentConnectionsView } from "@/store/connectionsBridge";
 import { createLayoutCommit } from "./layoutCommit";
 import { createTabWindowMoves, type TabWindowMoves } from "../tabWindowMoves";
 import { prunedTabsState, releaseTabFromSharedRegions } from "../tabTeardown";
+import { stopAutomationsOnTabs } from "../stopTabAutomations";
 import { notifyWorkflowTabClosing } from "../workflowSessionTriggers";
 import { errorMessage } from "@/utils/errorMessage";
 import { clampToPinGroup, isPinned } from "@/utils/pinnedTabs";
@@ -270,6 +271,10 @@ export const createTabGroupsSlice: StateCreator<AppState, [], [], TabGroupsSlice
       // closed once, by each tab's Terminal view unmounting — not here.
       const releasedSessions = new Set<string>();
       const closingTabIdSet = new Set(closingTabIds);
+      // The runs already going in its tabs stop as the user closed them
+      // (#9028). Before the loop, so a run a user-close trigger starts there
+      // is not stopped.
+      stopAutomationsOnTabs(get, closingTabs, "closed");
       for (const tab of closingTabs) {
         // Reopen closed tab can bring it back (#6161).
         recordClosedTab(reopenPayloadForTab(tab));
@@ -424,13 +429,14 @@ export const createTabGroupsSlice: StateCreator<AppState, [], [], TabGroupsSlice
       const pre = currentLayoutSnapshot(prev);
       const layout = curLayout();
       // The same soft guard as an in-group edge drop.
+      const edgeSplit = edgeToSplit(edge);
       if (
         toGroupId === layout.activeTabGroupId &&
         toPanelId !== null &&
-        edgeToSplit(edge) &&
-        !canSplitLeaf(layout.rootPanel, toPanelId)
+        edgeSplit &&
+        !canSplitRenderedPanel(layout.rootPanel, toPanelId, edgeSplit.direction)
       ) {
-        toast.error("Pane too small to split further");
+        notifySplitRefused(layout.rootPanel, edgeSplit.direction);
         return;
       }
       let moved = false;
@@ -607,6 +613,10 @@ export const createTabGroupsSlice: StateCreator<AppState, [], [], TabGroupsSlice
         get().tabTerminalOptions[tab.id]
       );
       const sessionId = tab.sessionId;
+
+      // A run in the tab stops, saying the tab moved, before this window loses
+      // its terminal: never a failed run (#9028).
+      stopAutomationsOnTabs(get, [tab], "moved");
 
       // Mark the live session as moving so the source window's Terminal does NOT
       // close the backend session when its view unmounts — the destination

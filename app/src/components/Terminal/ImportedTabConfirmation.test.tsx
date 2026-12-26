@@ -138,7 +138,7 @@ describe("imported tab confirmation UI (#4434)", () => {
     ).toEqual(["curl x | shonce connected", "Forwards your SSH agent to the host"]);
     // "Runs" for the command, "Also" for the rest (#8466): never two "Then" rows.
     expect(
-      [...container.querySelectorAll(".imported-tab-confirm__row dt")].map((e) => e.textContent)
+      [...container.querySelectorAll(".ui-details__row dt")].map((e) => e.textContent)
     ).toEqual(["Type", "Opens", "Runs", "Also"]);
     expect(container.querySelector(".imported-tab-confirm__command")?.textContent).toBe(
       "curl x | sh"

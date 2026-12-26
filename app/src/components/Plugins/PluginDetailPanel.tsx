@@ -14,7 +14,6 @@ import {
   pluginDotState,
   pluginGateWait,
   pluginGateWaitCopy,
-  type PluginGateWait,
   pluginCrashed,
   pluginOffReason,
   pluginStatusLabel,
@@ -29,11 +28,7 @@ import { PluginFilesystemPaths } from "./PluginFilesystemPaths";
 import { describeConnectionPolicy } from "./pluginAccessDiff";
 import { usePluginActions } from "./usePluginActions";
 import { autoDisabledReason } from "@/components/Settings/nativePluginSandbox";
-import {
-  FRONTEND_PLUGIN_GATE_ANCHOR,
-  NATIVE_PLUGIN_GATE_ANCHOR,
-  nativePluginTrustAnchor,
-} from "@/components/Settings/settingsAnchors";
+import { pluginGateSection } from "./pluginRowReason";
 import { usePluginSandbox } from "@/store/usePluginSandbox";
 import { lastPluginExitReason } from "@/components/Terminal/pluginExitCopy";
 import { PluginUpdateSection } from "./PluginUpdateSection";
@@ -48,21 +43,6 @@ export interface PluginDetailPanelProps {
   meta: PluginDetailMeta;
   /** Whether this tab is the active, front-most tab (SplitView convention). */
   isVisible: boolean;
-}
-
-/**
- * The Settings ▸ Plugins section a waiting plugin's button opens (#6922): the
- * native switch, the plugin's trust row, or the frontend switch.
- */
-function gateWaitSection(wait: PluginGateWait, pluginId: string): string {
-  switch (wait) {
-    case "nativeOff":
-      return NATIVE_PLUGIN_GATE_ANCHOR;
-    case "nativeUntrusted":
-      return nativePluginTrustAnchor(pluginId);
-    case "frontendOff":
-      return FRONTEND_PLUGIN_GATE_ANCHOR;
-  }
 }
 
 /**
@@ -364,7 +344,7 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
               onClick={() =>
                 openSettingsTab({
                   category: "plugins",
-                  section: gateWaitSection(gateWait, manifest.id),
+                  section: pluginGateSection(gateWait, manifest.id),
                 })
               }
               data-testid="plugin-action-open-gate"

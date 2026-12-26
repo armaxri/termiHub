@@ -1,6 +1,8 @@
 import { createElement, useCallback, useState, type ReactNode } from "react";
 import { t, tf, type MessageId } from "@/i18n/catalog";
 import type { ServiceModel, ServiceWhere } from "@/utils/serviceModel";
+import type { WindowCloseService } from "@/types/window";
+import { QuitServiceRows } from "@/components/Terminal/QuitServiceRows";
 
 /** What a stop and a restart have in common: what is open now is dropped. */
 export type ServiceLifecycle = "stop" | "restart";
@@ -11,6 +13,12 @@ export type ServiceLifecycle = "stop" | "restart";
  * `standaloneServiceName`, so it reads as in the Quit dialog.
  */
 export type StopAllService = Pick<ServiceModel, "name"> & {
+  /** Its model's id: its row draws what its model says (#9040). */
+  id?: string;
+  /** Its kind, for its row's glyph. */
+  type?: ServiceModel["type"];
+  /** A chained hop: its row draws the link, as in the Quit dialog. */
+  hop?: boolean;
   state?: ServiceModel["state"];
   counters?: Pick<NonNullable<ServiceModel["counters"]>, "active">;
   where?: Pick<ServiceWhere, "label" | "agentId" | "name">;
@@ -29,8 +37,11 @@ export interface StopAllText {
   title: string;
   /** How many are in use, or that nobody is connected. */
   lead: string;
-  /** One line per service in use, every one of them (#8789). */
-  items: string[];
+  /**
+   * Every service in use (#8789), each drawn in the row the Quit dialog draws
+   * for it (#9040).
+   */
+  rows: WindowCloseService[];
 }
 
 interface Pending {
@@ -49,17 +60,17 @@ export function cutOffText(kind: ServiceLifecycle, open: number): string {
     : tf(`service.confirm.inUse.${kind}`, { count: String(open) });
 }
 
-/** One line of the Stop all list: name, its agent if any, and how many are connected. */
-function stopAllItem(service: StopAllService): string {
-  const count = String(active(service));
+/** A service in use, as the Quit dialog's row takes it (#9040). */
+function stopAllRow(service: StopAllService): WindowCloseService {
   const where = service.where;
-  return where?.agentId
-    ? tf("service.confirm.inUse.itemOnAgent", {
-        name: service.name,
-        agent: where.name ?? where.label,
-        count,
-      })
-    : tf("service.confirm.inUse.item", { name: service.name, count });
+  return {
+    key: service.id ?? service.name,
+    name: service.name,
+    ...(service.type ? { type: service.type } : {}),
+    ...(service.hop ? { hop: true } : {}),
+    open: active(service),
+    ...(where?.agentId ? { agent: where.name ?? where.label } : {}),
+  };
 }
 
 /**
@@ -85,7 +96,7 @@ export function stopAllText(services: readonly StopAllService[]): StopAllText {
       : inUse.length === 1
         ? t("service.confirm.stopAll.inUse.one")
         : tf("service.confirm.stopAll.inUse", { count: String(inUse.length) });
-  return { title, lead, items: inUse.map(stopAllItem) };
+  return { title, lead, rows: inUse.map(stopAllRow) };
 }
 
 /**
@@ -97,25 +108,26 @@ export function stopAllAsks(services: readonly StopAllService[]): boolean {
 }
 
 /**
- * The Stop all body: the lead line, then every in-use service as a list, which
- * scrolls inside the dialog when it is long (#8789).
+ * The Stop all body: the lead line, then every in-use service in the row the
+ * Quit dialog draws for it (#9040), in a list that scrolls inside the dialog
+ * when it is long (#8789).
  */
 function stopAllMessage(text: StopAllText): ReactNode {
-  const lines = text.items;
   return createElement(
     "div",
     { className: "ui-confirm__body" },
     createElement("p", null, text.lead),
-    lines.length > 0 &&
+    text.rows.length > 0 &&
       createElement(
-        "ul",
+        "div",
         {
-          className: "ui-confirm__list ui-confirm__list--scroll",
+          className: "ui-confirm__rows ui-confirm__list--scroll",
           "data-testid": "confirm-service-lifecycle-list",
         },
-        lines.map((line, i) =>
-          createElement("li", { key: i, className: "ui-confirm__list-item" }, line)
-        )
+        createElement(QuitServiceRows, {
+          services: text.rows,
+          testIdPrefix: "confirm-service-lifecycle-service",
+        })
       )
   );
 }

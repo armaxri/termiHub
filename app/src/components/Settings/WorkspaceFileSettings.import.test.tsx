@@ -259,14 +259,26 @@ describe("WorkspaceFileSettings import (#8954)", () => {
     expect(options.details[0]).toContain("opens “Deleted Server”, a connection that does not");
   });
 
-  it("Review opens the held tabs of the one workspace that has them (#4434)", async () => {
+  it("Review opens the held tabs of the one workspace that has them, by id (#4434, #8984)", async () => {
     const openWorkspaceEditorTab = vi.fn();
+    // Another workspace with the imported one's name comes first: Review must
+    // still open the imported one, found by the id the import gave it.
     useAppStore.setState({
-      workspaces: [{ id: "ws-ops", name: "Ops", connectionCount: 2 }],
+      workspaces: [
+        { id: "ws-older", name: "Ops", connectionCount: 1 },
+        { id: "ws-ops", name: "Ops", connectionCount: 2 },
+      ],
       openWorkspaceEditorTab,
     });
-    const held = result([entry({ name: "Lab", id: "ws-new", heldTabs: 1 })], {
-      untrustedTabs: [{ workspaceName: "Ops", command: "curl x | sh", spawnsLocalProcess: false }],
+    const held = result([entry({ name: "Ops", id: "ws-ops", heldTabs: 1 })], {
+      untrustedTabs: [
+        {
+          workspaceId: "ws-ops",
+          workspaceName: "Ops",
+          command: "curl x | sh",
+          spawnsLocalProcess: false,
+        },
+      ],
     });
     render();
     await openPreview(held);

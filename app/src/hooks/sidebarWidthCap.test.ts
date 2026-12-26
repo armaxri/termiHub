@@ -3,7 +3,9 @@ import {
   SIDEBAR_MAX_WIDTH,
   SIDEBAR_MIN_WIDTH,
   TERMINAL_MIN_WIDTH,
+  TRANSFER_VIEW_SIDE_BY_SIDE_WIDTH,
   clampStoredSidebarWidth,
+  contentMinWidthFor,
   displayedSidebarWidth,
   isNarrowWindow,
   maxSidebarWidthFor,
@@ -73,5 +75,36 @@ describe("narrow window (#8770)", () => {
     const edge = CHROME + SIDEBAR_MIN_WIDTH + TERMINAL_MIN_WIDTH;
     expect(isNarrowWindow(edge, CHROME)).toBe(false);
     expect(isNarrowWindow(edge - 1, CHROME)).toBe(true);
+  });
+});
+
+describe("narrow window beside the transfer view (#9054)", () => {
+  it("is narrow at 800x600: the minimum sidebar would stack the panes", () => {
+    // 800 - 52 - 200 = 548, under the 560 two side-by-side panes need.
+    expect(isNarrowWindow(800, CHROME, TRANSFER_VIEW_SIDE_BY_SIDE_WIDTH)).toBe(true);
+    // The same window beside a terminal keeps its sidebar.
+    expect(isNarrowWindow(800, CHROME)).toBe(false);
+  });
+
+  it("keeps the sidebar beside the panes in a 1280 px window", () => {
+    expect(isNarrowWindow(1280, CHROME, TRANSFER_VIEW_SIDE_BY_SIDE_WIDTH)).toBe(false);
+  });
+
+  it("turns narrow exactly where the minimum sidebar would stack the panes", () => {
+    const edge = CHROME + SIDEBAR_MIN_WIDTH + TRANSFER_VIEW_SIDE_BY_SIDE_WIDTH;
+    expect(isNarrowWindow(edge, CHROME, TRANSFER_VIEW_SIDE_BY_SIDE_WIDTH)).toBe(false);
+    expect(isNarrowWindow(edge - 1, CHROME, TRANSFER_VIEW_SIDE_BY_SIDE_WIDTH)).toBe(true);
+  });
+});
+
+describe("the room the active tab needs beside the sidebar (#9054)", () => {
+  it("is the side-by-side panes' width for a transfer view", () => {
+    expect(contentMinWidthFor("transfer-view")).toBe(TRANSFER_VIEW_SIDE_BY_SIDE_WIDTH);
+  });
+
+  it("is the terminal's minimum for anything else, or no tab", () => {
+    expect(contentMinWidthFor("terminal")).toBe(TERMINAL_MIN_WIDTH);
+    expect(contentMinWidthFor("editor")).toBe(TERMINAL_MIN_WIDTH);
+    expect(contentMinWidthFor(undefined)).toBe(TERMINAL_MIN_WIDTH);
   });
 });

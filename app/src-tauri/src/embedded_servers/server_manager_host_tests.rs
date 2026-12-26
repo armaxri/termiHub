@@ -343,7 +343,40 @@ fn an_agent_that_refuses_means_not_started() {
     );
     let h = run(dir.path(), &agent, &[("edge", "Edge box")]);
     h.manager.start_server("web").expect_err("refused");
-    h.assert_refused("web", "its agent could not start it");
+    // It names the agent, and nothing internal reaches the row (#9038).
+    h.assert_refused("web", "Edge box could not start it");
+    let error = h.state("web").error.unwrap_or_default();
+    assert!(!error.contains("Remote agent error"), "{error}");
+}
+
+/// A port taken on the agent's machine reads as one taken here, names that
+/// machine, and keeps its cause for the remedy beside it (#9038).
+#[test]
+fn a_port_taken_on_the_agent_names_the_agent_and_keeps_its_cause() {
+    let (dir, root) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let agent = Arc::new(FakeAgent {
+        responder: Some(Box::new(|method, _| {
+            (method == SERVICE_START).then(|| {
+                Err(TerminalError::RemoteError(
+                    termihub_core::util::service_cause::port_in_use_reason(2121),
+                ))
+            })
+        })),
+        ..FakeAgent::default()
+    });
+    write(
+        dir.path(),
+        vec![server("web", root.path(), Some(on_agent("edge")))],
+    );
+    let h = run(dir.path(), &agent, &[("edge", "Edge gateway")]);
+    h.manager.start_server("web").expect_err("refused");
+    let state = h.state("web");
+    assert_eq!(state.status, ServerStatus::Error, "{state:?}");
+    assert_eq!(
+        state.error.as_deref(),
+        Some("Port 2121 is already in use on Edge gateway.")
+    );
+    assert_eq!(state.cause, Some(ServiceCause::PortInUse));
 }
 
 /// Every host this build cannot read: from a newer build, or damaged.

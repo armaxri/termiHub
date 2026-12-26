@@ -17,6 +17,21 @@ export const SIDEBAR_MIN_WIDTH = 200;
 export const SIDEBAR_MAX_WIDTH = 600;
 /** The width the terminal keeps beside the sidebar: about 40 columns (layout px). */
 export const TERMINAL_MIN_WIDTH = 320;
+/**
+ * The width the transfer view needs for its two panes side by side (#7426):
+ * two 240 px panes, the view's padding and gaps and the copy buttons' column.
+ * Narrower, the panes stack (`@container transfer-view (max-width: 559px)` in
+ * TransferView.css, which this mirrors).
+ */
+export const TRANSFER_VIEW_SIDE_BY_SIDE_WIDTH = 560;
+
+/**
+ * The width the active tab needs beside the sidebar (#9054): a transfer view
+ * keeps its panes side by side, anything else keeps the terminal's minimum.
+ */
+export function contentMinWidthFor(contentType: string | undefined): number {
+  return contentType === "transfer-view" ? TRANSFER_VIEW_SIDE_BY_SIDE_WIDTH : TERMINAL_MIN_WIDTH;
+}
 
 /** The user's width within the drag limits. */
 export function clampStoredSidebarWidth(width: number): number {
@@ -51,8 +66,16 @@ export function displayedSidebarWidth(
  * terminal under {@link TERMINAL_MIN_WIDTH}. Then the sidebar is not drawn in
  * the row; a view opens as a drawer over the terminal instead. An unknown
  * window width (`null`, no layout as in jsdom) is never narrow.
+ *
+ * `contentMinWidth` is the room the active tab needs ({@link contentMinWidthFor}):
+ * beside a transfer view the sidebar leaves the row while it would stack the
+ * view's panes (#9054), so at 800x600 they sit side by side instead.
  */
-export function isNarrowWindow(layoutWidth: number | null, chromeWidth: number): boolean {
+export function isNarrowWindow(
+  layoutWidth: number | null,
+  chromeWidth: number,
+  contentMinWidth: number = TERMINAL_MIN_WIDTH
+): boolean {
   if (layoutWidth === null || !(layoutWidth > 0)) return false;
-  return layoutWidth - chromeWidth - SIDEBAR_MIN_WIDTH < TERMINAL_MIN_WIDTH;
+  return layoutWidth - chromeWidth - SIDEBAR_MIN_WIDTH < contentMinWidth;
 }

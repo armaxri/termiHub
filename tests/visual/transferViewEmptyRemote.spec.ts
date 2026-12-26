@@ -154,8 +154,10 @@ test("with nothing to browse the pane offers a new connection (#7547)", async ({
 });
 
 // #7426: an 800x600 window with the sidebar open left each pane 216px side by
-// side. The view now stacks them, each at least 240px wide and inside the window.
-test("an 800x600 window stacks the panes, each wide enough to read (#7426)", async ({
+// side. #9054: the sidebar now leaves the row beside the transfer view (its
+// drawer still opens from the activity bar), so the panes sit side by side,
+// each at least 240px wide and inside the window.
+test("an 800x600 window keeps each pane wide enough to read (#7426, #9054)", async ({
   page,
 }, testInfo) => {
   await page.setViewportSize({ width: 800, height: 600 });
@@ -179,7 +181,7 @@ test("an 800x600 window stacks the panes, each wide enough to read (#7426)", asy
     expect(pane.x + pane.width).toBeLessThanOrEqual(801);
     expect(pane.y + pane.height).toBeLessThanOrEqual(601);
   }
-  // Stacked: the remote pane starts below the local one.
-  expect(remote.y).toBeGreaterThanOrEqual(local.y + local.height - 1);
+  // Side by side: the remote pane starts right of the local one.
+  expect(remote.x).toBeGreaterThanOrEqual(local.x + local.width - 1);
   await shot(page, testInfo, "narrow-800x600", "the transfer view in an 800x600 window");
 });

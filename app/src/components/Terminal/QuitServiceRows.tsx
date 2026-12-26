@@ -7,7 +7,7 @@ import {
   ConnectionRow,
   serviceLines,
   type BadgeVariant,
-} from "@/components/OpenConnections/OpenConnectionsModal";
+} from "@/components/OpenConnections/ConnectionRow";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { countOf } from "@/utils/joinWords";
 
@@ -15,9 +15,17 @@ import { countOf } from "@/utils/joinWords";
  * The services quitting stops (#6028, question 2), each in the row Open
  * connections draws for it (#8502): its kind's glyph, its plain name, where it
  * runs, its address and who is connected, and its state. Read-only: the
- * dialog's buttons decide, and its header says once that they stop.
+ * dialog's buttons decide, and its header says once that they stop. Stop all
+ * lists who it cuts off in the same rows (#9040).
  */
-export function QuitServiceRows({ services }: { services: readonly WindowCloseService[] }) {
+export function QuitServiceRows({
+  services,
+  testIdPrefix = "close-window-decision-service",
+}: {
+  services: readonly WindowCloseService[];
+  /** Each row's test id is this prefix, a dash and its service's key. */
+  testIdPrefix?: string;
+}) {
   // The rows show the address, as Open connections does.
   const { entries } = useServiceEntries(true);
   const models = new Map(entries.map(({ model }) => [model.id, model]));
@@ -36,7 +44,7 @@ export function QuitServiceRows({ services }: { services: readonly WindowCloseSe
             badge={serviceBadge(model)}
             badgeLabel={model?.stateLabel ?? serviceStateLabel("running")}
             indent={service.hop}
-            data-testid={`close-window-decision-service-${service.key}`}
+            data-testid={`${testIdPrefix}-${service.key}`}
           />
         );
       })}

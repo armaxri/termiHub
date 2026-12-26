@@ -52,8 +52,8 @@ import {
   splitLeaf,
   simplifyTree,
   edgeToSplit,
-  canSplitLeaf,
 } from "@/utils/panelTree";
+import { canSplitRenderedPanel, notifySplitRefused } from "@/utils/panelSplitFit";
 import {
   buildLayoutSnapshot,
   type LayoutSplitMarks,
@@ -79,6 +79,7 @@ import { mergeTargetLeaf } from "@/utils/panelTargets";
 import { numberedTabTitle } from "@/utils/defaultTabTitle";
 import { shellDisplayName } from "@/utils/shellLabels";
 import { prunedSessionState, prunedTabState, releaseTabFromSharedRegions } from "../tabTeardown";
+import { stopAutomationsOnTabs } from "../stopTabAutomations";
 import { runsReplacedBy } from "./runningAutomations";
 import { tf } from "@/i18n/catalog";
 import { clampToPinGroup, isPinned, pinnedCount } from "@/utils/pinnedTabs";
@@ -789,6 +790,14 @@ export const createLayoutSlice: StateCreator<AppState, [], [], LayoutSlice> = (s
       // Snapshot the pre-close layout for the region seed (#2283 slice D').
       const prevLayout = get();
       const preLayout = currentLayoutSnapshot(prevLayout);
+      const closingTab = getAllLeaves(curLayout().rootPanel)
+        .flatMap((l) => l.tabs)
+        .find((t) => t.id === tabId);
+
+      // A run already going in the tab stops as the user closed it (#9028),
+      // before its terminal goes: stopped in History, never failed. First, so a
+      // run the close itself starts (a user-close trigger below) is not stopped.
+      if (closingTab) stopAutomationsOnTabs(get, [closingTab], "closed");
 
       // Shared teardown (#4313): drop the tab's lifecycle record from the shared
       // region (#2203 — any pending backend reconnect timer is cancelled by
@@ -806,9 +815,6 @@ export const createLayoutSlice: StateCreator<AppState, [], [], LayoutSlice> = (s
       // owning-window badge (#1926). Skipped for a session mid-move — that tab is
       // removed via the move path, not closed, and the destination window now
       // owns it. Best-effort (see `bestEffortOwnership`).
-      const closingTab = getAllLeaves(curLayout().rootPanel)
-        .flatMap((l) => l.tabs)
-        .find((t) => t.id === tabId);
       const closingSessionId = closingTab?.sessionId;
       // Reopen closed tab can bring it back (#6161).
       if (closingTab) recordClosedTab(reopenPayloadForTab(closingTab));
@@ -994,10 +1000,12 @@ export const createLayoutSlice: StateCreator<AppState, [], [], LayoutSlice> = (s
       const prev = get();
       const pre = currentLayoutSnapshot(prev);
       const { activePanelId, rootPanel: preRoot } = getComposedLayout(prev);
-      // Soft guard: block a split that would shrink the active pane
-      // below the minimum usable size, rather than producing an unusable sliver.
-      if (activePanelId && !canSplitLeaf(preRoot, activePanelId)) {
-        toast.error("Pane too small to split further");
+      // Soft guard: block a split whose halves would fall below the split
+      // view's pixel floor along that axis (#9034). Every surface disables a
+      // refused split up front, so only a shortcut key reaches the notice.
+      const splitDirection = direction ?? "horizontal";
+      if (activePanelId && !canSplitRenderedPanel(preRoot, activePanelId, splitDirection)) {
+        notifySplitRefused(preRoot, splitDirection);
         return;
       }
       // Mint the new leaf and wrapping-container ids here (not inside the algebra)
@@ -1042,10 +1050,12 @@ export const createLayoutSlice: StateCreator<AppState, [], [], LayoutSlice> = (s
       // the removed panel held it (#8863).
       // The sole-leaf case is a no-op both here and in the store, so skip it.
       if (getAllLeaves(curLayout().rootPanel).length <= 1) return;
+      const closingTabs =
+        getAllLeaves(curLayout().rootPanel).find((leaf) => leaf.id === panelId)?.tabs ?? [];
       // Reopen closed tab can bring its tabs back (#6161).
-      getAllLeaves(curLayout().rootPanel)
-        .find((leaf) => leaf.id === panelId)
-        ?.tabs.forEach((tab) => recordClosedTab(reopenPayloadForTab(tab)));
+      closingTabs.forEach((tab) => recordClosedTab(reopenPayloadForTab(tab)));
+      // The runs in its tabs stop as the user closed them (#9028).
+      stopAutomationsOnTabs(get, closingTabs, "closed");
       const prev = get();
       const pre = currentLayoutSnapshot(prev);
       const next = setLayoutLocal((state) => {
@@ -1127,8 +1137,10 @@ export const createLayoutSlice: StateCreator<AppState, [], [], LayoutSlice> = (s
       // Soft guard: an edge drop splits the target pane; block it when
       // the target is already too small to split without producing a sliver. A
       // center drop only re-stacks the tab (no new pane) and is never blocked.
-      if (edgeToSplit(edge) && !canSplitLeaf(getComposedLayout(prev).rootPanel, targetPanelId)) {
-        toast.error("Pane too small to split further");
+      const edgeSplit = edgeToSplit(edge);
+      const preRoot = getComposedLayout(prev).rootPanel;
+      if (edgeSplit && !canSplitRenderedPanel(preRoot, targetPanelId, edgeSplit.direction)) {
+        notifySplitRefused(preRoot, edgeSplit.direction);
         return;
       }
       const next = setLayoutLocal((state) => {

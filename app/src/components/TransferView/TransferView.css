@@ -50,9 +50,12 @@
 
 /* #7426: side by side, each pane needs 240px to keep its names readable; with
    the padding, the gaps and the copy buttons' column that is about 530px of
-   view. Narrower (an 800px window with the sidebar open), the remote pane
-   moves below the local one, each at the view's full width, and the copy
-   buttons sit in a row between them, their arrows pointing down and up. */
+   view. Narrower (beside a split, or a wide sidebar), the remote pane moves
+   below the local one, each at the view's full width, and the copy buttons
+   sit in a row between them, their arrows pointing down and up. A window too
+   narrow for even the minimum sidebar beside side-by-side panes (800x600)
+   shows the sidebar as a drawer instead (#9054, `TRANSFER_VIEW_SIDE_BY_SIDE_WIDTH`
+   in hooks/sidebarWidthCap.ts mirrors this width). */
 @container transfer-view (max-width: 559px) {
   .transfer-view__panes {
     flex-direction: column;
@@ -73,6 +76,32 @@
 
   .transfer-view__copy-label {
     display: inline;
+  }
+
+  /* #9054: stacked, each pane gives its height to its rows. A heading that is
+     only "Local" goes: the path bar's first segment (this computer's drive)
+     already says which side it is, and the pane's region keeps the name. The
+     remote pane's connection picker stays. Doubled to outrank the header's
+     own display, declared further down. */
+  .transfer-pane__header.transfer-pane__header--title {
+    display: none;
+  }
+
+  /* The path bar and the Back / Forward / Up / Refresh row share one line,
+     the path taking the room the actions leave. Doubled to outrank the
+     sidebar toolbar's column, whatever order the stylesheets load in. */
+  .file-browser__toolbar.transfer-pane__toolbar {
+    flex-direction: row;
+    align-items: center;
+    gap: var(--spacing-xs);
+  }
+
+  .transfer-pane__path {
+    flex: 1;
+  }
+
+  .transfer-pane__toolbar .file-browser__actions {
+    flex-shrink: 0;
   }
 }
 

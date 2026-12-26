@@ -301,7 +301,7 @@ fn a_failed_start_stopped_meanwhile_is_not_a_refusal() {
     let ticket = monitors.hosted.begin("m").expect("not busy");
     assert_eq!(monitors.hosted.stop("m"), StopPlan::StartWillStop);
     let error = TerminalError::RemoteError("Service start failed: boom".into());
-    assert_eq!(monitors.start_failed(ticket, &error), None);
+    assert_eq!(monitors.start_failed(ticket, &error, None), None);
 }
 
 /// From protocol 0.61.0 an agent answers a start that a stop cancelled with
@@ -313,7 +313,7 @@ fn a_start_the_agent_cancelled_is_not_a_refusal() {
     monitors.list(on_edge("m"));
     let ticket = monitors.hosted.begin("m").expect("not busy");
     assert_eq!(
-        monitors.start_failed(ticket, &TerminalError::Cancelled),
+        monitors.start_failed(ticket, &TerminalError::Cancelled, None),
         None
     );
     assert!(!monitors.hosted.any(), "nothing runs there");
@@ -327,7 +327,9 @@ fn a_start_the_agent_refused_is_a_refusal() {
     monitors.list(on_edge("m"));
     let ticket = monitors.hosted.begin("m").expect("not busy");
     let error = TerminalError::RemoteError("Service start failed: boom".into());
-    let reason = monitors.start_failed(ticket, &error).expect("a refusal");
+    let reason = monitors
+        .start_failed(ticket, &error, None)
+        .expect("a refusal");
     assert!(reason.contains("could not start it"), "{reason}");
 }
 
@@ -357,7 +359,7 @@ fn a_stop_during_a_start_in_flight_is_sent_at_once() {
         .count();
     assert_eq!(stops, 1, "sent before the start answered");
     assert_eq!(
-        monitors.start_failed(ticket, &TerminalError::Cancelled),
+        monitors.start_failed(ticket, &TerminalError::Cancelled, None),
         None
     );
     let state = state(&monitors, "m");

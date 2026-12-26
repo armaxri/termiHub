@@ -1958,6 +1958,14 @@ label[data-disabled] {
   overflow-y: auto;
 }
 
+/* A ConfirmDialog message that names items in their shared rows (Stop all
+   draws the Quit dialog's service rows, #9040). */
+.ui-confirm__rows {
+  margin: var(--spacing-sm) 0 0;
+  display: flex;
+  flex-direction: column;
+}
+
 .ui-confirm__list-item {
   overflow-wrap: anywhere;
 }

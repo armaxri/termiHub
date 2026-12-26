@@ -103,7 +103,7 @@ terminal**; the same keys with <kbd>Shift</kbd> change the **interface size**
   wheel stays the program's. The tab and terminal menus offer the same three
   actions, Reset only while the size differs.
 - While a tab's text size differs from the setting, the tab shows it ("13 px")
-  after the corner level has faded; click it to reset.
+  after the corner level has faded; click it for **Reset to 13 px**, which offers Undo.
 - The interface size is saved as Settings → Accessibility → Interface size. While
   it is not 100 %, the status bar shows it ("Interface 120 %"); click it for a menu of sizes
   with the current one ticked, **Increase interface size**, **Decrease interface size** and **Reset interface size**.

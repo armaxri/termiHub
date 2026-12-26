@@ -558,8 +558,9 @@ const SERVER_ROWS: Partial<Record<State, Row[]>> = {
       name: "Switch firmware",
       type: "tftp",
       status: "error",
+      // The backend's words name the agent's machine (#9038).
       error:
-        "Not started: its agent could not start it: Remote agent error: The folder ~/firmware does not exist.",
+        "The folder ~/firmware does not exist on Raspberry Pi in the lab behind the office firewall.",
       over: { host: ON_LAB },
       state: { cause: "folderMissing" },
     },
@@ -568,8 +569,7 @@ const SERVER_ROWS: Partial<Record<State, Row[]>> = {
       name: "Scanner inbox",
       type: "ftp",
       status: "error",
-      error:
-        "Not started: its agent could not start it: Remote agent error: Port 2121 is already in use. Choose another one, or stop what uses it.",
+      error: "Port 2121 is already in use on Raspberry Pi in the lab behind the office firewall.",
       over: { host: ON_LAB },
       state: { cause: "portInUse" },
     },
@@ -1044,6 +1044,55 @@ function openConnectionsProblems(): string[] {
 }
 
 /**
+ * What is wrong with the columns of the service rows (#9040): the lead step,
+ * Activity and the run control each start at one x on every row.
+ */
+function serviceColumnProblems(): string[] {
+  const section = document.querySelector('[data-testid="open-connections-services-section"]');
+  const rows = Array.from(section?.querySelectorAll<HTMLElement>(".oc-row--grid") ?? []);
+  if (rows.length < 2) return [`${rows.length} grid rows`];
+  const problems: string[] = [];
+  for (const cell of [".oc-row__lead", ".oc-row__activity", ".oc-row__run"]) {
+    const xs = rows.map((row) =>
+      Math.round(row.querySelector<HTMLElement>(cell)?.getBoundingClientRect().left ?? -1)
+    );
+    if (new Set(xs).size !== 1) problems.push(`${cell} starts at ${xs.join(", ")}`);
+  }
+  // Every button of a column starts where the column starts.
+  for (const row of rows) {
+    for (const cell of [".oc-row__lead", ".oc-row__activity", ".oc-row__run"]) {
+      const box = row.querySelector<HTMLElement>(cell)?.getBoundingClientRect();
+      const button = row.querySelector<HTMLElement>(`${cell} .ui-btn`)?.getBoundingClientRect();
+      if (box && button && Math.abs(button.left - box.left) > 1)
+        problems.push(`${row.dataset.testid}: ${cell} button off its column`);
+    }
+  }
+  return problems;
+}
+
+/**
+ * What is wrong with a row's reason (#9040): it is the line under the name,
+ * not cut by its clamp, and inside the dialog's visible list.
+ */
+function reasonProblems(reason: Element): string[] {
+  const el = reason as HTMLElement;
+  const problems: string[] = [];
+  const row = el.closest(".oc-row");
+  const title = row?.querySelector(".oc-row__title")?.getBoundingClientRect();
+  const box = el.getBoundingClientRect();
+  if (title && box.top > title.bottom + 2) problems.push("not the line under the name");
+  if (el.scrollHeight > el.clientHeight + 1) problems.push("cut by its clamp");
+  let scroller = el.parentElement;
+  while (scroller && getComputedStyle(scroller).overflowY === "visible") {
+    scroller = scroller.parentElement;
+  }
+  const view = scroller?.getBoundingClientRect();
+  if (view && (box.bottom > view.bottom + 1 || box.top < view.top - 1))
+    problems.push(`outside the list: ${Math.round(box.bottom)} > ${Math.round(view.bottom)}`);
+  return problems;
+}
+
+/**
  * What is wrong with a service row (#8114): it is the shared tree row, so its
  * name and its one mark stay inside it, its accessible name says its state and
  * nothing on it scrolls sideways or shows 0.0.0.0 (its tooltip may name the bind).
@@ -1339,6 +1388,10 @@ for (const viewport of WINDOWS) {
             await expect(
               sidebar.locator(".tree-row-mark--error [data-icon=failure]").first()
             ).toBeVisible();
+          }
+          // #9038: nothing internal reaches a row, wherever the service runs.
+          if (state === "servers--why") {
+            await expect(sidebar).not.toContainText("Remote agent error");
           }
           // #8414: what differs reads at rest, never by a dot's colour alone: a
           // dot is only ever the plain "Running" mark.
@@ -1721,6 +1774,24 @@ for (const viewport of WINDOWS) {
               }
               await page.locator(id("services-stop-all")).click();
               await page.locator(id("confirm-service-lifecycle-dialog")).waitFor();
+              {
+                // #9040: who it cuts off, each in the Quit dialog's row (its kind's
+                // glyph, name, where and who), never a plain bullet.
+                const dialog = page.locator(id("confirm-service-lifecycle-dialog"));
+                await expect.soft(dialog.locator("li"), state).toHaveCount(0);
+                const rows = dialog.locator('[data-testid^="confirm-service-lifecycle-service-"]');
+                expect.soft(await rows.count(), state).toBeGreaterThan(0);
+                const glyphs = await rows
+                  .locator(".oc-row__icon svg")
+                  .evaluateAll((svgs) => svgs.map((svg) => svg.getAttribute("data-icon")));
+                expect.soft(glyphs.length, state).toBe(await rows.count());
+                expect
+                  .soft(
+                    glyphs.filter((glyph) => !glyph || glyph === "service"),
+                    state
+                  )
+                  .toEqual([]);
+              }
               over = true;
               break;
             case "services--open-connections":
@@ -1740,6 +1811,8 @@ for (const viewport of WINDOWS) {
               for (const row of await serviceRows.all()) {
                 expect.soft(await row.locator(".ui-btn--secondary").count(), state).toBe(1);
               }
+              // #9040: each kind of button has its column, the same x on every row.
+              expect.soft(await page.evaluate(serviceColumnProblems), state).toEqual([]);
               if (state === "services--open-connections-why") {
                 // #8499: one that runs but fails has the amber chip and the triangle,
                 // never a green "Running", and comes after the problems.
@@ -1749,6 +1822,21 @@ for (const viewport of WINDOWS) {
                 await expect(chip).toHaveText("Failing");
                 await expect(chip.locator("[data-icon=warning]")).toBeVisible();
                 await expect(services.locator(".oc-row__badge--connected")).toHaveCount(0);
+                // #9040: the offline row's fix is the bordered button, Stop when back quiet.
+                const offline = page.locator(id("open-connections-embedded-server-scans"));
+                await expect(offline.locator(".oc-row__lead .ui-btn--secondary")).toHaveText(
+                  "Connect agent"
+                );
+                await expect(offline.locator(".oc-row__run .ui-btn--ghost")).toHaveText(
+                  "Stop when back"
+                );
+                // #9040: the failing row's reason is its second line, all of it in view.
+                const reason = refusing.locator('[data-testid="oc-row-reason"]');
+                expect.soft(await reason.evaluate(reasonProblems), state).toEqual([]);
+                // An error chip carries the crossed octagon of its row.
+                await expect(
+                  services.locator('.oc-row__badge--error [data-icon="failure"]').first()
+                ).toBeVisible();
               }
               over = true;
               break;

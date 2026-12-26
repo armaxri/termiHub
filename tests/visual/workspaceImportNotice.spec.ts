@@ -46,7 +46,7 @@ const SCENARIO: VisualScenario = {
           tabTitle: "Release",
           command: "ssh deploy@build-server.example.com ./release.sh",
         },
-      ].map((tab) => ({ ...tab, spawnsLocalProcess: false })),
+      ].map((tab) => ({ ...tab, workspaceId: "ws-1", spawnsLocalProcess: false })),
     },
   },
 };

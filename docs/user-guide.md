@@ -347,8 +347,14 @@ Open terminals appear as tabs with type-specific icons and optional colored bord
   `Cmd`+wheel (macOS), `Ctrl`+wheel (Windows, Linux) and a trackpad pinch over the terminal do the
   same, unless the program in it uses the mouse (tmux, vim with mouse on), which then gets the
   wheel. While a tab's size differs from the setting, the tab and the **Text size** row show it ("13 px"); hover the
-  tab's mark for the reset key, click it or choose **Reset terminal text size** under **Text
-  size ▸** to go back (it is greyed out while the tab follows the setting).
+  tab's mark for the reset key. Clicking the mark selects the tab and opens a small menu with
+  **Reset to 13 px** (your setting's size), which offers **Undo** for a few seconds; **Reset
+  terminal text size** under **Text size ▸** does the same (it is greyed out while the tab follows
+  the setting).
+- **Tab marks** (text size, recording, logging, a running automation) are selected like the rest
+  of the tab: clicking one never stops or resets anything by itself. It opens a small menu that
+  says what the mark means and offers its action, such as **Stop recording**, **Stop logging
+  output** or **Stop automation**.
 - **Pinned tabs** stay at the start of the strip with a pin instead of the close X. When the strip
   is crowded, they shrink to their icon and a short part of their name (`api`, `db…pr`) that tells
   them apart. Hover a pinned tab for its full name, its state and how to unpin it: **Unpin tab** in
@@ -406,10 +412,10 @@ replayed but earlier images are gone. The Kitty graphics protocol is not support
 URLs in terminal output are links, and so are hyperlinks a program prints with OSC 8 (for
 example `ls --hyperlink`, `gcc` diagnostics or `systemctl`). To open one, hold `Cmd` (macOS) or
 `Ctrl` (Windows, Linux) and click it; a plain click only focuses the terminal or starts a
-selection. Hovering a link underlines it and shows where it goes and which key opens it, for
-example `https://example.com · Cmd+click to open`. Right-click a link for **Open link** and
-**Copy link address**, which copies the whole address even when the link wraps over several
-lines.
+selection. Hovering a link underlines it and shows where it goes, which key opens it and where it
+opens, for example `https://example.com · Cmd+click to open in browser`. Right-click a link for
+**Open link** and **Copy link address**, which copies the whole address even when the link wraps
+over several lines.
 
 A web link opens in your default browser or mail program. Only `http`, `https` and `mailto`
 links open there (OSC 8 hyperlinks: `http` and `https` only); anything else (`javascript:`,
@@ -425,7 +431,9 @@ traces. `Cmd`+click (macOS) or `Ctrl`+click (Windows, Linux) opens the file in t
 with the cursor on that line and column. A folder path opens the file browser at that folder. A
 relative path is read from the tab's current folder, which the shell reports through its shell
 integration (OSC 7 or OSC 9;9); without it only absolute paths open. Hovering a path underlines it
-only when the file or folder exists, and shows the full path and the key that opens it.
+only when the file or folder exists, and shows the full path, the key that opens it and where:
+`/work/app/src/main.rs:42:7 · Cmd+click to open in editor` for a file and
+`/work/app/src · Cmd+click to show in file browser` for a folder.
 Right-click a path for **Open file**, **Reveal in file browser** (the folder holding the file, or
 the folder itself) and **Copy path**, which copies the full path.
 
@@ -470,11 +478,12 @@ command palette, and every shortcut is a default you can rebind under **Settings
 - **Split right** (`Cmd+\` / `Alt+Shift+\`) and **Split down** (`Cmd+Shift+\` / `Alt+Shift+-`)
   split the active panel. They are also the split buttons in the toolbar and in a terminal's
   right-click menu. The new panel opens empty and gets the focus (see
-  [An empty panel](#an-empty-panel)). A panel that is too small to split says so and stays as it
-  is.
+  [An empty panel](#an-empty-panel)). Each split needs room for two panels side by side (Split
+  right) or stacked (Split down). When the panel is too narrow or too short, that split's button
+  and menu row are off and say why, for example "This panel is too narrow to split right".
 - **Drag a tab** to the edge of a panel to split there with that tab. While you drag, the
   highlighted area says what the drop does: **Split right**, **Split down** (and left/up), or
-  **Move here**.
+  **Move here**. A panel shows no edge for a split it has no room for.
 - Right-click a tab for **Move to new panel**, or a connection for **Connect in new panel**.
 - Splits can be nested (horizontal within vertical and vice versa).
 
@@ -656,8 +665,8 @@ that a command printed, so treat it like the session itself.
   While it runs, the toolbar shows a **Stop logging** chip, whose tooltip names the file; click it
   to stop. The toolbar-started log prefixes each line with a timestamp.
 - **See which terminals log** — every logging terminal carries a scroll mark on its tab, also
-  while another tab is shown. Click the mark, or choose **Stop logging output** in the tab's
-  context menu, to stop.
+  while another tab is shown. Click the mark and choose **Stop logging output** in its menu, or
+  choose it in the tab's context menu, to stop.
 - **Stop and find the file** — when logging stops, a notice names the saved transcript with
   **Open** (in termiHub's editor) and **Show in folder**. **Open transcripts folder** under
   **Settings → Terminal → Session transcripts** opens the `sessions` folder at any time.
@@ -766,7 +775,7 @@ termiHub works with files on this computer and on your servers (SSH/SFTP, FTP/FT
 
 - **The File browser** (Activity Bar) **follows the active tab**: it lists the files of the session in front, and opens in the folder the shell is in when the shell reports it. With nothing open it offers **New terminal**, **Browse this computer** (no shell needed) and your most recent connections that have a file system.
 - **From a saved connection:** right-click it and choose **Browse files**, which connects if it is not open yet and shows the File browser on it. In the command palette, **Browse files on…** lets you pick the connection.
-- **The transfer view** puts this computer and a server side by side to copy files both ways. Open it from a connection's **Open transfer view**, the File browser's ⋯ menu, or **Open transfer view…** in the command palette. Each side looks and works like the File browser: the same rows, the same Back, Forward, Up and Refresh buttons, and the same ⋯ menu with **Bookmarks** and **Show hidden files**, and a row's menu with the same **Copy as text** (**Copy name**, **Copy path**) and, on this computer, the same item that shows the file in your system's file manager.
+- **The transfer view** puts this computer and a server side by side to copy files both ways. Open it from a connection's **Open transfer view**, the File browser's ⋯ menu, or **Open transfer view…** in the command palette. Each side looks and works like the File browser: the same rows, the same Back, Forward, Up and Refresh buttons, and the same ⋯ menu with **Bookmarks** and **Show hidden files**, and a row's menu with the same **Copy as text** (**Copy name**, **Copy path**) and, on this computer, the same item that shows the file in your system's file manager. In a small window (800×600) the sidebar steps aside while the transfer view is the active tab, so both sides stay side by side; the activity bar still opens it over the view. Where the sides must stack, each keeps its path and its Back, Forward, Up and Refresh buttons on one line, so more files show.
 - **Names that already exist:** copying, moving, pasting or uploading onto a name the folder already holds asks first, the same way everywhere: **Skip**, **Keep both** (the copy gets a free name like `report (1).txt`) or replace it. For several files one question covers them all, or **Choose for each item**.
 - **Naming files and folders:** **New file**, **New folder** and **Rename** open a name field in the list, in the File browser and in the transfer view alike. <kbd>Enter</kbd> or clicking elsewhere saves, <kbd>Escape</kbd> cancels. A name with `/` or `\`, `.` or `..`, or a name the folder already holds is refused under the field. On Windows, a folder on this computer also refuses the names Windows can't hold: `< > : " | ? *`, a name ending with a dot or a space, and the device names CON, PRN, AUX, NUL, COM1–COM9 and LPT1–LPT9 (with or without an extension). When the folder can't take the new file or folder (for example, you don't have permission), the field stays open on what you typed and says why.
 - **Transfers** — uploads and downloads run in the background and are listed in the docked **Transfers** panel, where you can pause, resume, cancel or retry them. Each row names the server it goes to or comes from (for example `deploy@build (SFTP) · /srv/data`), the way the File browser names it; when every row is on one server, the panel header names it once instead. Copies made in the transfer view are listed here too. **Retry failed** retries every failed transfer at once, and **Clear finished** removes every transfer that is no longer running (done, failed or cancelled). Open the panel with **Show transfers** in the palette or the count in the status bar. Failed transfers are counted with the failure mark in the panel header, the status bar and the file browser's transfer line.

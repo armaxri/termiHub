@@ -1,8 +1,9 @@
-//! Window chrome that follows the app theme on Windows and Linux (#7187).
+//! Window chrome that follows the app theme on every platform (#7187, #9053).
 //!
-//! Windows and Linux draw a native title bar that knows nothing about the app
-//! theme: Windows defaults it to light, so the default dark termiHub got a white
-//! title bar. Two things fix that:
+//! The native title bar knows nothing about the app theme. Windows defaults it
+//! to light, so the default dark termiHub got a white title bar; macOS follows
+//! the OS appearance, so a light theme on a dark-mode Mac got a black one.
+//! Two things fix that:
 //!
 //! * **At runtime** the frontend tells each window its resolved color scheme
 //!   and background whenever the theme changes, through
@@ -13,7 +14,11 @@
 //!   ([`startup_appearance`]), so a light theme does not flash dark first. A
 //!   new window (New window, tear-off) is built with the same values.
 //!
-//! macOS keeps its own window chrome; nothing here runs there.
+//! On macOS the title bar theme is the window's own `NSAppearance`
+//! ([`apply_window_theme`]), not Tauri's `set_theme`: tao sets that on
+//! `NSApp`, which is app-wide, and windows can show different workspaces with
+//! different theme overrides. "System" clears the appearance, so the window
+//! follows the OS again.
 //!
 //! The page background is the other half (#7229, every platform):
 //! [`boot_theme_plugin`] injects [`boot_theme_script`], which paints `app/index.html`
@@ -21,10 +26,6 @@
 //! `app/src/themes/bootTheme.ts`) or, before that, the saved theme
 //! ([`boot_theme_hint`]). A brand-new profile follows the OS from the very first
 //! frame, so a light system never flashes dark.
-
-// The startup half is only called on Windows and Linux; macOS still compiles
-// and tests it, so it is not dead code there in any meaningful sense.
-#![cfg_attr(target_os = "macos", allow(dead_code))]
 
 use tauri::window::Color;
 use tauri::Theme;
@@ -103,6 +104,67 @@ fn scheme(dark: bool) -> Theme {
     } else {
         Theme::Light
     }
+}
+
+/// The macOS `NSAppearance` name for a title bar theme (#9053): Aqua for
+/// light, Dark Aqua for dark, and `None` for "System", which clears the
+/// window's appearance so it follows the OS.
+///
+/// Only macOS uses it; the tests check the mapping on every platform.
+#[cfg(any(target_os = "macos", test))]
+pub fn macos_appearance_name(theme: Option<Theme>) -> Option<&'static str> {
+    match theme {
+        Some(Theme::Light) => Some("NSAppearanceNameAqua"),
+        Some(Theme::Dark) => Some("NSAppearanceNameDarkAqua"),
+        _ => None,
+    }
+}
+
+/// Give `window` the title bar theme `theme` (`None` follows the OS).
+///
+/// Windows and Linux use Tauri's per-window `set_theme`. On macOS that would
+/// set the appearance of the whole app, so the window's own `NSAppearance` is
+/// set instead, on the main thread (#9053).
+pub fn apply_window_theme<R: tauri::Runtime>(
+    window: &tauri::WebviewWindow<R>,
+    theme: Option<Theme>,
+) -> tauri::Result<()> {
+    #[cfg(not(target_os = "macos"))]
+    {
+        window.set_theme(theme)
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let target = window.clone();
+        window.run_on_main_thread(move || set_ns_window_appearance(&target, theme))
+    }
+}
+
+/// Set the `NSAppearance` of `window`'s `NSWindow`. Must run on the main
+/// thread.
+#[cfg(target_os = "macos")]
+fn set_ns_window_appearance<R: tauri::Runtime>(
+    window: &tauri::WebviewWindow<R>,
+    theme: Option<Theme>,
+) {
+    use objc2_app_kit::{NSAppearance, NSAppearanceCustomization, NSWindow};
+    use objc2_foundation::NSString;
+
+    let ptr = match window.ns_window() {
+        Ok(ptr) if !ptr.is_null() => ptr,
+        Ok(_) => return,
+        Err(e) => {
+            tracing::warn!("No NSWindow to set the title bar appearance on: {e}");
+            return;
+        }
+    };
+    // SAFETY: `ns_window` returns the window's live `NSWindow *`, which the
+    // window keeps alive while `window` exists; this runs on the main thread
+    // (`run_on_main_thread`), where AppKit objects may be used.
+    let ns_window: &NSWindow = unsafe { &*ptr.cast::<NSWindow>() };
+    let appearance = macos_appearance_name(theme)
+        .and_then(|name| NSAppearance::appearanceNamed(&NSString::from_str(name)));
+    ns_window.setAppearance(appearance.as_deref());
 }
 
 /// Parse a `#rrggbb` colour (the form every theme colour takes). Anything else
@@ -296,26 +358,21 @@ pub fn appearance_for_new_window(os_dark: bool) -> WindowAppearance {
 }
 
 /// Give the config-created main window the saved theme's title bar and
-/// background (Windows and Linux; a no-op on macOS). Runs from `setup`, before
-/// the event loop paints the window.
+/// background (every platform, #7187 / #9053). Runs from `setup`, before the
+/// event loop paints the window.
 pub fn apply_startup_appearance<R: tauri::Runtime>(app: &tauri::App<R>) {
-    #[cfg(not(target_os = "macos"))]
-    {
-        use tauri::Manager;
-        let Some(window) = app.get_webview_window(super::MAIN_WINDOW_LABEL) else {
-            return;
-        };
-        let os_dark = window.theme().map(|t| t == Theme::Dark).unwrap_or(true);
-        let appearance = startup_appearance(saved_settings().as_ref(), os_dark);
-        if let Err(e) = window.set_theme(appearance.theme) {
-            tracing::warn!("Failed to set the window theme at startup: {e}");
-        }
-        if let Err(e) = window.set_background_color(Some(appearance.background)) {
-            tracing::warn!("Failed to set the window background at startup: {e}");
-        }
+    use tauri::Manager;
+    let Some(window) = app.get_webview_window(super::MAIN_WINDOW_LABEL) else {
+        return;
+    };
+    let os_dark = window.theme().map(|t| t == Theme::Dark).unwrap_or(true);
+    let appearance = startup_appearance(saved_settings().as_ref(), os_dark);
+    if let Err(e) = apply_window_theme(&window, appearance.theme) {
+        tracing::warn!("Failed to set the window theme at startup: {e}");
     }
-    #[cfg(target_os = "macos")]
-    let _ = app;
+    if let Err(e) = window.set_background_color(Some(appearance.background)) {
+        tracing::warn!("Failed to set the window background at startup: {e}");
+    }
 }
 
 #[cfg(test)]
@@ -344,6 +401,40 @@ mod tests {
         assert_eq!(parse_hex_color("#fff"), None);
         assert_eq!(parse_hex_color("#gg0000"), None);
         assert_eq!(parse_hex_color("rgb(0,0,0)"), None);
+    }
+
+    #[test]
+    fn title_bar_themes_map_to_macos_appearances() {
+        assert_eq!(
+            macos_appearance_name(Some(Theme::Light)),
+            Some("NSAppearanceNameAqua")
+        );
+        assert_eq!(
+            macos_appearance_name(Some(Theme::Dark)),
+            Some("NSAppearanceNameDarkAqua")
+        );
+        assert_eq!(macos_appearance_name(None), None);
+    }
+
+    #[test]
+    fn every_built_in_theme_gets_a_macos_appearance_from_its_scheme() {
+        for theme in &BUILTIN_THEMES {
+            let s = settings(Some(theme.id), None);
+            let appearance = startup_appearance(Some(&s), true);
+            let expected = if theme.dark {
+                "NSAppearanceNameDarkAqua"
+            } else {
+                "NSAppearanceNameAqua"
+            };
+            assert_eq!(
+                macos_appearance_name(appearance.theme),
+                Some(expected),
+                "{}",
+                theme.id
+            );
+        }
+        let system = startup_appearance(Some(&settings(Some("system"), None)), true);
+        assert_eq!(macos_appearance_name(system.theme), None);
     }
 
     #[test]
