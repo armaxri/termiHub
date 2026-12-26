@@ -83,8 +83,8 @@ export async function importWorkspaces(
   json: string,
   options?: WorkspaceImportOptions
 ): Promise<WorkspaceImportResult> {
-  return await invoke<WorkspaceImportResult>(
-    "import_workspaces",
-    options ? { json, options } : { json }
-  );
+  return await invoke<WorkspaceImportResult>("import_workspaces", {
+    json,
+    options: options ?? null,
+  });
 }

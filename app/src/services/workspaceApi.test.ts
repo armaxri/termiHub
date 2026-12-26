@@ -94,7 +94,7 @@ describe("workspaceApi", () => {
     mockedInvoke.mockResolvedValue(importResult);
     const json = '{"version":"1","workspaces":[]}';
     const result = await importWorkspaces(json);
-    expect(mockedInvoke).toHaveBeenCalledWith("import_workspaces", { json });
+    expect(mockedInvoke).toHaveBeenCalledWith("import_workspaces", { json, options: null });
     expect(result).toEqual(importResult);
   });
 });
