@@ -1,5 +1,7 @@
 //! The **SSH route** of the graphical connection types (VNC #1681, RDP #4865):
-//! reaching the server through one or more SSH jump hosts (#9101).
+//! reaching the server through one or more SSH jump hosts (#9101). Telnet
+//! reads the same chain (#9147, `backends::telnet`); it never had the old
+//! tunnel rows below.
 //!
 //! A graphical connection can reach its server through an SSH local forward —
 //! what `ssh -L` does — instead of a direct TCP connect. The route is the same

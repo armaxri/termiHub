@@ -26,8 +26,9 @@ pub mod graphical;
 pub mod graphical_files;
 pub mod graphical_monitors;
 pub mod graphical_resolution;
-// The shared SSH Tunnel group of the graphical types (VNC, RDP, #4865).
-#[cfg(any(feature = "vnc", feature = "rdp-sidecar"))]
+// The shared SSH route of the graphical types (VNC, RDP, #4865) and telnet
+// (#9147).
+#[cfg(any(feature = "vnc", feature = "rdp-sidecar", feature = "telnet"))]
 pub mod graphical_ssh_tunnel;
 pub mod input_queue;
 pub mod lifecycle;

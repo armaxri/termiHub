@@ -537,6 +537,7 @@ async fn drop_without_disconnect_marks_dead_and_closes_socket() {
         negotiator: Arc::new(Mutex::new(Negotiator::new(DEFAULT_TERMINAL_TYPE))),
         editor: Mutex::new(LineEditor::new()),
         alive: alive.clone(),
+        _route: None,
         disconnected: false,
     };
 
@@ -567,6 +568,7 @@ async fn drop_after_disconnect_flag_is_noop() {
         negotiator: Arc::new(Mutex::new(Negotiator::new(DEFAULT_TERMINAL_TYPE))),
         editor: Mutex::new(LineEditor::new()),
         alive: alive.clone(),
+        _route: None,
         disconnected: true,
     };
 

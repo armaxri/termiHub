@@ -124,8 +124,12 @@ pub mod vnc;
 #[cfg(feature = "rdp-sidecar")]
 pub mod rdp_sidecar;
 
-// The SSH local forward a graphical connection can ride (VNC, RDP, #4865).
-#[cfg(all(feature = "ssh", any(feature = "vnc", feature = "rdp-sidecar")))]
+// The SSH local forward a graphical connection (VNC, RDP, #4865) or a telnet
+// connection (#9147) can ride.
+#[cfg(all(
+    feature = "ssh",
+    any(feature = "vnc", feature = "rdp-sidecar", feature = "telnet")
+))]
 pub mod ssh_tunnel;
 
 /// Drop the top-level `null` members of a connection-settings object (#4017).
@@ -138,7 +142,7 @@ pub mod ssh_tunnel;
 /// the whole parse ("invalid type: null, expected a string"). Removing the nulls
 /// lets each field fall back to its `Default`, and an `Option` field becomes
 /// `None` exactly as before. Non-object values are returned unchanged.
-#[cfg(any(feature = "vnc", feature = "rdp-sidecar"))]
+#[cfg(any(feature = "vnc", feature = "rdp-sidecar", feature = "telnet"))]
 pub(crate) fn without_null_fields(settings: serde_json::Value) -> serde_json::Value {
     match settings {
         serde_json::Value::Object(mut map) => {
