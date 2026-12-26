@@ -43,10 +43,13 @@ describe("stopAllText", () => {
     expect(stopAllText([svc("Shop database", 2)]).title).toBe("Stop “Shop database”?");
   });
 
-  it("lists only the services in use, one per line, with how many are connected", () => {
+  it("lists only the services in use, each with how many are connected", () => {
     const text = stopAllText([svc("Release builds", 1), svc("Idle one"), svc("Shop database", 2)]);
     expect(text.lead).toBe("2 are in use. Stopping cuts off everyone connected:");
-    expect(text.items).toEqual(["Release builds (1 connected)", "Shop database (2 connected)"]);
+    expect(text.rows.map(({ name, open }) => [name, open])).toEqual([
+      ["Release builds", 1],
+      ["Shop database", 2],
+    ]);
   });
 
   it("says when one is in use", () => {
@@ -56,8 +59,16 @@ describe("stopAllText", () => {
   });
 
   it("marks a service on an agent with the agent's name", () => {
-    expect(stopAllText([svc("Orders database", 1, "Build box"), svc("b")]).items).toEqual([
-      "Orders database on Build box (1 connected)",
+    expect(stopAllText([svc("Orders database", 1, "Build box"), svc("b")]).rows).toEqual([
+      { key: "Orders database", name: "Orders database", open: 1, agent: "Build box" },
+    ]);
+  });
+
+  // #9040: each row is the Quit dialog's, keyed by its model, with its glyph and hop.
+  it("gives each row its model's id, kind and hop", () => {
+    const hop = { ...svc("Shop database (hop)", 1), id: "t-2", type: "local" as const, hop: true };
+    expect(stopAllText([hop, svc("b")]).rows).toEqual([
+      { key: "t-2", name: "Shop database (hop)", type: "local", hop: true, open: 1 },
     ]);
   });
 
@@ -67,8 +78,7 @@ describe("stopAllText", () => {
     const text = stopAllText(many);
     expect(text.title).toBe("Stop 9 running services?");
     expect(text.lead).toBe("9 are in use. Stopping cuts off everyone connected:");
-    expect(text.items).toEqual(many.map(({ name }) => `${name} (1 connected)`));
-    expect(text.items.join(" ")).not.toMatch(/more/);
+    expect(text.rows.map(({ name }) => name)).toEqual(many.map(({ name }) => name));
   });
 
   // #8789: a waiting or starting service is stopped too, but it does not run.
@@ -91,12 +101,12 @@ describe("stopAllText", () => {
   it("says nobody is connected when no service is in use", () => {
     const text = stopAllText([svc("a"), svc("b")]);
     expect(text.lead).toBe("Nobody is connected to them now.");
-    expect(text.items).toEqual([]);
+    expect(text.rows).toEqual([]);
   });
 
   it("never says connections", () => {
     const text = stopAllText([svc("a", 1), svc("b", 3, "x"), svc("c")]);
-    for (const line of [text.title, text.lead, ...text.items]) {
+    for (const line of [text.title, text.lead]) {
       expect(line).not.toMatch(/connections/);
     }
   });
