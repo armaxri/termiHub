@@ -6,6 +6,8 @@ import { SESSION_END_ICONS } from "@/components/Terminal/sessionEndIcons";
 import { START_NEW_SHELL_LABEL } from "@/components/Terminal/terminalTabMenuItems";
 import { connectionLostReason, type RemoteLink } from "@/components/FileEditor/remoteEditorSafety";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
+import type { TransferEntry } from "@/types/transfer";
+import { linkWaitingTransfersText } from "./linkWaitingTransfers";
 
 /**
  * The parts of the notice a surface shows while its remote session is down or
@@ -133,8 +135,13 @@ export interface SessionLinkLineProps {
    */
   startNewShell?: (() => void) | null;
   /**
+   * The session's transfers that wait for the connection (#9131), named in
+   * the line (see `linkWaitingTransfers`). Omitted or empty: no line.
+   */
+  waitingTransfers?: readonly TransferEntry[];
+  /**
    * Root of the line's test ids (`<prefix>-link-banner`, `<prefix>-link-reconnect`,
-   * `<prefix>-link-new-shell`).
+   * `<prefix>-link-new-shell`, `<prefix>-link-transfers`).
    */
   testIdPrefix: string;
 }
@@ -146,18 +153,22 @@ export interface SessionLinkLineProps {
  * for good (#8996) says it can't be resumed and offers "Start new shell", the
  * terminal's own next step. The sidebar file browser and the transfer view's
  * remote pane render this one line; while it shows, their listing error leaves
- * out a lost connection, so the cause is named once.
+ * out a lost connection, so the cause is named once. It names the session's
+ * transfers that wait for the connection, which resume once it is back
+ * (#9131).
  */
 export function SessionLinkLine({
   link,
   host,
   reconnect,
   startNewShell,
+  waitingTransfers = [],
   testIdPrefix,
 }: SessionLinkLineProps) {
   // Lost for good: the new shell is the way back, so it replaces Reconnect.
   const newShell = link !== "reconnecting" ? (startNewShell ?? null) : null;
   const lost = newShell !== null;
+  const transfers = linkWaitingTransfersText(waitingTransfers);
   return (
     <PaneNotice
       placement="stacked"
@@ -192,6 +203,12 @@ export function SessionLinkLine({
           )
         )
       }
-    />
+    >
+      {transfers && (
+        <p className="ui-pane-notice__subheading" data-testid={`${testIdPrefix}-link-transfers`}>
+          {transfers}
+        </p>
+      )}
+    </PaneNotice>
   );
 }

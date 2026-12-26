@@ -152,6 +152,7 @@ import {
   useAgentChangesBlocked,
 } from "./AgentReconnectingMenuNote";
 import { useSessionLink } from "@/hooks/useSessionLink";
+import { useLinkWaitingTransfers } from "@/hooks/useLinkWaitingTransfers";
 import {
   SessionLinkLine,
   sessionLinkChangesUnavailable,
@@ -1420,6 +1421,11 @@ export function FileBrowser() {
   const linkHost = ownerTab
     ? readConfigString(ownerTab.config, "host")?.trim() || ownerTab.title
     : null;
+  // The browsed session's transfers that wait for its link (#9131): the
+  // lost-link line names them, and they resume once it is back.
+  const linkWaitingTransfers = useLinkWaitingTransfers(
+    mode === "session" ? sessionFileBrowserId : null
+  );
   // Why changes are unavailable right now, or `null` (they are available).
   const changesBlocked: string | null =
     sessionLink !== "up"
@@ -2170,6 +2176,7 @@ export function FileBrowser() {
                   host={linkHost}
                   reconnect={reconnectSession}
                   startNewShell={startNewShell}
+                  waitingTransfers={linkWaitingTransfers}
                   testIdPrefix="file-browser"
                 />
               ) : (

@@ -202,6 +202,10 @@ export function transferEntryFromProgress(
     prevEtaSeconds: prev?.state === "active" ? prev.etaSeconds : null,
   });
 
+  // A failed row, a paused row's reason and a retried attempt (#9131) carry
+  // their typed cause.
+  const carriesCause = state === "failed" || state === "paused" || state === "active";
+
   return {
     id: progress.transferId,
     sessionId: progress.sessionId,
@@ -216,14 +220,17 @@ export function transferEntryFromProgress(
     percent,
     speedBytesPerSec,
     etaSeconds,
-    error: state === "failed" ? (progress.message ?? "Transfer failed") : undefined,
+    error:
+      state === "failed"
+        ? (progress.message ?? "Transfer failed")
+        : // A paused row's reason, or the error of an attempt that is retried
+          // (#9131); the next attempt's progress clears it.
+          (state === "paused" || state === "active") && progress.message
+          ? progress.message
+          : undefined,
     // The typed cause rides with the error it types (#9130).
-    ...((state === "failed" || state === "paused") && progress.code
-      ? { errorCode: progress.code }
-      : {}),
-    ...((state === "failed" || state === "paused") && progress.side
-      ? { errorSide: progress.side }
-      : {}),
+    ...(carriesCause && progress.code ? { errorCode: progress.code } : {}),
+    ...(carriesCause && progress.side ? { errorSide: progress.side } : {}),
     attempt: progress.attempt ?? prev?.attempt,
     maxAttempts: progress.maxAttempts ?? prev?.maxAttempts,
     // #7299: the remote file is written in place; every engine event says so.

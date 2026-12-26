@@ -63,14 +63,43 @@ export interface TransferEntryProps {
   hideHost?: boolean;
 }
 
+/** The typed cause of a dropped link (#9130). */
+const CONNECTION_LOST = "connection_lost";
+
+/**
+ * The status of an attempt that failed and is retried (#9131): "Connection
+ * lost, retrying (2 of 3)…", counting the attempt about to run. `null` for a
+ * row that is not retrying.
+ */
+export function retryingLabel(entry: TransferEntry): string | null {
+  if (entry.state !== "active" || !entry.error) return null;
+  const count =
+    entry.attempt && entry.maxAttempts
+      ? ` (${Math.min(entry.attempt + 1, entry.maxAttempts)} of ${entry.maxAttempts})`
+      : "";
+  return entry.errorCode === CONNECTION_LOST
+    ? `Connection lost, retrying${count}…`
+    : `Retrying${count}…`;
+}
+
+/**
+ * The status of a row that waits for its session to reconnect (#9131):
+ * "Waiting for build.example.com to reconnect". `null` for any other row.
+ */
+export function waitingForLinkLabel(entry: TransferEntry, host?: string | null): string | null {
+  if (entry.state !== "paused" || entry.errorCode !== CONNECTION_LOST) return null;
+  return `Waiting for ${host ?? "the server"} to reconnect`;
+}
+
 /** Human-readable status text for the row's status cell. */
-function statusLabel(entry: TransferEntry): string {
+function statusLabel(entry: TransferEntry, host: string | null): string {
   switch (entry.state) {
     case "queued":
       return "queued";
     case "paused":
-      // A relaunch that needs credentials (#3876) says why it is still paused.
-      return entry.error ?? "paused";
+      // A relaunch that needs credentials (#3876) says why it is still paused;
+      // a dropped session's transfer waits for it to reconnect (#9131).
+      return waitingForLinkLabel(entry, host) ?? entry.error ?? "paused";
     case "completed":
       return "done";
     case "cancelled":
@@ -82,7 +111,7 @@ function statusLabel(entry: TransferEntry): string {
         : "failed";
     case "active":
     default:
-      return "";
+      return retryingLabel(entry) ?? "";
   }
 }
 
@@ -305,11 +334,14 @@ export const TRANSFER_BAR_TONE: Record<TransferQueueState, ProgressTone> = {
 
 /**
  * A row's bar tone (#8474): {@link TRANSFER_BAR_TONE}, except that a pause
- * carrying a reason (a relaunch that waits on credentials, #3876) is amber: it
- * wants a look, it is not the user's own choice.
+ * carrying a reason (a relaunch that waits on credentials, #3876, or a session
+ * that waits to reconnect, #9131) and a retried attempt (#9131) are amber: they
+ * want a look, they are not the user's own choice.
  */
 export function transferBarTone(entry: TransferEntry): ProgressTone {
   if (entry.state === "paused" && entry.error) return "warning";
+  // An attempt that failed and is retried (#9131) is amber too.
+  if (retryingLabel(entry)) return "warning";
   return TRANSFER_BAR_TONE[entry.state];
 }
 
@@ -388,7 +420,7 @@ export const TransferEntryRow = memo(function TransferEntryRow({
   const dirTitle = isUpload ? "Upload" : "Download";
   const dirLabel = transferDirectionLabel(isUpload, host);
   const shownHost = host && !hideHost ? host : null;
-  const status = statusLabel(entry);
+  const status = statusLabel(entry, host);
   const indeterminate = entry.percent == null && entry.state === "active";
   const state: TransferQueueState = entry.state;
   // A path that is not valid UTF-8 shows as its lossy text (#7842).
@@ -468,7 +500,7 @@ export const TransferEntryRow = memo(function TransferEntryRow({
             <span
               className={`transfer-row__status transfer-row__status--${state}`}
               // A paused reason is the status text itself; a failed one has its own line (#6522).
-              title={state === "paused" ? entry.error : undefined}
+              title={state === "paused" || state === "active" ? entry.error : undefined}
               data-testid="transfer-row-status"
             >
               <StatusGlyph state={state} />
@@ -551,7 +583,7 @@ export const TransferEntryRow = memo(function TransferEntryRow({
       <span
         className={`transfer-row__status transfer-row__status--${state}`}
         // A paused reason is the status text itself; a failed one has its own line (#6522).
-        title={state === "paused" ? entry.error : undefined}
+        title={state === "paused" || state === "active" ? entry.error : undefined}
         data-testid="transfer-row-status"
       >
         <StatusGlyph state={state} />

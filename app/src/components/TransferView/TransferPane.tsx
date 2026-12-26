@@ -509,6 +509,7 @@ export function TransferPane({
                 host={sessionLink.host}
                 reconnect={sessionLink.reconnect}
                 startNewShell={sessionLink.startNewShell}
+                waitingTransfers={sessionLink.waitingTransfers}
                 testIdPrefix={prefix}
               />
             )}

@@ -85,6 +85,52 @@ describe("TransferEntryRow", () => {
     expect(bar.classList.contains(toneClass)).toBe(true);
   });
 
+  // #9131: an attempt that failed and is retried says why and which attempt
+  // runs next, amber, instead of an empty status and a frozen accent bar.
+  it("says a lost connection is being retried, with the attempt, in amber", () => {
+    render(
+      entry({
+        error: "Connection reset by peer",
+        errorCode: "connection_lost",
+        attempt: 1,
+        maxAttempts: 3,
+      })
+    );
+    const status = query("transfer-row-status")!;
+    expect(status.textContent).toBe("Connection lost, retrying (2 of 3)…");
+    expect(status.getAttribute("title")).toBe("Connection reset by peer");
+    const bar = container.querySelector('[role="progressbar"]')!;
+    expect(bar.classList.contains("ui-progress--warning")).toBe(true);
+  });
+
+  it("says an untyped failed attempt is being retried", () => {
+    render(entry({ error: "boom", attempt: 2, maxAttempts: 3 }));
+    expect(query("transfer-row-status")?.textContent).toBe("Retrying (3 of 3)…");
+  });
+
+  it("keeps a moving row's status empty once the next attempt moves again", () => {
+    render(entry({ attempt: 1, maxAttempts: 3 }));
+    expect(query("transfer-row-status")?.textContent).toBe("");
+  });
+
+  // #9131: a transfer whose session dropped waits for it to reconnect.
+  it("says a parked transfer waits for its host to reconnect", () => {
+    render(
+      entry({
+        state: "paused",
+        error: "Waiting for the connection to come back",
+        errorCode: "connection_lost",
+      }),
+      handlers(),
+      "build.example.com"
+    );
+    expect(query("transfer-row-status")?.textContent).toBe(
+      "Waiting for build.example.com to reconnect"
+    );
+    const bar = container.querySelector('[role="progressbar"]')!;
+    expect(bar.classList.contains("ui-progress--warning")).toBe(true);
+  });
+
   // #8316: a failed status carries the failure octagon, toned, so it differs
   // from the other states by more than its colour.
   it.each([false, true])(

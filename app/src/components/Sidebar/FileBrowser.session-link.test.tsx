@@ -3,8 +3,8 @@
  * owning tab's link like the remote editor does, says when it is reconnecting
  * or gone, offers Reconnect, disables the changes, names a lost connection
  * once when a listing fails too (#8996), offers "Start new shell" when the
- * session is lost for good (#8996), and lists the folder again once the link
- * is back.
+ * session is lost for good (#8996), lists the folder again once the link
+ * is back, and names the transfers that wait for the connection (#9131).
  */
 import { setupSettingsRegion } from "@/test/settingsRegionTestHarness";
 import { setupAgentsRegion } from "@/test/agentsRegionTestHarness";
@@ -17,6 +17,8 @@ import { fakeBackend, type FakeBackend } from "@/test/fakeBackend";
 import { FILE_BROWSER_MOUNT } from "@/test/fileBrowserBackend";
 import { useAppStore } from "@/store/appStore";
 import { __emitSessionViewForTest, type ProjectedSessionLifecycle } from "@/store/sessionBridge";
+import { __emitTransfersViewForTest } from "@/store/transfersBridge";
+import type { TransferEntry } from "@/types/transfer";
 import { flushAsync } from "@/test/flushAsync";
 import { FileBrowser } from "./FileBrowser";
 import { TooltipProvider } from "@/components/ui";
@@ -244,5 +246,67 @@ describe("FileBrowser on a dropped session (#8930)", () => {
     expect(action.textContent).toBe("Start new shell");
     await act(async () => action.click());
     expect(startFreshShellForTab).toHaveBeenCalledWith(OWNER_TAB);
+  });
+});
+
+describe("FileBrowser names the transfers waiting for a dropped session (#9131)", () => {
+  let transfersVersion = 1_000_000;
+
+  async function transfers(queue: Record<string, TransferEntry>) {
+    await act(async () => {
+      __emitTransfersViewForTest({ queue, minimized: false }, ++transfersVersion);
+    });
+    await flushAsync();
+  }
+
+  function row(id: string, name: string, overrides: Partial<TransferEntry> = {}): TransferEntry {
+    return {
+      id,
+      sessionId: "ssh-sess-1",
+      direction: "upload",
+      name,
+      path: `/srv/${name}`,
+      state: "paused",
+      transferred: 10,
+      totalBytes: 100,
+      percent: 10,
+      speedBytesPerSec: null,
+      etaSeconds: null,
+      error: "Waiting for the connection to come back",
+      errorCode: "connection_lost",
+      updatedAt: 0,
+      ...overrides,
+    };
+  }
+
+  afterEach(async () => {
+    await transfers({});
+  });
+
+  it("lists the waiting transfers in the lost-link line", async () => {
+    await renderSshBrowser();
+    await transfers({
+      a: row("a", "deploy.tar.gz"),
+      b: row("b", "db.sql", { state: "active", error: "Connection reset by peer" }),
+      // Not waiting: failed for good, another cause, another session.
+      c: row("c", "old.log", { state: "failed" }),
+      d: row("d", "secret.key", { errorCode: "permission_denied" }),
+      e: row("e", "other.iso", { sessionId: "other-sess" }),
+    });
+    await lifecycle("reconnecting");
+    const line = el("file-browser-link-transfers");
+    expect(line?.textContent).toBe(
+      "2 transfers wait for the connection and resume once it is back: “deploy.tar.gz” and “db.sql”."
+    );
+  });
+
+  it("names one waiting transfer and shows no line without any", async () => {
+    await renderSshBrowser();
+    await lifecycle("failed", { error: "timed out" });
+    expect(el("file-browser-link-transfers")).toBeNull();
+    await transfers({ a: row("a", "deploy.tar.gz") });
+    expect(el("file-browser-link-transfers")?.textContent).toBe(
+      "“deploy.tar.gz” waits for the connection and resumes once it is back."
+    );
   });
 });
