@@ -46,7 +46,7 @@ from termihub_harness import (
     read_os_clipboard,
 )
 from termihub_harness.ui.terminal_links import (
-    LINK_TITLE_TAIL,
+    LINK_TITLE_EDITOR,
     MENU_COPY_PATH,
     MENU_OPEN_FILE,
     MENU_REVEAL,
@@ -139,7 +139,7 @@ class TestTerminalPathLinks(
         title = self.hover_link(tab_id, y, col)
         target, _, how = title.partition(" · ")
         assert slashes(target).endswith(f"/{REL_LINK}"), title
-        assert how.endswith(LINK_TITLE_TAIL), title
+        assert how.endswith(LINK_TITLE_EDITOR), title
         self.link_click(tab_id, y, col)
         main = self.folder / "src" / "main.rs"
         self.wait_editor_tab(
@@ -196,7 +196,7 @@ class TestTerminalPathLinks(
         title = self.hover_link(tab_id, y, col)
         target, _, how = title.partition(" · ")
         assert same_file(target, self.a_txt), title
-        assert how.endswith(LINK_TITLE_TAIL), title
+        assert how.endswith(LINK_TITLE_EDITOR), title
         self.link_click(tab_id, y, col)
         self.wait_editor_tab(
             lambda meta: not meta.get("isRemote")
