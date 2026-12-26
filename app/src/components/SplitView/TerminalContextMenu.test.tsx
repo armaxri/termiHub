@@ -171,7 +171,7 @@ describe("TerminalContextMenu", () => {
     rightClick(q("term")!);
 
     expect(q("terminal-context-paste")).not.toBeNull();
-    expect(q("tab-context-copy")).not.toBeNull();
+    expect(q("tab-context-output")).not.toBeNull();
     expect(registry.pasteToTerminal).not.toHaveBeenCalled();
   });
 
@@ -182,6 +182,8 @@ describe("TerminalContextMenu", () => {
 
     expect(q("terminal-context-copy-selection")!.textContent).toContain("Copy selection");
     expect(q("terminal-context-paste")!.textContent).toContain("Paste");
+    // Copy all sits in the Output ▸ submenu (#8978).
+    act(() => q("tab-context-output")!.click());
     expect(q("tab-context-copy")!.textContent).toContain("Copy all");
   });
 
@@ -251,17 +253,12 @@ describe("TerminalContextMenu", () => {
       "End session",
       "|",
       "Maximize panel",
+      "Text size",
+      "Horizontal scrolling",
       "|",
-      "Save to file…",
-      "Open in editor",
-      "Copy all",
+      "Output",
       "Clear terminal",
       "Reset terminal",
-      "|",
-      "Increase terminal text size",
-      "Decrease terminal text size",
-      "|",
-      "Horizontal scrolling",
       "|",
       "Set color…",
     ]);
@@ -287,8 +284,8 @@ describe("TerminalContextMenu", () => {
       expect(shortcut(testId)).toBe(expected);
     }
     // Rows without a keyboard action invent no shortcut.
-    expect(shortcut("tab-context-copy")).toBeUndefined();
-    expect(shortcut("tab-context-save")).toBeUndefined();
+    expect(shortcut("tab-context-output")).toBeUndefined();
+    expect(shortcut("tab-context-horizontal-scroll")).toBeUndefined();
   });
 
   it("follows a user rebinding", () => {

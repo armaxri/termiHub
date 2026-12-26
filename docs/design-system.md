@@ -754,6 +754,10 @@ one item list, `terminalTabMenuItems` (`app/src/components/Terminal/`), with one
 and test id per item. The in-terminal menu adds its selection and split items above the list and
 leaves out what only a tab strip can do. An ended, dropped or failed session offers the
 session-end strip's action ("Reconnect", "Restart" or "Start new shell") first among the tab's items in both menus.
+Both menus must fit the minimum window (800x600) whole, with a path's link rows: related actions
+share one submenu row (`MenuSub`), **Text size ▸** (bigger, smaller, reset; the row shows the tab's
+own size while it differs, and Reset stays in place, disabled, while it does not) and **Output ▸**
+(Copy all, Save to file…, Open in editor) (#8978).
 
 ### On/off menu entries
 

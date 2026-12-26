@@ -2231,6 +2231,10 @@ const en = {
   // The tab's mark while its text size differs from the setting (#8835).
   "terminal.textSize.badge": "{size} px",
   "terminal.textSize.badgeClick": "Click to reset",
+  // The tab menus' one Text size ▸ row (#8978), holding bigger, smaller and reset.
+  "terminal.textSize.menu": "Text size",
+  // The tab menus' one Output ▸ row (#8978): Copy all, Save to file…, Open in editor.
+  "terminal.output.menu": "Output",
 
   // ── Terminal toolbar (#5756) ────────────────────────────────────────────
   // Layout icons stay visible; session and automation actions live in the "…"

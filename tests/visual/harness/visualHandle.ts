@@ -56,4 +56,13 @@ export interface VisualHandle {
    * `SavedRowList`, `id` the row's saved-row key.
    */
   markRowSaved(list: string, id: string): void;
+  /**
+   * Mark `link` as the one under the pointer in terminal tab `tabId` (#8978):
+   * the terminal menu then adds its link rows (Open file, Reveal in file
+   * browser, Copy path for a file path).
+   */
+  hoverTerminalLink(
+    tabId: string,
+    link: { uri: string; text: string; file?: { path: string; kind?: "file" | "dir" } }
+  ): void;
 }
