@@ -220,7 +220,7 @@ const STATES = {
     "Let automations run programs on this computer, and see which are allowed (#6677).",
   "security--trusted-hosts": "Forget a remembered SSH host key: where is the list? (#6677)",
   "security--saved-passwords":
-    "Forget one connection's saved password: which connections have one? (#6965)",
+    "Forget one connection's saved password, or every leftover at once: which connections have one? (#6965, #9321)",
   "security--trusted-hosts-populated":
     "Revoke the right key among several hosts: which key is which type, trusted when? (#6968)",
   "security--trusted-hosts-filtered": "Find one host in a long list of trusted hosts (#6968)",
@@ -478,18 +478,24 @@ for (const viewport of WINDOWS) {
               { ownerId: "c-bastion", name: "Bastion", kinds: ["keyPassphrase", "field"] },
               { ownerId: "c-prod-db", name: "Prod database", kinds: ["password"] },
               {
-                ownerId: "ext:team:c-build",
+                ownerId: "connection-file:0f9e8d7c-1111-4222-8333-444455556666:c-build",
                 name: "Build server (team-connections.json)",
                 kinds: ["password"],
               },
-              { ownerId: "c-gone", name: null, kinds: ["password"] },
+              // Leftovers (#9321): grouped at the end, each told apart by its short id.
+              { ownerId: "5d41402a-bc4b-4a76-b971-9d911017c592", name: null, kinds: ["password"] },
+              { ownerId: "7215ee9c-7d9d-4229-a9e3-1b0e7d0f2c1a", name: null, kinds: ["password"] },
+              { ownerId: "embedded-server:srv-old:ftp", name: null, kinds: ["password"] },
             ],
           },
         });
         const section = page.locator(id("saved-connection-secrets"));
         await page.locator(id("saved-connection-secrets-list")).waitFor();
         await expect(page.locator(id("saved-connection-secrets-count"))).toContainText(
-          "Saved for 4 connections"
+          "Saved for 3 connections"
+        );
+        await expect(page.locator(id("saved-connection-secrets-leftovers-title"))).toHaveText(
+          "Not used by any connection (3)"
         );
         await section.scrollIntoViewIfNeeded();
         await shot(page, "security--saved-passwords");
