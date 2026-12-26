@@ -27,7 +27,7 @@ import { runLocationReasonId } from "./useRunLocationReady";
 const unlisten = () => Promise.resolve(() => {});
 vi.mock("@/services/networkApi", () => ({
   networkDnsLookup: vi.fn(() => Promise.resolve({ records: [], queryMs: 0 })),
-  networkOpenPorts: vi.fn(() => Promise.resolve([])),
+  networkOpenPorts: vi.fn(() => Promise.resolve({ ports: [], partial: null })),
   networkPingStart: vi.fn(() => Promise.resolve("task-1")),
   networkPingStop: vi.fn(() => Promise.resolve()),
   onPingResult: vi.fn(() => unlisten()),
