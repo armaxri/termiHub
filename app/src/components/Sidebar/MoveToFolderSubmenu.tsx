@@ -1,4 +1,4 @@
-import { Folder, FolderInput } from "lucide-react";
+import { Folder, FolderInput, type LucideIcon } from "lucide-react";
 import { MenuItem, MenuSeparator, MenuSub, MenuSubContent, MenuSubTrigger } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { FolderMoveTarget } from "@/utils/connectionKeyboardMove";
@@ -21,6 +21,12 @@ export interface MoveToFolderSubmenuProps {
    * #7346), or `null`: it stays reachable and says why (#9023).
    */
   disabledReason?: string | null;
+  /** The first entry's words; "Top level" by default (an automation step's list says "Steps"). */
+  rootLabel?: string;
+  /** The glyph of each entry; a folder by default. */
+  itemIcon?: LucideIcon;
+  /** The glyph of the trigger; a folder with an arrow by default. */
+  triggerIcon?: LucideIcon;
   /** Prefix of the test hooks: `<prefix>`, `<prefix>-submenu`, `<prefix>-root`, `<prefix>-<id>`. */
   testIdPrefix: string;
 }
@@ -28,7 +34,8 @@ export interface MoveToFolderSubmenuProps {
 /**
  * The row menu's "Move to folder ▸" (#4528, #6839), one for every foldered
  * list (#7907): Top level, then every folder by its path, the current one
- * marked and disabled.
+ * marked and disabled. An automation step's "Move to ▸" (#9306) is the same
+ * submenu over the automation's step lists.
  */
 export function MoveToFolderSubmenu({
   label = "Move to folder",
@@ -36,13 +43,16 @@ export function MoveToFolderSubmenu({
   targets,
   onMove,
   disabledReason = null,
+  rootLabel = "Top level",
+  itemIcon: ItemIcon = Folder,
+  triggerIcon: TriggerIcon = FolderInput,
   testIdPrefix,
 }: MoveToFolderSubmenuProps) {
   const atRoot = currentFolderId === null;
   return (
     <MenuSub>
       <MenuSubTrigger disabledReason={disabledReason} data-testid={testIdPrefix}>
-        <FolderInput size={ICON_SIZE.sm} /> {label}
+        <TriggerIcon size={ICON_SIZE.sm} /> {label}
       </MenuSubTrigger>
       <MenuSubContent data-testid={`${testIdPrefix}-submenu`}>
         <MenuItem
@@ -50,7 +60,7 @@ export function MoveToFolderSubmenu({
           onSelect={() => onMove(null)}
           data-testid={`${testIdPrefix}-root`}
         >
-          <Folder size={ICON_SIZE.sm} /> Top level
+          <ItemIcon size={ICON_SIZE.sm} /> {rootLabel}
           {atRoot && <span className="ui-menu__hint">current</span>}
         </MenuItem>
         {targets.length > 0 && <MenuSeparator />}
@@ -63,7 +73,7 @@ export function MoveToFolderSubmenu({
               onSelect={() => onMove(target.id)}
               data-testid={`${testIdPrefix}-${target.id}`}
             >
-              <Folder size={ICON_SIZE.sm} /> {target.label}
+              <ItemIcon size={ICON_SIZE.sm} /> {target.label}
               {isCurrent && <span className="ui-menu__hint">current</span>}
             </MenuItem>
           );

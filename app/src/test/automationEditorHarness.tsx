@@ -43,14 +43,19 @@ export function typeText(testId: string, value: string): void {
 /** The value of an input. */
 export const valueOf = (testId: string): string => (query(testId) as HTMLInputElement).value;
 
-/** Press a key on an element. */
-export function press(testId: string, key: string): void {
+/** Press a key on an element, with modifiers from `init` (`{ ctrlKey: true }`). */
+export function press(testId: string, key: string, init: KeyboardEventInit = {}): void {
   const el = query(testId);
   if (!el) throw new Error(`no ${testId}`);
   act(() => {
-    el.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    el.dispatchEvent(
+      new KeyboardEvent("keydown", { ...init, key, bubbles: true, cancelable: true })
+    );
   });
 }
+
+/** The shared move chord's modifiers (Ctrl+Shift; the handler takes Cmd on macOS too). */
+export const MOVE_CHORD: KeyboardEventInit = { ctrlKey: true, shiftKey: true };
 
 /** Choose an entry of a menu opened from `trigger`, then let it close. */
 export async function chooseFrom(trigger: string, item: string): Promise<void> {

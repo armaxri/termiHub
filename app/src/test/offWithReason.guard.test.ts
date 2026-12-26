@@ -47,7 +47,6 @@ function sources(dir: string): string[] {
  * - a shared toolbar's drop-down entries, whose callers give no reason.
  */
 const PLAIN_DISABLED_ROWS: Record<string, number> = {
-  "components/AutomationEditor/StepRowMenu.tsx": 2,
   "components/Sidebar/ConnectionRowMenuItems.tsx": 1,
   "components/Sidebar/FileBookmarksMenu.tsx": 4,
   "components/Sidebar/FileBrowser.tsx": 1,

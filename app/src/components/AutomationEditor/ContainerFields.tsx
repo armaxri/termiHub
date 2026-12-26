@@ -94,7 +94,7 @@ interface NestedListProps {
 function NestedList({ draft, path, list, label, onChange }: NestedListProps) {
   const { renderStepList } = useStepEditor();
   return renderStepList({
-    nested: { parent: path, list, label },
+    nested: { parent: path, parentUid: draft.uid, list, label },
     steps: draft.lists?.[list] ?? [],
     onChange: (steps) => onChange({ ...draft, lists: { ...draft.lists, [list]: steps } }),
   });

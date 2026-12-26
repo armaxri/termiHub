@@ -21,6 +21,7 @@ import { useReportNetworkRunState } from "./networkToolRunState";
 import { useReportNetworkRun, useTabRunLocation } from "./networkToolTab";
 import { useRunLocationReady } from "./useRunLocationReady";
 import { validateHost } from "@/utils/fieldValidation";
+import { isIpAddress } from "@/utils/quickConnect";
 import { useAutofocusSelect } from "@/hooks/useAutofocusSelect";
 import { errorMessage } from "@/utils/errorMessage";
 import { parseBackendError } from "@/utils/backendErrorCode";
@@ -47,13 +48,38 @@ const RECORD_TYPES: DnsRecordType[] = [
 /** Record-type dropdown options (value === label), derived once. */
 const RECORD_TYPE_OPTIONS = RECORD_TYPES.map((t) => ({ value: t, label: t }));
 
+/** What a finished lookup asked: the input, its type and the name sent (#9343). */
+interface AskedQuery {
+  hostname: string;
+  recordType: DnsRecordType;
+  /** The reverse name asked for a PTR lookup of an IP; null when asked as typed. */
+  queryName: string | null;
+}
+
+/**
+ * Whether `asked` put an IP address to a type other than PTR (#9343): an
+ * address asked for an address. Its next step is "Try PTR".
+ */
+function isIpNotPtr(asked: AskedQuery | null): boolean {
+  return !!asked && asked.recordType !== "PTR" && isIpAddress(asked.hostname.trim());
+}
+
 /**
  * The record types an empty answer offers to try next (#8815): A, AAAA and
- * ANY, without the one just asked for — at most two.
+ * ANY, without the one just asked for — at most two. An IP address asked for
+ * another type is offered PTR instead (#9343).
  */
-function alternativeRecordTypes(current: DnsRecordType): DnsRecordType[] {
+function alternativeRecordTypes(asked: AskedQuery): DnsRecordType[] {
+  if (isIpNotPtr(asked)) return ["PTR"];
   const candidates: DnsRecordType[] = ["A", "AAAA", "ANY"];
-  return candidates.filter((t) => t !== current).slice(0, 2);
+  return candidates.filter((t) => t !== asked.recordType).slice(0, 2);
+}
+
+/** "8.8.8.8", or "8.8.8.8 (8.8.8.8.in-addr.arpa)" when a reverse name was asked (#9343). */
+function askedLabel(asked: AskedQuery): string {
+  return asked.queryName
+    ? `${asked.hostname} (${asked.queryName.replace(/\.$/, "")})`
+    : asked.hostname;
 }
 
 /** "3 AAAA records", "1 MX record" (#8815). */
@@ -82,10 +108,9 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
   const [answered, setAnswered] = useState<string | null>(null);
   // The question an empty answer (NODATA, #8815) was for: the name exists but
   // has no record of that type. Null unless the last lookup came back empty.
-  const [emptyFor, setEmptyFor] = useState<{
-    hostname: string;
-    recordType: DnsRecordType;
-  } | null>(null);
+  const [emptyFor, setEmptyFor] = useState<AskedQuery | null>(null);
+  // What the last finished or failed lookup asked (#9343); null while idle.
+  const [lastAsked, setLastAsked] = useState<AskedQuery | null>(null);
   const [error, setError] = useState<string | null>(null);
   // The failure's machine slug (#6846), read with `error`.
   const [errorCode, setErrorCode] = useState<string | null>(null);
@@ -99,7 +124,7 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
   // Rejects the in-flight lookup when the user cancels; null while idle.
   const cancelRef = useRef<(() => void) | null>(null);
 
-  const hostnameError = validateHost(hostname, "Hostname");
+  const hostnameError = validateHost(hostname, "Hostname or IP");
   // Shown only once the user edits the field, never on a fresh or restored tab (#8113).
   const { shown: hostnameShown, markEdited: markHostnameEdited } =
     useEditedFieldError(hostnameError);
@@ -113,6 +138,7 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
     setQueryMs(null);
     setError(null);
     setEmptyFor(null);
+    setLastAsked(null);
     setStatus("running");
     const startedAt = new Date().toISOString();
     const params = { hostname, recordType, server: server.trim() };
@@ -144,13 +170,16 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
             reject(e instanceof Error ? e : new Error(errorMessage(e)));
           });
       });
+      const asked: AskedQuery = { hostname, recordType, queryName: result.queryName ?? null };
       setRecords(result.records);
-      setEmptyFor(result.records.length === 0 ? { hostname, recordType } : null);
+      setLastAsked(asked);
+      setEmptyFor(result.records.length === 0 ? asked : null);
       setStatus("completed");
       setQueryMs(result.queryMs);
-      setAnswered(
-        `DNS lookup ${hostname} (${recordType}) · DNS server: ${params.server || "system default"}`
-      );
+      const question = asked.queryName
+        ? `PTR for ${askedLabel(asked)}`
+        : `${hostname} (${recordType})`;
+      setAnswered(`DNS lookup ${question} · DNS server: ${params.server || "system default"}`);
       void recordToolRun({
         tool: "dns-lookup",
         status: "completed",
@@ -164,6 +193,7 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
       const failure = parseBackendError(err);
       setError(failure.message);
       setErrorCode(failure.code ?? null);
+      setLastAsked(canceled ? null : { hostname, recordType, queryName: null });
       setStatus(canceled ? "canceled" : "error");
       void recordToolRun({
         tool: "dns-lookup",
@@ -200,6 +230,20 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
     [requestRerun]
   );
 
+  /** A "Try <type>" next step: ask the same name for `type`. */
+  const tryButton = (type: DnsRecordType) => (
+    <Button
+      key={type}
+      variant="secondary"
+      size="sm"
+      disabled={running}
+      onClick={() => handleTryType(type)}
+      data-testid={`dns-try-${type.toLowerCase()}`}
+    >
+      {`Try ${type}`}
+    </Button>
+  );
+
   const handleCancel = useCallback(() => {
     cancelRef.current?.();
   }, []);
@@ -234,8 +278,9 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
       <div className="network-panel__form">
         <Field
           className="network-panel__field"
-          label="Hostname"
+          label="Hostname or IP"
           htmlFor="dns-hostname"
+          hint={recordType === "PTR" ? "Enter an IP address to find its name." : undefined}
           error={hostnameShown ?? undefined}
         >
           <Input
@@ -325,26 +370,28 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
 
       {error && <NetworkToolError error={error} code={errorCode} tool="dns-lookup" />}
 
+      {error && isIpNotPtr(lastAsked) && (
+        <div className="network-panel__info" data-testid="dns-ip-hint">
+          <span>{`${lastAsked?.hostname} is an IP address. Ask for its PTR record to find its name.`}</span>
+          <div className="network-panel__actions">{tryButton("PTR")}</div>
+        </div>
+      )}
+
+      {lastAsked?.queryName && records.length > 0 && (
+        <div className="network-panel__info" data-testid="dns-asked">
+          {`PTR for ${askedLabel(lastAsked)}`}
+        </div>
+      )}
+
       {emptyFor && (
         <EmptyState
           variant="panel"
           announce
-          title={`No ${emptyFor.recordType} records for ${emptyFor.hostname}.`}
+          title={`No ${emptyFor.recordType} records for ${askedLabel(emptyFor)}.`}
           description={`The name exists, but has no ${emptyFor.recordType} record. Try another record type.`}
           action={
             <div className="network-panel__actions">
-              {alternativeRecordTypes(emptyFor.recordType).map((type) => (
-                <Button
-                  key={type}
-                  variant="secondary"
-                  size="sm"
-                  disabled={running}
-                  onClick={() => handleTryType(type)}
-                  data-testid={`dns-try-${type.toLowerCase()}`}
-                >
-                  {`Try ${type}`}
-                </Button>
-              ))}
+              {alternativeRecordTypes(emptyFor).map(tryButton)}
             </div>
           }
           data-testid="dns-no-records"
