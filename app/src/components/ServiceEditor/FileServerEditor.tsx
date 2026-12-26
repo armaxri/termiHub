@@ -34,7 +34,7 @@ import type { ServerType } from "@/types/embeddedServer";
 import type { ServerEditorMeta } from "@/types/terminal";
 import { draftKey } from "@/utils/draftKey";
 import { errorMessage } from "@/utils/errorMessage";
-import { clearDraftSecrets } from "@/utils/formDraftSecrets";
+import { prepareDraftSecrets } from "@/utils/formDraftSecrets";
 import { frontendLog } from "@/utils/frontendLog";
 import { hostChoice, sameHost } from "@/utils/hostChoice";
 import { ITEM_DESCRIPTION_MAX_LENGTH, normalizeItemDescription } from "@/utils/itemDescription";
@@ -161,15 +161,21 @@ export function FileServerEditor({ tabId, meta, isVisible }: FileServerEditorPro
 
   const isDirty = draftKey(form) !== baseline;
   const tab = useEditorTab(tabId, isDirty);
-  useFormDraftProvider(tabId, () => {
-    if (!isDirty) return null;
-    const { values, cleared } = clearDraftSecrets(getValues());
-    return {
-      kind: "server-editor",
-      values: values as unknown as Record<string, unknown>,
-      ...(cleared.length > 0 ? { clearedSecrets: cleared } : {}),
-    };
-  });
+  // A typed password is kept only within this window (#9250). The zoom overlay
+  // closing hands its draft back to this editor.
+  useFormDraftProvider<FileServerForm>(
+    tabId,
+    ({ keepSecrets }) => {
+      if (!isDirty) return null;
+      const { values, cleared } = prepareDraftSecrets(getValues(), keepSecrets);
+      return {
+        kind: "server-editor",
+        values: values as unknown as Record<string, unknown>,
+        ...(cleared.length > 0 ? { clearedSecrets: cleared } : {}),
+      };
+    },
+    { kind: "server-editor", apply: (values) => reset(values) }
+  );
 
   const agentName = isAgentHost(form.host)
     ? remoteAgents.find((agent) => agent.id === (isAgentHost(form.host) ? form.host.agentId : ""))
