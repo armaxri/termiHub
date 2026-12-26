@@ -426,10 +426,20 @@
   user-select: none;
 }
 
-/* The reason's next steps, on their own line under it (#6526). */
+/* The reason's next steps, on their own line under it (#6526). They wrap as
+   whole steps, each with the "·" before it, so a line never ends in a "·" and a
+   wrapped step starts at the line's indent, not one space in (#9019). */
 .agent-node__steps {
-  display: block;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
   margin-top: var(--spacing-xxs);
+}
+
+.agent-node__steps .service-row__step {
+  display: inline-flex;
+  align-items: baseline;
+  white-space: nowrap;
 }
 
 .agent-node__steps .service-row__next {
@@ -443,6 +453,23 @@
 
 .agent-node__step-sep {
   color: var(--text-secondary);
+  margin: 0 var(--spacing-xxs);
+}
+
+/* A reason's host and the text glued after it (its closing "."): one no-wrap
+   run, so the period never wraps onto a line alone (#9019). The host still
+   cuts with "…" when the run is wider than the row. */
+.row-reason__host-run {
+  display: inline-flex;
+  align-items: flex-end;
+  max-width: 100%;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+.row-reason__host-run > .ui-token-host {
+  flex: 0 1 auto;
+  min-width: 0;
 }
 
 /* The action in an agent's empty state (#5851): an inline text link, like the
