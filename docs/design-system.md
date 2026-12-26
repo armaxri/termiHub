@@ -202,6 +202,13 @@ the tooltip says while the button is on ("Next (Enter)"). Never anchor a tooltip
 around a disabled button: the span cannot take focus. Where the reason is already a line on screen,
 pass that line's id as `disabledReasonId` instead, as `ConfirmDialog` does with its foot-note.
 
+**A dialog footer's reason line.** In a `Modal` footer, say why the primary is off with
+`OffReasonNote`, the foot-note line `ConfirmDialog` draws: give it the reason with an id and pass
+that id as the button's `disabledReasonId`. The reason then shows as a line at the left of the
+footer, not in a tooltip, and the line renders nothing while the button is on. Never hand-roll the
+line. The security dialogs (Unlock, the password prompt's Connect, Generate key) use it, and the
+SSH key row puts one line under Copy public key and Install on server while Key path is empty.
+
 **Menu rows.** Give `MenuItem` or `MenuSubTrigger` a `disabledReason`. The row keeps the disabled
 row's look, but keyboard focus highlights it and shows the reason on a line under the label;
 selecting it does nothing and keeps the menu open. An off `MenuSubTrigger` opens nothing. A row
