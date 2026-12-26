@@ -49,6 +49,8 @@ export const TREE_ROW_MARK_WORDS = [
   "service.state.stopping",
   // A monitor's first check on its way (#9039), beside the same spinner.
   "monitor.state.checking",
+  // A workspace that opens its tabs (#9276), beside the same spinner.
+  "workspace.state.launching",
   // A stop that waits for its agent (#8414): nothing happens until it is back.
   "service.mark.pending",
   // A stopped service that starts by itself (#8414): with termiHub or its sessions.
@@ -275,6 +277,8 @@ export interface TreeListRowProps {
   dataAttributes?: Record<`data-${string}`, string | undefined>;
   /** The current one of its kind (the open workspace): `aria-current`, a marker only. */
   current?: boolean;
+  /** It is on its way (a workspace that launches, #9276): `aria-busy`. */
+  busy?: boolean;
 }
 
 /**
@@ -321,6 +325,7 @@ export function TreeListRow({
   renameTestId,
   dataAttributes,
   current = false,
+  busy = false,
 }: TreeListRowProps) {
   const {
     ref,
@@ -391,6 +396,7 @@ export function TreeListRow({
             aria-description={lines.join("\n") || undefined}
             aria-label={ariaLabel ?? name}
             aria-current={current ? "true" : undefined}
+            aria-busy={busy || undefined}
             aria-expanded={expanded}
             testId={testId}
             onClick={onClick}

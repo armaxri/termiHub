@@ -950,6 +950,17 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     configurable: true,
     scope: "editor",
   },
+  {
+    // Revert to saved (#9233): no default key, so it cannot discard edits by
+    // accident; the palette and the editor's right-click menu run it.
+    action: "editor-revert",
+    label: "Revert to saved",
+    category: "editor",
+    macDefault: null,
+    winLinuxDefault: null,
+    configurable: true,
+    scope: "editor",
+  },
 
   // Remote desktop
   {

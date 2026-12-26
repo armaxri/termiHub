@@ -86,47 +86,60 @@ fn not_connected_initially() {
     assert!(!telnet.is_connected());
 }
 
+/// The telnet editor follows the shared skeleton (#9102): Connection,
+/// Authentication, Telnet options, then the collapsed Advanced group.
 #[test]
 fn schema_has_all_fields() {
-    let telnet = Telnet::new();
-    let schema = telnet.settings_schema();
-    assert_eq!(schema.groups.len(), 2);
-    assert_eq!(schema.groups[0].key, "telnet");
-    assert_eq!(schema.groups[0].label, "Telnet");
-    let keys: Vec<&str> = schema.groups[0]
-        .fields
+    let schema = Telnet::new().settings_schema();
+    let layout: Vec<(&str, &str, bool, Vec<&str>)> = schema
+        .groups
         .iter()
-        .map(|f| f.key.as_str())
+        .map(|g| {
+            (
+                g.key.as_str(),
+                g.label.as_str(),
+                g.collapsed,
+                g.fields.iter().map(|f| f.key.as_str()).collect(),
+            )
+        })
         .collect();
     assert_eq!(
-        keys,
+        layout,
         vec![
-            "host",
-            "port",
-            "connectTimeoutSecs",
-            "terminalType",
-            "inputMode",
-            "autoReconnect"
+            ("connection", "Connection", false, vec!["host", "port"]),
+            (
+                "authentication",
+                "Authentication",
+                false,
+                vec![
+                    "authMethod",
+                    "username",
+                    "password",
+                    "savePassword",
+                    "loginPrompt",
+                    "passwordPrompt",
+                    "autoLoginTimeoutSecs",
+                ],
+            ),
+            ("telnet", "Telnet options", false, vec!["inputMode"]),
+            (
+                "advanced",
+                "Advanced",
+                true,
+                vec!["connectTimeoutSecs", "autoReconnect", "terminalType"],
+            ),
         ]
     );
-    assert_eq!(schema.groups[1].key, "login");
-    let login_keys: Vec<&str> = schema.groups[1]
-        .fields
-        .iter()
-        .map(|f| f.key.as_str())
-        .collect();
-    assert_eq!(
-        login_keys,
-        vec![
-            "authMethod",
-            "username",
-            "password",
-            "savePassword",
-            "loginPrompt",
-            "passwordPrompt",
-            "autoLoginTimeoutSecs",
-        ]
-    );
+}
+
+/// The sign-in select reads "Method" like SSH's, not "Login" under a
+/// "Login" heading (#9102).
+#[test]
+fn schema_auth_method_is_labelled_method() {
+    let schema = Telnet::new().settings_schema();
+    let auth = &schema.groups[1];
+    assert_eq!(auth.fields[0].key, "authMethod");
+    assert_eq!(auth.fields[0].label, "Method");
 }
 
 /// #8300: the save switch carries the one label and description every
@@ -159,9 +172,10 @@ fn schema_save_switch_uses_shared_label() {
 fn schema_host_field_properties() {
     let telnet = Telnet::new();
     let schema = telnet.settings_schema();
-    let host_field = schema.groups[0]
-        .fields
+    let host_field = schema
+        .groups
         .iter()
+        .flat_map(|g| g.fields.iter())
         .find(|f| f.key == "host")
         .unwrap();
     assert!(host_field.required);
@@ -176,9 +190,10 @@ fn schema_host_field_properties() {
 fn schema_port_field_properties() {
     let telnet = Telnet::new();
     let schema = telnet.settings_schema();
-    let port_field = schema.groups[0]
-        .fields
+    let port_field = schema
+        .groups
         .iter()
+        .flat_map(|g| g.fields.iter())
         .find(|f| f.key == "port")
         .unwrap();
     assert!(port_field.required);
@@ -194,9 +209,10 @@ fn schema_connect_timeout_field_properties() {
     // no default (empty falls back to the backend default).
     let telnet = Telnet::new();
     let schema = telnet.settings_schema();
-    let field = schema.groups[0]
-        .fields
+    let field = schema
+        .groups
         .iter()
+        .flat_map(|g| g.fields.iter())
         .find(|f| f.key == "connectTimeoutSecs")
         .expect("telnet schema must expose connectTimeoutSecs");
     assert!(!field.required);

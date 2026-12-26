@@ -15,6 +15,7 @@ export type { PingResult } from "./generated/PingResult";
 export type { PingStats } from "./generated/PingStats";
 export type { PingSweepResult } from "./generated/PingSweepResult";
 export type { PingSweepSummary } from "./generated/PingSweepSummary";
+export type { NetworkProgress } from "./generated/NetworkProgress";
 export type { DnsRecordType } from "./generated/DnsRecordType";
 export type { DnsRecord } from "./generated/DnsRecord";
 export type { DnsResult } from "./generated/DnsResult";

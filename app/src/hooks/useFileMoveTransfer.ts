@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { toast } from "@/components/ui";
-import { localListDir, sessionListFiles } from "@/services/api";
+import { localListDir, sessionListFiles, sessionUploadReplacePreview } from "@/services/api";
 import { currentFileBrowsersView } from "@/store/fileBrowsersBridge";
 import type { FileClipboard } from "@/store/appStore";
 import type { FileEntry } from "@/types/connection";
@@ -17,6 +17,7 @@ import {
   type FileTransferOperation,
   type PasteOptions,
 } from "@/utils/fileDragMove";
+import { clock, type TimerHandle } from "@/utils/clock";
 import { errorMessage } from "@/utils/errorMessage";
 import { parentDir } from "@/utils/paths";
 import { displayAddress, entryNameKey } from "@/utils/rawPath";
@@ -152,6 +153,13 @@ export interface PendingFileWriteConflict {
    */
   blocked?: boolean;
   /**
+   * `true` when replacing the existing file can only write it in place
+   * (#9214): FTP, SFTP without `posix-rename`, a link or hard-link
+   * destination. A stopped upload then leaves it incomplete, so the dialog
+   * says so. Absent when the backend could not tell.
+   */
+  inPlace?: boolean;
+  /**
    * Set when this prompt is one of a multi-file batch's per-file questions
    * (#6521): which conflict of how many it is. The dialog then shows the
    * position, a "Do the same for the rest" checkbox and "Cancel upload".
@@ -239,6 +247,36 @@ function mergePairs(requests: FileWriteRequest[], listing: FileEntry[]): MergePa
     pairs.push({ source: request.source.path, dest: dest.path });
   }
   return pairs;
+}
+
+/**
+ * How long the conflict question waits for the replace preview (#9214)
+ * before it asks without it. The backend gives up after 5 s itself.
+ */
+export const REPLACE_PREVIEW_TIMEOUT_MS = 6000;
+
+/**
+ * Whether an upload over the existing `remotePath` of `sessionId` would write
+ * it in place (#9214): bounded by {@link REPLACE_PREVIEW_TIMEOUT_MS}, and
+ * `false` whenever the preview fails, times out or cannot tell.
+ */
+async function replacesInPlace(sessionId: string, remotePath: string): Promise<boolean> {
+  let timer: TimerHandle | undefined;
+  const timeout = new Promise<"unknown">((resolve) => {
+    timer = clock.setTimeout(() => resolve("unknown"), REPLACE_PREVIEW_TIMEOUT_MS);
+  });
+  try {
+    const preview = await Promise.race([
+      sessionUploadReplacePreview(sessionId, remotePath),
+      timeout,
+    ]);
+    return preview === "inPlace";
+  } catch (err) {
+    frontendLog("file_browser", `Could not preview replacing ${remotePath}: ${errorMessage(err)}`);
+    return false;
+  } finally {
+    clock.clearTimeout(timer);
+  }
 }
 
 /** Whether a rename meets a folder already in `listing` (#9154). */
@@ -635,6 +673,25 @@ export function useFileMoveTransfer({
     [countWrites]
   );
 
+  /**
+   * `inPlace` for an upload (or a transfer view's copy from this computer)
+   * whose replace of the existing file in `listing` can only write it in
+   * place (#9214); nothing when it can swap it safely, when the write is not
+   * into the session, or when the preview cannot tell.
+   */
+  const replaceDetails = useCallback(
+    async (request: FileWriteRequest, listing: FileEntry[] | null) => {
+      // A transfer view's copy into the session is an upload too (#8039).
+      if (request.verb !== "Upload" && request.verb !== "Copy") return {};
+      if (request.localDestination) return {};
+      if (mode !== "session" || !sessionId) return {};
+      const existing = listing?.find((e) => e.name === request.name);
+      if (!existing || existing.isDirectory || request.isDirectory) return {};
+      return (await replacesInPlace(sessionId, existing.path)) ? { inPlace: true } : {};
+    },
+    [mode, sessionId]
+  );
+
   const requestWrite = useCallback(
     (request: FileWriteRequest): Promise<void> =>
       new Promise<void>((resolve) => {
@@ -659,6 +716,10 @@ export function useFileMoveTransfer({
             `${request.verb} of ${request.name} into ${request.destDir} awaits overwrite ` +
               `confirmation (${conflicts === null ? "destination not listable" : "name exists"})`
           );
+          const [merge, replace] = await Promise.all([
+            mergeDetails(request, listing),
+            replaceDetails(request, listing),
+          ]);
           pendingWriteRef.current = { request, resolve };
           setPendingConflict({
             kind: "write",
@@ -671,12 +732,13 @@ export function useFileMoveTransfer({
               : null,
             existing: entryDetails(listing, request.name),
             incoming: request.incoming ?? null,
-            ...(await mergeDetails(request, listing)),
+            ...merge,
+            ...replace,
             ...(renameBlocked(request, listing) && { blocked: true }),
           });
         })();
       }),
-    [listDestination, attemptWrite, settlePendingWrite, mergeDetails]
+    [listDestination, attemptWrite, settlePendingWrite, mergeDetails, replaceDetails]
   );
 
   /** Show a batch question and wait for its answer (#6521). */
@@ -800,6 +862,7 @@ export function useFileMoveTransfer({
             existing: entryDetails(listing, request.name),
             incoming: request.incoming ?? null,
             ...(await mergeDetails(request, listing)),
+            ...(await replaceDetails(request, listing)),
             batch: { index: conflictIndex, total: conflictTotal },
           });
           if (answer.choice === "cancel") {
@@ -827,7 +890,16 @@ export function useFileMoveTransfer({
         }
       }
     },
-    [requestWrite, answerBatch, listDestination, askBatch, runBatchWrite, countWrites, mergeDetails]
+    [
+      requestWrite,
+      answerBatch,
+      listDestination,
+      askBatch,
+      runBatchWrite,
+      countWrites,
+      mergeDetails,
+      replaceDetails,
+    ]
   );
 
   const keepBothConflict = useCallback(async () => {

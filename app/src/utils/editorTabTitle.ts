@@ -1,4 +1,4 @@
-import type { TerminalTab } from "@/types/terminal";
+import type { TabContent } from "@/types/terminal";
 
 /**
  * Editor tabs disambiguated by session (#1640). An editor tab's `sessionKey`
@@ -26,8 +26,8 @@ const EDITOR_TAB_QUALIFIER_SEPARATOR = " — ";
  * every such case there is no meaningful qualifier to surface.
  */
 export function getEditorSessionQualifier(
-  tab: TerminalTab,
-  allTabs: readonly TerminalTab[]
+  tab: TabContent,
+  allTabs: readonly TabContent[]
 ): string | undefined {
   const sessionKey = tab.editorMeta?.sessionKey;
   if (!sessionKey) return undefined;
@@ -57,10 +57,7 @@ export function getEditorSessionQualifier(
  * @param tab The tab whose display title is wanted.
  * @param allTabs All tabs the ambiguity is judged against (the current tab group).
  */
-export function getEditorTabDisplayTitle(
-  tab: TerminalTab,
-  allTabs: readonly TerminalTab[]
-): string {
+export function getEditorTabDisplayTitle(tab: TabContent, allTabs: readonly TabContent[]): string {
   if (tab.contentType !== "editor") return tab.title;
 
   // Local tabs (no sessionKey) never carry a qualifier: two tabs on the same
@@ -88,7 +85,7 @@ export function getEditorTabDisplayTitle(
  * @param tab The tab whose display title is wanted.
  * @param allTabs All tabs the duplicates are counted against (the current tab group).
  */
-export function getTabDisplayTitle(tab: TerminalTab, allTabs: readonly TerminalTab[]): string {
+export function getTabDisplayTitle(tab: TabContent, allTabs: readonly TabContent[]): string {
   if (tab.contentType === "editor") return getEditorTabDisplayTitle(tab, allTabs);
   if (!tab.connectionId) return tab.title;
 

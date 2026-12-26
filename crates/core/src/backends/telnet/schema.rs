@@ -1,13 +1,12 @@
 //! Settings schema for the telnet connection type (rendered by `DynamicForm`).
 
 use crate::config::DEFAULT_TELNET_CONNECT_TIMEOUT_SECS;
+use crate::connection::editor_skeleton::{options_group, EditorSkeleton};
 use crate::connection::placeholder::{default_placeholder, example_placeholder};
 use crate::connection::save_password::{
     SAVE_PASSWORD_DESCRIPTION, SAVE_PASSWORD_KEY, SAVE_PASSWORD_LABEL,
 };
-use crate::connection::{
-    Condition, FieldType, SelectOption, SettingsField, SettingsGroup, SettingsSchema,
-};
+use crate::connection::{Condition, FieldType, SelectOption, SettingsField, SettingsSchema};
 use crate::util::quote_name::quote_name;
 
 use super::auto_login::{
@@ -47,65 +46,73 @@ fn when_auto_login() -> Option<Condition> {
     })
 }
 
-/// The telnet settings schema: connection, terminal type, and optional
-/// auto-login.
+/// The telnet settings schema in the shared editor skeleton (#9102):
+/// Connection (host, port), Authentication (optional auto-login), Telnet
+/// options (input mode) and a collapsed Advanced group (connect timeout,
+/// auto-reconnect, terminal type).
 pub(super) fn settings_schema() -> SettingsSchema {
-    SettingsSchema {
-        groups: vec![connection_group(), login_group()],
+    EditorSkeleton {
+        connection: connection_fields(),
+        authentication: authentication_fields(),
+        options: vec![options_group("telnet", "Telnet", vec![input_mode_field()])],
+        advanced: vec![
+            connect_timeout_field(),
+            auto_reconnect_field(),
+            terminal_type_field(),
+        ],
+        ..Default::default()
+    }
+    .into_schema()
+}
+
+fn connection_fields() -> Vec<SettingsField> {
+    vec![
+        SettingsField {
+            required: true,
+            placeholder: example_placeholder("192.168.1.1"),
+            supports_env_expansion: true,
+            ..field("host", "Host", FieldType::Text)
+        },
+        SettingsField {
+            required: true,
+            default: Some(serde_json::json!(23)),
+            ..field("port", "Port", FieldType::Port)
+        },
+    ]
+}
+
+fn connect_timeout_field() -> SettingsField {
+    SettingsField {
+        description: Some("Seconds to wait for the TCP connection before giving up".to_string()),
+        help_text: Some(format!(
+            "Bounds how long a connection to an unreachable host blocks before \
+                     failing. Leave empty to use the default \
+                     ({DEFAULT_TELNET_CONNECT_TIMEOUT_SECS} s)."
+        )),
+        placeholder: default_placeholder(DEFAULT_TELNET_CONNECT_TIMEOUT_SECS, Some("s")),
+        ..field(
+            "connectTimeoutSecs",
+            "Connect timeout (s)",
+            FieldType::Number {
+                min: Some(1.0),
+                max: Some(300.0),
+            },
+        )
     }
 }
 
-fn connection_group() -> SettingsGroup {
-    SettingsGroup {
-        collapsed: false,
-        key: "telnet".to_string(),
-        label: "Telnet".to_string(),
-        fields: vec![
-            SettingsField {
-                required: true,
-                placeholder: example_placeholder("192.168.1.1"),
-                supports_env_expansion: true,
-                ..field("host", "Host", FieldType::Text)
-            },
-            SettingsField {
-                required: true,
-                default: Some(serde_json::json!(23)),
-                ..field("port", "Port", FieldType::Port)
-            },
-            SettingsField {
-                description: Some(
-                    "Seconds to wait for the TCP connection before giving up".to_string(),
-                ),
-                help_text: Some(format!(
-                    "Bounds how long a connection to an unreachable host blocks before \
-                     failing. Leave empty to use the default \
-                     ({DEFAULT_TELNET_CONNECT_TIMEOUT_SECS} s)."
-                )),
-                placeholder: default_placeholder(DEFAULT_TELNET_CONNECT_TIMEOUT_SECS, Some("s")),
-                ..field(
-                    "connectTimeoutSecs",
-                    "Connect timeout (s)",
-                    FieldType::Number {
-                        min: Some(1.0),
-                        max: Some(300.0),
-                    },
-                )
-            },
-            SettingsField {
-                description: Some("Terminal type reported to the server".to_string()),
-                help_text: Some(format!(
-                    "Sent when the server asks for the terminal type (TERMINAL-TYPE, \
+fn terminal_type_field() -> SettingsField {
+    SettingsField {
+        description: Some("Terminal type reported to the server".to_string()),
+        help_text: Some(format!(
+            "Sent when the server asks for the terminal type (TERMINAL-TYPE, \
                      RFC 1091); it usually becomes TERM on the remote side. Use \"vt100\" \
                      for older devices that do not know {DEFAULT_TERMINAL_TYPE}.",
-                    DEFAULT_TERMINAL_TYPE = quote_name(&DEFAULT_TERMINAL_TYPE)
-                )),
-                default: Some(serde_json::json!(DEFAULT_TERMINAL_TYPE)),
-                placeholder: default_placeholder(DEFAULT_TERMINAL_TYPE, None),
-                ..field("terminalType", "Terminal type", FieldType::Text)
-            },
-            input_mode_field(),
-            auto_reconnect_field(),
-        ],
+            DEFAULT_TERMINAL_TYPE = quote_name(&DEFAULT_TERMINAL_TYPE)
+        )),
+        default: Some(serde_json::json!(DEFAULT_TERMINAL_TYPE)),
+        placeholder: default_placeholder(DEFAULT_TERMINAL_TYPE, None),
+        ..field("terminalType", "Terminal type", FieldType::Text)
     }
 }
 
@@ -169,115 +176,110 @@ fn input_mode_field() -> SettingsField {
     }
 }
 
-fn login_group() -> SettingsGroup {
-    SettingsGroup {
-        collapsed: false,
-        key: "login".to_string(),
-        label: "Login".to_string(),
-        fields: vec![
-            SettingsField {
-                description: Some("How to log in after connecting".to_string()),
-                help_text: Some(format!(
-                    "Manual: type your credentials in the terminal.\n\nAuto-login: termiHub \
+fn authentication_fields() -> Vec<SettingsField> {
+    vec![
+        SettingsField {
+            description: Some("How to log in after connecting".to_string()),
+            help_text: Some(format!(
+                "Manual: type your credentials in the terminal.\n\nAuto-login: termiHub \
                      types the username and password for you when the login and password \
                      prompts appear. If a prompt does not appear in time, auto-login stops \
                      and the session stays interactive.\n\n{CLEARTEXT_WARNING}"
-                )),
-                default: Some(serde_json::json!("none")),
-                ..field(
-                    "authMethod",
-                    "Login",
-                    FieldType::Select {
-                        options: vec![
-                            SelectOption {
-                                value: "none".to_string(),
-                                label: "Manual".to_string(),
-                                description: None,
-                            },
-                            SelectOption {
-                                value: AUTH_METHOD_AUTO_LOGIN.to_string(),
-                                label: "Auto-login (username & password)".to_string(),
-                                description: None,
-                            },
-                        ],
-                    },
-                )
-            },
-            SettingsField {
-                description: Some("Sent at the login prompt".to_string()),
-                help_text: Some(format!(
-                    "Leave empty for devices that only ask for a password.\n\n\
+            )),
+            default: Some(serde_json::json!("none")),
+            ..field(
+                "authMethod",
+                "Method",
+                FieldType::Select {
+                    options: vec![
+                        SelectOption {
+                            value: "none".to_string(),
+                            label: "Manual".to_string(),
+                            description: None,
+                        },
+                        SelectOption {
+                            value: AUTH_METHOD_AUTO_LOGIN.to_string(),
+                            label: "Auto-login (username & password)".to_string(),
+                            description: None,
+                        },
+                    ],
+                },
+            )
+        },
+        SettingsField {
+            description: Some("Sent at the login prompt".to_string()),
+            help_text: Some(format!(
+                "Leave empty for devices that only ask for a password.\n\n\
                      {CLEARTEXT_WARNING}"
-                )),
-                supports_env_expansion: true,
-                visible_when: when_auto_login(),
-                ..field("username", "Username", FieldType::Text)
-            },
-            SettingsField {
-                description: Some("Sent at the password prompt".to_string()),
-                help_text: Some(format!(
-                    "Kept in saved passwords when {SAVE_PASSWORD_LABEL} is on, never \
+            )),
+            supports_env_expansion: true,
+            visible_when: when_auto_login(),
+            ..field("username", "Username", FieldType::Text)
+        },
+        SettingsField {
+            description: Some("Sent at the password prompt".to_string()),
+            help_text: Some(format!(
+                "Kept in saved passwords when {SAVE_PASSWORD_LABEL} is on, never \
                      in the connection file. Leave empty to be asked when connecting.\n\n\
                      {CLEARTEXT_WARNING}",
-                    SAVE_PASSWORD_LABEL = quote_name(&SAVE_PASSWORD_LABEL)
-                )),
-                visible_when: when_auto_login(),
-                ..field("password", "Password", FieldType::Password)
-            },
-            SettingsField {
-                description: Some(SAVE_PASSWORD_DESCRIPTION.to_string()),
-                help_text: Some(
-                    "When enabled, termiHub adds the password to saved passwords \
+                SAVE_PASSWORD_LABEL = quote_name(&SAVE_PASSWORD_LABEL)
+            )),
+            visible_when: when_auto_login(),
+            ..field("password", "Password", FieldType::Password)
+        },
+        SettingsField {
+            description: Some(SAVE_PASSWORD_DESCRIPTION.to_string()),
+            help_text: Some(
+                "When enabled, termiHub adds the password to saved passwords \
                      (Settings ▸ Passwords) so you are not asked on every \
                      connection. The password is never written to the connection file."
-                        .to_string(),
-                ),
-                default: Some(serde_json::json!(false)),
-                visible_when: when_auto_login(),
-                ..field(SAVE_PASSWORD_KEY, SAVE_PASSWORD_LABEL, FieldType::Boolean)
-            },
-            SettingsField {
-                description: Some("Text that ends the login prompt".to_string()),
-                help_text: Some(
-                    "Case-insensitive; separate alternatives with |. Matched against the end \
+                    .to_string(),
+            ),
+            default: Some(serde_json::json!(false)),
+            visible_when: when_auto_login(),
+            ..field(SAVE_PASSWORD_KEY, SAVE_PASSWORD_LABEL, FieldType::Boolean)
+        },
+        SettingsField {
+            description: Some("Text that ends the login prompt".to_string()),
+            help_text: Some(
+                "Case-insensitive; separate alternatives with |. Matched against the end \
                      of the server output."
-                        .to_string(),
-                ),
-                default: Some(serde_json::json!(DEFAULT_LOGIN_PROMPT)),
-                placeholder: default_placeholder(DEFAULT_LOGIN_PROMPT, None),
-                visible_when: when_auto_login(),
-                ..field("loginPrompt", "Login prompt", FieldType::Text)
-            },
-            SettingsField {
-                description: Some("Text that ends the password prompt".to_string()),
-                help_text: Some(
-                    "Case-insensitive; separate alternatives with |. Matched against the end \
+                    .to_string(),
+            ),
+            default: Some(serde_json::json!(DEFAULT_LOGIN_PROMPT)),
+            placeholder: default_placeholder(DEFAULT_LOGIN_PROMPT, None),
+            visible_when: when_auto_login(),
+            ..field("loginPrompt", "Login prompt", FieldType::Text)
+        },
+        SettingsField {
+            description: Some("Text that ends the password prompt".to_string()),
+            help_text: Some(
+                "Case-insensitive; separate alternatives with |. Matched against the end \
                      of the server output."
-                        .to_string(),
-                ),
-                default: Some(serde_json::json!(DEFAULT_PASSWORD_PROMPT)),
-                placeholder: default_placeholder(DEFAULT_PASSWORD_PROMPT, None),
-                visible_when: when_auto_login(),
-                ..field("passwordPrompt", "Password prompt", FieldType::Text)
-            },
-            SettingsField {
-                description: Some("Seconds to wait for each prompt".to_string()),
-                help_text: Some(format!(
-                    "If the expected prompt does not appear within this time, auto-login \
+                    .to_string(),
+            ),
+            default: Some(serde_json::json!(DEFAULT_PASSWORD_PROMPT)),
+            placeholder: default_placeholder(DEFAULT_PASSWORD_PROMPT, None),
+            visible_when: when_auto_login(),
+            ..field("passwordPrompt", "Password prompt", FieldType::Text)
+        },
+        SettingsField {
+            description: Some("Seconds to wait for each prompt".to_string()),
+            help_text: Some(format!(
+                "If the expected prompt does not appear within this time, auto-login \
                      stops and the session stays interactive. Leave empty to use the \
                      default ({DEFAULT_AUTO_LOGIN_TIMEOUT_SECS} s)."
-                )),
-                placeholder: default_placeholder(DEFAULT_AUTO_LOGIN_TIMEOUT_SECS, Some("s")),
-                visible_when: when_auto_login(),
-                ..field(
-                    "autoLoginTimeoutSecs",
-                    "Prompt timeout (s)",
-                    FieldType::Number {
-                        min: Some(1.0),
-                        max: Some(300.0),
-                    },
-                )
-            },
-        ],
-    }
+            )),
+            placeholder: default_placeholder(DEFAULT_AUTO_LOGIN_TIMEOUT_SECS, Some("s")),
+            visible_when: when_auto_login(),
+            ..field(
+                "autoLoginTimeoutSecs",
+                "Prompt timeout (s)",
+                FieldType::Number {
+                    min: Some(1.0),
+                    max: Some(300.0),
+                },
+            )
+        },
+    ]
 }

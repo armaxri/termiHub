@@ -179,11 +179,6 @@ export interface ServiceModel {
   /** A waiting one: until when, in epoch milliseconds, as the backend sent it (#6892). */
   waitsUntil?: number;
   /**
-   * It stands under its offline agent's line, which shows "Offline" once: its
-   * row shows a mark only when its state differs from its agent's (#8163).
-   */
-  underOfflineAgent?: boolean;
-  /**
    * A stop that waits for its agent (#8414): nothing happens until the agent is
    * back, so its row says "Pending", not a spinner.
    */
@@ -687,15 +682,15 @@ export function withoutAgent(model: ServiceModel): ServiceModel {
   const base: ServiceModel = {
     ...model,
     machine: undefined,
-    underOfflineAgent: true,
-    reason:
-      model.state === "notReachable"
-        ? undefined
-        : // Its state, Stopping, and the agent's line say it.
-          model.state === "stopping"
-          ? undefined
-          : model.reason,
-    nextSteps: model.nextSteps.filter((step) => step.id !== "connectAgent"),
+    // A row that cannot be reached keeps why and Connect agent, its fix, as a
+    // lone one does (#9279). A stop that waits: its state, Stopping, and the
+    // agent's line say it, and Keep running is its step.
+    ...(model.state === "stopping"
+      ? {
+          reason: undefined,
+          nextSteps: model.nextSteps.filter((step) => step.id !== "connectAgent"),
+        }
+      : {}),
   };
   const until = waitingUntil(model);
   if (until === undefined || model.reason === undefined) return base;

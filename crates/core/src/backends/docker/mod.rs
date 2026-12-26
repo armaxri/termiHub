@@ -33,10 +33,11 @@ use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, warn};
 
 use crate::config::{ContainerMode, ContainerRuntime, DockerConfig, VolumeMount};
+use crate::connection::editor_skeleton::{environment_group, options_group, EditorSkeleton};
 use crate::connection::shared_fields;
 use crate::connection::{
     Capabilities, Condition, ConnectionType, FieldType, OutputReceiver, OutputSender, SelectOption,
-    SettingsField, SettingsGroup, SettingsSchema,
+    SettingsField, SettingsSchema,
 };
 use crate::errors::{ConnectFailureKind, SessionError};
 use crate::files::FileBrowser;
@@ -781,160 +782,160 @@ impl ConnectionType for Docker {
     }
 
     fn settings_schema(&self) -> SettingsSchema {
-        SettingsSchema {
-            groups: vec![
-                SettingsGroup {
-                    collapsed: false,
-                    key: "container".to_string(),
-                    label: "Container".to_string(),
-                    fields: vec![
-                        SettingsField {
-                            key: "containerMode".to_string(),
-                            // Not "Container": that is the group's heading (#8757).
-                            label: "Start from".to_string(),
-                            description: Some(
-                                "Start a new container from an image, or connect to an \
+        // The shared editor skeleton (#9102): the container to start or join
+        // is the connection target; the shell inside it is Docker options.
+        EditorSkeleton {
+            connection: vec![
+                SettingsField {
+                    key: "containerMode".to_string(),
+                    // Says what the choice is about, not "Container" (#8757).
+                    label: "Start from".to_string(),
+                    description: Some(
+                        "Start a new container from an image, or connect to an \
                                  existing container or Compose service"
-                                    .to_string(),
-                            ),
-                            help_text: None,
-                            field_type: FieldType::Select {
-                                options: vec![
-                                    SelectOption {
-                                        value: "new".to_string(),
-                                        label: "New container".to_string(),
-                                        description: None,
-                                    },
-                                    SelectOption {
-                                        value: "existing".to_string(),
-                                        label: "Existing container".to_string(),
-                                        description: None,
-                                    },
-                                    SelectOption {
-                                        value: "compose".to_string(),
-                                        label: "Compose service".to_string(),
-                                        description: None,
-                                    },
-                                ],
+                            .to_string(),
+                    ),
+                    help_text: None,
+                    field_type: FieldType::Select {
+                        options: vec![
+                            SelectOption {
+                                value: "new".to_string(),
+                                label: "New container".to_string(),
+                                description: None,
                             },
-                            required: false,
-                            default: Some(serde_json::json!("new")),
-                            placeholder: None,
-                            supports_env_expansion: false,
-                            supports_tilde_expansion: false,
-                            visible_when: None,
-                        },
-                        SettingsField {
-                            key: "image".to_string(),
-                            label: "Image".to_string(),
-                            description: Some(
-                                "Docker image to use (e.g., ubuntu:22.04)".to_string(),
-                            ),
-                            help_text: None,
-                            field_type: FieldType::Text,
-                            // Required, but only shown (and so only required) in
-                            // New container mode: an existing container or Compose
-                            // service needs no image (#6644). A saved connection
-                            // without `containerMode` is New mode, which is what the
-                            // parser does too, so it still shows its image.
-                            // `validate_docker_config` still enforces it at connect.
-                            required: true,
-                            default: None,
-                            placeholder: example_placeholder("ubuntu:22.04"),
-                            supports_env_expansion: true,
-                            supports_tilde_expansion: false,
-                            visible_when: Some(new_container_mode_only()),
-                        },
-                        SettingsField {
-                            key: "runtime".to_string(),
-                            label: "Runtime".to_string(),
-                            description: Some(
-                                "Container runtime to use (Auto detects Docker or Podman)"
-                                    .to_string(),
-                            ),
-                            help_text: None,
-                            field_type: FieldType::Select {
-                                options: vec![
-                                    SelectOption {
-                                        value: "auto".to_string(),
-                                        label: "Auto (detect)".to_string(),
-                                        description: None,
-                                    },
-                                    SelectOption {
-                                        value: "docker".to_string(),
-                                        label: "Docker".to_string(),
-                                        description: None,
-                                    },
-                                    SelectOption {
-                                        value: "podman".to_string(),
-                                        label: "Podman".to_string(),
-                                        description: None,
-                                    },
-                                ],
+                            SelectOption {
+                                value: "existing".to_string(),
+                                label: "Existing container".to_string(),
+                                description: None,
                             },
-                            required: false,
-                            default: Some(serde_json::json!("auto")),
-                            placeholder: None,
-                            supports_env_expansion: false,
-                            supports_tilde_expansion: false,
-                            // Above the container lists, which are fetched from
-                            // this runtime: in Existing and Compose mode it sits
-                            // right under the mode (#8757). New mode's Image
-                            // (no list) stays first, in the editor's first view
-                            // (#7912).
-                            visible_when: None,
-                        },
-                        SettingsField {
-                            key: "existingContainer".to_string(),
-                            label: "Existing container".to_string(),
-                            description: Some(
-                                "Name or ID of the container to open a shell in — pick one \
+                            SelectOption {
+                                value: "compose".to_string(),
+                                label: "Compose service".to_string(),
+                                description: None,
+                            },
+                        ],
+                    },
+                    required: false,
+                    default: Some(serde_json::json!("new")),
+                    placeholder: None,
+                    supports_env_expansion: false,
+                    supports_tilde_expansion: false,
+                    visible_when: None,
+                },
+                SettingsField {
+                    key: "image".to_string(),
+                    label: "Image".to_string(),
+                    description: Some("Docker image to use (e.g., ubuntu:22.04)".to_string()),
+                    help_text: None,
+                    field_type: FieldType::Text,
+                    // Required, but only shown (and so only required) in
+                    // New container mode: an existing container or Compose
+                    // service needs no image (#6644). A saved connection
+                    // without `containerMode` is New mode, which is what the
+                    // parser does too, so it still shows its image.
+                    // `validate_docker_config` still enforces it at connect.
+                    required: true,
+                    default: None,
+                    placeholder: example_placeholder("ubuntu:22.04"),
+                    supports_env_expansion: true,
+                    supports_tilde_expansion: false,
+                    visible_when: Some(new_container_mode_only()),
+                },
+                SettingsField {
+                    key: "runtime".to_string(),
+                    label: "Runtime".to_string(),
+                    description: Some(
+                        "Container runtime to use (Auto detects Docker or Podman)".to_string(),
+                    ),
+                    help_text: None,
+                    field_type: FieldType::Select {
+                        options: vec![
+                            SelectOption {
+                                value: "auto".to_string(),
+                                label: "Auto (detect)".to_string(),
+                                description: None,
+                            },
+                            SelectOption {
+                                value: "docker".to_string(),
+                                label: "Docker".to_string(),
+                                description: None,
+                            },
+                            SelectOption {
+                                value: "podman".to_string(),
+                                label: "Podman".to_string(),
+                                description: None,
+                            },
+                        ],
+                    },
+                    required: false,
+                    default: Some(serde_json::json!("auto")),
+                    placeholder: None,
+                    supports_env_expansion: false,
+                    supports_tilde_expansion: false,
+                    // Above the container lists, which are fetched from
+                    // this runtime: in Existing and Compose mode it sits
+                    // right under the mode (#8757). New mode's Image
+                    // (no list) stays first, in the editor's first view
+                    // (#7912).
+                    visible_when: None,
+                },
+                SettingsField {
+                    key: "existingContainer".to_string(),
+                    label: "Existing container".to_string(),
+                    description: Some(
+                        "Name or ID of the container to open a shell in — pick one \
                                  of the listed containers or type it"
-                                    .to_string(),
-                            ),
-                            help_text: None,
-                            // Picker populated from the runtime's container list;
-                            // the value stays a plain name/ID string.
-                            field_type: FieldType::DockerContainer,
-                            required: true,
-                            default: None,
-                            placeholder: example_placeholder("my-running-container"),
-                            supports_env_expansion: true,
-                            supports_tilde_expansion: false,
-                            // Only shown (and only required) when connecting to an
-                            // existing container.
-                            visible_when: Some(Condition {
-                                field: "containerMode".to_string(),
-                                equals: serde_json::json!("existing"),
-                                ..Default::default()
-                            }),
-                        },
-                        SettingsField {
-                            key: "composeService".to_string(),
-                            label: "Compose service".to_string(),
-                            description: Some(
-                                "Docker Compose service as project/service. Connects to the \
+                            .to_string(),
+                    ),
+                    help_text: None,
+                    // Picker populated from the runtime's container list;
+                    // the value stays a plain name/ID string.
+                    field_type: FieldType::DockerContainer,
+                    required: true,
+                    default: None,
+                    placeholder: example_placeholder("my-running-container"),
+                    supports_env_expansion: true,
+                    supports_tilde_expansion: false,
+                    // Only shown (and only required) when connecting to an
+                    // existing container.
+                    visible_when: Some(Condition {
+                        field: "containerMode".to_string(),
+                        equals: serde_json::json!("existing"),
+                        ..Default::default()
+                    }),
+                },
+                SettingsField {
+                    key: "composeService".to_string(),
+                    label: "Compose service".to_string(),
+                    description: Some(
+                        "Docker Compose service as project/service. Connects to the \
                                  service's running container, so a recreate or scale change \
                                  does not break the connection; with several replicas the \
                                  lowest-numbered running one is used"
-                                    .to_string(),
-                            ),
-                            help_text: None,
-                            // The container picker, in service mode: it offers the
-                            // listed Compose services and stores `project/service`
-                            // (#3784).
-                            field_type: FieldType::DockerContainer,
-                            required: true,
-                            default: None,
-                            placeholder: example_placeholder("my-project/web"),
-                            supports_env_expansion: true,
-                            supports_tilde_expansion: false,
-                            visible_when: Some(Condition {
-                                field: "containerMode".to_string(),
-                                equals: serde_json::json!("compose"),
-                                ..Default::default()
-                            }),
-                        },
+                            .to_string(),
+                    ),
+                    help_text: None,
+                    // The container picker, in service mode: it offers the
+                    // listed Compose services and stores `project/service`
+                    // (#3784).
+                    field_type: FieldType::DockerContainer,
+                    required: true,
+                    default: None,
+                    placeholder: example_placeholder("my-project/web"),
+                    supports_env_expansion: true,
+                    supports_tilde_expansion: false,
+                    visible_when: Some(Condition {
+                        field: "containerMode".to_string(),
+                        equals: serde_json::json!("compose"),
+                        ..Default::default()
+                    }),
+                },
+            ],
+            options: vec![
+                options_group(
+                    "docker",
+                    "Docker",
+                    vec![
                         SettingsField {
                             key: "shell".to_string(),
                             label: "Shell".to_string(),
@@ -986,74 +987,69 @@ impl ConnectionType for Docker {
                             visible_when: Some(new_container_mode_only()),
                         },
                     ],
-                },
-                SettingsGroup {
-                    collapsed: false,
-                    key: "environment".to_string(),
-                    label: "Environment".to_string(),
-                    fields: vec![
-                        shared_fields::environment_variables("envVars"),
-                        SettingsField {
-                            key: "volumes".to_string(),
-                            label: "Volumes".to_string(),
-                            description: Some("Volume mounts from host to container".to_string()),
-                            help_text: None,
-                            field_type: FieldType::ObjectList {
-                                fields: vec![
-                                    SettingsField {
-                                        key: "hostPath".to_string(),
-                                        label: "Host path".to_string(),
-                                        description: Some("Path on the host machine".to_string()),
-                                        help_text: None,
-                                        field_type: FieldType::Text,
-                                        required: true,
-                                        default: None,
-                                        placeholder: example_placeholder("/home/user/project"),
-                                        supports_env_expansion: true,
-                                        supports_tilde_expansion: true,
-                                        visible_when: None,
-                                    },
-                                    SettingsField {
-                                        key: "containerPath".to_string(),
-                                        label: "Container path".to_string(),
-                                        description: Some("Path inside the container".to_string()),
-                                        help_text: None,
-                                        field_type: FieldType::Text,
-                                        required: true,
-                                        default: None,
-                                        placeholder: example_placeholder("/workspace"),
-                                        supports_env_expansion: false,
-                                        supports_tilde_expansion: false,
-                                        visible_when: None,
-                                    },
-                                    SettingsField {
-                                        key: "readOnly".to_string(),
-                                        label: "Read only".to_string(),
-                                        description: Some(
-                                            "Mount the volume as read-only".to_string(),
-                                        ),
-                                        help_text: None,
-                                        field_type: FieldType::Boolean,
-                                        required: false,
-                                        default: Some(serde_json::json!(false)),
-                                        placeholder: None,
-                                        supports_env_expansion: false,
-                                        supports_tilde_expansion: false,
-                                        visible_when: None,
-                                    },
-                                ],
-                            },
-                            required: false,
-                            default: None,
-                            placeholder: None,
-                            supports_env_expansion: false,
-                            supports_tilde_expansion: false,
-                            visible_when: None,
+                ),
+                environment_group(vec![
+                    shared_fields::environment_variables("envVars"),
+                    SettingsField {
+                        key: "volumes".to_string(),
+                        label: "Volumes".to_string(),
+                        description: Some("Volume mounts from host to container".to_string()),
+                        help_text: None,
+                        field_type: FieldType::ObjectList {
+                            fields: vec![
+                                SettingsField {
+                                    key: "hostPath".to_string(),
+                                    label: "Host path".to_string(),
+                                    description: Some("Path on the host machine".to_string()),
+                                    help_text: None,
+                                    field_type: FieldType::Text,
+                                    required: true,
+                                    default: None,
+                                    placeholder: example_placeholder("/home/user/project"),
+                                    supports_env_expansion: true,
+                                    supports_tilde_expansion: true,
+                                    visible_when: None,
+                                },
+                                SettingsField {
+                                    key: "containerPath".to_string(),
+                                    label: "Container path".to_string(),
+                                    description: Some("Path inside the container".to_string()),
+                                    help_text: None,
+                                    field_type: FieldType::Text,
+                                    required: true,
+                                    default: None,
+                                    placeholder: example_placeholder("/workspace"),
+                                    supports_env_expansion: false,
+                                    supports_tilde_expansion: false,
+                                    visible_when: None,
+                                },
+                                SettingsField {
+                                    key: "readOnly".to_string(),
+                                    label: "Read only".to_string(),
+                                    description: Some("Mount the volume as read-only".to_string()),
+                                    help_text: None,
+                                    field_type: FieldType::Boolean,
+                                    required: false,
+                                    default: Some(serde_json::json!(false)),
+                                    placeholder: None,
+                                    supports_env_expansion: false,
+                                    supports_tilde_expansion: false,
+                                    visible_when: None,
+                                },
+                            ],
                         },
-                    ],
-                },
+                        required: false,
+                        default: None,
+                        placeholder: None,
+                        supports_env_expansion: false,
+                        supports_tilde_expansion: false,
+                        visible_when: None,
+                    },
+                ]),
             ],
+            ..Default::default()
         }
+        .into_schema()
     }
 
     fn capabilities(&self) -> Capabilities {
@@ -1780,32 +1776,42 @@ mod tests {
 
     // --- Schema tests ---
 
+    /// The shared editor skeleton (#9102): the container is the connection
+    /// target, the shell inside it is Docker options, then Environment.
     #[test]
-    fn schema_has_two_groups() {
-        let docker = Docker::new();
-        let schema = docker.settings_schema();
-        assert_eq!(schema.groups.len(), 2);
-        assert_eq!(schema.groups[0].key, "container");
-        assert_eq!(schema.groups[1].key, "environment");
-    }
-
-    #[test]
-    fn schema_container_group_fields() {
-        let docker = Docker::new();
-        let schema = docker.settings_schema();
-        let group = &schema.groups[0];
-        let keys: Vec<&str> = group.fields.iter().map(|f| f.key.as_str()).collect();
+    fn schema_follows_the_editor_skeleton() {
+        let schema = Docker::new().settings_schema();
+        let layout: Vec<(&str, &str, Vec<&str>)> = schema
+            .groups
+            .iter()
+            .map(|g| {
+                (
+                    g.key.as_str(),
+                    g.label.as_str(),
+                    g.fields.iter().map(|f| f.key.as_str()).collect(),
+                )
+            })
+            .collect();
         assert_eq!(
-            keys,
+            layout,
             vec![
-                "containerMode",
-                "image",
-                "runtime",
-                "existingContainer",
-                "composeService",
-                "shell",
-                "workingDirectory",
-                "removeOnExit",
+                (
+                    "connection",
+                    "Connection",
+                    vec![
+                        "containerMode",
+                        "image",
+                        "runtime",
+                        "existingContainer",
+                        "composeService",
+                    ]
+                ),
+                (
+                    "docker",
+                    "Docker options",
+                    vec!["shell", "workingDirectory", "removeOnExit"]
+                ),
+                ("environment", "Environment", vec!["envVars", "volumes"]),
             ]
         );
     }
@@ -1880,9 +1886,10 @@ mod tests {
     fn schema_container_mode_field_is_select_defaulting_to_new() {
         let docker = Docker::new();
         let schema = docker.settings_schema();
-        let mode = schema.groups[0]
-            .fields
+        let mode = schema
+            .groups
             .iter()
+            .flat_map(|g| g.fields.iter())
             .find(|f| f.key == "containerMode")
             .expect("containerMode field present");
         assert!(!mode.required);
@@ -1901,9 +1908,10 @@ mod tests {
     fn schema_existing_container_field_only_visible_for_existing_mode() {
         let docker = Docker::new();
         let schema = docker.settings_schema();
-        let field = schema.groups[0]
-            .fields
+        let field = schema
+            .groups
             .iter()
+            .flat_map(|g| g.fields.iter())
             .find(|f| f.key == "existingContainer")
             .expect("existingContainer field present");
         // A container picker, still stored as a plain string.
@@ -1921,9 +1929,10 @@ mod tests {
     fn schema_compose_service_field_only_visible_for_compose_mode() {
         let docker = Docker::new();
         let schema = docker.settings_schema();
-        let field = schema.groups[0]
-            .fields
+        let field = schema
+            .groups
             .iter()
+            .flat_map(|g| g.fields.iter())
             .find(|f| f.key == "composeService")
             .expect("composeService field present");
         assert!(matches!(field.field_type, FieldType::DockerContainer));
@@ -1956,9 +1965,10 @@ mod tests {
     fn schema_runtime_field_is_select() {
         let docker = Docker::new();
         let schema = docker.settings_schema();
-        let runtime = schema.groups[0]
-            .fields
+        let runtime = schema
+            .groups
             .iter()
+            .flat_map(|g| g.fields.iter())
             .find(|f| f.key == "runtime")
             .unwrap();
         assert!(!runtime.required);
@@ -1974,21 +1984,13 @@ mod tests {
     }
 
     #[test]
-    fn schema_environment_group_fields() {
-        let docker = Docker::new();
-        let schema = docker.settings_schema();
-        let group = &schema.groups[1];
-        let keys: Vec<&str> = group.fields.iter().map(|f| f.key.as_str()).collect();
-        assert_eq!(keys, vec!["envVars", "volumes"]);
-    }
-
-    #[test]
     fn schema_image_field_properties() {
         let docker = Docker::new();
         let schema = docker.settings_schema();
-        let image = schema.groups[0]
-            .fields
+        let image = schema
+            .groups
             .iter()
+            .flat_map(|g| g.fields.iter())
             .find(|f| f.key == "image")
             .unwrap();
         // #6644: required, but only shown (and so only required) in New mode.
@@ -2016,9 +2018,10 @@ mod tests {
         use crate::connection::schema_defaults::is_field_visible;
         let schema = Docker::new().settings_schema();
         for key in ["image", "removeOnExit"] {
-            let field = schema.groups[0]
-                .fields
+            let field = schema
+                .groups
                 .iter()
+                .flat_map(|g| g.fields.iter())
                 .find(|f| f.key == key)
                 .unwrap();
             // A saved connection without `containerMode` is New mode.
@@ -2066,9 +2069,10 @@ mod tests {
     fn schema_shell_field_properties() {
         let docker = Docker::new();
         let schema = docker.settings_schema();
-        let shell = schema.groups[0]
-            .fields
+        let shell = schema
+            .groups
             .iter()
+            .flat_map(|g| g.fields.iter())
             .find(|f| f.key == "shell")
             .unwrap();
         assert!(!shell.required);
@@ -2092,9 +2096,10 @@ mod tests {
     fn schema_working_directory_tilde_expansion() {
         let docker = Docker::new();
         let schema = docker.settings_schema();
-        let wd = schema.groups[0]
-            .fields
+        let wd = schema
+            .groups
             .iter()
+            .flat_map(|g| g.fields.iter())
             .find(|f| f.key == "workingDirectory")
             .unwrap();
         assert!(!wd.required);
@@ -2105,9 +2110,10 @@ mod tests {
     fn schema_remove_on_exit_is_boolean() {
         let docker = Docker::new();
         let schema = docker.settings_schema();
-        let roe = schema.groups[0]
-            .fields
+        let roe = schema
+            .groups
             .iter()
+            .flat_map(|g| g.fields.iter())
             .find(|f| f.key == "removeOnExit")
             .unwrap();
         assert!(matches!(roe.field_type, FieldType::Boolean));
@@ -2122,9 +2128,10 @@ mod tests {
     fn schema_env_vars_is_key_value_list() {
         let docker = Docker::new();
         let schema = docker.settings_schema();
-        let ev = schema.groups[1]
-            .fields
+        let ev = schema
+            .groups
             .iter()
+            .flat_map(|g| g.fields.iter())
             .find(|f| f.key == "envVars")
             .unwrap();
         assert!(matches!(ev.field_type, FieldType::KeyValueList));
@@ -2135,9 +2142,10 @@ mod tests {
     fn schema_volumes_is_object_list() {
         let docker = Docker::new();
         let schema = docker.settings_schema();
-        let vol = schema.groups[1]
-            .fields
+        let vol = schema
+            .groups
             .iter()
+            .flat_map(|g| g.fields.iter())
             .find(|f| f.key == "volumes")
             .unwrap();
         if let FieldType::ObjectList { ref fields } = vol.field_type {
@@ -2153,9 +2161,10 @@ mod tests {
     fn schema_volumes_host_path_properties() {
         let docker = Docker::new();
         let schema = docker.settings_schema();
-        let vol = schema.groups[1]
-            .fields
+        let vol = schema
+            .groups
             .iter()
+            .flat_map(|g| g.fields.iter())
             .find(|f| f.key == "volumes")
             .unwrap();
         if let FieldType::ObjectList { ref fields } = vol.field_type {

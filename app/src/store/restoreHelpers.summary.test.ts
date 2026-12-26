@@ -20,6 +20,7 @@ interface Opts {
   details?: string[];
   duration?: number;
   action?: { label: string; onClick: () => void };
+  link?: { label: string; onClick: () => void };
   testId?: string;
 }
 
@@ -62,7 +63,7 @@ describe("raiseRestoreSummary — partial restore", () => {
     expect(opts.testId).toBe("restore-partial-summary");
   });
 
-  it("offers Show tab when nothing can be retried, and still names the tabs", () => {
+  it("links Show tab when nothing can be retried, and still names the tabs (#9226)", () => {
     const onShow = vi.fn();
     raiseRestoreSummary(
       { total: 2, restored: 1, failed: 1 },
@@ -76,8 +77,9 @@ describe("raiseRestoreSummary — partial restore", () => {
     const { opts } = lastWarning();
     expect(opts.duration).toBeUndefined();
     expect(opts.details).toEqual(["“edge agent”: Host key changed"]);
-    expect(opts.action?.label).toBe("Show tab");
-    opts.action?.onClick();
+    expect(opts.action).toBeUndefined();
+    expect(opts.link?.label).toBe("Show tab");
+    opts.link?.onClick();
     expect(onShow).toHaveBeenCalledTimes(1);
   });
 

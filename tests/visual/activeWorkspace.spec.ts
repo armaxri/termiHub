@@ -219,3 +219,64 @@ test("the active workspace can be left from its row and the status bar (1280x800
     path: join(SCREENS, "active-workspace", "sidebar-after-leave.png"),
   });
 });
+
+/**
+ * A launch on its way (#9276): only the launching row carries the shared
+ * on-its-way mark ("Launching" with its spinner) and `aria-busy`, the other
+ * rows keep their name alone, and the status bar's workspace item reads
+ * "Launching “X”…" in place of the old active workspace.
+ */
+for (const viewport of [
+  { width: 800, height: 600 },
+  { width: 1280, height: 800 },
+]) {
+  const size = `${viewport.width}x${viewport.height}`;
+
+  test(`a launching workspace is marked and the status bar says so (${size})`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await openWithActiveWorkspace(page);
+    await page.evaluate(() =>
+      (window.__visual.store as unknown as { setState(partial: unknown): void }).setState({
+        launchingWorkspaceId: "ws-1",
+      })
+    );
+
+    const launching = page.locator(id("workspace-item-ws-1"));
+    const mark = page.locator(id("workspace-launching-ws-1"));
+    await expect(mark).toBeVisible();
+    await expect(mark).toHaveText("Launching");
+    await expect(mark.locator(".ui-spinner")).toHaveCount(1);
+    await expect(launching).toHaveAttribute("aria-busy", "true");
+    // Only the launching row: the other one keeps its own mark and no spinner.
+    await expect(page.locator(id("workspace-item-ws-2"))).not.toHaveAttribute("aria-busy");
+    await expect(page.locator(".tree-list-row .ui-spinner")).toHaveCount(1);
+    // The mark sits inside its row, after the name, and is not cut.
+    const rowBox = (await launching.boundingBox())!;
+    const markBox = (await mark.boundingBox())!;
+    expect(markBox.x + markBox.width).toBeLessThanOrEqual(rowBox.x + rowBox.width + 0.5);
+    expect(
+      await mark.evaluate((el) => el.scrollWidth <= Math.ceil(el.getBoundingClientRect().width))
+    ).toBe(true);
+
+    const status = page.locator(id("workspace-status-launching"));
+    await expect(page.locator(id("workspace-status"))).toHaveCount(0);
+    if (viewport.width >= 1280) {
+      await expect(status).toBeVisible();
+      await expect(status).toHaveText(/Launching “.+”…/);
+    } else {
+      await expect(status).toHaveCount(1);
+    }
+
+    for (const theme of ["dark", "light"] as const) {
+      await page.evaluate((t) => window.__visual.applyTheme(t), theme);
+      await page.mouse.move(1000, 700);
+      await settle(page);
+      await page.locator(id("workspace-sidebar")).screenshot({
+        path: join(SCREENS, "active-workspace", `launching-sidebar-${size}-${theme}.png`),
+      });
+      await page.locator(id("status-bar")).screenshot({
+        path: join(SCREENS, "active-workspace", `launching-status-bar-${size}-${theme}.png`),
+      });
+    }
+  });
+}

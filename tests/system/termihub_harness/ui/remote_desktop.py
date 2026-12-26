@@ -115,6 +115,8 @@ class RemoteDesktopUi(HarnessMixin):
 
         def _click_editor_save(self, connect: bool) -> None: ...
 
+        def expand_form_group(self, group: str) -> None: ...
+
         def require_connection(self, name: str) -> dict[str, Any]: ...
 
         def active_tab(self) -> Optional[dict[str, Any]]: ...
@@ -199,6 +201,8 @@ class RemoteDesktopUi(HarnessMixin):
                 lambda: self.driver.exists("field-autoReconnect"),
                 what="the Auto-Reconnect toggle",
             )
+            # Auto-reconnect lives in the collapsed Advanced group (#9102).
+            self.expand_form_group("advanced")
             self.driver.click("field-autoReconnect")
         self._click_editor_save(connect)
 
@@ -269,6 +273,8 @@ class RemoteDesktopUi(HarnessMixin):
                 lambda: self.driver.exists("field-autoReconnect"),
                 what="the Auto-Reconnect toggle",
             )
+            # Auto-reconnect lives in the collapsed Advanced group (#9102).
+            self.expand_form_group("advanced")
             self.driver.click("field-autoReconnect")
         self._click_editor_save(connect)
 

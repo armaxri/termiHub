@@ -20,7 +20,11 @@ const shortcuts = vi.hoisted(() => ({
 }));
 const themes = vi.hoisted(() => ({
   selectedCustom: { id: "custom-1", name: "Night owl" },
-  exportTheme: vi.fn(() => Promise.resolve()),
+  customThemes: [
+    { id: "custom-1", name: "Night owl" },
+    { id: "custom-2", name: "Day owl" },
+  ],
+  exportThemes: vi.fn((_picked: readonly string[] | null) => Promise.resolve()),
   importTheme: vi.fn(() => Promise.resolve()),
 }));
 
@@ -45,7 +49,8 @@ async function render(node: ReactNode) {
 
 async function click(testid: string) {
   await act(async () => {
-    container.querySelector<HTMLElement>(`[data-testid="${testid}"]`)!.click();
+    // The export picker is a modal, outside the container.
+    document.querySelector<HTMLElement>(`[data-testid="${testid}"]`)!.click();
   });
 }
 
@@ -81,10 +86,13 @@ describe("shared import/export handlers (#8914)", () => {
     await render(<AppearanceSettings settings={SETTINGS} onChange={vi.fn()} />);
     await click("appearance-theme-import");
     await click("appearance-theme-export");
+    await click("theme-export-submit");
     await render(<PreferenceFileSettings />);
     await click("import-migration-themes-import-btn");
     await click("import-migration-themes-export-btn");
+    await click("theme-export-submit");
     expect(themes.importTheme).toHaveBeenCalledTimes(2);
-    expect(themes.exportTheme).toHaveBeenCalledTimes(2);
+    // Both rows open the same picker, the theme in use ticked (#9198).
+    expect(themes.exportThemes.mock.calls).toEqual([[["custom-1"]], [["custom-1"]]]);
   });
 });

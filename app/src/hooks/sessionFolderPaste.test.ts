@@ -771,7 +771,10 @@ describe("symbolic links to folders in a folder paste (#7723)", () => {
       "/home/u/proj"
     );
 
-    expect(vi.mocked(sessionListFiles).mock.calls.map((c) => c[1])).toEqual(["/src/proj"]);
+    // The copy and its plan (#9215) list the folder; neither lists the link.
+    expect(new Set(vi.mocked(sessionListFiles).mock.calls.map((c) => c[1]))).toEqual(
+      new Set(["/src/proj"])
+    );
     expect(vi.mocked(sessionDownload).mock.calls.map((c) => c[2])).toEqual(["/home/u/proj/ok.txt"]);
     expect(vi.mocked(sessionDeleteFile)).not.toHaveBeenCalled();
     expect(ui.toast.failure).toHaveBeenCalledTimes(1);
@@ -991,7 +994,15 @@ describe("folder paste groups (#9133)", () => {
 
     const groups = vi.mocked(seedTransferQueueRow).mock.calls.map(([seed]) => seed.group);
     expect(groups).toHaveLength(2);
-    expect(groups[0]).toEqual({ id: expect.any(String), name: "site", destination: "/dst/site" });
+    // The source is listed whole first, so every file carries the planned
+    // totals from the first one on (#9215).
+    expect(groups[0]).toEqual({
+      id: expect.any(String),
+      name: "site",
+      destination: "/dst/site",
+      totalFiles: 2,
+      totalBytes: 10,
+    });
     expect(groups[1]).toEqual(groups[0]);
   });
 });

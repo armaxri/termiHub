@@ -24,7 +24,12 @@ import {
   resolveEditorSessionKey,
 } from "@/store/tabQueries";
 import { collectWindowLayouts } from "@/services/api";
-import type { EditorSessionRef } from "@/types/terminal";
+import type { EditorSessionRef, TerminalTab } from "@/types/terminal";
+import {
+  editorRevealKey,
+  requestEditorReveal,
+  type EditorRevealTarget,
+} from "@/components/FileEditor/editorReveal";
 import { getAllLeaves } from "@/utils/panelTree";
 import { errorMessage } from "@/utils/errorMessage";
 import { focusWindowWithToast } from "@/utils/focusWindowWithToast";
@@ -70,8 +75,31 @@ export function handleShowTabRequest(request: ShowTabRequest): void {
     request.target,
     currentConnectionsView().connections
   );
-  if (tabId) showTerminal(tabId);
-  else frontendLog("multi_window", "show-tab request: the tab is no longer open here");
+  if (!tabId) {
+    frontendLog("multi_window", "show-tab request: the tab is no longer open here");
+    return;
+  }
+  if ("editor" in request.target && request.target.reveal) {
+    const meta = tabById(tabId)?.editorMeta;
+    if (meta) {
+      requestEditorReveal(
+        editorRevealKey(meta.filePath, meta.sessionBrowser?.sessionId),
+        request.target.reveal
+      );
+    }
+  }
+  showTerminal(tabId);
+}
+
+/** The tab `tabId` of this window, in any tab group. */
+function tabById(tabId: string): TerminalTab | undefined {
+  const layout = getComposedLayout(useAppStore.getState());
+  return layout.tabGroups
+    .flatMap((group) =>
+      getAllLeaves(group.id === layout.activeTabGroupId ? layout.rootPanel : group.rootPanel)
+    )
+    .flatMap((leaf) => leaf.tabs)
+    .find((t) => t.id === tabId);
 }
 
 /** Whether this window already has an editor of the file, in any tab group. */
@@ -97,17 +125,24 @@ function editorOpenHere(
  * {@link AppState.openEditorTab}; another window's is shown there with a
  * show-tab request, the way the palette shows a tab of another window
  * (#8683). Otherwise a new editor opens here. A remote file is the same file
- * only on the same saved connection. When the other windows cannot be read,
- * the file opens here.
+ * only on the same saved connection, so a remote file of a session that is not
+ * a saved connection opens here (#9257). When the other windows cannot be
+ * read, the file opens here.
+ *
+ * `reveal` puts the cursor on a line (a terminal path link, #9257): in the
+ * editor that opens here, or in the other window's editor with the request.
  */
 export async function openEditorFile(
   filePath: string,
   isRemote: boolean,
   permissions?: string | null,
-  sessionBrowser?: EditorSessionRef
+  sessionBrowser?: EditorSessionRef,
+  reveal?: EditorRevealTarget
 ): Promise<void> {
-  const open = () =>
+  const open = () => {
+    if (reveal) requestEditorReveal(editorRevealKey(filePath, sessionBrowser?.sessionId), reveal);
     useAppStore.getState().openEditorTab(filePath, isRemote, permissions, sessionBrowser);
+  };
   if (editorOpenHere(filePath, isRemote, sessionBrowser)) return open();
   const state = useAppStore.getState();
   const target: EditorFileTarget = {
@@ -139,7 +174,7 @@ export async function openEditorFile(
     }
   }
   if (place?.window) {
-    await showTabInWindow(place.window.label, { editor: target });
+    await showTabInWindow(place.window.label, { editor: target, ...(reveal ? { reveal } : {}) });
     return;
   }
   open();

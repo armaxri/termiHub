@@ -450,6 +450,9 @@
   transform: translateX(-50%);
   width: 300px;
   max-width: calc(100% - var(--spacing-lg));
+  /* A short tab (the Transfers panel docked below it) shrinks the transfer
+     list, never pushes the popover past the tab's edge (#9287). */
+  max-height: calc(100% - var(--rd-below-toolbar) - var(--spacing-sm));
 }
 
 .rd-files__route {
@@ -506,9 +509,16 @@
   flex-direction: column;
   gap: var(--spacing-xs);
   max-height: 160px;
+  min-height: 0;
   overflow-y: auto;
   padding-top: var(--spacing-xs-sm);
   border-top: 1px solid var(--border-primary);
+}
+
+/* Clear finished for this session's rows (#9287), under the shared list. */
+.rd-files__transfers-footer {
+  display: flex;
+  justify-content: flex-end;
 }
 
 /* "Upload to folder…" folder picker (#4204). */

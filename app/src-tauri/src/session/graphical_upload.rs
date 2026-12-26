@@ -627,6 +627,12 @@ impl RangedTransferTarget for AgentHostFiles {
         crate::session::remote_proxy::replace_plan(reply)
     }
 
+    /// An agent that does not advertise `fileReplace` always writes in
+    /// place (#9214).
+    fn replaces_in_one_step(&self) -> Option<bool> {
+        Some(self.agents.supports_file_replace(&self.agent_id))
+    }
+
     /// Move the finished partial over `dest` in one step (#7361).
     async fn replace(&self, partial: &str, dest: &str) -> Result<(), FileError> {
         if !self.agents.supports_file_replace(&self.agent_id) {

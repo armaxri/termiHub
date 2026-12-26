@@ -1723,13 +1723,35 @@ for (const viewport of WINDOWS) {
             case "services--agent-offline": {
               // The shared tree row (#8147): its name and the one "Offline"
               // mark; the count and what its services do are its tooltip.
-              const mark = page.locator("[data-testid^=service-agent-count-]");
+              // It stands inside each group it has services in, after the
+              // group's own services, and opens and closes (#9279).
+              const line = page.locator(id("service-agent-tunnel-agent-edge"));
+              const mark = page.locator(id("service-agent-count-tunnel-agent-edge"));
               await expect(mark).toHaveText("Offline");
-              await expect(mark).toHaveAttribute("aria-label", "Offline · 5 services");
-              await expect(page.locator("[data-testid^=service-agent-]").first()).toHaveAttribute(
+              await expect(mark).toHaveAttribute("aria-label", "Offline · 4 services");
+              await expect(line).toHaveAttribute("aria-expanded", "true");
+              await expect(line).toHaveAttribute(
                 "aria-description",
                 /Services on this agent may still be running; termiHub cannot check until it connects\./
               );
+              await expect(
+                page.locator(id("service-agent-count-fileServer-agent-edge"))
+              ).toHaveAttribute("aria-label", "Offline · 1 service");
+              const order = await page
+                .locator(`${id("services-list")} [role=treeitem]`)
+                .evaluateAll((items) => items.map((item) => item.getAttribute("data-testid")));
+              expect(order.indexOf("service-group-tunnels")).toBeLessThan(
+                order.indexOf("service-agent-tunnel-agent-edge")
+              );
+              expect(order.indexOf("service-agent-tunnel-agent-edge")).toBeLessThan(
+                order.indexOf("service-group-file-servers")
+              );
+              // Every row under it says its state: an offline one "Offline".
+              const offline = page.locator(
+                `${id("services-list")} [data-testid^=tunnel-item-][aria-label$=", Offline"]`
+              );
+              await expect(offline).toHaveCount(3);
+              await expect(offline.first().locator(".tree-row-mark")).toHaveText("Offline");
               await expect(page.locator(id("tunnel-status-late"))).toHaveAttribute(
                 "aria-label",
                 /^Waiting for agent · until 14:32/

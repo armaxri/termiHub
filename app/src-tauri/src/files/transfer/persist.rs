@@ -177,6 +177,14 @@ pub struct PersistedTransfer {
     /// transfer that may replace and for records written before it existed.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub no_clobber: bool,
+    /// The folder copy this file is one of (#9216): its id, name, destination
+    /// and planned totals (#9215), as the Transfers panel's folder row shows
+    /// them. A relaunch restores it, so the paused files of an interrupted
+    /// folder copy come back under their folder row. Absent for a transfer
+    /// started on its own and for records written before it existed; those
+    /// come back as loose rows. Names and paths only, never a secret.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder_group: Option<crate::transfers_projection::store::TransferGroup>,
 }
 
 /// The persisted identity of a graphical session's file side channel (#4205).
@@ -522,7 +530,41 @@ mod tests {
             agent: None,
             graphical: None,
             no_clobber: false,
+            folder_group: None,
         }
+    }
+
+    /// The folder copy a file belongs to (#9216) round-trips with its planned
+    /// totals (#9215); a record written before it existed loads without one.
+    #[test]
+    fn folder_group_round_trips_and_old_records_still_load() {
+        use crate::transfers_projection::store::TransferGroup;
+        let mut entry = sample("t1", PersistedTransferStatus::Paused);
+        entry.folder_group = Some(TransferGroup {
+            id: "folder-1".to_string(),
+            name: "photos".to_string(),
+            destination: "/srv/photos".to_string(),
+            total_files: Some(3),
+            total_bytes: Some(900),
+        });
+        let json = serde_json::to_string(&entry).unwrap();
+        assert!(
+            json.contains(
+                "\"folderGroup\":{\"id\":\"folder-1\",\"name\":\"photos\",\
+                 \"destination\":\"/srv/photos\",\"totalFiles\":3,\"totalBytes\":900}"
+            ),
+            "{json}"
+        );
+        let parsed: PersistedTransfer = serde_json::from_str(&json).unwrap();
+        assert_eq!(parsed, entry);
+
+        let legacy = serde_json::to_string(&sample("t2", PersistedTransferStatus::Paused)).unwrap();
+        assert!(
+            !legacy.contains("folderGroup"),
+            "absent field is not written"
+        );
+        let parsed: PersistedTransfer = serde_json::from_str(&legacy).unwrap();
+        assert_eq!(parsed.folder_group, None);
     }
 
     /// The no-clobber decision (#7734) round-trips, so a transfer relaunched

@@ -9,7 +9,6 @@ import {
   MenuItem,
   MenuSeparator,
   RenameMenuItem,
-  Spinner,
   Tooltip,
   type InlineRenameInputProps,
 } from "@/components/ui";
@@ -20,7 +19,10 @@ import {
   rowActionsClassName,
 } from "@/components/ui/rowState";
 import { TreeListRow, TreeRowMark, type TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
-import { BLOCKED_WORD, blockedMark, wordMark } from "@/components/Sidebar/wordMark";
+import { BLOCKED_WORD, blockedMark, warningMark, wordMark } from "@/components/Sidebar/wordMark";
+import { ON_ITS_WAY_WORDS, runStateMark } from "@/components/Sidebar/runStateMark";
+import { quoteName } from "@/utils/joinWords";
+import type { OpensNothing } from "./useWorkspaceRowFacts";
 import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
 import { useReorderRow } from "@/hooks/useListReorder";
 import { WorkspaceSummary } from "@/types/workspace";
@@ -55,19 +57,54 @@ function heldMark(count: number) {
 }
 
 /**
+ * What a launching workspace's mark says (#9276): the shared on-its-way mark,
+ * the spinner and "Launching", the same one a starting service draws.
+ */
+function launchingMark(name: string) {
+  return runStateMark("launching", tf("workspace.launching", { name: quoteName(name) }));
+}
+
+/**
+ * What the mark of a workspace that would open nothing says (#9277): the
+ * shared warning mark, and why.
+ */
+function opensNothingMark(why: OpensNothing) {
+  return warningMark(
+    t(why === "empty" ? "workspace.opensNothing.empty" : "workspace.opensNothing.deleted")
+  );
+}
+
+/** The states a workspace row may be in besides its name. */
+export interface WorkspaceRowStates {
+  active?: boolean;
+  heldImports?: number;
+  changed?: boolean;
+  /** It is launching now (#9276). */
+  launching?: boolean;
+  /** Why it would open nothing (#9277), or `null`. */
+  opensNothing?: OpensNothing | null;
+}
+
+/**
  * The workspace row's tooltip lines under its name (#5770, #8199), the shared
- * recipe: what its "Active" mark says when it is the open one, then its
- * description and how many tabs it opens, in how many groups.
+ * recipe: what its marks say (launching, held, opens nothing, "Active"), then
+ * its description and how many tabs it opens, in how many groups.
  */
 export function workspaceRowTooltip(
   workspace: WorkspaceSummary,
-  active = false,
-  heldImports = 0,
-  changed = false
+  {
+    active = false,
+    heldImports = 0,
+    changed = false,
+    launching = false,
+    opensNothing = null,
+  }: WorkspaceRowStates = {}
 ): string[] {
   const count = workspace.connectionCount;
   const states = [
+    launching ? launchingMark(workspace.name).text : null,
     heldImports > 0 ? heldMark(heldImports).text : null,
+    opensNothing ? opensNothingMark(opensNothing).text : null,
     active ? activeMark(changed).text : null,
   ].filter((state): state is string => state !== null);
   return rowTooltip({
@@ -83,7 +120,7 @@ export function workspaceRowTooltip(
   });
 }
 
-interface WorkspaceListItemProps {
+export interface WorkspaceListItemProps {
   workspace: WorkspaceSummary;
   onLaunch: (workspaceId: string) => void;
   /**
@@ -101,11 +138,21 @@ interface WorkspaceListItemProps {
   onDuplicate: (workspaceId: string) => void;
   onDelete: (workspaceId: string) => void;
   /**
-   * True while any workspace launch is in flight. The Launch control is disabled
-   * and double-click is suppressed so a second press cannot start a concurrent
-   * launch (#1146).
+   * The name of the workspace whose launch is in flight, or `null` (#1146).
+   * Every row's Launch is disabled meanwhile and says why; a second launch by
+   * double-click or Enter is refused by the store with a toast (#9276).
    */
-  launchDisabled?: boolean;
+  launchingName?: string | null;
+  /**
+   * This workspace is the one launching (#9276): the row carries the shared
+   * on-its-way mark ("Launching" with its spinner) and `aria-busy`.
+   */
+  launching?: boolean;
+  /**
+   * Why it would open nothing (#9277), or `null`: the row carries the shared
+   * warning mark before anyone launches it.
+   */
+  opensNothing?: OpensNothing | null;
   /**
    * The open tabs come from this workspace (#6523): the row's mark says
    * "Active", and the row carries `aria-current` (#7905: a marker, not a
@@ -165,7 +212,9 @@ export function WorkspaceListItem({
   onRename,
   onDuplicate,
   onDelete,
-  launchDisabled = false,
+  launchingName = null,
+  launching = false,
+  opensNothing = null,
   active = false,
   changed = false,
   revertable = false,
@@ -179,6 +228,12 @@ export function WorkspaceListItem({
   searchHit,
 }: WorkspaceListItemProps) {
   const id = workspace.id;
+  const launchDisabled = launchingName !== null;
+  // Why Launch is off while a workspace launches (#9276).
+  const launchWait = launchingName
+    ? tf("workspace.launching.wait", { name: quoteName(launchingName) })
+    : undefined;
+  const states: WorkspaceRowStates = { active, heldImports, changed, launching, opensNothing };
   // The shared reorder row (#7906): drag it onto another workspace to put it
   // there, as in Connections. Not while its name is being edited.
   const reorder = useReorderRow({
@@ -186,8 +241,6 @@ export function WorkspaceListItem({
     type: WORKSPACE_REORDER_TYPE,
     disabled: rename !== undefined,
   });
-  // A launch is running: Launch and Revert are off and say so (#9283).
-  const launchOffReason = launchDisabled ? "Launching…" : null;
   // One item list for the right-click menu, "…" and Shift+F10 (#7908). The
   // active row's first item shows its tabs instead of launching it again
   // (#9152); reopening it as saved is the explicit "Revert to saved…".
@@ -205,7 +258,8 @@ export function WorkspaceListItem({
       ) : (
         <MenuItem
           icon={<MEANING_ICONS.connect size={ICON_SIZE.sm} />}
-          disabledReason={launchOffReason}
+          disabledReason={launchWait}
+          description={launchWait}
           shortcut={localKeyShortcut("listRow", "activate")}
           onSelect={() => onLaunch(id)}
           data-testid={`workspace-menu-launch-${id}`}
@@ -223,7 +277,8 @@ export function WorkspaceListItem({
       {active && revertable && (
         <MenuItem
           icon={<MEANING_ICONS.runAgain size={ICON_SIZE.sm} />}
-          disabledReason={launchOffReason}
+          disabledReason={launchWait}
+          description={launchWait}
           onSelect={() => onRevert(id)}
           data-testid={`workspace-menu-revert-${id}`}
         >
@@ -272,7 +327,7 @@ export function WorkspaceListItem({
     </Tooltip>
   );
   const launch = (
-    <Tooltip content={launchDisabled ? "Launching…" : "Launch"} side="top">
+    <Tooltip content={launchWait ?? "Launch"} side="top">
       <Button
         variant="ghost"
         size={ROW_ACTION_BUTTON_SIZE}
@@ -283,14 +338,10 @@ export function WorkspaceListItem({
         aria-hidden="true"
         tabIndex={-1}
         data-testid={`workspace-launch-${id}`}
+        // Off while any workspace launches; the launching row's mark shows the
+        // spinner, never every row's button (#9276).
         disabled={launchDisabled}
-        icon={
-          launchDisabled ? (
-            <Spinner size={ROW_ACTION_BUTTON_SIZE} label={null} />
-          ) : (
-            <MEANING_ICONS.connect size={ROW_ACTION_ICON_SIZE} />
-          )
-        }
+        icon={<MEANING_ICONS.connect size={ROW_ACTION_ICON_SIZE} />}
         onClick={(e) => {
           e.stopPropagation();
           onLaunch(id);
@@ -308,17 +359,26 @@ export function WorkspaceListItem({
       searchHit={searchHit}
       icon={<LayoutGrid size={ICON_SIZE.md} aria-hidden="true" />}
       mark={
-        heldImports > 0 ? (
+        launching ? (
+          <TreeRowMark {...launchingMark(workspace.name)} testId={`workspace-launching-${id}`} />
+        ) : heldImports > 0 ? (
           <TreeRowMark {...heldMark(heldImports)} testId={`workspace-held-${id}`} />
+        ) : opensNothing ? (
+          <TreeRowMark
+            {...opensNothingMark(opensNothing)}
+            testId={`workspace-opens-nothing-${id}`}
+          />
         ) : active ? (
           <TreeRowMark {...activeMark(changed)} testId={`workspace-active-${id}`} />
         ) : null
       }
       action={active ? showTabs : launch}
-      details={workspaceRowTooltip(workspace, active, heldImports, changed)}
+      details={workspaceRowTooltip(workspace, states)}
       ariaLabel={[
         workspace.name,
+        launching ? t(ON_ITS_WAY_WORDS.launching) : null,
         heldImports > 0 ? t(BLOCKED_WORD) : null,
+        opensNothing ? opensNothingMark(opensNothing).text : null,
         active ? t("workspace.activeMarker") : null,
         active && changed ? t("workspace.changedMarker") : null,
       ]
@@ -329,11 +389,10 @@ export function WorkspaceListItem({
       indentPx={treeRowPaddingLeft(0)}
       reorder={reorder}
       rename={rename}
-      onDoubleClick={() => {
-        if (active) onShowTabs();
-        else if (!launchDisabled) onLaunch(id);
-      }}
+      // During a launch the store refuses this one and says so (#9276).
+      onDoubleClick={() => (active ? onShowTabs() : onLaunch(id))}
       current={active}
+      busy={launching}
       wrapperTestId={`workspace-row-${id}`}
       testId={`workspace-item-${id}`}
       nameTestId={`workspace-name-${id}`}

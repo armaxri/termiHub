@@ -250,7 +250,7 @@ function rows(): { list: string; name: string; lines: string[]; hasState: boolea
     connectionCount: 4,
     groupCount: 2,
   };
-  add("workspace active", workspace.name, workspaceRowTooltip(workspace, true), true);
+  add("workspace active", workspace.name, workspaceRowTooltip(workspace, { active: true }), true);
   add("workspace", workspace.name, workspaceRowTooltip(workspace), false);
 
   // Recent: pinned, used often and saved.

@@ -948,6 +948,38 @@ describe("useRemoteDesktopSession", () => {
     expect(h.get().awaitingFirstFrame).toBe(false);
   });
 
+  it("reports a failed full-frame request of a moved-in session, not only logs it (#9289)", async () => {
+    mockedRequestFullFrame.mockRejectedValueOnce("frame channel closed");
+    const tabId = addMovedInTab("rd-moved");
+    const h = renderSession(tabId);
+    await flush();
+
+    expect(h.get().awaitingFirstFrame).toBe(true);
+    expect(h.get().fullFrameError).toBe("frame channel closed");
+    // The session stays up: nothing dials or tears down.
+    expect(mockedConnect).not.toHaveBeenCalled();
+    expect(mockedDisconnect).not.toHaveBeenCalled();
+  });
+
+  it("requests the picture again without reconnecting (#9289)", async () => {
+    mockedRequestFullFrame.mockRejectedValueOnce("frame channel closed");
+    const tabId = addMovedInTab("rd-moved");
+    const h = renderSession(tabId);
+    await flush();
+    expect(h.get().fullFrameRequests).toBe(0);
+
+    act(() => h.get().requestFullFrameAgain());
+    await flush();
+
+    expect(mockedRequestFullFrame).toHaveBeenCalledTimes(2);
+    expect(mockedRequestFullFrame).toHaveBeenLastCalledWith("rd-moved");
+    expect(h.get().fullFrameError).toBeNull();
+    expect(h.get().awaitingFirstFrame).toBe(true);
+    expect(h.get().fullFrameRequests).toBe(1);
+    expect(mockedConnect).not.toHaveBeenCalled();
+    expect(mockedDisconnect).not.toHaveBeenCalled();
+  });
+
   it("keeps the backend session alive when the source tab is moved out", async () => {
     const tabId = addTab();
     renderSession(tabId);

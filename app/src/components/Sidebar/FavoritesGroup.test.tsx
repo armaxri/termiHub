@@ -283,7 +283,8 @@ describe("FavoritesGroup — a favorite kept while its agent is offline (#7237)"
     expect(toastFailure).toHaveBeenCalledWith(
       expect.objectContaining({
         title: "Couldn't connect to “Lab”",
-        action: expect.objectContaining({ label: "Show agent" }),
+        retry: expect.any(Function),
+        link: expect.objectContaining({ label: "Show agent" }),
       })
     );
   });

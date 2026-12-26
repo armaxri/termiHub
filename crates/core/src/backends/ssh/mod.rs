@@ -86,11 +86,12 @@ use crate::config::{
     JumpHostConfig, SshConfig, DEFAULT_SSH_CONNECT_TIMEOUT_SECS,
     DEFAULT_SSH_KEEPALIVE_INTERVAL_SECS, DEFAULT_SSH_KEEPALIVE_MAX_COUNT,
 };
+use crate::connection::editor_skeleton::EditorSkeleton;
 use crate::connection::save_password;
 use crate::connection::shared_fields;
 use crate::connection::{
     Capabilities, Condition, ConnectionType, FieldType, FilePathKind, OutputReceiver, OutputSender,
-    SelectOption, SessionEndCause, SettingsField, SettingsGroup, SettingsSchema,
+    SelectOption, SessionEndCause, SettingsField, SettingsSchema,
 };
 use crate::errors::SessionError;
 use crate::files::FileBrowser;
@@ -394,539 +395,525 @@ impl ConnectionType for Ssh {
     }
 
     fn settings_schema(&self) -> SettingsSchema {
-        SettingsSchema {
-            groups: vec![
-                SettingsGroup {
-                    collapsed: false,
-                    key: "connection".to_string(),
-                    label: "Connection".to_string(),
-                    fields: vec![
-                        SettingsField {
-                            key: "host".to_string(),
-                            label: "Host".to_string(),
-                            description: None,
-                            help_text: None,
-                            field_type: FieldType::Text,
-                            required: true,
-                            default: None,
-                            placeholder: example_placeholder("server.example.com"),
-                            supports_env_expansion: true,
-                            supports_tilde_expansion: false,
-                            visible_when: None,
-                        },
-                        SettingsField {
-                            key: "port".to_string(),
-                            label: "Port".to_string(),
-                            description: None,
-                            help_text: None,
-                            field_type: FieldType::Port,
-                            required: true,
-                            default: Some(serde_json::json!(22)),
-                            placeholder: None,
-                            supports_env_expansion: false,
-                            supports_tilde_expansion: false,
-                            visible_when: None,
-                        },
-                        SettingsField {
-                            key: "username".to_string(),
-                            label: "Username".to_string(),
-                            description: None,
-                            help_text: None,
-                            field_type: FieldType::Text,
-                            required: true,
-                            default: None,
-                            placeholder: example_placeholder("deploy"),
-                            supports_env_expansion: true,
-                            supports_tilde_expansion: false,
-                            visible_when: None,
-                        },
-                    ],
+        // The shared editor skeleton (#9102).
+        EditorSkeleton {
+            connection: vec![
+                SettingsField {
+                    key: "host".to_string(),
+                    label: "Host".to_string(),
+                    description: None,
+                    help_text: None,
+                    field_type: FieldType::Text,
+                    required: true,
+                    default: None,
+                    placeholder: example_placeholder("server.example.com"),
+                    supports_env_expansion: true,
+                    supports_tilde_expansion: false,
+                    visible_when: None,
                 },
-                SettingsGroup {
-                    collapsed: false,
-                    key: "authentication".to_string(),
-                    label: "Authentication".to_string(),
-                    fields: vec![
-                        SettingsField {
-                            key: "authMethod".to_string(),
-                            label: "Method".to_string(),
-                            description: None,
-                            help_text: None,
-                            field_type: FieldType::Select {
-                                options: vec![
-                                    SelectOption {
-                                        value: "key".to_string(),
-                                        label: "SSH key".to_string(),
-                                        description: None,
-                                    },
-                                    SelectOption {
-                                        value: "password".to_string(),
-                                        label: "Password".to_string(),
-                                        description: None,
-                                    },
-                                    SelectOption {
-                                        value: "agent".to_string(),
-                                        label: "SSH agent".to_string(),
-                                        description: None,
-                                    },
-                                    // OTP / 2FA / PAM challenges answered in an
-                                    // in-app prompt (#3371).
-                                    SelectOption {
-                                        value: keyboard_interactive::AUTH_METHOD_KEYBOARD_INTERACTIVE
-                                            .to_string(),
-                                        label: "Keyboard-interactive (OTP / 2FA)".to_string(),
-                                        description: None,
-                                    },
-                                ],
-                            },
-                            required: true,
-                            default: Some(serde_json::json!("key")),
-                            placeholder: None,
-                            supports_env_expansion: false,
-                            supports_tilde_expansion: false,
-                            visible_when: None,
-                        },
-                        SettingsField {
-                            key: "password".to_string(),
-                            label: "Password".to_string(),
-                            description: None,
-                            help_text: None,
-                            field_type: FieldType::Password,
-                            required: false,
-                            default: None,
-                            placeholder: None,
-                            supports_env_expansion: true,
-                            supports_tilde_expansion: false,
-                            visible_when: Some(Condition {
-                                field: "authMethod".to_string(),
-                                equals: serde_json::json!("password"),
-                                ..Default::default()
-                            }),
-                        },
-                        SettingsField {
-                            key: "keyPath".to_string(),
-                            label: "Key path".to_string(),
-                            // What a blank path does, said in the field (#7899).
-                            description: Some(default_identities::blank_key_path_hint()),
-                            help_text: None,
-                            field_type: FieldType::FilePath {
-                                kind: FilePathKind::File,
-                            },
-                            required: false,
-                            default: None,
-                            placeholder: blank_placeholder("the default keys in ~/.ssh"),
-                            supports_env_expansion: true,
-                            supports_tilde_expansion: true,
-                            visible_when: Some(Condition {
-                                field: "authMethod".to_string(),
-                                equals: serde_json::json!("key"),
-                                ..Default::default()
-                            }),
-                        },
-                        SettingsField {
-                            key: save_password::SAVE_PASSWORD_KEY.to_string(),
-                            label: save_password::SAVE_PASSWORD_LABEL.to_string(),
-                            description: Some(
-                                save_password::SAVE_PASSWORD_DESCRIPTION.to_string(),
-                            ),
-                            // Mode-neutral (#5186): where the secret goes depends on
-                            // the credential storage mode, which the frontend knows
-                            // and appends (`app/src/utils/credentialStorageCopy.ts`).
-                            help_text: Some(concat!(
-                                "When enabled, termiHub adds your credentials to saved passwords ",
-                                "(Settings ▸ Passwords), so you are not prompted ",
-                                "on every connection.\n\n",
-                                "For password authentication, the SSH password is saved.\n",
-                                "For key authentication, the passphrase protecting your private key is saved ",
-                                "(not the key file itself — keys are never stored by termiHub).",
-                            ).to_string()),
-                            field_type: FieldType::Boolean,
-                            required: false,
-                            default: Some(serde_json::json!(false)),
-                            placeholder: None,
-                            supports_env_expansion: false,
-                            supports_tilde_expansion: false,
-                            visible_when: Some(save_credentials_visible_when()),
-                        },
-                    ],
+                SettingsField {
+                    key: "port".to_string(),
+                    label: "Port".to_string(),
+                    description: None,
+                    help_text: None,
+                    field_type: FieldType::Port,
+                    required: true,
+                    default: Some(serde_json::json!(22)),
+                    placeholder: None,
+                    supports_env_expansion: false,
+                    supports_tilde_expansion: false,
+                    visible_when: None,
                 },
-                SettingsGroup {
-                    // Progressive disclosure: a basic SSH connection
-                    // needs only Host/Port/Username + an auth method, so the
-                    // Advanced group starts collapsed behind an expander.
-                    collapsed: true,
-                    key: "advanced".to_string(),
-                    label: "Advanced".to_string(),
-                    fields: vec![
-                        SettingsField {
-                            key: "shell".to_string(),
-                            label: "Shell".to_string(),
-                            description: Some(
-                                "Shell to start on the host instead of your login shell".to_string(),
-                            ),
-                            help_text: Some(concat!(
-                                "Runs this shell in place of your account's login shell, like ",
-                                "`ssh -t host zsh`: a name is looked up on the host's PATH, and ",
-                                "arguments are passed on, so `zsh -l` starts zsh as a login ",
-                                "shell.\n\n",
-                                "Command marks, environment variables and X11 setup work in ",
-                                "bash, zsh, sh and other POSIX shells, fish, PowerShell and ",
-                                "cmd.exe. Other shells start without them."
-                            ).to_string()),
-                            field_type: FieldType::Text,
-                            required: false,
-                            default: None,
-                            // The placeholder says what an empty field does, as
-                            // the Docker Shell field's does (#6644, #7460).
-                            placeholder: blank_placeholder("login shell"),
-                            supports_env_expansion: false,
-                            supports_tilde_expansion: false,
-                            visible_when: None,
-                        },
-                        SettingsField {
-                            key: "enableX11Forwarding".to_string(),
-                            label: "X11 forwarding".to_string(),
-                            description: Some(
-                                "Forward X11 display from remote to local".to_string(),
-                            ),
-                            help_text: None,
-                            field_type: FieldType::Boolean,
-                            required: false,
-                            // Off, like OpenSSH's `ForwardX11 no` and like the
-                            // parser reads a missing key (#5555).
-                            default: Some(serde_json::json!(false)),
-                            placeholder: None,
-                            supports_env_expansion: false,
-                            supports_tilde_expansion: false,
-                            visible_when: None,
-                        },
-                        SettingsField {
-                            key: "x11Untrusted".to_string(),
-                            label: "Untrusted X11 forwarding".to_string(),
-                            description: Some(
-                                "Limit what remote programs can do on your screen".to_string(),
-                            ),
-                            help_text: Some(
-                                "Trusted forwarding (off) gives remote programs full access to \
-                                 your local display: they can read other windows and see what \
-                                 you type, as with ssh -Y.\n\n\
-                                 Untrusted forwarding (on) gives them a restricted, short-lived \
-                                 key instead, as with ssh -X: new remote windows can open for 20 \
-                                 minutes after connecting (change this with the untrusted X11 \
-                                 timeout), and some programs may not work fully.\n\n\
-                                 It needs an X server with the SECURITY extension, and xauth. \
-                                 XQuartz (macOS) and VcXsrv (Windows) lack it, so there X11 \
-                                 forwarding stays off with this on, and the connection says \
-                                 why."
-                                    .to_string(),
-                            ),
-                            field_type: FieldType::Boolean,
-                            required: false,
-                            default: Some(serde_json::json!(crate::config::DEFAULT_X11_UNTRUSTED)),
-                            placeholder: None,
-                            supports_env_expansion: false,
-                            supports_tilde_expansion: false,
-                            visible_when: Some(Condition {
-                                field: "enableX11Forwarding".to_string(),
-                                equals: serde_json::json!(true),
-                                ..Default::default()
-                            }),
-                        },
-                        SettingsField {
-                            key: "x11UntrustedTimeoutMins".to_string(),
-                            label: "Untrusted X11 timeout (min)".to_string(),
-                            description: Some(
-                                "How long after connecting new remote windows can open".to_string(),
-                            ),
-                            help_text: Some(format!(
-                                "With untrusted X11 forwarding, remote programs can open new \
-                                 windows only for this many minutes after you connect, like \
-                                 ssh's ForwardX11Timeout. Windows that are already open keep \
-                                 working. Later, reconnect to open more.\n\n\
-                                 Leave empty for the default ({default} minutes). Enter 0 for no \
-                                 limit, or up to {max} minutes (one day).",
-                                default = crate::config::DEFAULT_X11_UNTRUSTED_TIMEOUT_MINS,
-                                max = crate::config::MAX_X11_UNTRUSTED_TIMEOUT_MINS,
-                            )),
-                            field_type: FieldType::Number {
-                                min: Some(0.0),
-                                max: Some(f64::from(crate::config::MAX_X11_UNTRUSTED_TIMEOUT_MINS)),
-                            },
-                            required: false,
-                            default: None,
-                            placeholder: default_placeholder(
-                                crate::config::DEFAULT_X11_UNTRUSTED_TIMEOUT_MINS,
-                                Some("minutes"),
-                            ),
-                            supports_env_expansion: false,
-                            supports_tilde_expansion: false,
-                            visible_when: Some(Condition {
-                                field: "enableX11Forwarding".to_string(),
-                                equals: serde_json::json!(true),
-                                all_of: vec![Condition {
-                                    field: "x11Untrusted".to_string(),
-                                    equals: serde_json::json!(true),
-                                    ..Default::default()
-                                }],
-                                ..Default::default()
-                            }),
-                        },
-                        SettingsField {
-                            key: "x11FallbackForwarding".to_string(),
-                            label: "X11 fallback when the server refuses".to_string(),
-                            description: Some(
-                                "Forward X11 anyway when the server does not allow it".to_string(),
-                            ),
-                            help_text: Some(
-                                "Off by default. When the SSH server refuses X11 forwarding \
-                                 (X11Forwarding no, the OpenSSH default), the session runs \
-                                 without X11 and says so.\n\n\
-                                 With this on, termiHub forwards X11 anyway: it opens a port \
-                                 on the server's localhost and types DISPLAY and a one-off \
-                                 cookie into the shell. This overrides the server's setting, \
-                                 and the port is reachable by all other users on the server. \
-                                 Only programs that present the session's cookie reach your \
-                                 screen, and your real cookie never leaves this computer, but \
-                                 anyone who can read your shell or its history on the server \
-                                 can use the one-off cookie while the session is open. Turn it \
-                                 on only for a server you trust."
-                                    .to_string(),
-                            ),
-                            field_type: FieldType::Boolean,
-                            required: false,
-                            default: Some(serde_json::json!(false)),
-                            placeholder: None,
-                            supports_env_expansion: false,
-                            supports_tilde_expansion: false,
-                            visible_when: Some(Condition {
-                                field: "enableX11Forwarding".to_string(),
-                                equals: serde_json::json!(true),
-                                ..Default::default()
-                            }),
-                        },
-                        SettingsField {
-                            key: "connectTimeoutSecs".to_string(),
-                            label: "Connect timeout (s)".to_string(),
-                            description: Some(
-                                "Seconds to wait for the connection and SSH handshake before giving up"
-                                    .to_string(),
-                            ),
-                            help_text: Some(format!(
-                                "Bounds how long a connection to an unreachable host blocks before \
-                                 failing. The budget covers DNS resolution, the TCP connect, and \
-                                 the SSH handshake — so a host with slow first-of-the-day DNS \
-                                 needs enough headroom here. Leave empty to use the default \
-                                 ({DEFAULT_SSH_CONNECT_TIMEOUT_SECS} s)."
-                            )),
-                            field_type: FieldType::Number {
-                                min: Some(1.0),
-                                max: Some(300.0),
-                            },
-                            required: false,
-                            default: None,
-                            placeholder: default_placeholder(DEFAULT_SSH_CONNECT_TIMEOUT_SECS, Some("s")),
-                            supports_env_expansion: false,
-                            supports_tilde_expansion: false,
-                            visible_when: None,
-                        },
-                        SettingsField {
-                            key: "keepaliveIntervalSecs".to_string(),
-                            label: "Keepalive interval (s)".to_string(),
-                            description: Some(
-                                "Seconds between SSH keepalive probes on an idle connection"
-                                    .to_string(),
-                            ),
-                            help_text: Some(format!(
-                                "How often termiHub sends an SSH-level keepalive on an otherwise \
-                                 idle session so a half-open link (e.g. a dropped VPN or NAT \
-                                 timeout) is detected promptly. Lower it for flaky links that need \
-                                 faster drop detection; raise it to reduce traffic on metered \
-                                 connections. Leave empty to use the default \
-                                 ({DEFAULT_SSH_KEEPALIVE_INTERVAL_SECS} s)."
-                            )),
-                            field_type: FieldType::Number {
-                                min: Some(1.0),
-                                max: Some(3600.0),
-                            },
-                            required: false,
-                            default: None,
-                            placeholder: default_placeholder(DEFAULT_SSH_KEEPALIVE_INTERVAL_SECS, Some("s")),
-                            supports_env_expansion: false,
-                            supports_tilde_expansion: false,
-                            visible_when: None,
-                        },
-                        SettingsField {
-                            key: "keepaliveMaxCount".to_string(),
-                            label: "Max missed keepalives".to_string(),
-                            description: Some(
-                                "Consecutive unanswered keepalives before the session is dropped"
-                                    .to_string(),
-                            ),
-                            help_text: Some(format!(
-                                "After this many keepalive probes go unanswered in a row, termiHub \
-                                 tears the SSH session down and reports the link as lost. Combined \
-                                 with the keepalive interval this bounds how long a dead link \
-                                 lingers before detection (interval x count). Leave empty to use \
-                                 the default ({DEFAULT_SSH_KEEPALIVE_MAX_COUNT})."
-                            )),
-                            field_type: FieldType::Number {
-                                min: Some(1.0),
-                                max: Some(100.0),
-                            },
-                            required: false,
-                            default: None,
-                            placeholder: default_placeholder(DEFAULT_SSH_KEEPALIVE_MAX_COUNT, None),
-                            supports_env_expansion: false,
-                            supports_tilde_expansion: false,
-                            visible_when: None,
-                        },
-                        SettingsField {
-                            help_text: Some(concat!(
-                                "These are requested over the SSH channel and, for reliability, ",
-                                "also applied by exporting them in the remote shell once it starts.\n\n",
-                                "The SSH server only honours the channel request for names listed in ",
-                                "its sshd `AcceptEnv` setting (which usually accepts little beyond ",
-                                "`LANG`/`LC_*`). The export fallback makes the variables take effect ",
-                                "regardless, so it is briefly visible in the terminal at connect time.",
-                            ).to_string()),
-                            ..shared_fields::environment_variables("env")
-                        },
-                        SettingsField {
-                            key: "initialCommand".to_string(),
-                            label: "Initial command".to_string(),
-                            description: Some("Command to run after the shell starts".to_string()),
-                            help_text: Some(concat!(
-                                "Runs once in the remote shell after the first connect, for example ",
-                                "`tmux attach` or `cd /srv`. termiHub waits for the shell's prompt ",
-                                "(after shell integration has been set up, when enabled) before ",
-                                "sending it.\n\n",
-                                "It does not run again after an automatic reconnect; use the ",
-                                "On-reconnect command for that. Leave empty to run nothing.",
-                            ).to_string()),
-                            field_type: FieldType::Text,
-                            required: false,
-                            default: None,
-                            placeholder: None,
-                            // Literal: the remote shell expands `$VAR` / `~` itself;
-                            // host-side expansion would resolve against the local machine.
-                            supports_env_expansion: false,
-                            supports_tilde_expansion: false,
-                            visible_when: None,
-                        },
-                        SettingsField {
-                            key: "shellIntegration".to_string(),
-                            label: "Command marks (shell hook)".to_string(),
-                            description: Some(
-                                "Type a small hook into the remote shell for command marks (OSC 133)"
-                                    .to_string(),
-                            ),
-                            help_text: Some(concat!(
-                                "The file browser follows the remote shell's current directory ",
-                                "without this: termiHub reads it over a separate channel of the ",
-                                "same SSH connection, and nothing is typed into your shell. That ",
-                                "needs a Unix host with /proc (Linux) or lsof (macOS, BSD) and a ",
-                                "login shell other than PowerShell.\n\n",
-                                "On a Windows host (OpenSSH default shell cmd.exe, PowerShell or ",
-                                "Git Bash), and with a PowerShell login shell on any host, the file ",
-                                "browser follows cd only with this turned on: PowerShell's location ",
-                                "(Set-Location) is not the directory the operating system sees, and ",
-                                "Windows offers no safe way to read another shell's directory from ",
-                                "outside it. For cmd.exe the hook adds the marks to your PROMPT; ",
-                                "termiHub erases the typed line from the screen and clears it from ",
-                                "the console's command history (Alt+F7), so nothing else changes.\n\n",
-                                "Turn this on for command marks — jumping between prompts, ",
-                                "selecting or copying a command's output, and the success/failure ",
-                                "marker next to each finished command. termiHub first asks the ",
-                                "host which login shell it runs, then types a small hook into it ",
-                                "once the prompt is up and keeps it off the screen, but the hook ",
-                                "stays in the shell: it is in the shell's history, its functions ",
-                                "show up in `set`, and PROMPT_COMMAND / precmd and PS1 are extended ",
-                                "(bash also gets `shopt -s checkwinsize`). Without the hook, a ",
-                                "remote bash 3.2 whose startup files leave `checkwinsize` off ",
-                                "keeps its old width after a resize made while a command runs, ",
-                                "until the next resize at a prompt; local shells do not have ",
-                                "this problem. ",
-                                "On a Windows PowerShell host the hook's echo cannot be filtered ",
-                                "out, so the screen is cleared once after it, which also clears ",
-                                "the login banner. ",
-                                "On a PowerShell host the hook leaves one line of setup in ",
-                                "PowerShell's history per session: it is saved to PowerShell's ",
-                                "history file and comes back with the up arrow. PowerShell saves ",
-                                "a typed line before it runs, so the hook cannot keep itself out.\n\n",
-                                "Connections saved while this was on by default were switched off ",
-                                "once when you updated; turn it back on here if you want it.",
-                            ).to_string()),
-                            field_type: FieldType::Boolean,
-                            required: false,
-                            default: Some(serde_json::json!(false)),
-                            placeholder: None,
-                            supports_env_expansion: false,
-                            supports_tilde_expansion: false,
-                            visible_when: None,
-                        },
-                        SettingsField {
-                            key: crate::connection::AUTO_RECONNECT_KEY.to_string(),
-                            label: "Auto-reconnect".to_string(),
-                            description: Some(
-                                "Auto-reconnect a dropped link with backoff into the same tab"
-                                    .to_string(),
-                            ),
-                            help_text: Some(concat!(
-                                "On by default. For flaky links (cellular, spotty Wi-Fi), termiHub ",
-                                "automatically re-establishes a dropped SSH connection with an ",
-                                "exponential backoff (up to 10 attempts, pauses of at most 30 s) ",
-                                "instead of showing the manual reconnect prompt. ",
-                                "It reattaches to the same tab and keeps the local scrollback visible ",
-                                "while it retries; a Cancel control lets you stop and browse the ",
-                                "scrollback.\n\n",
-                                "Without a remote agent, server-side shell state (running commands, a ",
-                                "half-typed line, the working directory) is NOT preserved — the ",
-                                "reconnect opens a fresh remote shell. Deploy an agent for full ",
-                                "session continuity.",
-                            ).to_string()),
-                            field_type: FieldType::Boolean,
-                            required: false,
-                            default: Some(serde_json::json!(
-                                crate::connection::AUTO_RECONNECT_DEFAULT
-                            )),
-                            placeholder: None,
-                            supports_env_expansion: false,
-                            supports_tilde_expansion: false,
-                            visible_when: None,
-                        },
-                        SettingsField {
-                            key: "onReconnectCommand".to_string(),
-                            label: "On-reconnect command".to_string(),
-                            description: Some(
-                                "Command to run once after an automatic reconnect"
-                                    .to_string(),
-                            ),
-                            help_text: Some(concat!(
-                                "When auto-reconnect re-establishes a dropped SSH connection, ",
-                                "termiHub can run a single command in the fresh remote shell to help ",
-                                "you recover some server-side context — for example `tmux attach`, ",
-                                "`screen -r`, or `cd \"$LAST_DIR\"`.\n\n",
-                                "The command runs only after an *automatic* reconnect (never on the ",
-                                "first manual connect) and only while Auto-reconnect is enabled. ",
-                                "Leave empty to run nothing.",
-                            ).to_string()),
-                            field_type: FieldType::Text,
-                            required: false,
-                            default: None,
-                            placeholder: example_placeholder("tmux attach"),
-                            supports_env_expansion: false,
-                            supports_tilde_expansion: false,
-                            visible_when: Some(Condition {
-                                field: crate::connection::AUTO_RECONNECT_KEY.to_string(),
-                                equals: serde_json::json!(true),
-                                ..Default::default()
-                            }),
-                        },
-                    ],
+                SettingsField {
+                    key: "username".to_string(),
+                    label: "Username".to_string(),
+                    description: None,
+                    help_text: None,
+                    field_type: FieldType::Text,
+                    required: true,
+                    default: None,
+                    placeholder: example_placeholder("deploy"),
+                    supports_env_expansion: true,
+                    supports_tilde_expansion: false,
+                    visible_when: None,
                 },
-                crate::connection::proxy_settings::proxy_settings_group(),
             ],
+            authentication: vec![
+                SettingsField {
+                    key: "authMethod".to_string(),
+                    label: "Method".to_string(),
+                    description: None,
+                    help_text: None,
+                    field_type: FieldType::Select {
+                        options: vec![
+                            SelectOption {
+                                value: "key".to_string(),
+                                label: "SSH key".to_string(),
+                                description: None,
+                            },
+                            SelectOption {
+                                value: "password".to_string(),
+                                label: "Password".to_string(),
+                                description: None,
+                            },
+                            SelectOption {
+                                value: "agent".to_string(),
+                                label: "SSH agent".to_string(),
+                                description: None,
+                            },
+                            // OTP / 2FA / PAM challenges answered in an
+                            // in-app prompt (#3371).
+                            SelectOption {
+                                value: keyboard_interactive::AUTH_METHOD_KEYBOARD_INTERACTIVE
+                                    .to_string(),
+                                label: "Keyboard-interactive (OTP / 2FA)".to_string(),
+                                description: None,
+                            },
+                        ],
+                    },
+                    required: true,
+                    default: Some(serde_json::json!("key")),
+                    placeholder: None,
+                    supports_env_expansion: false,
+                    supports_tilde_expansion: false,
+                    visible_when: None,
+                },
+                SettingsField {
+                    key: "password".to_string(),
+                    label: "Password".to_string(),
+                    description: None,
+                    help_text: None,
+                    field_type: FieldType::Password,
+                    required: false,
+                    default: None,
+                    placeholder: None,
+                    supports_env_expansion: true,
+                    supports_tilde_expansion: false,
+                    visible_when: Some(Condition {
+                        field: "authMethod".to_string(),
+                        equals: serde_json::json!("password"),
+                        ..Default::default()
+                    }),
+                },
+                SettingsField {
+                    key: "keyPath".to_string(),
+                    label: "Key path".to_string(),
+                    // What a blank path does, said in the field (#7899).
+                    description: Some(default_identities::blank_key_path_hint()),
+                    help_text: None,
+                    field_type: FieldType::FilePath {
+                        kind: FilePathKind::File,
+                    },
+                    required: false,
+                    default: None,
+                    placeholder: blank_placeholder("the default keys in ~/.ssh"),
+                    supports_env_expansion: true,
+                    supports_tilde_expansion: true,
+                    visible_when: Some(Condition {
+                        field: "authMethod".to_string(),
+                        equals: serde_json::json!("key"),
+                        ..Default::default()
+                    }),
+                },
+                SettingsField {
+                    key: save_password::SAVE_PASSWORD_KEY.to_string(),
+                    label: save_password::SAVE_PASSWORD_LABEL.to_string(),
+                    description: Some(
+                        save_password::SAVE_PASSWORD_DESCRIPTION.to_string(),
+                    ),
+                    // Mode-neutral (#5186): where the secret goes depends on
+                    // the credential storage mode, which the frontend knows
+                    // and appends (`app/src/utils/credentialStorageCopy.ts`).
+                    help_text: Some(concat!(
+                        "When enabled, termiHub adds your credentials to saved passwords ",
+                        "(Settings ▸ Passwords), so you are not prompted ",
+                        "on every connection.\n\n",
+                        "For password authentication, the SSH password is saved.\n",
+                        "For key authentication, the passphrase protecting your private key is saved ",
+                        "(not the key file itself — keys are never stored by termiHub).",
+                    ).to_string()),
+                    field_type: FieldType::Boolean,
+                    required: false,
+                    default: Some(serde_json::json!(false)),
+                    placeholder: None,
+                    supports_env_expansion: false,
+                    supports_tilde_expansion: false,
+                    visible_when: Some(save_credentials_visible_when()),
+                },
+            ],
+            // Progressive disclosure: a basic SSH connection needs only
+            // Host/Port/Username + an auth method, so the rest sits in the
+            // collapsed Advanced group.
+            advanced: vec![
+                SettingsField {
+                    key: "shell".to_string(),
+                    label: "Shell".to_string(),
+                    description: Some(
+                        "Shell to start on the host instead of your login shell".to_string(),
+                    ),
+                    help_text: Some(concat!(
+                        "Runs this shell in place of your account's login shell, like ",
+                        "`ssh -t host zsh`: a name is looked up on the host's PATH, and ",
+                        "arguments are passed on, so `zsh -l` starts zsh as a login ",
+                        "shell.\n\n",
+                        "Command marks, environment variables and X11 setup work in ",
+                        "bash, zsh, sh and other POSIX shells, fish, PowerShell and ",
+                        "cmd.exe. Other shells start without them."
+                    ).to_string()),
+                    field_type: FieldType::Text,
+                    required: false,
+                    default: None,
+                    // The placeholder says what an empty field does, as
+                    // the Docker Shell field's does (#6644, #7460).
+                    placeholder: blank_placeholder("login shell"),
+                    supports_env_expansion: false,
+                    supports_tilde_expansion: false,
+                    visible_when: None,
+                },
+                SettingsField {
+                    key: "enableX11Forwarding".to_string(),
+                    label: "X11 forwarding".to_string(),
+                    description: Some(
+                        "Forward X11 display from remote to local".to_string(),
+                    ),
+                    help_text: None,
+                    field_type: FieldType::Boolean,
+                    required: false,
+                    // Off, like OpenSSH's `ForwardX11 no` and like the
+                    // parser reads a missing key (#5555).
+                    default: Some(serde_json::json!(false)),
+                    placeholder: None,
+                    supports_env_expansion: false,
+                    supports_tilde_expansion: false,
+                    visible_when: None,
+                },
+                SettingsField {
+                    key: "x11Untrusted".to_string(),
+                    label: "Untrusted X11 forwarding".to_string(),
+                    description: Some(
+                        "Limit what remote programs can do on your screen".to_string(),
+                    ),
+                    help_text: Some(
+                        "Trusted forwarding (off) gives remote programs full access to \
+                         your local display: they can read other windows and see what \
+                         you type, as with ssh -Y.\n\n\
+                         Untrusted forwarding (on) gives them a restricted, short-lived \
+                         key instead, as with ssh -X: new remote windows can open for 20 \
+                         minutes after connecting (change this with the untrusted X11 \
+                         timeout), and some programs may not work fully.\n\n\
+                         It needs an X server with the SECURITY extension, and xauth. \
+                         XQuartz (macOS) and VcXsrv (Windows) lack it, so there X11 \
+                         forwarding stays off with this on, and the connection says \
+                         why."
+                            .to_string(),
+                    ),
+                    field_type: FieldType::Boolean,
+                    required: false,
+                    default: Some(serde_json::json!(crate::config::DEFAULT_X11_UNTRUSTED)),
+                    placeholder: None,
+                    supports_env_expansion: false,
+                    supports_tilde_expansion: false,
+                    visible_when: Some(Condition {
+                        field: "enableX11Forwarding".to_string(),
+                        equals: serde_json::json!(true),
+                        ..Default::default()
+                    }),
+                },
+                SettingsField {
+                    key: "x11UntrustedTimeoutMins".to_string(),
+                    label: "Untrusted X11 timeout (min)".to_string(),
+                    description: Some(
+                        "How long after connecting new remote windows can open".to_string(),
+                    ),
+                    help_text: Some(format!(
+                        "With untrusted X11 forwarding, remote programs can open new \
+                         windows only for this many minutes after you connect, like \
+                         ssh's ForwardX11Timeout. Windows that are already open keep \
+                         working. Later, reconnect to open more.\n\n\
+                         Leave empty for the default ({default} minutes). Enter 0 for no \
+                         limit, or up to {max} minutes (one day).",
+                        default = crate::config::DEFAULT_X11_UNTRUSTED_TIMEOUT_MINS,
+                        max = crate::config::MAX_X11_UNTRUSTED_TIMEOUT_MINS,
+                    )),
+                    field_type: FieldType::Number {
+                        min: Some(0.0),
+                        max: Some(f64::from(crate::config::MAX_X11_UNTRUSTED_TIMEOUT_MINS)),
+                    },
+                    required: false,
+                    default: None,
+                    placeholder: default_placeholder(
+                        crate::config::DEFAULT_X11_UNTRUSTED_TIMEOUT_MINS,
+                        Some("minutes"),
+                    ),
+                    supports_env_expansion: false,
+                    supports_tilde_expansion: false,
+                    visible_when: Some(Condition {
+                        field: "enableX11Forwarding".to_string(),
+                        equals: serde_json::json!(true),
+                        all_of: vec![Condition {
+                            field: "x11Untrusted".to_string(),
+                            equals: serde_json::json!(true),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }),
+                },
+                SettingsField {
+                    key: "x11FallbackForwarding".to_string(),
+                    label: "X11 fallback when the server refuses".to_string(),
+                    description: Some(
+                        "Forward X11 anyway when the server does not allow it".to_string(),
+                    ),
+                    help_text: Some(
+                        "Off by default. When the SSH server refuses X11 forwarding \
+                         (X11Forwarding no, the OpenSSH default), the session runs \
+                         without X11 and says so.\n\n\
+                         With this on, termiHub forwards X11 anyway: it opens a port \
+                         on the server's localhost and types DISPLAY and a one-off \
+                         cookie into the shell. This overrides the server's setting, \
+                         and the port is reachable by all other users on the server. \
+                         Only programs that present the session's cookie reach your \
+                         screen, and your real cookie never leaves this computer, but \
+                         anyone who can read your shell or its history on the server \
+                         can use the one-off cookie while the session is open. Turn it \
+                         on only for a server you trust."
+                            .to_string(),
+                    ),
+                    field_type: FieldType::Boolean,
+                    required: false,
+                    default: Some(serde_json::json!(false)),
+                    placeholder: None,
+                    supports_env_expansion: false,
+                    supports_tilde_expansion: false,
+                    visible_when: Some(Condition {
+                        field: "enableX11Forwarding".to_string(),
+                        equals: serde_json::json!(true),
+                        ..Default::default()
+                    }),
+                },
+                SettingsField {
+                    key: "connectTimeoutSecs".to_string(),
+                    label: "Connect timeout (s)".to_string(),
+                    description: Some(
+                        "Seconds to wait for the connection and SSH handshake before giving up"
+                            .to_string(),
+                    ),
+                    help_text: Some(format!(
+                        "Bounds how long a connection to an unreachable host blocks before \
+                         failing. The budget covers DNS resolution, the TCP connect, and \
+                         the SSH handshake — so a host with slow first-of-the-day DNS \
+                         needs enough headroom here. Leave empty to use the default \
+                         ({DEFAULT_SSH_CONNECT_TIMEOUT_SECS} s)."
+                    )),
+                    field_type: FieldType::Number {
+                        min: Some(1.0),
+                        max: Some(300.0),
+                    },
+                    required: false,
+                    default: None,
+                    placeholder: default_placeholder(DEFAULT_SSH_CONNECT_TIMEOUT_SECS, Some("s")),
+                    supports_env_expansion: false,
+                    supports_tilde_expansion: false,
+                    visible_when: None,
+                },
+                SettingsField {
+                    key: "keepaliveIntervalSecs".to_string(),
+                    label: "Keepalive interval (s)".to_string(),
+                    description: Some(
+                        "Seconds between SSH keepalive probes on an idle connection"
+                            .to_string(),
+                    ),
+                    help_text: Some(format!(
+                        "How often termiHub sends an SSH-level keepalive on an otherwise \
+                         idle session so a half-open link (e.g. a dropped VPN or NAT \
+                         timeout) is detected promptly. Lower it for flaky links that need \
+                         faster drop detection; raise it to reduce traffic on metered \
+                         connections. Leave empty to use the default \
+                         ({DEFAULT_SSH_KEEPALIVE_INTERVAL_SECS} s)."
+                    )),
+                    field_type: FieldType::Number {
+                        min: Some(1.0),
+                        max: Some(3600.0),
+                    },
+                    required: false,
+                    default: None,
+                    placeholder: default_placeholder(DEFAULT_SSH_KEEPALIVE_INTERVAL_SECS, Some("s")),
+                    supports_env_expansion: false,
+                    supports_tilde_expansion: false,
+                    visible_when: None,
+                },
+                SettingsField {
+                    key: "keepaliveMaxCount".to_string(),
+                    label: "Max missed keepalives".to_string(),
+                    description: Some(
+                        "Consecutive unanswered keepalives before the session is dropped"
+                            .to_string(),
+                    ),
+                    help_text: Some(format!(
+                        "After this many keepalive probes go unanswered in a row, termiHub \
+                         tears the SSH session down and reports the link as lost. Combined \
+                         with the keepalive interval this bounds how long a dead link \
+                         lingers before detection (interval x count). Leave empty to use \
+                         the default ({DEFAULT_SSH_KEEPALIVE_MAX_COUNT})."
+                    )),
+                    field_type: FieldType::Number {
+                        min: Some(1.0),
+                        max: Some(100.0),
+                    },
+                    required: false,
+                    default: None,
+                    placeholder: default_placeholder(DEFAULT_SSH_KEEPALIVE_MAX_COUNT, None),
+                    supports_env_expansion: false,
+                    supports_tilde_expansion: false,
+                    visible_when: None,
+                },
+                SettingsField {
+                    help_text: Some(concat!(
+                        "These are requested over the SSH channel and, for reliability, ",
+                        "also applied by exporting them in the remote shell once it starts.\n\n",
+                        "The SSH server only honours the channel request for names listed in ",
+                        "its sshd `AcceptEnv` setting (which usually accepts little beyond ",
+                        "`LANG`/`LC_*`). The export fallback makes the variables take effect ",
+                        "regardless, so it is briefly visible in the terminal at connect time.",
+                    ).to_string()),
+                    ..shared_fields::environment_variables("env")
+                },
+                SettingsField {
+                    key: "initialCommand".to_string(),
+                    label: "Initial command".to_string(),
+                    description: Some("Command to run after the shell starts".to_string()),
+                    help_text: Some(concat!(
+                        "Runs once in the remote shell after the first connect, for example ",
+                        "`tmux attach` or `cd /srv`. termiHub waits for the shell's prompt ",
+                        "(after shell integration has been set up, when enabled) before ",
+                        "sending it.\n\n",
+                        "It does not run again after an automatic reconnect; use the ",
+                        "On-reconnect command for that. Leave empty to run nothing.",
+                    ).to_string()),
+                    field_type: FieldType::Text,
+                    required: false,
+                    default: None,
+                    placeholder: None,
+                    // Literal: the remote shell expands `$VAR` / `~` itself;
+                    // host-side expansion would resolve against the local machine.
+                    supports_env_expansion: false,
+                    supports_tilde_expansion: false,
+                    visible_when: None,
+                },
+                SettingsField {
+                    key: "shellIntegration".to_string(),
+                    label: "Command marks (shell hook)".to_string(),
+                    description: Some(
+                        "Type a small hook into the remote shell for command marks (OSC 133)"
+                            .to_string(),
+                    ),
+                    help_text: Some(concat!(
+                        "The file browser follows the remote shell's current directory ",
+                        "without this: termiHub reads it over a separate channel of the ",
+                        "same SSH connection, and nothing is typed into your shell. That ",
+                        "needs a Unix host with /proc (Linux) or lsof (macOS, BSD) and a ",
+                        "login shell other than PowerShell.\n\n",
+                        "On a Windows host (OpenSSH default shell cmd.exe, PowerShell or ",
+                        "Git Bash), and with a PowerShell login shell on any host, the file ",
+                        "browser follows cd only with this turned on: PowerShell's location ",
+                        "(Set-Location) is not the directory the operating system sees, and ",
+                        "Windows offers no safe way to read another shell's directory from ",
+                        "outside it. For cmd.exe the hook adds the marks to your PROMPT; ",
+                        "termiHub erases the typed line from the screen and clears it from ",
+                        "the console's command history (Alt+F7), so nothing else changes.\n\n",
+                        "Turn this on for command marks — jumping between prompts, ",
+                        "selecting or copying a command's output, and the success/failure ",
+                        "marker next to each finished command. termiHub first asks the ",
+                        "host which login shell it runs, then types a small hook into it ",
+                        "once the prompt is up and keeps it off the screen, but the hook ",
+                        "stays in the shell: it is in the shell's history, its functions ",
+                        "show up in `set`, and PROMPT_COMMAND / precmd and PS1 are extended ",
+                        "(bash also gets `shopt -s checkwinsize`). Without the hook, a ",
+                        "remote bash 3.2 whose startup files leave `checkwinsize` off ",
+                        "keeps its old width after a resize made while a command runs, ",
+                        "until the next resize at a prompt; local shells do not have ",
+                        "this problem. ",
+                        "On a Windows PowerShell host the hook's echo cannot be filtered ",
+                        "out, so the screen is cleared once after it, which also clears ",
+                        "the login banner. ",
+                        "On a PowerShell host the hook leaves one line of setup in ",
+                        "PowerShell's history per session: it is saved to PowerShell's ",
+                        "history file and comes back with the up arrow. PowerShell saves ",
+                        "a typed line before it runs, so the hook cannot keep itself out.\n\n",
+                        "Connections saved while this was on by default were switched off ",
+                        "once when you updated; turn it back on here if you want it.",
+                    ).to_string()),
+                    field_type: FieldType::Boolean,
+                    required: false,
+                    default: Some(serde_json::json!(false)),
+                    placeholder: None,
+                    supports_env_expansion: false,
+                    supports_tilde_expansion: false,
+                    visible_when: None,
+                },
+                SettingsField {
+                    key: crate::connection::AUTO_RECONNECT_KEY.to_string(),
+                    label: "Auto-reconnect".to_string(),
+                    description: Some(
+                        "Auto-reconnect a dropped link with backoff into the same tab"
+                            .to_string(),
+                    ),
+                    help_text: Some(concat!(
+                        "On by default. For flaky links (cellular, spotty Wi-Fi), termiHub ",
+                        "automatically re-establishes a dropped SSH connection with an ",
+                        "exponential backoff (up to 10 attempts, pauses of at most 30 s) ",
+                        "instead of showing the manual reconnect prompt. ",
+                        "It reattaches to the same tab and keeps the local scrollback visible ",
+                        "while it retries; a Cancel control lets you stop and browse the ",
+                        "scrollback.\n\n",
+                        "Without a remote agent, server-side shell state (running commands, a ",
+                        "half-typed line, the working directory) is NOT preserved — the ",
+                        "reconnect opens a fresh remote shell. Deploy an agent for full ",
+                        "session continuity.",
+                    ).to_string()),
+                    field_type: FieldType::Boolean,
+                    required: false,
+                    default: Some(serde_json::json!(
+                        crate::connection::AUTO_RECONNECT_DEFAULT
+                    )),
+                    placeholder: None,
+                    supports_env_expansion: false,
+                    supports_tilde_expansion: false,
+                    visible_when: None,
+                },
+                SettingsField {
+                    key: "onReconnectCommand".to_string(),
+                    label: "On-reconnect command".to_string(),
+                    description: Some(
+                        "Command to run once after an automatic reconnect"
+                            .to_string(),
+                    ),
+                    help_text: Some(concat!(
+                        "When auto-reconnect re-establishes a dropped SSH connection, ",
+                        "termiHub can run a single command in the fresh remote shell to help ",
+                        "you recover some server-side context — for example `tmux attach`, ",
+                        "`screen -r`, or `cd \"$LAST_DIR\"`.\n\n",
+                        "The command runs only after an *automatic* reconnect (never on the ",
+                        "first manual connect) and only while Auto-reconnect is enabled. ",
+                        "Leave empty to run nothing.",
+                    ).to_string()),
+                    field_type: FieldType::Text,
+                    required: false,
+                    default: None,
+                    placeholder: example_placeholder("tmux attach"),
+                    supports_env_expansion: false,
+                    supports_tilde_expansion: false,
+                    visible_when: Some(Condition {
+                        field: crate::connection::AUTO_RECONNECT_KEY.to_string(),
+                        equals: serde_json::json!(true),
+                        ..Default::default()
+                    }),
+                },
+            ],
+            proxy: Some(crate::connection::proxy_settings::proxy_settings_group()),
+            ..Default::default()
         }
+        .into_schema()
     }
 
     fn capabilities(&self) -> Capabilities {

@@ -13,7 +13,19 @@
 import { errorMessage } from "@/utils/errorMessage";
 
 /** What one editor's save came to. */
-export type EditorSaveResult = { saved: true } | { saved: false; reason: string };
+export type EditorSaveResult =
+  | { saved: true }
+  | {
+      saved: false;
+      reason: string;
+      /**
+       * Set when the save stopped to ask in the editor (#9254): the file
+       * changed on disk, or a sudo save wants the password. Resolves with what
+       * the save came to once that question is answered, so a close dialog
+       * steps aside while the question is up and its row shows the answer.
+       */
+      answered?: Promise<EditorSaveResult>;
+    };
 
 /** An editor's save: resolves once written, or says why it did not write. */
 export type EditorSave = () => Promise<EditorSaveResult>;
@@ -26,6 +38,18 @@ export const SAVE_NEEDS_FIELDS = "Fill in what it still needs in the editor firs
 
 /** Said when the editor's save ran but did not write; the editor shows why. */
 export const SAVE_FAILED = "Couldn't save. The editor says why.";
+
+/** Said when the editor's question was cancelled, so nothing was written. */
+export const SAVE_QUESTION_CANCELLED = "Not saved. The editor's question was cancelled.";
+
+/** Said when the editor reloaded the file from disk instead of saving it. */
+export const SAVE_RELOADED_INSTEAD = "Not saved. The editor reloaded the file from disk.";
+
+/** Said when the editor opened Compare instead of saving. */
+export const SAVE_COMPARING_INSTEAD = "Not saved. The editor compares the two versions.";
+
+/** Said when the editor saves a copy instead of the file. */
+export const SAVE_COPY_INSTEAD = "Not saved. The editor saves a copy instead.";
 
 const saves = new Map<string, EditorSave>();
 

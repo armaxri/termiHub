@@ -184,7 +184,6 @@ function stateMark(
   // A folder shared for now says so in every state (#8791), in its mark's tooltip.
   const says = [model.stateLabel, model.startsBy, model.reason, model.temporary];
   const said = says.filter(Boolean).join(" · ");
-  // Under its agent's line the agent says why once (#6888): the mark says the state.
   const reasonId = model.reason ? ids.reasonTestId : ids.statusTestId;
   switch (model.state) {
     case "error":
@@ -206,11 +205,9 @@ function stateMark(
       return <OnItsWayMark model={model} said={says} testId={ids.statusTestId} />;
     // One word each at rest (#8146); the sentence ("Waiting for agent · until
     // 14:32", "Unlinked · Its SSH connection was deleted.") is the mark's tooltip.
-    // Under its offline agent's line the line says "Offline" once (#8163).
+    // Under its offline agent's line too (#9279): every row says its state.
     case "notReachable":
-      return model.underOfflineAgent ? null : (
-        <TreeRowMark {...runStateMark("offline", ...says)} testId={reasonId} />
-      );
+      return <TreeRowMark {...runStateMark("offline", ...says)} testId={reasonId} />;
     case "waiting":
       return (
         <TreeRowMark {...wordMark("service.state.waiting", ...says)} testId={ids.statusTestId} />

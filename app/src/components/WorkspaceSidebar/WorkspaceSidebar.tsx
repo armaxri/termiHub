@@ -21,7 +21,7 @@ import { withImportExportEntry } from "@/components/Sidebar/ImportExportMenuEntr
 import { IMPORT_WORKSPACES_ANCHOR } from "@/components/Settings/settingsAnchors";
 import type { WorkspaceSummary } from "@/types/workspace";
 import { WORKSPACE_REORDER_TYPE, WorkspaceListItem } from "./WorkspaceListItem";
-import { useHeldImports } from "./useHeldImports";
+import { useWorkspaceRowFacts } from "./useWorkspaceRowFacts";
 import { useListMoves } from "@/hooks/useListReorder";
 import { ReorderList } from "@/components/ui/ReorderList";
 import { WorkspacesEmptyState } from "./WorkspacesEmptyState";
@@ -58,21 +58,24 @@ export function WorkspaceSidebar() {
     workspaces,
     workspaceSearchFields
   );
-  // Imported tabs that wait for confirmation keep their workspace marked (#8545).
-  const heldImports = useHeldImports(workspaces);
+  // Imported tabs that wait for confirmation keep their workspace marked
+  // (#8545), and so does a workspace that would open nothing (#9277).
+  const { held: heldImports, opensNothing } = useWorkspaceRowFacts(workspaces);
   const deleteWorkspace = useAppStore((s) => s.deleteWorkspaceFromBackend);
   const duplicateWorkspace = useAppStore((s) => s.duplicateWorkspaceInBackend);
   const openWorkspaceEditorTab = useAppStore((s) => s.openWorkspaceEditorTab);
   const requestLaunchWorkspace = useAppStore((s) => s.requestLaunchWorkspace);
   const launchInNewWindow = useAppStore((s) => s.launchWorkspaceInNewWindow);
   const launchingWorkspaceId = useAppStore((s) => s.launchingWorkspaceId);
+  // The launching workspace's name, for the other rows' reason (#9276).
+  const launchingName =
+    launchingWorkspaceId === null
+      ? null
+      : (workspaces.find((w) => w.id === launchingWorkspaceId)?.name ?? null);
   const tabGroups = useLayoutTabGroups();
-  // Whether there is a layout to save: offered first when empty (#6580).
-  const hasOpenTabs = tabGroups.some((g) =>
-    getAllLeaves(g.rootPanel).some((l) => l.tabs.length > 0)
-  );
   // Whether saving would keep a tab: a Settings tab alone is never saved (#8953),
-  // so it leaves "Save current layout" off too (#9152).
+  // so it leaves "Save current layout" off too, in the toolbar (#9152) and in
+  // the empty state (#9277).
   const hasSavableTabs = tabGroups.some((g) =>
     getAllLeaves(g.rootPanel).some((l) => l.tabs.some(isSavedInWorkspace))
   );
@@ -146,15 +149,16 @@ export function WorkspaceSidebar() {
 
   // Roving-tabindex keyboard navigation over the flat workspace list, matching
   // the Connections tree's arrow-key + Enter model. Enter launches the focused
-  // workspace (the same action as double-click), unless a launch is in flight.
-  // On the active workspace it shows its tabs, as its double-click (#9152).
+  // workspace (the same action as double-click); while a launch is in flight
+  // the store refuses it with a toast that says so (#9276). On the active
+  // workspace it shows its tabs, as its double-click (#9152).
   const activeWorkspaceId = activeWorkspace?.id;
   const handleActivate = useCallback(
     (workspace: WorkspaceSummary) => {
       if (workspace.id === activeWorkspaceId) handleShowTabs();
-      else if (launchingWorkspaceId === null) handleLaunch(workspace.id);
+      else handleLaunch(workspace.id);
     },
-    [activeWorkspaceId, launchingWorkspaceId, handleLaunch, handleShowTabs]
+    [activeWorkspaceId, handleLaunch, handleShowTabs]
   );
   // F2 and the row menu's Rename rename a workspace in place (#7908).
   const saveWorkspace = useAppStore((s) => s.saveWorkspaceToBackend);
@@ -265,7 +269,7 @@ export function WorkspaceSidebar() {
       />
       {workspaces.length === 0 ? (
         <WorkspacesEmptyState
-          hasOpenTabs={hasOpenTabs}
+          hasSavableTabs={hasSavableTabs}
           onNew={handleNew}
           onSaveCurrent={saveFlow.openSaveDialog}
         />
@@ -298,7 +302,9 @@ export function WorkspaceSidebar() {
                   rename={renaming.fieldFor(workspace.id, workspace.name)}
                   onDuplicate={handleDuplicate}
                   onDelete={handleDelete}
-                  launchDisabled={launchingWorkspaceId !== null}
+                  launchingName={launchingName}
+                  launching={workspace.id === launchingWorkspaceId}
+                  opensNothing={opensNothing[workspace.id] ?? null}
                   active={workspace.id === activeWorkspace?.id}
                   changed={workspace.id === activeWorkspace?.id && activeChange === "changed"}
                   revertable={activeChange !== "unchanged"}

@@ -1771,7 +1771,7 @@ const en = {
   "monitor.alert.down": "{name} is down: {detail}",
   "monitor.alert.recovered": "{name} is up again: {detail}",
   "monitor.alert.noResponse": "no response",
-  "monitor.alert.open": "Open",
+  "monitor.alert.open": "Show monitor",
   "monitor.alert.badge.one": "{count} monitor down",
   "monitor.alert.badge.other": "{count} monitors down",
   "hostAlert.disk": "{host}: disk {value}% full",
@@ -2220,6 +2220,20 @@ const en = {
   "workspace.openInNewWindow": "Open in new window",
   "workspace.palette.newWindow": "{key}: new window",
   "workspace.saveCurrent.empty": "Open a tab first: an empty layout has nothing to launch",
+  // A workspace launch on its way (#9276): its row's mark, the status bar, the toast.
+  "workspace.state.launching": "Launching",
+  "workspace.launching": "Launching {name}…",
+  "workspace.launching.wait": "Wait for {name} to finish launching",
+  "workspace.launching.ignored": "{name} is still launching",
+  "workspace.launching.ignoredDetail": "termiHub opens one workspace at a time.",
+  // A workspace that opens nothing (#9277): why, and the way to fix it.
+  "workspace.noTabs.title": "Workspace {name} had no launchable tabs",
+  "workspace.noTabs.empty": "It has no tabs.",
+  "workspace.noTabs.deletedOne": "Its connection was deleted.",
+  "workspace.noTabs.deletedMany": "Its {count} connections were deleted.",
+  "workspace.noTabs.edit": "Edit workspace",
+  "workspace.opensNothing.empty": "Opens nothing: it has no tabs",
+  "workspace.opensNothing.deleted": "Opens nothing: its connections were deleted",
   // The workspace editor's layout designer (#8544).
   "workspace.layout.sideBySide": "Side by side",
   "workspace.layout.stacked": "Stacked",
@@ -2290,6 +2304,8 @@ const en = {
   "plugin.mark.crashed": "Crashed",
   "plugin.menu.switchOn": "Switch on",
   "plugin.menu.switchOff": "Switch off",
+  // A plugin row's update item, as an agent's Update agent… (#9307).
+  "plugin.menu.updateTo": "Update to v{version}…",
   "plugin.toggle.on": "Switch on {name}",
   "plugin.confirm.switchOff": "Switch off {name}?",
   // A plugin row's update mark and tooltip line (#6901, #7160, #8147).
@@ -2911,6 +2927,16 @@ const en = {
   "transfer.failed.kept.note": "{size} kept to resume. Remove discards it.",
   "transfer.failed.kept.diskFull.note":
     "Free space, then Retry, or Remove to discard the {size} kept.",
+  // Removing a failed download that keeps a large partial asks first (#9200).
+  "transfer.discardPartial.title": "Discard the partial download?",
+  "transfer.discardPartial.remove.message":
+    "{name} kept {size} to resume. Removing it discards those bytes, and Retry would start over.",
+  "transfer.discardPartial.remove.confirm": "Remove and discard",
+  "transfer.discardPartial.clear.message.one":
+    "1 failed download kept {size} to resume. Clearing it discards those bytes, and Retry would start over.",
+  "transfer.discardPartial.clear.message":
+    "{count} failed downloads kept {size} to resume. Clearing them discards those bytes, and Retry would start over.",
+  "transfer.discardPartial.clear.confirm": "Clear and discard",
   // Remote entries whose name is not one safe path component (#7293): a copy
   // skips them instead of writing outside the chosen folder.
   "transfer.unsafeName.skipped.title.one": "Couldn't copy “{name}”",

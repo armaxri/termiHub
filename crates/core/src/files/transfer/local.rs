@@ -64,8 +64,8 @@ use crate::files::raw_path::{address_of, display_path};
 use super::attempt::{
     apply_resume_gate, close_writer, drive_transfer, emit, guard_stall, local_fingerprint,
     local_fs_path, local_partial_size, map_copy_outcome, open_local_dest, open_local_read,
-    rehydrate_start_offset, settle_attempt, stop_reason, AttemptOutcome, AttemptsResult,
-    ProgressReporter, ResumeCursor, StopReason, STALL_TIMEOUT,
+    refuse_short_local_space, rehydrate_start_offset, settle_attempt, stop_reason, AttemptOutcome,
+    AttemptsResult, ProgressReporter, ResumeCursor, StopReason, STALL_TIMEOUT,
 };
 use super::failure::{AttemptFailure, TransferFailure, TransferSide};
 use super::registry::{TransferHandle, TransferRegistry};
@@ -345,6 +345,20 @@ async fn run_attempts(
         attempt += 1;
         handle.set_attempt(attempt);
         gate_resume(src, part, cursor, handle, sink).await;
+        // A copy that cannot fit on its disk fails before it writes a byte
+        // (#9200).
+        if let Some(outcome) = refuse_short_local_space(
+            Some(part.to_path_buf()),
+            cursor,
+            handle,
+            sink,
+            attempt,
+            BACKEND,
+        )
+        .await
+        {
+            return outcome;
+        }
         let result = run_one(src, part, dest, cursor, handle, sink).await;
         if let Some(outcome) =
             settle_attempt(result, cursor, &mut attempt, handle, sink, BACKEND, "disk").await
@@ -766,6 +780,58 @@ mod tests {
         run_local_transfer(s(&src), s(&dest), handle, reg, sink, 1000).await;
 
         assert_eq!(std::fs::read(&dest).expect("read"), data);
+    }
+
+    /// A copy larger than its disk's free space fails at once with the typed
+    /// `disk_full` on the local side, before a byte is written (#9200). The
+    /// source is a sparse file, so it claims more than any disk holds while
+    /// taking no space; Unix only, as NTFS reserves a file's length.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn executor_refuses_a_copy_that_cannot_fit_with_disk_full() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let src = dir.path().join("huge.bin");
+        // 15 TiB: within ext4's and APFS's largest file, past any free space.
+        std::fs::File::create(&src)
+            .and_then(|f| f.set_len(15 << 40))
+            .expect("sparse source");
+        let dest = dir.path().join("dst.bin");
+        let reg = TransferRegistry::new();
+        let handle = enqueue(&reg, "full-1", &s(&dest), 0);
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let rec = events.clone();
+        let sink: ProgressSink = Arc::new(move |p: &TransferProgress| {
+            rec.lock()
+                .expect("lock")
+                .push((p.phase, p.code, p.side, p.attempt));
+        });
+        let task = tokio::spawn(run_local_transfer(
+            s(&src),
+            s(&dest),
+            handle.clone(),
+            reg.clone(),
+            sink,
+            0,
+        ));
+        wait_for(|| handle.state().tag() == TransferStateTag::Failed).await;
+        // A failed transfer waits for a manual retry; cancel ends it.
+        assert!(reg.cancel("full-1"));
+        task.await.expect("join");
+
+        let events = events.lock().expect("lock").clone();
+        let failures: Vec<_> = events.iter().filter(|e| e.1.is_some()).collect();
+        assert_eq!(
+            failures,
+            [&(
+                TransferPhase::Error,
+                Some("disk_full"),
+                Some(TransferSide::Local),
+                1
+            )],
+            "{events:?}"
+        );
+        assert!(!partial_path(&s(&dest), "full-1").exists(), "no partial");
+        assert!(!dest.exists());
     }
 
     #[tokio::test]

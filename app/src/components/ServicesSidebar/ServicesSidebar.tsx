@@ -50,7 +50,10 @@ import {
 } from "@/utils/serviceModel";
 import {
   activeFilter,
+  agentGroupId,
+  agentOfGroupId,
   serviceRowKey,
+  serviceRowLevel,
   serviceRows,
   serviceSearchFields,
   standaloneServiceNames,
@@ -79,6 +82,21 @@ import "./ServicesSidebar.css";
 
 /** Prefix of a Services group's id in the sidebar sections store. */
 const GROUP_SECTION = "services.group.";
+/** Prefix of an offline agent's section in the sidebar sections store (#9279). */
+const AGENT_SECTION = "services.agent.";
+
+/** The sidebar sections key of a Services group or agent section, by its row id. */
+export function serviceSectionKey(id: string): string {
+  const agentId = agentOfGroupId(id);
+  return agentId === undefined ? `${GROUP_SECTION}${id}` : `${AGENT_SECTION}${agentId}`;
+}
+
+/** The row id of a sidebar sections key of Services, else none. */
+function serviceGroupIdOf(key: string): string | undefined {
+  if (key.startsWith(GROUP_SECTION)) return key.slice(GROUP_SECTION.length);
+  if (key.startsWith(AGENT_SECTION)) return agentGroupId(key.slice(AGENT_SECTION.length));
+  return undefined;
+}
 
 /**
  * The Services sidebar (#6028): every SSH tunnel and file server in one list, to
@@ -86,7 +104,8 @@ const GROUP_SECTION = "services.group.";
  * servers' sidebar.
  *
  * Two groups in a fixed order; in each the rows that need a look come first, and
- * those of an offline agent stand under one line of it. While the pointer or the
+ * those of an offline agent stand under one line of it at the group's end, which
+ * opens and closes as a group does (#9279). While the pointer or the
  * focus is in the list, no row changes its place.
  */
 export function ServicesSidebar() {
@@ -115,20 +134,22 @@ export function ServicesSidebar() {
   const tunnelActions = useTunnelActions(modelOf, lifecycle.request);
   const serverActions = useFileServerActions(modelOf, lifecycle.request);
 
-  // Which groups are closed lives in the one sidebar sections store (#7904).
+  // Which groups and agent sections are closed lives in the one sidebar
+  // sections store (#7904, #9279).
   const choices = useSidebarSections((s) => s.choices);
   const setSectionOpen = useSidebarSections((s) => s.setOpen);
   const closed = useMemo(
     () =>
       new Set(
-        Object.entries(choices)
-          .filter(([key, choice]) => key.startsWith(GROUP_SECTION) && !choice.open)
-          .map(([key]) => key.slice(GROUP_SECTION.length))
+        Object.entries(choices).flatMap(([key, choice]) => {
+          const id = choice.open ? undefined : serviceGroupIdOf(key);
+          return id === undefined ? [] : [id];
+        })
       ),
     [choices]
   );
   const toggleGroup = useCallback(
-    (id: string) => setSectionOpen(`${GROUP_SECTION}${id}`, closed.has(id)),
+    (id: string) => setSectionOpen(serviceSectionKey(id), closed.has(id)),
     [closed, setSectionOpen]
   );
   const [query, setQuery] = useState("");
@@ -447,15 +468,16 @@ export function ServicesSidebar() {
                       <AgentHeader
                         key={key}
                         row={row}
+                        onToggle={() => toggleGroup(row.id)}
                         onConnect={async () => {
                           await connectAgent(row.agentId);
                         }}
                         onKeepAll={keepAll}
-                        rowProps={{ ref, ...item }}
+                        rowProps={{ ref, ...item, "aria-level": 2 }}
                       />
                     );
                   case "service": {
-                    const level = row.entry.parentId !== undefined ? 3 : 2;
+                    const level = serviceRowLevel(row);
                     const { kind, id, name } = row.entry.model;
                     const props = {
                       rowProps: { ...nav.getRowProps(index), "aria-level": level },
@@ -712,25 +734,37 @@ function agentCount(count: number): string {
 
 interface AgentHeaderProps {
   row: AgentRow;
+  /** Open or close its section (#9279). */
+  onToggle: () => void;
   onConnect: () => void | Promise<void>;
   onKeepAll: (models: readonly ServiceModel[]) => void | Promise<void>;
   /** The list's roving props for the line (ref included). */
   rowProps: TreeListRowRoving;
 }
 
+/** Keys that open or close an agent's section: the tree's ArrowRight and ArrowLeft. */
+function agentToggleKey(e: React.KeyboardEvent, open: boolean): boolean {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return false;
+  return (e.key === "ArrowLeft" && open) || (e.key === "ArrowRight" && !open);
+}
+
 /**
- * The line of an offline agent (#6888), on the shared tree row (#8147): its
- * icon, its name and the one "Offline" mark, with Connect agent as its hover
- * action, as Connect is on a connection. How many services it has and what
- * they do while it is gone are its tooltip; Connect agent and Keep all running
- * are its menu. Enter connects it.
+ * The line of an offline agent (#6888) inside its group (#9279), on the shared
+ * tree row (#8147) as an agent in Connections: the chevron, its icon, its name
+ * and the one "Offline" mark, with Connect agent as its hover action, as
+ * Connect is on a connection. A click, Space and the arrow keys open and close
+ * its section, which stays as the user left it. How many services it has and
+ * what they do while it is gone are its tooltip; Connect agent and Keep all
+ * running are its menu. Enter connects it.
  */
-function AgentHeader({ row, onConnect, onKeepAll, rowProps }: AgentHeaderProps) {
+function AgentHeader({ row, onToggle, onConnect, onKeepAll, rowProps }: AgentHeaderProps) {
   // Not the part of a chained tunnel that runs here.
   const own = row.models.filter((model) => offlineAgentOf(model) === row.agentId);
   // Said once, for all of them.
   const pending = own.length > 0 && own.every((model) => model.state === "stopping");
   const id = row.agentId;
+  // An agent stands in each group it has services in: its test ids name the group.
+  const testKey = `${row.kind}-${id}`;
   const offline = t("service.agent.offline");
   const mark = wordMark("treeRow.mark.offline", agentCount(own.length));
   const connectLabel = t("service.next.connectAgent");
@@ -741,14 +775,14 @@ function AgentHeader({ row, onConnect, onKeepAll, rowProps }: AgentHeaderProps) 
         icon={<Play size={ICON_SIZE.sm} />}
         shortcut={localKeyShortcut("listRow", "activate")}
         onSelect={connect}
-        data-testid={`service-agent-menu-connect-${id}`}
+        data-testid={`service-agent-menu-connect-${testKey}`}
       >
         {connectLabel}
       </MenuItem>
       {pending && (
         <MenuItem
           onSelect={() => fireAndForget(Promise.resolve(onKeepAll(own)), `keep services ${id}`)}
-          data-testid={`service-agent-keep-${id}`}
+          data-testid={`service-agent-keep-${testKey}`}
         >
           {t("service.agent.keepAll")}
         </MenuItem>
@@ -759,9 +793,17 @@ function AgentHeader({ row, onConnect, onKeepAll, rowProps }: AgentHeaderProps) 
     <TreeListRow
       menu={menu}
       name={row.name}
-      // The icon and size of the same agent in Connections (#8163).
+      // The icon and size of the same agent in Connections (#8163), and its chevron (#9279).
       icon={<Server size={ICON_SIZE.sm} aria-hidden="true" />}
-      mark={<TreeRowMark {...mark} testId={`service-agent-count-${id}`} />}
+      expanded={row.open}
+      onClick={onToggle}
+      onKeyDown={(e) => {
+        if (!agentToggleKey(e, row.open)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (!e.repeat) onToggle();
+      }}
+      mark={<TreeRowMark {...mark} testId={`service-agent-count-${testKey}`} />}
       action={
         <Tooltip content={connectLabel} side="top">
           <Button
@@ -773,7 +815,7 @@ function AgentHeader({ row, onConnect, onKeepAll, rowProps }: AgentHeaderProps) 
             // Pointer-only, as a connection's Connect: Enter and the menu reach it.
             aria-hidden="true"
             tabIndex={-1}
-            data-testid={`service-agent-connect-${id}`}
+            data-testid={`service-agent-connect-${testKey}`}
             icon={<Play size={ROW_ACTION_ICON_SIZE} />}
             onClick={(e) => {
               e.stopPropagation();
@@ -790,8 +832,8 @@ function AgentHeader({ row, onConnect, onKeepAll, rowProps }: AgentHeaderProps) 
       onDoubleClick={connect}
       contextLabel={tf("rowMenu.more", { name: row.name })}
       className="services-sidebar__agent"
-      testId={`service-agent-${id}`}
-      moreTestId={`service-agent-more-${id}`}
+      testId={`service-agent-${testKey}`}
+      moreTestId={`service-agent-more-${testKey}`}
     />
   );
 }

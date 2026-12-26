@@ -277,8 +277,9 @@ flowchart LR
   colours are the user's and do not follow the theme.
 - **Custom themes** (`customThemes.ts`) name a base theme and override only the colours they
   change; the rest is inherited. Import and export (`themeIO.ts`) use JSON marked
-  `"$schema": "termihub-theme-v1"` and suffix a clashing name; a deleted active theme falls back
-  to Dark.
+  `"$schema": "termihub-theme-v1"` for one theme, or `"termihub-themes-v1"` with a `themes` list
+  for several (picked in the shared export picker), and suffix a clashing name; a deleted active
+  theme falls back to Dark.
 - The high-contrast themes also set `data-contrast="high"` (stronger chrome from
   `app/src/styles/high-contrast.css`) and raise the terminal's `minimumContrastRatio` floor from 3:1 to
   7:1, the same floor the Accessibility ▸ Stronger terminal contrast setting applies

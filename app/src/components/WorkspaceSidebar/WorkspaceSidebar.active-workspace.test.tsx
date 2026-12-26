@@ -146,7 +146,7 @@ describe("findActiveWorkspace", () => {
   });
 
   it("puts the active line first in the row tooltip", () => {
-    const active = workspaceRowTooltip(WORKSPACES[0], true);
+    const active = workspaceRowTooltip(WORKSPACES[0], { active: true });
     expect(active[0]).toBe("Active: the open tabs come from this workspace");
     expect(active[active.length - 1]).toBe("Opens 3 tabs");
     expect(workspaceRowTooltip(WORKSPACES[0])).toEqual(active.slice(1));
@@ -221,7 +221,7 @@ describe("WorkspaceSidebar — Update <name> (#6523)", () => {
     // The Workspaces list is not on screen: the shared save toast confirms (#8953).
     expect(toastSuccess).toHaveBeenCalledWith(
       "Saved workspace “sshtest” · 3 tabs",
-      expect.objectContaining({ action: expect.objectContaining({ label: "Show" }) })
+      expect.objectContaining({ link: expect.objectContaining({ label: "Show" }) })
     );
   });
 

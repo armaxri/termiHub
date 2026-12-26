@@ -16,6 +16,8 @@ export const FILE_BROWSER_MOUNT: CommandHandlers = {
   session_has_exec_capability: () => false,
   session_file_capabilities: () => ({ permissions: false, owner: false, symlink: false }),
   session_supports_transfer_queue: () => false,
+  // An upload's replace preview (#9214): the backend cannot tell.
+  session_upload_replace_preview: () => "unknown",
   // Its folder, stat'ed for whether it may be written to.
   session_stat: ({ path }) => ({
     name: path.split("/").pop() || path,
