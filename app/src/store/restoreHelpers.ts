@@ -111,11 +111,17 @@ export async function probeRestorePromptReachability(
     setState({
       restorePrompt: {
         ...prompt,
-        tabs: prompt.tabs.map((tab, i) => ({
-          ...tab,
-          reachability: results[i]?.reachability ?? "unknown",
-          unreachableReason: results[i]?.reason,
-        })),
+        tabs: prompt.tabs.map((tab, i) =>
+          // The summary already marked it (its saved connection was deleted,
+          // #8957): no probe result can make that tab openable.
+          tab.reachability === "unreachable"
+            ? tab
+            : {
+                ...tab,
+                reachability: results[i]?.reachability ?? "unknown",
+                unreachableReason: results[i]?.reason,
+              }
+        ),
       },
     });
   } catch (err) {

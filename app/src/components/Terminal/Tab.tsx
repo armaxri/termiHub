@@ -79,12 +79,16 @@ import { takenOverTabLabel, takenOverTabTooltip } from "./takenOverCopy";
 export function nonTerminalTabIcon(
   contentType: TerminalTab["contentType"],
   networkTool?: NonNullable<TerminalTab["networkDiagnosticMeta"]>["tool"],
-  serviceKind?: ServiceKindType
+  serviceKind?: ServiceKindType,
+  deletedConnection = false
 ): LucideIcon | null {
   // Every tool tab gets its own icon, never the terminal's `>_` (#6479).
   if (contentType === "network-diagnostic") return networkToolIcon(networkTool);
   if (contentType === "workspace-editor") return LayoutGrid;
-  if (contentType === "agent-error") return ServerCrash;
+  // A deleted saved connection's placeholder (#8957) shows the broken link.
+  if (contentType === "agent-error") {
+    return deletedConnection ? MEANING_ICONS.connectionGone : ServerCrash;
+  }
   return contentType === "settings"
     ? SettingsIcon
     : contentType === "log-viewer"
@@ -379,7 +383,8 @@ export function Tab({
   const NonTerminalIcon = nonTerminalTabIcon(
     tab.contentType,
     tab.networkDiagnosticMeta?.tool,
-    serviceKind
+    serviceKind,
+    !!tab.agentErrorMeta?.deletedConnection
   );
   const isTerminalTab = tab.contentType === "terminal";
   // A text size override (#8835): its Reset item and the tab's size badge.

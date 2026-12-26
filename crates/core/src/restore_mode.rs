@@ -276,9 +276,10 @@ pub struct RestoreTabTarget {
 
 /// A single restorable tab, described for the restore dialog.
 ///
-/// `reachability` / `unreachable_reason` are set asynchronously by the probe,
-/// never by [`summarize_last_session`], so they are absent in this port's output
-/// (matching the TS summary output shape exactly).
+/// `reachability` / `unreachable_reason` are set asynchronously by the probe.
+/// [`summarize_last_session`] sets them only for a tab whose saved connection
+/// was deleted (#8957): it is `unreachable` with the reason
+/// [`CONNECTION_DELETED_REASON`], so the dialog lists it unticked.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
@@ -313,6 +314,20 @@ pub struct RestoreTabInfo {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub window_id: Option<String>,
+}
+
+/// The restore dialog's reason for a tab whose saved connection was deleted (#8957).
+pub const CONNECTION_DELETED_REASON: &str = "connection deleted";
+
+/// Whether a stored tab references a saved connection that no longer exists and
+/// has nothing else to open (#8957): restored, it becomes a placeholder.
+fn connection_deleted(tab: &WorkspaceTabDef, connections: &[SavedConnection]) -> bool {
+    tab.agent_ref.is_none()
+        && tab.inline_config.is_none()
+        && tab
+            .connection_ref
+            .as_ref()
+            .is_some_and(|id| !connections.iter().any(|c| &c.id == id))
 }
 
 /// Summary of a stored last session for the restore dialog.
@@ -551,12 +566,13 @@ pub fn summarize_last_session(
                     .filter(|s| !s.is_empty())
                     .map(str::to_string)
                     .unwrap_or_else(|| tab_fallback_title(tab));
+                let deleted = connection_deleted(tab, connections);
                 tabs.push(RestoreTabInfo {
                     title,
                     type_label: tab_type_label(tab),
                     target: Some(derive_tab_target(tab, connections)),
-                    reachability: None,
-                    unreachable_reason: None,
+                    reachability: deleted.then(|| "unreachable".to_string()),
+                    unreachable_reason: deleted.then(|| CONNECTION_DELETED_REASON.to_string()),
                     reattaches: tab.background_session,
                     window_id: group.window_id.clone(),
                 });
