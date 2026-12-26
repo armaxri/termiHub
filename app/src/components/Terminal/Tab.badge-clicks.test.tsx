@@ -5,7 +5,7 @@
  * on the click itself; the action in the menu still does, and a text size
  * reset offers Undo.
  */
-import { describe, it, expect, afterEach, vi } from "vitest";
+import { describe, it, expect, afterEach, vi, type Mock } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { Tab } from "./Tab";
@@ -52,19 +52,21 @@ const running: RunningAutomationInfo = {
 
 let root: Root | null = null;
 
+type Handler = Mock<() => void>;
+
 interface Handlers {
-  onActivate: ReturnType<typeof vi.fn>;
-  onStopRecording: ReturnType<typeof vi.fn>;
-  onStopLogging: ReturnType<typeof vi.fn>;
-  onStopAutomation: ReturnType<typeof vi.fn>;
+  onActivate: Handler;
+  onStopRecording: Handler;
+  onStopLogging: Handler;
+  onStopAutomation: Handler;
 }
 
 function renderTab(): Handlers {
   const h: Handlers = {
-    onActivate: vi.fn(),
-    onStopRecording: vi.fn(),
-    onStopLogging: vi.fn(),
-    onStopAutomation: vi.fn(),
+    onActivate: vi.fn<() => void>(),
+    onStopRecording: vi.fn<() => void>(),
+    onStopLogging: vi.fn<() => void>(),
+    onStopAutomation: vi.fn<() => void>(),
   };
   root = createRoot(document.body.appendChild(document.createElement("div")));
   act(() => {
