@@ -1,13 +1,10 @@
 import { t } from "@/i18n/catalog";
 import { useEffect, useMemo, useState } from "react";
-import {
-  chooseCredentialStorageForSave,
-  credentialStorageNeedsChoice,
-} from "@/utils/credentialStorageChoice";
-import { credentialStorageChosenText } from "@/utils/credentialStorageCopy";
+import { saveAfterStorageChoice } from "@/utils/credentialStorageChoice";
+import { SaveSecretRow, useSaveSecretRowState } from "@/components/PasswordPrompt/SaveSecretRow";
+import { openCredentialStorageSetup } from "@/components/CredentialStorage/openCredentialStorageSetup";
 import {
   Button,
-  Checkbox,
   Field,
   Input,
   Modal,
@@ -19,7 +16,6 @@ import {
 import { IconPickerDialog } from "@/components/ConnectionEditor/IconPickerDialog";
 import { IconByName } from "@/utils/connectionIcons";
 import { storeCredential } from "@/services/api";
-import { useAppStore } from "@/store/appStore";
 import type { ConnectionFolder, SavedConnection } from "@/types/connection";
 import type { ConnectionConfig } from "@/types/terminal";
 import type { SessionHistoryEntry } from "@/types/sessionHistory";
@@ -77,9 +73,15 @@ interface SaveAsConnectionDialogProps {
  * Promotion dialog: pre-fills name, folder, icon and the connection parameters
  * (host/port/username/auth) from a history entry, lets the user edit them, and
  * on save creates a normal saved connection (the history entry is retained and
- * flagged as promoted). When "Save password to credential store" is ticked and
- * a password is entered, the secret is written to the credential store before
- * the connection itself is persisted.
+ * flagged as promoted). When "Save password" is ticked and a password is
+ * entered, the secret is written to the credential store once the connection
+ * itself is saved.
+ *
+ * The save control is the prompts' shared {@link SaveSecretRow} (#9016; same
+ * look = same implementation): live while a store is active or not chosen
+ * yet, a "Passwords aren't saved. Turn on saving…" line while storage is off
+ * by choice. A tick with no store chosen only ticks; where to store is asked
+ * once the connection is saved (#5867).
  */
 export function SaveAsConnectionDialog({
   entry,
@@ -87,19 +89,14 @@ export function SaveAsConnectionDialog({
   onOpenChange,
   onSave,
 }: SaveAsConnectionDialogProps) {
-  const credentialStoreStatus = useAppStore((s) => s.credentialStoreStatus);
-  const credentialStoreActive =
-    credentialStoreStatus != null && credentialStoreStatus.mode !== "none";
-  // No storage choice yet (#5187): ticking the box asks where to store first.
-  const needsStorageChoice = credentialStorageNeedsChoice(credentialStoreStatus);
+  // Active store, no choice yet, or storage off by choice: the shared row.
+  const saveRowState = useSaveSecretRowState();
+  const { saveable } = saveRowState;
 
   const [name, setName] = useState("");
   const [folderId, setFolderId] = useState(NO_FOLDER);
   const [icon, setIcon] = useState<string | undefined>(undefined);
   const [iconPickerOpen, setIconPickerOpen] = useState(false);
-  // The store the chooser just set up from the save box (#5825), named under
-  // it in place of a toast.
-  const [storageChosenNote, setStorageChosenNote] = useState<string | null>(null);
   const [host, setHost] = useState("");
   const [port, setPort] = useState<number | "">("");
   const [username, setUsername] = useState("");
@@ -150,7 +147,8 @@ export function SaveAsConnectionDialog({
     if (showPort && port !== "") newInner.port = port;
     if (showUsername) newInner.username = username.trim();
     if (showAuth) newInner.authMethod = authMethod;
-    if (savePassword) newInner.savePassword = true;
+    const keepSecret = saveable && savePassword;
+    if (keepSecret) newInner.savePassword = true;
 
     const config: ConnectionConfig = { ...entry.config, config: newInner };
     const connection: SavedConnection = {
@@ -161,21 +159,22 @@ export function SaveAsConnectionDialog({
       icon,
     };
 
-    // Persist the entered secret before writing the connection so a store
-    // failure aborts the save rather than orphaning a connection whose
-    // password never made it to the credential store.
-    if (savePassword && credentialStoreActive && password.trim() !== "") {
-      const credentialType = authMethod === "key" ? "key_passphrase" : "password";
-      try {
-        await storeCredential(connection.id, credentialType, password);
-      } catch (err) {
-        toast.failure({ title: `Couldn't save password`, reason: err });
-        return;
-      }
-    }
-
     await onSave(connection, entry.dedupKey);
     onOpenChange(false);
+
+    // The secret is kept once the connection is saved; with no storage chosen
+    // yet, this is when termiHub asks where to keep it (#5867, #9016). A store
+    // failure leaves the connection saved: its next connect asks again.
+    if (keepSecret && password.trim() !== "") {
+      const credentialType = authMethod === "key" ? "key_passphrase" : "password";
+      try {
+        await saveAfterStorageChoice(() =>
+          storeCredential(connection.id, credentialType, password)
+        );
+      } catch (err) {
+        toast.failure({ title: `Couldn't save password`, reason: err });
+      }
+    }
   };
 
   return (
@@ -284,34 +283,20 @@ export function SaveAsConnectionDialog({
       </fieldset>
 
       <div className="recent-sessions__save-password">
-        <label className="recent-sessions__save-password-toggle">
-          <Checkbox
-            checked={savePassword && credentialStoreActive}
-            onCheckedChange={(checked) => {
-              if (credentialStoreActive) {
-                setSavePassword(checked);
-              } else if (checked && needsStorageChoice) {
-                void chooseCredentialStorageForSave().then(({ active, chosen }) => {
-                  if (active) setSavePassword(true);
-                  setStorageChosenNote(chosen ? credentialStorageChosenText(chosen) : null);
-                });
-              }
-            }}
-            disabled={!credentialStoreActive && !needsStorageChoice}
-            data-testid="save-as-connection-save-password"
-          />
-          <span>{t("savedPasswords.saveAsConnection.label")}</span>
-        </label>
-        {savePassword && credentialStoreActive && storageChosenNote && (
-          <span
-            className="recent-sessions__save-password-hint"
-            role="status"
-            data-testid="save-as-connection-storage-chosen"
-          >
-            {storageChosenNote}
-          </span>
-        )}
-        {savePassword && credentialStoreActive && (
+        <SaveSecretRow
+          state={saveRowState}
+          checked={savePassword}
+          onCheckedChange={setSavePassword}
+          secretNoun="password"
+          label={t("savedPasswords.saveAsConnection.label")}
+          hint={t("savedPasswords.saveAsConnection.hint")}
+          onTurnOnSaving={() => {
+            onOpenChange(false);
+            openCredentialStorageSetup();
+          }}
+          testIdPrefix="save-as-connection"
+        />
+        {saveable && savePassword && (
           <SecretField
             label="Password"
             id="save-as-connection-password"
@@ -319,11 +304,6 @@ export function SaveAsConnectionDialog({
             onChange={(e) => setPassword(e.target.value)}
             data-testid="save-as-connection-password"
           />
-        )}
-        {!credentialStoreActive && !needsStorageChoice && (
-          <span className="recent-sessions__save-password-hint">
-            {t("savedPasswords.saveAsConnection.storageOff")}
-          </span>
         )}
       </div>
 
