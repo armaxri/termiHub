@@ -49,7 +49,7 @@ function listing(
   rankedBy: ProcessListing["rankedBy"] = "cpu",
   queryApplied = true
 ): ProcessListing {
-  return { processes, rankedBy, limit: 50, queryApplied };
+  return { processes, rankedBy, limit: 50, queryApplied, cpuIsAverage: false };
 }
 
 let container: HTMLDivElement;
