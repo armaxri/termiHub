@@ -1,11 +1,12 @@
 /**
  * The actions beside a failed Test's result line in the connection editor
- * (#6645): a "Go to <field>" step that focuses the field the failure points
- * at, and a "Details" disclosure holding the hint and the backend's own words.
+ * (#6645): a "Go to <field>" link that focuses the field the failure points
+ * at, in the Still-needed links' look (#9104), and a "Details" disclosure holding the hint and the backend's own words.
  * The disclosure opens above the footer, so the footer row keeps its height.
  */
 import { Copy } from "lucide-react";
 import { Button, Disclosure } from "@/components/ui";
+import { FieldLink } from "@/components/ui/FieldLink";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { CommandBlock, copyError } from "@/components/Terminal/ConnectFailure";
 import { t } from "@/i18n/catalog";
@@ -27,14 +28,9 @@ export function TestFailureActions({ failure, fieldLabel, onGoToField }: TestFai
   return (
     <div className="connection-editor__test-failure" data-testid="connection-editor-test-failure">
       {fieldLabel !== null && (
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={onGoToField}
-          data-testid="connection-editor-test-fix"
-        >
+        <FieldLink onGoToField={onGoToField} testId="connection-editor-test-fix">
           {`Go to ${fieldLabel}`}
-        </Button>
+        </FieldLink>
       )}
       {hasDetails && (
         <Disclosure

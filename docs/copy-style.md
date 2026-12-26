@@ -101,6 +101,13 @@ Inside an open dialog, success and info messages show in the dialog's own status
 result with no other on-screen state shows in an `InlineStatus` line beside its button (the
 connection editor's "Reached web — Nothing was saved.").
 
+A Test's success line claims exactly what the Test checked, by one rule for every connection type
+(`testVerified` in `testResultCopy.ts`): "Signed in as builder on win:3389" when it signed in (SSH,
+VNC, RDP with CredSSP), "Reached console:23 · sign-in not checked" when the connection signs in but
+the Test ended before the server's verdict (telnet auto-login, RDP in TLS mode), and "Reached
+switch-1:23" when there is no sign-in. A failure's "Go to Port" is the same field link as the "Still
+needed:" names.
+
 Opening a dialog dismisses the success and info confirmations still showing: old feedback never sits
 beside a new decision. Undo offers (any toast with a button) are not lost that way
 ([#5914](https://github.com/armaxri/termiHub/issues/5914)): they hide while the dialog is open and

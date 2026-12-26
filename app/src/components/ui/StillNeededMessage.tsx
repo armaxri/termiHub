@@ -1,5 +1,7 @@
 import { Fragment } from "react";
 
+import { FieldLink } from "./FieldLink";
+
 import {
   STILL_NEEDED_PART_SEPARATOR,
   stillNeededFrame,
@@ -53,14 +55,12 @@ export function StillNeededMessage({
             {part.fields.map((field, i) => (
               <Fragment key={field.key}>
                 {i > 0 && ", "}
-                <button
-                  type="button"
-                  className="ui-still-needed__link"
-                  onClick={() => onGoToField(field.key)}
-                  data-testid={`${testIdPrefix}${field.key}`}
+                <FieldLink
+                  onGoToField={() => onGoToField(field.key)}
+                  testId={`${testIdPrefix}${field.key}`}
                 >
                   {field.label}
-                </button>
+                </FieldLink>
                 {field.detail ? `: ${field.detail}` : null}
               </Fragment>
             ))}

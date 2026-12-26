@@ -76,12 +76,51 @@ function viaText(
 }
 
 /**
+ * How far a successful Test of a connection got (#9104), the one rule every
+ * type's success line follows:
+ *
+ * - `"signed-in"`: the Test signed in. SSH authenticates during the connect,
+ *   VNC runs its whole handshake and authentication inside `connect()`, and
+ *   the RDP probe waits for CredSSP before tearing down
+ *   (`graphical_probe.rs`).
+ * - `"sign-in-unchecked"`: the connection signs in, but the Test ended before
+ *   the server's verdict. Telnet's auto-login runs later in the session's
+ *   reader thread, after the Test has torn down; RDP's TLS mode sends the
+ *   credentials without CredSSP, so the server decides only in the session.
+ * - `"reached"`: the target answered and there is no sign-in to check.
+ */
+export type TestVerified = "signed-in" | "sign-in-unchecked" | "reached";
+
+/** How far a successful Test of `typeId` with `settings` got (#9104). */
+export function testVerified(typeId: string, settings: Record<string, unknown>): TestVerified {
+  switch (typeId) {
+    case "ssh":
+    case "vnc":
+      return "signed-in";
+    case "rdp":
+      return text(settings, "securityMode") === "tls" ? "sign-in-unchecked" : "signed-in";
+    case "telnet":
+      // Auto-login is on exactly when the Login choice is "password", as in
+      // the backend's `parse_session_options`.
+      return text(settings, "authMethod") === "password" ? "sign-in-unchecked" : "reached";
+    default:
+      return "reached";
+  }
+}
+
+/** The words after a target the Test reached but whose sign-in it did not check (#9104). */
+export const SIGN_IN_UNCHECKED_SUFFIX = " · sign-in not checked";
+
+/**
  * The success line of a Test: what it reached, named by the connection's
  * target rather than its name (#6645) — "Opened /dev/ttyUSB0", "Found
- * container web-1". An SSH Test signs in, so it says so and names the route:
- * "Signed in as ops on db:22 via bastion" (#8889). A form without a target
- * setting falls back to the connection's name. `savedHopName` names a jump
- * host that references a saved connection.
+ * container web-1". It claims exactly what the Test verified
+ * ({@link testVerified}, #9104): a Test that signs in says so and names the
+ * user and the route, "Signed in as ops on db:22 via bastion" (#8889), "Signed
+ * in as builder on win:3389"; one that stopped before the sign-in says
+ * "Reached console:23 · sign-in not checked". A form without a target setting
+ * falls back to the connection's name. `savedHopName` names a jump host that
+ * references a saved connection.
  */
 export function testReachedText(
   typeId: string,
@@ -90,15 +129,6 @@ export function testReachedText(
   savedHopName?: (connectionId: string) => string | undefined
 ): string {
   switch (typeId) {
-    case "ssh": {
-      const host = text(settings, "host");
-      if (!host) break;
-      const user = text(settings, "username");
-      const p = port(settings);
-      const where = `${host}${p !== undefined ? `:${p}` : ""}`;
-      const lead = user ? `Signed in as ${user} on ${where}` : `Signed in to ${where}`;
-      return `${lead}${viaText(settings, savedHopName)}`;
-    }
     case "serial": {
       const device = text(settings, "port");
       if (device) return `Opened ${device}`;
@@ -124,7 +154,22 @@ export function testReachedText(
     }
     default: {
       const host = text(settings, "host");
-      if (host) return `Reached ${hostTarget(settings, host)}`;
+      if (!host) break;
+      const via = typeId === "ssh" ? viaText(settings, savedHopName) : "";
+      const p = port(settings);
+      const where = `${host}${p !== undefined ? `:${p}` : ""}`;
+      switch (testVerified(typeId, settings)) {
+        case "signed-in": {
+          const user = text(settings, "username");
+          const lead = user ? `Signed in as ${user} on ${where}` : `Signed in to ${where}`;
+          return `${lead}${via}`;
+        }
+        case "sign-in-unchecked":
+          // No user named: nobody signed in as them.
+          return `Reached ${where}${via}${SIGN_IN_UNCHECKED_SUFFIX}`;
+        case "reached":
+          return `Reached ${hostTarget(settings, host)}${via}`;
+      }
     }
   }
   return `Reached ${name.trim() || "the target"}`;

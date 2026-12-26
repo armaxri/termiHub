@@ -3436,11 +3436,11 @@ label[data-disabled] {
 }
 
 /*
- * "Still needed: host, username": each name is an inline link to its field
- * (#7912), in every editor (#8080): the line's own font, underlined in the
- * link colour.
+ * A link to a form field (FieldLink): each name of "Still needed: host,
+ * username" (#7912), in every editor (#8080), and a failed Test's "Go to
+ * <field>" (#9104): the line's own font, underlined in the link colour.
  */
-.ui-still-needed__link {
+.ui-field-link {
   display: inline;
   padding: 0;
   border: none;
@@ -3452,11 +3452,11 @@ label[data-disabled] {
   cursor: pointer;
 }
 
-.ui-still-needed__link:hover {
+.ui-field-link:hover {
   text-decoration-thickness: var(--focus-ring-width);
 }
 
-.ui-still-needed__link:focus-visible {
+.ui-field-link:focus-visible {
   outline: var(--focus-ring-width) solid var(--focus-border);
   outline-offset: var(--focus-ring-offset);
 }
