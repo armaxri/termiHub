@@ -426,6 +426,14 @@
   user-select: none;
 }
 
+/* A reason line follows its row's depth (#9313): under a row in a folder, a
+   chained hop or an offline agent it moves right as far as the row's indent
+   does (RowReasonLine sets the step per level); at the top level it keeps the
+   hints' indent. */
+.agent-node__reason {
+  padding-left: calc(var(--spacing-xl) + var(--row-reason-depth-indent, 0px));
+}
+
 /* The reason's next steps, on their own line under it (#6526). They wrap as
    whole steps, each with the "·" before it, so a line never ends in a "·"
    (#9019). The "·" sits in a box of a fixed width; the row starts that box
