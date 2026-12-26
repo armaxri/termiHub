@@ -158,6 +158,48 @@ async fn check_disk_full(
     e
 }
 
+/// Refuse an attempt up front when the rest of the file cannot fit at its
+/// destination (#9135): on this computer for a download, on the server (per
+/// `statvfs@openssh.com`, where offered) for an upload. A full disk is not
+/// retried, so the row fails at once with the typed `disk_full` cause instead
+/// of at ~95 % with a partial that keeps the disk full. An unknown size or an
+/// unknown free space never refuses.
+async fn check_free_space(
+    channel: &SftpTransferChannel,
+    direction: TransferDirection,
+    remote: &RemoteDest,
+    local: &LocalEnd,
+    cursor: &ResumeCursor,
+) -> Result<(), SftpTransferError> {
+    let needed = cursor.total.saturating_sub(cursor.offset);
+    if cursor.total == 0 || needed == 0 {
+        return Ok(());
+    }
+    let (refusal, side) = match direction {
+        TransferDirection::Download => (local.space_refusal(needed).await, TransferSide::Local),
+        TransferDirection::Upload => {
+            let mut available = channel.available_space(remote.path()).await;
+            // A file written in place from its start gives its own space back.
+            if let (RemoteDest::InPlace { dest, existed: true }, 0, Some(free)) =
+                (remote, cursor.offset, available)
+            {
+                let own = channel.remote_file_size(dest).await.unwrap_or(0);
+                available = Some(free.saturating_add(own));
+            }
+            let refusal = crate::files::free_space::shortfall(needed, available)
+                .map(|short| short.message("the server"));
+            (refusal, TransferSide::Remote)
+        }
+    };
+    match refusal {
+        Some(message) => Err(SftpTransferError::typed(
+            message,
+            TransferFailure::new(FileErrorKind::DiskFull, side),
+        )),
+        None => Ok(()),
+    }
+}
+
 /// Run one download attempt on a fresh dedicated channel, resuming from
 /// `offset`. A non-zero `offset` whose remote open is rejected yields
 /// [`AttemptOutcome::ResumeRejected`] so the caller restarts from zero.
@@ -410,6 +452,25 @@ async fn run_attempts(
                 }
             };
             apply_partial_gate(cursor, handle, sink, current, partial, BACKEND);
+        }
+
+        // Refuse a transfer that cannot fit before writing a byte (#9135). A
+        // check that does not answer in time lets the attempt run.
+        let space = check_free_space(&channel, direction, remote, local, cursor);
+        match guard_probe(space, handle, STALL_TIMEOUT).await {
+            Probed::Done(Err(e)) => {
+                if let Some(outcome) =
+                    handle_attempt_error(handle, sink, attempt, &e, BACKEND).await
+                {
+                    return outcome;
+                }
+                continue;
+            }
+            Probed::Cancelled => {
+                handle.transition(TransferEvent::Cancel);
+                return AttemptsResult::Cancelled;
+            }
+            Probed::Done(Ok(())) | Probed::TimedOut => {}
         }
 
         let started = cursor.offset;

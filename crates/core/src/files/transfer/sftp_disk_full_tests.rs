@@ -88,7 +88,9 @@ async fn upload(disk: &SharedDisk) -> (Arc<TransferHandle>, Vec<Event>) {
 /// full disk is not retried.
 #[tokio::test]
 async fn a_bare_failure_on_a_full_server_is_disk_full_and_not_retried() {
-    let disk = failing_disk(1000, 0);
+    // 800 KiB free: room for the 600 kB upload, so the pre-flight check
+    // (#9135) lets it start, yet under the 1 MiB "nearly full" mark.
+    let disk = failing_disk(1000, 200);
     let (handle, events) = upload(&disk).await;
     let failures: Vec<&Event> = events.iter().filter(|e| e.1.is_some()).collect();
     assert_eq!(
@@ -115,6 +117,45 @@ async fn a_bare_failure_on_a_full_server_is_disk_full_and_not_retried() {
 #[tokio::test]
 async fn a_bare_failure_with_space_left_stays_untyped_and_is_retried() {
     let disk = failing_disk(1, 100_000);
+    let (handle, events) = upload(&disk).await;
+    assert!(events.iter().all(|e| e.1.is_none()), "{events:?}");
+    assert_eq!(handle.state().tag(), TransferStateTag::Completed);
+}
+
+/// An upload larger than the server's free space is refused before a byte is
+/// written (#9135): the typed `disk_full` on the server, at once, with no
+/// file left behind.
+#[tokio::test]
+async fn an_upload_that_cannot_fit_is_refused_up_front() {
+    // 400 KiB free for a 600 kB upload; the writes themselves would succeed.
+    let disk = failing_disk(0, 100);
+    let (handle, events) = upload(&disk).await;
+    let failures: Vec<&Event> = events.iter().filter(|e| e.1.is_some()).collect();
+    assert_eq!(
+        failures,
+        [&(
+            TransferPhase::Error,
+            Some("disk_full"),
+            Some(TransferSide::Remote),
+            1
+        )],
+        "{events:?}"
+    );
+    assert_eq!(handle.state().tag(), TransferStateTag::Failed);
+    // The upload may have created its file owner-only (#7727), but wrote
+    // none of its bytes.
+    let disk = disk.lock().expect("disk");
+    assert!(
+        disk.files.values().all(Vec::is_empty),
+        "nothing was written: {:?}",
+        disk.files.keys().collect::<Vec<_>>()
+    );
+}
+
+/// An upload that fits in the server's free space runs as before.
+#[tokio::test]
+async fn an_upload_that_fits_is_not_refused() {
+    let disk = failing_disk(0, 1000);
     let (handle, events) = upload(&disk).await;
     assert!(events.iter().all(|e| e.1.is_none()), "{events:?}");
     assert_eq!(handle.state().tag(), TransferStateTag::Completed);
