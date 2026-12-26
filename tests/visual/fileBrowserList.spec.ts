@@ -28,7 +28,7 @@ import {
   showSidebar,
   store,
 } from "./captureKit";
-import { LISTING_NAMES, listingIn } from "./harness/fileListing";
+import { LINK_TARGET_CUT, LISTING_NAMES, listingIn } from "./harness/fileListing";
 import type { VisualScenario } from "./harness/mockBackend";
 import { sizeSidebarToMin } from "./sidebarSize";
 import { MIN_TRUNCATED_CRUMB_WIDTH } from "../../app/src/utils/fileBrowserNav";
@@ -93,17 +93,6 @@ const TRANSFER_SCENARIO: VisualScenario = {
 };
 
 test.beforeAll(() => CAPTURES.writeIndex());
-
-/**
- * The symlink's target gives its room to the link's name (#6661): in the
- * default sidebar `releases/2026.12.1` keeps its last segment and only a few
- * letters of its folder, and names itself in full in the tooltip.
- */
-const LINK_TARGET_CUT: ByDesign = {
-  kind: "truncated-text",
-  match: /^span\.ui-truncate__head "releases\/" — /,
-  why: "a symlink's target is cut first so its name stays whole; the tooltip names it",
-};
 
 /** The drag preview follows the pointer, so it lies over the row it is dropped on. */
 const DRAG_PREVIEW_OVER_TARGET: ByDesign = {

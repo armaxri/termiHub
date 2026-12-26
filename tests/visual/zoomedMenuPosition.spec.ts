@@ -26,6 +26,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { boot, id, settle } from "./captureKit";
+import { MENU_COLLISION_PADDING } from "../../app/src/components/ui/menuPlacement";
 import { BUSY_HOST, BUSY_SESSION_ID } from "./harness/interactionIds";
 
 const WINDOW = { width: 1280, height: 800 };
@@ -161,9 +162,15 @@ for (const zoom of ZOOMS) {
     expect(Math.abs(menuBox.x - point.x), "tab menu: left edge at the pointer").toBeLessThan(
       ANCHOR_SLACK
     );
-    expect(Math.abs(menuBox.y - point.y), "tab menu: top edge at the pointer").toBeLessThan(
-      ANCHOR_SLACK
-    );
+    // A menu taller than the room below the pointer moves up just enough to
+    // end its collision padding above the window's bottom (the tab menu is
+    // that tall at 150 % with Linux fonts); the padding is layout px, so zoomed.
+    const lowestTop = WINDOW.height - MENU_COLLISION_PADDING * zoom - menuBox.height;
+    const expectedTop = Math.min(point.y, lowestTop);
+    expect(
+      Math.abs(menuBox.y - expectedTop),
+      "tab menu: top edge at the pointer, or moved up just enough to fit"
+    ).toBeLessThan(ANCHOR_SLACK);
   });
 
   if (zoom !== 1) {
