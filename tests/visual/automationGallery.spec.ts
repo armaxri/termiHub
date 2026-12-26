@@ -2430,12 +2430,15 @@ for (const viewport of WINDOWS) {
           (window.__visual.store.getState() as unknown as GalleryState).setCommandPaletteOpen(true)
         );
         await page.locator(id("command-palette-input")).fill("re");
-        await page.locator(id("command-palette-item-automation:full")).waitFor();
+        // The shot is about the automation: it is on screen, not only in the DOM (#9090).
+        await expect(page.locator(id("command-palette-item-automation:full"))).toBeInViewport();
         await shot(page, "palette--automations", id("command-palette"));
         await page.locator(id("command-palette-input")).fill("night");
-        await expect(page.locator(id("command-palette-item-automation:off-trigger"))).toContainText(
-          "Triggers off"
-        );
+        const offTrigger = page.locator(id("command-palette-item-automation:off-trigger"));
+        await expect(offTrigger).toContainText("Triggers off");
+        await expect(offTrigger).toBeInViewport();
+        // Scattered n-i-g-h-t hits of commands that cannot run stay out (#9090).
+        await expect(page.locator('[role="option"][aria-disabled="true"]')).toHaveCount(0);
         await shot(page, "palette--triggers-off", id("command-palette"));
       });
 
@@ -2445,10 +2448,16 @@ for (const viewport of WINDOWS) {
           (window.__visual.store.getState() as unknown as GalleryState).setCommandPaletteOpen(true)
         );
         await page.locator(id("command-palette-input")).fill("re");
-        await page.locator(id("command-palette-item-automation:full")).waitFor();
+        await expect(page.locator(id("command-palette-item-automation:full"))).toBeInViewport();
         await shot(page, "palette--no-terminal", id("command-palette"));
         await page.locator(id("command-palette-input")).fill("newer");
-        await page.locator(id("command-palette-item-automation:unknown")).waitFor();
+        const unknown = page.locator(id("command-palette-item-automation:unknown"));
+        await expect(unknown).toBeInViewport();
+        // Why it cannot run is in the reason slot, with the blocked mark, as every row's (#9091).
+        await expect(page.locator(id("command-palette-reason-automation:unknown"))).toHaveText(
+          /^Blocked · /
+        );
+        await expect(unknown.locator(".command-palette__target")).toHaveCount(0);
         await shot(page, "palette--cannot-run", id("command-palette"));
       });
 
