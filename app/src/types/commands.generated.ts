@@ -521,7 +521,7 @@ export interface Commands {
   import_ssh_config_connections: { args: undefined; result: Array<SshConfigImportConnection> };
   import_ssh_config_hosts: { args: undefined; result: Array<SshConfigImportHost> };
   import_workspaces: {
-    args: { json: string; options: WorkspaceImportOptions } | { json: string; options?: undefined };
+    args: { json: string; options: null | WorkspaceImportOptions };
     result: WorkspaceImportResult;
   };
   install_app_update_and_restart: { args: undefined; result: unknown };
