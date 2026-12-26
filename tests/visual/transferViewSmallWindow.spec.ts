@@ -11,7 +11,8 @@
  *   1280x800 with the sidebar open), each pane drops the controls it does not
  *   need: the local pane's "Local" heading goes, and the path bar and the
  *   Back / Forward / Up / Refresh row share one line, so each pane still shows
- *   at least {@link MIN_ROWS} rows.
+ *   at least {@link MIN_ROWS} rows. The search folds to the shared search's
+ *   icon at the end of that line until it is used (#9061), one more row each.
  *
  * Screenshots land in screens/transfer-view-small-window/ for human review.
  *
@@ -197,6 +198,11 @@ test("a 1280x800 window keeps the sidebar beside the side-by-side panes (#9054)"
   await expect(page.locator(".sidebar")).toBeVisible();
   expect(await sideBySide(page), "the panes sit side by side").toBe(true);
   await expectRowsPerPane(page);
+  // Side by side, the search is the open field, as in the File browser (#9061).
+  for (const side of ["local", "remote"] as const) {
+    await expect(tid(page, `transfer-pane-${side}-filter`)).toBeVisible();
+    await expect(tid(page, `transfer-pane-${side}-filter-toggle`)).toBeHidden();
+  }
   await shot(page, testInfo, "1280x800");
 });
 
@@ -222,4 +228,41 @@ test("stacked panes drop the heading and share the path and action line (#9054)"
   }
   await expectRowsPerPane(page);
   await shot(page, testInfo, "stacked-1280x800");
+
+  // #9061: the search is an icon at the end of the same line until it is used.
+  for (const side of ["local", "remote"] as const) {
+    const field = tid(page, `transfer-pane-${side}-filter`);
+    const toggle = tid(page, `transfer-pane-${side}-filter-toggle`);
+    await expect(field).toBeHidden();
+    await expect(toggle).toBeVisible();
+    await expect(toggle).toHaveAccessibleName("Search files");
+    const back = (await tid(page, `transfer-pane-${side}-back`).boundingBox())!;
+    const icon = (await toggle.boundingBox())!;
+    expect(Math.abs(icon.y + icon.height / 2 - (back.y + back.height / 2)), side).toBeLessThan(4);
+    expect(icon.x, `${side} icon after the actions`).toBeGreaterThan(back.x);
+
+    // Opened, the field takes its own row: the folded icon saved that row.
+    const folded = await wholeRows(page, side);
+    await toggle.click();
+    await expect(field).toBeVisible();
+    await expect(field).toBeFocused();
+    await expect(field).toHaveAccessibleName("Search files");
+    await settle(page);
+    expect(await wholeRows(page, side), `${side} folded search saves a row`).toBeLessThan(folded);
+    if (side === "local") await shot(page, testInfo, "stacked-1280x800-search-open");
+
+    // Escape on the empty field folds it back, the focus on the icon.
+    await page.keyboard.press("Escape");
+    await expect(field).toBeHidden();
+    await expect(toggle).toBeFocused();
+
+    // A query keeps it open, focused or not.
+    await toggle.click();
+    await field.fill("dir");
+    await tid(page, `transfer-pane-${side}-back`).focus();
+    await expect(field).toBeVisible();
+    await field.fill("");
+    await tid(page, `transfer-pane-${side}-refresh`).focus();
+    await expect(field).toBeHidden();
+  }
 });

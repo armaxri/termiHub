@@ -254,3 +254,26 @@ describe("TransferPane pane switch (#7175)", () => {
     expect(keys).toEqual(expect.arrayContaining(["ArrowLeft", "ArrowRight"]));
   });
 });
+
+describe("TransferPane search folds where the panes stack (#9061)", () => {
+  it.each(["local", "remote"] as const)(
+    "the %s pane's search is the shared foldable one, in the path and action bar",
+    async (side) => {
+      await render();
+      const toggle = q(`transfer-pane-${side}-filter-toggle`)!;
+      const field = q(`transfer-pane-${side}-filter`) as HTMLInputElement;
+      const row = field.closest(".sidebar-search")!;
+      expect(row.classList.contains("sidebar-search--folded")).toBe(true);
+      // The toolbar and the search share one bar, so stacked they share a line.
+      const bar = row.parentElement!;
+      expect(bar.classList.contains("transfer-pane__bars")).toBe(true);
+      expect(bar.querySelector(".transfer-pane__toolbar")).not.toBeNull();
+      expect(toggle.getAttribute("aria-label")).toBe("Search files");
+      expect(field.getAttribute("aria-label")).toBe("Search files");
+
+      await act(async () => toggle.click());
+      expect(row.classList.contains("sidebar-search--folded")).toBe(false);
+      expect(document.activeElement).toBe(field);
+    }
+  );
+});

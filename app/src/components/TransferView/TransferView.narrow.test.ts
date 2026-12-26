@@ -105,3 +105,34 @@ describe("stacked transfer panes give their height to the rows (#9054)", () => {
     expect(declarations(body, ".transfer-pane__path")).toMatch(/flex:\s*1/);
   });
 });
+
+/**
+ * #9061: stacked, each pane's search folds to the shared SidebarSearch's icon
+ * at the end of the path and action line until it is used, so the pane keeps
+ * that row for its files. Opened, the field takes its own row again.
+ */
+describe("stacked transfer panes fold their search to an icon (#9061)", () => {
+  it("turns the shared search's folding on for both panes", () => {
+    const { body } = stackRule();
+    const bars = declarations(body, ".transfer-pane__bars");
+    expect(bars).toMatch(/--sidebar-search-folded-field:\s*none/);
+    expect(bars).toMatch(/--sidebar-search-folded-toggle:\s*inline-flex/);
+  });
+
+  it("puts the folded icon on the path and action line, an open field below it", () => {
+    const { body } = stackRule();
+    expect(declarations(body, ".transfer-pane__bars")).toMatch(/flex-wrap:\s*wrap/);
+    expect(declarations(body, ".transfer-pane__bars > *")).toMatch(/flex-basis:\s*100%/);
+    expect(declarations(body, ".transfer-pane__bars > .transfer-pane__toolbar")).toMatch(
+      /flex:\s*1 1 0/
+    );
+    expect(declarations(body, ".transfer-pane__bars > .sidebar-search--folded")).toMatch(
+      /flex:\s*0 0 auto/
+    );
+  });
+
+  it("leaves the side-by-side layout as it was: the bar wrapper draws nothing", () => {
+    const wide = css.match(/\n\.transfer-pane__bars \{([^}]*)\}/)?.[1] ?? "";
+    expect(wide).toMatch(/display:\s*contents/);
+  });
+});

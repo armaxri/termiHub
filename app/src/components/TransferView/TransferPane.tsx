@@ -70,7 +70,7 @@ import { t, tf } from "@/i18n/catalog";
 import { currentFolderTextPathUnavailable } from "@/utils/undecodableName";
 import type { PaneListing } from "./usePaneListing";
 import { paneSwitchTarget } from "./paneSwitch";
-import { PaneListHeader } from "./PaneListHeader";
+import { PaneListHeader, PaneSearch } from "./PaneListHeader";
 import { PaneNewFolderItem, PaneRowMenuItems, paneClipboardPath } from "./PaneRowMenu";
 import { usePaneFileActions } from "./usePaneFileActions";
 import type { RemotePaneLink } from "./useRemotePaneLink";
@@ -450,29 +450,43 @@ export function TransferPane({
             title rather than repeating it beside a cut copy (#6662). */}
               {headerControls ?? <span className="transfer-pane__title">{title}</span>}
             </div>
-            <div className="file-browser__toolbar transfer-pane__toolbar">
-              <div className="transfer-pane__path">
-                <FileBrowserPathBar
-                  ref={pathBarRef}
-                  currentPath={path}
-                  onNavigate={navigateTo}
+            {/* The path and action line, then the search: one line once the panes
+                stack, the search folded to an icon at its end (#9061). */}
+            <div className="transfer-pane__bars">
+              <div className="file-browser__toolbar transfer-pane__toolbar">
+                <div className="transfer-pane__path">
+                  <FileBrowserPathBar
+                    ref={pathBarRef}
+                    currentPath={path}
+                    onNavigate={navigateTo}
+                    testIdPrefix={prefix}
+                    label={`${title} path`}
+                    onCopyPath={copyCurrentPath}
+                    copyPathUnavailable={copyPathNote}
+                    disabled={!!placeholder || !path}
+                    dropTargets={false}
+                    localPlatform={side === "local" ? getPlatform() : undefined}
+                  />
+                </div>
+                <FileBrowserActions
+                  actions={headerActions}
+                  folder={path || undefined}
+                  note={changesBlocked}
                   testIdPrefix={prefix}
-                  label={`${title} path`}
-                  onCopyPath={copyCurrentPath}
-                  copyPathUnavailable={copyPathNote}
-                  disabled={!!placeholder || !path}
-                  dropTargets={false}
-                  localPlatform={side === "local" ? getPlatform() : undefined}
+                  toolbarLabel={`${title}: file actions`}
+                  overflowLabel={`${title}: more actions`}
                 />
               </div>
-              <FileBrowserActions
-                actions={headerActions}
-                folder={path || undefined}
-                note={changesBlocked}
-                testIdPrefix={prefix}
-                toolbarLabel={`${title}: file actions`}
-                overflowLabel={`${title}: more actions`}
-              />
+              {!placeholder && (
+                <PaneSearch
+                  side={side}
+                  filterQuery={filterQuery}
+                  onFilterChange={setFilterQuery}
+                  onActivateTopHit={() => open(entries[0])}
+                  hasItems={visibleEntries.length > 0 || filterQuery !== ""}
+                  nothingMatches={nothingMatches}
+                />
+              )}
             </div>
             <FileBookmarksManageDialog
               scope={bookmarkScope}
@@ -483,10 +497,6 @@ export function TransferPane({
             {!placeholder && (
               <PaneListHeader
                 side={side}
-                filterQuery={filterQuery}
-                onFilterChange={setFilterQuery}
-                onActivateTopHit={() => open(entries[0])}
-                hasItems={visibleEntries.length > 0 || filterQuery !== ""}
                 nothingMatches={nothingMatches}
                 sort={sort}
                 onSort={(key) => setSort((prev) => nextFileSort(prev, key))}
