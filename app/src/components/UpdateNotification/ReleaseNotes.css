@@ -50,6 +50,6 @@
 
 /* The shared "opens in your browser" mark after a link's text (#9137). */
 .release-notes__link .ui-external-mark {
-  margin-left: 2px;
+  margin-left: var(--spacing-xxs);
   vertical-align: -0.1em;
 }

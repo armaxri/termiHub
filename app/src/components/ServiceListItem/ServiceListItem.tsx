@@ -2,9 +2,9 @@ import type React from "react";
 import type { SearchHit } from "@/utils/searchHighlight";
 import {
   ArrowRightLeft,
+  Compass,
   Copy,
   FolderOpen,
-  Globe,
   KeyRound,
   Link,
   LockOpen,
@@ -117,8 +117,9 @@ const ICONS: Record<ServiceActionId, LucideIcon> = {
   stopWaiting: StopIcon,
   retry: MEANING_ICONS.retry,
   copyAddress: Copy,
-  // Its subject, the web page; the trailing mark says it leaves termiHub (#9137).
-  openInBrowser: Globe,
+  // The browser's compass, not HTTP's kind glyph (#8198) nor the external-link
+  // glyph; the trailing mark says it leaves termiHub (#9137).
+  openInBrowser: Compass,
   activity: MEANING_ICONS.serviceActivity,
   edit: Pencil,
   restart: RotateCcw,

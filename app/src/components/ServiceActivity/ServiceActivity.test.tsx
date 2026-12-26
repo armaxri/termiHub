@@ -361,7 +361,7 @@ describe("a file server", () => {
     const lead = svgs.find((svg) => svg.getAttribute("data-testid") !== "external-mark")!;
     // ExternalLink also means "Move tab to new window"; the trailing mark says it leaves.
     expect(lead.getAttribute("class")).not.toMatch(/lucide-external-link/);
-    expect(lead.getAttribute("class")).toMatch(/lucide-globe/);
+    expect(lead.getAttribute("class")).toMatch(/lucide-compass/);
     expect(button.querySelectorAll('[data-testid="external-mark"]')).toHaveLength(1);
   });
 
