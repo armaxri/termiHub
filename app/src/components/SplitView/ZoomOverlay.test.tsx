@@ -14,7 +14,7 @@ import { createRoot, Root } from "react-dom/client";
 import { readFileSync } from "fs";
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
-import { MenuItem } from "@/components/ui";
+import { MenuItem, TooltipProvider } from "@/components/ui";
 import { clearOverrides, setOverride, unbindAction } from "@/services/keybindings";
 import { ZoomOverlay } from "./ZoomOverlay";
 
@@ -63,7 +63,13 @@ function Harness({ onClose, children }: { onClose?: () => void; children?: React
 }
 
 function openOverlay(children?: React.ReactNode, onClose?: () => void) {
-  act(() => root.render(<Harness onClose={onClose}>{children}</Harness>));
+  act(() =>
+    root.render(
+      <TooltipProvider>
+        <Harness onClose={onClose}>{children}</Harness>
+      </TooltipProvider>
+    )
+  );
   const opener = q<HTMLButtonElement>("opener")!;
   act(() => opener.focus());
   act(() => opener.click());
@@ -139,11 +145,25 @@ describe("ZoomOverlay — modal dialog semantics (#4329)", () => {
     expect(document.activeElement).toBe(opener);
   });
 
-  it("the close button closes it", () => {
+  it("the Restore button restores the panel (#8864)", () => {
     const onClose = vi.fn();
     openOverlay(undefined, onClose);
-    act(() => q("modal-close")!.click());
+    const restore = q<HTMLButtonElement>("zoom-overlay-restore")!;
+    expect(restore.textContent).toBe("Restore panel");
+    act(() => restore.click());
     expect(onClose).toHaveBeenCalledOnce();
+    expect(q("zoom-overlay")).toBeNull();
+  });
+
+  it("offers no Close X and never says close (#8864)", () => {
+    openOverlay();
+    const overlay = q("zoom-overlay")!;
+    // The modal's generic X read as closing the tab and ending its session.
+    expect(q("modal-close")).toBeNull();
+    expect(overlay.querySelector('[aria-label="Close"]')).toBeNull();
+    const head = overlay.querySelector(".ui-modal__head")!;
+    expect(head.textContent).not.toMatch(/close/i);
+    expect(head.textContent).toContain("to restore");
   });
 
   it("leaves Escape to a focused terminal: it reaches xterm and does not close", () => {
@@ -193,7 +213,7 @@ describe("ZoomOverlay — modal dialog semantics (#4329)", () => {
     expect(received).not.toHaveBeenCalled();
   });
 
-  it("states how to close it in the header hint", () => {
+  it("states how to restore the panel in the header hint", () => {
     openOverlay();
     expect(q("zoom-overlay-hint")?.textContent).toContain("Shift+Esc");
   });
@@ -201,14 +221,14 @@ describe("ZoomOverlay — modal dialog semantics (#4329)", () => {
   it("shows the effective zoom-panel binding in the hint (#4374)", () => {
     setOverride("zoom-panel", { key: "F7", alt: true });
     openOverlay();
-    expect(q("zoom-overlay-hint")?.textContent).toBe("Shift+Esc or Alt+F7 to close");
+    expect(q("zoom-overlay-hint")?.textContent).toBe("Shift+Esc or Alt+F7 to restore");
     clearOverrides();
   });
 
   it("drops the binding from the hint when zoom-panel is unbound (#4374)", () => {
     unbindAction("zoom-panel");
     openOverlay();
-    expect(q("zoom-overlay-hint")?.textContent).toBe("Shift+Esc to close");
+    expect(q("zoom-overlay-hint")?.textContent).toBe("Shift+Esc to restore");
     clearOverrides();
   });
 });
@@ -235,14 +255,16 @@ describe("ZoomOverlay — menus open above the overlay (#4347)", () => {
   it("portals the title's right-click menu into the dialog, stacked above the scrim", async () => {
     act(() =>
       root.render(
-        <ZoomOverlay
-          title="build-server"
-          icon={<span />}
-          onClose={() => {}}
-          menu={<MenuItem data-testid="zoom-menu-item">Rename</MenuItem>}
-        >
-          <div>terminal</div>
-        </ZoomOverlay>
+        <TooltipProvider>
+          <ZoomOverlay
+            title="build-server"
+            icon={<span />}
+            onClose={() => {}}
+            menu={<MenuItem data-testid="zoom-menu-item">Rename</MenuItem>}
+          >
+            <div>terminal</div>
+          </ZoomOverlay>
+        </TooltipProvider>
       )
     );
     const label = document.querySelector<HTMLElement>(".zoom-overlay__label")!;

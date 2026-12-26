@@ -27,6 +27,8 @@ export interface CommandToggleState {
   runningAutomation: string | null;
   /** The active tab is pinned. */
   pinned: boolean;
+  /** A tab is maximized over the window (the panel zoom overlay, #8864). */
+  maximized: boolean;
 }
 
 /** The record command: start in the active terminal, or stop. */
@@ -62,6 +64,15 @@ export function pinLabelOf(pinned: boolean): string {
 }
 
 /**
+ * Maximize panel: maximize the tab, or restore it while it is maximized
+ * (#8864). Never "close": leaving the maximized view keeps the tab and its
+ * session.
+ */
+export function maximizeLabelOf(maximized: boolean): string {
+  return maximized ? "Restore panel" : "Maximize panel";
+}
+
+/**
  * Each toggle's label from the part of the state it reads (#8735): `null` when
  * that part is not given, so a caller that knows only some of the state (a
  * tab's own menu knows whether that tab is pinned) gets the toggles it can name.
@@ -79,6 +90,7 @@ const STATE_LABELS: Readonly<
   "play-macro": (s) =>
     s.runningAutomation === undefined ? null : runAutomationLabelOf(s.runningAutomation),
   "toggle-pin-tab": (s) => (s.pinned === undefined ? null : pinLabelOf(s.pinned)),
+  "zoom-panel": (s) => (s.maximized === undefined ? null : maximizeLabelOf(s.maximized)),
 };
 
 /**

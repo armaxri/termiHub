@@ -211,6 +211,10 @@ const ACTION_MEANINGS: IconMeaning[] = [
   // Update drew the Retry glyph in the workspace toolbar (#8546): saving over
   // the active workspace now takes its own glyph, which only the map imports.
   "updateSaved",
+  // Maximize panel and its Restore (#8864): the maximized view drew the
+  // modal's close X, which read as closing the tab.
+  "maximizePanel",
+  "restorePanel",
   // The first-contact trust prompt drew the checked shield, which means
   // "trusted", on a key nobody had checked (#8844). It now draws the shield
   // with a question mark, which only the map imports.

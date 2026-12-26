@@ -476,6 +476,11 @@ Split the terminal area into multiple panels:
 - Splits can be nested (horizontal within vertical and vice versa)
 - Drag tabs between panels or to panel edges to create new splits. While you drag, the highlighted
   area says what the drop does: **Split right**, **Split down** (and left/up), or **Move here**
+- **Maximize panel** shows one tab over the whole window. Choose it in the toolbar's **…** menu,
+  right-click a tab or a terminal, double-click the empty space of a tab strip, or press
+  `Cmd+Shift+Enter` / `Ctrl+Shift+Enter`. To go back to the panels, click **Restore panel** at
+  the top right of the maximized view, or press `Shift+Esc` or the same shortcut again. Restoring
+  keeps the tab and its session
 
 ## Tab Groups
 
