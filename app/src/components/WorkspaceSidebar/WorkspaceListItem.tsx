@@ -30,9 +30,18 @@ import { localKeyShortcut } from "@/services/localKeys";
 import { rowTooltip } from "@/utils/rowTooltip";
 import { LeaveWorkspaceMenuItem } from "./LeaveWorkspaceMenuItem";
 
-/** What the active workspace's mark says (#6523): its word, then what it means. */
-function activeMark() {
-  return wordMark("workspace.activeMarker", t("workspace.tooltip.active"));
+/**
+ * What the active workspace's mark says (#6523): its word, then what it means.
+ * While the open tabs differ from its saved layout it reads "Active · changed"
+ * and says so (#8956).
+ */
+function activeMark(changed = false) {
+  if (!changed) return wordMark("workspace.activeMarker", t("workspace.tooltip.active"));
+  const shown = `${t("workspace.activeMarker")} · ${t("workspace.changedMarker")}`;
+  return {
+    ...wordMark("workspace.activeMarker", shown, t("workspace.tooltip.changed")),
+    qualifier: "workspace.changedMarker" as const,
+  };
 }
 
 /**
@@ -53,12 +62,13 @@ function heldMark(count: number) {
 export function workspaceRowTooltip(
   workspace: WorkspaceSummary,
   active = false,
-  heldImports = 0
+  heldImports = 0,
+  changed = false
 ): string[] {
   const count = workspace.connectionCount;
   const states = [
     heldImports > 0 ? heldMark(heldImports).text : null,
-    active ? activeMark().text : null,
+    active ? activeMark(changed).text : null,
   ].filter((state): state is string => state !== null);
   return rowTooltip({
     state: states.length > 0 ? states.join(" · ") : null,
@@ -93,6 +103,11 @@ interface WorkspaceListItemProps {
    * second selection style).
    */
   active?: boolean;
+  /**
+   * The open tabs differ from this active workspace's saved layout (#8956):
+   * the mark reads "Active · changed".
+   */
+  changed?: boolean;
   /** It was just saved from its editor: the shared just-saved mark (#8029). */
   justSaved?: boolean;
   /**
@@ -133,6 +148,7 @@ export function WorkspaceListItem({
   onDelete,
   launchDisabled = false,
   active = false,
+  changed = false,
   justSaved = false,
   heldImports = 0,
   rowProps,
@@ -221,15 +237,16 @@ export function WorkspaceListItem({
         heldImports > 0 ? (
           <TreeRowMark {...heldMark(heldImports)} testId={`workspace-held-${id}`} />
         ) : active ? (
-          <TreeRowMark {...activeMark()} testId={`workspace-active-${id}`} />
+          <TreeRowMark {...activeMark(changed)} testId={`workspace-active-${id}`} />
         ) : null
       }
       action={launch}
-      details={workspaceRowTooltip(workspace, active, heldImports)}
+      details={workspaceRowTooltip(workspace, active, heldImports, changed)}
       ariaLabel={[
         workspace.name,
         heldImports > 0 ? t(BLOCKED_WORD) : null,
         active ? t("workspace.activeMarker") : null,
+        active && changed ? t("workspace.changedMarker") : null,
       ]
         .filter(Boolean)
         .join(", ")}

@@ -8,4 +8,4 @@
   (`ls --hyperlink`, `rg --hyperlink-format`) on this computer open the same way; a `file://` link
   from another host stays plain text. Paths never go to another program (#8834).
 
-<!-- system-test-gap: #8871 the matcher, resolution, existence check, OSC 8 filter, editor reveal and menu rows are covered by vitest; a live-app run is still to write -->
+<!-- system-test: tests/system/tests/test_terminal_path_links.py -->

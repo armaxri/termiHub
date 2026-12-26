@@ -1,0 +1,9 @@
+{
+  "why": "TestShellPickerWslDefault (test_shell_picker.py) opens a WSL default shell and runs on the wsl-live lane; on the bulk lanes its one test skips with the existing windows-shells-off-windows / no-wsl2 reasons",
+  "max_skips": {
+    "bulk-linux": 1,
+    "bulk-linux-arm64": 1,
+    "bulk-macos": 1,
+    "bulk-windows": 1
+  }
+}

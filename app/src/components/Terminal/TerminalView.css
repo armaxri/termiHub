@@ -33,15 +33,27 @@
   gap: var(--spacing-xxs);
 }
 
-/* "+" and its shell "▾" (#8845): one split control, the "▾" half narrow. */
+/* "+" and its shell "▾" (#8845): one split control. The "▾" half is narrower
+   than "+" but keeps the 24px compact floor (#8979), and a hairline divider
+   with a little space on each side makes the split read as two targets. */
 .terminal-view__split-button {
   display: flex;
   align-items: center;
+  gap: var(--spacing-xxs);
 }
 
 .terminal-view__split-button .terminal-view__split-button-menu {
   aspect-ratio: auto;
-  width: var(--icon-md);
+  width: var(--control-height-sm);
+  min-width: var(--control-height-sm);
+}
+
+.terminal-view__split-button-divider {
+  align-self: center;
+  flex-shrink: 0;
+  width: 1px;
+  height: var(--icon-md);
+  background-color: var(--border-primary);
 }
 
 .terminal-view__toolbar-separator {

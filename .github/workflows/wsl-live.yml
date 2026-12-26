@@ -30,7 +30,9 @@ name: WSL Live (Windows)
 # distribution and opens the picked one, and `spawn --kind wsl` opens the
 # default distro or a saved connection's. That needs a SECOND distribution, so
 # the job imports Alpine's minirootfs (3.6 MB, pinned by SHA-256) next to
-# Debian; the two report different `ID=`s in /etc/os-release.
+# Debian; the two report different `ID=`s in /etc/os-release. The same job
+# grades a WSL default shell (#8874): Settings > Default shell set to the
+# second distribution makes New terminal open a WSL tab of it.
 
 on:
   schedule:
@@ -74,6 +76,11 @@ on:
       - "app/src-tauri/src/spawn/**"
       - "app/src/components/Spawn/**"
       - "tests/system/tests/test_external_spawn.py"
+      # The WSL default shell the same job grades (#8874).
+      - "app/src-tauri/src/utils/shell_detect.rs"
+      - "app/src/utils/defaultShellConfig.ts"
+      - "app/src/utils/localShellChoices.ts"
+      - "tests/system/tests/test_shell_picker.py"
       # The WSL install itself (#5317).
       - ".github/actions/setup-wsl-debian/**"
       - "scripts/internal/fetch-wsl-distro.sh"
@@ -288,13 +295,14 @@ jobs:
         # TERMIHUB_REQUIRE_WSL=1: fewer than two distributions fails the grades
         # instead of skipping them. The skip guard (lane `wsl-live`, no
         # allowlisted skips) also fails any skip and an empty selection.
-        # --reruns 0: a first failure is the honest result for two grades.
+        # --reruns 0: a first failure is the honest result for these grades.
         shell: bash
         env:
           TERMIHUB_REQUIRE_WSL: "1"
           TERMIHUB_SKIP_GUARD_LANE: wsl-live
         run: >-
-          ./tests/system/pytest.sh -m integration -k TestWslSpawnGrades -v
+          ./tests/system/pytest.sh -m integration
+          -k "TestWslSpawnGrades or TestShellPickerWslDefault" -v
           -n 1 --dist loadscope --reruns 0 -r aR
 
       - name: Upload failure artifacts
