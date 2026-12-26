@@ -120,6 +120,26 @@ describe("triggers", () => {
     expect(await savedTriggers()).toEqual([{ kind: "on-connect", connectionIds: ["conn-2"] }]);
   });
 
+  it("binds through the shared picker: search and folder groups (#9305)", async () => {
+    seedConnectionsRegion({
+      folders: [{ id: "f-db", name: "Databases", parentId: null, isExpanded: false }],
+      connections: [
+        { id: "conn-1", name: "prod-web-1", config: {} as never, folderId: null },
+        { id: "conn-2", name: "prod-web-2", config: {} as never, folderId: null },
+        { id: "conn-3", name: "pg-main", config: {} as never, folderId: "f-db" },
+        { id: "conn-4", name: "pg-replica", config: {} as never, folderId: "f-db" },
+      ],
+    });
+    await open();
+    await add("on-connect");
+    typeText("automation-trigger-connection-0-search", "databases");
+    expect(query("automation-trigger-connection-0-conn-1")).toBeNull();
+    click("automation-trigger-connection-0-folder-f-db-check");
+    expect(await savedTriggers()).toEqual([
+      { kind: "on-connect", connectionIds: ["conn-3", "conn-4"] },
+    ]);
+  });
+
   it("names a deleted connection, says the trigger starts nothing, and removes it", async () => {
     await open([
       { kind: "on-output-match", connectionIds: ["Work/Old Box"], pattern: "Continue?" },

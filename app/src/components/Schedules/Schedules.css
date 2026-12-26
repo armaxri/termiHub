@@ -26,25 +26,6 @@
   min-width: 0;
 }
 
-.schedule-editor__connections {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-xxs);
-  max-height: 112px;
-  overflow-y: auto;
-  padding: var(--spacing-xs) var(--spacing-sm);
-  border: 1px solid var(--border-primary);
-  border-radius: var(--radius-sm);
-}
-
-.schedule-editor__connection {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-xs);
-  font-size: var(--font-size-sm);
-  cursor: pointer;
-}
-
 .schedule-editor__days {
   display: flex;
   flex-wrap: wrap;

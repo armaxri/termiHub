@@ -1,0 +1,23 @@
+/* The shared multi-select connection picker of triggers and schedules (#9305). Tokens only. */
+.connection-multi-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  min-width: 0;
+}
+
+.connection-multi-picker__chosen,
+.connection-multi-picker__note {
+  overflow-wrap: break-word;
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+}
+
+/* Bounded: 80 connections must not make the card 80 rows tall. */
+.connection-multi-picker__list {
+  max-height: var(--menu-list-max-height);
+  overflow-y: auto;
+  padding: var(--spacing-xs);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-sm);
+}
