@@ -140,4 +140,25 @@ describe("Tooltip", () => {
     expect(lines[0].textContent).toBe("build-01.staging.example.com");
     expect(lines[0].querySelectorAll("wbr").length).toBeGreaterThan(0);
   });
+
+  it("opens nothing left over when a hold shut lifts (#9292)", () => {
+    // Focused while its caller held it shut: Radix asked to open, was refused,
+    // and never reports the matching close. Lifting the hold must not show it.
+    const ui = (held: boolean) =>
+      withProvider(
+        <Tooltip content="Files" open={held ? false : undefined}>
+          <button aria-label="Files">icon</button>
+        </Tooltip>
+      );
+    render(ui(true));
+    const trigger = document.querySelector("button") as HTMLButtonElement;
+    act(() => trigger.focus());
+    expect(document.querySelector(".ui-tooltip__content")).toBeNull();
+    act(() => trigger.blur());
+    render(ui(false));
+    expect(document.querySelector(".ui-tooltip__content")).toBeNull();
+    // Unheld, it opens on focus as ever.
+    act(() => trigger.focus());
+    expect(document.querySelector(".ui-tooltip__content")?.textContent).toContain("Files");
+  });
 });
