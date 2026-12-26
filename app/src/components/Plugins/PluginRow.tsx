@@ -8,6 +8,7 @@ import {
   ROW_ACTION_ICON_SIZE,
   rowActionsClassName,
 } from "@/components/ui/rowState";
+import { RowReasonLine } from "@/components/Sidebar/RowReasonLine";
 import { TreeListRow, TreeRowMark, type TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
 import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
 import { updateMark } from "@/components/Sidebar/wordMark";
@@ -27,6 +28,9 @@ import {
   pluginTypeName,
 } from "./pluginPresentation";
 import { pluginStateMark } from "./pluginStateMark";
+import { pluginGateSection, pluginRowReason, type PluginReasonStepId } from "./pluginRowReason";
+// The reason line's step buttons and tones (#9055), as a service row's.
+import "@/components/ServiceListItem/ServiceListItem.css";
 
 /** Props of {@link PluginRow}. */
 export interface PluginRowProps {
@@ -54,6 +58,8 @@ export interface PluginRowProps {
   onCheckUpdate: (plugin: InstalledPlugin) => void;
   /** Start the uninstall, which asks first (Delete). */
   onUninstall: (plugin: InstalledPlugin) => void;
+  /** Open Settings ▸ Plugins at `section`: a blocked plugin's fix (#9055). */
+  onOpenSettings: (section: string) => void;
   /** The list's roving props for the row (ref included). */
   rowProps?: TreeListRowRoving;
   /** Why the row matched the search (#8570); nothing while none runs. */
@@ -63,8 +69,10 @@ export interface PluginRowProps {
 /**
  * One installed plugin in the Plugins sidebar (#1997), on the shared tree row
  * (#8147): its type icon, its name on one line and at most one mark after it
- * (failed, held back, "Off", an update). The description, type, state,
- * version, author and id are its tooltip and the detail panel. Its actions are in the one row menu
+ * (failed, held back, "Off", an update). A blocked, failed or crashed plugin
+ * says why under it, in the shared reason line with the step that fixes it
+ * (#9055). The description, type, state word, version, author and id are its
+ * tooltip and the detail panel. Its actions are in the one row menu
  * (#7967), opened by right-click, "…" and Shift+F10: Switch on or Switch off
  * (as a schedule, #8176), Check for update, and Uninstall… last. An Off
  * plugin's Switch on is also its one hover action. Enter and a click show its
@@ -84,6 +92,7 @@ export function PluginRow({
   onDisable,
   onCheckUpdate,
   onUninstall,
+  onOpenSettings,
   rowProps,
   searchHit,
 }: PluginRowProps) {
@@ -102,6 +111,12 @@ export function PluginRow({
   const enableWord = dot === "error" ? "Retry" : switchOn;
   // A manifest that no longer validates can never be switched on (#4392).
   const canSwitchOn = plugin.invalidManifest !== true;
+  const why = pluginRowReason(plugin, frontendPluginsEnabled, offReason);
+  const takeStep = (step: PluginReasonStepId) => {
+    if (step === "retry") onEnable(plugin);
+    else if (step === "details") onSelect(plugin);
+    else if (gateWait) onOpenSettings(pluginGateSection(gateWait, id));
+  };
 
   const menu = (
     <>
@@ -172,7 +187,7 @@ export function PluginRow({
     updateAvailable,
     updateCheckFailed,
   });
-  return (
+  const row = (
     <TreeListRow
       menu={menu}
       name={manifest.name}
@@ -193,9 +208,11 @@ export function PluginRow({
       action={action}
       // What its mark says, the description, type, version, author and id are
       // its tooltip and the detail panel (#8147, #6342), in the shared recipe (#8199).
+      // Under a reason line the tooltip says the state word only, not the
+      // reason again (#9055).
       details={pluginRowTooltip(manifest, {
         typeName,
-        mark,
+        mark: why && mark?.kind === "state" ? { ...mark, text: mark.label } : mark,
         updateAvailable,
         updateCheckFailed,
       })}
@@ -212,6 +229,21 @@ export function PluginRow({
       moreTestId={`plugin-more-${id}`}
       dataAttributes={{ "data-state": dot }}
     />
+  );
+  if (!why) return row;
+  return (
+    <>
+      {row}
+      <RowReasonLine
+        reason={why}
+        onStep={takeStep}
+        // In the roving tree the steps are reached from their row only (#8593).
+        tabbable={rowProps?.tabIndex === 0}
+        testId={`plugin-reason-${id}`}
+        stepsTestId={`plugin-reason-steps-${id}`}
+        stepTestId={(step) => `plugin-reason-step-${step}-${id}`}
+      />
+    </>
   );
 }
 
@@ -234,6 +266,8 @@ interface RowMarkInput {
 interface RowMark {
   node: React.ReactNode;
   text: string;
+  /** The one word it says ("Blocked", "Error"), without the reason. */
+  label: string;
   kind: "state" | "update" | "updateFailed";
 }
 
@@ -263,6 +297,7 @@ function rowMark({
     return {
       kind: "state",
       text: stateMark.mark.text,
+      label: stateMark.label,
       node: (
         <TreeRowMark
           {...stateMark.mark}
@@ -277,6 +312,7 @@ function rowMark({
     return {
       kind: "update",
       text,
+      label: text,
       node: (
         // The same amber dot as every other update (#6901, #8256).
         <TreeRowMark {...updateMark(text)} testId={`plugin-update-badge-${id}`} />
@@ -288,6 +324,7 @@ function rowMark({
     return {
       kind: "updateFailed",
       text,
+      label: text,
       node: (
         // A failed check is red, like every failure (#6901, #7160).
         <TreeRowMark text={text} tone="error" testId={`plugin-update-failed-${id}`}>

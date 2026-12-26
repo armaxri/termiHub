@@ -587,12 +587,13 @@ Connections, Recent, Workspaces, Automations, Services, Network tools and Plugin
   connection", "Review key", "Use 8081", `serviceRunControl()`, #8415); Retry is the hover action
   only when nothing else helps, and otherwise waits in the menu. Remedies in the menu carry an icon
   and name what they change ("Change the port", "Edit what to reach"), never a bare "Edit".
-- **A failed row says why under it, at rest** (#6160, #8333, #8787, #9037): one line with the reason and
+- **A failed row says why under it, at rest** (#6160, #8333, #8787, #9037, #9055): one line with the reason and
   its next steps ("Connection refused: … · Edit… · Start"), drawn by `RowReasonLine`
   (`app/src/components/Sidebar/RowReasonLine.tsx`). A failed agent connect, a monitor that is
   down, stopped after a failed check or not started, and a failed or unlinked tunnel or file
-  server (also in the connection editor's SSH tunnels section) use it; nothing else under a list
-  row. A service line leads with the step that fixes it, then its other next steps, and offers
+  server (also in the connection editor's SSH tunnels section), and a blocked, failed or crashed
+  plugin (#9055: the switch or trust step that frees it, Retry, or Show details; a plugin the user
+  switched off says none) use it; nothing else under a list row. A service line leads with the step that fixes it, then its other next steps, and offers
   Retry only when no step fixes it. A running service that fails (#9037), counted as failing, says
   it too: its warning mark, and the line in the warning tone, led by the step that makes it work
   ("Edit what to reach"), never Retry, since it runs.
