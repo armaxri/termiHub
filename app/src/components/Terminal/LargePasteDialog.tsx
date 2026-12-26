@@ -22,8 +22,9 @@ interface LargePasteDialogProps {
   open: boolean;
   charCount: number;
   /**
-   * Set (> 1) for a multi-line paste that broadcast input would send to several
-   * terminals at once (#3443). The dialog then leads with the target count.
+   * Set (> 1) when broadcast input would send the paste to several terminals at
+   * once (#3443, #9115), whatever the kind. The dialog then names the reach
+   * and the confirm button turns danger.
    */
   broadcastTargetCount?: number;
   /** The paste text and why it asks (#6748); without it only the size is shown. */
@@ -60,7 +61,8 @@ function dialogText(
   lines: string | undefined,
   target: ReactNode,
   broadcastTargetCount: number | undefined,
-  locale: string
+  locale: string,
+  multiLine: boolean
 ): { title: ReactNode; message: string; confirmLabel: string } {
   if (kind === "control-chars") {
     const many = broadcastTargetCount !== undefined && broadcastTargetCount > 1;
@@ -75,11 +77,24 @@ function dialogText(
       confirmLabel: many ? `Paste to ${broadcastTargetCount} terminals` : "Paste",
     };
   }
-  if (kind === "broadcast" || (broadcastTargetCount !== undefined && broadcastTargetCount > 1)) {
+  const many = broadcastTargetCount !== undefined && broadcastTargetCount > 1;
+  if (kind === "large" && many) {
+    // A long paste from a broadcast source reaches every target (#9115).
+    const threshold = LARGE_PASTE_THRESHOLD.toLocaleString(locale);
+    return {
+      title: `Paste ${chars} characters to ${broadcastTargetCount} terminals?`,
+      message: `Broadcast is on: this paste of ${chars} characters will be sent to ${broadcastTargetCount} terminals at once. Pastes over ${threshold} characters ask first, so text copied by mistake does not land in the terminals.`,
+      confirmLabel: `Paste to ${broadcastTargetCount} terminals`,
+    };
+  }
+  if (kind === "broadcast" || many) {
     const size = lines ? `${lines}, ${chars} characters` : `${chars} characters`;
+    // "multi-line" only when the text has a line break (#9115).
+    const what = kind === "broadcast" || multiLine ? "this multi-line paste" : "this paste";
+    const runs = kind === "broadcast" || multiLine ? "each line" : "it";
     return {
       title: `Paste to ${broadcastTargetCount} terminals?`,
-      message: `Broadcast is on: this multi-line paste (${size}) will be sent to ${broadcastTargetCount} terminals at once, and each line may run as a command on every one of them.`,
+      message: `Broadcast is on: ${what} (${size}) will be sent to ${broadcastTargetCount} terminals at once, and ${runs} may run as a command on every one of them.`,
       confirmLabel: `Paste to ${broadcastTargetCount} terminals`,
     };
   }
@@ -147,7 +162,8 @@ export function LargePasteDialog({
     lines,
     target,
     broadcastTargetCount,
-    locale
+    locale,
+    details ? hasLineBreak(details.text) : false
   );
   const preview =
     details && lineCount !== undefined && (lineCount > 1 || kind === "control-chars")
