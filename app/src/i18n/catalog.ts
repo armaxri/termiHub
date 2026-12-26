@@ -2658,6 +2658,8 @@ const en = {
   "agent.shutdown.failed": "Couldn't shut down the agent on “{agent}”",
   // Stopping background sessions from the agent's lists (#7124).
   "agent.session.open": "Open in a tab",
+  // A session a tab here already shows: the verb brings that tab forward (#9172).
+  "agent.session.show": "Show tab",
   // The marker on an Active sessions row an open tab shows (#5960).
   "agent.session.inTab": "Open in a tab",
   // The tab's status mark on a session row (#7498): its state, then where it is.
@@ -2671,7 +2673,6 @@ const en = {
   "agent.sessions.stopFailed.other": "Couldn't stop {count} sessions on “{agent}”",
   "runningSessions.listFailed": "Couldn't list running sessions",
   "runningSessions.retry": "Retry",
-  "runningSessions.stop": "Stop",
   "runningSessions.stopAll": "Stop all…",
   "runningSessions.stopOther.title": "Stop a session another termiHub uses?",
   "runningSessions.stopOther.message":
@@ -2686,6 +2687,7 @@ const en = {
   "runningSessions.holder.self": "Open in this termiHub",
   "runningSessions.holder.other": "Open in another termiHub",
   "runningSessions.holder.none": "Unattached",
+  "runningSessions.takeOver": "Take over…",
   "runningSessions.takeOver.message":
     "Another termiHub is using this session. Taking it over moves control here; the other termiHub can reclaim it.",
   // Other termiHubs connected to the same agent during an update (#7127).

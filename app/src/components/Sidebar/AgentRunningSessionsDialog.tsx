@@ -16,6 +16,8 @@ import { ConfirmStopSessionDialog } from "./ConfirmStopSessionDialog";
 import { endListedAgentSession, stopAgentSessions } from "./agentSessionStop";
 import "./AgentRunningSessionsDialog.css";
 import { CutName } from "@/components/ui/TruncatedText";
+import { ConnectionTypeIcon } from "@/utils/connectionIcons";
+import { SessionHolderMark, sessionOpenVerb } from "./AgentNode/SessionHolderMark";
 
 /** Props for {@link AgentRunningSessionsDialog}. */
 export interface AgentRunningSessionsDialogProps {
@@ -66,25 +68,16 @@ export function stopAllMessage(
   return `${base} ${tail}`;
 }
 
-/** Who holds a running session, as the list says it (#7127). */
-export function holderLabel(holder: AgentHostSessionInfo["holder"]): string {
-  switch (holder) {
-    case "self":
-      return t("runningSessions.holder.self");
-    case "other":
-      return t("runningSessions.holder.other");
-    default:
-      return t("runningSessions.holder.none");
-  }
-}
-
 /**
  * Running Sessions (#3369): every session running on an agent's host,
  * including orphans nobody holds (left running unattached after an agent
- * restart) and sessions another desktop holds. "Open" binds a tab to an
- * unattached session; "Take over" — after a confirm, since it evicts the other
+ * restart) and sessions another desktop holds. Each row reads as the
+ * sidebar's session rows do (#9172): the type icon, the holder's shared mark
+ * before the name, and the sidebar's verbs. "Show tab" brings forward the tab
+ * a session open here is shown in; "Open in a tab" binds a tab to an
+ * unattached session; "Take over…" — after a confirm, since it evicts the other
  * desktop — takes control and then opens it. Nobody owns an orphan until a user
- * picks it here. "Stop" ends one (#7124) — with the shared background-session
+ * picks it here. "Stop session…" ends one (#7124) — with the shared background-session
  * confirm, or, for a session another desktop holds, a confirm that says it
  * ends there too — and "Stop all…" ends every listed session after one confirm
  * with the count.
@@ -236,18 +229,17 @@ export function AgentRunningSessionsDialog({
             className="running-sessions__row"
             data-testid={`running-session-${session.sessionId}`}
           >
+            <ConnectionTypeIcon type={session.type} />
+            <SessionHolderMark
+              holder={session.holder}
+              testId={`running-session-holder-${session.sessionId}`}
+            />
             <div className="running-sessions__info">
               <RunningSessionTitle title={sessionTitle(session)} />
               <span className="running-sessions__meta">
                 {session.type} · started {formatRelativeTime(session.createdAt)}
               </span>
             </div>
-            <span
-              className={`running-sessions__holder running-sessions__holder--${session.holder}`}
-              data-testid={`running-session-holder-${session.sessionId}`}
-            >
-              {holderLabel(session.holder)}
-            </span>
             {session.holder === "other" ? (
               <Button
                 variant="secondary"
@@ -255,7 +247,7 @@ export function AgentRunningSessionsDialog({
                 onClick={() => setConfirmTakeOver(session)}
                 data-testid={`running-session-takeover-${session.sessionId}`}
               >
-                Take over
+                {sessionOpenVerb(session.holder)}
               </Button>
             ) : (
               <Button
@@ -264,7 +256,7 @@ export function AgentRunningSessionsDialog({
                 onClick={() => openSession(session)}
                 data-testid={`running-session-open-${session.sessionId}`}
               >
-                Open
+                {sessionOpenVerb(session.holder)}
               </Button>
             )}
             <Button
@@ -273,7 +265,7 @@ export function AgentRunningSessionsDialog({
               onClick={() => setConfirmStop(session)}
               data-testid={`running-session-stop-${session.sessionId}`}
             >
-              {t("runningSessions.stop")}
+              {t("agent.session.stop")}
             </Button>
           </li>
         ))}
