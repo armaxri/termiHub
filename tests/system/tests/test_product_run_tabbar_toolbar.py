@@ -35,9 +35,11 @@ ACTIONS = "terminal-view-toolbar-actions"
 MORE = "terminal-view-more-actions"
 MENU = "terminal-view-more-menu"
 #: The layout icons that stay inline with one panel open ("close panel" only
-#: renders with two or more panels), followed by the "…" trigger.
+#: renders with two or more panels), followed by the "…" trigger. "+" is a
+#: split control since #8845: its "▾" half lists the local shells.
 INLINE_ICONS = (
     "terminal-view-new-terminal",
+    "terminal-view-new-terminal-menu",
     "terminal-view-split-horizontal",
     "terminal-view-split-vertical",
     "terminal-view-toggle-sidebar",
@@ -82,9 +84,9 @@ class TestProductRunTabbarToolbar(
         with self.step(
             "toolbar.layout-icons",
             "The toolbar shows only the layout icons and '…'; each tooltip names its shortcut",
-            expect="#5756: above the tab bar, from left to right: new terminal, split right, "
-            "split down, a divider, sidebar toggle, then '…' (#5849). No broadcast, record "
-            "or play icon is inline",
+            expect="#5756: above the tab bar, from left to right: new terminal with its shell "
+            "menu '▾' (#8845), split right, split down, a divider, sidebar toggle, then '…' "
+            "(#5849). No broadcast, record or play icon is inline",
         ):
             self.ensure_terminal()
             buttons = self._inline_buttons()

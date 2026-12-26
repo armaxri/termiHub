@@ -26,8 +26,9 @@ from typing import Optional
 
 #: The states a plugin row's mark may name (twin of ``pluginRowMarker``). "Not
 #: running" is a plugin waiting for a switch or trust (#6922); "Crashed" one the
-#: host switched off after crashes (#8176).
-MARK_LABELS = ("Off", "Crashed", "Error", "Incompatible", "Not running")
+#: host switched off after crashes (#8176); "Blocked" one held back until
+#: something changes, e.g. frontend plugins switched off (#8206 blockedMark).
+MARK_LABELS = ("Off", "Crashed", "Error", "Incompatible", "Not running", "Blocked")
 
 #: The state a switched-on plugin's tooltip names; it shows no mark (#8147, #8176).
 ENABLED = "On"
@@ -63,7 +64,9 @@ def plugin_row_label_problems(
         problems.append(f"{item}: the type icon has no accessible name")
     elif icon_label not in TYPE_NAMES:
         problems.append(f"{item}: the type icon reads {icon_label!r}, not a plugin type")
-    elif icon_label not in lines:
+    elif not any(icon_label.lower() in line.lower() for line in lines):
+        # The shared row-tooltip recipe drops the type line when an earlier
+        # line already says it ("Fixture plugin: a protocol parser + …").
         problems.append(f"{item}: its tooltip does not name its type {icon_label!r}")
     return problems
 

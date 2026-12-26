@@ -443,6 +443,9 @@ class TestProductRunComplaints(
         ):
             local = self.recorder.run_dir.joinpath("local-deep", *LONG_SEGMENTS)
             local.mkdir(parents=True, exist_ok=True)
+            # A file, as on the remote side: an empty folder shows no search field
+            # since #8572, and the action-row grade measures down to it.
+            (local / "deep-file.txt").write_text("at the bottom\n", encoding="utf-8")
             before = self.tab_ids()
             self.switch_to_connections_sidebar()
             self.open_new_terminal()
