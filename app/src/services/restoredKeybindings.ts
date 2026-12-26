@@ -14,12 +14,13 @@
 import type { AppSettings } from "@/types/connection";
 import type { KeybindingOverrideEntry } from "@/types/keybindings";
 import {
+  type KeybindingImportChange,
   type KeybindingImportPlan,
   type KeybindingPlatform,
   type ModifierConversion,
   convertKeybindingEntries,
-  countMetaEntries,
   currentKeybindingPlatform,
+  entryUsesMeta,
   modifierConversionFor,
   planKeybindingImport,
 } from "@/services/keybindingIo";
@@ -40,6 +41,8 @@ export interface RestoredKeybindings {
    * Super key here. `0` otherwise.
    */
   unknownPlatformMeta: number;
+  /** Those kept entries, so the report can name them (#8988). */
+  unknownPlatformMetaChanges: KeybindingImportChange[];
 }
 
 /** The platform a restore mark names, or `null` when it names none we know. */
@@ -62,8 +65,15 @@ export function checkRestoredKeybindings(
   const converted = conversion ? convertKeybindingEntries(entries, conversion) : [...entries];
   const plan = planKeybindingImport(converted);
   const kept = plan.changes.map((c) => c.entry);
-  const unknownPlatformMeta = from === null && to !== "mac" ? countMetaEntries(kept) : 0;
-  return { entries: kept, conversion, plan, unknownPlatformMeta };
+  const unknownPlatformMetaChanges =
+    from === null && to !== "mac" ? plan.changes.filter((c) => entryUsesMeta(c.entry)) : [];
+  return {
+    entries: kept,
+    conversion,
+    plan,
+    unknownPlatformMeta: unknownPlatformMetaChanges.length,
+    unknownPlatformMetaChanges,
+  };
 }
 
 /** "1 shortcut" / "3 shortcuts". */
@@ -75,8 +85,16 @@ function shortcuts(n: number): string {
 export interface RestoredKeybindingsReport {
   title: string;
   description?: string;
-  /** One line per skipped entry: "<action>: <after> — <why>". */
+  /**
+   * One line per entry to look at: "<action>: <after> — <why>", the skipped
+   * ones and the Cmd ones of a backup from an unknown platform (#8988).
+   */
   details: string[];
+  /**
+   * `"info"` when the shortcuts only came back (converted or not);
+   * `"warning"` when some were skipped or need checking (#8988).
+   */
+  level: "info" | "warning";
 }
 
 /**
@@ -86,12 +104,18 @@ export interface RestoredKeybindingsReport {
 export function restoredKeybindingsReport(
   result: RestoredKeybindings
 ): RestoredKeybindingsReport | null {
-  const { conversion, plan, unknownPlatformMeta } = result;
-  const details = [
+  const { conversion, plan, unknownPlatformMeta, unknownPlatformMetaChanges } = result;
+  const skippedDetails = [
     ...plan.skipped.map((s) => `${s.label}: ${s.after} — ${s.text}`),
     ...plan.conflicts.map((c) => `${c.label}: ${c.after} — already used by ${c.otherLabel}.`),
   ];
-  const skipped = details.length;
+  const skipped = skippedDetails.length;
+  const details = [
+    ...skippedDetails,
+    ...unknownPlatformMetaChanges.map(
+      (c) => `${c.label}: ${c.after} — Cmd in the backup, the Windows or Super key here.`
+    ),
+  ];
   if (conversion === null && skipped === 0 && unknownPlatformMeta === 0) return null;
 
   const parts: string[] = [];
@@ -111,6 +135,7 @@ export function restoredKeybindingsReport(
     title: `Restored ${shortcuts(result.entries.length)}`,
     description: parts.join(" "),
     details,
+    level: skipped > 0 || unknownPlatformMeta > 0 ? "warning" : "info",
   };
 }
 

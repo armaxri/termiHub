@@ -232,9 +232,14 @@ export function convertKeybindingEntries(
   });
 }
 
+/** Whether `entry` binds a key that uses the meta key (`Cmd`). */
+export function entryUsesMeta(entry: KeybindingOverrideEntry): boolean {
+  return entry.key !== "" && usesMeta(parseBinding(entry.key));
+}
+
 /** How many of `entries` use the meta key (`Cmd`). */
 export function countMetaEntries(entries: readonly KeybindingOverrideEntry[]): number {
-  return entries.filter((e) => e.key !== "" && usesMeta(parseBinding(e.key))).length;
+  return entries.filter(entryUsesMeta).length;
 }
 
 /** Why an imported entry is not applied. */
