@@ -1,4 +1,5 @@
 import { toast } from "@/components/ui";
+import type { ToastAction } from "@/components/ui/Toast/toast";
 import { clock, type TimerHandle } from "@/utils/clock";
 import type { HiddenSet } from "@/utils/hiddenItems";
 
@@ -19,8 +20,12 @@ export interface UndoToastOptions {
   id?: string | number;
   /** `data-testid` for the toast element; its Undo button gets `<testId>-undo`. */
   testId?: string;
-  /** A second line under the message, e.g. a caveat about what was done. */
+  /** A second line under the message, e.g. what an import still needs (#8954). */
   description?: string;
+  /** Lines behind the toast's Details, e.g. an import's warnings (#8954). */
+  details?: readonly string[];
+  /** A quieter second button before Undo, e.g. "Review…" (#8954). */
+  secondary?: ToastAction;
 }
 
 /**
@@ -34,9 +39,11 @@ export function showUndoToast(message: string, opts: UndoToastOptions): string |
   // toast-policy: undo — offers Undo for what was just deleted
   return toast.info(message, {
     id: opts.id,
-    description: opts.description,
     duration: UNDO_WINDOW_MS,
     testId: opts.testId,
+    description: opts.description,
+    details: opts.details && opts.details.length > 0 ? opts.details : undefined,
+    cancel: opts.secondary,
     action: {
       label: "Undo",
       testId: opts.testId ? `${opts.testId}-undo` : undefined,

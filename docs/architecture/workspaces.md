@@ -22,6 +22,14 @@ A `WorkspaceDefinition` (`app/src-tauri/src/workspace/config.rs`, stored in `wor
   confirmation on this machine before it runs (`app/src-tauri/src/workspace/import_trust.rs`).
 - **`settings`**: the per-workspace overrides below.
 
+**Importing from a file.** `import_workspaces` reads the portable JSON twice: first as a dry run
+(`WorkspaceImportOptions.dryRun`), whose per-workspace entries (tabs, connections not on this
+machine, held tabs, whether the name is taken) fill the import preview, then for real with one
+`WorkspaceImportChoice` per workspace. A taken name is skipped unless the user picks Replace
+(overwrites it in place, keeping its id) or Keep both (imported as "Name (2)"); either way the
+entry reports it. The result's entries drive the one summary toast and its Undo, which deletes
+what was added and saves back what was replaced.
+
 **Launching from the command line.** `termihub --workspace <name>` (`-w`) opens a saved
 workspace at startup (`get_cli_workspace`). `--workspace-file <path>` imports a definition from a
 JSON file first, with its commands and inline configs held until confirmed; a name wins over a

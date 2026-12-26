@@ -80,3 +80,7 @@ export type { WorkspaceExportResult } from "./generated/WorkspaceExportResult";
  * (most notably dangling connection references).
  */
 export type { WorkspaceImportResult } from "./generated/WorkspaceImportResult";
+export type { WorkspaceImportChoice } from "./generated/WorkspaceImportChoice";
+export type { WorkspaceImportEntry } from "./generated/WorkspaceImportEntry";
+export type { WorkspaceImportOptions } from "./generated/WorkspaceImportOptions";
+export type { WorkspaceImportOutcome } from "./generated/WorkspaceImportOutcome";
