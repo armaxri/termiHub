@@ -16,6 +16,7 @@ import type { WorkspaceSummary } from "@/types/workspace";
 import { savedTabCount, updateDropsTabs, useActiveWorkspaceSummary } from "./activeWorkspace";
 import { confirmWorkspaceSaved, type WorkspaceSaveResult } from "./workspaceSaveConfirm";
 import { SaveWorkspaceDialog, type SaveWorkspaceScope } from "./SaveWorkspaceDialog";
+import { findWorkspaceByName } from "@/utils/workspaceName";
 
 /** What an update of the active workspace captures and saves (#6558). */
 interface UpdateEdits {
@@ -121,8 +122,8 @@ export function useSaveCurrentWorkspace({
       // indistinguishable workspace. Detect the collision (trimmed,
       // case-insensitive — matching the connection editor's unique-name check)
       // and defer to an overwrite confirmation instead of writing straight away.
-      const target = name.trim().toLowerCase();
-      const existing = workspaces.find((ws) => ws.name.trim().toLowerCase() === target);
+      // The one name rule (#8955): `workspaceName.ts`.
+      const existing = findWorkspaceByName(workspaces, name);
       if (existing) {
         setPendingOverwrite({ id: existing.id, name, scope, description });
         return;

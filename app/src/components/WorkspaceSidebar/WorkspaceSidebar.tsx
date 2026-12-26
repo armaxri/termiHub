@@ -27,6 +27,7 @@ import { useActiveWorkspaceChanged, useActiveWorkspaceSummary } from "./activeWo
 import { useSaveCurrentWorkspace } from "./useSaveCurrentWorkspace";
 import "./WorkspaceSidebar.css";
 import { quoteName } from "@/utils/joinWords";
+import { workspaceNameError } from "@/utils/workspaceName";
 import { t } from "@/i18n/catalog";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -144,6 +145,8 @@ export function WorkspaceSidebar() {
         toast.failure({ title: `Couldn't rename workspace`, reason: err });
       }
     },
+    // A name another workspace has is refused in place (#8955), hidden ones too.
+    validate: (id, name) => workspaceNameError(useAppStore.getState().workspaces, id, name),
     focusRow: (id) => nav.focusRow(filtered.findIndex((w) => w.id === id)),
   });
   // The user's order (#7906): drag, the move keys and the menu's Move up /
