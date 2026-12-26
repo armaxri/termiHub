@@ -12,7 +12,7 @@ import { settingAnchor } from "./settingsAnchors";
 import { useKeybindingFileTransfer } from "./useKeybindingFileTransfer";
 import { useThemeFileTransfer } from "./useThemeFileTransfer";
 
-export { THEME_EXPORT_NEEDS_CUSTOM_HINT } from "./ThemeFileTransferField";
+export { THEME_EXPORT_EMPTY_HINT } from "./ThemeFileTransferField";
 
 /**
  * Settings ▸ Import & migration ▸ your preferences (#8914): settings only,
@@ -76,7 +76,7 @@ export function PreferenceFileSettings() {
           anchor={settingAnchor("importExportThemes")}
           importTestId="import-migration-themes-import-btn"
           exportTestId="import-migration-themes-export-btn"
-          needsCustomTestId="import-migration-themes-needs-custom"
+          emptyTestId="import-migration-themes-empty"
         />
       </section>
 

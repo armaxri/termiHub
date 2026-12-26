@@ -1769,7 +1769,7 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
   {
     id: "importExportThemes",
     label: "Import / export themes",
-    description: "Move a custom theme between termiHub installs as a JSON file",
+    description: "Move custom themes between termiHub installs as a JSON file",
     category: "import",
     keywords: [
       "between termihub installs",

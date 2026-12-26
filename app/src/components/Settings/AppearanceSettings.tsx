@@ -234,7 +234,7 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
             transfer={themeFiles}
             importTestId="appearance-theme-import"
             exportTestId="appearance-theme-export"
-            needsCustomTestId="appearance-theme-export-needs-custom"
+            emptyTestId="appearance-theme-export-empty"
           />
         </>
       )}
