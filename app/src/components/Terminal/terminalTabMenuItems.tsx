@@ -115,7 +115,8 @@ export function runSessionMenuActionWith(
   else store.reconnectTerminal(tabId);
 }
 
-const SESSION_ACTION_ICONS: Record<SessionMenuAction, LucideIcon> = {
+/** The icon of a session menu action, the session-end strip's own. */
+export const SESSION_ACTION_ICONS: Record<SessionMenuAction, LucideIcon> = {
   reconnect: RefreshCw,
   restart: RotateCcw,
   "new-shell": Plus,
@@ -233,8 +234,11 @@ export type TabMenuEntry =
       icon: LucideIcon;
       /** The key hint from the one keymap; `null` when the action has none. */
       shortcut?: string | null;
-      /** Shown but not selectable (a submenu's Reset with nothing to reset). */
-      disabled?: boolean;
+      /**
+       * Why it is off (a submenu's Reset with nothing to reset): shown but not
+       * selectable, still reachable by arrows and saying why (#9023).
+       */
+      disabledReason?: string | null;
       onSelect: () => void;
     }
   | {
@@ -512,7 +516,7 @@ function textSizeSubmenu(
         testId,
         icon: commandIcon(action),
         ...actionMenuEntry(action),
-        disabled: !onSelect,
+        disabledReason: onSelect ? null : t("terminal.textSize.resetOff"),
         onSelect: () => onSelect?.(),
       };
     }),

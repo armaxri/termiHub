@@ -38,6 +38,7 @@ const FILE_CONTEXTS: Record<string, LocalKeyContextId[]> = {
   "components/FileList/FileListRow.tsx": ["fileList", "transferList"],
   "components/Sidebar/FavoriteRow.tsx": ["treeRow"],
   "components/ServiceListItem/ServiceListItem.tsx": ["serviceRow"],
+  "components/ServicesSidebar/ServiceFolderNode.tsx": ["treeRow"],
   "components/Terminal/Tab.tsx": ["tab"],
   "components/Terminal/StripTab.tsx": ["tab"],
   "components/Terminal/TabGroupChips.tsx": ["tabGroupChip"],

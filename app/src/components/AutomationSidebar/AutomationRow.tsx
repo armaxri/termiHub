@@ -387,7 +387,7 @@ export function AutomationRow({
           name={name}
           folderId={folderId}
           targets={targets}
-          blocked={blocked !== null}
+          blockedReason={blockedText}
           blockingSetting={blocked !== null && blockedReasonParts(blocked).action !== null}
           onOpenBlockingSetting={onOpenBlockingSetting}
           failed={failed}

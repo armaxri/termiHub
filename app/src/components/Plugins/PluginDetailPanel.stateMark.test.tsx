@@ -130,12 +130,14 @@ function renderBoth(p: InstalledPlugin, offReason?: string) {
           offReason={offReason}
           selected={false}
           siblings={[p.manifest.name]}
-          updateAvailable={false}
-          updateCheckFailed={false}
+          updateVersion={null}
+          updateCheckError={null}
           onSelect={noop}
           onEnable={noop}
           onDisable={noop}
           onCheckUpdate={noop}
+          onUpdate={noop}
+          onOpenPluginSettings={noop}
           onUninstall={noop}
           onOpenSettings={noop}
         />

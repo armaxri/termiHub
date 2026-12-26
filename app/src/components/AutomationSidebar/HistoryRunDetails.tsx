@@ -3,9 +3,6 @@ import { Pencil } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { BreakableToken, Button, TruncatedText } from "@/components/ui";
 import { MIDDLE_TRUNCATION_TAIL_CHARS } from "@/utils/middleTruncation";
-import { useAutomationEditor } from "@/components/AutomationEditor";
-import { collectLiveTabs, getActiveTab, useAppStore } from "@/store/appStore";
-import { openRunPicker } from "@/services/contextCommands";
 import { editStepLabel } from "@/store/slices/automationRunActions";
 import { t } from "@/i18n/catalog";
 import type { AutomationRun } from "@/types/generated/AutomationRun";
@@ -13,6 +10,8 @@ import { formatDayTime } from "@/utils/formatters";
 import { showTerminal } from "@/utils/showTerminal";
 import type { RunSchedule } from "./historyEntries";
 import { showRunOutputInSidebar } from "./automationSections";
+import { HistoryRunReconnectButton } from "./HistoryRunReconnect";
+import { useHistoryRunWays } from "./useHistoryRunWays";
 import { RunOutputLines } from "@/components/WorkflowSidebar/WorkflowRunOutput";
 import { historyRunOutputHeld, onWorkflowOutputContent } from "@/store/workflowRunBridge";
 import {
@@ -23,7 +22,6 @@ import {
   automationRunStatusLabel,
   automationRunTargets,
   automationRunTook,
-  failedStepOf,
   nextStepAfter,
   whyRunEnded,
 } from "./historyFormat";
@@ -53,15 +51,9 @@ export interface HistoryRunDetailsProps {
  * sentences (why, what to do) wrap, between words.
  */
 export function HistoryRunDetails({ run, schedule, id, onShowRun }: HistoryRunDetailsProps) {
-  const automation = useAppStore((s) => s.automations.find((a) => a.id === run.automationId));
-  const openEditor = useAutomationEditor((s) => s.open);
-  // Its terminal, while it is open here and not the one in front already.
-  const terminalOpen = useAppStore(
-    (s) =>
-      run.tabId !== undefined &&
-      getActiveTab(s)?.id !== run.tabId &&
-      collectLiveTabs(s).some((x) => x.id === run.tabId)
-  );
+  // Edit and Run again… in its toast's order, Show terminal and Reconnect (#9303).
+  const ways = useHistoryRunWays(run);
+  const automation = ways.automation;
   const via = automationRunOriginDetail(run.origin);
   const took = automationRunTook(run);
   const outcome = automationRunOutcome(run, automation);
@@ -70,8 +62,6 @@ export function HistoryRunDetails({ run, schedule, id, onShowRun }: HistoryRunDe
   const targets = automationRunTargets(run);
   const why = whyRunEnded(run);
   const next = nextStepAfter(run);
-  // A failed run's Edit opens the editor on the step that failed (#8295).
-  const failedStep = failedStepOf(run, automation);
   // Its program's whole output, while the output panel still holds it (#8584).
   const outputHeld = useSyncExternalStore(onWorkflowOutputContent, () =>
     historyRunOutputHeld(run.id)
@@ -194,29 +184,34 @@ export function HistoryRunDetails({ run, schedule, id, onShowRun }: HistoryRunDe
         </div>
       ) : null}
       <div className="automation-history__actions">
-        {automation ? (
-          <>
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={<Pencil size={ICON_SIZE.xs} />}
-              onClick={() =>
-                openEditor(automation, false, failedStep ? { step: failedStep } : undefined)
-              }
-              data-testid={`automation-run-edit-${run.id}`}
-            >
-              {editStepLabel(failedStep)}
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={<MEANING_ICONS.runAgain size={ICON_SIZE.xs} />}
-              onClick={() => openRunPicker(automation.id)}
-              data-testid={`automation-run-again-${run.id}`}
-            >
-              Run again…
-            </Button>
-          </>
+        {ways.automation ? (
+          ways.ways.map((way, i) => {
+            // A failed run leads with the way its toast offers (#9303).
+            const variant = i === 0 && ways.leads ? "primary" : "secondary";
+            return way === "edit" ? (
+              <Button
+                key={way}
+                variant={variant}
+                size="sm"
+                icon={<Pencil size={ICON_SIZE.xs} />}
+                onClick={ways.edit}
+                data-testid={`automation-run-edit-${run.id}`}
+              >
+                {editStepLabel(ways.failedStep)}
+              </Button>
+            ) : (
+              <Button
+                key={way}
+                variant={variant}
+                size="sm"
+                icon={<MEANING_ICONS.runAgain size={ICON_SIZE.xs} />}
+                onClick={ways.again}
+                data-testid={`automation-run-again-${run.id}`}
+              >
+                Run again…
+              </Button>
+            );
+          })
         ) : (
           <span className="automation-history__via">{t("automationHistory.deleted")}</span>
         )}
@@ -231,7 +226,7 @@ export function HistoryRunDetails({ run, schedule, id, onShowRun }: HistoryRunDe
             Show output
           </Button>
         ) : null}
-        {terminalOpen && run.tabId !== undefined ? (
+        {ways.canShowTerminal && run.tabId !== undefined ? (
           <Button
             variant="ghost"
             size="sm"
@@ -241,6 +236,9 @@ export function HistoryRunDetails({ run, schedule, id, onShowRun }: HistoryRunDe
           >
             Show terminal
           </Button>
+        ) : null}
+        {ways.canReconnect && run.tabId !== undefined ? (
+          <HistoryRunReconnectButton runId={run.id} tabId={run.tabId} />
         ) : null}
       </div>
     </div>

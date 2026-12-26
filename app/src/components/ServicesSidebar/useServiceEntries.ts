@@ -87,12 +87,14 @@ export function useServiceEntries(showsAddresses: boolean): {
           status && { role: parent ? "hop" : "parent", status }
         );
         const own = [tunnel.name, via(tunnel.sshConnectionId), ...portsOf(tunnel)];
-        return { model, parentId: parent?.id, texts: [...own, ...kindWords(model)] };
+        // A hop shows in its parent's folder (#9278).
+        const folderId = (parent ?? tunnel).folderId ?? null;
+        return { model, parentId: parent?.id, texts: [...own, ...kindWords(model)], folderId };
       }),
       ...servers.map((server): ServiceEntry => {
         const model = fileServerModel(server, serverStates[server.id], context);
         const own = [server.rootDirectory, String(server.port)];
-        return { model, texts: [...own, ...kindWords(model)] };
+        return { model, texts: [...own, ...kindWords(model)], folderId: server.folderId ?? null };
       }),
     ];
   }, [tunnels, tunnelStates, servers, serverStates, context]);

@@ -199,6 +199,7 @@ impl TransferPersistenceManager {
             agent: None,
             graphical: None,
             no_clobber: false,
+            folder_group: None,
         };
         let mut store = self.lock();
         store.upsert(entry);
@@ -361,6 +362,28 @@ impl TransferPersistenceManager {
             return;
         };
         entry.group_id = Some(group_id.to_string());
+        store.upsert(entry);
+        self.schedule_write(&store);
+    }
+
+    /// Attach the folder copy a registered transfer is one file of (#9216), so
+    /// a relaunch after a restart shows it under its folder row again. A later
+    /// call replaces the group, so planned totals that arrive after the first
+    /// seed (#9215) are kept too. A no-op for an unknown id (never fabricates a
+    /// record) and when the group is unchanged.
+    pub fn record_folder_group(
+        &self,
+        transfer_id: &str,
+        group: &crate::transfers_projection::store::TransferGroup,
+    ) {
+        let mut store = self.lock();
+        let Some(mut entry) = store.get(transfer_id).cloned() else {
+            return;
+        };
+        if entry.folder_group.as_ref() == Some(group) {
+            return;
+        }
+        entry.folder_group = Some(group.clone());
         store.upsert(entry);
         self.schedule_write(&store);
     }
@@ -606,7 +629,7 @@ impl TransferPersistenceManager {
     /// Deterministic: no deadline, so a loaded runner can only make it slower,
     /// never make it fail (#3923).
     #[cfg(test)]
-    fn flush(&self) {
+    pub(crate) fn flush(&self) {
         let (ack, done) = mpsc::channel();
         self.writer
             .send(WriterMsg::Flush(ack))

@@ -4,6 +4,7 @@
  */
 import type { ToastOptions } from "@/components/ui";
 import type { AutomationStep } from "@/types/generated/AutomationStep";
+import type { RunFailureText } from "@/components/AutomationSidebar/runFailureText";
 
 /** Open the editor of an automation. `AutomationEditorHost` does it. */
 export const EDIT_AUTOMATION_EVENT = "termihub:edit-automation";
@@ -136,6 +137,35 @@ export interface FailedRunOffer {
   runId?: string;
 }
 
+/** One of the two ways on from a failed run: another run, or its editor. */
+export type FailedRunWay = "again" | "edit";
+
+/**
+ * Whether running a failed run again can help, from the words of each
+ * terminal it failed in ({@link import("@/components/AutomationSidebar/runFailureText").describeFailedRun}):
+ * only when nothing in the automation needs changing for any of them. Whether
+ * changing the step can help too, when it can for all of them (#8295). The
+ * one decision the failure toast and the History both act on (#9303).
+ */
+export function failedRunChoice(
+  words: readonly (RunFailureText | null | undefined)[]
+): Required<Pick<FailedRunOffer, "again" | "fixInStep">> {
+  return {
+    again: words.every((w) => w?.retryable === true),
+    fixInStep: words.every((w) => w?.fixInStep === true),
+  };
+}
+
+/**
+ * The two ways on from a failed run, the one to lead with first (#6026,
+ * #9303): **Run again…** when running it again can help, else its editor. The
+ * toast's action is the first; the History's run details and row menu show
+ * both in this order.
+ */
+export function failedRunWays(again: boolean): readonly [FailedRunWay, FailedRunWay] {
+  return again ? ["again", "edit"] : ["edit", "again"];
+}
+
 /**
  * The **History** link of a run's toast (#6026): the Automations view with the
  * automation's runs, where each run offers its editor at the failed step, Run
@@ -176,18 +206,19 @@ export function failedRunActions(
     onClick: () => ask(EDIT_AUTOMATION_EVENT, automationId, step ? { step } : {}),
   };
   return {
-    action: again
-      ? {
-          label: "Run again…",
-          testId: "automation-failed-again",
-          onClick: () =>
-            ask(
-              RUN_AUTOMATION_AGAIN_EVENT,
-              automationId,
-              targets?.length ? { targetTabIds: [...targets] } : {}
-            ),
-        }
-      : edit,
+    action:
+      failedRunWays(again)[0] === "again"
+        ? {
+            label: "Run again…",
+            testId: "automation-failed-again",
+            onClick: () =>
+              ask(
+                RUN_AUTOMATION_AGAIN_EVENT,
+                automationId,
+                targets?.length ? { targetTabIds: [...targets] } : {}
+              ),
+          }
+        : edit,
     link:
       again && fixInStep && step
         ? { ...edit, testId: "automation-failed-edit-step" }

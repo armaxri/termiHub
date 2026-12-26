@@ -13,9 +13,11 @@ import { PluginRow } from "./PluginRow";
 import { usePluginActions } from "./usePluginActions";
 import { PluginInstallDialog } from "./PluginInstallDialog";
 import { usePluginFileInstall } from "./usePluginFileInstall";
+import { usePluginUpdateDownload } from "./usePluginUpdateDownload";
 import "./Plugins.css";
 import { PLUGIN_BROWSE_ANCHOR } from "@/components/Settings/settingsAnchors";
 import {
+  effectiveUpdate,
   hasAvailableUpdate,
   hasUpdateSource,
   usePluginUpdateStore,
@@ -43,6 +45,15 @@ function updateCheckFailed(
   return hasUpdateSource(plugin) && entries[plugin.manifest.id]?.phase === "error";
 }
 
+/** Why the last update check of `plugin` failed (#9307), or `null` when it did not. */
+function updateCheckError(
+  entries: Record<string, PluginUpdateEntry>,
+  plugin: InstalledPlugin
+): string | null {
+  const entry = entries[plugin.manifest.id];
+  return updateCheckFailed(entries, plugin) && entry?.phase === "error" ? entry.error : null;
+}
+
 /** How many plugins a failed update check names before "and N more". */
 const LISTED_PLUGINS = 3;
 
@@ -61,7 +72,8 @@ function pluginNameList(plugins: readonly InstalledPlugin[]): string {
  * the rows cannot say on their own. Available updates show on their rows
  * (#5859). Failed checks are reported even when updates were found: the toast
  * names the plugins (the first three, then "and N more"), gives the reason
- * when they share one and offers Retry. Each failed row also carries a red dot.
+ * when they share one and offers Retry. Each failed row also carries the
+ * failure mark and says why under it, with its own Retry (#9307).
  */
 async function checkAllPluginUpdates(): Promise<void> {
   const { checkForUpdates } = usePluginUpdateStore.getState();
@@ -148,6 +160,23 @@ export function PluginManagerView() {
       ]);
     },
     [selectPlugin]
+  );
+  // Update to vX… runs the detail panel's Download & install… (#9307).
+  const updateDownload = usePluginUpdateDownload();
+  const { download } = updateDownload;
+  const handleUpdate = useCallback(
+    (plugin: InstalledPlugin) => {
+      const { entries, indexOffers: offers } = usePluginUpdateStore.getState();
+      const update = effectiveUpdate(entries, offers, plugin);
+      if (update) void download(plugin, update);
+    },
+    [download]
+  );
+  // Settings… opens the plugin's own settings, as its page's button (#2000, #9307).
+  const handleOpenPluginSettings = useCallback(
+    (plugin: InstalledPlugin) =>
+      openSettingsTab({ category: "plugins", pluginId: plugin.manifest.id }),
+    [openSettingsTab]
   );
   // Enter shows the plugin; Delete uninstalls it, after asking. A plugin's
   // name is its manifest's, so there is no F2 (#7967).
@@ -269,12 +298,16 @@ export function PluginManagerView() {
                       offReason={autoDisabledReason(plugin, sandbox.plugins[plugin.manifest.id])}
                       selected={plugin.manifest.id === selectedPluginId}
                       siblings={names}
-                      updateAvailable={hasAvailableUpdate(updateEntries, plugin, indexOffers)}
-                      updateCheckFailed={updateCheckFailed(updateEntries, plugin)}
+                      updateVersion={
+                        effectiveUpdate(updateEntries, indexOffers, plugin)?.version ?? null
+                      }
+                      updateCheckError={updateCheckError(updateEntries, plugin)}
                       onSelect={handleSelect}
                       onEnable={pluginActions.enable}
                       onDisable={pluginActions.requestDisable}
                       onCheckUpdate={handleCheckUpdate}
+                      onUpdate={handleUpdate}
+                      onOpenPluginSettings={handleOpenPluginSettings}
                       onUninstall={pluginActions.requestUninstall}
                       onOpenSettings={handleOpenSettings}
                       rowProps={rovingProps}
@@ -289,6 +322,7 @@ export function PluginManagerView() {
       </div>
 
       {pluginActions.dialogs}
+      {updateDownload.dialog}
       {pending && (
         <PluginInstallDialog
           filePath={pending.filePath}

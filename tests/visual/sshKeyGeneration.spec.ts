@@ -74,7 +74,16 @@ for (const win of CAPTURE_WINDOWS) {
       test("key actions, copy and the generate dialog", async ({ page }) => {
         await openEditor(page, theme);
         const editor = page.locator(EDITOR);
-        await expect(editor.locator("[data-testid$=key-path-copy-public]")).toBeDisabled();
+        // Off with a reason (#9319): one line under the row says why.
+        await expect(editor.locator("[data-testid$=key-path-copy-public]")).toHaveAttribute(
+          "aria-disabled",
+          "true"
+        );
+        const reason = editor.locator("[data-testid$=key-path-actions-reason]");
+        await expect(reason).toHaveText(
+          "Pick a key file or generate a new one to copy or install its public key."
+        );
+        await reason.scrollIntoViewIfNeeded();
         await restPointer(page);
         await CAPTURES.shoot(page, "key-actions", win, theme, EDITOR);
 

@@ -1,4 +1,9 @@
-import { ServiceListItem, type ServiceRowAction } from "@/components/ServiceListItem";
+import {
+  ServiceListItem,
+  type ServiceRowAction,
+  type ServiceRowPlace,
+} from "@/components/ServiceListItem";
+import type { ReorderRow } from "@/hooks/useListReorder";
 import type { InlineRenameInputProps } from "@/components/ui";
 import type { SearchHit } from "@/utils/searchHighlight";
 import type { TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
@@ -36,6 +41,10 @@ interface Props {
   rename?: InlineRenameInputProps;
   /** It was just saved from its editor: the shared just-saved mark (#8029). */
   justSaved?: boolean;
+  /** The shared reorder row, in the Services list's user order (#9278). */
+  reorder?: ReorderRow;
+  /** Where its menu moves it (#9278). */
+  place?: ServiceRowPlace;
 }
 
 /**
@@ -61,6 +70,8 @@ export function EmbeddedServerItem({
   onRename,
   rename,
   justSaved = false,
+  reorder,
+  place,
 }: Props) {
   const own = fileServerModel(config, state, context);
   const model = underAgent ? withoutAgent(own) : own;
@@ -105,6 +116,8 @@ export function EmbeddedServerItem({
       onRename={onRename}
       rename={rename}
       justSaved={justSaved}
+      reorder={reorder}
+      place={place}
     />
   );
 }

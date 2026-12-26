@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { KeyRound, ServerCog } from "lucide-react";
-import { Button } from "@/components/ui";
+import { Button, OffReasonNote } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import {
   CopyPublicKeyButton,
@@ -11,6 +11,9 @@ import { GenerateSshKeyDialog } from "./GenerateSshKeyDialog";
 import { InstallSshKeyDialog } from "./InstallSshKeyDialog";
 import { useSshKeyInstallTarget } from "./sshKeyInstall";
 import "./SshKeyActions.css";
+
+/** Why Copy and Install are off while Key path is empty (#9319): one line for both. */
+const NO_KEY_REASON = "Pick a key file or generate a new one to copy or install its public key.";
 
 /** Props for {@link SshKeyActions}. */
 export interface SshKeyActionsProps {
@@ -35,18 +38,25 @@ export function SshKeyActions({ keyPath, onKeyPathChange, testIdPrefix }: SshKey
   const copy = useCopyPublicKey({ keyPath });
   const prefix = testIdPrefix ? `${testIdPrefix}-` : "";
   const hasPath = keyPath.trim() !== "";
+  const noKeyReasonId = useId();
+  const reasonId = hasPath ? undefined : noKeyReasonId;
 
   return (
     <>
       <div className="ssh-key-actions">
-        <CopyPublicKeyButton action={copy} size="sm" testId={`${prefix}key-path-copy-public`} />
+        <CopyPublicKeyButton
+          action={copy}
+          size="sm"
+          disabledReasonId={reasonId}
+          testId={`${prefix}key-path-copy-public`}
+        />
         {installTarget && (
           <Button
             variant="secondary"
             size="sm"
             icon={<ServerCog size={ICON_SIZE.sm} aria-hidden="true" />}
             onClick={() => setInstallOpen(true)}
-            disabled={!hasPath}
+            disabledReasonId={reasonId}
             data-testid={`${prefix}key-path-install`}
           >
             Install on server…
@@ -62,6 +72,16 @@ export function SshKeyActions({ keyPath, onKeyPathChange, testIdPrefix }: SshKey
           Generate new key…
         </Button>
       </div>
+      <OffReasonNote
+        className="ssh-key-actions__off-reason"
+        reasons={[
+          reasonId && {
+            id: reasonId,
+            text: NO_KEY_REASON,
+            testId: `${prefix}key-path-actions-reason`,
+          },
+        ]}
+      />
       <CopyPublicKeyResult status={copy.status} testId={`${prefix}key-path-copy-status`} />
       <GenerateSshKeyDialog
         open={dialogOpen}

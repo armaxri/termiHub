@@ -158,18 +158,18 @@ def empty_remote_problems(notice: Optional[str], *, local_rows: int, has_action:
 
 
 def idle_copy_arrow_problems(arrows: Mapping[str, tuple[bool, Optional[str]]]) -> list[str]:
-    """Without a remote each copy arrow is off and its name says why (#7547).
+    """Without a remote each copy arrow is off and says why (#7547, #9023).
 
-    ``arrows`` maps an arrow's name to ``(disabled, aria_label)``. The label of
-    an arrow that is off carries the reason after a colon, like the remote
-    desktop's Files button (#7527).
+    ``arrows`` maps an arrow's name to ``(off, aria_describedby)``. An arrow
+    that is off is "off with a reason": its ``aria-describedby`` names the
+    reason, which its tooltip also shows on keyboard focus.
     """
     problems = []
-    for name, (disabled, label) in arrows.items():
-        if not disabled:
+    for name, (off, described_by) in arrows.items():
+        if not off:
             problems.append(f"the {name} arrow is enabled with nothing to copy to")
-        elif not label or ":" not in label or not label.split(":", 1)[1].strip():
-            problems.append(f"the {name} arrow is off but does not say why: {label!r}")
+        elif not described_by or not described_by.strip():
+            problems.append(f"the {name} arrow is off but does not say why")
     return problems
 
 

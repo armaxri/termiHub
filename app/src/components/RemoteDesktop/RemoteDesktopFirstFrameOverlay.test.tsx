@@ -7,7 +7,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { NO_FRAME_HINT, RemoteDesktopFirstFrameOverlay } from "./RemoteDesktopFirstFrameOverlay";
+import {
+  MOVED_NO_FRAME_HINT,
+  NO_FRAME_HINT,
+  RemoteDesktopFirstFrameOverlay,
+} from "./RemoteDesktopFirstFrameOverlay";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -141,5 +145,68 @@ describe("RemoteDesktopFirstFrameOverlay", () => {
     render(true, { editable: false });
     expect(q("remote-desktop-first-frame-edit")).toBeNull();
     expect(q("remote-desktop-first-frame-retry")).not.toBeNull();
+  });
+});
+
+describe("RemoteDesktopFirstFrameOverlay — a tab moved from another window (#9289)", () => {
+  function renderMoved(timedOut: boolean, requestError: string | null = null) {
+    const onRetry = vi.fn();
+    const onCloseTab = vi.fn();
+    const onRequestFrame = vi.fn();
+    act(() =>
+      root.render(
+        <RemoteDesktopFirstFrameOverlay
+          host="desk"
+          protocol="rdp"
+          via={null}
+          timedOut={timedOut}
+          onRetry={onRetry}
+          onEditConnection={vi.fn()}
+          onCloseTab={onCloseTab}
+          onAbort={vi.fn()}
+          moved={{ requestError, onRequestFrame }}
+        />
+      )
+    );
+    return { onRetry, onCloseTab, onRequestFrame };
+  }
+
+  it("says the desktop is being shown here, with no Abort that would end the session", () => {
+    renderMoved(false);
+    const wait = q("remote-desktop-moved-view");
+    expect(wait?.textContent).toContain("Showing desk in this window");
+    expect(wait?.textContent).toContain("Still connected");
+    expect(wait?.textContent).not.toMatch(/reconnecting/i);
+    expect(q("remote-desktop-first-frame-abort")).toBeNull();
+  });
+
+  it("rests after the timeout on Request the picture again, Reconnect and Close tab", () => {
+    const { onRetry, onCloseTab, onRequestFrame } = renderMoved(true);
+    const resting = q("remote-desktop-moved-no-frame");
+    const order = [...(resting?.querySelectorAll("button[data-testid]") ?? [])].map((b) =>
+      b.getAttribute("data-testid")
+    );
+    expect(order).toEqual([
+      "remote-desktop-moved-request-frame",
+      "remote-desktop-moved-reconnect",
+      "remote-desktop-moved-close-tab",
+    ]);
+    expect(resting?.querySelector(".terminal-connection-overlay__hint-text")?.textContent).toBe(
+      MOVED_NO_FRAME_HINT
+    );
+    // A timeout has no backend words to show.
+    expect(q("terminal-connection-error-details")).toBeNull();
+    act(() => q("remote-desktop-moved-request-frame")?.click());
+    act(() => q("remote-desktop-moved-reconnect")?.click());
+    act(() => q("remote-desktop-moved-close-tab")?.click());
+    expect(onRequestFrame).toHaveBeenCalledTimes(1);
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    expect(onCloseTab).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a failed request's words behind Details", () => {
+    renderMoved(false, "frame channel closed");
+    expect(q("remote-desktop-moved-no-frame")).not.toBeNull();
+    expect(q("terminal-connection-error-details")?.textContent).toContain("frame channel closed");
   });
 });

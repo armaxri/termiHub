@@ -43,6 +43,7 @@ import {
   routeVia,
   SETTLEMENT_IDLE_MS,
   unavailableCopy,
+  uploadGroups,
   uploadToRemoteDesktop,
 } from "./fileTransfer";
 
@@ -113,6 +114,31 @@ describe("file transfer copy", () => {
   });
 });
 
+describe("uploadGroups (#9287)", () => {
+  it("gives each dropped folder its own group, on either separator", () => {
+    const groups = uploadGroups(
+      ["C:\\l\\a", "/l/b/"],
+      [
+        { transferId: "1", localPath: "C:\\l\\a\\x", remotePath: "/d/a/x" },
+        { transferId: "2", localPath: "/l/b/y/z", remotePath: "/d/b/y/z" },
+        { transferId: "3", localPath: "/l/b/w", remotePath: "/d/b/w" },
+      ]
+    );
+    expect(groups.get("1")?.destination).toBe("/d/a");
+    expect(groups.get("2")?.destination).toBe("/d/b");
+    expect(groups.get("3")).toBe(groups.get("2"));
+    expect(groups.get("1")).not.toBe(groups.get("2"));
+  });
+
+  it("does not take a sibling with a shared name start for the folder's file", () => {
+    const groups = uploadGroups(
+      ["/l/a"],
+      [{ transferId: "1", localPath: "/l/ab", remotePath: "/d/ab" }]
+    );
+    expect(groups.size).toBe(0);
+  });
+});
+
 describe("uploadToRemoteDesktop", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -141,6 +167,41 @@ describe("uploadToRemoteDesktop", () => {
       expect.objectContaining({ id: "t1" })
     );
     expect(hoisted.unlisten).toHaveBeenCalled();
+  });
+
+  it("seeds a dropped folder's files with one folder group, a lone file with none (#9287)", async () => {
+    hoisted.upload.mockResolvedValue({
+      destDir: "/home/arne/Desktop",
+      host: "tiger-box",
+      transfers: [
+        { transferId: "a", localPath: "/l/photos/a.jpg", remotePath: "/d/photos (1)/a.jpg" },
+        {
+          transferId: "b",
+          localPath: "/l/photos/sub/b.jpg",
+          remotePath: "/d/photos (1)/sub/b.jpg",
+        },
+        { transferId: "c", localPath: "/l/notes.md", remotePath: "/d/notes.md" },
+      ],
+      folders: 2,
+      skipped: [],
+    } satisfies RemoteDesktopUploadStarted);
+    await uploadToRemoteDesktop("rd-1", ["/l/photos", "/l/notes.md"]);
+
+    type Seed = { transferId: string; group?: unknown };
+    const seeds = new Map(
+      hoisted.seed.mock.calls.map((call) => {
+        const seed = call[0] as Seed;
+        return [seed.transferId, seed];
+      })
+    );
+    const group = seeds.get("a")?.group;
+    expect(group).toEqual({
+      id: expect.any(String),
+      name: "photos (1)",
+      destination: "/d/photos (1)",
+    });
+    expect(seeds.get("b")?.group).toBe(group);
+    expect(seeds.get("c")?.group).toBeUndefined();
   });
 
   it("listens before queueing so a transfer that settles at once is counted", async () => {

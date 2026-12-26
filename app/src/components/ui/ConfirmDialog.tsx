@@ -4,6 +4,7 @@ import { Modal } from "./Modal";
 import { CutName } from "./TruncatedText";
 import { Button, ButtonVariant } from "./Button";
 import { Checkbox } from "./Checkbox";
+import { OffReasonNote } from "./OffReasonNote";
 import { ICON_SIZE } from "./iconSize";
 import "./ui.css";
 
@@ -60,9 +61,11 @@ export interface ConfirmAlternateAction {
   disabled?: boolean;
   /**
    * Why the choice is off (e.g. "Paste as one line" for an over-long paste,
-   * #8365). Set, the button is disabled and the dialog says this line under its
-   * body, tied to the button with `aria-describedby`, so nobody faces a greyed
-   * button with no reason. A choice that can never apply is better left out.
+   * #8365). Set, the button is off with a reason (#9023): it stays in the tab
+   * order, does nothing when activated, and the dialog says this line in its
+   * footer foot-note, tied to the button with `aria-describedby`, so nobody
+   * faces a greyed button with no reason. A choice that can never apply is
+   * better left out.
    */
   disabledReason?: string;
   /**
@@ -201,9 +204,10 @@ export interface ConfirmDialogProps {
   confirmDisabled?: boolean;
   /**
    * Why the confirm button is off (e.g. "Tick at least one tab to reopen it.").
-   * Setting it disables the button and says why at the left of the footer
-   * (the shared `ui-modal__foot-note`, #8117), tied to the button by
-   * `aria-describedby` (#8439). Prefer it over a bare
+   * Setting it makes the button off with a reason (#9023: still focusable,
+   * inert) and says why at the left of the footer (the shared
+   * `ui-modal__foot-note`, #8117), tied to the button by `aria-describedby`
+   * (#8439). Prefer it over a bare
    * {@link ConfirmDialogProps.confirmDisabled | confirmDisabled}.
    */
   confirmDisabledReason?: string;
@@ -335,6 +339,29 @@ export function ConfirmDialog({
   const confirmReasonId = useId();
   const askAgainHintId = useId();
   const confirmOff = confirmDisabled || !!confirmDisabledReason;
+  // The off actions' reasons, said once each in the footer's foot-note.
+  const offReasons = [
+    ...(secondaryActions ?? []).flatMap((action, i) =>
+      action.disabledReason
+        ? [
+            {
+              id: `${reasonIdBase}-${i}`,
+              text: action.disabledReason,
+              testId: `${actionTestId(action, i)}-reason`,
+            },
+          ]
+        : []
+    ),
+    ...(confirmDisabledReason
+      ? [
+          {
+            id: confirmReasonId,
+            text: confirmDisabledReason,
+            testId: `${testIdBase}-confirm-reason`,
+          },
+        ]
+      : []),
+  ];
 
   // Resolve the title accent icon: a caller-supplied `icon` wins, otherwise the
   // danger variant falls back to the failure glyph, warn to the warning glyph
@@ -412,15 +439,8 @@ export function ConfirmDialog({
       }}
       footer={
         <>
-          {confirmDisabledReason && (
-            <span
-              className="ui-modal__foot-note"
-              id={confirmReasonId}
-              data-testid={`${testIdBase}-confirm-reason`}
-            >
-              {confirmDisabledReason}
-            </span>
-          )}
+          {/* Every off action's reason in one place, the foot-note (#9023). */}
+          <OffReasonNote reasons={offReasons} />
           <Button
             ref={cancelBtnRef}
             variant="secondary"
@@ -435,8 +455,8 @@ export function ConfirmDialog({
               key={action.testId ?? i}
               variant={action.variant ?? "secondary"}
               onClick={action.onClick}
-              disabled={action.disabled || !!action.disabledReason}
-              aria-describedby={action.disabledReason ? `${reasonIdBase}-${i}` : undefined}
+              disabled={action.disabled}
+              disabledReasonId={action.disabledReason ? `${reasonIdBase}-${i}` : undefined}
               data-testid={actionTestId(action, i)}
             >
               {action.label}
@@ -459,8 +479,8 @@ export function ConfirmDialog({
             variant={confirmVariant}
             icon={confirmIcon}
             onClick={onConfirm}
-            disabled={confirmOff}
-            aria-describedby={confirmDisabledReason ? confirmReasonId : undefined}
+            disabled={confirmDisabled}
+            disabledReasonId={confirmDisabledReason ? confirmReasonId : undefined}
             errorToast={confirmErrorToast}
             {...previewProps("confirm")}
             data-testid={confirmTestId ?? `${testIdBase}-confirm`}
@@ -472,18 +492,6 @@ export function ConfirmDialog({
     >
       {message != null && message !== false ? <div id={messageId}>{message}</div> : null}
       {children}
-      {secondaryActions?.map((action, i) =>
-        action.disabledReason ? (
-          <p
-            key={action.testId ?? i}
-            id={`${reasonIdBase}-${i}`}
-            className="ui-confirm__disabled-reason"
-            data-testid={`${actionTestId(action, i)}-reason`}
-          >
-            {action.disabledReason}
-          </p>
-        ) : null
-      )}
       {dontAskAgain && (
         <label className="ui-confirm__ask-again">
           <Checkbox

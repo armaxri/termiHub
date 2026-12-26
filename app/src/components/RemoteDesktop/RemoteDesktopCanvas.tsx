@@ -62,7 +62,7 @@ interface RemoteDesktopCanvasProps {
   onDimensions?: (width: number, height: number) => void;
   /**
    * Fired once, on the first frame this canvas paints. Used to clear the
-   * "reconnecting view…" placeholder after a cross-window tab move (#1904).
+   * "Showing <host> in this window…" wait after a cross-window tab move (#1904, #9289).
    */
   onFirstFrame?: () => void;
   /**
@@ -161,7 +161,7 @@ export function RemoteDesktopCanvas({
     onResize(size.width, size.height, size.scalePercent);
   }, RESIZE_DEBOUNCE_MS);
   // Whether this canvas has painted a frame yet (per session), so the first
-  // repaint can clear the cross-window "reconnecting view…" placeholder (#1904).
+  // repaint can clear the cross-window "Showing <host>…" wait (#1904).
   const firstFramePaintedRef = useRef(false);
   // Latest onFirstFrame / onDimensions, held in refs so a parent re-render (the
   // tab passes inline callbacks) never re-subscribes the frame feed: frames sent

@@ -23,6 +23,17 @@ export function useAgentChangesBlocked(): boolean {
 }
 
 /**
+ * Why the nearest surface's change actions are off, or `null` while they are
+ * on: the reason its menu rows give as "off with a reason" (#9023), the same
+ * sentence as {@link AgentReconnectingMenuNote}.
+ */
+export function useChangesUnavailableReason(): string | null {
+  const blocked = useContext(AgentChangesBlockedContext);
+  const reason = useContext(ChangesUnavailableReasonContext);
+  return blocked ? (reason ?? agentChangesUnavailableReason()) : null;
+}
+
+/**
  * The first line of a menu whose change actions are disabled because the
  * agent is reconnecting (#7346): it says why, once, for all of them. Renders
  * nothing while the agent is connected.

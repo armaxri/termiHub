@@ -1976,6 +1976,14 @@ const en = {
   "service.unnamed": "this service",
   "service.group.tunnels": "SSH tunnels",
   "service.group.fileServers": "File servers",
+  // Each group's folders (#9278): the New menu's entries and a closed folder's count.
+  "service.new.group.folder": "New folder",
+  "service.new.folder.tunnel": "Folder for SSH tunnels",
+  "service.new.folder.fileServer": "Folder for file servers",
+  "service.folder.count.tunnel.one": "1 tunnel",
+  "service.folder.count.tunnel.other": "{count} tunnels",
+  "service.folder.count.fileServer.one": "1 file server",
+  "service.folder.count.fileServer.other": "{count} file servers",
   // The line of an offline agent: a group header like the others, its name, its
   // state and how many services it has, and one short line under it (#6888).
   "service.agent.offline": "Offline",
@@ -2304,6 +2312,8 @@ const en = {
   "plugin.mark.crashed": "Crashed",
   "plugin.menu.switchOn": "Switch on",
   "plugin.menu.switchOff": "Switch off",
+  // A plugin row's update item, as an agent's Update agent… (#9307).
+  "plugin.menu.updateTo": "Update to v{version}…",
   "plugin.toggle.on": "Switch on {name}",
   "plugin.confirm.switchOff": "Switch off {name}?",
   // A plugin row's update mark and tooltip line (#6901, #7160, #8147).
@@ -2326,6 +2336,8 @@ const en = {
   "terminal.textSize.resetTo": "Reset to {size} px",
   // The tab menus' one Text size ▸ row (#8978), holding bigger, smaller and reset.
   "terminal.textSize.menu": "Text size",
+  // Why the Text size ▸ Reset row is off (#9023): nothing differs to reset.
+  "terminal.textSize.resetOff": "Already at the text size in Settings",
   // The tab menus' one Output ▸ row (#8978): Copy all, Save to file…, Open in editor.
   "terminal.output.menu": "Output",
 

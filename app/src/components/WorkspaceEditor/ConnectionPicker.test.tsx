@@ -72,7 +72,7 @@ function conn(id: string, name: string, type = "ssh", folderId?: string): SavedC
 }
 
 function folder(id: string, name: string): ConnectionFolder {
-  return { id, name } as unknown as ConnectionFolder;
+  return { id, name, parentId: null, isExpanded: false } as unknown as ConnectionFolder;
 }
 
 function agent(id: string, name: string, connectionState: string): RemoteAgentDefinition {

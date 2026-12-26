@@ -92,4 +92,10 @@ host?: import("./RunLocation").RunLocation,
  * Shared from the file browser for this session only (#6028, slice 12): it
  * is forgotten, with its passwords, when termiHub starts again.
  */
-temporary?: boolean, };
+temporary?: boolean, 
+/**
+ * The folder of the Services list's file servers it is in (#9278);
+ * absent at the top level. Only the folder commands change it: a save
+ * keeps the stored one. The desktop's own field: an agent ignores it.
+ */
+folderId?: string, };

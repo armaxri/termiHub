@@ -214,6 +214,11 @@ export interface PickRowProps {
   checkboxLabel?: string;
   /** Test hook on the checkbox. */
   checkboxTestId?: string;
+  /**
+   * Marks the checkbox invalid, for a list whose choice failed validation: a
+   * `group` takes no `aria-invalid`, so each box carries it.
+   */
+  checkboxInvalid?: boolean;
   /** Test hook on the `<li>`. */
   "data-testid"?: string;
 }
@@ -236,6 +241,7 @@ export function PickRow({
   children,
   checkboxLabel,
   checkboxTestId,
+  checkboxInvalid,
   ...rest
 }: PickRowProps) {
   return (
@@ -246,6 +252,7 @@ export function PickRow({
           checked={checked}
           onCheckedChange={onCheckedChange}
           aria-label={checkboxLabel}
+          aria-invalid={checkboxInvalid || undefined}
           data-testid={checkboxTestId}
         />
       </span>

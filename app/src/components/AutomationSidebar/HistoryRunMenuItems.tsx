@@ -2,14 +2,12 @@ import { ChevronRight } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { EditMenuItem, MenuItem } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { useAutomationEditor } from "@/components/AutomationEditor";
-import { failedStepOf } from "./historyFormat";
-import { openRunPicker } from "@/services/contextCommands";
 import { editStepLabel } from "@/store/slices/automationRunActions";
 import { localKeyShortcut } from "@/services/localKeys";
-import { collectLiveTabs, getActiveTab, useAppStore } from "@/store/appStore";
 import type { AutomationRun } from "@/types/generated/AutomationRun";
 import { showTerminal } from "@/utils/showTerminal";
+import { HistoryRunReconnectMenuItem } from "./HistoryRunReconnect";
+import { useHistoryRunWays } from "./useHistoryRunWays";
 
 /** Props of {@link HistoryDetailsMenuItem}. */
 export interface HistoryDetailsMenuItemProps {
@@ -43,43 +41,39 @@ export interface HistoryRunMenuItemsProps {
 
 /**
  * A run's row-menu items before "Remove from history" (#7967): the ways on
- * its details offer, from the row. Show or hide its details; open its
- * automation ("Edit…") and run it again, while the automation exists; show
- * its terminal while that is open and not already in front.
+ * its details offer, from the row, in the same order (#9303). Show or hide
+ * its details; open its automation ("Edit…") and run it again, while the
+ * automation exists, leading with Run again… for a failed run running again
+ * can fix; show its terminal while that is open and not already in front;
+ * reconnect it when its link dropped the run.
  */
 export function HistoryRunMenuItems({ run, expanded, onToggle }: HistoryRunMenuItemsProps) {
-  const automation = useAppStore((s) => s.automations.find((a) => a.id === run.automationId));
-  const openEditor = useAutomationEditor((s) => s.open);
-  const terminalOpen = useAppStore(
-    (s) =>
-      run.tabId !== undefined &&
-      getActiveTab(s)?.id !== run.tabId &&
-      collectLiveTabs(s).some((x) => x.id === run.tabId)
-  );
-  // A failed run's Edit opens the editor on the step that failed (#8295).
-  const failedStep = failedStepOf(run, automation);
+  const ways = useHistoryRunWays(run);
   return (
     <>
       <HistoryDetailsMenuItem id={run.id} expanded={expanded} onToggle={onToggle} />
-      {automation ? (
-        <>
-          <EditMenuItem
-            onSelect={() =>
-              openEditor(automation, false, failedStep ? { step: failedStep } : undefined)
-            }
-            label={failedStep ? `${editStepLabel(failedStep)}…` : undefined}
-            testId={`automation-run-menu-edit-${run.id}`}
-          />
-          <MenuItem
-            icon={<MEANING_ICONS.runAgain size={ICON_SIZE.sm} />}
-            onSelect={() => openRunPicker(automation.id)}
-            data-testid={`automation-run-menu-again-${run.id}`}
-          >
-            Run again…
-          </MenuItem>
-        </>
-      ) : null}
-      {terminalOpen && run.tabId !== undefined ? (
+      {ways.automation
+        ? ways.ways.map((way) =>
+            way === "edit" ? (
+              <EditMenuItem
+                key={way}
+                onSelect={ways.edit}
+                label={ways.failedStep ? `${editStepLabel(ways.failedStep)}…` : undefined}
+                testId={`automation-run-menu-edit-${run.id}`}
+              />
+            ) : (
+              <MenuItem
+                key={way}
+                icon={<MEANING_ICONS.runAgain size={ICON_SIZE.sm} />}
+                onSelect={ways.again}
+                data-testid={`automation-run-menu-again-${run.id}`}
+              >
+                Run again…
+              </MenuItem>
+            )
+          )
+        : null}
+      {ways.canShowTerminal && run.tabId !== undefined ? (
         <MenuItem
           icon={<MEANING_ICONS.terminal size={ICON_SIZE.sm} />}
           onSelect={() => showTerminal(run.tabId ?? "")}
@@ -87,6 +81,9 @@ export function HistoryRunMenuItems({ run, expanded, onToggle }: HistoryRunMenuI
         >
           Show terminal
         </MenuItem>
+      ) : null}
+      {ways.canReconnect && run.tabId !== undefined ? (
+        <HistoryRunReconnectMenuItem runId={run.id} tabId={run.tabId} />
       ) : null}
     </>
   );

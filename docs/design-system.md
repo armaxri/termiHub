@@ -185,6 +185,42 @@ An async `onClick` on `Button` drives its lifecycle: pending (disabled, spinner,
 (`errorToast`, on by default). Under reduced motion the spinner is still and the button reads
 "Working…".
 
+## Disabled states
+
+A control that is off and has a reason to give is **off with a reason** (#9023): there is one
+implementation for buttons and one for menu rows, modelled on the command palette's off rows.
+
+- It is `aria-disabled="true"`, never native or Radix `disabled`, so Tab or the arrow keys and
+  type-ahead still reach it. Activating it does nothing.
+- Its reason is its description (`aria-describedby`), so a screen reader speaks it on focus, and it
+  shows on keyboard focus as well as on hover.
+- It looks exactly like a disabled control. Only the reason on focus is added.
+
+**Buttons.** Give `Button` a `disabledReason` (a string while off, `null` while on). It draws the
+reason in the button's own tooltip, opened from the focused button itself, and `tooltip` holds what
+the tooltip says while the button is on ("Next (Enter)"). Never anchor a tooltip on a `<span>`
+around a disabled button: the span cannot take focus. Where the reason is already a line on screen,
+pass that line's id as `disabledReasonId` instead, as `ConfirmDialog` does with its foot-note.
+
+**A dialog footer's reason line.** In a `Modal` footer, say why the primary is off with
+`OffReasonNote`, the foot-note line `ConfirmDialog` draws: give it the reason with an id and pass
+that id as the button's `disabledReasonId`. The reason then shows as a line at the left of the
+footer, not in a tooltip, and the line renders nothing while the button is on. Never hand-roll the
+line. The security dialogs (Unlock, the password prompt's Connect, Generate key) use it, and the
+SSH key row puts one line under Copy public key and Install on server while Key path is empty.
+
+**Menu rows.** Give `MenuItem` or `MenuSubTrigger` a `disabledReason`. The row keeps the disabled
+row's look, but keyboard focus highlights it and shows the reason on a line under the label;
+selecting it does nothing and keeps the menu open. An off `MenuSubTrigger` opens nothing. A row
+whose `hint` already says the reason keeps it, and the reason is spoken once. A menu-wide note line
+(the agent-reconnecting note) may stay as a summary, but each row it covers still carries the
+reason.
+
+A control with no reason to give (Paste with nothing copied, the current window in "Move to
+window") may stay plainly disabled. `app/src/test/offWithReason.guard.test.ts` rejects a tooltip on
+a span around a disabled `Button` and a disabled menu row with a `hint`, and lists every plainly
+disabled menu row, so a new one has to choose.
+
 ## Feedback and toasts
 
 No mutating or async action resolves silently, but the changed screen is the feedback:
@@ -506,12 +542,13 @@ Fixed behavior:
   action button, or a checkbox, radio, switch, select or multi-line field in the body.
 - A `danger` dialog (by `variant` or `confirmVariant`) has the `alertdialog` role.
 - Footer order: Cancel, secondary actions, alternate action, confirm.
-- A secondary action that is off says why: give it `disabledReason` and the dialog shows that line
-  under its body, tied to the button with `aria-describedby`. A choice that can never apply is left
-  out instead of shown greyed.
-- A confirm button that is off says why the same way: give it `confirmDisabledReason` and the
-  dialog shows that line at the left of the footer, tied to the button with `aria-describedby`;
-  Enter does nothing while it is off. A counted confirm ("Reopen 4 selected") drops the count at
+- A secondary action that is off says why: give it `disabledReason`. A choice that can never apply
+  is left out instead of shown greyed.
+- A confirm button that is off says why the same way: give it `confirmDisabledReason`; Enter does
+  nothing while it is off.
+- Both are off with a reason (see [Disabled states](#disabled-states)): they stay in the tab order,
+  and every reason shows in one place, the foot-note at the left of the footer, tied to its button
+  with `aria-describedby`. A counted confirm ("Reopen 4 selected") drops the count at
   zero ("Reopen selected"), never "0 selected" (`pickActionLabel`).
 - A name in the title or message goes in `ConfirmName` ("Paste 11 lines into router-1?"): it stays
   on one line, never split at a hyphen, and a long one is cut in its middle with the full name on
@@ -837,7 +874,7 @@ leaves out what only a tab strip can do. An ended, dropped or failed session off
 session-end strip's action ("Reconnect", "Restart" or "Start new shell") first among the tab's items in both menus.
 Both menus must fit the minimum window (800x600) whole, with a path's link rows: related actions
 share one submenu row (`MenuSub`), **Text size ▸** (bigger, smaller, reset; the row shows the tab's
-own size while it differs, and Reset stays in place, disabled, while it does not) and **Output ▸**
+own size while it differs, and Reset stays in place, off with a reason, while it does not) and **Output ▸**
 (Copy all, Save to file…, Open in editor) (#8978).
 
 ### On/off menu entries
@@ -888,8 +925,8 @@ confirmation of its own.
 
 - **A list the user curates keeps the user's order** and reorders by drag and by the keyboard move
   shortcuts, with the same drop indicators and the same screen-reader announcement everywhere
-  (#7906). This covers connections, automations, workspaces, schedules, network monitors and
-  favorites (#7977). New items append at the end, and search keeps the user's order. An agent's
+  (#7906). This covers connections, automations, workspaces, schedules, network monitors,
+  favorites (#7977) and the services of each Services group (#9278). New items append at the end, and search keeps the user's order. An agent's
   saved connections are listed by name: the agent keeps no order for them yet (#8034).
 - **Reorder is implemented once.** `useListReorder` (`app/src/hooks/`) holds the moves, the
   keys (Ctrl/Cmd+Shift+ArrowUp/Down), the announcement ("Moved … to position 2 of 5") and
@@ -909,10 +946,10 @@ confirmation of its own.
   list wires them with `useListMoves` and `useFlatRovingNav`'s `onMove`; its store action goes
   through `reorderAndPersist`, and the backend stores the order with `reorder_by_ids`
   (`termihub_core::util::reorder`). Connections, folders, remote agents, automations, workspaces,
-  schedules, network monitors and favorites use them; a guard test fails when a list reorders
+  schedules, network monitors, favorites and services use them; a guard test fails when a list reorders
   another way.
-- **Folders exist where the collection grows**: connections, agent connections and automations
-  (#7907). They share one folder tree and behave identically: create, inline rename, collapse (the
+- **Folders exist where the collection grows**: connections, agent connections, automations
+  (#7907) and each Services group, SSH tunnels and file servers (#9278). They share one folder tree and behave identically: create, inline rename, collapse (the
   state persists), nest and move by drag, collapse all, expand all, sort by name, the empty-folder
   hint, tree keyboard navigation and multi-select with the selection count line. Search shows
   matches with their folder path.
@@ -927,10 +964,17 @@ confirmation of its own.
   test fails when a foldered list builds its own. An agent's folders use it too (#7986); the agent
   keeps its folders and connections in name order, so they offer no Move up, Move down or Sort by
   name, a deleted agent folder's contents move to the agent's top level, and Collapse all and
-  Expand all sit in the agent's "…" menu (`FolderTreeMenuItems`).
+  Expand all sit in the agent's "…" menu (`FolderTreeMenuItems`). Every list's store goes
+  through one store half, `store/folderListActions.ts` (create, rename, open and close, move,
+  sort, move items in, delete), over its own backend calls; the backend side is
+  `termihub_core::util::list_folders` for tunnels and file servers.
 - Workspaces, schedules and monitors have no folders.
-- **Services is sorted by state**, not by the user, and its header says so. It has no drag reorder
-  and no folders.
+- **Services keeps the user's order and folders inside each group** (#9278). A service moves and
+  goes into folders only within its own group (SSH tunnels or File servers); a chained hop goes
+  with its parent. An offline agent's line stays after the group's own services and folders, and
+  its services stay under it. Nothing in Services sorts by state: the count chips above the list
+  and their "Show only" filter bring problems to the front. A file from before the user's order
+  shows by name until the first move.
 - **File lists** (the File browser and the Transfer panes) are one implementation (#7911),
   `app/src/components/FileList/`: `useFileList` (roving keys, selection, type-ahead, F2 inline
   rename), `FileListRow` (the 28px row with the shared row look, the "…" actions menu and drag

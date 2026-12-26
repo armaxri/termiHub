@@ -12,6 +12,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useAppStore } from "@/store/appStore";
 import { currentFileBrowsersView } from "@/store/fileBrowsersBridge";
 import { useRemoteDesktopBrowseStore } from "@/store/remoteDesktopBrowseStore";
+import { useRemoteDesktopFileRouteStore } from "@/store/remoteDesktopFileRouteStore";
 import { setupAgentsRegion } from "@/test/agentsRegionTestHarness";
 import { setupFileBrowsersRegion } from "@/test/fileBrowsersRegionTestHarness";
 import { setupVirtualListSizing } from "@/test/virtualListSize";
@@ -121,6 +122,7 @@ describe("FileBrowser — remote-desktop side channel (#4193)", () => {
     root = createRoot(container);
     useAppStore.setState(useAppStore.getInitialState());
     useRemoteDesktopBrowseStore.setState({ sources: {} });
+    useRemoteDesktopFileRouteStore.setState({ routes: {} });
     mockedInvoke.mockImplementation((cmd: string, args?: unknown) => {
       if (cmd === "session_list_files") {
         const { sessionId } = args as { sessionId: string };
@@ -131,6 +133,9 @@ describe("FileBrowser — remote-desktop side channel (#4193)", () => {
       if (cmd === "session_supports_transfer_queue") return Promise.resolve(true);
       if (cmd === "session_has_exec_capability") return Promise.reject(new Error("no"));
       if (cmd === "session_download") return Promise.resolve("dl-1");
+      if (cmd === "remote_desktop_open_file_browser") {
+        return Promise.resolve({ channel: TUNNEL, startDir: "/home/arne/Desktop" });
+      }
       return Promise.resolve(undefined);
     });
   });
@@ -213,5 +218,51 @@ describe("FileBrowser — remote-desktop side channel (#4193)", () => {
     act(() => useRemoteDesktopBrowseStore.getState().closeSource("vnc-tab"));
     await flushAsync();
     expect(currentFileBrowsersView().mode).toBe("none");
+  });
+
+  it("offers Browse remote files when the tab's file route is ready (#9288)", async () => {
+    seedVncTab();
+    act(() =>
+      useRemoteDesktopFileRouteStore.getState().setRoute("vnc-tab", {
+        sessionId: SID,
+        files: {
+          status: "ready",
+          channel: TUNNEL,
+          agentId: null,
+          defaultDir: "/home/arne/Desktop",
+        },
+      })
+    );
+    await renderBrowser();
+
+    const placeholder = q("file-browser-placeholder");
+    expect(placeholder?.textContent).toContain("Remote files on tiger-box are ready to browse");
+    expect(placeholder?.textContent).not.toContain("no file system");
+
+    await act(async () => q("file-browser-placeholder-browse-remote")!.click());
+    await flushAsync();
+    await flushAsync();
+    expect(mockedInvoke).toHaveBeenCalledWith("remote_desktop_open_file_browser", {
+      sessionId: SID,
+      dir: null,
+    });
+    expect(currentFileBrowsersView().mode).toBe("session");
+    expect(container.textContent).toContain("report.pdf");
+  });
+
+  it("gives the route's own reason when file transfer is unavailable (#9288)", async () => {
+    seedVncTab();
+    act(() =>
+      useRemoteDesktopFileRouteStore.getState().setRoute("vnc-tab", {
+        sessionId: SID,
+        files: { status: "unavailable", reason: "disabled" },
+      })
+    );
+    await renderBrowser();
+
+    const placeholder = q("file-browser-placeholder");
+    expect(placeholder?.textContent).toContain("File transfer isn't available here");
+    expect(placeholder?.textContent).toContain("File transfer is off for this connection");
+    expect(q("file-browser-placeholder-browse-remote")).toBeNull();
   });
 });

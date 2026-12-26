@@ -128,21 +128,22 @@ export const TransferControls = memo(function TransferControls({
       )}
 
       {canRetry && (
-        <Tooltip content={retryUnavailable ? retryUnavailableReason : "Retry"} side="top">
-          <Button
-            iconOnly
-            variant="ghost"
-            size="sm"
-            aria-label="Retry transfer"
-            // Unavailable but still focusable and hoverable, so its tooltip can
-            // say why; the row's reason and hint describe it (#8961).
-            aria-describedby={retryDescribedBy}
-            aria-disabled={retryUnavailable || undefined}
-            data-testid="transfer-retry"
-            icon={<MEANING_ICONS.retry size={ICON} />}
-            onClick={retryUnavailable ? undefined : onRetry}
-          />
-        </Tooltip>
+        // Off with a reason when Retry cannot help (#8961, #9023): still
+        // focusable and hoverable, so its tooltip says why; the row's reason
+        // and hint describe it too.
+        <Button
+          iconOnly
+          variant="ghost"
+          size="sm"
+          aria-label="Retry transfer"
+          aria-describedby={retryDescribedBy}
+          tooltip="Retry"
+          disabledReason={retryUnavailable ? retryUnavailableReason : null}
+          disabledReasonId={retryUnavailable ? retryDescribedBy : undefined}
+          data-testid="transfer-retry"
+          icon={<MEANING_ICONS.retry size={ICON} />}
+          onClick={onRetry}
+        />
       )}
 
       {(state === "active" || state === "paused" || state === "queued") && (

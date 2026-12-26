@@ -1,5 +1,10 @@
 import { useServiceNextStep } from "@/hooks/useServiceNextStep";
-import { ServiceListItem, type ServiceRowAction } from "@/components/ServiceListItem";
+import {
+  ServiceListItem,
+  type ServiceRowAction,
+  type ServiceRowPlace,
+} from "@/components/ServiceListItem";
+import type { ReorderRow } from "@/hooks/useListReorder";
 import type { TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
 import type { InlineRenameInputProps } from "@/components/ui";
 import type { SearchHit } from "@/utils/searchHighlight";
@@ -49,6 +54,10 @@ interface TunnelListItemProps {
   rename?: InlineRenameInputProps;
   /** It was just saved from its editor: the shared just-saved mark (#8029). */
   justSaved?: boolean;
+  /** The shared reorder row, in the Services list's user order (#9278). */
+  reorder?: ReorderRow;
+  /** Where its menu moves it (#9278). */
+  place?: ServiceRowPlace;
   /**
    * Render this row as a chained **companion** (#2597) — nested under its parent
    * with a link badge and its own "this computer" host badge.
@@ -93,6 +102,8 @@ export function TunnelListItem({
   onRename,
   rename,
   justSaved = false,
+  reorder,
+  place,
   nested = false,
   underAgent = false,
   pairStatus,
@@ -177,6 +188,8 @@ export function TunnelListItem({
       onRename={onRename}
       rename={rename}
       justSaved={justSaved}
+      reorder={reorder}
+      place={place}
     />
   );
 }

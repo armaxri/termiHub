@@ -81,7 +81,8 @@ export function SerialLineMenuItems({ tab, testIdPrefix }: SerialLineMenuItemsPr
       <MenuCheckboxItem
         shortcut={getActionAccelerator("serial-toggle-rts")}
         checked={state?.rts ?? false}
-        disabled={!state || rtsLocked}
+        disabled={!state}
+        disabledReason={rtsLocked ? t("serialLine.rtsFlowControlled") : null}
         title={rtsLocked ? t("serialLine.rtsFlowControlled") : undefined}
         hint={rtsLocked ? t("serialLine.rtsFlowControlled") : undefined}
         onSelect={() => void runSerialLineAction(tab, toggleRtsAction(state))}

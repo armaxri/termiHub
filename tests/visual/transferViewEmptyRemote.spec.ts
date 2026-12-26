@@ -138,15 +138,17 @@ test("with nothing to browse the pane offers a new connection (#7547)", async ({
   await expect(tid(page, "transfer-view-new-connection")).toHaveText("New connection…");
   const toRemote = tid(page, "transfer-view-copy-to-remote");
   await expect(toRemote).toBeDisabled();
+  // Off with a reason (#9023): the name is the action, the reason its description.
   await expect(toRemote).toHaveAttribute(
     "aria-label",
-    "Copy selected local items to the remote folder: Open a remote connection first"
+    "Copy selected local items to the remote folder"
   );
+  await expect(toRemote).toHaveAccessibleDescription("Open a remote connection first");
   await expect(tid(page, "transfer-view-copy-to-local")).toBeDisabled();
   // A disabled arrow keeps no raised surface: it must not look clickable.
   const background = await toRemote.evaluate((el) => getComputedStyle(el).backgroundColor);
   expect(background).toBe("rgba(0, 0, 0, 0)");
-  await tid(page, "transfer-view-copy-to-remote-anchor").hover();
+  await toRemote.hover();
   await expect(page.locator(".ui-tooltip__content").first()).toContainText(
     "Open a remote connection first"
   );

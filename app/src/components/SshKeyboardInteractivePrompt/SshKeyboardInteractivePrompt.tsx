@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Button, Field, Input, Modal, SecretField } from "@/components/ui";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { Button, Field, Input, Modal, OffReasonNote, SecretField } from "@/components/ui";
 import {
   onSshKeyboardInteractivePrompt,
   onSshKeyboardInteractivePromptClosed,
@@ -169,6 +169,10 @@ export function SshKeyboardInteractivePrompt() {
     [answers, handleSubmit]
   );
   const waiting = Math.max(0, queue.length - 1);
+  // Why Continue is off, said in the footer's shared reason line (#9319).
+  // Continue is always on today; #9316 sets this while an answer is empty.
+  const continueOffReason: string | null = null;
+  const continueReasonId = useId();
 
   return (
     <Modal
@@ -179,10 +183,24 @@ export function SshKeyboardInteractivePrompt() {
       title={t("kbdInteractive.title")}
       footer={
         <>
+          <OffReasonNote
+            reasons={[
+              continueOffReason && {
+                id: continueReasonId,
+                text: continueOffReason,
+                testId: "kbd-interactive-submit-reason",
+              },
+            ]}
+          />
           <Button variant="secondary" onClick={handleCancel} data-testid="kbd-interactive-cancel">
             Cancel
           </Button>
-          <Button variant="primary" onClick={handleSubmit} data-testid="kbd-interactive-submit">
+          <Button
+            variant="primary"
+            onClick={handleSubmit}
+            disabledReasonId={continueOffReason ? continueReasonId : undefined}
+            data-testid="kbd-interactive-submit"
+          >
             Continue
           </Button>
         </>

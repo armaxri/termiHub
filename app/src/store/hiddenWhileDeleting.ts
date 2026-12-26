@@ -15,3 +15,5 @@ export const hiddenHistoryEntries = createHiddenSet();
 /** Automation runs removed from the History (#7967). */
 export const hiddenAutomationRuns = createHiddenSet();
 export const hiddenAutomationFolders = createHiddenSet();
+/** Services folders, of either group (#9278). */
+export const hiddenServiceFolders = createHiddenSet();

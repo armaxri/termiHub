@@ -1,5 +1,5 @@
 import { ArrowLeft, ArrowRight } from "lucide-react";
-import { Button, Tooltip } from "@/components/ui";
+import { Button } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { PaneSide } from "@/services/paneTransfer";
 
@@ -63,32 +63,28 @@ export interface TransferCopyButtonProps {
 }
 
 /**
- * One copy arrow between the transfer view's panes. Off, it says why in its
- * tooltip and its accessible name (#7547), like the remote desktop's Files
- * button (#7527): a span anchors the tooltip, which a disabled button cannot
- * open itself.
+ * One copy arrow between the transfer view's panes. Off, it is "off with a
+ * reason" (#9023): it stays in the tab order and says why in its tooltip, on
+ * hover and on keyboard focus, and as its description (#7547).
  */
 export function TransferCopyButton({ from, disabledReason, onCopy }: TransferCopyButtonProps) {
   const copy = COPY[from];
   const Icon = from === "local" ? ArrowRight : ArrowLeft;
-  const disabled = disabledReason !== null;
   return (
-    <Tooltip content={disabledReason ?? copy.tip} side="top">
-      <span className="transfer-view__copy-anchor" data-testid={`${copy.testId}-anchor`}>
-        <Button
-          variant="secondary"
-          size="sm"
-          icon={<Icon size={ICON_SIZE.sm} />}
-          aria-label={disabled ? `${copy.label}: ${disabledReason}` : copy.label}
-          aria-keyshortcuts="F5"
-          disabled={disabled}
-          onClick={onCopy}
-          data-testid={copy.testId}
-        >
-          {/* Shown only when the panes stack and the arrows turn (transfer-1). */}
-          <span className="transfer-view__copy-label">{copy.text}</span>
-        </Button>
-      </span>
-    </Tooltip>
+    <Button
+      variant="secondary"
+      size="sm"
+      icon={<Icon size={ICON_SIZE.sm} />}
+      aria-label={copy.label}
+      aria-keyshortcuts="F5"
+      tooltip={copy.tip}
+      tooltipSide="top"
+      disabledReason={disabledReason}
+      onClick={onCopy}
+      data-testid={copy.testId}
+    >
+      {/* Shown only when the panes stack and the arrows turn (transfer-1). */}
+      <span className="transfer-view__copy-label">{copy.text}</span>
+    </Button>
   );
 }

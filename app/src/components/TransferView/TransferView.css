@@ -30,14 +30,10 @@
   gap: var(--spacing-sm);
 }
 
-/* Anchors an arrow's tooltip, which a disabled button cannot open (#7547). */
-.transfer-view__copy-anchor {
-  display: inline-flex;
-}
-
 /* An arrow with nothing to copy to reads as off (#7547): the shared disabled
    secondary keeps the raised surface of a live one, so it looked enabled. */
-.transfer-view__actions .ui-btn--secondary[disabled] {
+.transfer-view__actions .ui-btn--secondary[disabled],
+.transfer-view__actions .ui-btn--secondary.ui-btn--off[aria-disabled="true"]:not([disabled]) {
   background: transparent;
   color: var(--text-disabled);
 }
@@ -266,4 +262,17 @@
   min-width: 0;
   max-width: 100%;
   overflow: hidden;
+}
+
+/* A remote picker option (#9290): the tab's connection icon before its title,
+   in the trigger and the portalled list alike. */
+.transfer-view__remote-option {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  min-width: 0;
+}
+
+.transfer-view__remote-option > svg {
+  flex-shrink: 0;
 }

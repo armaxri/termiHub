@@ -71,6 +71,8 @@ const STATES = {
   "editor--new-keys": "Make one that only types keys; nothing else should be in the way.",
   "editor--full": "Read a long automation: steps, triggers, values, tags.",
   "editor--triggers": "See and change what starts this automation.",
+  "editor--triggers-many":
+    "Bind a trigger to one of ~30 connections in folders: find it by search (#9305).",
   "editor--add-step": "Choose the next step.",
   "editor--invalid": "Save was refused: see why and where.",
   "editor--local-process-off": "A step runs a program, but experimental features are off.",
@@ -150,6 +152,10 @@ const STATES = {
     "The narrowest sidebar: scan the runs for what failed and when, one two-line row each (#8076).",
   "run--history-details":
     "An opened run at the narrowest sidebar: read who started it and where, never cut mid-word (#8076).",
+  "run--history-details-retry":
+    "A run failed because its terminal dropped: run it again there, first (#9303).",
+  "run--history-details-edit":
+    "A run failed because the automation is wrong: edit the step, first (#9303).",
   "run--history-room": "Look through the recent runs at the smallest window: several at once.",
   "editor--triggers-deleted": "The connection a trigger watched was deleted: see and fix it.",
   "schedules--list": "See what runs by itself and when; turn one off.",
@@ -167,6 +173,8 @@ const STATES = {
   "schedules--saved": "The schedule was saved: is it on?",
   "schedules--first-on": "Switch it on for the first time: check what it will do.",
   "schedules--first-on-connects": "The same for one that also connects.",
+  "schedules--editor-many":
+    "Run a schedule on a whole folder of ~30 connections, and see what was chosen (#9305).",
   "schedules--editor": "Change an automation that runs every night on chosen connections.",
   "schedules--editor-deleted": "Edit a schedule whose connection was deleted.",
   "schedules--editor-asks": "Schedule an automation that asks for a value: can it run alone?",
@@ -342,6 +350,22 @@ const RUNS = [
   }),
   nightlyRun("09", "30"),
 ];
+
+/** A run the automation itself failed: its editor is the way on (#9303). */
+const BROKEN_RUN = run({
+  id: "rb",
+  automationId: "failed",
+  automationName: "Nightly backup of the Frankfurt replica",
+  startedAt: "2026-10-01T03:00:00Z",
+  endedAt: "2026-10-01T03:00:01Z",
+  status: "failed",
+  stepsCompleted: 0,
+  total: 1,
+  failedStepIndex: 0,
+  failure: { kind: "invalidPattern", pattern: "([a-z]+" },
+  targetLabel: "Build Box",
+  origin: "manual",
+});
 
 /** One automation run on two terminals at once: same trigger, same second (#7246). */
 const TWIN_RUNS = [
@@ -665,6 +689,46 @@ async function settle(page: Page): Promise<void> {
         requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
       )
   );
+}
+
+/**
+ * ~30 saved connections in folders (one nested), for the shared connection
+ * picker of triggers and schedules (#9305).
+ */
+function manyConnections(): Pick<VisualScenario, "extraFolders" | "extraConnections"> {
+  const sites = ["Frankfurt", "Dublin", "Virginia"];
+  const extraFolders: unknown[] = sites.map((site) => ({
+    id: `many-${site}`,
+    name: site,
+    parentId: null,
+    isExpanded: false,
+  }));
+  extraFolders.push({
+    id: "many-Frankfurt/db",
+    name: "Databases",
+    parentId: "many-Frankfurt",
+    isExpanded: false,
+  });
+  const extraConnections: unknown[] = [];
+  for (const site of sites) {
+    for (let k = 1; k <= 8; k++) {
+      extraConnections.push({
+        id: `many-${site}-web${k}`,
+        name: `web-${k}`,
+        folderId: `many-${site}`,
+        config: { type: "ssh", config: { host: `web${k}.${site.toLowerCase()}.example.com` } },
+      });
+    }
+  }
+  for (let k = 1; k <= 6; k++) {
+    extraConnections.push({
+      id: `many-db${k}`,
+      name: `pg-${k}`,
+      folderId: "many-Frankfurt/db",
+      config: { type: "ssh", config: { host: `pg${k}.frankfurt.example.com` } },
+    });
+  }
+  return { extraFolders, extraConnections };
 }
 
 /** Boot the app with the gallery's library, on the Automations sidebar. */
@@ -2100,6 +2164,34 @@ for (const viewport of WINDOWS) {
         await shot(page, "run--history-details", id("automation-history"));
       });
 
+      test("history, a failed run leads with the way its toast offers (#9303)", async ({
+        page,
+      }) => {
+        await boot(page, theme, {
+          automationData: {
+            automations: LIBRARY,
+            runs: [BROKEN_RUN, ...RUNS],
+            schedules: SCHEDULES,
+          },
+        });
+        await page.locator(id("automation-history-toggle")).click();
+        const firstTwo = async (rid: string) =>
+          page
+            .locator(`${id(`automation-run-details-${rid}`)} .automation-history__actions button`)
+            .evaluateAll((els) => els.slice(0, 2).map((el) => el.textContent?.trim()));
+        // The terminal dropped: running it again helps, so Run again… leads.
+        await page.locator(id("automation-run-toggle-r1")).click();
+        await page.locator(id("automation-run-again-r1")).waitFor();
+        expect(await firstTwo("r1")).toEqual(["Run again…", "Edit step 1"]);
+        await shot(page, "run--history-details-retry", id("automation-history"));
+        await page.locator(id("automation-run-toggle-r1")).click();
+        // The automation is wrong: Edit step 1 leads.
+        await page.locator(id("automation-run-toggle-rb")).click();
+        await page.locator(id("automation-run-edit-rb")).waitFor();
+        expect(await firstTwo("rb")).toEqual(["Edit step 1", "Run again…"]);
+        await shot(page, "run--history-details-edit", id("automation-history"));
+      });
+
       test("history, room for several runs (#6418)", async ({ page }) => {
         await boot(page, theme);
         await page.locator(id("automation-history-toggle")).click();
@@ -2207,6 +2299,34 @@ for (const viewport of WINDOWS) {
         await page.locator(id("automation-editor-when-toggle")).click();
         await page.locator(id("automation-trigger-connection-0-none")).scrollIntoViewIfNeeded();
         await shot(page, "editor--triggers-deleted", EDITOR);
+      });
+
+      test("editor, trigger on one of many connections (#9305)", async ({ page }) => {
+        await boot(page, theme, manyConnections());
+        await edit(page, "full");
+        await page.locator(id("automation-editor-when-toggle")).click();
+        const search = page.locator(id("automation-trigger-connection-1-search"));
+        await search.scrollIntoViewIfNeeded();
+        await search.fill("dublin");
+        await page.locator(id("automation-trigger-connection-1-many-Dublin-web3")).click();
+        await expect(
+          page.locator(id("automation-trigger-connection-1-many-Frankfurt-web1"))
+        ).toHaveCount(0);
+        await expect(page.locator(id("automation-trigger-connection-1-chosen"))).toContainText(
+          "web-3"
+        );
+        await shot(page, "editor--triggers-many", EDITOR);
+      });
+
+      test("schedule editor with many connections (#9305)", async ({ page }) => {
+        await boot(page, theme, {
+          ...manyConnections(),
+          automationData: { automations: LIBRARY, runs: RUNS, schedules: SCHEDULES },
+        });
+        await newSchedule(page, "full");
+        await page.locator(id("schedule-editor-connection-folder-many-Frankfurt/db-check")).click();
+        await expect(page.locator(id("schedule-editor-connection-chosen"))).toContainText("6 of");
+        await shot(page, "schedules--editor-many", SCHEDULE_EDITOR);
       });
 
       test("schedules", async ({ page }) => {

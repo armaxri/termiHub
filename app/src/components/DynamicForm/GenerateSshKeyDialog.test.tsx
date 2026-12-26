@@ -6,6 +6,7 @@ import { TooltipProvider } from "@/components/ui";
 import { byTestId, typeInto } from "@/test/dirtyDismiss";
 import { flushAsync } from "@/test/flushAsync";
 import { t } from "@/i18n/catalog";
+import { offReasonOf } from "@/test/offReason";
 import { GenerateSshKeyDialog } from "./GenerateSshKeyDialog";
 
 const api = vi.hoisted(() => ({
@@ -92,11 +93,17 @@ describe("GenerateSshKeyDialog (#6967)", () => {
     await renderOpen();
     typeInto("generate-ssh-key-passphrase", "correct horse battery");
     expect(byTestId("generate-ssh-key-strength")).not.toBeNull();
-    expect((byTestId("generate-ssh-key-submit") as HTMLButtonElement).disabled).toBe(true);
+    // Off with a reason (#9319): the footer says the passphrase needs repeating.
+    expect(offReasonOf(byTestId("generate-ssh-key-submit"))).toBe(
+      "Type the passphrase again to confirm it."
+    );
+    expect(
+      byTestId("generate-ssh-key-submit-reason")!.closest(".ui-modal__foot-note")
+    ).not.toBeNull();
 
     typeInto("generate-ssh-key-confirm", "correct horse batterx");
     expect(document.body.textContent).toContain("Passphrases do not match.");
-    expect((byTestId("generate-ssh-key-submit") as HTMLButtonElement).disabled).toBe(true);
+    expect(offReasonOf(byTestId("generate-ssh-key-submit"))).toBe("Passphrases do not match.");
 
     typeInto("generate-ssh-key-confirm", "correct horse battery");
     await clickSubmit();
@@ -118,8 +125,14 @@ describe("GenerateSshKeyDialog (#6967)", () => {
 
   it("disables Generate without a file name", async () => {
     await renderOpen();
+    expect(offReasonOf(byTestId("generate-ssh-key-submit"))).toBeNull();
     typeInto("generate-ssh-key-path", "  ");
-    expect((byTestId("generate-ssh-key-submit") as HTMLButtonElement).disabled).toBe(true);
+    const submit = byTestId("generate-ssh-key-submit") as HTMLButtonElement;
+    // Off with a reason (#9319): reachable, and the footer says why.
+    expect(submit.disabled).toBe(false);
+    expect(offReasonOf(submit)).toBe("Choose where to save the key.");
+    await clickSubmit();
+    expect(api.generateSshKey).not.toHaveBeenCalled();
   });
 
   it("copies the new public key and says so in place", async () => {
