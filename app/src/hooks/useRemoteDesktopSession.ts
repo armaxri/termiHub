@@ -156,8 +156,8 @@ export interface RemoteDesktopSession {
   disconnect: () => void;
   /**
    * True while a session adopted from another window (a cross-window tab move,
-   * #1904) is waiting for its first repaint. The tab shows the "Showing the
-   * desktop in this window…" wait over the still-blank destination canvas
+   * #1904) is waiting for its first repaint. The tab shows the "Showing <host> in
+   * this window…" wait over the still-blank destination canvas
    * until then, bounded by the first-frame timeout (#9289).
    */
   awaitingFirstFrame: boolean;
@@ -813,7 +813,7 @@ export function useRemoteDesktopSession(tabId: string): RemoteDesktopSession {
 
   const noteFirstFrame = useCallback(() => {
     // The destination canvas painted a frame after a cross-window adoption
-    // (#1904): drop the "Showing the desktop in this window…" wait.
+    // (#1904): drop the "Showing <host> in this window…" wait.
     setAwaitingFirstFrame(false);
     setFullFrameError(null);
   }, []);

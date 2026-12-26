@@ -174,7 +174,7 @@ describe("RemoteDesktopFirstFrameOverlay — a tab moved from another window (#9
   it("says the desktop is being shown here, with no Abort that would end the session", () => {
     renderMoved(false);
     const wait = q("remote-desktop-moved-view");
-    expect(wait?.textContent).toContain("Showing the desktop in this window");
+    expect(wait?.textContent).toContain("Showing desk in this window");
     expect(wait?.textContent).toContain("Still connected");
     expect(wait?.textContent).not.toMatch(/reconnecting/i);
     expect(q("remote-desktop-first-frame-abort")).toBeNull();

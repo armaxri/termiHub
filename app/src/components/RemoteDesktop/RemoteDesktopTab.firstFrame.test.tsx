@@ -163,7 +163,7 @@ describe("RemoteDesktopTab — first frame (#5626)", () => {
     render(fakeSession({ awaitingFirstFrame: true }));
     const wait = q("remote-desktop-moved-view");
     expect(wait).not.toBeNull();
-    expect(wait?.textContent).toContain("Showing the desktop in this window");
+    expect(wait?.textContent).toContain("Showing desk in this window");
     expect(wait?.textContent).not.toMatch(/reconnecting/i);
     // The shared connect screen, with the type and host chips (#8478).
     expect(wait?.querySelector(".ui-connect-progress")).not.toBeNull();

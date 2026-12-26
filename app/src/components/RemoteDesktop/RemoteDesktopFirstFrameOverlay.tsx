@@ -50,8 +50,13 @@ export interface MovedViewProps {
   onRequestFrame: () => void;
 }
 
-/** The headline while a moved tab waits for its picture (#9289). */
-export const MOVED_HEADING = "Showing the desktop in this window…";
+/**
+ * The headline while a moved tab waits for its picture (#9289). A busy screen
+ * shows no host chip, so the headline names the host, like "Connecting to …".
+ */
+export function movedHeading(host: string): string {
+  return `Showing ${host} in this window…`;
+}
 
 /** The headline once a moved tab got no picture (#9289). */
 export const MOVED_NO_FRAME_HEADING = "No picture in this window";
@@ -265,15 +270,16 @@ function MovedViewOverlay({
   }
 
   const status = "Still connected, asking the server for a fresh picture…";
+  const heading = movedHeading(host);
   return (
     <div className="rd-overlay" data-testid="remote-desktop-moved-view">
       <ConnectProgress
         {...common}
         phase="connecting"
-        heading={MOVED_HEADING}
+        heading={heading}
         stages={graphicalStages("firstFrame", tunnelled)}
         status={status}
-        announcement={`${MOVED_HEADING} ${host}: ${status}`}
+        announcement={`${heading} ${status}`}
       />
     </div>
   );

@@ -243,7 +243,7 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
     sessionLive &&
     session.sessionId !== null &&
     paintedSessionId !== session.sessionId &&
-    // A cross-window adoption shows its own "Showing the desktop…" wait.
+    // A cross-window adoption shows its own "Showing <host>…" wait.
     !session.awaitingFirstFrame;
   const frameTimedOut = awaitingFrame && frameTimedOutFor === session.sessionId;
   useEffect(() => {
