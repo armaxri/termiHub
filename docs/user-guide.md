@@ -594,8 +594,8 @@ termiHub can show tabs in several windows. Moving a tab between windows keeps it
 running: nothing reconnects, and the scrollback comes along.
 
 - **New window** (gear menu, `Cmd+Shift+N` / `Ctrl+Shift+N`, or **File ▸ New Window** on macOS)
-  opens an empty window. An empty window offers a new terminal and your most recently opened connections, and the sidebar works
-  as usual, so a connection you open there lands in that window.
+  opens an empty window. An empty window offers a new terminal and your most recently opened connections, including
+  those saved on remote agents (each named with its agent), and the sidebar works as usual, so a connection you open there lands in that window.
 - **Window names.** The first window is the "Main window"; the others are "Window 2",
   "Window 3", and so on. A new window takes the lowest free number, so closing Window 2 and
   opening another window gives you Window 2 again. With more than one window open, each window's

@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { AppWindow, Network, X } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
@@ -10,7 +10,14 @@ import { PRIVACY_URL } from "@/components/Settings/AboutSettings";
 import { openHelpUrl } from "@/services/helpActions";
 import { ConnectionIcon } from "@/utils/connectionIcons";
 import { connectSavedConnection } from "@/utils/connectSavedConnection";
-import { pickRecentConnections } from "@/utils/recentConnections";
+import { agentDefinitionLastUsed, pickRecentEntries } from "@/utils/recentConnections";
+import { favoriteDetailsIconConfig } from "@/utils/connectionFavorites";
+import { openAgentConnection } from "@/utils/openAgentConnection";
+import { useConnectAgent } from "@/hooks/useConnectAgent";
+import { useExperimentalFeatures } from "@/hooks/useExperimentalFeatures";
+import { tf } from "@/i18n/catalog";
+import { agentConnectionEntries } from "@/components/CommandPalette/paletteAgentEntries";
+import { useAgentSources } from "@/components/CommandPalette/useAgentSources";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { productSentence } from "@/utils/productCopy";
 import { useConnectionTypesList } from "@/utils/connectionTypeWords";
@@ -121,7 +128,11 @@ export interface EmptyWindowStateProps {
  * adapt to what the user actually has (#5856):
  *
  * - **≥1 saved connection:** up to five of them, most recently opened first,
- *   as one-click buttons that connect exactly like the sidebar. No generic
+ *   as one-click buttons that connect exactly like the sidebar. Connections
+ *   saved on remote agents count too (#9171): the palette's entries for them
+ *   ({@link agentConnectionEntries}), named with their agent, ranked by their
+ *   definition's last use, and opened as their Favorites row opens them,
+ *   connecting the agent first when needed. No generic
  *   "Open connection…" and no "New connection" (the sidebar has one).
  * - **No saved connection** (a fresh or wiped profile): a welcome that says what
  *   termiHub is for, with **one** primary button, "New connection" (#6578),
@@ -168,6 +179,13 @@ export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
   const openSettingsTab = useAppStore((s) => s.openSettingsTab);
   const autoCheckUpdates = useProjectedSettings().updates?.autoCheck ?? true;
   const { connections } = useProjectedConnections();
+  const experimental = useExperimentalFeatures();
+  const { agentCandidates, agentDefinitions } = useAgentSources(experimental);
+  const agentConnections = useMemo(
+    () => agentConnectionEntries(agentCandidates),
+    [agentCandidates]
+  );
+  const connectAgent = useConnectAgent();
   const { count: windowCount } = useWindowInfo();
   const [restoreOpen, setRestoreOpen] = useState(false);
   const recentLabelId = useId();
@@ -176,13 +194,21 @@ export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
   const activeGroupId = useActiveTabGroupId();
 
   const compact = panelId !== undefined;
-  const hasConnections = connections.length > 0;
+  // Saved anywhere: on this computer or on a remote agent (#9171).
+  const hasConnections = connections.length > 0 || agentConnections.length > 0;
   const multiWindow = !compact && windowCount > 1;
   // A window with nothing saved yet is the first-run welcome (#6578).
   const welcome = !compact && !hasConnections;
-  const recent = pickRecentConnections(connections, sessionHistory);
-  const shown = compact ? recent.connections.slice(0, COMPACT_RECENT) : recent.connections;
-  const shownNames = shown.map((c) => c.name);
+  const recent = pickRecentEntries(
+    connections,
+    agentConnections,
+    (entry) => agentDefinitionLastUsed(agentDefinitions, entry.agentId, entry.definitionId),
+    sessionHistory
+  );
+  const shown = compact ? recent.entries.slice(0, COMPACT_RECENT) : recent.entries;
+  const shownNames = shown.map((e) =>
+    e.kind === "saved" ? e.connection.name : e.agentConnection.label
+  );
   // The palette's live binding (platform names, user rebinding) for the hint (#7199).
   const paletteKey = compact ? null : getActionAccelerator("command-palette");
   const closePanelTitle = actionTitle("close-panel");
@@ -309,37 +335,84 @@ export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
                 <p id={recentLabelId} className="empty-window__recent-label">
                   {recent.fromHistory ? "Recent connections" : "Your connections"}
                 </p>
-                {shown.map((connection) => (
-                  <Button
-                    key={connection.id}
-                    variant="ghost"
-                    size="sm"
-                    fullWidth
-                    className="empty-window__recent-item"
-                    icon={
-                      <ConnectionIcon
-                        config={connection.config}
-                        customIcon={connection.icon}
-                        iconColor={connection.iconColor}
-                        iconEmoji={connection.iconEmoji}
-                        size={ICON_SIZE.sm}
-                      />
-                    }
-                    onClick={() => {
-                      here();
-                      void connectSavedConnection(connection);
-                    }}
-                    data-testid={`empty-window-recent-${connection.id}`}
-                  >
-                    <TruncatedText
-                      className="empty-window__recent-name"
-                      keepEnd={MIDDLE_TRUNCATION_TAIL_CHARS}
-                      siblings={shownNames}
+                {shown.map((recentEntry) => {
+                  if (recentEntry.kind === "agent") {
+                    const entry = recentEntry.agentConnection;
+                    return (
+                      <Button
+                        key={entry.key}
+                        variant="ghost"
+                        size="sm"
+                        fullWidth
+                        className="empty-window__recent-item"
+                        icon={
+                          <ConnectionIcon
+                            config={favoriteDetailsIconConfig(entry.details)}
+                            customIcon={entry.details.icon}
+                            iconColor={entry.details.iconColor}
+                            iconEmoji={entry.details.iconEmoji}
+                            size={ICON_SIZE.sm}
+                          />
+                        }
+                        onClick={() => {
+                          here();
+                          void openAgentConnection(
+                            {
+                              agent: { id: entry.agentId, name: entry.agentName },
+                              definitionId: entry.definitionId,
+                              details: entry.details,
+                            },
+                            connectAgent
+                          );
+                        }}
+                        data-testid={`empty-window-recent-agent-${entry.agentId}-${entry.definitionId}`}
+                      >
+                        <TruncatedText
+                          className="empty-window__recent-name"
+                          keepEnd={MIDDLE_TRUNCATION_TAIL_CHARS}
+                          siblings={shownNames}
+                        >
+                          {entry.label}
+                        </TruncatedText>
+                        <span className="empty-window__recent-agent">
+                          {tf("agent.palette.on", { agent: entry.agentName })}
+                        </span>
+                      </Button>
+                    );
+                  }
+                  const { connection } = recentEntry;
+                  return (
+                    <Button
+                      key={connection.id}
+                      variant="ghost"
+                      size="sm"
+                      fullWidth
+                      className="empty-window__recent-item"
+                      icon={
+                        <ConnectionIcon
+                          config={connection.config}
+                          customIcon={connection.icon}
+                          iconColor={connection.iconColor}
+                          iconEmoji={connection.iconEmoji}
+                          size={ICON_SIZE.sm}
+                        />
+                      }
+                      onClick={() => {
+                        here();
+                        void connectSavedConnection(connection);
+                      }}
+                      data-testid={`empty-window-recent-${connection.id}`}
                     >
-                      {connection.name}
-                    </TruncatedText>
-                  </Button>
-                ))}
+                      <TruncatedText
+                        className="empty-window__recent-name"
+                        keepEnd={MIDDLE_TRUNCATION_TAIL_CHARS}
+                        siblings={shownNames}
+                      >
+                        {connection.name}
+                      </TruncatedText>
+                    </Button>
+                  );
+                })}
               </div>
             )}
             {paletteKey && (

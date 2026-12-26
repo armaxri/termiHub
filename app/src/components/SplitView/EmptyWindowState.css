@@ -85,6 +85,19 @@
   flex: 0 1 auto;
 }
 
+/* #9171: a connection saved on an agent names its agent after its name, muted,
+   as the palette's row does ("On Raspberry Pi"). It gives way to the name. */
+.empty-window__recent-agent {
+  /* Shrinks far ahead of the name, so the name is cut only once the agent is gone. */
+  flex: 0 1000 auto;
+  min-width: 0;
+  margin-left: var(--spacing-sm);
+  overflow: hidden;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* #7058: the compact state's "Or drag a tab here." line. */
 .empty-window__hint {
   margin: 0;
