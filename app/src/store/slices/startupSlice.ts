@@ -154,7 +154,11 @@ export const createStartupSlice: StateCreator<AppState, [], [], StartupSlice> = 
       void get().loadSessionHistory();
       if (settings.pendingKeybindingRestore) {
         // A backup restore brought these back (#8935): check them like an import.
-        setKeybindingOverrides(settleRestoredShortcuts(settings, get().updateSettingsWith));
+        setKeybindingOverrides(
+          settleRestoredShortcuts(settings, get().updateSettingsWith, () =>
+            get().openSettingsTab({ category: "keyboard", changedShortcuts: true })
+          )
+        );
       } else if (settings.keybindingOverrides) {
         setKeybindingOverrides(settings.keybindingOverrides);
       }

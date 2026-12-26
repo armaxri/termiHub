@@ -8,6 +8,10 @@ import { AppSettings } from "@/types/connection";
 import { TooltipProvider } from "@/components/ui";
 import { SettingsPanel } from "./SettingsPanel";
 import { DEFAULT_SHELL_ANCHOR, IMPORT_FROM_TOOL_ANCHOR } from "./settingsAnchors";
+import {
+  clearOverrides as clearKeybindingOverrides,
+  setOverrides as setKeybindingOverrides,
+} from "@/services/keybindings";
 
 // Partial mock: Terminal ▸ syntax highlighting reads the real theme colours.
 vi.mock("@/themes", async (importOriginal) => ({
@@ -331,6 +335,28 @@ describe("SettingsPanel — dirty state on revert to default", () => {
     );
     expect(search?.value).toBe("scrollback");
     expect(useAppStore.getState().pendingSettingsSearch).toBeNull();
+  });
+
+  // #8988: the restored-shortcuts notice's "Show in Keyboard" opens the
+  // Keyboard page with "Changed only" on, listing just the restored shortcuts.
+  it("opens Keyboard with Changed only on from a changed-shortcuts link", async () => {
+    seedSettings(SPARSE_SETTINGS);
+    setKeybindingOverrides([{ action: "toggle-sidebar", key: "Ctrl+Shift+Y" }]);
+    try {
+      useAppStore.getState().openSettingsTab({ category: "keyboard", changedShortcuts: true });
+      render();
+      await act(async () => {});
+
+      const chip = container.querySelector("[data-testid='keyboard-settings-changed-only']");
+      expect(chip?.getAttribute("aria-pressed")).toBe("true");
+      const rows = Array.from(container.querySelectorAll("[data-testid^='keybinding-row-']")).map(
+        (row) => row.getAttribute("data-testid")
+      );
+      expect(rows).toEqual(["keybinding-row-toggle-sidebar"]);
+      expect(useAppStore.getState().pendingSettingsChangedShortcuts).toBe(false);
+    } finally {
+      clearKeybindingOverrides();
+    }
   });
 
   // #6581: the Connections sidebar's import link lands on, and focuses, the

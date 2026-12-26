@@ -242,6 +242,7 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
   const pendingSettingsSection = useAppStore((s) => s.pendingSettingsSection);
   const pendingSettingsSearch = useAppStore((s) => s.pendingSettingsSearch);
   const pendingSettingsFocusSearch = useAppStore((s) => s.pendingSettingsFocusSearch);
+  const pendingSettingsChangedShortcuts = useAppStore((s) => s.pendingSettingsChangedShortcuts);
 
   const [activeCategory, setActiveCategory] = useState<SettingsCategory>("general");
   const [focusPluginId, setFocusPluginId] = useState<string | null>(null);
@@ -257,6 +258,7 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
   const [shortcutQueryRequest, setShortcutQueryRequest] = useState<{
     text: string;
     action?: string;
+    changedOnly?: boolean;
   } | null>(null);
   const clearShortcutQueryRequest = useCallback(() => setShortcutQueryRequest(null), []);
   const setCommandPaletteOpen = useAppStore((s) => s.setCommandPaletteOpen);
@@ -493,7 +495,8 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
       !pendingSettingsPluginId &&
       !pendingSettingsSection &&
       pendingSettingsSearch === null &&
-      !pendingSettingsFocusSearch
+      !pendingSettingsFocusSearch &&
+      !pendingSettingsChangedShortcuts
     ) {
       return;
     }
@@ -512,12 +515,20 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
     if (pendingSettingsSearch !== null) setSearchQuery(pendingSettingsSearch);
     // No deep link (Cmd/Ctrl+, or the palette): focus the search (#7174).
     if (pendingSettingsFocusSearch) setFocusSearchRequested(true);
+    // The Keyboard page with only the changed shortcuts, e.g. from the
+    // restored-shortcuts notice (#8988).
+    if (pendingSettingsChangedShortcuts) {
+      setActiveCategory("keyboard");
+      setSearchQuery("");
+      setShortcutQueryRequest({ text: "", changedOnly: true });
+    }
     useAppStore.setState({
       pendingSettingsCategory: null,
       pendingSettingsPluginId: null,
       pendingSettingsSection: null,
       pendingSettingsSearch: null,
       pendingSettingsFocusSearch: false,
+      pendingSettingsChangedShortcuts: false,
     });
   }, [
     pendingSettingsCategory,
@@ -525,6 +536,7 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
     pendingSettingsSection,
     pendingSettingsSearch,
     pendingSettingsFocusSearch,
+    pendingSettingsChangedShortcuts,
   ]);
 
   // Put focus in the search once the panel shows (a hidden panel cannot take it).
@@ -869,6 +881,7 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
             visibleFields={tableLink ? withoutField(fields, "keybindings") : fields}
             requestedQuery={shortcutQueryRequest?.text ?? null}
             requestedAction={shortcutQueryRequest?.action ?? null}
+            requestedChangedOnly={shortcutQueryRequest?.changedOnly === true}
             onRequestedQueryApplied={clearShortcutQueryRequest}
           />
           {tableLink && <KeyboardShortcutsLink onOpen={() => handleCategoryChange("keyboard")} />}
