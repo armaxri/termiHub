@@ -174,15 +174,19 @@ describe("ConnectionList — search for an unsaved host (#8467)", () => {
   });
 
   it("Connect without a user or Default user says so and does not connect", async () => {
-    const errorSpy = vi.spyOn(toast, "error").mockImplementation(() => "id");
+    const failureSpy = vi.spyOn(toast, "failure").mockImplementation(() => "id");
     await render();
     search("newhost.example:2200");
     await act(async () => {
       q("connections-filter-empty-connect")!.click();
     });
     expect(connect).not.toHaveBeenCalled();
-    expect(errorSpy).toHaveBeenCalledWith("Add user@ or set a default user in Settings");
-    errorSpy.mockRestore();
+    expect(failureSpy).toHaveBeenCalledWith({
+      title: "Couldn't connect to newhost.example",
+      reason: "No user name to sign in with.",
+      next: "Add user@ or set a default user in Settings.",
+    });
+    failureSpy.mockRestore();
   });
 
   it("Save as new connection opens the editor filled in", async () => {

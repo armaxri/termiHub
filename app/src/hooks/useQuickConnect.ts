@@ -79,10 +79,15 @@ export function useHostQueryActions(query: string): HostQueryActions {
     if (!hostQuery) return;
     const target = parseQuickConnect(query, defaults.settings.defaultUser);
     if (!target) return;
-    // Never sign in with an empty user name (#9356).
+    // Never sign in with an empty user name (#9356): say what did not happen,
+    // why, and what to do (the error toast rule in docs/copy-style.md).
     const noUser = quickConnectUserError(target);
     if (noUser) {
-      toast.error(noUser);
+      toast.failure({
+        title: `Couldn't connect to ${target.host}`,
+        reason: "No user name to sign in with.",
+        next: `${noUser}.`,
+      });
       return;
     }
     const config = quickConnectConfig(target, defaults);
