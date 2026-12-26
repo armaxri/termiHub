@@ -18,7 +18,10 @@ use std::time::Duration;
 
 use sysinfo::{Pid, ProcessesToUpdate, System, Users};
 
-use crate::monitoring::process::{KillSignal, ProcessError, ProcessInfo, ProcessManager};
+use crate::monitoring::process::{
+    apply_query, KillSignal, ProcessError, ProcessInfo, ProcessListQuery, ProcessListing,
+    ProcessManager,
+};
 
 /// Time to wait between the two CPU snapshots `sysinfo` needs to derive a
 /// per-process CPU percentage. `sysinfo::MINIMUM_CPU_UPDATE_INTERVAL` is the
@@ -45,8 +48,9 @@ impl LocalProcessManager {
 /// Collect the local process list (blocking `sysinfo` work).
 ///
 /// Refreshes twice, `cpu_settle_interval()` apart, so `cpu_usage()` reports a
-/// real percentage rather than 0. Resolves each pid's owning user name. The
-/// caller (an async `ProcessManager`) runs this on a blocking thread.
+/// real percentage rather than 0. Resolves each pid's owning user name. Returns
+/// every process, uncapped and unsorted. The caller (an async `ProcessManager`)
+/// runs this on a blocking thread.
 fn collect_local_processes() -> Vec<ProcessInfo> {
     let mut sys = System::new();
     sys.refresh_processes(ProcessesToUpdate::All, true);
@@ -56,8 +60,7 @@ fn collect_local_processes() -> Vec<ProcessInfo> {
     let users = Users::new_with_refreshed_list();
     let total_memory = sys.total_memory(); // bytes
 
-    let mut processes: Vec<ProcessInfo> = sys
-        .processes()
+    sys.processes()
         .values()
         .map(|proc_| {
             let memory_bytes = proc_.memory();
@@ -80,11 +83,7 @@ fn collect_local_processes() -> Vec<ProcessInfo> {
                 memory_kb: Some(memory_bytes / 1024),
             }
         })
-        .collect();
-
-    // Not pre-sorted by the OS, so apply the shared sort + cap.
-    processes = crate::monitoring::process::sort_and_cap(processes);
-    processes
+        .collect()
 }
 
 /// Map a [`KillSignal`] to the `sysinfo` signal used on Unix.
@@ -182,10 +181,16 @@ fn kill_local_process(pid: u32, signal: KillSignal) -> Result<(), ProcessError> 
 
 #[async_trait::async_trait]
 impl ProcessManager for LocalProcessManager {
-    async fn list_processes(&self) -> Result<Vec<ProcessInfo>, ProcessError> {
-        tokio::task::spawn_blocking(collect_local_processes)
+    async fn list_processes(
+        &self,
+        query: &ProcessListQuery,
+    ) -> Result<ProcessListing, ProcessError> {
+        let all = tokio::task::spawn_blocking(collect_local_processes)
             .await
-            .map_err(|e| ProcessError::ListFailed(format!("process listing task failed: {e}")))
+            .map_err(|e| ProcessError::ListFailed(format!("process listing task failed: {e}")))?;
+        // Filter and rank the whole list before the cap, so a memory query
+        // surfaces the memory hogs rather than re-sorting a CPU top-N.
+        Ok(ProcessListing::new(apply_query(all, query), query.sort_by))
     }
 
     async fn kill_process(&self, pid: u32, signal: KillSignal) -> Result<(), ProcessError> {
@@ -265,9 +270,10 @@ mod tests {
     async fn list_processes_returns_capped_nonempty_list() {
         let mgr = LocalProcessManager::new();
         let procs = mgr
-            .list_processes()
+            .list_processes(&ProcessListQuery::default())
             .await
-            .expect("local list should succeed");
+            .expect("local list should succeed")
+            .processes;
         // The running test process itself guarantees at least one entry.
         assert!(!procs.is_empty(), "expected at least this test process");
         assert!(
@@ -284,6 +290,35 @@ mod tests {
         // Every entry has a real pid and name.
         assert!(procs.iter().all(|p| p.pid > 0));
         assert!(procs.iter().all(|p| !p.name.is_empty()));
+    }
+
+    #[tokio::test]
+    async fn memory_query_ranks_by_memory_and_filter_finds_this_process() {
+        use crate::monitoring::process::ProcessSortKey;
+        let mgr = LocalProcessManager::new();
+        let listing = mgr
+            .list_processes(&ProcessListQuery {
+                sort_by: ProcessSortKey::Memory,
+                filter: None,
+            })
+            .await
+            .expect("local list should succeed");
+        assert_eq!(listing.ranked_by, ProcessSortKey::Memory);
+        for pair in listing.processes.windows(2) {
+            assert!(pair[0].memory_percent >= pair[1].memory_percent);
+        }
+
+        // Filtering by our own pid finds this test process even when it is
+        // not a top-50 consumer.
+        let me = std::process::id();
+        let listing = mgr
+            .list_processes(&ProcessListQuery {
+                sort_by: ProcessSortKey::Cpu,
+                filter: Some(me.to_string()),
+            })
+            .await
+            .expect("local list should succeed");
+        assert!(listing.processes.iter().any(|p| p.pid == me));
     }
 
     #[tokio::test]
