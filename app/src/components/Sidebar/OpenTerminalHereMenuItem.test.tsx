@@ -14,15 +14,20 @@ vi.mock("./openTerminalHere", async () => {
 
 import { OpenTestMenu } from "@/test/OpenTestMenu";
 import { OpenTerminalHereMenuItem } from "./OpenTerminalHereMenuItem";
+import { offReasonOf } from "@/test/offReason";
 
 let container: HTMLDivElement;
 let root: Root;
 
-function render(disabled = false) {
+function render(disabledReason: string | null = null) {
   act(() => {
     root.render(
       <OpenTestMenu container={container}>
-        <OpenTerminalHereMenuItem path="/data/logs" disabled={disabled} testIdPrefix="file-menu" />
+        <OpenTerminalHereMenuItem
+          path="/data/logs"
+          disabledReason={disabledReason}
+          testIdPrefix="file-menu"
+        />
       </OpenTestMenu>
     );
   });
@@ -55,8 +60,10 @@ describe("OpenTerminalHereMenuItem (#8847)", () => {
     expect(render()).toBeNull();
   });
 
-  it("can be disabled", () => {
-    const item = render(true);
+  it("can be off with a reason, still reachable (#9023)", () => {
+    const item = render("The name is not valid text.");
     expect(item?.getAttribute("data-disabled")).not.toBeNull();
+    expect(item?.getAttribute("aria-disabled")).toBe("true");
+    expect(offReasonOf(item ?? null)).toBe("The name is not valid text.");
   });
 });
