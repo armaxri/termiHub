@@ -2,8 +2,8 @@
  * A failed or unlinked service row says why under it, at rest (#8787), on the
  * sidebar's one failed-row line (`RowReasonLine`, #6160, #8333): the reason,
  * then the steps its menu lists first, the fix first, Retry only when nothing
- * else helps. A running one that fails and the states on their way keep their
- * word marks.
+ * else helps. A running one that fails says it too, in the warning tone (#9037);
+ * the states on their way keep their word marks.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
@@ -150,9 +150,57 @@ describe("a service row's reason line (#8787)", () => {
     render(make(), { onNextStep: vi.fn() });
     expect(q("tunnel-reason-line-t")).toBeNull();
   });
+});
 
-  it("serviceRowReason leaves a running row that fails on its warning mark", () => {
-    const model: ServiceModel = { ...tunnelIn("connected"), health: "failing", reason: "No" };
-    expect(serviceRowReason(model, [])).toBeUndefined();
+describe("a running row that fails says why under it (#9037)", () => {
+  const STATS_REFUSED = { ...STATS, refused: 3, lastRefusedMs: Date.UTC(2026, 11, 26, 14, 20) };
+  const failing = (): ServiceModel => {
+    const edit = { id: "edit" as const, label: "Edit what to reach" };
+    return {
+      ...tunnelIn("connected"),
+      health: "failing",
+      reason: "db:5432 refused the connection.",
+      nextSteps: [edit],
+    };
+  };
+
+  it("draws the shared reason line in the warning tone, led by its fix", () => {
+    const onNextStep = vi.fn();
+    const model = failing();
+    render(model, { onNextStep });
+
+    const line = q("tunnel-reason-line-t")!;
+    expect(line).not.toBeNull();
+    expect(line.getAttribute("data-state")).toBe("warning");
+    expect(line.textContent).toContain("db:5432 refused the connection.");
+    expect(stepLabels("tunnel-reason-steps-t")).toEqual(["Edit what to reach"]);
+    // It runs: Retry is never offered, and the row keeps its warning mark.
+    expect(q("tunnel-reason-step-retry-t")).toBeNull();
+    expect(q("tunnel-reason-t")!.className).toContain("tree-row-mark--warning");
+
+    act(() => q("tunnel-reason-step-edit-t")!.click());
+    expect(onNextStep).toHaveBeenCalledWith(model.nextSteps[0]);
+  });
+
+  it("a tunnel whose target refuses gets its line from the model", () => {
+    const model = tunnelModel(
+      TUNNEL,
+      { tunnelId: "t", status: "connected", stats: STATS_REFUSED },
+      CONTEXT
+    );
+    expect(model.health).toBe("failing");
+    render(model, { onNextStep: vi.fn() });
+    const line = q("tunnel-reason-line-t")!;
+    expect(line.getAttribute("data-state")).toBe("warning");
+    expect(line.textContent).toContain(model.reason);
+    expect(stepLabels("tunnel-reason-steps-t")[0]).toBe("Edit what to reach");
+  });
+
+  it("serviceRowReason leads with serviceLeadStep and offers no Retry", () => {
+    const model = failing();
+    const other = { id: "openTerminal" as const, label: "Open terminal" };
+    const reason = serviceRowReason(model, [other, ...model.nextSteps]);
+    expect(reason?.tone).toBe("warning");
+    expect(reason?.steps.map((s) => s.id)).toEqual(["edit", "openTerminal"]);
   });
 });

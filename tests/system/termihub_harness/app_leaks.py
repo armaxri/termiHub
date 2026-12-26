@@ -126,7 +126,10 @@ def find_leaked_apps(
             if proc.pid in live_pids or not _is_app(proc):
                 continue
             env = proc.environ()
-        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess, SystemError):
+            # SystemError: psutil on macOS raises it from proc_cmdline when the
+            # process (not ours) is not readable or exits mid-read; seen on a
+            # full run on macOS 27 (Python 3.14), it errored a test's teardown.
             continue
         if env.get(OWNER_ENV) != owner:
             continue

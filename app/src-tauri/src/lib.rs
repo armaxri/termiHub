@@ -1137,6 +1137,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::credential::reset_credential_store,
             commands::credential::lock_credential_store,
             commands::credential::change_master_password,
+            commands::credential::set_up_master_password,
             commands::credential::switch_credential_store,
             commands::credential::mark_credential_storage_chosen,
             commands::credential::store_credential,
@@ -1162,6 +1163,9 @@ pub fn run() -> anyhow::Result<()> {
             commands::os_auth::unlock_credential_store_biometric,
             commands::credential_vault::preview_credential_vault_import,
             commands::credential_vault::import_credential_vault,
+            commands::credential_vault::list_credential_reset_backups,
+            commands::credential_vault::preview_credential_reset_restore,
+            commands::credential_vault::restore_credential_reset_backup,
             // Unified backup and restore
             commands::backup::list_backup_sections,
             commands::backup::export_backup,

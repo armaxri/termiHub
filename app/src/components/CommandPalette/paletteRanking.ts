@@ -1,4 +1,4 @@
-import { matchSorterWithRankInfo, rankings } from "match-sorter";
+import { matchSorter, matchSorterWithRankInfo, rankings } from "match-sorter";
 import { compareNames } from "@/utils/locale";
 import { rankedPaletteSettings, type RankedSetting } from "./paletteSettings";
 import { isCurrentTab, isDisabled, type PaletteEntry, type PaletteSection } from "./paletteEntry";
@@ -120,13 +120,18 @@ export function emptyQuerySections(
   return sections.filter((section) => section.entries.length > 0);
 }
 
-/** A search hit, with how well it matched (match-sorter's rank and key index). */
-type RankedEntry = RankedSetting<PaletteEntry>;
+/**
+ * A search hit, with how well it matched (match-sorter's rank and key index),
+ * and whether it stands for its agent or service on a search by kind (#9041).
+ */
+type RankedEntry = RankedSetting<PaletteEntry> & { byKind?: boolean };
 
 /**
  * The better match first (#8536): the higher rank, so a contiguous or
  * word-start match of any kind beats a scattered-letter one; then a match on
- * the row's own text before one on a word it is only found by. Among equally
+ * the row's own text before one on a word it is only found by, except that an
+ * agent or a service found by what it is ("tunnel") comes first, as the thing
+ * the user searched for (#9041). Among equally
  * good matches an entry that can run beats one that cannot (#6676), so Enter
  * on the top hit does something; an open tab beats the rest, so Enter goes
  * back to a session rather than opening another (#7930), but the tab the user
@@ -136,6 +141,7 @@ type RankedEntry = RankedSetting<PaletteEntry>;
 function compareRanked(a: RankedEntry, b: RankedEntry): number {
   return (
     b.rank - a.rank ||
+    Number(!!b.byKind) - Number(!!a.byKind) ||
     a.keyIndex - b.keyIndex ||
     Number(isDisabled(a.item)) - Number(isDisabled(b.item)) ||
     Number(b.item.kind === "tab") - Number(a.item.kind === "tab") ||
@@ -196,6 +202,51 @@ function secondaryMatchKeys(entry: PaletteEntry): string {
 }
 
 /**
+ * Whether a hit is an agent's or a service's row found only by a word it is
+ * also found by, its kind ("tunnel", "file server") or a port, not by its
+ * name or an action's verb (#9041). `oneRowPerSubjectFoundByKind` keeps one
+ * such row per agent or service.
+ */
+function isFoundByWord({ item, keyIndex }: RankedEntry): boolean {
+  if (subjectOf(item) === "") return false;
+  return keyIndex >= 1 && keyIndex <= aliasMatchKeys(item).length;
+}
+
+/**
+ * One row per agent or service a search finds only by what it is (#9041), as
+ * the empty list shows them (#8737): its first action that can run. Typing
+ * "tunnel" lists every tunnel once rather than each tunnel's three actions;
+ * typing its name or a verb ("stop") still lists each action that matches.
+ */
+function oneRowPerSubjectFoundByKind(
+  entries: PaletteEntry[],
+  query: string,
+  ranked: RankedEntry[]
+): RankedEntry[] {
+  // A row whose name or verb phrase contains the query is listed as it is.
+  const byNameOrVerb = new Set(
+    matchSorter(
+      entries.filter((e) => subjectOf(e) !== ""),
+      query,
+      { keys: ["label", secondaryMatchKeys], threshold: rankings.CONTAINS }
+    )
+  );
+  // Each agent's or service's primary row: the first that can run, else the first.
+  const primary = new Map<string, PaletteEntry>();
+  for (const entry of firstOfEachSubject(entries.filter((e) => !isDisabled(e)))) {
+    if (subjectOf(entry) !== "") primary.set(subjectOf(entry), entry);
+  }
+  for (const entry of firstOfEachSubject(entries)) {
+    const subject = subjectOf(entry);
+    if (subject !== "" && !primary.has(subject)) primary.set(subject, entry);
+  }
+  return ranked.flatMap((hit) => {
+    if (byNameOrVerb.has(hit.item) || !isFoundByWord(hit)) return [hit];
+    return primary.get(subjectOf(hit.item)) === hit.item ? [{ ...hit, byKind: true }] : [];
+  });
+}
+
+/**
  * A search's results (#6675, #8536): commands, connections, open tabs,
  * services, agents, workspaces, automations and settings in one list ranked by
  * how well each matched, so typing "theme" puts the Theme setting above a
@@ -204,11 +255,17 @@ function secondaryMatchKeys(entry: PaletteEntry): string {
  * letters, ranked last.
  */
 export function searchSections(entries: PaletteEntry[], query: string): PaletteSection[] {
-  const ranked: RankedEntry[] = matchSorterWithRankInfo(
-    entries.filter((e) => e.kind !== "setting"),
+  const ranked: RankedEntry[] = oneRowPerSubjectFoundByKind(
+    entries,
     query,
-    { keys: ["label", { key: aliasMatchKeys, threshold: rankings.CONTAINS }, secondaryMatchKeys] }
-  ).map(({ item, rank, keyIndex }) => ({ item, rank, keyIndex }));
+    matchSorterWithRankInfo(
+      entries.filter((e) => e.kind !== "setting"),
+      query,
+      {
+        keys: ["label", { key: aliasMatchKeys, threshold: rankings.CONTAINS }, secondaryMatchKeys],
+      }
+    ).map(({ item, rank, keyIndex }) => ({ item, rank, keyIndex }))
+  );
   const settings = rankedPaletteSettings(
     entries.filter((e): e is Extract<PaletteEntry, { kind: "setting" }> => e.kind === "setting"),
     query

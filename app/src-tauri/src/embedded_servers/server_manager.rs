@@ -55,10 +55,10 @@ use crate::agent_service::hosted::{
     StartedBy, StopPlan, Target, Ticket, View, WaitFor,
 };
 use crate::agent_service::{
-    agent_for_start, agent_is_ready, agent_is_removed, agent_rpc_client, agent_start_error,
-    not_reachable_reason, poll_now, port_in_use_here, stopping_reason, unanswered_start_failed,
-    waited_too_long, waiting_reason, AgentStatusPollDelegate, AgentStatusPoller, Reason,
-    HOST_UNREADABLE,
+    agent_for_start, agent_is_ready, agent_is_removed, agent_name, agent_rpc_client,
+    agent_start_error, not_reachable_reason, poll_now, port_in_use_here, stopping_reason,
+    unanswered_start_failed, waited_too_long, waiting_reason, AgentStatusPollDelegate,
+    AgentStatusPoller, Reason, HOST_UNREADABLE,
 };
 use crate::app_tasks::AppTasks;
 use crate::connection::recovery::RecoveryWarning;
@@ -776,7 +776,8 @@ impl<R: Runtime> EmbeddedServerManager<R> {
                 return Ok(());
             }
             Err(e) => {
-                let reason = agent_start_error(&e);
+                let name = agent_name(&self.app_handle, agent_id);
+                let reason = agent_start_error(&e, name.as_deref());
                 return failed(self, ticket, reason);
             }
         }

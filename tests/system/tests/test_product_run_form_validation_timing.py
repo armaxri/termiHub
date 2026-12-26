@@ -218,7 +218,14 @@ class TestProductRunDialogValidationTiming(ProductRunUi, AutomationPhaseUi, Side
 
     def _shown_errors(self) -> list[str]:
         items = self.driver.measure_element(MACRO_EDITOR, "text").get("items", [])
-        return shown_error_ids(items)
+        shown = shown_error_ids(items)
+        # A key row's error is an InlineStatus: its text sits in a child span, so
+        # the "text" capture (elements with text of their own) misses its test id.
+        if MACRO_STEP_ERROR not in shown and self.driver.exists(MACRO_STEP_ERROR):
+            box = self.driver.measure_element(MACRO_STEP_ERROR)["rect"]
+            if box["width"] > 0 and box["height"] > 0:
+                shown.insert(0, MACRO_STEP_ERROR)
+        return shown
 
     def test_20_dialog_errors_wait_for_the_user(self):
         with self.step(

@@ -302,7 +302,8 @@ this order:
   chip in the status bar opens it again.
 - Toasts (Notifications) are visited only while one shows. <kbd>F6</kbd> lands
   on the newest toast's button, such as **Retry**. A screen reader hears the
-  toast, then which key reaches it. <kbd>Escape</kbd> inside the toasts
+  toast, then the toast hotkey that jumps straight to it from anywhere
+  (`Ctrl+Shift+F8`, or `Cmd+Option+T` on macOS). <kbd>Escape</kbd> inside the toasts
   returns focus to where it was; see [Notification keys](#notification-keys).
 - Focus inside a dialog stays there; the keys do nothing until the dialog
   closes.

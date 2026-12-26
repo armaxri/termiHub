@@ -141,7 +141,7 @@ describe("BiometricUnlockSettings", () => {
     mockedEnable.mockRejectedValueOnce({ kind: "wrongMasterPassword", message: "x" });
     setPassword("nope");
     await click("biometric-unlock-enable-btn");
-    expect(query("biometric-unlock-error")?.textContent).toBe("The master password is incorrect.");
+    expect(query("biometric-unlock-error")?.textContent).toBe("Incorrect master password.");
 
     mockedEnable.mockRejectedValueOnce({ kind: "cancelled", message: "x" });
     setPassword("master-pw");

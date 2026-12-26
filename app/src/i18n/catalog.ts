@@ -377,6 +377,13 @@ const en = {
   "credentialReentry.keyPath.agentHint": "A path on the agent host.",
   "credentialReentry.save.password": "Save password",
   "credentialReentry.save.passphrase": "Save passphrase",
+  "credentialReentry.save.hint": "Saved once the connection succeeds.",
+  "credentialReentry.replace.password": "Replace saved password",
+  "credentialReentry.replace.passphrase": "Replace saved passphrase",
+  "credentialReentry.replace.passwordHint":
+    "The saved password is kept. Ticked, it is replaced once this one connects.",
+  "credentialReentry.replace.passphraseHint":
+    "The saved passphrase is kept. Ticked, it is replaced once this one connects.",
   "credentialReentry.submit": "Reconnect",
   "credentialReentry.cancel": "Cancel",
   "credentialReentry.saveFailed":
@@ -761,6 +768,31 @@ const en = {
   "savedPasswords.reset.doneKept":
     "Saved passwords removed. The old file was kept as {path}. Set a new master password to start over.",
   "savedPasswords.reset.failed": "Couldn't remove saved passwords",
+  // After a reset (#9017): the toast's button opens the new master-password setup.
+  "savedPasswords.reset.setUpAction": "Set master password",
+  // The one wrong-master-password wording (#9017): unlock, biometric setup,
+  // change master password and the reset restore all show it, keyed on the
+  // backend's typed `wrongMasterPassword` kind. Word-for-word with the
+  // backend's WRONG_MASTER_PASSWORD_MESSAGE.
+  "savedPasswords.wrongMasterPassword": "Incorrect master password.",
+  // Settings ▸ Passwords after "Remove saved passwords" (#9017).
+  "savedPasswords.setUp.title": "Set a new master password",
+  "savedPasswords.setUp.text":
+    "Saved passwords were removed. Set a new master password to save passwords again.",
+  // Restore a file kept by "Remove saved passwords" (#9017).
+  "savedPasswords.resetRestore.label": "Passwords from before the reset",
+  "savedPasswords.resetRestore.hint":
+    "Removed on {when}. The old file was kept and opens with the old master password.",
+  "savedPasswords.resetRestore.action": "Restore passwords from before the reset…",
+  "savedPasswords.resetRestore.title": "Restore passwords from before the reset",
+  "savedPasswords.resetRestore.note":
+    "Enter the master password you used before the reset on {when}. The passwords are added to " +
+    "the ones saved now. Nothing is changed until you confirm, and the old file is kept.",
+  "savedPasswords.resetRestore.passwordLabel": "Old master password",
+  "savedPasswords.resetRestore.passwordRequired": "Enter the old master password.",
+  "savedPasswords.resetRestore.setUpFirst": "Set a new master password first, then restore.",
+  "savedPasswords.resetRestore.storageOff":
+    "Saving passwords is turned off. Choose where to save passwords first, then restore.",
   "savedPasswords.lock.command": "Lock saved passwords",
   "savedPasswords.lock.failed": "Couldn't lock saved passwords",
   "savedPasswords.autoLocked": "Saved passwords locked after inactivity",
@@ -798,8 +830,7 @@ const en = {
   "savedPasswords.sudo.hintLocked":
     "Saved once the file is saved. You unlock saved passwords first.",
   "savedPasswords.saveAsConnection.label": "Save password",
-  "savedPasswords.saveAsConnection.storageOff":
-    "Turn on saving passwords in Settings ▸ Passwords to save it.",
+  "savedPasswords.saveAsConnection.hint": "Saved with the connection.",
   "savedPasswords.agent.saveHelp":
     "When enabled, the password is saved and used to connect. Turning this off removes the saved password when you save.",
   "savedPasswords.editor.unlockToClearPassword":

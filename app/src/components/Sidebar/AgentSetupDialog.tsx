@@ -308,7 +308,7 @@ export function AgentSetupDialog({
         const answer = await requestPassword(config.host, config.username, "", "password", {
           label: agent.name,
         });
-        if (!answer || !answer.password) {
+        if (!answer) {
           onOpenChange(false);
           return;
         }

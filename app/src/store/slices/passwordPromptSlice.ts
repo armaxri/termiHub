@@ -203,7 +203,10 @@ export interface PasswordPromptSlice {
   /** Whether the prompt on screen follows a rejected saved secret (#5156). */
   passwordPromptSavedRejected: boolean;
   requestPassword: RequestPassword;
-  /** Answers the prompt on screen and shows the next queued one, if any. */
+  /**
+   * Answers the prompt on screen and shows the next queued one, if any. An
+   * empty password is ignored and the prompt stays open (#9018).
+   */
   submitPassword: (password: string, shouldSave?: boolean) => void;
   /** Cancels the prompt on screen only (resolving it with `null`). */
   dismissPasswordPrompt: () => void;
@@ -288,6 +291,11 @@ export const createPasswordPromptSlice: StateCreator<AppState, [], [], PasswordP
     },
 
     submitPassword: (password, shouldSave = false) => {
+      // An empty answer is never a submit (#9018): the prompt stays open, so a
+      // terminal never sends an empty password (spending a server auth
+      // attempt) and an agent never reads it as a silent cancel. Cancel/Esc
+      // is the only way to decline.
+      if (password === "") return;
       const head = shiftHead();
       // A prompt that offered no Save control can never report a save (#3316).
       head?.resolve({ password, shouldSave: head.allowSave && shouldSave });

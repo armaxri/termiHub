@@ -26,6 +26,7 @@ import { collectLiveTabs } from "@/store/layoutHelpers";
 import type { PasswordPromptKind } from "@/store/slices/passwordPromptSlice";
 import type { ConnectionConfig } from "@/types/terminal";
 import { ensureCredentialStoreUnlocked } from "@/utils/ensureCredentialStoreUnlocked";
+import { saveAfterStorageChoice } from "@/utils/credentialStorageChoice";
 import { frontendError } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
 import { persistSecretOnceConnected } from "@/utils/persistSecretOnceConnected";
@@ -184,10 +185,10 @@ export async function reconnectWithReenteredCredentials(
     // A write the store refuses shows its reason (#6964).
     void persistSecretOnceConnected(
       tabId,
-      reportingSaveFailure(
-        () => writeReenteredSecret(target, credentialId, secret),
-        toastReentrySaveFailed
-      )
+      reportingSaveFailure(async () => {
+        // No storage chosen yet: ask where now that it connected (#5867, #9016).
+        await saveAfterStorageChoice(() => writeReenteredSecret(target, credentialId, secret));
+      }, toastReentrySaveFailed)
     );
   }
   return saved;

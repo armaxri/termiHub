@@ -52,6 +52,14 @@ def test_grade_labelled_row_passes():
     assert _row(mark="Error", icon="Plugin") == []
     # #6922: a plugin waiting for a switch or trust reads "Not running".
     assert _row(mark="Not running") == []
+    # One blocked mark for automations and plugins, why after the word.
+    assert _row(mark="Blocked · Frontend (JavaScript) plugins are switched off.") == []
+
+
+def test_grade_type_said_inside_the_description_passes():
+    # The row-tooltip recipe drops the type line when the description says it.
+    tip = "Blocked · Off\nFixture plugin: a protocol parser + widget\nVersion 1.0.0"
+    assert _row(mark="Blocked · Off", tip=tip) == []
 
 
 def test_grade_enabled_row_that_does_not_say_so_fails():

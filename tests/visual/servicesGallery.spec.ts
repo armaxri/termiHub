@@ -558,8 +558,9 @@ const SERVER_ROWS: Partial<Record<State, Row[]>> = {
       name: "Switch firmware",
       type: "tftp",
       status: "error",
+      // The backend's words name the agent's machine (#9038).
       error:
-        "Not started: its agent could not start it: Remote agent error: The folder ~/firmware does not exist.",
+        "The folder ~/firmware does not exist on Raspberry Pi in the lab behind the office firewall.",
       over: { host: ON_LAB },
       state: { cause: "folderMissing" },
     },
@@ -568,8 +569,7 @@ const SERVER_ROWS: Partial<Record<State, Row[]>> = {
       name: "Scanner inbox",
       type: "ftp",
       status: "error",
-      error:
-        "Not started: its agent could not start it: Remote agent error: Port 2121 is already in use. Choose another one, or stop what uses it.",
+      error: "Port 2121 is already in use on Raspberry Pi in the lab behind the office firewall.",
       over: { host: ON_LAB },
       state: { cause: "portInUse" },
     },
@@ -1105,6 +1105,16 @@ const WARNED_ROWS: Partial<Record<State, string>> = {
 };
 
 /**
+ * #9037: the running row that fails says why under it at rest too, on the same
+ * reason line in the warning tone, led by the step that makes it work (none for a
+ * chain parent: its hop's line, right under it, carries the fix). Never Retry.
+ */
+const FAILING_REASONS: Partial<Record<State, { text: RegExp; step?: string }>> = {
+  "tunnels--why": { text: /refused the connection/, step: "edit" },
+  "tunnels--chained": { text: /this computer/ },
+};
+
+/**
  * The service rows whose dot says more than "Running" (#8414). Runs in the page.
  * A dot is the one plain running mark; any other state draws a word or a glyph.
  */
@@ -1330,6 +1340,10 @@ for (const viewport of WINDOWS) {
               sidebar.locator(".tree-row-mark--error [data-icon=failure]").first()
             ).toBeVisible();
           }
+          // #9038: nothing internal reaches a row, wherever the service runs.
+          if (state === "servers--why") {
+            await expect(sidebar).not.toContainText("Remote agent error");
+          }
           // #8414: what differs reads at rest, never by a dot's colour alone: a
           // dot is only ever the plain "Running" mark.
           expect.soft(await page.evaluate(dotsThatSayMore), state).toEqual([]);
@@ -1382,6 +1396,18 @@ for (const viewport of WINDOWS) {
             const mark = page.locator(id(`tunnel-reason-${warned}`));
             await expect(mark).toHaveClass(/tree-row-mark--warning/);
             await expect(mark.locator("[data-icon=warning]")).toBeVisible();
+            const failing = FAILING_REASONS[state]!;
+            const line = page.locator(id(`tunnel-reason-line-${warned}`));
+            await expect(line).toBeVisible();
+            await expect(line).toHaveAttribute("data-state", "warning");
+            await expect(line).toContainText(failing.text);
+            if (failing.step) {
+              await expect(line.locator("button").first()).toHaveAttribute(
+                "data-testid",
+                `tunnel-reason-step-${failing.step}-${warned}`
+              );
+            }
+            await expect(page.locator(id(`tunnel-reason-step-retry-${warned}`))).toHaveCount(0);
             // #8499: the list counts it as failing, with the same triangle, not as running.
             await expect(
               sidebar
@@ -1793,6 +1819,25 @@ for (const viewport of WINDOWS) {
                   -1
                 );
                 if (stopAll >= 0) expect(stopAll).toBeGreaterThan(lastNew);
+                // #9041: the tunnels themselves come first, one row each, so a
+                // big window shows most of them, not one tunnel's actions.
+                const shown = await page
+                  .locator('[data-testid^="command-palette-item-command:"]')
+                  .evaluateAll((items) => {
+                    const list = document.getElementById("command-palette-list");
+                    const box = list?.getBoundingClientRect();
+                    return items.flatMap((item) => {
+                      const key = item.getAttribute("data-testid") ?? "";
+                      const service = /-service-(.+)$/.exec(key);
+                      const r = item.getBoundingClientRect();
+                      const inView = !!box && r.top >= box.top && r.bottom <= box.bottom + 1;
+                      return service && !key.includes("new-service-") && inView ? [service[1]] : [];
+                    });
+                  });
+                expect(new Set(shown).size).toBe(shown.length);
+                if (viewport.height >= 800) {
+                  expect(new Set(shown).size).toBeGreaterThanOrEqual(5);
+                }
               }
               over = true;
               break;

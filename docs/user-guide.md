@@ -1156,10 +1156,15 @@ passphrases. The first time you tick a save box, termiHub asks.
 - **Master password** — termiHub encrypts the saved passwords and locks them with a password you
   set (at least 8 characters; recommended for a portable copy). It cannot be recovered if you
   forget it: **Forgot master password?** in the **Unlock saved passwords** dialog removes the saved
-  passwords from termiHub. The old encrypted file is kept next to it as
-  `credentials.enc.reset-<date and time>`; if you remember the password later, quit termiHub,
-  rename that file back to `credentials.enc` (replacing the new one) and unlock with the old
-  password. If the file cannot be read (another program holds it open, or permissions are
+  passwords from termiHub. A connect that was waiting goes on and asks for its password, and the
+  message offers **Set master password**, which opens the new master-password setup in
+  **Settings → Passwords**. The old encrypted file is kept next to it as
+  `credentials.enc.reset-<date and time>`. If you remember the old password later, use
+  **Restore passwords from before the reset…** in **Settings → Passwords**: enter the old master
+  password, check the preview, and the old passwords are added to the ones saved now. A password
+  you saved again since the reset is kept unless you choose **Use the versions in the file**, and
+  the old file stays where it is. One message, **Incorrect master password.**, means the master
+  password was wrong wherever you type it. If the file cannot be read (another program holds it open, or permissions are
   wrong), the dialog says so and offers **Try again**; nothing is reset. The status bar shows **Locked** / **Unlocked**; click it to unlock or to lock now.
   **Auto-lock timeout** locks saved passwords after inactivity (Never, 5, 15 or 30 minutes, or 1 hour;
   15 minutes by default). **Change master password** is under **Master password options**. You

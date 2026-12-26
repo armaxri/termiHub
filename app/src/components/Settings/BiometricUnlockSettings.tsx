@@ -22,7 +22,7 @@ export function enableErrorMessage(err: unknown, methodLabel: string): string {
     case "cancelled":
       return `${methodLabel} was canceled — unlock with ${methodLabel} was not turned on.`;
     case "wrongMasterPassword":
-      return "The master password is incorrect.";
+      return t("savedPasswords.wrongMasterPassword");
     default:
       return err.message;
   }
