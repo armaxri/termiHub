@@ -10,6 +10,7 @@ use crate::connection::placeholder::{blank_placeholder, example_placeholder};
 use serde::Deserialize;
 
 use crate::config::{JumpHostConfig, SshConfig};
+use crate::connection::editor_skeleton::options_group;
 use crate::connection::graphical_files::FILE_TRANSFER_VIA_KEY;
 use crate::connection::graphical_monitors::{
     deserialize_monitor_count, deserialize_monitor_rects, monitor_fields, resolve_monitor_layout,
@@ -437,18 +438,17 @@ fn quality_field() -> SettingsField {
 /// depth in its Display group) plus the VNC-specific **VNC Options** and
 /// **SSH Tunnel** groups.
 pub fn vnc_settings_schema() -> SettingsSchema {
-    let mut groups = shared_field_base(VNC_BASE_PORT);
-    if let Some(display) = groups.iter_mut().find(|g| g.key == "display") {
+    let mut skeleton = shared_field_base(VNC_BASE_PORT);
+    if let Some(display) = skeleton.options.iter_mut().find(|g| g.key == "display") {
         display.fields.push(color_depth_field());
         display.fields.extend(server_resolution_fields());
         display.fields.extend(monitor_fields());
     }
 
-    groups.push(SettingsGroup {
-        collapsed: false,
-        key: "vnc".to_string(),
-        label: "VNC options".to_string(),
-        fields: vec![
+    skeleton.options.push(options_group(
+        "vnc",
+        "VNC",
+        vec![
             SettingsField {
                 description: Some(
                     "VNC display number. When set, the port becomes 5900 + display.".to_string(),
@@ -541,15 +541,15 @@ pub fn vnc_settings_schema() -> SettingsSchema {
                 )
             },
         ],
-    });
+    ));
 
-    groups.push(file_transfer_group());
+    skeleton.options.push(file_transfer_group());
 
     // Outbound proxy (#4897), collapsed. The SSH route is the editor's shared
     // Jump host section (#9101), not a schema group.
-    groups.push(direct_proxy_group("VNC"));
+    skeleton.proxy = Some(direct_proxy_group("VNC"));
 
-    SettingsSchema { groups }
+    skeleton.into_schema()
 }
 
 /// Only shown when `fileTransfer` is enabled.
@@ -877,6 +877,7 @@ mod tests {
                 "features",
                 "vnc",
                 "fileTransfer",
+                "advanced",
                 "proxy"
             ]
         );
@@ -1585,7 +1586,7 @@ mod tests {
         let schema = vnc_settings_schema();
         let json = serde_json::to_string(&schema).unwrap();
         let back: SettingsSchema = serde_json::from_str(&json).unwrap();
-        assert_eq!(back.groups.len(), 7);
+        assert_eq!(back.groups.len(), 8);
     }
 
     /// #9101: the SSH route is the shared Jump host section, not a schema
