@@ -75,23 +75,30 @@ const acceptEverything: FileDropJudge = () => "valid";
 interface FileDragSource {
   drag: FileDragData | null;
   judge: FileDropJudge;
+  /** Why no drop may land right now (the session's link is down, #8997), or `null`. */
+  blocked: string | null;
 }
 
 const FileDragSourceContext = createContext<FileDragSource>({
   drag: null,
   judge: acceptEverything,
+  blocked: null,
 });
 
 /**
  * Tracks the file drag in the enclosing `DndContext` for the rows and drop
- * targets below, and says where it may land (`judge`). Render it inside the
- * `DndContext`.
+ * targets below, and says where it may land (`judge`). While `blocked` holds
+ * a reason (changes are unavailable, #8997), every target the judge would
+ * take draws the refused look instead, for row drags and OS drags alike.
+ * Render it inside the `DndContext`.
  */
 export function FileDragSourceProvider({
   judge,
+  blocked = null,
   children,
 }: {
   judge: FileDropJudge;
+  blocked?: string | null;
   children: React.ReactNode;
 }) {
   const [drag, setDrag] = useState<FileDragData | null>(null);
@@ -101,7 +108,7 @@ export function FileDragSourceProvider({
     onDragCancel: () => setDrag(null),
   });
   return (
-    <FileDragSourceContext.Provider value={{ drag, judge }}>
+    <FileDragSourceContext.Provider value={{ drag, judge, blocked }}>
       {children}
     </FileDragSourceContext.Provider>
   );
@@ -158,9 +165,11 @@ export function useFileDropTarget(
   data: FileDropData,
   disabled = false
 ): { setNodeRef: (el: HTMLElement | null) => void; highlight: FileDropHighlight } {
-  const { drag, judge } = useContext(FileDragSourceContext);
+  const { drag, judge, blocked } = useContext(FileDragSourceContext);
   const osDropDir = useContext(OsDropDirContext);
-  const verdict = drag ? judge(drag, data) : null;
+  const judged = drag ? judge(drag, data) : null;
+  // Changes unavailable (#8997): a target that would take the drop refuses it.
+  const verdict: FileDropHighlight = judged === "valid" && blocked ? "invalid" : judged;
   const { setNodeRef: setDroppableRef, isOver } = useDroppable({
     id,
     data,
@@ -178,7 +187,7 @@ export function useFileDropTarget(
   );
   const osHighlight: FileDropHighlight =
     !disabled && osDropDir !== null && osDropDir === destDir
-      ? data.destEntry?.writable === false
+      ? blocked || data.destEntry?.writable === false
         ? "invalid"
         : "valid"
       : null;
