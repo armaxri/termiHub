@@ -4,6 +4,7 @@ import type { ServiceEntry } from "@/utils/serviceRows";
 import { SERVICE_HOP_ICON, SERVICE_KIND_ICONS } from "@/utils/serviceKindIcons";
 import { kindWords } from "@/components/ServicesSidebar/useServiceEntries";
 import { searchSections } from "./paletteRanking";
+import { settingEntries } from "./paletteRootEntries";
 import type { PaletteEntry } from "./paletteEntry";
 
 const openServiceEditor = vi.fn();
@@ -331,5 +332,58 @@ describe("the palette matches the user's view of services (#8500)", () => {
       { model: hop, parentId: "shop", texts: [] },
     ]).filter((e) => e.key.endsWith("-hop"));
     expect(commandOf(entry).searchText).toBe("Stop service: Laptop end");
+  });
+});
+
+describe("a search by kind lists each service once (#9041)", () => {
+  /** Nine running tunnels, each with its run control, Copy address, Activity and Edit. */
+  const names = ["Build cache", "Grafana", "Jenkins", "Kibana", "Mail relay"];
+  names.push("Postgres", "Redis", "Shop database", "Wiki");
+  const tunnels = names.map((name, i) =>
+    model(`t${i}`, ["stop", "copyAddress", "activity", "edit"], {
+      name,
+      state: "running",
+      active: 1,
+      address: { copy: `localhost:80${i}0`, open: false, reach: "This computer" },
+    } as Partial<ServiceModel>)
+  );
+  const search = (query: string) =>
+    searchSections([...serviceEntries(tunnels), ...settingEntries(false)], query).flatMap(
+      (section) => section.entries
+    );
+  const keysOf = (entries: PaletteEntry[]) => entries.map((e) => e.key);
+
+  it("lists nine tunnel rows, one per tunnel, before any setting or new tunnel", () => {
+    const results = search("tunnel");
+    const first = results.slice(0, 9);
+    expect(first.map((e) => e.label)).toEqual(tunnels.map((t) => t.name));
+    // Each is its row's run control, as the empty list shows it (#8737).
+    expect(keysOf(first)).toEqual(tunnels.map((t) => `command:stop-service-${t.id}`));
+    // No second action of a tunnel anywhere in the list.
+    const own = results.filter((e) => /-service-t\d$/.test(e.key));
+    expect(own).toHaveLength(9);
+    const keys = keysOf(results);
+    expect(keys).toContain("setting:confirmUndoableDelete");
+    expect(keys.indexOf("setting:confirmUndoableDelete")).toBeGreaterThan(8);
+    expect(keys.findIndex((key) => key.startsWith("command:new-service-"))).toBeGreaterThan(8);
+  });
+
+  it("still lists each of a tunnel's actions when its name is typed", () => {
+    expect(keysOf(search("kibana"))).toEqual([
+      "command:stop-service-t3",
+      "command:copy-address-service-t3",
+      "command:activity-service-t3",
+      "command:edit-service-t3",
+    ]);
+  });
+
+  it("still lists an action of every tunnel when its verb is typed", () => {
+    const keys = keysOf(search("copy service address"));
+    expect(keys).toEqual(tunnels.map((t) => `command:copy-address-service-${t.id}`));
+  });
+
+  it("runs the row's run control on Enter", () => {
+    const [top] = search("tunnel");
+    expect(commandOf(top).does).toBe("Stop · 1 connected");
   });
 });
