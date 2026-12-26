@@ -85,11 +85,15 @@ function thisWindow(): string {
   return useAppStore.getState().windowLabel;
 }
 
-function send(event: string, payload: unknown): void {
+/**
+ * Send one window-to-window message. Each caller passes its own `emit` with
+ * the event's constant, so the event-name contract (#4344) sees every name.
+ */
+function send(event: string, emitIt: () => Promise<void>): void {
   // `emit` may throw synchronously outside Tauri; a lost message must not
   // break the quit, so it is logged only.
   Promise.resolve()
-    .then(() => emit(event, payload))
+    .then(emitIt)
     .catch((err: unknown) => {
       frontendError("app_quit", `Sending ${event} failed: ${errorMessage(err)}`);
     });
@@ -125,7 +129,7 @@ export function sendLossesToLead(
   }, QUIT_LEAD_LISTS_WITHIN_MS);
   delegated = { lead, askHere: timer };
   const message: QuitLossesMessage = { lead, from: thisWindow(), request };
-  send(QUIT_LOSSES_EVENT, message);
+  send(QUIT_LOSSES_EVENT, () => emit(QUIT_LOSSES_EVENT, message));
 }
 
 /** Forget the hand-off: the quit was answered, cancelled or asked again. */
@@ -157,7 +161,7 @@ export async function handleSaveEditorRequest(message: QuitSaveEditorMessage): P
   if (message.to !== thisWindow()) return;
   const result = await saveEditorTab(message.tabId);
   const reply: QuitEditorSavedMessage = { to: message.from, id: message.id, result };
-  send(QUIT_EDITOR_SAVED_EVENT, reply);
+  send(QUIT_EDITOR_SAVED_EVENT, () => emit(QUIT_EDITOR_SAVED_EVENT, reply));
 }
 
 /**
@@ -196,7 +200,7 @@ export async function handleLossesFromWindow(message: QuitLossesMessage): Promis
   }
   useAppStore.getState().setQuitWindowLosses(message.from, message.request);
   const reply: QuitAddressedMessage = { to: message.from };
-  send(QUIT_LOSSES_LISTED_EVENT, reply);
+  send(QUIT_LOSSES_LISTED_EVENT, () => emit(QUIT_LOSSES_LISTED_EVENT, reply));
   raiseThisWindow();
 }
 
@@ -204,13 +208,13 @@ export async function handleLossesFromWindow(message: QuitLossesMessage): Promis
 export function confirmQuitInWindows(labels: string[]): void {
   if (labels.length === 0) return;
   const message: QuitConfirmedMessage = { labels };
-  send(QUIT_CONFIRMED_EVENT, message);
+  send(QUIT_CONFIRMED_EVENT, () => emit(QUIT_CONFIRMED_EVENT, message));
 }
 
 /** Ask window `label` to save its recording; the caller cancelled the quit. */
 export function saveRecordingInWindow(label: string): void {
   const message: QuitAddressedMessage = { to: label };
-  send(QUIT_SAVE_RECORDING_EVENT, message);
+  send(QUIT_SAVE_RECORDING_EVENT, () => emit(QUIT_SAVE_RECORDING_EVENT, message));
 }
 
 const pendingSaves = new Map<string, (result: EditorSaveResult) => void>();
@@ -223,7 +227,7 @@ function saveEditorInWindow(label: string, tabId: string): Promise<EditorSaveRes
   return new Promise((resolve) => {
     pendingSaves.set(id, resolve);
     const message: QuitSaveEditorMessage = { to: label, from: thisWindow(), id, tabId };
-    send(QUIT_SAVE_EDITOR_EVENT, message);
+    send(QUIT_SAVE_EDITOR_EVENT, () => emit(QUIT_SAVE_EDITOR_EVENT, message));
   });
 }
 
