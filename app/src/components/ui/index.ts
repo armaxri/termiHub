@@ -167,6 +167,9 @@ export type { SidebarNoResultsProps } from "./SidebarNoResults";
 
 export { Chip } from "./Chip";
 export type { ChipProps } from "./Chip";
+export { NewMark } from "./NewMark";
+export { ShowOnlyChips, ShowOnlyShown } from "./ShowOnly";
+export type { ShowOnlyChip, ShowOnlyChipsProps, ShowOnlyShownProps } from "./ShowOnly";
 
 export { StatusDot } from "./StatusDot";
 export {
@@ -220,6 +223,8 @@ export type { CrashFallbackProps, CrashFallbackAction } from "./CrashFallback";
 
 export { TrustPrompt } from "./TrustPrompt";
 export { FingerprintText } from "./FingerprintText";
+export { FingerprintFact } from "./FingerprintFact";
+export type { FingerprintFactProps } from "./FingerprintFact";
 export type { TrustPromptProps, TrustFact } from "./TrustPrompt";
 export type { FingerprintTextProps } from "./FingerprintText";
 

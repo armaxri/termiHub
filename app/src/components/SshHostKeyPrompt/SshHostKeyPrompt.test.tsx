@@ -36,6 +36,7 @@ vi.mock("@/services/api", () => ({
 }));
 
 import { SshHostKeyPrompt } from "./SshHostKeyPrompt";
+import { fingerprintGlyphSignature } from "@/components/ui/FingerprintGlyph";
 import { useAppStore } from "@/store/appStore";
 import { collectLiveTabs } from "@/store/layoutHelpers";
 
@@ -637,6 +638,28 @@ describe("SshHostKeyPrompt — connection name and comparison aid (#5862)", () =
         expect(q("ssh-known-hosts-replace-command")).toBeNull();
         // Nothing decided yet: the prompt is still waiting.
         expect(decisionMock).not.toHaveBeenCalled();
+      });
+
+      it("draws each key with the same glyph and copy as the prompt (#9320)", async () => {
+        previewMock.mockResolvedValue(preview);
+        await openConfirm();
+        const dialog = q("ssh-known-hosts-replace")!;
+        const oldGlyph = q("ssh-known-hosts-replace-old-glyph");
+        const newGlyph = q("ssh-known-hosts-replace-new-glyph");
+        expect(dialog.contains(oldGlyph)).toBe(true);
+        expect(dialog.contains(newGlyph)).toBe(true);
+        expect(oldGlyph?.getAttribute("data-glyph")).toBe(
+          fingerprintGlyphSignature("SHA256:AABBCCDD")
+        );
+        // The new key looks exactly as the prompt drew it one step before.
+        expect(newGlyph?.getAttribute("data-glyph")).toBe(
+          q("ssh-hostkey-fingerprint-glyph")?.getAttribute("data-glyph")
+        );
+        expect(q("ssh-known-hosts-replace-old-copy")?.getAttribute("aria-label")).toBe(
+          "Copy old fingerprint"
+        );
+        await act(async () => click("ssh-known-hosts-replace-new-copy"));
+        expect(writeClipboard).toHaveBeenCalledWith("SHA256:99887766");
       });
 
       it("replaces the confirmed keys for this prompt, then trusts the new key", async () => {

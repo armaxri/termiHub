@@ -68,17 +68,6 @@
   vertical-align: middle;
 }
 
-/* ── What is shown, when not all is ───────────────────────────────────────── */
-
-.services-sidebar__shown {
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: var(--spacing-xs);
-  padding: var(--spacing-xs) var(--spacing-md);
-  font-size: var(--font-size-xs);
-  color: var(--text-secondary);
-}
-
 /* ── An offline agent ─────────────────────────────────────────────────────── */
 
 /* Its line is the shared tree row (#8147), the look of every other row; its

@@ -411,6 +411,135 @@ describe("SshKeyboardInteractivePrompt", () => {
   });
 });
 
+function pressEnter(testid: string) {
+  act(() => {
+    q(testid)?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  });
+}
+
+// #9316: an empty answer never goes out, the same rule as the password prompt
+// (#9018). Each empty submit spends one of the server's sign-in attempts.
+describe("SshKeyboardInteractivePrompt — empty answers (#9316)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    openTabs.clear();
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    vi.clearAllMocks();
+  });
+
+  it("turns Continue off with a reason while an answer is empty", async () => {
+    render(<SshKeyboardInteractivePrompt />);
+    await fire(otpPrompt);
+
+    const submit = q("kbd-interactive-submit")!;
+    expect(submit.getAttribute("aria-disabled")).toBe("true");
+    const reason = q("kbd-interactive-submit-reason")!;
+    expect(reason.textContent).toBe("Answer every field to continue.");
+    expect(reason.closest(".ui-modal__foot-note")).not.toBeNull();
+    expect(submit.getAttribute("aria-describedby")?.split(" ")).toContain(reason.id);
+
+    // One field filled is not enough.
+    type("kbd-interactive-input-0", "s3cret");
+    expect(q("kbd-interactive-submit")!.getAttribute("aria-disabled")).toBe("true");
+
+    type("kbd-interactive-input-1", "phone");
+    expect(q("kbd-interactive-submit")!.hasAttribute("aria-disabled")).toBe(false);
+    expect(q("kbd-interactive-submit-reason")).toBeNull();
+
+    // Clearing a field turns it off again.
+    type("kbd-interactive-input-1", "");
+    expect(q("kbd-interactive-submit")!.getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("sends nothing on a Continue click with every field empty", async () => {
+    render(<SshKeyboardInteractivePrompt />);
+    await fire(otpPrompt);
+
+    click("kbd-interactive-submit");
+
+    expect(respondMock).not.toHaveBeenCalled();
+    expect(q("kbd-interactive-submit")).not.toBeNull();
+  });
+
+  it("sends nothing on Enter in a one-field round while it is empty", async () => {
+    render(<SshKeyboardInteractivePrompt />);
+    await fire(secondPrompt);
+
+    pressEnter("kbd-interactive-input-0");
+
+    expect(respondMock).not.toHaveBeenCalled();
+    expect(q("kbd-interactive-submit")).not.toBeNull();
+  });
+
+  it("sends nothing on Enter in an empty last field of a password + code round", async () => {
+    render(<SshKeyboardInteractivePrompt />);
+    await fire(otpPrompt);
+
+    type("kbd-interactive-input-0", "s3cret");
+    pressEnter("kbd-interactive-input-1");
+
+    expect(respondMock).not.toHaveBeenCalled();
+    expect(q("kbd-interactive-submit")).not.toBeNull();
+  });
+
+  it("moves from a filled last field back to an earlier empty one on Enter", async () => {
+    render(<SshKeyboardInteractivePrompt />);
+    await fire(otpPrompt);
+
+    type("kbd-interactive-input-1", "phone");
+    pressEnter("kbd-interactive-input-1");
+
+    expect(respondMock).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(q("kbd-interactive-input-0"));
+  });
+
+  it("lets a round with no fields continue", async () => {
+    render(<SshKeyboardInteractivePrompt />);
+    await fire({
+      ...secondPrompt,
+      prompt_id: "ki-info",
+      instructions: "Your password expires in 3 days.",
+      prompts: [],
+    });
+
+    const submit = q("kbd-interactive-submit")!;
+    expect(submit.hasAttribute("aria-disabled")).toBe(false);
+    expect(q("kbd-interactive-submit-reason")).toBeNull();
+    click("kbd-interactive-submit");
+
+    expect(respondMock).toHaveBeenCalledWith("ki-info", []);
+  });
+
+  it("starts the next round off again after an answered one", async () => {
+    render(<SshKeyboardInteractivePrompt />);
+    await fire(secondPrompt);
+    type("kbd-interactive-input-0", "pw");
+    click("kbd-interactive-submit");
+    expect(respondMock).toHaveBeenCalledWith("ki-2", ["pw"]);
+
+    await fire({
+      ...secondPrompt,
+      prompt_id: "ki-2b",
+      round: 2,
+      prompts: [{ prompt: "Verification code: ", echo: true }],
+    });
+    expect(q("kbd-interactive-submit")!.getAttribute("aria-disabled")).toBe("true");
+    pressEnter("kbd-interactive-input-0");
+    click("kbd-interactive-submit");
+    expect(respondMock).toHaveBeenCalledTimes(1);
+
+    type("kbd-interactive-input-0", "123456");
+    pressEnter("kbd-interactive-input-0");
+    expect(respondMock).toHaveBeenLastCalledWith("ki-2b", ["123456"]);
+  });
+});
+
 describe("SshKeyboardInteractivePrompt — names the connection (#8843)", () => {
   let tabId = "";
 

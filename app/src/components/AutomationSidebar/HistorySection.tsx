@@ -7,6 +7,8 @@ import {
   ConfirmDialog,
   EmptyState,
   Select,
+  ShowOnlyChips,
+  ShowOnlyShown,
   Tooltip,
   TruncatedText,
   toast,
@@ -17,18 +19,22 @@ import { HistoryGapRow } from "./HistoryGapRow";
 import { HistoryRunRow } from "./HistoryRunRow";
 import { RunOutcomeIcon } from "./RunOutcomeIcon";
 import {
+  gapOutcome,
   lastHistorySummary,
   mergeHistory,
+  newestUnseenFailure,
+  runOutcome,
+  runUnseen,
   scheduleGaps,
   schedulesOfRuns,
   type HistoryEntry,
+  type HistoryOutcome,
 } from "./historyEntries";
 import {
   automationFilterOptions,
   automationRunCallerName,
   clearHistoryWords,
   distinguishingTailLengths,
-  runsOfAutomation,
   runsSharingAMinute,
   runsToldApartByTarget,
 } from "./historyFormat";
@@ -39,6 +45,7 @@ import { hiddenAutomationRuns } from "@/store/hiddenWhileDeleting";
 import type { AutomationRun } from "@/types/generated/AutomationRun";
 import { itemId, useWithoutHidden } from "@/utils/hiddenItems";
 import { useAutomationSections } from "./automationSections";
+import { historyEmptyTitle, useHistoryOutcome } from "./useHistoryOutcome";
 import "./HistorySection.css";
 
 /** The select value that shows every automation's runs. */
@@ -100,14 +107,16 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
     () => automationFilterOptions([...automationRuns, ...allGaps], names),
     [automationRuns, allGaps, names]
   );
-  const runs = useMemo(
-    () => runsOfAutomation(automationRuns, automationId),
-    [automationRuns, automationId]
-  );
-  const gaps = useMemo(
-    () => (automationId ? allGaps.filter((g) => g.automationId === automationId) : allGaps),
-    [allGaps, automationId]
-  );
+  // Narrowed by automation and by outcome (#9308).
+  const {
+    outcome,
+    setOutcome,
+    runs,
+    gaps,
+    runsOf,
+    gapsOf,
+    chips: outcomeChips,
+  } = useHistoryOutcome(automationRuns, allGaps, automationId);
   const entries = useMemo(
     () => mergeHistory(runs, gaps, schedulesOfRuns(schedules)),
     [runs, gaps, schedules]
@@ -146,10 +155,7 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
   // The run that started another one (#6183, history-2): opened and focused.
   // A caller the filter hides is a link too (#6259): it clears the filter first,
   // and the run is focused once the list shows it.
-  const shownRunIds = useMemo(
-    () => new Set(entries.flatMap((e) => (e.kind === "run" ? [e.run.id] : []))),
-    [entries]
-  );
+  const shownRunIds = useMemo(() => new Set(entries.map(entryId)), [entries]);
   const runsById = useMemo(
     () => new Map(automationRuns.map((r) => [r.id, r] as const)),
     [automationRuns]
@@ -166,8 +172,10 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
   );
   const [reveal, setReveal] = useState<string | null>(null);
   const focusRun = useCallback((runId: string) => {
+    const id = runId.replace(/["\\]/g, "\\$&");
+    // A run's row, or a missed time's, which a new failure can be too (#9308).
     const toggle = document.querySelector<HTMLElement>(
-      `[data-testid="automation-run-toggle-${runId.replace(/["\\]/g, "\\$&")}"]`
+      `[data-testid="automation-run-toggle-${id}"], [data-testid="automation-gap-toggle-${id}"]`
     );
     toggle?.scrollIntoView?.({ block: "nearest" });
     toggle?.focus();
@@ -175,18 +183,31 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
     // back to what had it before the toast; it hands back once, so ask again.
     if (toggle && document.activeElement !== toggle) toggle.focus();
   }, []);
+  // A filter that hides a run asked for gives way, and only that one (#9308):
+  // the outcome filter stays when the run has that outcome.
+  const showHidden = useCallback(
+    (runId: string) => {
+      const run = runsById.get(runId);
+      const gap = run ? undefined : allGaps.find((g) => g.id === runId);
+      const of = run?.automationId ?? gap?.automationId;
+      if (automationId !== null && of !== automationId) onFilterChange(null);
+      const its = run ? runOutcome(run) : gap ? gapOutcome(gap) : null;
+      if (outcome !== null && its !== outcome) setOutcome(null);
+    },
+    [runsById, allGaps, automationId, outcome, onFilterChange, setOutcome]
+  );
   const handleShowRun = useCallback(
     (runId: string) => {
       if (!shownRunIds.has(runId)) {
         setExpanded((prev) => new Set(prev).add(runId));
         setReveal(runId);
-        onFilterChange(null);
+        showHidden(runId);
         return;
       }
       flushSync(() => setExpanded((prev) => new Set(prev).add(runId)));
       focusRun(runId);
     },
-    [shownRunIds, onFilterChange, focusRun]
+    [shownRunIds, showHidden, focusRun]
   );
   useEffect(() => {
     if (reveal === null || !shownRunIds.has(reveal)) return;
@@ -199,6 +220,8 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
   // the History does not hold (yet) waits for its record; one it no longer
   // holds leaves the History on the automation's runs, nothing opened.
   const historyReveal = useAutomationSections((s) => s.historyReveal);
+  // When the History was last open: what ended since is new to the user (#6448).
+  const seenAt = useAutomationSections((s) => s.historySeenAt);
   const clearHistoryReveal = useAutomationSections((s) => s.clearHistoryReveal);
   useEffect(() => {
     if (!open || historyReveal === null || !knownRunIds.has(historyReveal.runId)) return;
@@ -206,8 +229,8 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
     clearHistoryReveal();
     setExpanded((prev) => new Set(prev).add(runId));
     setReveal(runId);
-    if (!shownRunIds.has(runId)) onFilterChange(null);
-  }, [open, historyReveal, knownRunIds, shownRunIds, clearHistoryReveal, onFilterChange]);
+    if (!shownRunIds.has(runId)) showHidden(runId);
+  }, [open, historyReveal, knownRunIds, shownRunIds, clearHistoryReveal, showHidden]);
 
   const clear = useCallback(
     async (of: { runIds?: string[]; automationId: string | null }) => {
@@ -229,10 +252,10 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
   const handleConfirm = useCallback(
     () =>
       clear({
-        runIds: automationId ? runs.map((r) => r.id) : undefined,
+        runIds: automationId ? runsOf.map((r) => r.id) : undefined,
         automationId,
       }),
-    [clear, automationId, runs]
+    [clear, automationId, runsOf]
   );
 
   // The one delete flow (#7909), without the confirmation: the row going
@@ -270,7 +293,6 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
   const total = automationRuns.length + allGaps.length;
   // Closed, it still says how the newest run went (#6431), and what failed
   // before it since the History was last open (#6448).
-  const seenAt = useAutomationSections((s) => s.historySeenAt);
   const last = open ? null : lastHistorySummary(automationRuns, allGaps, undefined, seenAt);
   // Says since when: new since the History was last open (#6492).
   const lastFailed =
@@ -279,10 +301,36 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
         ? t("automationHistory.lastFailed.one")
         : tf("automationHistory.lastFailed.many", { count: String(last.failed) })
       : null;
-  const clearDisabled = entries.length === 0;
+  // "N new failures" opens the History on what failed or warned, at the newest
+  // of those failures, opened and focused, as a toast's History link does
+  // (#9308, #9162). The filter on another automation gives way to it.
+  const openNewFailure = useCallback(() => {
+    const target = newestUnseenFailure(automationRuns, allGaps, seenAt);
+    collapse?.onChange(true);
+    setOutcome("problems");
+    if (target === null) return;
+    const run = runsById.get(target);
+    const of = run?.automationId ?? allGaps.find((g) => g.id === target)?.automationId;
+    if (automationId !== null && of !== automationId) onFilterChange(null);
+    setExpanded((prev) => new Set(prev).add(target));
+    setReveal(target);
+  }, [
+    automationRuns,
+    allGaps,
+    seenAt,
+    collapse,
+    setOutcome,
+    runsById,
+    automationId,
+    onFilterChange,
+  ]);
+  // Clear is the automation's (or the whole History's), whatever outcome
+  // shows: it never clears only what a chip left (#9308).
+  const clearCount = runsOf.length + gapsOf.length;
+  const clearDisabled = clearCount === 0;
   // One wording from the header action to the dialog's button, with the count
   // of what goes (#6318).
-  const clearWords = clearHistoryWords(entries.length, filterName);
+  const clearWords = clearHistoryWords(clearCount, filterName);
 
   return (
     <section
@@ -331,11 +379,12 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
       />
       {last ? (
         // On a line of its own, as the Schedules' trouble: the header keeps its
-        // words however narrow. It opens the runs.
+        // words however narrow. It opens the runs; with new failures, at the
+        // newest of them, the History showing what failed or warned (#9308).
         <button
           type="button"
           className="automation-history__last"
-          onClick={() => collapse?.onChange(true)}
+          onClick={lastFailed ? openNewFailure : () => collapse?.onChange(true)}
           aria-label={lastFailed ? `${last.text} · ${lastFailed}` : last.text}
           data-testid="automation-history-last"
         >
@@ -385,6 +434,23 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
           ) : null}
         </div>
       ) : null}
+      {open && (outcomeChips.length > 0 || outcome) ? (
+        <ShowOnlyChips<HistoryOutcome>
+          chips={outcomeChips}
+          only={outcome}
+          onOnly={setOutcome}
+          chipTestId={(id) => `automation-history-outcome-${id}`}
+          data-testid="automation-history-outcomes"
+        />
+      ) : null}
+      {open && outcome && entries.length > 0 ? (
+        <ShowOnlyShown
+          label={t(`automationHistory.only.${outcome}`)}
+          onShowAll={() => setOutcome(null)}
+          showAllTestId="automation-history-outcome-all"
+          data-testid="automation-history-outcome-shown"
+        />
+      ) : null}
       <ConfirmDialog
         open={confirmClear}
         title={clearWords.title}
@@ -401,7 +467,7 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
       {!open ? null : entries.length === 0 ? (
         <div id={contentId}>
           <EmptyState
-            title={automationId ? t("automationHistory.empty.filtered") : t("runHistory.empty")}
+            title={historyEmptyTitle(automationId !== null, outcome)}
             data-testid="automation-history-empty"
           />
         </div>
@@ -425,6 +491,7 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
                 depth={entry.depth}
                 expanded={expanded.has(entry.run.id)}
                 onToggle={handleToggle}
+                unseen={runUnseen(entry.run, seenAt)}
                 showSeconds={sameMinute.has(entry.run.id)}
                 twinTargets={twins.get(entry.run.id)}
                 nameKeepEnd={keepEnds.get(entry.run.automationName)}

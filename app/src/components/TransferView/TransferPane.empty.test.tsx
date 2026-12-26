@@ -92,7 +92,7 @@ function Harness() {
           listing={listing}
           onSelectionChange={setSelected}
           onCopy={vi.fn()}
-          canCopy
+          copyBlocker={{ kind: "none" }}
           bookmarkScope={null}
         />
       </DndContext>

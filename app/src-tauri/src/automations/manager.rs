@@ -2,6 +2,7 @@
 
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
+use termihub_core::util::list_folders;
 use termihub_core::util::quote_name::quote_name;
 
 use anyhow::{Context, Result};
@@ -9,7 +10,6 @@ use serde_json::Value;
 use tauri::{AppHandle, Runtime};
 
 use super::config::{Automation, AutomationFolder, AutomationTrigger, UnknownTrigger};
-use super::folders;
 use super::storage::StoreFile;
 use super::store::{AutomationStore, UnreadableAutomation};
 use super::trust::{ConfirmedCommand, SaveOrigin, Standing, TrustBook};
@@ -56,7 +56,7 @@ impl AutomationManager {
         let (trust, trust_warnings) = TrustBook::load(storage.dir(), &result.data);
         warnings.extend(trust_warnings);
         let mut data = result.data;
-        folders::repair_loaded(&mut data);
+        list_folders::repair_loaded(&mut data.folders, &mut data.automations);
         Ok(Self {
             trust: Mutex::new(trust),
             store: Mutex::new(data),
@@ -257,12 +257,18 @@ impl AutomationManager {
     /// with the reason; an automation whose folder is no longer in it moves to
     /// the top level.
     pub fn save_folders(&self, list: Vec<AutomationFolder>) -> Result<(), TerminalError> {
-        self.update(|next| folders::replace_folders(next, list).map(|()| true))
+        self.update(|next| {
+            list_folders::replace_folders(&mut next.folders, &mut next.automations, list)
+                .map(|()| true)
+        })
     }
 
     /// Delete a folder; what is in it moves to its parent (#7907).
     pub fn delete_folder(&self, folder_id: &str) -> Result<(), TerminalError> {
-        self.update(|next| folders::delete_folder(next, folder_id).map(|()| true))
+        self.update(|next| {
+            list_folders::delete_folder(&mut next.folders, &mut next.automations, folder_id)
+                .map(|()| true)
+        })
     }
 
     /// Put automations into a folder (`None` = the top level) (#7907).
@@ -271,7 +277,9 @@ impl AutomationManager {
         ids: &[String],
         folder_id: Option<&str>,
     ) -> Result<(), TerminalError> {
-        self.update(|next| folders::move_to_folder(next, ids, folder_id))
+        self.update(|next| {
+            list_folders::move_to_folder(&next.folders, &mut next.automations, ids, folder_id)
+        })
     }
 
     /// Apply `change` to a copy of the store and persist it when it says it

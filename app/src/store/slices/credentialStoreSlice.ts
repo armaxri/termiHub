@@ -35,16 +35,23 @@ import { errorMessage } from "@/utils/errorMessage";
 export type UnlockOutcome = "unlocked" | "skipped" | "canceled";
 
 /**
- * A connect waiting on the unlock dialog (#5684), so the dialog can say which
- * connection asked: "Unlock to connect to prod-db (SSH) with its saved password."
+ * What waits on the unlock dialog, so the dialog can say what asked: a connect
+ * (#5684, "Unlock to connect to prod-db (SSH) with its saved password.") or a
+ * service start (#9318, "Unlock to start the file server “share” with its
+ * saved password.").
  */
 export interface UnlockWaiter {
-  /** The connection's name. */
+  /**
+   * The connection's or service's name. Empty for a background read whose
+   * owner has no name: the dialog then says a background task asked.
+   */
   name: string;
   /** Display name of its connection type (e.g. `"SSH"`), when known. */
   transport?: string;
-  /** Which stored secret the connect reads: a password or a key passphrase. */
+  /** Which stored secret it reads: a password or a key passphrase. */
   secret: "password" | "passphrase";
+  /** A service waiting to start (#9318); omitted for a connect. */
+  service?: "fileServer" | "tunnel";
 }
 
 /** Options for {@link CredentialStoreSlice.requestUnlockOutcome}. */
@@ -143,11 +150,15 @@ export interface CredentialStoreSlice {
   resolveStorageChoice: (outcome: StorageChoiceOutcome) => void;
 }
 
-/** Append `waiter` unless the same connect is already listed (#5684). */
+/** Append `waiter` unless the same connect or service is already listed (#5684). */
 function addWaiter(waiters: UnlockWaiter[], waiter: UnlockWaiter | undefined): UnlockWaiter[] {
   if (!waiter) return waiters;
   const listed = waiters.some(
-    (w) => w.name === waiter.name && w.transport === waiter.transport && w.secret === waiter.secret
+    (w) =>
+      w.name === waiter.name &&
+      w.transport === waiter.transport &&
+      w.secret === waiter.secret &&
+      w.service === waiter.service
   );
   return listed ? waiters : [...waiters, waiter];
 }

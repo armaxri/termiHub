@@ -123,7 +123,16 @@ for (const viewport of [
       await openPaired(page, theme);
       await tid(page, `transfer-pane-remote-row-${NAMES[0]}`).click();
       await tid(page, `transfer-pane-remote-row-${NAMES[2]}`).click({ modifiers: ["Shift"] });
-      await tid(page, "transfer-view-copy-to-local").click();
+      // The live arrow names its count and folder, and is filled; the off one
+      // is flat, so they differ by more than a faint tint (#9291).
+      const toLocal = tid(page, "transfer-view-copy-to-local");
+      await expect(toLocal).toHaveAttribute("aria-label", "Copy 3 items to /home/visual/logs");
+      const fill = (id: string) =>
+        tid(page, id).evaluate((el) => getComputedStyle(el).backgroundColor);
+      const off = await fill("transfer-view-copy-to-remote");
+      expect(off).toBe("rgba(0, 0, 0, 0)");
+      expect(await fill("transfer-view-copy-to-local")).not.toBe(off);
+      await toLocal.click();
 
       const interrupted = tid(page, "transfer-batch-interrupted");
       await expect(interrupted).toContainText("Couldn't copy “access.log”");

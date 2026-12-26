@@ -208,37 +208,6 @@
   color: var(--color-warning);
 }
 
-.service-counts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--spacing-xs);
-  padding: var(--spacing-xs) var(--spacing-md);
-  font-size: var(--font-size-xs);
-  color: var(--text-secondary);
-}
-
-/* A number that shows only its rows: a chip, so that it looks pressable. */
-.service-counts__count {
-  padding: 0 var(--spacing-sm);
-  border: 1px solid var(--border-primary);
-  border-radius: var(--radius-full);
-  background: none;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
-.service-counts__count:hover {
-  background: var(--bg-hover);
-  color: var(--text-primary);
-}
-
-.service-counts__count[aria-pressed="true"] {
-  border-color: var(--focus-border);
-  background: var(--bg-active);
-  color: var(--text-primary);
-}
-
 /* A next step: padded, so two in a row are apart and easy to hit (#6526). */
 .service-row__next {
   background: none;

@@ -101,7 +101,7 @@ color alone.
 | `Menu` (`ContextMenu*`, `DropdownMenu*`, `MenuItem`, …) | Every context and dropdown menu                                                                                                                                                                                                        |
 | `Modal`, `UnsavedChangesDialog`                         | Dialogs (`size` `md`, `lg`, `full`). A modal holding unsaved input sets `dirty`, so closing it asks first                                                                                                                              |
 | `ConfirmDialog`                                         | Confirming an action, see [ConfirmDialog](#confirmdialog)                                                                                                                                                                              |
-| `TrustPrompt`, `FingerprintText`                        | Trust-on-first-use decisions for host keys and certificates; fingerprints grouped for comparison                                                                                                                                       |
+| `TrustPrompt`, `FingerprintFact`, `FingerprintText`     | Trust-on-first-use decisions for host keys and certificates; fingerprints grouped for comparison. Every fingerprint the user checks is a `FingerprintFact` (glyph, full value, copy)                                                   |
 | `Tooltip`, `HelpTip`                                    | Hover/focus hints; a "?" help tip beside a label                                                                                                                                                                                       |
 | `ResponsiveToolbar`                                     | A toolbar that folds its secondary actions into one "…" menu when narrow                                                                                                                                                               |
 | `TruncatedText`, `CutName`, `UrlCut`, `BreakableToken`  | Long names cut in the middle, URLs, and paths that wrap only at `/ \ - _ . : @`                                                                                                                                                        |
@@ -110,6 +110,7 @@ color alone.
 | `Spinner`, `Progress`                                   | Indeterminate and determinate progress; `Progress` is the one bar, see [Bars](#bars)                                                                                                                                                   |
 | `TreeRow`, `TreeListRow`, `rowClassName`                | Sidebar and list rows: `TreeRow` for trees, `TreeListRow` for every sidebar list (#8114, #8147). They take hover, selected and focus from `ui/row.css`; a list never draws its own. "Active" is a marker, not a second selection style |
 | `StatusDot`, `Chip`                                     | A status dot (tone mapped to status tokens); a small icon + label pill                                                                                                                                                                 |
+| `ShowOnlyChips`, `ShowOnlyShown`, `NewMark`             | A list's counts as "Show only" chips and the "Only …. Show all" line under them (Services, Automation History); the one "New" mark on an unseen entry (notifications, History runs)                                                    |
 | `ContentOverlay`, `ConnectProgress`                     | The centered overlay over a terminal or remote desktop; the shared connecting surface                                                                                                                                                  |
 | `DetailsList`, `DetailsRow`                             | The label / value details under a `ContentOverlay` (changed-connection prompt, agent-error and deleted-connection tabs): left-aligned body text that wraps only between words (#9020)                                                  |
 | `PaneNotice`                                            | The one notice pinned to the top of a pane: session ended, reconnecting, advisories                                                                                                                                                    |
@@ -976,7 +977,7 @@ confirmation of its own.
   Expand all sit in the agent's "…" menu (`FolderTreeMenuItems`). Every list's store goes
   through one store half, `store/folderListActions.ts` (create, rename, open and close, move,
   sort, move items in, delete), over its own backend calls; the backend side is
-  `termihub_core::util::list_folders` for tunnels and file servers.
+  `termihub_core::util::list_folders` for automations, tunnels and file servers.
 - Workspaces, schedules and monitors have no folders.
 - **Services keeps the user's order and folders inside each group** (#9278). A service moves and
   goes into folders only within its own group (SSH tunnels or File servers); a chained hop goes

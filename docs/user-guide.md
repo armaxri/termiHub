@@ -322,7 +322,7 @@ bastion, or a linked SSH connection on another machine), every label names the S
 that is where the files go. When the SSH server
 refuses SFTP, the Files button shows a warning dot and VNC keeps running.
 
-To fetch files back, use **Files → Browse remote files**: the regular File Browser opens on the
+To fetch files back, use **Files → Browse remote files…**: the regular File Browser opens on the
 same SSH or agent host, at the upload folder, with a line at the top naming the account, host and
 carrier. Download works as in any File Browser: you pick the local folder, the file runs in the
 Transfers queue, and remote names are sanitised before they touch your disk. **Upload to folder…**
@@ -1038,7 +1038,9 @@ What each tool adds:
   To ping it properly, run the tool from a remote agent that may send ICMP.
 - **Port check** sorts ports into open, closed and filtered (no answer, usually a firewall).
   **Ping sweep** and **Port check** ask first when a run would take a while.
-- **DNS lookup** queries A, AAAA, MX, CNAME, NS, TXT, SRV, SOA, PTR or ANY records.
+- **DNS lookup** queries A, AAAA, MX, CNAME, NS, TXT, SRV, SOA, PTR or ANY records. For PTR,
+  enter an IP address: the lookup asks its reverse name (`in-addr.arpa` or `ip6.arpa`) and shows
+  which name it asked.
 - **HTTP monitor** keeps checking a URL in the background. A monitor that goes down shows a toast
   and a badge on the Network tools icon until it answers again or you open it. Monitors are listed
   in the Network tools view; open one to see its checks, with **Edit**, **Pause**, **Start**,
@@ -1311,6 +1313,12 @@ passphrases. The first time you tick a save box, termiHub asks.
   the old file stays where it is. One message, **Incorrect master password.**, means the master
   password was wrong wherever you type it. If the file cannot be read (another program holds it open, or permissions are
   wrong), the dialog says so and offers **Try again**; nothing is reset. The status bar shows **Locked** / **Unlocked**; click it to unlock or to lock now.
+  The **Unlock saved passwords** dialog says what asked for it: a connect ("Unlock to connect to
+  prod-db (SSH) with its saved password."), a file server or SSH tunnel that could not start
+  ("Unlock to start the file server “share” with its saved password."), or an agent reading a
+  saved password. After the unlock the file server or tunnel starts again by itself. A background
+  read that belongs to nothing termiHub can name says "A background task needs a saved
+  password." and starts nothing afterwards.
   **Auto-lock timeout** locks saved passwords after inactivity (Never, 5, 15 or 30 minutes, or 1 hour;
   15 minutes by default). **Change master password** is under **Master password options**. You
   can also unlock with Touch ID or Windows Hello.

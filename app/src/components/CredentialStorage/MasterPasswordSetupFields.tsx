@@ -21,7 +21,8 @@ interface MasterPasswordSetupFieldsProps {
 
 /**
  * A new master password: the shared {@link NewSecretFields} with the master
- * password's noun, its 8-character minimum and the warning that a forgotten
+ * password's noun, its 8-character minimum, the shared strength meter (#9317)
+ * and the warning that a forgotten
  * master password cannot be recovered (#5560). Used by the first-use storage
  * chooser and by Settings ▸ Passwords to set up and to change it (#5187,
  * #8645), so all three ask for it the same way.
@@ -46,6 +47,7 @@ export function MasterPasswordSetupFields({
       kind="password"
       noun="master password"
       min={MIN_MASTER_PASSWORD_LENGTH}
+      strength
       warning={MASTER_PASSWORD_NOT_RECOVERABLE_TEXT}
       checklist={checklist}
       error={error}

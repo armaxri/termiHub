@@ -239,7 +239,8 @@ for (const viewport of [
           .locator(".automation-steps__list > .automation-step .automation-step__kind")
           .evaluateAll((els) => els.map((el) => el.getAttribute("data-kind")));
       await page.locator(id("automation-editor-step-grip-1")).focus();
-      await page.keyboard.press("ArrowUp");
+      // The shared move chord of every list (#9306).
+      await page.keyboard.press("ControlOrMeta+Shift+ArrowUp");
       await expect(page.locator(id("automation-editor-step-grip-0"))).toBeFocused();
       expect((await kinds()).slice(0, 2)).toEqual(["send-command", "type-keys"]);
       await page.locator(id("automation-editor-step-more-4")).focus();
@@ -355,6 +356,47 @@ for (const viewport of [
         "data-kind",
         "type-keys"
       );
+    });
+
+    test("a step is dragged into a condition's branch (#9306)", async ({ page }) => {
+      await openAutomations(page);
+      await edit(page, "wf-4");
+      await page.locator(id("automation-editor-step-toggle-3")).click();
+      // The step below the condition goes into its Then, both in view at every size.
+      await page.locator(id("automation-editor-step-4")).scrollIntoViewIfNeeded();
+      const from = (await page.locator(id("automation-editor-step-grip-4")).boundingBox())!;
+      const to = (await page.locator(id("automation-editor-step-3-then-0")).boundingBox())!;
+      await page.mouse.move(from.x + 5, from.y + 5);
+      await page.mouse.down();
+      await page.mouse.move(from.x + 5, from.y - 30, { steps: 4 });
+      await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 10 });
+      await page.mouse.up();
+      await expect(page.locator(id("automation-editor-step-kind-3-then-0"))).toHaveAttribute(
+        "data-kind",
+        "run-local-process"
+      );
+      await expect(page.locator(id("automation-editor-step-kind-3-then-1"))).toHaveAttribute(
+        "data-kind",
+        "wait"
+      );
+      await expect(page.locator(id("automation-editor-step-4"))).toHaveCount(0);
+    });
+
+    test("a step is moved into a loop from its menu (#9306)", async ({ page }) => {
+      await openAutomations(page);
+      await edit(page, "wf-4");
+      await page.locator(id("automation-editor-add-step")).click();
+      await page.locator(id("automation-editor-add-step-loop")).click();
+      await page.locator(id("automation-editor-step-more-0")).click();
+      await page.locator(id("automation-editor-step-move-to-0")).click();
+      const submenu = page.locator(id("automation-editor-step-move-to-0-submenu"));
+      await submenu.getByText("Loop 6 › Do").click();
+      await expect(page.locator(id("automation-editor-step-kind-4-body-0"))).toHaveAttribute(
+        "data-kind",
+        "type-keys"
+      );
+      await expect(page.locator(id("automation-editor-step-grip-4-body-0"))).toBeFocused();
+      await check(page, "step-in-loop");
     });
   });
 }

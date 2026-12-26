@@ -58,6 +58,10 @@ const STATES = {
   "sidebar--folder-menu":
     "A folder of automations: find what it can do from its … and choose it (#8022).",
   "sidebar--narrow": "The narrowest sidebar: tell the automations apart, see which failed.",
+  "sidebar--blocked-reason":
+    "An automation cannot run: read why under its row, without hovering, and open the switch (#9304).",
+  "sidebar--failed-reason":
+    "An automation's last run failed: read why under its row and take the way on (#9304).",
   "sidebar--running": "Something runs in another tab: see where and which step, get there.",
   "sidebar--two-runs": "Two automations run in three terminals: tell them apart, stop one.",
   "sidebar--waiting": "One run waits for the user, another one goes on: which needs something?",
@@ -142,6 +146,8 @@ const STATES = {
     "Edit one whose step runs a deleted automation: see why it cannot run (#6925).",
   "run--history": "Find out what ran, when, where and how it ended.",
   "run--history-filtered": "One automation's runs: tell each run apart without opening it.",
+  "run--history-new-failure":
+    "The closed History said 1 new failure: see which run, opened, among what failed (#9308).",
   "run--history-twins":
     "One automation ran on two terminals at once: tell which row is which terminal (#7246).",
   "run--history-twins-narrow":
@@ -1183,12 +1189,22 @@ for (const viewport of WINDOWS) {
         // #8143: no row is selected before the user picks one.
         expect.soft(await page.evaluate(selectedRestRows, undefined)).toEqual([]);
         // #6492: the reason ends with a full stop; "Turn it on." is a link.
-        // #8097: why it cannot run is the row's tooltip and its mark's; the way
-        // to the switch that blocks it is in its menu.
+        // #8097: why it cannot run is the row's description and its mark's; the
+        // way to the switch that blocks it is in its menu.
         await expect(page.locator(id("automation-item-full"))).toHaveAttribute(
           "aria-description",
           /Blocked · .* is off\./
         );
+        // #9304: a blocked or failed row says why under it at rest, with the
+        // step that fixes it, as services, agents and plugins do.
+        await expect(page.locator(id("automation-reason-full"))).toContainText("is off.");
+        await expect(page.locator(id("automation-reason-step-openSettings-full"))).toHaveText(
+          "Open settings"
+        );
+        await expect(page.locator(id("automation-reason-failed"))).toContainText(
+          "Last run failed."
+        );
+        await expect(page.locator(id("automation-reason-step-history-failed"))).toBeVisible();
         // #8200: the one held-back mark of every list, the amber "no" sign.
         await expect(page.locator(id("automation-blocked-full"))).toHaveAttribute(
           "aria-label",
@@ -1198,6 +1214,10 @@ for (const viewport of WINDOWS) {
           /tree-row-mark--warning/
         );
         await shot(page, "sidebar--filled", SIDEBAR);
+        await page.locator(id("automation-reason-full")).scrollIntoViewIfNeeded();
+        await shot(page, "sidebar--blocked-reason", SIDEBAR);
+        await page.locator(id("automation-reason-failed")).scrollIntoViewIfNeeded();
+        await shot(page, "sidebar--failed-reason", SIDEBAR);
         await openRowMenu(page, "full");
         await expect(page.locator(id("automation-menu-turn-on-full"))).toBeVisible();
         await page.keyboard.press("Escape");
@@ -2095,6 +2115,28 @@ for (const viewport of WINDOWS) {
         await page.locator(id("automation-history-header-overflow")).click();
         await expect(page.locator(id("automation-history-clear"))).toHaveText("Clear runs…");
         await page.keyboard.press("Escape");
+      });
+
+      test("history, at the new failure (#9308)", async ({ page }) => {
+        await boot(page, theme);
+        await page.locator(id("automation-history-last-failed")).waitFor();
+        await page.locator(id("automation-history-last")).click();
+        // The History shows what failed or warned, at the failure it counted:
+        // that run's row opened and focused, as a toast's History link opens it.
+        await expect(page.locator(id("automation-history-outcome-problems"))).toHaveAttribute(
+          "aria-pressed",
+          "true"
+        );
+        await expect(page.locator(id("automation-history-outcome-shown"))).toContainText(
+          "Only runs that failed or warned."
+        );
+        const toggle = page.locator(id("automation-run-toggle-r1"));
+        await expect(toggle).toHaveAttribute("aria-expanded", "true");
+        await expect(toggle).toBeFocused();
+        // What went well is not in the way: a completed run is not listed.
+        await expect(page.locator(id("automation-run-toggle-r2"))).toHaveCount(0);
+        expect.soft(await page.evaluate(historyRowProblems)).toEqual([]);
+        await shot(page, "run--history-new-failure", SIDEBAR);
       });
 
       test("history, one automation on two terminals (#7246)", async ({ page }) => {
