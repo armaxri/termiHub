@@ -287,23 +287,42 @@ const REASON_KINDS: ReadonlySet<MonitorStateKind> = new Set([
   "notStarted",
 ]);
 
+/** Why a monitor row needs attention, and in which tone it says so. */
+export interface MonitorReasonText {
+  text: string;
+  tone: "error" | "warning";
+}
+
 /**
- * An overdue monitor's line under its row (#9039), at rest, in the warning
- * tone, as a running service that fails says it (#9037): since when it has
- * not checked. It runs, so nothing to start.
+ * Why a monitor row needs attention, in words (#8333, #9340), the text of the
+ * line under its row wherever it is listed: its own reason (its agent, its
+ * machine) or why its last check failed when it is down, failed and stopped or
+ * not started, in the error tone; since when it has not checked when it is
+ * overdue (#9039), in the warning tone, as a running service that fails says
+ * it (#9037). `null` for every other state: those say all in their mark.
  */
-function overdueReason(monitor: HttpMonitorState): RowReason<MonitorReasonStepId> | null {
-  const last = monitor.lastResult;
-  if (!last) return null;
-  const time = formatTimeOfDay(last.timestampMs);
-  return { text: tf("monitor.reason.overdue", { time }), steps: [], tone: "warning" };
+export function monitorReasonText(
+  monitor: HttpMonitorState,
+  now: number
+): MonitorReasonText | null {
+  const { kind } = monitorRowMarker(monitor, now);
+  if (kind === "overdue") {
+    const last = monitor.lastResult;
+    if (!last) return null;
+    const time = formatTimeOfDay(last.timestampMs);
+    return { text: tf("monitor.reason.overdue", { time }), tone: "warning" };
+  }
+  if (!REASON_KINDS.has(kind)) return null;
+  const text = monitor.reason ?? monitorFailure(monitor);
+  return text ? { text, tone: "error" } : null;
 }
 
 /**
  * What a failed monitor's row says under it (#8333), on the sidebar's one
- * failed-row line, as a failed agent's row does: why, readable at rest, and
- * what helps: its next step (Set it up again), Edit… and, when it is
- * stopped, Start. An overdue one says since when it has not checked (#9039).
+ * failed-row line, as a failed agent's row does: why
+ * ({@link monitorReasonText}), readable at rest, and what helps: its next step
+ * (Set it up again), Edit… and, when it is stopped, Start. An overdue one says
+ * since when it has not checked (#9039); it runs, so nothing to start.
  * `null` for every other state: those say all in their mark.
  */
 export function monitorReasonLine(
@@ -312,11 +331,9 @@ export function monitorReasonLine(
   host: HostChoice,
   agentConnected: boolean
 ): RowReason<MonitorReasonStepId> | null {
-  const { kind } = monitorRowMarker(monitor, now);
-  if (kind === "overdue") return overdueReason(monitor);
-  if (!REASON_KINDS.has(kind)) return null;
-  const text = monitor.reason ?? monitorFailure(monitor);
-  if (!text) return null;
+  const reason = monitorReasonText(monitor, now);
+  if (!reason) return null;
+  if (reason.tone === "warning") return { ...reason, steps: [] };
   const nextSteps = monitorNextSteps(monitor, host, agentConnected);
   const runs = monitorRunActions(monitor, host);
   const steps: RowReason<MonitorReasonStepId>["steps"] = [
@@ -329,5 +346,5 @@ export function monitorReasonLine(
       ? [{ id: "start" as const, label: t("service.action.start") }]
       : []),
   ];
-  return { text, steps, tone: "error" };
+  return { ...reason, steps };
 }

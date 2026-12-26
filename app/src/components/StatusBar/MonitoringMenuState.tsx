@@ -3,9 +3,14 @@ import { Info, Pause } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { MenuItem, Spinner } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import type { MonitorStatus, MonitorStatusReason } from "@/types/monitoring";
-import { connectionStateHeading } from "@/utils/connectionStateCopy";
-import { monitorOfflineLabel, monitorOfflineReasonText } from "@/utils/monitorStatusReason";
+import type { MonitoringEntry, MonitorStatus, MonitorStatusReason } from "@/types/monitoring";
+import { connectionStateHeading, connectionStateWord } from "@/utils/connectionStateCopy";
+import {
+  MONITOR_UNSUPPORTED_SHORT,
+  monitorOfflineLabel,
+  monitorOfflineReasonText,
+  monitorStartFailureText,
+} from "@/utils/monitorStatusReason";
 import { statslessMonitorChip } from "./monitoringStatsless";
 
 /**
@@ -102,6 +107,108 @@ export function isFrozenMenuState(state: MonitorMenuState): boolean {
 /** How old the shown numbers are: they stopped at the last reading. */
 const FROZEN_DETAIL = "numbers frozen at the last reading";
 
+/** What a monitor waiting for its first reading is doing. */
+const WAITING_DETAIL = "the first reading is on its way";
+
+/** What a stale monitor's menu heading says after "Stale". */
+const STALE_DETAIL = "no new readings";
+
+/**
+ * A monitor's state as a list row shows it (#9340): the menu's states, plus
+ * `failed`, a start that failed (the status bar's "Monitoring failed · …").
+ */
+export type MonitorRowState = MonitorMenuState | "failed";
+
+/** What a row's state is built from: the monitor's region entry. */
+export type MonitorRowEntry = Pick<
+  MonitoringEntry,
+  "monitorSessionId" | "loading" | "error" | "status" | "statusReason" | "paused" | "stats"
+>;
+
+/**
+ * Resolve the {@link MonitorRowState} of a monitor entry (#9340): a start that
+ * failed (no backend session, no connect in flight, an error) is `failed`;
+ * every other entry resolves by {@link monitorMenuState}, so a row and the host
+ * menu never disagree.
+ */
+export function monitorRowState(entry: MonitorRowEntry): MonitorRowState {
+  if (entry.monitorSessionId === null && !entry.loading && entry.error) return "failed";
+  return monitorMenuState({
+    status: entry.status,
+    reason: entry.statusReason ?? null,
+    paused: entry.paused,
+    hasStats: !!entry.stats,
+    loading: entry.loading,
+  });
+}
+
+/**
+ * Whether a list shows the monitor at all (#9340): one with a backend session,
+ * one still connecting, and one whose start failed. An entry that was closed
+ * (its stats kept for a quick reconnect) is not running and is not listed.
+ */
+export function isListedMonitor(entry: MonitorRowEntry): boolean {
+  return entry.monitorSessionId !== null || entry.loading || !!entry.error;
+}
+
+/** The actions a row offers in a state: the menu's, and Retry only for a failed start. */
+export function monitorRowActions(state: MonitorRowState): MonitorMenuActions {
+  if (state === "failed") return { pause: false, refresh: false, processes: false, retry: true };
+  return monitorMenuActions(state);
+}
+
+const ROW_WORDS: Record<MonitorRowState, () => string> = {
+  live: () => "Live",
+  connecting: () => connectionStateWord("connecting"),
+  waiting: () => "Waiting",
+  stale: () => "Stale",
+  reconnecting: () => connectionStateWord("reconnecting"),
+  paused: () => "Paused",
+  offline: () => "Offline",
+  unsupported: () => "Unavailable",
+  unavailable: () => "Unavailable",
+  failed: () => "Failed",
+};
+
+/**
+ * The word a row's state chip shows (#9340): the first word of the host menu's
+ * state line ("Stale", "Offline", "Reconnecting"), "Live" while it reads.
+ */
+export function monitorRowStateWord(state: MonitorRowState): string {
+  return ROW_WORDS[state]();
+}
+
+/**
+ * The line under a monitor row (#9340): the rest of the host menu's state line,
+ * why it is offline or unavailable, or why its start failed (the status bar's
+ * short reason). Nothing while it connects or reads.
+ */
+export function monitorRowStateReason(
+  state: MonitorRowState,
+  reason: MonitorStatusReason | null,
+  error: string | null
+): string | undefined {
+  switch (state) {
+    case "live":
+    case "connecting":
+      return undefined;
+    case "waiting":
+      return WAITING_DETAIL;
+    case "stale":
+      return `${STALE_DETAIL} · ${FROZEN_DETAIL}`;
+    case "reconnecting":
+    case "paused":
+      return FROZEN_DETAIL;
+    case "offline":
+    case "unavailable":
+      return monitorOfflineReasonText(reason);
+    case "unsupported":
+      return MONITOR_UNSUPPORTED_SHORT;
+    case "failed":
+      return monitorStartFailureText(error ?? "");
+  }
+}
+
 /** Props for {@link MonitoringMenuStateLine}. */
 export interface MonitoringMenuStateLineProps {
   state: MonitorMenuState;
@@ -165,7 +272,7 @@ export function MonitoringMenuStateLine({ state, reason, onRetry }: MonitoringMe
             state={state}
             icon={<Spinner size="xs" label={null} />}
             heading="Waiting for stats…"
-            detail="the first reading is on its way"
+            detail={WAITING_DETAIL}
           />
         );
       case "stale":
@@ -175,7 +282,7 @@ export function MonitoringMenuStateLine({ state, reason, onRetry }: MonitoringMe
             icon={
               <MEANING_ICONS.warning size={ICON_SIZE.sm} className={MEANING_TONE_CLASS.warning} />
             }
-            heading="Stale · no new readings"
+            heading={`Stale · ${STALE_DETAIL}`}
             detail={FROZEN_DETAIL}
           />
         );
