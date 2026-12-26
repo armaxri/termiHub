@@ -133,6 +133,19 @@ describe("takeover attach is only reachable from explicit user actions (#3395)",
     expect(filesMatching(/\breclaimSession\s*\(/)).toEqual([
       "components/Terminal/TerminalEvictedOverlay.tsx",
       "services/api.ts",
+      // A refused run's toast offers the overlay's Reclaim (#9029): the same
+      // store action and the same wipe, called only when the user presses it.
+      "store/slices/runRefusal.ts",
     ]);
+  });
+
+  it("reaches Reclaim from a refused run only through its toast button (#9029)", () => {
+    const refusal = readFileSync(join(SRC_DIR, "store/slices/runRefusal.ts"), "utf8");
+    const count = (text: string, pattern: RegExp): number => (text.match(pattern) ?? []).length;
+    // `reclaimTab` is declared once and called once, from the button's onClick.
+    expect(count(refusal, /\breclaimTab\s*\(/g)).toBe(2);
+    expect(refusal).toMatch(
+      /onClick: \(\) => \{\s*show\?\.\(\);\s*void reclaimTab\(get, block\.tabId\);/
+    );
   });
 });
