@@ -1133,6 +1133,12 @@ While an SSH or Docker session (or a session on a remote agent) is in front, the
 the host's CPU, memory and more. Click the figures for **View history** (charts of the recent
 readings), **View processes**, **Pause monitoring** and the refresh interval.
 
+**View history** holds the last 90 readings, so the span follows the refresh interval: 3 minutes
+at 2 s, 15 minutes at 10 s. The dialog says the span ("Last 3 min · every 2 s"). Each metric
+shows its latest value, peak and average, and its chart names the top of its scale: 100 % for
+usage, the highest rate for network. Hover a chart, or focus it and use the arrow keys, to read
+a point's value and how long ago it was taken.
+
 - **Settings → Monitoring → Host monitoring** (on by default) turns monitoring of remote sessions
   on or off; a connection's own monitoring setting overrides it.
 - **Monitor local shells** (off by default) shows the same for this computer in local shell tabs.
