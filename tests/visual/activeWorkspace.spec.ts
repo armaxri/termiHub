@@ -144,7 +144,7 @@ test("the save dialog offers Update beside Save as new (1280x800)", async ({ pag
 /**
  * Leaving the active workspace (#8543): the active row's menu offers "Leave
  * workspace" right after Launch, the status-bar item opens a menu with "Show
- * workspaces" and "Leave workspace", and leaving drops the Active mark and the
+ * workspaces", "Update <name>" (#8956) and "Leave workspace", and leaving drops the Active mark and the
  * status item while the tabs stay. Leaving closes nothing, so it never asks.
  */
 test("the active workspace can be left from its row and the status bar (1280x800)", async ({
@@ -178,11 +178,15 @@ test("the active workspace can be left from its row and the status bar (1280x800
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toHaveCount(0);
 
-  // The status-bar menu: Show workspaces, Leave workspace.
+  // The status-bar menu: Show workspaces, Update (#8956), Leave workspace.
   await page.locator(id("workspace-status")).click();
   const statusMenu = page.locator(id("workspace-status-menu"));
   await expect(statusMenu).toBeVisible();
-  await expect(statusMenu.getByRole("menuitem")).toHaveText(["Show workspaces", "Leave workspace"]);
+  await expect(statusMenu.getByRole("menuitem")).toHaveText([
+    "Show workspaces",
+    "Update “sshtest”",
+    "Leave workspace",
+  ]);
   for (const theme of ["dark", "light"] as const) {
     await page.evaluate((t) => window.__visual.applyTheme(t), theme);
     await settle(page);

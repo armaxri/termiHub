@@ -1,12 +1,12 @@
 /**
- * The workspace import notice (#8545), in the rendered app at 800x600: an
- * import whose tabs carry commands is one short warning, "Imported 1
- * workspace · 2 tabs wait for your confirmation …", with Review…, kept in
- * view in the short window's one-toast stack (#8878); a tab that points at a
- * missing connection is said in plain words, behind "+1 more". Review opens the
- * workspace editor at "Imported commands and connections", and the imported
- * workspace's row carries the shared Blocked mark. Screenshotted in dark and
- * light for human review.
+ * The workspace import notice (#8545, #8954), in the rendered app at 800x600:
+ * the file is previewed first, and Import ends in one summary, "Imported 1
+ * workspace", whose second line says the connection that is not here and
+ * that 2 tabs wait for your confirmation, with Review… and Undo. A tab that
+ * points at a missing connection is said in plain words behind the summary's
+ * Details. Review opens the workspace editor at "Imported commands and
+ * connections", and the imported workspace's row carries the shared Blocked
+ * mark. Screenshotted in dark and light for human review.
  *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts workspaceImportNotice --workers=1`.
  */
@@ -47,6 +47,17 @@ const SCENARIO: VisualScenario = {
           command: "ssh deploy@build-server.example.com ./release.sh",
         },
       ].map((tab) => ({ ...tab, spawnsLocalProcess: false })),
+      entries: [
+        {
+          name: "test",
+          importedName: "test",
+          outcome: "imported",
+          clash: false,
+          tabCount: 3,
+          unlinkedConnections: 1,
+          heldTabs: 2,
+        },
+      ],
     },
   },
 };
@@ -89,25 +100,31 @@ test("an import with held tabs is one short warning with Review", async ({ page 
   });
   await page.locator(id("import-migration-workspaces-import-btn")).click();
 
+  // The file is previewed first (#8954); only Import changes anything.
+  const preview = page.locator(id("confirm-workspace-import-dialog"));
+  await expect(preview).toBeVisible();
+  await expect(page.locator(id("workspace-import-row-0"))).toContainText("2 tabs to confirm");
+  await captureThemes(page, testInfo, "preview");
+  await page.locator(id("confirm-workspace-import-confirm")).click();
+  await expect(preview).toHaveCount(0);
+
+  // One summary: what came in and what it still needs, with Review and Undo.
   const review = page.locator(id("workspace-import-review"));
   await expect(review).toHaveText("Review…");
   const notice = page.locator("[data-sonner-toast]", { has: review });
   await expect(notice).toContainText("Imported 1 workspace");
+  await expect(notice).toContainText("1 connection the tabs open is not on this machine.");
   await expect(notice).toContainText(
     "2 tabs wait for your confirmation before they run or connect."
   );
   // The tabs are listed where they are confirmed, not in the toast.
   await expect(notice).not.toContainText("make deploy");
-  // An 800x600 window is short (#8766): the stack shows one toast and "+1
-  // more". The notice with Review stays in view (#8878); the warning about the
-  // missing connection waits behind "+1 more", which expands the stack.
-  const more = page.locator(id("toast-more-button"));
-  await expect(more).toHaveText("+1 more, 1 failed");
-  await expect(page.getByText("A tab in “test” opens “old db”")).toHaveCount(0);
+  // The warning about the missing connection waits behind Details.
+  const warning = notice.getByText("A tab in “test” opens “old db”");
+  await expect(warning).toBeHidden();
   await captureThemes(page, testInfo, "notice");
-  await more.click();
-  await expect(review).toBeVisible();
-  await expect(page.getByText("A tab in “test” opens “old db”")).toBeVisible();
+  await notice.getByText("Details").click();
+  await expect(warning).toBeVisible();
   await captureThemes(page, testInfo, "notice-expanded");
 
   // Review opens the workspace's editor at its imported commands.
