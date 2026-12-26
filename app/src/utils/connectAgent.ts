@@ -86,7 +86,7 @@ export async function connectAgentWithCredentials(
       saveDefault: config.savePassword === true,
       ...(noticeDetails ? { noticeDetails } : {}),
     });
-    if (!answer || !answer.password) return false;
+    if (!answer) return false;
     password = answer.password;
     keep = answer.shouldSave && !sharedCredential;
   }
@@ -116,7 +116,7 @@ export async function connectAgentWithCredentials(
           "password",
           { savedRejected: true, ...promptLabel }
         );
-    if (!retry || !retry.password) return false;
+    if (!retry) return false;
     await connectRemoteAgent(agent.id, retry.password);
     if (!sharedCredential && retry.shouldSave) await keepPassword(agent, retry.password);
     return true;
