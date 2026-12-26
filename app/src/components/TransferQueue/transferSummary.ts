@@ -33,6 +33,12 @@ export interface TransferCounts {
  * Count `entries` by state, a folder copy once (#9133): its files count as
  * one transfer in the state of its folder row, so a copy of 212 files reads
  * "1 active", not "212 queued".
+ *
+ * Failures are the exception (#9293): every failed file counts, inside a
+ * folder copy too, whether the copy still runs or has settled. A running copy
+ * with a failed file reads "1 active · 1 failed", so a failure never hides
+ * behind its folder's state (#8310, #8474). A failed folder row is not
+ * counted on top of its failed files.
  */
 export function countTransfers(entries: TransferEntry[]): TransferCounts {
   const counts: TransferCounts = {
@@ -60,13 +66,14 @@ export function countTransfers(entries: TransferEntry[]): TransferCounts {
         counts.completed++;
         break;
       case "failed":
-        counts.failed++;
+        // Counted per file below (#9293).
         break;
       case "cancelled":
         counts.cancelled++;
         break;
     }
   }
+  counts.failed = entries.filter((e) => e.state === "failed").length;
   return counts;
 }
 
