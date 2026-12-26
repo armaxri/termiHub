@@ -50,7 +50,7 @@ import {
 import { getAllTabsAcrossGroupTrees } from "@/store/layoutSelectors";
 import type { FileEntry } from "@/types/connection";
 import type { TransferGroup } from "@/types/transfer";
-import { newTransferGroup } from "@/services/transferGroup";
+import { newTransferGroup, planOfTree, withPlannedTotals } from "@/services/transferGroup";
 import {
   copyPaneFolder,
   probeKeepsRawNames,
@@ -385,7 +385,12 @@ export async function pasteFolderTree(
     const nodes = await snapshotSource(t, srcDir, { nameGuard, walk });
     sourceKept = t.operation === "cut" && skippedAny(nameGuard, walk);
     // One folder paste, one group (#9133): the panel shows it as one row.
-    const grouped = t.group ? t : { ...t, group: newTransferGroup(destPath) };
+    // The source is listed whole already, so the group carries its planned
+    // totals from the first file on (#9215); a continued paste skips what
+    // already landed, so it counts the files it starts instead.
+    const group = newTransferGroup(destPath);
+    const planned = t.continueExisting ? group : withPlannedTotals(group, planOfTree(nodes));
+    const grouped = t.group ? t : { ...t, group: planned };
     return await copySnapshot(grouped, srcDir, nodes, destPath, sourceKept);
   } finally {
     nameGuard.report(sourceKept);

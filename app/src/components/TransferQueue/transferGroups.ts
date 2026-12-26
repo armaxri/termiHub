@@ -31,7 +31,10 @@ export interface TransferGroupRow {
   members: TransferEntry[];
   /** Files that landed. */
   filesDone: number;
-  /** Files the copy has started so far. */
+  /**
+   * The files of the copy: the planned count while the copy runs, when it is
+   * known (#9215), else the files it has started so far.
+   */
   filesTotal: number;
   /** Files that failed. */
   filesFailed: number;
@@ -67,9 +70,21 @@ function memberTotal(member: TransferEntry): number | null {
 }
 
 /**
+ * Whether the folder row reads the copy's planned totals (#9215): only while
+ * the copy has not landed whole. A copy whose every file landed is done even
+ * when it copied fewer files than planned (a file that disappeared mid-copy,
+ * a name it skipped), so its row never stays stuck below 100%.
+ */
+function readsPlan(group: TransferGroup, state: TransferQueueState): boolean {
+  return group.totalFiles != null && state !== "completed";
+}
+
+/**
  * Build the folder row of a copy from its files (#9133): the bytes they sent
  * and their total (unknown while any file's size is), the percent of those,
- * the summed rate of the running files and the time left at it.
+ * the summed rate of the running files and the time left at it. A copy that
+ * planned its walk (#9215) counts against its planned files and bytes from its
+ * first file on; never less than what its files already started or sent.
  */
 export function aggregateGroup(
   group: TransferGroup,
@@ -78,9 +93,15 @@ export function aggregateGroup(
   const state = groupState(members);
   const transferred = members.reduce((sum, m) => sum + m.transferred, 0);
   const totals = members.map(memberTotal);
-  const totalBytes = totals.every((t) => t != null)
+  const started = totals.every((t) => t != null)
     ? totals.reduce<number>((sum, t) => sum + (t ?? 0), 0)
     : null;
+  const planned = readsPlan(group, state);
+  const knownStarted = totals.reduce<number>((sum, t) => sum + (t ?? 0), 0);
+  const totalBytes =
+    planned && group.totalBytes != null
+      ? Math.max(group.totalBytes, knownStarted, transferred)
+      : started;
   let percent: number | null = null;
   if (state === "completed") percent = 100;
   else if (totalBytes != null && totalBytes > 0) {
@@ -120,7 +141,7 @@ export function aggregateGroup(
     group,
     members: [...members],
     filesDone: members.filter((m) => m.state === "completed").length,
-    filesTotal: members.length,
+    filesTotal: planned ? Math.max(group.totalFiles ?? 0, members.length) : members.length,
     filesFailed: failed.length,
     firstFailure,
   };
@@ -141,8 +162,12 @@ export function groupTransferRows(entries: readonly TransferEntry[]): TransferQu
       continue;
     }
     const known = members.get(group.id);
-    if (known) known.files.push(entry);
-    else {
+    if (known) {
+      known.files.push(entry);
+      // A plan that finished after the copy's first files started rides on
+      // the later files only (#9215): the row reads it from whichever has it.
+      if (known.group.totalFiles == null && group.totalFiles != null) known.group = group;
+    } else {
       members.set(group.id, { group, files: [entry] });
       order.push({ kind: "group", id: group.id });
     }
