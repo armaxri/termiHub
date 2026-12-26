@@ -1,9 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { useSonner } from "sonner";
 import { announce } from "@/services/announcer";
-import { formatActionBindings } from "@/services/keybindings";
 import { reachSentence, returnFocusFrom } from "@/services/noticeFocus";
-import { toastRegionLabel } from "./toastHotkey";
+import { toastHotkeyLabel, toastRegionLabel } from "./toastHotkey";
 
 /** Announcer key of the "how to reach it" sentence after a toast with a button. */
 const REACH_ANNOUNCE_KEY = "toast-reach";
@@ -16,7 +15,10 @@ const REACH_ANNOUNCE_KEY = "toast-reach";
  *   **Escape** inside it returns focus to the last element focused outside
  *   the stack (else the terminal area), the same as the update popup.
  * - A toast that offers a button is followed by the announcement of the key
- *   that reaches it ("Press F6 to reach it."), as the update popup says. The
+ *   that reaches it: the toast hotkey ("Press Ctrl+Shift+F8 to reach it.",
+ *   Cmd+Alt+T on macOS), which jumps straight to the stack from anywhere
+ *   (#9025). Not Ctrl+F6: that steps to the *next* region, and from a sidebar,
+ *   where most Undo toasts start, it lands in the terminal area first. The
  *   announcer collects a burst for a moment first, so it speaks after the toast.
  * - The stack's accessible name is "Notifications (Ctrl+Shift+F8)", the hotkey
  *   written as the app writes keys. sonner appends its raw hotkey array to the
@@ -47,7 +49,7 @@ export function useToastKeyboard(wrapperRef: RefObject<HTMLElement | null>): voi
     for (const id of seen) if (!live.has(id)) seen.delete(id);
     if (fresh.length === 0) return;
     for (const t of fresh) seen.add(t.id);
-    const reach = reachSentence(formatActionBindings("focus-next-region-anywhere"));
+    const reach = reachSentence(toastHotkeyLabel());
     if (reach) announce(reach, "polite", { key: REACH_ANNOUNCE_KEY });
   }, [toasts]);
 
