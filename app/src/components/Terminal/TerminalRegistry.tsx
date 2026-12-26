@@ -84,15 +84,16 @@ function tabTitle(tabId: string): string | undefined {
 }
 
 /**
- * The number of connected broadcast targets a paste into `tabId` would reach
- * when it is multi-line and `tabId` is the active broadcast source, else `0`.
- * Drives the multi-line broadcast paste confirmation (#3443).
+ * The number of connected terminals a paste into `tabId` reaches when `tabId`
+ * is the active broadcast source, else `0`: `targets` is what the paste is
+ * sent to. Counted for every paste, with or without a line break, so a
+ * confirmation never names one terminal for a paste that fans out (#3443,
+ * #9115).
  */
-function broadcastPasteTargetCount(tabId: string, text: string): number {
-  if (!/[\r\n]/.test(text)) return 0;
+function broadcastPasteTargetCount(tabId: string, targets: readonly unknown[]): number {
   const view = currentBroadcastView();
   if (!view.active || view.sourceTabId !== tabId) return 0;
-  return useAppStore.getState().getBroadcastTargetTabIds().length;
+  return targets.length;
 }
 
 /**
@@ -786,9 +787,10 @@ export function TerminalPortalProvider({ children }: { children: ReactNode }) {
 
       // The one paste safety check (#6748): every paste path reaches it here.
       // A multi-line paste from a broadcast source would run on every target at
-      // once, so it always asks first and names the target count (#3443).
+      // once, so it always asks first and names the target count (#3443). Any
+      // other confirmation from a broadcast source names the reach too (#9115).
       const targets = pasteTargets(tabId, sessionId);
-      const broadcastTargetCount = broadcastPasteTargetCount(tabId, text);
+      const broadcastTargetCount = broadcastPasteTargetCount(tabId, targets);
       const kind = pasteConfirmKind({
         text,
         bracketedPaste: targets.every(

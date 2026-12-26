@@ -1,7 +1,8 @@
 /**
  * The real `LargePasteDialog` (#6748), open on the paste named by `?kind=`
- * (`multi-line` default, `large`, `broadcast`), in the theme named by `?theme=`
- * (`dark` default, `light`). Audited by tests/visual/largePaste.spec.ts.
+ * (`multi-line` default, `large`, `broadcast`, and the single-line broadcast
+ * pastes `broadcast-control` and `broadcast-large`, #9115), in the theme named
+ * by `?theme=` (`dark` default, `light`). Audited by tests/visual/largePaste.spec.ts.
  */
 
 import React from "react";
@@ -32,13 +33,21 @@ const CONFIG = [
   "",
 ].join("\n");
 
+/** One line with an ESC sequence that would end a bracketed paste early. */
+const CONTROL_LINE = "show running-config\x1b[201~reload";
+
 const kind = params.get("kind");
 const details: PasteConfirmDetails =
   kind === "large"
     ? { kind: "large", text: CONFIG.repeat(120), targetName: "router-1" }
     : kind === "broadcast"
       ? { kind: "broadcast", text: CONFIG, targetName: "router-1" }
-      : { kind: "multi-line", text: CONFIG, targetName: "router-1" };
+      : kind === "broadcast-control"
+        ? { kind: "control-chars", text: CONTROL_LINE, targetName: "router-1" }
+        : kind === "broadcast-large"
+          ? { kind: "large", text: "A".repeat(6000), targetName: "router-1" }
+          : { kind: "multi-line", text: CONFIG, targetName: "router-1" };
+const broadcasting = kind === "broadcast" || kind?.startsWith("broadcast-") === true;
 
 const noop = () => {};
 
@@ -48,10 +57,11 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
       <LargePasteDialog
         open
         charCount={details.text.length}
-        broadcastTargetCount={details.kind === "broadcast" ? 4 : undefined}
+        broadcastTargetCount={broadcasting ? 4 : undefined}
         details={details}
         onConfirm={noop}
         onConfirmOneLine={noop}
+        onConfirmWithoutControlChars={noop}
         onDisableMultiLineWarning={noop}
         onCancel={noop}
       />
