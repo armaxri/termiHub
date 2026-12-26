@@ -8,8 +8,11 @@ export const WORKSPACES_PURPOSE =
 
 /** Props for {@link WorkspacesEmptyState}. */
 export interface WorkspacesEmptyStateProps {
-  /** Whether at least one tab is open, so the current layout can be saved. */
-  hasOpenTabs: boolean;
+  /**
+   * Whether a tab a workspace keeps is open, so the current layout can be
+   * saved: a Settings tab alone is not (#8953, #9277), the toolbar's rule.
+   */
+  hasSavableTabs: boolean;
   /** Opens the workspace editor for a new workspace. */
   onNew: () => void;
   /** Opens the "Save current layout" dialog. */
@@ -19,12 +22,13 @@ export interface WorkspacesEmptyStateProps {
 /**
  * The Workspaces sidebar with no workspaces (#6580, shared pattern #6579).
  *
- * With tabs open, the quickest first step is to save them as they are, so
- * "Save current layout" is the primary button and the editor is the second
- * way. With nothing open there is nothing to save: only "New workspace".
+ * With tabs open that a workspace keeps, the quickest first step is to save
+ * them as they are, so "Save current layout" is the primary button and the
+ * editor is the second way. With nothing to save (no tabs, or only tabs a
+ * workspace does not keep, such as Settings, #9277): only "New workspace".
  */
 export function WorkspacesEmptyState({
-  hasOpenTabs,
+  hasSavableTabs,
   onNew,
   onSaveCurrent,
 }: WorkspacesEmptyStateProps) {
@@ -45,8 +49,8 @@ export function WorkspacesEmptyState({
       icon={LayoutGrid}
       title="No workspaces yet"
       purpose={WORKSPACES_PURPOSE}
-      primaryAction={hasOpenTabs ? saveCurrent : newWorkspace}
-      secondaryAction={hasOpenTabs ? newWorkspace : undefined}
+      primaryAction={hasSavableTabs ? saveCurrent : newWorkspace}
+      secondaryAction={hasSavableTabs ? newWorkspace : undefined}
       data-testid="workspace-empty-message"
     />
   );
