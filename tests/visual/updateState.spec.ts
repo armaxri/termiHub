@@ -243,7 +243,9 @@ test.describe("#8575 at 800x600", () => {
     await page.locator("[data-testid=update-notification-whats-new]").click();
     const notes = page.locator("[data-testid=update-notification-notes]");
     await expect(notes.getByRole("heading", { name: "What's Changed" })).toBeVisible();
-    await expect(notes.getByRole("link", { name: "#8100" })).toBeVisible();
+    await expect(
+      notes.getByRole("link", { name: "#8100 (opens in browser)", exact: true })
+    ).toBeVisible();
     await expect(notes).not.toContainText("##");
     await expect(notes).not.toContainText("@someone");
     await expect(notes).not.toContainText("https://");
@@ -271,7 +273,9 @@ test.describe("#8575 at 800x600", () => {
 
     await updates.locator("[data-testid=update-whats-new]").click();
     const notes = updates.locator("[data-testid=update-whats-new-notes]");
-    await expect(notes.getByRole("link", { name: "#8100" })).toBeVisible();
+    await expect(
+      notes.getByRole("link", { name: "#8100 (opens in browser)", exact: true })
+    ).toBeVisible();
     await expect(notes).not.toContainText("##");
     await shoot(page, updates, "small-settings-notes", testInfo, ALL_THEMES);
   });

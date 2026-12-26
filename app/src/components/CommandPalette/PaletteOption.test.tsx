@@ -11,6 +11,7 @@ import { TooltipProvider } from "@/components/ui/Tooltip";
 import { flushAsync } from "@/test/flushAsync";
 import type { PaletteEntry } from "./paletteEntry";
 import { PaletteOption } from "./PaletteOption";
+import { commandEntries } from "./paletteCommandEntries";
 import type { PaletteTrailContext } from "./PaletteOptionTrail";
 
 const context: PaletteTrailContext = {
@@ -188,5 +189,35 @@ describe("PaletteOption: an available command's description (#9091)", () => {
     await flushAsync();
     const tooltip = document.querySelector('[role="tooltip"]');
     expect(tooltip?.textContent).toContain("the agent keeps its sessions");
+  });
+});
+
+describe("PaletteOption: a command that opens the browser says so (#9137)", () => {
+  const entries = commandEntries({
+    stateLabels: {},
+    canBrowseFiles: false,
+    canToggleFavorite: false,
+    canMoveAllTabs: false,
+    bulkSelection: [],
+    openBulkEdit: () => {},
+  });
+  const entry = (key: string) => entries.find((e) => e.key === key)!;
+
+  it.each(["command:documentation", "command:release-notes"])(
+    "%s draws the shared external mark after its name and says where it goes",
+    (key) => {
+      const row = rowOf(entry(key));
+      const label = row.querySelector(".command-palette__label")!;
+      // The one marker Buttons and menu rows draw (#9112), last in the name.
+      expect(label.querySelectorAll('[data-testid="external-mark"]')).toHaveLength(1);
+      expect(label.lastElementChild?.textContent).toBe(" (opens in browser)");
+      expect(row.textContent).toContain(`${entry(key).label} (opens in browser)`);
+    }
+  );
+
+  it("a command that stays in termiHub draws no mark", () => {
+    const row = rowOf(entry("command:about"));
+    expect(row.querySelector('[data-testid="external-mark"]')).toBeNull();
+    expect(row.textContent).not.toContain("opens in browser");
   });
 });
