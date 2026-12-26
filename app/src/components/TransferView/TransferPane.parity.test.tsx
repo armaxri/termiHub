@@ -83,7 +83,7 @@ beforeEach(async () => {
             listing={makeListing()}
             onSelectionChange={vi.fn()}
             onCopy={vi.fn()}
-            canCopy
+            copyBlocker={{ kind: "none" }}
             bookmarkScope="connection:c1"
           />
         </DndContext>

@@ -127,7 +127,7 @@ function Gallery() {
             listing={LOCAL_LISTING}
             onSelectionChange={noop}
             onCopy={() => {}}
-            canCopy
+            copyBlocker={{ kind: "none" }}
             bookmarkScope={null}
           />
           <TransferPane
@@ -136,7 +136,7 @@ function Gallery() {
             listing={REMOTE_LISTING}
             onSelectionChange={noop}
             onCopy={() => {}}
-            canCopy
+            copyBlocker={{ kind: "none" }}
             bookmarkScope={null}
             headerControls={
               <Select

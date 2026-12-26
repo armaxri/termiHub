@@ -160,7 +160,7 @@ function Pane({ cell }: { cell: PaneCell }) {
           initialSelected={cell.selected}
           onSelectionChange={noop}
           onCopy={noop}
-          canCopy
+          copyBlocker={{ kind: "none" }}
           bookmarkScope={null}
         />
       </div>

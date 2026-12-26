@@ -225,6 +225,8 @@ describe("TransferView remote pane on a dropped session (#8938)", () => {
     }
     expect(q(`${PREFIX}-rename-input`)).toBeNull();
     expect(engine.copyBetweenPanes).not.toHaveBeenCalled();
+    // F5 says why in the pane, as the arrow does (#9291).
+    expect(q(`${PREFIX}-copy-refusal`)?.textContent).toBe(reason);
   });
 
   it("disables a row's changes in its menu and says why first", async () => {

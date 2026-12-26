@@ -30,7 +30,12 @@ import { getBasename } from "@/utils/paths";
 import { displayAddress } from "@/utils/rawPath";
 import { transferRemoteOptions } from "@/utils/transferViewRemotes";
 import { TransferConnectActions, useTransferConnectChoices } from "./TransferConnectActions";
-import { copyDisabledReason, TransferCopyButton, type CopyBlocker } from "./TransferCopyButton";
+import {
+  copyDisabledReason,
+  TransferCopyButton,
+  type CopyAction,
+  type CopyBlocker,
+} from "./TransferCopyButton";
 import { TransferPane } from "./TransferPane";
 import type { TransferPaneOsDrop } from "./useTransferPaneOsDrop";
 import {
@@ -369,6 +374,14 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
       : options.length > 0
         ? { kind: "choose-remote" }
         : { kind: "no-remote-open" };
+  // What each arrow would copy and where to, for its name (#9291).
+  const actionOf = (from: PaneSide, entries: FileEntry[]): CopyAction => {
+    const destPath = from === "local" ? (connected ? remoteListing.path : null) : local.path;
+    return {
+      names: entries.map((e) => e.name),
+      destination: destPath ? displayAddress(destPath) : null,
+    };
+  };
 
   const remotePicker = (
     <Select
@@ -405,18 +418,20 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
               listing={local}
               onSelectionChange={setLocalSelected}
               onCopy={(entries) => void requestCopy("local", entries)}
-              canCopy={connected}
+              copyBlocker={blocker}
               bookmarkScope={LOCAL_BOOKMARK_SCOPE}
               osDrop={localOsDrop}
             />
             <div className="transfer-view__actions" role="group" aria-label="Copy between panes">
               <TransferCopyButton
                 from="local"
+                action={actionOf("local", localToRemote)}
                 disabledReason={copyDisabledReason("local", blocker, localToRemote.length)}
                 onCopy={() => void requestCopy("local", localToRemote)}
               />
               <TransferCopyButton
                 from="remote"
+                action={actionOf("remote", remoteToLocal)}
                 disabledReason={copyDisabledReason("remote", blocker, remoteToLocal.length)}
                 onCopy={() => void requestCopy("remote", remoteToLocal)}
               />
@@ -427,7 +442,7 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
               listing={remoteListing}
               onSelectionChange={setRemoteSelected}
               onCopy={(entries) => void requestCopy("remote", entries)}
-              canCopy={connected}
+              copyBlocker={blocker}
               headerControls={remotePicker}
               bookmarkScope={remoteBookmarkScope}
               sessionLink={connected ? remoteLink : undefined}
