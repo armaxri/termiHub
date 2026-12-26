@@ -277,6 +277,18 @@ class TabsUi(HarnessMixin):
         self.wait(lambda: self.driver.exists(TAB_TEXT_RESET), what="the Reset row")
         self.driver.click(TAB_TEXT_RESET)
 
-    def click_tab_text_size_badge(self, tab_id: str) -> None:
-        """Click the tab's size badge, which resets its text size."""
-        self.driver.click(f"tab-text-size-badge-{tab_id}")
+    def badge_menu_action(self, badge_testid: str) -> None:
+        """Pick the one action of a tab badge's menu (#9073).
+
+        A click on a badge (text size, recording, logging, automation) only
+        selects its tab and opens the shared ``TabBadgeMenu``; the action
+        ("Reset to N px", "Stop recording", …) is its ``<badge>-action`` row.
+        """
+        action = f"{badge_testid}-action"
+        self.driver.click(badge_testid)
+        self.wait(lambda: self.driver.exists(action), what=f"the {badge_testid} menu's action")
+        self.driver.click(action)
+
+    def reset_text_size_from_badge(self, tab_id: str) -> None:
+        """Pick **Reset to N px** from the tab's size badge menu."""
+        self.badge_menu_action(f"tab-text-size-badge-{tab_id}")

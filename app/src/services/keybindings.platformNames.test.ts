@@ -20,6 +20,7 @@ import {
   formatBindingForDisplay,
   formatComboForDisplay,
   getActionAccelerator,
+  altKeyDisplayName,
   metaKeyDisplayName,
   modKeyAccelerator,
   serializeBinding,
@@ -47,10 +48,10 @@ afterEach(() => {
 const META_COMBO = { key: "k", ctrl: true, shift: true, meta: true };
 
 describe("the meta key's display name (#7188)", () => {
-  it("is Cmd on macOS, first", () => {
+  it("is Cmd on macOS, last as in the menu bar", () => {
     setUserAgent(MAC_UA);
     expect(metaKeyDisplayName()).toBe("Cmd");
-    expect(formatComboForDisplay(META_COMBO)).toBe("Cmd+Ctrl+Shift+K");
+    expect(formatComboForDisplay(META_COMBO)).toBe("Ctrl+Shift+Cmd+K");
   });
 
   it("is Win on Windows, last", () => {
@@ -86,6 +87,52 @@ describe("the meta key's display name (#7188)", () => {
   });
 });
 
+describe("macOS names and orders keys as the Mac menu bar does (#9144)", () => {
+  const ALL = { key: "k", ctrl: true, alt: true, shift: true, meta: true };
+
+  it("calls the alt key Option and orders Ctrl, Option, Shift, Cmd on macOS", () => {
+    setUserAgent(MAC_UA);
+    expect(altKeyDisplayName()).toBe("Option");
+    expect(formatComboForDisplay(ALL)).toBe("Ctrl+Option+Shift+Cmd+K");
+    expect(formatComboForDisplay({ key: "t", meta: true, alt: true })).toBe("Option+Cmd+T");
+    expect(formatComboForDisplay({ key: "Left", meta: true, ctrl: true })).toBe("Ctrl+Cmd+Left");
+    expect(formatComboForDisplay({ key: "", ctrl: true, alt: true, shift: true })).toBe(
+      "Ctrl+Option+Shift"
+    );
+  });
+
+  it("follows into menus, tooltips and chords", () => {
+    setUserAgent(MAC_UA);
+    setOverrides([{ action: "toggle-sidebar", key: "Cmd+Alt+Shift+Ctrl+B" }]);
+    expect(getActionAccelerator("toggle-sidebar")).toBe("Ctrl+Option+Shift+Cmd+B");
+    expect(
+      formatBindingForDisplay([
+        { key: "k", meta: true },
+        { key: "s", meta: true, alt: true },
+      ])
+    ).toBe("Cmd+K, then Option+Cmd+S");
+  });
+
+  it("keeps Windows and Linux as they were", () => {
+    for (const ua of [WIN_UA, LINUX_UA]) {
+      setUserAgent(ua);
+      expect(altKeyDisplayName()).toBe("Alt");
+      expect(formatComboForDisplay({ key: "k", ctrl: true, alt: true, shift: true })).toBe(
+        "Ctrl+Shift+Alt+K"
+      );
+    }
+    setUserAgent(WIN_UA);
+    expect(formatComboForDisplay(ALL)).toBe("Ctrl+Shift+Alt+Win+K");
+    setUserAgent(MAC_UA);
+    expect(formatComboForDisplay(ALL, false)).toBe("Ctrl+Shift+Alt+Win+K");
+  });
+
+  it("keeps Alt and Cmd in the stored format", () => {
+    setUserAgent(MAC_UA);
+    expect(serializeBinding(ALL)).toBe("Ctrl+Shift+Alt+Cmd+k");
+  });
+});
+
 describe("the shortcut search reads win and super as the meta key (#7188)", () => {
   it("finds Win and Super keys by win, super, meta or cmd", () => {
     for (const query of ["win", "super", "meta", "cmd", "ctrl win k", "Ctrl+Super+K"]) {
@@ -98,13 +145,13 @@ describe("the shortcut search reads win and super as the meta key (#7188)", () =
 
 describe("modifier copy per platform (#7188)", () => {
   it("suggests Cmd only on macOS", () => {
-    expect(suggestedModifiersText(true)).toBe("Ctrl, Alt or Cmd");
+    expect(suggestedModifiersText(true)).toBe("Ctrl, Option or Cmd");
     expect(suggestedModifiersText(false)).toBe("Ctrl or Alt");
   });
 
   it("names the platform's modifiers in the recorder's refusal", () => {
     setUserAgent(MAC_UA);
-    expect(terminalKeyRejectionText("Find", { key: "F5" })).toContain("Add Ctrl, Alt or Cmd so");
+    expect(terminalKeyRejectionText("Find", { key: "F5" })).toContain("Add Ctrl, Option or Cmd so");
     setUserAgent(WIN_UA);
     expect(terminalKeyRejectionText("Find", { key: "F5" })).toContain("Add Ctrl or Alt so");
     setUserAgent(LINUX_UA);
@@ -112,10 +159,12 @@ describe("modifier copy per platform (#7188)", () => {
   });
 
   it("names the platform's modifiers in the modifier-only recorder", () => {
-    expect(modifierOnlyRecordingInstructions(true)).toContain("such as Ctrl, Alt, Shift or Cmd,");
+    expect(modifierOnlyRecordingInstructions(true)).toContain(
+      "such as Ctrl, Option, Shift or Cmd,"
+    );
     expect(modifierOnlyRecordingInstructions(false)).toContain("such as Ctrl, Alt or Shift,");
     expect(modifierOnlyRejectionText("non-modifier-key", true)).toBe(
-      "Use modifier keys only (Ctrl, Alt, Shift, Cmd)."
+      "Use modifier keys only (Ctrl, Option, Shift, Cmd)."
     );
     expect(modifierOnlyRejectionText("non-modifier-key", false)).toBe(
       "Use modifier keys only (Ctrl, Alt, Shift)."

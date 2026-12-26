@@ -1,6 +1,7 @@
 import type { TransferProgress, TransferQueueState } from "@/services/api";
 import type { TransferDirection } from "./generated/TransferDirection";
 import type { TransferEntry } from "./generated/TransferEntry";
+import type { TransferGroup } from "./generated/TransferGroup";
 import type { TransferSeed } from "./generated/TransferSeed";
 import { formatRate } from "@/utils/formatters";
 import { blendRate, etaFromRate } from "@/utils/byteRate";
@@ -22,7 +23,7 @@ export type { TransferQueueState };
  * ts-rs (#3088) from the authoritative transfer projection in
  * `app/src-tauri/src/transfers_projection/store.rs`.
  */
-export type { TransferDirection, TransferEntry, TransferSeed };
+export type { TransferDirection, TransferEntry, TransferGroup, TransferSeed };
 
 /** The terminal states — a transfer in one of these will not move on its own. */
 const TERMINAL_TRANSFER_STATES: readonly TransferQueueState[] = [
@@ -113,6 +114,7 @@ export function transferEntryFromSeed(seed: TransferSeed, now: number): Transfer
     name: seed.name,
     path: seed.path,
     ...(seed.localPath ? { localPath: seed.localPath } : {}),
+    ...(seed.group ? { group: seed.group } : {}),
     state: "queued",
     transferred: 0,
     totalBytes,
@@ -235,6 +237,8 @@ export function transferEntryFromProgress(
     maxAttempts: progress.maxAttempts ?? prev?.maxAttempts,
     // #7299: the remote file is written in place; every engine event says so.
     ...(progress.inPlace ? { inPlace: true } : {}),
+    // No event carries the folder copy (#9133): keep the seed's.
+    ...(prev?.group ? { group: prev.group } : {}),
     updatedAt: now,
   };
 }

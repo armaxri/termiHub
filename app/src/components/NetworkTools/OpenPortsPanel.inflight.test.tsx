@@ -8,11 +8,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { networkOpenPorts } from "@/services/networkApi";
-import type { OpenPort } from "@/types/network";
+import type { OpenPortsListing } from "@/types/network";
 import { OpenPortsPanel } from "./OpenPortsPanel";
 
 vi.mock("@/services/networkApi", () => ({
-  networkOpenPorts: vi.fn(() => Promise.resolve([])),
+  networkOpenPorts: vi.fn(() => Promise.resolve({ ports: [], partial: null })),
 }));
 
 vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn() }));
@@ -72,7 +72,7 @@ describe("OpenPortsPanel — one listing at a time (#3814)", () => {
   });
 
   it("ignores Refresh and history re-run while the mount-load is in flight", async () => {
-    const first = deferred<OpenPort[]>();
+    const first = deferred<OpenPortsListing>();
     vi.mocked(networkOpenPorts).mockReturnValueOnce(first.promise);
 
     await act(async () => {
@@ -97,7 +97,10 @@ describe("OpenPortsPanel — one listing at a time (#3814)", () => {
     expect(networkOpenPorts).toHaveBeenCalledTimes(1);
 
     await act(async () => {
-      first.resolve([{ protocol: "TCP", localAddr: "0.0.0.0:22", pid: 100, process: "sshd" }]);
+      first.resolve({
+        ports: [{ protocol: "TCP", localAddr: "0.0.0.0:22", pid: 100, process: "sshd" }],
+        partial: null,
+      });
     });
     await flush();
 
@@ -115,7 +118,7 @@ describe("OpenPortsPanel — one listing at a time (#3814)", () => {
   });
 
   it("a failed listing releases the guard so Refresh works again", async () => {
-    const first = deferred<OpenPort[]>();
+    const first = deferred<OpenPortsListing>();
     vi.mocked(networkOpenPorts).mockReturnValueOnce(
       first.promise.then(() => Promise.reject(new Error("boom")))
     );
@@ -124,7 +127,7 @@ describe("OpenPortsPanel — one listing at a time (#3814)", () => {
       root.render(<OpenPortsPanel />);
     });
     await act(async () => {
-      first.resolve([]);
+      first.resolve({ ports: [], partial: null });
     });
     await flush();
     expect(container.textContent).toContain("boom");

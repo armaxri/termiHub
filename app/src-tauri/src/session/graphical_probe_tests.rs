@@ -9,8 +9,8 @@ use tokio_util::sync::CancellationToken;
 
 use termihub_core::connection::{
     AuthKind, Capabilities, CertPrompt, CertPromptReceiver, ConnectionType, CursorReceiver,
-    FrameReceiver, GraphicalBackend, GraphicalCapabilities, InputEvent, OutputReceiver,
-    SettingsSchema,
+    FrameReceiver, GraphicalBackend, GraphicalCapabilities, InputEvent, NegotiatedSecurity,
+    OutputReceiver, SettingsSchema,
 };
 use termihub_core::errors::{ConnectFailureKind, SessionError};
 use termihub_core::files::FileBrowser;
@@ -29,6 +29,8 @@ pub(crate) const PROBE_FAKE: &str = "probe-fake";
 pub(crate) enum Outcome {
     /// The session becomes active.
     Established,
+    /// The session becomes active after negotiating this security (#9119).
+    EstablishedWith(NegotiatedSecurity),
     /// The negotiation never finishes (a peer that never speaks RDP).
     Never,
     /// The negotiation fails with this typed error.
@@ -44,6 +46,7 @@ impl Clone for Outcome {
     fn clone(&self) -> Self {
         match self {
             Self::Established => Self::Established,
+            Self::EstablishedWith(security) => Self::EstablishedWith(*security),
             Self::Never => Self::Never,
             Self::Fails(e) => Self::Fails(clone_error(e)),
             Self::CertPrompt(fingerprint) => Self::CertPrompt(fingerprint.clone()),
@@ -194,9 +197,15 @@ impl GraphicalBackend for ProbeFake {
         self.decided.notify_one();
         Ok(())
     }
+    fn negotiated_security(&self) -> Option<NegotiatedSecurity> {
+        match self.outcome {
+            Outcome::EstablishedWith(security) => Some(security),
+            _ => None,
+        }
+    }
     async fn wait_until_established(&self) -> Result<(), SessionError> {
         match &self.outcome {
-            Outcome::Established => Ok(()),
+            Outcome::Established | Outcome::EstablishedWith(_) => Ok(()),
             Outcome::Never => std::future::pending().await,
             Outcome::Fails(e) => Err(clone_error(e)),
             Outcome::CertPrompt(_) | Outcome::CertThenAuthFails(_) => {

@@ -72,7 +72,7 @@ describe("KeyboardSettings", () => {
       .mockReturnValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)");
     try {
       await renderComponent();
-      expect(container.textContent).toContain("Cmd+P / Cmd+Shift+P");
+      expect(container.textContent).toContain("Cmd+P / Shift+Cmd+P");
     } finally {
       ua.mockRestore();
     }

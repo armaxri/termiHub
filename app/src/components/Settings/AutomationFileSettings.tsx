@@ -1,6 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
-import { ExportIcon, ImportIcon } from "@/components/ui/transferIcons";
-import { Button } from "@/components/ui";
+import { useCallback, useId, useMemo, useState } from "react";
 import { AutomationImportChoiceDialog } from "@/components/Automations/AutomationImportChoiceDialog";
 import { AutomationImportDialog } from "@/components/Automations/AutomationImportDialog";
 import { useAutomationFiles, type AskExisting } from "@/components/Automations/useAutomationFiles";
@@ -14,12 +12,15 @@ import { ExportPickerDialog } from "@/components/ExportImport/ExportPickerDialog
 import type { PickItem } from "@/utils/exportPick";
 import { useAppStore } from "@/store/appStore";
 import { sidebarShown } from "@/store/slices/uiChromeSlice";
+import { FileTransferActions } from "./FileTransferActions";
+import { FileTransferHint } from "./FileTransferHint";
 import { SettingsField } from "./SettingsField";
 import { IMPORT_AUTOMATIONS_ANCHOR, settingAnchorProps } from "./settingsAnchors";
 
-import { ICON_SIZE } from "@/components/ui/iconSize";
-
 const AUTOMATION_NOUN = { one: "automation", many: "automations" };
+
+/** Why "Export automations…" is off (#9145). */
+export const AUTOMATION_EXPORT_EMPTY_HINT = "No automations yet.";
 
 /**
  * Settings → Import & migration → automations (#5818, slice 11). The export
@@ -28,7 +29,16 @@ const AUTOMATION_NOUN = { one: "automation", many: "automations" };
 export function AutomationFileSettings() {
   const automations = useAppStore((s) => s.automations);
   const folders = useAppStore((s) => s.automationFolders);
-  const empty = automations.length === 0;
+  const reasonId = useId();
+  // Nothing to export: Export is off and says why (#9145).
+  const exportBlocked =
+    automations.length === 0
+      ? {
+          id: reasonId,
+          text: AUTOMATION_EXPORT_EMPTY_HINT,
+          testId: "import-migration-automations-empty",
+        }
+      : undefined;
   const files = useAutomationFiles();
   const [picking, setPicking] = useState(false);
   const items = useMemo<PickItem[]>(
@@ -90,29 +100,21 @@ export function AutomationFileSettings() {
     >
       <SettingsField
         label="Import / export automations"
-        hint="Move automations between termiHub installs as a JSON file. Macro and workflow files of older versions can be imported too."
+        hint={
+          <FileTransferHint exportBlocked={exportBlocked}>
+            Move automations between termiHub installs as a JSON file. Macro and workflow files of
+            older versions can be imported too.
+          </FileTransferHint>
+        }
         actions={
-          <>
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={<ImportIcon size={ICON_SIZE.sm} />}
-              onClick={() => files.importFile(setImported, ask)}
-              data-testid="import-migration-automations-import-btn"
-            >
-              Import automations…
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={<ExportIcon size={ICON_SIZE.sm} />}
-              onClick={() => setPicking(true)}
-              disabled={empty}
-              data-testid="import-migration-automations-export-btn"
-            >
-              Export automations…
-            </Button>
-          </>
+          <FileTransferActions
+            noun="automations"
+            onImport={() => files.importFile(setImported, ask)}
+            onExport={() => setPicking(true)}
+            exportBlocked={exportBlocked}
+            importTestId="import-migration-automations-import-btn"
+            exportTestId="import-migration-automations-export-btn"
+          />
         }
       />
       <ExportPickerDialog

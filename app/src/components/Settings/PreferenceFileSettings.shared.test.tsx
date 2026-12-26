@@ -14,6 +14,7 @@ import { AppearanceSettings } from "./AppearanceSettings";
 
 const shortcuts = vi.hoisted(() => ({
   exportShortcuts: vi.fn(),
+  hasCustom: true,
   importShortcuts: vi.fn(),
   importDialog: null,
 }));

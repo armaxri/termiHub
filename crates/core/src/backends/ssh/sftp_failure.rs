@@ -85,13 +85,18 @@ pub fn is_bare_failure_io(e: &std::io::Error) -> bool {
 /// account: less than 1 MiB available to it, or no free
 /// inode to create a file with.
 pub fn no_space_left(stat: &Statvfs) -> bool {
+    available_bytes(stat) < NEARLY_FULL_BYTES || (stat.inodes > 0 && stat.inodes_avail == 0)
+}
+
+/// The bytes a `statvfs@openssh.com` reply says are available to the
+/// account (#9135).
+pub fn available_bytes(stat: &Statvfs) -> u64 {
     let unit = if stat.fragment_size > 0 {
         stat.fragment_size
     } else {
         stat.block_size
     };
-    let available = stat.blocks_avail.saturating_mul(unit);
-    available < NEARLY_FULL_BYTES || (stat.inodes > 0 && stat.inodes_avail == 0)
+    stat.blocks_avail.saturating_mul(unit)
 }
 
 #[cfg(test)]

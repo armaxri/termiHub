@@ -58,7 +58,7 @@ vi.mock("@/services/networkApi", () => {
     networkHttpMonitorList: vi.fn(() => Promise.resolve([])),
     onHttpMonitorCheck: vi.fn(onEvent),
     onHttpMonitorChanged: vi.fn(() => Promise.resolve(() => {})),
-    networkOpenPorts: vi.fn(() => Promise.resolve([])),
+    networkOpenPorts: vi.fn(() => Promise.resolve({ ports: [], partial: null })),
   };
 });
 

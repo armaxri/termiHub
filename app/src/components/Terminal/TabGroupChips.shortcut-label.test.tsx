@@ -57,7 +57,7 @@ describe("TabGroupChips — New Tab Group shortcut label (#4374)", () => {
   it("shows Cmd on macOS", async () => {
     setUserAgent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)");
     await render();
-    expect(addButton()?.getAttribute("aria-label")).toBe("New tab group (Cmd+Shift+T)");
+    expect(addButton()?.getAttribute("aria-label")).toBe("New tab group (Shift+Cmd+T)");
   });
 
   it("shows the user's customised binding", async () => {

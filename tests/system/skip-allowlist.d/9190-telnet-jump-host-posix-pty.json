@@ -1,0 +1,7 @@
+{
+  "reason": "^the telnet jump-host test's in-test telnet server needs a POSIX pty$",
+  "nodeid": "test_telnet_jump_host\\.py",
+  "lanes": ["bulk-windows"],
+  "why": "TELNET-JUMP-01 and TELNET-JUMP-02 (#9190): on the Windows native sshd lane the bastion is this computer, and the loopback telnet server it reaches runs its shell on a POSIX pseudo-terminal; they are graded on the Linux (Docker bastion + telnet container) and macOS (native bastion + loopback server) lanes",
+  "max_skips": { "bulk-windows": 2 }
+}

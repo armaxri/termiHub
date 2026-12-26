@@ -118,7 +118,23 @@ export function PaletteOptionTrail({
     case "broadcast-pick":
       return <PaletteTrail kind="Broadcast" />;
     case "workspace":
-      return <PaletteTrail kind="Workspace" />;
+      // Alt+Enter opens it in a new window, keeping the open tabs (#9152).
+      return (
+        <PaletteTrail
+          kind="Workspace"
+          accelerator={
+            anotherId ? (
+              <span
+                id={anotherId}
+                className="command-palette__accelerator command-palette__another"
+                data-testid={`command-palette-another-${entry.key}`}
+              >
+                {tf("workspace.palette.newWindow", { key: NEW_SESSION_KEY })}
+              </span>
+            ) : null
+          }
+        />
+      );
     case "setting":
       return <PaletteTrail target={entry.page} kind="Setting" />;
     case "tab":
