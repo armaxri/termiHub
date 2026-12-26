@@ -934,6 +934,10 @@ Double-click a file in the file browser (or right-click > Edit) to open it in a 
 - **Save a copy…** in the toolbar writes your current text, unsaved changes included, to another
   file: on the remote host or on this computer. The opened file stays as it is, and an existing
   file is only replaced after you confirm.
+- **Revert to saved** in the editor's right-click menu and the command palette throws away your
+  unsaved edits and loads the saved file again, in the same tab. Ctrl+Z / Cmd+Z brings the edits
+  back. It is off while there is nothing to revert, while a remote file's connection is down, and
+  for a new file that was never saved.
 
 When the open file changes outside the editor, a clean buffer shows the new text. With unsaved
 edits, a banner says the file changed **on disk** (or **on** the host, for a remote file) and keeps

@@ -714,6 +714,8 @@ only inside a file editor, so a focused terminal keeps
 <kbd>Ctrl</kbd>+<kbd>S</kbd>, <kbd>Ctrl</kbd>+<kbd>F</kbd>,
 <kbd>Ctrl</kbd>+<kbd>H</kbd> and <kbd>Ctrl</kbd>+<kbd>G</kbd> for its programs.
 On macOS the <kbd>Alt</kbd> key is <kbd>Option</kbd>.
+**Revert to saved** has no key by default, so it cannot discard edits by
+accident; bind one in Settings if you want it.
 
 | Action          | macOS                                      | Windows / Linux              |
 | --------------- | ------------------------------------------ | ---------------------------- |
@@ -721,6 +723,7 @@ On macOS the <kbd>Alt</kbd> key is <kbd>Option</kbd>.
 | Find in file    | <kbd>Cmd</kbd>+<kbd>F</kbd>                | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
 | Replace in file | <kbd>Cmd</kbd>+<kbd>Alt</kbd>+<kbd>F</kbd> | <kbd>Ctrl</kbd>+<kbd>H</kbd> |
 | Go to line…     | <kbd>Ctrl</kbd>+<kbd>G</kbd>               | <kbd>Ctrl</kbd>+<kbd>G</kbd> |
+| Revert to saved | Not set                                    | Not set                      |
 
 Monaco's own command palette and right-click menu are off, so the app's palette
 and menu are the only ones; <kbd>F1</kbd> in the editor shows the keyboard

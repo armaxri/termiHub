@@ -54,6 +54,7 @@ import { quitApp } from "@/services/quitApp";
 import { isMac } from "@/utils/platform";
 import {
   EDITOR_COMMAND_ACTIONS,
+  activeRevertUnavailableReason,
   hasActiveEditor,
   runOnActiveEditor,
 } from "@/services/editorCommands";
@@ -563,16 +564,28 @@ const SERIAL_LINE_COMMANDS: Record<string, ContextCommand> = {
  * The file editor's commands (#8666): listed while a file editor tab is active,
  * run on its editor, the same as the editor's keys and context menu.
  */
-const EDITOR_COMMANDS: Record<string, ContextCommand> = Object.fromEntries(
-  EDITOR_COMMAND_ACTIONS.map((action) => [
-    action,
-    {
-      isShown: hasActiveEditor,
-      isAvailable: hasActiveEditor,
-      run: () => runOnActiveEditor(action),
+const EDITOR_COMMANDS: Record<string, ContextCommand> = {
+  ...Object.fromEntries(
+    EDITOR_COMMAND_ACTIONS.map((action) => [
+      action,
+      {
+        isShown: hasActiveEditor,
+        isAvailable: hasActiveEditor,
+        run: () => runOnActiveEditor(action),
+      },
+    ])
+  ),
+  // Revert to saved (#9233) runs only while the editor has unsaved edits and
+  // can read its file; its palette row says why not.
+  "editor-revert": {
+    isShown: hasActiveEditor,
+    isAvailable: () => activeRevertUnavailableReason() === null,
+    run: () => runOnActiveEditor("editor-revert"),
+    get unavailableReason() {
+      return activeRevertUnavailableReason() ?? undefined;
     },
-  ])
-);
+  },
+};
 
 /**
  * Registry of context-bound commands, keyed by keybinding action id. Consumed by

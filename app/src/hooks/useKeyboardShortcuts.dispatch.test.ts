@@ -146,6 +146,7 @@ const NOT_DISPATCHED: Record<string, string> = {
   "editor-find": "matched by the focused file editor (#8666)",
   "editor-replace": "matched by the focused file editor (#8666)",
   "editor-go-to-line": "matched by the focused file editor (#8666)",
+  "editor-revert": "matched by the focused file editor (#9233)",
 };
 
 /**

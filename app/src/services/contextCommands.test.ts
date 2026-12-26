@@ -141,6 +141,8 @@ describe("CONTEXT_COMMANDS registry", () => {
         "editor-find",
         "editor-replace",
         "editor-go-to-line",
+        // #9233
+        "editor-revert",
         ...Array.from({ length: 9 }, (_, i) => `switch-to-tab-${i + 1}`),
       ].sort()
     );

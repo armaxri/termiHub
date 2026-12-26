@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import {
   ClipboardPaste,
+  History,
   Copy,
   ListOrdered,
   Replace,
@@ -60,7 +61,7 @@ function reportPasteFailure(err: unknown): void {
 /**
  * The right-click menu of the file editor (#8666), in place of Monaco's own:
  * Cut / Copy (with a selection), Paste, Select all, then Find…, Replace…, Go
- * to line… and Save. The app's menu, the same as the terminal's, so every
+ * to line…, Save and Revert to saved (#9233, off without unsaved edits). The app's menu, the same as the terminal's, so every
  * surface has one look, and Monaco's "Command Palette" item is gone with it.
  * Each row shows its current key and follows a rebinding.
  */
@@ -76,6 +77,7 @@ export function EditorContextMenu({
   // Inside the zoom overlay the menu portals into the dialog (#1868).
   const portalContainer = useModalPortalContainer();
   const [hasSelection, setHasSelection] = useState(false);
+  const [revertOffReason, setRevertOffReason] = useState<string | null>(null);
 
   const withEditor = (action: (editor: monaco.editor.IStandaloneCodeEditor) => void) => () => {
     afterClose.defer(() => {
@@ -97,6 +99,7 @@ export function EditorContextMenu({
           if (!open) return;
           const editor = getEditor();
           setHasSelection(!!editor && editorSelectionText(editor) !== "");
+          setRevertOffReason(getTarget()?.revertUnavailableReason() ?? null);
         }}
       >
         <ContextMenuTrigger asChild>
@@ -183,6 +186,16 @@ export function EditorContextMenu({
             data-testid="editor-context-save"
           >
             {actionLabel("editor-save")}
+          </MenuItem>
+          <MenuItem
+            icon={<History size={ICON_SIZE.sm} />}
+            shortcut={getActionAccelerator("editor-revert")}
+            disabled={revertOffReason !== null}
+            description={revertOffReason ?? undefined}
+            onSelect={command("editor-revert")}
+            data-testid="editor-context-revert"
+          >
+            {actionLabel("editor-revert")}
           </MenuItem>
         </ContextMenuContent>
       </ContextMenuRoot>
