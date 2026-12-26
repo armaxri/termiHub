@@ -137,6 +137,7 @@ function renderBoth(p: InstalledPlugin, offReason?: string) {
           onDisable={noop}
           onCheckUpdate={noop}
           onUninstall={noop}
+          onOpenSettings={noop}
         />
       )
     )

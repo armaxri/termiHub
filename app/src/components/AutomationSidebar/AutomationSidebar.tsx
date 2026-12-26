@@ -20,7 +20,7 @@ import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
 import { useInlineRename } from "@/hooks/useInlineRename";
 import { useSiblingNames } from "@/hooks/useSiblingNames";
 
-import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
+import { scrollIntoViewRespectingMotion } from "@/utils/reduceMotion";
 import { useJustSavedRow } from "@/hooks/useJustSavedRow";
 import { t, tf } from "@/i18n/catalog";
 import type { Automation } from "@/types/generated/Automation";
@@ -161,7 +161,6 @@ export function AutomationSidebar() {
   const justSaved = useJustSavedRow(useAutomationSections((s) => s.saved));
   const scrolledSeq = useRef(0);
   const listRef = useRef<HTMLDivElement>(null);
-  const reducedMotion = usePrefersReducedMotion();
 
   // One that starts to wait is in view: somebody has to do something there.
   const waitingIds = [...running]
@@ -320,8 +319,8 @@ export function AutomationSidebar() {
     const row = rowByTestId(listRef.current, rowTestId);
     if (!(row instanceof HTMLElement)) return;
     scrolledSeq.current = justSaved.seq;
-    row.scrollIntoView?.({ block: "nearest", behavior: reducedMotion ? "auto" : "smooth" });
-  }, [justSaved, filtered, reducedMotion]);
+    scrollIntoViewRespectingMotion(row, { block: "nearest" });
+  }, [justSaved, filtered]);
 
   // Roving-tabindex keyboard navigation over the filtered list, matching the
   // other management sidebars. Enter opens the editor, like a double-click:

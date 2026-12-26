@@ -19,10 +19,15 @@ import {
 import { settingsAskBeforeClose, type TabCloseTrigger } from "@/utils/closeConfirm";
 import type { ProbedActivity } from "@/utils/foregroundProbe";
 import type { TerminalTab } from "@/types/terminal";
+import { currentWorkflowRunView } from "@/store/workflowRunBridge";
+import { runningAutomationsOnTabs } from "@/utils/automationTabBadge";
+import type { MacroPlaybackState } from "@/store/appStore";
 
 /** What closing a set of tabs at once would lose (see {@link assessTabsLoss}). */
 export interface BulkCloseAssessment {
   liveCount: number;
+  /** Automations running in the tabs, which the close stops (#9028). */
+  automationCount: number;
   runningCount: number;
   dirtyCount: number;
   prompt: boolean;
@@ -32,6 +37,10 @@ export interface BulkCloseAssessment {
 export interface BulkCloseMaps {
   terminalSpawnErrors: Record<string, string>;
   editorDirtyTabs: Readonly<Record<string, boolean>>;
+  /** Whether another window took the session over (#9027); see `CloseSessionMaps`. */
+  isSessionWindowEvicted?: (sessionId: string | null | undefined) => boolean;
+  /** The playback of typed keys, whose terminals count as running an automation (#9028). */
+  macroPlayback?: MacroPlaybackState | null;
 }
 
 /**
@@ -47,12 +56,15 @@ export interface BulkCloseMaps {
  * probe's answers for tabs whose marks cannot tell (#6804). A tab counts by
  * the one close rule (`tabSessionLiveness`, #8643): a connect still running
  * and a direct link reconnecting end nothing, an agent session reconnecting
- * counts as live with an unknown activity.
+ * counts as live with an unknown activity, and a session another termiHub or
+ * window took over keeps running there and is not counted (#9027).
+ * `automationCount` counts the automations running in the tabs (#9028); any
+ * of them prompts.
  */
 export function assessTabsLoss(
   tabs: TerminalTab[],
   trigger: TabCloseTrigger,
-  { terminalSpawnErrors, editorDirtyTabs }: BulkCloseMaps,
+  { terminalSpawnErrors, editorDirtyTabs, isSessionWindowEvicted, macroPlayback }: BulkCloseMaps,
   probed?: ProbedActivity
 ): BulkCloseAssessment {
   const sessions = currentSessionView();
@@ -60,8 +72,10 @@ export function assessTabsLoss(
     // Region-only exited map (#2625), read synchronously in an imperative handler.
     terminalExitedTabs: effectiveExitedMap(sessions),
     terminalSpawnErrors,
-    // Connecting and reconnecting tabs count by the one close rule (#8643).
+    // Connecting, reconnecting and taken-over tabs count by the one close
+    // rule (#8643, #9027).
     sessions,
+    isSessionWindowEvicted,
   };
   const settings = currentSettingsView();
   let liveCount = 0;
@@ -76,12 +90,25 @@ export function assessTabsLoss(
     if (settingsAskBeforeClose(settings, trigger, activity)) confirmLive = true;
   }
   const dirtyCount = dirtyEditorTabs(tabs, editorDirtyTabs).length;
-  return { liveCount, runningCount, dirtyCount, prompt: confirmLive || dirtyCount > 0 };
+  // A run stops with its tab (#9028): that asks whatever the close-confirm
+  // choice, as a window close with a run does.
+  const automationCount = runningAutomationsOnTabs(
+    macroPlayback ?? null,
+    currentWorkflowRunView().runs,
+    tabs.map((tab) => tab.id)
+  ).length;
+  return {
+    liveCount,
+    automationCount,
+    runningCount,
+    dirtyCount,
+    prompt: confirmLive || dirtyCount > 0 || automationCount > 0,
+  };
 }
 
 /**
- * The losses of a close: "stop N running programs", "end M live sessions",
- * "discard K unsaved editors", omitting a zero count. Running programs are
+ * The losses of a close: "stop J automations", "stop N running programs",
+ * "end M live sessions", "discard K unsaved editors", omitting a zero count. Running programs are
  * counted apart from the idle sessions (#6751), so a close that stops a build
  * reads differently from one that only ends idle prompts.
  *
@@ -92,9 +119,14 @@ export function lossParts(
   liveCount: number,
   dirtyCount: number,
   runningCount = 0,
-  dirtyNames?: readonly string[]
+  dirtyNames?: readonly string[],
+  automationCount = 0
 ): string[] {
   const parts: string[] = [];
+  // As the window close says it (#9028): "stop 1 automation".
+  if (automationCount > 0) {
+    parts.push(`stop ${automationCount} automation${automationCount === 1 ? "" : "s"}`);
+  }
   const running = Math.min(runningCount, liveCount);
   const otherLive = liveCount - running;
   if (running > 0) {

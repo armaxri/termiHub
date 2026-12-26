@@ -99,6 +99,7 @@ describe("Tab — Stop automation (#5818)", () => {
     renderTab(null, vi.fn(), stopRecording);
     const at = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
     act(() => at("tab-recording-badge-t1")!.click());
+    act(() => at("tab-recording-badge-t1-action")!.click());
     expect(stopRecording).toHaveBeenCalledTimes(1);
     expect(at("tab-context-stop-recording")?.textContent).toContain("Stop recording");
     act(() => at("tab-context-stop-recording")!.click());

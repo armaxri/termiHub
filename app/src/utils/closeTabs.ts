@@ -52,7 +52,7 @@ export function closeTabsGuarded(panelId: string, tabs: readonly TerminalTab[]):
     const open = waited ? openTabIds() : null;
     const left = open ? tabs.filter((t) => open.has(t.id)) : tabs;
     if (left.length === 0) return;
-    const { liveCount, runningCount, dirtyCount, prompt } = assessBulkClose(
+    const { liveCount, runningCount, dirtyCount, automationCount, prompt } = assessBulkClose(
       [...left],
       "pointer",
       probed
@@ -68,6 +68,7 @@ export function closeTabsGuarded(panelId: string, tabs: readonly TerminalTab[]):
       liveCount,
       runningCount,
       dirtyCount,
+      ...(automationCount > 0 ? { automationCount } : {}),
       tabCount: left.length,
     });
   });

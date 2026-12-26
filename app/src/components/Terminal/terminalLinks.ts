@@ -39,6 +39,7 @@ import {
   formatFileTarget,
   openTerminalFileTarget,
   osc8LinkAllowed,
+  statPathKind,
 } from "./terminalPathLinks";
 import type { PathLinkContext, TerminalFileTarget } from "./terminalPathMatch";
 
@@ -155,9 +156,47 @@ export function isLinkOpenClick(event: MouseEvent | undefined): boolean {
   return isMac() ? event.metaKey : event.ctrlKey;
 }
 
-/** The hover tooltip of a terminal link: its real target and how to open it. */
-export function linkHoverTitle(uri: string): string {
-  return `${uri} · ${linkOpenModifierLabel()}+click to open`;
+/**
+ * Where a Cmd/Ctrl+click on a terminal link takes the user (#9036): a web
+ * link to the browser (a `mailto:` link to the mail app), a file to
+ * termiHub's editor, a folder to the File Browser sidebar.
+ */
+export type LinkDestination = "browser" | "mail" | "editor" | "fileBrowser";
+
+/** The hover wording per destination. */
+const DESTINATION_ACTION: Record<LinkDestination, string> = {
+  browser: "open in browser",
+  mail: "open in mail app",
+  editor: "open in editor",
+  fileBrowser: "show in file browser",
+};
+
+/**
+ * The hover tooltip of a terminal link: its real target, the key that opens
+ * it and where it opens (#9036), for example
+ * `/src/a.ts:12 · Cmd+click to open in editor`. Without a `destination`
+ * (a file link whose kind is not known yet) it only says "to open".
+ */
+export function linkHoverTitle(uri: string, destination?: LinkDestination): string {
+  const action = destination ? DESTINATION_ACTION[destination] : "open";
+  return `${uri} · ${linkOpenModifierLabel()}+click to ${action}`;
+}
+
+/**
+ * Where a Cmd/Ctrl+click on a web link goes: the mail app for `mailto:`, the
+ * browser for http(s); `undefined` for any other scheme, which never opens.
+ */
+function webLinkDestination(uri: string): LinkDestination | undefined {
+  if (/^mailto:/i.test(uri)) return "mail";
+  if (/^https?:/i.test(uri)) return "browser";
+  return undefined;
+}
+
+/** Where a Cmd/Ctrl+click on a file link of `kind` goes; `undefined` while the kind is unknown. */
+function fileLinkDestination(kind: TerminalFileTarget["kind"]): LinkDestination | undefined {
+  if (kind === "dir") return "fileBrowser";
+  if (kind === "file") return "editor";
+  return undefined;
 }
 
 /** The link under the pointer in a terminal. */
@@ -192,13 +231,38 @@ export function clearHoveredTerminalLink(tabId: string): void {
   hoveredLinks.delete(tabId);
 }
 
+/** The link whose tooltip each terminal shows, so a late stat cannot title a link left since. */
+const titledLinks = new WeakMap<XTerm, HoveredTerminalLink>();
+
 function showLinkHover(term: XTerm, tabId: string | undefined, link: HoveredTerminalLink): void {
-  const shown = link.file ? formatFileTarget(link.file) : link.uri;
-  if (term.element) term.element.title = linkHoverTitle(shown);
+  titledLinks.set(term, link);
   if (tabId !== undefined) rememberHoveredTerminalLink(tabId, link);
+  const file = link.file;
+  if (!file) {
+    if (term.element) term.element.title = linkHoverTitle(link.uri, webLinkDestination(link.uri));
+    return;
+  }
+  const shown = formatFileTarget(file);
+  const known = fileLinkDestination(file.kind);
+  if (known) {
+    if (term.element) term.element.title = linkHoverTitle(shown, known);
+    return;
+  }
+  // An OSC 8 `file://` link is not stat'ed when it is made: look first, so the
+  // tooltip says whether the click opens the editor or the File Browser. Until
+  // then no tooltip, rather than an earlier link's.
+  term.element?.removeAttribute("title");
+  void statPathKind(file.path, file.session).then((kind) => {
+    if (titledLinks.get(term) !== link || !term.element) return;
+    term.element.title = linkHoverTitle(
+      shown,
+      kind === "missing" ? undefined : fileLinkDestination(kind)
+    );
+  });
 }
 
 function hideLinkHover(term: XTerm, tabId: string | undefined): void {
+  titledLinks.delete(term);
   if (term.element) term.element.removeAttribute("title");
   if (tabId !== undefined) hoveredLinks.delete(tabId);
 }

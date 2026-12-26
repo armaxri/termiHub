@@ -267,11 +267,13 @@ describe("the host", () => {
   });
 });
 
-it("the tab's badge names itself and stops on a click", async () => {
+it("the tab's badge names itself and stops from its menu (#9033)", async () => {
   const onStop = vi.fn();
   await act(async () => root.render(withTooltip(<TabRecordingBadge tabId="a" onStop={onStop} />)));
   const badge = query("tab-recording-badge-a")!;
   expect(badge.getAttribute("aria-label")).toBe("Recording what you type here");
   click("tab-recording-badge-a");
+  expect(onStop).not.toHaveBeenCalled();
+  click("tab-recording-badge-a-action");
   expect(onStop).toHaveBeenCalledTimes(1);
 });

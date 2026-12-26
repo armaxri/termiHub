@@ -21,41 +21,7 @@
   flex-shrink: 0;
 }
 
-.imported-tab-confirm__details {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-xs);
-  max-width: 520px;
-  width: 100%;
-  margin: 0;
-}
-
-/* Label, then its value, both left-aligned (#8466): prose in body text, only a
-   command in monospace. Values wrap at spaces and at a token's joints
-   (BreakableToken), never inside a word. */
-.imported-tab-confirm__row {
-  display: grid;
-  grid-template-columns: minmax(4.5em, max-content) minmax(0, 1fr);
-  align-items: baseline;
-  gap: var(--spacing-md);
-  padding: var(--spacing-xs) var(--spacing-sm);
-  border-radius: var(--radius-sm);
-  background-color: var(--bg-secondary);
-}
-
-.imported-tab-confirm__row dt {
-  color: var(--text-secondary);
-  white-space: nowrap;
-  text-align: left;
-}
-
-.imported-tab-confirm__row dd {
-  margin: 0;
-  min-width: 0;
-  text-align: left;
-  overflow-wrap: break-word;
-}
-
+/* The details list is the shared DetailsList (ui/DetailsList.css, #9020). */
 .imported-tab-confirm__type {
   display: inline-flex;
   align-items: center;

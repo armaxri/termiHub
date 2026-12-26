@@ -75,6 +75,13 @@ const { splitActivePanel } = vi.hoisted(() => ({
 }));
 vi.mock("@/services/panelFocus", () => ({ splitActivePanel }));
 
+// The panel's split check (#9034): each test says which directions it refuses.
+const refused = vi.hoisted(() => ({ reasons: {} as Record<string, string | null> }));
+vi.mock("./usePanelSplitRefusal", () => ({
+  usePanelSplitRefusal: (_panelId: string | null | undefined, direction: string) =>
+    refused.reasons[direction] ?? null,
+}));
+
 const TAB: TerminalTab = {
   id: "t1",
   sessionId: "sess-1",
@@ -152,6 +159,7 @@ function Harness({ tabId = "t1", panelId }: { tabId?: string; panelId?: string }
 beforeEach(() => {
   vi.clearAllMocks();
   settings = {};
+  refused.reasons = {};
   windows = false;
   clearOverrides();
   container = document.createElement("div");
@@ -328,6 +336,21 @@ describe("TerminalContextMenu", () => {
     rightClick(q("term")!);
     select("terminal-context-split-down");
     expect(splitActivePanel).toHaveBeenLastCalledWith("vertical");
+  });
+
+  it("disables Split right with its reason on a panel too narrow to split right (#9034)", () => {
+    refused.reasons = { horizontal: "This panel is too narrow to split right" };
+    act(() => root.render(<Harness panelId="p1" />));
+    rightClick(q("term")!);
+
+    const right = q("terminal-context-split-right")!;
+    expect(right.getAttribute("data-disabled")).not.toBeNull();
+    expect(right.textContent).toContain("This panel is too narrow to split right");
+    const down = q("terminal-context-split-down")!;
+    expect(down.getAttribute("data-disabled")).toBeNull();
+
+    select("terminal-context-split-right");
+    expect(splitActivePanel).not.toHaveBeenCalled();
   });
 
   it("offers Maximize panel, with its key, maximizing this tab (#8864)", () => {

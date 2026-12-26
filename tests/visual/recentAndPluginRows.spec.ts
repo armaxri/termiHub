@@ -275,3 +275,41 @@ test("plugins: the page says the row's state with the row's mark (#8227)", async
     await page.screenshot({ path: join(DIR, `plugins--state-detail--${word.toLowerCase()}.png`) });
   }
 });
+
+test("plugins: a blocked, failed or crashed row says why under it at rest (#9055)", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 800, height: 600 });
+  await boot(page, { installedPlugins: true }, "plugins", "dark");
+  await sizeSidebarToMin(page);
+  const line = (pid: string) => page.locator(id(`plugin-reason-${pid}`));
+  // The shared reason line of agents, services and monitors, each with the
+  // step that fixes it: the switch for a blocked one, Retry for a crash, and
+  // the detail panel for a manifest no retry can mend.
+  const expected = [
+    [
+      INSTALLED_PLUGIN_IDS.nativeWaiting,
+      "warning",
+      "openSettings",
+      /Native plugins are switched off/,
+    ],
+    [INSTALLED_PLUGIN_IDS.frontendWaiting, "warning", "openSettings", /Frontend \(JavaScript\)/],
+    [INSTALLED_PLUGIN_IDS.disabled, "error", "retry", /Switched off after 3 crashes/],
+    [INSTALLED_PLUGIN_IDS.invalid, "error", "details", /unknown permission/],
+  ] as const;
+  for (const [pid, tone, step, text] of expected) {
+    await expect(line(pid)).toBeVisible();
+    await expect(line(pid)).toHaveAttribute("data-state", tone);
+    await expect(line(pid)).toHaveText(text);
+    await expect(page.locator(id(`plugin-reason-step-${step}-${pid}`))).toBeVisible();
+    // Under its own row, not beside it.
+    const row = await page.locator(id(`plugin-row-${pid}`)).boundingBox();
+    const box = await line(pid).boundingBox();
+    expect(box!.y).toBeGreaterThanOrEqual(row!.y + row!.height - 1);
+  }
+  // A plugin that is on stays one line.
+  await expect(line(INSTALLED_PLUGIN_IDS.active)).toHaveCount(0);
+  await page.mouse.move(799, 599);
+  await settle(page);
+  await page.locator(id("sidebar")).screenshot({ path: join(DIR, "plugins--reason-lines.png") });
+});

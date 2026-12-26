@@ -8,6 +8,11 @@
  */
 export type UntrustedImportedTab = { 
 /**
+ * Id of the workspace the tab belongs to, as stored here (#8984): what
+ * the import notice's Review opens, since a name can repeat.
+ */
+workspaceId: string, 
+/**
  * Name of the workspace the tab belongs to.
  */
 workspaceName: string, 

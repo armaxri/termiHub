@@ -590,6 +590,20 @@ export type SessionCloseConfirmRequest =
        * dialog says closing ends it there.
        */
       agentReconnecting?: boolean;
+      /**
+       * The automation running in the tab, which the close stops (#9028):
+       * `“Deploy” (step 2 of 5)`. A running automation asks whatever the
+       * close-confirm choice, as a window close with a run does.
+       */
+      automation?: string;
+      /**
+       * What happens to the tab's session when closing it ends nothing
+       * (#9027, #9028); the confirm is then about the automation only.
+       * `background`: a background session detaches; `desktop` / `window`:
+       * another termiHub or window controls it and it keeps running there;
+       * `none`: there is no session to end. Absent: closing ends a session.
+       */
+      keeps?: "background" | "desktop" | "window" | "none";
     }
   | {
       kind: "panel";
@@ -606,6 +620,8 @@ export type SessionCloseConfirmRequest =
       mergeInto?: { panelId: string; place: string };
       /** Editor tabs in the panel with unsaved changes that would be discarded. */
       dirtyCount: number;
+      /** Automations running in the closing tabs, which the close stops (#9028). */
+      automationCount?: number;
     }
   | {
       /** Several tabs of one panel: Close others / Close tabs to the right (#6161). */
@@ -618,6 +634,8 @@ export type SessionCloseConfirmRequest =
       tabCount: number;
       /** Editor tabs among them with unsaved changes that would be discarded. */
       dirtyCount: number;
+      /** Automations running in the closing tabs, which the close stops (#9028). */
+      automationCount?: number;
     }
   | {
       kind: "group";
@@ -629,6 +647,8 @@ export type SessionCloseConfirmRequest =
       runningCount?: number;
       /** Editor tabs in the group with unsaved changes that would be discarded. */
       dirtyCount: number;
+      /** Automations running in the closing tabs, which the close stops (#9028). */
+      automationCount?: number;
       trigger?: "pointer" | "shortcut";
       /**
        * The neighbouring group the tabs can move into instead (#8363), as a
@@ -651,6 +671,8 @@ export type SessionCloseConfirmRequest =
       runningCount?: number;
       /** Editor tabs in those groups with unsaved changes that would be discarded. */
       dirtyCount: number;
+      /** Automations running in the closing tabs, which the close stops (#9028). */
+      automationCount?: number;
     };
 
 /*

@@ -17,8 +17,11 @@ from typing import Any, Callable, Optional
 from .base import HarnessMixin
 from .lookups import iter_tabs
 
-#: The hover title's tail; the key is "Cmd" on macOS and "Ctrl" elsewhere.
-LINK_TITLE_TAIL = "+click to open"
+#: The hover title's tail for a file, which opens in the editor (#9036); the
+#: key before it is "Cmd" on macOS and "Ctrl" elsewhere.
+LINK_TITLE_EDITOR = "+click to open in editor"
+#: The hover title's tail for a folder, which opens in the File Browser (#9036).
+LINK_TITLE_FILE_BROWSER = "+click to show in file browser"
 
 #: How long a path that must *not* become a link is watched (s): the existence
 #: check behind a path link is a throttled stat, well under this.

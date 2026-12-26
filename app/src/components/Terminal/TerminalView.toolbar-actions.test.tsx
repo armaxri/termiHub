@@ -24,6 +24,7 @@ import {
   TOGGLE_SESSION_LOGGING_EVENT,
 } from "@/services/contextCommands";
 import { getAllLeaves } from "@/utils/panelTree";
+import { usePanelSizeStore } from "@/utils/panelSplitFit";
 import { useSerialLineStore } from "@/services/serialLine";
 import { installBroadcastHarness } from "@/test/broadcastHarness";
 import { layoutState, seedLayoutState } from "@/test/layoutState";
@@ -127,6 +128,7 @@ async function renderView(): Promise<void> {
 
 beforeEach(() => {
   useAppStore.setState(useAppStore.getInitialState());
+  usePanelSizeStore.setState({ sizes: {} });
   harness = installBroadcastHarness();
   probes.playback = probes.scope = null;
   container = document.createElement("div");
@@ -206,6 +208,24 @@ describe("TerminalView — split and close panel (#5172)", () => {
     expect(getAllLeaves(rootPanel)).toHaveLength(2);
     // With two panels the Close Panel action appears.
     expect(button("terminal-view-close-panel")).not.toBeNull();
+  });
+
+  it("disables Split right with a reason on a panel too narrow to split right (#9034)", async () => {
+    seed(leaf("a", [tab("t1", "a")]), "a");
+    usePanelSizeStore.getState().setSize("a", { width: 200, height: 900 });
+    await renderView();
+
+    const right = button("terminal-view-split-horizontal")!;
+    expect(right.getAttribute("aria-disabled")).toBe("true");
+    expect(right.getAttribute("aria-description")).toBe("This panel is too narrow to split right");
+    click("terminal-view-split-horizontal");
+    expect(layoutState().rootPanel.type).toBe("leaf");
+
+    // The panel is tall enough to split down.
+    const down = button("terminal-view-split-vertical")!;
+    expect(down.getAttribute("aria-disabled")).toBeNull();
+    click("terminal-view-split-vertical");
+    expect(getAllLeaves(layoutState().rootPanel)).toHaveLength(2);
   });
 
   it("closes the active panel through the unsaved-work guard", async () => {

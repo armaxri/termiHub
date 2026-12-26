@@ -388,7 +388,8 @@ function startingTabIds(state: AppState): Set<string> {
 /**
  * The one close rule (#8643) over the store's current maps, for the window
  * close rows: a direct link that is reconnecting ends nothing, an agent
- * session that is reconnecting may still run there.
+ * session that is reconnecting may still run there, and a taken-over session
+ * keeps running where it is controlled (#9027).
  */
 function windowTabLiveness(state: AppState): (tab: TerminalTab) => TabSessionLiveness {
   const sessions = currentSessionView();
@@ -396,6 +397,8 @@ function windowTabLiveness(state: AppState): (tab: TerminalTab) => TabSessionLiv
     terminalExitedTabs: effectiveExitedMap(sessions),
     terminalSpawnErrors: state.terminalSpawnErrors,
     sessions,
+    // A session another window took over keeps running there (#9027).
+    isSessionWindowEvicted: state.isSessionWindowEvicted,
   };
   return (tab) => tabSessionLiveness(tab, maps);
 }

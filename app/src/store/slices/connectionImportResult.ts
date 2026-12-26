@@ -2,7 +2,8 @@
  * The result of a connection import (#6812): a toast that says how many
  * connections landed where, with "Show" (reveal them in the Connections view)
  * and "Undo" (remove exactly what this import created, with the usual 10 s
- * window to take that back too).
+ * window to take that back too). A partial import (#9021) leads with
+ * "Retry N", which imports only the connections that failed.
  *
  * Kept out of `connectionTreeSlice` so the slice stays readable; it reaches the
  * other domains only through the functions it is handed, never `../appStore`.
@@ -85,6 +86,11 @@ export interface ImportResultToast {
   /** The connections that could not be saved (#7197); none on a full success. */
   failures?: readonly NamedFailure[];
   /**
+   * Import only the failed connections again, into the same folders (#9021).
+   * With failures it is the toast's main button, "Retry N".
+   */
+  onRetry?: () => void;
+  /**
    * The line to show instead of "Imported 12 connections into Work", for an
    * import that has more to say, such as what it skipped (#8700).
    */
@@ -105,21 +111,24 @@ export interface SavedImport {
   notes?: readonly string[];
 }
 
-/** An Undo handler that acts once, however often it is pressed. */
-function once(onUndo: () => void): () => void {
-  let undone = false;
+/** A handler that acts once, however often it is pressed. */
+function once(handler: () => void): () => void {
+  let done = false;
   return () => {
-    if (undone) return;
-    undone = true;
-    onUndo();
+    if (done) return;
+    done = true;
+    handler();
   };
 }
 
 /**
  * Raise the import result with its Show and Undo buttons. When some
  * connections could not be saved (#7197) it is one failure toast instead:
- * "Imported 9 of 12 connections into Work", which of the rest failed and why,
- * and the same Show and Undo for the 9 that were saved.
+ * "Imported 9 of 12 connections into Work", which of the rest failed and why.
+ * Its main button is "Retry 3" (#9021), because what is left to do is the 3
+ * that are missing: it imports only those, once the cause is fixed. Undo for
+ * the 9 that were saved stays as the quieter button, and Show moves to the
+ * link under the description.
  */
 export function showImportResultToast({
   count,
@@ -127,6 +136,7 @@ export function showImportResultToast({
   onShow,
   onUndo,
   failures = [],
+  onRetry,
   message,
   notes,
 }: ImportResultToast) {
@@ -134,6 +144,11 @@ export function showImportResultToast({
   const undo = { label: "Undo", onClick: once(onUndo), testId: "connection-import-result-undo" };
   if (failures.length > 0) {
     const { list, details } = failureListText(failures);
+    const retry = onRetry && {
+      label: tf("import.connections.partial.retry", { count: failures.length }),
+      onClick: once(onRetry),
+      testId: "connection-import-result-retry",
+    };
     toast.failure({
       title: tf("import.connections.partial.title", {
         saved: count,
@@ -142,8 +157,7 @@ export function showImportResultToast({
       }),
       reason: tf("import.connections.partial.reason", { count: failures.length, list }),
       details,
-      cancel: show,
-      action: undo,
+      ...(retry ? { action: retry, cancel: undo, link: show } : { action: undo, cancel: show }),
       testId: "connection-import-result-toast",
     });
     return;

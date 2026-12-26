@@ -34,14 +34,14 @@ import { showUndoToast } from "@/utils/undoableDelete";
 /**
  * Open where an import's held tabs are confirmed (#8545): the editor of the one
  * workspace that holds them, scrolled to its imported commands and
- * connections, or the workspace list when several do.
+ * connections, or the workspace list when several do. The workspace is found
+ * by the id the import gave it (#8984), so another workspace with a similar
+ * name is never opened instead.
  */
 export function reviewHeldImports(target: ImportReviewTarget): void {
   const { workspaces, openWorkspaceEditorTab } = useAppStore.getState();
   const workspace =
-    target.kind === "workspace"
-      ? workspaces.find((w) => w.name === target.workspaceName)
-      : undefined;
+    target.kind === "workspace" ? workspaces.find((w) => w.id === target.workspaceId) : undefined;
   if (workspace) {
     openWorkspaceEditorTab(workspace.id, { field: "importedItems", nonce: clock.now() });
   } else {

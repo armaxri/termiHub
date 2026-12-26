@@ -1,0 +1,42 @@
+/* A placeholder tab's label / value details (#8466, #9020): the
+   changed-connection prompt, the agent-error tab and the deleted-connection
+   tab. Label, then its value, both left-aligned: prose in body text, only a
+   command in monospace. Values wrap at spaces and at a token's joints
+   (BreakableToken), never inside a word. */
+.ui-details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  max-width: 520px;
+  width: 100%;
+  margin: 0;
+  font-family: var(--font-family);
+}
+
+.ui-details__row {
+  display: grid;
+  grid-template-columns: minmax(4.5em, max-content) minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--spacing-md);
+  padding: var(--spacing-xs) var(--spacing-sm);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-secondary);
+}
+
+.ui-details__row dt {
+  color: var(--text-secondary);
+  white-space: nowrap;
+  text-align: left;
+}
+
+.ui-details__row dd {
+  margin: 0;
+  min-width: 0;
+  color: var(--text-primary);
+  text-align: left;
+  overflow-wrap: break-word;
+}
+
+.ui-details__row dd.ui-details__value--error {
+  color: var(--color-error);
+}

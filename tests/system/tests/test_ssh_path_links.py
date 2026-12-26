@@ -9,10 +9,11 @@ verb moves the pointer to a printed path like a user's mouse and Cmd+clicks
 
 * both file paths become links under the pointer: the terminal's hover title
   names the remote path (the relative one resolved against the reported
-  folder) and the key that opens it;
+  folder), the key that opens it and that it opens in the editor (#9036);
 * clicking the relative path opens a remote editor tab on that file through
   the SSH session, with the cursor on its line and column;
-* clicking the folder path shows that folder in the file browser;
+* the folder path's hover title says it shows in the file browser, and
+  clicking it shows that folder there;
 * right-clicking a hovered file path offers **Reveal in file browser**, which
   shows the folder holding it.
 
@@ -43,7 +44,12 @@ from termihub_harness import (
     TerminalUi,
     unique_name,
 )
-from termihub_harness.ui.terminal_links import LINK_TITLE_TAIL, MENU_COPY_PATH, MENU_REVEAL
+from termihub_harness.ui.terminal_links import (
+    LINK_TITLE_EDITOR,
+    LINK_TITLE_FILE_BROWSER,
+    MENU_COPY_PATH,
+    MENU_REVEAL,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -127,11 +133,11 @@ class TestSshPathLinks(
         y, col, printed = cells["ABS"]
         target, _, how = self.hover_link(self.tab_id, y, col).partition(" · ")
         assert _norm(target) == _norm(printed), (target, printed)
-        assert how.endswith(LINK_TITLE_TAIL), how
+        assert how.endswith(LINK_TITLE_EDITOR), how
         y, col, _ = cells["REL"]
         target, _, how = self.hover_link(self.tab_id, y, col).partition(" · ")
         assert _norm(target).endswith(self._remote(REL_LINK)), target
-        assert how.endswith(LINK_TITLE_TAIL), how
+        assert how.endswith(LINK_TITLE_EDITOR), how
 
     def test_click_opens_a_remote_editor_at_the_line(self):
         cells = self._print_paths()
@@ -151,7 +157,8 @@ class TestSshPathLinks(
         self.connect_sftp_browser()
         cells = self._print_paths()
         y, col, _ = cells["DIR"]
-        self.hover_link(self.tab_id, y, col)
+        title = self.hover_link(self.tab_id, y, col)
+        assert title.endswith(LINK_TITLE_FILE_BROWSER), title
         self.link_click(self.tab_id, y, col)
         self.wait(
             lambda: _norm(self.file_browser_path()).rstrip("/").endswith(self._remote("src/sub")),

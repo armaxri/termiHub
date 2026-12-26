@@ -1,6 +1,6 @@
 /**
  * A logging tab is marked whether or not it is shown (#8817), with the same
- * shared badge as recording: a pointer click stops it, and the tab's context
+ * shared badge as recording: a click opens its menu with the stop, and the tab's context
  * menu offers "Stop logging output" for the keyboard.
  */
 import { describe, it, expect, afterEach, vi } from "vitest";
@@ -79,9 +79,13 @@ describe("Tab — logging mark (#8817)", () => {
     expect(badge()).toBeNull();
   });
 
-  it("stops logging on a click, without activating the tab", () => {
+  it("stops logging only from the badge's menu (#9033)", () => {
     const onStop = renderTab({ path: "/logs/sessions/bash-1.log" });
     act(() => badge()!.click());
+    expect(onStop).not.toHaveBeenCalled();
+    act(() =>
+      document.querySelector<HTMLElement>('[data-testid="tab-logging-badge-t1-action"]')!.click()
+    );
     expect(onStop).toHaveBeenCalledTimes(1);
   });
 

@@ -159,6 +159,7 @@ import { holdTypedGraphicalSecret } from "@/utils/graphicalSecret";
 import { holdGraphicalSecretUntilConnected } from "@/utils/graphicalSecretOnceConnected";
 import { partitionConnectionTypes } from "@/utils/pluginConnectionTypes";
 import { isWindows } from "@/utils/platform";
+import { scrollIntoViewRespectingMotion } from "@/utils/reduceMotion";
 import "./ConnectionEditor.css";
 import { errorMessage } from "@/utils/errorMessage";
 import { connectFailureTitle } from "@/utils/failureTitles";
@@ -1207,7 +1208,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       }
       const target = selector ? root.querySelector<HTMLElement>(selector) : null;
       if (target) {
-        target.scrollIntoView({ block: "center", behavior: "smooth" });
+        scrollIntoViewRespectingMotion(target, { block: "center" });
         target.focus();
       }
     });
