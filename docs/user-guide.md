@@ -749,7 +749,8 @@ Open the **Workspaces** view in the Activity Bar.
   reads "name · changed" and the workspace's row is marked **Active · changed**; **Update
   "name"** is also in the status-bar item's menu. While the open tabs match the saved
   workspace, Update is disabled ("Matches the saved workspace"). Settings tabs are never saved
-  in a workspace, so they do not count as a change.
+  in a workspace, so they do not count as a change. With no tab open, **Save current layout**
+  is disabled ("Open a tab first: an empty layout has nothing to launch").
 - **New workspace** opens the workspace editor: name and description, its tab groups (add,
   rename, remove), and a layout designer where you split panels right or down,
   set their sizes and add saved or inline connections to each panel. **Workspace settings**
@@ -762,6 +763,14 @@ Open the **Workspaces** view in the Activity Bar.
   lists what would be lost ([What a close loses](#what-a-close-loses)), offers **Save all and
   launch** when editors hold unsaved changes, and **Save layout first…** to keep the current
   layout as a workspace before launching. Right-click also offers Edit, Duplicate and Delete.
+- **Open in new window** (right-click, or **Alt+Enter** on a workspace in the command palette)
+  opens the workspace in a new window and keeps the open tabs and their sessions running. The
+  launch confirm offers it too; while live sessions would end it is the main choice, and
+  **Launch** beside it replaces the open tabs.
+- On the **active** workspace's row, double-click, Enter and the first menu item are **Show
+  tabs**: they bring its window to the front instead of launching it again. Once its tabs differ
+  from the saved workspace, **Revert to saved…** reopens it as saved, after a confirm that says
+  how many sessions end.
 - **Import and export** workspaces as JSON files under **Settings → Import & migration →
   Import / export workspaces**; **Import or export…** in the toolbar's **⋯** menu opens it.
   **Export workspaces…** lists every workspace, all ticked; untick the ones to leave out.
