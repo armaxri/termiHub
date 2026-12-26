@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
 import type { AutomationRun } from "@/types/generated/AutomationRun";
 import type { ScheduleRunResult, ScheduleView } from "@/types/schedule";
-import { lastHistorySummary, mergeHistory, scheduleGaps, schedulesOfRuns } from "./historyEntries";
+import {
+  gapOutcome,
+  historyOutcomeCounts,
+  lastHistorySummary,
+  mergeHistory,
+  newestUnseenFailure,
+  runOutcome,
+  runUnseen,
+  scheduleGaps,
+  schedulesOfRuns,
+} from "./historyEntries";
 
 const at = (hour: number) => `2026-10-01T${String(hour).padStart(2, "0")}:00:00Z`;
 const run = (id: string, hour: number) =>
@@ -151,6 +161,79 @@ describe("the closed History's summary (#6431)", () => {
     it("counts only what failed after the History was last open", () => {
       expect(lastHistorySummary([completed, failed], failedToStart, now, at(2))?.failed).toBe(1);
       expect(lastHistorySummary([completed, failed], failedToStart, now, at(4))?.failed).toBe(0);
+    });
+  });
+});
+
+describe("the History by outcome (#9308)", () => {
+  const ended = (id: string, hour: number, overrides: Partial<AutomationRun>) =>
+    ({ ...run(id, hour), status: "completed", ...overrides }) as AutomationRun;
+  const ok = ended("ok", 9, {});
+  const failedRun = ended("failed", 8, { status: "failed" });
+  const tolerated = ended("tolerated", 7, { continuedFailures: 1 });
+  const stopped = ended("stopped", 6, { status: "cancelled" });
+  const gapsOf = (...history: ScheduleRunResult[]) =>
+    scheduleGaps([schedule("s1", history)], names);
+
+  it("files failed and warned runs and missed times under problems, stopped ones apart", () => {
+    expect([ok, failedRun, tolerated, stopped].map(runOutcome)).toEqual([
+      null,
+      "problems",
+      "problems",
+      "stopped",
+    ]);
+    const [missed, canceled, failedToStart] = gapsOf(
+      { at: at(5), outcome: "skipped", missedDueAt: at(5) },
+      { at: at(4), outcome: "cancelled" },
+      { at: at(3), outcome: "failed", message: "x" }
+    );
+    expect([missed, canceled, failedToStart].map(gapOutcome)).toEqual([
+      "problems",
+      "stopped",
+      "problems",
+    ]);
+  });
+
+  it("counts each outcome for its chip, and keeps the chip in use at zero", () => {
+    const gaps = gapsOf({ at: at(5), outcome: "skipped", missedDueAt: at(5) });
+    expect(historyOutcomeCounts([ok, failedRun, tolerated, stopped], gaps)).toEqual([
+      { id: "problems", label: "3 failed or warned" },
+      { id: "stopped", label: "1 stopped" },
+    ]);
+    expect(historyOutcomeCounts([ok], [])).toEqual([]);
+    expect(historyOutcomeCounts([ok], [], "stopped")).toEqual([
+      { id: "stopped", label: "0 stopped" },
+    ]);
+  });
+
+  it("marks a run new only once the History was open, and only when it ended since", () => {
+    expect(runUnseen(ok, null)).toBe(false);
+    expect(runUnseen(ok, at(8))).toBe(true);
+    expect(runUnseen(ok, at(9))).toBe(false);
+    expect(runUnseen(ok, at(10))).toBe(false);
+  });
+
+  describe("the failure the closed History's line leads to", () => {
+    it("is the newest unseen failure behind the newest entry", () => {
+      const older = ended("older", 5, { status: "failed" });
+      expect(newestUnseenFailure([ok, failedRun, older], [])).toBe("failed");
+      expect(newestUnseenFailure([ok, failedRun, older], [], at(8))).toBeNull();
+      expect(newestUnseenFailure([ok, failedRun, older], [], at(6))).toBe("failed");
+    });
+
+    it("never is the newest entry, which the line names itself", () => {
+      expect(newestUnseenFailure([failedRun], [])).toBeNull();
+      const older = ended("older", 5, { status: "failed" });
+      expect(newestUnseenFailure([failedRun, older], [])).toBe("older");
+    });
+
+    it("is a scheduled time that failed to start when that is the newest failure", () => {
+      const gaps = gapsOf({ at: at(8), outcome: "failed", message: "x" });
+      expect(newestUnseenFailure([ok, tolerated], gaps)).toBe(gaps[0].id);
+    });
+
+    it("is never a run that only warned", () => {
+      expect(newestUnseenFailure([ok, tolerated, stopped], [])).toBeNull();
     });
   });
 });

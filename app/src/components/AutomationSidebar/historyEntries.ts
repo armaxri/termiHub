@@ -211,3 +211,86 @@ export function lastHistorySummary(
     failed: failedRuns.filter((r) => r !== run).length + failedGaps.length,
   };
 }
+
+/**
+ * What the History can be narrowed to by outcome (#9308): the runs and missed
+ * times that failed or warned, or the ones that were stopped.
+ */
+export type HistoryOutcome = "problems" | "stopped";
+
+/** The outcomes in the order their "Show only" chips stand. */
+export const HISTORY_OUTCOMES: readonly HistoryOutcome[] = ["problems", "stopped"];
+
+/** The outcome a run counts under; `null` for one that went well. */
+export function runOutcome(run: AutomationRun): HistoryOutcome | null {
+  if (run.status === "cancelled") return "stopped";
+  const tone = automationRunRowTone(run);
+  return tone === "error" || tone === "warning" ? "problems" : null;
+}
+
+/** The outcome a scheduled time at which nothing ran counts under. */
+export function gapOutcome(gap: ScheduleGap): HistoryOutcome | null {
+  if (gap.summary.kind === "canceled") return "stopped";
+  const tone = attemptTone(gap.summary.kind);
+  return tone === "error" || tone === "warning" ? "problems" : null;
+}
+
+/**
+ * The History's "Show only" chips (#9308): one per outcome that some run or
+ * missed time has, with its count ("2 failed or warned", "1 stopped"), plus
+ * the one in use however many it has, so it can always be pressed off.
+ */
+export function historyOutcomeCounts(
+  runs: readonly AutomationRun[],
+  gaps: readonly ScheduleGap[],
+  only: HistoryOutcome | null = null
+): { id: HistoryOutcome; label: string }[] {
+  return HISTORY_OUTCOMES.flatMap((id) => {
+    const count =
+      runs.filter((r) => runOutcome(r) === id).length +
+      gaps.filter((g) => gapOutcome(g) === id).length;
+    if (count === 0 && only !== id) return [];
+    const label =
+      count === 1
+        ? t(`automationHistory.counts.${id}.one`)
+        : tf(`automationHistory.counts.${id}`, { count: String(count) });
+    return [{ id, label }];
+  });
+}
+
+/**
+ * Whether `run` ended after the History was last open (#9308), so its row is
+ * marked "New". Before the History was open once this session (`seenAt` is
+ * `null`) nothing has a "since", so nothing is marked: every row would be.
+ */
+export function runUnseen(run: Pick<AutomationRun, "endedAt">, seenAt: string | null): boolean {
+  return seenAt !== null && time(run.endedAt) > time(seenAt);
+}
+
+/**
+ * The entry the closed History's "N new failures" leads to (#9308): the newest
+ * of the failures it counts, those since the History was last open other than
+ * the newest entry, which the line names itself. Its id, a run's or a missed
+ * time's; `null` with none. Runs and gaps come newest first.
+ */
+export function newestUnseenFailure(
+  runs: readonly AutomationRun[],
+  gaps: readonly ScheduleGap[],
+  seenAt: string | null = null
+): string | null {
+  const seen = seenAt === null ? -Infinity : time(seenAt);
+  const entries = [
+    ...runs.map((r) => ({
+      id: r.id,
+      at: time(r.endedAt),
+      failed: automationRunTone(r.status) === "error",
+    })),
+    ...gaps.map((g) => ({
+      id: g.id,
+      at: time(g.at),
+      failed: attemptTone(g.summary.kind) === "error",
+    })),
+  ].sort((a, b) => b.at - a.at);
+  const failure = entries.slice(1).find((e) => e.failed && e.at > seen);
+  return failure?.id ?? null;
+}

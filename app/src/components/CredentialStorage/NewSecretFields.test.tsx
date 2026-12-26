@@ -149,6 +149,48 @@ describe("NewSecretFields (#8645)", () => {
     expect(q("t-checklist-match")?.hasAttribute("data-met")).toBe(true);
   });
 
+  describe("checklist with the strength meter (#9317)", () => {
+    it("rates the secret under the first field once it meets the minimum", () => {
+      render({ secret: "abc", confirm: "", min: 8, checklist: true, strength: true });
+      expect(q("t-strength")).toBeNull();
+      render({
+        secret: "correct horse battery",
+        confirm: "",
+        min: 8,
+        checklist: true,
+        strength: true,
+      });
+      const meter = q("t-strength")!;
+      expect(meter.dataset.strength).toBe("strong");
+      expect(q("t-field")!.contains(meter)).toBe(true);
+      expect(q("t-checklist")).not.toBeNull();
+    });
+
+    it("reads a weak 8+ character password weak while the checklist still passes", () => {
+      render({
+        secret: "Password1",
+        confirm: "Password1",
+        min: 8,
+        checklist: true,
+        strength: true,
+      });
+      expect(q("t-strength")?.dataset.strength).toBe("weak");
+      expect(q("t-checklist-length")?.hasAttribute("data-met")).toBe(true);
+      expect(q("t-checklist-match")?.hasAttribute("data-met")).toBe(true);
+    });
+
+    it("describes the first field by the meter and the checklist", () => {
+      render({ secret: "Password1", confirm: "", min: 8, checklist: true, strength: true });
+      const ids = q("t-input")!.getAttribute("aria-describedby")!.split(" ");
+      expect(ids).toEqual([q("t-strength")!.id, q("t-checklist")!.id]);
+    });
+
+    it("shows no meter in checklist mode without strength", () => {
+      render({ secret: "Password1", confirm: "", min: 8, checklist: true });
+      expect(q("t-strength")).toBeNull();
+    });
+  });
+
   it("takes explicit test ids for hosts whose ids predate it", () => {
     render({ secret: "a", confirm: "b", inputTestId: "old-in", confirmTestId: "old-confirm" });
     expect(q("old-in")).not.toBeNull();

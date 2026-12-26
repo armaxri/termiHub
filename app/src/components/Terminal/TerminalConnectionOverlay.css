@@ -104,18 +104,6 @@
   user-select: text;
 }
 
-.terminal-connection-overlay__key-facts .terminal-connection-overlay__key-fingerprint {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-sm);
-  min-width: 0;
-}
-
-.terminal-connection-overlay__key-fingerprint .ui-trust-prompt__fingerprint {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
 /* The technical error of a network failure, secondary to its hint (#5183). */
 .terminal-connection-overlay__details {
   max-width: 520px;

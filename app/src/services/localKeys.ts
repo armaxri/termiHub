@@ -52,6 +52,7 @@ export type LocalKeyContextId =
   | "serviceRow"
   | "treeRow"
   | "listRow"
+  | "automationStep"
   | "palette"
   | "logViewer"
   | "fileList"
@@ -191,6 +192,29 @@ export const LOCAL_KEY_CONTEXTS: readonly LocalKeyContext[] = [
         keys: ["Mod+Shift+ArrowUp", "Mod+Shift+ArrowDown"],
         action: "Move the item up / down, where the list keeps your order",
       },
+    ],
+  },
+  {
+    id: "automationStep",
+    label: "Automation step handle",
+    docsSection: "Automation step keys",
+    keys: [
+      {
+        id: "reorder",
+        keys: ["Mod+Shift+ArrowUp", "Mod+Shift+ArrowDown"],
+        action: "Move the step up / down in its list",
+      },
+      {
+        id: "move-out",
+        keys: ["Mod+Shift+ArrowLeft"],
+        action: "Move the step out of its condition or loop, to just after it",
+      },
+      {
+        id: "move-into",
+        keys: ["Mod+Shift+ArrowRight"],
+        action: "Move the step into the end of the condition or loop right above it",
+      },
+      { id: "delete", keys: ["Delete"], action: "Delete the step (Undo brings it back)" },
     ],
   },
   {

@@ -6,6 +6,7 @@ import {
   useSidebarSection,
   useSidebarSections,
 } from "@/components/Sidebar/sidebarSections";
+import type { HistoryOutcome } from "./historyEntries";
 
 /** The Automations view's collapsible sections. */
 export type AutomationSection = "list" | "history" | "schedules";
@@ -46,7 +47,7 @@ function storeOpen(section: AutomationSection, open: boolean): void {
  * The Automations sidebar's own session state (#5818, slice 6): what the
  * history is narrowed to, what was saved last, and the rules for opening its
  * sections. Kept in memory for the app session only (termiHub keeps no UI
- * state in browser storage). Whether a section is open lives in the one
+ * state in browser storage). The history's outcome filter (#9308) is kept here too. Whether a section is open lives in the one
  * sidebar sections store like every other sidebar's (#7945); the actions here
  * add the Automations rules on top of it: History and Schedules open one at a
  * time, closing History marks its runs seen, and a save opens the list.
@@ -54,6 +55,11 @@ function storeOpen(section: AutomationSection, open: boolean): void {
 export interface AutomationSectionsState {
   /** The automation the history is narrowed to; `null` shows every run. */
   historyAutomationId: string | null;
+  /**
+   * The outcome the history is narrowed to by its "Show only" chips (#9308);
+   * `null` shows every outcome.
+   */
+  historyOutcome: HistoryOutcome | null;
   /**
    * When the History was last closed after being open (ISO), or `null` when it
    * was not open yet this session: its closed summary counts the failures
@@ -97,6 +103,8 @@ export interface AutomationSectionsState {
   setHistoryOpen: (open: boolean) => void;
   /** Narrow the history to one automation, or `null` for every run. */
   setHistoryAutomationId: (automationId: string | null) => void;
+  /** Narrow the history to one outcome, or `null` for every outcome. */
+  setHistoryOutcome: (outcome: HistoryOutcome | null) => void;
   /** Open the History section on one automation's runs, at `runId` when given. */
   showHistoryOf: (automationId: string, runId?: string) => void;
   /** The History has shown the run it was asked for. */
@@ -106,6 +114,7 @@ export interface AutomationSectionsState {
 /** The session-only state of the Automations sidebar, beside its sections. */
 export const useAutomationSections = create<AutomationSectionsState>((set) => ({
   historyAutomationId: null,
+  historyOutcome: null,
   historySeenAt: null,
   saved: null,
   markSaved: (id) => {
@@ -131,11 +140,14 @@ export const useAutomationSections = create<AutomationSectionsState>((set) => ({
     storeOpen("history", open);
   },
   setHistoryAutomationId: (historyAutomationId) => set({ historyAutomationId }),
+  setHistoryOutcome: (historyOutcome) => set({ historyOutcome }),
   showHistoryOf: (historyAutomationId, runId) => {
     storeOpen("schedules", false);
     storeOpen("history", true);
+    // An automation's runs, every outcome of them: its "Recent runs" are all.
     set((s) => ({
       historyAutomationId,
+      historyOutcome: null,
       historyReveal: runId ? { runId, seq: (s.historyReveal?.seq ?? 0) + 1 } : null,
     }));
   },

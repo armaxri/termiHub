@@ -16,4 +16,4 @@
   does not move under the pointer. Press a count above the list (for example "2 errors") to see
   only those services (#9278).
 
-<!-- system-test-gap: #9310 the order and folders are covered by Rust, store, sidebar and visual tests; the bridge-harness suite is tracked there -->
+<!-- system-test: tests/system/tests/test_services_order_folders.py -->

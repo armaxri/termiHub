@@ -7,7 +7,9 @@ import type { MonitoringEntry, SystemStats } from "@/types/monitoring";
 import {
   HOST_ALERT_SUSTAINED_SAMPLES,
   HostAlertTracker,
+  alertHostNames,
   criticalReading,
+  hostAttentionSeverity,
   type HostAlertUpdate,
   hostAttentionLabel,
   hostAttentionText,
@@ -177,5 +179,49 @@ describe("alert wording (#9206)", () => {
     );
     expect(hostAttentionLabel(1)).toBe("1 host needs a look");
     expect(hostAttentionLabel(2)).toBe("2 hosts need a look");
+  });
+});
+
+describe("alertHostNames (#9342)", () => {
+  it("keeps the machine name while it is the only tab on that machine", () => {
+    expect(alertHostNames({ s1: entry("s1") })).toEqual({ s1: "build-box-01" });
+  });
+
+  it("names two tabs on one machine by user@host", () => {
+    const names = alertHostNames({
+      s1: entry("s1"),
+      s2: entry("s2", { host: "ops@build-box-01" }),
+      s3: entry("s3", { host: "deploy@other-box" }),
+    });
+    expect(names).toEqual({
+      s1: "deploy@build-box-01",
+      s2: "ops@build-box-01",
+      s3: "other-box",
+    });
+  });
+
+  it("adds the tab title when user@host is shared too", () => {
+    const titles: Record<string, string> = { s1: "Logs", s2: "deploy@build-box-01" };
+    const names = alertHostNames({ s1: entry("s1"), s2: entry("s2") }, (key) => titles[key]);
+    expect(names).toEqual({ s1: "Logs (deploy@build-box-01)", s2: "deploy@build-box-01" });
+  });
+
+  it("is what the tracker's alerts say", () => {
+    const tracker = new HostAlertTracker();
+    const update = tracker.update(
+      {
+        s1: entry("s1", { status: "offline" }),
+        s2: entry("s2", { host: "ops@build-box-01", status: "offline" }),
+      },
+      T
+    );
+    expect(update.started.map((a) => a.host)).toEqual(["deploy@build-box-01", "ops@build-box-01"]);
+  });
+});
+
+describe("hostAttentionSeverity (#9342)", () => {
+  it("rates critical usage critical and an offline monitor a warning", () => {
+    expect(hostAttentionSeverity({ reason: "critical" })).toBe("critical");
+    expect(hostAttentionSeverity({ reason: "offline" })).toBe("warning");
   });
 });

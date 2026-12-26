@@ -4,6 +4,7 @@ use std::fs;
 
 use serde_json::json;
 use tempfile::TempDir;
+use termihub_core::util::list_folders::{self, FolderedEntry, ListFolder};
 
 use super::config::{Automation, AutomationFolder};
 use super::manager::AutomationManager;
@@ -206,4 +207,97 @@ fn an_automation_whose_folder_is_gone_reads_as_top_level() {
     assert_eq!(folder_of(&mgr, "a").as_deref(), Some("f1"));
     assert_eq!(folder_of(&mgr, "b"), None);
     assert!(mgr.folders().unwrap()[0].is_expanded, "open by default");
+}
+
+// ── The shared list-folder rules (#9311) ───────────────────────────────────
+
+#[test]
+fn automation_folders_are_the_shared_list_folders() {
+    // One type for every foldered list: a folder the manager hands out is a
+    // `ListFolder`, so tunnels, file servers and automations share one rule set.
+    let shared: ListFolder = folder("f1", "Deploy", None);
+    let dir = TempDir::new().unwrap();
+    let mgr = manager(&dir);
+    mgr.save_folders(vec![shared.clone()]).unwrap();
+    let stored: Vec<ListFolder> = mgr.folders().unwrap();
+    assert_eq!(stored, vec![shared]);
+}
+
+#[test]
+fn an_automation_is_a_foldered_entry_of_the_shared_rules() {
+    // `delete_folder` from `list_folders` works on automations directly: what
+    // was in the deleted folder moves up to its parent.
+    let mut folders = vec![
+        folder("top", "Top", None),
+        folder("mid", "Mid", Some("top")),
+    ];
+    let mut inside = automation("a", "A");
+    inside.set_folder_id(Some("mid".to_string()));
+    let mut entries = vec![inside, automation("b", "B")];
+    list_folders::delete_folder(&mut folders, &mut entries, "mid").unwrap();
+    assert_eq!(entries[0].folder_id(), Some("top"));
+    assert_eq!(entries[1].folder_id(), None);
+    assert_eq!(entries[0].foldered_id(), "a");
+}
+
+#[test]
+fn a_broken_folder_list_on_disk_loads_flattened_and_nothing_hides() {
+    let dir = TempDir::new().unwrap();
+    fs::write(
+        dir.path().join("automations.json"),
+        json!({
+            "version": "1",
+            "folders": [
+                { "id": "a", "name": "Loop A", "parentId": "b" },
+                { "id": "b", "name": "Loop B", "parentId": "a" },
+                { "id": "a", "name": "Twin id" },
+                { "id": "c", "name": "Loop A" },
+                { "id": "", "name": "No id" }
+            ],
+            "automations": [
+                { "id": "x", "name": "X", "folderId": "a" },
+                { "id": "y", "name": "Y", "folderId": "gone" }
+            ]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let mgr = manager(&dir);
+    let folders = mgr.folders().unwrap();
+    let ids: Vec<&str> = folders.iter().map(|f| f.id.as_str()).collect();
+    assert_eq!(ids, ["a", "b", "c"], "unusable folders are dropped");
+    assert!(folders.iter().all(|f| f.parent_id.is_none()), "no loops");
+    let names: Vec<&str> = folders.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(names, ["Loop A", "Loop B", "Loop A (1)"]);
+    assert_eq!(folder_of(&mgr, "x").as_deref(), Some("a"));
+    assert_eq!(folder_of(&mgr, "y"), None);
+}
+
+#[test]
+fn a_saved_folder_list_keeps_its_stored_bytes_and_unknown_keys() {
+    let dir = TempDir::new().unwrap();
+    fs::write(
+        dir.path().join("automations.json"),
+        json!({
+            "version": "1",
+            "folders": [
+                { "id": "f1", "name": "Deploy", "parentId": null,
+                  "isExpanded": false, "colour": "teal" }
+            ],
+            "automations": [{ "id": "a", "name": "A", "folderId": "f1" }]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let mgr = manager(&dir);
+    mgr.save(automation("b", "B")).unwrap();
+    let raw: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(dir.path().join("automations.json")).unwrap())
+            .unwrap();
+    assert_eq!(
+        raw["folders"],
+        json!([{ "id": "f1", "name": "Deploy", "parentId": null,
+                 "isExpanded": false, "colour": "teal" }])
+    );
+    assert_eq!(raw["automations"][0]["folderId"], "f1");
 }

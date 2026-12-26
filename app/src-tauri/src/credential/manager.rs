@@ -16,11 +16,38 @@ use super::hw_key::platform_hw_key;
 use super::os_auth::{
     platform_verifier, OsAuthCapability, OsAuthError, OsAuthPurpose, OsAuthSuccess, OsUserVerifier,
 };
-use super::types::{CredentialKey, CredentialStoreStatus, StorageMode};
+use super::types::{CredentialKey, CredentialStoreStatus, CredentialType, StorageMode};
 use super::{CredentialStore, MasterPasswordStore, NullStore, OsKeychainStore};
 
 /// Event emitted when a credential is requested but the store is locked.
 const EVENT_STORE_UNLOCK_NEEDED: &str = "credential-store-unlock-needed";
+
+/// Payload of [`EVENT_STORE_UNLOCK_NEEDED`]: which owner's read failed, so the
+/// unlock dialog can name what asked and retry it after the unlock (#9318).
+/// Carries ids only, never a secret.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct UnlockNeededPayload {
+    /// The credential key's owner id: a connection id, an agent id, or a
+    /// prefixed owner such as `embedded-server:<id>:ftp`.
+    pub owner_id: String,
+    /// Which kind of secret was read: `"passphrase"` for a key passphrase,
+    /// `"password"` for everything else.
+    pub secret: &'static str,
+}
+
+impl UnlockNeededPayload {
+    /// The payload for a failed read of `key`.
+    pub(crate) fn for_key(key: &CredentialKey) -> Self {
+        Self {
+            owner_id: key.connection_id.clone(),
+            secret: match key.credential_type {
+                CredentialType::KeyPassphrase => "passphrase",
+                _ => "password",
+            },
+        }
+    }
+}
 
 /// Internal storage backend enum, allowing direct access to
 /// backend-specific methods without trait-object downcasting.
@@ -324,11 +351,13 @@ impl CredentialManager {
         *guard = Some(handle);
     }
 
-    /// Emit the unlock-needed event so the UI can prompt the user.
-    fn emit_unlock_needed(&self) {
+    /// Emit the unlock-needed event, naming the owner of `key`, so the UI can
+    /// prompt the user for what asked.
+    fn emit_unlock_needed(&self, key: &CredentialKey) {
         if let Ok(guard) = self.app_handle.read() {
             if let Some(ref handle) = *guard {
-                if let Err(e) = handle.emit(EVENT_STORE_UNLOCK_NEEDED, ()) {
+                let payload = UnlockNeededPayload::for_key(key);
+                if let Err(e) = handle.emit(EVENT_STORE_UNLOCK_NEEDED, payload) {
                     warn!("Failed to emit {EVENT_STORE_UNLOCK_NEEDED}: {e}");
                 }
             }
@@ -693,7 +722,7 @@ impl CredentialStore for CredentialManager {
         if result.is_err() && is_master_password_mode {
             // Credential access failed — almost certainly because the store is locked.
             // Notify the UI so it can prompt the user to unlock on demand.
-            self.emit_unlock_needed();
+            self.emit_unlock_needed(key);
         } else {
             self.record_activity();
         }
@@ -813,6 +842,20 @@ impl CredentialStore for CredentialManager {
 mod tests {
     use super::*;
     use crate::credential::types::CredentialType;
+
+    #[test]
+    fn unlock_needed_payload_names_the_owner_and_secret_kind() {
+        let server = CredentialKey::new("embedded-server:s1:ftp", CredentialType::Password);
+        let json = serde_json::to_value(UnlockNeededPayload::for_key(&server)).unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!({ "ownerId": "embedded-server:s1:ftp", "secret": "password" })
+        );
+        let key = CredentialKey::new("conn-1", CredentialType::KeyPassphrase);
+        assert_eq!(UnlockNeededPayload::for_key(&key).secret, "passphrase");
+        let fields = CredentialKey::new("conn-1", CredentialType::FieldSecrets);
+        assert_eq!(UnlockNeededPayload::for_key(&fields).secret, "password");
+    }
 
     #[test]
     fn new_creates_null_store_for_none_mode() {
