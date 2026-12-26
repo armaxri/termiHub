@@ -1,7 +1,12 @@
 import { describe, it, expect } from "vitest";
 import type { OpenTabPlace } from "@/store/openTabPlaces";
 import type { PaletteEntry } from "./paletteEntry";
-import { emptyQuerySections, isGoneTarget, searchSections } from "./paletteRanking";
+import {
+  emptyQuerySections,
+  isGoneTarget,
+  searchSections,
+  withoutTabsOfListedConnections,
+} from "./paletteRanking";
 
 function command(
   key: string,
@@ -342,5 +347,73 @@ describe("isGoneTarget (#6676)", () => {
     expect(isGoneTarget("connection:a", live)).toBe(false);
     expect(isGoneTarget("connection:b", live)).toBe(true);
     expect(isGoneTarget("command:quit", live)).toBe(false);
+  });
+});
+
+describe("one row per open session (#9224)", () => {
+  /** A connection whose open session is tab `tabEntry`'s, here or on an agent. */
+  function openConnection(id: string, name: string, tabEntry: PaletteEntry): PaletteEntry {
+    const place = (tabEntry as Extract<PaletteEntry, { kind: "tab" }>).place;
+    return { ...(connection(id, name) as object), openTab: place } as PaletteEntry;
+  }
+  function openAgentConnection(id: string, name: string, tabEntry: PaletteEntry): PaletteEntry {
+    const place = (tabEntry as Extract<PaletteEntry, { kind: "tab" }>).place;
+    return {
+      kind: "agent-connection",
+      key: `agent-connection:lab:${id}`,
+      label: name,
+      agentName: "Lab",
+      agentId: "lab",
+      definitionId: id,
+      details: { name, sessionType: "shell" } as never,
+      aliases: [],
+      openTab: place,
+    };
+  }
+
+  it("a search lists an open connection once, as its connection's row, first", () => {
+    const dbTab = { ...tab("db", "Build Box"), aliases: ["Build Box"] } as PaletteEntry;
+    const entries = [
+      command("command:x", "Build all"),
+      dbTab,
+      openConnection("c", "Build Box", dbTab),
+    ];
+    const keys = keysOf(searchSections(entries, "Build Box").flatMap((s) => s.entries));
+    expect(keys).toEqual(["connection:c"]);
+  });
+
+  it("an agent connection's open tab is listed once too", () => {
+    const shellTab = tab("t1", "Bench shell");
+    const entries = [shellTab, openAgentConnection("d1", "Bench shell", shellTab)];
+    const keys = keysOf(searchSections(entries, "Bench").flatMap((s) => s.entries));
+    expect(keys).toEqual(["agent-connection:lab:d1"]);
+  });
+
+  it("keeps a tab found by a title its connection is not found by", () => {
+    const renamed = tab("db", "prod-logs");
+    const entries = [renamed, openConnection("c", "Database", renamed)];
+    const keys = keysOf(searchSections(entries, "prod-logs").flatMap((s) => s.entries));
+    expect(keys).toEqual(["tab:db"]);
+  });
+
+  it("the empty list keeps only tabs with no saved connection under Open tabs", () => {
+    const dbTab = tab("db", "Database");
+    const entries = [tab("local", "Local shell"), dbTab, openConnection("c", "Database", dbTab)];
+    const sections = emptyQuerySections(entries, []);
+    expect(sections.map((s) => [s.id, keysOf(s.entries)])).toEqual([
+      ["tabs", ["tab:local"]],
+      ["connections", ["connection:c"]],
+    ]);
+  });
+
+  it("leaves a connection's second tab listed", () => {
+    const first = tab("a", "Database");
+    const second = tab("b", "Database (2)");
+    const out = withoutTabsOfListedConnections([
+      first,
+      second,
+      openConnection("c", "Database", first),
+    ]);
+    expect(keysOf(out)).toEqual(["tab:b", "connection:c"]);
   });
 });

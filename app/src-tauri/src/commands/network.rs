@@ -262,8 +262,9 @@ pub async fn network_dns_lookup(
 
 // ── Open Ports ───────────────────────────────────────────────────────────────
 
-/// List listening ports as a bare `OpenPort[]` — this computer's, or the
-/// **agent host's** when the tool runs on an agent.
+/// List listening ports as an `OpenPortsListing` — this computer's, or the
+/// **agent host's** when the tool runs on an agent — with what the listing
+/// could not see when it lacked the rights (#9211).
 #[tauri::command]
 pub async fn network_open_ports(
     manager: State<'_, Arc<NetworkManager>>,
@@ -275,9 +276,9 @@ pub async fn network_open_ports(
         serde_json::json!({}),
     )
     .await?;
-    let ports = agent_tools::parse_open_ports_result(result)
+    let listing = agent_tools::parse_open_ports_result(result)
         .map_err(|e| TerminalError::NetworkError(e.to_string()))?;
-    serde_json::to_value(ports).map_err(|e| TerminalError::NetworkError(e.to_string()))
+    serde_json::to_value(listing).map_err(|e| TerminalError::NetworkError(e.to_string()))
 }
 
 // ── Traceroute ───────────────────────────────────────────────────────────────

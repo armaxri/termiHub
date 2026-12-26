@@ -9,13 +9,19 @@ import { largeKeptPartial } from "./transferLeftover";
 
 /** What the open confirm would discard. */
 type PendingDiscard =
-  | { kind: "remove"; id: string; name: string; size: number }
+  | { kind: "remove"; ids: string[]; name: string; size: number }
   | { kind: "clear"; count: number; size: number };
 
 /** The confirm handlers and the dialog they open. */
 export interface DiscardPartialConfirm {
   /** Remove the row `id`; asks first when it keeps a large partial. */
   requestRemove: (id: string) => void;
+  /**
+   * Remove the rows `ids` together, as a folder row does with its files
+   * (#9133), named `name` in the question; asks first when they keep large
+   * partials.
+   */
+  requestRemoveAll: (ids: string[], name: string) => void;
   /** Clear the finished rows; asks first when they keep large partials. */
   requestClearFinished: () => void;
   /** The confirm dialog, to render beside the rows. */
@@ -42,17 +48,24 @@ export function useDiscardPartialConfirm(
     queueRef.current = queue;
   }, [queue]);
 
-  const requestRemove = useCallback(
-    (id: string) => {
-      const entry = queueRef.current[id];
-      const size = entry ? largeKeptPartial(entry) : null;
-      if (!entry || size === null) {
-        removeTransfer(id);
+  const requestRemoveAll = useCallback(
+    (ids: string[], name: string) => {
+      const size = ids
+        .map((id) => queueRef.current[id])
+        .map((entry) => (entry ? largeKeptPartial(entry) : null))
+        .reduce<number>((sum, kept) => sum + (kept ?? 0), 0);
+      if (size === 0) {
+        for (const id of ids) removeTransfer(id);
         return;
       }
-      setPending({ kind: "remove", id, name: entry.name, size });
+      setPending({ kind: "remove", ids, name, size });
     },
     [removeTransfer]
+  );
+
+  const requestRemove = useCallback(
+    (id: string) => requestRemoveAll([id], queueRef.current[id]?.name ?? ""),
+    [requestRemoveAll]
   );
 
   const requestClearFinished = useCallback(() => {
@@ -67,7 +80,7 @@ export function useDiscardPartialConfirm(
   }, [clearFinished]);
 
   const confirm = () => {
-    if (pending?.kind === "remove") removeTransfer(pending.id);
+    if (pending?.kind === "remove") for (const id of pending.ids) removeTransfer(id);
     else if (pending?.kind === "clear") clearFinished();
     setPending(null);
   };
@@ -103,5 +116,5 @@ export function useDiscardPartialConfirm(
     />
   );
 
-  return { requestRemove, requestClearFinished, dialog };
+  return { requestRemove, requestRemoveAll, requestClearFinished, dialog };
 }

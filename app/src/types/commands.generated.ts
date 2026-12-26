@@ -116,7 +116,7 @@ import type { NativePluginTrust } from "@/types/generated/NativePluginTrust";
 import type { NativeTrustSnapshot } from "@/types/generated/NativeTrustSnapshot";
 import type { NetworkInterface } from "@/types/generated/NetworkInterface";
 import type { NetworkToolRun } from "@/types/generated/NetworkToolRun";
-import type { OpenPort } from "@/types/generated/OpenPort";
+import type { OpenPortsListing } from "@/types/generated/OpenPortsListing";
 import type { OsAuthInfo } from "@/types/generated/OsAuthInfo";
 import type { PluginIndexResult } from "@/types/generated/PluginIndexResult";
 import type { PluginPackagePreview } from "@/types/generated/PluginPackagePreview";
@@ -711,7 +711,7 @@ export interface Commands {
     };
     result: unknown;
   };
-  network_open_ports: { args: undefined; result: Array<OpenPort> };
+  network_open_ports: { args: undefined; result: OpenPortsListing };
   network_ping_start: {
     args: {
       host: string;
