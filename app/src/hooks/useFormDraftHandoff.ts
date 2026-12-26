@@ -12,40 +12,78 @@
  * The same hand-over keeps the draft when the editor re-mounts inside one
  * window (#9227): splitting a panel, collapsing a split, moving the tab to
  * another panel or tab group, or maximizing it mounts a new editor for the tab.
+ * Such an in-window hand-over keeps typed secrets in memory (#9250); only a
+ * draft that may leave the window has them cleared. Closing the zoom overlay
+ * hands its draft back to the in-panel editor (#9250).
  */
 import { useEffect, useRef, useState } from "react";
 import { isTabInWindow } from "@/utils/tabInWindow";
 import {
   forgetCarriedFormDraft,
+  handBackFormDraft,
   hasFormDraftProvider,
+  isLatestFormDraftProvider,
   peekCarriedFormDraft,
-  readFormDraft,
+  readFormDraftInWindow,
   registerFormDraft,
   stashCarriedFormDraft,
   subscribeCarriedFormDraft,
   type FormDraftKind,
+  type FormDraftReadOptions,
   type FormDraftSnapshot,
 } from "@/utils/editorBufferRegistry";
+
+/** How a form editor takes the draft the zoom overlay hands back on Restore (#9250). */
+export interface FormDraftHandBack<T> {
+  /** The draft kind the editor shows; a draft of another kind is ignored. */
+  kind: FormDraftKind;
+  /** Show `values` as the editor's unsaved values. They may hold typed secrets. */
+  apply: (values: T) => void;
+}
+
+const IN_WINDOW: FormDraftReadOptions = { keepSecrets: true };
 
 /**
  * Register `provider` as `tabId`'s form draft for the lifetime of the editor.
  * Read through a ref so the provider always sees the current values without
- * re-registering on every edit.
+ * re-registering on every edit. The provider clears typed secrets unless it is
+ * asked to keep them (`options.keepSecrets`, an in-window read, #9250).
  *
  * An editor that unmounts while its tab stays open, with no other editor of
  * the tab mounted, stashes its draft for the editor that mounts next for the
- * tab (#9227), the same way a window move carries it.
+ * tab (#9227), the same way a window move carries it. The zoom overlay
+ * unmounting while the in-panel editor stays hands its draft to `handBack`
+ * of the in-panel editor (#9250), so edits made while maximized survive
+ * Restore. Both keep typed secrets: they never leave this window's memory.
  */
-export function useFormDraftProvider(tabId: string, provider: () => FormDraftSnapshot | null) {
+export function useFormDraftProvider<T = Record<string, unknown>>(
+  tabId: string,
+  provider: (options: FormDraftReadOptions) => FormDraftSnapshot | null,
+  handBack?: FormDraftHandBack<T>
+) {
   const providerRef = useRef(provider);
   providerRef.current = provider;
+  const handBackRef = useRef(handBack);
+  handBackRef.current = handBack;
   useEffect(() => {
-    const read = () => providerRef.current();
-    const unregister = registerFormDraft(tabId, read);
+    const read = (options: FormDraftReadOptions) => providerRef.current(options);
+    const receive = (draft: FormDraftSnapshot) => {
+      const target = handBackRef.current;
+      if (target && draft.kind === target.kind) target.apply(draft.values as T);
+    };
+    const unregister = registerFormDraft(tabId, read, receive);
     return () => {
+      // The editor mounted last is the authoritative copy: the zoom overlay
+      // while the tab is maximized. The in-panel editor it superseded hands
+      // nothing back.
+      const authoritative = isLatestFormDraftProvider(tabId, read);
       unregister();
-      if (hasFormDraftProvider(tabId) || !isTabInWindow(tabId)) return;
-      const draft = read();
+      if (!isTabInWindow(tabId)) return;
+      const draft = read(IN_WINDOW);
+      if (hasFormDraftProvider(tabId)) {
+        if (authoritative && draft) handBackFormDraft(tabId, draft);
+        return;
+      }
       if (draft) stashCarriedFormDraft(tabId, draft);
     };
   }, [tabId]);
@@ -59,13 +97,14 @@ export function useFormDraftProvider(tabId: string, provider: () => FormDraftSna
  * one first renders: the editor this one replaces when the tab is split or
  * moved inside the window, or the in-panel editor when this one is the zoom
  * overlay. The carried copy is forgotten once the editor has mounted, so it is
- * applied only once.
+ * applied only once. A draft from this window keeps its typed secrets (#9250);
+ * one carried in from another window never has any.
  */
 export function useCarriedFormDraft<T>(tabId: string, kind: FormDraftKind): T | null {
   const [draft] = useState(() => {
     const carried = peekCarriedFormDraft(tabId, kind);
     if (carried) return carried as T;
-    const live = readFormDraft(tabId);
+    const live = readFormDraftInWindow(tabId);
     return live?.kind === kind ? (live.values as T) : null;
   });
   useEffect(() => forgetCarriedFormDraft(tabId), [tabId]);

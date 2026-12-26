@@ -9,7 +9,7 @@ import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
 import { setupConnectionsRegion, seedConnectionsRegion } from "@/test/connectionsHarness";
 import { flushAsync } from "@/test/flushAsync";
-import { typeInto, byTestId } from "@/test/dirtyDismiss";
+import { typeInto, typeIntoElement, byTestId } from "@/test/dirtyDismiss";
 import { hydrateInDestination, moveTabs, seedSingleTab } from "@/test/formDraftMove";
 import { clearEditorBuffers } from "@/utils/editorBufferRegistry";
 import { TunnelEditor } from "./TunnelEditor";
@@ -64,6 +64,31 @@ async function render(tabId: string, tunnelId: string | null, parent = "panel-1"
   });
   await flushAsync();
 }
+
+/** The in-panel editor, plus the zoom overlay's editor while `zoomed` (#9250). */
+async function renderZoom(tabId: string, tunnelId: string | null, zoomed: boolean) {
+  const editor = <TunnelEditor key={tabId} tabId={tabId} meta={{ tunnelId }} isVisible={true} />;
+  act(() => {
+    root.render(
+      <TooltipProvider>
+        <div key="panel-1" data-testid="in-panel">
+          {editor}
+        </div>
+        {zoomed && (
+          <div key="zoom" data-testid="zoom-overlay">
+            {editor}
+          </div>
+        )}
+      </TooltipProvider>
+    );
+  });
+  await flushAsync();
+}
+
+const nameIn = (scope: string) =>
+  container.querySelector<HTMLInputElement>(
+    `[data-testid="${scope}"] [data-testid="tunnel-editor-name"]`
+  )!;
 
 const nameValue = () => (byTestId("tunnel-editor-name") as HTMLInputElement).value;
 
@@ -174,5 +199,23 @@ describe("TunnelEditor — a re-mount in the same window keeps the draft (#9227)
 
     expect(nameValue()).toBe("Dev DB");
     expect(useAppStore.getState().editorDirtyTabs["tab-src"]).toBe(true);
+  });
+});
+
+describe("TunnelEditor — edits made while maximized survive Restore (#9250)", () => {
+  it("hands the overlay's draft back to the in-panel editor, with the right unsaved mark", async () => {
+    seedSingleTab(editorTab(null));
+    await renderZoom("tab-src", null, false);
+    await renderZoom("tab-src", null, true);
+    typeIntoElement(nameIn("zoom-overlay"), "Dev DB");
+    expect(useAppStore.getState().editorDirtyTabs["tab-src"]).toBe(true);
+
+    await renderZoom("tab-src", null, false);
+
+    expect(nameIn("in-panel").value).toBe("Dev DB");
+    expect(useAppStore.getState().editorDirtyTabs["tab-src"]).toBe(true);
+    typeIntoElement(nameIn("in-panel"), "");
+    expect(useAppStore.getState().editorDirtyTabs["tab-src"]).toBe(false);
+    expect(useAppStore.getState().saveTunnel).not.toHaveBeenCalled();
   });
 });
