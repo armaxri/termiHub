@@ -695,6 +695,17 @@ class Driver:
         """
         return self._call({"action": "getValue", "testId": test_id})
 
+    def get_focused(self) -> Optional[str]:
+        """The ``data-testid`` of the element that holds the keyboard focus.
+
+        ``None`` when the focused element has no testid or nothing is focused
+        (the focus is on ``<body>``). Use it to check that an action put the
+        focus on a control, e.g. a setting's control after its "Reset to
+        default" (#8922).
+        """
+        focused = self._call({"action": "getFocused"}) or {}
+        return focused.get("testId")
+
     def get_computed_style(self, property: str, test_id: Optional[str] = None) -> str:
         """Read a *computed* CSS property (including custom properties).
 

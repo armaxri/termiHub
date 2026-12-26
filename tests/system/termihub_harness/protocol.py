@@ -54,6 +54,7 @@ BRIDGE_ACTIONS: frozenset[str] = frozenset(
         "getTerminalViewport",
         "getText",
         "getValue",
+        "getFocused",
         "inspectTerminal",
         "listWindows",
         "moveWindow",

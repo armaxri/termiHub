@@ -178,6 +178,16 @@ export interface GetValueCommand {
 }
 
 /**
+ * Read which element holds the keyboard focus (`document.activeElement`), e.g.
+ * to check that a control kept or took the focus after an action (#8922).
+ * Returns `{ testId, tag }`: the focused element's `data-testid` (`null` when
+ * it has none) and its lower-case tag name (`body` when nothing is focused).
+ */
+export interface GetFocusedCommand {
+  action: "getFocused";
+}
+
+/**
  * Read a *computed* CSS property of an element — including custom properties.
  *
  * `getAttribute` only sees inline/markup attributes, so it cannot observe the
@@ -1379,6 +1389,7 @@ export type BridgeCommand =
   | GetTextCommand
   | GetAttributeCommand
   | GetValueCommand
+  | GetFocusedCommand
   | GetComputedStyleCommand
   | MeasureElementCommand
   | ScrollIntoViewCommand
