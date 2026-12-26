@@ -265,6 +265,8 @@ const STATES = {
     "Lock the passwords now or change the master password: where are the buttons? (#8056)",
   "security--change-master-password":
     "Change the master password: see the minimum and a mismatch while typing, before pressing Change (#8645).",
+  "security--change-master-password-strength":
+    "Change the master password: tell a weak new password from a strong one before pressing Change (#9317).",
   "safety--defaults": "See that every confirmation and warning is still at its default (#7897).",
   "safety--changed": "Turn one switched-off warning back on without hunting for it (#7897).",
   "x-server--changed":
@@ -648,6 +650,15 @@ for (const viewport of WINDOWS) {
         );
         await dialog.scrollIntoViewIfNeeded();
         await shot(page, "security--change-master-password");
+        // The shared strength meter rates it once the minimum is met (#9317).
+        await page.locator(id("change-master-password-input")).fill("Password1");
+        await page.locator(id("change-master-password-confirm-input")).fill("Password1");
+        await expect(page.locator(id("change-master-password-strength"))).toHaveAttribute(
+          "data-strength",
+          "weak"
+        );
+        await dialog.scrollIntoViewIfNeeded();
+        await shot(page, "security--change-master-password-strength");
       });
 
       test("default markers on selects and switches (#7893)", async ({ page }) => {

@@ -6,7 +6,8 @@
  * above the two actions.
  *
  * Checked at 800x600 and 1280x800, and in a narrow window that caps the
- * dialog below its width; shots go to `screens/credential-chooser/`.
+ * dialog below its width; shots go to `screens/credential-chooser/`. The
+ * step also shows the shared strength meter for the new password (#9317).
  */
 
 import { join } from "node:path";
@@ -111,4 +112,25 @@ test("the vault step's footer keeps Back, the dismiss action and the primary on 
     expect(create!.x + create!.width).toBeLessThanOrEqual(dialog!.x + dialog!.width);
     await shoot(page, `vault-step-footer-${label}`, testInfo);
   }
+});
+
+test("the vault step rates the master password with the shared strength meter (#9317)", async ({
+  page,
+}, testInfo) => {
+  await openVaultStep(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.locator(id("credential-storage-chooser-master-password-input")).fill("Password1");
+  await page
+    .locator(id("credential-storage-chooser-master-password-confirm-input"))
+    .fill("Password1");
+  // Advice only: a weak password reads weak and the checklist still passes.
+  await expect(
+    page.locator(id("credential-storage-chooser-master-password-strength"))
+  ).toHaveAttribute("data-strength", "weak");
+  await expect(
+    page.locator(id("credential-storage-chooser-master-password-checklist-length"))
+  ).toHaveAttribute("data-met", "true");
+  await expect(page.locator(CREATE)).toBeEnabled();
+  await settle(page);
+  await shoot(page, "vault-step-strength-1280x800", testInfo);
 });
