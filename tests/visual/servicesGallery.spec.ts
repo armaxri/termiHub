@@ -1793,6 +1793,25 @@ for (const viewport of WINDOWS) {
                   -1
                 );
                 if (stopAll >= 0) expect(stopAll).toBeGreaterThan(lastNew);
+                // #9041: the tunnels themselves come first, one row each, so a
+                // big window shows most of them, not one tunnel's actions.
+                const shown = await page
+                  .locator('[data-testid^="command-palette-item-command:"]')
+                  .evaluateAll((items) => {
+                    const list = document.getElementById("command-palette-list");
+                    const box = list?.getBoundingClientRect();
+                    return items.flatMap((item) => {
+                      const key = item.getAttribute("data-testid") ?? "";
+                      const service = /-service-(.+)$/.exec(key);
+                      const r = item.getBoundingClientRect();
+                      const inView = !!box && r.top >= box.top && r.bottom <= box.bottom + 1;
+                      return service && !key.includes("new-service-") && inView ? [service[1]] : [];
+                    });
+                  });
+                expect(new Set(shown).size).toBe(shown.length);
+                if (viewport.height >= 800) {
+                  expect(new Set(shown).size).toBeGreaterThanOrEqual(5);
+                }
               }
               over = true;
               break;
