@@ -92,6 +92,7 @@ function ServiceActivity({
       // Copy changes nothing else on screen.
       successFlash={action.id === "copyAddress"}
       onClick={() => perform(action.id)}
+      opensExternal={action.id === "openInBrowser"}
       data-testid={`service-activity-action-${action.id}`}
     >
       {action.label}

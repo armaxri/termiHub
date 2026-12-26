@@ -375,6 +375,7 @@ export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
                       });
                     }}
                     data-testid="empty-window-privacy-link"
+                    opensExternal
                   >
                     Privacy
                   </Button>

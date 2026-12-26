@@ -297,4 +297,53 @@ describe("AboutSettings", () => {
       expect(mockedOpenUrl).not.toHaveBeenCalled();
     });
   });
+
+  describe("links that open the browser (#9112)", () => {
+    const BROWSER = [
+      "about-docs-link",
+      "about-release-notes-link",
+      "about-github-link",
+      "about-license-link",
+      "about-privacy-link",
+    ];
+    const IN_APP = ["about-report-problem", "about-third-party-licenses-link"];
+    const mark = (id: string) =>
+      container.querySelector(`[data-testid='${id}'] [data-testid='external-mark']`);
+
+    it("marks every link that opens the browser with the shared marker", async () => {
+      await render();
+      for (const id of BROWSER) {
+        expect(mark(id), id).not.toBeNull();
+        expect(container.querySelector(`[data-testid='${id}']`)?.textContent).toContain(
+          "(opens in browser)"
+        );
+      }
+    });
+
+    it("leaves the actions that stay in termiHub unmarked", async () => {
+      await render();
+      for (const id of IN_APP) expect(mark(id), id).toBeNull();
+    });
+
+    it("keeps a subject icon on View license, not a second external glyph", async () => {
+      await render();
+      const license = container.querySelector("[data-testid='about-license-link']");
+      expect(license?.querySelectorAll("svg")).toHaveLength(2);
+      expect(license?.querySelector(".ui-btn__icon svg.lucide-external-link")).toBeNull();
+    });
+
+    it("labels the two link rows Help and Project & legal", async () => {
+      await render();
+      const help = container.querySelector("[data-testid='about-help-actions-label']");
+      const project = container.querySelector("[data-testid='about-project-actions-label']");
+      expect(help?.textContent).toBe("Help");
+      expect(project?.textContent).toBe("Project & legal");
+      expect(
+        container
+          .querySelector("[data-testid='about-github-link']")
+          ?.closest("[role='group']")
+          ?.getAttribute("aria-labelledby")
+      ).toBe("about-project-actions-label");
+    });
+  });
 });

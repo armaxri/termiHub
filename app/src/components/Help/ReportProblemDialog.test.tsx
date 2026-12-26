@@ -102,6 +102,15 @@ describe("ReportProblemDialog (#6900)", () => {
     expect(mockedWriteText).not.toHaveBeenCalled();
   });
 
+  it("marks Open issue form as opening the browser, with no second external glyph (#9112)", async () => {
+    await renderOpen();
+    const btn = byId("report-problem-open-issue")!;
+    expect(btn.querySelector("[data-testid='external-mark']")).not.toBeNull();
+    expect(btn.textContent).toContain("(opens in browser)");
+    expect(btn.querySelector("svg.lucide-external-link")).toBeNull();
+    expect(byId("report-problem-close")!.querySelector("[data-testid='external-mark']")).toBeNull();
+  });
+
   it("lays the report out in three steps", async () => {
     await renderOpen();
     const titles = [...document.querySelectorAll(".report-problem__step-title")].map(

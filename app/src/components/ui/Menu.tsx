@@ -4,6 +4,7 @@ import * as RadixDropdownMenu from "@radix-ui/react-dropdown-menu";
 import { Check, ChevronRight, Square, SquareCheck } from "lucide-react";
 import { toViewportPx } from "@/utils/interfaceZoom";
 import { ICON_SIZE } from "./iconSize";
+import { ExternalMark } from "./ExternalMark";
 import { MenuScrollCues } from "./MenuScrollCues";
 import {
   contextMenuAlignOffset,
@@ -260,6 +261,12 @@ interface MenuRowExtras {
    * #5840); nothing renders when empty.
    */
   description?: React.ReactNode;
+  /**
+   * The row opens a page in the browser (#9112): draws the shared trailing
+   * {@link ExternalMark} after the label and adds "(opens in browser)" to its
+   * accessible name, the same marker `Button` draws.
+   */
+  opensExternal?: boolean;
 }
 
 /** Renders a row's icon, label and trailing decorations. */
@@ -269,7 +276,8 @@ function RowBody({
   hint,
   shortcut,
   description,
-}: Pick<MenuRowExtras, "icon" | "hint" | "shortcut" | "description"> & {
+  opensExternal,
+}: Pick<MenuRowExtras, "icon" | "hint" | "shortcut" | "description" | "opensExternal"> & {
   children?: React.ReactNode;
 }) {
   return (
@@ -283,6 +291,7 @@ function RowBody({
       ) : (
         children
       )}
+      {opensExternal ? <ExternalMark /> : null}
       {hint ? <span className="ui-menu__hint">{hint}</span> : null}
       {shortcut ? <span className="ui-menu__shortcut">{shortcut}</span> : null}
     </>
@@ -295,7 +304,18 @@ export type MenuItemProps = React.ComponentPropsWithoutRef<typeof RadixDropdownM
 
 /** A selectable menu row. Fires `onSelect` and closes the menu (unless prevented). */
 export const MenuItem = React.forwardRef<HTMLDivElement, MenuItemProps>(function MenuItem(
-  { className, danger, icon, shortcut, hint, description, children, onPointerUp, ...rest },
+  {
+    className,
+    danger,
+    icon,
+    shortcut,
+    hint,
+    description,
+    opensExternal,
+    children,
+    onPointerUp,
+    ...rest
+  },
   ref
 ) {
   const kind = useMenuKind("MenuItem");
@@ -308,7 +328,13 @@ export const MenuItem = React.forwardRef<HTMLDivElement, MenuItemProps>(function
       onPointerUp={guardedPointerUp}
       {...rest}
     >
-      <RowBody icon={icon} hint={hint} shortcut={shortcut} description={description}>
+      <RowBody
+        icon={icon}
+        hint={hint}
+        shortcut={shortcut}
+        description={description}
+        opensExternal={opensExternal}
+      >
         {children}
       </RowBody>
     </Item>

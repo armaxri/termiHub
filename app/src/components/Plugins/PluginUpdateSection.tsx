@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { openExternalUrl } from "@/services/openExternalUrl";
-import { CircleCheck, Download, ExternalLink, RefreshCw } from "lucide-react";
+import { CircleCheck, Download, RefreshCw, ScrollText } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { downloadPluginFromIndex, downloadPluginUpdate } from "@/services/api";
 import type { InstalledPlugin } from "@/types/plugin";
@@ -206,8 +206,9 @@ export function PluginUpdateSection({ plugin }: PluginUpdateSectionProps) {
           <Button
             variant="ghost"
             size="sm"
-            icon={<ExternalLink size={ICON_SIZE.sm} />}
+            icon={<ScrollText size={ICON_SIZE.sm} />}
             onClick={() => handleChangelog(outcome.changelogUrl ?? "")}
+            opensExternal
             data-testid="plugin-update-changelog"
           >
             Changelog

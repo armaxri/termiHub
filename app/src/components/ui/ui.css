@@ -43,6 +43,14 @@
   height: var(--icon-sm);
 }
 
+/* The one "opens in your browser" marker (#9112): a small trailing arrow after
+   the label, on Buttons and menu rows alike (ExternalMark.tsx). It takes the
+   label's colour at a lower weight, so it reads as a cue, not a second icon. */
+.ui-external-mark {
+  flex-shrink: 0;
+  opacity: 0.75;
+}
+
 .ui-btn--sm {
   height: var(--control-height-md);
   padding: 0 var(--spacing-sm);

@@ -365,6 +365,7 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
                 </MenuItem>
                 <MenuItem
                   onSelect={() => runHelpAction(openDocumentation)}
+                  opensExternal
                   data-testid="settings-menu-docs"
                 >
                   <BookOpen size={ICON_SIZE.sm} />
@@ -372,6 +373,7 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
                 </MenuItem>
                 <MenuItem
                   onSelect={() => runHelpAction(() => openReleaseNotes(appInfo))}
+                  opensExternal
                   data-testid="settings-menu-release-notes"
                 >
                   <ScrollText size={ICON_SIZE.sm} />

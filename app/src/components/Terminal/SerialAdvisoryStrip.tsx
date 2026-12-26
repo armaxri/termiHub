@@ -78,6 +78,7 @@ export function SerialAdvisoryStrip({ tabId }: SerialAdvisoryStripProps) {
             )
           }
           data-testid="serial-advisory-docs-btn"
+          opensExternal
         >
           {t("terminal.serialAdvisory.showFix")}
         </Button>

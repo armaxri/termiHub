@@ -1,20 +1,17 @@
 import { useState } from "react";
-import { BookOpen, Github, ExternalLink, FileText, ScrollText, Shield } from "lucide-react";
+import { BookOpen, Github, FileText, Scale, ScrollText, Shield } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
-import { openExternalUrl } from "@/services/openExternalUrl";
 import { useAppInfo } from "@/hooks/useAppInfo";
-import { frontendLog } from "@/utils/frontendLog";
 import { Button } from "@/components/ui";
 import { BuildInfoBlock } from "@/components/Help/BuildInfoBlock";
 import { BuildInfoRow } from "@/components/Help/BuildInfoRow";
 import { openReportProblem } from "@/components/Help/reportProblemStore";
-import { openDocumentation, openReleaseNotes } from "@/services/helpActions";
+import { openDocumentation, openHelpUrl, openReleaseNotes } from "@/services/helpActions";
 import { REPO_URL, releaseNotesLabel } from "@/services/helpLinks";
 import { useAppStore } from "@/store/appStore";
 import { productSentence } from "@/utils/productCopy";
 import { useConnectionTypesList } from "@/utils/connectionTypeWords";
 import { ThirdPartyNoticesDialog } from "./ThirdPartyNoticesDialog";
-import { errorMessage } from "@/utils/errorMessage";
 import "./AboutSettings.css";
 import { CheckForUpdatesButton } from "./CheckForUpdatesButton";
 
@@ -38,33 +35,6 @@ export function AboutSettings() {
   const connectionTypes = useConnectionTypesList();
   const openOverlayView = useAppStore((s) => s.openOverlayView);
   const [noticesOpen, setNoticesOpen] = useState(false);
-
-  const handleGitHub = async () => {
-    try {
-      await openExternalUrl(GITHUB_URL);
-    } catch (err) {
-      frontendLog("about", `Failed to open GitHub URL: ${errorMessage(err)}`);
-      throw err;
-    }
-  };
-
-  const handleLicense = async () => {
-    try {
-      await openExternalUrl(LICENSE_URL);
-    } catch (err) {
-      frontendLog("about", `Failed to open license URL: ${errorMessage(err)}`);
-      throw err;
-    }
-  };
-
-  const handlePrivacy = async () => {
-    try {
-      await openExternalUrl(PRIVACY_URL);
-    } catch (err) {
-      frontendLog("about", `Failed to open privacy URL: ${errorMessage(err)}`);
-      throw err;
-    }
-  };
 
   const handleThirdPartyLicenses = () => {
     setNoticesOpen(true);
@@ -99,13 +69,27 @@ export function AboutSettings() {
         </div>
       </div>
 
-      <div className="settings-panel__section">
+      {/* Two labelled link rows (#9112): where to get help, and the project and
+          its legal texts. */}
+      <div
+        className="settings-panel__section"
+        role="group"
+        aria-labelledby="about-help-actions-label"
+      >
+        <h3
+          className="about-settings__group-label"
+          id="about-help-actions-label"
+          data-testid="about-help-actions-label"
+        >
+          Help
+        </h3>
         <div className="about-settings__actions" data-testid="about-help-actions">
           <Button
             variant="secondary"
             size="sm"
             icon={<BookOpen size={ICON_SIZE.xs} />}
             onClick={openDocumentation}
+            opensExternal
             data-testid="about-docs-link"
           >
             Documentation
@@ -115,6 +99,7 @@ export function AboutSettings() {
             size="sm"
             icon={<FileText size={ICON_SIZE.xs} />}
             onClick={() => openReleaseNotes(appInfo)}
+            opensExternal
             data-testid="about-release-notes-link"
           >
             {releaseNotesLabel(appInfo)}
@@ -131,13 +116,25 @@ export function AboutSettings() {
         </div>
       </div>
 
-      <div className="settings-panel__section">
-        <div className="about-settings__actions">
+      <div
+        className="settings-panel__section"
+        role="group"
+        aria-labelledby="about-project-actions-label"
+      >
+        <h3
+          className="about-settings__group-label"
+          id="about-project-actions-label"
+          data-testid="about-project-actions-label"
+        >
+          Project &amp; legal
+        </h3>
+        <div className="about-settings__actions" data-testid="about-project-actions">
           <Button
             variant="secondary"
             size="sm"
             icon={<Github size={ICON_SIZE.xs} />}
-            onClick={handleGitHub}
+            onClick={() => openHelpUrl(GITHUB_URL)}
+            opensExternal
             data-testid="about-github-link"
           >
             GitHub repository
@@ -145,8 +142,9 @@ export function AboutSettings() {
           <Button
             variant="secondary"
             size="sm"
-            icon={<ExternalLink size={ICON_SIZE.xs} />}
-            onClick={handleLicense}
+            icon={<Scale size={ICON_SIZE.xs} />}
+            onClick={() => openHelpUrl(LICENSE_URL)}
+            opensExternal
             data-testid="about-license-link"
           >
             View license
@@ -164,7 +162,8 @@ export function AboutSettings() {
             variant="secondary"
             size="sm"
             icon={<Shield size={ICON_SIZE.xs} />}
-            onClick={handlePrivacy}
+            onClick={() => openHelpUrl(PRIVACY_URL)}
+            opensExternal
             data-testid="about-privacy-link"
           >
             Privacy

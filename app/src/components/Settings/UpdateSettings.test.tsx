@@ -148,7 +148,7 @@ describe("UpdateSettings", () => {
     expect(container.textContent).toContain("Latest develop build");
     expect(query("update-latest-version")?.textContent).toMatch(/^built .+ from 0e3504c$/);
     const btn = query("update-open-downloads") as HTMLButtonElement;
-    expect(btn.textContent).toBe("Open download page");
+    expect(btn.textContent).toBe("Open download page (opens in browser)");
     await act(async () => {
       btn.click();
     });

@@ -249,6 +249,7 @@ export function XServerSetupContent({
             <Button
               variant="ghost"
               onClick={() => openExternalUrl(fallbackUrl)}
+              opensExternal
               data-testid={`${testIdPrefix}-open-fallback`}
             >
               {fallbackButtonLabel(fallbackUrl)}
@@ -275,6 +276,7 @@ export function XServerSetupContent({
             <Button
               variant="ghost"
               onClick={() => openExternalUrl(fallbackUrl)}
+              opensExternal
               data-testid={`${testIdPrefix}-open-fallback`}
             >
               {fallbackButtonLabel(fallbackUrl)}
@@ -283,6 +285,7 @@ export function XServerSetupContent({
           <Button
             variant="secondary"
             onClick={() => openExternalUrl(APP_INSTALLER_URL)}
+            opensExternal
             data-testid={`${testIdPrefix}-install-app-installer`}
           >
             {/* eslint-disable-next-line copy/copy-style -- "App Installer" is the Microsoft product */}

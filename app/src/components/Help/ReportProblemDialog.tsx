@@ -1,4 +1,4 @@
-import { ExternalLink, FolderOpen } from "lucide-react";
+import { FolderOpen } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { openDiagnosticsExport } from "@/components/Diagnostics/diagnosticsDialogStore";
 import { revealDownload, revealDownloadLabel } from "@/components/TransferQueue/revealDownload";
@@ -107,8 +107,9 @@ export function ReportProblemModal({
           </Button>
           <Button
             variant="primary"
-            icon={<ExternalLink size={ICON_SIZE.xs} />}
+            icon={<MEANING_ICONS.reportProblem size={ICON_SIZE.xs} />}
             onClick={handleOpenIssue}
+            opensExternal
             data-testid="report-problem-open-issue"
           >
             Open issue form

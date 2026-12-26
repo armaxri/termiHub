@@ -3,6 +3,7 @@
  * look, words, order, keys and accessible names for a tunnel and a file server.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { opensInBrowserLabel } from "@/components/ui/ExternalMark";
 import type { ToastFailure } from "@/components/ui/Toast/toast";
 import { failureTo } from "@/test/toastFailure";
 import { act } from "react";
@@ -302,7 +303,12 @@ describe("what the row offers", () => {
       // Edit… and Delete… are the shared row-menu words (#7908); key hints aside.
       const shared: Partial<Record<string, string>> = { edit: "Edit…", delete: "Delete…" };
       const words = model.actions.flatMap((a) =>
-        a.id === "edit" ? [shared.edit!] : [shared[a.id] ?? a.label]
+        a.id === "edit"
+          ? [shared.edit!]
+          : // Open in browser carries the shared browser cue (#9112).
+            a.id === "openInBrowser"
+            ? [opensInBrowserLabel(a.label)]
+            : [shared[a.id] ?? a.label]
       );
       const bare = (texts: string[]) =>
         texts.map((text) => text.trim().replace(/(Space|Enter|Delete)$/, ""));
