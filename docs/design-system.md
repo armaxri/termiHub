@@ -154,7 +154,8 @@ the reconnect strip and the advisory strips (serial, SSH agent forwarding, start
 plugin exit, agent setup). It has one layout: a 16px icon, the heading in semibold with its status
 on the same line, one short body line under it, the actions at the right edge at their natural
 width, then the dismiss "x" when the notice can be dismissed. The tone is `neutral` (a calm end, an
-advisory), `warning` (a dropped link, a running reconnect) or `error` (a failure). The action that
+advisory), `warning` (a dropped link, a running reconnect), `error` (a failure) or `broadcast` (a
+note about broadcast input, in `--broadcast-accent`). The action that
 resolves the state is the primary button (Reconnect, Restart, Retry now); the others are
 secondary. A running reconnect has no "x": **Stop reconnecting** ends it.
 

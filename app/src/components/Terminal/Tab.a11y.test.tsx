@@ -61,7 +61,7 @@ function renderTab({ tab = makeTab(), onClose = () => {}, onFocusOwningWindow }:
             onActivate={() => {}}
             onClose={onClose}
             isDirty
-            isBroadcast
+            broadcast={{ role: "target", sourceTitle: "build", reach: { connected: 2, total: 2 } }}
             status="connected"
             controlledByWindow={{ label: "win-2", name: "Window 2" }}
             onFocusOwningWindow={onFocusOwningWindow}
@@ -91,9 +91,9 @@ describe("Tab badges have accessible text", () => {
     expect(getByRole("img", "Unsaved changes", container)).toBe(
       container.querySelector('[data-testid="tab-unsaved-t1"]')
     );
-    expect(
-      getByRole("img", "Broadcast target: input is sent to all group members", container)
-    ).toBe(container.querySelector('[data-testid="tab-broadcast-badge-t1"]'));
+    expect(getByRole("img", "Receives broadcast input from “build”", container)).toBe(
+      container.querySelector('[data-testid="tab-broadcast-badge-t1"]')
+    );
     expect(getByRole("img", "Background session", container)).toBe(
       container.querySelector('[data-testid="tab-persistent-badge-t1"]')
     );
@@ -112,7 +112,7 @@ describe("Tab badges have accessible text", () => {
     const name = accessibleName(tabEl());
     expect(name).toContain("Unsaved changes");
     expect(name).toContain("web-01");
-    expect(name).toContain("Broadcast target");
+    expect(name).toContain("Receives broadcast input from “build”");
     expect(name).toContain("Background session");
     expect(name).not.toContain("∞");
     expect(name).not.toMatch(/close/i);

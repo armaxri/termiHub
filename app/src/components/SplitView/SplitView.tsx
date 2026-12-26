@@ -27,7 +27,6 @@ import {
 import { DND_KEYBOARD_ROUTE, useDndSetup } from "@/components/ui/dndSetup";
 import { FileInput } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
-import { useProjectedBroadcast } from "@/store/useProjectedBroadcast";
 import {
   useProjectedSessionLifecycle,
   useProjectedSessionLifecycleMaps,
@@ -54,6 +53,8 @@ import { getAllLeaves, findLeafByTab, isWindowEmpty, normalizeSizes } from "@/ut
 import { usePanelSizeReport } from "./usePanelSizeReport";
 import { usePanelSplitRefusal } from "./usePanelSplitRefusal";
 import { broadcastPanelClass } from "@/utils/broadcastPanel";
+import { useBroadcastRoles } from "@/store/useBroadcastRoles";
+import { BroadcastTargetNotice } from "@/components/Terminal/BroadcastTargetNotice";
 import { getTabDisplayTitle } from "@/utils/editorTabTitle";
 import { usePaneFileDrop } from "@/hooks/usePaneFileDrop";
 import { TabKindGlyph } from "@/components/Terminal/TabKindGlyph";
@@ -957,21 +958,10 @@ function LeafPanelView({ panel, setActivePanel, activeDragTab }: LeafPanelViewPr
   const terminalReattaching = useAppStore((s) => s.terminalReattaching);
   const useQuickAction = useTerminalQuickActionMode();
 
-  // Broadcast panel ring/glow (#1957): a participating panel is ringed when the
-  // terminal it currently shows (its active tab) is in the broadcast set; the
-  // source panel additionally glows. Keyed off the visible tab so the ring
-  // tracks what the user actually sees, not an inactive participant behind it.
-  // Active/source/membership sourced from the authoritative `broadcast` region
-  // (#2242).
-  const broadcast = useProjectedBroadcast();
-  const broadcastActive = broadcast.active;
-  const broadcastSourceTabId = broadcast.sourceTabId;
-  const broadcastTargetTabIds = broadcast.targetTabIds;
-  const panelBroadcastClass = broadcastPanelClass(panel.activeTabId, {
-    broadcastActive,
-    broadcastSourceTabId,
-    broadcastTargetTabIds,
-  });
+  // Broadcast panel ring (#1957): drawn from the visible tab's broadcast role
+  // (#9114), the one decision every broadcast cue shares, so the ring tracks
+  // what the user sees and a member that is not connected is dashed.
+  const panelBroadcastClass = broadcastPanelClass(useBroadcastRoles().roleOf(panel.activeTabId));
 
   const [colorPickerTabId, setColorPickerTabId] = useState<string | null>(null);
 
@@ -1427,6 +1417,11 @@ export function TerminalSlot({ tabId, isVisible }: { tabId: string; isVisible: b
         />
       )}
       {showDisconnectOverlay && <TerminalDisconnectOverlay tabId={tabId} isActive={isVisible} />}
+      {/* #9114: a focused broadcast target says typing here is not broadcast.
+          Same top-notice slot, only while no session strip shows. */}
+      {!isEvicted && !isExited && !showDisconnectOverlay && setupNotice === null && (
+        <BroadcastTargetNotice tabId={tabId} />
+      )}
       {/* #6757: a live local shell that started in home — its directory is missing.
           It shares the top-notice inset, so only while no other top strip shows. */}
       {!isEvicted && !isExited && !showDisconnectOverlay && setupNotice === null && (

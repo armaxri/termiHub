@@ -3,7 +3,8 @@ import { closeTabsGuarded, tabsToClose } from "@/utils/closeTabs";
 import { SortableContext, horizontalListSortingStrategy } from "@dnd-kit/sortable";
 import { useAppStore } from "@/store/appStore";
 import { useActivePanelId, useLayoutRenderTree } from "@/store/layoutSelectors";
-import { useProjectedBroadcast } from "@/store/useProjectedBroadcast";
+import { useBroadcastRoles } from "@/store/useBroadcastRoles";
+import type { BroadcastCue } from "@/utils/broadcastRole";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { TerminalTab } from "@/types/terminal";
 import { focusWindowWithToast } from "@/utils/focusWindowWithToast";
@@ -91,12 +92,9 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
   const { remoteAgents } = useProjectedAgents();
   const agentStateOf = (agentId: string | undefined): string | undefined =>
     agentId ? remoteAgents.find((a) => a.id === agentId)?.connectionState : undefined;
-  // Broadcast participation (#1957): the badge shows on every tab in the target
-  // set, active or not, so participation is visible at a glance. Sourced from the
-  // authoritative `broadcast` region (#2242).
-  const broadcast = useProjectedBroadcast();
-  const broadcastActive = broadcast.active;
-  const broadcastTargetTabIds = broadcast.targetTabIds;
+  // Broadcast roles (#1957, #9114): every member shows its role badge, active
+  // or not, from the one role decision the ring, chip and status bar share.
+  const broadcastRoles = useBroadcastRoles();
   // One "running automation" badge (#5818, slice 5) on every tab a macro or a
   // workflow is typing into. Macro playback state is this window's own, and
   // the strip only renders this window's tabs, so only the window showing a
@@ -312,6 +310,15 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
       ),
     [tabs, macroPlayback, workflowRuns, automationWaits]
   );
+  // A tab with no broadcast role gets no cue, so it keeps its memoised render.
+  const broadcastCues = useMemo(() => {
+    const cues = new Map<string, BroadcastCue>();
+    for (const tab of tabs) {
+      const cue = broadcastRoles.cueOf(tab.id);
+      if (cue.role !== "none") cues.set(tab.id, cue);
+    }
+    return cues;
+  }, [tabs, broadcastRoles]);
   const controllerByTab = useMemo(
     () =>
       new Map(
@@ -475,7 +482,7 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
         currentWindowLabel={currentWindowLabel}
         displayTitle={displayTitles[index]}
         otherTitles={otherTitles[index]}
-        isBroadcast={broadcastActive && broadcastTargetTabIds.has(tab.id)}
+        broadcast={broadcastCues.get(tab.id)}
         isRecording={recordedTabId === tab.id}
         logging={loggingOf(tab)}
         runningAutomation={automationByTab.get(tab.id) ?? null}

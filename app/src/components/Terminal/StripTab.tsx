@@ -1,4 +1,5 @@
 import { memo } from "react";
+import type { BroadcastCue } from "@/utils/broadcastRole";
 import type { TerminalTab } from "@/types/terminal";
 import type { MoveWindowTarget, WindowInfo } from "@/types/window";
 import type { TabStatus } from "@/utils/tabStatus";
@@ -84,7 +85,8 @@ interface StripTabProps {
   currentWindowLabel: string | null;
   displayTitle: string;
   otherTitles: string;
-  isBroadcast: boolean;
+  /** The tab's broadcast role cue (#9114); omitted when it has none. */
+  broadcast?: BroadcastCue;
   isRecording: boolean;
   /** The tab's transcript while its output is logged (#8817); omitted while not. */
   logging?: SessionLogInfo | null;

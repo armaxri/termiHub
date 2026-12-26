@@ -135,7 +135,6 @@ function renderStripTab(
           currentWindowLabel="main"
           displayTitle={tab.title}
           otherTitles=""
-          isBroadcast={false}
           isRecording={false}
           runningAutomation={null}
           controlledByWindow={null}

@@ -638,9 +638,15 @@ keeps its own output.
    reaches.
 3. Click **Start broadcast**.
 
-While broadcast is on, every receiving tab shows a badge, the toolbar shows a **Broadcasting**
-chip, and the status bar shows **Broadcast (N terminals)**; click it for a menu that lists the
-target terminals, connected or not, and offers **Stop broadcast**. `Cmd+Shift+B` /
+Input is broadcast only from the **source**, the terminal you started from. While broadcast is on,
+the source's tab shows a radio and a keyboard and every target's tab a radio; a target that is not
+connected has a muted, struck-through radio and a dashed frame, and does not get your input. The
+toolbar shows a **Broadcasting** chip on the source. On any other tab it reads **Broadcasting from
+“source”**, and a target shows a notice that what you type there goes to that terminal only, with
+**Type from here** (makes it the source) and **Stop broadcast**. The status bar shows **Broadcast
+(N terminals)**, or **Broadcast (2/4 connected)** when some targets are not connected; click it
+for a menu that lists the source first ("Typing here") and every target, connected or not, and
+offers **Stop broadcast**. `Cmd+Shift+B` /
 `Alt+Shift+B` starts broadcast with the last scope (after a custom selection it opens the scope
 dialog) and stops it again. In the command palette the entry says which: **Start broadcasting to
 all terminals**, **Start broadcasting input…** or **Stop broadcasting input**. Closing the terminal
