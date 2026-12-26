@@ -1,11 +1,8 @@
 import { registeredDefaultState, isSettingAtDefault } from "./settingDefaultRules";
 import { useState } from "react";
-import { open, save } from "@/services/nativeDialog";
-import { readTextFile } from "@tauri-apps/plugin-fs";
-import { saveExportFile } from "@/services/api";
 import { AppSettings } from "@/types/connection";
 import { useAppStore } from "@/store/appStore";
-import { Button, Select, TooltipProvider, toast } from "@/components/ui";
+import { Button, Select, TooltipProvider } from "@/components/ui";
 import {
   DEFAULT_FONT_FAMILY,
   DEFAULT_FONT_SIZE,
@@ -19,19 +16,15 @@ import { DefaultNumberInput, formatSettingNumber } from "./DefaultNumberInput";
 import { SettingDefaultMarker } from "./SettingDefaultMarker";
 import {
   createCustomTheme,
-  customThemeId,
   customThemeSetting,
   dedupeThemeName,
-  findCustomTheme,
   isCustomThemeSetting,
-  parseThemeFile,
   resolveTheme,
-  serializeTheme,
-  themeFileName,
 } from "@/themes";
-import type { ThemeDefinition, ThemeImportResult } from "@/themes";
+import type { ThemeDefinition } from "@/themes";
 import { ThemeEditor } from "@/components/ThemeEditor/ThemeEditor";
 import { ThemeOptionItems } from "./ThemeOptionItems";
+import { useThemeFileTransfer } from "./useThemeFileTransfer";
 import { FontPreview } from "./FontPreview";
 import { fontWarnings } from "./fontCheck";
 import { useFontResolution } from "./useFontResolution";
@@ -52,7 +45,6 @@ import { useUndoableDelete } from "@/hooks/useUndoableDelete";
 import { restoreTheme } from "./restoreTheme";
 import "./AppearanceSettings.css";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
-import { quoteName } from "@/utils/joinWords";
 
 /** Built-in ids usable as a base for a brand-new custom theme. */
 const BUILTIN_BASE_IDS = new Set([
@@ -100,10 +92,12 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
 
   const customThemes = settings.customThemes ?? [];
 
-  const selectedCustomId = customThemeId(settings.theme);
-  const selectedCustom = selectedCustomId
-    ? findCustomTheme(customThemes, selectedCustomId)
-    : undefined;
+  // Theme file export and import, shared with Settings ▸ Import & migration (#8914).
+  const {
+    selectedCustom,
+    exportTheme: handleExportTheme,
+    importTheme: handleImportTheme,
+  } = useThemeFileTransfer(settings, onChange);
 
   const openNewTheme = () => {
     const baseId = settings.theme && BUILTIN_BASE_IDS.has(settings.theme) ? settings.theme : "dark";
@@ -162,71 +156,6 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
 
   const handleDeleteTheme = () => {
     if (selectedCustom) themeDelete.request(selectedCustom);
-  };
-
-  const handleExportTheme = async () => {
-    if (!selectedCustom) return;
-    try {
-      const filePath = await save({
-        title: "Export theme",
-        defaultPath: themeFileName(selectedCustom.name),
-        filters: [{ name: "JSON", extensions: ["json"] }],
-      });
-      if (!filePath) return; // dialog cancelled
-      // Atomic and verified (#7687): a failed save keeps the file that was there.
-      await saveExportFile(filePath, serializeTheme(selectedCustom), { private: false });
-      // toast-policy: no-in-place-surface — the export is a file on disk
-      toast.success(`Theme ${quoteName(selectedCustom.name)} exported`);
-    } catch (err) {
-      toast.failure({ title: `Couldn't export theme`, reason: err });
-    }
-  };
-
-  const handleImportTheme = async () => {
-    let filePath: string | string[] | null;
-    try {
-      filePath = await open({
-        multiple: false,
-        title: "Import theme",
-        filters: [{ name: "JSON", extensions: ["json"] }],
-      });
-    } catch {
-      return; // dialog cancelled / unavailable
-    }
-    if (!filePath || Array.isArray(filePath)) return;
-
-    let text: string;
-    try {
-      text = await readTextFile(filePath);
-    } catch (err) {
-      toast.failure({ title: `Couldn't read theme file`, reason: err });
-      return;
-    }
-
-    let result: ThemeImportResult;
-    try {
-      result = parseThemeFile(text);
-    } catch (err) {
-      toast.failure({ title: "Couldn't import the theme", reason: err });
-      return;
-    }
-
-    // Regenerate id-free name collisions with a "(2)" suffix (the
-    // import-rename behavior), then add and select the new theme.
-    const name = dedupeThemeName(result.theme.name, customThemes);
-    const imported: ThemeDefinition = { ...result.theme, name };
-    onChange({
-      ...settings,
-      customThemes: [...customThemes, imported],
-      theme: customThemeSetting(imported.id),
-    });
-    // The imported theme is applied at once; that is the confirmation (#5859).
-    if (result.hadInvalidColors) {
-      // toast-policy: explains-outcome — some colors fell back, which the theme alone does not say
-      toast.info(`Theme ${quoteName(name)} imported with fallback colors`, {
-        description: "Some colors were invalid and fell back to the base theme's defaults.",
-      });
-    }
   };
 
   return (
