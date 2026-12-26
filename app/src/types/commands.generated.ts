@@ -35,7 +35,6 @@ import type { AppInfo } from "@/types/generated/AppInfo";
 import type { AppModeInfo } from "@/types/generated/AppModeInfo";
 import type { AppSettings } from "@/types/generated/AppSettings";
 import type { Automation } from "@/types/generated/Automation";
-import type { AutomationFolder } from "@/types/generated/AutomationFolder";
 import type { AutomationRun } from "@/types/generated/AutomationRun";
 import type { BackupExportOptions } from "@/types/generated/BackupExportOptions";
 import type { BackupExportResult } from "@/types/generated/BackupExportResult";
@@ -559,7 +558,7 @@ export interface Commands {
   list_agent_logs: { args: undefined; result: Array<AgentLogs> };
   list_agent_serial_ports: { args: { agentId: string }; result: AgentSerialPortsResult };
   list_agent_sessions: { args: { agentId: string }; result: Array<AgentSessionInfo> };
-  list_automation_folders: { args: undefined; result: Array<AutomationFolder> };
+  list_automation_folders: { args: undefined; result: Array<ListFolder> };
   list_automation_runs: { args: undefined; result: Array<AutomationRun> };
   list_automations: { args: undefined; result: Array<Automation> };
   list_available_shells: { args: undefined; result: Array<string> };
@@ -1034,7 +1033,7 @@ export interface Commands {
     result: AgentDefinitionInfo;
   };
   save_automation: { args: { automation: Automation; copyOf: null | string }; result: Automation };
-  save_automation_folders: { args: { folders: Array<AutomationFolder> }; result: unknown };
+  save_automation_folders: { args: { folders: Array<ListFolder> }; result: unknown };
   save_backup_file: { args: { path: string; json: string }; result: void };
   save_connection: { args: { connection: SavedConnection }; result: string };
   save_connection_to_file: {
