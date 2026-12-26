@@ -12,7 +12,7 @@ import { useWindowInfo } from "@/hooks/useWindowInfo";
 import { useMoveToWindowPicker } from "@/hooks/useMoveToWindowPicker";
 import { resolveControllingWindow } from "@/utils/tabOwnership";
 import { getAllLeaves } from "@/utils/panelTree";
-import { getTabDisplayTitle } from "@/utils/editorTabTitle";
+import { getEditorSessionQualifier, getTabDisplayTitle } from "@/utils/editorTabTitle";
 import {
   deriveTabEndKind,
   deriveTabStatus,
@@ -292,6 +292,15 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
     () => tabs.map((tab) => getTabDisplayTitle(tab, allTabs)),
     [tabs, allTabs]
   );
+  // The host of each editor tab's remote file, for its tooltip (#9234): the
+  // qualifier a title collision shows (#1640).
+  const fileHosts = useMemo(
+    () =>
+      tabs.map((tab) =>
+        tab.contentType === "editor" ? getEditorSessionQualifier(tab, allTabs) : undefined
+      ),
+    [tabs, allTabs]
+  );
   // Each tab's view of the others' titles, worked out once per tab change
   // rather than on every render of the strip (#6586).
   const otherTitles = useMemo(
@@ -482,6 +491,7 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
         currentWindowLabel={currentWindowLabel}
         displayTitle={displayTitles[index]}
         otherTitles={otherTitles[index]}
+        fileHost={fileHosts[index]}
         broadcast={broadcastCues.get(tab.id)}
         isRecording={recordedTabId === tab.id}
         logging={loggingOf(tab)}

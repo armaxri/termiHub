@@ -61,6 +61,8 @@ import { isUnencryptedSession } from "@/utils/unencryptedSession";
 import { UnencryptedBadge } from "@/components/UnencryptedBadge";
 import { tabTooltipTitle } from "@/utils/tabTitleTruncation";
 import { TabTitle } from "./TabTitle";
+import { editorTabFile } from "./tabMenuCapabilities";
+import { editorTabTooltip } from "./editorTabFile";
 import { TabManagementMove } from "./TabManagementMenu";
 import {
   TabMenuEntries,
@@ -224,6 +226,15 @@ interface TabProps {
    */
   displayTitle?: string;
   /**
+   * The host of an editor tab's remote file (#9234), named in its tooltip
+   * after the path. Omitted for a local file and every other kind.
+   */
+  fileHost?: string;
+  /** Put an editor tab's file path on the clipboard (#9234); editor tabs only. */
+  onCopyPath?: () => void;
+  /** Show an editor tab's file in the file browser (#9234); editor tabs only. */
+  onRevealInFileBrowser?: () => void;
+  /**
    * The panel's other tab titles, joined with "\n": a narrow tab keeps the
    * shortest end of its title that tells it apart from them (#6403 review).
    */
@@ -325,6 +336,9 @@ export function Tab({
   controlledByWindow,
   onFocusOwningWindow,
   displayTitle,
+  fileHost,
+  onCopyPath,
+  onRevealInFileBrowser,
   otherTitles,
   windows = [],
   currentWindowLabel = null,
@@ -343,7 +357,12 @@ export function Tab({
   // The tab's tooltip always carries the full title (#5557) — the title is
   // truncated only when the strip is full — plus a serial tab's port (#5827),
   // and spells out what the grey dirty dot means, which a dot alone cannot.
-  const fullTitle = tabTooltipTitle(shownTitle, tab.config);
+  // An editor tab names where its file is: the full path, and the host of a
+  // remote file (#9234).
+  const editorFile = editorTabFile(tab);
+  const fullTitle = editorFile
+    ? editorTabTooltip(shownTitle, editorFile, fileHost)
+    : tabTooltipTitle(shownTitle, tab.config);
   const tabTooltip = isDirty ? `${fullTitle} (unsaved changes)` : fullTitle;
   // Middle truncation (#5827, #6403): the title asks the tab to stay wide
   // enough for its first word and its shortest distinguishing tail.
@@ -690,6 +709,8 @@ export function Tab({
     broadcastSection: isTerminalTab ? <TerminalBroadcastMenuItems tabId={tab.id} /> : undefined,
     onEndSession: isTerminalTab ? onDisconnect : undefined,
     onToggleMaximize,
+    onRevealInFileBrowser,
+    onCopyPath,
     moveSection: (
       <TabManagementMove
         onMoveLeft={onMoveLeft}
