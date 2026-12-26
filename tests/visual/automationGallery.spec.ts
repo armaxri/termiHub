@@ -142,6 +142,8 @@ const STATES = {
     "Edit one whose step runs a deleted automation: see why it cannot run (#6925).",
   "run--history": "Find out what ran, when, where and how it ended.",
   "run--history-filtered": "One automation's runs: tell each run apart without opening it.",
+  "run--history-new-failure":
+    "The closed History said 1 new failure: see which run, opened, among what failed (#9308).",
   "run--history-twins":
     "One automation ran on two terminals at once: tell which row is which terminal (#7246).",
   "run--history-twins-narrow":
@@ -2095,6 +2097,28 @@ for (const viewport of WINDOWS) {
         await page.locator(id("automation-history-header-overflow")).click();
         await expect(page.locator(id("automation-history-clear"))).toHaveText("Clear runs…");
         await page.keyboard.press("Escape");
+      });
+
+      test("history, at the new failure (#9308)", async ({ page }) => {
+        await boot(page, theme);
+        await page.locator(id("automation-history-last-failed")).waitFor();
+        await page.locator(id("automation-history-last")).click();
+        // The History shows what failed or warned, at the failure it counted:
+        // that run's row opened and focused, as a toast's History link opens it.
+        await expect(page.locator(id("automation-history-outcome-problems"))).toHaveAttribute(
+          "aria-pressed",
+          "true"
+        );
+        await expect(page.locator(id("automation-history-outcome-shown"))).toContainText(
+          "Only runs that failed or warned."
+        );
+        const toggle = page.locator(id("automation-run-toggle-r1"));
+        await expect(toggle).toHaveAttribute("aria-expanded", "true");
+        await expect(toggle).toBeFocused();
+        // What went well is not in the way: a completed run is not listed.
+        await expect(page.locator(id("automation-run-toggle-r2"))).toHaveCount(0);
+        expect.soft(await page.evaluate(historyRowProblems)).toEqual([]);
+        await shot(page, "run--history-new-failure", SIDEBAR);
       });
 
       test("history, one automation on two terminals (#7246)", async ({ page }) => {

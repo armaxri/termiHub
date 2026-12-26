@@ -2920,6 +2920,71 @@ label[data-disabled] {
   gap: var(--spacing-xs);
 }
 
+/* === NewMark (the one "New" mark on an unseen entry, #9232, #9308) === */
+.ui-new-mark {
+  display: inline-flex;
+  flex: none;
+  vertical-align: middle;
+}
+
+/* === ShowOnly (a list's counts as "Show only" chips, #6063, #9308) === */
+.ui-show-only {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-xs);
+  padding: var(--spacing-xs) var(--spacing-md);
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+}
+
+/* A number that shows only its rows: a chip, so that it looks pressable. */
+.ui-show-only__chip {
+  padding: 0 var(--spacing-sm);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-full);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.ui-show-only__chip:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.ui-show-only__chip[aria-pressed="true"] {
+  border-color: var(--focus-border);
+  background: var(--bg-active);
+  color: var(--text-primary);
+}
+
+/* What a narrowed list shows, with "Show all" (#8570). */
+.ui-show-only-shown {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--spacing-xs);
+  padding: var(--spacing-xs) var(--spacing-md);
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+}
+
+.ui-show-only-shown__all {
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  padding: 0 var(--spacing-xs);
+  color: var(--text-link);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.ui-show-only-shown__all:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
 /* === Chip (read-only label pill, #4188) === */
 .ui-chip {
   display: inline-flex;
