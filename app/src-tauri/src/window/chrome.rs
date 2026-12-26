@@ -109,6 +109,9 @@ fn scheme(dark: bool) -> Theme {
 /// The macOS `NSAppearance` name for a title bar theme (#9053): Aqua for
 /// light, Dark Aqua for dark, and `None` for "System", which clears the
 /// window's appearance so it follows the OS.
+///
+/// Only macOS uses it; the tests check the mapping on every platform.
+#[cfg(any(target_os = "macos", test))]
 pub fn macos_appearance_name(theme: Option<Theme>) -> Option<&'static str> {
     match theme {
         Some(Theme::Light) => Some("NSAppearanceNameAqua"),
