@@ -50,7 +50,7 @@ const STEP_LABEL: Record<NetworkErrorStep, string> = {
 };
 
 /** Where `tool`'s runs go: the tab's own place, else the tool's "Run on" (#6878). */
-function useRunPlace(tool: NetworkTool): NetworkErrorPlace {
+export function useRunPlace(tool: NetworkTool): NetworkErrorPlace {
   const tabLocation = useTabRunLocation();
   const toolLocation = useRunLocationStore((s) => s.networkToolLocations[tool]);
   const { remoteAgents } = useProjectedAgents();

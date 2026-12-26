@@ -14,7 +14,7 @@ import type {
   DnsResult,
   HttpCheckResult,
   HttpMonitorState,
-  OpenPort,
+  OpenPortsListing,
   PortScanResult,
   PortScanSummary,
   WolDevice,
@@ -167,9 +167,12 @@ export async function networkDnsLookup(
 
 // ── Open Ports ───────────────────────────────────────────────────────────────
 
-/** List local listening ports. */
-export async function networkOpenPorts(): Promise<OpenPort[]> {
-  return await invoke<OpenPort[]>("network_open_ports");
+/**
+ * List the listening ports, with what the listing could not see when it ran
+ * without enough rights (`partial`, #9211).
+ */
+export async function networkOpenPorts(): Promise<OpenPortsListing> {
+  return await invoke<OpenPortsListing>("network_open_ports");
 }
 
 // ── Traceroute ───────────────────────────────────────────────────────────────

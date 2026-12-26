@@ -73,6 +73,8 @@ const STATES = {
   "open-ports--running": "Open ports while the first listing loads, right after the tab opens.",
   "open-ports--results": "The listening TCP and UDP ports with their processes, and Refresh.",
   "open-ports--empty": "Open ports when nothing is listening.",
+  "open-ports--partial":
+    "Open ports listed without the rights to see every owner: the amber notice says some processes are hidden and why, the blank cells explain themselves, and the footer counts the hidden ones (#9211).",
   "open-ports--error":
     "Open ports when listing needs more rights: an amber notice that none can be listed on this computer, and a safe way on.",
   "wol--idle": "Wake-on-LAN before a send: MAC, broadcast and port, no saved devices.",
@@ -264,13 +266,26 @@ const HOPS = [
   hop(5, "93.184.215.14", [21.3, 20.9, 21.8]),
 ];
 
-const OPEN_PORTS = [
-  { protocol: "TCP", localAddr: "0.0.0.0:22", pid: 412, process: "sshd" },
-  { protocol: "TCP", localAddr: "127.0.0.1:5432", pid: 1881, process: "postgres" },
-  { protocol: "TCP", localAddr: "[::]:8080", pid: 30412, process: "node" },
-  { protocol: "UDP", localAddr: "0.0.0.0:5353", pid: 288, process: "mDNSResponder" },
-  { protocol: "UDP", localAddr: "0.0.0.0:68", pid: null, process: null },
-];
+const OPEN_PORTS = {
+  ports: [
+    { protocol: "TCP", localAddr: "0.0.0.0:22", pid: 412, process: "sshd" },
+    { protocol: "TCP", localAddr: "127.0.0.1:5432", pid: 1881, process: "postgres" },
+    { protocol: "TCP", localAddr: "[::]:8080", pid: 30412, process: "node" },
+    { protocol: "UDP", localAddr: "0.0.0.0:5353", pid: 288, process: "mDNSResponder" },
+    { protocol: "UDP", localAddr: "0.0.0.0:68", pid: null, process: null },
+  ],
+  partial: null,
+};
+
+/** A listing without root on Linux: other users' owners are hidden (#9211). */
+const OPEN_PORTS_PARTIAL = {
+  ports: [
+    { protocol: "TCP", localAddr: "0.0.0.0:22", pid: null, process: null },
+    { protocol: "TCP", localAddr: "127.0.0.1:5432", pid: null, process: null },
+    { protocol: "TCP", localAddr: "[::]:8080", pid: 30412, process: "node" },
+  ],
+  partial: { reason: "otherUsersProcessesHidden", user: "arne", hiddenOwners: 2 },
+};
 
 const WOL_DEVICES = [
   {
@@ -606,9 +621,24 @@ for (const viewport of WINDOWS) {
       });
 
       test("open ports empty", async ({ page }) => {
-        await boot(page, theme, "open-ports", { answers: { network_open_ports: [] } });
-        await expect(page.locator(".network-panel")).toContainText("0 listening port(s)");
+        await boot(page, theme, "open-ports", {
+          answers: { network_open_ports: { ports: [], partial: null } },
+        });
+        await expect(page.locator(".network-panel")).toContainText("0 listening ports");
         await shot(page, "open-ports--empty");
+      });
+
+      test("open ports partial", async ({ page }) => {
+        await boot(page, theme, "open-ports", {
+          answers: { network_open_ports: OPEN_PORTS_PARTIAL },
+        });
+        await expect(page.locator(id("open-ports-partial"))).toContainText(
+          "Some processes are hidden"
+        );
+        await expect(page.locator(id("open-ports-footer"))).toHaveText(
+          "3 listening ports (2 processes hidden)"
+        );
+        await shot(page, "open-ports--partial");
       });
 
       test("open ports failed", async ({ page }) => {
