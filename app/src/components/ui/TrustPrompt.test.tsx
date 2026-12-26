@@ -2,7 +2,7 @@
  * Tests for the shared {@link TrustPrompt} primitive — the
  * trust-on-first-use dialog behind both the SSH host-key and RDP certificate
  * prompts. Verifies the three verdicts fire the right callbacks, that a changed
- * identity surfaces the MITM warning, and that a `copyable` fact copies its
+ * identity surfaces the MITM warning, and that a fingerprint fact copies its
  * value to the clipboard and confirms.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
@@ -32,7 +32,6 @@ const facts: TrustFact[] = [
     label: "Fingerprint",
     value: "SHA256:AABBCCDD",
     mono: true,
-    copyable: true,
     testId: "tp-fingerprint",
     copyTestId: "tp-fingerprint-copy",
   },
@@ -135,7 +134,7 @@ describe("TrustPrompt", () => {
     expect(facts.compareDocumentPosition(help!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("copies a copyable fact to the clipboard and confirms", async () => {
+  it("copies a fingerprint fact to the clipboard and confirms", async () => {
     const success = vi.spyOn(toast, "success").mockReturnValue("id");
     renderPrompt();
     click("tp-fingerprint-copy");
@@ -145,11 +144,11 @@ describe("TrustPrompt", () => {
     success.mockRestore();
   });
 
-  it("only copyable facts get a copy button", () => {
+  it("only fingerprint facts get a copy button", () => {
     renderPrompt();
-    // The host fact is not copyable; the fingerprint is.
+    // The host fact is plain; the fingerprint is the shared FingerprintFact (#9320).
     expect(document.querySelector('[data-testid="tp-fingerprint-copy"]')).not.toBeNull();
-    expect(document.querySelector('[data-testid="tp-host"] .ui-trust-prompt__copy')).toBeNull();
+    expect(document.querySelector('[data-testid="tp-host"] button')).toBeNull();
   });
 
   const byTestId = (testid: string) => document.querySelector(`[data-testid="${testid}"]`);
@@ -383,10 +382,11 @@ describe("TrustPrompt", () => {
   it("gives a monospaced fact a full-width row of its own (#5662)", () => {
     renderPrompt();
     const fp = document.querySelector('[data-testid="tp-fingerprint"]')!;
-    expect(fp.classList.contains("ui-trust-prompt__fact-value--mono")).toBe(true);
-    expect(
-      fp.previousElementSibling?.classList.contains("ui-trust-prompt__fact-label--block")
-    ).toBe(true);
+    expect(fp.classList.contains("ui-fingerprint-fact__value")).toBe(true);
+    expect(fp.previousElementSibling?.classList.contains("ui-fingerprint-fact__label")).toBe(true);
+    // Drawn by the shared FingerprintFact (#9320), glyph included.
+    expect(fp.closest(".ui-fingerprint-fact")).not.toBeNull();
+    expect(fp.querySelector(".ui-trust-prompt__glyph")).not.toBeNull();
     // A plain fact keeps the label-beside-value layout.
     const host = document.querySelector('[data-testid="tp-host"]')!;
     expect(host.previousElementSibling?.className ?? "").toBe("");
@@ -401,7 +401,7 @@ describe("TrustPrompt", () => {
     expect(chunks).toEqual(["SHA256:", "AABBCCDD"]);
     // One preferred break, between the chunks; the text itself is unchanged.
     expect(fp.querySelectorAll("wbr")).toHaveLength(1);
-    expect(fp.querySelector(".ui-trust-prompt__fact-text")?.textContent).toBe("SHA256:AABBCCDD");
+    expect(fp.querySelector(".ui-fingerprint-fact__text")?.textContent).toBe("SHA256:AABBCCDD");
   });
 });
 
@@ -451,9 +451,7 @@ describe("TrustPrompt comparison aid (#5862)", () => {
       label: "Previously trusted",
       value: OLD,
       mono: true,
-      copyable: true,
       copyNoun: "previously trusted fingerprint",
-      glyph: true,
       glyphTestId: "tp-prev-glyph",
       testId: "tp-prev",
       copyTestId: "tp-prev-copy",
@@ -462,9 +460,7 @@ describe("TrustPrompt comparison aid (#5862)", () => {
       label: "Now presented",
       value: NEW,
       mono: true,
-      copyable: true,
       copyNoun: "new fingerprint",
-      glyph: true,
       glyphTestId: "tp-new-glyph",
       testId: "tp-new",
       copyTestId: "tp-new-copy",
@@ -495,7 +491,7 @@ describe("TrustPrompt comparison aid (#5862)", () => {
       (g) => g.textContent
     );
     expect(groups.slice(0, 3)).toEqual(["SHA256:", "47DE", "Qpj8"]);
-    expect(q("tp-new")?.querySelector(".ui-trust-prompt__fact-text")?.textContent).toBe(NEW);
+    expect(q("tp-new")?.querySelector(".ui-fingerprint-fact__text")?.textContent).toBe(NEW);
   });
 
   it("draws a different glyph beside the old and the new fingerprint", () => {

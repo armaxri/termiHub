@@ -167,7 +167,7 @@ describe("ui primitives — accessibility", () => {
   it("TrustPrompt (changed identity, MITM warning) has no a11y violations", async () => {
     const facts: TrustFact[] = [
       { label: "Host", value: "server.example:2222", testId: "tp-host" },
-      { label: "Fingerprint", value: "SHA256:abc123", mono: true, copyable: true, testId: "tp-fp" },
+      { label: "Fingerprint", value: "SHA256:abc123", mono: true, testId: "tp-fp" },
     ];
     render(
       <TrustPrompt
