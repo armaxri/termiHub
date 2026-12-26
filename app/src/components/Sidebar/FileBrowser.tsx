@@ -1,5 +1,4 @@
 import { useCallback, useState, useEffect, useRef, useMemo } from "react";
-import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
 import {
   Upload,
   FolderPlus,
@@ -16,7 +15,6 @@ import {
   Copy,
   Scissors,
   ClipboardPaste,
-  ExternalLink,
   FolderInput,
 } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
@@ -41,22 +39,13 @@ import {
   ContextMenuTrigger,
   MenuItem,
   MenuSeparator,
-  MenuSub,
-  MenuSubContent,
-  MenuSubTrigger,
   useMenuAfterClose,
 } from "@/components/ui";
 import { TransferSummaryChip } from "@/components/TransferQueue";
 import { useFileBrowser } from "@/hooks/useFileBrowser";
 import { onVscodeEditComplete } from "@/services/events";
 import { showVscodeEditOutcome } from "./vscodeEditFeedback";
-import {
-  getHomeDir,
-  localMoveToTrash,
-  localOpenFolder,
-  localStat,
-  vscodeEditUpload,
-} from "@/services/api";
+import { getHomeDir, localMoveToTrash, localOpenFolder, vscodeEditUpload } from "@/services/api";
 import { sendInputDetached } from "@/services/detachedSessionInput";
 import { FileEntry } from "@/types/connection";
 import type { ConnectionTypeInfo } from "@/services/api";
@@ -74,8 +63,8 @@ import {
 import { resolveFeatureEnabled } from "@/utils/featureFlags";
 import { fileManagerActionLabel, getPlatform, isMac } from "@/utils/platform";
 import { frontendLog } from "@/utils/frontendLog";
-import { getBasename, joinPath, normalizeDirPath, toDisplayPath } from "@/utils/paths";
-import { withLoggedFallback } from "@/utils/loggedFallback";
+import { getBasename, toDisplayPath } from "@/utils/paths";
+import { osDropWriteRequest, refuseOsFileDrop } from "@/utils/osFileDrop";
 import { readConfigString } from "@/utils/connectionConfigFields";
 import { localKeyShortcut } from "@/services/localKeys";
 import { useOsFileDrop } from "@/hooks/useOsFileDrop";
@@ -118,6 +107,10 @@ import {
   type FileNewEntryKind,
   useFileList,
   type FileListKeyContext,
+  OsFileDropTargetProvider,
+  fileDropDirAt,
+  FileDropRefusal,
+  type FileRowHost,
 } from "@/components/FileList";
 import { useRunAfterMenuClose } from "@/components/ui/RowMenu";
 import { SelectionCountLine } from "./SelectionCountLine";
@@ -166,6 +159,12 @@ import {
 import { parentDir } from "@/utils/paths";
 import { hasBinaryExtension } from "@/utils/fileTextProbe";
 import { showFileInFolder } from "@/utils/showFileInFolder";
+import {
+  FileCopyTextSubmenu,
+  ShowInFileManagerItem,
+  copyFileText,
+  showEntryInFileManager,
+} from "./FileEntryMenuRows";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { SERVICE_KIND_ICONS } from "@/utils/serviceKindIcons";
@@ -311,13 +310,12 @@ export function FileMenuItems({
       )}
       {entry.isDirectory && onShareVia && (
         <>
-          <MenuItem
-            disabled={blocked("openInExplorer")}
+          <ShowInFileManagerItem
+            entry={entry}
+            local
             onSelect={() => onContextAction(entry, "openInExplorer")}
-            data-testid={`${testIdPrefix}-open-in-explorer`}
-          >
-            <ExternalLink size={ICON_SIZE.sm} /> {fileManagerActionLabel()}
-          </MenuItem>
+            testIdPrefix={testIdPrefix}
+          />
           {vscodeAvailable && (
             <MenuItem
               disabled={blocked("openFolderVscode")}
@@ -366,15 +364,15 @@ export function FileMenuItems({
         </MenuItem>
       )}
       {/* A local file is opened with its app from its folder (#8933): the
-          folder rows' item, worded for the platform. */}
-      {!entry.isDirectory && local && (
-        <MenuItem
-          disabled={blocked("openInExplorer")}
+          folder rows' item, worded for the platform, shared with the
+          transfer panes (#8998). */}
+      {!entry.isDirectory && (
+        <ShowInFileManagerItem
+          entry={entry}
+          local={local}
           onSelect={() => onContextAction(entry, "openInExplorer")}
-          data-testid={`${testIdPrefix}-open-in-explorer`}
-        >
-          <ExternalLink size={ICON_SIZE.sm} /> {fileManagerActionLabel()}
-        </MenuItem>
+          testIdPrefix={testIdPrefix}
+        />
       )}
       <MenuSeparator />
       <MenuItem
@@ -421,26 +419,14 @@ export function FileMenuItems({
         <MEANING_ICONS.duplicate size={ICON_SIZE.sm} /> Copy to…
       </MenuItem>
       {/* Copy name and Copy path share one row (#8933), so the menu fits the
-          minimum window with Delete in view. */}
-      <MenuSub>
-        <MenuSubTrigger
-          icon={<MEANING_ICONS.copyName size={ICON_SIZE.sm} />}
-          data-testid={`${testIdPrefix}-copy-text`}
-        >
-          Copy as text
-        </MenuSubTrigger>
-        <MenuSubContent sideOffset={4} data-testid={`${testIdPrefix}-copy-text-menu`}>
-          <CopyNameMenuItem
-            onSelect={() => onContextAction(entry, "copyName")}
-            testIdPrefix={testIdPrefix}
-          />
-          <CopyPathMenuItem
-            entry={entry}
-            onSelect={() => onContextAction(entry, "copyPath")}
-            testIdPrefix={testIdPrefix}
-          />
-        </MenuSubContent>
-      </MenuSub>
+          minimum window with Delete in view; the transfer panes draw the
+          same row (#8998). */}
+      <FileCopyTextSubmenu
+        entry={entry}
+        onCopyName={() => onContextAction(entry, "copyName")}
+        onCopyPath={() => onContextAction(entry, "copyPath")}
+        testIdPrefix={testIdPrefix}
+      />
       <MenuSeparator />
       <MenuItem
         disabled={changesBlocked || blocked("rename")}
@@ -498,68 +484,6 @@ export function FileMenuItems({
         testIdPrefix={testIdPrefix}
       />
     </>
-  );
-}
-
-/**
- * "Copy name" of a file row's menu. The sidebar file browser and each
- * transfer-view pane render this one item (#8390), so both menus share its
- * label, glyph and test id (`<prefix>-copy-name`).
- */
-export function CopyNameMenuItem({
-  onSelect,
-  testIdPrefix,
-}: {
-  onSelect: () => void;
-  testIdPrefix: string;
-}) {
-  return (
-    <MenuItem onSelect={onSelect} data-testid={`${testIdPrefix}-copy-name`}>
-      <MEANING_ICONS.copyName size={ICON_SIZE.sm} /> Copy name
-    </MenuItem>
-  );
-}
-
-/**
- * "Copy path" of a file row's menu, shared like {@link CopyNameMenuItem}
- * (#8390). Disabled for an entry whose path is not valid UTF-8 text (#7735).
- */
-export function CopyPathMenuItem({
-  entry,
-  onSelect,
-  testIdPrefix,
-}: {
-  entry: FileEntry;
-  onSelect: () => void;
-  testIdPrefix: string;
-}) {
-  return (
-    <MenuItem
-      disabled={undecodableBlocks(entry, "copyPath")}
-      onSelect={onSelect}
-      data-testid={`${testIdPrefix}-copy-path`}
-    >
-      <MEANING_ICONS.copyPath size={ICON_SIZE.sm} /> Copy path
-    </MenuItem>
-  );
-}
-
-/**
- * Put a file's name or path on the clipboard and say so (#8390): the one copy
- * routine behind the sidebar file browser's and the transfer panes' Copy name
- * and Copy path. `text` is already in the form to hand on (see `toDisplayPath`).
- */
-export function copyFileText(kind: "name" | "path", text: string): Promise<void> {
-  return (
-    writeClipboard(text)
-      // toast-policy: no-in-place-surface — the text is on the clipboard
-      .then(() => {
-        toast.success(kind === "name" ? "Copied name" : "Copied path");
-      })
-      .catch((err: unknown) => {
-        frontendLog("file_browser", `Copy ${kind} failed: ${errorMessage(err)}`);
-        toast.failure({ title: `Couldn't copy ${kind}`, reason: err });
-      })
   );
 }
 
@@ -665,6 +589,51 @@ export function FileDropOverlayLabel({
         </>
       )}
     </span>
+  );
+}
+
+/**
+ * The OS-drop overlay over a file list while files dragged in from Finder or
+ * Explorer hover it, one for the File browser and the Transfer panes (#8999).
+ * It names where a drop lands (`dropDir`, the folder row under the pointer,
+ * #8932, else `currentPath`) or, while changes are unavailable (`refusal`,
+ * #8997), says why with the drag chip's refused look.
+ */
+export function FileDropOverlay({
+  refusal,
+  dropDir,
+  mode,
+  currentPath,
+  host,
+  testId,
+}: {
+  refusal: string | null;
+  dropDir: string | null;
+  mode: "local" | "session" | "none";
+  currentPath: string;
+  host: string | null;
+  testId: string;
+}) {
+  if (refusal) {
+    return (
+      <div
+        className="file-browser__drag-overlay file-browser__drag-overlay--refused"
+        data-testid={testId}
+        data-refused="true"
+      >
+        <FileDropRefusal hint={refusal} testId={`${testId}-refusal`} />
+      </div>
+    );
+  }
+  return (
+    <div
+      className={`file-browser__drag-overlay${dropDir ? " file-browser__drag-overlay--folder" : ""}`}
+      data-testid={testId}
+      data-drop-dir={dropDir ?? undefined}
+    >
+      <Upload size={ICON_SIZE.xl} />
+      <FileDropOverlayLabel mode={mode} currentPath={dropDir ?? currentPath} host={host} />
+    </div>
   );
 }
 
@@ -1442,16 +1411,19 @@ export function FileBrowser() {
   // The browsed session's own link (#8930), read like the remote editor's: a
   // dropped or reconnecting session disables the changes too, says so in a
   // line under the toolbar, and offers Reconnect.
-  const { link: sessionLink, reconnect: reconnectSession } = useSessionLink(
-    mode === "session" ? (ownerTab?.id ?? null) : null
-  );
+  const {
+    link: sessionLink,
+    reconnect: reconnectSession,
+    lost: sessionLost,
+    startNewShell,
+  } = useSessionLink(mode === "session" ? (ownerTab?.id ?? null) : null);
   const linkHost = ownerTab
     ? readConfigString(ownerTab.config, "host")?.trim() || ownerTab.title
     : null;
   // Why changes are unavailable right now, or `null` (they are available).
   const changesBlocked: string | null =
     sessionLink !== "up"
-      ? sessionLinkChangesUnavailable(sessionLink, linkHost)
+      ? sessionLinkChangesUnavailable(sessionLink, linkHost, sessionLost)
       : agentReconnecting
         ? agentChangesUnavailableReason()
         : null;
@@ -1509,66 +1481,71 @@ export function FileBrowser() {
   } = useFileMoveTransfer({ mode, sessionId: sessionFileBrowserId, pasteEntry });
 
   // Upload (session pane) or OS drop (either pane) of local files or folders
-  // into the current folder, through the same exists-check and "Upload and
+  // into `destDir` (the current folder, or the folder an OS drop landed on,
+  // #8932), through the same exists-check and "Upload and
   // replace?" prompt as a move/paste, with Replace / Keep both / Skip (#5157).
   // Several files are checked as one batch: one question covers all their
   // existing names, with Cancel stopping the rest (#6521).
   const buildUploadRequest = useCallback(
-    async (localPath: string): Promise<FileWriteRequest | null> => {
-      const name = getBasename(localPath) || (mode === "local" ? "file" : "upload");
-      // Dropping a local file onto its own folder is a no-op, not a conflict.
-      if (mode === "local" && normalizeDirPath(localPath) === joinPath(currentPath, name)) {
-        return null;
-      }
-      // Shapes the "Keep Both" name and the prompt's size/date line; an
-      // unreadable path counts as a file of unknown size.
-      const stat = await withLoggedFallback(
-        localStat(localPath),
-        null,
-        "file_browser",
-        `stat of ${localPath} before upload`,
-        "debug"
-      );
-      return {
-        verb: "Upload",
-        destDir: currentPath,
-        name,
-        isDirectory: stat?.isDirectory ?? false,
-        allowKeepBoth: true,
-        // Shown beside the existing file's size and date in the prompt (#6621).
-        incoming:
-          stat && !stat.isDirectory ? { size: stat.size, modified: stat.modified || null } : null,
-        // The upload legs own their progress/success/error feedback, except a
-        // no-clobber refusal, which re-opens the prompt. Only a confirmed
-        // Replace writes over the file there (#7734).
-        run: (destName, overwrite) => uploadFileFromPath(localPath, { destName, overwrite }),
-      };
-    },
+    (localPath: string, destDir: string): Promise<FileWriteRequest | null> =>
+      osDropWriteRequest(localPath, destDir, mode === "local", (destName, overwrite) =>
+        uploadFileFromPath(localPath, {
+          destName,
+          overwrite,
+          ...(destDir !== currentPath && { destDir }),
+        })
+      ),
     [mode, currentPath, uploadFileFromPath]
   );
 
   const guardedUploadMany = useCallback(
-    async (localPaths: string[]) => {
+    async (localPaths: string[], destDir: string = currentPath) => {
       const requests: FileWriteRequest[] = [];
       for (const localPath of localPaths) {
-        const request = await buildUploadRequest(localPath);
+        const request = await buildUploadRequest(localPath, destDir);
         if (request) requests.push(request);
       }
       await requestWriteBatch(requests);
     },
-    [buildUploadRequest, requestWriteBatch]
+    [buildUploadRequest, requestWriteBatch, currentPath]
   );
 
-  const handleOsDrop = guardedUploadMany;
+  // An OS drop over a folder row or a path breadcrumb uploads into that folder,
+  // elsewhere into the current one (#8932), as a row dragged there would move.
+  const osDropDirAt = useCallback(
+    (pos: { x: number; y: number }) => fileDropDirAt(containerRef.current, pos.x, pos.y),
+    []
+  );
+  const handleOsDrop = useCallback(
+    (paths: string[], dir: string | null) => {
+      if (refuseOsFileDrop(changesBlocked, dir, fileEntries)) return;
+      void guardedUploadMany(paths, dir ?? currentPath);
+    },
+    [fileEntries, guardedUploadMany, currentPath, changesBlocked]
+  );
 
-  const { isDragOver } = useOsFileDrop(containerRef, handleOsDrop);
+  const { isDragOver, dropTarget: osDropDir } = useOsFileDrop(
+    containerRef,
+    handleOsDrop,
+    osDropDirAt
+  );
+  // Where a row dropped on a terminal pane may be typed (#8932).
+  const rowHost = useMemo<FileRowHost | null>(
+    () =>
+      mode === "local"
+        ? { kind: "local" }
+        : mode === "session" && sessionFileBrowserId
+          ? { kind: "session", sessionId: sessionFileBrowserId }
+          : null,
+    [mode, sessionFileBrowserId]
+  );
 
   const handleUploadClick = useCallback(
-    () => uploadFile(guardedUploadMany),
+    () => uploadFile((paths) => guardedUploadMany(paths)),
     [uploadFile, guardedUploadMany]
   );
   const handleUploadFolderClick = useCallback(
-    () => uploadFile(guardedUploadMany, true),
+    () => uploadFile((paths) => guardedUploadMany(paths), true),
     [uploadFile, guardedUploadMany]
   );
 
@@ -1634,17 +1611,7 @@ export function FileBrowser() {
         case "openInExplorer":
           // Local-only: open the OS-native file manager at this folder, or at
           // a file's folder so it can be opened with its app (#8933).
-          if (!entry.isDirectory) {
-            void showFileInFolder(entry.path, entry.name);
-            break;
-          }
-          localOpenFolder(entry.path).catch((err: unknown) => {
-            frontendLog("file_browser", `Open in file manager failed: ${errorMessage(err)}`);
-            toast.failure({
-              title: `Couldn't open ${quoteName(entry.name)} in the file manager`,
-              reason: err,
-            });
-          });
+          void showEntryInFileManager(entry);
           break;
         case "openFolderVscode":
           // Local-only: open this folder as a VS Code workspace (`code <dir>`).
@@ -2104,278 +2071,287 @@ export function FileBrowser() {
     >
       <ChangesUnavailableReasonContext.Provider value={changesBlocked}>
         <AgentChangesBlockedContext.Provider value={changesBlocked !== null}>
-          <FileBrowserDndProvider onDrop={guardedTransfer} onDragOut={handleDragOut}>
-            {isDragOver && (
-              <div className="file-browser__drag-overlay" data-testid="file-browser-drag-overlay">
-                <Upload size={ICON_SIZE.xl} />
-                <FileDropOverlayLabel
+          <FileBrowserDndProvider
+            onDrop={guardedTransfer}
+            onDragOut={handleDragOut}
+            rowHost={rowHost}
+            blockedReason={changesBlocked}
+          >
+            <OsFileDropTargetProvider dir={osDropDir}>
+              {isDragOver && (
+                <FileDropOverlay
+                  refusal={changesBlocked}
+                  dropDir={osDropDir}
                   mode={mode}
                   currentPath={currentPath}
                   host={remoteHostLabel(host)}
+                  testId="file-browser-drag-overlay"
+                />
+              )}
+              {mode === "session" && <RemoteDesktopBrowseRoute sessionId={sessionFileBrowserId} />}
+              <div className="file-browser__toolbar">
+                <FileBrowserHostLabel host={host} />
+                <FileBrowserPathBar
+                  ref={pathBarRef}
+                  currentPath={currentPath}
+                  onNavigate={handleNavigatePath}
+                  onCopyPath={copyCurrentPath}
+                  copyPathUnavailable={currentFolderNote}
+                  localPlatform={mode === "local" ? getPlatform() : undefined}
+                />
+                <FileBrowserActions
+                  actions={headerActions}
+                  folder={currentPath}
+                  note={currentFolderNote}
                 />
               </div>
-            )}
-            {mode === "session" && <RemoteDesktopBrowseRoute sessionId={sessionFileBrowserId} />}
-            <div className="file-browser__toolbar">
-              <FileBrowserHostLabel host={host} />
-              <FileBrowserPathBar
-                ref={pathBarRef}
-                currentPath={currentPath}
+              <FileBookmarksManageDialog
+                scope={bookmarkScope}
+                open={bookmarksManageOpen}
+                onOpenChange={setBookmarksManageOpen}
                 onNavigate={handleNavigatePath}
-                onCopyPath={copyCurrentPath}
-                copyPathUnavailable={currentFolderNote}
-                localPlatform={mode === "local" ? getPlatform() : undefined}
               />
-              <FileBrowserActions
-                actions={headerActions}
-                folder={currentPath}
-                note={currentFolderNote}
-              />
-            </div>
-            <FileBookmarksManageDialog
-              scope={bookmarkScope}
-              open={bookmarksManageOpen}
-              onOpenChange={setBookmarksManageOpen}
-              onNavigate={handleNavigatePath}
-            />
 
-            <SidebarSearch
-              things="files"
-              value={filterQuery}
-              onValueChange={setFilterQuery}
-              onActivateTopHit={() => displayEntries[0] && activateEntry(displayEntries[0])}
-              hasItems={visibleEntries.length > 0 || filterQuery !== ""}
-              nothingMatches={nothingMatches}
-              data-testid="file-browser-filter"
-              clearTestId="file-browser-filter-clear"
-              noResultsTestId="file-browser-no-results"
-              noResultsClearTestId="file-browser-no-results-clear"
-            />
-            {!nothingMatches && (
-              <div className="file-browser__subbar">
-                <div className="file-browser__columns">
-                  <SortHeader
-                    label="Name"
-                    col="name"
-                    activeKey={sort.key}
-                    direction={sort.dir}
-                    onToggle={toggleSort}
-                  >
-                    {sort.key !== "name" && (
-                      <SortedByHint
-                        sortKey={sort.key}
-                        direction={sort.dir}
-                        always={!columns[sort.key]}
-                      />
-                    )}
-                  </SortHeader>
-                  {columns.modified && (
+              <SidebarSearch
+                things="files"
+                value={filterQuery}
+                onValueChange={setFilterQuery}
+                onActivateTopHit={() => displayEntries[0] && activateEntry(displayEntries[0])}
+                hasItems={visibleEntries.length > 0 || filterQuery !== ""}
+                nothingMatches={nothingMatches}
+                data-testid="file-browser-filter"
+                clearTestId="file-browser-filter-clear"
+                noResultsTestId="file-browser-no-results"
+                noResultsClearTestId="file-browser-no-results-clear"
+              />
+              {!nothingMatches && (
+                <div className="file-browser__subbar">
+                  <div className="file-browser__columns">
                     <SortHeader
-                      label="Modified"
-                      col="modified"
+                      label="Name"
+                      col="name"
                       activeKey={sort.key}
                       direction={sort.dir}
                       onToggle={toggleSort}
-                    />
-                  )}
-                  {columns.size && (
-                    <SortHeader
-                      label="Size"
-                      col="size"
-                      activeKey={sort.key}
-                      direction={sort.dir}
-                      onToggle={toggleSort}
-                    />
-                  )}
-                </div>
-              </div>
-            )}
-
-            {sessionLink !== "up" ? (
-              <SessionLinkLine
-                link={sessionLink}
-                host={linkHost}
-                reconnect={reconnectSession}
-                testIdPrefix="file-browser"
-              />
-            ) : (
-              agentReconnecting && (
-                <p
-                  className="file-browser__agent-reconnecting"
-                  role="status"
-                  data-testid="file-browser-agent-reconnecting"
-                >
-                  {agentChangesUnavailableReason()}
-                </p>
-              )
-            )}
-
-            {error && (
-              <FileListingError
-                error={error}
-                onRetry={refresh}
-                onDismiss={dismissError}
-                testIdPrefix="file-browser-error"
-                currentFolder={currentPath}
-                onReconnect={reconnectSession}
-              />
-            )}
-
-            <ContextMenuRoot>
-              <ContextMenuTrigger asChild>
-                {isLoading && fileEntries.length === 0 ? (
-                  <div className="file-browser__loading">
-                    <Spinner size="md" label={null} />
-                    <span>Loading…</span>
-                  </div>
-                ) : (
-                  <div
-                    ref={listRef}
-                    className={`file-browser__list${
-                      sessionLink === "failed" || sessionLink === "ended"
-                        ? " file-browser__list--stale"
-                        : ""
-                    }`}
-                    // The session is gone: the rows are the last known listing.
-                    data-stale={sessionLink === "failed" || sessionLink === "ended" || undefined}
-                    data-testid="file-browser-list"
-                    // Not a control: the listbox inside is. This catches its rows' keys
-                    // and a click on empty space (Escape clears the selection too).
-                    role="presentation"
-                    onKeyDown={list.onKeyDown}
-                    // Clicking empty space (never a row) clears the selection.
-                    onClick={list.onEmptyClick}
-                  >
-                    {newEntry && (
-                      <FileNewEntrySlot
-                        key={newEntry}
-                        kind={newEntry}
-                        icon={<FileEntryIcon entry={{ isDirectory: newEntry === "folder" }} />}
-                        validate={(name) =>
-                          entryNameError(name, listedNames, { target: nameTarget })
-                        }
-                        onCreate={(name) => handleCreateEntry(newEntry, name)}
-                        onClose={() => setNewEntry(null)}
-                        onCreated={list.reveal}
-                        testId={`file-browser-new-${newEntry}-input`}
-                      />
-                    )}
-                    {displayEntries.length === 0 ? (
-                      filterQuery && listingMore ? (
-                        <EmptyState
-                          announce
-                          title={tf("files.paged.noMatch.title", {
-                            count: fileEntries.length.toLocaleString(resolveUiLocale()),
-                          })}
-                          description={t("files.paged.noMatch.description")}
-                          action={
-                            <FileBrowserLoadMoreButton
-                              more={listingMore}
-                              testId="file-browser-filter-load-more"
-                            />
-                          }
-                          data-testid="file-browser-filter-partial-empty"
+                    >
+                      {sort.key !== "name" && (
+                        <SortedByHint
+                          sortKey={sort.key}
+                          direction={sort.dir}
+                          always={!columns[sort.key]}
                         />
-                      ) : (
-                        // A search that hides every row says so under its field (#8572).
-                        !nothingMatches &&
-                        !newEntry && (
-                          <FileListEmpty
-                            testIdPrefix="file-browser"
-                            hiddenCount={fileEntries.length - visibleEntries.length}
-                            onShowHidden={() => updateLayoutConfig({ showHiddenFiles: true })}
-                            actions={emptyFolderActions}
-                          />
-                        )
-                      )
-                    ) : (
-                      <div
-                        className="file-list__inner file-browser__list-inner"
-                        // A named, multi-selectable listbox of file rows (#4349,
-                        // #4559); each row button is an option with aria-selected.
-                        role="listbox"
-                        aria-multiselectable="true"
-                        aria-label={`Files in ${currentPath || "/"}`}
-                        style={{ height: rowVirtualizer.getTotalSize() }}
-                      >
-                        {rowVirtualizer.getVirtualItems().map((virtualRow) => {
-                          const index = virtualRow.index;
-                          const entry = displayEntries[index];
-                          // The row being renamed is drawn by FileRenameSlot, outside
-                          // the listbox (#4637); its slot stays reserved by the spacer.
-                          if (!entry || entryAddress(entry) === list.rename.renamingId) return null;
-                          return (
-                            <FileRow
-                              key={virtualRow.key}
-                              entry={entry}
-                              vscodeAvailable={vscodeAvailable}
-                              canChangePermissions={supportsPermissions && !!entry.permissions}
-                              canChangeOwner={supportsOwner && !!entry.permissions}
-                              canCreateSymlink={supportsSymlink}
-                              onNavigate={handleNavigate}
-                              onContextAction={handleContextAction}
-                              onPaste={handlePaste}
-                              hasClipboard={fileClipboard !== null}
-                              isSelected={selectedPaths.has(entryAddress(entry))}
-                              onClick={(e) => list.onRowClick(index, e)}
-                              onContextMenu={() => list.onRowContextMenu(index)}
-                              selectedCount={selectedPaths.size}
-                              onMultiContextAction={handleMultiAction}
-                              onShareVia={mode === "local" ? handleShareVia : undefined}
-                              local={mode === "local"}
-                              current={index === list.activeIndex}
-                              rowRef={list.getRowRef(index)}
-                              top={virtualRow.start}
-                              columns={columns}
-                              query={filterQuery}
-                              dragEntries={list.dragEntriesOf(entry)}
-                            />
-                          );
-                        })}
-                      </div>
+                      )}
+                    </SortHeader>
+                    {columns.modified && (
+                      <SortHeader
+                        label="Modified"
+                        col="modified"
+                        activeKey={sort.key}
+                        direction={sort.dir}
+                        onToggle={toggleSort}
+                      />
                     )}
-                    {list.renamingSlot && (
-                      <FileRenameSlot
-                        entry={list.renamingSlot.entry}
-                        top={list.renamingSlot.top}
-                        field={
-                          list.rename.fieldFor(
-                            entryAddress(list.renamingSlot.entry),
-                            list.renamingSlot.entry.name
-                          )!
-                        }
-                        icon={<FileEntryIcon entry={list.renamingSlot.entry} />}
-                        testId="file-row-rename-input"
-                        hintTestId="file-row-rename-hint"
+                    {columns.size && (
+                      <SortHeader
+                        label="Size"
+                        col="size"
+                        activeKey={sort.key}
+                        direction={sort.dir}
+                        onToggle={toggleSort}
                       />
                     )}
                   </div>
-                )}
-              </ContextMenuTrigger>
-              <ContextMenuContent onCloseAutoFocus={emptyMenu.onCloseAutoFocus}>
-                <MenuItem
-                  disabled={!fileClipboard}
-                  onSelect={handlePaste}
-                  shortcut={fileListShortcut("paste")}
-                  data-testid="context-bg-paste"
-                >
-                  <ClipboardPaste size={ICON_SIZE.sm} /> Paste
-                </MenuItem>
-                <MenuSeparator />
-                <MenuItem
-                  onSelect={() => emptyMenu.defer(() => setNewEntry("file"))}
-                  data-testid="context-bg-new-file"
-                >
-                  <FilePlus size={ICON_SIZE.sm} /> New file
-                </MenuItem>
-                <MenuItem
-                  onSelect={() => emptyMenu.defer(() => setNewEntry("folder"))}
-                  data-testid="context-bg-new-folder"
-                >
-                  <FolderPlus size={ICON_SIZE.sm} /> New folder
-                </MenuItem>
-              </ContextMenuContent>
-            </ContextMenuRoot>
+                </div>
+              )}
+
+              {sessionLink !== "up" ? (
+                <SessionLinkLine
+                  link={sessionLink}
+                  host={linkHost}
+                  reconnect={reconnectSession}
+                  startNewShell={startNewShell}
+                  testIdPrefix="file-browser"
+                />
+              ) : (
+                agentReconnecting && (
+                  <p
+                    className="file-browser__agent-reconnecting"
+                    role="status"
+                    data-testid="file-browser-agent-reconnecting"
+                  >
+                    {agentChangesUnavailableReason()}
+                  </p>
+                )
+              )}
+
+              {error && (
+                <FileListingError
+                  error={error}
+                  onRetry={refresh}
+                  onDismiss={dismissError}
+                  testIdPrefix="file-browser-error"
+                  currentFolder={currentPath}
+                  sessionLineShown={sessionLink !== "up"}
+                />
+              )}
+
+              <ContextMenuRoot>
+                <ContextMenuTrigger asChild>
+                  {isLoading && fileEntries.length === 0 ? (
+                    <div className="file-browser__loading">
+                      <Spinner size="md" label={null} />
+                      <span>Loading…</span>
+                    </div>
+                  ) : (
+                    <div
+                      ref={listRef}
+                      className={`file-browser__list${
+                        sessionLink === "failed" || sessionLink === "ended"
+                          ? " file-browser__list--stale"
+                          : ""
+                      }`}
+                      // The session is gone: the rows are the last known listing.
+                      data-stale={sessionLink === "failed" || sessionLink === "ended" || undefined}
+                      data-testid="file-browser-list"
+                      // Not a control: the listbox inside is. This catches its rows' keys
+                      // and a click on empty space (Escape clears the selection too).
+                      role="presentation"
+                      onKeyDown={list.onKeyDown}
+                      // Clicking empty space (never a row) clears the selection.
+                      onClick={list.onEmptyClick}
+                    >
+                      {newEntry && (
+                        <FileNewEntrySlot
+                          key={newEntry}
+                          kind={newEntry}
+                          icon={<FileEntryIcon entry={{ isDirectory: newEntry === "folder" }} />}
+                          validate={(name) =>
+                            entryNameError(name, listedNames, { target: nameTarget })
+                          }
+                          onCreate={(name) => handleCreateEntry(newEntry, name)}
+                          onClose={() => setNewEntry(null)}
+                          onCreated={list.reveal}
+                          testId={`file-browser-new-${newEntry}-input`}
+                        />
+                      )}
+                      {displayEntries.length === 0 ? (
+                        filterQuery && listingMore ? (
+                          <EmptyState
+                            announce
+                            title={tf("files.paged.noMatch.title", {
+                              count: fileEntries.length.toLocaleString(resolveUiLocale()),
+                            })}
+                            description={t("files.paged.noMatch.description")}
+                            action={
+                              <FileBrowserLoadMoreButton
+                                more={listingMore}
+                                testId="file-browser-filter-load-more"
+                              />
+                            }
+                            data-testid="file-browser-filter-partial-empty"
+                          />
+                        ) : (
+                          // A search that hides every row says so under its field (#8572).
+                          !nothingMatches &&
+                          !newEntry && (
+                            <FileListEmpty
+                              testIdPrefix="file-browser"
+                              hiddenCount={fileEntries.length - visibleEntries.length}
+                              onShowHidden={() => updateLayoutConfig({ showHiddenFiles: true })}
+                              actions={emptyFolderActions}
+                            />
+                          )
+                        )
+                      ) : (
+                        <div
+                          className="file-list__inner file-browser__list-inner"
+                          // A named, multi-selectable listbox of file rows (#4349,
+                          // #4559); each row button is an option with aria-selected.
+                          role="listbox"
+                          aria-multiselectable="true"
+                          aria-label={`Files in ${currentPath || "/"}`}
+                          style={{ height: rowVirtualizer.getTotalSize() }}
+                        >
+                          {rowVirtualizer.getVirtualItems().map((virtualRow) => {
+                            const index = virtualRow.index;
+                            const entry = displayEntries[index];
+                            // The row being renamed is drawn by FileRenameSlot, outside
+                            // the listbox (#4637); its slot stays reserved by the spacer.
+                            if (!entry || entryAddress(entry) === list.rename.renamingId)
+                              return null;
+                            return (
+                              <FileRow
+                                key={virtualRow.key}
+                                entry={entry}
+                                vscodeAvailable={vscodeAvailable}
+                                canChangePermissions={supportsPermissions && !!entry.permissions}
+                                canChangeOwner={supportsOwner && !!entry.permissions}
+                                canCreateSymlink={supportsSymlink}
+                                onNavigate={handleNavigate}
+                                onContextAction={handleContextAction}
+                                onPaste={handlePaste}
+                                hasClipboard={fileClipboard !== null}
+                                isSelected={selectedPaths.has(entryAddress(entry))}
+                                onClick={(e) => list.onRowClick(index, e)}
+                                onContextMenu={() => list.onRowContextMenu(index)}
+                                selectedCount={selectedPaths.size}
+                                onMultiContextAction={handleMultiAction}
+                                onShareVia={mode === "local" ? handleShareVia : undefined}
+                                local={mode === "local"}
+                                current={index === list.activeIndex}
+                                rowRef={list.getRowRef(index)}
+                                top={virtualRow.start}
+                                columns={columns}
+                                query={filterQuery}
+                                dragEntries={list.dragEntriesOf(entry)}
+                              />
+                            );
+                          })}
+                        </div>
+                      )}
+                      {list.renamingSlot && (
+                        <FileRenameSlot
+                          entry={list.renamingSlot.entry}
+                          top={list.renamingSlot.top}
+                          field={
+                            list.rename.fieldFor(
+                              entryAddress(list.renamingSlot.entry),
+                              list.renamingSlot.entry.name
+                            )!
+                          }
+                          icon={<FileEntryIcon entry={list.renamingSlot.entry} />}
+                          testId="file-row-rename-input"
+                          hintTestId="file-row-rename-hint"
+                        />
+                      )}
+                    </div>
+                  )}
+                </ContextMenuTrigger>
+                <ContextMenuContent onCloseAutoFocus={emptyMenu.onCloseAutoFocus}>
+                  <MenuItem
+                    disabled={!fileClipboard}
+                    onSelect={handlePaste}
+                    shortcut={fileListShortcut("paste")}
+                    data-testid="context-bg-paste"
+                  >
+                    <ClipboardPaste size={ICON_SIZE.sm} /> Paste
+                  </MenuItem>
+                  <MenuSeparator />
+                  <MenuItem
+                    onSelect={() => emptyMenu.defer(() => setNewEntry("file"))}
+                    data-testid="context-bg-new-file"
+                  >
+                    <FilePlus size={ICON_SIZE.sm} /> New file
+                  </MenuItem>
+                  <MenuItem
+                    onSelect={() => emptyMenu.defer(() => setNewEntry("folder"))}
+                    data-testid="context-bg-new-folder"
+                  >
+                    <FolderPlus size={ICON_SIZE.sm} /> New folder
+                  </MenuItem>
+                </ContextMenuContent>
+              </ContextMenuRoot>
+            </OsFileDropTargetProvider>
           </FileBrowserDndProvider>
         </AgentChangesBlockedContext.Provider>
       </ChangesUnavailableReasonContext.Provider>

@@ -2,8 +2,9 @@
  * A dropped session in the transfer view's remote pane (#8938): the pane reads
  * the remote tab's link like the sidebar file browser (#8930), shows the same
  * lost-link line with Reconnect, dims a lost session's last listing, turns its
- * changes and the copies off with the reason, offers "Reconnect and retry" on a
- * listing that failed for a lost connection, and lists again once it is back.
+ * changes and the copies off with the reason, names a lost connection once when
+ * a listing fails too (#8996), offers "Start new shell" when the session is lost
+ * for good (#8996), and lists again once it is back.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
@@ -254,7 +255,7 @@ describe("TransferView remote pane on a dropped session (#8938)", () => {
     expect(q(`${PREFIX}-list`)?.getAttribute("data-stale")).toBeNull();
   });
 
-  it("offers 'Reconnect and retry' on a listing that failed for a lost connection", async () => {
+  it("names a lost connection once, with one Reconnect, when a listing fails (#8996)", async () => {
     const reconnectTerminal = vi.fn();
     useAppStore.setState({ reconnectTerminal } as never);
     await render();
@@ -262,11 +263,39 @@ describe("TransferView remote pane on a dropped session (#8938)", () => {
     listFails = true;
     await click(await findFileBrowserAction(`${PREFIX}-refresh`, PREFIX));
 
-    expect(q(`${PREFIX}-error-retry`)).toBeNull();
-    const button = q(`${PREFIX}-error-reconnect`) as HTMLButtonElement;
-    expect(button.textContent).toBe("Reconnect and retry");
-    await act(async () => button.click());
+    expect(q(`${PREFIX}-link-banner`)).not.toBeNull();
+    expect(q(`${PREFIX}-error`)).toBeNull();
+    const pane = q(PREFIX)!;
+    const reconnects = Array.from(pane.querySelectorAll("button")).filter((b) =>
+      /Reconnect/.test(b.textContent ?? "")
+    );
+    expect(reconnects).toHaveLength(1);
+    await act(async () => reconnects[0].click());
     expect(reconnectTerminal).toHaveBeenCalledWith(REMOTE_TAB);
+  });
+
+  it("offers 'Start new shell' when the session is lost for good (#8996)", async () => {
+    const startFreshShellForTab = vi.fn();
+    useAppStore.setState({ startFreshShellForTab } as never);
+    await render();
+    await lifecycle("sessionLost");
+
+    const banner = q(`${PREFIX}-link-banner`)!;
+    expect(banner).not.toBeNull();
+    expect(banner.textContent).toContain("The session on build.example.com can't be resumed.");
+    expect(banner.textContent).not.toContain("Reconnect");
+    expect(q(`${PREFIX}-link-reconnect`)).toBeNull();
+
+    const action = q(`${PREFIX}-link-new-shell`) as HTMLButtonElement;
+    expect(action.textContent).toBe("Start new shell");
+    await act(async () => action.click());
+    expect(startFreshShellForTab).toHaveBeenCalledWith(REMOTE_TAB);
+
+    const button = q("transfer-view-copy-to-remote") as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    expect(button.getAttribute("aria-label")).toContain(
+      "The session on build.example.com can't be resumed. Start a new shell to make changes."
+    );
   });
 
   it("lists the pane again once the link is back", async () => {

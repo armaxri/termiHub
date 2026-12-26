@@ -129,3 +129,37 @@ for (const theme of THEMES) {
     await expect(size).toHaveAttribute("aria-label", "Size, sorted descending");
   });
 }
+
+// #8998: a pane's row menu draws the sidebar File browser's shared rows: one
+// "Copy as text" row holding Copy name and Copy path, and the system file
+// manager item for a local entry only.
+test("a pane row menu offers Copy as text, and the file manager item for a local file", async ({
+  page,
+}, testInfo) => {
+  await page.goto("/tests/visual/harness/transfer-pane-list.html?theme=dark");
+  await page.locator("[data-testid=transfer-pane-list-gallery]").waitFor();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+
+  const localFile = page.locator('[data-testid="transfer-pane-local-row-capture-0000.pcap"]');
+  await localFile.click({ button: "right" });
+  const local = (id: string) => page.locator(`[data-testid=transfer-pane-local-menu-${id}]`);
+  await expect(local("open-in-explorer")).toBeVisible();
+  await expect(local("copy-text")).toHaveText(/Copy as text/);
+  await expect(local("copy-name"), "Copy name sits in the submenu").toHaveCount(0);
+  await local("copy-text").hover();
+  await expect(local("copy-name")).toBeVisible();
+  await expect(local("copy-path")).toBeVisible();
+  const file = join(SCREENS, "transfer-pane-list", "row-menu-local-dark.png");
+  await page.screenshot({ path: file });
+  await testInfo.attach("transfer pane local row menu", { path: file, contentType: "image/png" });
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(local("copy-text")).toHaveCount(0);
+
+  await page.locator("[data-testid=transfer-pane-remote-row-logs]").click({ button: "right" });
+  const remote = (id: string) => page.locator(`[data-testid=transfer-pane-remote-menu-${id}]`);
+  await expect(remote("copy-text")).toBeVisible();
+  await expect(remote("open-in-explorer"), "a remote entry has no file manager item").toHaveCount(
+    0
+  );
+});

@@ -24,6 +24,12 @@ export interface PanelZoomSlice {
   setZoomedTabId: (tabId: string | null) => void;
   /** Toggle zoom for the active terminal tab. Zooms in if nothing is zoomed; dismisses otherwise. */
   toggleZoomActiveTab: () => void;
+  /**
+   * Maximize `tabId` of panel `panelId`, or restore it when it is the one
+   * maximized (#8864): the menus' "Maximize panel" / "Restore panel". The tab
+   * is made active first, so the overlay shows the tab the user right-clicked.
+   */
+  toggleZoomTab: (tabId: string, panelId: string) => void;
 }
 
 export const createPanelZoomSlice: StateCreator<AppState, [], [], PanelZoomSlice> = (set, get) => ({
@@ -41,5 +47,13 @@ export const createPanelZoomSlice: StateCreator<AppState, [], [], PanelZoomSlice
     if (panel?.activeTabId) {
       set({ zoomedTabId: panel.activeTabId });
     }
+  },
+  toggleZoomTab: (tabId, panelId) => {
+    if (get().zoomedTabId === tabId) {
+      set({ zoomedTabId: null });
+      return;
+    }
+    get().setActiveTab(tabId, panelId);
+    set({ zoomedTabId: tabId });
   },
 });

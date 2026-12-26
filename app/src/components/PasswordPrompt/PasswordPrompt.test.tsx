@@ -18,6 +18,16 @@ function render() {
   });
 }
 
+/** Type into the prompt's field: an empty one never submits (#9018). */
+function typeSecret(value: string) {
+  const input = query("password-prompt-input") as HTMLInputElement;
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+  act(() => {
+    setter.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
 /** The visible label text of an input (its `<label for>`). */
 function labelOf(input: Element | null): string | null | undefined {
   if (!input) return undefined;
@@ -262,12 +272,18 @@ describe("PasswordPrompt", () => {
         });
     });
     render();
+    const input = query("password-prompt-input") as HTMLInputElement;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    act(() => {
+      setter.call(input, "pw");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
 
     await act(async () => {
       query("password-prompt-connect")!.click();
     });
 
-    expect(answer).toEqual({ password: "", shouldSave: false });
+    expect(answer).toEqual({ password: "pw", shouldSave: false });
   });
 
   it("shows no save row at all when the caller never saves, even with storage off", async () => {
@@ -390,11 +406,12 @@ describe("PasswordPrompt", () => {
     });
     render();
 
+    typeSecret("pw");
     act(() => {
       query("password-prompt-connect")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
 
-    await expect(resolved).resolves.toEqual({ password: "", shouldSave: false });
+    await expect(resolved).resolves.toEqual({ password: "pw", shouldSave: false });
   });
 
   describe("rejected saved secret (#5156)", () => {
@@ -566,10 +583,11 @@ describe("PasswordPrompt", () => {
       render();
       expect(title()).toBe("Proxy password");
 
+      typeSecret("pw");
       act(() => {
         query("password-prompt-connect")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       });
-      await expect(first).resolves.toMatchObject({ password: "" });
+      await expect(first).resolves.toMatchObject({ password: "pw" });
       expect(title()).toBe("SSH password");
     });
   });
@@ -696,10 +714,11 @@ describe("PasswordPrompt", () => {
       render();
       expect(title()).toBe("Telnet password");
 
+      typeSecret("pw");
       act(() => {
         query("password-prompt-connect")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       });
-      await expect(first).resolves.toMatchObject({ password: "" });
+      await expect(first).resolves.toMatchObject({ password: "pw" });
       expect(title()).toBe("SSH password");
     });
   });

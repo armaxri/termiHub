@@ -10,6 +10,7 @@ import { errorMessage } from "@/utils/errorMessage";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./AgentErrorTab.css";
 import { connectionStateHeading, connectionVerb } from "@/utils/connectionStateCopy";
+import { DeletedConnectionTab } from "./DeletedConnectionTab";
 
 interface AgentErrorTabProps {
   tabId: string;
@@ -23,7 +24,23 @@ interface AgentErrorTabProps {
  * The reconnect button re-attempts the full agent session and, on success, replaces
  * all error tabs for that agent with live terminal tabs.
  */
-export function AgentErrorTab({ tabId: _tabId, meta, isVisible }: AgentErrorTabProps) {
+export function AgentErrorTab({ tabId, meta, isVisible }: AgentErrorTabProps) {
+  // A deleted saved connection's placeholder (#8957) shares this tab's look.
+  const { deletedConnection } = meta;
+  if (deletedConnection) {
+    return (
+      <DeletedConnectionTab
+        tabId={tabId}
+        meta={{ ...meta, deletedConnection }}
+        isVisible={isVisible}
+      />
+    );
+  }
+  return <AgentUnavailableTab meta={meta} isVisible={isVisible} />;
+}
+
+/** The unreachable agent's placeholder, with its reconnect button. */
+function AgentUnavailableTab({ meta, isVisible }: Omit<AgentErrorTabProps, "tabId">) {
   const [isReconnecting, setIsReconnecting] = useState(false);
   const [reconnectError, setReconnectError] = useState<string | null>(null);
   const detailsId = useId();

@@ -13,4 +13,4 @@
 - **Reset to default** on a setting keeps the keyboard focus on that setting,
   announces the reset, and offers **Undo**.
 
-<!-- system-test-gap: #8922 the Changed chip and Reset this page have unit and visual tests, no real-app system test yet -->
+<!-- system-test: tests/system/tests/test_settings_changed_filter.py -->

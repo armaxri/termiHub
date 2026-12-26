@@ -27,6 +27,7 @@ import type { DragModifiers, DragObservations } from "@/testbridge/protocol";
 import type { TerminalTab, LeafPanel } from "@/types/terminal";
 import { TooltipProvider } from "@/components/ui";
 import { FileBrowser } from "./FileBrowser";
+import { registerTerminalFileDropTarget, type TerminalHost } from "@/components/FileList";
 
 const toastError = vi.fn();
 
@@ -82,6 +83,9 @@ const LAYOUT: Record<string, [left: number, top: number, width: number, height: 
   "file-browser-crumb-home": [40, 10, 50, 20],
   "file-row-docs": [0, 100, 280, 28],
   "file-row-a.txt": [0, 128, 280, 28],
+  // Beside the sidebar: empty space and a terminal pane (#8932).
+  "blank-space": [300, 0, 80, 80],
+  "terminal-area": [400, 100, 300, 300],
 };
 
 /**
@@ -158,6 +162,8 @@ function calls(cmd: string) {
 }
 
 const CHIP = "file-browser-drag-chip";
+const LABEL = `${CHIP}-label`;
+const HINT = `${CHIP}-copy-hint`;
 
 setupFileBrowsersRegion();
 setupVirtualListSizing();
@@ -196,12 +202,14 @@ describe("FileBrowser — drag-to-move journeys via the bridge gesture (#4007)",
     await renderLocal();
 
     const seen = await dragTo("file-row-a.txt", "file-row-docs", {
-      observe: ["file-row-docs", CHIP],
+      observe: ["file-row-docs", CHIP, LABEL, HINT],
     });
 
     expect(seen["file-row-docs"].attributes["data-drop-highlight"]).toBe("valid");
     expect(seen[CHIP].exists).toBe(true);
-    expect(seen[CHIP].text).toBe("Move “a.txt”");
+    // The chip names the target folder and offers the copy modifier (#8932).
+    expect(seen[LABEL].text).toBe("Move “a.txt” into “docs”");
+    expect(seen[HINT].text).toBe("Alt: copy");
     // The chip is the shared drag preview (#7993).
     expect(seen[CHIP].attributes.class).toContain("ui-drag-preview");
     expect(calls("local_rename")).toEqual([
@@ -249,13 +257,78 @@ describe("FileBrowser — drag-to-move journeys via the bridge gesture (#4007)",
 
     const seen = await dragTo("file-row-a.txt", "file-row-docs", {
       modifiers: { alt: true },
-      observe: [CHIP],
+      observe: [CHIP, HINT],
     });
 
-    expect(seen[CHIP].text).toBe("Copy “a.txt”");
+    expect(seen[CHIP].text).toBe("Copy “a.txt” into “docs”");
+    expect(seen[HINT].exists).toBe(false);
     expect(calls("local_copy_start")).toEqual([
       { srcPath: "/home/a.txt", destPath: "/home/docs/a.txt", overwrite: false },
     ]);
     expect(calls("local_rename")).toEqual([]);
+  });
+
+  describe("over no folder and over a terminal pane (#8932)", () => {
+    const insert = vi.fn(() => Promise.resolve());
+    let unregister: () => void = () => {};
+    let extra: HTMLElement[] = [];
+
+    function addTerminal(host: TerminalHost) {
+      for (const id of ["blank-space", "terminal-area"]) {
+        const el = document.createElement("div");
+        el.setAttribute("data-testid", id);
+        document.body.appendChild(el);
+        extra.push(el);
+      }
+      unregister = registerTerminalFileDropTarget({
+        element: extra[1],
+        title: "zsh",
+        host,
+        insert,
+      });
+    }
+
+    afterEach(() => {
+      unregister();
+      for (const el of extra) el.remove();
+      extra = [];
+      insert.mockClear();
+    });
+
+    it("says where to drop while over no folder, and does nothing on release", async () => {
+      await renderLocal();
+      addTerminal({ kind: "local" });
+
+      const seen = await dragTo("file-row-a.txt", "blank-space", { observe: [CHIP, LABEL] });
+
+      expect(seen[LABEL].text).toBe("Drop on a folder to move");
+      expect(seen[CHIP].attributes["data-target"]).toBe("none");
+      expect(seen[CHIP].attributes.class).toContain("ui-drag-preview--idle");
+      expect(calls("local_rename")).toEqual([]);
+      expect(insert).not.toHaveBeenCalled();
+    });
+
+    it("types the quoted path of a local row into a local terminal", async () => {
+      await renderLocal();
+      addTerminal({ kind: "local" });
+
+      const seen = await dragTo("file-row-a.txt", "terminal-area", { observe: [CHIP, HINT] });
+
+      expect(seen[CHIP].text).toBe("Type the path of “a.txt” into “zsh”");
+      expect(seen[HINT].exists).toBe(false);
+      expect(insert).toHaveBeenCalledWith("'/home/a.txt'");
+      expect(calls("local_rename")).toEqual([]);
+    });
+
+    it("refuses a local row over a remote terminal, and types nothing", async () => {
+      await renderLocal();
+      addTerminal({ kind: "session", sessionId: "ssh-9" });
+
+      const seen = await dragTo("file-row-a.txt", "terminal-area", { observe: [CHIP] });
+
+      expect(seen[CHIP].attributes["data-refused"]).toBe("true");
+      expect(seen[CHIP].text).toBe("Can't type the path into “zsh”: it runs on another computer");
+      expect(insert).not.toHaveBeenCalled();
+    });
   });
 });

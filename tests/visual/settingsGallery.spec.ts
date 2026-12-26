@@ -282,6 +282,10 @@ const STATES = {
     "Stop the cursor blinking, or find where the text size and theme are set (#6559).",
   "editor--page": "Change how the built-in editor shows and saves files.",
   "keyboard--page": "Find or change a keyboard shortcut.",
+  "keyboard--import":
+    "Import a shortcuts file: see what changes, then Import with a normal button, as Undo follows (#8986).",
+  "keyboard--import-nothing":
+    "Import a file none of whose shortcuts can be used: Import is greyed out and says why (#8986).",
   "search--old-name": "Search by the old name 'vault': find where backing up passwords went.",
   "search--advanced": "Search by the old group name 'advanced': find what used to be folded there.",
   "search--ssh-default": "Search 'default user': find the SSH default where it lives now.",
@@ -538,6 +542,10 @@ for (const viewport of WINDOWS) {
             page.locator(`${id(`import-migration-${row}`)} .import-migration__line`),
             row
           ).toHaveCount(1);
+        }
+        // Your preferences move from here too (#8914).
+        for (const row of ["settings-only", "shortcuts", "themes"]) {
+          await expect(page.locator(id(`import-migration-${row}`)), row).toBeVisible();
         }
         await shot(page, "data--import");
         await page.locator(id("import-migration-putty-help")).click();
@@ -921,12 +929,54 @@ for (const viewport of WINDOWS) {
         expect(shortcutSearch!.y - (settingsSearch!.y + settingsSearch!.height)).toBeGreaterThan(
           80
         );
-        // "Custom only" sits beside the table search, and the page actions
-        // right under it, above the 86 rows (#8913).
-        await expect(page.locator(id("keyboard-settings-custom-only"))).toBeInViewport();
+        // "Changed only" sits beside the table search, and the page actions
+        // right under it, above the 86 rows (#8913, #8985).
+        await expect(page.locator(id("keyboard-settings-changed-only"))).toBeInViewport();
         await expect(page.locator(id("keyboard-settings-import-json"))).toBeInViewport();
         await expect(page.locator(id("keyboard-settings-export-json"))).toBeInViewport();
         await shot(page, "keyboard--page");
+      });
+
+      test("keyboard import preview", async ({ page }) => {
+        /** A shortcuts file without a platform, so no Cmd/Ctrl offer on any runner. */
+        const file = (bindings: { action: string; key: string }[]) => ({
+          openFile: { path: "/tmp/shortcuts.json", text: JSON.stringify({ version: 1, bindings }) },
+        });
+        const confirm = page.locator(id("confirm-keybinding-import-confirm"));
+        const reason = page.locator(id("confirm-keybinding-import-confirm-reason"));
+
+        await boot(page, theme, "keyboard", file([{ action: "toggle-sidebar", key: "Alt+B" }]));
+        await page.locator(id("keyboard-settings-import-json")).click();
+        await page.locator(id("keybinding-import-preview")).waitFor();
+        // Undo follows, so Import is a normal button, not a red one (#8986).
+        await expect(confirm).toBeEnabled();
+        await expect(confirm).toHaveClass(/ui-btn--primary/);
+        await expect(reason).toHaveCount(0);
+        await shot(page, "keyboard--import", "body");
+      });
+
+      test("keyboard import preview, nothing to change", async ({ page }) => {
+        await boot(page, theme, "keyboard", {
+          openFile: {
+            path: "/tmp/shortcuts.json",
+            text: JSON.stringify({
+              version: 1,
+              bindings: [{ action: "no-such-action", key: "Ctrl+Alt+z" }],
+            }),
+          },
+        });
+        await page.locator(id("keyboard-settings-import-json")).click();
+        await page.locator(id("keybinding-import-preview")).waitFor();
+        // Greyed out with the reason, like the backup and workspace previews (#8986).
+        const confirm = page.locator(id("confirm-keybinding-import-confirm"));
+        await expect(confirm).toBeDisabled();
+        await expect(page.locator(id("confirm-keybinding-import-confirm-reason"))).toHaveText(
+          /^Nothing would change: /
+        );
+        await expect(page.locator(id("confirm-keybinding-import-dialog"))).not.toContainText(
+          "will be replaced"
+        );
+        await shot(page, "keyboard--import-nothing", "body");
       });
 
       test("search", async ({ page }) => {

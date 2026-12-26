@@ -211,6 +211,10 @@ const ACTION_MEANINGS: IconMeaning[] = [
   // Update drew the Retry glyph in the workspace toolbar (#8546): saving over
   // the active workspace now takes its own glyph, which only the map imports.
   "updateSaved",
+  // Maximize panel and its Restore (#8864): the maximized view drew the
+  // modal's close X, which read as closing the tab.
+  "maximizePanel",
+  "restorePanel",
   // The first-contact trust prompt drew the checked shield, which means
   // "trusted", on a key nobody had checked (#8844). It now draws the shield
   // with a question mark, which only the map imports.
@@ -330,8 +334,8 @@ describe("Copy name and Copy path have their own glyphs (#8394)", () => {
   });
 
   it.each([
-    [path.join("components", "Sidebar", "FileBrowser.tsx"), "copyName"],
-    [path.join("components", "Sidebar", "FileBrowser.tsx"), "copyPath"],
+    [path.join("components", "Sidebar", "FileEntryMenuRows.tsx"), "copyName"],
+    [path.join("components", "Sidebar", "FileEntryMenuRows.tsx"), "copyPath"],
     [path.join("components", "Sidebar", "fileBrowserHeaderActions.tsx"), "copyPath"],
     [path.join("components", "Sidebar", "FileBrowserPathBar.tsx"), "copyPath"],
     [path.join("components", "Sidebar", "FileBrowserBreadcrumbs.tsx"), "copyPath"],
@@ -1065,7 +1069,6 @@ const ROTATE_CCW_ALLOWED: string[] = [
   // Reset to default: settings, file types, keys, the plugin index, a layout,
   // the zoom, the terminal text and a serial line pulse.
   path.join("components", "Settings", "FileTypeSettings.tsx"),
-  path.join("components", "Settings", "KeyboardSettings.tsx"),
   path.join("components", "Settings", "PluginIndexUrlOverride.tsx"),
   path.join("components", "Settings", "SettingDefaultMarker.tsx"),
   // Reset this page: a Settings page's changed settings (#8912).

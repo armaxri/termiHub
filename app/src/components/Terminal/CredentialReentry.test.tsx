@@ -222,7 +222,9 @@ describe("authFailed overlay — credential re-entry", () => {
     click("terminal-credential-reentry-open-btn");
 
     // Defaults to the connection's savePassword (true here).
-    expect(q("terminal-credential-reentry-save")?.getAttribute("data-state")).toBe("checked");
+    expect(q("terminal-credential-reentry-save-checkbox")?.getAttribute("data-state")).toBe(
+      "checked"
+    );
     typeInto("terminal-credential-reentry-secret", "n3w-pw");
     click("terminal-credential-reentry-submit");
     await flush();
@@ -285,8 +287,10 @@ describe("authFailed overlay — credential re-entry", () => {
     click("terminal-credential-reentry-open-btn");
 
     // savePassword false → unchecked by default; the user ticks it.
-    expect(q("terminal-credential-reentry-save")?.getAttribute("data-state")).toBe("unchecked");
-    click("terminal-credential-reentry-save");
+    expect(q("terminal-credential-reentry-save-checkbox")?.getAttribute("data-state")).toBe(
+      "unchecked"
+    );
+    click("terminal-credential-reentry-save-checkbox");
     typeInto("terminal-credential-reentry-secret", "phrase");
     click("terminal-credential-reentry-submit");
     await flush();
@@ -303,8 +307,10 @@ describe("authFailed overlay — credential re-entry", () => {
     await renderAuthFailedOverlay(tabId);
     click("terminal-credential-reentry-open-btn");
 
-    click("terminal-credential-reentry-save");
-    expect(q("terminal-credential-reentry-save")?.getAttribute("data-state")).toBe("unchecked");
+    click("terminal-credential-reentry-save-checkbox");
+    expect(q("terminal-credential-reentry-save-checkbox")?.getAttribute("data-state")).toBe(
+      "unchecked"
+    );
     typeInto("terminal-credential-reentry-secret", "once");
     click("terminal-credential-reentry-submit");
     await flush();
@@ -339,7 +345,7 @@ describe("authFailed overlay — credential re-entry", () => {
     await renderAuthFailedOverlay(tabId);
     click("terminal-credential-reentry-open-btn");
 
-    expect(q("terminal-credential-reentry-save")).toBeNull();
+    expect(q("terminal-credential-reentry-save-checkbox")).toBeNull();
     // The key lives on the agent host: a plain path field, no ~/.ssh picker.
     expect(q("terminal-credential-reentry-key-path-input")).not.toBeNull();
     expect(q("terminal-credential-reentry-key-path-browse")).toBeNull();
@@ -352,6 +358,39 @@ describe("authFailed overlay — credential re-entry", () => {
     expect(tabSettings(tabId).agentId).toBe("agent-1");
     expect(storeCredentialMock).not.toHaveBeenCalled();
     expect(useAppStore.getState().terminalRetryCounters[tabId]).toBe(1);
+  });
+
+  it("storage off: the shared row's Turn on saving line, never a hidden row (#9016)", async () => {
+    useAppStore.setState({
+      credentialStoreStatus: { mode: "none", status: "unavailable", storageChosen: true },
+    });
+    const tabId = sshTab(PASSWORD, { connectionId: "conn-1" });
+    await renderAuthFailedOverlay(tabId);
+    click("terminal-credential-reentry-open-btn");
+
+    expect(q("terminal-credential-reentry-save-checkbox")).toBeNull();
+    const line = q("terminal-credential-reentry-storage-off");
+    expect(line?.className).toBe("password-prompt__storage-off");
+    expect(line?.textContent).toContain("Passwords aren't saved.");
+    expect(q("terminal-credential-reentry-enable-storage")?.textContent).toBe("Turn on saving…");
+
+    typeInto("terminal-credential-reentry-secret", "n3w-pw");
+    click("terminal-credential-reentry-submit");
+    await flush();
+    harness.transport.setSession(tabId, connected());
+    await flushSessionRegion();
+    await flush();
+    expect(storeCredentialMock).not.toHaveBeenCalled();
+  });
+
+  it("a saved connection's box reads Replace saved password, with the prompt's hint", async () => {
+    const tabId = sshTab(PASSWORD, { connectionId: "conn-1" });
+    await renderAuthFailedOverlay(tabId);
+    click("terminal-credential-reentry-open-btn");
+    expect(q("terminal-credential-reentry-save-label")?.textContent).toBe("Replace saved password");
+    expect(q("terminal-credential-reentry-save-hint")?.textContent).toBe(
+      "The saved password is kept. Ticked, it is replaced once this one connects."
+    );
   });
 
   it("does not offer re-entry for a plain (non-auth) failure", async () => {
@@ -702,18 +741,41 @@ describe("credential re-entry first-use storage chooser (#5187)", () => {
     await flush();
   }
 
-  it("offers the save box unticked and asks where to store on the first tick", async () => {
+  it("offers the shared save row unticked; ticking only ticks, no chooser (#9016)", async () => {
     await openForm();
     // The connection's save default never ticks it before a store is chosen.
-    expect(q("terminal-credential-reentry-save")?.getAttribute("data-state")).toBe("unchecked");
+    expect(q("terminal-credential-reentry-save-checkbox")?.getAttribute("data-state")).toBe(
+      "unchecked"
+    );
+    expect(q("terminal-credential-reentry-save-label")?.className).toBe(
+      "password-prompt__save-label"
+    );
+    expect(q("terminal-credential-reentry-save-choose-hint")).not.toBeNull();
 
-    click("terminal-credential-reentry-save");
-    expect(useAppStore.getState().storageChooserOpen).toBe(true);
+    click("terminal-credential-reentry-save-checkbox");
+    expect(q("terminal-credential-reentry-save-checkbox")?.getAttribute("data-state")).toBe(
+      "checked"
+    );
+    // Never over the failed tab, before the reconnect.
+    expect(useAppStore.getState().storageChooserOpen).toBe(false);
   });
 
-  it("saves into the chosen store once the reconnect succeeds", async () => {
+  it("asks where to store only after the reconnect succeeds, then saves (#9016)", async () => {
     const tabId = await openForm();
-    click("terminal-credential-reentry-save");
+    click("terminal-credential-reentry-save-checkbox");
+    click("terminal-credential-reentry-submit");
+    await flush();
+    harness.transport.setSession(tabId, connecting());
+    await flushSessionRegion();
+    await flush();
+    expect(useAppStore.getState().storageChooserOpen).toBe(false);
+
+    harness.transport.setSession(tabId, connected());
+    await flushSessionRegion();
+    await flush();
+    expect(useAppStore.getState().storageChooserOpen).toBe(true);
+    expect(storeCredentialMock).not.toHaveBeenCalled();
+
     // The chooser switched the store before settling.
     await act(async () => {
       useAppStore.setState({
@@ -721,26 +783,31 @@ describe("credential re-entry first-use storage chooser (#5187)", () => {
       });
       useAppStore.getState().resolveStorageChoice("os_keychain");
     });
-    expect(q("terminal-credential-reentry-save")?.getAttribute("data-state")).toBe("checked");
-    // The chosen store is named under the box, in place of a toast (#5825).
-    expect(q("terminal-credential-reentry-storage-chosen")?.textContent).toBe(
-      "Passwords will be stored in the Secret Service keyring."
-    );
-
-    await reconnect(tabId);
+    await flush();
     expect(storeCredentialMock).toHaveBeenCalledWith("conn-1", "password", "n3w-pw", null);
+  });
+
+  it("never asks, and saves nothing, when the reconnect is rejected again (#9016)", async () => {
+    const tabId = await openForm();
+    click("terminal-credential-reentry-save-checkbox");
+    click("terminal-credential-reentry-submit");
+    await flush();
+    harness.transport.setSession(tabId, authFailed());
+    await flushSessionRegion();
+    await flush();
+    expect(useAppStore.getState().storageChooserOpen).toBe(false);
+    expect(storeCredentialMock).not.toHaveBeenCalled();
   });
 
   it("saves nothing when the chooser is canceled", async () => {
     const tabId = await openForm();
-    click("terminal-credential-reentry-save");
+    click("terminal-credential-reentry-save-checkbox");
+    await reconnect(tabId);
+    expect(useAppStore.getState().storageChooserOpen).toBe(true);
     await act(async () => {
       useAppStore.getState().resolveStorageChoice("canceled");
     });
-    expect(q("terminal-credential-reentry-save")?.getAttribute("data-state")).toBe("unchecked");
-    expect(q("terminal-credential-reentry-storage-chosen")).toBeNull();
-
-    await reconnect(tabId);
+    await flush();
     expect(storeCredentialMock).not.toHaveBeenCalled();
   });
 });

@@ -14,7 +14,8 @@ from .grades import row_leftover_text
 
 #: Words of the two views the sidebar replaced; nothing in it may say them.
 OLD_WORDS = re.compile(r"\b(macro|workflow)s?\b", re.IGNORECASE)
-#: Every entry of a row's "…" menu, in order.
+#: Every entry of a row's "…" menu, in order. No "Export…": lists move to a
+#: file from Settings > Import & migration only (#8201).
 MENU = (
     "run",
     "run-on",
@@ -23,7 +24,6 @@ MENU = (
     "edit",
     "duplicate",
     "use-in-new",
-    "export",
     "delete",
 )
 #: Entries only an automation that just types keystrokes offers.

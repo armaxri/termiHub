@@ -108,13 +108,14 @@ export function emptySectionsLine(count: number): string {
 export function backupSavedMessage(
   fileName: string,
   sectionLabels: readonly string[],
-  credentialCount: number | null
+  credentialCount: number | null,
+  noun = "Backup"
 ): string {
   const items = sectionLabels.map(midSentence);
   if (credentialCount !== null) {
     items.push(`${credentialCount} credential${credentialCount === 1 ? "" : "s"}`);
   }
   return items.length > 0
-    ? `Backup saved to ${fileName} — ${joinList(items)}.`
-    : `Backup saved to ${fileName}.`;
+    ? `${noun} saved to ${fileName} — ${joinList(items)}.`
+    : `${noun} saved to ${fileName}.`;
 }

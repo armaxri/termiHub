@@ -339,7 +339,7 @@ export function FileEditor({
   );
   // The live state of the session behind a remote tab (#7097): the toolbar says
   // when it reconnects or is gone, and Save waits for it instead of failing.
-  const { link, reconnect: reconnectLink } = useRemoteEditorLink(meta);
+  const { link, reconnect: reconnectLink, startNewShell } = useRemoteEditorLink(meta);
   const remoteLinkDown = meta.isRemote && link !== "up";
   const linkHost = hostFromLabel(hostLabel);
   // "on disk" for a local file, "on <host>" for a remote one (#8663).
@@ -2484,6 +2484,7 @@ export function FileEditor({
           host={linkHost}
           dirty={isDirty}
           onReconnect={reconnectLink}
+          onStartNewShell={startNewShell}
           onSaveLocalCopy={async () => {
             await saveLocalCopy();
           }}

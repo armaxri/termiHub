@@ -35,6 +35,11 @@ import {
   type ExportForm,
 } from "./backupExportForm";
 import { BACKUP_CANCELED_TEXT, BackupExportStatus, isSystemAuthError } from "./BackupExportStatus";
+import {
+  BACKUP_DIALOG_COPY,
+  defaultBackupFileName,
+  type BackupDialogPurpose,
+} from "./backupDialogPurpose";
 import "./CredentialVault.css";
 import "./BackupRestore.css";
 
@@ -65,16 +70,25 @@ interface BackupExportDialogProps {
    * toast is raised over the page. Without it, the result is a toast.
    */
   onSaved?: (saved: BackupSaved) => void;
+  /**
+   * Start with only these sections ticked and the credentials off, such as
+   * {@link SETTINGS_ONLY_SECTIONS} for "Export settings…" (#8914). Without it,
+   * everything present starts ticked.
+   */
+  preset?: readonly string[];
+  /**
+   * What the dialog is opened for (#8987): "settings" words it as "Export
+   * settings", names the file `termihub-settings-<date>.json` and starts
+   * without a passphrase while nothing ticked needs one. Default "backup".
+   */
+  purpose?: BackupDialogPurpose;
 }
+
+/** The backup section that holds the app settings (themes and shortcuts included). */
+export const SETTINGS_ONLY_SECTIONS: readonly string[] = ["settings"];
 
 /** How long an export warning stays on screen. */
 const WARNING_TOAST_MS = 15_000;
-
-/** Default file name for a backup, dated so successive backups don't collide. */
-function defaultBackupFileName(): string {
-  const date = new Date().toISOString().slice(0, 10);
-  return `termihub-backup-${date}.json`;
-}
 
 /** Why the credentials cannot be included from the current store, or null. */
 export function credentialsExportBlockedReason(
@@ -104,9 +118,17 @@ function revealAction(filePath: string): NonNullable<ToastOptions["action"]> {
  * Back up to one file, step by step (#5847): choose the parts, set
  * the backup passphrase that locks the whole file, and — only when credentials
  * from the master-password vault are included — enter the master password.
- * Only ciphertext of any secret ever reaches the frontend or the disk.
+ * Only ciphertext of any secret ever reaches the frontend or the disk. The
+ * same dialog is "Export settings…" with `purpose="settings"` (#8987).
  */
-export function BackupExportDialog({ open, onOpenChange, onSaved }: BackupExportDialogProps) {
+export function BackupExportDialog({
+  open,
+  onOpenChange,
+  onSaved,
+  preset,
+  purpose = "backup",
+}: BackupExportDialogProps) {
+  const copy = BACKUP_DIALOG_COPY[purpose];
   const credentialStoreStatus = useAppStore((s) => s.credentialStoreStatus);
   const mode: CredentialStorageMode = credentialStoreStatus?.mode ?? "none";
   const status = credentialStoreStatus?.status;
@@ -116,7 +138,7 @@ export function BackupExportDialog({ open, onOpenChange, onSaved }: BackupExport
   const [sections, setSections] = useState<BackupSectionInfo[] | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [includeCredentials, setIncludeCredentials] = useState(false);
-  const [plain, setPlain] = useState(false);
+  const [plain, setPlain] = useState(copy.plainByDefault);
   const [step, setStep] = useState<BackupExportStep>("choose");
   const [masterPassword, setMasterPassword] = useState("");
   const [passphrase, setPassphrase] = useState("");
@@ -133,7 +155,7 @@ export function BackupExportDialog({ open, onOpenChange, onSaved }: BackupExport
     setSections(null);
     setSelected(new Set());
     setIncludeCredentials(false);
-    setPlain(false);
+    setPlain(copy.plainByDefault);
     setStep("choose");
     setMasterPassword("");
     setPassphrase("");
@@ -147,7 +169,8 @@ export function BackupExportDialog({ open, onOpenChange, onSaved }: BackupExport
       .then((list) => {
         if (cancelled) return;
         setSections(list);
-        setSelected(new Set(list.filter((s) => s.present).map((s) => s.id)));
+        const ticked = list.filter((s) => s.present && (!preset || preset.includes(s.id)));
+        setSelected(new Set(ticked.map((s) => s.id)));
       })
       .catch((err: unknown) => {
         if (!cancelled) setError(`Could not read what can be backed up: ${errorMessage(err)}`);
@@ -155,11 +178,11 @@ export function BackupExportDialog({ open, onOpenChange, onSaved }: BackupExport
     return () => {
       cancelled = true;
     };
-  }, [open]);
+  }, [open, preset, copy.plainByDefault]);
 
   useEffect(() => {
-    setIncludeCredentials(open && credentialsBlocked === null);
-  }, [open, credentialsBlocked]);
+    setIncludeCredentials(open && credentialsBlocked === null && !preset);
+  }, [open, credentialsBlocked, preset]);
 
   const toggleSection = useCallback((id: string, checked: boolean) => {
     setSelected((prev) => {
@@ -185,6 +208,11 @@ export function BackupExportDialog({ open, onOpenChange, onSaved }: BackupExport
   const steps = backupExportSteps(needsMasterPassword);
   const stepIndex = Math.max(0, steps.indexOf(step));
   const isLastStep = stepIndex === steps.length - 1;
+  const stepNames: Record<BackupExportStep, string> = {
+    ...BACKUP_EXPORT_STEP_NAMES,
+    choose: copy.chooseStepName,
+    passphrase: copy.passphraseStepName,
+  };
 
   const form: ExportForm = {
     mode,
@@ -223,7 +251,8 @@ export function BackupExportDialog({ open, onOpenChange, onSaved }: BackupExport
     const message = backupSavedMessage(
       getBasename(filePath),
       result.sections.map(labelOf),
-      result.credentialCount
+      result.credentialCount,
+      copy.savedNoun
     );
     if (onSaved) {
       onSaved({ message, filePath, warnings: result.warnings });
@@ -282,8 +311,8 @@ export function BackupExportDialog({ open, onOpenChange, onSaved }: BackupExport
     }
     clearStatus();
     const filePath = await save({
-      defaultPath: defaultBackupFileName(),
-      filters: [{ name: "termiHub backup", extensions: ["json"] }],
+      defaultPath: defaultBackupFileName(purpose),
+      filters: [{ name: copy.fileFilterName, extensions: ["json"] }],
     });
     if (!filePath) {
       // The dialog is still open: the outcome goes in its status line (#8117).
@@ -379,13 +408,11 @@ export function BackupExportDialog({ open, onOpenChange, onSaved }: BackupExport
     <>
       {encrypt ? (
         <p className="credential-vault__note" data-testid="backup-export-rule">
-          Everything in this file is locked with the backup passphrase. You need it to restore the
-          backup. If you forget it, the backup cannot be recovered.
+          {copy.lockedRule}
         </p>
       ) : (
         <p className="credential-vault__warning" data-testid="backup-export-plain-warning">
-          Without a passphrase, anyone who gets the file can read your connection hosts, usernames
-          and settings.
+          {copy.plainWarning}
         </p>
       )}
       {encrypt && (
@@ -464,7 +491,7 @@ export function BackupExportDialog({ open, onOpenChange, onSaved }: BackupExport
     <Modal
       open={open}
       onOpenChange={onOpenChange}
-      title={<span data-testid="backup-export-title">Back up</span>}
+      title={<span data-testid="backup-export-title">{copy.exportTitle}</span>}
       footer={
         <>
           {stepIndex === 0 ? (
@@ -488,11 +515,11 @@ export function BackupExportDialog({ open, onOpenChange, onSaved }: BackupExport
               variant="primary"
               onClick={handleExport}
               errorToast={false}
-              pendingLabel="Creating backup…"
+              pendingLabel={copy.savePendingLabel}
               disabled={sections === null}
               data-testid="backup-export-submit"
             >
-              Save backup…
+              {copy.saveLabel}
             </Button>
           ) : (
             <Button
@@ -512,7 +539,7 @@ export function BackupExportDialog({ open, onOpenChange, onSaved }: BackupExport
     >
       <form id="backup-export-form" className="credential-vault__form">
         <p className="backup-export__step" data-testid="backup-export-step">
-          {`Step ${stepIndex + 1} of ${steps.length} · ${BACKUP_EXPORT_STEP_NAMES[steps[stepIndex]]}`}
+          {`Step ${stepIndex + 1} of ${steps.length} · ${stepNames[steps[stepIndex]]}`}
         </p>
         {step === "choose" && chooseStep}
         {step === "passphrase" && passphraseStep}

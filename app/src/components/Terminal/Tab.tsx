@@ -79,12 +79,16 @@ import { takenOverTabLabel, takenOverTabTooltip } from "./takenOverCopy";
 export function nonTerminalTabIcon(
   contentType: TerminalTab["contentType"],
   networkTool?: NonNullable<TerminalTab["networkDiagnosticMeta"]>["tool"],
-  serviceKind?: ServiceKindType
+  serviceKind?: ServiceKindType,
+  deletedConnection = false
 ): LucideIcon | null {
   // Every tool tab gets its own icon, never the terminal's `>_` (#6479).
   if (contentType === "network-diagnostic") return networkToolIcon(networkTool);
   if (contentType === "workspace-editor") return LayoutGrid;
-  if (contentType === "agent-error") return ServerCrash;
+  // A deleted saved connection's placeholder (#8957) shows the broken link.
+  if (contentType === "agent-error") {
+    return deletedConnection ? MEANING_ICONS.connectionGone : ServerCrash;
+  }
   return contentType === "settings"
     ? SettingsIcon
     : contentType === "log-viewer"
@@ -138,6 +142,8 @@ interface TabProps {
   keepsPinned?: { others?: number; right?: number; all?: number };
   /** Pin or unpin the tab (#7060); the menu item follows `tab.pinned`. */
   onPin?: () => void;
+  /** Maximize the tab over the window, or restore it (#8864). */
+  onToggleMaximize?: () => void;
   onSetColor?: () => void;
   /**
    * Disconnect the tab's live backend session while keeping the tab open in a
@@ -296,6 +302,7 @@ export function Tab({
   onCloseAll,
   keepsPinned,
   onPin,
+  onToggleMaximize,
   onSetColor,
   onDisconnect,
   sessionAction,
@@ -376,7 +383,8 @@ export function Tab({
   const NonTerminalIcon = nonTerminalTabIcon(
     tab.contentType,
     tab.networkDiagnosticMeta?.tool,
-    serviceKind
+    serviceKind,
+    !!tab.agentErrorMeta?.deletedConnection
   );
   const isTerminalTab = tab.contentType === "terminal";
   // A text size override (#8835): its Reset item and the tab's size badge.
@@ -681,6 +689,7 @@ export function Tab({
     onStopAutomation: runningAutomation ? onStopAutomation : undefined,
     onRunAutomation: isTerminalTab && !runningAutomation ? onRunAutomation : undefined,
     onEndSession: isTerminalTab ? onDisconnect : undefined,
+    onToggleMaximize,
     moveSection: (
       <TabManagementMove
         onMoveLeft={onMoveLeft}

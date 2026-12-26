@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { DndContext, type DragEndEvent } from "@dnd-kit/core";
+import { DndContext } from "@dnd-kit/core";
 import { DND_KEYBOARD_ROUTE, useDndSetup } from "@/components/ui/dndSetup";
 import { Plus } from "lucide-react";
 import { Button, Select } from "@/components/ui";
 import { FileMoveConflictDialog } from "@/components/Sidebar/FileMoveConflictDialog";
 import { useFileMoveTransfer, type FileWriteRequest } from "@/hooks/useFileMoveTransfer";
-import { sessionSupportsTransferQueue } from "@/services/api";
+import { localStat, sessionSupportsTransferQueue } from "@/services/api";
 import {
   copyBetweenPanes,
   probeKeepsRawNames,
@@ -16,22 +16,28 @@ import { useAppStore } from "@/store/appStore";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { currentConnectionsView } from "@/store/connectionsBridge";
 import { useGuardedConnect } from "@/hooks/useGuardedConnect";
+import { useLocalFileSystem } from "@/hooks/useLocalFileSystem";
 import type { FileEntry, SavedConnection } from "@/types/connection";
 import type { TransferViewMeta } from "@/types/terminal";
 import { caseVariantNames, describeEntries, localNamesIgnoreCase } from "@/utils/fileDragMove";
 import { fileBookmarkScope, LOCAL_BOOKMARK_SCOPE } from "@/utils/fileBookmarkScope";
 import { frontendLog } from "@/utils/frontendLog";
+import { fileBrowserHost, remoteHostLabel } from "@/utils/fileBrowserHost";
+import { withLoggedFallback } from "@/utils/loggedFallback";
+import { osDropWriteRequest } from "@/utils/osFileDrop";
+import { getBasename } from "@/utils/paths";
 import { transferRemoteOptions } from "@/utils/transferViewRemotes";
 import { TransferConnectActions, useTransferConnectChoices } from "./TransferConnectActions";
 import { copyDisabledReason, TransferCopyButton, type CopyBlocker } from "./TransferCopyButton";
 import { TransferPane } from "./TransferPane";
+import type { TransferPaneOsDrop } from "./useTransferPaneOsDrop";
 import {
   FileDragSourceProvider,
   asFileDragData,
-  asFileDropData,
   fileListCollisionDetection,
 } from "@/components/FileList";
-import { otherPaneOnly, paneSideOf } from "./paneDrop";
+import { otherPaneOnly } from "./paneDrop";
+import { useTransferDrag } from "./useTransferDrag";
 import { usePaneListing } from "./usePaneListing";
 import { useRestoredTransferRemote } from "./useRestoredTransferRemote";
 import { useRemotePaneLink } from "./useRemotePaneLink";
@@ -72,6 +78,32 @@ function useQueueCapable(sessionId: string | null): boolean {
     };
   }, [sessionId]);
   return capable;
+}
+
+/** Why the remote pane refuses a Finder / Explorer drop while it has no session (#8999). */
+const NO_REMOTE_DROP = "Choose a remote connection to upload to it.";
+
+/**
+ * A dropped local path as a pane entry (#8999), from its stat; an unreadable
+ * path counts as a file of unknown size, as an upload in the File browser does.
+ */
+async function droppedEntry(path: string): Promise<FileEntry> {
+  const fallback: FileEntry = {
+    name: getBasename(path) || "upload",
+    path,
+    isDirectory: false,
+    size: 0,
+    modified: "",
+    permissions: null,
+    writable: null,
+  };
+  return withLoggedFallback(
+    localStat(path),
+    fallback,
+    "transfer_view",
+    `stat of ${path} before upload`,
+    "debug"
+  );
 }
 
 /** The pointer sensor's options, one object for every render: dnd-kit memoises a sensor on its
@@ -239,6 +271,46 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
     [sessionId, linkBlocked, queueCapable, local, remoteListing, run, writeToRemote, writeToLocal]
   );
 
+  // Files dropped from Finder or Explorer (#8999), as on the File browser:
+  // onto the remote pane they upload through the copy path above (so they
+  // show in the Transfers panel and wait for a down link), onto the local
+  // pane they are copied into its folder by the File browser's upload hook.
+  const remoteHost = useMemo(
+    () => remoteHostLabel(fileBrowserHost("session", remoteTab)),
+    [remoteTab]
+  );
+  const remoteOsDrop = useMemo<TransferPaneOsDrop>(
+    () => ({
+      refusal: sessionId ? linkBlocked : NO_REMOTE_DROP,
+      host: remoteHost,
+      onDrop: (paths, destDir) =>
+        void Promise.all(paths.map(droppedEntry)).then((entries) =>
+          requestCopy("local", entries, destDir)
+        ),
+    }),
+    [sessionId, linkBlocked, remoteHost, requestCopy]
+  );
+  const { uploadFileFromPath: copyIntoLocal } = useLocalFileSystem();
+  const refreshLocal = local.refresh;
+  const localOsDrop = useMemo<TransferPaneOsDrop>(
+    () => ({
+      refusal: null,
+      host: null,
+      onDrop: (paths, destDir) =>
+        void Promise.all(
+          paths.map((path) =>
+            osDropWriteRequest(path, destDir, true, async (destName, overwrite) => {
+              await copyIntoLocal(path, { destName, overwrite, destDir });
+              void refreshLocal();
+            })
+          )
+        ).then((requests) =>
+          writeToLocal(requests.filter((r): r is FileWriteRequest => r !== null))
+        ),
+    }),
+    [copyIntoLocal, refreshLocal, writeToLocal]
+  );
+
   const selectionOf = (side: PaneSide): FileEntry[] => {
     const listing = side === "local" ? local : remoteListing;
     const selected = side === "local" ? localSelected : remoteSelected;
@@ -254,15 +326,15 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
       return drag ? describeEntries(drag.entries) : undefined;
     },
   });
-  const handleDragEnd = useCallback(
-    (event: DragEndEvent) => {
-      const drag = asFileDragData(event.active.data.current);
-      const drop = asFileDropData(event.over?.data.current);
-      const from = paneSideOf(drag?.origin);
-      if (!drag || !drop || !from || drag.origin === drop.origin) return;
-      void requestCopy(from, drag.entries, drop.destDir || undefined);
-    },
-    [requestCopy]
+  // Dragging rows onto the other pane, a folder in it or a terminal (#8932).
+  const drag = useTransferDrag(
+    sessionId,
+    useCallback(
+      (from: PaneSide, entries: FileEntry[], destDir?: string) =>
+        void requestCopy(from, entries, destDir),
+      [requestCopy]
+    ),
+    linkBlocked
   );
 
   const connected = sessionId !== null;
@@ -301,9 +373,12 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
       <DndContext
         {...dnd}
         collisionDetection={fileListCollisionDetection}
-        onDragEnd={handleDragEnd}
+        onDragStart={drag.onDragStart}
+        onDragOver={drag.onDragOver}
+        onDragEnd={drag.onDragEnd}
+        onDragCancel={drag.onDragCancel}
       >
-        <FileDragSourceProvider judge={otherPaneOnly}>
+        <FileDragSourceProvider judge={otherPaneOnly} blocked={linkBlocked}>
           <div className="transfer-view__panes">
             <TransferPane
               side="local"
@@ -313,6 +388,7 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
               onCopy={(entries) => void requestCopy("local", entries)}
               canCopy={connected}
               bookmarkScope={LOCAL_BOOKMARK_SCOPE}
+              osDrop={localOsDrop}
             />
             <div className="transfer-view__actions" role="group" aria-label="Copy between panes">
               <TransferCopyButton
@@ -336,6 +412,7 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
               headerControls={remotePicker}
               bookmarkScope={remoteBookmarkScope}
               sessionLink={connected ? remoteLink : undefined}
+              osDrop={remoteOsDrop}
               placeholder={
                 connected ? undefined : waitingFor ? (
                   <span data-testid="transfer-view-waiting-remote">
@@ -383,6 +460,7 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
             />
           </div>
         </FileDragSourceProvider>
+        {drag.overlay}
       </DndContext>
       <FileMoveConflictDialog
         pending={asking.pendingConflict}

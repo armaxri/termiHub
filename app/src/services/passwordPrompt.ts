@@ -43,6 +43,44 @@ export type PromptReader = (
   then: (beforeCursor: string | null, hidden?: boolean | null) => void
 ) => void;
 
+/**
+ * The {@link PromptReader} of a terminal's screen: `whenShown` calls back once all
+ * output that has arrived is on the screen, `readBefore` reads the text in front of
+ * the cursor then, and `readHidden` asks the session whether the program reads with
+ * its echo off (#6014).
+ *
+ * Answers come in the order they were asked (#9048). The screen is read in that order,
+ * but the echo flag is a round trip to the backend, and round trips can come back the
+ * other way round. The recorder counts a read that a later one overtook as lost, so
+ * the first key of a recording was kept apart as a possible password typed at `""`.
+ */
+export function screenPromptReader(
+  whenShown: (then: () => void) => void,
+  readBefore: () => string,
+  readHidden: () => Promise<boolean | null>,
+  deliver: (answer: () => void) => void = (answer) => answer()
+): PromptReader {
+  let previous: Promise<unknown> = Promise.resolve();
+  return (then) =>
+    whenShown(() => {
+      const before = readBefore();
+      let hidden: Promise<boolean | null>;
+      try {
+        hidden = readHidden();
+      } catch {
+        hidden = Promise.resolve(null);
+      }
+      const settled = hidden.then(
+        (value) => value ?? null,
+        () => null
+      );
+      // After every answer asked for before this one.
+      const answer = previous.then(() => settled);
+      previous = answer;
+      void answer.then((value) => deliver(() => then(before, value)));
+    });
+}
+
 /** The line a prompt was seen on. */
 export interface PromptPin {
   /** Whether the cursor is still on that line. */

@@ -61,6 +61,8 @@ const store = {
   disconnectTerminal: vi.fn(),
   setTerminalSearchVisible: vi.fn(),
   setActivePanel: vi.fn(),
+  toggleZoomTab: vi.fn(),
+  zoomedTabId: null as string | null,
   tabTextSize: {} as Record<string, number>,
 };
 vi.mock("@/store/appStore", () => ({
@@ -169,7 +171,7 @@ describe("TerminalContextMenu", () => {
     rightClick(q("term")!);
 
     expect(q("terminal-context-paste")).not.toBeNull();
-    expect(q("tab-context-copy")).not.toBeNull();
+    expect(q("tab-context-output")).not.toBeNull();
     expect(registry.pasteToTerminal).not.toHaveBeenCalled();
   });
 
@@ -180,6 +182,8 @@ describe("TerminalContextMenu", () => {
 
     expect(q("terminal-context-copy-selection")!.textContent).toContain("Copy selection");
     expect(q("terminal-context-paste")!.textContent).toContain("Paste");
+    // Copy all sits in the Output ▸ submenu (#8978).
+    act(() => q("tab-context-output")!.click());
     expect(q("tab-context-copy")!.textContent).toContain("Copy all");
   });
 
@@ -248,16 +252,13 @@ describe("TerminalContextMenu", () => {
       "|",
       "End session",
       "|",
-      "Save to file…",
-      "Open in editor",
-      "Copy all",
+      "Maximize panel",
+      "Text size",
+      "Horizontal scrolling",
+      "|",
+      "Output",
       "Clear terminal",
       "Reset terminal",
-      "|",
-      "Increase terminal text size",
-      "Decrease terminal text size",
-      "|",
-      "Horizontal scrolling",
       "|",
       "Set color…",
     ]);
@@ -283,8 +284,8 @@ describe("TerminalContextMenu", () => {
       expect(shortcut(testId)).toBe(expected);
     }
     // Rows without a keyboard action invent no shortcut.
-    expect(shortcut("tab-context-copy")).toBeUndefined();
-    expect(shortcut("tab-context-save")).toBeUndefined();
+    expect(shortcut("tab-context-output")).toBeUndefined();
+    expect(shortcut("tab-context-horizontal-scroll")).toBeUndefined();
   });
 
   it("follows a user rebinding", () => {
@@ -327,6 +328,30 @@ describe("TerminalContextMenu", () => {
     rightClick(q("term")!);
     select("terminal-context-split-down");
     expect(splitActivePanel).toHaveBeenLastCalledWith("vertical");
+  });
+
+  it("offers Maximize panel, with its key, maximizing this tab (#8864)", () => {
+    act(() => root.render(<Harness panelId="p1" />));
+    rightClick(q("term")!);
+    expect(q("tab-context-maximize")!.textContent).toContain("Maximize panel");
+    expect(shortcut("tab-context-maximize")).toBe(getActionAccelerator("zoom-panel"));
+    select("tab-context-maximize");
+    expect(store.toggleZoomTab).toHaveBeenCalledWith("t1", "p1");
+  });
+
+  it("offers Restore panel inside the maximized view, never Close (#8864)", () => {
+    store.zoomedTabId = "t1";
+    try {
+      act(() => root.render(<Harness />));
+      rightClick(q("term")!);
+      const item = q("tab-context-maximize")!;
+      expect(item.textContent).toContain("Restore panel");
+      expect(item.textContent).not.toMatch(/close/i);
+      select("tab-context-maximize");
+      expect(store.toggleZoomTab).toHaveBeenCalledWith("t1", "p1");
+    } finally {
+      store.zoomedTabId = null;
+    }
   });
 
   it("offers no split without a panel (the zoom overlay)", () => {

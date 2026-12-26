@@ -1,22 +1,15 @@
-import { useState, useCallback, useEffect, useId, useMemo } from "react";
-import { RotateCcw, Download } from "lucide-react";
+import { useState, useCallback, useEffect, useId } from "react";
+import { Download } from "lucide-react";
 import { ExportIcon, ImportIcon } from "@/components/ui/transferIcons";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
-import {
-  KeyCombo,
-  KeyBinding,
-  KeybindingOverrideEntry,
-  ShortcutCategory,
-} from "@/types/keybindings";
+import { KeyCombo, KeyBinding, ShortcutCategory } from "@/types/keybindings";
 import {
   getDefaultBindings,
   getEffectiveCombo,
   formatBindingForDisplay,
   formatActionBindings,
   setOverride,
-  setOverrides,
-  clearOverrides,
   checkConflict,
   checkResetConflict,
   findKeybindingCollisions,
@@ -44,35 +37,13 @@ import {
 import { KeybindingRow, type RecordRejection } from "./KeybindingRow";
 import type { RowNotice } from "./KeybindingNoticeRow";
 import { rowCollisionOf } from "./KeybindingCollisionNote";
-import {
-  applyKeybindingImport,
-  convertKeybindingEntries,
-  countMetaEntries,
-  currentKeybindingPlatform,
-  importResultText,
-  modifierConversionFor,
-  parseKeybindingFile,
-  planKeybindingImport,
-  serializeKeybindings,
-  type KeybindingImportPlan,
-  type ModifierConversion,
-} from "@/services/keybindingIo";
-import { KeybindingImportPreview } from "./KeybindingImportPreview";
 import { exportCheatSheet } from "@/utils/cheatSheetPdf";
-import {
-  Button,
-  Checkbox,
-  Chip,
-  ConfirmDialog,
-  EmptyState,
-  Field,
-  SearchInput,
-} from "@/components/ui";
+import { Button, Checkbox, Chip, EmptyState, Field, SearchInput } from "@/components/ui";
 import { hasVisibleKeyboardField, KeyboardBehaviourFields } from "./KeyboardBehaviourFields";
 import { showUndoToast } from "@/utils/undoableDelete";
-import { customBindingCount, restoreKeybindings } from "./restoreKeybindings";
+import { restoreKeybindings } from "./restoreKeybindings";
 import { orderKeyPairs, pairKeyNote, settingsRowLabel } from "./keybindingPairs";
-import { useJsonFileExport, useJsonFileImport } from "@/hooks/useJsonFile";
+import { useKeybindingFileTransfer } from "./useKeybindingFileTransfer";
 import type { ListFilterFields } from "@/hooks/useListFilter";
 import { useExperimentalFeatures } from "@/hooks/useExperimentalFeatures";
 import { isShortcutCategoryVisible } from "@/utils/experimentalTypes";
@@ -102,9 +73,10 @@ const keybindingFields: ListFilterFields<KeyBinding> = (binding) => {
       : combo
         ? formatBindingForDisplay(combo)
         : "";
-  // A changed row is findable by the tag it shows (#8913).
-  const custom = isActionCustomized(binding.action) ? "custom changed" : "";
-  return [binding.label, binding.action, binding.category, comboStr, custom];
+  // A changed row is findable by the tag it shows (#8913, #8985); "custom"
+  // stays a synonym.
+  const changed = isActionCustomized(binding.action) ? "changed custom" : "";
+  return [binding.label, binding.action, binding.category, comboStr, changed];
 };
 
 const CATEGORY_LABELS = SHORTCUT_CATEGORY_LABELS;
@@ -165,6 +137,11 @@ interface KeyboardSettingsProps {
    * highlighted. Applied together with {@link requestedQuery}.
    */
   requestedAction?: string | null;
+  /**
+   * Turn on "Changed only", e.g. from the restored-shortcuts notice (#8988).
+   * Applied together with {@link requestedQuery}.
+   */
+  requestedChangedOnly?: boolean;
   /** Called once {@link requestedQuery} is in the search box. */
   onRequestedQueryApplied?: () => void;
 }
@@ -185,6 +162,7 @@ export function KeyboardSettings({
   visibleFields,
   requestedQuery = null,
   requestedAction = null,
+  requestedChangedOnly = false,
   onRequestedQueryApplied,
 }: KeyboardSettingsProps) {
   const [recordingAction, setRecordingAction] = useState<string | null>(null);
@@ -210,26 +188,28 @@ export function KeyboardSettings({
   const experimental = useExperimentalFeatures();
   const [query, setQuery] = useState("");
   const searchId = useId();
-  // "Custom only" lists just the shortcuts the user changed (#8913).
-  const [customOnly, setCustomOnly] = useState(false);
-  // Not memoized: a rebinding changes which rows are custom (forceRender).
+  // "Changed only" lists just the shortcuts the user changed (#8913, #8985).
+  const [changedOnly, setChangedOnly] = useState(false);
+  // Not memoized: a rebinding changes which rows are changed (forceRender).
   const filteredBindings = filterBindings(bindings, query).filter(
-    (binding) => !customOnly || isActionCustomized(binding.action)
+    (binding) => !changedOnly || isActionCustomized(binding.action)
   );
-  const customCount = bindings.filter(
+  const changedCount = bindings.filter(
     (b) => isShortcutCategoryVisible(b.category, experimental) && isActionCustomized(b.action)
   ).length;
   // The row to bring into view and focus once it is rendered (#8406).
   const [focusAction, setFocusAction] = useState<string | null>(null);
   useEffect(() => {
-    if (requestedQuery === null && requestedAction === null) return;
+    if (requestedQuery === null && requestedAction === null && !requestedChangedOnly) return;
     setQuery(requestedQuery ?? "");
     if (requestedAction !== null) {
-      setCustomOnly(false);
+      setChangedOnly(false);
       setFocusAction(requestedAction);
+    } else if (requestedChangedOnly) {
+      setChangedOnly(true);
     }
     onRequestedQueryApplied?.();
-  }, [requestedQuery, requestedAction, onRequestedQueryApplied]);
+  }, [requestedQuery, requestedAction, requestedChangedOnly, onRequestedQueryApplied]);
 
   const persistOverrides = useCallback(() => {
     const overrideEntries = getOverrides();
@@ -240,100 +220,14 @@ export function KeyboardSettings({
     forceRender((n) => n + 1);
   }, [updateSettingsWith]);
 
-  // A reset or import replaces every custom binding, so it asks first when there
-  // are any to lose, and offers a 10 s Undo afterwards (#5375).
-  const [pendingReplace, setPendingReplace] = useState<PendingReplace | null>(null);
-
-  /** Replace all overrides with `entries`, then offer an Undo that restores them. */
-  const replaceOverrides = useCallback(
-    (entries: KeybindingOverrideEntry[], message: string) => {
-      const snapshot = getOverrides();
-      if (entries.length === 0) clearOverrides();
-      else setOverrides(entries);
-      persistOverrides();
-      showUndoToast(message, {
-        testId: "keybinding-undo-toast",
-        onUndo: () => {
-          restoreKeybindings(snapshot);
-          forceRender((n) => n + 1);
-        },
-      });
-    },
-    [persistOverrides]
-  );
-
-  /** Run `replace` at once when nothing custom would be lost, else confirm first. */
-  const confirmReplace = useCallback((replace: PendingReplace) => {
-    if (getOverrides().length === 0) replace.apply();
-    else setPendingReplace(replace);
-  }, []);
-
-  const handleResetAll = useCallback(() => {
-    confirmReplace({
-      title: "Reset to safer defaults?",
-      summary: `${customBindingCount(getOverrides().length)} will be replaced with the built-in defaults.`,
-      confirmLabel: "Reset",
-      apply: () => replaceOverrides([], "Keyboard shortcuts reset to safer defaults"),
-    });
-  }, [confirmReplace, replaceOverrides]);
-
-  // JSON export/import of the current keybinding overrides, reusing the
-  // shared flat-sidebar file dialog flow. A cancelled dialog is a silent no-op.
-  const exportKeybindingsToFile = useJsonFileExport("keyboard shortcuts");
-  const importKeybindingsFromFile = useJsonFileImport("keyboard shortcuts");
-
-  const handleExportJson = useCallback(() => {
-    void exportKeybindingsToFile({
-      defaultPath: "termihub-keyboard-shortcuts.json",
-      content: () => serializeKeybindings(getOverrides()),
-      successMessage: "Exported keyboard shortcuts",
-    });
-  }, [exportKeybindingsToFile]);
-
-  // The envelope is validated before any override is applied, so a malformed file
-  // surfaces an error toast and leaves the existing bindings untouched. A valid
-  // one always opens the preview first (#8911): nothing changes until Import.
-  const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
-  const handleImportJson = useCallback(() => {
-    void importKeybindingsFromFile(async (json) => {
-      const { bindings: entries, platform } = parseKeybindingFile(json);
-      const conversion = modifierConversionFor(platform);
-      const mac = currentKeybindingPlatform() === "mac";
-      // A file from before the platform field: offer the conversion, off.
-      const unknownPlatformMeta = platform === null && !mac ? countMetaEntries(entries) : 0;
-      setPendingImport({
-        entries,
-        conversion: conversion ?? (unknownPlatformMeta > 0 ? "cmd-to-ctrl" : null),
-        convert: conversion !== null,
-        unknownPlatformMeta,
-        take: new Set(),
-      });
-    });
-  }, [importKeybindingsFromFile]);
-
-  const importPlan = useMemo(() => {
-    if (!pendingImport) return null;
-    const { entries, conversion, convert } = pendingImport;
-    const converted =
-      conversion && convert ? convertKeybindingEntries(entries, conversion) : entries;
-    return planKeybindingImport(converted, { passthrough: passthroughEnabled });
-  }, [pendingImport, passthroughEnabled]);
-
-  /** Import: apply what the preview lists, then offer the standard Undo. */
-  const confirmImport = useCallback(() => {
-    if (!pendingImport || !importPlan) return;
-    const snapshot = getOverrides();
-    const applied = applyKeybindingImport(importPlan, pendingImport.take);
-    setPendingImport(null);
-    persistOverrides();
-    showUndoToast(importResultText(applied, pendingImport.entries.length - applied), {
-      testId: "keybinding-undo-toast",
-      onUndo: () => {
-        restoreKeybindings(snapshot);
-        forceRender((n) => n + 1);
-      },
-    });
-  }, [pendingImport, importPlan, persistOverrides]);
+  // JSON export/import of the custom bindings, shared with Settings ▸ Import &
+  // migration (#8914). The import opens its preview first (#8911).
+  const rerender = useCallback(() => forceRender((n) => n + 1), []);
+  const {
+    exportShortcuts: handleExportJson,
+    importShortcuts: handleImportJson,
+    importDialog,
+  } = useKeybindingFileTransfer(rerender);
 
   /** Show `text` under `binding`'s row; the role="alert" line announces it assertively. */
   const showNotice = useCallback((binding: KeyBinding, notice: RowNotice) => {
@@ -494,7 +388,7 @@ export function KeyboardSettings({
     const row = button.closest("tr");
     if (row) flashSettingsAnchor(row);
     setFocusAction(null);
-  }, [focusAction, query, customOnly]);
+  }, [focusAction, query, changedOnly]);
 
   /**
    * "Show": go to the action that already has the shortcut (#8406), also when
@@ -504,7 +398,7 @@ export function KeyboardSettings({
     (other: KeyBinding) => {
       if (!filteredBindings.some((b) => b.action === other.action)) {
         setQuery("");
-        setCustomOnly(false);
+        setChangedOnly(false);
       }
       setFocusAction(other.action);
     },
@@ -595,28 +489,17 @@ export function KeyboardSettings({
             data-testid="keyboard-settings-search"
           />
           <Chip
-            label={`Custom only · ${customCount}`}
-            pressed={customOnly}
-            onPressedChange={setCustomOnly}
-            data-testid="keyboard-settings-custom-only"
+            label={`Changed only · ${changedCount}`}
+            pressed={changedOnly}
+            onPressedChange={setChangedOnly}
+            data-testid="keyboard-settings-changed-only"
           />
         </div>
       </Field>
 
-      {/* The page-wide actions sit above the 86 rows, not below them (#8913). */}
+      {/* The page-wide actions sit above the 86 rows, not below them (#8913).
+          Resetting the shortcuts is the page's own "Reset this page" (#8985). */}
       <div className="keyboard-settings__actions">
-        {customCount > 0 && (
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<RotateCcw size={ICON_SIZE.sm} />}
-            onClick={handleResetAll}
-            data-testid="keyboard-settings-reset-all"
-            title="Restore the built-in defaults, which are chosen to avoid common shell, tmux, vim, and SSH conflicts on Windows and Linux."
-          >
-            Reset to safer defaults
-          </Button>
-        )}
         <Button
           variant="secondary"
           size="sm"
@@ -673,17 +556,17 @@ export function KeyboardSettings({
       </div>
 
       <p className="keyboard-settings__legend" data-testid="keyboard-settings-legend">
-        Rows marked <span className="keyboard-settings__custom-tag">Custom</span> are shortcuts you
-        changed; every other row uses its default. Clear removes a shortcut, Reset to default brings
-        back the built-in one.
+        Rows marked <span className="keyboard-settings__changed-tag">Changed</span> are shortcuts
+        you changed; every other row uses its default. Clear removes a shortcut, Reset to default
+        brings back the built-in one.
       </p>
 
       {groupedBindings.length === 0 && (
         <EmptyState
           announce
-          title={customOnly ? "No custom shortcuts" : "No shortcuts match"}
+          title={changedOnly ? "No changed shortcuts" : "No shortcuts match"}
           description={
-            customOnly && customCount === 0
+            changedOnly && changedCount === 0
               ? "Every shortcut uses its default."
               : "Try other words, or clear the search."
           }
@@ -749,100 +632,7 @@ export function KeyboardSettings({
         </div>
       ))}
 
-      <ConfirmDialog
-        open={pendingReplace !== null}
-        title={pendingReplace?.title ?? ""}
-        variant="danger"
-        message={pendingReplace?.summary ?? ""}
-        confirmLabel={pendingReplace?.confirmLabel ?? "Confirm"}
-        confirmVariant="danger"
-        testIdBase="confirm-keybinding-replace"
-        data-testid="confirm-keybinding-replace-dialog"
-        onConfirm={() => {
-          const replace = pendingReplace;
-          setPendingReplace(null);
-          replace?.apply();
-        }}
-        onCancel={() => setPendingReplace(null)}
-      />
-      <ConfirmDialog
-        open={pendingImport !== null}
-        title="Import shortcuts?"
-        variant="danger"
-        size="lg"
-        message={
-          importPlan && pendingImport
-            ? importSummary(importPlan, takenCount(importPlan, pendingImport.take))
-            : ""
-        }
-        confirmLabel="Import"
-        confirmVariant="danger"
-        testIdBase="confirm-keybinding-import"
-        data-testid="confirm-keybinding-import-dialog"
-        onConfirm={confirmImport}
-        onCancel={() => setPendingImport(null)}
-      >
-        {pendingImport && importPlan && (
-          <KeybindingImportPreview
-            plan={importPlan}
-            conversion={pendingImport.conversion}
-            convert={pendingImport.convert}
-            onConvertChange={(convert) =>
-              setPendingImport((p) => (p ? { ...p, convert, take: new Set() } : p))
-            }
-            unknownPlatformMeta={pendingImport.unknownPlatformMeta}
-            take={pendingImport.take}
-            onTakeChange={(action, take) =>
-              setPendingImport((p) => {
-                if (!p) return p;
-                const next = new Set(p.take);
-                if (take) next.add(action);
-                else next.delete(action);
-                return { ...p, take: next };
-              })
-            }
-          />
-        )}
-      </ConfirmDialog>
+      {importDialog}
     </div>
   );
-}
-
-/** A shortcuts file awaiting its preview's confirmation (#8911). */
-interface PendingImport {
-  /** The file's entries, as written (before any conversion). */
-  entries: KeybindingOverrideEntry[];
-  /** The Cmd/Ctrl conversion the preview offers, or `null` for none. */
-  conversion: ModifierConversion | null;
-  convert: boolean;
-  /** Cmd entries of a file without a platform, read on Windows or Linux. */
-  unknownPlatformMeta: number;
-  /** The conflicts the user chose to take, by action. */
-  take: Set<string>;
-}
-
-/**
- * "3 custom bindings will be replaced. 2 shortcuts from this file will change,
- * 1 will not." `taken` counts the conflicts the user ticked.
- */
-function importSummary(plan: KeybindingImportPlan, taken: number): string {
-  const replaced = `${customBindingCount(getOverrides().length)} will be replaced.`;
-  const changes = plan.changes.length + taken;
-  const left = plan.conflicts.length + plan.skipped.length - taken;
-  const change = `${changes} shortcut${changes === 1 ? "" : "s"} from this file will change`;
-  return left > 0 ? `${replaced} ${change}, ${left} will not.` : `${replaced} ${change}.`;
-}
-
-/** How many of the plan's conflicts are ticked in `take`. */
-function takenCount(plan: KeybindingImportPlan, take: ReadonlySet<string>): number {
-  return plan.conflicts.filter((c) => take.has(c.entry.action)).length;
-}
-
-/** A reset of all keybindings awaiting confirmation (#5375). */
-interface PendingReplace {
-  title: string;
-  /** What changes, e.g. "3 custom bindings will be replaced with …". */
-  summary: string;
-  confirmLabel: string;
-  apply: () => void;
 }

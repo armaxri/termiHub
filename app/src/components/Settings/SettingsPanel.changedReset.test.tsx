@@ -5,14 +5,15 @@ import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
 import { currentSettingsView } from "@/store/settingsBridge";
 import { TooltipProvider } from "@/components/ui";
-import { clearOverrides, setOverrides } from "@/services/keybindings";
+import { clearOverrides, getOverrides, setOverrides } from "@/services/keybindings";
 import { showUndoToast } from "@/utils/undoableDelete";
 import { SettingsPanel } from "./SettingsPanel";
 
 /**
  * What changed, and how to put it back (#8912): the Changed chip counts the
  * changed settings and shortcuts, "Reset this page" resets only that page with
- * one Undo, and a per-setting reset keeps focus on the field and offers Undo.
+ * one Undo (on Keyboard, its switches and shortcuts together, #8985), and a
+ * per-setting reset keeps focus on the field and offers Undo.
  */
 
 vi.mock("@/themes", async (importOriginal) => ({
@@ -23,6 +24,13 @@ vi.mock("@/themes", async (importOriginal) => ({
 
 vi.mock("@/utils/frontendLog", () => ({
   frontendLog: vi.fn(),
+}));
+
+// The Undo toast is a live region of its own: a reset with one is spoken by the
+// toast, never announced as well (#9025).
+const announced = vi.hoisted(() => [] as string[]);
+vi.mock("@/services/announcer", () => ({
+  announce: (text: string) => announced.push(text),
 }));
 
 vi.mock("@/utils/undoableDelete", async (importOriginal) => ({
@@ -97,6 +105,7 @@ describe("SettingsPanel — changed chip and resets (#8912)", () => {
 
     useAppStore.setState(useAppStore.getInitialState());
     mockedUndoToast.mockClear();
+    announced.length = 0;
     clearOverrides();
 
     mockedInvoke.mockImplementation((cmd) => {
@@ -151,6 +160,8 @@ describe("SettingsPanel — changed chip and resets (#8912)", () => {
     expect(byTestId("settings-page-reset")).toBeNull();
     expect(mockedUndoToast).toHaveBeenCalledTimes(1);
     expect(mockedUndoToast.mock.calls[0][0]).toBe("Terminal page reset (2 settings)");
+    // Spoken once, by the toast (#9025).
+    expect(announced).not.toContain("Terminal page reset (2 settings)");
 
     await act(async () => lastUndo()());
     await settle();
@@ -159,6 +170,85 @@ describe("SettingsPanel — changed chip and resets (#8912)", () => {
     expect(undone.scrollbackBuffer).toBe(5000);
     expect(undone.fontSize).toBe(16);
     expect(byTestId("settings-page-reset")?.textContent).toBe("Reset this page (2 changed)");
+  });
+
+  describe("on Keyboard, one reset for the switches and the shortcuts (#8985)", () => {
+    const SHORTCUTS = [
+      { action: "toggle-sidebar", key: "Ctrl+Shift+Alt+F12" },
+      { action: "open-settings", key: "" },
+    ];
+
+    it("counts and resets the switches and the changed shortcuts together", async () => {
+      setOverrides(SHORTCUTS);
+      await render();
+      await act(async () =>
+        seedSettings({ terminalKeyPassthrough: false, keybindingOverrides: SHORTCUTS })
+      );
+      await click("settings-nav-keyboard");
+
+      const button = byTestId("settings-page-reset");
+      expect(button?.textContent).toBe("Reset this page (3 changed)");
+      // The page's one reset keeps the old button's reason as its tooltip.
+      expect(button?.getAttribute("title")).toContain("shell, tmux, vim");
+      // No second, red reset for the shortcuts alone.
+      expect(byTestId("keyboard-settings-reset-all")).toBeNull();
+      await click("settings-page-reset");
+
+      expect(getOverrides()).toEqual([]);
+      const reset = currentSettingsView();
+      expect(reset.terminalKeyPassthrough).toBeUndefined();
+      expect(reset.keybindingOverrides).toBeUndefined();
+      expect(byTestId("settings-page-reset")).toBeNull();
+      expect(byTestId("keybinding-changed-toggle-sidebar")).toBeNull();
+      expect(mockedUndoToast).toHaveBeenCalledTimes(1);
+      expect(mockedUndoToast.mock.calls[0][0]).toBe("Keyboard page reset (1 setting, 2 shortcuts)");
+      expect(announced).not.toContain("Keyboard page reset (1 setting, 2 shortcuts)");
+    });
+
+    it("brings the switches and the shortcuts back with one Undo", async () => {
+      setOverrides(SHORTCUTS);
+      await render();
+      await act(async () =>
+        seedSettings({ terminalKeyPassthrough: false, keybindingOverrides: SHORTCUTS })
+      );
+      await click("settings-nav-keyboard");
+      await click("settings-page-reset");
+
+      await act(async () => lastUndo()());
+      await settle();
+      expect(getOverrides()).toEqual(SHORTCUTS);
+      const undone = currentSettingsView();
+      expect(undone.terminalKeyPassthrough).toBe(false);
+      expect(undone.keybindingOverrides).toEqual(SHORTCUTS);
+      expect(byTestId("settings-page-reset")?.textContent).toBe("Reset this page (3 changed)");
+      expect(byTestId("keybinding-changed-toggle-sidebar")).not.toBeNull();
+    });
+
+    it("offers the page reset when only shortcuts are changed", async () => {
+      setOverrides(SHORTCUTS);
+      await render();
+      await act(async () => seedSettings({ keybindingOverrides: SHORTCUTS }));
+      await click("settings-nav-keyboard");
+
+      expect(byTestId("settings-page-reset")?.textContent).toBe("Reset this page (2 changed)");
+      expect(byTestId("settings-changed-chip")?.textContent).toBe("Changed · 2");
+      await click("settings-page-reset");
+      expect(getOverrides()).toEqual([]);
+      expect(mockedUndoToast.mock.calls[0][0]).toBe("Keyboard page reset (2 shortcuts)");
+    });
+
+    it("leaves the shortcuts alone on another page", async () => {
+      setOverrides(SHORTCUTS);
+      await render();
+      await act(async () => seedSettings({ combineEmoji: true, keybindingOverrides: SHORTCUTS }));
+      await click("settings-nav-terminal");
+
+      expect(byTestId("settings-page-reset")?.textContent).toBe("Reset this page (1 changed)");
+      expect(byTestId("settings-page-reset")?.getAttribute("title")).toBeNull();
+      await click("settings-page-reset");
+      expect(getOverrides()).toEqual(SHORTCUTS);
+      expect(currentSettingsView().keybindingOverrides).toEqual(SHORTCUTS);
+    });
   });
 
   it("keeps focus on the field after Reset to default and offers Undo", async () => {
@@ -171,6 +261,8 @@ describe("SettingsPanel — changed chip and resets (#8912)", () => {
     expect(document.activeElement).toBe(byTestId("settings-terminal-combine-emoji"));
     expect(mockedUndoToast).toHaveBeenCalledTimes(1);
     expect(mockedUndoToast.mock.calls[0][0]).toBe("Combine emoji (experimental) reset to default");
+    // Spoken once, by the toast (#9025).
+    expect(announced).not.toContain("Combine emoji (experimental) reset to default");
 
     await act(async () => lastUndo()());
     await settle();

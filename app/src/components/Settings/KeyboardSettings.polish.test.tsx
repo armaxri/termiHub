@@ -61,15 +61,15 @@ describe("KeyboardSettings polish (#5561)", () => {
     clearOverrides();
   });
 
-  it("explains the rows' state once and tags only changed rows Custom (#6698)", async () => {
+  it("explains the rows' state once and tags only changed rows Changed (#6698, #8985)", async () => {
     setOverride("toggle-sidebar", { key: "F9" });
     await render();
     const legend = byTestId("keyboard-settings-legend")?.textContent ?? "";
-    expect(legend).toContain("Custom");
+    expect(legend).toContain("Rows marked Changed");
     expect(legend).toContain("uses its default");
-    expect(byTestId("keybinding-custom-toggle-sidebar")?.textContent).toBe("Custom");
-    // An unchanged row stays quiet: no Custom, no Default (#6561).
-    expect(byTestId("keybinding-custom-open-settings")).toBeNull();
+    expect(byTestId("keybinding-changed-toggle-sidebar")?.textContent).toBe("Changed");
+    // An unchanged row stays quiet: no Changed, no Default (#6561).
+    expect(byTestId("keybinding-changed-open-settings")).toBeNull();
     expect(byTestId("keybinding-row-open-settings")?.textContent).not.toContain("Default");
   });
 

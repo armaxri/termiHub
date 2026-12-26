@@ -90,6 +90,7 @@ function makeActions(): StripTabActions {
     closeToRight: fn(),
     closeAll: fn(),
     togglePinned: fn(),
+    toggleMaximize: fn(),
     setColor: fn(),
     disconnect: fn(),
     sessionAction: fn(),
@@ -191,11 +192,10 @@ describe("the tab menu per session state (#7928)", () => {
     expect(q("tab-context-session-action")!.textContent?.trim()).toBe("Start new shell");
   });
 
-  it("words the items once: Rename, Save to file…, Set color…, with the clear key", () => {
+  it("words the items once: Rename, Set color…, with the clear key", () => {
     renderStripTab(makeTab(SSH), makeActions(), { liveSession: true, sessionAction: null });
     // Rename carries its F2 key (#7929).
     expect(q("tab-context-rename")!.textContent?.trim()).toBe("RenameF2");
-    expect(q("tab-context-save")!.textContent?.trim()).toBe("Save to file…");
     expect(q("tab-context-set-color")!.textContent?.trim()).toBe("Set color…");
     expect(q("tab-context-clear")!.querySelector(".ui-menu__shortcut")).not.toBeNull();
   });
@@ -211,42 +211,110 @@ describe("the tab menu per session state (#7928)", () => {
   });
 });
 
-describe("the tab menu's text size rows (#8835)", () => {
+describe("Maximize panel in the tab menu (#8864)", () => {
+  it("offers Maximize panel with its key and maximizes this tab", () => {
+    const actions = makeActions();
+    renderStripTab(makeTab(SSH), actions, { liveSession: true, sessionAction: null });
+    const item = q("tab-context-maximize")!;
+    expect(item.textContent).toContain("Maximize panel");
+    expect(item.querySelector(".ui-menu__shortcut")).not.toBeNull();
+    act(() => item.click());
+    expect(actions.toggleMaximize).toHaveBeenCalledWith("t1");
+  });
+});
+
+describe("the tab menu's Text size submenu (#8835, #8978)", () => {
   afterEach(() => act(() => useAppStore.getState().setTabTextSize("t1", null)));
 
   const label = (id: string) =>
     q(id)!.textContent!.replace(q(id)!.querySelector(".ui-menu__shortcut")?.textContent ?? "", "");
+  const openTextSize = () => act(() => q("tab-context-text-size")!.click());
+  const ROWS = ["tab-context-text-bigger", "tab-context-text-smaller", "tab-context-text-reset"];
 
-  it("offers bigger and smaller, named and keyed as in the palette", () => {
+  it("folds the three rows into one Text size row of the menu", () => {
     renderStripTab(makeTab(SSH), makeActions(), { liveSession: true, sessionAction: null });
+    expect(menuItemIds()).toContain("tab-context-text-size");
+    expect(q("tab-context-text-size")!.textContent?.trim()).toBe("Text size");
+    // None of the three is a row of the menu itself.
+    for (const id of ROWS) expect(q(id)).toBeNull();
+    openTextSize();
+    const sub = q("tab-context-text-size-submenu")!;
+    const rows = Array.from(sub.querySelectorAll<HTMLElement>('[role="menuitem"]')).map(
+      (el) => el.dataset.testid
+    );
+    expect(rows).toEqual(ROWS);
+  });
+
+  it("offers bigger, smaller and reset, named and keyed as in the palette", () => {
+    renderStripTab(makeTab(SSH), makeActions(), { liveSession: true, sessionAction: null });
+    openTextSize();
     expect(label("tab-context-text-bigger").trim()).toBe(actionLabel("increase-terminal-text"));
     expect(label("tab-context-text-smaller").trim()).toBe(actionLabel("decrease-terminal-text"));
+    expect(label("tab-context-text-reset").trim()).toBe(actionLabel("reset-terminal-text"));
     expect(q("tab-context-text-bigger")!.querySelector(".ui-menu__shortcut")?.textContent).toBe(
       getActionAccelerator("increase-terminal-text")
     );
-    // Nothing to reset while the tab follows the setting.
-    expect(q("tab-context-text-reset")).toBeNull();
+    // Nothing to reset while the tab follows the setting: Reset is disabled, not hidden.
+    expect(q("tab-context-text-reset")!.getAttribute("aria-disabled")).toBe("true");
+    expect(q("tab-context-text-bigger")!.hasAttribute("aria-disabled")).toBe(false);
   });
 
   it("steps this tab's size, not the focused one's", () => {
     renderStripTab(makeTab(SSH), makeActions(), { liveSession: true, sessionAction: null });
+    openTextSize();
     act(() => q("tab-context-text-bigger")!.click());
     const bigger = useAppStore.getState().tabTextSize["t1"];
     expect(bigger).toBeGreaterThan(0);
     act(() => {
       q("tab-t1")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
     });
+    openTextSize();
     act(() => q("tab-context-text-smaller")!.click());
     expect(useAppStore.getState().tabTextSize["t1"]).toBeUndefined();
   });
 
-  it("offers Reset while the tab's size differs, and it drops the override", () => {
+  it("names the tab's size and enables Reset while it differs, and Reset drops it", () => {
     useAppStore.getState().setTabTextSize("t1", 20);
     renderStripTab(makeTab(SSH), makeActions(), { liveSession: true, sessionAction: null });
+    const trigger = q("tab-context-text-size")!;
+    expect(trigger.querySelector(".ui-menu__hint")?.textContent).toBe("20 px");
+    openTextSize();
     const reset = q("tab-context-text-reset")!;
-    expect(label("tab-context-text-reset").trim()).toBe(actionLabel("reset-terminal-text"));
+    expect(reset.hasAttribute("aria-disabled")).toBe(false);
     act(() => reset.click());
     expect(useAppStore.getState().tabTextSize["t1"]).toBeUndefined();
+  });
+
+  it("shows no size on the row while the tab follows the setting", () => {
+    renderStripTab(makeTab(SSH), makeActions(), { liveSession: true, sessionAction: null });
+    expect(q("tab-context-text-size")!.querySelector(".ui-menu__hint")).toBeNull();
+  });
+});
+
+describe("the tab menu's Output submenu (#8978)", () => {
+  it("holds Copy all, Save to file… and Open in editor, acting on the tab", () => {
+    const actions = makeActions();
+    renderStripTab(makeTab(SSH), actions, { liveSession: true, sessionAction: null });
+    expect(q("tab-context-output")!.textContent?.trim()).toBe("Output");
+    expect(q("tab-context-copy")).toBeNull();
+    act(() => q("tab-context-output")!.click());
+    const rows = Array.from(
+      q("tab-context-output-submenu")!.querySelectorAll<HTMLElement>('[role="menuitem"]')
+    ).map((el) => [el.dataset.testid, el.textContent?.trim()]);
+    expect(rows).toEqual([
+      ["tab-context-copy", "Copy all"],
+      ["tab-context-save", "Save to file…"],
+      ["tab-context-open-in-editor", "Open in editor"],
+    ]);
+    act(() => q("tab-context-save")!.click());
+    expect(actions.save).toHaveBeenCalledWith("t1");
+  });
+
+  it("puts Maximize panel, Text size and Horizontal scrolling in one group", () => {
+    renderStripTab(makeTab(SSH), makeActions(), { liveSession: true, sessionAction: null });
+    const max = q("tab-context-maximize")!;
+    expect(max.nextElementSibling).toBe(q("tab-context-text-size"));
+    expect(q("tab-context-text-size")!.nextElementSibling).toBe(q("tab-context-horizontal-scroll"));
   });
 });
 

@@ -29,6 +29,29 @@
   z-index: var(--z-sticky);
 }
 
+/* An OS drag over a folder row or breadcrumb (#8932): the target folder draws
+   the shared move-into look, so the overlay steps aside: no tint over the
+   list, and the line naming the folder sits at the bottom. */
+.file-browser__drag-overlay--folder {
+  justify-content: flex-end;
+  padding-bottom: var(--spacing-md);
+  background: transparent;
+}
+
+.file-browser__drag-overlay--folder > span {
+  padding: var(--spacing-xs) var(--spacing-sm);
+  background-color: var(--bg-dropdown);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-dropdown);
+}
+
+/* An OS drag while changes are unavailable (#8997): the drop is refused, so
+   the dashed outline turns the refusal red and the drag chip's refused look
+   says why, in place of the line naming a folder. */
+.file-browser__drag-overlay--refused {
+  border-color: var(--color-error);
+}
+
 .file-browser__toolbar {
   display: flex;
   flex-direction: column;

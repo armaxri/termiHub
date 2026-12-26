@@ -1,4 +1,4 @@
-<!-- system-test-gap: #8942 no real-app test opens New terminal in the current folder or Open a terminal here yet -->
+<!-- system-test: tests/system/tests/test_terminal_start_folder.py -->
 
 ### Added
 

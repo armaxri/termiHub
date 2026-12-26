@@ -10,6 +10,7 @@ use crate::connection::manager::ConnectionManager;
 use crate::connection::secret_fields::StoredFieldSecretKeys;
 use crate::connection::settings::{CredentialStorageMode, SettingsUnion};
 use crate::credential::manager::PendingStoreSwitch;
+use crate::credential::master_password::{WrongMasterPassword, WRONG_MASTER_PASSWORD_MESSAGE};
 use crate::credential::named::NamedCredentialRegistry;
 use crate::credential::types::{build_status_info, CredentialStoreStatusInfo};
 use crate::credential::{
@@ -376,6 +377,9 @@ pub struct UnlockError {
     /// `true` when the credentials file could not be read (permission denied,
     /// held open by another program, I/O error). Retryable; never corrupt.
     pub unreadable: bool,
+    /// `true` when the master password was wrong (#9017). The message is then
+    /// [`WRONG_MASTER_PASSWORD_MESSAGE`], the one wording every surface uses.
+    pub wrong_master_password: bool,
 }
 
 impl From<UnlockFailure> for UnlockError {
@@ -389,10 +393,17 @@ impl From<UnlockFailure> for UnlockError {
         // and only held by another program, so the UI offers a retry.
         let corrupted = matches!(failure, UnlockFailure::Corrupted(_));
         let unreadable = matches!(failure, UnlockFailure::Unreadable(_));
+        let wrong_master_password = matches!(failure, UnlockFailure::WrongPassword);
+        let message = if wrong_master_password {
+            WRONG_MASTER_PASSWORD_MESSAGE.to_string()
+        } else {
+            failure.to_string()
+        };
         UnlockError {
-            message: failure.to_string(),
+            message,
             corrupted,
             unreadable,
+            wrong_master_password,
         }
     }
 }
@@ -443,6 +454,7 @@ pub(crate) fn guarded_unlock(
         message: message.to_string(),
         corrupted: false,
         unreadable: false,
+        wrong_master_password: false,
     })?;
 
     let result = manager
@@ -451,6 +463,7 @@ pub(crate) fn guarded_unlock(
             message: "Passwords are not saved in termiHub (Master password)".to_string(),
             corrupted: false,
             unreadable: false,
+            wrong_master_password: false,
         })?;
 
     result?;
@@ -578,10 +591,40 @@ pub fn lock_credential_store(
     Ok(())
 }
 
+/// Error returned by [`change_master_password`], serialized as
+/// `{ "kind": "<variant>", "message": "…" }` so the frontend branches on the
+/// typed `kind`, never on the message (#9017).
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum ChangeMasterPasswordError {
+    /// The current master password was wrong. The message is
+    /// [`WRONG_MASTER_PASSWORD_MESSAGE`]; nothing was changed.
+    WrongMasterPassword { message: String },
+    /// Any other failure (store locked, write failed, …); nothing was changed.
+    Other { message: String },
+}
+
+impl From<anyhow::Error> for ChangeMasterPasswordError {
+    fn from(e: anyhow::Error) -> Self {
+        if e.downcast_ref::<WrongMasterPassword>().is_some() {
+            ChangeMasterPasswordError::WrongMasterPassword {
+                message: WRONG_MASTER_PASSWORD_MESSAGE.to_string(),
+            }
+        } else {
+            ChangeMasterPasswordError::Other {
+                message: format!("{e:#}"),
+            }
+        }
+    }
+}
+
 /// Change the master password for the credential store.
 ///
 /// Verifies the current password, then re-encrypts all credentials
-/// with the new password. The store must be unlocked.
+/// with the new password. The store must be unlocked. A wrong current
+/// password is the typed `wrongMasterPassword` kind (#9017).
 ///
 /// This is async because Argon2id key derivation is CPU-intensive.
 #[tauri::command]
@@ -590,14 +633,36 @@ pub async fn change_master_password(
     new_password: String,
     app_handle: AppHandle,
     manager: State<'_, Arc<CredentialManager>>,
-) -> Result<(), String> {
+) -> Result<(), ChangeMasterPasswordError> {
     info!("Changing master password");
 
     // Also drops a biometric-unlock enrollment bound to the old key.
-    manager
-        .change_master_password(&current_password, &new_password)
-        .map_err(|e| e.to_string())?;
+    manager.change_master_password(&current_password, &new_password)?;
 
+    emit_status_changed(&app_handle, &manager);
+    Ok(())
+}
+
+/// Set a new master password after a reset left the master-password mode
+/// with no file (#9017), so the user is not stuck between "Remove saved
+/// passwords" and a store that cannot be set up. Leaves the new, empty store
+/// unlocked. Refuses when a file already exists: an existing store is never
+/// replaced here.
+///
+/// This is async because Argon2id key derivation is CPU-intensive.
+#[tauri::command]
+pub async fn set_up_master_password(
+    password: String,
+    app_handle: AppHandle,
+    manager: State<'_, Arc<CredentialManager>>,
+) -> Result<(), String> {
+    info!("Setting up a new master password");
+    manager
+        .set_up_master_password(&password)
+        .map_err(|e| format!("{e:#}"))?;
+    if let Err(e) = app_handle.emit(EVENT_STORE_UNLOCKED, ()) {
+        warn!("Failed to emit {}: {}", EVENT_STORE_UNLOCKED, e);
+    }
     emit_status_changed(&app_handle, &manager);
     Ok(())
 }
@@ -1545,6 +1610,47 @@ mod tests {
 
         let err = unlock_store_classified(&store, "wrong").unwrap_err();
         assert!(!err.corrupted, "wrong password must not be flagged corrupt");
+        // One typed kind and one wording for a wrong master password (#9017).
+        assert!(err.wrong_master_password);
+        assert_eq!(err.message, WRONG_MASTER_PASSWORD_MESSAGE);
+    }
+
+    /// A wrong current password in Change master password is the typed
+    /// `wrongMasterPassword` kind, found by type, not by its text (#9017).
+    #[test]
+    fn change_master_password_error_types_a_wrong_current_password() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MasterPasswordStore::new(dir.path().join("credentials.enc"));
+        store.setup("correct").unwrap();
+
+        let err = ChangeMasterPasswordError::from(
+            store.change_password("wrong", "new-password").unwrap_err(),
+        );
+        assert_eq!(
+            err,
+            ChangeMasterPasswordError::WrongMasterPassword {
+                message: WRONG_MASTER_PASSWORD_MESSAGE.to_string()
+            }
+        );
+        let json = serde_json::to_value(&err).unwrap();
+        assert_eq!(json["kind"], "wrongMasterPassword");
+
+        // Any other failure, even one whose text says "incorrect", is `other`.
+        let other =
+            ChangeMasterPasswordError::from(anyhow::anyhow!("Current password is incorrect"));
+        assert!(matches!(other, ChangeMasterPasswordError::Other { .. }));
+    }
+
+    /// A corrupt file is not a wrong password.
+    #[test]
+    fn unlock_store_classified_corrupt_file_is_not_a_wrong_password() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("credentials.enc");
+        std::fs::write(&path, b"not a valid envelope").unwrap();
+        let store = MasterPasswordStore::new(path);
+
+        let err = unlock_store_classified(&store, "any").unwrap_err();
+        assert!(!err.wrong_master_password);
     }
 
     /// A corrupt credentials file maps to a corruption `UnlockError` so the UI

@@ -25,6 +25,7 @@ describe("restored keyboard shortcuts (#8935)", () => {
     const report = restoredKeybindingsReport(result);
     expect(report?.title).toBe("Restored 1 shortcut");
     expect(report?.description).toContain("Cmd is now Ctrl");
+    expect(report?.level).toBe("info");
   });
 
   it("converts a Linux backup's Ctrl to Cmd on a Mac", () => {
@@ -52,6 +53,7 @@ describe("restored keyboard shortcuts (#8935)", () => {
     expect(result.entries).toEqual([{ action: "close-tab", key: "Ctrl+Alt+q" }]);
     const report = restoredKeybindingsReport(result);
     expect(report?.description).toContain("Skipped 3 shortcuts");
+    expect(report?.level).toBe("warning");
     expect(report?.details).toHaveLength(3);
     expect(report?.details.join("\n")).toContain("No such action in this version.");
     expect(report?.details.join("\n")).toContain("already used by Toggle sidebar");
@@ -66,7 +68,14 @@ describe("restored keyboard shortcuts (#8935)", () => {
     expect(result.conversion).toBeNull();
     expect(result.entries).toEqual(entries);
     expect(result.unknownPlatformMeta).toBe(1);
-    expect(restoredKeybindingsReport(result)?.description).toContain("1 shortcut uses Cmd");
+    const report = restoredKeybindingsReport(result);
+    expect(report?.description).toContain("1 shortcut uses Cmd");
+    // The Cmd ones are named, so the user need not search the table (#8988).
+    expect(report?.details).toHaveLength(1);
+    expect(report?.details[0]).toMatch(
+      /^Open settings: .* — Cmd in the backup, the Windows or Super key here\.$/
+    );
+    expect(report?.level).toBe("warning");
   });
 
   it("says nothing when shortcuts come back unchanged", () => {

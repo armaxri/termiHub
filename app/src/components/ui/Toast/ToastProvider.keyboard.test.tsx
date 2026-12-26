@@ -16,9 +16,9 @@ vi.mock("@/services/announcer", () => ({
 
 import { ToastProvider } from "./ToastProvider";
 import { toast } from "./toast";
-import { toastRegionLabel } from "./toastHotkey";
+import { toastHotkeyLabel, toastRegionLabel } from "./toastHotkey";
 import { cycleLandmarkFocus } from "@/services/landmarkFocus";
-import { formatActionBindings } from "@/services/keybindings";
+import { clearOverrides, formatActionBindings, setOverride } from "@/services/keybindings";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -73,10 +73,23 @@ describe("ToastProvider keyboard reach (#8590)", () => {
     expect(label).not.toMatch(/ctrl\+shift\+F8|meta\+alt\+T|metaKey|ctrlKey/);
   });
 
-  it("follows a toast with a button by the key that reaches it", async () => {
+  it("follows a toast with a button by the hotkey that jumps straight to it (#9025)", async () => {
     await showActionToast();
-    const keys = formatActionBindings("focus-next-region-anywhere");
-    expect(announced).toEqual([`Press ${keys} to reach it.`]);
+    expect(announced).toEqual([`Press ${toastHotkeyLabel()} to reach it.`]);
+    // Not the "next region" key: from a sidebar it lands in the terminal area.
+    const nextRegion = formatActionBindings("focus-next-region-anywhere") ?? "";
+    expect(announced[0]).not.toContain(nextRegion);
+  });
+
+  it("names the toast hotkey whatever the region keys are bound to (#9025)", async () => {
+    setOverride("focus-next-region-anywhere", { key: "F7", ctrl: true });
+    try {
+      await showActionToast();
+      expect(announced).toEqual([`Press ${toastHotkeyLabel()} to reach it.`]);
+      expect(announced[0]).not.toMatch(/F6|F7/);
+    } finally {
+      clearOverrides();
+    }
   });
 
   it("says nothing extra for a toast without a button", async () => {

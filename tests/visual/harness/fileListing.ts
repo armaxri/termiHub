@@ -7,6 +7,8 @@
  * hand it to the mock through `answers`.
  */
 
+import type { ByDesign } from "../captureKit";
+
 const STAMP = "2026-11-30T09:15:00Z";
 
 interface ListingRow {
@@ -33,6 +35,18 @@ export const LISTING_NAMES = {
   hiddenDir: ".config",
   hiddenFile: ".bashrc",
 } as const;
+
+/**
+ * The symlink's target gives its room to the link's name (#6661): in the
+ * default sidebar `releases/2026.12.1` keeps its last segment and only a few
+ * letters of its folder, and names itself in full in the tooltip. Every
+ * sidebar capture of this listing shows it, so it is the listing's by-design cut.
+ */
+export const LINK_TARGET_CUT: ByDesign = {
+  kind: "truncated-text",
+  match: /^span\.ui-truncate__head "releases\/" — /,
+  why: "a symlink's target is cut first so its name stays whole; the tooltip names it",
+};
 
 const NAMED: ListingRow[] = [
   { name: LISTING_NAMES.hiddenDir, dir: true, permissions: "drwx------" },

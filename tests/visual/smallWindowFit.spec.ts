@@ -11,7 +11,9 @@
  *   terminal keeps 320 layout px: at 125 % the sidebar is capped beside it; at
  *   150 % even the sidebar's 200 px minimum would leave less, so the sidebar
  *   leaves the row and an activity-bar item opens it as a drawer over the
- *   terminal, which Escape closes (#8770).
+ *   terminal, which Escape closes (#8770). F6 out of it, or Enter on a
+ *   connection row in it, closes it: the terminal then has focus and nothing
+ *   covers it (#9024).
  * - A sidebar widened to 600 px leaves the terminal 320 px at 800x600, and its
  *   stored width is kept.
  * - The tall Customize layout dialog fits the 800x600 window at 150 %: its
@@ -186,6 +188,55 @@ test("at 150 % in an 800x600 window the sidebar opens as a drawer over the termi
   expect(await page.evaluate(() => window.__visual.store.getState().sidebarCollapsed)).toBe(
     collapsedBefore
   );
+});
+
+test("at 150 % in an 800x600 window the drawer closes when a connection opens from it or focus leaves it (#9024)", async ({
+  page,
+}) => {
+  await boot(
+    page,
+    {
+      extraConnections: [
+        {
+          id: "drawer-local",
+          name: "drawer-local",
+          folderId: null,
+          config: { type: "local", config: { shell: "bash" } },
+        },
+      ],
+    },
+    "dark"
+  );
+  await setZoom(page, 1.5);
+  const drawer = page.locator(id("sidebar-drawer"));
+  const terminalView = page.locator(".terminal-view");
+  const focusInTerminal = () => terminalView.evaluate((el) => el.contains(document.activeElement));
+
+  // F6 out of the drawer: focus moves to the terminal area, the drawer closes.
+  await page.locator(id("activity-bar-connections")).click();
+  await expect(drawer).toBeVisible();
+  await settle(page);
+  await page.keyboard.press("F6");
+  await expect(drawer).toHaveCount(0);
+  expect(await focusInTerminal(), "F6 moved focus to the terminal area").toBe(true);
+
+  // Enter on a connection row opens it; the drawer closes and the terminal is
+  // fully visible with focus in it.
+  await page.locator(id("activity-bar-connections")).click();
+  await expect(drawer).toBeVisible();
+  const row = page.locator(id("connection-item-drawer-local"));
+  await row.focus();
+  await page.keyboard.press("Enter");
+  await expect(drawer).toHaveCount(0);
+  await settle(page);
+  await shot(page, "drawer-closed-after-connect-zoom150-800x600");
+  expect(await focusInTerminal(), "focus went to the opened terminal").toBe(true);
+  const terminalBox = (await terminalView.boundingBox())!;
+  const covering = await page.evaluate(
+    ({ x, y }) => document.elementFromPoint(x, y)?.closest(".terminal-view") !== null,
+    { x: terminalBox.x + 4, y: terminalBox.y + terminalBox.height / 2 }
+  );
+  expect(covering, "nothing covers the terminal's left edge").toBe(true);
 });
 
 test("a 600 px sidebar leaves the terminal its minimum at 800x600 and keeps its width", async ({

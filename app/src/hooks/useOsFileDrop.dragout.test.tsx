@@ -83,6 +83,6 @@ describe("useOsFileDrop — own drag-out", () => {
     endDragOut(0); // long finished
     fire({ type: "enter", paths: ["/Users/me/other.txt"], position: inside });
     fire({ type: "drop", paths: ["/Users/me/other.txt"], position: inside });
-    expect(onDrop).toHaveBeenCalledWith(["/Users/me/other.txt"]);
+    expect(onDrop).toHaveBeenCalledWith(["/Users/me/other.txt"], null);
   });
 });

@@ -7,4 +7,4 @@
   ship unbound, so bind them in Settings → Keyboard. A screen reader hears the
   panel's new share (#8865).
 
-<!-- system-test-gap: #8883 real-app palette/shortcut resize run; covered by vitest on the live split group -->
+<!-- system-test: tests/system/tests/test_split_views.py -->

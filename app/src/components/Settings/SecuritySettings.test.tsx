@@ -87,6 +87,7 @@ describe("SecuritySettings", () => {
 
     // What the view reads and writes on mount, unless a test says otherwise.
     backend = fakeBackend({
+      list_credential_reset_backups: () => [],
       get_os_auth_info: () => OS_AUTH_UNAVAILABLE,
       get_credential_store_status: () =>
         useAppStore.getState().credentialStoreStatus ?? { mode: "none", status: "unlocked" },
@@ -286,6 +287,35 @@ describe("SecuritySettings", () => {
     for (const id of ["change-master-password-btn", "password-lock-now-btn"]) {
       expect(inRowActionsSlot(query(id)), id).toBe(true);
     }
+  });
+
+  it("offers the new master-password setup, not the options, right after a reset (#9017)", async () => {
+    useAppStore.setState({
+      credentialStoreStatus: { mode: "master_password", status: "unavailable" },
+    });
+    backend.handle({ set_up_master_password: () => null });
+
+    await render();
+
+    expect(query("master-password-set-up")).not.toBeNull();
+    expect(query("change-master-password-btn")).toBeNull();
+    // No "Unlocked" lock line for a store that does not exist yet.
+    expect(query("password-lock-state")).toBeNull();
+  });
+
+  it("offers to restore the passwords a reset kept (#9017)", async () => {
+    useAppStore.setState({
+      credentialStoreStatus: { mode: "master_password", status: "unlocked" },
+    });
+    backend.handle({
+      list_credential_reset_backups: () => [
+        { name: "credentials.enc.reset-20261215T101500Z", resetAt: "2026-12-15T10:15:00+00:00" },
+      ],
+    });
+
+    await render();
+
+    expect(query("reset-backup-restore-btn")).not.toBeNull();
   });
 
   it("hides change master password button in non-master_password mode", async () => {
@@ -653,7 +683,7 @@ describe("SecuritySettings", () => {
 
     backend.handle({
       change_master_password: () => {
-        throw new Error("Current password is incorrect");
+        throw { kind: "wrongMasterPassword", message: "Incorrect master password." };
       },
     });
 

@@ -24,6 +24,7 @@ import { RunReplaceDialog } from "./components/Automations/RunReplaceDialog";
 import { WorkflowParamPromptDialog } from "@/components/WorkflowSidebar/WorkflowParamPromptDialog";
 import { ScheduleEditorHost } from "@/components/Schedules";
 import { RecordingHost } from "@/components/Recording";
+import { WorkspaceUpdateHost } from "@/components/WorkspaceSidebar/WorkspaceUpdateHost";
 import { AutomationEditorHost } from "@/components/AutomationEditor";
 import { CustomizeLayoutDialog } from "@/components/Settings/CustomizeLayoutDialog";
 import {
@@ -475,6 +476,7 @@ function App() {
             <WorkflowParamPromptDialog />
             <AutomationEditorHost />
             <RecordingHost />
+            <WorkspaceUpdateHost />
             <ScheduleEditorHost />
             <CustomizeLayoutDialog />
             <ExportDialog />

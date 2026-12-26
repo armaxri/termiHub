@@ -95,6 +95,8 @@ terminal**; the same keys with <kbd>Shift</kbd> change the **interface size**
   The new size shows briefly in the terminal's bottom-right corner, above the
   **Latest output** pill when that is shown. While the size differs from the
   setting, it also names the reset key ("Text 15 px · Ctrl+0 resets").
+- The same three actions are under **Text size ▸** in the tab menu and the
+  terminal's right-click menu, which shows the tab's size while it differs.
 - `Cmd`+wheel (macOS), `Ctrl`+wheel (Windows, Linux) and a trackpad pinch over a
   terminal step its text size the same way: wheel up or pinch out for bigger. While
   the program in the terminal has mouse reporting on (tmux, vim with mouse on), the
@@ -300,7 +302,8 @@ this order:
   chip in the status bar opens it again.
 - Toasts (Notifications) are visited only while one shows. <kbd>F6</kbd> lands
   on the newest toast's button, such as **Retry**. A screen reader hears the
-  toast, then which key reaches it. <kbd>Escape</kbd> inside the toasts
+  toast, then the toast hotkey that jumps straight to it from anywhere
+  (`Ctrl+Shift+F8`, or `Cmd+Option+T` on macOS). <kbd>Escape</kbd> inside the toasts
   returns focus to where it was; see [Notification keys](#notification-keys).
 - Focus inside a dialog stays there; the keys do nothing until the dialog
   closes.
@@ -926,10 +929,10 @@ own bindings marked †; open it in a browser to print it or save it as PDF. Che
 bindings side by side, for example to share with someone on another OS.
 
 At the top of that editor, under **Find a shortcut by name or key**, sit
-**Custom only · N** and the page actions: **Reset to safer defaults** (shown
-only while a shortcut is custom), **Save HTML cheat sheet**, **Export
-shortcuts** and **Import shortcuts**. **Custom only** lists just the shortcuts
-you changed, N of them; the search also finds them by "custom" or "changed".
+**Changed only · N** and the page actions: **Save HTML cheat sheet**, **Export
+shortcuts** and **Import shortcuts**. **Changed only** lists just the shortcuts
+you changed, N of them, each tagged **Changed**; the search also finds them by
+"changed" or "custom".
 A shortcut that a **Settings** search lists opens this editor with the whole
 table showing, scrolled to its row, with focus on the row and a brief
 highlight. An action without a shortcut reads **Not set** there, as it does in
@@ -997,8 +1000,11 @@ Recorded chords fire through the same chord matcher the built-in defaults use.
 ## Restoring the safer defaults
 
 If a user has previously customized their bindings into a conflicting state,
-**Settings → Keyboard → Reset to safer defaults** clears every
-override and re-applies the conflict-avoiding defaults.
+**Settings → Keyboard → Reset this page (N changed)** clears every changed
+shortcut and re-applies the conflict-avoiding defaults, together with the
+page's changed switches. N counts both, as the Settings **Changed · N** chip
+does. It resets at once and offers one **Undo** that brings back the switches
+and the shortcuts, like the page reset on every other Settings page.
 
 ## Exporting and importing shortcuts
 

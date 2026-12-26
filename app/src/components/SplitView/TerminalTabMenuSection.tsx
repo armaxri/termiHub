@@ -42,6 +42,8 @@ export function TerminalTabMenuSection({
     resetTerminal,
   } = useTerminalRegistry();
   const setTabPinned = useAppStore((s) => s.setTabPinned);
+  const toggleZoomTab = useAppStore((s) => s.toggleZoomTab);
+  const maximized = useAppStore((s) => s.zoomedTabId === tab.id);
   const disconnectTerminal = useAppStore((s) => s.disconnectTerminal);
   const textSizeOverride = useAppStore((s) => s.tabTextSize[tab.id]);
   const { sessionAction, liveSession, automationRunning } = useTerminalTabMenuState(tab);
@@ -57,6 +59,8 @@ export function TerminalTabMenuSection({
       ? undefined
       : () => runAutomationIntoTab(tab.id, tab.panelId),
     onEndSession: liveSession ? () => disconnectTerminal(tab.id) : undefined,
+    onToggleMaximize: () => toggleZoomTab(tab.id, tab.panelId),
+    maximized,
     onSave: () => saveTerminalToFile(tab.id),
     onOpenInEditor: () => openTerminalInEditor(tab.id, tab.title),
     onCopyAll: () => copyTerminalToClipboard(tab.id),

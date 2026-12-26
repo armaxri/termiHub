@@ -137,18 +137,40 @@ def _inside(frame: Frame, window: Frame) -> bool:
     return w > 0 and h > 0 and wx <= x and wy <= y and x + w <= wx + ww and y + h <= wy + wh
 
 
+def _point_inside(point: tuple[float, float], window: Frame) -> bool:
+    px, py = point
+    wx, wy, ww, wh = window
+    return wx <= px <= wx + ww and wy <= py <= wy + wh
+
+
+def _pressable(node: AxNode, window: Frame) -> bool:
+    """Whether ``node`` can be pressed in ``window``: laid out inside it, or (a
+    name beside its icon) clipped by the window edge with the icon inside.
+
+    In column view on macOS 27 the file's column is scrolled to the window's
+    right edge, so its name runs past it while its icon is in view (#8121).
+    """
+    if node.frame is None or node.frame[2] <= 0 or node.frame[3] <= 0:
+        return False
+    if _inside(node.frame, window):
+        return True
+    return _beside_icon(node) and _point_inside(press_point(node), window)
+
+
 def pick_item(nodes: Iterable[AxNode], file_name: str, window: Frame) -> Optional[AxNode]:
     """The element to press to drag ``file_name`` out of a Finder window.
 
     Among the elements naming the file and laid out inside the window, one in
     a file-item container (list, outline, column browser, icon collection)
     wins over one outside it (the window title, a preview pane), then the icon
-    over the name field over a cell or row. ``None`` when nothing matches.
+    over the name field over a cell or row. A list row's or column entry's
+    name clipped by the window edge still counts while its icon is in the
+    window (:func:`_pressable`). ``None`` when nothing matches.
     """
     candidates = [
         n
         for n in nodes
-        if n.frame is not None and _inside(n.frame, window) and name_matches(n.names, file_name)
+        if n.frame is not None and _pressable(n, window) and name_matches(n.names, file_name)
     ]
 
     def rank(node: AxNode) -> tuple[int, int]:
@@ -200,8 +222,18 @@ def describe_miss(nodes: Sequence[AxNode], file_name: str, window: Frame, limit:
     return f"{head}; naming it: {found}"
 
 
-#: Points left of a list row's name where its file icon sits.
+#: Points left of a list row's (or column entry's) name where its file icon sits.
 ROW_ICON_OFFSET = 11
+
+
+def _beside_icon(item: AxNode) -> bool:
+    """Whether ``item`` is a file name drawn right of its small icon: a list-view
+    row (``AXRow``) or a column-view entry (``AXBrowser``). In icon view the
+    name sits below the icon instead."""
+    if item.role not in ("AXTextField", "AXStaticText"):
+        return False
+    column_entry = "AXBrowser" in item.path and item.path[-2:] == ("AXList", "AXGroup")
+    return "AXRow" in item.path or column_entry
 
 
 def press_point(item: AxNode) -> tuple[float, float]:
@@ -209,10 +241,11 @@ def press_point(item: AxNode) -> tuple[float, float]:
 
     A press on the name of a selected Finder row starts editing it (the real
     run on 2026-12-14 left the name in rename mode and no drag began), so in
-    list view the press goes on the row's icon, just left of the name.
+    list and column view the press goes on the entry's icon, just left of
+    the name.
     """
     x, y, w, h = item.frame or (0.0, 0.0, 0.0, 0.0)
-    if "AXRow" in item.path and item.role in ("AXTextField", "AXStaticText"):
+    if _beside_icon(item):
         return x - ROW_ICON_OFFSET, y + h / 2
     return frame_center((x, y, w, h))
 

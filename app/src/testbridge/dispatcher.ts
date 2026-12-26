@@ -18,6 +18,8 @@ import type {
   TerminalCellRow,
   TerminalInspection,
   TerminalMeasurement,
+  PointTerminalCommand,
+  PointTerminalResult,
   TerminalKeyCommand,
   TerminalOutputTap,
   TerminalWebglFrame,
@@ -105,6 +107,16 @@ export interface BridgeDeps {
    * `measureTerminal` verb fails with a clear "not available" error.
    */
   measureTerminal?: (tabId: string) => TerminalMeasurement | undefined;
+  /**
+   * Hover or click one cell of a terminal with the mouse (#8871, #8940): the
+   * result, an error naming why it could not, or `undefined` when no terminal
+   * is registered for `tabId`. Optional — absent, `pointTerminal` fails with a
+   * clear "not available" error.
+   */
+  pointTerminal?: (
+    tabId: string,
+    command: PointTerminalCommand
+  ) => PointTerminalResult | { error: string } | undefined;
   /**
    * Force a WebGL context loss on a terminal's renderer (#2988): `true` when a
    * live context was lost, `false` when it has none, `undefined` when no
@@ -1361,6 +1373,14 @@ export async function dispatchCommand(
       return ok("getValue", el.value);
     }
 
+    case "getFocused": {
+      const active = ownerDocument(deps.root).activeElement;
+      return ok("getFocused", {
+        testId: active?.getAttribute("data-testid") ?? null,
+        tag: active ? active.tagName.toLowerCase() : null,
+      });
+    }
+
     case "getComputedStyle": {
       const doc = ownerDocument(deps.root);
       let el: Element | null;
@@ -1968,6 +1988,20 @@ export async function dispatchCommand(
         return fail("measureTerminal", `no terminal registered for tab "${tabId}"`);
       }
       return ok("measureTerminal", measurement);
+    }
+
+    case "pointTerminal": {
+      if (!deps.pointTerminal) {
+        return fail("pointTerminal", "terminal pointing is not available");
+      }
+      const tabId = command.tabId ?? deps.getActiveTabId();
+      if (!tabId) return fail("pointTerminal", "no active terminal to point at");
+      const result = deps.pointTerminal(tabId, command);
+      if (result === undefined) {
+        return fail("pointTerminal", `no terminal registered for tab "${tabId}"`);
+      }
+      if ("error" in result) return fail("pointTerminal", result.error);
+      return ok("pointTerminal", result);
     }
 
     case "loseTerminalWebglContext": {

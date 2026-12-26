@@ -542,17 +542,14 @@ for (const viewport of WINDOWS) {
         await expect(page.locator("html")).toHaveClass(/th-toast-docked/);
         await raiseClosedTabs(page);
         const box = await expectCompact(page, "docked");
-        // Over the dialog head, clear of its close button.
-        const close = (await dialog
-          .locator("[data-testid$='close'], .ui-modal__close")
-          .first()
-          .boundingBox())!;
-        expect(overlaps(box, close), "docked: the toast covers the dialog's close").toBe(false);
+        // Over the dialog head, clear of its Restore button (#8864).
+        const restore = (await dialog.locator(id("zoom-overlay-restore")).boundingBox())!;
+        expect(overlaps(box, restore), "docked: the toast covers the dialog's Restore").toBe(false);
         // ...and clear of the head's text (#6797): the hint that tells a
         // keyboard user how to leave the overlay, and the tab's title.
         const hint = (await dialog.locator(id("zoom-overlay-hint")).boundingBox())!;
-        expect(hint.width, "docked: the close hint shows").toBeGreaterThan(20);
-        expect(overlaps(box, hint), "docked: the toast covers the close hint").toBe(false);
+        expect(hint.width, "docked: the restore hint shows").toBeGreaterThan(20);
+        expect(overlaps(box, hint), "docked: the toast covers the restore hint").toBe(false);
         const titleText = (await dialog.locator(".zoom-overlay__title").boundingBox())!;
         expect(overlaps(box, titleText), "docked: the toast covers the tab title").toBe(false);
         await shot(page, "docked");

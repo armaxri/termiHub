@@ -241,6 +241,38 @@ fn summarize_resolves_a_connection_ref_target() {
 }
 
 #[test]
+fn summarize_marks_a_tab_whose_saved_connection_was_deleted_unreachable() {
+    // #8957: restored, such a tab is a placeholder, so the dialog lists it
+    // unticked with the reason instead of ticked as a local shell.
+    let connections = vec![SavedConnection {
+        id: "c1".to_string(),
+        config: ConnectionConfig {
+            type_: "ssh".to_string(),
+            config: json!({ "host": "10.0.0.5" }),
+        },
+    }];
+    let session = one_group_session(leaf(vec![
+        WorkspaceTabDef {
+            connection_ref: Some("gone".to_string()),
+            initial_command: Some("make deploy".to_string()),
+            ..Default::default()
+        },
+        WorkspaceTabDef {
+            connection_ref: Some("c1".to_string()),
+            ..Default::default()
+        },
+    ]));
+    let tabs = summarize_last_session(&session, &connections).tabs;
+    assert_eq!(tabs[0].reachability.as_deref(), Some("unreachable"));
+    assert_eq!(
+        tabs[0].unreachable_reason.as_deref(),
+        Some(CONNECTION_DELETED_REASON)
+    );
+    assert_eq!(tabs[1].reachability, None);
+    assert_eq!(tabs[1].unreachable_reason, None);
+}
+
+#[test]
 fn summarize_derives_an_agent_target() {
     let session = one_group_session(leaf(vec![WorkspaceTabDef {
         agent_ref: Some(AgentRef {

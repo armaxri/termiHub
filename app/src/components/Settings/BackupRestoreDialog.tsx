@@ -35,6 +35,7 @@ import { formatDateTime } from "@/utils/formatters";
 import { midSentence } from "./backupExportForm";
 import { useToastAfterClose } from "@/hooks/useToastAfterClose";
 import { confirmAppRestart } from "@/utils/appRestartGuard";
+import { BACKUP_DIALOG_COPY, type BackupDialogPurpose } from "./backupDialogPurpose";
 import "./CredentialVault.css";
 import "./BackupRestore.css";
 
@@ -47,6 +48,18 @@ interface BackupRestoreDialogProps {
    * like a fresh pick, so only the passphrase (if any) and Preview are left.
    */
   initialFile?: PickedFile | null;
+  /**
+   * Start with only these sections ticked and the credentials off, such as
+   * the settings alone for "Import settings…" (#8914). Without it, the safe
+   * defaults of {@link defaultChoices} apply.
+   */
+  preset?: readonly string[];
+  /**
+   * What the dialog is opened for (#8987): "settings" words it as "Import
+   * settings" and says in one line that settings load on restart. Default
+   * "backup".
+   */
+  purpose?: BackupDialogPurpose;
 }
 
 /** What the file line says when a file was handed over without a name (#8746). */
@@ -108,9 +121,12 @@ export function credentialsEmptyInBackup(
  * named, so a user missing one can tell (#5935, #7956). Takes the sections, or
  * their labels when a kind is no section (Credentials).
  */
-export function emptyInBackupLine(kinds: Array<BackupSectionPreview | string>): string {
+export function emptyInBackupLine(
+  kinds: Array<BackupSectionPreview | string>,
+  place = "this backup"
+): string {
   const labels = kinds.map((k) => midSentence(typeof k === "string" ? k : k.label));
-  return `Empty in this backup: ${labels.join(", ")}.`;
+  return `Empty in ${place}: ${labels.join(", ")}.`;
 }
 
 /**
@@ -151,13 +167,18 @@ export function choiceChangesSection(
  * sections that can merge start ticked on Merge; a section that can only be
  * replaced (Settings) starts unticked, so Replace is always a deliberate pick.
  * A section with nothing new starts unticked too (#8701): ticking it would
- * restore nothing.
+ * restore nothing. A `preset` ticks only its sections instead (#8914).
  */
-export function defaultChoices(preview: BackupRestorePreview): Record<string, SectionChoice> {
+export function defaultChoices(
+  preview: BackupRestorePreview,
+  preset?: readonly string[]
+): Record<string, SectionChoice> {
   const choices: Record<string, SectionChoice> = {};
   for (const s of preview.sections) {
+    // A preset is the user's deliberate pick (#8914), so it may tick a Replace-only part.
+    const wanted = preset ? preset.includes(s.id) : s.supportsMerge;
     choices[s.id] = {
-      include: isRestorable(s) && s.supportsMerge && !isEmptyInBackup(s) && !isNothingNew(s),
+      include: isRestorable(s) && wanted && !isEmptyInBackup(s) && !isNothingNew(s),
       mode: s.supportsMerge ? "merge" : "replace",
       conflicts: "skip",
     };
@@ -198,13 +219,17 @@ export function buildRestoreRequest(
  * Restore a backup: pick the file (+ passphrase) → per-section
  * preview → choose parts, merge or replace, and conflict handling → restore.
  * The backend applies the chosen parts all-or-nothing; termiHub then restarts
- * so the restored stores load fresh.
+ * so the restored stores load fresh. The same dialog is "Import settings…"
+ * with `purpose="settings"` (#8987).
  */
 export function BackupRestoreDialog({
   open,
   onOpenChange,
   initialFile = null,
+  preset,
+  purpose = "backup",
 }: BackupRestoreDialogProps) {
+  const copy = BACKUP_DIALOG_COPY[purpose];
   const [fileName, setFileName] = useState("");
   const [fileContent, setFileContent] = useState("");
   const [header, setHeader] = useState<BackupHeader | null>(null);
@@ -292,7 +317,7 @@ export function BackupRestoreDialog({
     const selected = await openFileDialog({
       multiple: false,
       directory: false,
-      filters: [{ name: "termiHub backup", extensions: ["json"] }],
+      filters: [{ name: copy.fileFilterName, extensions: ["json"] }],
     });
     if (typeof selected !== "string") return;
     let text: string;
@@ -307,7 +332,7 @@ export function BackupRestoreDialog({
       return;
     }
     await loadFile({ name: getBasename(selected), text });
-  }, [loadFile]);
+  }, [loadFile, copy.fileFilterName]);
 
   const handlePreview = useCallback(async () => {
     const validationError = !header
@@ -323,15 +348,17 @@ export function BackupRestoreDialog({
     try {
       const result = await previewBackupRestore(fileContent, passphrase || null);
       setPreview(result);
-      setChoices(defaultChoices(result));
+      setChoices(defaultChoices(result, preset));
       setRestoreCredentials(
-        (result.credentials?.available ?? false) && !credentialsEmptyInBackup(result.credentials)
+        !preset &&
+          (result.credentials?.available ?? false) &&
+          !credentialsEmptyInBackup(result.credentials)
       );
     } catch (err) {
       setError(isVaultError(err) ? err.message : errorMessage(err));
       throw err;
     }
-  }, [header, passphrase, fileContent]);
+  }, [header, passphrase, fileContent, preset]);
 
   // Storage off (#5631): set a store up in place via the storage chooser, then
   // re-read the credentials preview so they can be restored into it. The
@@ -383,7 +410,7 @@ export function BackupRestoreDialog({
       });
       if (result.restartRequired) {
         // toast-policy: explains-outcome — says why termiHub restarts
-        toast.success("Backup restored — termiHub is restarting to load it.");
+        toast.success(copy.restoredRestarting);
         await restartAfterBackupRestore();
       } else {
         // toast-policy: off-screen — the restored credentials are not listed here
@@ -404,6 +431,7 @@ export function BackupRestoreDialog({
     fileName,
     onOpenChange,
     afterClose,
+    copy.restoredRestarting,
   ]);
 
   const setChoice = useCallback((id: string, patch: Partial<SectionChoice>) => {
@@ -496,7 +524,7 @@ export function BackupRestoreDialog({
           pendingLabel="Restoring…"
           data-testid="backup-restore-submit"
         >
-          {willRestart ? "Restore and restart" : "Restore"}
+          {willRestart ? copy.restoreRestartLabel : copy.restoreLabel}
         </Button>
       ) : (
         <Button
@@ -525,13 +553,13 @@ export function BackupRestoreDialog({
       <Modal
         open={open}
         onOpenChange={onOpenChange}
-        title={<span data-testid="backup-restore-title">Restore backup</span>}
+        title={<span data-testid="backup-restore-title">{copy.restoreTitle}</span>}
         footer={footer}
       >
         {!preview ? (
           <form id="backup-restore-form" className="credential-vault__form">
-            <p className="credential-vault__note">
-              Nothing is changed until you review the backup and confirm the restore.
+            <p className="credential-vault__note" data-testid="backup-restore-lead">
+              {copy.restoreLead}
             </p>
             <div className="credential-vault__file-row">
               <Button
@@ -589,7 +617,7 @@ export function BackupRestoreDialog({
                 className="backup-restore__detail backup-restore__folded"
                 data-testid="backup-restore-empty-sections"
               >
-                {emptyInBackupLine(emptyKinds)}
+                {emptyInBackupLine(emptyKinds, copy.emptyIn)}
               </p>
             )}
             <BackupSwitchedOff entries={startsOfChoice(preview.switchedOff, restoredChoices)} />
@@ -613,8 +641,8 @@ export function BackupRestoreDialog({
               </p>
             )}
             {willRestart && (
-              <p className="credential-vault__note">
-                termiHub restarts to finish the restore, and asks first if open work would end.
+              <p className="credential-vault__note" data-testid="backup-restore-restart-note">
+                {copy.restartNote}
               </p>
             )}
           </div>

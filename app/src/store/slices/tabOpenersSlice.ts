@@ -34,6 +34,14 @@ import { getAllLeaves, updateLeaf } from "@/utils/panelTree";
 import { currentAgentsView } from "@/store/agentsBridge";
 import { currentConnectionsView } from "@/store/connectionsBridge";
 import { createLayoutCommit } from "./layoutCommit";
+import {
+  agentContextFrom,
+  deletedConnectionRefOf,
+  deletedConnectionTabIds,
+  layoutPanels,
+  replaceDeletedConnectionTabIn,
+} from "../deletedConnectionTabs";
+import type { WorkspaceTabDef } from "@/types/workspace";
 import { getBasename } from "@/utils/paths";
 import { isIdleNetworkToolTab, networkToolTabTitle } from "@/utils/networkToolTabTitle";
 import { newConnectionTitle } from "@/utils/networkToolActions";
@@ -101,13 +109,16 @@ export interface TabOpenersSlice {
    * An optional `section` scrolls to that part of the category (the element
    * marked `data-settings-anchor="<section>"`), e.g. Plugins ▸ Browse (#6476).
    * An optional `search` fills in the Settings search, e.g. from the command
-   * palette's "Search settings for …" (#6675).
+   * palette's "Search settings for …" (#6675). `changedShortcuts` turns on
+   * the Keyboard page's "Changed only" filter, e.g. from the restored-shortcuts
+   * notice (#8988).
    */
   openSettingsTab: (target?: {
     category?: string;
     pluginId?: string;
     section?: string;
     search?: string;
+    changedShortcuts?: boolean;
   }) => void;
 
   /**
@@ -146,6 +157,13 @@ export interface TabOpenersSlice {
    * the panel after it applies.
    */
   pendingSettingsFocusSearch: boolean;
+
+  /**
+   * Whether the Keyboard settings page should turn on its "Changed only"
+   * filter when the panel next reads this (#8988). Set by
+   * {@link openSettingsTab} and cleared by the panel after it applies.
+   */
+  pendingSettingsChangedShortcuts: boolean;
 
   openLogViewerTab: () => void;
 
@@ -252,6 +270,18 @@ export interface TabOpenersSlice {
   // because it rewrites the tab trees (tabs/layout domain).
   /** Convert all agent-error tabs for the given agent into live terminal tabs after reconnect. */
   resolveAgentErrorTabs: (agentId: string) => void;
+
+  /**
+   * Replace a deleted connection's placeholder tab (#8957) with the tab the
+   * picked connection opens. The old startup command is not carried over.
+   * With `all` (#9001), every placeholder of the same deleted connection, in
+   * any group, is replaced the same way. Returns the ids of the replaced tabs.
+   */
+  replaceDeletedConnectionTab: (
+    tabId: string,
+    picked: WorkspaceTabDef,
+    options?: { all?: boolean }
+  ) => string[];
 
   // SSH Tunnels — tunnel data + lifecycle live in TunnelSlice (#2077); the
   // tab-opening action lives here as it belongs to the panel/tab domain.
@@ -361,6 +391,8 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
 
     pendingSettingsFocusSearch: false,
 
+    pendingSettingsChangedShortcuts: false,
+
     openSettingsTab: (target) =>
       setAndReseed((state) => {
         // Deep-link target (#2000): a null category leaves the panel's current
@@ -370,6 +402,7 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
           pendingSettingsPluginId: target?.pluginId ?? null,
           pendingSettingsSection: target?.section ?? null,
           pendingSettingsSearch: target?.search ?? null,
+          pendingSettingsChangedShortcuts: target?.changedShortcuts === true,
           // No deep link: the search is where the user goes next (#7174).
           pendingSettingsFocusSearch: !target?.category && !target?.pluginId && !target?.section,
         };
@@ -905,6 +938,37 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
           tabContent: tabContentFromGroups(tabGroups, s.activeTabGroupId, rootPanel),
         };
       });
+    },
+
+    replaceDeletedConnectionTab: (tabId, picked, options) => {
+      const ctx = {
+        picked,
+        savedConnections: currentConnectionsView().connections,
+        defaultShell: get().defaultShell,
+        agentContext: agentContextFrom(currentAgentsView()),
+      };
+      let replaced: string[] = [];
+      setAndReseed((s) => {
+        const panels = layoutPanels(s);
+        const ref = panels
+          .flatMap((p) => getAllLeaves(p).flatMap((l) => l.tabs))
+          .map((t) => (t.id === tabId ? deletedConnectionRefOf(t) : undefined))
+          .find((r) => r !== undefined);
+        if (ref === undefined) return s;
+        replaced = options?.all ? deletedConnectionTabIds(panels, ref) : [tabId];
+        const tabIds = new Set(replaced);
+        const rootPanel = replaceDeletedConnectionTabIn(s.rootPanel, tabIds, ctx);
+        const tabGroups = s.tabGroups.map((g) => ({
+          ...g,
+          rootPanel: replaceDeletedConnectionTabIn(g.rootPanel, tabIds, ctx),
+        }));
+        return {
+          rootPanel,
+          tabGroups,
+          tabContent: tabContentFromGroups(tabGroups, s.activeTabGroupId, rootPanel),
+        };
+      });
+      return replaced;
     },
 
     openServerEditorTab: (serverId, options) =>

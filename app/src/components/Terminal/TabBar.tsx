@@ -73,6 +73,7 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
   const tabColors = useAppStore((s) => s.tabColors);
   const setTabColor = useAppStore((s) => s.setTabColor);
   const setTabPinned = useAppStore((s) => s.setTabPinned);
+  const toggleZoomTab = useAppStore((s) => s.toggleZoomTab);
   const moveTabToWindow = useAppStore((s) => s.moveTabToWindow);
   const movePanelToWindow = useAppStore((s) => s.movePanelToWindow);
   const reorderTabs = useAppStore((s) => s.reorderTabs);
@@ -355,6 +356,7 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
       const tab = tabs.find((t) => t.id === tabId);
       if (tab) setTabPinned(tabId, !isPinned(tab));
     },
+    toggleMaximize: (tabId) => toggleZoomTab(tabId, panelId),
     setColor: setColorPickerTabId,
     disconnect: (tabId) => disconnectTerminal(tabId),
     sessionAction: runSessionMenuAction,
@@ -404,6 +406,7 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
       closeToRight: call("closeToRight"),
       closeAll: call("closeAll"),
       togglePinned: call("togglePinned"),
+      toggleMaximize: call("toggleMaximize"),
       setColor: call("setColor"),
       disconnect: call("disconnect"),
       sessionAction: call("sessionAction"),
@@ -491,8 +494,23 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
     );
   };
 
+  // A double-click on the strip's empty space maximizes the panel's active tab
+  // (#8864), as in VS Code; a double-click on a tab still renames it. Only the
+  // strip's own DOM counts: React bubbles events out of the dialogs portalled
+  // from here (colour picker, unsaved changes) too.
+  const handleStripDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    const target = e.target instanceof Element ? e.target : null;
+    if (!target || !e.currentTarget.contains(target)) return;
+    if (target.closest('[role="tab"], button, input, textarea')) return;
+    if (activeTabId) toggleZoomTab(activeTabId, panelId);
+  };
+
   return (
-    <div className={`tab-bar${isFocused ? " tab-bar--focused" : ""}`} data-testid="tab-bar">
+    <div
+      className={`tab-bar${isFocused ? " tab-bar--focused" : ""}`}
+      data-testid="tab-bar"
+      onDoubleClick={handleStripDoubleClick}
+    >
       <SortableContext items={tabs.map((t) => t.id)} strategy={horizontalListSortingStrategy}>
         {/* eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tablist: focus lives on its tabs (WAI-ARIA APG), and this catches their keys */}
         <div

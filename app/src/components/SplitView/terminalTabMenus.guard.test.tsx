@@ -100,6 +100,7 @@ function makeActions(): StripTabActions {
     closeToRight: fn(),
     closeAll: fn(),
     togglePinned: fn(),
+    toggleMaximize: fn(),
     setColor: fn(),
     disconnect: fn(),
     sessionAction: fn(),

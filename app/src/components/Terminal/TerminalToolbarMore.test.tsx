@@ -299,6 +299,46 @@ describe("TerminalToolbarMore (#5756)", () => {
   });
 });
 
+describe("Maximize panel row (#8864)", () => {
+  it("lists Maximize panel first, with its live shortcut, and fires it", async () => {
+    setOverride("zoom-panel", { key: "F7", alt: true });
+    const onToggleMaximize = vi.fn();
+    render(props({ onToggleMaximize }));
+    const menu = await openMenu();
+    const first = menu.querySelector('[role^="menuitem"]')!;
+    expect(first.getAttribute("data-testid")).toBe("terminal-view-maximize-panel");
+    expect(first.textContent).toContain("Maximize panel");
+    expect(first.textContent).toContain("Alt+F7");
+    await act(async () => q("terminal-view-maximize-panel")!.click());
+    expect(onToggleMaximize).toHaveBeenCalledTimes(1);
+  });
+
+  it("says Restore panel while a tab is maximized", async () => {
+    render(props({ onToggleMaximize: vi.fn(), maximized: true }));
+    await openMenu();
+    expect(q("terminal-view-maximize-panel")!.textContent).toContain("Restore panel");
+  });
+
+  it("sits with Merge and Even out when the window is split", async () => {
+    render(props({ onToggleMaximize: vi.fn(), onMergePanel: vi.fn(), onEvenOutPanels: vi.fn() }));
+    const menu = await openMenu();
+    const ids = Array.from(menu.querySelectorAll('[role^="menuitem"]'))
+      .slice(0, 3)
+      .map((r) => r.getAttribute("data-testid"));
+    expect(ids).toEqual([
+      "terminal-view-maximize-panel",
+      "terminal-view-merge-panel",
+      "terminal-view-even-out-panels",
+    ]);
+  });
+
+  it("is absent without an active tab", async () => {
+    render(props());
+    await openMenu();
+    expect(q("terminal-view-maximize-panel")).toBeNull();
+  });
+});
+
 describe("serial section (#6753)", () => {
   it("is absent on a tab that is not serial", async () => {
     render(props());
