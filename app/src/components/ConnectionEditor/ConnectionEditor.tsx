@@ -255,12 +255,20 @@ function hasTerminalOptions(opts: TerminalOptions): boolean {
 }
 
 /** Find schema for a type ID in the connection types registry. */
+/** The server kind each non-SSH route type names in its Jump host note. */
+const ROUTE_TARGET_KINDS: Readonly<Record<string, string>> = {
+  rdp: "RDP",
+  vnc: "VNC",
+  telnet: "telnet",
+};
+
 /**
- * The line the Jump host section adds for a graphical type (#6698, #9101):
- * with jump hosts, Host and Port name the server as the last jump host sees it.
+ * The line the Jump host section adds for a type whose jump hosts forward to
+ * its server (#6698, #9101, #9147): with jump hosts, Host and Port name the
+ * server as the last jump host sees it.
  */
 function routeTargetNote(typeId: string): string | undefined {
-  const kind = typeId === "rdp" ? "RDP" : typeId === "vnc" ? "VNC" : null;
+  const kind = ROUTE_TARGET_KINDS[typeId];
   if (!kind) return undefined;
   return `Host and Port are then the ${kind} server as seen from the last jump host: 127.0.0.1 means that jump host itself.`;
 }

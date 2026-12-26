@@ -2,8 +2,8 @@
  * The SSH route of a connection (#9101): reaching its target through one or
  * more SSH jump hosts.
  *
- * Every connection type that has a route — SSH, RDP and VNC — keeps it in the
- * same `proxyJump` chain and edits it in the same Jump host section
+ * Every connection type that has a route — SSH, RDP, VNC and telnet (#9147) —
+ * keeps it in the same `proxyJump` chain and edits it in the same Jump host section
  * (`JumpHostSection`), so a saved SSH connection can be a hop for any of them.
  *
  * RDP and VNC connections saved before #9101 carry the old one-hop "SSH
@@ -17,7 +17,7 @@
 import type { JumpHostConfig, SavedConnection } from "@/types/connection";
 
 /** Connection types whose editor shows the shared Jump host section. */
-const ROUTE_TYPES: readonly string[] = ["ssh", "rdp", "vnc"];
+const ROUTE_TYPES: readonly string[] = ["ssh", "rdp", "vnc", "telnet"];
 
 /** Whether connections of `typeId` can be reached through jump hosts. */
 export function hasSshRoute(typeId: string): boolean {
