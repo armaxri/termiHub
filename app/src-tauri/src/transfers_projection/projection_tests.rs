@@ -23,8 +23,8 @@ use crate::projection::{
 };
 use crate::test_support::{ClientCache, RecordingSink};
 use crate::transfers_projection::projection::{
-    apply_client_seed, fold_transfer_progress, publish_transfers, seed_target_is_live,
-    TRANSFERS_REGION,
+    apply_client_seed, fold_transfer_progress, publish_transfers, release_failed,
+    seed_target_is_live, TRANSFERS_REGION,
 };
 use crate::transfers_projection::store::{
     TransferProgress, TransferQueueState, TransferSeed, TransferStore,
@@ -826,4 +826,99 @@ fn a_late_seed_after_completion_still_gives_the_row_its_local_destination() {
         store.snapshot()["queue"]["t1"]["localPath"],
         json!("/home/me/Downloads/data.csv")
     );
+}
+
+#[test]
+fn a_seed_with_a_folder_copy_projects_its_group() {
+    // #9133: the folder row is built from the group every file row carries.
+    let store = Arc::new(TransferStore::new());
+    let projector = Arc::new(Projector::new());
+    projector.register_region(TRANSFERS_REGION, store.snapshot());
+    let dispatcher = Dispatcher::new(projector.clone(), Arc::new(registry_for(store.clone())));
+    let sink = Arc::new(RecordingSink::new());
+    let snap = projector.subscribe(TRANSFERS_REGION, "sub-a", "A", sink.clone());
+    let mut cache = ClientCache::from_snapshot(&snap);
+
+    let group = json!({ "id": "g1", "name": "site", "destination": "/srv/site" });
+    let ack = dispatcher.dispatch(intent(
+        "transfer.seed",
+        json!({ "seed": {
+            "id": "t1",
+            "sessionId": "sess-1",
+            "direction": "upload",
+            "name": "index.html",
+            "path": "/srv/site/index.html",
+            "group": group,
+        } }),
+    ));
+    assert_eq!(ack.status, IntentStatus::Accepted);
+    for diff in sink.diffs() {
+        cache.apply(&diff);
+    }
+    assert_eq!(cache.view["queue"]["t1"]["group"], group);
+}
+
+// ── #9135: a removed failed row lets go of its partial ──────────────────────
+
+/// Removing a failed row cancels its executor, which waits for a Retry and
+/// keeps the download's partial for it: the cancel's cleanup discards the
+/// partial. The `cancelled` event the cancel ends with does not bring the
+/// row back.
+#[test]
+fn removing_a_failed_row_cancels_its_waiting_executor_and_it_stays_removed() {
+    let registry = registry_with("t1");
+    let store = TransferStore::new();
+    store.progress(&progress("t1", "failed", 400), NOW);
+
+    let failed = store.failed_among(&["t1".to_string()]);
+    assert_eq!(failed, ["t1"]);
+    release_failed(&store, Some(&registry), &failed);
+    store.remove("t1");
+
+    let handle = registry.get("t1").expect("still settling");
+    assert!(handle.is_cancelled(), "the executor discards its partial");
+    store.progress(&progress("t1", "cancelled", 400), NOW + 1);
+    assert!(store.get("t1").is_none(), "the removed row stays removed");
+    // The tombstone closed with that terminal event.
+    store.progress(&progress("t1", "active", 0), NOW + 2);
+    assert!(store.get("t1").is_some());
+}
+
+/// Removing a row that did not fail cancels nothing.
+#[test]
+fn removing_a_finished_row_that_did_not_fail_cancels_nothing() {
+    let registry = registry_with("t1");
+    let store = TransferStore::new();
+    store.progress(&progress("t1", "completed", 1000), NOW);
+    let failed = store.failed_among(&["t1".to_string()]);
+    assert!(failed.is_empty());
+    release_failed(&store, Some(&registry), &failed);
+    assert!(!registry.get("t1").expect("live").is_cancelled());
+}
+
+/// Clear finished lets go of every failed row's partial, and of no other.
+#[test]
+fn clear_finished_releases_only_the_failed_rows() {
+    let registry = registry_with("failed");
+    registry.enqueue(
+        "done",
+        "sess-1",
+        crate::files::transfer::TransferDirection::Download,
+        "data.csv",
+        "/remote/data.csv",
+        1000,
+    );
+    let store = TransferStore::new();
+    store.progress(&progress("failed", "failed", 400), NOW);
+    store.progress(&progress("done", "completed", 1000), NOW);
+
+    let failed = store.failed_ids();
+    assert_eq!(failed, ["failed"]);
+    release_failed(&store, Some(&registry), &failed);
+    store.clear_finished();
+
+    assert!(registry.get("failed").expect("live").is_cancelled());
+    assert!(!registry.get("done").expect("live").is_cancelled());
+    store.progress(&progress("failed", "cancelled", 400), NOW + 1);
+    assert!(store.get("failed").is_none());
 }

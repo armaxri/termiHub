@@ -67,6 +67,14 @@ export function noResultsLabel(things: string, query: string): string {
   })}`;
 }
 
+/**
+ * `Try fewer or other words.`: the hint under a search that found nothing
+ * (#9223), the same in Settings and the command palette.
+ */
+export function noResultsHint(): string {
+  return t("search.noResults.hint");
+}
+
 /** `"1 match"`, `"3 matches"`, `"No matches"`: every search's count (#6840). */
 export function matchCountLabel(count: number): string {
   if (count === 0) return t("search.count.none");

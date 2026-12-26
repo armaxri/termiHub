@@ -11,7 +11,7 @@ import { useRunLocationStore } from "@/store/runLocationStore";
 import { OpenPortsPanel } from "./OpenPortsPanel";
 
 vi.mock("@/services/networkApi", () => ({
-  networkOpenPorts: vi.fn(() => Promise.resolve([])),
+  networkOpenPorts: vi.fn(() => Promise.resolve({ ports: [], partial: null })),
 }));
 
 vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn() }));
@@ -51,9 +51,10 @@ describe("OpenPortsPanel — Button migration", () => {
 
   it("lists open ports when Refresh is clicked", async () => {
     // The panel auto-loads on mount (#1359); Refresh re-fetches the same list.
-    vi.mocked(networkOpenPorts).mockResolvedValue([
-      { protocol: "TCP", localAddr: "0.0.0.0:22", pid: 100, process: "sshd" },
-    ]);
+    vi.mocked(networkOpenPorts).mockResolvedValue({
+      ports: [{ protocol: "TCP", localAddr: "0.0.0.0:22", pid: 100, process: "sshd" }],
+      partial: null,
+    });
     await act(async () => {
       root.render(<OpenPortsPanel />);
     });
@@ -103,9 +104,10 @@ describe("OpenPortsPanel — Button migration", () => {
 
   it("drops an earlier list when a later listing is refused (#8338)", async () => {
     vi.mocked(networkOpenPorts)
-      .mockResolvedValueOnce([
-        { protocol: "TCP", localAddr: "127.0.0.1:5432", pid: 1, process: "postgres" },
-      ])
+      .mockResolvedValueOnce({
+        ports: [{ protocol: "TCP", localAddr: "127.0.0.1:5432", pid: 1, process: "postgres" }],
+        partial: null,
+      })
       .mockRejectedValueOnce(new Error("Permission denied reading the socket table"));
     await act(async () => {
       root.render(<OpenPortsPanel />);
@@ -158,9 +160,10 @@ describe("OpenPortsPanel — Button migration", () => {
 
   it("drops the stale list when Run on switches vantage", async () => {
     useRunLocationStore.setState({ networkToolLocations: {} });
-    vi.mocked(networkOpenPorts).mockResolvedValue([
-      { protocol: "TCP", localAddr: "0.0.0.0:22", pid: 100, process: "sshd" },
-    ]);
+    vi.mocked(networkOpenPorts).mockResolvedValue({
+      ports: [{ protocol: "TCP", localAddr: "0.0.0.0:22", pid: 100, process: "sshd" }],
+      partial: null,
+    });
     await act(async () => {
       root.render(<OpenPortsPanel />);
     });

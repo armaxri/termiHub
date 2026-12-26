@@ -2,39 +2,68 @@
  * Band boundaries for monitoring severity colours — replaces legacy manual item
  * MT-SSH-23 ("high values show warning/critical colors", #3681).
  */
-import { describe, it, expect } from "vitest";
 import {
+  DEFAULT_SEVERITY_THRESHOLDS,
   formatStatusPercent,
-  severityLevel,
-  statusStatSeverity,
+  resolveSeverityThresholds,
+  severity,
+  severityTone,
   statusStatSeveritySafe,
   validPercent,
 } from "./monitoringSeverity";
 
-describe("severityLevel (MT-SSH-23)", () => {
+describe("severity, default scale (MT-SSH-23, #5563, #9205)", () => {
   it.each([
     [0, "normal"],
-    [69.9, "normal"],
-    [70, "warning"],
-    [89.9, "warning"],
-    [90, "critical"],
-    [100, "critical"],
-  ] as const)("maps %s%% to %s", (value, expected) => {
-    expect(severityLevel(value)).toBe(expected);
-  });
-});
-
-describe("statusStatSeverity (#5563)", () => {
-  it.each([
-    [0, "normal"],
-    [78, "normal"],
+    [75, "normal"],
     [89.9, "normal"],
     [90, "warning"],
     [94.9, "warning"],
     [95, "critical"],
     [100, "critical"],
   ] as const)("maps %s%% to %s", (value, expected) => {
-    expect(statusStatSeverity(value)).toBe(expected);
+    expect(severity(value)).toBe(expected);
+  });
+});
+
+describe("one scale for the chip and the menu (#9205)", () => {
+  // The review's live shot: Disk 91% was a red bar beside an amber chip, and
+  // Mem 75% an amber bar beside a plain chip.
+  const toneOf = { normal: "accent", warning: "warning", critical: "critical" } as const;
+  it.each([75, 91, 96, 60, 99.4])("colours %s%% the same in the chip and the bar", (value) => {
+    expect(severityTone(value)).toBe(toneOf[statusStatSeveritySafe(value)]);
+  });
+
+  it("follows custom thresholds in both", () => {
+    const custom = resolveSeverityThresholds({
+      monitoringWarnPercent: 60,
+      monitoringCriticalPercent: 80,
+    });
+    expect(custom).toEqual({ warning: 60, critical: 80 });
+    expect(statusStatSeveritySafe(65, custom)).toBe("warning");
+    expect(severityTone(65, custom)).toBe("warning");
+    expect(statusStatSeveritySafe(80, custom)).toBe("critical");
+    expect(severityTone(80, custom)).toBe("critical");
+    expect(statusStatSeveritySafe(59, custom)).toBe("normal");
+  });
+});
+
+describe("resolveSeverityThresholds (#9205)", () => {
+  it("defaults to amber from 90% and red from 95%", () => {
+    expect(resolveSeverityThresholds({})).toEqual(DEFAULT_SEVERITY_THRESHOLDS);
+    expect(DEFAULT_SEVERITY_THRESHOLDS).toEqual({ warning: 90, critical: 95 });
+  });
+
+  it("never lets red start before amber", () => {
+    expect(
+      resolveSeverityThresholds({ monitoringWarnPercent: 85, monitoringCriticalPercent: 70 })
+    ).toEqual({ warning: 85, critical: 85 });
+  });
+
+  it("clamps and rounds stored values", () => {
+    expect(
+      resolveSeverityThresholds({ monitoringWarnPercent: 0, monitoringCriticalPercent: 140.4 })
+    ).toEqual({ warning: 1, critical: 100 });
   });
 });
 

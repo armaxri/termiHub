@@ -514,7 +514,11 @@ function collectLeaves(node: PanelNode): Extract<PanelNode, { type: "leaf" }>[] 
 describe("wire contract: open ports", () => {
   it("decodes ports with null (not absent) owner fields", async () => {
     respondWith(openPortsFixture.networkOpenPorts);
-    const [tcp, udp] = await networkOpenPorts();
+    const listing = await networkOpenPorts();
+    // A complete listing carries `partial: null`, not an absent key (#9211).
+    expect(keys(listing)).toEqual(["partial", "ports"]);
+    expect(listing.partial).toBeNull();
+    const [tcp, udp] = listing.ports;
 
     expect(mockedInvoke).toHaveBeenCalledWith("network_open_ports");
     expect(tcp).toEqual({
@@ -527,6 +531,16 @@ describe("wire contract: open ports", () => {
     expect(udp.protocol).toBe("UDP");
     expect(udp.pid).toBeNull();
     expect(udp.process).toBeNull();
+  });
+
+  it("decodes the partial marker of a listing without the rights to see everything", async () => {
+    respondWith(openPortsFixture.networkOpenPortsPartial);
+    const listing = await networkOpenPorts();
+    expect(listing.partial).toEqual({
+      reason: "otherUsersProcessesHidden",
+      user: "deploy",
+      hiddenOwners: 3,
+    });
   });
 });
 

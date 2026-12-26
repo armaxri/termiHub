@@ -20,7 +20,7 @@ use std::collections::HashMap;
 
 use crate::errors::CoreError;
 
-use super::parser::parse_df_output;
+use super::parser::{parse_df_mount, parse_df_output};
 use super::types::{CpuCounters, NetCounters, StatsMetric, SystemStats};
 
 /// Split the command output into its `@@<name>` sections.
@@ -230,6 +230,10 @@ pub fn parse_darwin_stats(
     if disk_total_kb == 0 {
         mark(StatsMetric::Disk);
     }
+    let disk_mount = df
+        .lines()
+        .filter(|line| !line.starts_with("Filesystem"))
+        .find_map(parse_df_mount);
 
     let os_info = first("uname").unwrap_or_default().to_string();
     if os_info.is_empty() {
@@ -267,6 +271,7 @@ pub fn parse_darwin_stats(
         disk_total_kb,
         disk_used_kb,
         disk_used_percent,
+        disk_mount,
         os_info,
         swap_total_kb,
         swap_used_kb,

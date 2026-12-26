@@ -63,6 +63,11 @@ export interface ToastHistoryEntry {
    * failure out of view on the toast stack no longer counts as unseen.
    */
   seen: boolean;
+  /**
+   * Nobody had seen it when the panel was last opened (#9232): the bell counted
+   * it, so its row carries a "New" mark until the panel is opened again.
+   */
+  fresh?: boolean;
 }
 
 /** What {@link useToastHistory} returns. */
@@ -228,13 +233,20 @@ export function runHistoryAction(key: number, slot: "action" | "cancel" = "actio
   action.onClick();
 }
 
-/** Open the notification history panel; everything in it counts as seen. */
+/**
+ * Open the notification history panel; everything in it counts as seen. The
+ * entries the bell counted as unseen are kept as `fresh` (#9232), so their
+ * rows say "New"; the marks clear the next time the panel opens.
+ */
 export function openNotificationHistory(): void {
+  if (snapshot.open) return;
   publish({
     open: true,
-    entries: snapshot.entries.map((e) =>
-      e.missed || !e.seen ? { ...e, missed: false, seen: true } : e
-    ),
+    entries: snapshot.entries.map((e) => {
+      const fresh = unseen(e);
+      if (!fresh && !e.fresh && !e.missed && e.seen) return e;
+      return { ...e, missed: false, seen: true, fresh };
+    }),
   });
 }
 
@@ -244,9 +256,12 @@ export function closeNotificationHistory(): void {
   publish({ ...snapshot, open: false });
 }
 
-/** Empty the history (its Clear button). */
-export function clearToastHistory(): void {
-  publish({ ...snapshot, entries: [] });
+/**
+ * Empty the history (its Clear button). Entries for which `keep` holds stay
+ * (#9232: rows whose Retry or Restart still stands).
+ */
+export function clearToastHistory(keep?: (entry: ToastHistoryEntry) => boolean): void {
+  publish({ ...snapshot, entries: keep ? snapshot.entries.filter(keep) : [] });
 }
 
 /** Reset everything, the panel included (tests). */

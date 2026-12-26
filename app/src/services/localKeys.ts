@@ -1,4 +1,5 @@
 import { isMac } from "@/utils/platform";
+import { altKeyDisplayName } from "@/services/keybindings";
 
 /**
  * The keys that work inside one focused widget — a tab, a Services row, a tree
@@ -478,7 +479,29 @@ const KEY_NAMES: Record<string, string> = {
 /** One part of a combo (`Mod`, `Shift`, `F10`) for display on `mac` or not. */
 function keyPartName(part: string, mac: boolean): string {
   if (part === "Mod") return mac ? "Cmd" : "Ctrl";
+  if (mac && part === "Alt") return altKeyDisplayName(true);
   return KEY_NAMES[part] ?? part;
+}
+
+/**
+ * Where a modifier goes in a macOS key (#9144): Ctrl, Option, Shift, Cmd, the
+ * menu bar's order, as `formatComboForDisplay` writes it.
+ */
+const MAC_MODIFIER_ORDER: Record<string, number> = {
+  Ctrl: 0,
+  Control: 0,
+  Alt: 1,
+  Shift: 2,
+  Mod: 3,
+  Meta: 3,
+  Cmd: 3,
+};
+
+/** A combo's modifiers in the order the platform writes them: macOS reorders, others keep the table's. */
+function orderedModifiers(mods: string, mac: boolean): string[] {
+  const parts = mods ? mods.split("+") : [];
+  if (!mac) return parts;
+  return [...parts].sort((a, b) => (MAC_MODIFIER_ORDER[a] ?? 9) - (MAC_MODIFIER_ORDER[b] ?? 9));
 }
 
 /** Split a combo into its modifiers and its key: `Mod+Shift+ArrowLeft` → `Mod+Shift`, `ArrowLeft`. */
@@ -491,7 +514,7 @@ function splitCombo(combo: string): [string, string] {
  * Alternative combos as display groups, naming the shared modifiers once:
  * `Mod+Shift+ArrowLeft`, `Mod+Shift+ArrowRight` → `Ctrl+Shift+← / →`.
  */
-function keyGroups(keys: readonly string[], name: (part: string) => string): string[] {
+function keyGroups(keys: readonly string[], name: (part: string) => string, mac = false): string[] {
   const groups: string[] = [];
   let previousMods = "";
   for (const combo of keys) {
@@ -499,7 +522,7 @@ function keyGroups(keys: readonly string[], name: (part: string) => string): str
     if (mods !== "" && mods === previousMods) {
       groups[groups.length - 1] += ` / ${name(key)}`;
     } else {
-      groups.push([...(mods ? mods.split("+") : []), key].map(name).join("+"));
+      groups.push([...orderedModifiers(mods, mac), key].map(name).join("+"));
     }
     previousMods = mods;
   }
@@ -513,10 +536,10 @@ export function localKeyKeys(key: LocalKey, mac: boolean = isMac()): string[] {
 
 /**
  * A row's keys as the overlay shows them on the running platform, one entry
- * per key cap: `["←", "→", "Home", "End"]`, `["Cmd+Shift+← / →"]` on macOS.
+ * per key cap: `["←", "→", "Home", "End"]`, `["Shift+Cmd+← / →"]` on macOS.
  */
 export function formatLocalKeys(keys: readonly string[], mac: boolean = isMac()): string[] {
-  return keyGroups(keys, (part) => keyPartName(part, mac));
+  return keyGroups(keys, (part) => keyPartName(part, mac), mac);
 }
 
 /** A key part as `docs/keyboard-shortcuts.md` writes it, for every platform. */
@@ -535,7 +558,7 @@ export function localKeysMarkdownRows(context: LocalKeyContext): string[] {
     const keys = keyGroups(key.keys, markdownPart).join(" / ");
     // Keys that differ on macOS by more than Mod name the macOS ones after.
     const mac = key.macKeys
-      ? ` (macOS: ${keyGroups(key.macKeys, (part) => `<kbd>${keyPartName(part, true)}</kbd>`).join(" / ")})`
+      ? ` (macOS: ${keyGroups(key.macKeys, (part) => `<kbd>${keyPartName(part, true)}</kbd>`, true).join(" / ")})`
       : "";
     return `| ${keys}${mac} | ${key.action} |`;
   });
@@ -563,7 +586,7 @@ export function localKeyAriaTokens(context: LocalKeyContext): Set<string> {
 /**
  * The key a context-menu item shows for an action a focused widget also does
  * by key (#7173): the first key the table lists for `keyId` in `contextId`,
- * as the running platform types it — `F2`, `Delete`, `Enter`, `Cmd+Shift+←`.
+ * as the running platform types it — `F2`, `Delete`, `Enter`, `Shift+Cmd+←`.
  * Menus use this, not a hand-written string, so the hint and the widget's
  * keys stay one table. Throws on an unknown key, so a renamed entry fails its
  * test instead of silently dropping the hint.

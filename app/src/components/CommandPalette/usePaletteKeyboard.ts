@@ -33,7 +33,8 @@ interface PaletteKeyboard {
 /**
  * The palette's keys: arrows, Home/End and Enter move and pick (via the shared
  * combobox navigation), Alt+Enter opens another session of an open connection
- * (#7930), Enter on no match takes the one way on (#6675, #6685), and
+ * (#7930, #9224) and does nothing on a row without a second action, Enter on
+ * no match takes the first way on (#6685, #9223), and
  * Backspace on an empty sub-picker query returns to the root list. The
  * highlight starts on the first hit where Enter does something (#8733).
  */
@@ -57,9 +58,19 @@ export function usePaletteKeyboard({
     [mode, query, setMode]
   );
 
+  // Alt+Enter opens another session of an open connection (#7930, #9224) or
+  // a workspace in a new window (#9152); on any other row it does nothing.
+  const handleAltEnter = useCallback(
+    (entry: PaletteEntry) => {
+      if (opensAnotherSession(entry)) activate(entry, { newSession: true });
+    },
+    [activate]
+  );
+
   const nav = useComboboxListNav({
     items: results,
     onSelect: activate,
+    onAltEnter: handleAltEnter,
     // Opening the palette, switching sub-picker and a new query each re-target
     // the top hit. `open` and `mode` never contain ":", so the key is unambiguous.
     resetKey: `${open}:${mode}:${query}`,
@@ -70,46 +81,19 @@ export function usePaletteKeyboard({
     onUnhandledKeyDown: handleUnhandledKeyDown,
   });
 
-  // Enter with no match takes the one way on: search Settings (#6675).
+  // Enter with no match takes the first way on, or does nothing (#9223).
   const { onKeyDown: navKeyDown } = nav.inputProps;
-  const { activeItem } = nav;
-  const { offerSettingsSearch, offerNewConnection, newConnection, searchSettings } = fallbacks;
+  const { firstOffer } = fallbacks;
   const handleInputKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLInputElement>) => {
-      // Alt+Enter on a connection that is open opens another session (#7930).
-      if (
-        event.key === "Enter" &&
-        event.altKey &&
-        !isImeComposing(event) &&
-        opensAnotherSession(activeItem)
-      ) {
+      if (event.key === "Enter" && !isImeComposing(event) && results.length === 0) {
         event.preventDefault();
-        activate(activeItem, { newSession: true });
-        return;
-      }
-      if (
-        event.key === "Enter" &&
-        !isImeComposing(event) &&
-        results.length === 0 &&
-        offerSettingsSearch
-      ) {
-        event.preventDefault();
-        if (offerNewConnection) newConnection();
-        else searchSettings();
+        firstOffer?.();
         return;
       }
       navKeyDown(event);
     },
-    [
-      navKeyDown,
-      activeItem,
-      activate,
-      results.length,
-      offerSettingsSearch,
-      searchSettings,
-      offerNewConnection,
-      newConnection,
-    ]
+    [navKeyDown, results.length, firstOffer]
   );
   return { nav, handleInputKeyDown };
 }

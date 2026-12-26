@@ -137,11 +137,13 @@ class TestNetworkTools(NetworkToolsUi, SidebarUi, SettingsUi, TabsUi, SystemTest
         assert self.driver.exists("open-ports-refresh")
 
         # The panel auto-loads on mount, so the idle "Click “Refresh”" placeholder
-        # is replaced by a results footer ("N listening port(s)") once the backend
+        # is replaced by a results footer ("N listening ports") once the backend
         # responds; that footer is the deterministic "it answered" signal (there
         # is always at least the app's own listening socket, and even 0 answers).
         def answered() -> bool:
-            return "listening port" in (self.driver.get_text("open-ports-panel") or "")
+            # The footer's own test id: the loading placeholder also reads
+            # "listening ports", so the panel text alone is no signal (#9211).
+            return self.driver.exists("open-ports-footer")
 
         self.wait(answered, what="Open Ports to auto-load a result")
 

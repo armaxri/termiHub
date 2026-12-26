@@ -1774,6 +1774,14 @@ const en = {
   "monitor.alert.open": "Open",
   "monitor.alert.badge.one": "{count} monitor down",
   "monitor.alert.badge.other": "{count} monitors down",
+  "hostAlert.disk": "{host}: disk {value}% full",
+  "hostAlert.memory": "{host}: memory {value}% used",
+  "hostAlert.swap": "{host}: swap {value}% used",
+  "hostAlert.offline": "{host}: host monitoring is offline",
+  "hostAlert.recovered": "{host} is back to normal",
+  "hostAlert.show": "Show",
+  "hostAlert.chip.one": "{count} host needs a look",
+  "hostAlert.chip.other": "{count} hosts need a look",
   "monitor.state.checking": "Checking",
   // Its agent is not connected: the word its row mark shows (#8163).
   "monitor.state.agentOffline": "Offline",
@@ -1939,6 +1947,9 @@ const en = {
   // middle when it does not fit (#8175): "No {things} match" + "“{query}”.".
   "sidebar.noResults": "No {things} match",
   "sidebar.noResults.query": "“{query}”.",
+  // The hint under a search that found nothing (#9223): the same words in
+  // Settings and the command palette.
+  "search.noResults.hint": "Try fewer or other words.",
   // The one search count (#6840, #8578): beside a list's search, and in a
   // find bar's count slot at zero. A find bar that steps through its matches
   // says where it is the way the editor's find does: "2 of 7".
@@ -2202,6 +2213,13 @@ const en = {
   "workspace.leave.palette": "Leave workspace: {name}",
   "workspace.leave.failed": "Couldn't leave workspace “{name}”",
   "workspace.show": "Show workspaces",
+  // The active workspace's row does not launch it again (#9152).
+  "workspace.showTabs": "Show tabs",
+  "workspace.revert": "Revert to saved…",
+  // Opening a workspace without ending the open tabs (#9152).
+  "workspace.openInNewWindow": "Open in new window",
+  "workspace.palette.newWindow": "{key}: new window",
+  "workspace.saveCurrent.empty": "Open a tab first: an empty layout has nothing to launch",
   // The workspace editor's layout designer (#8544).
   "workspace.layout.sideBySide": "Side by side",
   "workspace.layout.stacked": "Stacked",
@@ -2884,6 +2902,13 @@ const en = {
   "transfer.cancel.inPlace.tooltip":
     "Cancel. This server can't replace the file in one step, so the remote file may be left partly written.",
   "transfer.cancel.inPlace.label": "Cancel transfer (the remote file may be left partly written)",
+  // ... and a failed in-place upload says what it left behind (#9135).
+  "transfer.failed.inPlace.note":
+    "This server can't replace the file in one step, so the remote file may be left partly written. Retry to finish it.",
+  // A failed download keeps its partial for Retry (#9135); Remove discards it.
+  "transfer.failed.kept.note": "{size} kept to resume. Remove discards it.",
+  "transfer.failed.kept.diskFull.note":
+    "Free space, then Retry, or Remove to discard the {size} kept.",
   // Remote entries whose name is not one safe path component (#7293): a copy
   // skips them instead of writing outside the chosen folder.
   "transfer.unsafeName.skipped.title.one": "Couldn't copy “{name}”",

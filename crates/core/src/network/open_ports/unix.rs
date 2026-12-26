@@ -3,14 +3,68 @@
 //! - **macOS**: spawns `lsof -iTCP -sTCP:LISTEN -iUDP -P -n` and parses output.
 //! - **Linux**: reads `/proc/net/tcp`, `/proc/net/tcp6`, `/proc/net/udp`,
 //!   `/proc/net/udp6` and correlates PIDs via `/proc/<pid>/fd/`.
+//!
+//! Neither sees everything without root rights, and the listing says so
+//! (#9211): `lsof` omits other users' sockets entirely, `/proc` lists them
+//! but cannot read which process owns them.
 
 #[cfg(target_os = "linux")]
 use std::collections::HashMap;
 
 use crate::network::error::NetworkError;
-use crate::network::types::{OpenPort, Protocol};
+use crate::network::types::{
+    OpenPort, OpenPortsListing, OpenPortsPartial, OpenPortsPartialReason, Protocol,
+};
 
-pub fn list_open_ports() -> Result<Vec<OpenPort>, NetworkError> {
+/// Who the listing runs as: root sees every socket and every owner.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ListingUser {
+    is_root: bool,
+    name: Option<String>,
+}
+
+impl ListingUser {
+    /// The effective user of this process.
+    fn current() -> Self {
+        // SAFETY: `geteuid` has no preconditions and never fails.
+        let euid = unsafe { libc::geteuid() };
+        Self {
+            is_root: euid == 0,
+            name: crate::files::owner::OwnerNames::default()
+                .owner(euid, 0)
+                .user,
+        }
+    }
+}
+
+/// The partial marker of an `lsof` listing: without root, `lsof` shows only
+/// the user's own sockets, so the system's and other users' are missing.
+#[cfg_attr(target_os = "linux", allow(dead_code))]
+fn lsof_partial(user: &ListingUser) -> Option<OpenPortsPartial> {
+    (!user.is_root).then(|| OpenPortsPartial {
+        reason: OpenPortsPartialReason::OwnPortsOnly,
+        user: user.name.clone(),
+        hidden_owners: 0,
+    })
+}
+
+/// The partial marker of a `/proc` listing: every socket is there, but
+/// without root the owning process of other users' sockets cannot be read.
+/// Root sees every owner, so an ownerless socket then is a kernel one.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn proc_partial(ports: &[OpenPort], user: &ListingUser) -> Option<OpenPortsPartial> {
+    if user.is_root {
+        return None;
+    }
+    let hidden = ports.iter().filter(|p| p.pid.is_none()).count();
+    (hidden > 0).then(|| OpenPortsPartial {
+        reason: OpenPortsPartialReason::OtherUsersProcessesHidden,
+        user: user.name.clone(),
+        hidden_owners: u32::try_from(hidden).unwrap_or(u32::MAX),
+    })
+}
+
+pub fn list_open_ports() -> Result<OpenPortsListing, NetworkError> {
     #[cfg(target_os = "macos")]
     {
         list_via_lsof()
@@ -32,7 +86,7 @@ pub fn list_open_ports() -> Result<Vec<OpenPort>, NetworkError> {
     target_os = "macos",
     not(any(target_os = "macos", target_os = "linux"))
 ))]
-fn list_via_lsof() -> Result<Vec<OpenPort>, NetworkError> {
+fn list_via_lsof() -> Result<OpenPortsListing, NetworkError> {
     let output = std::process::Command::new("lsof")
         .args(["-iTCP", "-sTCP:LISTEN", "-iUDP", "-P", "-n"])
         .output()
@@ -43,14 +97,14 @@ fn list_via_lsof() -> Result<Vec<OpenPort>, NetworkError> {
     }
 
     let text = String::from_utf8_lossy(&output.stdout);
-    parse_lsof_output(&text)
+    Ok(parse_lsof_output(&text, &ListingUser::current()))
 }
 
 #[cfg(any(
     target_os = "macos",
     not(any(target_os = "macos", target_os = "linux"))
 ))]
-fn parse_lsof_output(text: &str) -> Result<Vec<OpenPort>, NetworkError> {
+fn parse_lsof_output(text: &str, user: &ListingUser) -> OpenPortsListing {
     let mut ports = Vec::new();
 
     for line in text.lines().skip(1) {
@@ -101,13 +155,16 @@ fn parse_lsof_output(text: &str) -> Result<Vec<OpenPort>, NetworkError> {
         });
     }
 
-    Ok(ports)
+    OpenPortsListing {
+        ports,
+        partial: lsof_partial(user),
+    }
 }
 
 // ── Linux: /proc/net ──────────────────────────────────────────────────────────
 
 #[cfg(target_os = "linux")]
-fn list_via_proc() -> Result<Vec<OpenPort>, NetworkError> {
+fn list_via_proc() -> Result<OpenPortsListing, NetworkError> {
     let inode_to_pid = build_inode_to_pid_map();
     let mut ports = Vec::new();
 
@@ -126,7 +183,8 @@ fn list_via_proc() -> Result<Vec<OpenPort>, NetworkError> {
         }
     }
 
-    Ok(ports)
+    let partial = proc_partial(&ports, &ListingUser::current());
+    Ok(OpenPortsListing { ports, partial })
 }
 
 /// TCP state 0x0A = LISTEN; UDP has no state — treat all as listening.
@@ -258,8 +316,13 @@ postgres    101 arne    7u  IPv4 0x1234567890abcdef      0t0  TCP 127.0.0.1:5432
 sshd        102 root    3u  IPv6 0x1234567890abcdee      0t0  TCP [::1]:22 (LISTEN)
 mDNSRespo   103 root    5u  IPv4 0x1234567890abcded      0t0  UDP *:5353
 ";
-        let ports = parse_lsof_output(text).unwrap();
-        let got: Vec<(Protocol, &str, Option<u32>)> = ports
+        let root = super::ListingUser {
+            is_root: true,
+            name: Some("root".into()),
+        };
+        let listing = parse_lsof_output(text, &root);
+        let got: Vec<(Protocol, &str, Option<u32>)> = listing
+            .ports
             .iter()
             .map(|p| (p.protocol.clone(), p.local_addr.as_str(), p.pid))
             .collect();
@@ -271,6 +334,71 @@ mDNSRespo   103 root    5u  IPv4 0x1234567890abcded      0t0  UDP *:5353
                 (Protocol::Udp, "*:5353", Some(103)),
             ]
         );
+    }
+
+    /// `lsof` run without root lists only the user's own sockets, so the
+    /// listing is marked partial and names the user (#9211); run as root it
+    /// sees every socket and is complete.
+    #[cfg(any(
+        target_os = "macos",
+        not(any(target_os = "macos", target_os = "linux"))
+    ))]
+    #[test]
+    fn lsof_listing_without_root_is_partial() {
+        use super::{parse_lsof_output, ListingUser};
+        use crate::network::types::OpenPortsPartialReason;
+        let text = "\
+COMMAND     PID USER   FD   TYPE             DEVICE SIZE/OFF NODE NAME
+postgres    101 arne    7u  IPv4 0x1234567890abcdef      0t0  TCP 127.0.0.1:5432 (LISTEN)
+";
+        let user = ListingUser {
+            is_root: false,
+            name: Some("arne".into()),
+        };
+        let listing = parse_lsof_output(text, &user);
+        assert_eq!(listing.ports.len(), 1);
+        let partial = listing.partial.expect("a non-root lsof listing is partial");
+        assert_eq!(partial.reason, OpenPortsPartialReason::OwnPortsOnly);
+        assert_eq!(partial.user.as_deref(), Some("arne"));
+
+        let root = ListingUser {
+            is_root: true,
+            name: Some("root".into()),
+        };
+        assert!(parse_lsof_output(text, &root).partial.is_none());
+    }
+
+    /// A `/proc` listing without root marks the sockets whose owner it could
+    /// not read (#9211); with every owner read, or as root, it is complete.
+    #[test]
+    fn proc_listing_with_unreadable_owners_is_partial() {
+        use super::{proc_partial, ListingUser};
+        use crate::network::types::{OpenPort, OpenPortsPartialReason, Protocol};
+        let port = |pid: Option<u32>| OpenPort {
+            protocol: Protocol::Tcp,
+            local_addr: "0.0.0.0:22".into(),
+            pid,
+            process: pid.map(|_| "sshd".to_string()),
+        };
+        let user = ListingUser {
+            is_root: false,
+            name: Some("arne".into()),
+        };
+        let mixed = [port(Some(7)), port(None), port(None)];
+        let partial = proc_partial(&mixed, &user).expect("unowned sockets make it partial");
+        assert_eq!(
+            partial.reason,
+            OpenPortsPartialReason::OtherUsersProcessesHidden
+        );
+        assert_eq!(partial.hidden_owners, 2);
+        assert_eq!(partial.user.as_deref(), Some("arne"));
+
+        assert!(proc_partial(&[port(Some(7))], &user).is_none());
+        let root = ListingUser {
+            is_root: true,
+            name: None,
+        };
+        assert!(proc_partial(&mixed, &root).is_none());
     }
 
     #[cfg(target_os = "linux")]

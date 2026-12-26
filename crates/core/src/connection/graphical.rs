@@ -762,6 +762,28 @@ pub struct RemoteClipboardFile {
     pub index: u32,
 }
 
+/// The security protocol a remote-desktop session negotiated with its server
+/// (#9119) — which decides whether the credentials were checked while the
+/// session was established.
+///
+/// In RDP's Auto mode the server picks: with CredSSP (NLA) the server verifies
+/// the credentials before the session starts; with plain TLS the client skips
+/// CredSSP and the server decides only inside the session, after a Test has
+/// torn down. Serialized camelCase (`"credSsp"`, `"tls"`) for the Test
+/// connection's result.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
+#[serde(rename_all = "camelCase")]
+pub enum NegotiatedSecurity {
+    /// CredSSP / Network Level Authentication: the server checked the
+    /// credentials before the session became active.
+    CredSsp,
+    /// TLS without CredSSP: the credentials travel in the session's logon and
+    /// were not checked while the session was established.
+    Tls,
+}
+
 /// The shared graphical-session lifecycle state.
 ///
 /// Identical for every protocol: the frontend renders overlays and the tab
@@ -1159,6 +1181,13 @@ pub trait GraphicalBackend: Send + Sync {
     /// (the default) for a backend that is established when `connect()` returns;
     /// the host then reports `Authenticating` itself, before `connect()`.
     fn connect_states(&self) -> Option<tokio::sync::watch::Receiver<GraphicalState>> {
+        None
+    }
+
+    /// The security protocol the session negotiated (#9119), once the backend
+    /// knows it. The RDP sidecar reports it after the X.224 negotiation; `None`
+    /// (the default) for a backend with no such choice, or before it is known.
+    fn negotiated_security(&self) -> Option<NegotiatedSecurity> {
         None
     }
 

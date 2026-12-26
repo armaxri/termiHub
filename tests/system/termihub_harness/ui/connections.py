@@ -584,6 +584,7 @@ class ConnectionsUi(HarnessMixin):
         port: int,
         connect: bool = False,
         connect_timeout_secs: Optional[int] = None,
+        before_save: Optional[Callable[[], None]] = None,
     ) -> None:
         """Fill the editor for a Telnet connection and save (or Save and connect).
 
@@ -592,6 +593,8 @@ class ConnectionsUi(HarnessMixin):
         prompt. ``field-host`` / ``field-port`` are plain text inputs.
         ``connect_timeout_secs`` fills "Connect timeout (s)" (empty = the
         backend's default), for a grade that waits out a connect (#6268).
+        ``before_save`` runs after those fields are filled and before the save
+        click, e.g. to fill the shared Jump host section (#9190).
         """
         self.open_new_connection_editor()
         self.driver.type("connection-editor-name-input", name)
@@ -604,6 +607,8 @@ class ConnectionsUi(HarnessMixin):
         self.driver.type("field-port", str(port))
         if connect_timeout_secs is not None:
             self.driver.type("field-connectTimeoutSecs", str(connect_timeout_secs))
+        if before_save is not None:
+            before_save()
         self._click_editor_save(connect)
 
     def create_ftp_connection(

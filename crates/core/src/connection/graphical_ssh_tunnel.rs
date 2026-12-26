@@ -261,6 +261,15 @@ impl SshTunnelSettings {
         }
     }
 
+    /// The host the forward runs on and the account used there, as
+    /// `(host, username)`: the innermost jump host with a chain (#9101), else
+    /// the old tunnel's gateway. It is the file host of the session's SSH file
+    /// side channel (#4191, #9244), so it matches [`Self::ssh_config`].
+    pub fn forward_endpoint(&self) -> (String, String) {
+        let config = self.ssh_config();
+        (config.host, config.username)
+    }
+
     fn route_ssh_config(&self) -> SshConfig {
         let mut hops: Vec<JumpHostConfig> = self
             .proxy_jump

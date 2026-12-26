@@ -500,7 +500,7 @@ command palette, and every shortcut is a default you can rebind under **Settings
 
 With two or more panels, the active panel (the one the toolbar and the panel shortcuts act on)
 has a frame around it and a tinted tab strip. Click a panel to make it active, or use
-**Focus panel left / right / above / below** (`Cmd+Alt+<Arrow>` / `Alt+Shift+<Arrow>`).
+**Focus panel left / right / above / below** (`Option+Cmd+<Arrow>` / `Alt+Shift+<Arrow>`).
 
 ### Move tabs to another panel
 
@@ -509,7 +509,7 @@ Moving a tab keeps its session running.
 - Drag a tab into another panel's tab strip, or onto the panel (**Move here**).
 - Right-click a tab and choose **Move to panel ▸**. It lists the other panels by where they sit
   and the tab each one shows.
-- **Move tab to panel left / right / above / below** move the active tab: `Cmd+Alt+Shift+<Arrow>`
+- **Move tab to panel left / right / above / below** move the active tab: `Option+Shift+Cmd+<Arrow>`
   on macOS, unbound on Windows/Linux.
 
 ### Resize panels
@@ -518,7 +518,7 @@ Moving a tab keeps its session running.
   than 160 px or lower than 96 px.
 - **Grow panel width**, **Shrink panel width**, **Grow panel height** and **Shrink panel height**
   resize the active panel by 24 px, also while a terminal has focus. They act on the nearest split
-  around the panel in that direction. On macOS they are `Cmd+Ctrl+<Arrow>` (Right and Left for
+  around the panel in that direction. On macOS they are `Ctrl+Cmd+<Arrow>` (Right and Left for
   the width, Down and Up for the height); on Windows/Linux they are unbound.
 - **Even out panels** (the toolbar's **…** menu; unbound) gives every panel of each split the same
   size. **Double-click a divider** to even out the two panels beside it.
@@ -537,7 +537,7 @@ menu, with **Restore panel** in place of **Maximize panel**.
 - **Merge panels** (the toolbar's **…** menu; unbound) moves every tab of the active panel into
   its neighbour and removes the split. No session ends. This is how to undo a split and keep
   everything running.
-- **Close panel** (the **X** in the toolbar, `Cmd+Alt+W` / `Alt+Shift+W`) closes the panel's tabs
+- **Close panel** (the **X** in the toolbar, `Option+Cmd+W` / `Alt+Shift+W`) closes the panel's tabs
   and **ends their sessions**. When that would end a live session or discard an unsaved editor,
   termiHub asks first. The dialog leads with **Merge into … panel** (for example **Merge into
   left panel**), which keeps every session; **Close and end N sessions** is the second choice.
@@ -756,7 +756,8 @@ Open the **Workspaces** view in the Activity Bar.
   reads "name · changed" and the workspace's row is marked **Active · changed**; **Update
   "name"** is also in the status-bar item's menu. While the open tabs match the saved
   workspace, Update is disabled ("Matches the saved workspace"). Settings tabs are never saved
-  in a workspace, so they do not count as a change.
+  in a workspace, so they do not count as a change. With no tab open, **Save current layout**
+  is disabled ("Open a tab first: an empty layout has nothing to launch").
 - **New workspace** opens the workspace editor: name and description, its tab groups (add,
   rename, remove), and a layout designer where you split panels right or down,
   set their sizes and add saved or inline connections to each panel. **Workspace settings**
@@ -769,6 +770,14 @@ Open the **Workspaces** view in the Activity Bar.
   lists what would be lost ([What a close loses](#what-a-close-loses)), offers **Save all and
   launch** when editors hold unsaved changes, and **Save layout first…** to keep the current
   layout as a workspace before launching. Right-click also offers Edit, Duplicate and Delete.
+- **Open in new window** (right-click, or **Alt+Enter** on a workspace in the command palette)
+  opens the workspace in a new window and keeps the open tabs and their sessions running. The
+  launch confirm offers it too; while live sessions would end it is the main choice, and
+  **Launch** beside it replaces the open tabs.
+- On the **active** workspace's row, double-click, Enter and the first menu item are **Show
+  tabs**: they bring its window to the front instead of launching it again. Once its tabs differ
+  from the saved workspace, **Revert to saved…** reopens it as saved, after a confirm that says
+  how many sessions end.
 - **Import and export** workspaces as JSON files under **Settings → Import & migration →
   Import / export workspaces**; **Import or export…** in the toolbar's **⋯** menu opens it.
   **Export workspaces…** lists every workspace, all ticked; untick the ones to leave out.
@@ -833,11 +842,11 @@ termiHub works with files on this computer and on your servers (SSH/SFTP, FTP/FT
 - **The transfer view** puts this computer and a server side by side to copy files both ways. Open it from a connection's **Open transfer view**, the File browser's ⋯ menu, or **Open transfer view…** in the command palette. Each side looks and works like the File browser: the same rows, the same Back, Forward, Up and Refresh buttons, and the same ⋯ menu with **Bookmarks** and **Show hidden files**, and a row's menu with the same **Copy as text** (**Copy name**, **Copy path**) and, on this computer, the same item that shows the file in your system's file manager. In a small window (800×600) the sidebar steps aside while the transfer view is the active tab, so both sides stay side by side; the activity bar still opens it over the view. Where the sides must stack, each keeps its path and its Back, Forward, Up and Refresh buttons on one line, so more files show.
 - **Names that already exist:** copying, moving, pasting or uploading onto a name the folder already holds asks first, the same way everywhere: **Skip**, **Keep both** (the copy gets a free name like `report (1).txt`) or replace it. For several files one question covers them all, or **Choose for each item**. A folder copied onto a folder of the same name is merged into it: the question says how many files inside have the same name and will be replaced, and with none it is a plain **Merge**. A folder can't be moved or renamed onto a folder of the same name: the question says so, and the move needs a new name first, or a copy to merge.
 - **Naming files and folders:** **New file**, **New folder** and **Rename** open a name field in the list, in the File browser and in the transfer view alike. <kbd>Enter</kbd> or clicking elsewhere saves, <kbd>Escape</kbd> cancels. A name with `/` or `\`, `.` or `..`, or a name the folder already holds is refused under the field. On Windows, a folder on this computer also refuses the names Windows can't hold: `< > : " | ? *`, a name ending with a dot or a space, and the device names CON, PRN, AUX, NUL, COM1–COM9 and LPT1–LPT9 (with or without an extension). When the folder can't take the new file or folder (for example, you don't have permission), the field stays open on what you typed and says why.
-- **Transfers** — uploads and downloads run in the background and are listed in the docked **Transfers** panel, where you can pause, resume, cancel or retry them. Each row names the server it goes to or comes from (for example `deploy@build (SFTP) · /srv/data`), the way the File browser names it; when every row is on one server, the panel header names it once instead. Copies made in the transfer view are listed here too. **Retry failed** retries every failed transfer at once, and **Clear finished** removes every transfer that is no longer running (done, failed or cancelled). Open the panel with **Show transfers** in the palette or the count in the status bar. Failed transfers are counted with the failure mark in the panel header, the status bar and the file browser's transfer line.
+- **Transfers** — uploads and downloads run in the background and are listed in the docked **Transfers** panel, where you can pause, resume, cancel or retry them. Each row names the server it goes to or comes from (for example `deploy@build (SFTP) · /srv/data`), the way the File browser names it; when every row is on one server, the panel header names it once instead. Copies made in the transfer view are listed here too. A folder upload, download or paste is one folder row: it shows the whole copy's progress and how many of its files landed (for example _2 of 5 files_), and its pause, cancel and retry act on that copy's files only, never on other transfers. When a file fails, the folder row names it. Click the arrow before the folder's name to show or hide its files; the panel header and the status bar count the folder copy as one transfer. **Retry failed** retries every failed transfer at once, and **Clear finished** removes every transfer that is no longer running (done, failed or cancelled). Open the panel with **Show transfers** in the palette or the count in the status bar. Failed transfers are counted with the failure mark in the panel header, the status bar and the file browser's transfer line.
 - **Bookmarks** keep the folders you visit often, per server (⋯ ▸ **Bookmarks**).
 - **A folder that won't open** stays closed and the folder you were in stays on screen. The message names the folder that failed and says why ("Couldn't open “secret”: you don't have permission."). When Retry can't help (no permission, the folder is gone), the first button is **Stay in** the folder you were in; **Retry** is still offered next to it.
 - **Editing:** double-click a file to edit it in the [built-in editor](#built-in-editor), remote files included; saving writes it back to the server. Right-click a remote file or folder to rename, delete, change its permissions or owner, or open it in VS Code.
-- **Deleting:** on this computer, **Move to Trash** (**Move to Recycle Bin** on Windows), the **Delete** key or Ctrl/Cmd+Backspace moves the selected files to the Trash without asking. A notification then offers **Undo**, which puts them back where they were; it never replaces a file that took the same name in the meantime, and says so. Where the system can't put files back, it offers **Show in Trash** instead. **Delete permanently…**, **Shift+Delete** or Ctrl/Cmd+Alt+Backspace skips the Trash and asks first. When the Trash can't take a file (a network drive, a disk without a Trash), termiHub says why and offers to delete it permanently instead. A remote host has no Trash: deleting there always asks first and says the files are gone for good. Deleting several files deletes every one it can and then names the ones that failed. The File browser and both sides of the transfer view work the same way.
+- **Deleting:** on this computer, **Move to Trash** (**Move to Recycle Bin** on Windows), the **Delete** key or Ctrl/Cmd+Backspace moves the selected files to the Trash without asking. A notification then offers **Undo**, which puts them back where they were; it never replaces a file that took the same name in the meantime, and says so. Where the system can't put files back, it offers **Show in Trash** instead. **Delete permanently…**, **Shift+Delete** or Ctrl+Alt+Backspace (Option+Cmd+Backspace on macOS) skips the Trash and asks first. When the Trash can't take a file (a network drive, a disk without a Trash), termiHub says why and offers to delete it permanently instead. A remote host has no Trash: deleting there always asks first and says the files are gone for good. Deleting several files deletes every one it can and then names the ones that failed. The File browser and both sides of the transfer view work the same way.
 - **Open in VS Code** (a remote file): termiHub downloads a private copy, opens it in VS Code and uploads it when you close its tab. Nothing is uploaded when you made no changes. When the file changed on the server since you opened it, termiHub writes nothing and asks: **Overwrite** the server's version or keep your copy. When the upload fails, your copy is kept; the message names where it is, with **Retry** and a button that opens its folder. A copy left open when termiHub quit is cleaned up at the next start, unless it holds changes the server does not have.
 
 The sidebar file browser operates in different modes based on the active tab:
@@ -912,7 +921,7 @@ Double-click a file in the file browser (or right-click > Edit) to open it in a 
 - The text uses the terminal's font: **Settings → Appearance → Font family**, **Font size** and
   **Line height** (and a workspace's font overrides) apply to the editor and its compare view too,
   and an open editor follows a change at once
-- Find (Cmd+F on macOS, Ctrl+F on Windows and Linux), replace (Cmd+Alt+F, that is Cmd+Option+F, on
+- Find (Cmd+F on macOS, Ctrl+F on Windows and Linux), replace (Option+Cmd+F on
   macOS; Ctrl+H on Windows and Linux) and go to line (Ctrl+G)
 - Save with Cmd+S on macOS, Ctrl+S on Windows and Linux; unsaved changes shown as a red dot
 - These commands are in the command palette while an editor tab is active and in the editor's
@@ -1111,8 +1120,11 @@ setting on top, "help" or "docs" finds **Documentation**, and "ssh" finds **New 
 example "Lab · Right panel") and its status, then the tabs of your other windows, each named with
 its window ("Window 2 · Lab"). Choosing one shows its group, panel and tab and focuses it, bringing
 its window to the front; it is found by its title or its connection's name. A saved connection that
-is already open, in this window or another, goes to its tab instead of opening a second session,
-and its row says where; `Alt+Enter` (or `Alt`+click) opens another session. **Go to tab…** opens the palette on the open tabs alone; it is
+is already open, in this window or another, here or on a remote agent, is listed once, as its
+connection's row: Enter goes to its tab instead of opening a second session, the row says where,
+and `Alt+Enter` (or `Alt`+click) opens another session. **Open tabs** then lists only the tabs
+that have no saved connection. A workspace's `Alt+Enter` opens it in a new window; on any other row
+`Alt+Enter` does nothing. **Go to tab…** opens the palette on every open tab; it is
 unbound by default, so bind it under **Settings → Keyboard** if you use it often.
 
 **Services** finds each SSH tunnel and file server by its name, with its kind's icon: start, retry
@@ -1142,6 +1154,18 @@ readings), **View processes**, **Pause monitoring** and the refresh interval.
 - **Monitor local shells** (off by default) shows the same for this computer in local shell tabs.
 - **Status bar metrics** picks which figures the status bar shows: CPU, memory, disk, swap and
   network.
+- **Warn at** (90 % by default) and **Critical at** (95 %) set where a reading turns amber and
+  red. The status bar, the host menu's bars and the legend under them all use these values.
+- **Refresh every** (2 s by default) is the refresh interval new monitors start at. The host
+  menu still changes it for one session.
+- **Alert when a host needs a look** (on by default): a host in a background tab whose memory,
+  disk or swap stays critical, or whose monitor goes offline, shows a notification (kept under
+  the notification bell) and a status-bar chip such as **1 host needs a look**. Down HTTP
+  monitors are listed in the same chip. Pick an entry to bring its tab or monitor to the front.
+
+Disk figures cover one filesystem, named beside the reading: **Disk (/)** for a remote host,
+**Disk (Data)** for a Mac, **Disk (C:)** for Windows. A separately mounted `/var` or `/home` is
+not included.
 
 ## Plugins
 
@@ -1197,10 +1221,12 @@ interrupts a session.
   each part of the interface (backgrounds, activity bar, sidebar and tabs, text, borders and
   accent, status, indicators, terminal, the 16 ANSI colors, scrollbar). Changes preview live;
   **Cancel** goes back to the previous theme.
-- With a custom theme selected, **Edit**, **Export** (a `.json` file) and **Delete** appear.
-  Deleting the theme in use switches to Dark.
-- **Import** adds a theme from a `.json` file. A name that already exists gets a "(2)" suffix;
-  invalid colors fall back to the base theme's, with a warning.
+- With a custom theme selected, **Edit** and **Delete** appear. Deleting the theme in use
+  switches to Dark.
+- **Import / export themes**, the same row as on **Settings → Import & migration**:
+  **Import theme…** adds a theme from a `.json` file. A name that already exists gets a "(2)"
+  suffix; invalid colors fall back to the base theme's, with a warning. **Export theme…** saves
+  the custom theme in use; with a built-in theme it is off and says why.
 
 **Customize layout** (gear menu) arranges the window. Changes apply immediately:
 

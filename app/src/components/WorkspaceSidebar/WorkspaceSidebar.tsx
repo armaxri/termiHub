@@ -5,7 +5,9 @@ import { useAppStore } from "@/store/appStore";
 import { useLayoutTabGroups } from "@/store/layoutSelectors";
 import { toast, SidebarSearch } from "@/components/ui";
 import { getAllLeaves } from "@/utils/panelTree";
+import { isSavedInWorkspace } from "@/utils/workspaceTabKinds";
 import { loadWorkspace } from "@/services/workspaceApi";
+import { showOpenTabs } from "@/services/showOpenTabs";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
 import { useListFilter, type ListFilterFields } from "@/hooks/useListFilter";
 import { useSiblingNames } from "@/hooks/useSiblingNames";
@@ -62,11 +64,17 @@ export function WorkspaceSidebar() {
   const duplicateWorkspace = useAppStore((s) => s.duplicateWorkspaceInBackend);
   const openWorkspaceEditorTab = useAppStore((s) => s.openWorkspaceEditorTab);
   const requestLaunchWorkspace = useAppStore((s) => s.requestLaunchWorkspace);
+  const launchInNewWindow = useAppStore((s) => s.launchWorkspaceInNewWindow);
   const launchingWorkspaceId = useAppStore((s) => s.launchingWorkspaceId);
   const tabGroups = useLayoutTabGroups();
   // Whether there is a layout to save: offered first when empty (#6580).
   const hasOpenTabs = tabGroups.some((g) =>
     getAllLeaves(g.rootPanel).some((l) => l.tabs.length > 0)
+  );
+  // Whether saving would keep a tab: a Settings tab alone is never saved (#8953),
+  // so it leaves "Save current layout" off too (#9152).
+  const hasSavableTabs = tabGroups.some((g) =>
+    getAllLeaves(g.rootPanel).some((l) => l.tabs.some(isSavedInWorkspace))
   );
   // The workspace the open tabs come from (#6523).
   const activeWorkspace = useActiveWorkspaceSummary();
@@ -100,6 +108,17 @@ export function WorkspaceSidebar() {
     [requestLaunchWorkspace]
   );
 
+  // The active row shows its tabs instead of launching again (#9152).
+  const handleShowTabs = useCallback(() => void showOpenTabs(), []);
+  const handleRevert = useCallback(
+    (workspaceId: string) => requestLaunchWorkspace(workspaceId, { revert: true }),
+    [requestLaunchWorkspace]
+  );
+  const handleOpenInNewWindow = useCallback(
+    (workspaceId: string) => void launchInNewWindow(workspaceId),
+    [launchInNewWindow]
+  );
+
   const handleEdit = useCallback(
     (workspaceId: string) => {
       openWorkspaceEditorTab(workspaceId);
@@ -128,11 +147,14 @@ export function WorkspaceSidebar() {
   // Roving-tabindex keyboard navigation over the flat workspace list, matching
   // the Connections tree's arrow-key + Enter model. Enter launches the focused
   // workspace (the same action as double-click), unless a launch is in flight.
+  // On the active workspace it shows its tabs, as its double-click (#9152).
+  const activeWorkspaceId = activeWorkspace?.id;
   const handleActivate = useCallback(
     (workspace: WorkspaceSummary) => {
-      if (launchingWorkspaceId === null) handleLaunch(workspace.id);
+      if (workspace.id === activeWorkspaceId) handleShowTabs();
+      else if (launchingWorkspaceId === null) handleLaunch(workspace.id);
     },
-    [launchingWorkspaceId, handleLaunch]
+    [activeWorkspaceId, launchingWorkspaceId, handleLaunch, handleShowTabs]
   );
   // F2 and the row menu's Rename rename a workspace in place (#7908).
   const saveWorkspace = useAppStore((s) => s.saveWorkspaceToBackend);
@@ -214,6 +236,9 @@ export function WorkspaceSidebar() {
             shortLabel: activeWorkspace ? "Save as new" : "Save current",
             icon: <Save size={ICON_SIZE.sm} />,
             onClick: saveFlow.openSaveDialog,
+            // An empty layout saves a workspace with nothing to launch (#9152).
+            disabled: !hasSavableTabs,
+            ...(hasSavableTabs ? {} : { tooltip: t("workspace.saveCurrent.empty") }),
             testId: "workspace-save-current-btn",
           },
         ]}
@@ -265,6 +290,9 @@ export function WorkspaceSidebar() {
                   key={workspace.id}
                   workspace={workspace}
                   onLaunch={handleLaunch}
+                  onShowTabs={handleShowTabs}
+                  onRevert={handleRevert}
+                  onOpenInNewWindow={handleOpenInNewWindow}
                   onEdit={handleEdit}
                   onRename={renaming.start}
                   rename={renaming.fieldFor(workspace.id, workspace.name)}
@@ -273,6 +301,7 @@ export function WorkspaceSidebar() {
                   launchDisabled={launchingWorkspaceId !== null}
                   active={workspace.id === activeWorkspace?.id}
                   changed={workspace.id === activeWorkspace?.id && activeChange === "changed"}
+                  revertable={activeChange !== "unchanged"}
                   justSaved={workspace.id === justSaved?.id}
                   heldImports={heldImports[workspace.id] ?? 0}
                   rowProps={nav.getRowProps(index)}

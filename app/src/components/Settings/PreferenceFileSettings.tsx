@@ -1,21 +1,18 @@
 import { useCallback, useState } from "react";
-import { ExportIcon, ImportIcon } from "@/components/ui/transferIcons";
-import { Button } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import type { AppSettings } from "@/types/connection";
 import { BackupExportDialog, SETTINGS_ONLY_SECTIONS } from "./BackupExportDialog";
 import { BackupRestoreDialog } from "./BackupRestoreDialog";
+import { FileTransferActions } from "./FileTransferActions";
 import { SettingsField } from "./SettingsField";
+import { ShortcutFileTransferField } from "./ShortcutFileTransferField";
+import { ThemeFileTransferField } from "./ThemeFileTransferField";
 import { settingAnchor } from "./settingsAnchors";
 import { useKeybindingFileTransfer } from "./useKeybindingFileTransfer";
 import { useThemeFileTransfer } from "./useThemeFileTransfer";
 
-import { ICON_SIZE } from "@/components/ui/iconSize";
-
-/** Why "Export theme…" is unavailable: it saves the custom theme in use. */
-export const THEME_EXPORT_NEEDS_CUSTOM_HINT =
-  "To export a theme, pick a custom theme under Appearance first.";
+export { THEME_EXPORT_NEEDS_CUSTOM_HINT } from "./ThemeFileTransferField";
 
 /**
  * Settings ▸ Import & migration ▸ your preferences (#8914): settings only,
@@ -52,106 +49,34 @@ export function PreferenceFileSettings() {
           label="Import / export settings"
           hint="Your preferences only: appearance, terminal, keyboard and the rest. No connections or passwords."
           actions={
-            <>
-              <Button
-                variant="secondary"
-                size="sm"
-                icon={<ImportIcon size={ICON_SIZE.sm} />}
-                onClick={() => setRestoreOpen(true)}
-                data-testid="import-migration-settings-import-btn"
-              >
-                Import settings…
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                icon={<ExportIcon size={ICON_SIZE.sm} />}
-                onClick={() => setBackupOpen(true)}
-                data-testid="import-migration-settings-export-btn"
-              >
-                Export settings…
-              </Button>
-            </>
+            <FileTransferActions
+              noun="settings"
+              onImport={() => setRestoreOpen(true)}
+              onExport={() => setBackupOpen(true)}
+              importTestId="import-migration-settings-import-btn"
+              exportTestId="import-migration-settings-export-btn"
+            />
           }
         />
       </section>
 
       <section className="import-migration__group" data-testid="import-migration-shortcuts">
-        <SettingsField
+        <ShortcutFileTransferField
+          transfer={shortcuts}
           anchor={settingAnchor("importExportShortcuts")}
-          label="Import / export keyboard shortcuts"
-          hint="Move your custom keyboard shortcuts as a JSON file. You see what changes before anything is replaced."
-          actions={
-            <>
-              <Button
-                variant="secondary"
-                size="sm"
-                icon={<ImportIcon size={ICON_SIZE.sm} />}
-                onClick={shortcuts.importShortcuts}
-                data-testid="import-migration-shortcuts-import-btn"
-              >
-                Import shortcuts…
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                icon={<ExportIcon size={ICON_SIZE.sm} />}
-                onClick={shortcuts.exportShortcuts}
-                data-testid="import-migration-shortcuts-export-btn"
-              >
-                Export shortcuts…
-              </Button>
-            </>
-          }
+          importTestId="import-migration-shortcuts-import-btn"
+          exportTestId="import-migration-shortcuts-export-btn"
+          emptyTestId="import-migration-shortcuts-empty"
         />
       </section>
 
       <section className="import-migration__group" data-testid="import-migration-themes">
-        <SettingsField
+        <ThemeFileTransferField
+          transfer={themes}
           anchor={settingAnchor("importExportThemes")}
-          label="Import / export themes"
-          hint={
-            <>
-              <span className="import-migration__line">
-                Move a custom theme as a JSON file. An imported theme is added and used at once.
-              </span>
-              {!themes.selectedCustom && (
-                <span
-                  id="import-migration-themes-needs-custom"
-                  className="import-migration__line import-migration__hint"
-                  data-testid="import-migration-themes-needs-custom"
-                >
-                  {THEME_EXPORT_NEEDS_CUSTOM_HINT}
-                </span>
-              )}
-            </>
-          }
-          actions={
-            <>
-              <Button
-                variant="secondary"
-                size="sm"
-                icon={<ImportIcon size={ICON_SIZE.sm} />}
-                onClick={() => void themes.importTheme()}
-                data-testid="import-migration-themes-import-btn"
-              >
-                Import theme…
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                icon={<ExportIcon size={ICON_SIZE.sm} />}
-                onClick={() => void themes.exportTheme()}
-                disabled={!themes.selectedCustom}
-                aria-describedby={
-                  themes.selectedCustom ? undefined : "import-migration-themes-needs-custom"
-                }
-                data-testid="import-migration-themes-export-btn"
-              >
-                Export theme…
-              </Button>
-            </>
-          }
+          importTestId="import-migration-themes-import-btn"
+          exportTestId="import-migration-themes-export-btn"
+          needsCustomTestId="import-migration-themes-needs-custom"
         />
       </section>
 

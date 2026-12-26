@@ -9,7 +9,8 @@
  * - Quit with two windows (#9150): one dialog, the rows grouped under each
  *   window's heading, the same footer.
  * - Closing several tabs: the same rows, Save on each editor, and Cancel, the
- *   red close and "Save all and close" on one row.
+ *   red close and "Save all and close" on one row. A save that failed offers
+ *   "Show editor" on its row (#9231).
  *
  * Screenshots land in `test-results/screens/close-loss/`.
  *
@@ -288,6 +289,18 @@ for (const [width, height] of [
         /Open the editor to save it\./
       );
       await expect(dialog).toBeVisible();
+      // The failed row offers Show editor beside Save, both whole and inside the
+      // dialog (#9231); the other row does not.
+      const show = dialog.locator(id("close-loss-show-editor"));
+      await expect(show).toHaveCount(1);
+      await expect(show).toHaveText("Show editor");
+      const modal = (await page.locator(".ui-modal").boundingBox())!;
+      for (const button of [show, dialog.locator(id("close-loss-save")).first()]) {
+        await expect(button).toBeVisible();
+        expect(await button.evaluate((el) => el.scrollWidth > el.clientWidth + 1)).toBe(false);
+        const box = (await button.boundingBox())!;
+        expect(box.x + box.width).toBeLessThanOrEqual(modal.x + modal.width);
+      }
       await page.screenshot({ path: join(DIR, `close-tabs--${width}x${height}.png`) });
     });
   });

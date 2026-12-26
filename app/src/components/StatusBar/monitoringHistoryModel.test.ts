@@ -56,6 +56,14 @@ describe("buildMetricBlocks", () => {
     expect(blocks.find((b) => b.key === "disk")?.max).toBe(100);
   });
 
+  it("names the disk's filesystem, reading an unknown mount as / (#9209)", () => {
+    const label = (mount?: string | null) =>
+      buildMetricBlocks(histories({ disk: [40] }), mount).find((b) => b.key === "disk")?.label;
+    expect(label("/")).toBe("Disk (/)");
+    expect(label("C:\\")).toBe("Disk (C:)");
+    expect(label(undefined)).toBe("Disk (/)");
+  });
+
   it("includes swap only when swap has samples", () => {
     const withSwap = buildMetricBlocks(histories({ swap: [10, 20] }));
     expect(withSwap.map((b) => b.key)).toContain("swap");

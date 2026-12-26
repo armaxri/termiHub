@@ -13,7 +13,8 @@ import {
   dispatchMonitorIntentBestEffort,
   ensureMonitorsSubscribed,
 } from "@/store/systemMonitorBridge";
-import { DEFAULT_MONITORING_INTERVAL_MS } from "@/types/monitoring";
+import { resolveMonitoringIntervalMs } from "@/types/monitoring";
+import { currentSettingsView } from "@/store/settingsBridge";
 import { fireAndForget, frontendLog } from "@/utils/frontendLog";
 import { THIS_COMPUTER, type RunLocation } from "@/utils/runLocation";
 
@@ -155,9 +156,11 @@ export const createMonitoringSlice: StateCreator<AppState, [], [], MonitoringSli
 
     // Preserve a previously-chosen refresh interval across a reconnect so the
     // user's rate selection is not silently reset (#1233), sourced from the
-    // authoritative region.
+    // authoritative region. A new monitor starts at the Settings ▸ Monitoring
+    // "Refresh every" default (#9209).
     const intervalMs =
-      currentMonitorsView().monitors[key]?.intervalMs ?? DEFAULT_MONITORING_INTERVAL_MS;
+      currentMonitorsView().monitors[key]?.intervalMs ??
+      resolveMonitoringIntervalMs(currentSettingsView().monitoringIntervalMs);
 
     // A rejection means the backend recorded `openFailed` in the region (the
     // command's error branch folds it), so the UI already shows the error

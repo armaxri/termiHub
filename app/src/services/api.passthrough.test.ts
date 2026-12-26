@@ -667,6 +667,18 @@ describe("api pass-through wrappers (#2975)", () => {
       });
     });
 
+    it("testTerminal resolves the security an RDP test negotiated (#9119)", async () => {
+      mockedInvoke.mockResolvedValueOnce({ security: "tls" });
+      mockedInvoke.mockResolvedValueOnce(undefined);
+
+      await expect(testTerminal({ type: "rdp", config: { host: "h" } }, "test:1")).resolves.toEqual(
+        { security: "tls" }
+      );
+      await expect(testTerminal({ type: "ssh", config: { host: "h" } }, "test:2")).resolves.toEqual(
+        { security: null }
+      );
+    });
+
     it("testTerminal names the connection under test only when it has a name (#5943)", async () => {
       mockedInvoke.mockResolvedValue(undefined);
 

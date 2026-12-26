@@ -101,6 +101,23 @@ impl TransferPhase {
     }
 }
 
+/// The folder copy a transfer belongs to (#9133). A folder upload, download or
+/// paste copies its tree file by file, one transfer per file; every one of
+/// them carries the same group, so the Transfers panel shows the copy as one
+/// folder row with the files beneath it, and summaries count it once.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[serde(rename_all = "camelCase")]
+pub struct TransferGroup {
+    /// Stable id of the folder copy, shared by every file transfer it starts.
+    pub id: String,
+    /// The folder's own name, as the folder row shows it.
+    pub name: String,
+    /// Where the folder lands: its path at the destination.
+    pub destination: String,
+}
+
 /// A single row in the Transfer Queue panel — the render-ready projection of the
 /// frontend `TransferEntry` (#1337). The optional (`?`) frontend fields
 /// (`path`/`error`/`attempt`/`maxAttempts`) skip serialization when absent and
@@ -182,6 +199,11 @@ pub struct TransferEntry {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[cfg_attr(test, ts(as = "Option<bool>", optional))]
     pub in_place: bool,
+    /// The folder copy this transfer is one file of (#9133). Absent for a
+    /// transfer the user started on its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub group: Option<TransferGroup>,
     /// Wall-clock ms of the last update (throughput-delta seed).
     #[cfg_attr(test, ts(type = "number"))]
     pub updated_at: u64,
@@ -208,6 +230,11 @@ pub struct TransferSeed {
     #[serde(default)]
     #[cfg_attr(test, ts(optional, type = "number | null"))]
     pub total_bytes: Option<u64>,
+    /// The folder copy the transfer is one file of (#9133), see
+    /// [`TransferEntry::group`].
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub group: Option<TransferGroup>,
 }
 
 /// Payload of a `transfer-progress` event, mirroring the frontend
@@ -445,6 +472,7 @@ impl TransferEntry {
             attempt: None,
             max_attempts: None,
             in_place: false,
+            group: seed.group.clone(),
             updated_at: now,
         }
     }
@@ -519,6 +547,8 @@ impl TransferEntry {
                 .or_else(|| prev.and_then(|p| p.max_attempts)),
             // Every engine event says it; absent means `false`.
             in_place: progress.in_place.unwrap_or(false),
+            // No event carries it: the seed's folder copy rides along (#9133).
+            group: prev.and_then(|p| p.group.clone()),
             updated_at: now,
         }
     }
@@ -573,6 +603,11 @@ struct Inner {
     /// single O(1) field always carried in the delta, so an unchanged value simply
     /// yields no op.
     dirty_queue: HashSet<String>,
+    /// Failed transfers the user removed while their executor still waited
+    /// for a Retry (#9135). Removing one cancels it, so its partial is
+    /// discarded; the `cancelled` event that cancel ends with must not bring
+    /// the row back. Its id leaves the set with that terminal event.
+    dismissed: HashSet<String>,
 }
 
 /// A serialized description of the region entries touched since the previous
@@ -643,7 +678,8 @@ impl TransferStore {
         Self::enrich_row(&mut inner, seed);
     }
 
-    /// Fill the empty seed-only fields of the existing row `seed.id`. Returns
+    /// Fill the empty seed-only fields of the existing row `seed.id` (the
+    /// local destination, the remote path, the folder copy). Returns
     /// whether the row exists.
     fn enrich_row(inner: &mut Inner, seed: &TransferSeed) -> bool {
         let Some(existing) = inner.queue.get_mut(&seed.id) else {
@@ -658,6 +694,10 @@ impl TransferStore {
             existing.path = seed.path.clone();
             changed = true;
         }
+        if existing.group.is_none() && seed.group.is_some() {
+            existing.group = seed.group.clone();
+            changed = true;
+        }
         if changed {
             inner.dirty_queue.insert(seed.id.clone());
         }
@@ -670,6 +710,15 @@ impl TransferStore {
     /// #1964) is frontend presentation and out of scope.
     pub fn progress(&self, progress: &TransferProgress, now: u64) {
         let mut inner = self.lock();
+        if inner.dismissed.contains(&progress.transfer_id) {
+            // A removed failed row stays removed (#9135); its last event
+            // closes the tombstone.
+            let state = progress.state.unwrap_or_else(|| progress.phase.to_state());
+            if is_finished(state) {
+                inner.dismissed.remove(&progress.transfer_id);
+            }
+            return;
+        }
         let prev = inner.queue.get(&progress.transfer_id).cloned();
         let entry = TransferEntry::from_progress(progress, prev.as_ref(), now);
         inner.dirty_queue.insert(entry.id.clone());
@@ -717,6 +766,39 @@ impl TransferStore {
         inner.dirty_queue.extend(removed.iter().cloned());
         inner.queue.retain(|_, e| !is_finished(e.state));
         removed
+    }
+
+    /// The ids among `ids` whose row has `failed` (#9135): the rows whose
+    /// executor still waits for a Retry and keeps what it wrote for it.
+    pub fn failed_among(&self, ids: &[String]) -> Vec<String> {
+        let inner = self.lock();
+        ids.iter()
+            .filter(|id| {
+                inner
+                    .queue
+                    .get(*id)
+                    .is_some_and(|e| e.state == TransferQueueState::Failed)
+            })
+            .cloned()
+            .collect()
+    }
+
+    /// The ids of every `failed` row (#9135), the ones `clear_finished`
+    /// drops along with their kept partials.
+    pub fn failed_ids(&self) -> Vec<String> {
+        self.lock()
+            .queue
+            .values()
+            .filter(|e| e.state == TransferQueueState::Failed)
+            .map(|e| e.id.clone())
+            .collect()
+    }
+
+    /// Ignore every later event of the transfer `id` until its terminal one
+    /// (#9135): its row is removed and its executor cancelled, and the
+    /// `cancelled` event that ends it must not bring the row back.
+    pub fn dismiss(&self, id: &str) {
+        self.lock().dismissed.insert(id.to_string());
     }
 
     /// `transfer.setMinimized` — collapse/expand the panel to its status-bar

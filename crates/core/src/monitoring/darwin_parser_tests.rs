@@ -126,6 +126,8 @@ fn missing_sections_mark_only_their_metric_unavailable() {
     assert!(!stats.is_unavailable(StatsMetric::Disk));
     assert_eq!(net, NetCounters::default());
     assert_eq!(stats.memory_total_kb, 16_777_216);
+    // The disk names the filesystem it measures (#9209).
+    assert_eq!(stats.disk_mount.as_deref(), Some("/"));
 }
 
 #[test]
