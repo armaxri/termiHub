@@ -122,7 +122,7 @@ describe("PluginDenialToasts (#4188)", () => {
     expect(warning).not.toHaveBeenCalled();
   });
 
-  it("raises a warning in the Blocked tone with a Show plugin action (#8556)", () => {
+  it("raises a warning in the Blocked tone with a Show plugin link (#8556, #9226)", () => {
     // Every "Blocked" mark is amber (BLOCKED_TONE); the toast takes the same tone.
     expect(BLOCKED_TONE).toBe("warning");
     render();
@@ -140,10 +140,10 @@ describe("PluginDenialToasts (#4188)", () => {
     // The Blocked "no" sign, not the warning triangle (#8561).
     expect(opts.glyph).toBe("blocked");
     expect(opts.description).not.toContain("Log Viewer");
-    expect(opts.action.label).toBe("Show plugin");
-    expect(opts.action.testId).toBe("plugin-denial-toast-show-sniffer");
+    expect(opts.link.label).toBe("Show plugin");
+    expect(opts.link.testId).toBe("plugin-denial-toast-show-sniffer");
 
-    opts.action.onClick();
+    opts.link.onClick();
     expect(selectPlugin).toHaveBeenCalledWith("sniffer");
   });
 
@@ -159,6 +159,6 @@ describe("PluginDenialToasts (#4188)", () => {
 
     expect(warning).toHaveBeenCalledTimes(2);
     expect(warning.mock.calls[1][1].id).toBe(warning.mock.calls[0][1].id);
-    expect(warning.mock.calls[1][1].action.label).toBe("Show plugin");
+    expect(warning.mock.calls[1][1].link.label).toBe("Show plugin");
   });
 });

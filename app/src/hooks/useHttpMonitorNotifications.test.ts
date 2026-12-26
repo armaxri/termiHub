@@ -141,13 +141,14 @@ describe("useHttpMonitorNotifications", () => {
     expect(mockToast.error.mock.calls[0][0]).toBe("Billing is down: HTTP 500");
   });
 
-  it("offers Open, which shows that monitor and clears its marker", async () => {
+  it("offers the link Show monitor (#9226), which shows that monitor and clears its marker", async () => {
     await mount();
     emit(makeResult({ ok: false, statusCode: 503 }));
     await settle();
     const opts = mockToast.error.mock.calls[0][1];
-    expect(opts?.action?.label).toBe("Open");
-    act(() => opts?.action?.onClick());
+    expect(opts?.action).toBeUndefined();
+    expect(opts?.link?.label).toBe("Show monitor");
+    act(() => opts?.link?.onClick());
     expect(useMonitorShowRequest.getState().showId).toBe("mon-1");
     expect(useAppStore.getState().openNetworkDiagnosticTab).toHaveBeenCalledWith("http-monitor");
     expect(useMonitorDownAlerts.getState().downIds).toEqual([]);

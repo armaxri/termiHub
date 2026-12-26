@@ -15,7 +15,7 @@ import { settleEach } from "@/utils/settleFileDeletes";
 
 /** `data-testid` of the toast; its Undo button is `<id>-undo`. */
 export const TRASH_UNDO_TEST_ID = "file-trash-undo";
-/** `data-testid` of the Show in Trash toast and (`<id>-action`) its button. */
+/** `data-testid` of the Show in Trash toast and (`<id>-link`) its link (#9226). */
 export const TRASH_SHOW_TEST_ID = "file-trash-show";
 
 const noun = (n: number) => (n === 1 ? "item" : "items");
@@ -51,12 +51,12 @@ async function restore(receipts: readonly TrashReceipt[], onRestored: () => void
   const { done, failed } = await settleEach(receipts, localRestoreFromTrash);
   if (done.length > 0) onRestored();
   if (failed.length === 0) return;
-  const action = { label: showTrashLabel(), onClick: showTrash };
+  const link = { label: showTrashLabel(), onClick: showTrash };
   if (failed.length === 1 && receipts.length === 1) {
     toast.failure({
       title: `Couldn't put back ${quoteName(baseName(failed[0].entry.path))}`,
       reason: failed[0].error,
-      action,
+      link,
     });
     return;
   }
@@ -64,7 +64,7 @@ async function restore(receipts: readonly TrashReceipt[], onRestored: () => void
   toast.failure({
     title: `Couldn't put back ${failed.length} ${noun(failed.length)}`,
     reason: `${names.join(", ")} (${done.length} ${noun(done.length)} put back)`,
-    action,
+    link,
   });
 }
 
@@ -87,6 +87,6 @@ export function offerTrashUndo(receipts: readonly TrashReceipt[], onRestored: ()
   // toast-policy: no-in-place-surface — the items went to the OS Trash, outside termiHub
   toast.info(message, {
     testId: TRASH_SHOW_TEST_ID,
-    action: { label: showTrashLabel(), onClick: showTrash, testId: `${TRASH_SHOW_TEST_ID}-action` },
+    link: { label: showTrashLabel(), onClick: showTrash, testId: `${TRASH_SHOW_TEST_ID}-link` },
   });
 }

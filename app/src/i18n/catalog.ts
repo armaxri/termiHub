@@ -1771,7 +1771,7 @@ const en = {
   "monitor.alert.down": "{name} is down: {detail}",
   "monitor.alert.recovered": "{name} is up again: {detail}",
   "monitor.alert.noResponse": "no response",
-  "monitor.alert.open": "Open",
+  "monitor.alert.open": "Show monitor",
   "monitor.alert.badge.one": "{count} monitor down",
   "monitor.alert.badge.other": "{count} monitors down",
   "monitor.state.checking": "Checking",

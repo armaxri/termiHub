@@ -183,7 +183,7 @@ describe("useTransferEvents — terminal-phase toasts (D2, #1286)", () => {
 
     act(() => {
       emit!(progress({ phase: "done" }));
-      // No recorded destination (a drag-out staging copy): no action.
+      // No recorded destination (a drag-out staging copy): no link.
       emit!(progress({ transferId: "t2", phase: "done" }));
       // An upload never offers it.
       emit!(progress({ transferId: "t1", direction: "upload", phase: "done" }));
@@ -192,10 +192,10 @@ describe("useTransferEvents — terminal-phase toasts (D2, #1286)", () => {
 
     const calls = vi.mocked(toast.success).mock.calls;
     expect(calls).toHaveLength(3);
-    const first = calls[0][1] as { action?: { label: string } };
-    expect(first.action?.label).toBe(fileManagerActionLabel());
-    expect((calls[1][1] as { action?: unknown }).action).toBeUndefined();
-    expect((calls[2][1] as { action?: unknown }).action).toBeUndefined();
+    const first = calls[0][1] as { link?: { label: string } };
+    expect(first.link?.label).toBe(fileManagerActionLabel());
+    expect((calls[1][1] as { link?: unknown }).link).toBeUndefined();
+    expect((calls[2][1] as { link?: unknown }).link).toBeUndefined();
   });
 
   it("tags the terminal toasts with test ids a system test can find (#4128)", async () => {

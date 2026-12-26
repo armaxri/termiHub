@@ -195,7 +195,7 @@ describe("WorkspaceSidebar — Update <name> (#6523)", () => {
     // The Workspaces list is not on screen: the shared save toast confirms (#8953).
     expect(toastSuccess).toHaveBeenCalledWith(
       "Saved workspace “sshtest” · 3 tabs",
-      expect.objectContaining({ action: expect.objectContaining({ label: "Show" }) })
+      expect.objectContaining({ link: expect.objectContaining({ label: "Show" }) })
     );
   });
 

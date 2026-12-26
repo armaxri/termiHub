@@ -52,7 +52,7 @@ export function confirmWorkspaceSaved(result: WorkspaceSaveResult): void {
   toast.success(message, {
     description,
     testId,
-    action: {
+    link: {
       label: "Show",
       onClick: () => showSidebarView("workspaces"),
       testId: "workspace-saved-toast-show",

@@ -37,12 +37,18 @@ export function revealAgentRow(agentId: string): void {
   } else run();
 }
 
+/** The toast id of an agent's connect failure: a failed Retry replaces it in place. */
+export function connectFailureToastId(agentId: string): string {
+  return `agent-connect-failure-${agentId}`;
+}
+
 /**
  * "Connect agent" away from the agent's own row (#6063): asks for what it needs
- * and says why it failed, in the row's words, with Show agent to go to the row
- * and its next steps (#6591). What waits for the agent goes on by itself.
- * Resolves `true` once the agent connected, `false` when it did not (the user
- * declined a prompt, or the connect failed and toasted) (#7249).
+ * and says why it failed, in the row's words, with Retry as the action and the
+ * link Show agent to go to the row and its next steps (#6591, #9226). What
+ * waits for the agent goes on by itself. Resolves `true` once the agent
+ * connected, `false` when it did not (the user declined a prompt, or the
+ * connect failed and toasted) (#7249).
  */
 export function useConnectAgent(): (agentId: string) => Promise<boolean> {
   const { remoteAgents } = useProjectedAgents();
@@ -52,18 +58,32 @@ export function useConnectAgent(): (agentId: string) => Promise<boolean> {
     async (agentId) => {
       const agent = remoteAgents.find((a) => a.id === agentId);
       if (!agent) return false;
-      try {
-        return await connectAgentWithCredentials(agent, { requestPassword, connectRemoteAgent });
-      } catch (err) {
-        // The agent's own row is in another sidebar view: Show agent goes there.
-        // toast-policy: no-in-place-surface
-        toast.failure({
-          title: connectFailureTitle(agent.name),
-          reason: agentFailureReason(classifyAgentError(err), agent.config.host).text,
-          action: { label: "Show agent", onClick: () => revealAgentRow(agent.id) },
-        });
-        return false;
-      }
+      const attempt = async (): Promise<boolean> => {
+        try {
+          const connected = await connectAgentWithCredentials(agent, {
+            requestPassword,
+            connectRemoteAgent,
+          });
+          if (connected) toast.dismiss(connectFailureToastId(agent.id));
+          return connected;
+        } catch (err) {
+          // The agent's own row is in another sidebar view: the link goes there.
+          toast.failure({
+            id: connectFailureToastId(agent.id),
+            title: connectFailureTitle(agent.name),
+            reason: agentFailureReason(classifyAgentError(err), agent.config.host).text,
+            retry: () => void attempt(),
+            retryTestId: `agent-connect-retry-${agent.id}`,
+            link: {
+              label: "Show agent",
+              onClick: () => revealAgentRow(agent.id),
+              testId: `agent-connect-show-${agent.id}`,
+            },
+          });
+          return false;
+        }
+      };
+      return attempt();
     },
     [remoteAgents, requestPassword, connectRemoteAgent]
   );

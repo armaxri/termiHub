@@ -349,7 +349,7 @@ describe("WorkspaceSidebar", () => {
     expect(query("save-workspace-dialog")).toBeNull();
     expect(toastSuccess).toHaveBeenCalledWith(
       "Saved workspace “My Layout” · 2 tabs",
-      expect.objectContaining({ action: expect.objectContaining({ label: "Show" }) })
+      expect.objectContaining({ link: expect.objectContaining({ label: "Show" }) })
     );
     expect(toastError).not.toHaveBeenCalled();
   });

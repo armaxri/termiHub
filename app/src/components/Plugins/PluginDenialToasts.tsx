@@ -26,7 +26,7 @@ function show(t: DenialToast): void {
     description: t.description,
     testId: `plugin-denial-toast-${t.pluginId}`,
     glyph: "blocked",
-    action: {
+    link: {
       label: "Show plugin",
       onClick: () => useAppStore.getState().selectPlugin(t.pluginId),
       testId: `plugin-denial-toast-show-${t.pluginId}`,

@@ -287,7 +287,7 @@ export function DiagnosticsExportDialog() {
         afterClose(() =>
           toast.success(`Diagnostics saved (${result.fileCount} files)`, {
             description: result.path,
-            action: {
+            link: {
               label: revealDownloadLabel(),
               onClick: () => revealDownload(result.path),
               testId: "diagnostics-export-reveal",
