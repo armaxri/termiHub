@@ -329,16 +329,19 @@ function RowBody({
   children?: React.ReactNode;
   reasonNode?: React.ReactNode;
 }) {
-  // A hint that already says the reason is shown, not spoken twice; the
-  // reason line under the label then stays hidden too.
+  // A hint or description that already says the reason is shown, not spoken
+  // twice; the reason line under the label then stays hidden too.
   const hintIsReason = !!disabledReason && hint === disabledReason;
+  const descriptionIsReason = !!disabledReason && description === disabledReason;
   return (
     <>
       {icon}
       {description ? (
         <span className="ui-menu__text">
           <span className="ui-menu__title">{children}</span>
-          <span className="ui-menu__description">{description}</span>
+          <span className="ui-menu__description" aria-hidden={descriptionIsReason || undefined}>
+            {description}
+          </span>
         </span>
       ) : (
         children
@@ -350,7 +353,7 @@ function RowBody({
         </span>
       ) : null}
       {shortcut ? <span className="ui-menu__shortcut">{shortcut}</span> : null}
-      {hintIsReason ? <span hidden>{reasonNode}</span> : reasonNode}
+      {hintIsReason || descriptionIsReason ? <span hidden>{reasonNode}</span> : reasonNode}
     </>
   );
 }
