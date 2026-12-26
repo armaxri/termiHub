@@ -558,8 +558,9 @@ const SERVER_ROWS: Partial<Record<State, Row[]>> = {
       name: "Switch firmware",
       type: "tftp",
       status: "error",
+      // The backend's words name the agent's machine (#9038).
       error:
-        "Not started: its agent could not start it: Remote agent error: The folder ~/firmware does not exist.",
+        "The folder ~/firmware does not exist on Raspberry Pi in the lab behind the office firewall.",
       over: { host: ON_LAB },
       state: { cause: "folderMissing" },
     },
@@ -568,8 +569,7 @@ const SERVER_ROWS: Partial<Record<State, Row[]>> = {
       name: "Scanner inbox",
       type: "ftp",
       status: "error",
-      error:
-        "Not started: its agent could not start it: Remote agent error: Port 2121 is already in use. Choose another one, or stop what uses it.",
+      error: "Port 2121 is already in use on Raspberry Pi in the lab behind the office firewall.",
       over: { host: ON_LAB },
       state: { cause: "portInUse" },
     },
@@ -1339,6 +1339,10 @@ for (const viewport of WINDOWS) {
             await expect(
               sidebar.locator(".tree-row-mark--error [data-icon=failure]").first()
             ).toBeVisible();
+          }
+          // #9038: nothing internal reaches a row, wherever the service runs.
+          if (state === "servers--why") {
+            await expect(sidebar).not.toContainText("Remote agent error");
           }
           // #8414: what differs reads at rest, never by a dot's colour alone: a
           // dot is only ever the plain "Running" mark.
