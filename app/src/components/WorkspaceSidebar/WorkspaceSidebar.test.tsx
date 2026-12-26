@@ -63,6 +63,10 @@ vi.mock("@/themes", () => ({
 }));
 
 const toastSuccess = vi.fn();
+/** What a successful save resolves to (#8953). */
+function saved(name: string, id = "ws-new", skippedTabs: string[] = []) {
+  return { id, name, tabCount: 2, skippedTabs };
+}
 const toastInfo = vi.fn();
 const toastError = vi.fn();
 
@@ -83,6 +87,7 @@ vi.mock("@/components/ui", async (importOriginal) => {
 });
 
 import { useAppStore } from "@/store/appStore";
+import { useSavedRows } from "@/store/savedRows";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -289,9 +294,9 @@ describe("WorkspaceSidebar", () => {
     expect(toastSuccess).not.toHaveBeenCalled();
   });
 
-  it("closes the save dialog without a toast when the save resolves", async () => {
-    const saveCurrentAsWorkspace = vi.fn().mockResolvedValue(undefined);
-    useAppStore.setState({ workspaces: [], saveCurrentAsWorkspace });
+  it("confirms Save as new with a toast while the Workspaces list is not on screen (#8953)", async () => {
+    const saveCurrentAsWorkspace = vi.fn().mockResolvedValue(saved("My Layout"));
+    useAppStore.setState({ workspaces: [], saveCurrentAsWorkspace, sidebarView: "connections" });
 
     act(() => {
       root.render(withTooltip(<WorkspaceSidebar />));
@@ -302,8 +307,45 @@ describe("WorkspaceSidebar", () => {
 
     expect(saveCurrentAsWorkspace).toHaveBeenCalledWith("My Layout", "all", undefined, undefined);
     expect(query("save-workspace-dialog")).toBeNull();
-    expect(toastSuccess).not.toHaveBeenCalled();
+    expect(toastSuccess).toHaveBeenCalledWith(
+      "Saved workspace “My Layout” · 2 tabs",
+      expect.objectContaining({ action: expect.objectContaining({ label: "Show" }) })
+    );
     expect(toastError).not.toHaveBeenCalled();
+  });
+
+  it("confirms Save as new with the row mark alone while the Workspaces list shows (#8953)", async () => {
+    const saveCurrentAsWorkspace = vi.fn().mockResolvedValue(saved("My Layout"));
+    useAppStore.setState({ workspaces: [], saveCurrentAsWorkspace, sidebarView: "workspaces" });
+
+    act(() => {
+      root.render(withTooltip(<WorkspaceSidebar />));
+    });
+
+    openDialogAndConfirm("My Layout");
+    await flush();
+
+    expect(useSavedRows.getState().saved.workspaces?.id).toBe("ws-new");
+    expect(toastSuccess).not.toHaveBeenCalled();
+  });
+
+  it("names the Settings tab the save left out (#8953)", async () => {
+    const saveCurrentAsWorkspace = vi
+      .fn()
+      .mockResolvedValue(saved("My Layout", "ws-new", ["Settings"]));
+    useAppStore.setState({ workspaces: [], saveCurrentAsWorkspace, sidebarView: "workspaces" });
+
+    act(() => {
+      root.render(withTooltip(<WorkspaceSidebar />));
+    });
+
+    openDialogAndConfirm("My Layout");
+    await flush();
+
+    expect(toastSuccess).toHaveBeenCalledWith(
+      "Saved workspace “My Layout” · 2 tabs",
+      expect.objectContaining({ description: "“Settings” isn't saved in workspaces" })
+    );
   });
 
   it("prompts to overwrite instead of saving when the name collides with an existing workspace", async () => {
@@ -339,8 +381,12 @@ describe("WorkspaceSidebar", () => {
   });
 
   it("overwrites the existing workspace by id when the user confirms the prompt", async () => {
-    const saveCurrentAsWorkspace = vi.fn().mockResolvedValue(undefined);
-    useAppStore.setState({ workspaces: sampleWorkspaces, saveCurrentAsWorkspace });
+    const saveCurrentAsWorkspace = vi.fn().mockResolvedValue(saved("Dev Setup", "ws-1"));
+    useAppStore.setState({
+      workspaces: sampleWorkspaces,
+      saveCurrentAsWorkspace,
+      sidebarView: "workspaces",
+    });
 
     act(() => {
       root.render(withTooltip(<WorkspaceSidebar />));

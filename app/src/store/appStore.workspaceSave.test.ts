@@ -58,6 +58,8 @@ vi.mock("@/services/lastSessionApi", () => ({
 
 import { useAppStore } from "./appStore";
 import { setupConnectionsRegion } from "@/test/connectionsHarness";
+import { seedLayoutState } from "@/test/layoutState";
+import type { PanelNode } from "@/types/terminal";
 
 setupConnectionsRegion();
 
@@ -96,5 +98,49 @@ describe("saveCurrentAsWorkspace — id handling", () => {
     await useAppStore.getState().saveCurrentAsWorkspace("Active One", "all", undefined, "ws-1");
 
     expect(useAppStore.getState().activeWorkspaceName).toBe("Active One");
+  });
+});
+
+describe("saveCurrentAsWorkspace — what it saved (#8953)", () => {
+  it("returns the saved tab count and names the Settings tab it left out", async () => {
+    seedLayoutState({
+      rootPanel: {
+        type: "leaf",
+        id: "leaf-1",
+        activeTabId: "t1",
+        tabs: [
+          {
+            id: "t1",
+            sessionId: null,
+            title: "zsh",
+            connectionType: "local",
+            contentType: "terminal",
+            config: { type: "local", config: {} },
+            panelId: "leaf-1",
+            isActive: true,
+          },
+          {
+            id: "s1",
+            sessionId: null,
+            title: "Settings",
+            connectionType: "local",
+            contentType: "settings",
+            config: { type: "local", config: {} },
+            panelId: "leaf-1",
+            isActive: false,
+          },
+        ],
+      } as unknown as PanelNode,
+      activePanelId: "leaf-1",
+    });
+
+    const saved = await useAppStore.getState().saveCurrentAsWorkspace("Mixed", "all", undefined);
+
+    expect(saved).toEqual({
+      id: savedDefinition().id,
+      name: "Mixed",
+      tabCount: 1,
+      skippedTabs: ["Settings"],
+    });
   });
 });

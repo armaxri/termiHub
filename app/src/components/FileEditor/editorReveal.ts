@@ -1,10 +1,12 @@
 /**
  * "Open this file at line:col" requests for the editor (#8834).
  *
- * A terminal path link (`src/main.rs:42:7`) opens a local file and asks the
- * editor to put the cursor on that line and column. The editor tab may not be
- * mounted yet (it loads the file first), or it may already be open. A request
- * is therefore handed straight to a mounted editor of that file, or kept until
+ * A terminal path link (`src/main.rs:42:7`) opens a file and asks the editor
+ * to put the cursor on that line and column. A request names its file by
+ * {@link editorRevealKey}: the path, plus the session for a remote file
+ * (#8872), so a remote file never takes a local file's request. The editor
+ * tab may not be mounted yet (it loads the file first), or it may already be
+ * open. A request is therefore handed straight to a mounted editor of that file, or kept until
  * one mounts and takes it.
  */
 
@@ -19,6 +21,14 @@ export interface RevealableEditor {
   setPosition?: (position: { lineNumber: number; column: number }) => void;
   revealPositionInCenter?: (position: { lineNumber: number; column: number }) => void;
   focus?: () => void;
+}
+
+/**
+ * The key of a reveal request for `filePath`: the path for a local file, the
+ * session and path for a file read through session `sessionId` (#8872).
+ */
+export function editorRevealKey(filePath: string, sessionId?: string | null): string {
+  return sessionId ? `${sessionId}\n${filePath}` : filePath;
 }
 
 const pending = new Map<string, EditorRevealTarget>();

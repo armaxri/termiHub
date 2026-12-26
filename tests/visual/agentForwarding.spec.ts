@@ -81,7 +81,11 @@ for (const win of CAPTURE_WINDOWS) {
         const scenario: VisualScenario = { builtinTypes: true, extraConnections: [SSH_ROW] };
         await boot(page, scenario, theme);
         await store(page, "openConnectionEditorTab", SSH_ROW.id);
-        const section = page.locator(`${EDITOR} ${id("ssh-agent-forwarding-section")}`);
+        // The toggle sits beside X11 forwarding in the collapsed Advanced group (#8890).
+        await page.locator(`${EDITOR} ${id("form-group-advanced-toggle")}`).click();
+        const section = page.locator(
+          `${EDITOR} ${id("form-group-advanced-content")} ${id("ssh-agent-forwarding-section")}`
+        );
         await section.waitFor();
         const risk = section.locator(id("connection-editor-forward-agent-risk"));
         await expect(risk).toContainText(

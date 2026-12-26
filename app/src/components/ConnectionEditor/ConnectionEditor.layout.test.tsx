@@ -8,7 +8,13 @@
  *   on the left; Cancel and the saves on the right, primary right-most (#5755).
  * - A type without a terminal has no Terminal page.
  * - The inline test result only describes the settings currently in the form.
+ * - The SSH page reads in task order (#8890): Set up SSH agent under Method,
+ *   the route after Authentication, both forwarding toggles in Advanced,
+ *   Details last, and the jump-host chain fill only while jump hosts are on.
  */
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { setupSettingsRegion } from "@/test/settingsRegionTestHarness";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
@@ -370,5 +376,101 @@ describe("ConnectionEditor inline test result (#5879)", () => {
     setValue(q("connection-editor-name-input") as HTMLInputElement, "lab box");
     await flushAsync();
     expect(q("connection-editor-test-result")!.textContent).toContain("Started the default shell");
+  });
+});
+
+/** The built-in SSH schema, as the backend sends it. */
+const REAL_SSH_TYPE: ConnectionTypeInfo = {
+  ...SSH_TYPE,
+  schema: (
+    JSON.parse(
+      readFileSync(
+        join(
+          dirname(fileURLToPath(import.meta.url)),
+          "../../../../tests/visual/harness/builtinConnectionTypes.json"
+        ),
+        "utf8"
+      )
+    ) as { typeId: string; schema: ConnectionTypeInfo["schema"] }[]
+  ).find((t) => t.typeId === "ssh")!.schema,
+};
+
+const AGENT_SSH: SavedConnection = {
+  id: "agent-ssh",
+  name: "agent-ssh",
+  config: {
+    type: "ssh",
+    config: { host: "web.example.com", port: 22, username: "me", authMethod: "agent" },
+  },
+  folderId: null,
+};
+
+describe("SSH page order (#8890)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    resetRuntimeCache();
+    mockedInvoke.mockReset();
+    mockedInvoke.mockImplementation((cmd) => {
+      if (cmd === "load_connections_and_folders")
+        return Promise.resolve({ connections: [AGENT_SSH], folders: [] });
+      return Promise.resolve(null);
+    });
+    useAppStore.setState({
+      ...useAppStore.getInitialState(),
+      connectionTypes: [REAL_SSH_TYPE],
+      credentialStoreStatus: { mode: "none", status: "unlocked" },
+    });
+    seedConnectionsRegion({ connections: [AGENT_SSH] });
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    vi.clearAllMocks();
+  });
+
+  it("orders the page by task: auth, route, tunnels, Advanced, Proxy, Details last", async () => {
+    await render({ connectionId: AGENT_SSH.id, folderId: null });
+    const order = [
+      "form-group-connection",
+      "form-group-authentication",
+      "jump-host-section",
+      "connection-port-forwarding-section",
+      "form-group-advanced",
+      "form-group-proxy",
+      "connection-editor-details",
+    ].map((testId) => {
+      const el = q(testId);
+      expect(el, testId).not.toBeNull();
+      return el!;
+    });
+    for (let i = 1; i < order.length; i++) {
+      expect(precedes(order[i - 1], order[i]), order[i].dataset.testid).toBe(true);
+    }
+  });
+
+  it("shows Set up SSH agent inside Authentication, right under Method", async () => {
+    await render({ connectionId: AGENT_SSH.id, folderId: null });
+    const setup = q("ssh-agent-setup-section")!;
+    expect(setup).not.toBeNull();
+    expect(q("form-group-authentication")!.contains(setup)).toBe(true);
+    expect(q("dynamic-field-authMethod")!.nextElementSibling).toBe(setup);
+  });
+
+  it("groups agent forwarding with X11 forwarding in Advanced", async () => {
+    await render({ connectionId: AGENT_SSH.id, folderId: null });
+    const forwarding = q("ssh-agent-forwarding-section")!;
+    expect(forwarding).not.toBeNull();
+    expect(q("form-group-advanced")!.contains(forwarding)).toBe(true);
+    expect(forwarding.nextElementSibling).toBe(q("dynamic-field-enableX11Forwarding"));
+  });
+
+  it("offers the jump-host chain fill only once jump hosts are on", async () => {
+    await render({ connectionId: AGENT_SSH.id, folderId: null });
+    expect(q("jump-host-import-open")).toBeNull();
+    await click(q("jump-host-enabled")!);
+    expect(q("jump-host-import-open")?.textContent).toBe("Fill chain from ~/.ssh/config…");
   });
 });

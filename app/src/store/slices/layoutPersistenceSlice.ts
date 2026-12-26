@@ -26,6 +26,7 @@ import {
 import {
   buildTabGroupsFromWorkspace,
   captureAllTabGroups,
+  countWorkspaceTabs,
   getWorkspaceLeaves,
 } from "@/utils/workspaceLayout";
 import {
@@ -56,7 +57,8 @@ import { currentConnectionsView } from "@/store/connectionsBridge";
 import { currentSettingsView } from "@/store/settingsBridge";
 import { errorMessage } from "@/utils/errorMessage";
 import { createLayoutCommit } from "./layoutCommit";
-import { emptyRestoreOutcome } from "@/utils/workspaceTabKinds";
+import { emptyRestoreOutcome, isSavedInWorkspace } from "@/utils/workspaceTabKinds";
+import type { WorkspaceSaveResult } from "@/components/WorkspaceSidebar/workspaceSaveConfirm";
 import { announceSkippedRestoreTabs, shownGroupIndex } from "../restoredLayout";
 import { quoteName } from "@/utils/joinWords";
 import { assessLayoutReplace, type LayoutLoss } from "@/utils/layoutReplaceGuard";
@@ -117,13 +119,16 @@ export interface LayoutPersistenceSlice {
    * existing workspace's id — a genuine in-place update (the backend upserts by
    * id) rather than a second, indistinguishable workspace with the same name.
    * Omit it to mint a fresh workspace.
+   *
+   * Resolves to what was saved (#8953): the tab count and the titles of the
+   * open tabs a workspace cannot hold, for the save's confirmation.
    */
   saveCurrentAsWorkspace: (
     name: string,
     scope: "all" | "active",
     description?: string,
     overwriteId?: string
-  ) => Promise<void>;
+  ) => Promise<WorkspaceSaveResult>;
 
   // Last session (auto-saved layout restored on startup)
   /**
@@ -489,6 +494,16 @@ export const createLayoutPersistenceSlice: StateCreator<
         // saved multi-window layout restores its window arrangement.
         let stampedGroups: WorkspaceTabGroupDef[];
         let windows: WorkspaceWindowDef[] | undefined;
+        const capturedGroups = scope === "active" && activeGroup ? [activeGroup] : state.tabGroups;
+        // The open tabs a workspace cannot hold (Settings, …), named in the
+        // save's confirmation (#8953) instead of vanishing silently.
+        const skippedTabs = capturedGroups
+          .flatMap((g) =>
+            getAllLeaves(g.id === state.activeTabGroupId ? state.rootPanel : g.rootPanel)
+          )
+          .flatMap((leaf) => leaf.tabs)
+          .filter((tab) => !isSavedInWorkspace(tab))
+          .map((tab) => tab.title);
         if (scope === "active" && activeGroup) {
           const tabGroups = captureAllTabGroups(
             [activeGroup],
@@ -533,6 +548,8 @@ export const createLayoutPersistenceSlice: StateCreator<
         await get().loadWorkspaces();
         set({ activeWorkspaceName: name });
         await activateWorkspace(id);
+        const tabCount = stampedGroups.reduce((n, g) => n + countWorkspaceTabs(g.layout), 0);
+        return { id, name, tabCount, skippedTabs };
       } catch (err) {
         frontendLog(
           "app_store",

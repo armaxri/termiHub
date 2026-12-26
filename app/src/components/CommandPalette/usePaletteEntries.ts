@@ -39,6 +39,14 @@ import { useDesktopVersion } from "@/hooks/useDesktopVersion";
 import type { RemoteAgentDefinition } from "@/types/connection";
 import type { AgentSetupPhase } from "@/store/agentSetupStatus";
 import { commandEntries } from "./paletteCommandEntries";
+import { shellChoiceEntries } from "./paletteShellEntries";
+import { refreshLocalShellSources, useLocalShellSources } from "@/store/localShellChoices";
+import { currentSettingsView } from "@/store/settingsBridge";
+import {
+  buildLocalShellChoices,
+  type LocalShellChoice,
+  type LocalShellChoices,
+} from "@/utils/localShellChoices";
 import { useCommandStateLabels } from "@/hooks/useCommandStateLabels";
 import {
   automationEntries,
@@ -93,6 +101,9 @@ interface PaletteSources {
   /** This window holds a tab to move. */
   canMoveAllTabs: boolean;
   moveAllTabs: (target: MoveWindowTarget) => void;
+  /** The local shells "New terminal: <shell>" opens (#8845). */
+  shellChoices: LocalShellChoices;
+  openShell: (choice: LocalShellChoice) => void;
 }
 
 /** The entries of `mode`, from what the app holds now. */
@@ -119,6 +130,7 @@ function buildPaletteEntries(mode: PaletteMode, src: PaletteSources): PaletteEnt
   const serviceCommands = commands.filter((e) => e.kind === "command" && e.service && !e.picker);
   return [
     ...commands.filter((e) => !serviceCommands.includes(e)),
+    ...shellChoiceEntries(src.shellChoices, src.openShell),
     ...serviceEntries(src.services, src.takeServiceStep),
     ...serviceCommands,
     ...broadcastEntries(
@@ -264,6 +276,15 @@ export function usePaletteEntries(mode: PaletteMode, open: boolean): PaletteEntr
   const canMoveAllTabs = useAppStore((s) => collectWindowTabs(s).length > 0);
   const moveAllTabsToWindow = useAppStore((s) => s.moveAllTabsToWindow);
 
+  // "New terminal: <shell>" (#8845): the shells are read again as it opens.
+  const shells = useLocalShellSources((s) => s.shells);
+  const wsl = useLocalShellSources((s) => s.wsl);
+  const platformDefault = useAppStore((s) => s.defaultShell);
+  const addLocalShellTab = useAppStore((s) => s.addLocalShellTab);
+  useEffect(() => {
+    if (open) refreshLocalShellSources();
+  }, [open]);
+
   // What each toggle does now, not what it can do (#8734).
   const stateLabels = useCommandStateLabels();
   const entries = useMemo<PaletteEntry[]>(
@@ -292,6 +313,13 @@ export function usePaletteEntries(mode: PaletteMode, open: boolean): PaletteEntr
         windowLabel,
         canMoveAllTabs,
         moveAllTabs: (target) => void moveAllTabsToWindow(target),
+        shellChoices: buildLocalShellChoices({
+          shells: shells ?? [],
+          wsl,
+          settings: currentSettingsView(),
+          platformDefault,
+        }),
+        openShell: (choice) => addLocalShellTab({ shell: choice.shell }),
       }),
     // buildCommands() reads live panel/terminal state via the store to compute
     // each context command's availability; rootPanel and activePanelId are listed
@@ -325,6 +353,10 @@ export function usePaletteEntries(mode: PaletteMode, open: boolean): PaletteEntr
       windowLabel,
       canMoveAllTabs,
       moveAllTabsToWindow,
+      shells,
+      wsl,
+      platformDefault,
+      addLocalShellTab,
     ]
   );
   return { entries, runTarget };

@@ -89,3 +89,20 @@ export async function findFileBrowserAction(
 export function isActionDisabled(el: HTMLElement): boolean {
   return (el as HTMLButtonElement).disabled === true || el.getAttribute("aria-disabled") === "true";
 }
+
+/**
+ * Open a file row menu's "Copy as text" submenu (#8933), which holds Copy name
+ * and Copy path, so a test can reach those items. `prefix` is the menu's
+ * test-id prefix (`file-menu`, `context-file`).
+ */
+export async function openCopyAsText(prefix = "file-menu"): Promise<void> {
+  const MENU = `[data-testid="${prefix}-copy-text-menu"]`;
+  if (document.querySelector(MENU)) return;
+  const trigger = document.querySelector<HTMLElement>(`[data-testid="${prefix}-copy-text"]`);
+  if (!trigger) throw new Error(`no ${prefix} Copy as text row`);
+  await act(async () => {
+    trigger.focus();
+    trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+  });
+  await waitFor(MENU);
+}

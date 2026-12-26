@@ -8,17 +8,31 @@ import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { withTooltip } from "@/test/tooltip";
 import type { WorkspaceSummary } from "@/types/workspace";
+import type { TerminalTab } from "@/types/terminal";
+
+function terminalTab(i: number): TerminalTab {
+  return { id: `t${i}`, title: `Terminal ${i}`, contentType: "terminal" } as TerminalTab;
+}
+
+function settingsTab(i: number): TerminalTab {
+  return { id: `s${i}`, title: "Settings", contentType: "settings" } as TerminalTab;
+}
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn().mockResolvedValue(vi.fn()) }));
 vi.mock("@/themes", () => ({ applyTheme: vi.fn(), onThemeChange: vi.fn() }));
 
 const openTabs = vi.fn(() => 3);
+// Open Settings tabs beside the terminals: never saved in a workspace (#8953).
+const openSettingsTabs = vi.fn(() => 0);
 vi.mock("@/store/layoutSelectors", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/store/layoutSelectors")>();
   return {
     ...actual,
-    getAllTabsAcrossGroupTrees: () => Array.from({ length: openTabs() }, (_, i) => ({ id: i })),
+    getAllTabsAcrossGroupTrees: () => [
+      ...Array.from({ length: openTabs() }, (_, i) => terminalTab(i)),
+      ...Array.from({ length: openSettingsTabs() }, (_, i) => settingsTab(i)),
+    ],
   };
 });
 
@@ -44,7 +58,9 @@ const WORKSPACES: WorkspaceSummary[] = [
 
 let container: HTMLDivElement;
 let root: Root;
-const save = vi.fn(() => Promise.resolve());
+const save = vi.fn((name: string, _scope: string, _desc?: string, id?: string) =>
+  Promise.resolve({ id: id ?? "ws-new", name, tabCount: 3, skippedTabs: [] as string[] })
+);
 
 const q = (testId: string) => document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
 
@@ -65,7 +81,9 @@ beforeEach(() => {
   root = createRoot(container);
   vi.clearAllMocks();
   openTabs.mockReturnValue(3);
+  openSettingsTabs.mockReturnValue(0);
   useAppStore.setState({
+    sidebarView: "connections",
     workspaces: WORKSPACES,
     activeWorkspaceName: null,
     saveCurrentAsWorkspace: save,
@@ -88,9 +106,17 @@ describe("findActiveWorkspace", () => {
   });
 
   it("says an update drops tabs only when fewer are open than saved", () => {
-    expect(updateDropsTabs(WORKSPACES[0], 2)).toBe(true);
-    expect(updateDropsTabs(WORKSPACES[0], 3)).toBe(false);
-    expect(updateDropsTabs(WORKSPACES[0], 5)).toBe(false);
+    const terminals = (n: number) => Array.from({ length: n }, (_, i) => terminalTab(i));
+    expect(updateDropsTabs(WORKSPACES[0], terminals(2))).toBe(true);
+    expect(updateDropsTabs(WORKSPACES[0], terminals(3))).toBe(false);
+    expect(updateDropsTabs(WORKSPACES[0], terminals(5))).toBe(false);
+  });
+
+  it("counts only the open tabs a workspace saves (#8953)", () => {
+    // 2 terminals + a Settings tab: 3 open, but only 2 would be saved.
+    expect(updateDropsTabs(WORKSPACES[0], [terminalTab(0), terminalTab(1), settingsTab(0)])).toBe(
+      true
+    );
   });
 
   it("puts the active line first in the row tooltip", () => {
@@ -166,7 +192,23 @@ describe("WorkspaceSidebar — Update <name> (#6523)", () => {
     await flush();
     expect(save).toHaveBeenCalledWith("sshtest", "all", "Lab hosts", "ws-1");
     expect(q("confirm-update-workspace-dialog")).toBeNull();
-    expect(toastSuccess).toHaveBeenCalledWith("Updated workspace “sshtest”");
+    // The Workspaces list is not on screen: the shared save toast confirms (#8953).
+    expect(toastSuccess).toHaveBeenCalledWith(
+      "Saved workspace “sshtest” · 3 tabs",
+      expect.objectContaining({ action: expect.objectContaining({ label: "Show" }) })
+    );
+  });
+
+  it("asks first when a Settings tab stands in for a dropped tab (#8953)", async () => {
+    openTabs.mockReturnValue(2);
+    openSettingsTabs.mockReturnValue(1);
+    render();
+    act(() => q("workspace-update-active-btn")!.click());
+    await flush();
+    expect(save).not.toHaveBeenCalled();
+    expect(q("confirm-update-workspace-dialog")!.textContent).toContain(
+      "“sshtest” holds 3 tabs, but only 2 of the open tabs are saved in a workspace."
+    );
   });
 
   it("asks first when the update would drop tabs from the workspace", async () => {
@@ -176,7 +218,9 @@ describe("WorkspaceSidebar — Update <name> (#6523)", () => {
     await flush();
     expect(save).not.toHaveBeenCalled();
     const dialog = q("confirm-update-workspace-dialog")!;
-    expect(dialog.textContent).toContain("“sshtest” holds 3 tabs, but only 1 is open.");
+    expect(dialog.textContent).toContain(
+      "“sshtest” holds 3 tabs, but only 1 of the open tabs is saved in a workspace."
+    );
 
     act(() => q("confirm-update-workspace-confirm")!.click());
     await flush();

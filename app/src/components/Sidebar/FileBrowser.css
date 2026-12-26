@@ -705,3 +705,8 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* The session is gone (#8930): the rows are the last known listing, dimmed. */
+.file-browser__list--stale {
+  opacity: 0.6;
+}

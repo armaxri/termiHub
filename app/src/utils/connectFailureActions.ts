@@ -10,6 +10,14 @@ import {
   type ConnectionErrorKind,
 } from "@/utils/connectionErrorHints";
 import type { ConnectionEditorFocusRequest } from "@/types/terminal";
+import type { JumpHostConfig } from "@/types/connection";
+import type { JumpHostFailure } from "@/types/generated/JumpHostFailure";
+import { currentConnectionsView } from "@/store/connectionsBridge";
+import { getJumpHosts } from "@/utils/jumpHost";
+import {
+  classifyJumpHostFailure,
+  type TestFailure,
+} from "@/components/ConnectionEditor/testResultCopy";
 import type { RunLocation } from "@/types/tunnel";
 import { failureStepRunLocation } from "@/utils/networkToolActions";
 import { findLeafByTab } from "@/utils/panelTree";
@@ -36,6 +44,37 @@ export function focusRequestForFailure(
     ...(alternates.length > 0 ? { alternates } : {}),
     nonce: clock.now(),
   };
+}
+
+/**
+ * A connect that failed at a jump host (#8925), worded and pointed at the
+ * hop's field the way the editor's Test is (#8889): read against the saved
+ * connection's chain, the one Edit connection opens, else the tab's own.
+ */
+export function jumpHostConnectFailure(
+  jumpHost: JumpHostFailure,
+  kind: ConnectionErrorKind,
+  message: string,
+  connectionId: string | undefined,
+  tabHops: readonly JumpHostConfig[] = []
+): TestFailure {
+  const saved = connectionId
+    ? currentConnectionsView().connections.find((c) => c.id === connectionId)
+    : undefined;
+  const proxyJump = saved ? getJumpHosts(saved.config) : tabHops;
+  return classifyJumpHostFailure(jumpHost, kind, message, { proxyJump });
+}
+
+/**
+ * The editor focus request for a jump-host failure (#8925): the hop field its
+ * classification points at, or `null` when it points at none (the
+ * connection's own proxy failed, or the cause is unknown).
+ */
+export function focusRequestForHopFailure(
+  failure: TestFailure
+): ConnectionEditorFocusRequest | null {
+  const [field] = failure.fields;
+  return failure.hop && field ? { field, nonce: clock.now() } : null;
 }
 
 /**

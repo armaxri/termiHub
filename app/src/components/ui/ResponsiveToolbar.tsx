@@ -17,7 +17,7 @@ import {
 import { Tooltip } from "./Tooltip";
 import { toast } from "./Toast";
 import { ICON_SIZE } from "./iconSize";
-import { useKeepFocusFromMenuItem } from "./useKeepFocusFromMenuItem";
+import { useKeepFocusFromMenuItem, type KeepFocusFromMenuItem } from "./useKeepFocusFromMenuItem";
 import "./ui.css";
 
 /**
@@ -39,7 +39,19 @@ export type ToolbarMenuEntry =
       testId?: string;
     }
   | { type: "separator"; id: string }
-  | { type: "label"; id: string; label: React.ReactNode };
+  | { type: "label"; id: string; label: React.ReactNode }
+  | {
+      /** A sub-menu of its own entries, e.g. New ▾ ▸ New terminal ▸ shells (#8845). */
+      type: "submenu";
+      id: string;
+      label: React.ReactNode;
+      icon?: React.ReactNode;
+      entries: ToolbarMenuEntry[];
+      disabled?: boolean;
+      testId?: string;
+      /** `data-testid` of the sub-menu's content. */
+      contentTestId?: string;
+    };
 
 /**
  * One action of a {@link ResponsiveToolbar}. The toolbar decides how it renders
@@ -203,6 +215,18 @@ function renderEntries(
   return entries.map((entry) => {
     if (entry.type === "separator") return <MenuSeparator key={entry.id} />;
     if (entry.type === "label") return <MenuLabel key={entry.id}>{entry.label}</MenuLabel>;
+    if (entry.type === "submenu") {
+      return (
+        <MenuSub key={entry.id}>
+          <MenuSubTrigger icon={entry.icon} disabled={entry.disabled} data-testid={entry.testId}>
+            {entry.label}
+          </MenuSubTrigger>
+          <MenuSubContent sideOffset={4} data-testid={entry.contentTestId}>
+            {renderEntries(entry.entries, select)}
+          </MenuSubContent>
+        </MenuSub>
+      );
+    }
     return (
       <MenuItem
         key={entry.id}
@@ -216,6 +240,22 @@ function renderEntries(
       </MenuItem>
     );
   });
+}
+
+/** Props for {@link MenuEntries}. */
+export interface MenuEntriesProps {
+  entries: ToolbarMenuEntry[];
+  /** The menu's `useKeepFocusFromMenuItem().select`. */
+  select: KeepFocusFromMenuItem["select"];
+}
+
+/**
+ * Renders {@link ToolbarMenuEntry} rows inside a drop-down menu that is not a
+ * toolbar's own (#8845), e.g. the tab bar's new-terminal "▾", so a list built
+ * once renders the same in every menu.
+ */
+export function MenuEntries({ entries, select }: MenuEntriesProps): React.ReactElement {
+  return <>{renderEntries(entries, select)}</>;
 }
 
 /** Props for {@link ResponsiveToolbar}. */

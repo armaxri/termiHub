@@ -34,6 +34,8 @@ import {
 import { otherPaneOnly, paneSideOf } from "./paneDrop";
 import { usePaneListing } from "./usePaneListing";
 import { useRestoredTransferRemote } from "./useRestoredTransferRemote";
+import { useRemotePaneLink } from "./useRemotePaneLink";
+import { refuseAgentChangeWhileReconnecting } from "@/utils/agentReconnectingGate";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./TransferView.css";
 
@@ -138,6 +140,11 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
 
   const local = usePaneListing("local", null, meta.localPath);
   const remoteListing = usePaneListing("remote", sessionId, meta.remotePath);
+  // The remote tab's session link (#8938): a dropped or reconnecting session
+  // says so in the remote pane with Reconnect, stops copies and changes, and
+  // lists the pane again once it is back.
+  const remoteLink = useRemotePaneLink(remoteTab, remoteListing.refresh);
+  const linkBlocked = remoteLink.changesUnavailable;
   const [localSelected, setLocalSelected] = useState<ReadonlySet<string>>(new Set());
   const [remoteSelected, setRemoteSelected] = useState<ReadonlySet<string>>(new Set());
   const [running, setRunning] = useState(0);
@@ -177,6 +184,8 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
   const requestCopy = useCallback(
     async (from: PaneSide, entries: FileEntry[], destDir?: string) => {
       if (!sessionId || entries.length === 0) return;
+      // A key or drag that reaches a copy while the link is down says why.
+      if (refuseAgentChangeWhileReconnecting(linkBlocked)) return;
       const dest = from === "local" ? remoteListing : local;
       const target = destDir ?? dest.path;
       if (!target) return;
@@ -227,7 +236,7 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
       }));
       await (from === "local" ? writeToRemote : writeToLocal)(requests);
     },
-    [sessionId, queueCapable, local, remoteListing, run, writeToRemote, writeToLocal]
+    [sessionId, linkBlocked, queueCapable, local, remoteListing, run, writeToRemote, writeToLocal]
   );
 
   const selectionOf = (side: PaneSide): FileEntry[] => {
@@ -261,7 +270,9 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
   const remoteToLocal = selectionOf("remote");
   // Why the arrows are off while the remote pane has no target (#7547).
   const blocker: CopyBlocker = connected
-    ? { kind: "none" }
+    ? linkBlocked
+      ? { kind: "link-down", reason: linkBlocked }
+      : { kind: "none" }
     : waitingFor
       ? { kind: "waiting", name: waitingConnection?.name ?? "its connection" }
       : options.length > 0
@@ -324,6 +335,7 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
               canCopy={connected}
               headerControls={remotePicker}
               bookmarkScope={remoteBookmarkScope}
+              sessionLink={connected ? remoteLink : undefined}
               placeholder={
                 connected ? undefined : waitingFor ? (
                   <span data-testid="transfer-view-waiting-remote">

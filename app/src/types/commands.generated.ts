@@ -191,6 +191,7 @@ import type { WorkspaceSummary } from "@/types/generated/WorkspaceSummary";
 import type { WorkspaceTabGroupDef } from "@/types/generated/WorkspaceTabGroupDef";
 import type { WorkspaceWindowGeometry } from "@/types/generated/WorkspaceWindowGeometry";
 import type { Writability } from "@/types/generated/Writability";
+import type { WslDistributionListing } from "@/types/generated/WslDistributionListing";
 import type { XServerStatusReport } from "@/types/generated/XServerStatusReport";
 import type { JsonValue } from "@/types/plugin";
 import type { RemoteDesktopInput } from "@/types/remoteDesktop";
@@ -603,6 +604,7 @@ export interface Commands {
   };
   list_trusted_publishers: { args: undefined; result: Array<TrustedPublisher> };
   list_windows: { args: undefined; result: Array<WindowInfo> };
+  list_wsl_distributions: { args: undefined; result: WslDistributionListing };
   load_connections_and_folders: { args: undefined; result: ConnectionData };
   load_last_session: { args: undefined; result: null | LastSession };
   load_workspace: { args: { workspaceId: string }; result: WorkspaceDefinition };

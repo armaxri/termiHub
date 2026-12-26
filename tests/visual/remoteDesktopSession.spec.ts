@@ -426,8 +426,9 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(page.locator(id("remote-desktop-upload-folder-submit"))).toBeEnabled();
         await shoot(page, "upload-folder", dialog);
 
-        // The folder can no longer be read: the plain sentence, the failure
-        // octagon and Retry, and no files can be chosen for it.
+        // The folder can no longer be read: the plain sentence naming the
+        // folder that failed (#8804), the failure octagon and Retry, and no
+        // files can be chosen for it.
         await page.evaluate(() => {
           const s = window.__VISUAL_SCENARIO__!;
           delete s.answers!.remote_desktop_open_file_browser;
@@ -437,7 +438,7 @@ for (const win of CAPTURE_WINDOWS) {
         });
         await page.locator(id("remote-desktop-folder-picker-entry")).first().click();
         const error = page.locator(id("remote-desktop-folder-picker-error"));
-        await expect(error).toContainText("Couldn't open this folder");
+        await expect(error).toContainText("Couldn't open “Invoices”");
         await expect(page.locator(id("remote-desktop-folder-picker-error-retry"))).toBeVisible();
         await expect(page.locator(id("remote-desktop-upload-folder-submit"))).toBeDisabled();
         await shoot(page, "upload-folder-error", dialog);

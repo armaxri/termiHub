@@ -1,0 +1,18 @@
+/*
+ * A full-pane state (#8665): the shared EmptyState card, centred in the pane.
+ * Kept with the pane so every editor that shows it (the file editor, the
+ * workspace editor's failed load, #8958) gets the same layout.
+ */
+.file-editor__state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: var(--spacing-lg);
+  overflow-wrap: anywhere;
+}
+
+/* One line of a state's description: the reason, then the hint under it. */
+.file-editor__state-line {
+  display: block;
+}

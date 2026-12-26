@@ -314,6 +314,16 @@ describe("FileBrowser — Delete and Ctrl/Cmd+C, X, V (#6642)", () => {
     expect(document.body.textContent).toContain("Permanently delete “a.txt”");
   });
 
+  it("hides Paste from the row menu while there is nothing to paste (#8933)", async () => {
+    await renderLocal();
+    await select("a.txt");
+    await act(async () => {
+      row("a.txt").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+    });
+    expect(q("context-file-copy")).toBeTruthy();
+    expect(document.querySelector('[data-testid="context-file-paste"]')).toBeNull();
+  });
+
   it("leaves the keys to the inline rename input", async () => {
     await renderLocal();
     await select("a.txt");
@@ -330,6 +340,8 @@ describe("FileBrowser — Delete and Ctrl/Cmd+C, X, V (#6642)", () => {
   it("shows the keys in the row menu", async () => {
     await renderLocal();
     await select("a.txt");
+    // Paste shows only with something to paste (#8933).
+    await press(row("a.txt"), "c", { ctrlKey: true });
     await act(async () => {
       row("a.txt").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
     });

@@ -272,6 +272,31 @@ async function openRowMenu(page: Page, name: string): Promise<void> {
   await page.locator(MENU).waitFor();
 }
 
+/**
+ * The open menu shows every item without scrolling (#8933): it does not
+ * scroll, and its last item ends inside the menu and the window.
+ */
+async function expectMenuWhole(page: Page): Promise<void> {
+  const fit = await page.locator(MENU).evaluate((menu) => {
+    const items = menu.querySelectorAll("[role=menuitem]");
+    const last = items[items.length - 1]?.getBoundingClientRect();
+    const box = menu.getBoundingClientRect();
+    return {
+      overflow: menu.scrollHeight - menu.clientHeight,
+      lastBottom: last?.bottom ?? 0,
+      menuBottom: box.bottom,
+      windowBottom: window.innerHeight,
+    };
+  });
+  expect(fit.overflow, "the row menu must not scroll").toBeLessThanOrEqual(1);
+  expect(fit.lastBottom, "the last item must end inside the menu").toBeLessThanOrEqual(
+    fit.menuBottom + 0.5
+  );
+  expect(fit.menuBottom, "the menu must end inside the window").toBeLessThanOrEqual(
+    fit.windowBottom + 0.5
+  );
+}
+
 /** Open a row's menu and pick one of its items. */
 async function pickRowAction(page: Page, name: string, action: string): Promise<void> {
   await openRowMenu(page, name);
@@ -378,7 +403,13 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(page.locator(id("file-menu-permissions-mode"))).toHaveText("-rwsr-sr-x");
         await expect(page.locator(id("file-menu-owner"))).toBeVisible();
         await expect(page.locator(id("file-menu-symlink"))).toBeVisible();
+        // #8933: a local file is saved as a copy, shown in its folder, and its
+        // whole menu fits the minimum window: Delete permanently never hides
+        // behind a scroll arrow.
+        await expect(page.locator(id("file-menu-download"))).toContainText("Save a copy…");
+        await expect(page.locator(id("file-menu-open-in-explorer"))).toBeVisible();
         await settle(page);
+        await expectMenuWhole(page);
         await CAPTURES.shoot(page, "row-menu", win, theme, MENU);
       });
 
