@@ -824,6 +824,25 @@ const en = {
     "Unlock saved passwords to see which connections have a saved password.",
   "savedPasswords.connections.removeMessage":
     "Their saved passwords and passphrases are deleted. The connection itself stays; its next connect asks for them again.",
+  "savedPasswords.connections.leftovers.title": "Not used by any connection ({count})",
+  "savedPasswords.connections.leftovers.description":
+    "Left over from deleted or moved connections. termiHub no longer uses them.",
+  "savedPasswords.connections.leftovers.forgetAll": "Forget all",
+  "savedPasswords.connections.leftovers.forgetAllLabel":
+    "Forget the saved secrets of all {count} unused entries",
+  "savedPasswords.connections.leftovers.confirmTitle.one": "Forget 1 unused saved secret entry?",
+  "savedPasswords.connections.leftovers.confirmTitle.many":
+    "Forget {count} unused saved secret entries?",
+  "savedPasswords.connections.leftovers.confirmMessage":
+    "No connection uses them, so nothing you connect to changes. This cannot be undone.",
+  "savedPasswords.connections.leftovers.failed": "Couldn't forget {count} of the unused entries",
+  "savedPasswords.connections.origin.deletedConnection": "Deleted connection",
+  "savedPasswords.connections.origin.connectionFile": "Connection from a removed file",
+  "savedPasswords.connections.origin.embeddedServer": "Removed embedded server",
+  "savedPasswords.connections.origin.agentRemoteDesktop": "Remote desktop on a removed agent",
+  "savedPasswords.connections.openLabel": "Open {name} in the editor",
+  "savedPasswords.connections.editItem": "Edit connection…",
+  "savedPasswords.connections.forgetItem": "Forget…",
   "savedPasswords.shared.removeMessage": "The saved secret is deleted. This cannot be undone.",
   "savedPasswords.saved.password": "Password saved",
   "savedPasswords.saved.passphrase": "Key passphrase saved",
