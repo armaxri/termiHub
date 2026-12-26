@@ -6,6 +6,7 @@ import { useComboboxListNav, type UseComboboxListNavOptions } from "./useCombobo
 interface HarnessProps {
   items: string[];
   onSelect?: (item: string) => void;
+  onAltEnter?: (item: string) => void;
   homeEnd?: boolean;
   listId?: string;
   getItemKey?: UseComboboxListNavOptions<string>["getItemKey"];
@@ -21,6 +22,7 @@ interface HarnessProps {
 function Harness({
   items,
   onSelect = () => {},
+  onAltEnter,
   homeEnd,
   listId,
   getItemKey,
@@ -35,6 +37,7 @@ function Harness({
   const nav = useComboboxListNav({
     items: results,
     onSelect,
+    onAltEnter,
     resetKey: query,
     startIndex: startAt?.(results),
     homeEnd,
@@ -181,6 +184,25 @@ describe("useComboboxListNav", () => {
     expect(onSelect).toHaveBeenLastCalledWith("a2");
     click(byTestId("opt-a1"));
     expect(onSelect).toHaveBeenLastCalledWith("a1");
+  });
+
+  it("sends Alt+Enter to onAltEnter, never to onSelect (#9224)", () => {
+    const onSelect = vi.fn();
+    const onAltEnter = vi.fn();
+    render(<Harness items={["a1", "a2"]} onSelect={onSelect} onAltEnter={onAltEnter} />);
+    key("ArrowDown");
+    key("Enter", { altKey: true });
+    expect(onAltEnter).toHaveBeenCalledWith("a2");
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it("does nothing on Alt+Enter without onAltEnter, rather than picking (#9224)", () => {
+    const onSelect = vi.fn();
+    const onUnhandled = vi.fn();
+    render(<Harness items={["a1"]} onSelect={onSelect} onUnhandledKeyDown={onUnhandled} />);
+    key("Enter", { altKey: true });
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(onUnhandled).not.toHaveBeenCalled();
   });
 
   it("makes a hovered option active", () => {
