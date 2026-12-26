@@ -36,6 +36,8 @@ import "./ProcessTablePanel.css";
 import { clock } from "@/utils/clock";
 import { StatusBarTip } from "./StatusBarTip";
 import {
+  CPU_SCALE_TIP,
+  cpuColumnNote,
   HOST_SORT,
   processListCaption,
   processMatchesFilter,
@@ -189,6 +191,7 @@ export function ProcessTablePanel({
   }, [open, agentOutdated, refresh]);
 
   const trimmedFilter = filter.trim();
+  const cpuNote = listing ? cpuColumnNote(listing) : null;
   const filterActive = trimmedFilter !== "" || hostFilter.trim() !== "";
   const sorted = useMemo(() => {
     const value = (p: ProcessInfo) => (sortKey === "cpu" ? p.cpuPercent : p.memoryPercent);
@@ -335,6 +338,11 @@ export function ProcessTablePanel({
                 </p>
               )}
             </div>
+            {cpuNote && (
+              <p className="process-table__notice" data-testid="process-table-cpu-note">
+                {cpuNote}
+              </p>
+            )}
             {killBlocked && (
               // A disabled button shows no tooltip everywhere: say it in text too.
               <p
@@ -356,15 +364,17 @@ export function ProcessTablePanel({
                 <span className="process-table__col process-table__col--user" role="columnheader">
                   User
                 </span>
-                <button
-                  type="button"
-                  className="process-table__col process-table__col--num process-table__sort"
-                  role="columnheader"
-                  onClick={() => onSort("cpu")}
-                  data-testid="process-sort-cpu"
-                >
-                  {`CPU%${sortIndicator("cpu")}`}
-                </button>
+                <Tooltip content={CPU_SCALE_TIP} side="top">
+                  <button
+                    type="button"
+                    className="process-table__col process-table__col--num process-table__sort"
+                    role="columnheader"
+                    onClick={() => onSort("cpu")}
+                    data-testid="process-sort-cpu"
+                  >
+                    {`CPU%${listing?.cpuIsAverage ? " (avg)" : ""}${sortIndicator("cpu")}`}
+                  </button>
+                </Tooltip>
                 <button
                   type="button"
                   className="process-table__col process-table__col--num process-table__sort"
