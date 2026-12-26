@@ -37,7 +37,7 @@ import { normalizeWorkspaceSettings } from "@/services/workspaceSettings";
 import { newId } from "@/services/transport/ids";
 import { useConnectionIdChanges } from "@/hooks/useFollowConnectionIdChanges";
 import { useCarriedFormDraft, useFormDraftProvider } from "@/hooks/useFormDraftHandoff";
-import { clearDraftSecrets } from "@/utils/formDraftSecrets";
+import { prepareDraftSecrets } from "@/utils/formDraftSecrets";
 import { remapWorkspaceTabGroups } from "@/utils/connectionIdChanges";
 import "./WorkspaceEditor.css";
 import { isImeComposing } from "@/utils/imeComposition";
@@ -463,27 +463,41 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
   }, [tabId, isDirty, setEditorDirty]);
 
   // Hand the unsaved draft to "Move tabs" on window close (#4500), with any
-  // secret-named string (an inline connection's password) cleared.
-  useFormDraftProvider(tabId, () => {
-    if (!isDirty) return null;
-    // Still loading a moved-in workspace: its carried draft is the current one.
-    const draft: WorkspaceEditorDraft =
-      carriedDraft && loading
-        ? carriedDraft
-        : {
-            name,
-            description,
-            tabGroupDefs,
-            settings,
-            activeGroupIndex,
-          };
-    const { values, cleared } = clearDraftSecrets(draft);
-    return {
+  // secret-named string (an inline connection's password) cleared; kept only
+  // within this window (#9250). The zoom overlay closing hands its draft back.
+  useFormDraftProvider<WorkspaceEditorDraft>(
+    tabId,
+    ({ keepSecrets }) => {
+      if (!isDirty) return null;
+      // Still loading a moved-in workspace: its carried draft is the current one.
+      const draft: WorkspaceEditorDraft =
+        carriedDraft && loading
+          ? carriedDraft
+          : {
+              name,
+              description,
+              tabGroupDefs,
+              settings,
+              activeGroupIndex,
+            };
+      const { values, cleared } = prepareDraftSecrets(draft, keepSecrets);
+      return {
+        kind: "workspace-editor",
+        values: values as unknown as Record<string, unknown>,
+        ...(cleared.length > 0 ? { clearedSecrets: cleared } : {}),
+      };
+    },
+    {
       kind: "workspace-editor",
-      values: values as unknown as Record<string, unknown>,
-      ...(cleared.length > 0 ? { clearedSecrets: cleared } : {}),
-    };
-  });
+      apply: (values) => {
+        setName(values.name);
+        setDescription(values.description);
+        setTabGroupDefs(values.tabGroupDefs);
+        setSettings(values.settings);
+        setActiveGroupIndex(values.activeGroupIndex);
+      },
+    }
+  );
 
   const closeThisTab = useCallback(() => {
     const leaf = findLeafByTab(rootPanel, tabId);

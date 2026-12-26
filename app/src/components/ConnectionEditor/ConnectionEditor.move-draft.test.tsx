@@ -11,7 +11,12 @@ import { invoke } from "@tauri-apps/api/core";
 import { useAppStore } from "@/store/appStore";
 import { setupConnectionsRegion, seedConnectionsRegion } from "@/test/connectionsHarness";
 import { resetRuntimeCache } from "@/hooks/useAvailableRuntimes";
-import { hydrateInDestination, moveTabs, seedSingleTab } from "@/test/formDraftMove";
+import {
+  expectSecretStaysInMemory,
+  hydrateInDestination,
+  moveTabs,
+  seedSingleTab,
+} from "@/test/formDraftMove";
 import { clearEditorBuffers } from "@/utils/editorBufferRegistry";
 import { ConnectionEditor } from "./ConnectionEditor";
 import { TooltipProvider } from "@/components/ui";
@@ -92,6 +97,35 @@ function render(tabId: string, parent = "panel-1") {
   });
 }
 
+/**
+ * The in-panel editor, plus the zoom overlay's editor of the same tab while
+ * `zoomed` (#9250): maximizing mounts a second editor, Restore unmounts it.
+ */
+function renderZoom(tabId: string, zoomed: boolean) {
+  const editor = (
+    <ConnectionEditor
+      key={tabId}
+      tabId={tabId}
+      meta={{ connectionId: CONN.id, folderId: null }}
+      isVisible={true}
+    />
+  );
+  act(() => {
+    root.render(
+      <TooltipProvider delayDuration={0}>
+        <div key="panel-1" data-testid="in-panel">
+          {editor}
+        </div>
+        {zoomed && (
+          <div key="zoom" data-testid="zoom-overlay">
+            {editor}
+          </div>
+        )}
+      </TooltipProvider>
+    );
+  });
+}
+
 async function flush() {
   for (let i = 0; i < 5; i++) {
     await act(async () => {
@@ -109,6 +143,10 @@ function setInput(selector: string, value: string) {
     setter.call(el, value);
     el.dispatchEvent(new Event("input", { bubbles: true }));
   });
+}
+
+function setInputIn(scope: string, selector: string, value: string) {
+  setInput(`[data-testid="${scope}"] ${selector}`, value);
 }
 
 const NAME = '[data-testid="connection-editor-name-input"]';
@@ -162,6 +200,7 @@ describe("ConnectionEditor — Move tabs carries the unsaved draft (#4500)", () 
 
     const record = await moveTabs();
     expect(JSON.stringify(record)).not.toContain("s3cret-token");
+    expectSecretStaysInMemory("s3cret-token");
     expect(record.tab.editorDirty).toBe(true);
 
     act(() => root.unmount());
@@ -236,5 +275,95 @@ describe("ConnectionEditor — a re-mount in the same window keeps the draft (#9
 
     expect(input(NAME).value).toBe("Token Server");
     expect(useAppStore.getState().editorDirtyTabs["tab-src"]).toBeFalsy();
+  });
+});
+
+describe("ConnectionEditor — maximize and typed secrets (#9250)", () => {
+  it("keeps the edits made while maximized after Restore, with the right unsaved mark", async () => {
+    seedSingleTab(editorTab());
+    renderZoom("tab-src", false);
+    await flush();
+
+    renderZoom("tab-src", true);
+    await flush();
+    setInputIn("zoom-overlay", NAME, "Edited while maximized");
+    setInputIn("zoom-overlay", HOST, "10.0.0.42");
+    expect(useAppStore.getState().editorDirtyTabs["tab-src"]).toBe(true);
+
+    renderZoom("tab-src", false);
+    await flush();
+
+    expect(input(`[data-testid="in-panel"] ${NAME}`).value).toBe("Edited while maximized");
+    expect(input(`[data-testid="in-panel"] ${HOST}`).value).toBe("10.0.0.42");
+    expect(useAppStore.getState().editorDirtyTabs["tab-src"]).toBe(true);
+    // The in-panel editor owns the edits now: reverting them there is clean.
+    setInput(NAME, "Token Server");
+    setInput(HOST, "10.0.0.9");
+    await flush();
+    expect(useAppStore.getState().editorDirtyTabs["tab-src"]).toBe(false);
+    expect(useAppStore.getState().updateConnection).not.toHaveBeenCalled();
+  });
+
+  it("keeps a typed secret through maximize and Restore", async () => {
+    seedSingleTab(editorTab());
+    renderZoom("tab-src", false);
+    await flush();
+    setInput(TOKEN, "s3cret-token");
+
+    renderZoom("tab-src", true);
+    await flush();
+    expect(input(`[data-testid="zoom-overlay"] ${TOKEN}`).value).toBe("s3cret-token");
+    setInputIn("zoom-overlay", TOKEN, "n3w-token");
+
+    renderZoom("tab-src", false);
+    await flush();
+    expect(input(`[data-testid="in-panel"] ${TOKEN}`).value).toBe("n3w-token");
+    expectSecretStaysInMemory("s3cret-token");
+    expectSecretStaysInMemory("n3w-token");
+  });
+
+  it("keeps a typed secret when the tab is split or moved in the window, in memory only", async () => {
+    seedSingleTab(editorTab());
+    render("tab-src");
+    await flush();
+    setInput(HOST, "10.0.0.10");
+    setInput(TOKEN, "s3cret-token");
+
+    render("tab-src", "panel-2");
+    await flush();
+
+    expect(input(HOST).value).toBe("10.0.0.10");
+    expect(input(TOKEN).value).toBe("s3cret-token");
+    expect(useAppStore.getState().editorDirtyTabs["tab-src"]).toBe(true);
+    expectSecretStaysInMemory("s3cret-token");
+  });
+
+  it("keeps it when the editor unmounts first and mounts again later", async () => {
+    seedSingleTab(editorTab());
+    render("tab-src");
+    await flush();
+    setInput(TOKEN, "s3cret-token");
+
+    act(() => root.render(<></>));
+    render("tab-src", "panel-2");
+    await flush();
+
+    expect(input(TOKEN).value).toBe("s3cret-token");
+    expectSecretStaysInMemory("s3cret-token");
+  });
+
+  it("still clears it from a draft moved to another window after an in-window split", async () => {
+    seedSingleTab(editorTab());
+    render("tab-src");
+    await flush();
+    setInput(TOKEN, "s3cret-token");
+    render("tab-src", "panel-2");
+    await flush();
+    expect(input(TOKEN).value).toBe("s3cret-token");
+
+    const record = await moveTabs();
+    expect(record.tab.editorDirty).toBe(true);
+    expect(JSON.stringify(record)).not.toContain("s3cret-token");
+    expectSecretStaysInMemory("s3cret-token");
   });
 });

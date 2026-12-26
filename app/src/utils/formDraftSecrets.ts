@@ -153,3 +153,17 @@ export function restoreDraftSecrets<T>(values: T, base: unknown): T {
   };
   return walk(values, base) as T;
 }
+
+/**
+ * The values a form draft provider returns (#9250): unchanged when the draft
+ * stays in this window (`keepSecrets`, a split, move or maximize re-mounting
+ * the editor), else {@link clearDraftSecrets}, for a draft that may leave the
+ * window.
+ */
+export function prepareDraftSecrets<T>(
+  values: T,
+  keepSecrets: boolean,
+  schema?: SettingsSchema
+): ClearedDraft<T> {
+  return keepSecrets ? { values, cleared: [] } : clearDraftSecrets(values, schema);
+}

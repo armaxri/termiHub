@@ -4,10 +4,13 @@ import {
   forgetTabBuffers,
   handBackEditorBuffer,
   hasEditorBuffer,
+  handBackFormDraft,
   hasFormDraftProvider,
+  isLatestFormDraftProvider,
   peekCarriedFormDraft,
   readEditorBuffer,
   readFormDraft,
+  readFormDraftInWindow,
   registerEditorBuffer,
   registerFormDraft,
   stashCarriedBuffer,
@@ -70,5 +73,37 @@ describe("editorBufferRegistry — forgetTabBuffers (#9227)", () => {
     expect(takeCarriedBuffer("t")).toBeNull();
     expect(peekCarriedFormDraft("t", "tunnel-editor")).toBeNull();
     expect(takeCarriedBuffer("u")).toBe("other");
+  });
+});
+
+describe("form drafts that stay in the window (#9250)", () => {
+  beforeEach(() => clearEditorBuffers());
+
+  it("asks the provider to clear secrets unless the read stays in the window", () => {
+    const provider = vi.fn(({ keepSecrets }: { keepSecrets: boolean }) => ({
+      kind: "connection-editor" as const,
+      values: { password: keepSecrets ? "typed" : "" },
+    }));
+    registerFormDraft("t", provider);
+    expect(readFormDraft("t")?.values).toEqual({ password: "" });
+    expect(provider).toHaveBeenLastCalledWith({ keepSecrets: false });
+    expect(readFormDraftInWindow("t")?.values).toEqual({ password: "typed" });
+    expect(provider).toHaveBeenLastCalledWith({ keepSecrets: true });
+  });
+
+  it("hands a draft back to the editor mounted last, and knows which one that is", () => {
+    const receive = vi.fn();
+    const panel = () => null;
+    const zoom = () => null;
+    const offPanel = registerFormDraft("t", panel, receive);
+    const offZoom = registerFormDraft("t", zoom);
+    expect(isLatestFormDraftProvider("t", zoom)).toBe(true);
+    expect(isLatestFormDraftProvider("t", panel)).toBe(false);
+    offZoom();
+    const draft = { kind: "tunnel-editor" as const, values: { name: "zoomed" } };
+    expect(handBackFormDraft("t", draft)).toBe(true);
+    expect(receive).toHaveBeenCalledWith(draft);
+    offPanel();
+    expect(handBackFormDraft("t", draft)).toBe(false);
   });
 });

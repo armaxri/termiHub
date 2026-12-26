@@ -6,7 +6,7 @@ import { z } from "zod";
 import { useZodEditorForm } from "@/hooks/useZodEditorForm";
 import { useRevealOnSave } from "@/hooks/useRevealedErrors";
 import { useCarriedFormDraft, useFormDraftProvider } from "@/hooks/useFormDraftHandoff";
-import { clearDraftSecrets } from "@/utils/formDraftSecrets";
+import { prepareDraftSecrets } from "@/utils/formDraftSecrets";
 import { Monitor, Server } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { markRowSaved, serviceItemKey } from "@/store/savedRows";
@@ -345,16 +345,21 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
 
   // Hand the unsaved draft to "Move tabs" on window close (#4500). A tunnel
   // form holds no secrets today; the check still runs, so a future one is
-  // cleared rather than carried.
-  useFormDraftProvider(tabId, () => {
-    if (!isDirty) return null;
-    const { values, cleared } = clearDraftSecrets(getValues());
-    return {
-      kind: "tunnel-editor",
-      values: values as unknown as Record<string, unknown>,
-      ...(cleared.length > 0 ? { clearedSecrets: cleared } : {}),
-    };
-  });
+  // cleared rather than carried. The zoom overlay closing hands its draft back
+  // to this editor (#9250).
+  useFormDraftProvider<TunnelFormState>(
+    tabId,
+    ({ keepSecrets }) => {
+      if (!isDirty) return null;
+      const { values, cleared } = prepareDraftSecrets(getValues(), keepSecrets);
+      return {
+        kind: "tunnel-editor",
+        values: values as unknown as Record<string, unknown>,
+        ...(cleared.length > 0 ? { clearedSecrets: cleared } : {}),
+      };
+    },
+    { kind: "tunnel-editor", apply: (values) => reset(values) }
+  );
 
   const handleTypeChange = (type: "local" | "remote" | "dynamic") => {
     if (getValues("tunnelType").type !== type) {
