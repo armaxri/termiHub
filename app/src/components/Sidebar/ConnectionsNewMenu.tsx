@@ -2,6 +2,8 @@ import { FolderPlus, Plus } from "lucide-react";
 import type { ToolbarAction } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { FIRST_STEP_ACTIONS } from "@/utils/firstStepActions";
+import type { LocalShellChoice, LocalShellChoices } from "@/utils/localShellChoices";
+import { shellChoiceMenuEntries } from "@/components/Terminal/shellChoiceMenu";
 
 /** Handlers of {@link connectionsNewAction}. */
 export interface ConnectionsNewMenuProps {
@@ -9,6 +11,10 @@ export interface ConnectionsNewMenuProps {
   onNewConnection: () => void;
   /** Shows the inline new-folder input (runs once the menu has closed). */
   onNewFolder: () => void;
+  /** The local shell choices New terminal offers (#8845). */
+  shellChoices: LocalShellChoices;
+  /** Opens a terminal with the chosen shell. */
+  onNewTerminal: (choice: LocalShellChoice) => void;
 }
 
 /**
@@ -20,16 +26,19 @@ export interface ConnectionsNewMenuProps {
  * kinds, so it reads "New ▾" (docs/design-system.md, "Header order"), and each
  * entry names what it creates. The test ids are the ones the icons had, so the
  * harness keeps finding them once the menu is open. It holds only new things:
- * import and export sit in the toolbar's "…" (#8178).
+ * import and export sit in the toolbar's "…" (#8178). "New terminal" opens
+ * the local shell choices, the same rows as the tab bar's "+ ▾" (#8845).
  */
 export function connectionsNewAction({
   onNewConnection,
   onNewFolder,
+  shellChoices,
+  onNewTerminal,
 }: ConnectionsNewMenuProps): ToolbarAction {
   return {
     id: "new",
     label: "New",
-    tooltip: "New connection or folder",
+    tooltip: "New connection, folder or terminal",
     icon: <Plus size={ICON_SIZE.sm} />,
     primary: true,
     testId: "connection-list-new-menu",
@@ -51,6 +60,16 @@ export function connectionsNewAction({
         // and cancel itself on blur, so it opens only after the menu has closed.
         afterClose: true,
         testId: "connection-list-new-folder",
+      },
+      {
+        type: "submenu",
+        id: "terminal",
+        label: FIRST_STEP_ACTIONS.newTerminal.label,
+        icon: <FIRST_STEP_ACTIONS.newTerminal.icon size={ICON_SIZE.sm} />,
+        entries: shellChoiceMenuEntries(shellChoices, onNewTerminal, "connection-list-new-shell"),
+        disabled: shellChoices.choices.length === 0,
+        testId: "connection-list-new-terminal",
+        contentTestId: "connection-list-new-terminal-menu",
       },
     ],
   };

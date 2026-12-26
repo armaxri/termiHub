@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { TooltipProvider } from "@/components/ui";
 import { KeyboardSettings } from "./KeyboardSettings";
-import { clearOverrides } from "@/services/keybindings";
+import { clearOverrides, unbindAction } from "@/services/keybindings";
 import { setupSettingsRegion, seedSettings } from "@/test/settingsRegionTestHarness";
 import { currentSettingsView } from "@/store/settingsBridge";
 
@@ -78,7 +78,8 @@ describe("KeyboardSettings", () => {
     }
   });
 
-  it("renders reset all button", async () => {
+  it("renders reset all button once a shortcut is custom", async () => {
+    unbindAction("toggle-sidebar");
     await renderComponent();
     const resetBtn = container.querySelector('[data-testid="keyboard-settings-reset-all"]');
     expect(resetBtn).not.toBeNull();

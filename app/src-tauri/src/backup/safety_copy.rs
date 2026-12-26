@@ -461,6 +461,7 @@ pub(super) fn create(
         format_version: BACKUP_FORMAT_VERSION,
         created_at: created_at.clone(),
         app_version: env!("CARGO_PKG_VERSION").to_string(),
+        platform: Some(super::current_platform().to_string()),
         encrypted: true,
         envelope: Some(envelope),
         contents: None,

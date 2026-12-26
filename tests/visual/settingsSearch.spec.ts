@@ -4,7 +4,7 @@
  * - a query of several words finds a setting whose words are spread over its
  *   label and keywords ("dark theme" → Theme);
  * - a shortcut action's name lists it as a result, and choosing it opens
- *   Settings ▸ Keyboard filtered to it;
+ *   Settings ▸ Keyboard with focus on its row (#8913);
  * - a search that finds nothing offers next steps instead of a dead end;
  * - results come best match first, with only the matching rows (#8404);
  * - the Changed chip runs the "changed" filter, and a page with a changed
@@ -61,7 +61,9 @@ test("several words find a setting in any order (#7139)", async ({ page }) => {
   await page.screenshot({ path: join(OUT, "dark-theme.png") });
 });
 
-test("a shortcut action is a result that opens Keyboard at it (#7139)", async ({ page }) => {
+test("a shortcut action is a result that opens Keyboard at its row (#7139, #8913)", async ({
+  page,
+}) => {
   await openSettings(page);
   await page.locator(SEARCH).fill("toggle sidebar");
   const result = page.locator("[data-testid=settings-shortcut-result-toggle-sidebar]");
@@ -80,10 +82,10 @@ test("a shortcut action is a result that opens Keyboard at it (#7139)", async ({
     "aria-selected",
     "true"
   );
-  await expect(page.locator("[data-testid=keyboard-settings-search]")).toHaveValue(
-    "Toggle sidebar"
-  );
-  await expect(page.locator("[data-testid=keybinding-row-toggle-sidebar]")).toBeVisible();
+  // The whole table shows, scrolled to the action's row, which has focus.
+  await expect(page.locator("[data-testid=keyboard-settings-search]")).toHaveValue("");
+  await expect(page.locator("[data-testid=keybinding-row-toggle-sidebar]")).toBeInViewport();
+  await expect(page.locator("[data-testid=keybinding-binding-toggle-sidebar]")).toBeFocused();
   await settle(page);
   await page.screenshot({ path: join(OUT, "keyboard-filtered.png") });
 });

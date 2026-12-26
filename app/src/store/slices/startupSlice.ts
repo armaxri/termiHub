@@ -15,6 +15,7 @@ import { onConnectionIdsChanged, onPersistentSessionStateChanged } from "@/servi
 import { onThemeChange } from "@/themes";
 import { applyEffectiveTheme, primeActiveWorkspace } from "@/services/workspaceSettings";
 import { setOverrides as setKeybindingOverrides } from "@/services/keybindings";
+import { settleRestoredShortcuts } from "@/store/restoredShortcutsStartup";
 import { listenForSettingsReset } from "@/store/settingsResetLive";
 import { ensureAgentsSubscribed } from "@/store/agentsBridge";
 import { ensureConnectionsSubscribed } from "@/store/connectionsBridge";
@@ -151,7 +152,10 @@ export const createStartupSlice: StateCreator<AppState, [], [], StartupSlice> = 
       await primeActiveWorkspace();
       applyEffectiveTheme(settings);
       void get().loadSessionHistory();
-      if (settings.keybindingOverrides) {
+      if (settings.pendingKeybindingRestore) {
+        // A backup restore brought these back (#8935): check them like an import.
+        setKeybindingOverrides(settleRestoredShortcuts(settings, get().updateSettingsWith));
+      } else if (settings.keybindingOverrides) {
         setKeybindingOverrides(settings.keybindingOverrides);
       }
       // The keybindings and layout above are read only here, so a "Reset all

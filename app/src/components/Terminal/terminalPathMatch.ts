@@ -5,6 +5,7 @@
  * directory. Pure functions; the link provider lives in `terminalPathLinks.ts`.
  */
 
+import type { EditorSessionRef } from "@/types/terminal";
 import { wslToWindowsPath } from "@/utils/shell-detection";
 
 /** A path-like token found in a line of terminal output. */
@@ -21,12 +22,25 @@ export interface PathCandidate {
   end: number;
 }
 
-/** A file a terminal link opens: an absolute local path plus an optional position. */
+/**
+ * A file or folder a terminal link opens: an absolute path plus an optional
+ * position. A local or WSL tab's path is on this machine; an SSH or agent
+ * tab's path is on the remote host and opens through {@link session} (#8872).
+ */
 export interface TerminalFileTarget {
-  /** Absolute path on this machine (a `//wsl$/<distro>/…` share for a WSL file). */
+  /**
+   * Absolute path: on this machine (a `//wsl$/<distro>/…` share for a WSL
+   * file), or on the remote host when {@link session} is set.
+   */
   path: string;
   line?: number;
   col?: number;
+  /** What a stat found when the link was made; unset when not checked yet. */
+  kind?: "file" | "dir";
+  /** The remote session whose file access reads the path (SSH and agent tabs, #8872). */
+  session?: EditorSessionRef;
+  /** The terminal tab the link came from; a folder reveal is tied to it. */
+  tabId?: string;
 }
 
 /** Characters a path segment may hold. Spaces are not: an unquoted path ends at one. */
@@ -107,14 +121,22 @@ export function findPathCandidates(text: string): PathCandidate[] {
 
 /** Where a tab's paths resolve: the kind of tab, its working directory and home. */
 export interface PathLinkContext {
-  /** `posix` for a macOS/Linux shell, `windows` for a Windows shell, `wsl` for a WSL distro. */
-  flavor: "posix" | "windows" | "wsl";
+  /**
+   * `posix` for a macOS/Linux shell, `windows` for a Windows shell, `wsl` for
+   * a WSL distro, `remote` for an SSH or agent shell whose files live on the
+   * remote host (#8872).
+   */
+  flavor: "posix" | "windows" | "wsl" | "remote";
   /** The tab's tracked working directory (the shell's own form), or `null` when unknown. */
   cwd: string | null;
   /** The user's home directory on this machine, for `~/…`; `null` when unknown. */
   home: string | null;
   /** The WSL distribution of a `wsl` tab. */
   distro?: string | null;
+  /** The session whose file access reads a `remote` tab's paths. */
+  session?: EditorSessionRef;
+  /** The terminal tab the context describes. */
+  tabId?: string;
 }
 
 /** Collapse `.` / `..` segments of `parts` (`..` above the root stays at the root). */
@@ -149,7 +171,9 @@ function joinWindows(base: string, rel: string): string {
  * `null` when it cannot be resolved (a relative path with no known working
  * directory, `~/…` with no known home, a Windows path in a POSIX shell). A
  * WSL path becomes its `//wsl$/<distro>` share (or the Windows drive for
- * `/mnt/c/…`), the form the local file commands read.
+ * `/mnt/c/…`), the form the local file commands read. A `remote` tab's path
+ * stays a POSIX path on the remote host; its `~/…` is not resolved, since
+ * the remote home is not known here.
  */
 export function resolveTerminalPath(printed: string, ctx: PathLinkContext): string | null {
   if (ctx.flavor === "windows") {
@@ -174,7 +198,8 @@ export function resolveTerminalPath(printed: string, ctx: PathLinkContext): stri
   let absolute: string | null;
   if (printed.startsWith("/")) absolute = joinPosix("/", printed);
   else if (printed.startsWith("~/")) {
-    if (ctx.flavor === "wsl") return null; // the distro's home is not known here
+    // The distro's or remote host's home is not known here.
+    if (ctx.flavor === "wsl" || ctx.flavor === "remote") return null;
     absolute = ctx.home ? joinPosix(ctx.home, printed.slice(2)) : null;
   } else absolute = ctx.cwd ? joinPosix(ctx.cwd, printed) : null;
   if (absolute === null) return null;

@@ -1,0 +1,283 @@
+/**
+ * A dropped session in the transfer view's remote pane (#8938): the pane reads
+ * the remote tab's link like the sidebar file browser (#8930), shows the same
+ * lost-link line with Reconnect, dims a lost session's last listing, turns its
+ * changes and the copies off with the reason, offers "Reconnect and retry" on a
+ * listing that failed for a lost connection, and lists again once it is back.
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import type { FileEntry } from "@/types/connection";
+
+const api = vi.hoisted(() => ({
+  getHomeDir: vi.fn(),
+  localListDir: vi.fn(),
+  sessionListFiles: vi.fn(),
+  sessionSupportsTransferQueue: vi.fn(),
+}));
+vi.mock("@/services/api", async () => {
+  const actual = await vi.importActual<typeof import("@/services/api")>("@/services/api");
+  return { ...actual, ...api };
+});
+const engine = vi.hoisted(() => ({
+  copyBetweenPanes: vi.fn(),
+  probeKeepsRawNames: vi.fn(async () => false),
+}));
+vi.mock("@/services/paneTransfer", () => engine);
+vi.mock("@/store/useProjectedTransfers", () => ({
+  useProjectedTransfers: () => ({ queue: {} }),
+}));
+vi.mock("@/store/useProjectedAgents", () => ({
+  useProjectedAgents: () => ({ remoteAgents: [] }),
+}));
+vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn(), frontendDurableInfo: vi.fn() }));
+vi.mock("@/services/fileBookmarksApi", () => ({
+  listFileBookmarks: vi.fn(async () => []),
+  addFileBookmark: vi.fn(),
+  renameFileBookmark: vi.fn(),
+  removeFileBookmark: vi.fn(),
+  onFileBookmarksRekeyed: vi.fn(() => Promise.resolve(() => {})),
+}));
+
+import { TooltipProvider } from "@/components/ui";
+import { setupVirtualListSizing } from "@/test/virtualListSize";
+import { findFileBrowserAction, isActionDisabled } from "@/test/fileBrowserMenu";
+import { useAppStore } from "@/store/appStore";
+import { useFileBookmarksStore } from "@/store/fileBookmarksStore";
+import { __emitSessionViewForTest, type ProjectedSessionLifecycle } from "@/store/sessionBridge";
+import type { TabContent } from "@/types/terminal";
+import { TransferView } from "./TransferView";
+
+setupVirtualListSizing({
+  listClass: "transfer-pane__list",
+  innerClass: "transfer-pane__list-inner",
+  height: 600,
+});
+
+const REMOTE_TAB = "tab-ssh";
+const PREFIX = "transfer-pane-remote";
+
+function entry(path: string, isDirectory = false): FileEntry {
+  return {
+    name: path.split("/").pop()!,
+    path,
+    isDirectory,
+    size: 10,
+    modified: "",
+    permissions: null,
+    writable: null,
+  };
+}
+
+const REMOTE = [entry("/srv/app/a.txt"), entry("/srv/app/logs", true)];
+
+const sshTab = {
+  id: REMOTE_TAB,
+  sessionId: "s1",
+  title: "prod",
+  connectionType: "ssh",
+  contentType: "terminal",
+  config: { type: "ssh", config: { host: "build.example.com" } },
+} as TabContent;
+
+let container: HTMLDivElement;
+let root: Root;
+let listFails: boolean;
+let viewVersion = 0;
+
+function q(testId: string): HTMLElement | null {
+  return document.querySelector(`[data-testid="${testId}"]`);
+}
+
+async function flush() {
+  for (let i = 0; i < 4; i++) {
+    await act(async () => {
+      await Promise.resolve();
+    });
+  }
+}
+
+/** Emit the remote tab's projected session lifecycle. */
+async function lifecycle(status: ProjectedSessionLifecycle["status"], extra = {}) {
+  await act(async () => {
+    __emitSessionViewForTest(
+      {
+        sessions: {
+          [REMOTE_TAB]: {
+            status,
+            reconnect: { phase: "idle", attempt: 0, delayMs: 0 },
+            ...extra,
+          } as ProjectedSessionLifecycle,
+        },
+      },
+      ++viewVersion
+    );
+  });
+  await flush();
+}
+
+async function render() {
+  await act(async () => {
+    root.render(
+      <TooltipProvider delayDuration={0}>
+        <TransferView meta={{ remoteTabId: REMOTE_TAB }} isVisible={true} />
+      </TooltipProvider>
+    );
+  });
+  await flush();
+}
+
+async function click(el: HTMLElement | null) {
+  expect(el).not.toBeNull();
+  await act(async () => {
+    el!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  await flush();
+}
+
+beforeEach(async () => {
+  vi.clearAllMocks();
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+  listFails = false;
+  api.getHomeDir.mockResolvedValue("/home/me");
+  api.localListDir.mockResolvedValue([entry("/home/me/b.txt")]);
+  api.sessionListFiles.mockImplementation(async () => {
+    if (listFails) throw { code: "connection_lost", message: "SFTP not connected" };
+    return REMOTE;
+  });
+  api.sessionSupportsTransferQueue.mockResolvedValue(true);
+  engine.copyBetweenPanes.mockResolvedValue(true);
+  useFileBookmarksStore.setState({ bookmarks: [], loaded: true });
+  useAppStore.setState({
+    tabContent: { [sshTab.id]: sshTab },
+    connectionTypes: [
+      { typeId: "ssh", capabilities: { fileBrowser: true } },
+    ] as unknown as ReturnType<typeof useAppStore.getState>["connectionTypes"],
+  });
+  await lifecycle("connected");
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  container.remove();
+  document.body.innerHTML = "";
+});
+
+describe("TransferView remote pane on a dropped session (#8938)", () => {
+  it("shows nothing while the link is up", async () => {
+    await render();
+    expect(q(`${PREFIX}-row-a.txt`)).not.toBeNull();
+    expect(q(`${PREFIX}-link-banner`)).toBeNull();
+    expect(q(`${PREFIX}-list`)?.getAttribute("data-stale")).toBeNull();
+  });
+
+  it("says the connection was lost, offers Reconnect and dims the last listing", async () => {
+    const reconnectTerminal = vi.fn();
+    useAppStore.setState({ reconnectTerminal } as never);
+    await render();
+    await lifecycle("failed", { error: "timed out" });
+
+    const banner = q(`${PREFIX}-link-banner`)!;
+    expect(banner).not.toBeNull();
+    expect(banner.textContent).toContain("The connection to build.example.com was lost.");
+    expect(banner.textContent).toContain("last known contents");
+    // The file browser's glyph: the dropped link.
+    expect(banner.querySelector("svg.lucide-wifi-off")).not.toBeNull();
+    // The last listing stays, dimmed.
+    expect(q(`${PREFIX}-row-a.txt`)).not.toBeNull();
+    expect(q(`${PREFIX}-list`)?.getAttribute("data-stale")).toBe("true");
+    // The local pane is not about the session.
+    expect(q("transfer-pane-local-link-banner")).toBeNull();
+
+    const reconnect = q(`${PREFIX}-link-reconnect`) as HTMLButtonElement;
+    expect(reconnect.textContent).toBe("Reconnect");
+    await act(async () => reconnect.click());
+    expect(reconnectTerminal).toHaveBeenCalledWith(REMOTE_TAB);
+  });
+
+  it("disables changes and copies, and says why, while the link is down", async () => {
+    await render();
+    await lifecycle("failed", { error: "timed out" });
+    const reason = "The connection to build.example.com was lost. Reconnect to make changes.";
+
+    const newFolder = await findFileBrowserAction(`${PREFIX}-new-folder`, PREFIX);
+    expect(isActionDisabled(newFolder!)).toBe(true);
+    expect(q(`${PREFIX}-more-menu-note`)?.textContent).toBe(reason);
+
+    for (const id of ["transfer-view-copy-to-remote", "transfer-view-copy-to-local"]) {
+      const button = q(id) as HTMLButtonElement;
+      expect(button.disabled, id).toBe(true);
+      expect(button.getAttribute("aria-label"), id).toContain(reason);
+    }
+
+    // A key that reaches a change does nothing: F2 opens no rename field and
+    // F5 copies nothing.
+    await click(q(`${PREFIX}-row-a.txt`));
+    const list = q(`${PREFIX}-list`)!;
+    for (const k of ["F2", "F5", "Delete"]) {
+      await act(async () => {
+        list.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true }));
+      });
+      await flush();
+    }
+    expect(q(`${PREFIX}-rename-input`)).toBeNull();
+    expect(engine.copyBetweenPanes).not.toHaveBeenCalled();
+  });
+
+  it("disables a row's changes in its menu and says why first", async () => {
+    await render();
+    await lifecycle("reconnecting");
+    const trigger = q(`${PREFIX}-actions-a.txt`)!;
+    expect(trigger).not.toBeNull();
+    await act(async () => {
+      trigger.focus();
+      trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    await flush();
+    expect(q("agent-reconnecting-menu-note")?.textContent).toBe(
+      "Reconnecting to build.example.com… Changes wait until it is back."
+    );
+    expect(isActionDisabled(q(`${PREFIX}-menu-rename`)!)).toBe(true);
+    expect(isActionDisabled(q(`${PREFIX}-menu-new-folder`)!)).toBe(true);
+  });
+
+  it("says it is reconnecting, without Reconnect, and keeps the listing undimmed", async () => {
+    await render();
+    await lifecycle("reconnecting");
+    const banner = q(`${PREFIX}-link-banner`)!;
+    expect(banner.textContent).toContain("Reconnecting to build.example.com…");
+    expect(banner.textContent).toContain("Changes wait until it is back.");
+    expect(q(`${PREFIX}-link-reconnect`)).toBeNull();
+    expect(q(`${PREFIX}-list`)?.getAttribute("data-stale")).toBeNull();
+  });
+
+  it("offers 'Reconnect and retry' on a listing that failed for a lost connection", async () => {
+    const reconnectTerminal = vi.fn();
+    useAppStore.setState({ reconnectTerminal } as never);
+    await render();
+    await lifecycle("failed", { error: "timed out" });
+    listFails = true;
+    await click(await findFileBrowserAction(`${PREFIX}-refresh`, PREFIX));
+
+    expect(q(`${PREFIX}-error-retry`)).toBeNull();
+    const button = q(`${PREFIX}-error-reconnect`) as HTMLButtonElement;
+    expect(button.textContent).toBe("Reconnect and retry");
+    await act(async () => button.click());
+    expect(reconnectTerminal).toHaveBeenCalledWith(REMOTE_TAB);
+  });
+
+  it("lists the pane again once the link is back", async () => {
+    await render();
+    await lifecycle("failed", { error: "timed out" });
+    const before = api.sessionListFiles.mock.calls.length;
+    await lifecycle("connected");
+    expect(q(`${PREFIX}-link-banner`)).toBeNull();
+    expect(api.sessionListFiles.mock.calls.length).toBeGreaterThan(before);
+    expect(
+      (q("transfer-view-copy-to-local") as HTMLButtonElement).getAttribute("aria-label")
+    ).not.toContain("lost");
+  });
+});

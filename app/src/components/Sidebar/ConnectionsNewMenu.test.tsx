@@ -9,6 +9,7 @@ import { createRoot, Root } from "react-dom/client";
 import { withTooltip } from "@/test/tooltip";
 import { openConnectionsNewMenu, pickConnectionsNewMenuItem } from "@/test/connectionsNewMenu";
 import { connectionsNewAction } from "./ConnectionsNewMenu";
+import type { LocalShellChoices } from "@/utils/localShellChoices";
 import { SidebarToolbar } from "./SidebarToolbar";
 
 let container: HTMLDivElement;
@@ -25,8 +26,50 @@ afterEach(() => {
   container.remove();
 });
 
-function render() {
-  const handlers = { onNewConnection: vi.fn(), onNewFolder: vi.fn() };
+const SHELLS: LocalShellChoices = {
+  choices: [
+    { key: "zsh", shell: { shell: "zsh" }, name: "Zsh", isDefault: true, wsl: false },
+    { key: "fish", shell: { shell: "fish" }, name: "Fish", isDefault: false, wsl: false },
+    {
+      key: "wsl:Ubuntu",
+      shell: { shell: "wsl:Ubuntu" },
+      name: "WSL: Ubuntu",
+      isDefault: false,
+      wsl: true,
+    },
+  ],
+  wslUnreadable: null,
+};
+
+const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
+/** Open New ▾ ▸ New terminal. */
+async function openTerminalSubmenu(): Promise<void> {
+  await openConnectionsNewMenu();
+  const trigger = document.querySelector<HTMLElement>(
+    '[data-testid="connection-list-new-terminal"]'
+  );
+  if (!trigger) throw new Error("no New terminal row");
+  await act(async () => {
+    trigger.focus();
+    trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+  });
+  for (let i = 0; i < 20; i++) {
+    if (document.querySelector('[data-testid="connection-list-new-terminal-menu"]')) return;
+    await act(async () => {
+      await Promise.resolve();
+      await nextFrame();
+    });
+  }
+}
+
+function render(shellChoices: LocalShellChoices = SHELLS) {
+  const handlers = {
+    onNewConnection: vi.fn(),
+    onNewFolder: vi.fn(),
+    onNewTerminal: vi.fn(),
+    shellChoices,
+  };
   act(() =>
     root.render(
       withTooltip(
@@ -51,7 +94,7 @@ describe("ConnectionsNewMenu (#5848)", () => {
     expect(container.querySelectorAll("button:not([disabled])")).toHaveLength(1);
   });
 
-  it("lists text entries for connection and folder only (#8178)", async () => {
+  it("lists text entries for connection, folder and terminal (#8178, #8845)", async () => {
     render();
     await openConnectionsNewMenu();
     const rows = Array.from(document.querySelectorAll('[role="menuitem"]'), (el) => [
@@ -61,7 +104,44 @@ describe("ConnectionsNewMenu (#5848)", () => {
     expect(rows).toEqual([
       ["connection-list-new-connection", "New connection"],
       ["connection-list-new-folder", "New folder"],
+      ["connection-list-new-terminal", "New terminal"],
     ]);
+  });
+
+  it("New terminal lists the shell choices, the default marked (#8845)", async () => {
+    render();
+    await openTerminalSubmenu();
+    const sub = document.querySelector('[data-testid="connection-list-new-terminal-menu"]');
+    const rows = Array.from(sub?.querySelectorAll('[role="menuitem"]') ?? [], (el) => [
+      el.getAttribute("data-testid"),
+      el.textContent,
+    ]);
+    expect(rows).toEqual([
+      ["connection-list-new-shell-zsh", "Zsh (default)"],
+      ["connection-list-new-shell-fish", "Fish"],
+      ["connection-list-new-shell-wsl:Ubuntu", "WSL: Ubuntu"],
+    ]);
+  });
+
+  it("choosing a shell opens it (#8845)", async () => {
+    const handlers = render();
+    await openTerminalSubmenu();
+    const row = document.querySelector<HTMLElement>(
+      '[data-testid="connection-list-new-shell-wsl:Ubuntu"]'
+    );
+    await act(async () => {
+      row?.focus();
+      row?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    expect(handlers.onNewTerminal).toHaveBeenCalledWith(SHELLS.choices[2]);
+  });
+
+  it("says when the WSL distributions could not be read (#8845)", async () => {
+    render({ choices: SHELLS.choices.slice(0, 1), wslUnreadable: "wsl.exe did not answer" });
+    await openTerminalSubmenu();
+    const row = document.querySelector('[data-testid="connection-list-new-shell-wsl-unreadable"]');
+    expect(row?.textContent).toBe("WSL distributions could not be read");
+    expect(row?.getAttribute("aria-disabled")).toBe("true");
   });
 
   it("runs each entry's action", async () => {

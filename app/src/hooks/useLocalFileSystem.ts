@@ -244,7 +244,7 @@ export function useLocalFileSystem() {
   }, []);
 
   // Copy one entry into the folder `targetDir` the user picked for a
-  // Download of a folder or of several items (#8801). As for an OS drop, only
+  // "Save a copy…" of a folder or of several items (#8801). As for an OS drop, only
   // `options.overwrite` writes over an existing entry; a refusal is handed back
   // so the caller's prompt can ask.
   const downloadEntryTo = useCallback(
@@ -267,9 +267,10 @@ export function useLocalFileSystem() {
         }
       };
       const saveCopy = async (): Promise<void> => {
-        await runMaybeTrackedTransfer(`Save ${quoteName(name)}`, leg, {
-          loading: `Saving ${name}…`,
-          success: `Saved ${name}`,
+        // The local menu's "Save a copy…" (#8933): its feedback is a copy (#8945).
+        await runMaybeTrackedTransfer(`Save a copy of ${quoteName(name)}`, leg, {
+          loading: `Saving a copy of ${name}…`,
+          success: `Saved a copy of ${name}`,
           retry: () => void saveCopy(),
         });
       };

@@ -289,10 +289,12 @@ describe("settingsRegistry", () => {
       );
     });
 
-    it("keeps the default shell, the diagnostics controls, and the experimental flag in General", () => {
+    it("keeps the default shell, where New terminal starts, the diagnostics controls, and the experimental flag in General", () => {
       const general = SETTINGS_REGISTRY.filter((s) => s.category === "general").map((s) => s.id);
       expect(general).toEqual([
         "defaultShell",
+        // Settings ▸ General ▸ New terminal starts in (#8847).
+        "newTerminalStartFolder",
         "fileLogLevel",
         "showCrashReportNotice",
         "experimentalFeaturesEnabled",

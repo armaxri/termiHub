@@ -22,6 +22,12 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 import { navHistoryLabel } from "@/utils/fileBrowserNav";
 import { isRootDir } from "@/utils/paths";
 import { historyTooltip } from "./FileBrowserHistoryButtons";
+import { OPEN_TERMINAL_HERE_LABEL } from "./openTerminalHere";
+import { commandIcon } from "@/services/commandIcons";
+
+/** The New terminal glyph, shared by every "Open a terminal here" (#8847). */
+const NewTerminalIcon = commandIcon("new-terminal");
+
 /** What {@link buildFileBrowserActions} needs to know about the browser. */
 export interface FileBrowserActionsInput {
   mode: "local" | "session";
@@ -49,6 +55,11 @@ export interface FileBrowserActionsInput {
    */
   changesUnavailable?: string | null;
   /**
+   * The browsed session is down or reconnecting (#8930): New ▸ File and the
+   * uploads are disabled too, since nothing reaches the host until it is back.
+   */
+  sessionDown?: boolean;
+  /**
    * Why the current folder's path cannot be handed on as text, or `null`: the
    * folder's own name or one above it is not valid UTF-8, so it is addressed
    * by its raw bytes (#7852). Copy path, cd the terminal here, the file
@@ -66,6 +77,12 @@ export interface FileBrowserActionsInput {
   onNavigateUp: () => void;
   onNavigateToCwd: () => void;
   onCdHere: () => void;
+  /**
+   * Open a new terminal in the current folder (#8847), or `undefined` where
+   * the browsed files have no shell that can start there (the entry is then
+   * not offered).
+   */
+  onOpenTerminalHere?: () => void;
   onRefresh: () => void;
   onOpenTransferView: () => void;
   onToggleHidden: () => void;
@@ -281,6 +298,7 @@ export function hiddenFilesAction(
  */
 export function buildFileBrowserActions(input: FileBrowserActionsInput): FileBrowserAction[] {
   const blocked = !!input.changesUnavailable;
+  const down = !!input.sessionDown;
   const noTextPath = !!input.textPathUnavailable;
   const actions: FileBrowserAction[] = [
     ...buildFileNavActions({
@@ -311,6 +329,7 @@ export function buildFileBrowserActions(input: FileBrowserActionsInput): FileBro
           label: "File",
           icon: <FilePlus size={ICON_SIZE.sm} />,
           onClick: input.onNewFile,
+          disabled: down,
           opensField: true,
           testId: "file-browser-new-file",
           group: "create",
@@ -338,6 +357,7 @@ export function buildFileBrowserActions(input: FileBrowserActionsInput): FileBro
         icon: <Upload size={ICON_SIZE.sm} />,
         iconName: "upload",
         onClick: input.onUpload,
+        disabled: down,
         testId: "file-browser-upload",
         group: "create",
         inline: 3,
@@ -348,6 +368,7 @@ export function buildFileBrowserActions(input: FileBrowserActionsInput): FileBro
         icon: <FolderUp size={ICON_SIZE.sm} />,
         iconName: "folder-up",
         onClick: input.onUploadFolder,
+        disabled: down,
         testId: "file-browser-upload-folder",
         group: "create",
         inline: 5,
@@ -394,6 +415,20 @@ export function buildFileBrowserActions(input: FileBrowserActionsInput): FileBro
       testId: "file-browser-cd-here",
       group: "terminal",
     },
+    ...(input.onOpenTerminalHere
+      ? [
+          {
+            // Beside cd-here: this one opens a new terminal there (#8847).
+            id: "open-terminal-here",
+            label: OPEN_TERMINAL_HERE_LABEL,
+            icon: <NewTerminalIcon size={ICON_SIZE.sm} />,
+            onClick: input.onOpenTerminalHere,
+            disabled: noTextPath,
+            testId: "file-browser-open-terminal-here",
+            group: "terminal" as const,
+          },
+        ]
+      : []),
     hiddenFilesAction("file-browser", input.showHiddenFiles, input.onToggleHidden),
     {
       id: "transfer-view",

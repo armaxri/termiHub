@@ -2,6 +2,10 @@ import { FolderOpen, FolderPlus, Pencil } from "lucide-react";
 import { MenuItem, MenuSeparator } from "@/components/ui";
 import { useRunAfterMenuClose } from "@/components/ui/RowMenu";
 import { DeleteMenuItems } from "@/components/Sidebar/DeleteMenuItems";
+import {
+  AgentReconnectingMenuNote,
+  useAgentChangesBlocked,
+} from "@/components/Sidebar/AgentReconnectingMenuNote";
 import { localKeyShortcut } from "@/services/localKeys";
 import { CopyNameMenuItem, CopyPathMenuItem, copyFileText } from "@/components/Sidebar/FileBrowser";
 import { getPlatform } from "@/utils/platform";
@@ -28,7 +32,9 @@ export interface PaneRowMenuItemsProps {
  * A transfer-view row's menu (#6643): its right-click menu and "…" button: the
  * sidebar file menu's actions that make sense beside a transfer — open a
  * folder, Copy name and Copy path (the sidebar's own items, #8390), rename,
- * delete, new folder — with the same labels, icons and keys.
+ * delete, new folder — with the same labels, icons and keys. While the pane's
+ * session link is down (#8938) the changes are disabled and the menu's first
+ * line says why, as in the sidebar.
  */
 export function PaneRowMenuItems({
   side,
@@ -44,8 +50,10 @@ export function PaneRowMenuItems({
   // return never ends it (#7908).
   const afterClose = useRunAfterMenuClose();
   const many = targets.length > 1;
+  const blocked = useAgentChangesBlocked();
   return (
     <>
+      <AgentReconnectingMenuNote blocked={blocked} />
       {entry.isDirectory && (
         <MenuItem onSelect={() => onOpen(entry)} data-testid={`${prefix}-open`}>
           <FolderOpen size={ICON_SIZE.sm} /> Open
@@ -63,7 +71,7 @@ export function PaneRowMenuItems({
       />
       <MenuSeparator />
       <MenuItem
-        disabled={many}
+        disabled={many || blocked}
         onSelect={() => afterClose(() => onRename(entry))}
         shortcut={localKeyShortcut("transferList", "rename")}
         data-testid={`${prefix}-rename`}
@@ -73,6 +81,7 @@ export function PaneRowMenuItems({
       <DeleteMenuItems
         local={side === "local"}
         count={targets.length}
+        disabled={blocked}
         onDelete={() => onDelete(targets)}
         onDeletePermanently={() => onDelete(targets, { permanent: true })}
         testIdPrefix={prefix}
@@ -94,8 +103,10 @@ export function PaneNewFolderItem({
   // The name field opens once the menu has closed: opened at once, the menu's
   // focus return would end it (#8803).
   const afterClose = useRunAfterMenuClose();
+  const blocked = useAgentChangesBlocked();
   return (
     <MenuItem
+      disabled={blocked}
       onSelect={() => afterClose(onNewFolder)}
       data-testid={`transfer-pane-${side}-menu-new-folder`}
     >
