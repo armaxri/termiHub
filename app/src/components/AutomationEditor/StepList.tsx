@@ -1,13 +1,15 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { DndContext, type DragEndEvent } from "@dnd-kit/core";
-import { SortableContext, arrayMove, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { useDroppable } from "@dnd-kit/core";
+import { arrayMove } from "@dnd-kit/sortable";
 import { Button } from "@/components/ui";
-import { DND_KEYBOARD_ROUTE, useDndSetup } from "@/components/ui/dndSetup";
+import { DROP_LIST_OVER_CLASS } from "@/hooks/useListReorder";
 import { AddStepMenu } from "./AddStepMenu";
 import { duplicateStepDraft, toStepDraft, type StepDraft } from "./automationDraft";
 import { useStepEditor, type StepListProps } from "./stepEditorContext";
 import { newStep, stepKindLabel, type AutomationStepKind } from "./stepMeta";
+import { ROOT_STEP_LIST, findStep, type StepListRef } from "./stepMoves";
 import { StepRow } from "./StepRow";
+import { STEP_LIST_DROP_TYPE, listInsideStep, useStepTree } from "./stepTreeContext";
 
 /** What to focus once the list has rendered. */
 interface PendingFocus {
@@ -21,19 +23,16 @@ const FOCUS_SELECTOR: Record<PendingFocus["target"], string> = {
   field: ".automation-step__body :is(input, textarea, button):not(.type-keys__more)",
 };
 
-/** The pointer sensor's options, one object for every render: dnd-kit memoises a sensor on its
- * options' identity, so inline options re-render every draggable (#6623). */
-const POINTER_SENSOR_OPTIONS = { activationConstraint: { distance: 5 } };
-
 /**
  * An ordered, editable list of steps with its "Add step" menu: the automation's
  * own steps, and the branches of a condition and the body of a loop. A step is
- * reordered by dragging its handle or with the arrow keys on it, and a
- * deleted one can be brought back with Undo.
+ * moved by dragging its handle (into this list or any other of the tree, which
+ * is one drag area, #9306) or with the move keys on it, and a deleted one can
+ * be brought back with Undo. The list itself takes a dropped step at its end.
  */
 export function StepList({ steps, onChange, nested }: StepListProps) {
   const { setExpanded, announce } = useStepEditor();
-  const rootRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const [deleted, setDeleted] = useState<{ index: number; step: StepDraft } | null>(null);
   const [pendingFocus, setPendingFocus] = useState<PendingFocus | null>(null);
   const addedUid = useRef<string | null>(null);
@@ -42,13 +41,29 @@ export function StepList({ steps, onChange, nested }: StepListProps) {
   const [gap, setGap] = useState<{ at: number; below?: string } | null>(null);
   // That row, until the menu has closed: its focus goes back there.
   const askedBy = useRef<string | null>(null);
-  // The arrow keys on a step's handle move it (#8589).
-  const dnd = useDndSetup({
-    pointer: POINTER_SENSOR_OPTIONS,
-    keyboardRoute: DND_KEYBOARD_ROUTE.stepArrows,
-  });
-  const ids = useMemo(() => steps.map((s) => s.uid), [steps]);
+  const tree = useStepTree();
   const base = nested ? `${nested.parent}-${nested.list}` : undefined;
+  const listRef = useMemo<StepListRef>(
+    () => (nested ? { parent: nested.parentUid, list: nested.list } : ROOT_STEP_LIST),
+    [nested]
+  );
+  // A drop on the list's own space (an empty branch, below its last step) goes to its end.
+  const { setNodeRef: setDropRef, isOver } = useDroppable({
+    id: `${STEP_LIST_DROP_TYPE}:${listRef.parent ?? "root"}:${listRef.list ?? ""}`,
+    data: { type: STEP_LIST_DROP_TYPE, ref: listRef },
+  });
+  const refused =
+    tree.dragging !== null &&
+    listRef.parent !== null &&
+    listInsideStep(findStep(tree.steps, listRef.parent)?.ancestors ?? [], listRef, tree.dragging);
+  const dropOver = isOver && tree.dragging !== null && !refused;
+  const setRootRef = useCallback(
+    (el: HTMLDivElement | null) => {
+      rootRef.current = el;
+      setDropRef(el);
+    },
+    [setDropRef]
+  );
 
   const focusStep = useCallback((uid: string, target: PendingFocus["target"]) => {
     const row = Array.from(
@@ -168,19 +183,16 @@ export function StepList({ steps, onChange, nested }: StepListProps) {
     setPendingFocus({ uid: copy.uid, target: "toggle" });
   };
 
-  const handleDragEnd = ({ active, over }: DragEndEvent) => {
-    if (!over || active.id === over.id) return;
-    moveStep(
-      steps.findIndex((s) => s.uid === active.id),
-      steps.findIndex((s) => s.uid === over.id),
-      false
-    );
-  };
-
   return (
     <div
-      ref={rootRef}
-      className={nested ? "automation-steps automation-steps--nested" : "automation-steps"}
+      ref={setRootRef}
+      className={[
+        "automation-steps",
+        nested ? "automation-steps--nested" : "",
+        dropOver ? DROP_LIST_OVER_CLASS : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
       data-testid={base === undefined ? undefined : `automation-editor-branch-${base}`}
     >
       {nested && (
@@ -189,36 +201,32 @@ export function StepList({ steps, onChange, nested }: StepListProps) {
         </span>
       )}
       {steps.length > 0 && (
-        <DndContext {...dnd} onDragEnd={handleDragEnd}>
-          <SortableContext items={ids} strategy={verticalListSortingStrategy}>
-            <ul
-              className="automation-steps__list"
-              data-testid={base === undefined ? "automation-editor-steps" : undefined}
-            >
-              {steps.map((step, index) => (
-                <Fragment key={step.uid}>
-                  {index > 0 && insertGap(index)}
-                  <StepRow
-                    onAddBelow={() => {
-                      askedBy.current = pathAt(index);
-                      setGap({ at: index + 1, below: pathAt(index) });
-                    }}
-                    draft={step}
-                    path={pathAt(index)}
-                    index={index}
-                    total={steps.length}
-                    onChange={(next) => onChange(steps.map((s, i) => (i === index ? next : s)))}
-                    onMove={(direction, keepFocus) => moveStep(index, index + direction, keepFocus)}
-                    onDuplicate={() => duplicateStep(index)}
-                    onDelete={() => deleteStep(index)}
-                  />
-                </Fragment>
-              ))}
-              {/* Below the last step: only while its "Add step below…" asks. */}
-              {gap?.at === steps.length && insertGap(steps.length)}
-            </ul>
-          </SortableContext>
-        </DndContext>
+        <ul
+          className="automation-steps__list"
+          data-testid={base === undefined ? "automation-editor-steps" : undefined}
+        >
+          {steps.map((step, index) => (
+            <Fragment key={step.uid}>
+              {index > 0 && insertGap(index)}
+              <StepRow
+                onAddBelow={() => {
+                  askedBy.current = pathAt(index);
+                  setGap({ at: index + 1, below: pathAt(index) });
+                }}
+                draft={step}
+                path={pathAt(index)}
+                index={index}
+                total={steps.length}
+                onChange={(next) => onChange(steps.map((s, i) => (i === index ? next : s)))}
+                onMove={(direction, keepFocus) => moveStep(index, index + direction, keepFocus)}
+                onDuplicate={() => duplicateStep(index)}
+                onDelete={() => deleteStep(index)}
+              />
+            </Fragment>
+          ))}
+          {/* Below the last step: only while its "Add step below…" asks. */}
+          {gap?.at === steps.length && insertGap(steps.length)}
+        </ul>
       )}
       <div className="automation-steps__footer">
         <AddStepMenu

@@ -1,5 +1,6 @@
 //! Folders of a user-ordered list (#9278): the stored half of the one folder
-//! tree the sidebar draws for SSH tunnels and file servers.
+//! tree the sidebar draws for SSH tunnels and file servers, and the folder
+//! rules of the Automations list (#9311).
 //!
 //! The folders behave like connection and automation folders: they nest, keep
 //! the user's sibling order (the order of the stored list) and remember whether

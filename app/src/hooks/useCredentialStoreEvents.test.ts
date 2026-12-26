@@ -41,6 +41,19 @@ vi.mock("@/services/api", () => ({
   getCredentialStoreStatus: vi.fn(() => Promise.resolve({ mode: "none", status: "unlocked" })),
 }));
 
+vi.mock("@/hooks/useServiceNextStep", () => ({
+  startService: vi.fn(() => Promise.resolve()),
+}));
+
+const connectionsView = vi.hoisted(() => ({
+  folders: [] as unknown[],
+  connections: [] as { id: string; name: string; config: { type: string } }[],
+}));
+vi.mock("@/store/connectionsBridge", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/store/connectionsBridge")>()),
+  currentConnectionsView: () => connectionsView,
+}));
+
 vi.mock("@/components/ui", () => ({
   toast: { success: vi.fn(), error: vi.fn(), loading: vi.fn(), dismiss: vi.fn() },
 }));
@@ -56,6 +69,10 @@ import { getRecoveryWarnings } from "@/services/storage";
 import { useAppStore } from "@/store/appStore";
 import { toast } from "@/components/ui";
 import { useCredentialStoreEvents } from "./useCredentialStoreEvents";
+import { startService } from "@/hooks/useServiceNextStep";
+import { unlockWaitingText } from "@/components/UnlockDialog/unlockWaitingText";
+import type { UnlockNeededRequest } from "@/services/events";
+import type { EmbeddedServerConfig } from "@/types/embeddedServer";
 
 const mockedToast = vi.mocked(toast);
 
@@ -76,7 +93,7 @@ describe("useCredentialStoreEvents", () => {
   let lockedHandler: ((auto: boolean) => void) | undefined;
   let unlockedHandler: (() => void) | undefined;
   let statusChangedHandler: ((status: unknown) => void) | undefined;
-  let unlockNeededHandler: (() => void) | undefined;
+  let unlockNeededHandler: ((request: UnlockNeededRequest | null) => void) | undefined;
   let recoveryWarningsHandler: (() => void) | undefined;
   const unlistenLocked = vi.fn();
   const unlistenUnlocked = vi.fn();
@@ -86,6 +103,7 @@ describe("useCredentialStoreEvents", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useAppStore.setState(useAppStore.getInitialState());
+    connectionsView.connections = [{ id: "conn-1", name: "prod-db", config: { type: "ssh" } }];
 
     mockOnLocked.mockImplementation((cb) => {
       lockedHandler = cb as (auto: boolean) => void;
@@ -167,7 +185,7 @@ describe("useCredentialStoreEvents", () => {
     expect(mockedToast.success).not.toHaveBeenCalled();
   });
 
-  it("opens unlock dialog when unlock-needed event fires", async () => {
+  it("opens unlock dialog naming the connection whose read needed it (#9318)", async () => {
     await act(async () => {
       root.render(createElement(HookConsumer));
     });
@@ -175,10 +193,89 @@ describe("useCredentialStoreEvents", () => {
     expect(useAppStore.getState().unlockDialogOpen).toBe(false);
 
     await act(async () => {
-      unlockNeededHandler?.();
+      unlockNeededHandler?.({ ownerId: "conn-1", secret: "password" });
     });
 
     expect(useAppStore.getState().unlockDialogOpen).toBe(true);
+    expect(useAppStore.getState().unlockWaiters).toEqual([
+      // The type's display name comes from the backend's type list, empty here.
+      { name: "prod-db", secret: "password" },
+    ]);
+  });
+
+  it.each([
+    [{ ownerId: "db.example.com", secret: "password" as const }, "password"],
+    [{ ownerId: "agent-graphical:a1:vnc-1", secret: "passphrase" as const }, "passphrase"],
+    [null, "password"],
+  ])(
+    "still opens the dialog with the neutral line for an owner it cannot name: %o (#9318)",
+    async (request, secret) => {
+      await act(async () => {
+        root.render(createElement(HookConsumer));
+      });
+
+      await act(async () => {
+        unlockNeededHandler?.(request);
+      });
+
+      expect(useAppStore.getState().unlockDialogOpen).toBe(true);
+      expect(useAppStore.getState().unlockWaiters).toEqual([{ name: "", secret }]);
+      expect(unlockWaitingText(useAppStore.getState().unlockWaiters)).toBe(
+        `A background task needs a saved ${secret}.`
+      );
+
+      await act(async () => {
+        unlockedHandler?.();
+      });
+      expect(startService).not.toHaveBeenCalled();
+    }
+  );
+
+  it("names a file server whose start needed the unlock and starts it again (#9318)", async () => {
+    useAppStore.setState({
+      embeddedServers: [{ id: "s1", name: "share" } as EmbeddedServerConfig],
+    });
+    await act(async () => {
+      root.render(createElement(HookConsumer));
+    });
+
+    await act(async () => {
+      // An FTP server reads its login and HTTP password: one dialog, one start.
+      unlockNeededHandler?.({ ownerId: "embedded-server:s1:ftp", secret: "password" });
+      unlockNeededHandler?.({ ownerId: "embedded-server:s1:ftp", secret: "password" });
+    });
+
+    expect(useAppStore.getState().unlockDialogOpen).toBe(true);
+    expect(useAppStore.getState().unlockWaiters).toEqual([
+      { name: "share", secret: "password", service: "fileServer" },
+    ]);
+    expect(startService).not.toHaveBeenCalled();
+
+    await act(async () => {
+      unlockedHandler?.();
+    });
+
+    expect(startService).toHaveBeenCalledTimes(1);
+    expect(startService).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "fileServer", id: "s1", name: "share" })
+    );
+  });
+
+  it("does not start the file server again when the dialog is dismissed (#9318)", async () => {
+    useAppStore.setState({
+      embeddedServers: [{ id: "s1", name: "share" } as EmbeddedServerConfig],
+    });
+    await act(async () => {
+      root.render(createElement(HookConsumer));
+    });
+    await act(async () => {
+      unlockNeededHandler?.({ ownerId: "embedded-server:s1:http", secret: "password" });
+    });
+    await act(async () => {
+      useAppStore.getState().setUnlockDialogOpen(false);
+    });
+
+    expect(startService).not.toHaveBeenCalled();
   });
 
   it("closes unlock dialog when unlocked event fires", async () => {
@@ -188,7 +285,7 @@ describe("useCredentialStoreEvents", () => {
 
     // Open it via the unlock-needed event (demand-driven)
     await act(async () => {
-      unlockNeededHandler?.();
+      unlockNeededHandler?.({ ownerId: "conn-1", secret: "password" });
     });
     expect(useAppStore.getState().unlockDialogOpen).toBe(true);
 

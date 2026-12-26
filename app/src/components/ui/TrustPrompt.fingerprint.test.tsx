@@ -32,8 +32,9 @@ const RDP_HEX =
 
 /** The classes a fingerprint value is built from (#6699). */
 const FINGERPRINT_CLASSES = [
-  "ui-trust-prompt__fact-value--mono",
-  "ui-trust-prompt__fact-text",
+  "ui-fingerprint-fact",
+  "ui-fingerprint-fact__value",
+  "ui-fingerprint-fact__text",
   "ui-trust-prompt__fingerprint",
   "ui-trust-prompt__fact-chunk",
   "ui-trust-prompt__fact-group",
@@ -60,8 +61,6 @@ function fact(label: string, value: string, testId: string): TrustFact {
     label,
     value,
     mono: true,
-    copyable: true,
-    glyph: true,
     testId,
     copyTestId: `${testId}-copy`,
     glyphTestId: `${testId}-glyph`,

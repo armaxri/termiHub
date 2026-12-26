@@ -167,9 +167,7 @@ export function SshHostKeyPrompt() {
             detail: key.key_type ?? undefined,
             detailTestId: `${testId}-type`,
             mono: true,
-            copyable: true,
             copyNoun: "previously trusted fingerprint",
-            glyph: true,
             glyphTestId: `${testId}-glyph`,
             testId,
             copyTestId: `${testId}-copy`,
@@ -187,10 +185,8 @@ export function SshHostKeyPrompt() {
             : {}),
           // The block glyph on first contact too (#6699), so the key looks the
           // same the next time it is shown — and different if it changed.
-          glyph: true,
           glyphTestId: "ssh-hostkey-fingerprint-glyph",
           mono: true,
-          copyable: true,
           testId: "ssh-hostkey-fingerprint",
           copyTestId: "ssh-hostkey-fingerprint-copy",
         },

@@ -419,6 +419,11 @@ for (const viewport of VIEWPORTS) {
         expect(r.inside, `${r.id} inside the dialog`).toBe(true);
         expect(r.scrolls, `${r.id} not cut`).toBe(false);
       }
+      // The same glyph and copy as the changed-key prompt one step before (#9320).
+      for (const id of ["ssh-known-hosts-replace-old", "ssh-known-hosts-replace-new"]) {
+        await expect(page.locator(`[data-testid=${id}-glyph]`)).toBeVisible();
+        await expect(page.locator(`[data-testid=${id}-copy]`)).toBeVisible();
+      }
       await shoot(page, "ssh-known-hosts-replace", "ssh-known-hosts-replace-confirm", size);
     });
 

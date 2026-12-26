@@ -7,7 +7,8 @@
  * light, audited for layout, with the text above the fields kept clear of the
  * first field label (#7910). #8843 quotes the server's text under "The server
  * says:" and adds a third state: a rejected code asked again, for a named
- * connection, with another prompt waiting.
+ * connection, with another prompt waiting. #9316: in every empty state
+ * Continue is off and the footer says why.
  *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts sshKeyboardInteractive --workers=1`.
  * The shots land in `test-results/screens/ssh-keyboard-interactive/`, named
@@ -99,6 +100,14 @@ async function expectTextClearOfFirstLabel(page: Page, above: string): Promise<v
   expect(gap.space).toBeGreaterThanOrEqual(gap.token - 0.5);
 }
 
+/** #9316: with an empty answer, Continue is off and the footer says why. */
+async function expectContinueOff(page: Page): Promise<void> {
+  await expect(page.locator(id("kbd-interactive-submit"))).toHaveAttribute("aria-disabled", "true");
+  await expect(page.locator(id("kbd-interactive-submit-reason"))).toHaveText(
+    "Answer every field to continue."
+  );
+}
+
 /** Raise the prompt as the backend does, and wait for the dialog. */
 async function raise(page: Page, payload: SshKeyboardInteractivePromptPayload): Promise<void> {
   await page.evaluate((p) => window.__visual.emit("ssh-keyboard-interactive-prompt", p), payload);
@@ -121,6 +130,7 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(code).toBeFocused();
         await expect(page.locator(id("kbd-interactive-input-1"))).toHaveCount(0);
         await expectTextClearOfFirstLabel(page, "kbd-interactive-target");
+        await expectContinueOff(page);
         await restPointer(page);
         await CAPTURES.shoot(page, "otp", win, theme, DIALOG);
       });
@@ -145,6 +155,7 @@ for (const win of CAPTURE_WINDOWS) {
           "password"
         );
         await expectTextClearOfFirstLabel(page, "kbd-interactive-server");
+        await expectContinueOff(page);
         await restPointer(page);
         await CAPTURES.shoot(page, "password-and-code", win, theme, DIALOG);
       });
@@ -173,6 +184,7 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(page.locator(id("kbd-interactive-queue"))).toHaveText("1 more prompt waiting");
         await expect(page.locator(id("kbd-interactive-input-0"))).toHaveValue("");
         await expectTextClearOfFirstLabel(page, "kbd-interactive-queue");
+        await expectContinueOff(page);
         await restPointer(page);
         await CAPTURES.shoot(page, "retry", win, theme, DIALOG);
       });

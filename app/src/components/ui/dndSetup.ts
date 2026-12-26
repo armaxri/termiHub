@@ -33,8 +33,13 @@ export const DND_KEYBOARD_ROUTE = {
   menu: "To move it from the keyboard, open its menu with Shift+F10.",
   /** A file in the transfer view: F5 copies the selection to the other pane. */
   transferCopy: "To copy it to the other pane from the keyboard, press F5.",
-  /** An automation step: the arrow keys on its handle move it. */
-  stepArrows: "Press the Up or Down arrow key to move the step.",
+  /**
+   * An automation step (#9306): the move keys on its handle, and its menu's
+   * moves into and out of a condition or loop.
+   */
+  stepKeys:
+    "To move it from the keyboard, press Ctrl or Cmd with Shift and an arrow key, or open " +
+    "its … menu.",
 } as const;
 
 /** The description of a draggable in a context that registers the keyboard sensor. */

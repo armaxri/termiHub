@@ -277,6 +277,12 @@ pub struct DnsResult {
     pub records: Vec<DnsRecord>,
     #[cfg_attr(test, ts(type = "number"))]
     pub query_ms: u64,
+    /// The name actually asked when it differs from the input: the reverse
+    /// `in-addr.arpa` / `ip6.arpa` name of a PTR lookup on an IP address
+    /// (#9343). `None` when the input was asked as typed.
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional = nullable))]
+    pub query_name: Option<String>,
 }
 
 // ── Traceroute ───────────────────────────────────────────────────────────────

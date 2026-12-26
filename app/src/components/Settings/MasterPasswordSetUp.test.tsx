@@ -53,6 +53,11 @@ describe("MasterPasswordSetUp (#9017)", () => {
     expect(load).toHaveBeenCalled();
   });
 
+  it("rates the new master password with the shared strength meter (#9317)", async () => {
+    await act(async () => setInputValue("master-password-set-up-input", "Password1"));
+    expect(q("master-password-set-up-strength")?.dataset.strength).toBe("weak");
+  });
+
   it("refuses mismatched passwords without calling the backend", async () => {
     await act(async () => {
       setInputValue("master-password-set-up-input", "newpass123");
