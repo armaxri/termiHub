@@ -3,8 +3,8 @@ import type { SearchHit } from "@/utils/searchHighlight";
 import {
   ArrowRightLeft,
   Copy,
-  ExternalLink,
   FolderOpen,
+  Globe,
   KeyRound,
   Link,
   LockOpen,
@@ -117,7 +117,8 @@ const ICONS: Record<ServiceActionId, LucideIcon> = {
   stopWaiting: StopIcon,
   retry: MEANING_ICONS.retry,
   copyAddress: Copy,
-  openInBrowser: ExternalLink,
+  // Its subject, the web page; the trailing mark says it leaves termiHub (#9137).
+  openInBrowser: Globe,
   activity: MEANING_ICONS.serviceActivity,
   edit: Pencil,
   restart: RotateCcw,

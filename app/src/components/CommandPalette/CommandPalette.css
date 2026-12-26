@@ -115,6 +115,13 @@
   text-overflow: ellipsis;
 }
 
+/* The shared "opens in your browser" mark after a command's name (#9137),
+   spaced and centred as on a menu row. */
+.command-palette__label .ui-external-mark {
+  align-self: center;
+  margin-left: var(--spacing-xs);
+}
+
 /* The name of a row with a description: the tooltip's trigger, laid out as
    the label's own content, so it cuts the same way (#9091). */
 .command-palette__name {
