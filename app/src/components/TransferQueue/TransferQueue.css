@@ -141,6 +141,13 @@
   grid-template-columns: subgrid;
 }
 
+/* A folder copy's file list (#9133) does too, so its rows line up with every other. */
+.transfer-queue__files {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+
 .transfer-row {
   display: grid;
   align-items: center;
@@ -583,4 +590,25 @@
 
 .status-bar__item .transfer-summary__failed {
   color: inherit;
+}
+
+/*
+ * A folder copy's row (#9133): its name leads with the disclosure of its
+ * files and the folder glyph. The file rows beneath it are indented by the
+ * width of that lead, so their names start under the folder's name.
+ */
+.transfer-row--folder .transfer-row__name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xxs);
+}
+
+.transfer-row__disclosure,
+.transfer-row__folder-icon {
+  flex: none;
+  color: var(--text-secondary);
+}
+
+.transfer-queue__item--file .transfer-row__name {
+  padding-left: var(--spacing-xl);
 }
