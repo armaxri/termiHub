@@ -217,9 +217,15 @@ export function ServicesSidebar() {
   // more run (#6117, #7875).
   // A hop is named after its parent, as the Quit dialog names it (#8789).
   const standaloneNames = standaloneServiceNames(entries);
+  // A hop draws the link in its row, as in the Quit dialog (#9040).
+  const hops = new Set(entries.flatMap(({ model, parentId }) => (parentId ? [model.id] : [])));
   const stopAll = (): void | Promise<void> =>
     lifecycle.requestStopAll(
-      stoppable.map((model) => ({ ...model, name: standaloneNames.get(model.id) ?? model.name })),
+      stoppable.map((model) => ({
+        ...model,
+        name: standaloneNames.get(model.id) ?? model.name,
+        hop: hops.has(model.id),
+      })),
       () =>
         Promise.all(
           stoppable.map(({ kind, id }) =>
