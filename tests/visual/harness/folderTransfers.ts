@@ -1,0 +1,71 @@
+/**
+ * A folder copy in the Transfers panel for the visual checks (#9133): an
+ * upload of `site/` that has landed some files, runs one, waits with others
+ * and failed one, beside a file copied on its own. A plain module, so the
+ * browser mock and the Node spec share it.
+ */
+
+const STAMP = 1_790_000_000_000;
+const GROUP = { id: "visual-folder-site", name: "site", destination: "/srv/www/site" };
+
+/** One file of the folder copy. */
+function file(name: string, fields: Record<string, unknown>): [string, unknown] {
+  const id = `visual-folder-${name}`;
+  return [
+    id,
+    {
+      id,
+      sessionId: "visual-sftp-1",
+      direction: "upload",
+      name,
+      path: `/srv/www/site/${name}`,
+      transferred: 0,
+      totalBytes: 2_000_000,
+      percent: 0,
+      speedBytesPerSec: null,
+      etaSeconds: null,
+      group: GROUP,
+      updatedAt: STAMP,
+      ...fields,
+    },
+  ];
+}
+
+/** Rows by transfer id, in the `transfers` region's `queue` shape. */
+export const FOLDER_TRANSFERS: Record<string, unknown> = Object.fromEntries([
+  file("index.html", { state: "completed", transferred: 2_000_000, percent: 100 }),
+  file("about.html", { state: "completed", transferred: 2_000_000, percent: 100 }),
+  file("config.yml", {
+    state: "failed",
+    transferred: 0,
+    error: "Permission denied (os error 13)",
+    errorCode: "permission_denied",
+    errorSide: "remote",
+    updatedAt: STAMP + 1,
+  }),
+  file("app.js", {
+    state: "active",
+    transferred: 800_000,
+    percent: 40,
+    speedBytesPerSec: 400_000,
+    etaSeconds: 3,
+  }),
+  file("styles.css", { state: "queued" }),
+  [
+    "visual-folder-solo",
+    {
+      id: "visual-folder-solo",
+      sessionId: "visual-sftp-1",
+      direction: "download",
+      name: "backup.tar.gz",
+      path: "/var/backups/backup.tar.gz",
+      state: "active",
+      transferred: 10_000_000,
+      totalBytes: 40_000_000,
+      percent: 25,
+      speedBytesPerSec: 1_000_000,
+      etaSeconds: 30,
+      updatedAt: STAMP,
+    },
+  ],
+]);
