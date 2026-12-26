@@ -112,6 +112,17 @@ describe("Tab — Broadcast rows (#9116)", () => {
     expect(currentBroadcastView().targetTabIds).not.toContain("t3");
   });
 
+  it("a Remove under All makes the scope Custom, so opening a tab does not undo it (#9165)", () => {
+    useAppStore.getState().startBroadcast("all", "src", ["src", "t2", "t3"]);
+    openTabMenu("t3");
+    act(() => item("tab-context-broadcast-remove")!.click());
+    expect(currentBroadcastView().scope).toBe("custom");
+    useAppStore
+      .getState()
+      .addTab("Terminal", "local", { type: "local", config: {} }, { panelId: "leaf-1" });
+    expect(currentBroadcastView().targetTabIds).not.toContain("t3");
+  });
+
   it("offers the source only Stop broadcast, which stops it", () => {
     useAppStore.getState().startBroadcast("all", "src", ["src", "t2"]);
     openTabMenu("src");

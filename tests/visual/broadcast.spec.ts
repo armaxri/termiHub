@@ -231,6 +231,9 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(
           menu.locator('[data-testid^="broadcast-status-target-"]').first()
         ).toHaveAttribute("data-role", "source");
+        await expect(menu.locator(id("broadcast-status-scope"))).toHaveText(
+          "Scope: All terminals in this tab group"
+        );
         await expect(menu).toContainText("Typing here");
         await expect(menu).toContainText("Not connected: input is not sent");
         await restPointer(page);

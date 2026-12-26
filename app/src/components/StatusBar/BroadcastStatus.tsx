@@ -2,7 +2,7 @@ import { Radio } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { useBroadcastRoles, type BroadcastRolesView } from "@/store/useBroadcastRoles";
 import { BroadcastTargetRow } from "@/components/Terminal/BroadcastTargetRow";
-import { broadcastPill, broadcastTypeLabel } from "@/utils/broadcastRole";
+import { broadcastPill, broadcastScopeLabel, broadcastTypeLabel } from "@/utils/broadcastRole";
 import { getAllTabsAcrossGroupTrees } from "@/store/layoutSelectors";
 import { MenuItem, MenuLabel, MenuSeparator } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -42,7 +42,8 @@ function BroadcastTargetRows({ roles }: { roles: BroadcastRolesView }) {
  * broadcast roles (#9114): `Broadcast (N terminals)` when every member is
  * connected, `Broadcast (2/4 connected)` in the warning tone when some are not
  * (the fan-out skips them), and `Broadcast (0/N connected)` in the error tone
- * when none is. Clicking it opens a menu (#8716) that lists the members, the
+ * when none is. Clicking it opens a menu (#8716) that names the scope (Custom
+ * once a member was added or removed by hand, #9165), lists the members, the
  * source first, and offers "Stop broadcast"; a click alone never ends the
  * broadcast.
  *
@@ -77,6 +78,9 @@ export function BroadcastStatus() {
         </>
       }
     >
+      <MenuLabel className="ui-menu__label--note" data-testid="broadcast-status-scope">
+        {broadcastScopeLabel(roles.scope)}
+      </MenuLabel>
       <MenuLabel>Sending typed input to</MenuLabel>
       <BroadcastTargetRows roles={roles} />
       <MenuSeparator />
