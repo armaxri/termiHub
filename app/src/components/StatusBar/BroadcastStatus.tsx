@@ -2,7 +2,7 @@ import { Radio } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { useBroadcastRoles, type BroadcastRolesView } from "@/store/useBroadcastRoles";
 import { BroadcastTargetRow } from "@/components/Terminal/BroadcastTargetRow";
-import { broadcastPill } from "@/utils/broadcastRole";
+import { broadcastPill, broadcastTypeLabel } from "@/utils/broadcastRole";
 import { getAllTabsAcrossGroupTrees } from "@/store/layoutSelectors";
 import { MenuItem, MenuLabel, MenuSeparator } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -26,6 +26,7 @@ function BroadcastTargetRows({ roles }: { roles: BroadcastRolesView }) {
           key={tab.id}
           tabId={tab.id}
           title={tab.title}
+          typeLabel={broadcastTypeLabel(tab.connectionType)}
           cue={roles.cueOf(tab.id)}
           onSelect={() => setActiveTab(tab.id, tab.panelId)}
         />

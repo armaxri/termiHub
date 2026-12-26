@@ -10,6 +10,7 @@
  */
 
 import { t, tf } from "@/i18n/catalog";
+import type { ConnectionType } from "@/types/terminal";
 
 /**
  * A tab's part in the active broadcast:
@@ -143,4 +144,46 @@ export function broadcastPill(reach: BroadcastReach): BroadcastPill {
     tooltip: t("broadcast.pill.allTooltip"),
     tone: "ok",
   };
+}
+
+/**
+ * The one broadcast count of the scope dialog (#9116): connected receivers,
+ * the source included, as the scope options and the Start button show it,
+ * "(3)", plus "+1 not connected" when members would be skipped.
+ */
+export function broadcastScopeCount(reach: BroadcastReach): string {
+  const offline = reach.total - reach.connected;
+  return offline > 0
+    ? tf("broadcast.scope.countOffline", { connected: reach.connected, offline })
+    : tf("broadcast.scope.count", { connected: reach.connected });
+}
+
+/** What a scope would reach if started now: `members` plus the source, from the connected set. */
+export function previewBroadcastRoles(
+  sourceTabId: string | null,
+  members: Iterable<string>,
+  connectedTabIds: ReadonlySet<string>
+): BroadcastRoleState {
+  return {
+    active: sourceTabId !== null,
+    sourceTabId,
+    targetTabIds: new Set(members),
+    connectedTabIds,
+  };
+}
+
+/** Short, human-readable label for a terminal's connection type (SSH/local/…). */
+const TYPE_LABELS: Record<string, string> = {
+  ssh: "SSH",
+  local: "local",
+  serial: "serial",
+  telnet: "telnet",
+  docker: "docker",
+  remote: "remote",
+  "remote-session": "remote",
+};
+
+/** A broadcast member row's connection type (#9116): "SSH", "local", … */
+export function broadcastTypeLabel(type: ConnectionType): string {
+  return TYPE_LABELS[type] ?? String(type);
 }

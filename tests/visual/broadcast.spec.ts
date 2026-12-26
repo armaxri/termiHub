@@ -12,6 +12,15 @@
  *   status-bar pill reads "Broadcast (3/4 connected)"; its menu lists the
  *   source first.
  *
+ *
+ * #9116: the scope dialog says who receives input for every scope. Four
+ * shells, router-3 in a second panel and router-4 not connected, the dialog
+ * opened from router-1:
+ * - "All terminals in this tab group (3, +1 not connected)": every member
+ *   listed, the source first ("Typing here"), router-4 muted;
+ * - "All in this panel": only router-1's panel;
+ * - "Custom selection…": the check-box rows show each terminal's state.
+ *
  * Each at the default and the minimum window, in dark and light, audited for
  * layout. The `broadcast` region is folded by the mock backend.
  *
@@ -39,6 +48,12 @@ const STATES = {
     "Broadcast runs from router-1 and router-3 is shown: is it clear that typing here reaches only this terminal, and how to broadcast from here?",
   "target-disconnected":
     "One of four broadcast terminals is not connected: can you tell which one misses the input, and that the broadcast reaches only 3 of 4?",
+  "scope-all":
+    "Starting a broadcast to the whole tab group with one terminal not connected: can you tell who will receive your typing, and that one will not?",
+  "scope-panel":
+    "Starting a broadcast to this panel only: can you tell which terminals that covers?",
+  "scope-custom":
+    "Picking terminals by hand: can you tell which ones are connected before you tick them?",
 } as const;
 
 const CAPTURES = new CaptureSet<keyof typeof STATES>("broadcast", STATES);
@@ -87,6 +102,67 @@ async function startBroadcast(page: Page, theme: string): Promise<string[]> {
     "source"
   );
   return ids;
+}
+
+/** The not-connected session of a failed tab, as the session region reports it. */
+const FAILED = {
+  status: "failed",
+  error: "timed out",
+  reconnect: { phase: "idle", attempt: 0, delayMs: 0 },
+};
+
+/**
+ * Open router-1..router-2 in one panel, router-3 in a second panel and
+ * router-4 back in the first, not connected; then open the scope dialog from
+ * router-1. Returns the tab ids.
+ */
+async function openScopeDialog(page: Page, theme: string): Promise<string[]> {
+  await boot(page, { terminal: true }, theme);
+  const ids = await page.evaluate(() => {
+    const s = () => window.__visual.store.getState();
+    const local = { type: "local", config: {} };
+    const add = (title: string) =>
+      s().addTab(title, "local", local, { contentType: "terminal" }) as string;
+    const first = add("router-1");
+    const second = add("router-2");
+    s().splitPanel("horizontal");
+    const third = add("router-3");
+    return [first, second, third];
+  });
+  // router-4 joins router-1's panel: show router-1 first so it opens there.
+  await showTab(page, ids[0]);
+  const fourth = await page.evaluate(
+    () =>
+      window.__visual.store.getState().addTab(
+        "router-4",
+        "local",
+        { type: "local", config: {} },
+        {
+          contentType: "terminal",
+        }
+      ) as string
+  );
+  ids.push(fourth);
+  await page.evaluate(({ tab, failed }) => window.__visual.setSessions({ [tab]: failed }), {
+    tab: fourth,
+    failed: FAILED,
+  });
+  await showTab(page, ids[0]);
+  await page.evaluate(
+    (source) =>
+      window.dispatchEvent(
+        new CustomEvent("termihub:open-broadcast-scope", { detail: { sourceTabId: source } })
+      ),
+    ids[0]
+  );
+  await expect(page.locator(id("broadcast-scope-dialog"))).toBeVisible();
+  return ids;
+}
+
+/** Choose a scope in the dialog's select by its label. */
+async function pickScope(page: Page, label: RegExp): Promise<void> {
+  await page.locator(id("broadcast-scope-select")).click();
+  await page.getByRole("option", { name: label }).click();
 }
 
 for (const win of CAPTURE_WINDOWS) {
@@ -159,6 +235,44 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(menu).toContainText("Not connected: input is not sent");
         await restPointer(page);
         await CAPTURES.shoot(page, "target-disconnected", win, theme, "body", BY_DESIGN);
+      });
+
+      test("the scope dialog lists every receiver of the tab group (#9116)", async ({ page }) => {
+        const ids = await openScopeDialog(page, theme);
+        const select = page.locator(id("broadcast-scope-select"));
+        await expect(select).toHaveText("All terminals in this tab group (3, +1 not connected)");
+        const rows = page.locator(id("broadcast-scope-members")).locator("li");
+        await expect(rows).toHaveCount(4);
+        await expect(rows.first()).toHaveAttribute("data-role", "source");
+        await expect(rows.first()).toContainText("Typing here");
+        await expect(page.locator(id(`broadcast-scope-target-${ids[3]}`))).toHaveAttribute(
+          "data-connected",
+          "false"
+        );
+        await expect(page.locator(id("broadcast-scope-confirm"))).toHaveText("Start broadcast (3)");
+        await restPointer(page);
+        await CAPTURES.shoot(page, "scope-all", win, theme, "body", BY_DESIGN);
+      });
+
+      test("the panel scope lists only the source's panel (#9116)", async ({ page }) => {
+        const ids = await openScopeDialog(page, theme);
+        await pickScope(page, /^All in this panel/);
+        const rows = page.locator(id("broadcast-scope-members")).locator("li");
+        await expect(rows).toHaveCount(3);
+        await expect(page.locator(id(`broadcast-scope-target-${ids[2]}`))).toHaveCount(0);
+        await expect(page.locator(id("broadcast-scope-confirm"))).toHaveText("Start broadcast (2)");
+        await restPointer(page);
+        await CAPTURES.shoot(page, "scope-panel", win, theme, "body", BY_DESIGN);
+      });
+
+      test("the custom picker shows each terminal's state (#9116)", async ({ page }) => {
+        const ids = await openScopeDialog(page, theme);
+        await pickScope(page, /^Custom selection/);
+        await expect(page.locator(id(`broadcast-scope-target-${ids[3]}`))).toContainText(
+          "Not connected"
+        );
+        await restPointer(page);
+        await CAPTURES.shoot(page, "scope-custom", win, theme, "body", BY_DESIGN);
       });
     });
   }

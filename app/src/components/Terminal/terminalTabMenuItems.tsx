@@ -15,7 +15,6 @@ import {
 } from "lucide-react";
 import {
   MenuCheckboxItem,
-  MenuItem,
   MenuSeparator,
   MenuSub,
   MenuSubContent,
@@ -37,6 +36,7 @@ import {
   TabManagementTop,
   type TabManagementActions,
 } from "./TabManagementMenu";
+import { TabMenuItemRow } from "./TabMenuItemRow";
 
 /**
  * The one item list of a terminal tab's menus (#7928). The tab's right-click
@@ -172,6 +172,14 @@ export interface TerminalTabMenuInput extends Pick<
   onStopAutomation?: () => void;
   /** Run an automation into this terminal (#7159); omitted while one runs. */
   onRunAutomation?: () => void;
+  /**
+   * The terminal's Broadcast rows (#9116), `<TerminalBroadcastMenuItems>`:
+   * "Broadcast input…" while none runs, else "Add to / Remove from broadcast"
+   * and "Stop broadcast". Omitted for a tab that is not a terminal. Passed in,
+   * as the move items are, because the rows read the store, which this list
+   * must not import.
+   */
+  broadcastSection?: ReactNode;
   onSave?: () => void;
   onOpenInEditor?: () => void;
   onCopyAll?: () => void;
@@ -306,10 +314,14 @@ export function terminalTabMenuItems(input: TerminalTabMenuInput): TabMenuEntry[
       onSelect: input.onRunAutomation,
     });
   }
+  if (input.broadcastSection) {
+    entries.push({ kind: "node", key: "broadcast", node: input.broadcastSection });
+  }
   // End session only while there is a live session; an ended one offers the
-  // session action above instead.
+  // session action above instead. It closes the group of what runs in the
+  // tab rather than a group of its own, so the menus still fit the minimum
+  // window whole with the Broadcast row (#9116).
   if (input.onEndSession && !sessionAction) {
-    sep();
     entries.push({
       kind: "item",
       testId: "tab-context-disconnect",
@@ -403,9 +415,9 @@ export function terminalTabMenuItems(input: TerminalTabMenuInput): TabMenuEntry[
     entries.push({ kind: "node", key: "focus-window", node: input.focusWindowItem });
   }
 
+  // Close tab shares the tab-management group with Set color… (#9116).
   if (input.onClose) {
     const onClose = input.onClose;
-    sep();
     entries.push({
       kind: "node",
       key: "close",
@@ -472,21 +484,6 @@ function textSizeSubmenu(
       };
     }),
   };
-}
-
-/** One item row of a tab menu or of one of its submenus. */
-function TabMenuItemRow({ entry }: { entry: TabMenuItemEntry }) {
-  const Icon = entry.icon;
-  return (
-    <MenuItem
-      shortcut={entry.shortcut ?? undefined}
-      disabled={entry.disabled}
-      onSelect={() => entry.onSelect()}
-      data-testid={entry.testId}
-    >
-      <Icon size={ICON_SIZE.sm} /> {entry.label}
-    </MenuItem>
-  );
 }
 
 /** Drop leading, trailing and doubled separators. */

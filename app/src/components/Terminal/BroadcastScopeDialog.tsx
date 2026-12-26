@@ -10,21 +10,35 @@ import {
   toast,
   type PickNoun,
 } from "@/components/ui";
-import { useAppStore, resolveBroadcastTargetTabIds } from "@/store/appStore";
+import {
+  useAppStore,
+  filterConnectedTerminalTabIds,
+  resolveBroadcastTargetTabIds,
+} from "@/store/appStore";
 import {
   useActiveTabGroupId,
   useLayoutRenderTree,
   useLayoutTabGroups,
 } from "@/store/layoutSelectors";
 import { useProjectedBroadcast } from "@/store/useProjectedBroadcast";
+import { useProjectedSessionLifecycleMaps } from "@/store/useSessionLifecycle";
 import { deleteBroadcastGroup, useBroadcastGroups } from "@/store/broadcastGroups";
 import { groupableConnectionIds, resolveBroadcastGroup } from "@/utils/broadcastGroups";
 import { BroadcastGroupSaveRow } from "./BroadcastGroupSaveRow";
 import { getAllLeaves } from "@/utils/panelTree";
-import type { BroadcastScope, ConnectionType, TerminalTab } from "@/types/terminal";
+import type { BroadcastScope, TerminalTab } from "@/types/terminal";
 import "./BroadcastScopeDialog.css";
-import { CutName } from "@/components/ui/TruncatedText";
 import { quoteName } from "@/utils/joinWords";
+import { tf } from "@/i18n/catalog";
+import {
+  broadcastReach,
+  broadcastRoleOf,
+  broadcastScopeCount,
+  broadcastTypeLabel as typeLabel,
+  previewBroadcastRoles,
+  type BroadcastCue,
+} from "@/utils/broadcastRole";
+import { BroadcastTargetRow } from "./BroadcastTargetRow";
 
 export interface BroadcastScopeDialogProps {
   /** Whether the dialog is open. */
@@ -38,21 +52,6 @@ export interface BroadcastScopeDialogProps {
   sourceTabId: string | null;
 }
 
-/** Short, human-readable label for a terminal's connection type (SSH/local/…). */
-const TYPE_LABELS: Record<string, string> = {
-  ssh: "SSH",
-  local: "local",
-  serial: "serial",
-  telnet: "telnet",
-  docker: "docker",
-  remote: "remote",
-  "remote-session": "remote",
-};
-
-function typeLabel(type: ConnectionType): string {
-  return TYPE_LABELS[type] ?? String(type);
-}
-
 /** The noun of the custom picker's count line: "2 of 3 terminals selected". */
 const TERMINAL_NOUN: PickNoun = { one: "terminal", many: "terminals" };
 
@@ -61,9 +60,13 @@ const GROUP_PREFIX = "group:";
 
 /**
  * Scope-selection flow shown when the user clicks the broadcast toolbar toggle
- * (#1956). Presents the three scopes — **All terminals**, **All in current
- * panel**, **Custom selection** — each with a live target count; picking
- * "Custom" reveals a per-terminal checkbox picker under the shared
+ * (#1956). Presents the scopes — **All terminals in this tab group**, **All in
+ * this panel**, **Custom selection** — each with one count (#9116): the
+ * connected receivers, the source included, the same number the Start button
+ * shows, plus "+N not connected" when members would be skipped. Every scope
+ * lists who receives input below the select, with the shared
+ * `BroadcastTargetRow` (role, type, connection state), the source first;
+ * picking "Custom" makes those rows a checkbox picker under the shared
  * `PickAllHeader` (#8596).
  * Non-terminal tabs (editors, SFTP) never appear. On confirm it resolves the
  * chosen scope to a concrete target set, starts broadcast, and persists the
@@ -117,6 +120,32 @@ export function BroadcastScopeDialog({
     [rootPanel]
   );
 
+  // Every tab of the window's tab groups: a scope resolves in the source's own
+  // group (#1980), which need not be the active one.
+  const allTabs = useMemo<TerminalTab[]>(
+    () =>
+      tabGroups
+        .map((g) => (g.id === activeTabGroupId ? rootPanel : g.rootPanel))
+        .flatMap((tree) => getAllLeaves(tree))
+        .flatMap((leaf) => leaf.tabs),
+    [tabGroups, activeTabGroupId, rootPanel]
+  );
+
+  // The tabs that would receive input now, from the fan-out's own filter
+  // (#9116), so the dialog counts exactly what a started broadcast reaches.
+  // The lifecycle subscription re-renders when one drops or reconnects.
+  useProjectedSessionLifecycleMaps();
+  const connectedKey = useAppStore((s) =>
+    filterConnectedTerminalTabIds(
+      s,
+      allTabs.map((tab) => tab.id)
+    ).join("\n")
+  );
+  const connectedTabIds = useMemo(
+    () => new Set(connectedKey ? connectedKey.split("\n") : []),
+    [connectedKey]
+  );
+
   // Reset to the remembered scope and pre-select every terminal each time the
   // dialog opens, so Custom starts as "everything" and Start is immediately
   // actionable.
@@ -127,28 +156,32 @@ export function BroadcastScopeDialog({
     }
   }, [open, lastBroadcastScope, terminalTabs]);
 
-  const allCount = useMemo(
-    () => (sourceTabId ? resolveBroadcastTargetTabIds(resolveState, "all", sourceTabId).length : 0),
-    [resolveState, sourceTabId]
-  );
-  const panelCount = useMemo(
-    () =>
-      sourceTabId ? resolveBroadcastTargetTabIds(resolveState, "panel", sourceTabId).length : 0,
-    [resolveState, sourceTabId]
+  // One count for every option and the Start button (#9116): the connected
+  // receivers of that scope, the source included.
+  const countOf = useMemo(
+    () => (members: string[]) =>
+      broadcastScopeCount(
+        broadcastReach(previewBroadcastRoles(sourceTabId, members, connectedTabIds))
+      ),
+    [sourceTabId, connectedTabIds]
   );
 
-  const scopeOptions = useMemo(
-    () => [
-      { value: "all", label: `All terminals (${allCount})` },
-      { value: "panel", label: `All in current panel (${panelCount})` },
+  const scopeOptions = useMemo(() => {
+    const scoped = (s: BroadcastScope) =>
+      sourceTabId ? resolveBroadcastTargetTabIds(resolveState, s, sourceTabId) : [];
+    return [
+      { value: "all", label: tf("broadcast.scope.all", { count: countOf(scoped("all")) }) },
+      { value: "panel", label: tf("broadcast.scope.panel", { count: countOf(scoped("panel")) }) },
       { value: "custom", label: "Custom selection…" },
       ...groups.map((g) => ({
         value: `${GROUP_PREFIX}${g.id}`,
-        label: `Group ${quoteName(g.name)} (${resolveBroadcastGroup(terminalTabs, g).tabIds.length} open)`,
+        label: tf("broadcast.scope.group", {
+          name: quoteName(g.name),
+          count: countOf(resolveBroadcastGroup(terminalTabs, g).tabIds),
+        }),
       })),
-    ],
-    [allCount, panelCount, groups, terminalTabs]
-  );
+    ];
+  }, [countOf, groups, terminalTabs, resolveState, sourceTabId]);
 
   const groupResolution = useMemo(
     () => (selectedGroup ? resolveBroadcastGroup(terminalTabs, selectedGroup) : null),
@@ -180,7 +213,35 @@ export function BroadcastScopeDialog({
     () => groupableConnectionIds(terminalTabs, customSelected),
     [terminalTabs, customSelected]
   );
-  const titleOf = (tabId: string) => terminalTabs.find((t) => t.id === tabId)?.title ?? tabId;
+  const tabOf = (tabId: string) => allTabs.find((tab) => tab.id === tabId);
+  const titleOf = (tabId: string) => tabOf(tabId)?.title ?? tabId;
+
+  // What the chosen scope reaches if started now: each row's role and the count.
+  const preview = previewBroadcastRoles(sourceTabId, resolvedTargets, connectedTabIds);
+  const reach = broadcastReach(preview);
+  const sourceTitle = sourceTabId ? titleOf(sourceTabId) : "";
+  const cueOf = (tabId: string): BroadcastCue => ({
+    role: broadcastRoleOf(tabId, preview),
+    sourceTitle,
+    reach,
+  });
+  // The resolved list: the source first, then every member.
+  const memberIds = sourceTabId
+    ? [sourceTabId, ...resolvedTargets.filter((id) => id !== sourceTabId)]
+    : resolvedTargets;
+  const memberRow = (tabId: string) => {
+    const tab = tabOf(tabId);
+    return (
+      <BroadcastTargetRow
+        key={tabId}
+        tabId={tabId}
+        title={tab?.title ?? tabId}
+        typeLabel={tab ? typeLabel(tab.connectionType) : undefined}
+        cue={cueOf(tabId)}
+        connected={connectedTabIds.has(tabId)}
+      />
+    );
+  };
 
   const canStart = sourceTabId !== null && resolvedTargets.length > 0;
 
@@ -237,7 +298,7 @@ export function BroadcastScopeDialog({
             disabled={!canStart}
             data-testid="broadcast-scope-confirm"
           >
-            {`Start broadcast (${resolvedTargets.length + (sourceTabId && !resolvedTargets.includes(sourceTabId) ? 1 : 0)})`}
+            {tf("broadcast.scope.start", { connected: reach.connected })}
           </Button>
         </>
       }
@@ -252,19 +313,21 @@ export function BroadcastScopeDialog({
         />
       </Field>
 
+      {(scope === "all" || scope === "panel") && !isGroupScope && (
+        <div className="broadcast-scope-dialog__custom" data-testid="broadcast-scope-summary">
+          <ul className="broadcast-scope-dialog__list" data-testid="broadcast-scope-members">
+            {memberIds.map(memberRow)}
+          </ul>
+        </div>
+      )}
+
       {selectedGroup && groupResolution && (
         <div className="broadcast-scope-dialog__custom" data-testid="broadcast-group-summary">
           {groupResolution.tabIds.length === 0 ? (
             <EmptyState title="None of this group's connections are open in this tab group." />
           ) : (
             <ul className="broadcast-scope-dialog__list" data-testid="broadcast-group-members">
-              {groupResolution.tabIds.map((tabId) => (
-                <li key={tabId} className="broadcast-scope-dialog__row">
-                  <span className="broadcast-scope-dialog__row-title">
-                    <CutName text={titleOf(tabId)} tooltip />
-                  </span>
-                </li>
-              ))}
+              {memberIds.map(memberRow)}
             </ul>
           )}
           {groupResolution.missingConnectionIds.length > 0 && (
@@ -308,22 +371,23 @@ export function BroadcastScopeDialog({
               {terminalTabs.map((tab) => {
                 const rowId = `broadcast-target-${tab.id}`;
                 return (
-                  <li key={tab.id} className="broadcast-scope-dialog__row">
-                    <Checkbox
-                      id={rowId}
-                      checked={customSelected.has(tab.id)}
-                      onCheckedChange={(checked) => toggleCustom(tab.id, checked)}
-                      data-testid={`broadcast-target-${tab.id}`}
-                    />
-                    <label htmlFor={rowId} className="broadcast-scope-dialog__row-label">
-                      <span className="broadcast-scope-dialog__row-title">
-                        <CutName text={tab.title} tooltip />
-                      </span>
-                      <span className="broadcast-scope-dialog__row-type">
-                        {typeLabel(tab.connectionType)}
-                      </span>
-                    </label>
-                  </li>
+                  <BroadcastTargetRow
+                    key={tab.id}
+                    tabId={tab.id}
+                    title={tab.title}
+                    typeLabel={typeLabel(tab.connectionType)}
+                    cue={cueOf(tab.id)}
+                    connected={connectedTabIds.has(tab.id)}
+                    controlId={rowId}
+                    control={
+                      <Checkbox
+                        id={rowId}
+                        checked={customSelected.has(tab.id)}
+                        onCheckedChange={(checked) => toggleCustom(tab.id, checked)}
+                        data-testid={`broadcast-target-${tab.id}`}
+                      />
+                    }
+                  />
                 );
               })}
             </ul>

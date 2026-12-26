@@ -1,6 +1,7 @@
 import { useAppStore } from "@/store/appStore";
 import { useTerminalRegistry } from "@/components/Terminal/TerminalRegistry";
 import { TabMenuEntries, terminalTabMenuItems } from "@/components/Terminal/terminalTabMenuItems";
+import { TerminalBroadcastMenuItems } from "@/components/Terminal/TerminalBroadcastMenuItems";
 import {
   runAutomationIntoTab,
   runSessionMenuAction,
@@ -75,6 +76,7 @@ export function TerminalTabMenuSection({
             ? undefined
             : () => runAutomationIntoTab(tab.id, tab.panelId),
           onEndSession: liveSession ? () => disconnectTerminal(tab.id) : undefined,
+          broadcastSection: <TerminalBroadcastMenuItems tabId={tab.id} />,
           onSave: () => saveTerminalToFile(tab.id),
           onOpenInEditor: () => openTerminalInEditor(tab.id, tab.title),
           onCopyAll: () => copyTerminalToClipboard(tab.id),

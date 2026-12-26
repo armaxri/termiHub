@@ -50,6 +50,7 @@ import { TabAutomationBadge } from "./TabAutomationBadge";
 import { TabRecordingBadge } from "@/components/Recording/TabRecordingBadge";
 import { TabTextSizeBadge } from "./TabTextSizeBadge";
 import { BroadcastRoleBadge } from "./BroadcastRoleBadge";
+import { TerminalBroadcastMenuItems } from "./TerminalBroadcastMenuItems";
 import type { BroadcastCue } from "@/utils/broadcastRole";
 import { useAppStore } from "@/store/appStore";
 import { terminalTextSizeMenuActions } from "@/services/terminalTextSize";
@@ -686,6 +687,7 @@ export function Tab({
     onStopLogging: logging !== undefined ? onStopLogging : undefined,
     onStopAutomation: runningAutomation ? onStopAutomation : undefined,
     onRunAutomation: isTerminalTab && !runningAutomation ? onRunAutomation : undefined,
+    broadcastSection: isTerminalTab ? <TerminalBroadcastMenuItems tabId={tab.id} /> : undefined,
     onEndSession: isTerminalTab ? onDisconnect : undefined,
     onToggleMaximize,
     moveSection: (

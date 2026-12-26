@@ -232,7 +232,7 @@ export function middleEllipsisProblems(): string[] {
     ".oc-row__title",
     ".close-loss__row-name",
     ".ui-pick-row__name",
-    ".broadcast-scope-dialog__row-title",
+    ".broadcast-target-row__title",
     ".running-sessions__title",
     ".folder-appearance__name",
     ".connection-path-dialog__label",

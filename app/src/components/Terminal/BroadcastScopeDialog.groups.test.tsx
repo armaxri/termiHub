@@ -124,14 +124,12 @@ describe("BroadcastScopeDialog — named groups", () => {
     vi.clearAllMocks();
   });
 
-  it("lists saved groups with the number of open member terminals", () => {
+  it("lists saved groups with the connected receivers, the source included (#9116)", () => {
     seed([term("src", "c0"), term("a", "c1"), term("b", "c2")]);
     seedSettings({ broadcastGroups: [{ id: "g1", name: "web", connectionIds: ["c1", "c2"] }] });
     render();
     pickScope("Group “web”");
-    expect(q('[data-testid="broadcast-scope-select"]')?.textContent).toContain(
-      "Group “web” (2 open)"
-    );
+    expect(q('[data-testid="broadcast-scope-select"]')?.textContent).toContain("Group “web” (3)");
     // Opening the scope picker with Enter must not also start broadcasting.
     expect(currentBroadcastView().active).toBe(false);
   });

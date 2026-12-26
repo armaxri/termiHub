@@ -115,3 +115,57 @@
 .status-bar__item--broadcast-warning {
   color: var(--color-error);
 }
+
+/*
+ * The one broadcast member row (#9116): the status-bar list, the scope
+ * dialog's resolved list, the saved-group summary and the custom picker. The
+ * title carries the connection type after it; a member that is not connected
+ * is muted, since the fan-out skips it.
+ */
+.broadcast-target-row__heading {
+  display: flex;
+  align-items: baseline;
+  gap: var(--spacing-sm);
+  min-width: 0;
+}
+
+.broadcast-target-row__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.broadcast-target-row__type {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+}
+
+.broadcast-target-row--offline .broadcast-target-row__title {
+  color: var(--text-muted);
+}
+
+/* A list row (not a menu item) lays out like one: badge, then the text. */
+.broadcast-target-row--list {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-xs) var(--spacing-sm);
+  min-width: 0;
+}
+
+.broadcast-target-row--list + .broadcast-target-row--list {
+  border-top: 1px solid var(--border-primary);
+}
+
+.broadcast-target-row__text {
+  flex: 1;
+}
+
+.broadcast-target-row__label {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
