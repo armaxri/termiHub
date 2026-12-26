@@ -3,6 +3,7 @@ import { CalendarClock, ChevronRight, CornerDownRight, type LucideIcon } from "l
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import {
   DeleteMenuItem,
+  NewMark,
   RowMenu,
   rowActionsClassName,
   rowClassName,
@@ -61,6 +62,11 @@ export interface HistoryRunRowProps {
    * cut so the part where the names part stays.
    */
   twinTargets?: readonly string[];
+  /**
+   * It ended after the History was last open (#9308): the shared "New" mark
+   * stands after its name until the History has been open and closed again.
+   */
+  unseen?: boolean;
   /** How deep it sits under the run that started it (#6342); `0` = a top-level run. */
   depth?: number;
   /** Remove the run from the history, with Undo (Delete, the menu's last item). */
@@ -137,6 +143,7 @@ export function HistoryRunRow({
   showSeconds = false,
   twinTargets,
   depth = 0,
+  unseen = false,
   nameKeepEnd = MIDDLE_TRUNCATION_TAIL_CHARS,
   onRemove,
   rowRef,
@@ -279,6 +286,7 @@ export function HistoryRunRow({
       data-origin={run.origin}
       data-status={run.status}
       data-expanded={expanded ? "true" : "false"}
+      data-unseen={unseen ? "true" : undefined}
       data-depth={depth}
       style={depth > 0 ? ({ "--automation-history-depth": depth } as CSSProperties) : undefined}
     >
@@ -344,6 +352,7 @@ export function HistoryRunRow({
                     data-testid={`automation-run-origin-icon-${run.id}`}
                   />
                 ) : null}
+                {unseen ? <NewMark data-testid={`automation-run-new-${run.id}`} /> : null}
               </span>
               {/* The second line: trigger · terminal · time · outcome, so the name keeps the width
               (#6247). It never wraps (#8076): the trigger's and the terminal's names
