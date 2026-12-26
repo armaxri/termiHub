@@ -7,6 +7,7 @@ import type { RemoteDesktopFilesStatus } from "@/hooks/useRemoteDesktopFiles";
 import type { TransferEntry } from "@/types/generated/TransferEntry";
 import { MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { useAppStore } from "@/store/appStore";
+import { offReasonOf } from "@/test/offReason";
 import { RemoteDesktopFiles } from "./RemoteDesktopFiles";
 
 const hoisted = vi.hoisted(() => ({
@@ -209,31 +210,63 @@ describe("RemoteDesktopFiles popover (#4192, #4193)", () => {
     const props = render(READY);
     const browse = query("remote-desktop-files-browse") as HTMLButtonElement;
     expect(browse.disabled).toBe(false);
+    expect(browse.hasAttribute("aria-disabled")).toBe(false);
     act(() => browse.click());
     expect(props.onBrowse).toHaveBeenCalledOnce();
   });
 
-  it("offers no browsing without a ready route", () => {
-    render({ status: "unavailable", reason: "disabled" });
-    expect((query("remote-desktop-files-browse") as HTMLButtonElement).disabled).toBe(true);
+  it("names the browse row for where it leads (#9292)", () => {
+    render(READY);
+    const browse = query("remote-desktop-files-browse");
+    expect(browse?.querySelector(".rd-files__label")?.textContent).toBe("Browse remote files…");
+    expect(browse?.querySelector(".rd-files__hint")?.textContent).toBe("in the File browser");
   });
 
-  it("disables the upload actions without a route and says why", () => {
-    render({ status: "unavailable", reason: "noRoute" });
-    expect((query("remote-desktop-files-upload") as HTMLButtonElement).disabled).toBe(true);
-    expect((query("remote-desktop-files-upload-folder") as HTMLButtonElement).disabled).toBe(true);
+  /** The three actions are off with the reason tied to each (#9023, #9292). */
+  function expectActionsOff(reason: string) {
+    for (const id of [
+      "remote-desktop-files-upload",
+      "remote-desktop-files-upload-folder",
+      "remote-desktop-files-browse",
+    ]) {
+      const button = query(id) as HTMLButtonElement;
+      // Off with a reason: still in the tab order, not natively disabled.
+      expect(button.disabled, id).toBe(false);
+      expect(offReasonOf(button), id).toContain(reason);
+    }
+  }
+
+  it("offers no browsing without a ready route, and says why", () => {
+    const props = render({ status: "unavailable", reason: "disabled" });
+    expectActionsOff("Turn on File transfer in the connection settings");
+    act(() => query("remote-desktop-files-browse")?.click());
+    expect(props.onBrowse).not.toHaveBeenCalled();
+  });
+
+  it("turns the upload actions off without a route and says why", () => {
+    const props = render({ status: "unavailable", reason: "noRoute" });
+    expectActionsOff("Add a jump host");
+    act(() => query("remote-desktop-files-upload")?.click());
+    expect(props.onUpload).not.toHaveBeenCalled();
     expect(query("remote-desktop-files-route")?.textContent).toContain("Add a jump host");
   });
 
+  it("says the route is being checked while it resolves (#9292)", () => {
+    render({ status: "resolving" });
+    expectActionsOff("Checking the file route…");
+  });
+
   it("shows a degraded route's message with a retry", () => {
+    const message =
+      "File transfer to tiger-box is unavailable: SFTP is not enabled on the SSH server";
     const props = render({
       status: "degraded",
       channel: { kind: "ssh", host: "tiger-box", user: "arne", sameHost: true },
       agentId: null,
-      message: "File transfer to tiger-box is unavailable: SFTP is not enabled on the SSH server",
+      message,
     });
     expect(query("remote-desktop-files-route")?.textContent).toContain("SFTP is not enabled");
-    expect((query("remote-desktop-files-upload") as HTMLButtonElement).disabled).toBe(true);
+    expectActionsOff(message);
     act(() => query("remote-desktop-files-retry")?.click());
     expect(props.onRetry).toHaveBeenCalledOnce();
   });
