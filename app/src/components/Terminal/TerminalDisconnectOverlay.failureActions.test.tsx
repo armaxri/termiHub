@@ -254,7 +254,11 @@ describe("every strip whose action Enter runs says so (#8496)", () => {
     seedTab(SSH, CONNECTION);
     await showStrip(authFailed("Permission denied."));
     expect(container.textContent).not.toMatch(/Press Enter/);
+  });
+
+  it("Session lost says Enter starts a new shell, as its button does (#9117)", async () => {
+    seedTab(SSH, CONNECTION);
     await showStrip(sessionLost("gone"));
-    expect(container.textContent).not.toMatch(/Press Enter/);
+    expect(container.textContent).toContain("Press Enter to start a new shell.");
   });
 });

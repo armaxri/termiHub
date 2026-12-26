@@ -6,6 +6,7 @@ import {
   type FileBatchAnswer,
   type PendingFileBatchConflict,
   type PendingFileConflict,
+  type PendingFileMoveConflict,
   type PendingFileWriteConflict,
 } from "@/hooks/useFileMoveTransfer";
 import { FileConflictDetails } from "./FileConflictDetails";
@@ -46,6 +47,31 @@ function conflictVerb(pending: PendingFileConflict | null): string {
   return pending?.fromClipboard ? "Paste" : pending?.operation === "copy" ? "Copy" : "Move";
 }
 
+/**
+ * What a folder copied onto a folder of the same name does (#9132): it merges,
+ * so only the files inside with the same name are replaced.
+ */
+function mergeNote(count: number): string {
+  return `Files with the same name inside ${count === 1 ? "it" : "them"} will be replaced; other files there stay.`;
+}
+
+/** Whether a single-entry prompt is a folder merge (#9132) rather than a replace. */
+function isMerge(pending: PendingFileWriteConflict): boolean {
+  return !!pending.mergesFolder && pending.conflicts !== null;
+}
+
+/** The title of a rename / upload / New File prompt. */
+function writeTitle(pending: PendingFileWriteConflict): string {
+  return isMerge(pending)
+    ? `Merge into ${quoteName(pending.name)}?`
+    : `${pending.verb} and replace?`;
+}
+
+/** The confirm label of a rename / upload / New File prompt. */
+function writeConfirmLabel(pending: PendingFileWriteConflict): string {
+  return isMerge(pending) ? "Merge" : `${pending.verb} and replace`;
+}
+
 /** The body of a rename / upload / New File prompt (#5157). */
 function writeMessage(pending: PendingFileWriteConflict): string {
   if (pending.conflicts === null) {
@@ -54,7 +80,48 @@ function writeMessage(pending: PendingFileWriteConflict): string {
   const keepBoth = pending.keepBothName
     ? ` or keep both as ${quoteName(pending.keepBothName)}`
     : "";
+  if (isMerge(pending)) {
+    return `${quoteName(pending.name)} already exists in ${pending.destDir}. Merge into it${keepBoth}? ${mergeNote(1)}`;
+  }
   return `${quoteName(pending.name)} already exists in ${pending.destDir}. Replace it${keepBoth}?`;
+}
+
+/**
+ * The title, body and confirm label of a move / copy / paste prompt. A copy
+ * whose conflicts include folders says those merge (#9132).
+ */
+function transferWording(
+  pending: PendingFileMoveConflict,
+  verb: string
+): { title: string; message: string; confirmLabel: string } {
+  const replace = { title: `${verb} and replace?`, confirmLabel: `${verb} and replace` };
+  const { conflicts, destDir } = pending;
+  if (conflicts === null) {
+    return {
+      ...replace,
+      message: `Could not check ${destDir} for existing items. ${verb} anyway? Items with the same name will be replaced.`,
+    };
+  }
+  const exist = `${conflictSummary(conflicts)} already ${
+    conflicts.length === 1 ? "exists" : "exist"
+  } in ${destDir}.`;
+  const folders = pending.folders ?? [];
+  if (folders.length === 0) {
+    return { ...replace, message: `${exist} Replace ${conflicts.length === 1 ? "it" : "them"}?` };
+  }
+  if (folders.length >= conflicts.length) {
+    return {
+      title:
+        conflicts.length === 1 ? `Merge into ${quoteName(conflicts[0])}?` : "Merge into folders?",
+      message: `${exist} Merge into ${conflicts.length === 1 ? "it" : "them"}? ${mergeNote(conflicts.length)}`,
+      confirmLabel: "Merge",
+    };
+  }
+  return {
+    title: "Replace files and merge folders?",
+    message: `${exist} Replace the files and merge into the folders (${conflictSummary(folders)})? Files with the same name inside those folders will be replaced; other files there stay.`,
+    confirmLabel: "Replace and merge",
+  };
 }
 
 /**
@@ -73,12 +140,40 @@ function cancelSkips(write: PendingFileWriteConflict | null): boolean {
 type BatchChoice = "skip" | "keepBoth" | "replace" | "perItem";
 
 /**
+ * Which existing names the batch's "replace" choice merges into (#9132):
+ * `none` (all files, replaced), `all` (all folders, merged) or `some`.
+ */
+type BatchMerge = "none" | "all" | "some";
+
+function batchMerge(pending: PendingFileBatchConflict | null): BatchMerge {
+  const folders = pending?.folders?.length ?? 0;
+  if (folders === 0) return "none";
+  return folders >= (pending?.conflicts?.length ?? 0) ? "all" : "some";
+}
+
+/** The batch's "replace" radio label: replace files, merge folders (#9132). */
+const BATCH_REPLACE_LABEL: Record<BatchMerge, string> = {
+  none: "Replace them",
+  all: "Merge them",
+  some: "Replace files, merge folders",
+};
+
+/**
  * The batch dialog's confirm label. When every item already exists, "Skip"
  * writes nothing, so the button says "Skip all" rather than promising an
  * upload that will not happen (#6561).
  */
-function batchConfirmLabel(choice: BatchChoice, verb: string, allConflict: boolean): string {
-  if (choice === "replace") return `${verb} and replace`;
+function batchConfirmLabel(
+  choice: BatchChoice,
+  verb: string,
+  allConflict: boolean,
+  merge: BatchMerge
+): string {
+  if (choice === "replace") {
+    if (merge === "all") return "Merge";
+    if (merge === "some") return "Replace and merge";
+    return `${verb} and replace`;
+  }
   if (choice === "perItem") return "Continue";
   if (choice === "skip" && allConflict) return "Skip all";
   return verb;
@@ -123,6 +218,11 @@ function BatchConflictDialog({
   }
   const conflicts = pending?.conflicts ?? [];
   const allConflict = pending !== null && conflicts.length >= pending.total;
+  const merge = batchMerge(pending);
+  const mergeSentence =
+    merge === "none"
+      ? ""
+      : ` Folders are merged: files with the same name inside them are replaced; other files there stay.`;
   const options = [
     { value: "skip", label: "Skip them", "data-testid": "file-batch-conflict-skip" },
     ...(pending?.allowKeepBoth
@@ -134,7 +234,11 @@ function BatchConflictDialog({
           },
         ]
       : []),
-    { value: "replace", label: "Replace them", "data-testid": "file-batch-conflict-replace" },
+    {
+      value: "replace",
+      label: BATCH_REPLACE_LABEL[merge],
+      "data-testid": "file-batch-conflict-replace",
+    },
     {
       value: "perItem",
       label: "Choose for each item",
@@ -148,10 +252,10 @@ function BatchConflictDialog({
       variant="warn"
       message={wrapped(
         pending
-          ? `${conflicts.length} of ${pending.total} items already exist in ${pending.destDir}: ${conflictSummary(conflicts)}.`
+          ? `${conflicts.length} of ${pending.total} items already exist in ${pending.destDir}: ${conflictSummary(conflicts)}.${mergeSentence}`
           : ""
       )}
-      confirmLabel={batchConfirmLabel(choice, verb, allConflict)}
+      confirmLabel={batchConfirmLabel(choice, verb, allConflict, merge)}
       confirmVariant={choice === "replace" ? "danger" : "primary"}
       cancelLabel={`Cancel ${verb.toLowerCase()}`}
       testIdBase="file-move-conflict"
@@ -192,10 +296,10 @@ function BatchItemConflictDialog({
   return (
     <ConfirmDialog
       open
-      title={`${pending.verb} and replace?`}
+      title={writeTitle(pending)}
       variant="warn"
       message={wrapped(`${position}${writeMessage(pending)}`)}
-      confirmLabel={`${pending.verb} and replace`}
+      confirmLabel={writeConfirmLabel(pending)}
       confirmVariant="danger"
       cancelLabel={`Cancel ${pending.verb.toLowerCase()}`}
       secondaryActions={[
@@ -241,6 +345,8 @@ function BatchItemConflictDialog({
  * conflict question (guarded by fileConflictDialogGuard.test.ts).
  * A multi-file upload or drop asks one question for all its existing names,
  * then (on "Choose for each item") one per-file prompt each (#6521).
+ * A folder copied onto a folder of the same name merges into it, so that
+ * question says Merge rather than Replace (#9132).
  */
 export function FileMoveConflictDialog({
   pending,
@@ -262,24 +368,24 @@ export function FileMoveConflictDialog({
   }
   const verb = conflictVerb(pending);
   const write = isWriteConflict(pending) ? pending : null;
-  const message = !pending
-    ? ""
+  const wording = !pending
+    ? { title: `${verb} and replace?`, message: "", confirmLabel: `${verb} and replace` }
     : write
-      ? writeMessage(write)
-      : pending.conflicts === null
-        ? `Could not check ${pending.destDir} for existing items. ${verb} anyway? Items with the same name will be replaced.`
-        : `${conflictSummary(pending.conflicts)} already ${
-            pending.conflicts.length === 1 ? "exists" : "exist"
-          } in ${pending.destDir}. Replace ${pending.conflicts.length === 1 ? "it" : "them"}?`;
+      ? {
+          title: writeTitle(write),
+          message: writeMessage(write),
+          confirmLabel: writeConfirmLabel(write),
+        }
+      : transferWording(pending as PendingFileMoveConflict, verb);
   const keepBoth =
     write?.keepBothName && onKeepBoth ? { label: "Keep both", onClick: onKeepBoth } : undefined;
   return (
     <ConfirmDialog
       open={pending !== null}
-      title={`${verb} and replace?`}
+      title={wording.title}
       variant="warn"
-      message={wrapped(message)}
-      confirmLabel={`${verb} and replace`}
+      message={wrapped(wording.message)}
+      confirmLabel={wording.confirmLabel}
       confirmVariant="danger"
       cancelLabel={cancelSkips(write) ? "Skip" : "Cancel"}
       alternateAction={keepBoth}

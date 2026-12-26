@@ -54,7 +54,7 @@
               },
               "key": "customShellPath",
               "label": "Shell executable path",
-              "placeholder": "/usr/local/bin/myshell",
+              "placeholder": "e.g. /usr/local/bin/myshell",
               "required": false,
               "supportsEnvExpansion": true,
               "supportsTildeExpansion": true,
@@ -71,7 +71,7 @@
               },
               "key": "startingDirectory",
               "label": "Starting directory",
-              "placeholder": "~ (home directory)",
+              "placeholder": "Blank: home directory",
               "required": false,
               "supportsEnvExpansion": true,
               "supportsTildeExpansion": true
@@ -148,7 +148,7 @@
               },
               "key": "port",
               "label": "Port",
-              "placeholder": "/dev/ttyUSB0",
+              "placeholder": "e.g. /dev/ttyUSB0",
               "required": true,
               "supportsEnvExpansion": true,
               "supportsTildeExpansion": false
@@ -243,6 +243,39 @@
               "supportsTildeExpansion": false
             },
             {
+              "default": false,
+              "description": "Show what you type for devices that do not echo it",
+              "fieldType": {
+                "type": "boolean"
+              },
+              "helpText": "Off by default. Turn it on for a device that does not send back what it receives (AT-command modems, many bootloaders and microcontroller command parsers): termiHub then writes typed and pasted text to the terminal as it is sent, and Enter starts a new line.\n\nLeave it off for a device that echoes, such as a Linux login console or a shell: with both on, every character shows twice. Switch it for the open tab with Local echo in the tab's serial menu, next to Line ending (CR, LF or CR+LF), which changes what Enter sends.",
+              "key": "localEcho",
+              "label": "Local echo",
+              "required": false,
+              "supportsEnvExpansion": false,
+              "supportsTildeExpansion": false
+            },
+            {
+              "default": true,
+              "description": "Reopen the port when the device comes back",
+              "fieldType": {
+                "type": "boolean"
+              },
+              "helpText": "On by default. When the port disappears (a USB adapter is unplugged or re-enumerates), termiHub keeps the tab and checks for the port with a growing pause (up to 10 attempts, pauses of at most 30 s). When the same port is back it is reopened with the saved line settings. Stop the retry with Cancel on the reconnect strip.\n\nOnly the configured port is reopened. Where termiHub can read the USB identity (Linux), a different adapter that appears under the same name is not opened.",
+              "key": "autoReconnect",
+              "label": "Auto-reconnect",
+              "required": false,
+              "supportsEnvExpansion": false,
+              "supportsTildeExpansion": false
+            }
+          ],
+          "key": "serial",
+          "label": "Serial port"
+        },
+        {
+          "collapsed": true,
+          "fields": [
+            {
               "default": "8",
               "fieldType": {
                 "options": [
@@ -267,6 +300,31 @@
               },
               "key": "dataBits",
               "label": "Data bits",
+              "required": true,
+              "supportsEnvExpansion": false,
+              "supportsTildeExpansion": false
+            },
+            {
+              "default": "none",
+              "fieldType": {
+                "options": [
+                  {
+                    "label": "None",
+                    "value": "none"
+                  },
+                  {
+                    "label": "Odd",
+                    "value": "odd"
+                  },
+                  {
+                    "label": "Even",
+                    "value": "even"
+                  }
+                ],
+                "type": "select"
+              },
+              "key": "parity",
+              "label": "Parity",
               "required": true,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false
@@ -301,31 +359,6 @@
                     "value": "none"
                   },
                   {
-                    "label": "Odd",
-                    "value": "odd"
-                  },
-                  {
-                    "label": "Even",
-                    "value": "even"
-                  }
-                ],
-                "type": "select"
-              },
-              "key": "parity",
-              "label": "Parity",
-              "required": true,
-              "supportsEnvExpansion": false,
-              "supportsTildeExpansion": false
-            },
-            {
-              "default": "none",
-              "fieldType": {
-                "options": [
-                  {
-                    "label": "None",
-                    "value": "none"
-                  },
-                  {
                     "label": "Hardware (RTS/CTS)",
                     "value": "hardware"
                   },
@@ -341,36 +374,10 @@
               "required": true,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false
-            },
-            {
-              "default": false,
-              "description": "Show what you type for devices that do not echo it",
-              "fieldType": {
-                "type": "boolean"
-              },
-              "helpText": "Off by default. Turn it on for a device that does not send back what it receives (AT-command modems, many bootloaders and microcontroller command parsers): termiHub then writes typed and pasted text to the terminal as it is sent, and Enter starts a new line.\n\nLeave it off for a device that echoes, such as a Linux login console or a shell: with both on, every character shows twice. Switch it for the open tab with Local echo in the tab's serial menu, next to Line ending (CR, LF or CR+LF), which changes what Enter sends.",
-              "key": "localEcho",
-              "label": "Local echo",
-              "required": false,
-              "supportsEnvExpansion": false,
-              "supportsTildeExpansion": false
-            },
-            {
-              "default": true,
-              "description": "Reopen the port when the device comes back",
-              "fieldType": {
-                "type": "boolean"
-              },
-              "helpText": "On by default. When the port disappears (a USB adapter is unplugged or re-enumerates), termiHub keeps the tab and checks for the port with a growing pause (up to 10 attempts, pauses of at most 30 s). When the same port is back it is reopened with the saved line settings. Stop the retry with Cancel on the reconnect strip.\n\nOnly the configured port is reopened. Where termiHub can read the USB identity (Linux), a different adapter that appears under the same name is not opened.",
-              "key": "autoReconnect",
-              "label": "Auto-reconnect",
-              "required": false,
-              "supportsEnvExpansion": false,
-              "supportsTildeExpansion": false
             }
           ],
-          "key": "serial",
-          "label": "Serial port"
+          "key": "lineSettings",
+          "label": "Line settings"
         }
       ]
     },
@@ -398,7 +405,7 @@
               },
               "key": "host",
               "label": "Host",
-              "placeholder": "example.com",
+              "placeholder": "e.g. server.example.com",
               "required": true,
               "supportsEnvExpansion": true,
               "supportsTildeExpansion": false
@@ -420,7 +427,7 @@
               },
               "key": "username",
               "label": "Username",
-              "placeholder": "root",
+              "placeholder": "e.g. deploy",
               "required": true,
               "supportsEnvExpansion": true,
               "supportsTildeExpansion": false
@@ -534,7 +541,7 @@
               "helpText": "Runs this shell in place of your account's login shell, like `ssh -t host zsh`: a name is looked up on the host's PATH, and arguments are passed on, so `zsh -l` starts zsh as a login shell.\n\nCommand marks, environment variables and X11 setup work in bash, zsh, sh and other POSIX shells, fish, PowerShell and cmd.exe. Other shells start without them.",
               "key": "shell",
               "label": "Shell",
-              "placeholder": "Login shell",
+              "placeholder": "Blank: login shell",
               "required": false,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false
@@ -578,7 +585,7 @@
               "helpText": "With untrusted X11 forwarding, remote programs can open new windows only for this many minutes after you connect, like ssh's ForwardX11Timeout. Windows that are already open keep working. Later, reconnect to open more.\n\nLeave empty for the default (20 minutes). Enter 0 for no limit, or up to 1440 minutes (one day).",
               "key": "x11UntrustedTimeoutMins",
               "label": "Untrusted X11 timeout (min)",
-              "placeholder": "20",
+              "placeholder": "Default (20 minutes)",
               "required": false,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false,
@@ -620,7 +627,7 @@
               "helpText": "Bounds how long a connection to an unreachable host blocks before failing. The budget covers DNS resolution, the TCP connect, and the SSH handshake — so a host with slow first-of-the-day DNS needs enough headroom here. Leave empty to use the default (45 s).",
               "key": "connectTimeoutSecs",
               "label": "Connect timeout (s)",
-              "placeholder": "45",
+              "placeholder": "Default (45 s)",
               "required": false,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false
@@ -635,7 +642,7 @@
               "helpText": "How often termiHub sends an SSH-level keepalive on an otherwise idle session so a half-open link (e.g. a dropped VPN or NAT timeout) is detected promptly. Lower it for flaky links that need faster drop detection; raise it to reduce traffic on metered connections. Leave empty to use the default (30 s).",
               "key": "keepaliveIntervalSecs",
               "label": "Keepalive interval (s)",
-              "placeholder": "30",
+              "placeholder": "Default (30 s)",
               "required": false,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false
@@ -650,7 +657,7 @@
               "helpText": "After this many keepalive probes go unanswered in a row, termiHub tears the SSH session down and reports the link as lost. Combined with the keepalive interval this bounds how long a dead link lingers before detection (interval x count). Leave empty to use the default (3).",
               "key": "keepaliveMaxCount",
               "label": "Max missed keepalives",
-              "placeholder": "3",
+              "placeholder": "Default (3)",
               "required": false,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false
@@ -713,7 +720,7 @@
               "helpText": "When auto-reconnect re-establishes a dropped SSH connection, termiHub can run a single command in the fresh remote shell to help you recover some server-side context — for example `tmux attach`, `screen -r`, or `cd \"$LAST_DIR\"`.\n\nThe command runs only after an *automatic* reconnect (never on the first manual connect) and only while Auto-reconnect is enabled. Leave empty to run nothing.",
               "key": "onReconnectCommand",
               "label": "On-reconnect command",
-              "placeholder": "tmux attach",
+              "placeholder": "e.g. tmux attach",
               "required": false,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false,
@@ -767,7 +774,7 @@
               },
               "key": "proxyHost",
               "label": "Proxy host",
-              "placeholder": "proxy.example.com",
+              "placeholder": "e.g. proxy.example.com",
               "required": false,
               "supportsEnvExpansion": true,
               "supportsTildeExpansion": false,
@@ -785,7 +792,7 @@
               "helpText": "Leave empty for the usual port: 1080 for SOCKS, 8080 for HTTP.",
               "key": "proxyPort",
               "label": "Proxy port",
-              "placeholder": "1080",
+              "placeholder": "Blank: 1080 for SOCKS, 8080 for HTTP",
               "required": false,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false,
@@ -865,7 +872,7 @@
               },
               "key": "host",
               "label": "Host",
-              "placeholder": "192.168.1.1",
+              "placeholder": "e.g. 192.168.1.1",
               "required": true,
               "supportsEnvExpansion": true,
               "supportsTildeExpansion": false
@@ -891,7 +898,7 @@
               "helpText": "Bounds how long a connection to an unreachable host blocks before failing. Leave empty to use the default (10 s).",
               "key": "connectTimeoutSecs",
               "label": "Connect timeout (s)",
-              "placeholder": "10",
+              "placeholder": "Default (10 s)",
               "required": false,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false
@@ -905,7 +912,7 @@
               "helpText": "Sent when the server asks for the terminal type (TERMINAL-TYPE, RFC 1091); it usually becomes TERM on the remote side. Use \"vt100\" for older devices that do not know “xterm-256color”.",
               "key": "terminalType",
               "label": "Terminal type",
-              "placeholder": "xterm-256color",
+              "placeholder": "Default (xterm-256color)",
               "required": false,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false
@@ -1033,7 +1040,7 @@
               "helpText": "Case-insensitive; separate alternatives with |. Matched against the end of the server output.",
               "key": "loginPrompt",
               "label": "Login prompt",
-              "placeholder": "login:|username:|user name:",
+              "placeholder": "Default (login:|username:|user name:)",
               "required": false,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false,
@@ -1051,7 +1058,7 @@
               "helpText": "Case-insensitive; separate alternatives with |. Matched against the end of the server output.",
               "key": "passwordPrompt",
               "label": "Password prompt",
-              "placeholder": "password:",
+              "placeholder": "Default (password:)",
               "required": false,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false,
@@ -1070,7 +1077,7 @@
               "helpText": "If the expected prompt does not appear within this time, auto-login stops and the session stays interactive. Leave empty to use the default (10 s).",
               "key": "autoLoginTimeoutSecs",
               "label": "Prompt timeout (s)",
-              "placeholder": "10",
+              "placeholder": "Default (10 s)",
               "required": false,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false,
@@ -1136,7 +1143,7 @@
               },
               "key": "image",
               "label": "Image",
-              "placeholder": "ubuntu:22.04",
+              "placeholder": "e.g. ubuntu:22.04",
               "required": true,
               "supportsEnvExpansion": true,
               "supportsTildeExpansion": false,
@@ -1186,7 +1193,7 @@
               },
               "key": "existingContainer",
               "label": "Existing container",
-              "placeholder": "my-running-container",
+              "placeholder": "e.g. my-running-container",
               "required": true,
               "supportsEnvExpansion": true,
               "supportsTildeExpansion": false,
@@ -1202,7 +1209,7 @@
               },
               "key": "composeService",
               "label": "Compose service",
-              "placeholder": "my-project/web",
+              "placeholder": "e.g. my-project/web",
               "required": true,
               "supportsEnvExpansion": true,
               "supportsTildeExpansion": false,
@@ -1241,7 +1248,7 @@
               },
               "key": "shell",
               "label": "Shell",
-              "placeholder": "Auto (bash, else sh)",
+              "placeholder": "Blank: Auto (bash, else sh)",
               "required": false,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false
@@ -1253,7 +1260,7 @@
               },
               "key": "workingDirectory",
               "label": "Starting directory",
-              "placeholder": "/workspace",
+              "placeholder": "e.g. /workspace",
               "required": false,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": true
@@ -1310,7 +1317,7 @@
                     },
                     "key": "hostPath",
                     "label": "Host path",
-                    "placeholder": "/home/user/project",
+                    "placeholder": "e.g. /home/user/project",
                     "required": true,
                     "supportsEnvExpansion": true,
                     "supportsTildeExpansion": true
@@ -1322,7 +1329,7 @@
                     },
                     "key": "containerPath",
                     "label": "Container path",
-                    "placeholder": "/workspace",
+                    "placeholder": "e.g. /workspace",
                     "required": true,
                     "supportsEnvExpansion": false,
                     "supportsTildeExpansion": false
@@ -1401,7 +1408,7 @@
               },
               "key": "startingDirectory",
               "label": "Starting directory",
-              "placeholder": "~ (home directory)",
+              "placeholder": "Blank: home directory",
               "required": false,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false
@@ -1472,7 +1479,7 @@
               },
               "key": "host",
               "label": "Host",
-              "placeholder": "ftp.example.com",
+              "placeholder": "e.g. ftp.example.com",
               "required": true,
               "supportsEnvExpansion": true,
               "supportsTildeExpansion": false
@@ -1637,7 +1644,7 @@
               },
               "key": "initialDirectory",
               "label": "Initial dir",
-              "placeholder": "/pub",
+              "placeholder": "e.g. /pub",
               "required": false,
               "supportsEnvExpansion": true,
               "supportsTildeExpansion": false
@@ -1697,7 +1704,7 @@
               },
               "key": "host",
               "label": "Host",
-              "placeholder": "host.example.com",
+              "placeholder": "e.g. host.example.com",
               "required": true,
               "supportsEnvExpansion": true,
               "supportsTildeExpansion": false
@@ -1841,7 +1848,7 @@
               },
               "key": "width",
               "label": "Width (px)",
-              "placeholder": "1920",
+              "placeholder": "Default (1920 px)",
               "required": false,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false,
@@ -1860,7 +1867,7 @@
               },
               "key": "height",
               "label": "Height (px)",
-              "placeholder": "1080",
+              "placeholder": "Default (1080 px)",
               "required": false,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false,
@@ -1905,7 +1912,7 @@
               },
               "key": "monitorCount",
               "label": "Monitor count",
-              "placeholder": "2",
+              "placeholder": "Default (2)",
               "required": false,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false,
@@ -1967,7 +1974,7 @@
               "helpText": "Bounds how long a connection to an unreachable or unresponsive host blocks before failing. The budget covers the TCP connect (or SSH tunnel), TLS and the protocol handshake. Leave empty to use the default (30 s); values above 600 s are capped.",
               "key": "connectTimeoutSecs",
               "label": "Connect timeout (s)",
-              "placeholder": "30",
+              "placeholder": "Default (30 s)",
               "required": false,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false
@@ -1987,7 +1994,7 @@
               },
               "key": "display",
               "label": "Display number",
-              "placeholder": "0",
+              "placeholder": "e.g. 1",
               "required": false,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false
@@ -2089,7 +2096,7 @@
               },
               "key": "tlsCaPath",
               "label": "TLS CA bundle",
-              "placeholder": "~/.vnc/ca.pem",
+              "placeholder": "e.g. ~/.vnc/ca.pem",
               "required": false,
               "supportsEnvExpansion": true,
               "supportsTildeExpansion": true,
@@ -2123,7 +2130,7 @@
               },
               "key": "fileTransferDir",
               "label": "Default folder",
-              "placeholder": "~/Desktop",
+              "placeholder": "Blank: ~/Desktop, else the home folder",
               "required": false,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false,
@@ -2141,7 +2148,6 @@
               },
               "key": "fileTransferVia",
               "label": "File transfer via",
-              "placeholder": "None",
               "required": false,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false,
@@ -2298,7 +2304,7 @@
               },
               "key": "proxyHost",
               "label": "Proxy host",
-              "placeholder": "proxy.example.com",
+              "placeholder": "e.g. proxy.example.com",
               "required": false,
               "supportsEnvExpansion": true,
               "supportsTildeExpansion": false,
@@ -2316,7 +2322,7 @@
               "helpText": "Leave empty for the usual port: 1080 for SOCKS, 8080 for HTTP.",
               "key": "proxyPort",
               "label": "Proxy port",
-              "placeholder": "1080",
+              "placeholder": "Blank: 1080 for SOCKS, 8080 for HTTP",
               "required": false,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false,
@@ -2396,7 +2402,7 @@
               },
               "key": "host",
               "label": "Host",
-              "placeholder": "host.example.com",
+              "placeholder": "e.g. host.example.com",
               "required": true,
               "supportsEnvExpansion": true,
               "supportsTildeExpansion": false
@@ -2435,7 +2441,7 @@
               },
               "key": "domain",
               "label": "Domain",
-              "placeholder": "WORKGROUP",
+              "placeholder": "e.g. WORKGROUP",
               "required": false,
               "supportsEnvExpansion": true,
               "supportsTildeExpansion": false
@@ -2526,7 +2532,7 @@
               },
               "key": "width",
               "label": "Width (px)",
-              "placeholder": "1920",
+              "placeholder": "Default (1920 px)",
               "required": false,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false,
@@ -2545,7 +2551,7 @@
               },
               "key": "height",
               "label": "Height (px)",
-              "placeholder": "1080",
+              "placeholder": "Default (1080 px)",
               "required": false,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false,
@@ -2616,7 +2622,7 @@
               },
               "key": "monitorCount",
               "label": "Monitor count",
-              "placeholder": "2",
+              "placeholder": "Default (2)",
               "required": false,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false,
@@ -2678,7 +2684,7 @@
               "helpText": "Bounds how long a connection to an unreachable or unresponsive host blocks before failing. The budget covers the TCP connect (or SSH tunnel), TLS and the protocol handshake. Leave empty to use the default (30 s); values above 600 s are capped.",
               "key": "connectTimeoutSecs",
               "label": "Connect timeout (s)",
-              "placeholder": "30",
+              "placeholder": "Default (30 s)",
               "required": false,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false
@@ -2746,7 +2752,7 @@
               },
               "key": "sharedFolderPath",
               "label": "Shared folder",
-              "placeholder": "/path/to/shared/folder",
+              "placeholder": "e.g. /path/to/shared/folder",
               "required": false,
               "supportsEnvExpansion": true,
               "supportsTildeExpansion": true,
@@ -2762,7 +2768,7 @@
               },
               "key": "driveName",
               "label": "Drive name",
-              "placeholder": "termiHub",
+              "placeholder": "Default (termiHub)",
               "required": false,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false,
@@ -2856,7 +2862,7 @@
               },
               "key": "proxyHost",
               "label": "Proxy host",
-              "placeholder": "proxy.example.com",
+              "placeholder": "e.g. proxy.example.com",
               "required": false,
               "supportsEnvExpansion": true,
               "supportsTildeExpansion": false,
@@ -2874,7 +2880,7 @@
               "helpText": "Leave empty for the usual port: 1080 for SOCKS, 8080 for HTTP.",
               "key": "proxyPort",
               "label": "Proxy port",
-              "placeholder": "1080",
+              "placeholder": "Blank: 1080 for SOCKS, 8080 for HTTP",
               "required": false,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false,

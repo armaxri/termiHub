@@ -8,6 +8,7 @@ const api = vi.hoisted(() => ({
   deleteSchedule: vi.fn(),
   setScheduleEnabled: vi.fn(),
   setSchedulesPaused: vi.fn(),
+  clearScheduleHistory: vi.fn(),
 }));
 vi.mock("@/services/scheduleApi", () => api);
 
@@ -85,6 +86,34 @@ describe("schedulesSlice", () => {
     api.setSchedulesPaused.mockResolvedValue({ paused: true, schedules: [view("b")] });
     await useAppStore.getState().setSchedulesPaused(true);
     expect(useAppStore.getState().schedulesPaused).toBe(true);
+  });
+
+  it("clears the history of only the named schedules and keeps their last result", async () => {
+    const failed = { at: "2026-12-01T09:00:00Z", outcome: "failed" as const, message: "boom" };
+    const done = { at: "2026-12-02T09:00:00Z", outcome: "completed" as const };
+    useAppStore.setState({
+      schedules: [
+        view("a", { lastResult: done, history: [done, failed] }),
+        view("b", { lastResult: failed, history: [failed] }),
+        view("c", { lastResult: done, history: [done] }),
+      ],
+    });
+    api.clearScheduleHistory.mockResolvedValue(undefined);
+    await useAppStore.getState().clearScheduleHistory(["a", "c"]);
+    expect(api.clearScheduleHistory).toHaveBeenCalledWith(["a", "c"]);
+    const byId = Object.fromEntries(useAppStore.getState().schedules.map((s) => [s.id, s]));
+    expect(byId.a.history).toEqual([]);
+    expect(byId.c.history).toEqual([]);
+    expect(byId.b.history).toEqual([failed]);
+    expect(byId.a.lastResult).toEqual(done);
+  });
+
+  it("keeps the history when the backend refuses to clear it", async () => {
+    const failed = { at: "2026-12-01T09:00:00Z", outcome: "failed" as const };
+    useAppStore.setState({ schedules: [view("a", { history: [failed] })] });
+    api.clearScheduleHistory.mockRejectedValue(new Error("disk full"));
+    await expect(useAppStore.getState().clearScheduleHistory(["a"])).rejects.toThrow("disk full");
+    expect(useAppStore.getState().schedules[0].history).toEqual([failed]);
   });
 
   it("opens the editor with a minted draft id, or the edited schedule's id", () => {

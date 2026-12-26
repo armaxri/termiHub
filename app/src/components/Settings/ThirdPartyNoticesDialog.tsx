@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ExternalLink } from "lucide-react";
+import { ScrollText } from "lucide-react";
 import { openExternalUrl } from "@/services/openExternalUrl";
 import { getThirdPartyNotices } from "@/services/api";
 import { frontendLog } from "@/utils/frontendLog";
@@ -74,8 +74,9 @@ export function ThirdPartyNoticesDialog({ open, onOpenChange }: ThirdPartyNotice
         <Button
           variant="secondary"
           size="sm"
-          icon={<ExternalLink size={ICON_SIZE.xs} />}
+          icon={<ScrollText size={ICON_SIZE.xs} />}
           onClick={handleViewOnline}
+          opensExternal
           data-testid="third-party-notices-online"
         >
           View online

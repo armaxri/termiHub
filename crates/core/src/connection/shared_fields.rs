@@ -8,16 +8,18 @@
 //!
 //! ```
 //! use termihub_core::connection::shared_fields::starting_directory;
+//! use termihub_core::connection::placeholder::example_placeholder;
 //! use termihub_core::connection::SettingsField;
 //!
 //! let field = SettingsField {
-//!     placeholder: Some("/workspace".to_string()),
+//!     placeholder: example_placeholder("/workspace"),
 //!     ..starting_directory("workingDirectory")
 //! };
 //! assert_eq!(field.label, "Starting directory");
 //! ```
 
 use super::schema::{FieldType, FilePathKind, SettingsField};
+use crate::connection::placeholder::blank_placeholder;
 
 /// Label of the directory a shell starts in.
 pub const STARTING_DIRECTORY_LABEL: &str = "Starting directory";
@@ -46,7 +48,7 @@ pub fn starting_directory(key: &str) -> SettingsField {
         },
         required: false,
         default: None,
-        placeholder: Some("~ (home directory)".to_string()),
+        placeholder: blank_placeholder("home directory"),
         supports_env_expansion: true,
         supports_tilde_expansion: true,
         visible_when: None,

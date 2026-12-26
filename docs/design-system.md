@@ -154,9 +154,16 @@ the reconnect strip and the advisory strips (serial, SSH agent forwarding, start
 plugin exit, agent setup). It has one layout: a 16px icon, the heading in semibold with its status
 on the same line, one short body line under it, the actions at the right edge at their natural
 width, then the dismiss "x" when the notice can be dismissed. The tone is `neutral` (a calm end, an
-advisory), `warning` (a dropped link, a running reconnect) or `error` (a failure). The action that
+advisory), `warning` (a dropped link, a running reconnect), `error` (a failure) or `broadcast` (a
+note about broadcast input, in `--broadcast-accent`). The action that
 resolves the state is the primary button (Reconnect, Restart, Retry now); the others are
 secondary. A running reconnect has no "x": **Stop reconnecting** ends it.
+
+While a terminal takes no input (it reconnects, its session ended or was lost, another window or
+computer controls it) its cursor is hidden. A key or paste it does not send pulses the notice that
+is up (`attention`, an accent ring once; held still under reduced motion) and the screen reader
+says what was not sent. One rule decides "input is paused" for every surface
+(`Terminal/inputReady.ts`); the terminal menu's **Paste** is off then and gives the reason.
 
 A failure shown inside a panel's flow uses the same notice with `placement="inline"`: it sits
 between the form and the results, framed on every side in its tone. A network tool's failure is
@@ -206,6 +213,22 @@ wants a look but is not a failed action, such as unsaved text a restart could no
 one of `background`, `off-screen`, `undo`, `no-in-place-surface`, `dialog-status` or
 `explains-outcome` (`toastPolicy.test.ts`).
 
+A toast's buttons have three slots, each with one job and one look
+([#9110](https://github.com/armaxri/termiHub/issues/9110)):
+
+| Slot     | What goes there                                                                         | Look                                                                              |
+| -------- | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `action` | The one thing to do: Retry, Open, Install, Undo                                         | A grey button under the message; the primary button at the right beside a decline |
+| `cancel` | Only a real decline: "Not now", "Hide" on a progress toast, Undo beside a leading Retry | A ghost button before the action                                                  |
+| `link`   | Where to go: Show, Show in folder, Reveal, Review…, Export diagnostics, Show output     | The shared link button under the description                                      |
+
+Every undo offer goes through `showUndoToast` (`utils/undoableDelete.ts`), so Undo looks the same
+everywhere: the info glyph and one grey Undo button, with a navigation such as the import's Show as
+its `link`. A button that leads somewhere never sits in `cancel`, which would draw it as a decline
+and make the other button primary. Every `cancel:` carries a `// toast-decline: <reason>` comment
+naming `not-now`, `hide` or `undo` (`toastDeclineSlot.test.ts`); the guard also fails on an Undo
+button raised outside `showUndoToast`.
+
 When the stack shows fewer toasts than it holds (three, or one in a short window), a failure or
 warning stays in view ahead of a plain success/info toast, and a toast with a button (Review…,
 Retry, an undo offer) stays in view ahead of one without: the toast that makes way waits behind the
@@ -213,7 +236,13 @@ Retry, an undo offer) stays in view ahead of one without: the toast that makes w
 
 Toasts that reach the stack are kept in the session's notification history
 (`openNotificationHistory`, `useToastHistory`): errors and warnings always, success and info when
-shown. It is in memory only and starts empty on every launch.
+shown. It is in memory only and starts empty on every launch. A history row draws what its toast
+drew, with the same pieces ([#9109](https://github.com/armaxri/termiHub/issues/9109)): the
+description, Details and link through `toastDescription`, and the decline before the action. Every
+button stands there until it is pressed, except an offer bound to its moment: `ToastAction.expires`,
+set only by `showUndoToast` and the reopen-tab offer, shows while its toast is on offer and then
+reads "Undo no longer available". The same notification raised again folds into its row, moved to
+the top and marked "×N".
 
 ## Scrollbars
 
@@ -313,6 +342,13 @@ import of a type's glyph.
 | Power on or off: Shut down agent…, Wake, switching a plugin or a schedule on or off                                                                                                               | `power`                                          | direct import                      |
 | Restart, Reset to default and Reload (a session, plugin, service, monitor or app update; a setting, layout or zoom; a crashed window or a changed file; "Set up again")                           | `rotate-ccw`                                     | direct import, listed in the guard |
 | Run again, a past run once more: a History run's Run again… in its details and row menu, a network tool's Re-run (#8585)                                                                          | `rotate-ccw`                                     | `MEANING_ICONS.runAgain`           |
+
+An action that opens a page in the browser says so one way (#9112): it keeps its leading subject
+glyph and sets `opensExternal` on `Button` or `MenuItem`, which draws the shared `ExternalMark`, a
+small trailing `arrow-up-right` after the label, and adds "(opens in browser)" to the accessible
+name. No surface draws its own external glyph: `external-link` stays the move-to-new-window and
+open-in-file-manager glyph. `components/ui/externalLink.guard.test.ts` fails when a Button or menu
+row whose click reaches a browser opener does not set `opensExternal`.
 
 The first steps a new user is offered (New connection, New terminal, Import from another tool and
 Restore from backup) have one label and one glyph, defined once in `FIRST_STEP_ACTIONS`

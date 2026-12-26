@@ -10,7 +10,8 @@ import {
   useLayoutRenderTree,
   useLayoutTabGroups,
 } from "@/store/layoutSelectors";
-import { useProjectedBroadcast } from "@/store/useProjectedBroadcast";
+import { useBroadcastRoles } from "@/store/useBroadcastRoles";
+import { broadcastChipLabel } from "@/utils/broadcastRole";
 import { useProjectedWorkflowRun } from "@/store/useProjectedWorkflowRun";
 import { activeTerminalRun, stopRunningAutomation } from "@/utils/automationTabBadge";
 import { TerminalTab } from "@/types/terminal";
@@ -116,9 +117,11 @@ export function TerminalView() {
   const recordingLabel = useRecordingLabel();
   const recording = useAppStore((s) => s.recording);
   const toggleRecording = useAppStore((s) => s.toggleRecording);
-  // The toolbar's active/pressed state is sourced from the authoritative
-  // `broadcast` region (#2242).
-  const broadcastActive = useProjectedBroadcast().active;
+  // The toolbar's active/pressed state and its chip label come from the shared
+  // broadcast roles (#2242, #9114): the chip names the source on every tab
+  // that is not it, where typing is not broadcast.
+  const broadcastRoles = useBroadcastRoles();
+  const broadcastActive = broadcastRoles.active;
   const stopBroadcast = useAppStore((s) => s.stopBroadcast);
   const automations = useAppStore((s) => s.automations);
   const macroPlayback = useAppStore((s) => s.macroPlayback);
@@ -379,6 +382,10 @@ export function TerminalView() {
               onToggleMaximize={activeTabId ? toggleZoomActiveTab : undefined}
               maximized={maximized}
               broadcastActive={broadcastActive}
+              broadcastLabel={broadcastChipLabel(
+                broadcastRoles.roleOf(activeTabId),
+                broadcastRoles.sourceTitle
+              )}
               onToggleBroadcast={handleToggleBroadcast}
               loggingActive={isActiveSessionLogging}
               loggingTranscript={activeTranscript}

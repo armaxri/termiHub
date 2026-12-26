@@ -4,6 +4,7 @@
 //! implementation shared by both the desktop and agent crates.
 
 use crate::connection::connect_progress::{self, ConnectStage};
+use crate::connection::placeholder::example_placeholder;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -485,6 +486,11 @@ impl WriteTrace {
     }
 }
 
+/// Key of the collapsed serial "Line settings" group (#9105): data bits,
+/// parity, stop bits and flow control. The editor shows the current framing
+/// ("8-N-1, no flow control") in its header.
+pub const LINE_SETTINGS_GROUP_KEY: &str = "lineSettings";
+
 /// Settings key of the serial "Local echo" switch (#7110).
 pub const LOCAL_ECHO_KEY: &str = "localEcho";
 
@@ -566,110 +572,123 @@ impl ConnectionType for Serial {
 
     fn settings_schema(&self) -> SettingsSchema {
         SettingsSchema {
-            groups: vec![SettingsGroup {
-                collapsed: false,
-                key: "serial".to_string(),
-                label: "Serial port".to_string(),
-                fields: vec![
-                    SettingsField {
-                        key: "port".to_string(),
-                        label: "Port".to_string(),
-                        description: Some(
-                            "Select a detected serial port, or type a device path directly."
-                                .to_string(),
-                        ),
-                        help_text: None,
-                        field_type: FieldType::SerialPort,
-                        required: true,
-                        default: None,
-                        placeholder: if cfg!(windows) {
-                            Some("COM3".to_string())
-                        } else {
-                            Some("/dev/ttyUSB0".to_string())
+            groups: vec![
+                SettingsGroup {
+                    collapsed: false,
+                    key: "serial".to_string(),
+                    label: "Serial port".to_string(),
+                    fields: vec![
+                        SettingsField {
+                            key: "port".to_string(),
+                            label: "Port".to_string(),
+                            description: Some(
+                                "Select a detected serial port, or type a device path directly."
+                                    .to_string(),
+                            ),
+                            help_text: None,
+                            field_type: FieldType::SerialPort,
+                            required: true,
+                            default: None,
+                            placeholder: if cfg!(windows) {
+                                example_placeholder("COM3")
+                            } else {
+                                example_placeholder("/dev/ttyUSB0")
+                            },
+                            supports_env_expansion: true,
+                            supports_tilde_expansion: false,
+                            visible_when: None,
                         },
-                        supports_env_expansion: true,
-                        supports_tilde_expansion: false,
-                        visible_when: None,
-                    },
-                    SettingsField {
-                        key: "baudRate".to_string(),
-                        label: "Baud rate".to_string(),
-                        description: None,
-                        help_text: None,
-                        field_type: FieldType::BaudRate {
-                            options: baud_rate_options(),
+                        SettingsField {
+                            key: "baudRate".to_string(),
+                            label: "Baud rate".to_string(),
+                            description: None,
+                            help_text: None,
+                            field_type: FieldType::BaudRate {
+                                options: baud_rate_options(),
+                            },
+                            required: true,
+                            default: Some(serde_json::json!("115200")),
+                            placeholder: None,
+                            supports_env_expansion: false,
+                            supports_tilde_expansion: false,
+                            visible_when: None,
                         },
-                        required: true,
-                        default: Some(serde_json::json!("115200")),
-                        placeholder: None,
-                        supports_env_expansion: false,
-                        supports_tilde_expansion: false,
-                        visible_when: None,
-                    },
-                    SettingsField {
-                        key: "dataBits".to_string(),
-                        label: "Data bits".to_string(),
-                        description: None,
-                        help_text: None,
-                        field_type: FieldType::Select {
-                            options: data_bits_options(),
+                        local_echo_field(),
+                        auto_reconnect_field(),
+                    ],
+                },
+                // Framing and flow control (#9105): almost every device is 8-N-1
+                // with no flow control, so these sit in a collapsed group whose
+                // header shows the current framing ("8-N-1, no flow control"),
+                // in the 8-N-1 order: data bits, parity, stop bits.
+                SettingsGroup {
+                    collapsed: true,
+                    key: LINE_SETTINGS_GROUP_KEY.to_string(),
+                    label: "Line settings".to_string(),
+                    fields: vec![
+                        SettingsField {
+                            key: "dataBits".to_string(),
+                            label: "Data bits".to_string(),
+                            description: None,
+                            help_text: None,
+                            field_type: FieldType::Select {
+                                options: data_bits_options(),
+                            },
+                            required: true,
+                            default: Some(serde_json::json!("8")),
+                            placeholder: None,
+                            supports_env_expansion: false,
+                            supports_tilde_expansion: false,
+                            visible_when: None,
                         },
-                        required: true,
-                        default: Some(serde_json::json!("8")),
-                        placeholder: None,
-                        supports_env_expansion: false,
-                        supports_tilde_expansion: false,
-                        visible_when: None,
-                    },
-                    SettingsField {
-                        key: "stopBits".to_string(),
-                        label: "Stop bits".to_string(),
-                        description: None,
-                        help_text: None,
-                        field_type: FieldType::Select {
-                            options: stop_bits_options(),
+                        SettingsField {
+                            key: "parity".to_string(),
+                            label: "Parity".to_string(),
+                            description: None,
+                            help_text: None,
+                            field_type: FieldType::Select {
+                                options: parity_options(),
+                            },
+                            required: true,
+                            default: Some(serde_json::json!("none")),
+                            placeholder: None,
+                            supports_env_expansion: false,
+                            supports_tilde_expansion: false,
+                            visible_when: None,
                         },
-                        required: true,
-                        default: Some(serde_json::json!("1")),
-                        placeholder: None,
-                        supports_env_expansion: false,
-                        supports_tilde_expansion: false,
-                        visible_when: None,
-                    },
-                    SettingsField {
-                        key: "parity".to_string(),
-                        label: "Parity".to_string(),
-                        description: None,
-                        help_text: None,
-                        field_type: FieldType::Select {
-                            options: parity_options(),
+                        SettingsField {
+                            key: "stopBits".to_string(),
+                            label: "Stop bits".to_string(),
+                            description: None,
+                            help_text: None,
+                            field_type: FieldType::Select {
+                                options: stop_bits_options(),
+                            },
+                            required: true,
+                            default: Some(serde_json::json!("1")),
+                            placeholder: None,
+                            supports_env_expansion: false,
+                            supports_tilde_expansion: false,
+                            visible_when: None,
                         },
-                        required: true,
-                        default: Some(serde_json::json!("none")),
-                        placeholder: None,
-                        supports_env_expansion: false,
-                        supports_tilde_expansion: false,
-                        visible_when: None,
-                    },
-                    SettingsField {
-                        key: "flowControl".to_string(),
-                        label: "Flow control".to_string(),
-                        description: None,
-                        help_text: None,
-                        field_type: FieldType::Select {
-                            options: flow_control_options(),
+                        SettingsField {
+                            key: "flowControl".to_string(),
+                            label: "Flow control".to_string(),
+                            description: None,
+                            help_text: None,
+                            field_type: FieldType::Select {
+                                options: flow_control_options(),
+                            },
+                            required: true,
+                            default: Some(serde_json::json!("none")),
+                            placeholder: None,
+                            supports_env_expansion: false,
+                            supports_tilde_expansion: false,
+                            visible_when: None,
                         },
-                        required: true,
-                        default: Some(serde_json::json!("none")),
-                        placeholder: None,
-                        supports_env_expansion: false,
-                        supports_tilde_expansion: false,
-                        visible_when: None,
-                    },
-                    local_echo_field(),
-                    auto_reconnect_field(),
-                ],
-            }],
+                    ],
+                },
+            ],
         }
     }
 
@@ -916,13 +935,27 @@ mod tests {
         assert!(!serial.is_connected());
     }
 
+    /// The schema field `key`, from whichever group holds it.
+    fn schema_field<'a>(schema: &'a SettingsSchema, key: &str) -> &'a SettingsField {
+        schema
+            .groups
+            .iter()
+            .flat_map(|g| g.fields.iter())
+            .find(|f| f.key == key)
+            .unwrap_or_else(|| panic!("serial schema has no {key} field"))
+    }
+
     #[test]
     fn schema_has_all_fields() {
         let serial = Serial::new();
         let schema = serial.settings_schema();
-        assert_eq!(schema.groups.len(), 1);
-        let fields = &schema.groups[0].fields;
-        let keys: Vec<&str> = fields.iter().map(|f| f.key.as_str()).collect();
+        assert_eq!(schema.groups.len(), 2);
+        let keys: Vec<&str> = schema
+            .groups
+            .iter()
+            .flat_map(|g| g.fields.iter())
+            .map(|f| f.key.as_str())
+            .collect();
         assert!(keys.contains(&"port"));
         assert!(keys.contains(&"baudRate"));
         assert!(keys.contains(&"dataBits"));
@@ -935,15 +968,45 @@ mod tests {
     }
 
     #[test]
+    fn schema_framing_sits_in_a_collapsed_line_settings_group() {
+        // #9105: port and baud rate lead; framing and flow control fold into
+        // one collapsed group, in 8-N-1 order, defaulting to 8-N-1 and none.
+        let schema = Serial::new().settings_schema();
+        let lead: Vec<&str> = schema.groups[0]
+            .fields
+            .iter()
+            .map(|f| f.key.as_str())
+            .collect();
+        assert_eq!(
+            lead,
+            vec!["port", "baudRate", LOCAL_ECHO_KEY, "autoReconnect"]
+        );
+        assert!(!schema.groups[0].collapsed);
+        let line = &schema.groups[1];
+        assert_eq!(line.key, LINE_SETTINGS_GROUP_KEY);
+        assert!(line.collapsed);
+        let framing: Vec<(&str, serde_json::Value)> = line
+            .fields
+            .iter()
+            .map(|f| (f.key.as_str(), f.default.clone().unwrap_or_default()))
+            .collect();
+        assert_eq!(
+            framing,
+            vec![
+                ("dataBits", serde_json::json!("8")),
+                ("parity", serde_json::json!("none")),
+                ("stopBits", serde_json::json!("1")),
+                ("flowControl", serde_json::json!("none")),
+            ]
+        );
+    }
+
+    #[test]
     fn schema_local_echo_is_off_by_default() {
         // #7110: a device that echoes must not show every character twice, so
         // local echo is opt-in, and its help says when to leave it off.
         let schema = Serial::new().settings_schema();
-        let field = schema.groups[0]
-            .fields
-            .iter()
-            .find(|f| f.key == LOCAL_ECHO_KEY)
-            .expect("localEcho field");
+        let field = schema_field(&schema, LOCAL_ECHO_KEY);
         assert!(matches!(field.field_type, FieldType::Boolean));
         assert_eq!(field.default, Some(serde_json::json!(false)));
         assert!(!field.required);
@@ -976,11 +1039,7 @@ mod tests {
     fn schema_auto_reconnect_is_on_by_default() {
         // #5390: serial reopens its port after a drop unless switched off.
         let schema = Serial::new().settings_schema();
-        let field = schema.groups[0]
-            .fields
-            .iter()
-            .find(|f| f.key == "autoReconnect")
-            .expect("autoReconnect field");
+        let field = schema_field(&schema, "autoReconnect");
         assert!(matches!(field.field_type, FieldType::Boolean));
         assert_eq!(field.default, Some(serde_json::json!(true)));
     }
@@ -989,11 +1048,7 @@ mod tests {
     fn schema_port_field_properties() {
         let serial = Serial::new();
         let schema = serial.settings_schema();
-        let port_field = schema.groups[0]
-            .fields
-            .iter()
-            .find(|f| f.key == "port")
-            .unwrap();
+        let port_field = schema_field(&schema, "port");
         assert!(port_field.required);
         assert!(port_field.supports_env_expansion);
         assert!(!port_field.supports_tilde_expansion);
@@ -1004,11 +1059,7 @@ mod tests {
     fn schema_baud_rate_has_options() {
         let serial = Serial::new();
         let schema = serial.settings_schema();
-        let baud_field = schema.groups[0]
-            .fields
-            .iter()
-            .find(|f| f.key == "baudRate")
-            .unwrap();
+        let baud_field = schema_field(&schema, "baudRate");
         if let FieldType::BaudRate { options } = &baud_field.field_type {
             let values: Vec<&str> = options.iter().map(|o| o.value.as_str()).collect();
             // The full common list (#6931), ascending, including the ESP32
@@ -1030,11 +1081,7 @@ mod tests {
     fn schema_data_bits_has_correct_options() {
         let serial = Serial::new();
         let schema = serial.settings_schema();
-        let field = schema.groups[0]
-            .fields
-            .iter()
-            .find(|f| f.key == "dataBits")
-            .unwrap();
+        let field = schema_field(&schema, "dataBits");
         if let FieldType::Select { options } = &field.field_type {
             let values: Vec<&str> = options.iter().map(|o| o.value.as_str()).collect();
             assert_eq!(values, vec!["5", "6", "7", "8"]);
@@ -1048,11 +1095,7 @@ mod tests {
     fn schema_parity_has_correct_options() {
         let serial = Serial::new();
         let schema = serial.settings_schema();
-        let field = schema.groups[0]
-            .fields
-            .iter()
-            .find(|f| f.key == "parity")
-            .unwrap();
+        let field = schema_field(&schema, "parity");
         if let FieldType::Select { options } = &field.field_type {
             let values: Vec<&str> = options.iter().map(|o| o.value.as_str()).collect();
             assert_eq!(values, vec!["none", "odd", "even"]);
@@ -1066,11 +1109,7 @@ mod tests {
     fn schema_flow_control_has_correct_options() {
         let serial = Serial::new();
         let schema = serial.settings_schema();
-        let field = schema.groups[0]
-            .fields
-            .iter()
-            .find(|f| f.key == "flowControl")
-            .unwrap();
+        let field = schema_field(&schema, "flowControl");
         if let FieldType::Select { options } = &field.field_type {
             let values: Vec<&str> = options.iter().map(|o| o.value.as_str()).collect();
             assert_eq!(values, vec!["none", "hardware", "software"]);

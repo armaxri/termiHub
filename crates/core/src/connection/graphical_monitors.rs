@@ -22,6 +22,7 @@
 //! size range, exactly one primary at the origin, no overlaps, and the bounding
 //! box within the shared frame bound.
 
+use crate::connection::placeholder::default_placeholder;
 use serde::{Deserialize, Serialize};
 
 use super::schema::{Condition, FieldType, SelectOption, SettingsField};
@@ -497,7 +498,7 @@ pub fn monitor_fields() -> Vec<SettingsField> {
             },
             required: false,
             default: Some(serde_json::json!(DEFAULT_CUSTOM_MONITOR_COUNT)),
-            placeholder: Some(DEFAULT_CUSTOM_MONITOR_COUNT.to_string()),
+            placeholder: default_placeholder(DEFAULT_CUSTOM_MONITOR_COUNT, None),
             supports_env_expansion: false,
             supports_tilde_expansion: false,
             visible_when: Some(Condition {

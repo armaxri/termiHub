@@ -31,6 +31,7 @@ pub mod graphical_resolution;
 pub mod graphical_ssh_tunnel;
 pub mod input_queue;
 pub mod lifecycle;
+pub mod placeholder;
 pub mod plugin_type_id;
 // Outbound proxy rows: the SSH backend's Proxy group, the graphical SSH
 // tunnel's proxy rows and the VNC / RDP direct Proxy group (#4867, #4887,

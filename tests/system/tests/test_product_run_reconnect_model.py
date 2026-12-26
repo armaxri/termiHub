@@ -144,7 +144,7 @@ def test_grade_a_process_exit_needs_its_code():
 def test_grade_the_strip_needs_retry_now_and_the_last_attempt():
     text = (
         "Device disconnected — reconnecting… Retrying in 4s · Attempt 1 of 10 Waiting for "
-        "ttyPR0; typing waits until it reconnects."
+        "ttyPR0; input is paused: keys you press now are not sent."
     )
     # #8040: the note is one sentence; the last attempt is in the status tooltip.
     after_last = "After attempt 10, retrying stops and the tab offers Reconnect."

@@ -4,8 +4,10 @@
  * - The update popup and Settings ▸ Updates after a download whose signature
  *   was refused: the plain "failed its signature check and was discarded.
  *   Nothing was installed." line, no "Download and install", the downloads
- *   page as the primary action, and an error toast without "Retry".
- * - The popup after a dropped download: the line and a "Retry" on the toast.
+ *   page as the primary action, and an error toast without "Retry" that
+ *   carries the "Open downloads page" its copy names (#9111).
+ * - The popup after a dropped download: the line, and "Retry download" on
+ *   both the popup and the toast (#9111).
  * - Settings ▸ Updates after a failed check: the reason in place (not in a
  *   tooltip), with "Check for updates" right under it and the raw reason under Details.
  *
@@ -127,6 +129,10 @@ test("a refused signature says the file was discarded and offers only the downlo
   await expect(toast).toContainText("Couldn't verify the update");
   await expect(toast).not.toContainText("The update download failed");
   await expect(page.locator("[data-testid=update-notification-install-retry]")).toHaveCount(0);
+  // The button the copy names is on the toast (#9111).
+  await expect(page.locator("[data-testid=update-notification-install-open-downloads]")).toHaveText(
+    "Open downloads page"
+  );
   // The toast never covers the popup's actions.
   const popupBox = await popup.boundingBox();
   const toastBox = await toast.boundingBox();
@@ -147,7 +153,9 @@ test("a refused signature says the file was discarded and offers only the downlo
   await shoot(page, updates, "settings-signature", testInfo);
 });
 
-test("a dropped download stays inline and its toast offers Retry", async ({ page }, testInfo) => {
+test("a dropped download stays inline and popup and toast offer Retry download", async ({
+  page,
+}, testInfo) => {
   await boot(page, {
     answers: { check_for_updates: IN_APP_UPDATE },
     rejects: { download_app_update: DOWNLOAD_DROPPED },
@@ -157,12 +165,16 @@ test("a dropped download stays inline and its toast offers Retry", async ({ page
   await popup.locator("[data-testid=update-notification-install-download]").click();
 
   await expect(page.locator("[data-testid=update-notification-install-error-summary]")).toHaveText(
-    "The download stopped before it finished. Nothing was installed. Check your connection and retry."
+    "The download stopped before it finished. Nothing was installed. Check your connection, then use “Retry download”."
   );
-  await expect(popup.locator("[data-testid=update-notification-install-download]")).toBeVisible();
+  await expect(popup.locator("[data-testid=update-notification-install-download]")).toHaveText(
+    "Retry download"
+  );
   const toast = page.locator("[data-testid=update-notification-install-error-toast]");
   await expect(toast).toContainText("Couldn't download the update");
-  await expect(page.locator("[data-testid=update-notification-install-retry]")).toBeVisible();
+  await expect(page.locator("[data-testid=update-notification-install-retry]")).toHaveText(
+    "Retry download"
+  );
   await shoot(page, popup, "popup-network", testInfo);
   await shoot(page, toast, "toast-network", testInfo);
 });

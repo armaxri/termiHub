@@ -14,6 +14,12 @@
  */
 
 import connectionsWire from "../../../app/src/test/fixtures/wire/connections.json";
+import {
+  foldBroadcast,
+  isBroadcastRegion,
+  pushBroadcast,
+  subscribeBroadcast,
+} from "./broadcastRegion";
 import type { ConnectionFolder } from "../../../app/src/types/connection";
 import type { OsAuthInfo } from "../../../app/src/types/credential";
 import { placeFolder } from "../../../app/src/utils/folderMove";
@@ -1725,6 +1731,14 @@ export function handleCommand(cmd: string, args: Args): unknown {
       if (region === "system-monitors" && args?.channel) {
         systemMonitors.channels.push(args.channel as { onmessage?: (frame: unknown) => void });
       }
+      if (isBroadcastRegion(region)) {
+        return {
+          kind: "snapshot",
+          region,
+          version: ++version,
+          view: subscribeBroadcast(args?.channel),
+        };
+      }
       if (region === "session-lifecycle") {
         if (args?.channel) {
           sessionLifecycle.channels.push(args.channel as { onmessage?: (frame: unknown) => void });
@@ -1807,6 +1821,21 @@ export function handleCommand(cmd: string, args: Args): unknown {
           intentId: intent.intentId ?? "",
           status: "accepted",
           produced: [{ region: "session-lifecycle", version: 1_000_000 + version++ }],
+        };
+      }
+      if (intentKind?.startsWith("broadcast.")) {
+        const { payload, clientId } = args?.intent as {
+          payload?: Record<string, unknown>;
+          clientId?: string;
+        };
+        foldBroadcast(intentKind, payload ?? {});
+        const frameVersion = ++version;
+        const broadcastRegion = `broadcast@${clientId ?? ""}`;
+        pushBroadcast(broadcastRegion, frameVersion);
+        return {
+          intentId: intent.intentId ?? "",
+          status: "applied",
+          produced: [{ region: broadcastRegion, version: frameVersion }],
         };
       }
       if (intentKind === "agent.status") {

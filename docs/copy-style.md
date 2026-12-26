@@ -93,13 +93,22 @@ none of these toast. Toasts are for:
   finishes off-screen or outside termiHub (the clipboard, a file on disk).
 - **Undo offers** — "Closed “web” · Reopen", "Deleted folder “prod” · Undo". They use the
   neutral info style, never the green success one: the action button is the point of the toast.
-  A toast for several items names the first three, then "+N more".
+  A toast for several items names the first three, then "+N more". Undo is the only button; a
+  "Show" goes in the link under the message. A decline button says what it declines ("Not now",
+  "Hide"), never where it leads (see the button slots in `docs/design-system.md`).
 - **Why nothing happened** — an info toast when an action changed nothing visible ("No dead agents
   to prune").
 
 Inside an open dialog, success and info messages show in the dialog's own status line instead. A
 result with no other on-screen state shows in an `InlineStatus` line beside its button (the
 connection editor's "Reached web — Nothing was saved.").
+
+A Test's success line claims exactly what the Test checked, by one rule for every connection type
+(`testVerified` in `testResultCopy.ts`): "Signed in as builder on win:3389" when it signed in (SSH,
+VNC, RDP with CredSSP), "Reached console:23 · sign-in not checked" when the connection signs in but
+the Test ended before the server's verdict (telnet auto-login, RDP in TLS mode), and "Reached
+switch-1:23" when there is no sign-in. A failure's "Go to Port" is the same field link as the "Still
+needed:" names.
 
 Opening a dialog dismisses the success and info confirmations still showing: old feedback never sits
 beside a new decision. Undo offers (any toast with a button) are not lost that way
@@ -116,8 +125,10 @@ while keyboard focus is in it, and while the window is hidden. Failures stay unt
 
 **Every toast that reached the stack can be read again** under **Recent notifications** (the bell
 in the status bar, or the command palette): failures, background events and undo offers, the last
-50 of the session, newest first, with the time and any button still on offer. An undo's button
-shows there only while its toast is still on offer. Feedback a dialog showed in its own status line
+50 of the session, newest first, with the time, the toast's Details and link, and its buttons.
+Retry, Restart to update and Show stay until pressed; an Undo or Reopen shows only while its toast
+is still on offer, and then reads "Undo no longer available". A notification that came again shows
+once, marked "×3". Feedback a dialog showed in its own status line
 and loading toasts are not listed. The list is kept in memory only and is empty after a restart.
 
 Every `toast.success`, `toast.info` and `toast.promise` call carries a `// toast-policy: <reason>`
@@ -279,12 +290,13 @@ words live in one map, `app/src/utils/connectionStateCopy.ts`, which reads them 
 - **Reconnecting…** may name its cause first when it is known: "Connection timed out —
   reconnecting…", "Device disconnected — reconnecting…".
 - **The reconnect strip's note is one sentence** (#8040): what survives the drop, then what typing
-  does meanwhile: "Running programs are lost; typing waits until it reconnects." What happens after
-  the last attempt is in the status line's tooltip, not a further sentence.
+  does meanwhile: "Running programs are lost; input is paused: keys you press now are not sent."
+  Never "typing waits": keys are dropped, not held for later (#9117). What happens after the last
+  attempt is in the status line's tooltip, not a further sentence.
 - **A serial device that is unplugged** is waited for, not counted down (#7111). The reason
   leads, in two lines (#7454): "**Waiting for ttyUSB0** It is not present on this computer." (or
   `on "pi"` for a device on a remote agent), then "termiHub reopens it when you plug it back in;
-  typing waits until it is back." No countdown, no attempt count, no **Retry now**, and no agent-reattach
+  input is paused: keys you press now are not sent." No countdown, no attempt count, no **Retry now**, and no agent-reattach
   sentence: the agent link is fine. It offers **Stop reconnecting**. The wait has no limit.
   The raw backend reason ("Serial port /dev/ttyUSB0 is not present.") is not a third line; it
   sits in the status line's tooltip (#7484). When the device is back, the scrollback gets

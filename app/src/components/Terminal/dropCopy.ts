@@ -480,6 +480,9 @@ export const ENTER_TO_RESTART_HINT = t("drop.end.enterRestart");
 /** "Press Enter to retry." when Enter retries a failed reconnect (#8496). */
 export const ENTER_TO_RETRY_HINT = t("drop.end.enterRetry");
 
+/** "Press Enter to start a new shell." on "Session lost" (#9117). */
+export const ENTER_TO_START_NEW_SHELL_HINT = t("drop.end.enterNewShell");
+
 /**
  * The "Press Enter to …" hint every session-end notice shows (#5955): the
  * strip and the view-mode banner say the same for the same action.

@@ -1176,7 +1176,8 @@ const en = {
   "drop.note.telnet": "The remote state is not restored",
   "drop.note.agent": "The termiHub remote agent reattaches the session if it still runs",
   "drop.note.other": "Running programs are lost",
-  "drop.note.typing": "Typing waits until it reconnects.",
+  // Keys typed while input is paused are dropped, never held (#9117).
+  "drop.note.typing": "Input is paused: keys you press now are not sent.",
   "drop.separator.serial": "— device disconnected {time} —",
   "drop.separator.network": "— connection lost {time} —",
   // The user ended the link: a tab or agent Disconnect (#5959).
@@ -1207,9 +1208,16 @@ const en = {
   "serialLine.marker.rtsOff": "— RTS off {time} —",
   "serialLine.marker.pulseDtr": "— DTR pulsed {time} —",
   "serialLine.failed": "Couldn't change the serial line",
+  // ── Serial line settings summary (#9105) ───────────────────────────────
+  "serialFraming.usual": "{frame}, no flow control (the usual setting)",
+  "serialFraming.summary": "{frame}, {flow}",
+  "serialFraming.flow.none": "no flow control",
+  "serialFraming.flow.hardware": "hardware flow control (RTS/CTS)",
+  "serialFraming.flow.software": "software flow control (XON/XOFF)",
+  "serialFraming.flow.other": "{flow} flow control",
   // ── Serial baud rate (#6931): picker, live switch and save ─────────────
   "baudRate.custom": "Custom…",
-  "baudRate.customLabel": "Custom baud rate",
+  "baudRate.customLabel": "Custom baud rate (bit/s)",
   "baudRate.customPlaceholder": "e.g. 1843200",
   "baudRate.invalid": "Enter a positive whole number",
   "serialLine.baudRate": "Baud rate",
@@ -1316,6 +1324,17 @@ const en = {
   "drop.end.enterRestart": "Press Enter to restart.",
   // A failed reconnect's strip retries on Enter, as its Retry button does (#8496).
   "drop.end.enterRetry": "Press Enter to retry.",
+  // "Session lost" starts a new shell on Enter, as its button does (#9117).
+  "drop.end.enterNewShell": "Press Enter to start a new shell.",
+  // Why a terminal's input is paused (#9117): the reason the menu's Paste
+  // gives, and what the screen reader hears when a key was not sent.
+  "input.paused.reconnecting": "The session is reconnecting",
+  "input.paused.ended": "The session has ended",
+  "input.paused.evicted": "Another window or computer controls this session",
+  "input.notSent.reconnecting": "Not sent: “{tab}” is reconnecting.",
+  "input.notSent.ended": "Not sent: “{tab}” has ended.",
+  "input.notSent.evicted": "Not sent: another window or computer controls “{tab}”.",
+  "input.tab": "the terminal",
   "drop.heading.server": "Server closed the connection — reconnecting…",
   "drop.heading.timeout": "Connection timed out — reconnecting…",
   "drop.autoReconnectOff":
@@ -1337,7 +1356,6 @@ const en = {
   "drop.deviceWait.missingOnAgent": "It is not present on “{agent}”.",
   "drop.deviceWait.missingOnUnknownAgent": "It is not present on the remote agent.",
   "drop.deviceWait.reopens": "termiHub reopens it when you plug it back in",
-  "drop.deviceWait.typingPaused": "Typing waits until it is back.",
   // ── Serial port scan prefixes (Settings ▸ Serial, #5712) ───────────────
   // The /dev prefix scan only runs on Linux; elsewhere the list is folded.
   "serialPrefixes.offLinux.note":
@@ -2342,6 +2360,28 @@ const en = {
   "terminalToolbar.logging.description": "Saves everything the session prints to a file",
   "terminalToolbar.play.start": "Run automation…",
   "terminalToolbar.chip.broadcast": "Broadcasting",
+  // Typing in a tab other than the source is not broadcast (#9114).
+  "terminalToolbar.chip.broadcastFrom": "Broadcasting from “{source}”",
+  "broadcast.terminals.one": "1 terminal",
+  "broadcast.terminals.other": "{count} terminals",
+  "broadcast.badge.source": "Broadcast source: what you type here goes to {terminals}",
+  "broadcast.badge.target": "Receives broadcast input from “{source}”",
+  "broadcast.badge.targetOffline": "Broadcast target, not connected: input is not sent",
+  "broadcast.row.source": "Typing here",
+  "broadcast.row.target": "Connected",
+  "broadcast.row.targetOffline": "Not connected: input is not sent",
+  "broadcast.pill.all": "Broadcast ({terminals})",
+  "broadcast.pill.partial": "Broadcast ({connected}/{total} connected)",
+  "broadcast.pill.allTooltip":
+    "Broadcasting what you type in the source to every target. Click to see the targets or stop.",
+  "broadcast.pill.partialTooltip":
+    "Broadcast is active, but only {connected} of {total} terminals are connected: the others do not get your input. Click to see the targets or stop.",
+  "broadcast.pill.noneTooltip":
+    "Broadcast is active but no targets are connected: input is dropped until one reconnects. Click to see the targets or stop.",
+  "broadcast.notice.heading": "Broadcast is typed from “{source}”.",
+  "broadcast.notice.detail": "What you type here goes to this terminal only.",
+  "broadcast.notice.typeHere": "Type from here",
+  "broadcast.notice.stop": "Stop broadcast",
   // A control like the recording chip: it says what a click does (#8817).
   "terminalToolbar.chip.logging": "Stop logging",
   "terminalToolbar.chip.loggingFailing": "Stop logging (writes failing)",

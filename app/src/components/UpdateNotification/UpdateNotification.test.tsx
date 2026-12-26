@@ -105,6 +105,16 @@ describe("UpdateNotification (Button migration)", () => {
     expect(byTestId("update-notification-open-downloads")!.className).toContain("ui-btn");
   });
 
+  it("marks Open downloads page as opening the browser (#9112)", async () => {
+    await render();
+    const btn = byTestId("update-notification-open-downloads")!;
+    expect(btn.querySelector("[data-testid='external-mark']")).not.toBeNull();
+    expect(btn.textContent).toContain("(opens in browser)");
+    expect(
+      byTestId("update-notification-skip")!.querySelector("[data-testid='external-mark']")
+    ).toBeNull();
+  });
+
   it("opens the downloads page and dismisses on success", async () => {
     const dismiss = vi.fn();
     useAppStore.setState({ dismissUpdateNotification: dismiss });
@@ -222,7 +232,7 @@ describe("UpdateNotification (develop build, #5023)", () => {
     useAppStore.setState({ dismissUpdateNotification: dismiss });
     await render();
     const btn = byTestId("update-notification-open-downloads")!;
-    expect(btn.textContent).toBe("Open download page");
+    expect(btn.textContent).toBe("Open download page (opens in browser)");
 
     await act(async () => {
       btn.click();

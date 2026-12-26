@@ -332,13 +332,15 @@ const INLINE_HOP_FIELD_KEYS = [
  * schema's own `connectTimeoutSecs` governs the *target*, not a hop — so it is
  * declared here as a schema field and rendered through the same schema-driven
  * `DynamicField` as every other hop field. Its `key` matches `JumpHostConfig`.
+ * A hop falls back to the same default as the target, so its placeholder is the
+ * SSH schema's own `connectTimeoutSecs` placeholder ("Default (45 s)"), built by
+ * the one core placeholder rule (#9103) rather than retyped here.
  */
 const JUMP_HOST_CONNECT_TIMEOUT_FIELD: SettingsField = {
   key: "connectTimeoutSecs",
   label: "Connect timeout (s)",
   fieldType: { type: "number", min: 1, max: 300 },
   required: false,
-  placeholder: "Default (45 s)",
 };
 
 /**
@@ -360,5 +362,11 @@ export function jumpHostInlineFields(sshSchema: SettingsSchema | undefined): Set
   const sourced = INLINE_HOP_FIELD_KEYS.map((key) => byKey.get(key)).filter(
     (field): field is SettingsField => field !== undefined
   );
-  return [...sourced, JUMP_HOST_CONNECT_TIMEOUT_FIELD];
+  const timeoutPlaceholder = byKey.get(JUMP_HOST_CONNECT_TIMEOUT_FIELD.key)?.placeholder;
+  return [
+    ...sourced,
+    timeoutPlaceholder === undefined
+      ? JUMP_HOST_CONNECT_TIMEOUT_FIELD
+      : { ...JUMP_HOST_CONNECT_TIMEOUT_FIELD, placeholder: timeoutPlaceholder },
+  ];
 }

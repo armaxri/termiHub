@@ -61,6 +61,8 @@ const CAPTURES = new CaptureSet<State>("terminal-session-end", STATES);
 test.beforeAll(() => CAPTURES.writeIndex());
 
 const NOTICE = id("terminal-disconnect-overlay");
+/** The terminal element while its input is paused: its cursor is hidden (#9117). */
+const INPUT_PAUSED = '[data-input-paused="true"]';
 
 /** The saved SSH connection of the wire fixture, so the editor link has a target. */
 const BUILD_BOX = "Work/Build Box";
@@ -324,6 +326,8 @@ for (const win of CAPTURE_WINDOWS) {
 
       test("reconnect strip", async ({ page }) => {
         const tab = await bootTab(page, theme, "Build Box", SSH, { connectionId: BUILD_BOX });
+        // A live session takes input: its cursor shows as configured (#9117).
+        await expect(page.locator(INPUT_PAUSED)).toHaveCount(0);
         await setSessions(page, {
           [tab]: {
             status: "reconnecting",
@@ -350,7 +354,7 @@ for (const win of CAPTURE_WINDOWS) {
           /ui-btn--primary/
         );
         await expect(page.locator(id("terminal-reconnect-detail"))).toHaveText(
-          "Running programs are lost; typing waits until it reconnects."
+          "Running programs are lost; input is paused: keys you press now are not sent."
         );
         await expectOnePaneNotice(page, NOTICE);
         // Four text rows (the countdown, the cause, its Details, what is lost)
@@ -493,6 +497,8 @@ for (const win of CAPTURE_WINDOWS) {
         });
         await expect(page.locator(id("terminal-session-lost"))).toBeVisible();
         await expect(page.locator(id("terminal-session-lost-new-shell-btn"))).toBeVisible();
+        // Says what Enter does, as every session-end notice does (#9117).
+        await expect(page.locator(NOTICE)).toContainText("Press Enter to start a new shell.");
         await expectOneCausePresentation(page, id("terminal-session-lost-error-box"));
         // A lost session draws the dropped-link icon, never Disconnect's unplug.
         await expect(

@@ -353,9 +353,16 @@ describe("a search by kind lists each service once (#9041)", () => {
     );
   const keysOf = (entries: PaletteEntry[]) => entries.map((e) => e.key);
 
-  it("lists nine tunnel rows, one per tunnel, before any setting or new tunnel", () => {
+  it("lists nine tunnel rows, one per tunnel, before any setting or other new service", () => {
     const results = search("tunnel");
-    const first = results.slice(0, 9);
+    // The user's words beat the app's (#9090): the two new-tunnel commands
+    // name "tunnel" on their rows, so they lead; the tunnels follow, found by
+    // the whole word of what they are (#9041).
+    expect(keysOf(results.slice(0, 2)).sort()).toEqual([
+      "command:new-service-tunnel-local",
+      "command:new-service-tunnel-remote",
+    ]);
+    const first = results.slice(2, 11);
     expect(first.map((e) => e.label)).toEqual(tunnels.map((t) => t.name));
     // Each is its row's run control, as the empty list shows it (#8737).
     expect(keysOf(first)).toEqual(tunnels.map((t) => `command:stop-service-${t.id}`));
@@ -363,9 +370,8 @@ describe("a search by kind lists each service once (#9041)", () => {
     const own = results.filter((e) => /-service-t\d$/.test(e.key));
     expect(own).toHaveLength(9);
     const keys = keysOf(results);
-    expect(keys).toContain("setting:confirmUndoableDelete");
-    expect(keys.indexOf("setting:confirmUndoableDelete")).toBeGreaterThan(8);
-    expect(keys.findIndex((key) => key.startsWith("command:new-service-"))).toBeGreaterThan(8);
+    expect(keys.indexOf("setting:confirmUndoableDelete")).toBeGreaterThan(10);
+    expect(keys.indexOf("command:new-service-tunnel-dynamic")).toBeGreaterThan(10);
   });
 
   it("still lists each of a tunnel's actions when its name is typed", () => {
@@ -382,8 +388,8 @@ describe("a search by kind lists each service once (#9041)", () => {
     expect(keys).toEqual(tunnels.map((t) => `command:copy-address-service-${t.id}`));
   });
 
-  it("runs the row's run control on Enter", () => {
-    const [top] = search("tunnel");
-    expect(commandOf(top).does).toBe("Stop · 1 connected");
+  it("runs a tunnel row's run control on Enter", () => {
+    const tunnel = search("tunnel").find((e) => e.key === "command:stop-service-t0");
+    expect(commandOf(tunnel!).does).toBe("Stop · 1 connected");
   });
 });

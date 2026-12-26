@@ -76,7 +76,9 @@ describe("showVscodeEditOutcome", () => {
     const failure = lastFailure();
     expect(failure.title).toContain("nginx.conf");
     expect(failure.next).toContain(KEPT);
-    failure.cancel?.onClick();
+    // Reveal leads somewhere: the link, never the decline slot (#9110).
+    expect(failure.cancel).toBeUndefined();
+    failure.link?.onClick();
     expect(reveal).toHaveBeenCalledWith(KEPT, "file_browser", expect.any(String));
 
     failure.retry?.();

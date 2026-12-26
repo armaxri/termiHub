@@ -51,6 +51,7 @@ vi.mock("@/store/appStore", () => ({
 }));
 vi.mock("@/store/useProjectedSettings", () => ({ useProjectedSettings: () => ({}) }));
 vi.mock("./usePanelSplitRefusal", () => ({ usePanelSplitRefusal: () => null }));
+vi.mock("@/components/Terminal/useInputPauseReason", () => ({ useInputPauseReason: () => null }));
 vi.mock("@/utils/platform", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/utils/platform")>()),
   isWindows: () => false,

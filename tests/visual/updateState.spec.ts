@@ -158,6 +158,8 @@ test("the chip and popup follow an in-app update to Restart to update", async ({
   await expect(page.locator("[data-testid=update-notification-install-progress]")).toBeVisible();
   // The updater can't cancel a download, so there is no Skip meanwhile (#8575).
   await expect(page.locator("[data-testid=update-notification-skip]")).toHaveCount(0);
+  // No second, manual install of the same version meanwhile (#9111).
+  await expect(page.locator("[data-testid=update-notification-open-downloads]")).toHaveCount(0);
   await shoot(page, chipArea(page), "chip-downloading", testInfo);
   await shoot(page, page.locator(POPUP), "popup-downloading", testInfo);
 
@@ -223,9 +225,12 @@ test("a skipped version shows a neutral chip that opens Settings ▸ Updates", a
   await shoot(page, chipArea(page), "chip-skipped", testInfo);
 
   await chip.click();
-  await expect(
-    page.locator(".settings-panel:not(.settings-panel--hidden) [data-testid=update-settings]")
-  ).toBeVisible();
+  const updates = page.locator(
+    ".settings-panel:not(.settings-panel--hidden) [data-testid=update-settings]"
+  );
+  await expect(updates).toBeVisible();
+  // The button says what it does: the skipped update is offered again (#9111).
+  await expect(updates.locator("[data-testid=update-clear-skipped]")).toHaveText("Offer again");
 });
 
 test.describe("#8575 at 800x600", () => {

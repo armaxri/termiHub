@@ -26,3 +26,14 @@
 .about-settings__updates {
   margin-top: var(--spacing-sm);
 }
+
+/* The labels of About's two link rows, "Help" and "Project & legal" (#9112):
+   the settings sub-section title look (`.settings-panel__subsection-title`),
+   which lives in the Settings panel's lazy stylesheet the About dialog does not
+   load. */
+.about-settings__group-label {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-secondary);
+  margin: var(--spacing-lg) 0 var(--spacing-xs);
+}

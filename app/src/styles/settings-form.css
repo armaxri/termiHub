@@ -364,10 +364,24 @@
 
 /* The group label inside the expander button. Explicit type styling so it does
    not depend on the static category-title rule being loaded in this context. */
-.settings-panel__category-title--button {
+/* Scoped under the toggle so it outranks the later static title rule, whose
+   margin, padding and underline otherwise misalign the title with a summary. */
+.settings-panel__category-toggle .settings-panel__category-title--button {
   margin: 0;
   padding: 0;
   border: none;
+}
+
+/* What a collapsed group holds (#9105), e.g. serial's "8-N-1, no flow
+   control", beside its label in the quieter hint type. */
+.settings-panel__category-summary {
+  margin-left: var(--spacing-xs);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-normal);
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .settings-panel__category-chevron {
@@ -530,4 +544,10 @@
   align-items: center;
   flex-wrap: wrap;
   gap: var(--spacing-sm);
+}
+
+/* The custom baud rate's own labelled field under the rate select (#9105). */
+.settings-form__baud-rate-custom {
+  margin-top: var(--spacing-sm);
+  margin-bottom: 0;
 }

@@ -18,6 +18,7 @@ mod shell;
 mod stream;
 mod transfer;
 
+use crate::connection::placeholder::{blank_placeholder, example_placeholder};
 use crate::util::quote_name::quote_name;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -839,7 +840,7 @@ impl ConnectionType for Docker {
                             // `validate_docker_config` still enforces it at connect.
                             required: true,
                             default: None,
-                            placeholder: Some("ubuntu:22.04".to_string()),
+                            placeholder: example_placeholder("ubuntu:22.04"),
                             supports_env_expansion: true,
                             supports_tilde_expansion: false,
                             visible_when: Some(new_container_mode_only()),
@@ -897,7 +898,7 @@ impl ConnectionType for Docker {
                             field_type: FieldType::DockerContainer,
                             required: true,
                             default: None,
-                            placeholder: Some("my-running-container".to_string()),
+                            placeholder: example_placeholder("my-running-container"),
                             supports_env_expansion: true,
                             supports_tilde_expansion: false,
                             // Only shown (and only required) when connecting to an
@@ -925,7 +926,7 @@ impl ConnectionType for Docker {
                             field_type: FieldType::DockerContainer,
                             required: true,
                             default: None,
-                            placeholder: Some("my-project/web".to_string()),
+                            placeholder: example_placeholder("my-project/web"),
                             supports_env_expansion: true,
                             supports_tilde_expansion: false,
                             visible_when: Some(Condition {
@@ -952,7 +953,7 @@ impl ConnectionType for Docker {
                             default: None,
                             // The placeholder says what an empty field does, so it
                             // does not read as a different default (#6644, #6994).
-                            placeholder: Some(AUTO_SHELL_LABEL.to_string()),
+                            placeholder: blank_placeholder(AUTO_SHELL_LABEL),
                             supports_env_expansion: false,
                             supports_tilde_expansion: false,
                             visible_when: None,
@@ -961,7 +962,7 @@ impl ConnectionType for Docker {
                             // A path inside the container: typed, no host file
                             // chooser. The key stays `workingDirectory` (#8757).
                             field_type: FieldType::Text,
-                            placeholder: Some("/workspace".to_string()),
+                            placeholder: example_placeholder("/workspace"),
                             supports_env_expansion: false,
                             ..shared_fields::starting_directory("workingDirectory")
                         },
@@ -1007,7 +1008,7 @@ impl ConnectionType for Docker {
                                         field_type: FieldType::Text,
                                         required: true,
                                         default: None,
-                                        placeholder: Some("/home/user/project".to_string()),
+                                        placeholder: example_placeholder("/home/user/project"),
                                         supports_env_expansion: true,
                                         supports_tilde_expansion: true,
                                         visible_when: None,
@@ -1020,7 +1021,7 @@ impl ConnectionType for Docker {
                                         field_type: FieldType::Text,
                                         required: true,
                                         default: None,
-                                        placeholder: Some("/workspace".to_string()),
+                                        placeholder: example_placeholder("/workspace"),
                                         supports_env_expansion: false,
                                         supports_tilde_expansion: false,
                                         visible_when: None,
@@ -2080,7 +2081,10 @@ mod tests {
             other => panic!("expected a combobox, got {other:?}"),
         }
         // The placeholder says what an empty field does (#6644, #6994).
-        assert_eq!(shell.placeholder.as_deref(), Some("Auto (bash, else sh)"));
+        assert_eq!(
+            shell.placeholder.as_deref(),
+            Some("Blank: Auto (bash, else sh)")
+        );
         assert!(shell.description.as_deref().unwrap().contains("bash"));
     }
 

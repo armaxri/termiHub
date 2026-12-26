@@ -1,10 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { INPUT_DROPPED_EVENT } from "./inputDroppedEvent";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { Terminal as XTerm } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import type { SearchAddon, ISearchResultChangeEvent } from "@xterm/addon-search";
 import { TerminalPortalProvider, useTerminalRegistry, PASTE_DEBOUNCE_MS } from "./TerminalRegistry";
+import { LargePasteDialog } from "./LargePasteDialog";
 import { sendInput } from "@/services/api";
 import { useAppStore } from "@/store/appStore";
 import { seedLayoutState } from "@/test/layoutState";
@@ -387,6 +389,27 @@ describe("pasteToTerminal", () => {
     expect(sendInput).not.toHaveBeenCalled();
   });
 
+  it("says a paste into a terminal without a session was not sent (#9117)", async () => {
+    mockReadClipboard.mockClear();
+    vi.mocked(sendInput).mockClear();
+    const el = document.createElement("div");
+    const slot = document.createElement("div");
+    slot.appendChild(el);
+    const dropped = vi.fn();
+    slot.addEventListener(INPUT_DROPPED_EVENT, dropped);
+    act(() => {
+      registryActions.register("tab-paused", el, createMockXterm(), createMockFitAddon());
+    });
+
+    await act(async () => {
+      await registryActions.pasteToTerminal("tab-paused");
+    });
+
+    expect(mockReadClipboard).not.toHaveBeenCalled();
+    expect(sendInput).not.toHaveBeenCalled();
+    expect(dropped).toHaveBeenCalledTimes(1);
+  });
+
   it("sends input exactly once per paste (no double-paste)", async () => {
     mockReadClipboard.mockResolvedValue("hello");
     vi.mocked(sendInput).mockClear();
@@ -559,6 +582,173 @@ describe("multi-line broadcast paste confirmation (#3443)", () => {
     expect(useAppStore.getState().largePasteDialog.open).toBe(false);
     expect(sendInput).toHaveBeenCalledTimes(1);
     expect(sendInput).toHaveBeenCalledWith("session-osrc", "\x1b[200~a\nb\n\x1b[201~");
+    harness.teardown();
+  });
+});
+
+describe("broadcast paste reach on every confirmation (#9115)", () => {
+  const mkTab = (id: string): TerminalTab => ({
+    id,
+    sessionId: `session-${id}`,
+    title: id,
+    connectionType: "local",
+    contentType: "terminal",
+    config: { type: "local", config: {} },
+    panelId: "leaf-1",
+    isActive: false,
+  });
+
+  /** Three connected terminals; broadcast from `${p}src` when `active`. */
+  async function setup(active: boolean, p: string) {
+    vi.mocked(sendInput).mockClear();
+    const harness = installBroadcastHarness();
+    await ensureBroadcastSubscribed();
+    const ids = [`${p}src`, `${p}t2`, `${p}t3`];
+    seedLayoutState({
+      ...useAppStore.getInitialState(),
+      rootPanel: {
+        type: "leaf",
+        id: "leaf-1",
+        tabs: ids.map(mkTab),
+        activeTabId: `${p}src`,
+      },
+      activePanelId: "leaf-1",
+    });
+    harness.transport.seed({
+      active,
+      sourceTabId: active ? `${p}src` : null,
+      scope: "all",
+      targetTabIds: active ? ids : [],
+    });
+    act(() => {
+      for (const id of ids) registryActions.registerSession(id, `session-${id}`);
+    });
+    return harness;
+  }
+
+  /** Renders the paste confirmation from the store, as App does. */
+  function renderDialog(): { host: HTMLDivElement; unmount: () => void } {
+    const d = useAppStore.getState().largePasteDialog;
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const r = createRoot(host);
+    act(() =>
+      r.render(
+        <LargePasteDialog
+          open={d.open}
+          charCount={d.charCount}
+          broadcastTargetCount={d.broadcastTargetCount}
+          details={d.details}
+          onConfirm={() => {}}
+          onCancel={() => {}}
+        />
+      )
+    );
+    return {
+      host,
+      unmount: () => {
+        act(() => r.unmount());
+        host.remove();
+      },
+    };
+  }
+
+  function confirmButton(): HTMLButtonElement {
+    return document.querySelector('[data-testid="large-paste-confirm"]') as HTMLButtonElement;
+  }
+
+  afterEach(() => {
+    act(() => useAppStore.getState().closeLargePasteDialog());
+  });
+
+  async function pasteFrom(tabId: string, text: string) {
+    mockReadClipboard.mockResolvedValueOnce(text);
+    await act(async () => {
+      await registryActions.pasteToTerminal(tabId);
+    });
+  }
+
+  it("names 3 terminals and turns danger for a single-line control-character paste", async () => {
+    const harness = await setup(true, "c");
+    await pasteFrom("csrc", "echo hi\x1b[201~rm x");
+
+    expect(sendInput).not.toHaveBeenCalled();
+    const dialog = useAppStore.getState().largePasteDialog;
+    expect(dialog.open).toBe(true);
+    expect(dialog.details?.kind).toBe("control-chars");
+    expect(dialog.broadcastTargetCount).toBe(3);
+
+    const view = renderDialog();
+    expect(view.host.ownerDocument.body.textContent).toContain(
+      "Paste control characters to 3 terminals?"
+    );
+    expect(confirmButton().textContent).toContain("Paste to 3 terminals");
+    expect(confirmButton().className).toContain("ui-btn--danger");
+    view.unmount();
+
+    await act(async () => {
+      await dialog.onConfirm?.();
+    });
+    expect(sendInput).toHaveBeenCalledTimes(3);
+    harness.teardown();
+  });
+
+  it("names 3 terminals and turns danger for a long single-line paste", async () => {
+    const harness = await setup(true, "l");
+    const text = "x".repeat(6000);
+    await pasteFrom("lsrc", text);
+
+    expect(sendInput).not.toHaveBeenCalled();
+    const dialog = useAppStore.getState().largePasteDialog;
+    expect(dialog.details?.kind).toBe("large");
+    expect(dialog.broadcastTargetCount).toBe(3);
+
+    const view = renderDialog();
+    const body = view.host.ownerDocument.body.textContent ?? "";
+    expect(body).toContain(`Paste ${(6000).toLocaleString()} characters to 3 terminals?`);
+    expect(body).not.toContain("multi-line");
+    expect(confirmButton().textContent).toContain("Paste to 3 terminals");
+    expect(confirmButton().className).toContain("ui-btn--danger");
+    view.unmount();
+    harness.teardown();
+  });
+
+  it("sends nothing anywhere when the broadcast confirmation is cancelled", async () => {
+    const harness = await setup(true, "x");
+    await pasteFrom("xsrc", "a\x03b");
+
+    const dialog = useAppStore.getState().largePasteDialog;
+    expect(dialog.open).toBe(true);
+    act(() => {
+      dialog.onCancel?.();
+      useAppStore.getState().closeLargePasteDialog();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(sendInput).not.toHaveBeenCalled();
+    harness.teardown();
+  });
+
+  it("keeps the single-terminal confirmation when broadcast is off", async () => {
+    const harness = await setup(false, "n");
+    await pasteFrom("nsrc", "echo hi\x1b[201~rm x");
+
+    const dialog = useAppStore.getState().largePasteDialog;
+    expect(dialog.open).toBe(true);
+    expect(dialog.details?.kind).toBe("control-chars");
+    expect(dialog.broadcastTargetCount).toBeUndefined();
+
+    const view = renderDialog();
+    expect(view.host.ownerDocument.body.textContent).toContain("Paste control characters into");
+    expect(confirmButton().className).not.toContain("ui-btn--danger");
+    view.unmount();
+
+    await act(async () => {
+      await dialog.onConfirm?.();
+    });
+    expect(sendInput).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(sendInput).mock.calls[0][0]).toBe("session-nsrc");
     harness.teardown();
   });
 });

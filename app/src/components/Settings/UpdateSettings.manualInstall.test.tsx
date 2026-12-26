@@ -72,6 +72,14 @@ describe("UpdateSettings — an update this build installs by hand (#7040)", () 
     vi.clearAllMocks();
   });
 
+  it("marks Open downloads page as opening the browser (#9112)", async () => {
+    useAppStore.setState({ updateCheckState: "available", updateInfo: NO_KEY });
+    await render();
+    const btn = query("update-open-downloads");
+    expect(btn?.querySelector("[data-testid='external-mark']")).not.toBeNull();
+    expect(btn?.textContent).toContain("(opens in browser)");
+  });
+
   it("says why there is no in-app install, what to do and that settings are kept", async () => {
     useAppStore.setState({ updateCheckState: "available", updateInfo: NO_KEY });
     await render();

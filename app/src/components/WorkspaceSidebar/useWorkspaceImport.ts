@@ -124,7 +124,7 @@ function showImportSummary(
     description,
     details,
     testId: "workspace-import-summary",
-    secondary: {
+    link: {
       label: "Review…",
       onClick: () => reviewImport(result),
       testId: "workspace-import-review",

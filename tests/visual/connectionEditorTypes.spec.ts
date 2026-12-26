@@ -446,6 +446,11 @@ for (const win of CAPTURE_WINDOWS) {
             await expect(page.locator(`${EDITOR} ${id("field-port-device")}`)).toHaveText(
               "FT232R USB UART"
             );
+            // Framing folds into one collapsed group that says it (#9105).
+            await expect(
+              page.locator(`${EDITOR} ${id("form-group-lineSettings-summary")}`)
+            ).toHaveText("8-N-1, no flow control (the usual setting)");
+            await expect(page.locator(`${EDITOR} ${id("field-parity")}`)).toBeHidden();
           }
           await restPointer(page);
           await CAPTURES.shoot(page, state, win, theme, EDITOR);
@@ -670,6 +675,7 @@ for (const win of CAPTURE_WINDOWS) {
         await boot(page, SCENARIO, theme);
         await runTest(page, TEST_ROW.config.config.host);
         // The result names the target it reached and says nothing was saved (#6673).
+        // Without auto-login there is no sign-in to check, so it says "Reached" (#9104).
         const result = page.locator(`${EDITOR} ${id("connection-editor-test-result")}`);
         await expect(result).toBeVisible();
         await expect(result).toContainText("Reached console.lab.example:23");
@@ -696,6 +702,11 @@ for (const win of CAPTURE_WINDOWS) {
           "Check the port number and that the service is running on the host."
         );
         await expectReadsInFull(page, "connection-editor-test-result");
+        // #9104: "Go to Port" is a link in the Still-needed links' look, not plain text.
+        const goTo = page.locator(`${EDITOR} ${id("connection-editor-test-fix")}`);
+        await expect(goTo).toHaveText("Go to Port");
+        await expect(goTo).toHaveClass("ui-field-link");
+        await expect(goTo).toHaveCSS("text-decoration-line", "underline");
         await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
         await restPointer(page);
         await CAPTURES.shoot(page, "test-refused", win, theme, EDITOR);

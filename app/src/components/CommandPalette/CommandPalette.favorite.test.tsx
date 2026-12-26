@@ -144,7 +144,7 @@ describe("CommandPalette — Toggle favorite… (#7230)", () => {
     const item = q("command-palette-item-command:toggle-favorite");
     expect(item?.getAttribute("aria-disabled")).toBe("true");
     expect(q("command-palette-reason-command:toggle-favorite")?.textContent).toBe(
-      "No saved connections"
+      "Blocked · No saved connections"
     );
   });
 });
@@ -264,7 +264,7 @@ describe("CommandPalette — Toggle favorite… on agent connections (#7237)", (
 });
 
 describe("CommandPalette — a connected agent's commands (#8562)", () => {
-  it("say what Disconnect does on its row, as the agent menu does", async () => {
+  it("say what Disconnect does on hover and to a screen reader, not on its row (#9091)", async () => {
     seedSettings({
       version: "1",
       externalConnectionFiles: [],
@@ -279,7 +279,12 @@ describe("CommandPalette — a connected agent's commands (#8562)", () => {
     // The agent's name leads, its action at the end (#8737).
     expect(q(`command-palette-item-${key}`)?.textContent).toContain("Agent lab");
     expect(q(`command-palette-item-${key}`)?.textContent).toContain("Disconnect");
-    expect(q(`command-palette-reason-${key}`)?.textContent).toBe(
+    // It can run, so it has no reason slot: its description is not a reason.
+    expect(q(`command-palette-reason-${key}`)).toBeNull();
+    const row = q(`command-palette-item-${key}`)!;
+    expect(row.querySelector(".command-palette__label")?.textContent).toBe("Agent lab");
+    const describedBy = row.getAttribute("aria-describedby");
+    expect(document.getElementById(describedBy!)?.textContent).toBe(
       AGENT_CONNECTED_ITEMS.disconnect.description
     );
   });

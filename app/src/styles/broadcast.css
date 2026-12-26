@@ -26,14 +26,49 @@
 }
 
 /*
- * Per-tab badge next to a participating tab's title. Rendered for every
- * participating tab in the strip, so it stays visible even when the tab is
- * inactive.
+ * A member that is not connected (#9114): the fan-out skips it, so its ring is
+ * dashed rather than solid.
  */
-.tab__broadcast-badge {
+.panel--broadcast-offline {
+  outline-style: dashed;
+}
+
+/*
+ * The one broadcast-role badge (#9114), on a tab and on each status-bar member
+ * row. The source pairs the Radio with a keyboard (input starts here), a target
+ * shows the Radio alone, and a target that is not connected is muted and struck
+ * through: its input is not sent.
+ */
+.broadcast-role-badge {
   display: inline-flex;
   align-items: center;
+  gap: var(--spacing-xxs);
   color: var(--broadcast-accent);
+}
+
+/* In a member list every row's badge takes the source's width, so the titles align. */
+.broadcast-role-badge--row {
+  min-width: calc(var(--icon-xs) * 2 + var(--spacing-xxs));
+}
+
+.broadcast-role-badge--target-offline {
+  color: var(--text-muted);
+}
+
+.broadcast-role-badge__radio {
+  position: relative;
+  display: inline-flex;
+}
+
+/* The strike sits over the Radio alone. */
+.broadcast-role-badge--target-offline .broadcast-role-badge__radio::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  border-top: 1.5px solid currentColor;
+  transform: rotate(-45deg);
 }
 
 /*
@@ -63,6 +98,14 @@
 /* Status-bar pill: orange while healthy. */
 .status-bar__item--broadcast {
   color: var(--broadcast-accent);
+}
+
+/*
+ * Partial reach (#9114): some members are not connected and miss the input,
+ * so the pill turns to the warning colour.
+ */
+.status-bar__item--broadcast-partial {
+  color: var(--color-warning);
 }
 
 /*

@@ -59,7 +59,7 @@ export function showVscodeEditOutcome(
           onClick: again(true),
           testId: "vscode-edit-overwrite",
         },
-        cancel: reveal,
+        link: reveal,
         testId: "vscode-edit-conflict",
       });
       return;
@@ -74,7 +74,7 @@ export function showVscodeEditOutcome(
         next: keptAt,
         retry: event.localPath ? again(false) : undefined,
         retryTestId: "vscode-edit-retry",
-        cancel: reveal,
+        link: reveal,
         testId: "vscode-edit-failed",
       });
       return;

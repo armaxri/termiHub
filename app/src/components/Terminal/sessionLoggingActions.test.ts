@@ -37,6 +37,7 @@ type ToastOpts = {
   description?: string;
   action?: { label: string; onClick: () => void };
   cancel?: { label: string; onClick: () => void };
+  link?: { label: string; onClick: () => void };
 };
 
 function successOpts(call = 0): ToastOpts {
@@ -76,7 +77,9 @@ describe("starting and stopping (#8816)", () => {
     expect(successOpts().action?.label).toBe("Open");
     successOpts().action?.onClick();
     expect(openEditorTab).toHaveBeenCalledWith(PATH, false);
-    successOpts().cancel?.onClick();
+    // Show in folder leads somewhere: the link, never the decline slot (#9110).
+    expect(successOpts().cancel).toBeUndefined();
+    successOpts().link?.onClick();
     expect(showFileInFolder).toHaveBeenCalledWith(PATH, "web-20261225-120000.log");
     expect(useSessionLoggingStore.getState().sessions.has("s1")).toBe(false);
     expect(useSessionLoggingStore.getState().info.has("s1")).toBe(false);

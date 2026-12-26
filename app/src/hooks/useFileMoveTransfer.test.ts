@@ -175,6 +175,27 @@ describe("useFileMoveTransfer", () => {
     expect(api.pendingConflict).toBeNull();
   });
 
+  it("names the folders a copy merges into, not those a move meets (#9132)", async () => {
+    const listing = [entry("/home/u/docs/a.txt"), entry("/home/u/docs/projects", true)];
+    const sources = [entry("/home/u/a.txt"), entry("/home/u/projects", true)];
+    vi.mocked(localListDir).mockResolvedValueOnce(listing);
+    await mount();
+    await act(async () => {
+      await api.requestTransfer(sources, "/home/u/docs", "copy");
+    });
+    expect(api.pendingConflict).toMatchObject({
+      conflicts: ["a.txt", "projects"],
+      folders: ["projects"],
+    });
+    act(() => api.cancelConflict());
+    vi.mocked(localListDir).mockResolvedValueOnce(listing);
+    await act(async () => {
+      await api.requestTransfer(sources, "/home/u/docs", "move");
+    });
+    expect(api.pendingConflict).toMatchObject({ conflicts: ["a.txt", "projects"] });
+    expect(api.pendingConflict).not.toHaveProperty("folders", expect.anything());
+  });
+
   it("only a confirmed Replace lets the transfer replace a file (#7734)", async () => {
     vi.mocked(localListDir).mockResolvedValueOnce([]);
     await mount();
@@ -557,6 +578,49 @@ describe("useFileMoveTransfer", () => {
       act(() => api.answerBatch({ choice: "skip" }));
       await done;
       expect(run).not.toHaveBeenCalled();
+    });
+
+    it("Upload: marks a folder onto an existing folder as a merge (#9132)", async () => {
+      vi.mocked(localListDir).mockResolvedValueOnce([entry("/home/u/projects", true)]);
+      await mount();
+      await start({ verb: "Upload", name: "projects", isDirectory: true, allowKeepBoth: true });
+      expect(api.pendingConflict).toMatchObject({ name: "projects", mergesFolder: true });
+    });
+
+    it("Upload: a file, a folder onto a file and a folder rename are no merge (#9132)", async () => {
+      vi.mocked(localListDir).mockResolvedValueOnce([entry("/home/u/a.txt")]);
+      await mount();
+      await start({ verb: "Upload", name: "a.txt" });
+      expect(api.pendingConflict).not.toHaveProperty("mergesFolder");
+      act(() => api.cancelConflict());
+      vi.mocked(localListDir).mockResolvedValueOnce([entry("/home/u/projects")]);
+      await start({ verb: "Upload", name: "projects", isDirectory: true });
+      expect(api.pendingConflict).not.toHaveProperty("mergesFolder");
+      act(() => api.cancelConflict());
+      vi.mocked(localListDir).mockResolvedValueOnce([entry("/home/u/projects", true)]);
+      await start({ verb: "Rename", name: "projects", isDirectory: true });
+      expect(api.pendingConflict).not.toHaveProperty("mergesFolder");
+    });
+
+    it("Upload: a batch names the folders it merges into (#9132)", async () => {
+      vi.mocked(localListDir).mockResolvedValueOnce([
+        entry("/home/u/a.txt"),
+        entry("/home/u/projects", true),
+      ]);
+      await mount();
+      const request = (name: string, isDirectory = false) =>
+        ({ verb: "Upload", destDir: "/home/u", name, isDirectory, run }) as FileWriteRequest;
+      let done!: Promise<void>;
+      await act(async () => {
+        done = api.requestWriteBatch([request("a.txt"), request("projects", true)]);
+      });
+      expect(api.pendingConflict).toMatchObject({
+        kind: "batch",
+        conflicts: ["a.txt", "projects"],
+        folders: ["projects"],
+      });
+      act(() => api.answerBatch({ choice: "cancel" }));
+      await done;
     });
 
     it("checks a session pane's folder through the session listing", async () => {

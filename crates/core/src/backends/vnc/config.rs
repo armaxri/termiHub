@@ -6,6 +6,7 @@
 //! every other graphical type, only the protocol-specific rows differ. This is
 //! the additive seam: the VNC backend never edits a hand-written editor switch.
 
+use crate::connection::placeholder::{blank_placeholder, example_placeholder};
 use serde::Deserialize;
 
 use crate::config::{JumpHostConfig, SshConfig};
@@ -449,7 +450,7 @@ pub fn vnc_settings_schema() -> SettingsSchema {
                     min: Some(0.0),
                     max: Some(255.0),
                 },
-                placeholder: Some("0".to_string()),
+                placeholder: example_placeholder("1"),
                 ..field("display", "Display number", FieldType::Text)
             },
             SettingsField {
@@ -519,7 +520,7 @@ pub fn vnc_settings_schema() -> SettingsSchema {
             SettingsField {
                 supports_tilde_expansion: true,
                 supports_env_expansion: true,
-                placeholder: Some("~/.vnc/ca.pem".to_string()),
+                placeholder: example_placeholder("~/.vnc/ca.pem"),
                 description: Some(
                     "PEM CA bundle used to verify the VeNCrypt TLS certificate.".to_string(),
                 ),
@@ -618,7 +619,7 @@ fn file_transfer_group() -> SettingsGroup {
                 )
             },
             SettingsField {
-                placeholder: Some("~/Desktop".to_string()),
+                placeholder: blank_placeholder("~/Desktop, else the home folder"),
                 description: Some(
                     "Folder on the file host that uploads go to. Empty means \
                      ~/Desktop if it exists, else the home folder."
@@ -628,7 +629,6 @@ fn file_transfer_group() -> SettingsGroup {
                 ..field("fileTransferDir", "Default folder", FieldType::Text)
             },
             SettingsField {
-                placeholder: Some("None".to_string()),
                 description: Some(
                     "A direct connection has no side channel of its own: link a saved \
                      SSH connection to move files over SFTP on its host, with its \

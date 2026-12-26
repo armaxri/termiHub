@@ -48,6 +48,8 @@ import {
   reportCopySelectionFailure,
 } from "@/components/Terminal/terminalClipboardFeedback";
 import { usePanelSplitRefusal } from "./usePanelSplitRefusal";
+import { useInputPauseReason } from "@/components/Terminal/useInputPauseReason";
+import { inputPausedReasonText } from "@/components/Terminal/inputReady";
 
 // Re-exported for the callers that import them from here (#7012).
 export { copyTerminalSelection, reportCopySelectionFailure };
@@ -204,6 +206,8 @@ export function TerminalContextMenu({
   // The tab items' Rename opens the field once the menu has closed (#7929).
   const afterClose = useMenuAfterClose();
   const keepFocusOnCloseRef = useRef(false);
+  // Paste is off while the terminal takes no input, and says why (#9117).
+  const inputPause = useInputPauseReason(tabId);
   // A split this panel is too small for is off and says why (#9034).
   const splitRightRefusal = usePanelSplitRefusal(panelId, "horizontal");
   const splitDownRefusal = usePanelSplitRefusal(panelId, "vertical");
@@ -339,6 +343,9 @@ export function TerminalContextMenu({
             icon={<ClipboardPaste size={ICON_SIZE.sm} />}
             shortcut={getActionAccelerator("paste")}
             onSelect={() => pasteToTerminal(tabId)}
+            // Off while input is paused, saying why (#9117), as Split does.
+            disabled={inputPause !== null}
+            description={inputPause ? inputPausedReasonText(inputPause) : undefined}
             data-testid="terminal-context-paste"
           >
             {actionLabel("paste")}

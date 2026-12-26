@@ -223,15 +223,17 @@
 }
 /* A link to where the toast's subject shows ("Show output", #8584): the shared
  * link button, on its own line under the description. */
-.th-toast .th-toast__link {
+.th-toast .th-toast__link,
+.th-notification-history__description .th-toast__link {
   display: flex;
   width: fit-content;
   margin-top: var(--spacing-xs);
 }
 
-/* The one-line compact toast keeps the summary; the list waits for the full stack. */
-:root.th-toast-docked .th-toast__details,
-:root.th-toast-pinned .th-toast__details {
+/* The one-line compact toast keeps the summary; the list waits for the full stack.
+ * Its Recent notifications row keeps it (#9109). */
+:root.th-toast-docked .th-toast .th-toast__details,
+:root.th-toast-pinned .th-toast .th-toast__details {
   display: none;
 }
 

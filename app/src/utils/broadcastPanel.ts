@@ -1,37 +1,35 @@
 /**
- * Broadcast panel-ring helper (#1957, epic #1954).
+ * Broadcast panel-ring helper (#1957, epic #1954; roles since #9114).
  *
- * The ring/glow a panel shows tracks its *visible* (active) tab, not any
- * inactive participant hidden behind it: the panel whose active tab is the
- * broadcast source gets the source class (ring + glow), a panel whose active tab
- * is any other target gets the target class (ring only), and everything else
- * gets no class.
+ * The ring a panel shows tracks its *visible* (active) tab's broadcast role,
+ * decided once by {@link broadcastRoleOf}: the source gets the source ring
+ * (ring + glow), a connected target the plain ring, a target that is not
+ * connected a dashed ring, and everything else no ring.
  */
 
-/** The broadcast store slice this helper reads (#1955). */
-export interface BroadcastPanelState {
-  broadcastActive: boolean;
-  broadcastSourceTabId: string | null;
-  broadcastTargetTabIds: Set<string>;
-}
+import type { BroadcastRole } from "./broadcastRole";
 
 /** CSS modifier for the panel wrapper, or `""` when the panel is not participating. */
-export type BroadcastPanelClass = "" | "panel--broadcast-source" | "panel--broadcast-target";
+export type BroadcastPanelClass =
+  | ""
+  | "panel--broadcast-source"
+  | "panel--broadcast-target"
+  | "panel--broadcast-target panel--broadcast-offline";
 
 /**
- * Resolve the broadcast ring class for a panel currently showing `activeTabId`.
+ * Resolve the broadcast ring class for the role of a panel's visible tab.
  *
- * @param activeTabId The panel's visible tab id (`null` when the panel is empty).
- * @param broadcast The broadcast store slice.
- * @returns `panel--broadcast-source`, `panel--broadcast-target`, or `""`.
+ * @param role The visible tab's broadcast role (`none` for an empty panel).
  */
-export function broadcastPanelClass(
-  activeTabId: string | null,
-  broadcast: BroadcastPanelState
-): BroadcastPanelClass {
-  const { broadcastActive, broadcastSourceTabId, broadcastTargetTabIds } = broadcast;
-  if (!broadcastActive || !activeTabId) return "";
-  if (activeTabId === broadcastSourceTabId) return "panel--broadcast-source";
-  if (broadcastTargetTabIds.has(activeTabId)) return "panel--broadcast-target";
-  return "";
+export function broadcastPanelClass(role: BroadcastRole): BroadcastPanelClass {
+  switch (role) {
+    case "source":
+      return "panel--broadcast-source";
+    case "target":
+      return "panel--broadcast-target";
+    case "target-offline":
+      return "panel--broadcast-target panel--broadcast-offline";
+    case "none":
+      return "";
+  }
 }

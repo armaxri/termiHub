@@ -123,7 +123,9 @@ for (const viewport of [
       await chip.click();
       await expect(page.locator(id("session-log-saved"))).toBeVisible();
       await expect(page.locator(id("session-log-saved-open"))).toBeVisible();
-      await expect(page.locator(id("session-log-saved-show"))).toBeVisible();
+      // Show in folder is the link, not the decline slot (#9110).
+      await expect(page.locator(id("session-log-saved-show"))).toHaveClass(/th-toast__link/);
+      await expect(page.locator(id("session-log-saved")).locator("[data-cancel]")).toHaveCount(0);
       await expect(badge).toHaveCount(0);
       await check(page, "saved", id("session-log-saved"));
     });

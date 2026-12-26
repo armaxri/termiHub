@@ -1,10 +1,10 @@
-import { createElement, Fragment, type ReactNode } from "react";
+import { createElement } from "react";
 import { toast as sonnerToast } from "sonner";
 import { clock } from "@/utils/clock";
 import { failureReason } from "./failureReason";
-import { Disclosure } from "../Disclosure";
 import { frontendError } from "@/utils/frontendLog";
 import { recordToast, type ToastHistoryKind } from "./toastHistory";
+import { toastDescription } from "./toastDescription";
 import { toastGlyphIcon, type ToastGlyph } from "./toastGlyphs";
 import {
   getStackCapacity,
@@ -19,7 +19,6 @@ import {
   type StackEntry,
   type StackKind,
 } from "./toastStackModel";
-import { t } from "@/i18n/catalog";
 
 export { FAILURE_REASON_MAX, failureReason } from "./failureReason";
 export { TOAST_GLYPHS, type ToastGlyph } from "./toastGlyphs";
@@ -39,6 +38,14 @@ export interface ToastAction {
    * bridge finds elements by test id; a click on the label reaches the button).
    */
   testId?: string;
+  /**
+   * The offer is bound to its moment (#9109): an Undo or a Reopen, valid only
+   * while its toast is up. Set only by `showUndoToast` and the reopen-tab
+   * offer. Recent notifications shows such a button while its toast is still
+   * on offer, and "<label> no longer available" after. Every other button
+   * (Retry, Restart to update, Show) stands there until it is pressed.
+   */
+  expires?: true;
 }
 
 /** The sonner action for `action`, its label tagged with `action.testId` if set. */
@@ -69,7 +76,7 @@ export interface ToastOptions {
   /**
    * Lines behind a "Details" disclosure under the description (#7197): each
    * item of a list too long for the description line, such as every failed
-   * connection with its reason. The history records them after the description.
+   * connection with its reason. Its history row draws them the same way (#9109).
    */
   details?: readonly string[];
   /**
@@ -86,16 +93,19 @@ export interface ToastOptions {
   /** Optional inline action button (e.g. a retry affordance). */
   action?: ToastAction;
   /**
-   * Optional second, quieter button that declines the offer and closes the
-   * toast (e.g. "Not now" beside an "Install" action, #5753). It renders
-   * before the action, as a ghost button. Pressing it closes the toast.
+   * The decline slot (#9110): a second, quieter button that declines the
+   * offer and closes the toast, e.g. "Not now" beside an "Install" action
+   * (#5753). It renders before the action, as a ghost button, and turns the
+   * action into the primary button at the right. Only a real decline goes
+   * here: a button that leads somewhere ("Show", "Show in folder", "Reveal",
+   * "Export diagnostics") is the {@link link}. `toastDeclineSlot.test.ts`
+   * holds every call site to that.
    */
   cancel?: ToastAction;
   /**
-   * A link under the description to where the toast's subject shows, such as
-   * a run's "Show output" (#8584), for a toast whose two buttons are taken.
-   * Pressing it leaves the toast up. Only the error, warning and loading
-   * toasts draw it.
+   * The link under the description to where the toast's subject shows, such
+   * as an import's "Show" or a run's "Show output" (#8584, #9110). Every toast
+   * kind draws it. Pressing it leaves the toast up.
    */
   link?: ToastAction;
   /**
@@ -154,7 +164,7 @@ export interface ToastFailure {
   details?: readonly string[];
   /** Another recovery button ("Show", "Open settings"). Ignored with `retry`. */
   action?: ToastAction;
-  /** A secondary button beside the recovery one ("History"). */
+  /** The decline slot, see {@link ToastOptions.cancel}: never navigation. */
   cancel?: ToastAction;
   /** A link under the description, see {@link ToastOptions.link}. */
   link?: ToastAction;
@@ -529,62 +539,6 @@ function withActionMinimum<T extends ToastOptions>(opts: T, fallback?: number): 
   return { ...opts, duration: Math.max(duration, MIN_ACTION_TOAST_MS) };
 }
 
-/** The description and its details as one text, a line each (#7197). */
-function withDetailsText(
-  description: string | undefined,
-  details: readonly string[] | undefined
-): string | undefined {
-  if (!details || details.length === 0) return description;
-  return [description, ...details].filter(Boolean).join("\n");
-}
-
-/**
- * What a toast shows under its title: the description, its details behind
- * the shared, keyboard-operable "Details" disclosure when there are any
- * (#7197, #8120), and its link (#8584).
- */
-function descriptionNode(
-  description: string | undefined,
-  details: readonly string[] | undefined,
-  testId: string | undefined,
-  link?: ToastAction
-): ReactNode {
-  const hasDetails = details !== undefined && details.length > 0;
-  if (!hasDetails && !link) return description;
-  return createElement(
-    Fragment,
-    null,
-    description && createElement("span", { className: "th-toast__summary" }, description),
-    hasDetails &&
-      createElement(
-        Disclosure,
-        {
-          className: "th-toast__details",
-          "data-testid": testId ? `${testId}-details` : undefined,
-          summary: t("toast.details"),
-        },
-        createElement(
-          "ul",
-          null,
-          details.map((line, i) => createElement("li", { key: i }, line))
-        )
-      ),
-    link &&
-      // The shared link button's look (`Button variant="link" size="xs"`); the
-      // primitive itself is not imported, since it raises toasts (a cycle).
-      createElement(
-        "button",
-        {
-          type: "button",
-          className: "ui-btn ui-btn--link ui-btn--xs th-toast__link",
-          "data-testid": link.testId,
-          onClick: link.onClick,
-        },
-        link.label
-      )
-  );
-}
-
 /**
  * Record a toast in the notification history (#6904) and return `opts` with
  * its button tracked there, unless it opted out.
@@ -595,15 +549,22 @@ function recorded<T extends ToastOptions & { id: string | number }>(
   opts: T
 ): T {
   if (opts.history === false) return opts;
-  const action = recordToast({
+  const tracked = recordToast({
     id: opts.id,
     kind,
     message,
-    description: withDetailsText(opts.description, opts.details),
+    description: opts.description,
+    details: opts.details,
     action: opts.action,
+    cancel: opts.cancel,
+    link: opts.link,
     glyph: opts.glyph,
   });
-  return action ? { ...opts, action } : opts;
+  return {
+    ...opts,
+    ...(tracked.action ? { action: tracked.action } : {}),
+    ...(tracked.cancel ? { cancel: tracked.cancel } : {}),
+  };
 }
 
 /**
@@ -666,7 +627,7 @@ function showPersistent(spec: PersistentSpec): void {
   };
   show(message, {
     id: sonnerId,
-    description: descriptionNode(opts.description, opts.details, opts.testId, opts.link),
+    description: toastDescription(opts.description, opts.details, opts.testId, opts.link),
     ...toastGlyphIcon(opts.glyph),
     duration: spec.duration,
     action: sonnerAction(forgetting(opts.action, off)),
@@ -843,7 +804,7 @@ function showTransient(spec: TransientSpec): string | number {
   show(spec.message, {
     id: sonnerId,
     // The same description, Details and link as an error or warning (#8954).
-    description: descriptionNode(
+    description: toastDescription(
       spec.opts.description,
       spec.opts.details,
       spec.opts.testId,
@@ -1075,7 +1036,7 @@ export const toast: ToastApi = {
     };
     const shown = sonnerToast.loading(message, {
       id: given,
-      description: descriptionNode(opts?.description, undefined, undefined, opts?.link),
+      description: toastDescription(opts?.description, undefined, undefined, opts?.link),
       duration: opts?.duration ?? PERSIST_DURATION,
       action: sonnerAction(forgetting(opts?.action, off)),
       cancel: sonnerAction(forgetting(opts?.cancel, off)),

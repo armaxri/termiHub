@@ -23,6 +23,7 @@
 //! the way FTP exposes a file browser via `file_browser()`.
 
 use super::schema::{FieldType, SelectOption, SettingsField, SettingsGroup};
+use crate::connection::placeholder::{default_placeholder, example_placeholder};
 use crate::errors::SessionError;
 use serde::{Deserialize, Serialize};
 
@@ -68,7 +69,7 @@ pub const GRAPHICAL_CONNECT_TIMEOUT_MAX_SECS: u64 = 600;
 fn connect_timeout_field() -> SettingsField {
     SettingsField {
         default: Some(serde_json::json!(GRAPHICAL_CONNECT_TIMEOUT_DEFAULT_SECS)),
-        placeholder: Some(GRAPHICAL_CONNECT_TIMEOUT_DEFAULT_SECS.to_string()),
+        placeholder: default_placeholder(GRAPHICAL_CONNECT_TIMEOUT_DEFAULT_SECS, Some("s")),
         description: Some(
             "Seconds to wait for the connection and protocol handshake before giving up"
                 .to_string(),
@@ -122,7 +123,7 @@ pub fn shared_field_base(default_port: u16) -> Vec<SettingsGroup> {
                 SettingsField {
                     required: true,
                     supports_env_expansion: true,
-                    placeholder: Some("host.example.com".to_string()),
+                    placeholder: example_placeholder("host.example.com"),
                     ..field("host", "Host", FieldType::Text)
                 },
                 SettingsField {

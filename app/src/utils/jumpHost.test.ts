@@ -502,6 +502,31 @@ describe("jumpHostInlineFields", () => {
     expect(keys).not.toContain("savePassword");
   });
 
+  it("takes the hop timeout placeholder from the SSH schema's own timeout field (#9103)", () => {
+    const withTimeout: SettingsSchema = {
+      groups: [
+        ...schema.groups,
+        {
+          key: "advanced",
+          label: "Advanced",
+          fields: [
+            {
+              key: "connectTimeoutSecs",
+              label: "Connect timeout (s)",
+              fieldType: { type: "number", min: 1, max: 300 },
+              required: false,
+              placeholder: "Default (60 s)",
+            },
+          ],
+        },
+      ],
+    };
+    const hop = jumpHostInlineFields(withTimeout).find((f) => f.key === "connectTimeoutSecs");
+    expect(hop?.placeholder).toBe("Default (60 s)");
+    // The hop keeps its own label and bounds; only the placeholder is shared.
+    expect(hop?.label).toBe("Connect timeout (s)");
+  });
+
   it("returns only the connect-timeout field when no SSH schema is available", () => {
     const fields = jumpHostInlineFields(undefined);
     expect(fields.map((f) => f.key)).toEqual(["connectTimeoutSecs"]);
