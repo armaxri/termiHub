@@ -92,12 +92,16 @@ describe("stacked transfer panes give their height to the rows (#9054)", () => {
 
   it("hides a heading that is only the pane's title", () => {
     const { body } = stackRule();
-    expect(declarations(body, ".transfer-pane__header.transfer-pane__header--title")).toMatch(/display:\s*none/);
+    expect(declarations(body, ".transfer-pane__header.transfer-pane__header--title")).toMatch(
+      /display:\s*none/
+    );
   });
 
   it("puts the path bar and the action row on one line", () => {
     const { body } = stackRule();
-    expect(declarations(body, ".file-browser__toolbar.transfer-pane__toolbar")).toMatch(/flex-direction:\s*row/);
+    expect(declarations(body, ".file-browser__toolbar.transfer-pane__toolbar")).toMatch(
+      /flex-direction:\s*row/
+    );
     expect(declarations(body, ".transfer-pane__path")).toMatch(/flex:\s*1/);
   });
 });
