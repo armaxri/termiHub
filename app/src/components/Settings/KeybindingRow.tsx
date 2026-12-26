@@ -52,7 +52,8 @@ export interface KeybindingRowProps {
   onRecordComplete: (combo: KeyCombo | KeyCombo[] | null) => void;
   onRecordRejected: (reason: RecordRejection) => void;
   onCancel: () => void;
-  onReset: () => void;
+  /** Reset to default; true when the row is back at its default (#9141). */
+  onReset: () => boolean;
   onUnbind: () => void;
   /** Take the conflicting shortcut from the other action and give it to this one. */
   onReassign: () => void;
@@ -287,6 +288,14 @@ export function KeybindingRow({
     buttonRef.current?.focus();
   };
 
+  /**
+   * Reset to default; its button then unmounts, so hand focus to the binding
+   * as Clear does (#9141). A conflict notice keeps focus where it is.
+   */
+  const handleReset = () => {
+    if (onReset()) buttonRef.current?.focus();
+  };
+
   const handleCancel = () => {
     onCancel();
     buttonRef.current?.focus();
@@ -426,7 +435,7 @@ export function KeybindingRow({
               {isCustomized && (
                 <SettingDefaultMarker
                   isDefault={false}
-                  onReset={onReset}
+                  onReset={handleReset}
                   name={binding.label}
                   defaultText={defaultText}
                   resetTestId={`keybinding-reset-${binding.action}`}
