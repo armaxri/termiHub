@@ -199,6 +199,13 @@ test.beforeAll(() => {
           screenshots: WINDOWS.map((w) => `monitoring--${w.width}x${w.height}.png`),
         },
         {
+          name: "monitoring-menu",
+          situation:
+            "The unavailable host's … menu: what can you do about it, and how do you " +
+            "change how often it refreshes?",
+          screenshots: WINDOWS.map((w) => `monitoring-menu--${w.width}x${w.height}.png`),
+        },
+        {
           name: "http-monitors",
           situation:
             "HTTP monitors: one down, one up, one stopped after a failed check. Which is " +
@@ -235,15 +242,33 @@ for (const viewport of WINDOWS) {
         await expect.soft(stop).toHaveText("Stop");
         await expect.soft(stop).not.toHaveClass(/ui-btn--danger/);
       }
-      // Retry where trying again helps, as in the host menu.
-      for (const key of ["m-unavailable", "m-offline", "m-failed"]) {
-        await expect.soft(page.locator(id(`monitor-retry-${key}`))).toBeVisible();
-      }
-      await expect.soft(page.locator(id("monitor-retry-m-live"))).toHaveCount(0);
       const first = page.locator(id(`open-connections-monitor-${HOSTS[0].key}`));
       await first.scrollIntoViewIfNeeded();
       await settle(page);
       await page.screenshot({ path: join(DIR, `monitoring--${size}.png`) });
+      // Retry where trying again helps, as in the host menu, in the row's
+      // shared "…" menu (#9353), which opens inside the dialog with focus.
+      for (const key of ["m-unavailable", "m-offline", "m-failed", "m-live"]) {
+        await page.locator(id(`monitor-more-${key}`)).click();
+        const menu = page.locator(id(`monitor-menu-${key}`));
+        await expect(menu).toBeVisible();
+        expect
+          .soft(await menu.evaluate((el) => !!el.closest(".ui-modal")), `${key} menu in dialog`)
+          .toBe(true);
+        expect
+          .soft(await menu.evaluate((el) => el.contains(document.activeElement)), `${key} focus`)
+          .toBe(true);
+        const retry = page.locator(id(`monitor-retry-${key}`));
+        if (key === "m-live") await expect.soft(retry).toHaveCount(0);
+        else await expect.soft(retry).toBeVisible();
+        await expect.soft(menu.locator(id(`monitor-menu-stop-${key}`))).toBeVisible();
+        if (key === "m-unavailable") {
+          await settle(page);
+          await page.screenshot({ path: join(DIR, `monitoring-menu--${size}.png`) });
+        }
+        await page.keyboard.press("Escape");
+        await expect(menu).toHaveCount(0);
+      }
     });
 
     test("http monitor rows", async ({ page }) => {
@@ -268,6 +293,16 @@ for (const viewport of WINDOWS) {
       await expect.soft(api.locator(id("oc-row-reason"))).toHaveCount(0);
       await settle(page);
       await page.screenshot({ path: join(DIR, `http-monitors--${size}.png`) });
+
+      // Its run items in the shared "…" menu (#9353), inside the dialog.
+      await shop.locator(id("http-monitor-more-shop")).click();
+      const menu = page.locator(id("http-monitor-menu-shop"));
+      await expect(menu).toBeVisible();
+      expect.soft(await menu.evaluate((el) => !!el.closest(".ui-modal"))).toBe(true);
+      await expect.soft(menu.locator(id("http-monitor-menu-open-shop"))).toBeVisible();
+      await expect.soft(menu.locator(id("http-monitor-menu-stop-shop"))).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(menu).toHaveCount(0);
 
       // Open shows the monitor's page and closes the dialog.
       await shop.locator(id("http-monitor-open-shop")).click();
