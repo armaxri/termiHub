@@ -322,7 +322,7 @@ bastion, or a linked SSH connection on another machine), every label names the S
 that is where the files go. When the SSH server
 refuses SFTP, the Files button shows a warning dot and VNC keeps running.
 
-To fetch files back, use **Files → Browse remote files**: the regular File Browser opens on the
+To fetch files back, use **Files → Browse remote files…**: the regular File Browser opens on the
 same SSH or agent host, at the upload folder, with a line at the top naming the account, host and
 carrier. Download works as in any File Browser: you pick the local folder, the file runs in the
 Transfers queue, and remote names are sanitised before they touch your disk. **Upload to folder…**
