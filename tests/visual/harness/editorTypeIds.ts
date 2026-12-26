@@ -8,3 +8,15 @@ export const TEST_HOSTS = {
   /** The test hangs until it is cancelled. */
   held: "slow.example",
 } as const;
+
+/**
+ * Serial ports the `builtinTypes` scenario's `test_connection` fails by
+ * (#9107), with the backend's typed codes: one another program holds open
+ * (`busy`) and one the OS will not open for this user (`permission_denied`).
+ */
+export const TEST_SERIAL_PORTS = {
+  /** Another program has the port open. */
+  busy: "/dev/ttyUSB1",
+  /** The OS refuses to open the port for this user. */
+  denied: "/dev/ttyS-denied",
+} as const;

@@ -14,6 +14,6 @@
 
 import types from "./builtinConnectionTypes.json";
 
-export { TEST_HOSTS } from "./editorTypeIds";
+export { TEST_HOSTS, TEST_SERIAL_PORTS } from "./editorTypeIds";
 
 export const BUILTIN_CONNECTION_TYPES = types;
