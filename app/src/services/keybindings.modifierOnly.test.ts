@@ -47,7 +47,7 @@ describe("modifier-only combos (#4524)", () => {
 
   it("displays without a trailing separator", () => {
     expect(formatComboForDisplay(DEFAULT_CHORD, false)).toBe("Ctrl+Shift+Alt");
-    expect(formatComboForDisplay({ key: "", ctrl: true, meta: true }, true)).toBe("Cmd+Ctrl");
+    expect(formatComboForDisplay({ key: "", ctrl: true, meta: true }, true)).toBe("Ctrl+Cmd");
   });
 
   it("is never matched as an app shortcut", () => {

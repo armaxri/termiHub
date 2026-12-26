@@ -10,6 +10,7 @@ import { isSetupOutcome } from "@/store/agentSetupStatus";
 import type { AgentSetupFailureKind } from "@/types/generated/AgentSetupFailureKind";
 import { setupFailureToast } from "./agentSetupProgress";
 import { quoteName } from "@/utils/joinWords";
+import { outcomeSurfaceShowing } from "./outcomeSurface";
 
 /** The toast id of an agent's setup, so every report about it replaces the last. */
 export function agentSetupToastId(agentId: string): string {
@@ -34,7 +35,9 @@ export function showBackgroundSetupToast(agentId: string, agentName: string): vo
  * In-flight steps keep the loading toast; `sent` hands the setup to its tab;
  * every outcome (`isSetupOutcome`) resolves it, so none leaves it spinning
  * (#8520). A failure with a known `failureKind` is said in the dialog's plain words,
- * with the raw `message` behind Details (#7881).
+ * with the raw `message` behind Details (#7881). A failure whose setup tab
+ * or row already says so on screen only takes the loading toast down: the
+ * strip is where the user looks, and a toast would say it twice (#9169).
  */
 export function settleBackgroundSetupToast(
   agentId: string,
@@ -55,6 +58,10 @@ export function settleBackgroundSetupToast(
       return true;
     case "error":
     case "failed":
+      if (outcomeSurfaceShowing("setup", agentId)) {
+        toast.dismiss(id);
+        return true;
+      }
       toast.failure({ ...setupFailureToast(agentName, failureKind, message), id });
       return true;
     case "cancelled":

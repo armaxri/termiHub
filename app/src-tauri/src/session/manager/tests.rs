@@ -4787,8 +4787,31 @@ async fn test_connection_passes_an_established_graphical_backend() {
     let result = manager
         .test_connection(PROBE_FAKE, serde_json::json!({}), None, None, None, None)
         .await;
-    assert!(result.is_ok(), "{result:?}");
+    assert_eq!(result.unwrap().security, None);
     assert!(manager.sessions.lock().await.is_empty());
+}
+
+/// The Test reports the security an RDP session negotiated (#9119): a server
+/// in Auto mode that selected plain TLS skipped CredSSP, so the editor must
+/// not claim the credentials were checked.
+#[tokio::test]
+async fn test_connection_reports_the_negotiated_security() {
+    use crate::session::graphical_probe::tests::{Outcome, PROBE_FAKE};
+    use termihub_core::connection::NegotiatedSecurity;
+    for security in [NegotiatedSecurity::Tls, NegotiatedSecurity::CredSsp] {
+        let manager = probe_manager(Outcome::EstablishedWith(security));
+        let outcome = manager
+            .test_connection(PROBE_FAKE, serde_json::json!({}), None, None, None, None)
+            .await
+            .expect("an established probe passes");
+        assert_eq!(outcome.security, Some(security));
+        let wire = serde_json::to_value(outcome).unwrap();
+        let expected = match security {
+            NegotiatedSecurity::Tls => "tls",
+            NegotiatedSecurity::CredSsp => "credSsp",
+        };
+        assert_eq!(wire["security"], expected, "{wire}");
+    }
 }
 
 /// Test connection's interactive certificate review (#4510): with a reviewer

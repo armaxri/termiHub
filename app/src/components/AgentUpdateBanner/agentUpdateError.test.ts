@@ -16,7 +16,12 @@ import { useDiagnosticsDialogStore } from "@/components/Diagnostics/diagnosticsD
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { FAILURE_REASON_MAX } from "@/components/ui/Toast/failureReason";
 
-const toastMocks = vi.hoisted(() => ({ failure: vi.fn(), info: vi.fn() }));
+const toastMocks = vi.hoisted(() => ({ failure: vi.fn(), info: vi.fn(), dismiss: vi.fn() }));
+const surface = vi.hoisted(() => ({ showing: false }));
+
+vi.mock("@/components/Sidebar/outcomeSurface", () => ({
+  outcomeSurfaceShowing: vi.fn(() => surface.showing),
+}));
 
 vi.mock("@/components/ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/components/ui")>();
@@ -217,6 +222,27 @@ describe("describeAgentUpdateFailure (#7126)", () => {
   });
 });
 
+// #9169: the refused strip under the agent's row says it, with Set up agent…;
+// while it shows on screen, no toast repeats it.
+describe("reportAgentUpdateFailure while the refused strip shows (#9169)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    surface.showing = false;
+  });
+
+  it("raises no toast while the agent's strip shows the refusal, only takes down its id", () => {
+    surface.showing = true;
+    reportAgentUpdateFailure("signature", CTX, { testId: "t", id: "progress", agentId: "a" });
+    expect(toastMocks.failure).not.toHaveBeenCalled();
+    expect(toastMocks.dismiss).toHaveBeenCalledWith("progress");
+  });
+
+  it("raises the toast while the strip is off screen", () => {
+    reportAgentUpdateFailure("signature", CTX, { testId: "t", agentId: "a" });
+    expect(toastMocks.failure).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("reportAgentUpdateFailure (#7882)", () => {
   beforeEach(() => {
     toastMocks.failure.mockClear();
@@ -383,7 +409,7 @@ describe("refused strip (#7882)", () => {
   it("names the refused version and why", () => {
     expect(describeRefusedUpdate("signature", { version: "0.6.0" })).toEqual({
       title: "v0.6.0 was refused: signature check failed",
-      note: "Set the agent up again from this termiHub to install a verified copy. Report this if it happens again.",
+      note: "Set the agent up again from this termiHub to install a verified copy.",
       action: "setup",
     });
     expect(describeRefusedUpdate("unauthorized", { version: "0.6.0" })).toEqual({
@@ -433,10 +459,20 @@ describe("one next step per refusal (#8259)", () => {
     expect(`${copy.summary} ${copy.nextStep}`.length).toBeLessThanOrEqual(FAILURE_REASON_MAX);
   });
 
+  // #9169: neither the strip nor the toast has a "Report a problem…" button,
+  // so no next step tells the user to report it.
+  it.each(refused)("names no report action the %s strip and toast lack", (kind) => {
+    const ctx = { ...CTX, currentVersion: "0.7.0", targetVersion: "0.6.0" };
+    const toastCopy = describeAgentUpdateFailure(kind, ctx);
+    const strip = describeRefusedUpdate(kind, { version: "0.6.0", currentVersion: "0.7.0" });
+    expect(`${toastCopy.summary} ${toastCopy.nextStep}`).not.toMatch(/\breport\b/i);
+    expect(strip.note).not.toMatch(/\breport\b/i);
+  });
+
   it("never tells a refused signature not to retry while the strip offers setup", () => {
     const toastCopy = describeAgentUpdateFailure("signature", CTX);
     expect(toastCopy.nextStep).toBe(
-      "Set the agent up again from this termiHub to install a verified copy. Report this if it happens again."
+      "Set the agent up again from this termiHub to install a verified copy."
     );
     expect(toastCopy.nextStep).not.toMatch(/don't retry/i);
     expect(toastCopy.retryable).toBe(false);

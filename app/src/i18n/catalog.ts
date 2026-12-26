@@ -2202,6 +2202,13 @@ const en = {
   "workspace.leave.palette": "Leave workspace: {name}",
   "workspace.leave.failed": "Couldn't leave workspace “{name}”",
   "workspace.show": "Show workspaces",
+  // The active workspace's row does not launch it again (#9152).
+  "workspace.showTabs": "Show tabs",
+  "workspace.revert": "Revert to saved…",
+  // Opening a workspace without ending the open tabs (#9152).
+  "workspace.openInNewWindow": "Open in new window",
+  "workspace.palette.newWindow": "{key}: new window",
+  "workspace.saveCurrent.empty": "Open a tab first: an empty layout has nothing to launch",
   // The workspace editor's layout designer (#8544).
   "workspace.layout.sideBySide": "Side by side",
   "workspace.layout.stacked": "Stacked",
@@ -2738,8 +2745,9 @@ const en = {
   "agent.update.refused.signature.title": "v{version} was refused: signature check failed",
   // A bad signature means the offered file can't be trusted: setup installs a
   // copy this termiHub verifies itself (#8259), so the toast and the strip both say it.
+  // It names only a step the strip and the toast offer a button for (#9169).
   "agent.update.refused.signature.next":
-    "Set the agent up again from this termiHub to install a verified copy. Report this if it happens again.",
+    "Set the agent up again from this termiHub to install a verified copy.",
   "agent.update.refused.downgrade.title": "v{version} was not installed",
   "agent.update.refused.unauthorized.title": "v{version} was refused: not allowed",
   "agent.update.refused.noWriteAccess.title": "v{version} could not be installed: no write access",

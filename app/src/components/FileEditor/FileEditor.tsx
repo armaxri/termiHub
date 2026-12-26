@@ -16,6 +16,7 @@ import { resolveLanguage } from "@/utils/languageMapping";
 import { useDebouncedCallback } from "@/hooks/useDebounce";
 import { suggestedSaveCopyPath } from "@/utils/saveCopyPath";
 import { getAvailableLanguages } from "@/utils/monacoLanguages";
+import { editorModelPath } from "@/utils/editorModelPath";
 import { getMonacoTheme } from "@/utils/monacoCustomLanguages";
 import { openMonacoLink } from "@/utils/safeOpenExternal";
 import { getCurrentTheme, onThemeChange } from "@/themes";
@@ -584,11 +585,10 @@ export function FileEditor({
   fileStatusRef.current = fileStatus;
   const encodingReadonlyRef = useRef(encodingReadonly);
   encodingReadonlyRef.current = encodingReadonly;
-  // Scratch buffers share the synthetic file name, so key the Monaco model on
-  // the tab id to avoid two scratch tabs colliding on the same model. Keeping it
-  // independent of the file name also preserves the model (and undo history)
-  // when the buffer is later renamed via Save As.
-  const monacoPath = meta.scratch ? `scratch/${tabId}` : fileName;
+  // One Monaco model per tab, never per file name: two tabs for `config.yml` on
+  // two hosts must not share a buffer (#9225). The zoom overlay of this tab
+  // shares it on purpose.
+  const monacoPath = editorModelPath(tabId, fileName, meta.scratch === true);
 
   // "Couldn't <verb> <file>" with its plain reason, naming the connection when
   // the link is gone (#7097, `docs/copy-style.md`, "Error toasts").

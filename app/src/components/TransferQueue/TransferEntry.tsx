@@ -19,7 +19,7 @@ import { transferDirectionLabel } from "@/utils/transferHost";
 import { failureLeftoverText } from "./transferLeftover";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { CutName } from "@/components/ui/TruncatedText";
+import { CutName, TruncatedText } from "@/components/ui/TruncatedText";
 import { stallLabel, useTransferStallSeconds } from "./transferStall";
 /** Props for {@link TransferEntryRow}. */
 export interface TransferEntryProps {
@@ -445,6 +445,16 @@ export const TransferEntryRow = memo(function TransferEntryRow({
   const statusClass = `transfer-row__status transfer-row__status--${entry.state}${
     stalled ? " transfer-row__status--stalled" : ""
   }`;
+  // The status is cut at the cell's cap and names itself in full in the shared
+  // tooltip when cut (#9192). Only a retried attempt keeps the engine's words
+  // behind its typed label on the native title (#9131), and then that is its
+  // one tooltip; a failed row's reason has its own line (#6522).
+  const statusDetail = entry.state === "active" ? (entry.error ?? undefined) : undefined;
+  const statusText = (
+    <TruncatedText className="transfer-row__status-text" noTooltip={statusDetail !== undefined}>
+      {status}
+    </TruncatedText>
+  );
   const indeterminate = entry.percent == null && entry.state === "active";
   const state: TransferQueueState = entry.state;
   // A path that is not valid UTF-8 shows as its lossy text (#7842).
@@ -522,14 +532,9 @@ export const TransferEntryRow = memo(function TransferEntryRow({
             </span>
           )}
           {status && (
-            <span
-              className={statusClass}
-              // A paused reason is the status text itself; a failed one has its own line (#6522).
-              title={state === "paused" || state === "active" ? entry.error : undefined}
-              data-testid="transfer-row-status"
-            >
+            <span className={statusClass} title={statusDetail} data-testid="transfer-row-status">
               <StatusGlyph state={state} />
-              <span className="transfer-row__status-text">{status}</span>
+              {statusText}
             </span>
           )}
           {controls}
@@ -605,14 +610,9 @@ export const TransferEntryRow = memo(function TransferEntryRow({
         </span>
       )}
 
-      <span
-        className={statusClass}
-        // A paused reason is the status text itself; a failed one has its own line (#6522).
-        title={state === "paused" || state === "active" ? entry.error : undefined}
-        data-testid="transfer-row-status"
-      >
+      <span className={statusClass} title={statusDetail} data-testid="transfer-row-status">
         <StatusGlyph state={state} />
-        {status && <span className="transfer-row__status-text">{status}</span>}
+        {status && statusText}
       </span>
 
       {controls}

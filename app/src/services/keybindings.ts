@@ -1088,23 +1088,35 @@ export function serializeBinding(combo: KeyCombo | KeyCombo[]): string {
  * - A single-character key is upper-cased, so `{ key: "b", meta: true }`
  *   renders as `Cmd+B` rather than `Cmd+b`, matching the Win/Linux default
  *   that already stores `B`.
- * - Modifiers follow the platform convention, primary modifier first:
- *   - macOS: `Cmd+Ctrl+Shift+Alt+Key` (e.g. `Cmd+Shift+T`)
- *   - Windows/Linux: `Ctrl+Shift+Alt+Cmd+Key` (e.g. `Ctrl+Shift+T`)
+ * - Modifiers follow the platform convention:
+ *   - macOS: `Ctrl+Option+Shift+Cmd+Key`, Apple's order (⌃⌥⇧⌘) as the native
+ *     menu bar writes it (#9144), e.g. `Ctrl+Option+Shift+Cmd+T`
+ *   - Windows/Linux: `Ctrl+Shift+Alt+Win+Key` (e.g. `Ctrl+Shift+T`)
  *
  * - The meta key is named as the platform names it (#7188): `Cmd` on macOS,
  *   `Win` on Windows and `Super` on Linux (see {@link metaKeyDisplayName}).
+ * - The alt key is `Option` on macOS, as Mac keyboards label it, and `Alt`
+ *   elsewhere (#9144, see {@link altKeyDisplayName}).
+ *
+ * Words, not the ⌃⌥⇧⌘ glyphs: one text serves the key caps, tooltips, menus,
+ * toasts and screen readers, and reads the same as termiHub's docs.
  *
  * `mac` selects the convention; it defaults to the current platform. Pass it
  * explicitly to render the other platform's defaults (shortcuts overlay).
  */
 export function formatComboForDisplay(combo: KeyCombo, mac: boolean = isMac()): string {
   const parts: string[] = [];
-  if (mac && combo.meta) parts.push("Cmd");
-  if (combo.ctrl) parts.push("Ctrl");
-  if (combo.shift) parts.push("Shift");
-  if (combo.alt) parts.push("Alt");
-  if (!mac && combo.meta) parts.push(metaKeyDisplayName(false));
+  if (mac) {
+    if (combo.ctrl) parts.push("Ctrl");
+    if (combo.alt) parts.push(altKeyDisplayName(true));
+    if (combo.shift) parts.push("Shift");
+    if (combo.meta) parts.push(metaKeyDisplayName(true));
+  } else {
+    if (combo.ctrl) parts.push("Ctrl");
+    if (combo.shift) parts.push("Shift");
+    if (combo.alt) parts.push(altKeyDisplayName(false));
+    if (combo.meta) parts.push(metaKeyDisplayName(false));
+  }
   const key = normalizeKeyDisplay(combo.key);
   // A modifier-only chord (#4524) shows just its modifiers.
   if (key !== "" || parts.length === 0) parts.push(key.length === 1 ? key.toUpperCase() : key);
@@ -1113,12 +1125,21 @@ export function formatComboForDisplay(combo: KeyCombo, mac: boolean = isMac()): 
 
 /**
  * The modifiers to suggest for a shortcut that must also work in a terminal
- * (#7188): "Ctrl, Alt or Cmd" on macOS, "Ctrl or Alt" on Windows and Linux.
- * The Win and Super keys mostly belong to the desktop there, so they are not
- * suggested.
+ * (#7188): "Ctrl, Option or Cmd" on macOS (#9144), "Ctrl or Alt" on Windows
+ * and Linux. The Win and Super keys mostly belong to the desktop there, so they
+ * are not suggested.
  */
 export function suggestedModifiersText(mac: boolean = isMac()): string {
-  return mac ? "Ctrl, Alt or Cmd" : "Ctrl or Alt";
+  return mac ? "Ctrl, Option or Cmd" : "Ctrl or Alt";
+}
+
+/**
+ * The alt key's display name (#9144): `Option` on macOS, as Mac keyboards and
+ * macOS label it, `Alt` on Windows and Linux. Display only: the stored format
+ * ({@link serializeCombo}) always says `Alt`.
+ */
+export function altKeyDisplayName(mac: boolean = isMac()): string {
+  return mac ? "Option" : "Alt";
 }
 
 /**
