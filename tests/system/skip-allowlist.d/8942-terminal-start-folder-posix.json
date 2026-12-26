@@ -1,0 +1,7 @@
+{
+  "reason": "^the start folder is graded with a POSIX shell's pwd$",
+  "nodeid": "test_terminal_start_folder\\.py",
+  "lanes": ["bulk-windows"],
+  "why": "New terminal in the current folder and Open a terminal here (#8847) are graded with a POSIX shell's pwd on the Linux and macOS lanes; on Windows PowerShell's folder is followed only with Command Marks, and the start folder is covered by vitest there",
+  "max_skips": { "bulk-windows": 5 }
+}
