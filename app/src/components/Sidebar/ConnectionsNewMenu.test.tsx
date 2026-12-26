@@ -121,6 +121,7 @@ describe("ConnectionsNewMenu (#5848)", () => {
       ["connection-list-new-shell-zsh", "Zsh (default)"],
       ["connection-list-new-shell-fish", "Fish"],
       ["connection-list-new-shell-wsl:Ubuntu", "WSL: Ubuntu"],
+      ["connection-list-new-shell-choose-default", "Choose default shell…"],
     ]);
   });
 
@@ -162,6 +163,7 @@ describe("ConnectionsNewMenu (#5848)", () => {
       const rows = Array.from(sub?.querySelectorAll('[role="menuitem"]') ?? []);
       expect(rows.map((el) => [el.getAttribute("data-testid"), el.textContent])).toEqual([
         ["connection-list-new-shell-empty", label],
+        ["connection-list-new-shell-choose-default", "Choose default shell…"],
       ]);
       expect(rows[0].getAttribute("aria-disabled")).toBe("true");
     }

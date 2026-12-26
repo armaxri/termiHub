@@ -96,7 +96,36 @@ describe("NewTerminalSplitButton (#8845)", () => {
       ["terminal-view-shell-zsh", "Zsh (default)"],
       ["terminal-view-shell-fish", "Fish"],
       ["terminal-view-shell-wsl:Ubuntu", "WSL: Ubuntu"],
+      ["terminal-view-shell-choose-default", "Choose default shell…"],
     ]);
+  });
+
+  it("ends with a route to the Default shell setting, after a separator (#9035)", async () => {
+    const openSettingsTab = vi.fn();
+    useAppStore.setState({ openSettingsTab });
+    await render();
+    await openMenu();
+    const content = document.querySelector(
+      '[data-testid="terminal-view-new-terminal-menu-content"]'
+    );
+    const items = content?.querySelectorAll('[role="menuitem"], [role="separator"]') ?? [];
+    const last = items[items.length - 1];
+    expect(last?.getAttribute("data-testid")).toBe("terminal-view-shell-choose-default");
+    expect(items[items.length - 2]?.getAttribute("role")).toBe("separator");
+    await act(async () => {
+      (last as HTMLElement).focus();
+      last?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    for (let i = 0; i < 20 && openSettingsTab.mock.calls.length === 0; i++) {
+      await act(async () => {
+        await Promise.resolve();
+        await nextFrame();
+      });
+    }
+    expect(openSettingsTab).toHaveBeenCalledWith({
+      category: "general",
+      section: "default-shell",
+    });
   });
 
   it("choosing a shell opens it", async () => {
@@ -149,7 +178,10 @@ describe("NewTerminalSplitButton (#8845)", () => {
       const land = heldDetection();
       await render();
       await openMenu();
-      expect(rows()).toEqual([["terminal-view-shell-empty", "Looking for shells…"]]);
+      expect(rows()).toEqual([
+        ["terminal-view-shell-empty", "Looking for shells…"],
+        ["terminal-view-shell-choose-default", "Choose default shell…"],
+      ]);
       expect(menuRows()[0].getAttribute("aria-disabled")).toBe("true");
       await land();
     });
@@ -159,7 +191,10 @@ describe("NewTerminalSplitButton (#8845)", () => {
       vi.mocked(listWslDistributions).mockResolvedValue({ state: "noneInstalled" });
       await render();
       await openMenu();
-      expect(rows()).toEqual([["terminal-view-shell-empty", "No other shells found"]]);
+      expect(rows()).toEqual([
+        ["terminal-view-shell-empty", "No other shells found"],
+        ["terminal-view-shell-choose-default", "Choose default shell…"],
+      ]);
       expect(menuRows()[0].getAttribute("aria-disabled")).toBe("true");
     });
 
@@ -173,7 +208,10 @@ describe("NewTerminalSplitButton (#8845)", () => {
         await nextFrame();
       });
       expect(useLocalShellSources.getState().failed).toBe(true);
-      expect(rows()).toEqual([["terminal-view-shell-empty", "No other shells found"]]);
+      expect(rows()).toEqual([
+        ["terminal-view-shell-empty", "No other shells found"],
+        ["terminal-view-shell-choose-default", "Choose default shell…"],
+      ]);
     });
 
     it("a new read after a failure looks again", async () => {
