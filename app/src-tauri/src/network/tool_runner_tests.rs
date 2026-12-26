@@ -242,7 +242,18 @@ async fn a_local_port_scan_streams_results_then_the_summary() {
     )
     .await;
 
-    let all = emitted.lock().unwrap().clone();
+    let everything = emitted.lock().unwrap().clone();
+    // #9210: the scan reports its progress, 0 of 1 up front and 1 of 1 at the end.
+    let progress: Vec<_> = everything
+        .iter()
+        .filter(|(n, _)| *n == name::SCAN_PROGRESS)
+        .map(|(_, p)| (p["done"].clone(), p["total"].clone()))
+        .collect();
+    assert_eq!(progress, vec![(json!(0), json!(1)), (json!(1), json!(1))]);
+    let all: Vec<_> = everything
+        .into_iter()
+        .filter(|(n, _)| *n != name::SCAN_PROGRESS)
+        .collect();
     assert_eq!(all.len(), 2, "{all:?}");
     assert_eq!(all[0].0, name::SCAN_RESULT);
     assert_eq!(

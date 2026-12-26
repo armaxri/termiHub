@@ -96,6 +96,22 @@ pub struct PortScanSummary {
     pub elapsed_ms: u64,
 }
 
+/// How far a long network run is (#9210): `done` of `total` probes finished.
+///
+/// Streamed as a throttled `progress` event by the ping sweep (one probe per
+/// host) and the port scan (one probe per host and port). Older agents never
+/// send it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
+#[serde(rename_all = "camelCase")]
+pub struct NetworkProgress {
+    /// Probes finished so far.
+    pub done: u32,
+    /// Probes the run will make in all.
+    pub total: u32,
+}
+
 // ── Ping ─────────────────────────────────────────────────────────────────────
 
 /// Result for a single ICMP/TCP ping echo.

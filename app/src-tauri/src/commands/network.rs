@@ -76,6 +76,7 @@ pub fn set_network_tool_run_location(
 ///
 /// Events emitted:
 /// - `network-scan-result` per port: `{ taskId, host, port, state, latencyMs? }`
+/// - `network-scan-progress`, throttled: `{ taskId, done, total }` (#9210)
 /// - `network-scan-complete`: `{ taskId, summary }`
 /// - `network-scan-error`: `{ taskId, error }`
 #[tauri::command]
@@ -196,6 +197,7 @@ pub fn network_ping_stop(
 ///
 /// Events emitted:
 /// - `network-sweep-result` per responding host: `{ taskId, host, latencyMs?, hostname? }`
+/// - `network-sweep-progress`, throttled: `{ taskId, done, total }` (#9210)
 /// - `network-sweep-complete`: `{ taskId, summary, canceled }`
 /// - `network-sweep-error`: `{ taskId, error }`
 #[tauri::command]
@@ -204,13 +206,19 @@ pub async fn network_ping_sweep(
     timeout_ms: Option<u64>,
     concurrency: Option<usize>,
     resolve_hostnames: Option<bool>,
+    run_location: Option<RunLocation>,
     manager: State<'_, Arc<NetworkManager>>,
     app: AppHandle,
 ) -> Result<String, TerminalError> {
     let targets = port_scan::parse_target_spec(&host)
         .map_err(|e| TerminalError::network_failure(e.code(), e))?;
 
-    let target = tool_runner::resolve_target(&manager, agent_tools::tool::PING_SWEEP)?;
+    // The tab's own run location (#6878), else the tool's "Run on" choice.
+    let target = tool_runner::resolve_target_for(
+        &manager,
+        agent_tools::tool::PING_SWEEP,
+        run_location.as_ref(),
+    )?;
     let params =
         agent_tools::ping_sweep_tool_params(&targets, timeout_ms, concurrency, resolve_hostnames);
     Ok(spawn_streaming_task(
