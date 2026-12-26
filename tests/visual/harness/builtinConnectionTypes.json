@@ -62,7 +62,13 @@
                 "equals": "custom",
                 "field": "shell"
               }
-            },
+            }
+          ],
+          "key": "connection",
+          "label": "Connection"
+        },
+        {
+          "fields": [
             {
               "description": "Directory the shell opens in. Empty: the shell's usual directory",
               "fieldType": {
@@ -102,7 +108,7 @@
             }
           ],
           "key": "shell",
-          "label": "Shell"
+          "label": "Shell options"
         },
         {
           "fields": [
@@ -241,7 +247,13 @@
               "required": true,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false
-            },
+            }
+          ],
+          "key": "connection",
+          "label": "Connection"
+        },
+        {
+          "fields": [
             {
               "default": false,
               "description": "Show what you type for devices that do not echo it",
@@ -254,23 +266,10 @@
               "required": false,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false
-            },
-            {
-              "default": true,
-              "description": "Reopen the port when the device comes back",
-              "fieldType": {
-                "type": "boolean"
-              },
-              "helpText": "On by default. When the port disappears (a USB adapter is unplugged or re-enumerates), termiHub keeps the tab and checks for the port with a growing pause (up to 10 attempts, pauses of at most 30 s). When the same port is back it is reopened with the saved line settings. Stop the retry with Cancel on the reconnect strip.\n\nOnly the configured port is reopened. Where termiHub can read the USB identity (Linux), a different adapter that appears under the same name is not opened.",
-              "key": "autoReconnect",
-              "label": "Auto-reconnect",
-              "required": false,
-              "supportsEnvExpansion": false,
-              "supportsTildeExpansion": false
             }
           ],
           "key": "serial",
-          "label": "Serial port"
+          "label": "Serial options"
         },
         {
           "collapsed": true,
@@ -378,6 +377,26 @@
           ],
           "key": "lineSettings",
           "label": "Line settings"
+        },
+        {
+          "collapsed": true,
+          "fields": [
+            {
+              "default": true,
+              "description": "Reopen the port when the device comes back",
+              "fieldType": {
+                "type": "boolean"
+              },
+              "helpText": "On by default. When the port disappears (a USB adapter is unplugged or re-enumerates), termiHub keeps the tab and checks for the port with a growing pause (up to 10 attempts, pauses of at most 30 s). When the same port is back it is reopened with the saved line settings. Stop the retry with Cancel on the reconnect strip.\n\nOnly the configured port is reopened. Where termiHub can read the USB identity (Linux), a different adapter that appears under the same name is not opened.",
+              "key": "autoReconnect",
+              "label": "Auto-reconnect",
+              "required": false,
+              "supportsEnvExpansion": false,
+              "supportsTildeExpansion": false
+            }
+          ],
+          "key": "advanced",
+          "label": "Advanced"
         }
       ]
     },
@@ -887,75 +906,10 @@
               "required": true,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false
-            },
-            {
-              "description": "Seconds to wait for the TCP connection before giving up",
-              "fieldType": {
-                "max": 300.0,
-                "min": 1.0,
-                "type": "number"
-              },
-              "helpText": "Bounds how long a connection to an unreachable host blocks before failing. Leave empty to use the default (10 s).",
-              "key": "connectTimeoutSecs",
-              "label": "Connect timeout (s)",
-              "placeholder": "Default (10 s)",
-              "required": false,
-              "supportsEnvExpansion": false,
-              "supportsTildeExpansion": false
-            },
-            {
-              "default": "xterm-256color",
-              "description": "Terminal type reported to the server",
-              "fieldType": {
-                "type": "text"
-              },
-              "helpText": "Sent when the server asks for the terminal type (TERMINAL-TYPE, RFC 1091); it usually becomes TERM on the remote side. Use \"vt100\" for older devices that do not know “xterm-256color”.",
-              "key": "terminalType",
-              "label": "Terminal type",
-              "placeholder": "Default (xterm-256color)",
-              "required": false,
-              "supportsEnvExpansion": false,
-              "supportsTildeExpansion": false
-            },
-            {
-              "default": "character",
-              "description": "How typed input is echoed and sent",
-              "fieldType": {
-                "options": [
-                  {
-                    "label": "Character (server echo)",
-                    "value": "character"
-                  },
-                  {
-                    "label": "Line (local echo & editing)",
-                    "value": "line"
-                  }
-                ],
-                "type": "select"
-              },
-              "helpText": "Character: every keystroke is sent immediately and the server echoes it (accepts the server's ECHO and SUPPRESS-GO-AHEAD options). Right for almost every server and network device.\n\nLine: termiHub echoes and edits the line locally (Backspace, Ctrl+U) and sends it on Enter. Use this for line-oriented devices that never echo. While the server echoes (for example at a password prompt) keystrokes are passed straight through.",
-              "key": "inputMode",
-              "label": "Input mode",
-              "required": false,
-              "supportsEnvExpansion": false,
-              "supportsTildeExpansion": false
-            },
-            {
-              "default": false,
-              "description": "Retry a dropped connection with backoff into the same tab",
-              "fieldType": {
-                "type": "boolean"
-              },
-              "helpText": "Off by default. When on, termiHub re-establishes a dropped telnet connection with a growing pause (up to 10 attempts, pauses of at most 30 s) instead of showing the manual reconnect prompt. The remote session is not preserved: the reconnect opens a fresh telnet session (and runs auto-login again when it is set up). Stop the retry with Cancel on the reconnect strip.",
-              "key": "autoReconnect",
-              "label": "Auto-reconnect",
-              "required": false,
-              "supportsEnvExpansion": false,
-              "supportsTildeExpansion": false
             }
           ],
-          "key": "telnet",
-          "label": "Telnet"
+          "key": "connection",
+          "label": "Connection"
         },
         {
           "fields": [
@@ -977,7 +931,7 @@
               },
               "helpText": "Manual: type your credentials in the terminal.\n\nAuto-login: termiHub types the username and password for you when the login and password prompts appear. If a prompt does not appear in time, auto-login stops and the session stays interactive.\n\nWarning: telnet is unencrypted. The username and password are sent in cleartext and can be read by anyone on the network path. Only use auto-login on trusted networks, and prefer SSH where the device supports it.",
               "key": "authMethod",
-              "label": "Login",
+              "label": "Method",
               "required": false,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false
@@ -1087,8 +1041,86 @@
               }
             }
           ],
-          "key": "login",
-          "label": "Login"
+          "key": "authentication",
+          "label": "Authentication"
+        },
+        {
+          "fields": [
+            {
+              "default": "character",
+              "description": "How typed input is echoed and sent",
+              "fieldType": {
+                "options": [
+                  {
+                    "label": "Character (server echo)",
+                    "value": "character"
+                  },
+                  {
+                    "label": "Line (local echo & editing)",
+                    "value": "line"
+                  }
+                ],
+                "type": "select"
+              },
+              "helpText": "Character: every keystroke is sent immediately and the server echoes it (accepts the server's ECHO and SUPPRESS-GO-AHEAD options). Right for almost every server and network device.\n\nLine: termiHub echoes and edits the line locally (Backspace, Ctrl+U) and sends it on Enter. Use this for line-oriented devices that never echo. While the server echoes (for example at a password prompt) keystrokes are passed straight through.",
+              "key": "inputMode",
+              "label": "Input mode",
+              "required": false,
+              "supportsEnvExpansion": false,
+              "supportsTildeExpansion": false
+            }
+          ],
+          "key": "telnet",
+          "label": "Telnet options"
+        },
+        {
+          "collapsed": true,
+          "fields": [
+            {
+              "description": "Seconds to wait for the TCP connection before giving up",
+              "fieldType": {
+                "max": 300.0,
+                "min": 1.0,
+                "type": "number"
+              },
+              "helpText": "Bounds how long a connection to an unreachable host blocks before failing. Leave empty to use the default (10 s).",
+              "key": "connectTimeoutSecs",
+              "label": "Connect timeout (s)",
+              "placeholder": "Default (10 s)",
+              "required": false,
+              "supportsEnvExpansion": false,
+              "supportsTildeExpansion": false
+            },
+            {
+              "default": false,
+              "description": "Retry a dropped connection with backoff into the same tab",
+              "fieldType": {
+                "type": "boolean"
+              },
+              "helpText": "Off by default. When on, termiHub re-establishes a dropped telnet connection with a growing pause (up to 10 attempts, pauses of at most 30 s) instead of showing the manual reconnect prompt. The remote session is not preserved: the reconnect opens a fresh telnet session (and runs auto-login again when it is set up). Stop the retry with Cancel on the reconnect strip.",
+              "key": "autoReconnect",
+              "label": "Auto-reconnect",
+              "required": false,
+              "supportsEnvExpansion": false,
+              "supportsTildeExpansion": false
+            },
+            {
+              "default": "xterm-256color",
+              "description": "Terminal type reported to the server",
+              "fieldType": {
+                "type": "text"
+              },
+              "helpText": "Sent when the server asks for the terminal type (TERMINAL-TYPE, RFC 1091); it usually becomes TERM on the remote side. Use \"vt100\" for older devices that do not know “xterm-256color”.",
+              "key": "terminalType",
+              "label": "Terminal type",
+              "placeholder": "Default (xterm-256color)",
+              "required": false,
+              "supportsEnvExpansion": false,
+              "supportsTildeExpansion": false
+            }
+          ],
+          "key": "advanced",
+          "label": "Advanced"
         }
       ]
     },
@@ -1217,7 +1249,13 @@
                 "equals": "compose",
                 "field": "containerMode"
               }
-            },
+            }
+          ],
+          "key": "connection",
+          "label": "Connection"
+        },
+        {
+          "fields": [
             {
               "description": "Shell to run inside the container. Pick one or type a path. Empty: bash when the container has it, else sh",
               "fieldType": {
@@ -1290,8 +1328,8 @@
               }
             }
           ],
-          "key": "container",
-          "label": "Container"
+          "key": "docker",
+          "label": "Docker options"
         },
         {
           "fields": [
@@ -1399,7 +1437,13 @@
               "required": true,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false
-            },
+            }
+          ],
+          "key": "connection",
+          "label": "Connection"
+        },
+        {
+          "fields": [
             {
               "description": "Directory the shell opens in. Empty: the shell's usual directory",
               "fieldType": {
@@ -1436,7 +1480,13 @@
               "required": false,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false
-            },
+            }
+          ],
+          "key": "wsl",
+          "label": "WSL options"
+        },
+        {
+          "fields": [
             {
               "description": "Extra variables set for the shell. They replace an inherited value of the same name",
               "fieldType": {
@@ -1450,8 +1500,8 @@
               "supportsTildeExpansion": false
             }
           ],
-          "key": "wsl",
-          "label": "WSL"
+          "key": "environment",
+          "label": "Environment"
         }
       ]
     },
@@ -1495,13 +1545,7 @@
               "required": true,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false
-            }
-          ],
-          "key": "server",
-          "label": "Server"
-        },
-        {
-          "fields": [
+            },
             {
               "default": "none",
               "description": "Plain FTP sends credentials in cleartext — prefer FTPS when available",
@@ -1545,8 +1589,8 @@
               }
             }
           ],
-          "key": "security",
-          "label": "Security"
+          "key": "connection",
+          "label": "Connection"
         },
         {
           "fields": [
@@ -1648,7 +1692,14 @@
               "required": false,
               "supportsEnvExpansion": true,
               "supportsTildeExpansion": false
-            },
+            }
+          ],
+          "key": "ftp",
+          "label": "FTP options"
+        },
+        {
+          "collapsed": true,
+          "fields": [
             {
               "default": 30,
               "fieldType": {
@@ -1656,7 +1707,7 @@
                 "type": "number"
               },
               "key": "connectTimeoutSecs",
-              "label": "Timeout (s)",
+              "label": "Connect timeout (s)",
               "required": false,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false
@@ -1675,8 +1726,8 @@
               "supportsTildeExpansion": false
             }
           ],
-          "key": "transfer",
-          "label": "Transfer"
+          "key": "advanced",
+          "label": "Advanced"
         }
       ]
     },
@@ -1947,34 +1998,6 @@
               },
               "key": "clipboardSync",
               "label": "Clipboard sync",
-              "required": false,
-              "supportsEnvExpansion": false,
-              "supportsTildeExpansion": false
-            },
-            {
-              "default": true,
-              "description": "Automatically retry (up to 10 times, with backoff) after an unexpected drop",
-              "fieldType": {
-                "type": "boolean"
-              },
-              "key": "autoReconnect",
-              "label": "Auto-reconnect",
-              "required": false,
-              "supportsEnvExpansion": false,
-              "supportsTildeExpansion": false
-            },
-            {
-              "default": 30,
-              "description": "Seconds to wait for the connection and protocol handshake before giving up",
-              "fieldType": {
-                "max": 600.0,
-                "min": 1.0,
-                "type": "number"
-              },
-              "helpText": "Bounds how long a connection to an unreachable or unresponsive host blocks before failing. The budget covers the TCP connect (or SSH tunnel), TLS and the protocol handshake. Leave empty to use the default (30 s); values above 600 s are capped.",
-              "key": "connectTimeoutSecs",
-              "label": "Connect timeout (s)",
-              "placeholder": "Default (30 s)",
               "required": false,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false
@@ -2262,6 +2285,41 @@
           ],
           "key": "fileTransfer",
           "label": "File transfer"
+        },
+        {
+          "collapsed": true,
+          "fields": [
+            {
+              "default": 30,
+              "description": "Seconds to wait for the connection and protocol handshake before giving up",
+              "fieldType": {
+                "max": 600.0,
+                "min": 1.0,
+                "type": "number"
+              },
+              "helpText": "Bounds how long a connection to an unreachable or unresponsive host blocks before failing. The budget covers the TCP connect (or SSH tunnel), TLS and the protocol handshake. Leave empty to use the default (30 s); values above 600 s are capped.",
+              "key": "connectTimeoutSecs",
+              "label": "Connect timeout (s)",
+              "placeholder": "Default (30 s)",
+              "required": false,
+              "supportsEnvExpansion": false,
+              "supportsTildeExpansion": false
+            },
+            {
+              "default": true,
+              "description": "Automatically retry (up to 10 times, with backoff) after an unexpected drop",
+              "fieldType": {
+                "type": "boolean"
+              },
+              "key": "autoReconnect",
+              "label": "Auto-reconnect",
+              "required": false,
+              "supportsEnvExpansion": false,
+              "supportsTildeExpansion": false
+            }
+          ],
+          "key": "advanced",
+          "label": "Advanced"
         },
         {
           "collapsed": true,
@@ -2660,34 +2718,6 @@
               "required": false,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false
-            },
-            {
-              "default": true,
-              "description": "Automatically retry (up to 10 times, with backoff) after an unexpected drop",
-              "fieldType": {
-                "type": "boolean"
-              },
-              "key": "autoReconnect",
-              "label": "Auto-reconnect",
-              "required": false,
-              "supportsEnvExpansion": false,
-              "supportsTildeExpansion": false
-            },
-            {
-              "default": 30,
-              "description": "Seconds to wait for the connection and protocol handshake before giving up",
-              "fieldType": {
-                "max": 600.0,
-                "min": 1.0,
-                "type": "number"
-              },
-              "helpText": "Bounds how long a connection to an unreachable or unresponsive host blocks before failing. The budget covers the TCP connect (or SSH tunnel), TLS and the protocol handshake. Leave empty to use the default (30 s); values above 600 s are capped.",
-              "key": "connectTimeoutSecs",
-              "label": "Connect timeout (s)",
-              "placeholder": "Default (30 s)",
-              "required": false,
-              "supportsEnvExpansion": false,
-              "supportsTildeExpansion": false
             }
           ],
           "key": "features",
@@ -2820,6 +2850,41 @@
           ],
           "key": "rdp",
           "label": "RDP options"
+        },
+        {
+          "collapsed": true,
+          "fields": [
+            {
+              "default": 30,
+              "description": "Seconds to wait for the connection and protocol handshake before giving up",
+              "fieldType": {
+                "max": 600.0,
+                "min": 1.0,
+                "type": "number"
+              },
+              "helpText": "Bounds how long a connection to an unreachable or unresponsive host blocks before failing. The budget covers the TCP connect (or SSH tunnel), TLS and the protocol handshake. Leave empty to use the default (30 s); values above 600 s are capped.",
+              "key": "connectTimeoutSecs",
+              "label": "Connect timeout (s)",
+              "placeholder": "Default (30 s)",
+              "required": false,
+              "supportsEnvExpansion": false,
+              "supportsTildeExpansion": false
+            },
+            {
+              "default": true,
+              "description": "Automatically retry (up to 10 times, with backoff) after an unexpected drop",
+              "fieldType": {
+                "type": "boolean"
+              },
+              "key": "autoReconnect",
+              "label": "Auto-reconnect",
+              "required": false,
+              "supportsEnvExpansion": false,
+              "supportsTildeExpansion": false
+            }
+          ],
+          "key": "advanced",
+          "label": "Advanced"
         },
         {
           "collapsed": true,
