@@ -185,7 +185,8 @@ describe("appStore — multi-target macro playback", () => {
       expect.objectContaining({
         description: expect.stringContaining("1 of 2 completed, 1 failed."),
         action: expect.objectContaining({ label: "Run again…" }),
-        cancel: expect.objectContaining({ label: "History" }),
+        link: expect.objectContaining({ label: "History" }),
+        cancel: undefined,
       })
     );
   });
