@@ -6,7 +6,6 @@
   background-color: var(--overlay-content-bg);
   backdrop-filter: var(--overlay-blur-sm);
   color: var(--text-primary);
-  font-family: var(--font-mono);
   font-size: var(--font-size-sm);
   overflow: hidden;
 }
@@ -20,37 +19,23 @@
   opacity: 0.85;
 }
 
+/* The rows are the shared DetailsList (ui/DetailsList.css, #9020): body text,
+   left-aligned, wrapping only at spaces. The deleted-connection tab wraps the
+   list and its workspace note in this column. */
 .agent-error-tab__details {
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-xs);
-  max-width: 480px;
+  gap: var(--spacing-sm);
+  max-width: 520px;
   width: 100%;
 }
 
-.agent-error-tab__row {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--spacing-md);
-  padding: var(--spacing-xs) var(--spacing-sm);
-  border-radius: var(--radius-sm);
-  background-color: var(--bg-secondary);
-}
-
-.agent-error-tab__label {
+/* A sentence under the details (the deleted connection's workspace note). */
+.agent-error-tab__note {
+  margin: 0;
   color: var(--text-secondary);
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.agent-error-tab__value {
-  color: var(--text-primary);
-  text-align: right;
-  word-break: break-all;
-}
-
-.agent-error-tab__value--error {
-  color: var(--color-error);
+  text-align: left;
+  overflow-wrap: break-word;
 }
 
 .agent-error-tab__actions {
