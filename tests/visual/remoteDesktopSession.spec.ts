@@ -15,6 +15,8 @@
  *   for 4.5:1 contrast, #8479) and the "Upload to folder" picker, listed and
  *   with a listing that failed;
  * - the first-frame wait and its timeout;
+ * - (#9289) a tab moved in from another window: its picture wait, its
+ *   timeout, and a full-frame request that failed;
  * - an open serial tab with its status chip, and its "…" menu's serial
  *   section with RTS locked by hardware flow control.
  *
@@ -76,6 +78,12 @@ const STATES = {
     "I disconnected the remote desktop myself: is it clear I ended it, and can I reconnect?",
   "first-frame-wait": "Signed in, but no picture yet: is it still working, can I give up?",
   "first-frame-timed-out": "No picture after 20 s: what went wrong, what can I try?",
+  "moved-view-wait":
+    "I moved a desktop tab to another window: is it still connected, and is the picture coming?",
+  "moved-view-timed-out":
+    "The moved tab got no picture: is my session still there, and what can I try?",
+  "moved-view-request-failed":
+    "Asking for the moved tab's picture failed: what went wrong, and what can I try?",
   "serial-tab": "A serial console is open: which port and settings, and is it connected?",
   "serial-menu":
     "Control the serial line: send a break, set DTR, and why can't I change RTS right now?",
@@ -201,6 +209,23 @@ async function state(page: Page, payload: Record<string, unknown>): Promise<void
     [SESSION, payload] as const
   );
   await settle(page);
+}
+
+/** Hand a live desktop session over to this window, as a tab move does (#1904). */
+async function openMovedDesktop(page: Page, theme: string, s: VisualScenario): Promise<void> {
+  await boot(page, s, theme);
+  await store(page, "hydrateHandoffTab", {
+    tab: {
+      sessionId: SESSION,
+      title: HOST,
+      connectionType: "rdp",
+      contentType: "remote-desktop",
+      config: { type: "rdp", config: { host: HOST, port: 3389, username: "ana" } },
+    },
+  });
+  await page.waitForFunction(() =>
+    (window.__VISUAL_INVOKED__ ?? []).includes("remote_desktop_request_full_frame")
+  );
 }
 
 /** Bring the session up and wait until the desktop painted its first frame. */
@@ -666,6 +691,54 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(page.locator(id("remote-desktop-first-frame-edit"))).toBeVisible();
         await restPointer(page);
         await shoot(page, "first-frame-timed-out");
+      });
+
+      test("moved-tab picture wait and its timeout (#9289)", async ({ page }) => {
+        await page.clock.install();
+        // No desktop: the moved session never sends its picture.
+        await openMovedDesktop(page, theme, scenario({}));
+        const wait = page.locator(id("remote-desktop-moved-view"));
+        await wait.waitFor();
+        await expect(wait).toContainText(`Showing ${HOST} in this window`);
+        await expect(wait).not.toContainText(/reconnecting/i);
+        await page.clock.runFor(3_000);
+        await expectTypeGlyph(page, "rdp", `${id("remote-desktop-moved-view")} .ui-chip__icon`);
+        await restPointer(page);
+        await shoot(page, "moved-view-wait");
+
+        await page.clock.runFor(20_000);
+        const resting = page.locator(id("remote-desktop-moved-no-frame"));
+        await resting.waitFor();
+        await expect(resting).toContainText("No picture in this window");
+        await expect(page.locator(id("remote-desktop-moved-request-frame"))).toBeFocused();
+        await expect(page.locator(id("remote-desktop-moved-reconnect"))).toBeVisible();
+        await expect(page.locator(id("remote-desktop-moved-close-tab"))).toBeVisible();
+        const mark = page.locator("[role=tab]", { hasText: HOST }).locator(".tab__state-dot");
+        await expect(mark).toHaveClass(/tab__state-dot--failed/);
+        await restPointer(page);
+        await shoot(page, "moved-view-timed-out");
+
+        // Requesting the picture again waits anew.
+        await page.locator(id("remote-desktop-moved-request-frame")).click();
+        await expect(page.locator(id("remote-desktop-moved-view"))).toBeVisible();
+      });
+
+      test("moved-tab picture request that failed (#9289)", async ({ page }) => {
+        await openMovedDesktop(page, theme, {
+          ...scenario({}),
+          rejects: {
+            remote_desktop_request_full_frame: {
+              code: "not_found",
+              message: "remote desktop session rd-session has no frame channel",
+            },
+          },
+        });
+        const resting = page.locator(id("remote-desktop-moved-no-frame"));
+        await resting.waitFor();
+        await expect(resting).toContainText("No picture in this window");
+        await expect(page.locator(id("terminal-connection-error-details"))).toBeVisible();
+        await restPointer(page);
+        await shoot(page, "moved-view-request-failed");
       });
 
       test("serial tab with its status chip and line menu", async ({ page }) => {
