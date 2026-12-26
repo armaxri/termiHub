@@ -1193,6 +1193,12 @@ shows its latest value, peak and average, and its chart names the top of its sca
 usage, the highest rate for network. Hover a chart, or focus it and use the arrow keys, to read
 a point's value and how long ago it was taken.
 
+Usage charts draw faint lines at your warning and critical thresholds (Settings ▸ Monitoring),
+and the latest value takes the same amber or red as the status bar, with the "Amber from … · Red
+from …" legend under the span. When monitoring is paused, stale, reconnecting or offline, the
+dialog leads with the same state line as the menu, the charts turn grey, and the span and the
+axis end at the last reading ("1 min 30 s ending 2 min ago") instead of "now".
+
 **View processes** lists the host's top 50 processes by the sorted column: click **MEM%** to see
 the top 50 by memory, not just the busiest 50 re-sorted. The line above the table says what it
 holds. The **Search processes** box finds processes by name, user or PID across the whole host. While the

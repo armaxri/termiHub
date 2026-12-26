@@ -9,6 +9,7 @@ import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { MonitoringHistoryPanel, singleReadingNote } from "./MonitoringHistoryPanel";
 import { emptyMonitorHistories, type MonitorHistories } from "@/store/useMonitorHistory";
+import { installClock } from "@/utils/clock";
 
 vi.mock("uplot/dist/uPlot.min.css", () => ({}));
 vi.mock("uplot", () => ({
@@ -229,6 +230,121 @@ describe("MonitoringHistoryPanel", () => {
       expect(summary?.className).toBe("sr-only");
       const chart = q("monitoring-history-cpu-chart");
       expect(chart?.getAttribute("aria-describedby")).toBe(summary?.id);
+    });
+  });
+
+  describe("severity and frozen state (#9341)", () => {
+    const q = (testId: string) => document.querySelector(`[data-testid="${testId}"]`);
+    let restoreClock: () => void = () => {};
+
+    afterEach(() => restoreClock());
+
+    it("draws warn and critical guides at custom thresholds on percent charts only", async () => {
+      await act(async () => {
+        root.render(
+          <MonitoringHistoryPanel
+            open
+            onOpenChange={() => {}}
+            host="example"
+            histories={histories({ disk: [60, 61], netRx: [0, 1000], netTx: [0, 10] })}
+            thresholds={{ warning: 70, critical: 85 }}
+          />
+        );
+      });
+      const warn = q("monitoring-history-disk-guide-warning") as HTMLElement;
+      const crit = q("monitoring-history-disk-guide-critical") as HTMLElement;
+      expect(warn.textContent).toBe("70%");
+      expect(crit.textContent).toBe("85%");
+      expect(warn.className).toContain("ui-progress--warning");
+      expect(crit.className).toContain("ui-progress--critical");
+      expect(q("monitoring-history-netRx-guide-warning")).toBeNull();
+      // The legend names the same scale, under the span.
+      expect(q("monitoring-thresholds")?.textContent).toBe("Amber from 70%Red from 85%");
+    });
+
+    it("tints the latest value with the bars' severity tone", async () => {
+      await act(async () => {
+        root.render(
+          <MonitoringHistoryPanel
+            open
+            onOpenChange={() => {}}
+            host="example"
+            histories={histories({ cpu: [10, 20], memory: [50, 91], disk: [90, 96] })}
+          />
+        );
+      });
+      expect(q("monitoring-history-cpu-value")?.className).not.toContain("ui-progress--");
+      expect(q("monitoring-history-memory-value")?.className).toContain("ui-progress--warning");
+      expect(q("monitoring-history-disk-value")?.className).toContain("ui-progress--critical");
+    });
+
+    it("shows a paused monitor as frozen, dated from its last reading, never 'now'", async () => {
+      restoreClock = installClock({ now: () => 1_000_000 });
+      await act(async () => {
+        root.render(
+          <MonitoringHistoryPanel
+            open
+            onOpenChange={() => {}}
+            host="example"
+            histories={histories({ cpu: [10, 20, 30], disk: [90, 91, 92] })}
+            intervalMs={2000}
+            state="paused"
+            lastSampleAt={1_000_000 - 120_000}
+          />
+        );
+      });
+      const line = q("monitoring-history-state");
+      expect(line?.getAttribute("data-state")).toBe("paused");
+      expect(line?.textContent).toContain("Paused");
+      expect(line?.textContent).toContain("numbers frozen at the last reading");
+      expect(q("monitoring-history-span")?.textContent).toBe("6 s ending 2 min ago · every 2 s");
+      expect(q("monitoring-history-cpu-axis-end")?.textContent).toBe("2 min ago");
+      expect(document.body.textContent).not.toMatch(/\bnow\b/);
+      for (const spark of document.querySelectorAll(".metric-sparkline")) {
+        expect(spark.getAttribute("data-frozen")).toBe("true");
+      }
+      // Frozen numbers drop the severity tone and the legend, like the menu.
+      expect(q("monitoring-history-disk-value")?.className).not.toContain("ui-progress--warning");
+      expect(q("monitoring-history-disk-value")?.className).toContain(
+        "monitoring-history__value--frozen"
+      );
+      expect(q("monitoring-thresholds")).toBeNull();
+    });
+
+    it("shows a stale monitor's state line with the menu's words", async () => {
+      restoreClock = installClock({ now: () => 500_000 });
+      await act(async () => {
+        root.render(
+          <MonitoringHistoryPanel
+            open
+            onOpenChange={() => {}}
+            host="example"
+            histories={histories({ cpu: [10, 20] })}
+            state="stale"
+            reason="transport"
+            lastSampleAt={500_000 - 30_000}
+          />
+        );
+      });
+      expect(q("monitoring-history-state")?.textContent).toContain("Stale · no new readings");
+      expect(q("monitoring-history-cpu-axis-end")?.textContent).toBe("30 s ago");
+    });
+
+    it("keeps 'now' and the live tone while live", async () => {
+      await act(async () => {
+        root.render(
+          <MonitoringHistoryPanel
+            open
+            onOpenChange={() => {}}
+            host="example"
+            histories={histories({ cpu: [10, 20] })}
+            lastSampleAt={123}
+          />
+        );
+      });
+      expect(q("monitoring-history-state")).toBeNull();
+      expect(q("monitoring-history-cpu-axis-end")?.textContent).toBe("now");
+      expect(document.querySelector(".metric-sparkline")?.getAttribute("data-frozen")).toBeNull();
     });
   });
 });
