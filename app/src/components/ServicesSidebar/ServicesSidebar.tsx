@@ -1,16 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type React from "react";
-import { FolderPlus, Plus } from "lucide-react";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { useCallback, useMemo, useState } from "react";
+import { Plus } from "lucide-react";
 import type { ServiceRowPlace } from "@/components/ServiceListItem";
 import { ReorderList } from "@/components/ui/ReorderList";
-import type { ReorderRow } from "@/hooks/useListReorder";
+import { ICON_SIZE } from "@/components/ui/iconSize";
 import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
-import { folderTreeMenuEntries } from "@/components/Sidebar/FolderTreeMenu";
 import { InlineFolderInput } from "@/components/Sidebar/InlineFolderInput";
-import { handleFolderTreeKey } from "@/hooks/folderTreeKeys";
-import { useFolderRename } from "@/hooks/useFolderRename";
-import { reorderShortcutDelta } from "@/hooks/useListReorder";
 import {
   ConfirmDialog,
   SidebarEmptyState,
@@ -20,24 +14,21 @@ import {
   StopIcon,
   toast,
 } from "@/components/ui";
-import type { InlineRenameInputProps, ToolbarMenuEntry } from "@/components/ui";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { useConnectAgent } from "@/hooks/useConnectAgent";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
 import { useSiblingNames } from "@/hooks/useSiblingNames";
-import type { TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
 import { useInlineRename } from "@/hooks/useInlineRename";
 import { useJustSavedRowOf } from "@/hooks/useJustSavedRow";
 import { serviceItemKey } from "@/store/savedRows";
 import { useServiceLifecycleConfirm } from "@/hooks/useServiceLifecycleConfirm";
 import { t } from "@/i18n/catalog";
 import { useAppStore } from "@/store/appStore";
-import type { EmbeddedServerConfig } from "@/types/embeddedServer";
 import {
   serviceCounts,
   serviceOnlyLabel,
   type ServiceHealth,
   type ServiceKind,
-  type ServiceModel,
 } from "@/utils/serviceModel";
 import {
   activeFilter,
@@ -45,32 +36,28 @@ import {
   serviceRowLevel,
   serviceRows,
   serviceSearchFields,
-  standaloneServiceNames,
   type ServiceRow,
 } from "@/utils/serviceRows";
-import { ServiceFolderNode } from "./ServiceFolderNode";
-import { useServiceFolders } from "./useServiceFolders";
-import { findCompanion, isCompanionRedundant } from "@/utils/tunnelChain";
-import { EmbeddedServerItem } from "./EmbeddedServerItem";
-import { newServiceGroups } from "./newServiceEntries";
-import { pairStatusOf, useServiceEntries } from "./useServiceEntries";
-import { keepEmbeddedServerRunning } from "@/services/embeddedServerApi";
-import { useServicesView } from "./servicesView";
-import { TunnelListItem } from "./TunnelListItem";
-import { ServiceReorderRow } from "./ServiceReorderRow";
-import { SERVICE_REORDER_TYPE, useServiceTree } from "./useServiceTree";
-import { SERVICE_FOLDER_DRAG_TYPE } from "./useServiceFolders";
-import { useFileServerActions } from "./useFileServerActions";
-import { useTunnelActions } from "./useTunnelActions";
-import { ICON_SIZE } from "@/components/ui/iconSize";
-import { searchCountLabel, searchHit, type SearchHit } from "@/utils/searchHighlight";
+import { searchCountLabel, searchHit } from "@/utils/searchHighlight";
 import { AgentHeader } from "./AgentHeader";
 import { GroupHeader } from "./GroupHeader";
-import { NewEntryLabel } from "./NewEntryLabel";
+import { newServiceGroups } from "./newServiceEntries";
 import { NewButtons } from "./NewServiceButtons";
-import { rowLabel, folderKeyNode } from "./serviceRowNav";
+import { ServiceFolderNode } from "./ServiceFolderNode";
+import { renderServiceItem, type ServiceItemSources } from "./serviceItemRow";
+import { ServiceReorderRow } from "./ServiceReorderRow";
+import { rowLabel } from "./serviceRowNav";
 import { useServiceGroupSections } from "./serviceSections";
 import { EmptyText } from "./ServicesEmptyText";
+import { useServicesView } from "./servicesView";
+import { serviceMoreMenu, serviceNewMenu } from "./servicesToolbarMenus";
+import { useFileServerActions } from "./useFileServerActions";
+import { useServiceEntries } from "./useServiceEntries";
+import { useServiceFolderUi } from "./useServiceFolderUi";
+import { SERVICE_FOLDER_DRAG_TYPE, useServiceFolders } from "./useServiceFolders";
+import { useServicesStopAll } from "./useServicesStopAll";
+import { SERVICE_REORDER_TYPE, useServiceTree } from "./useServiceTree";
+import { useTunnelActions } from "./useTunnelActions";
 import "./ServicesSidebar.css";
 
 /**
@@ -118,10 +105,6 @@ export function ServicesSidebar() {
   // Each group's folders (#9278): what was asked for shows open, so a search
   // or a chip leaves nothing to open or close.
   const folderTree = useServiceFolders(searching || filter !== null);
-  /** Where the new-folder input shows; none while `undefined`. */
-  const [creatingIn, setCreatingIn] = useState<
-    { kind: ServiceKind; parentId: string | null } | undefined
-  >(undefined);
   const rows = useMemo(
     () =>
       serviceRows({
@@ -199,29 +182,20 @@ export function ServicesSidebar() {
           : []
     )
   );
-  // A folder's inline name, the one every folder tree has (#9278).
-  const folderIndex = (id: string) =>
-    rows.findIndex((row) => row.type === "folder" && row.folder.id === id);
-  const tunnelFolderRename = useFolderRename({
-    folders: folderTree.folders.tunnel,
-    updateFolder: folderTree.actions.tunnel.update,
-    getNodeIndex: folderIndex,
-    focusRow: (index) => nav.focusRow(index),
-  });
-  const serverFolderRename = useFolderRename({
-    folders: folderTree.folders.fileServer,
-    updateFolder: folderTree.actions.fileServer.update,
-    getNodeIndex: folderIndex,
-    focusRow: (index) => nav.focusRow(index),
-  });
-  const folderRename = { tunnel: tunnelFolderRename, fileServer: serverFolderRename };
-  /** Show the new-folder input in a group (its top, or a folder), opening what holds it. */
-  const startNewFolder = (kind: ServiceKind, parentId: string | null = null) => {
-    setQuery("");
-    setOnly(null);
-    if (closed.has(kind)) toggleGroup(kind);
-    setCreatingIn({ kind, parentId });
-  };
+  // The folder wiring (#9278): the new-folder input, inline names and keys.
+  const { creatingIn, setCreatingIn, folderRename, startNewFolder, onListKeyDown } =
+    useServiceFolderUi({
+      rows,
+      folderTree,
+      closed,
+      toggleGroup,
+      clearFilters: () => {
+        setQuery("");
+        setOnly(null);
+      },
+      focusRow: (index) => nav.focusRow(index),
+      onNavKeyDown: (e) => nav.onKeyDown(e),
+    });
   // The user's order within each group (#9278): drag, the move keys and the
   // menu's Move up / down, as in every list with a user order.
   const tree = useServiceTree(rows);
@@ -238,172 +212,19 @@ export function ServicesSidebar() {
       if (row.type === "service") tree.move(row, delta);
     },
   });
-  // A moved folder keeps focus by its id: its rows move with it (#9278).
-  const refocusFolderRef = useRef<string | null>(null);
-  useEffect(() => {
-    const id = refocusFolderRef.current;
-    if (id === null) return;
-    const index = folderIndex(id);
-    if (index < 0) return;
-    refocusFolderRef.current = null;
-    nav.focusRow(index);
-  });
-  /** The folder keys of every folder tree, then the list's own (#9278). */
-  const onListKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
-    const target = e.target as HTMLElement;
-    const index = Number(target.dataset?.rovingIndex);
-    const row = target.getAttribute("role") === "treeitem" ? rows[index] : undefined;
-    const inFolder = row?.type === "folder" || (row?.type === "service" && Boolean(row.folderId));
-    if (row && e.currentTarget.contains(target) && inFolder) {
-      const nodes = rows.map(folderKeyNode);
-      const toggleFolder = (id: string) => {
-        const folder = rows.find((r) => r.type === "folder" && r.folder.id === id);
-        if (folder?.type === "folder") folderTree.toggle(folder.kind, id);
-      };
-      if (handleFolderTreeKey(e, { nodes, index, toggleFolder, focusRow: nav.focusRow })) return;
-      const delta = row.type === "folder" ? reorderShortcutDelta(e) : null;
-      if (row.type === "folder" && delta !== null) {
-        e.preventDefault();
-        e.stopPropagation();
-        refocusFolderRef.current = row.folder.id;
-        folderTree.moves[row.kind].moveBy(row.folder.id, delta);
-        return;
-      }
-    }
-    nav.onKeyDown(e);
-  };
 
   const noConnection = !context.connections.some(({ config }) => config.type === "ssh");
   const groups = useMemo(() => newServiceGroups(), []);
-  const stopTunnel = useAppStore((s) => s.stopTunnel);
-  const stopEmbeddedServer = useAppStore((s) => s.stopEmbeddedServer);
-  // What Stop all stops: what runs, starts or waits (#6028, slice 11).
-  const stoppable = models.filter(({ actions }) =>
-    actions.some(({ id }) => id === "stop" || id === "stopWaiting")
-  );
   const setOpenConnections = useServicesView((s) => s.setOpenConnections);
-  // It says how many stop and who it cuts off, and asks whenever two or
-  // more run (#6117, #7875).
-  // A hop is named after its parent, as the Quit dialog names it (#8789).
-  const standaloneNames = standaloneServiceNames(entries);
-  // A hop draws the link in its row, as in the Quit dialog (#9040).
-  const hops = new Set(entries.flatMap(({ model, parentId }) => (parentId ? [model.id] : [])));
-  const stopAll = (): void | Promise<void> =>
-    lifecycle.requestStopAll(
-      stoppable.map((model) => ({
-        ...model,
-        name: standaloneNames.get(model.id) ?? model.name,
-        hop: hops.has(model.id),
-      })),
-      () =>
-        Promise.all(
-          stoppable.map(({ kind, id }) =>
-            kind === "tunnel" ? stopTunnel(id) : stopEmbeddedServer(id)
-          )
-        ).then(
-          () => undefined,
-          (err: unknown) => void toast.failure({ title: t("service.stopAll.failed"), reason: err })
-        )
-    );
-  // A Stop all asked for elsewhere, e.g. by its shortcut (#6028, slice 6).
-  const stopAllRequested = useServicesView((s) => s.stopAllRequested);
-  const takeStopAll = useServicesView((s) => s.takeStopAll);
-  const stopAllNow = useRef(stopAll);
-  stopAllNow.current = stopAll;
-  useEffect(() => {
-    if (!stopAllRequested) return;
-    takeStopAll();
-    void stopAllNow.current();
-  }, [stopAllRequested, takeStopAll]);
-  const keepTunnelRunning = useAppStore((s) => s.keepTunnelRunning);
-  /** Take back every stop that an offline agent has not got. */
-  const keepAll = useCallback(
-    (models: readonly ServiceModel[]) =>
-      Promise.all(
-        models.map(({ kind, id }) =>
-          kind === "tunnel" ? keepTunnelRunning(id) : keepEmbeddedServerRunning(id)
-        )
-      ).then(
-        () => undefined,
-        (err: unknown) => void toast.failure({ title: t("service.agent.keepFailed"), reason: err })
-      ),
-    [keepTunnelRunning]
-  );
-  const menu: ToolbarMenuEntry[] = [
-    ...groups.flatMap(({ id, label, entries: items }): ToolbarMenuEntry[] => [
-      { type: "label", id: `label-${id}`, label },
-      ...items.map((entry) => ({
-        id: entry.id,
-        label: <NewEntryLabel entry={entry} />,
-        icon: <entry.icon size={ICON_SIZE.sm} />,
-        onSelect: entry.open,
-        testId: `service-new-${entry.id}`,
-      })),
-    ]),
-    // A folder of each group (#9278), as every foldered list's New has one.
-    { type: "label", id: "label-folder", label: t("service.new.group.folder") },
-    ...(["tunnel", "fileServer"] as const).map((kind) => ({
-      id: `folder-${kind}`,
-      label: t(kind === "tunnel" ? "service.new.folder.tunnel" : "service.new.folder.fileServer"),
-      icon: <FolderPlus size={ICON_SIZE.sm} />,
-      onSelect: () => startNewFolder(kind),
-      // The name field opens once the menu has closed, or its focus return
-      // would blur and so cancel it (#5323).
-      afterClose: true,
-      testId: `service-new-folder-${kind}`,
-    })),
-  ];
-
-  const tunnelRow = (row: ServiceRow & { type: "service" }, props: ServiceRowProps) => {
-    const tunnel = tunnels.find((item) => item.id === row.entry.model.id);
-    if (!tunnel) return null;
-    const parent = tunnels.find((item) => item.id === row.entry.parentId);
-    const companion = parent ? undefined : findCompanion(tunnels, tunnel.id);
-    return (
-      <TunnelListItem
-        tunnel={tunnel}
-        state={tunnelStates[tunnel.id]}
-        context={context}
-        onStart={tunnelActions.start}
-        onStop={tunnelActions.stop}
-        onReconnect={tunnelActions.restart}
-        onEdit={tunnelActions.edit}
-        onActivity={tunnelActions.activity}
-        onDuplicate={tunnelActions.duplicate}
-        onDelete={tunnelActions.remove}
-        onUsePort={tunnelActions.usePort}
-        nested={parent !== undefined}
-        underAgent={row.underAgent}
-        pairStatus={pairStatusOf(tunnel, parent, tunnels, tunnelStates)}
-        companionRedundant={companion !== undefined && isCompanionRedundant(tunnel)}
-        onRemoveCompanion={companion && (() => tunnelActions.remove(companion.id))}
-        {...props}
-      />
-    );
-  };
-
-  const serverRow = (row: ServiceRow & { type: "service" }, props: ServiceRowProps) => {
-    const server: EmbeddedServerConfig | undefined = servers.find(
-      (item) => item.id === row.entry.model.id
-    );
-    if (!server) return null;
-    return (
-      <EmbeddedServerItem
-        config={server}
-        state={serverStates[server.id]}
-        context={context}
-        onStart={serverActions.start}
-        onStop={serverActions.stop}
-        onRestart={serverActions.restart}
-        onEdit={serverActions.edit}
-        onActivity={serverActions.activity}
-        onDuplicate={serverActions.duplicate}
-        onDelete={serverActions.remove}
-        onUsePort={serverActions.usePort}
-        underAgent={row.underAgent}
-        {...props}
-      />
-    );
+  const { canStopAll, stopAll, keepAll } = useServicesStopAll(entries, models, lifecycle);
+  const itemSources: ServiceItemSources = {
+    tunnels,
+    tunnelStates,
+    servers,
+    serverStates,
+    context,
+    tunnelActions,
+    serverActions,
   };
 
   return (
@@ -419,13 +240,13 @@ export function ServicesSidebar() {
             icon: <Plus size={ICON_SIZE.sm} />,
             primary: true,
             testId: "service-new-btn",
-            menu,
+            menu: serviceNewMenu(groups, startNewFolder),
           },
           {
             id: "stop-all",
             label: t("service.stopAll"),
             icon: <StopIcon size={ICON_SIZE.sm} />,
-            disabled: stoppable.length === 0,
+            disabled: !canStopAll,
             onClick: stopAll,
             testId: "services-stop-all",
           },
@@ -438,19 +259,7 @@ export function ServicesSidebar() {
           },
         ]}
         // Collapse / Expand all and Sort, as in every foldered list (#9278).
-        menuEntries={folderTreeMenuEntries({
-          testIdPrefix: "services-list",
-          hasFolders: folderTree.folders.tunnel.length + folderTree.folders.fileServer.length > 0,
-          onCollapseAll: () => {
-            setQuery("");
-            folderTree.setAllExpanded(false);
-          },
-          onExpandAll: () => {
-            setQuery("");
-            folderTree.setAllExpanded(true);
-          },
-          onSortByName: folderTree.sortTopByName,
-        })}
+        menuEntries={serviceMoreMenu(folderTree, () => setQuery(""))}
         overflowLabel={t("service.more")}
         overflowTestId="services-more"
       />
@@ -635,9 +444,7 @@ export function ServicesSidebar() {
                         <div key={key} role="none">
                           <ServiceReorderRow row={row} disabled={renamingThis}>
                             {(reorder) =>
-                              row.entry.model.kind === "tunnel"
-                                ? tunnelRow(row, { ...props, reorder })
-                                : serverRow(row, { ...props, reorder })
+                              renderServiceItem(row, { ...props, reorder }, itemSources)
                             }
                           </ServiceReorderRow>
                         </div>
@@ -663,22 +470,4 @@ export function ServicesSidebar() {
       {folderTree.deleteDialog}
     </div>
   );
-}
-
-/** A service row's list wiring: the shared tree row's roving props (#8114). */
-interface ServiceRowProps {
-  rowProps: TreeListRowRoving;
-  /** The names of the services shown, for the shared name cut. */
-  siblingNames?: readonly string[];
-  /** Why the row matched the search (#8570). */
-  searchHit?: SearchHit;
-  /** Its inline rename (#7908). */
-  onRename?: () => void;
-  rename?: InlineRenameInputProps;
-  /** The service was just saved from its editor (#8029). */
-  justSaved?: boolean;
-  /** The shared reorder row (#9278). */
-  reorder?: ReorderRow;
-  /** Where its menu moves it (#9278); none on a chained hop. */
-  place?: ServiceRowPlace;
 }
