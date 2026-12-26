@@ -10,7 +10,7 @@ use tauri::{Manager, State};
 use tracing::{debug, info};
 
 use termihub_core::connection::ConnectionTypeInfo;
-use termihub_core::files::FileEntry;
+use termihub_core::files::{FileEntry, ReplacePreview};
 use termihub_core::monitoring::{KillSignal, ProcessError, ProcessInfo};
 use termihub_core::session::shell_start::ShellProgramProblem;
 
@@ -1742,6 +1742,53 @@ pub async fn session_upload(
         app_handle,
     )
     .await
+}
+
+/// How long the conflict question waits for a replace preview (#9214)
+/// before it asks without one.
+const REPLACE_PREVIEW_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Tell, without changing anything, how an upload over the existing
+/// `remote_path` of a session would write it (#9214): `inPlace` when the
+/// upload can only write the file itself (FTP whose rename does not replace,
+/// SFTP without `posix-rename@openssh.com`, a link or hard-link destination,
+/// an agent that cannot replace in one step), so a stopped upload leaves it
+/// incomplete. The conflict question asks it before "Upload and replace".
+///
+/// `unknown` whenever it cannot tell: a session with no queued-transfer
+/// backend, a preview that fails, or one that takes longer than
+/// [`REPLACE_PREVIEW_TIMEOUT`]. Never fails.
+#[tauri::command]
+pub async fn session_upload_replace_preview(
+    session_id: String,
+    remote_path: String,
+    manager: State<'_, SessionManager>,
+) -> Result<ReplacePreview, TerminalError> {
+    let Ok(target) = resolve_session_transfer_target(&manager, &session_id).await else {
+        return Ok(ReplacePreview::Unknown);
+    };
+    let preview = tokio::time::timeout(
+        REPLACE_PREVIEW_TIMEOUT,
+        replace_preview(&target, &remote_path),
+    )
+    .await
+    .unwrap_or(ReplacePreview::Unknown);
+    debug!(session_id, remote_path, ?preview, "Upload replace preview");
+    Ok(preview)
+}
+
+/// The side-effect-free replace preview of a resolved transfer target
+/// (#9214).
+async fn replace_preview(target: &SessionTransferTarget, remote_path: &str) -> ReplacePreview {
+    use termihub_core::files::transfer::ranged::preview_write;
+    match target {
+        SessionTransferTarget::Sftp(browser) => browser.preview_replace(remote_path).await,
+        #[cfg(feature = "ftp")]
+        SessionTransferTarget::Ftp(config) => termihub_core::backends::ftp::preview_upload(config),
+        SessionTransferTarget::Docker(target) => target.preview_upload(remote_path).await,
+        SessionTransferTarget::Ranged(proxy) => preview_write(proxy.as_ref(), remote_path).await,
+        SessionTransferTarget::AgentHost(files) => preview_write(files.as_ref(), remote_path).await,
+    }
 }
 
 /// Report whether a session can drive the rich transfer-queue model — i.e.

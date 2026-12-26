@@ -813,6 +813,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::session::session_file_capabilities,
             commands::session::session_download,
             commands::session::session_upload,
+            commands::session::session_upload_replace_preview,
             commands::session::session_supports_transfer_queue,
             commands::session::session_keeps_raw_names,
             commands::session::session_vscode_open_remote,
