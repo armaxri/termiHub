@@ -885,8 +885,8 @@ confirmation of its own.
 
 - **A list the user curates keeps the user's order** and reorders by drag and by the keyboard move
   shortcuts, with the same drop indicators and the same screen-reader announcement everywhere
-  (#7906). This covers connections, automations, workspaces, schedules, network monitors and
-  favorites (#7977). New items append at the end, and search keeps the user's order. An agent's
+  (#7906). This covers connections, automations, workspaces, schedules, network monitors,
+  favorites (#7977) and the services of each Services group (#9278). New items append at the end, and search keeps the user's order. An agent's
   saved connections are listed by name: the agent keeps no order for them yet (#8034).
 - **Reorder is implemented once.** `useListReorder` (`app/src/hooks/`) holds the moves, the
   keys (Ctrl/Cmd+Shift+ArrowUp/Down), the announcement ("Moved … to position 2 of 5") and
@@ -906,10 +906,10 @@ confirmation of its own.
   list wires them with `useListMoves` and `useFlatRovingNav`'s `onMove`; its store action goes
   through `reorderAndPersist`, and the backend stores the order with `reorder_by_ids`
   (`termihub_core::util::reorder`). Connections, folders, remote agents, automations, workspaces,
-  schedules, network monitors and favorites use them; a guard test fails when a list reorders
+  schedules, network monitors, favorites and services use them; a guard test fails when a list reorders
   another way.
-- **Folders exist where the collection grows**: connections, agent connections and automations
-  (#7907). They share one folder tree and behave identically: create, inline rename, collapse (the
+- **Folders exist where the collection grows**: connections, agent connections, automations
+  (#7907) and each Services group, SSH tunnels and file servers (#9278). They share one folder tree and behave identically: create, inline rename, collapse (the
   state persists), nest and move by drag, collapse all, expand all, sort by name, the empty-folder
   hint, tree keyboard navigation and multi-select with the selection count line. Search shows
   matches with their folder path.
@@ -924,10 +924,17 @@ confirmation of its own.
   test fails when a foldered list builds its own. An agent's folders use it too (#7986); the agent
   keeps its folders and connections in name order, so they offer no Move up, Move down or Sort by
   name, a deleted agent folder's contents move to the agent's top level, and Collapse all and
-  Expand all sit in the agent's "…" menu (`FolderTreeMenuItems`).
+  Expand all sit in the agent's "…" menu (`FolderTreeMenuItems`). Every list's store goes
+  through one store half, `store/folderListActions.ts` (create, rename, open and close, move,
+  sort, move items in, delete), over its own backend calls; the backend side is
+  `termihub_core::util::list_folders` for tunnels and file servers.
 - Workspaces, schedules and monitors have no folders.
-- **Services is sorted by state**, not by the user, and its header says so. It has no drag reorder
-  and no folders.
+- **Services keeps the user's order and folders inside each group** (#9278). A service moves and
+  goes into folders only within its own group (SSH tunnels or File servers); a chained hop goes
+  with its parent. An offline agent's line stays after the group's own services and folders, and
+  its services stay under it. Nothing in Services sorts by state: the count chips above the list
+  and their "Show only" filter bring problems to the front. A file from before the user's order
+  shows by name until the first move.
 - **File lists** (the File browser and the Transfer panes) are one implementation (#7911),
   `app/src/components/FileList/`: `useFileList` (roving keys, selection, type-ahead, F2 inline
   rename), `FileListRow` (the 28px row with the shared row look, the "…" actions menu and drag
