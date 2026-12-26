@@ -4,7 +4,7 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useAppStore, getActiveTab } from "@/store/appStore";
 import { monitorKeyForTab } from "@/store/tabQueries";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import {
   downMonitorCount,
   downMonitorLabel,
@@ -79,7 +79,13 @@ export function MonitoringAttentionStatus() {
       {downMonitors.map((monitor) => (
         <MenuItem
           key={monitor.config.id}
-          icon={<MEANING_ICONS.warning size={ICON_SIZE.sm} aria-hidden="true" />}
+          icon={
+            <MEANING_ICONS.failure
+              size={ICON_SIZE.sm}
+              className={MEANING_TONE_CLASS.failure}
+              aria-hidden="true"
+            />
+          }
           onSelect={() => openMonitor(monitor.config.id)}
           data-testid={`monitoring-attention-monitor-${monitor.config.id}`}
         >
