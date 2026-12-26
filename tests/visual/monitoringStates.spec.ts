@@ -242,7 +242,9 @@ test.beforeAll(() => {
         {
           name: "background-attention--bar",
           situation:
-            "A background host's monitor went offline: its toast and the monitoring-attention chip (#9206).",
+            "A background host's monitor went offline: its amber toast, named deploy@build-box-01 " +
+            "since the front tab is on the same machine, and the amber monitoring-attention chip " +
+            "(#9206, #9342).",
           screenshots: WINDOWS.map((w) => `background-attention--bar--${w.width}x${w.height}.png`),
         },
         {
@@ -508,6 +510,14 @@ for (const viewport of WINDOWS) {
       ]);
       const chip = page.locator(inBar("monitoring-attention")).first();
       await expect(chip).toContainText("1 host needs a look");
+      // #9342: the front tab is on the same machine, so the alert names the
+      // user too, and an offline monitor is amber on the toast and the dot.
+      const alert = page.locator(id("host-alert")).first();
+      await expect(alert).toContainText("deploy@build-box-01: host monitoring is offline");
+      await expect(alert).toHaveAttribute("data-type", "warning");
+      await expect(page.locator(inBar("monitoring-attention-dot"))).toHaveClass(
+        /status-dot--warning/
+      );
       await settle(page);
       await page.screenshot({ path: join(DIR, `background-attention--bar--${size}.png`) });
     });

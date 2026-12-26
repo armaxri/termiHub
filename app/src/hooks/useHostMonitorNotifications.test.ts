@@ -96,7 +96,8 @@ describe("background-host alerts (#9206)", () => {
   it("raises a toast and a bell entry when a background host goes offline", () => {
     const listener = createHostMonitorAlertListener();
     listener(view("s1", { status: "offline" }));
-    expect(messages()).toEqual(["error:build-box-01: host monitoring is offline"]);
+    // A warning, as the status-bar chip's dot and menu line show it (#9342).
+    expect(messages()).toEqual(["warning:build-box-01: host monitoring is offline"]);
   });
 
   it("says when the host recovers", () => {
@@ -120,6 +121,29 @@ describe("background-host alerts (#9206)", () => {
     const listener = createHostMonitorAlertListener();
     diskSamples(listener, "s1", 85);
     expect(messages()).toEqual(["error:build-box-01: disk 85% full"]);
+  });
+
+  it("names each of two tabs on one machine apart (#9342)", () => {
+    const listener = createHostMonitorAlertListener(() => null);
+    const deploy = view("s1", { status: "offline" }).monitors.s1;
+    const ops = { ...deploy, key: "s2", monitorSessionId: "s2", host: "ops@build-box-01" };
+    listener({ monitors: { s1: deploy, s2: ops }, statsCache: {} } as SystemMonitorsView);
+    expect(messages().sort()).toEqual([
+      "warning:deploy@build-box-01: host monitoring is offline",
+      "warning:ops@build-box-01: host monitoring is offline",
+    ]);
+  });
+
+  it("adds the tab title when two tabs share user and machine (#9342)", () => {
+    const titles: Record<string, string> = { s1: "Logs", s2: "Deploy shell" };
+    const listener = createHostMonitorAlertListener((key) => titles[key]);
+    const first = view("s1", { status: "offline" }).monitors.s1;
+    const second = { ...first, key: "s2", monitorSessionId: "s2" };
+    listener({ monitors: { s1: first, s2: second }, statsCache: {} } as SystemMonitorsView);
+    expect(messages().sort()).toEqual([
+      "warning:Deploy shell (deploy@build-box-01): host monitoring is offline",
+      "warning:Logs (deploy@build-box-01): host monitoring is offline",
+    ]);
   });
 
   it("stays quiet when alerts are off in Settings", () => {

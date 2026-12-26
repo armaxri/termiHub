@@ -64,8 +64,9 @@ export function MonitoringReadingsFields() {
           (settings.monitoringCriticalPercent ?? DEFAULT_MONITORING_CRITICAL_PERCENT) <
           thresholds.warning
             ? `Usage at which readings turn red. Below Warn at, so red starts at ${thresholds.critical}%.`
-            : "Usage at which readings turn red, and a background host alerts."
+            : "Usage at which readings turn red. Memory, disk or swap that stays there in a background tab alerts."
         }
+        hintTestId="settings-monitoring-critical-percent-hint"
         error={criticalError}
         defaultState={registeredDefaultState("monitoringCriticalPercent", settings, () =>
           updateSettingsWith((s) => ({ ...s, monitoringCriticalPercent: undefined }))
@@ -107,7 +108,7 @@ export function MonitoringReadingsFields() {
       <SettingsField
         anchor={settingAnchor("monitoringHostAlerts")}
         label="Alert when a host needs a look"
-        hint="A host in a background tab that stays critical or goes offline gets a notification and a status-bar chip."
+        hint="A background tab whose memory, disk or swap stays critical, or whose monitor goes offline, gets a notification and a status-bar chip. CPU does not alert: a busy CPU is not running out."
         hintTestId="settings-monitoring-host-alerts-hint"
         defaultState={registeredDefaultState("monitoringHostAlerts", settings, () =>
           updateSettingsWith((s) => ({ ...s, monitoringHostAlerts: undefined }))
