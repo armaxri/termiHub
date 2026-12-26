@@ -433,6 +433,11 @@ describe("live lane path filters (#4618)", () => {
       "app/src-tauri/src/spawn/**",
       "app/src/components/Spawn/**",
       "tests/system/tests/test_external_spawn.py",
+      // The WSL default shell the same job grades (#8874).
+      "app/src-tauri/src/utils/shell_detect.rs",
+      "app/src/utils/defaultShellConfig.ts",
+      "app/src/utils/localShellChoices.ts",
+      "tests/system/tests/test_shell_picker.py",
       // The WSL install itself (#5317).
       ".github/actions/setup-wsl-debian/**",
       "scripts/internal/fetch-wsl-distro.sh",
