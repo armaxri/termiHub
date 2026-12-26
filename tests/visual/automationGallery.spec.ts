@@ -1473,6 +1473,10 @@ for (const viewport of WINDOWS) {
         await page.locator(id("run-replace-cancel")).click();
         await rowAction(page, "automation-stop-health", "health");
         await expect(page.locator(id("toast-region"))).toContainText("stopped");
+        // History leads somewhere: the link under the message, not a decline (#9123).
+        await expect(
+          page.locator(`.th-toast__link${id("automation-failed-history")}`)
+        ).toBeVisible();
         await shot(page, "run--stopped", SIDEBAR);
       });
 
@@ -1885,6 +1889,11 @@ for (const viewport of WINDOWS) {
         // Nothing in the automation needs changing: Run again…, not Edit.
         await expect(page.locator(id("automation-failed-again"))).toBeVisible();
         await expect(page.locator(id("automation-failed-edit"))).toHaveCount(0);
+        // A slow wait can also be fixed in its step: Edit step 2 is the link under
+        // the message, not a decline beside Run again… (#9123).
+        await expect(
+          page.locator(`.th-toast__link${id("automation-failed-edit-step")}`)
+        ).toHaveText("Edit step 2");
         await shot(page, "run--failed", SIDEBAR);
       });
 
@@ -1902,7 +1911,10 @@ for (const viewport of WINDOWS) {
         await expect(region).toContainText("Waited 0.3 s for “deployed”, but it never appeared.");
         await expect(region).toContainText("If it was only slow, run it again");
         await expect(page.locator(id("automation-failed-again"))).toBeVisible();
-        await expect(page.locator(id("automation-failed-edit-step"))).toHaveText("Edit step 2");
+        // Edit step 2 is the link under the message, not a decline (#9123).
+        await expect(
+          page.locator(`.th-toast__link${id("automation-failed-edit-step")}`)
+        ).toHaveText("Edit step 2");
         await shot(page, "run--fanout-failed", SIDEBAR);
         // Run again… picks the terminals that failed, not the last choice (#8583).
         await page.locator(id("automation-failed-again")).click();
