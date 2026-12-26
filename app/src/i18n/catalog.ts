@@ -2161,6 +2161,13 @@ const en = {
   "workspace.deletedTab.pick": "Pick another connection…",
   "workspace.deletedTab.connection": "Connection",
   "workspace.deletedTab.reason": "Reason",
+  "workspace.deletedTab.workspace": "Workspace",
+  // After a pick in a deleted connection's placeholder (#9001).
+  "workspace.deletedTab.opened": "Opened {name} in place of the deleted connection",
+  "workspace.deletedTab.openedMany":
+    "Opened {name} in {count} tabs in place of the deleted connection",
+  "workspace.deletedTab.keepsRef": "{workspace} keeps the deleted connection until you update it",
+  "workspace.deletedTab.useForAll": "Use for all {count} tabs",
   "workspace.layout.tabHeld": "Needs confirming on this machine before it runs or connects",
   "agent.tooltip.address": "{user}@{host}:{port}",
   "agent.tooltip.version": "Agent version {version}",
