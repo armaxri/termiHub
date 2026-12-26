@@ -37,8 +37,53 @@ export interface WindowTabTarget {
   connectionId?: string;
 }
 
-/** The tab to show: the one holding a session, or one at a reported place. */
-export type ShowTabTarget = { sessionId: string } | WindowTabTarget;
+/**
+ * A file's editor (#9229): a local file by its path, a remote file by its path
+ * and the saved connection of its session.
+ */
+export interface EditorFileTarget {
+  filePath: string;
+  isRemote: boolean;
+  connectionId?: string;
+}
+
+/**
+ * The tab to show: the one holding a session, the editor of a file, or one at
+ * a reported place.
+ */
+export type ShowTabTarget = { sessionId: string } | { editor: EditorFileTarget } | WindowTabTarget;
+
+/**
+ * Whether `tab` edits the file `target` names. A remote file matches only on
+ * the same saved connection, since a path alone does not name a host.
+ */
+export function isEditorOfTarget(tab: TerminalTab, target: EditorFileTarget): boolean {
+  const meta = tab.editorMeta;
+  if (tab.contentType !== "editor" || !meta || meta.scratch) return false;
+  if (meta.filePath !== target.filePath || meta.isRemote !== target.isRemote) return false;
+  if (!target.isRemote) return true;
+  return !!target.connectionId && meta.connectionId === target.connectionId;
+}
+
+/**
+ * The editor of `target` in another window (#9229), from that window's
+ * reported layout; `null` when no other window has the file open, or when a
+ * remote file has no saved connection to tell its host by.
+ */
+export function otherWindowEditorOf(
+  reports: readonly WindowLayoutReport[],
+  ownLabel: string,
+  connections: readonly SavedConnection[],
+  defaultShell: string,
+  target: EditorFileTarget
+): OpenTabPlace | null {
+  if (target.isRemote && !target.connectionId) return null;
+  return (
+    otherWindowTabPlaces(reports, ownLabel, connections, defaultShell).find((place) =>
+      isEditorOfTarget(place.tab, target)
+    ) ?? null
+  );
+}
 
 /** The saved connection a tab was opened from, by its id or its config. */
 function connectionOf(
@@ -121,6 +166,13 @@ export function resolveShowTab(
       .flat()
       .flatMap((l) => l.tabs)
       .find((t) => t.sessionId === target.sessionId);
+    return tab?.id ?? null;
+  }
+  if ("editor" in target) {
+    const tab = leavesOf
+      .flat()
+      .flatMap((l) => l.tabs)
+      .find((t) => isEditorOfTarget(t, target.editor));
     return tab?.id ?? null;
   }
   const matches = (tab: TerminalTab) =>

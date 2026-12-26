@@ -12,7 +12,20 @@ import { useAppStore } from "@/store/appStore";
 import { getComposedLayout } from "@/store/layoutHelpers";
 import { currentConnectionsView } from "@/store/connectionsBridge";
 import type { OpenTabPlace } from "@/store/openTabPlaces";
-import { resolveShowTab, type ShowTabTarget } from "@/store/otherWindowTabs";
+import {
+  otherWindowEditorOf,
+  resolveShowTab,
+  type EditorFileTarget,
+  type ShowTabTarget,
+} from "@/store/otherWindowTabs";
+import {
+  isEditorOfFile,
+  resolveEditorConnectionId,
+  resolveEditorSessionKey,
+} from "@/store/tabQueries";
+import { collectWindowLayouts } from "@/services/api";
+import type { EditorSessionRef } from "@/types/terminal";
+import { getAllLeaves } from "@/utils/panelTree";
 import { errorMessage } from "@/utils/errorMessage";
 import { focusWindowWithToast } from "@/utils/focusWindowWithToast";
 import { frontendLog } from "@/utils/frontendLog";
@@ -59,4 +72,75 @@ export function handleShowTabRequest(request: ShowTabRequest): void {
   );
   if (tabId) showTerminal(tabId);
   else frontendLog("multi_window", "show-tab request: the tab is no longer open here");
+}
+
+/** Whether this window already has an editor of the file, in any tab group. */
+function editorOpenHere(
+  filePath: string,
+  isRemote: boolean,
+  sessionBrowser: EditorSessionRef | undefined
+): boolean {
+  const layout = getComposedLayout(useAppStore.getState());
+  const sessionKey = resolveEditorSessionKey(layout, isRemote, sessionBrowser);
+  const connectionId = resolveEditorConnectionId(layout, isRemote, sessionBrowser);
+  return layout.tabGroups.some((group) =>
+    getAllLeaves(group.id === layout.activeTabGroupId ? layout.rootPanel : group.rootPanel).some(
+      (leaf) =>
+        leaf.tabs.some((t) => isEditorOfFile(t, filePath, isRemote, sessionKey, connectionId))
+    )
+  );
+}
+
+/**
+ * Open a file in an editor, going to its open editor instead of opening a
+ * second one (#9229): this window's editor, in any tab group, is shown by
+ * {@link AppState.openEditorTab}; another window's is shown there with a
+ * show-tab request, the way the palette shows a tab of another window
+ * (#8683). Otherwise a new editor opens here. A remote file is the same file
+ * only on the same saved connection. When the other windows cannot be read,
+ * the file opens here.
+ */
+export async function openEditorFile(
+  filePath: string,
+  isRemote: boolean,
+  permissions?: string | null,
+  sessionBrowser?: EditorSessionRef
+): Promise<void> {
+  const open = () =>
+    useAppStore.getState().openEditorTab(filePath, isRemote, permissions, sessionBrowser);
+  if (editorOpenHere(filePath, isRemote, sessionBrowser)) return open();
+  const state = useAppStore.getState();
+  const target: EditorFileTarget = {
+    filePath,
+    isRemote,
+    ...(isRemote
+      ? {
+          connectionId: resolveEditorConnectionId(
+            getComposedLayout(state),
+            isRemote,
+            sessionBrowser
+          ),
+        }
+      : {}),
+  };
+  let place: OpenTabPlace | null = null;
+  if (!isRemote || target.connectionId) {
+    try {
+      const reports = await collectWindowLayouts();
+      place = otherWindowEditorOf(
+        reports ?? [],
+        state.windowLabel,
+        currentConnectionsView().connections,
+        state.defaultShell,
+        target
+      );
+    } catch (err) {
+      frontendLog("multi_window", `other windows' editors unavailable: ${errorMessage(err)}`);
+    }
+  }
+  if (place?.window) {
+    await showTabInWindow(place.window.label, { editor: target });
+    return;
+  }
+  open();
 }
