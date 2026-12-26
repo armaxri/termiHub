@@ -406,10 +406,10 @@ replayed but earlier images are gone. The Kitty graphics protocol is not support
 URLs in terminal output are links, and so are hyperlinks a program prints with OSC 8 (for
 example `ls --hyperlink`, `gcc` diagnostics or `systemctl`). To open one, hold `Cmd` (macOS) or
 `Ctrl` (Windows, Linux) and click it; a plain click only focuses the terminal or starts a
-selection. Hovering a link underlines it and shows where it goes and which key opens it, for
-example `https://example.com · Cmd+click to open`. Right-click a link for **Open link** and
-**Copy link address**, which copies the whole address even when the link wraps over several
-lines.
+selection. Hovering a link underlines it and shows where it goes, which key opens it and where it
+opens, for example `https://example.com · Cmd+click to open in browser`. Right-click a link for
+**Open link** and **Copy link address**, which copies the whole address even when the link wraps
+over several lines.
 
 A web link opens in your default browser or mail program. Only `http`, `https` and `mailto`
 links open there (OSC 8 hyperlinks: `http` and `https` only); anything else (`javascript:`,
@@ -425,7 +425,9 @@ traces. `Cmd`+click (macOS) or `Ctrl`+click (Windows, Linux) opens the file in t
 with the cursor on that line and column. A folder path opens the file browser at that folder. A
 relative path is read from the tab's current folder, which the shell reports through its shell
 integration (OSC 7 or OSC 9;9); without it only absolute paths open. Hovering a path underlines it
-only when the file or folder exists, and shows the full path and the key that opens it.
+only when the file or folder exists, and shows the full path, the key that opens it and where:
+`/work/app/src/main.rs:42:7 · Cmd+click to open in editor` for a file and
+`/work/app/src · Cmd+click to show in file browser` for a folder.
 Right-click a path for **Open file**, **Reveal in file browser** (the folder holding the file, or
 the folder itself) and **Copy path**, which copies the full path.
 
