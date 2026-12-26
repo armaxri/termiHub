@@ -55,3 +55,33 @@ export function readReduceMotionAttribute(
   const value = root?.getAttribute(REDUCE_MOTION_ATTRIBUTE);
   return value === "on" || value === "off" ? value : DEFAULT_REDUCE_MOTION;
 }
+
+/** The media query the OS "reduce motion" / "animation effects off" setting drives. */
+export const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+
+/**
+ * Whether motion is reduced right now: the in-app choice on `<html>` when it is
+ * On or Off, otherwise the OS preference. The non-hook twin of
+ * `usePrefersReducedMotion`, for one-off decisions such as a scroll.
+ */
+export function isMotionReducedNow(): boolean {
+  const systemPrefersReduced =
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? (window.matchMedia(REDUCED_MOTION_QUERY)?.matches ?? false)
+      : false;
+  return isMotionReduced(readReduceMotionAttribute(), systemPrefersReduced);
+}
+
+/**
+ * Scroll `el` into view, animated only when motion is not reduced (#9026).
+ * An explicit `behavior: "smooth"` in script overrides the CSS
+ * `scroll-behavior: auto` guard, so every script scroll goes through here
+ * (a guard test bans a raw smooth scroll elsewhere). Tolerates an element
+ * without `scrollIntoView` (jsdom).
+ */
+export function scrollIntoViewRespectingMotion(
+  el: Element,
+  options: Omit<ScrollIntoViewOptions, "behavior"> = {}
+): void {
+  el.scrollIntoView?.({ ...options, behavior: isMotionReducedNow() ? "auto" : "smooth" });
+}

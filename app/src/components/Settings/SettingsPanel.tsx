@@ -121,6 +121,7 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./SettingsPanel.css";
 import { clock } from "@/utils/clock";
 import { isMac } from "@/utils/platform";
+import { scrollIntoViewRespectingMotion } from "@/utils/reduceMotion";
 import { announce } from "@/services/announcer";
 import {
   SETTINGS_SEARCH_ANNOUNCE_DELAY_MS,
@@ -573,7 +574,7 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
     const anchors = contentRef.current?.querySelectorAll<HTMLElement>("[data-settings-anchor]");
     const el = Array.from(anchors ?? []).find((a) => a.dataset.settingsAnchor === focusSection);
     if (!el) return;
-    el.scrollIntoView?.({ block: "start", behavior: "smooth" });
+    scrollIntoViewRespectingMotion(el, { block: "start" });
     // A focusable section (tabIndex -1) also takes focus, so keyboard and
     // screen-reader users continue from it (#6581).
     if (el.hasAttribute("tabindex")) el.focus({ preventScroll: true });
