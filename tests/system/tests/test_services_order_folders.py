@@ -24,8 +24,9 @@ each step.
    the subfolder and the file server in its group's folder.
 3. Closed, the folder hides its rows and counts them. Folders, names, nesting,
    contents and the closed state survive a restart.
-4. Deleting the folder asks first and names what moves up; **Undo** brings it
-   back. Deleted again and past the Undo window, it is gone: its tunnel is at
+4. Deleting the folder (row menu ▸ **Delete**) asks first and names what moves
+   up; **Undo** brings it back. Deleted again (the **Delete** key) and past the
+   Undo window, it is gone: its tunnel is at
    the group's top level and its subfolder is a top-level folder.
 
 Seeds are written while the app is down. The pure helpers are tested app-free
@@ -480,13 +481,23 @@ class TestServicesOrderFolders(EmbeddedServicesUi, SidebarUi, SystemTest):
             what=f"the folder to {'open' if expanded else 'close'}",
         )
 
-    def _confirm_delete(self, folder_id: str, *, says: list[str]) -> None:
-        """Folder row menu ▸ Delete; the confirm says each of ``says``; confirm."""
-        self._row_menu(
-            folder_row_testid(folder_id),
-            folder_more_testid(folder_id),
-            [CTX_FOLDER_DELETE],
-        )
+    def _confirm_delete(
+        self, folder_id: str, *, says: list[str], with_key: bool = False
+    ) -> None:
+        """Delete the folder (row menu ▸ Delete, or the Delete key with
+        ``with_key``); the confirm says each of ``says``; confirm.
+
+        The key is pressed on the row, not clicked: a confirm closed just before
+        can still be animating out over the list, and a click would hit it.
+        """
+        if with_key:
+            self.driver.press_key("Delete", folder_row_testid(folder_id))
+        else:
+            self._row_menu(
+                folder_row_testid(folder_id),
+                folder_more_testid(folder_id),
+                [CTX_FOLDER_DELETE],
+            )
         self.wait(lambda: self.driver.exists(CONFIRM_DIALOG), what="the delete confirm")
         text = self.driver.get_text(CONFIRM_DIALOG) or ""
         for words in says:
@@ -632,7 +643,8 @@ class TestServicesOrderFolders(EmbeddedServicesUi, SidebarUi, SystemTest):
 
         # Deleted again and left past the Undo window, it is gone for good: its
         # tunnel is at the group's top level, its subfolder a top-level folder.
-        self._confirm_delete(folder_id, says=says)
+        # This time with the Delete key on the folder row.
+        self._confirm_delete(folder_id, says=says, with_key=True)
         self.wait(
             lambda: self._store_folder(TUNNEL, folder_id) is None,
             timeout=UNDO_WINDOW_S + 20,
