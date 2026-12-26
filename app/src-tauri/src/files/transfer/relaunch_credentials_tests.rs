@@ -540,6 +540,7 @@ mod auto_resume {
             agent: None,
             graphical: None,
             no_clobber: false,
+            folder_group: None,
         }
     }
 

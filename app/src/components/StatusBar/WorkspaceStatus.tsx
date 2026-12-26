@@ -1,7 +1,7 @@
 import { LayoutGrid } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { sidebarShown } from "@/store/slices/uiChromeSlice";
-import { MenuItem } from "@/components/ui";
+import { MenuItem, Spinner } from "@/components/ui";
 import {
   isOverriddenByWorkspace,
   useActiveWorkspace,
@@ -15,7 +15,7 @@ import {
 import { useSaveCurrentWorkspace } from "@/components/WorkspaceSidebar/useSaveCurrentWorkspace";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { LeaveWorkspaceMenuItem } from "@/components/WorkspaceSidebar/LeaveWorkspaceMenuItem";
-import { t } from "@/i18n/catalog";
+import { t, tf } from "@/i18n/catalog";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { StatusBarName } from "./StatusBarLabel";
@@ -44,7 +44,10 @@ export function workspaceOverrideSummary(info: ActiveWorkspaceInfo | null): stri
  * workspace", which stops applying the workspace's settings and keeps the
  * tabs. While the open tabs differ from the saved workspace it says
  * "· changed", and the menu's Update saves them back through the same flow as
- * the Workspaces toolbar (#8956). Renders nothing while no workspace is active.
+ * the Workspaces toolbar (#8956). While a workspace launches it reads
+ * "Launching “X”…" beside the shared spinner, wherever the launch came from
+ * (the sidebar, the palette, `--workspace`; #9276). Renders nothing while no
+ * workspace is active or launching.
  */
 export function WorkspaceStatus() {
   const summary = useActiveWorkspaceSummary();
@@ -54,7 +57,13 @@ export function WorkspaceStatus() {
   const change = useActiveWorkspaceChanged();
   // Update, with its drop-tabs confirm: the one flow the toolbar uses (#8956).
   const saveFlow = useSaveCurrentWorkspace();
+  const launchingName = useAppStore((s) =>
+    s.launchingWorkspaceId === null
+      ? null
+      : (s.workspaces.find((ws) => ws.id === s.launchingWorkspaceId)?.name ?? "")
+  );
 
+  if (launchingName !== null) return <WorkspaceLaunchingStatus name={launchingName} />;
   if (name === null) return null;
 
   // Only the overrides of the workspace this item names.
@@ -118,5 +127,30 @@ export function WorkspaceStatus() {
       </StatusBarMenu>
       {saveFlow.dialogs}
     </>
+  );
+}
+
+/** Props of {@link WorkspaceLaunchingStatus}. */
+interface WorkspaceLaunchingStatusProps {
+  /** The launching workspace's name; empty when it is not listed. */
+  name: string;
+}
+
+/**
+ * The workspace item while a launch runs (#9276): the shared spinner and
+ * "Launching “X”…", the on-its-way look of the status bar's monitoring item.
+ */
+function WorkspaceLaunchingStatus({ name }: WorkspaceLaunchingStatusProps) {
+  const text = name
+    ? tf("workspace.launching", { name: quoteName(name) })
+    : `${t("workspace.state.launching")}…`;
+  return (
+    <span
+      className="status-bar__item status-bar__item--with-icon"
+      data-testid="workspace-status-launching"
+    >
+      <Spinner size="xs" label={null} />
+      <span className="status-bar__label">{text}</span>
+    </span>
   );
 }

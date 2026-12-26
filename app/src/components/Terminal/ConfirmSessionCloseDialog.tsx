@@ -140,7 +140,8 @@ function SessionCloseConfirm({ request }: SessionCloseConfirmProps) {
 
   return (
     <ConfirmDialog
-      open
+      // While an editor's save asks its question, only that question shows (#9254).
+      open={saves.asking === null}
       title={title}
       message={message}
       confirmLabel={mergeLabelText ?? (offerSaveAll ? saveAllLabel("close") : confirmLabel)}

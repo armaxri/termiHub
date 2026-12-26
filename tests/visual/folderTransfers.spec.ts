@@ -1,7 +1,8 @@
 /**
  * A folder copy in the Transfers panel (#9133), in the rendered app at the
- * minimum window and the usual one: one folder row with the folder's summed
- * bar, "2 of 5 files" and the first failure on its reason line, collapsed by
+ * minimum window and the usual one: one folder row with the folder's bar
+ * against its planned total (#9215), "2 of 20 files" though only five files
+ * started, and the first failure on its reason line, collapsed by
  * default beside a file copied on its own; then opened, with its five file
  * rows beneath it on the same column grid. The header counts the copy once.
  *
@@ -47,11 +48,20 @@ for (const viewport of [
 
       const panel = page.locator("[data-testid=transfer-queue]");
       await expect(panel.locator("[data-testid=transfer-row]")).toHaveCount(2);
-      // The copy counts once: it and the lone download both run.
-      await expect(panel.locator("[data-testid=transfer-queue-summary]")).toHaveText("2 active");
+      // The copy counts once: it and the lone download both run. Its failed
+      // file still counts as a failure while it runs (#9293).
+      const summary = panel.locator("[data-testid=transfer-queue-summary]");
+      await expect(summary).toHaveText("2 active · 1 failed");
+      await expect(summary.locator("[data-testid=transfer-summary-failed]")).toHaveText("1 failed");
       const folder = panel.locator("[data-testid=transfer-folder] > [data-testid=transfer-row]");
       await expect(folder.locator("[data-testid=transfer-row-name]")).toHaveText("site");
-      await expect(folder.locator("[data-testid=transfer-row-status]")).toHaveText("2 of 5 files");
+      // The copy planned its walk (#9215): the row counts the planned files,
+      // and its bar runs against the planned bytes (4.8 of 40 MB sent).
+      await expect(folder.locator("[data-testid=transfer-row-status]")).toHaveText("2 of 20 files");
+      await expect(folder.locator("[role=progressbar]").first()).toHaveAttribute(
+        "aria-valuenow",
+        "12"
+      );
       await expect(folder.locator("[data-testid=transfer-row-reason]")).toContainText(
         "1 file failed."
       );

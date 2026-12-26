@@ -114,6 +114,10 @@ function windowSaves(saves: CloseLossSaves, label: string): CloseLossSaves {
     pending: own(saves.pending),
     errors,
     busy: saves.busy,
+    asking:
+      saves.asking !== null && saves.asking.startsWith(prefix)
+        ? saves.asking.slice(prefix.length)
+        : null,
     save: (tabId) => saves.save(otherWindowEditorKey(label, tabId)),
     saveAll: (tabIds) => saves.saveAll(tabIds.map((tabId) => otherWindowEditorKey(label, tabId))),
   };

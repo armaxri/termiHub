@@ -127,7 +127,18 @@ describe("launchWorkspaceInNewWindow (#9152)", () => {
     await useAppStore.getState().launchWorkspaceInNewWindow("ws-1");
 
     expect(openWindow).not.toHaveBeenCalled();
-    expect(vi.mocked(toast.info)).toHaveBeenCalledWith("Workspace “empty” had no launchable tabs");
+    // Why, and the way to fix it (#9277).
+    expect(vi.mocked(toast.info)).toHaveBeenCalledWith(
+      "Workspace “empty” had no launchable tabs",
+      expect.objectContaining({
+        description: "It has no tabs.",
+        action: expect.objectContaining({ label: "Edit workspace" }),
+      })
+    );
+    const openWorkspaceEditorTab = vi.fn();
+    useAppStore.setState({ openWorkspaceEditorTab });
+    vi.mocked(toast.info).mock.calls[0][1]!.action!.onClick();
+    expect(openWorkspaceEditorTab).toHaveBeenCalledWith("ws-1");
   });
 
   it("reports a failure with a retry", async () => {

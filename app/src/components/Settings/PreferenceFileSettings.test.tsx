@@ -7,7 +7,7 @@ import type { ThemeDefinition } from "@/themes";
 import { setupSettingsRegion, seedSettings } from "@/test/settingsRegionTestHarness";
 import { inRowActionsSlot } from "@/test/settingsRowActions";
 import { OS_AUTH_AVAILABLE } from "@/test/osAuthFixtures";
-import { PreferenceFileSettings, THEME_EXPORT_NEEDS_CUSTOM_HINT } from "./PreferenceFileSettings";
+import { PreferenceFileSettings, THEME_EXPORT_EMPTY_HINT } from "./PreferenceFileSettings";
 
 vi.mock("@/services/api", async (orig) => ({
   ...(await orig<typeof import("@/services/api")>()),
@@ -136,20 +136,23 @@ describe("PreferenceFileSettings (#8914)", () => {
     expect(q("backup-restore-title")?.textContent).toBe("Import settings");
   });
 
-  it("explains why a built-in theme cannot be exported", async () => {
+  it("explains why there is no theme to export", async () => {
     seedSettings({ theme: "dark", customThemes: [] });
     await render();
     const btn = q("import-migration-themes-export-btn") as HTMLButtonElement;
     expect(btn.disabled).toBe(true);
-    const hint = q("import-migration-themes-needs-custom")!;
-    expect(hint.textContent).toBe(THEME_EXPORT_NEEDS_CUSTOM_HINT);
+    const hint = q("import-migration-themes-empty")!;
+    expect(hint.textContent).toBe(THEME_EXPORT_EMPTY_HINT);
     expect(btn.getAttribute("aria-describedby")).toBe(hint.id);
   });
 
-  it("exports the custom theme in use", async () => {
-    seedSettings({ theme: "custom:custom-1", customThemes: [CUSTOM] });
+  it("exports custom themes while a built-in theme is in use (#9198)", async () => {
+    seedSettings({ theme: "dark", customThemes: [CUSTOM] });
     await render();
     expect((q("import-migration-themes-export-btn") as HTMLButtonElement).disabled).toBe(false);
-    expect(q("import-migration-themes-needs-custom")).toBeNull();
+    expect(q("import-migration-themes-empty")).toBeNull();
+    await click("import-migration-themes-export-btn");
+    expect(q("theme-export-title")?.textContent).toBe("Export themes");
+    expect(isChecked("theme-export-picker-check-custom-1")).toBe(true);
   });
 });

@@ -4,7 +4,8 @@
  * picker above the credentials choice, the automation export with an automation
  * that runs others (one of them left out), the workspace export, and the
  * settings export and import (#8987): settings titles and no passphrase by
- * default.
+ * default, and the theme export (#9198): every custom theme, the one in use
+ * ticked.
  *
  * Screenshots land in screens/export-picker/ for human review.
  */
@@ -73,6 +74,22 @@ const BACKUP_SECTIONS = [
   present: true,
 }));
 
+/** Three custom themes, "Forest" in use (#9198). */
+const THEME_SETTINGS = {
+  theme: "custom:forest",
+  customThemes: [
+    ["ocean", "Ocean"],
+    ["forest", "Forest"],
+    ["dusk", "Dusk at the Frankfurt office"],
+  ].map(([themeId, name]) => ({
+    id: themeId,
+    name,
+    colorScheme: "dark",
+    baseTheme: "dark",
+    colors: {},
+  })),
+};
+
 async function settle(page: Page): Promise<void> {
   await page.evaluate(
     () =>
@@ -82,7 +99,11 @@ async function settle(page: Page): Promise<void> {
   );
 }
 
-async function boot(page: Page, theme: string): Promise<void> {
+async function boot(
+  page: Page,
+  theme: string,
+  settingsOverrides?: Record<string, unknown>
+): Promise<void> {
   await page.addInitScript(
     (s) => {
       window.__VISUAL_SCENARIO__ = s;
@@ -91,6 +112,7 @@ async function boot(page: Page, theme: string): Promise<void> {
       populated: true,
       automationData: AUTOMATION_DATA,
       answers: { list_backup_sections: BACKUP_SECTIONS },
+      ...(settingsOverrides ? { settingsOverrides } : {}),
     }
   );
   await page.goto("/tests/visual/harness/index.html");
@@ -174,6 +196,20 @@ for (const viewport of [
         await page.locator(id("import-migration-settings-import-btn")).click();
         await expect(page.locator(id("backup-restore-title"))).toHaveText("Import settings");
         await check(page, "settings-import");
+      });
+
+      test("themes, the one in use ticked", async ({ page }) => {
+        await boot(page, theme, THEME_SETTINGS);
+        await page.locator(id("import-migration-themes-export-btn")).click();
+        const picker = "theme-export-picker";
+        await page.locator(id(picker)).waitFor();
+        await expect(page.locator(id("theme-export-title"))).toHaveText("Export themes");
+        const ticks = ["ocean", "forest", "dusk"].map((t) => id(`${picker}-check-${t}`));
+        await expect(page.locator(ticks[0])).toHaveAttribute("aria-checked", "false");
+        await expect(page.locator(ticks[1])).toHaveAttribute("aria-checked", "true");
+        await expect(page.locator(ticks[2])).toHaveAttribute("aria-checked", "false");
+        await expect(page.locator(id(`${picker}-row-forest`))).toContainText("In use");
+        await check(page, "themes");
       });
 
       test("workspaces", async ({ page }) => {

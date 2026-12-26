@@ -41,6 +41,7 @@ use crate::files::replace_sh::{
 };
 use crate::files::transfer::SourceFingerprint;
 use crate::files::FileBrowser;
+use crate::files::ReplacePreview;
 
 /// Capability probe run once per transfer. Prints one token per usable tool:
 /// `cat` (streaming at all), `tail` (read from an offset), `stat` (source
@@ -796,6 +797,58 @@ impl DockerTransferTarget {
     }
 }
 
+/// Print how an upload over `$1` would write it (#9214), changing nothing:
+/// `inplace` when `$1` is a symbolic link, not a plain file, has more than
+/// one hard link, or the container lacks `mv` or a writable folder for the
+/// partial (the checks of [`PLAN_UPLOAD_SCRIPT`], without creating the
+/// partial); `staged` otherwise. The folder is `$1` up to its last `/`.
+const PREVIEW_UPLOAD_SCRIPT: &str = r#"if [ -L "$1" ]; then echo inplace; exit 0; fi
+if [ -e "$1" ]; then
+  [ -f "$1" ] || { echo inplace; exit 0; }
+  n=$(stat -c %h -- "$1" 2>/dev/null || stat -f %l -- "$1" 2>/dev/null)
+  case $n in ''|*[!0-9]*) ;; *) [ "$n" -gt 1 ] && { echo inplace; exit 0; } ;; esac
+fi
+command -v mv >/dev/null 2>&1 || { echo inplace; exit 0; }
+d="${1%/*}"
+[ -n "$d" ] || d=/
+if [ -w "$d" ]; then echo staged; else echo inplace; fi
+exit 0"#;
+
+/// Parse [`PREVIEW_UPLOAD_SCRIPT`] output. Anything unexpected is unknown.
+/// Pure.
+fn parse_replace_preview(output: &str) -> ReplacePreview {
+    match output.trim() {
+        "staged" => ReplacePreview::Staged,
+        "inplace" => ReplacePreview::InPlace,
+        _ => ReplacePreview::Unknown,
+    }
+}
+
+impl DockerTransferTarget {
+    /// Tell, without changing anything in the container, how an upload over
+    /// `dest` would write it (#9214): the conflict question asks before the
+    /// user confirms "Upload and replace", where
+    /// [`plan_upload`](Self::plan_upload) cannot run (it creates the
+    /// partial). A relative path, or a container that cannot answer, is
+    /// [`ReplacePreview::Unknown`].
+    pub async fn preview_upload(&self, dest: &str) -> ReplacePreview {
+        if !dest.starts_with('/') {
+            return ReplacePreview::Unknown;
+        }
+        match self
+            .exec
+            .run(&["sh", "-c", PREVIEW_UPLOAD_SCRIPT, "sh", dest])
+            .await
+        {
+            Ok(out) => parse_replace_preview(&out),
+            Err(e) => {
+                tracing::debug!(error = %e, "could not preview the container upload");
+                ReplacePreview::Unknown
+            }
+        }
+    }
+}
+
 // ── Offset-addressed access (#3587) ────────────────────────────────
 
 impl DockerTransferTarget {
@@ -1236,3 +1289,7 @@ mod resolve_tests;
 #[cfg(all(test, unix))]
 #[path = "host_exec_tests.rs"]
 pub(crate) mod host_exec;
+
+#[cfg(all(test, unix))]
+#[path = "replace_preview_tests.rs"]
+mod replace_preview_tests;

@@ -150,4 +150,85 @@ describe("MonitoringHistoryPanel", () => {
     });
     expect(document.querySelector('[data-testid="monitoring-history-swap"]')).not.toBeNull();
   });
+
+  describe("span, scale, peak and read-out (#9207)", () => {
+    const q = (testId: string) => document.querySelector(`[data-testid="${testId}"]`);
+
+    async function renderPanel(intervalMs: number, h: Partial<MonitorHistories>) {
+      await act(async () => {
+        root.render(
+          <MonitoringHistoryPanel
+            open
+            onOpenChange={() => {}}
+            host="example"
+            histories={histories(h)}
+            intervalMs={intervalMs}
+          />
+        );
+      });
+    }
+
+    const ninety = (v: number) => Array.from({ length: 90 }, () => v);
+
+    it("states the span, and it follows the refresh rate", async () => {
+      await renderPanel(2000, { cpu: ninety(10) });
+      expect(q("monitoring-history-span")?.textContent).toBe("Last 3 min · every 2 s");
+      await renderPanel(10_000, { cpu: ninety(10) });
+      expect(q("monitoring-history-span")?.textContent).toBe("Last 15 min · every 10 s");
+    });
+
+    it("shows peak and average next to the latest value", async () => {
+      await renderPanel(2000, { cpu: [20, 92, null, 11] });
+      const header = q("monitoring-history-cpu")?.querySelector(".monitoring-history__value");
+      expect(header?.textContent).toBe("11% · peak 92% · avg 41%");
+    });
+
+    it("labels the top of each scale: 100% for percent, the max for rates", async () => {
+      await renderPanel(2000, { cpu: [10, 20], netRx: [0, 1000], netTx: [0, 100] });
+      expect(q("monitoring-history-cpu-scale")?.textContent).toBe("100%");
+      expect(q("monitoring-history-netRx-scale")?.textContent).toBe("max 1.2 KB/s");
+    });
+
+    it("reads out a point's value and age from the keyboard", async () => {
+      await renderPanel(2000, { cpu: [88, 40, 30] });
+      const chart = q("monitoring-history-cpu-chart") as HTMLElement;
+      expect(chart.getAttribute("role")).toBe("slider");
+      expect(chart.tabIndex).toBe(0);
+      const press = (key: string) =>
+        act(() => {
+          chart.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+        });
+      await press("ArrowLeft");
+      expect(q("monitoring-history-cpu-readout")?.textContent).toBe("CPU 30% · now");
+      await press("Home");
+      expect(q("monitoring-history-cpu-readout")?.textContent).toBe("CPU 88% · 4 s ago");
+      expect(chart.getAttribute("aria-valuetext")).toBe("CPU 88% · 4 s ago");
+      await press("Escape");
+      expect(q("monitoring-history-cpu-readout")?.textContent).toBe("");
+    });
+
+    it("reads out the point under the pointer", async () => {
+      await renderPanel(2000, { cpu: [88, 40, 30] });
+      const chart = q("monitoring-history-cpu-chart") as HTMLElement;
+      chart.getBoundingClientRect = () =>
+        ({ left: 0, top: 0, width: 104, height: 64, right: 104, bottom: 64 }) as DOMRect;
+      await act(() => {
+        chart.dispatchEvent(
+          new MouseEvent("pointermove", { clientX: 2, clientY: 10, bubbles: true })
+        );
+      });
+      expect(q("monitoring-history-cpu-readout")?.textContent).toBe("CPU 88% · 4 s ago");
+    });
+
+    it("gives screen readers a text summary of each chart", async () => {
+      await renderPanel(2000, { cpu: [20, 92, null, 11] });
+      const summary = q("monitoring-history-cpu-summary");
+      expect(summary?.textContent).toBe(
+        "CPU over the last 8 s: latest 11%, peak 92%, average 41%."
+      );
+      expect(summary?.className).toBe("sr-only");
+      const chart = q("monitoring-history-cpu-chart");
+      expect(chart?.getAttribute("aria-describedby")).toBe(summary?.id);
+    });
+  });
 });

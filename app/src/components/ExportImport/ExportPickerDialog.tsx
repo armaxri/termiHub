@@ -16,6 +16,8 @@ export interface ExportPickerDialogProps {
   folders?: readonly PickFolder[];
   includes?: (id: string) => readonly string[];
   noun: PickNoun;
+  /** Ids ticked when the dialog opens; everything when absent (see {@link useExportPick}). */
+  initiallyTicked?: readonly string[];
   /**
    * Write the file: `null` for the whole list, else the ticked ids in list
    * order. The dialog closes first; the save dialog follows.
@@ -27,7 +29,7 @@ export interface ExportPickerDialogProps {
 
 /**
  * The dialog of a Settings export (#8203): {@link ExportPicker} with Export and
- * Cancel. Used by the automation and workspace exports; the connection export
+ * Cancel. Used by the automation, workspace and theme exports; the connection export
  * embeds the same picker in its own dialog, beside the credentials choice.
  */
 export function ExportPickerDialog({
@@ -39,11 +41,12 @@ export function ExportPickerDialog({
   folders,
   includes,
   noun,
+  initiallyTicked,
   onExport,
   testIdPrefix,
 }: ExportPickerDialogProps) {
   const ids = useMemo(() => items.map((i) => i.id), [items]);
-  const { selected, setSelected, picked } = useExportPick(ids, open);
+  const { selected, setSelected, picked } = useExportPick(ids, open, initiallyTicked);
   const count = picked?.length ?? ids.length;
 
   const handleExport = () => {

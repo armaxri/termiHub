@@ -227,7 +227,10 @@ describe("Connect agent", () => {
     connectAgent.mockRejectedValueOnce(new Error("no route"));
     await tunnel({ host: EDGE }, { status: "waiting", cause: "agentOffline" });
     await press("tunnel-connect-agent-t");
-    expect(toastError).toHaveBeenCalledWith("Couldn't connect to “Edge box” — no route");
+    // The failure has an id so a failed Retry replaces it in place (#9226).
+    expect(toastError).toHaveBeenCalledWith("Couldn't connect to “Edge box” — no route", {
+      id: "agent-connect-failure-edge",
+    });
   });
 });
 

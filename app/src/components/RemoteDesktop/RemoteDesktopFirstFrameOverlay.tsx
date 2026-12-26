@@ -1,9 +1,14 @@
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Button } from "@/components/ui";
 import { ConnectProgress } from "@/components/ui/ConnectProgress";
 import { connectTypeLabel } from "@/utils/connectStages";
-import { ConnectFailureActions, ConnectFailureHint } from "@/components/Terminal/ConnectFailure";
+import {
+  ConnectErrorDetails,
+  ConnectFailureActions,
+  ConnectFailureHint,
+} from "@/components/Terminal/ConnectFailure";
+import { connectionVerb } from "@/utils/connectionStateCopy";
 import { ConnectTypeIcon } from "@/components/Terminal/ConnectTypeIcon";
 import { graphicalStages } from "./graphicalStages";
 import { clock } from "@/utils/clock";
@@ -29,7 +34,37 @@ interface RemoteDesktopFirstFrameOverlayProps {
   onAbort: () => void;
   /** Focus Retry when the timeout error appears on the visible tab. */
   isActive?: boolean;
+  /**
+   * The tab was moved here from another window and waits for its picture
+   * (#9289), not for a fresh connect: the copy says so, and the resting
+   * screen offers to request the picture again and to reconnect.
+   */
+  moved?: MovedViewProps;
 }
+
+/** What a moved tab's wait adds (#9289). */
+export interface MovedViewProps {
+  /** Why the full-frame request failed, or `null` when it did not fail. */
+  requestError: string | null;
+  /** Ask the still-connected session for a full frame again. */
+  onRequestFrame: () => void;
+}
+
+/**
+ * The headline while a moved tab waits for its picture (#9289). A busy screen
+ * shows no host chip, so the headline names the host, like "Connecting to …".
+ */
+export function movedHeading(host: string): string {
+  return `Showing ${host} in this window…`;
+}
+
+/** The headline once a moved tab got no picture (#9289). */
+export const MOVED_NO_FRAME_HEADING = "No picture in this window";
+
+/** What to try when a moved tab got no picture (#9289). */
+export const MOVED_NO_FRAME_HINT =
+  "The session is still connected, but no picture reached this window. Request the " +
+  "picture again, or reconnect the session.";
 
 /**
  * The headline while a connected session waits for its first frame (#5836):
@@ -67,6 +102,7 @@ export function RemoteDesktopFirstFrameOverlay({
   onCloseTab,
   onAbort,
   isActive = false,
+  moved,
 }: RemoteDesktopFirstFrameOverlayProps) {
   const startedAt = useRef(clock.now()).current;
   const common = {
@@ -76,6 +112,21 @@ export function RemoteDesktopFirstFrameOverlay({
     details: via ? [`via SSH ${via}`] : undefined,
     startedAt,
   };
+
+  if (moved) {
+    return (
+      <MovedViewOverlay
+        common={common}
+        host={host}
+        tunnelled={via !== null}
+        timedOut={timedOut}
+        moved={moved}
+        onReconnect={onRetry}
+        onCloseTab={onCloseTab}
+        isActive={isActive}
+      />
+    );
+  }
 
   if (timedOut) {
     const heading = "No picture from the remote desktop";
@@ -129,6 +180,106 @@ export function RemoteDesktopFirstFrameOverlay({
             Abort
           </Button>
         }
+      />
+    </div>
+  );
+}
+
+interface MovedViewOverlayProps {
+  common: {
+    target: string;
+    typeLabel: string;
+    typeIcon: ReactNode;
+    details: string[] | undefined;
+    startedAt: number;
+  };
+  host: string;
+  tunnelled: boolean;
+  timedOut: boolean;
+  moved: MovedViewProps;
+  onReconnect: () => void;
+  onCloseTab: () => void;
+  isActive: boolean;
+}
+
+/**
+ * The wait of a tab moved here from another window (#9289): the session is
+ * still connected, so the headline says the desktop is being shown here —
+ * never "Reconnecting", which means a dropped session. The wait is bounded by
+ * the first-frame timeout; after it, or when the full-frame request failed,
+ * it rests on "No picture in this window" with Request the picture again,
+ * Reconnect and Close tab in the shared failure row.
+ */
+function MovedViewOverlay({
+  common,
+  host,
+  tunnelled,
+  timedOut,
+  moved,
+  onReconnect,
+  onCloseTab,
+  isActive,
+}: MovedViewOverlayProps) {
+  const { requestError, onRequestFrame } = moved;
+  if (timedOut || requestError !== null) {
+    const heading = MOVED_NO_FRAME_HEADING;
+    return (
+      <div className="rd-overlay" data-testid="remote-desktop-moved-no-frame">
+        <ConnectProgress
+          {...common}
+          phase={requestError !== null ? "failed" : "timeout"}
+          heading={heading}
+          stages={graphicalStages("firstFrame", tunnelled, true)}
+          announcement={`${heading}. ${host}: ${MOVED_NO_FRAME_HINT}`}
+          autoFocusPrimaryAction={isActive}
+          timeText=""
+          actions={
+            <ConnectFailureActions
+              lead={
+                <Button
+                  size="sm"
+                  variant="primary"
+                  icon={<MEANING_ICONS.retry size={ICON_SIZE.sm} />}
+                  onClick={onRequestFrame}
+                  data-testid="remote-desktop-moved-request-frame"
+                >
+                  Request the picture again
+                </Button>
+              }
+              afterRetry={
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  icon={<MEANING_ICONS.retry size={ICON_SIZE.sm} />}
+                  onClick={onReconnect}
+                  data-testid="remote-desktop-moved-reconnect"
+                >
+                  {connectionVerb("reconnect")}
+                </Button>
+              }
+              onClose={onCloseTab}
+              testIds={{ close: "remote-desktop-moved-close-tab" }}
+            />
+          }
+        >
+          <ConnectFailureHint hint={{ text: MOVED_NO_FRAME_HINT }} />
+          {requestError !== null && <ConnectErrorDetails error={requestError} />}
+        </ConnectProgress>
+      </div>
+    );
+  }
+
+  const status = "Still connected, asking the server for a fresh picture…";
+  const heading = movedHeading(host);
+  return (
+    <div className="rd-overlay" data-testid="remote-desktop-moved-view">
+      <ConnectProgress
+        {...common}
+        phase="connecting"
+        heading={heading}
+        stages={graphicalStages("firstFrame", tunnelled)}
+        status={status}
+        announcement={`${heading} ${status}`}
       />
     </div>
   );

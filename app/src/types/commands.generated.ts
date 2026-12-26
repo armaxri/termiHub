@@ -134,6 +134,7 @@ import type { RemoteDesktopCertPromptEvent } from "@/types/generated/RemoteDeskt
 import type { RemoteDesktopFileBrowser } from "@/types/generated/RemoteDesktopFileBrowser";
 import type { RemoteDesktopFileChannel } from "@/types/generated/RemoteDesktopFileChannel";
 import type { RemoteDesktopUploadStarted } from "@/types/generated/RemoteDesktopUploadStarted";
+import type { ReplacePreview } from "@/types/generated/ReplacePreview";
 import type { ResetBackupInfo } from "@/types/generated/ResetBackupInfo";
 import type { ResetCredentialStoreResult } from "@/types/generated/ResetCredentialStoreResult";
 import type { RestoredStart } from "@/types/generated/RestoredStart";
@@ -729,6 +730,7 @@ export interface Commands {
       timeoutMs: null | number;
       concurrency: null | number;
       resolveHostnames: null | boolean;
+      runLocation: null | { kind: "thisComputer" } | { kind: "agent"; agentId: string };
     };
     result: string;
   };
@@ -1146,6 +1148,10 @@ export interface Commands {
   session_upload_local_file: {
     args: { sessionId: string; localPath: string; remotePath: string; overwrite: boolean };
     result: unknown;
+  };
+  session_upload_replace_preview: {
+    args: { sessionId: string; remotePath: string };
+    result: ReplacePreview;
   };
   session_vscode_open_remote: { args: { sessionId: string; remotePath: string }; result: unknown };
   session_write_file: {

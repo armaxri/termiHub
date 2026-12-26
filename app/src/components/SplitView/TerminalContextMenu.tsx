@@ -37,6 +37,10 @@ import {
   type HoveredTerminalLink,
 } from "@/components/Terminal/terminalLinks";
 import { revealTerminalFileTarget } from "@/components/Terminal/terminalPathLinks";
+import {
+  COPY_PATH_LABEL,
+  REVEAL_IN_FILE_BROWSER_LABEL,
+} from "@/components/Terminal/terminalTabMenuItems";
 import { useTerminalRightClickRouting } from "./terminalRightClick";
 import { SerialLineMenuItems } from "@/components/Terminal/SerialLineMenuItems";
 import type { TerminalTab } from "@/types/terminal";
@@ -102,7 +106,7 @@ function TerminalLinkMenuItems({ link }: { link: HoveredTerminalLink }) {
           onSelect={() => revealTerminalFileTarget(file)}
           data-testid="terminal-context-reveal-in-file-browser"
         >
-          Reveal in file browser
+          {REVEAL_IN_FILE_BROWSER_LABEL}
         </MenuItem>
       )}
       <MenuItem
@@ -112,7 +116,7 @@ function TerminalLinkMenuItems({ link }: { link: HoveredTerminalLink }) {
         }
         data-testid={file ? "terminal-context-copy-path" : "terminal-context-copy-link"}
       >
-        {file ? "Copy path" : "Copy link address"}
+        {file ? COPY_PATH_LABEL : "Copy link address"}
       </MenuItem>
       <MenuSeparator />
     </>

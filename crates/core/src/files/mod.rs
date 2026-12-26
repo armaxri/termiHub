@@ -12,6 +12,7 @@ pub mod paste_guard;
 pub mod ranged;
 pub mod raw_path;
 pub mod replace;
+pub mod replace_preview;
 #[cfg(any(feature = "docker", all(feature = "wsl", windows), test))]
 pub(crate) mod replace_sh;
 pub mod shared_fs;
@@ -27,6 +28,7 @@ pub use listing::{
 pub use local::LocalFileBrowser;
 pub use ranged::{RangedFileAccess, MAX_RANGE_BYTES};
 pub use replace::{write_replacing, write_replacing_sync, ReplacePlan, WriteOutcome};
+pub use replace_preview::ReplacePreview;
 pub use whole_file::{
     check_whole_file_read, check_whole_file_write, MAX_AGENT_REQUEST_LINE_BYTES,
     MAX_WHOLE_FILE_READ_BYTES, MAX_WHOLE_FILE_WRITE_BYTES,

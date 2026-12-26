@@ -11,7 +11,7 @@ import type { ThemeDefinition } from "@/themes/types";
 import { useAppStore } from "@/store/appStore";
 import type { ToastOptions } from "@/components/ui";
 import { UNDO_WINDOW_MS } from "@/utils/undoableDelete";
-import { THEME_EXPORT_NEEDS_CUSTOM_HINT } from "./ThemeFileTransferField";
+import { THEME_EXPORT_EMPTY_HINT } from "./ThemeFileTransferField";
 import { AppearanceSettings } from "./AppearanceSettings";
 import { INTERFACE_ZOOM_ANCHOR } from "./settingsAnchors";
 
@@ -371,28 +371,76 @@ describe("AppearanceSettings — theme import/export (#1880)", () => {
     customThemes: [customTheme("t1", "Ocean")],
   };
 
-  it("enables Export, with the reason gone, once a custom theme is selected (#9145)", () => {
-    renderWith({ ...defaultSettings, theme: "dark" });
+  const withThree: AppSettings = {
+    ...defaultSettings,
+    theme: "custom:t2",
+    customThemes: [
+      customTheme("t1", "Ocean"),
+      customTheme("t2", "Forest"),
+      customTheme("t3", "Dusk"),
+    ],
+  };
+
+  /** Whether the export picker's row for `id` is ticked. */
+  const ticked = (id: string) =>
+    byId(`theme-export-picker-check-${id}`)?.getAttribute("aria-checked") === "true";
+
+  async function exportPicked(settings: AppSettings, untick: string[] = [], tick: string[] = []) {
+    renderWith(settings);
+    act(() => (byId("appearance-theme-export") as HTMLButtonElement).click());
+    await flush();
+    for (const id of [...untick, ...tick]) {
+      act(() => (byId(`theme-export-picker-check-${id}`) as HTMLButtonElement).click());
+    }
+    act(() => (byId("theme-export-submit") as HTMLButtonElement).click());
+    await flush();
+  }
+
+  it("turns Export off with the reason only while there is no custom theme (#9198)", () => {
+    renderWith({ ...defaultSettings, theme: "dark", customThemes: [] });
     const exportBtn = () => byId("appearance-theme-export") as HTMLButtonElement;
     expect(exportBtn().disabled).toBe(true);
-    const reason = byId("appearance-theme-export-needs-custom")!;
-    expect(reason.textContent).toBe(THEME_EXPORT_NEEDS_CUSTOM_HINT);
+    const reason = byId("appearance-theme-export-empty")!;
+    expect(reason.textContent).toBe(THEME_EXPORT_EMPTY_HINT);
+    expect(THEME_EXPORT_EMPTY_HINT).toBe("No custom themes yet.");
     expect(exportBtn().getAttribute("aria-describedby")).toBe(reason.id);
     // Import is always available.
     expect((byId("appearance-theme-import") as HTMLButtonElement).disabled).toBe(false);
 
-    act(() => root.render(<AppearanceSettings settings={withOcean} onChange={vi.fn()} />));
+    // A built-in theme in use no longer turns Export off while custom themes exist.
+    act(() =>
+      root.render(
+        <AppearanceSettings settings={{ ...withOcean, theme: "dark" }} onChange={vi.fn()} />
+      )
+    );
     expect(exportBtn().disabled).toBe(false);
-    expect(byId("appearance-theme-export-needs-custom")).toBeNull();
+    expect(byId("appearance-theme-export-empty")).toBeNull();
+  });
+
+  it("opens the shared picker over every custom theme, the one in use ticked (#9198)", async () => {
+    renderWith(withThree);
+    act(() => (byId("appearance-theme-export") as HTMLButtonElement).click());
+    await flush();
+    expect(byId("theme-export-title")?.textContent).toBe("Export themes");
+    expect(ticked("t1")).toBe(false);
+    expect(ticked("t2")).toBe(true);
+    expect(ticked("t3")).toBe(false);
+    expect(byId("theme-export-picker-row-t2")?.textContent).toContain("In use");
+    // The picker opens; nothing is saved before Export.
+    expect(mockedSave).not.toHaveBeenCalled();
+  });
+
+  it("ticks every custom theme when a built-in theme is in use (#9198)", async () => {
+    renderWith({ ...withThree, theme: "dark" });
+    act(() => (byId("appearance-theme-export") as HTMLButtonElement).click());
+    await flush();
+    expect(["t1", "t2", "t3"].map(ticked)).toEqual([true, true, true]);
   });
 
   it("serializes the selected theme and saves it atomically to the chosen file", async () => {
     mockedSave.mockResolvedValue("/tmp/ocean.json");
     mockedSaveExportFile.mockResolvedValue(undefined);
-    renderWith(withOcean);
-
-    act(() => (byId("appearance-theme-export") as HTMLButtonElement).click());
-    await flush();
+    await exportPicked(withOcean);
 
     // #7687: the backend saves it atomically; the webview never truncates it.
     expect(mockedWriteTextFile).not.toHaveBeenCalled();
@@ -403,18 +451,79 @@ describe("AppearanceSettings — theme import/export (#1880)", () => {
     const parsed = JSON.parse(contents) as Record<string, unknown>;
     expect(parsed.$schema).toBe("termihub-theme-v1");
     expect(parsed.name).toBe("Ocean");
-    expect(toastSuccess).toHaveBeenCalled();
+    expect(toastSuccess).toHaveBeenCalledWith("Theme “Ocean” exported");
+  });
+
+  it("exports a theme that is not in use without switching to it (#9198)", async () => {
+    mockedSave.mockResolvedValue("/tmp/dusk.json");
+    mockedSaveExportFile.mockResolvedValue(undefined);
+    const onChange = vi.fn();
+    renderWith(withThree, onChange);
+    act(() => (byId("appearance-theme-export") as HTMLButtonElement).click());
+    await flush();
+    act(() => (byId("theme-export-picker-check-t2") as HTMLButtonElement).click());
+    act(() => (byId("theme-export-picker-check-t3") as HTMLButtonElement).click());
+    act(() => (byId("theme-export-submit") as HTMLButtonElement).click());
+    await flush();
+
+    expect(mockedSave.mock.calls[0][0]).toMatchObject({ defaultPath: "dusk.json" });
+    const parsed = JSON.parse(mockedSaveExportFile.mock.calls[0][1]) as Record<string, unknown>;
+    expect(parsed.name).toBe("Dusk");
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("writes several picked themes into one file with a themes list (#9198)", async () => {
+    mockedSave.mockResolvedValue("/tmp/themes.json");
+    mockedSaveExportFile.mockResolvedValue(undefined);
+    await exportPicked(withThree, [], ["t1"]);
+
+    expect(mockedSave.mock.calls[0][0]).toMatchObject({
+      title: "Export themes",
+      defaultPath: "termihub-themes.json",
+    });
+    const parsed = JSON.parse(mockedSaveExportFile.mock.calls[0][1]) as {
+      $schema: string;
+      themes: { name: string }[];
+    };
+    expect(parsed.$schema).toBe("termihub-themes-v1");
+    expect(parsed.themes.map((t) => t.name)).toEqual(["Ocean", "Forest"]);
+    expect(toastSuccess).toHaveBeenCalledWith("Exported 2 themes");
   });
 
   it("does nothing when the export dialog is cancelled", async () => {
     mockedSave.mockResolvedValue(null);
-    renderWith(withOcean);
-
-    act(() => (byId("appearance-theme-export") as HTMLButtonElement).click());
-    await flush();
+    await exportPicked(withOcean);
 
     expect(mockedSaveExportFile).not.toHaveBeenCalled();
     expect(toastSuccess).not.toHaveBeenCalled();
+  });
+
+  it("imports every theme of a several-theme file and applies the first (#9198)", async () => {
+    mockedOpen.mockResolvedValue("/tmp/themes.json");
+    mockedReadTextFile.mockResolvedValue(
+      JSON.stringify({
+        $schema: "termihub-themes-v1",
+        themes: [
+          { name: "Ocean", baseTheme: "dark", colors: {} },
+          { name: "Sand", baseTheme: "light", colors: {} },
+        ],
+      })
+    );
+    const before: AppSettings = { ...withOcean, theme: "light" };
+    const onChange = renderWith(before);
+
+    act(() => (byId("appearance-theme-import") as HTMLButtonElement).click());
+    await flush();
+
+    const next = onChange.mock.calls[0][0] as AppSettings;
+    expect(next.customThemes!.map((t) => t.name)).toEqual(["Ocean", "Ocean (2)", "Sand"]);
+    expect(next.theme).toBe(`custom:${next.customThemes![1].id}`);
+    const [message] = toastInfo.mock.calls[0] as [string, ToastOptions];
+    expect(message).toBe("2 themes imported, “Ocean (2)” applied");
+
+    const saved = undoAgainst(next);
+    expect(saved.customThemes!.map((t) => t.id)).toEqual(["t1"]);
+    expect(saved.theme).toBe("light");
   });
 
   it("validates a file, adds and selects it, and de-dupes a colliding name", async () => {

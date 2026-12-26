@@ -9,22 +9,29 @@ import {
   customThemeSetting,
   dedupeThemeName,
   findCustomTheme,
-  parseThemeFile,
-  serializeTheme,
-  themeFileName,
+  parseThemesFile,
+  serializeThemes,
+  themesFileName,
 } from "@/themes";
-import type { ThemeDefinition, ThemeImportResult } from "@/themes";
+import type { ThemeDefinition, ThemesImportResult } from "@/themes";
 import { quoteName } from "@/utils/joinWords";
 import { showUndoToast } from "@/utils/undoableDelete";
 import { undoThemeImport } from "./restoreTheme";
 
+const NO_THEMES: ThemeDefinition[] = [];
+
 /** What {@link useThemeFileTransfer} hands to the page that shows the buttons. */
 export interface ThemeFileTransfer {
-  /** The custom theme in use, which Export saves; undefined for a built-in theme. */
+  /** The custom theme in use, ticked first in the export picker; undefined for a built-in theme. */
   selectedCustom: ThemeDefinition | undefined;
-  /** Save the custom theme in use to a JSON file; does nothing for a built-in one. */
-  exportTheme: () => Promise<void>;
-  /** Pick a theme file, add it to the custom themes and switch to it, with Undo. */
+  /** Every custom theme, in stored order: what the export picker lists (#9198). */
+  customThemes: readonly ThemeDefinition[];
+  /**
+   * Save custom themes to one JSON file (#9198): `null` for all of them, else
+   * the picked ids. Does nothing when that leaves no theme.
+   */
+  exportThemes: (picked: readonly string[] | null) => Promise<void>;
+  /** Pick a theme file, add its themes and switch to the first, with Undo. */
   importTheme: () => Promise<void>;
 }
 
@@ -37,29 +44,40 @@ export function useThemeFileTransfer(
   settings: AppSettings,
   onChange: (settings: AppSettings) => void
 ): ThemeFileTransfer {
-  const customThemes = settings.customThemes ?? [];
+  const customThemes = settings.customThemes ?? NO_THEMES;
   const selectedCustomId = customThemeId(settings.theme);
   const selectedCustom = selectedCustomId
     ? findCustomTheme(customThemes, selectedCustomId)
     : undefined;
 
-  const exportTheme = useCallback(async () => {
-    if (!selectedCustom) return;
-    try {
-      const filePath = await save({
-        title: "Export theme",
-        defaultPath: themeFileName(selectedCustom.name),
-        filters: [{ name: "JSON", extensions: ["json"] }],
-      });
-      if (!filePath) return; // dialog cancelled
-      // Atomic and verified (#7687): a failed save keeps the file that was there.
-      await saveExportFile(filePath, serializeTheme(selectedCustom), { private: false });
-      // toast-policy: no-in-place-surface — the export is a file on disk
-      toast.success(`Theme ${quoteName(selectedCustom.name)} exported`);
-    } catch (err) {
-      toast.failure({ title: `Couldn't export theme`, reason: err });
-    }
-  }, [selectedCustom]);
+  const exportThemes = useCallback(
+    async (picked: readonly string[] | null) => {
+      const themes =
+        picked === null ? customThemes : customThemes.filter((t) => picked.includes(t.id));
+      if (themes.length === 0) return;
+      const one = themes.length === 1;
+      try {
+        const filePath = await save({
+          title: one ? "Export theme" : "Export themes",
+          defaultPath: themesFileName(themes),
+          filters: [{ name: "JSON", extensions: ["json"] }],
+        });
+        if (!filePath) return; // dialog cancelled
+        // Atomic and verified (#7687): a failed save keeps the file that was there.
+        await saveExportFile(filePath, serializeThemes(themes), { private: false });
+        // toast-policy: no-in-place-surface — the export is a file on disk
+        toast.success(
+          one ? `Theme ${quoteName(themes[0].name)} exported` : `Exported ${themes.length} themes`
+        );
+      } catch (err) {
+        toast.failure({
+          title: one ? `Couldn't export theme` : `Couldn't export themes`,
+          reason: err,
+        });
+      }
+    },
+    [customThemes]
+  );
 
   const importTheme = useCallback(async () => {
     let filePath: string | string[] | null;
@@ -82,35 +100,49 @@ export function useThemeFileTransfer(
       return;
     }
 
-    let result: ThemeImportResult;
+    let result: ThemesImportResult;
     try {
-      result = parseThemeFile(text);
+      result = parseThemesFile(text);
     } catch (err) {
       toast.failure({ title: "Couldn't import the theme", reason: err });
       return;
     }
 
     // Regenerate id-free name collisions with a "(2)" suffix (the
-    // import-rename behavior), then add and select the new theme.
+    // import-rename behavior), also between the file's own themes, then add
+    // them all and select the first.
     const existing = settings.customThemes ?? [];
     const previousSelection = settings.theme;
-    const name = dedupeThemeName(result.theme.name, existing);
-    const imported: ThemeDefinition = { ...result.theme, name };
+    const imported: ThemeDefinition[] = [];
+    for (const theme of result.themes) {
+      imported.push({ ...theme, name: dedupeThemeName(theme.name, [...existing, ...imported]) });
+    }
+    const applied = imported[0];
     onChange({
       ...settings,
-      customThemes: [...existing, imported],
-      theme: customThemeSetting(imported.id),
+      customThemes: [...existing, ...imported],
+      theme: customThemeSetting(applied.id),
     });
     // The standard Undo (#8989), like every other import and reset in
-    // Settings: it removes the imported theme and re-selects the previous one.
-    showUndoToast(`Theme ${quoteName(name)} imported and applied`, {
-      testId: "theme-import-undo-toast",
-      description: result.hadInvalidColors
-        ? "Some colors were invalid and fell back to the base theme's defaults."
-        : undefined,
-      onUndo: () => undoThemeImport(imported.id, previousSelection),
-    });
+    // Settings: it removes the imported themes and re-selects the previous one.
+    const others = imported.length - 1;
+    showUndoToast(
+      others === 0
+        ? `Theme ${quoteName(applied.name)} imported and applied`
+        : `${imported.length} themes imported, ${quoteName(applied.name)} applied`,
+      {
+        testId: "theme-import-undo-toast",
+        description: result.hadInvalidColors
+          ? "Some colors were invalid and fell back to the base theme's defaults."
+          : undefined,
+        onUndo: () =>
+          undoThemeImport(
+            imported.map((t) => t.id),
+            previousSelection
+          ),
+      }
+    );
   }, [settings, onChange]);
 
-  return { selectedCustom, exportTheme, importTheme };
+  return { selectedCustom, customThemes, exportThemes, importTheme };
 }

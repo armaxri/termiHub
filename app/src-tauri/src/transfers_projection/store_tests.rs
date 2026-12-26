@@ -543,6 +543,8 @@ fn folder_group() -> super::TransferGroup {
         id: "g1".to_string(),
         name: "site".to_string(),
         destination: "/srv/site".to_string(),
+        total_files: None,
+        total_bytes: None,
     }
 }
 
@@ -581,4 +583,40 @@ fn a_late_seed_gives_a_row_the_events_made_its_folder_copy() {
     s.group = Some(folder_group());
     store.enrich(&s);
     assert_eq!(store.get("t1").unwrap().group, Some(folder_group()));
+}
+
+#[test]
+fn a_folder_copys_planned_totals_reach_the_row() {
+    // The planned file count and byte total ride on the seed's group (#9215)
+    // and come back on the row, so the folder row reads them from its first
+    // file on.
+    let store = TransferStore::new();
+    let mut s = seed("t1");
+    s.group = Some(super::TransferGroup {
+        total_files: Some(212),
+        total_bytes: Some(5_000_000),
+        ..folder_group()
+    });
+    store.seed(&s, 1_000);
+    store.progress(&progress("t1", TransferQueueState::Active, 500), 2_000);
+
+    assert_eq!(
+        store.snapshot()["queue"]["t1"]["group"],
+        json!({
+            "id": "g1",
+            "name": "site",
+            "destination": "/srv/site",
+            "totalFiles": 212,
+            "totalBytes": 5_000_000
+        })
+    );
+}
+
+#[test]
+fn a_group_without_planned_totals_reads_as_before() {
+    // A seed from a copy whose plan is not known omits the totals (#9215).
+    let group: super::TransferGroup =
+        serde_json::from_value(json!({ "id": "g1", "name": "site", "destination": "/srv/site" }))
+            .unwrap();
+    assert_eq!(group, folder_group());
 }

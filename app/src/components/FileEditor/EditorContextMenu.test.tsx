@@ -42,6 +42,8 @@ function target() {
     isSuperseded: () => false,
     runMonacoCommand: vi.fn(),
     save: vi.fn(),
+    revert: vi.fn(),
+    revertUnavailableReason: vi.fn((): string | null => null),
   } satisfies EditorCommandTarget;
 }
 
@@ -136,6 +138,28 @@ describe("EditorContextMenu (#8666)", () => {
     openMenu();
     await choose("editor-context-save");
     expect(commands.save).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers Revert to saved only with unsaved edits, and says why not (#9233)", async () => {
+    const commands = target();
+    commands.revertUnavailableReason.mockReturnValue("No unsaved changes");
+    render(fakeEditor("abc", ""), commands);
+    openMenu();
+    const off = q("editor-context-revert")!;
+    expect(off.textContent).toContain("Revert to saved");
+    expect(off.textContent).toContain("No unsaved changes");
+    expect(off.getAttribute("aria-disabled")).toBe("true");
+    act(() => off.click());
+    await flushAsync();
+    expect(commands.revert).not.toHaveBeenCalled();
+    act(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
+    for (let i = 0; i < 20 && q("editor-context-revert") !== null; i++) await flushAsync();
+
+    commands.revertUnavailableReason.mockReturnValue(null);
+    openMenu();
+    expect(q("editor-context-revert")!.getAttribute("aria-disabled")).toBeNull();
+    await choose("editor-context-revert");
+    expect(commands.revert).toHaveBeenCalledTimes(1);
   });
 
   it("copies the selection and pastes through the app's clipboard", async () => {

@@ -13,8 +13,9 @@ import { failureMark, warningMark, wordMark } from "./wordMark";
  *
  * - `running`: it works now.
  * - `stopped`: stopped by the user; no mark, as a closed connection.
- * - `starting`, `reconnecting`, `stopping`, `checking`: on its way, each with
- *   its own word beside the shared spinner (#8414), never one spinner for all.
+ * - `starting`, `reconnecting`, `stopping`, `checking`, `launching`: on its
+ *   way, each with its own word beside the shared spinner (#8414), never one
+ *   spinner for all. `launching` is a workspace that opens its tabs (#9276).
  * - `stopPending`: a stop that waits for its agent: "Pending", no spinner, as
  *   nothing happens until the agent is back (#8414).
  * - `failed`: its last attempt failed.
@@ -28,13 +29,14 @@ export type RunState =
   | "reconnecting"
   | "stopping"
   | "checking"
+  | "launching"
   | "stopPending"
   | "failed"
   | "failing"
   | "offline";
 
 /** A state on its way: the spinner and its word. */
-export type OnItsWayState = "starting" | "reconnecting" | "stopping" | "checking";
+export type OnItsWayState = "starting" | "reconnecting" | "stopping" | "checking" | "launching";
 
 /** The word each state on its way shows beside the spinner (#8414, #9039). */
 export const ON_ITS_WAY_WORDS = {
@@ -42,6 +44,7 @@ export const ON_ITS_WAY_WORDS = {
   reconnecting: "service.state.reconnecting",
   stopping: "service.state.stopping",
   checking: "monitor.state.checking",
+  launching: "workspace.state.launching",
 } as const satisfies Record<OnItsWayState, TreeRowMarkWord>;
 
 /** What a run-state mark is given; spread it on a `TreeRowMark`. */
@@ -87,6 +90,7 @@ export function runStateMark(state: RunState, ...details: readonly Detail[]): Ru
     case "reconnecting":
     case "stopping":
     case "checking":
+    case "launching":
       return {
         ...wordMark(ON_ITS_WAY_WORDS[state], ...said),
         tone: "strong",

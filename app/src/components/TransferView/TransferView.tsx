@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DndContext } from "@dnd-kit/core";
 import { DND_KEYBOARD_ROUTE, useDndSetup } from "@/components/ui/dndSetup";
 import { Plus } from "lucide-react";
-import { Button, Select } from "@/components/ui";
+import { Button } from "@/components/ui";
 import { FileMoveConflictDialog } from "@/components/Sidebar/FileMoveConflictDialog";
 import { useFileMoveTransfer, type FileWriteRequest } from "@/hooks/useFileMoveTransfer";
 import { copyBatchWords, TransferBatch } from "@/hooks/transferBatch";
@@ -37,6 +37,8 @@ import {
   type CopyBlocker,
 } from "./TransferCopyButton";
 import { TransferPane } from "./TransferPane";
+import { TransferRemotePicker } from "./TransferRemotePicker";
+import { useDesktopFileRoutes, useRemotePaneSession } from "./useDesktopFileRoutes";
 import type { TransferPaneOsDrop } from "./useTransferPaneOsDrop";
 import {
   FileDragSourceProvider,
@@ -133,9 +135,11 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
   const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
   const { remoteAgents } = useProjectedAgents();
 
+  const tabs = useMemo(() => Object.values(tabContent), [tabContent]);
+  const desktopRoutes = useDesktopFileRoutes(tabs);
   const options = useMemo(
-    () => transferRemoteOptions(Object.values(tabContent), connectionTypes, remoteAgents),
-    [tabContent, connectionTypes, remoteAgents]
+    () => transferRemoteOptions(tabs, connectionTypes, remoteAgents, desktopRoutes),
+    [tabs, connectionTypes, remoteAgents, desktopRoutes]
   );
   const [remoteTabId, setRemoteTabId] = useState<string | null>(meta.remoteTabId);
   const remote = options.find((o) => o.tabId === remoteTabId) ?? null;
@@ -170,7 +174,8 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
     (connection: SavedConnection) => void connect(connection, () => setConnectingId(connection.id)),
     [connect]
   );
-  const sessionId = remote?.sessionId ?? null;
+  // A remote desktop lists through its file side channel once it is open (#9290).
+  const sessionId = useRemotePaneSession(remote);
   // The remote pane's bookmarks are the remote tab's list — the same scope the
   // sidebar file browser uses for that tab (#3562).
   const remoteTab = remote ? tabContent[remote.tabId] : null;
@@ -178,7 +183,11 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
   const queueCapable = useQueueCapable(sessionId);
 
   const local = usePaneListing("local", null, meta.localPath);
-  const remoteListing = usePaneListing("remote", sessionId, meta.remotePath);
+  const remoteListing = usePaneListing(
+    "remote",
+    sessionId,
+    meta.remotePath ?? remote?.route?.defaultDir
+  );
   // The remote tab's session link (#8938): a dropped or reconnecting session
   // says so in the remote pane with Reconnect, stops copies and changes, and
   // lists the pane again once it is back.
@@ -300,8 +309,11 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
   // show in the Transfers panel and wait for a down link), onto the local
   // pane they are copied into its folder by the File browser's upload hook.
   const remoteHost = useMemo(
-    () => remoteHostLabel(fileBrowserHost("session", remoteTab)),
-    [remoteTab]
+    () =>
+      remote?.route
+        ? (remote.hint ?? remote.title)
+        : remoteHostLabel(fileBrowserHost("session", remoteTab)),
+    [remote, remoteTab]
   );
   const remoteOsDrop = useMemo<TransferPaneOsDrop>(
     () => ({
@@ -384,14 +396,11 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
   };
 
   const remotePicker = (
-    <Select
-      value={remote ? remote.tabId : undefined}
+    <TransferRemotePicker
+      options={options}
+      value={remote ? remote.tabId : null}
       onChange={chooseRemote}
-      options={options.map((o) => ({ value: o.tabId, label: o.title }))}
-      placeholder={options.length > 0 ? "Choose a connection" : "No remote connection open"}
-      disabled={options.length === 0}
-      aria-label="Remote connection"
-      data-testid="transfer-view-remote-picker"
+      tabContent={tabContent}
     />
   );
 

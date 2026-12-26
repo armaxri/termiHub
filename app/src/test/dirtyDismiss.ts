@@ -12,7 +12,11 @@ export const byTestId = (testId: string) =>
 
 /** Type into a controlled input so React and react-hook-form see the change. */
 export function typeInto(testId: string, value: string): void {
-  const input = byTestId(testId) as HTMLInputElement;
+  typeIntoElement(byTestId(testId) as HTMLInputElement, value);
+}
+
+/** {@link typeInto} for an input found some other way (e.g. inside the zoom overlay). */
+export function typeIntoElement(input: HTMLInputElement, value: string): void {
   const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;
   act(() => {
     setter.call(input, value);

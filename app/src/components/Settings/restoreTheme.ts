@@ -28,19 +28,24 @@ export function restoreTheme(
 }
 
 /**
- * Undo a theme import (#8989): remove the imported theme and, when it is still
- * the selected one, re-select the theme in use before the import. A theme that
- * was already there stays: an import always adds a new theme (a colliding name
- * gets a "(2)" suffix), so only `importedId` goes. Reads the latest settings,
- * so an unrelated edit made inside the undo window is kept.
+ * Undo a theme import (#8989): remove the imported themes (a file can hold
+ * several, #9198) and, when one of them is still the selected one, re-select
+ * the theme in use before the import. A theme that was already there stays:
+ * an import always adds new themes (a colliding name gets a "(2)" suffix), so
+ * only `importedIds` go. Reads the latest settings, so an unrelated edit made
+ * inside the undo window is kept.
  */
-export function undoThemeImport(importedId: string, previousSelection: ThemeSelection): void {
+export function undoThemeImport(
+  importedIds: readonly string[],
+  previousSelection: ThemeSelection
+): void {
   void useAppStore.getState().updateSettingsWith((current) => {
-    const imported = customThemeSetting(importedId);
+    const gone = new Set(importedIds);
+    const selectedGone = importedIds.some((id) => current.theme === customThemeSetting(id));
     return {
       ...current,
-      customThemes: (current.customThemes ?? []).filter((t) => t.id !== importedId),
-      theme: current.theme === imported ? previousSelection : current.theme,
+      customThemes: (current.customThemes ?? []).filter((t) => !gone.has(t.id)),
+      theme: selectedGone ? previousSelection : current.theme,
     };
   });
 }

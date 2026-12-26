@@ -18,4 +18,16 @@ name: string,
 /**
  * Where the folder lands: its path at the destination.
  */
-destination: string, };
+destination: string, 
+/**
+ * How many files the copy plans to copy (#9215), counted by walking the
+ * source before (or while) the first file copies. Absent while the plan
+ * is not known (it failed, or has not finished yet); the folder row then
+ * counts the files started so far.
+ */
+totalFiles?: number, 
+/**
+ * The summed size of the planned files in bytes (#9215). Absent like
+ * [`total_files`](Self::total_files).
+ */
+totalBytes?: number, };

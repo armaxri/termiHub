@@ -15,6 +15,7 @@
 use crate::connection::placeholder::{default_placeholder, example_placeholder};
 use serde::{Deserialize, Serialize};
 
+use crate::connection::editor_skeleton::options_group;
 use crate::connection::graphical_monitors::{
     deserialize_monitor_count, deserialize_monitor_rects, monitor_fields, resolve_monitor_layout,
     MonitorLayout, MonitorMode, MonitorRect, MONITORS_SINGLE,
@@ -23,7 +24,7 @@ use crate::connection::graphical_resolution::{
     DEFAULT_FIXED_HEIGHT, DEFAULT_FIXED_WIDTH, RESOLUTION_MODE_DYNAMIC,
 };
 use crate::connection::proxy_settings::direct_proxy_group;
-use crate::connection::schema::{Condition, FieldType, SelectOption, SettingsField, SettingsGroup};
+use crate::connection::schema::{Condition, FieldType, SelectOption, SettingsField};
 use crate::connection::{
     fixed_resolution_fields, is_fixed_mode, normalize_fixed_size, shared_field_base, SettingsSchema,
 };
@@ -556,26 +557,23 @@ fn domain_field() -> SettingsField {
 /// under Username, plus the RDP-specific **RDP Options** group (security mode,
 /// certificate handling) and the shared **SSH Tunnel** group (#4865).
 pub fn rdp_settings_schema() -> SettingsSchema {
-    let mut groups = shared_field_base(RDP_DEFAULT_PORT);
-    if let Some(auth) = groups.iter_mut().find(|g| g.key == "authentication") {
-        let at = auth
-            .fields
-            .iter()
-            .position(|f| f.key == "username")
-            .map_or(0, |i| i + 1);
-        auth.fields.insert(at, domain_field());
-    }
-    if let Some(display) = groups.iter_mut().find(|g| g.key == "display") {
+    let mut skeleton = shared_field_base(RDP_DEFAULT_PORT);
+    let auth = &mut skeleton.authentication;
+    let at = auth
+        .iter()
+        .position(|f| f.key == "username")
+        .map_or(0, |i| i + 1);
+    auth.insert(at, domain_field());
+    if let Some(display) = skeleton.options.iter_mut().find(|g| g.key == "display") {
         display.fields.extend(fixed_resolution_fields());
         display.fields.push(color_depth_field());
         display.fields.extend(monitor_fields());
     }
 
-    groups.push(SettingsGroup {
-        collapsed: false,
-        key: "rdp".to_string(),
-        label: "RDP options".to_string(),
-        fields: vec![
+    skeleton.options.push(options_group(
+        "rdp",
+        "RDP",
+        vec![
             SettingsField {
                 default: Some(serde_json::json!("auto")),
                 description: Some("Will not connect? Try Auto, then TLS.".to_string()),
@@ -690,7 +688,7 @@ pub fn rdp_settings_schema() -> SettingsSchema {
                 )
             },
         ],
-    });
+    ));
 
     // The SSH route (jump hosts) is the editor's shared Jump host section
     // (#9101), not a schema group. The host process runs the SSH forward; the
@@ -700,13 +698,13 @@ pub fn rdp_settings_schema() -> SettingsSchema {
     // Outbound proxy (#4899), collapsed. Like the route, the host process
     // dials it and hands the sidecar a loopback forward; its rows are not part
     // of `RdpConfig`, so the proxy password never reaches the sidecar.
-    groups.push(direct_proxy_group("RDP"));
+    skeleton.proxy = Some(direct_proxy_group("RDP"));
 
     // Silence the unused helper if no field currently uses a security condition;
     // keeping it available documents the conditional-visibility seam.
     let _ = when_security_is;
 
-    SettingsSchema { groups }
+    skeleton.into_schema()
 }
 
 #[cfg(test)]
@@ -1279,6 +1277,7 @@ mod tests {
                 "display",
                 "features",
                 "rdp",
+                "advanced",
                 "proxy"
             ]
         );
@@ -1366,7 +1365,7 @@ mod tests {
         let schema = rdp_settings_schema();
         let json = serde_json::to_string(&schema).unwrap();
         let back: SettingsSchema = serde_json::from_str(&json).unwrap();
-        assert_eq!(back.groups.len(), 6);
+        assert_eq!(back.groups.len(), 7);
     }
 
     /// The connect timeout reaches the sidecar from the unified

@@ -86,12 +86,12 @@ describe("WorkspaceEditor — Save confirms (#8953)", () => {
     expect(useAppStore.getState().saveWorkspaceToBackend).toHaveBeenCalled();
     expect(toastSuccess).toHaveBeenCalledWith(
       "Saved workspace “Ops” · 2 tabs",
-      expect.objectContaining({ action: expect.objectContaining({ label: "Show" }) })
+      expect.objectContaining({ link: expect.objectContaining({ label: "Show" }) })
     );
 
     // Show opens the Workspaces list.
-    const { action } = toastSuccess.mock.calls[0][1] as { action: { onClick: () => void } };
-    act(() => action.onClick());
+    const { link } = toastSuccess.mock.calls[0][1] as { link: { onClick: () => void } };
+    act(() => link.onClick());
     expect(useAppStore.getState().sidebarView).toBe("workspaces");
   });
 

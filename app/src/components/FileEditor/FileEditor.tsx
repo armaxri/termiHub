@@ -7,7 +7,15 @@ import * as monaco from "monaco-editor";
 import { Save, FileEdit, Lock, ShieldCheck, Copy, Info } from "lucide-react";
 import { Button, ConfirmDialog, UnsavedChangesDialog, toast } from "@/components/ui";
 import { useEditorSave } from "@/hooks/useEditorSave";
-import { SAVE_FAILED, type EditorSaveResult } from "@/utils/editorSave";
+import {
+  EDITOR_SAVE_UNAVAILABLE,
+  SAVE_COMPARING_INSTEAD,
+  SAVE_COPY_INSTEAD,
+  SAVE_FAILED,
+  SAVE_QUESTION_CANCELLED,
+  SAVE_RELOADED_INSTEAD,
+  type EditorSaveResult,
+} from "@/utils/editorSave";
 import { save } from "@/services/nativeDialog";
 import { EditorTabMeta, EditorStatus } from "@/types/terminal";
 import { useAppStore, deriveEditorHostLabel } from "@/store/appStore";
@@ -316,6 +324,16 @@ function saveResult(outcome: SaveOutcome): EditorSaveResult {
   }
 }
 
+/** Resolve and clear the waiting answer in `ref`, if any (#9254). */
+function answerQuestion(
+  ref: { current: ((result: EditorSaveResult) => void) | null },
+  result: EditorSaveResult
+): void {
+  const answer = ref.current;
+  ref.current = null;
+  answer?.(result);
+}
+
 /** What a "Retry" on a failed reload runs again (#8663). */
 type ReloadRetry = "auto" | "discard" | "large" | "compare";
 
@@ -562,6 +580,11 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
   // fired from the sudo completion handler on success; cancelling or failing the
   // prompt clears it and leaves the tab open.
   const pendingSudoCloseRef = useRef<{ tabId: string; panelId: string } | null>(null);
+  // A bulk close dialog's save that waits for the answer to the save question
+  // or the sudo prompt (#9254): resolved with what the answer came to, so the
+  // dialog's row shows it without a second Save.
+  const guardAnswerRef = useRef<((result: EditorSaveResult) => void) | null>(null);
+  const sudoAnswerRef = useRef<((result: EditorSaveResult) => void) | null>(null);
 
   // A scratch buffer has no on-disk counterpart until the user saves it.
   const isUnsavedScratch = meta.scratch === true && scratchSavedPath === null;
@@ -1725,6 +1748,7 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
         // "Save and close" that opened this prompt.
         const closeReq = pendingSudoCloseRef.current;
         pendingSudoCloseRef.current = null;
+        answerQuestion(sudoAnswerRef, { saved: true });
         if (closeReq) closeTab(closeReq.tabId, closeReq.panelId);
         return;
       }
@@ -1734,6 +1758,7 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
         setSudoDialogOpen(false);
         setSudoAttemptBoth(1);
         pendingSudoCloseRef.current = null;
+        answerQuestion(sudoAnswerRef, { saved: false, reason: SAVE_FAILED });
         return;
       }
       // Wrong password: re-prompt until the attempt limit, then fall to #969.
@@ -1743,10 +1768,12 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
         setSudoAttemptBoth(1);
         // Give up without a write: keep the buffer and drop any deferred close.
         pendingSudoCloseRef.current = null;
+        const reason = `Incorrect sudo password: ${MAX_SUDO_ATTEMPTS} attempts failed.`;
+        answerQuestion(sudoAnswerRef, { saved: false, reason });
         setSaveError({
           verb: "save",
           title: `Couldn't save ${fileName}`,
-          reason: `Incorrect sudo password: ${MAX_SUDO_ATTEMPTS} attempts failed.`,
+          reason,
           permission: false,
           connectionLost: false,
           hint: null,
@@ -1772,6 +1799,7 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
     // Cancelling the prompt means no write happened — abandon any deferred
     // "Save and close" so the tab (and its unsaved buffer) stays open.
     pendingSudoCloseRef.current = null;
+    answerQuestion(sudoAnswerRef, { saved: false, reason: SAVE_QUESTION_CANCELLED });
   }, [setSudoAttemptBoth]);
 
   // "Save a copy" (#1330, #7097, #8662) is one flow with two destinations. Both
@@ -2047,9 +2075,44 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
   // Keep saveRef up to date for Monaco keybinding
   saveRef.current = () => void handleSave();
 
+  // Revert to saved (#9233): the banner's undoable reload, offered while the
+  // buffer is dirty and the file can be read; otherwise the reason why not.
+  const revertRef = useRef({ run: () => {}, offReason: null as string | null });
+  revertRef.current = {
+    run: () => void handleReloadFromDisk(),
+    offReason: isUnsavedScratch
+      ? "This file isn't saved yet"
+      : remoteLinkDown
+        ? "Unavailable: the connection was lost"
+        : fileGone
+          ? `${fileName} was deleted or moved`
+          : !isDirty
+            ? "No unsaved changes"
+            : null,
+  };
+
   // The bulk close dialogs save this editor through the same save as its
   // own "Save and close" (#9148).
-  useEditorSave(tabId, async () => saveResult(await handleSave()));
+  // A save that stops to ask hands the dialog the answer to wait for (#9254).
+  useEditorSave(tabId, async () => {
+    const outcome = await handleSave();
+    const result = saveResult(outcome);
+    if (result.saved || (outcome !== "asking" && outcome !== "prompting")) return result;
+    const ref = outcome === "asking" ? guardAnswerRef : sudoAnswerRef;
+    answerQuestion(ref, { saved: false, reason: SAVE_QUESTION_CANCELLED });
+    const answered = new Promise<EditorSaveResult>((resolve) => {
+      ref.current = resolve;
+    });
+    return { ...result, answered };
+  });
+  // An editor that goes away answers for its question: nothing was written.
+  useEffect(
+    () => () => {
+      answerQuestion(guardAnswerRef, { saved: false, reason: EDITOR_SAVE_UNAVAILABLE });
+      answerQuestion(sudoAnswerRef, { saved: false, reason: EDITOR_SAVE_UNAVAILABLE });
+    },
+    []
+  );
 
   // Toolbar Save button handler. The shared Button primitive drives its pending
   // ("Saving...") state off the returned promise, so this resolves to void; the
@@ -2067,28 +2130,41 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
 
   // The save question's answers (#8663). Overwrite / Re-create writes, then
   // finishes a "Save and close" that waited for it.
-  const closeSaveGuard = useCallback(() => {
+  // Each answer also tells a bulk close dialog's waiting save what it came to
+  // (#9254); Cancel and the answers that do not write say why nothing was.
+  const closeSaveGuard = useCallback((reason: string = SAVE_QUESTION_CANCELLED) => {
     setSaveGuard(null);
     pendingGuardCloseRef.current = null;
+    answerQuestion(guardAnswerRef, { saved: false, reason });
   }, []);
   const handleGuardSave = useCallback(async (): Promise<void> => {
     const req = pendingGuardCloseRef.current;
+    const answer = guardAnswerRef.current;
+    guardAnswerRef.current = null;
     closeSaveGuard();
     const outcome = await handleSave({ confirmed: true });
-    if (!req) return;
-    if (outcome === "saved") closeTab(req.tabId, req.panelId);
-    else if (outcome === "prompting") pendingSudoCloseRef.current = req;
+    if (outcome === "prompting") {
+      // The write now waits on the sudo prompt: so do the close and the answer.
+      if (req) pendingSudoCloseRef.current = req;
+      if (answer) {
+        answerQuestion(sudoAnswerRef, { saved: false, reason: SAVE_QUESTION_CANCELLED });
+        sudoAnswerRef.current = answer;
+      }
+      return;
+    }
+    answer?.(saveResult(outcome));
+    if (req && outcome === "saved") closeTab(req.tabId, req.panelId);
   }, [closeSaveGuard, handleSave, closeTab]);
   const handleGuardReload = useCallback(() => {
-    closeSaveGuard();
+    closeSaveGuard(SAVE_RELOADED_INSTEAD);
     void handleReloadFromDisk();
   }, [closeSaveGuard, handleReloadFromDisk]);
   const handleGuardCompare = useCallback(() => {
-    closeSaveGuard();
+    closeSaveGuard(SAVE_COMPARING_INSTEAD);
     void handleCompare();
   }, [closeSaveGuard, handleCompare]);
   const handleGuardSaveCopy = useCallback(() => {
-    closeSaveGuard();
+    closeSaveGuard(SAVE_COPY_INSTEAD);
     openSaveCopy();
   }, [closeSaveGuard, openSaveCopy]);
 
@@ -2197,6 +2273,8 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
       unregisterCommandsRef.current?.();
       commandTargetRef.current = createEditorCommandTarget(tabId, editor, {
         save: () => void saveRef.current(),
+        revert: () => revertRef.current.run(),
+        revertUnavailableReason: () => revertRef.current.offReason,
         isSuperseded: () => supersededRef.current,
       });
       unregisterCommandsRef.current = registerEditorCommandTarget(commandTargetRef.current);
@@ -2662,7 +2740,7 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
         onReload={handleGuardReload}
         onCompare={handleGuardCompare}
         onSaveCopy={handleGuardSaveCopy}
-        onCancel={closeSaveGuard}
+        onCancel={() => closeSaveGuard()}
       />
       {compareTheirs !== null && (
         <CompareDialog

@@ -88,7 +88,10 @@ describe("a row under its offline agent's line (#6888)", () => {
     const [[id, state]] = MIXED;
     const model = withoutAgent(tunnelModel(tunnel(id), state, context("disconnected")));
     expect(model.stateLabel).toBe("Offline");
-    expect(model.reason).toBeUndefined();
+    // Why, and its fix, as a lone row says them (#9279).
+    expect(model.reason).toBe(tunnelModel(tunnel(id), state, context("disconnected")).reason);
+    expect(model.reason).toBeTruthy();
+    expect(model.nextSteps.map((step) => step.id)).toContain("connectAgent");
     const stop = model.actions.find((a) => a.id === "stop");
     expect(stop?.label).toBe("Stop when back");
     expect(stop?.help).toBe("Stops it when the agent connects");

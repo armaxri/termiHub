@@ -504,7 +504,7 @@ class TestProductRunServicesFollowAgent(
             "their ports is the agent, not this computer's app (#6053)",
             expect="after the app restarts with the agent gone: both rows 'Waiting for agent · "
             "until <time>' and a 'Don't start' button at the end of that line, and the "
-            "agent's line above them says 'Offline · 2 services' and 'Its services start "
+            "agent's line in each group says 'Offline · 1 service' and 'Its services start "
             "when it connects.' (#6888); after connecting the agent: both "
             "'Running', the agent on its own line and the address with its port in full on "
             "the next, Copy beside it (#6326, #6327)",
@@ -525,7 +525,8 @@ class TestProductRunServicesFollowAgent(
                                     what="the tunnel to wait for its agent"),
             }
             # The line shows its name and "Offline"; what its services do is its tooltip (#8147).
-            line = f"service-agent-{agent['id']}"
+            # It stands inside each group it has services in; the tunnels' one (#9279).
+            line = f"service-agent-tunnel-{agent['id']}"
             header = f"{self.driver.get_text(line)}\n{self.row_tooltip(line)}"
             self.shot(label="auto-start-waiting")
 

@@ -338,8 +338,8 @@ class TestImportMigrationPreferences(
             )
             assert self.persisted_settings().get("theme") == f"custom:{theme['id']}"
             self.wait(
-                lambda: not self.driver.exists("import-migration-themes-needs-custom"),
-                what="the row to stop asking for a custom theme",
+                lambda: not self.driver.exists("import-migration-themes-empty"),
+                what="the row to stop saying there is no custom theme",
             )
             disabled = self.driver.get_attribute(
                 "import-migration-themes-export-btn", "disabled"

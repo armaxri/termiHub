@@ -46,6 +46,9 @@ export interface SkippedRestoreTab {
   lostText?: true;
 }
 
+/** The reason a skipped tab gives when its saved connection was deleted. */
+export const DELETED_CONNECTION_REASON = "its connection no longer exists";
+
 /** What building a layout found besides its tabs (#7057). */
 export interface RestoreBuildOutcome {
   /** Colors of the built tabs, by their new tab id. */
@@ -298,7 +301,7 @@ function buildConnectionKindTab(
   return {
     skipped: {
       title: tabDef.title ?? connectionKindTitle(kind, NO_CONNECTION),
-      reason: "its connection no longer exists",
+      reason: DELETED_CONNECTION_REASON,
     },
   };
 }
@@ -343,7 +346,7 @@ function buildRemoteEditorTab(
   savedConnections: SavedConnection[]
 ): KindTabResult {
   const saved = savedConnections.find((c) => c.id === connectionRef);
-  if (!saved) return { skipped: { title, reason: "its connection no longer exists" } };
+  if (!saved) return { skipped: { title, reason: DELETED_CONNECTION_REASON } };
   return {
     opens: "other",
     tab: {
@@ -407,7 +410,7 @@ function buildTransferViewTab(
   const title = tabDef.title ?? "File transfer";
   const ref = tabDef.connectionRef;
   if (ref && !savedConnections.some((c) => c.id === ref)) {
-    return { skipped: { title, reason: "its connection no longer exists" } };
+    return { skipped: { title, reason: DELETED_CONNECTION_REASON } };
   }
   const { localPath, remotePath } = tabDef.transferView ?? {};
   return {

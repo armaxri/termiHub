@@ -1,12 +1,19 @@
 /**
  * A folder copy in the Transfers panel for the visual checks (#9133): an
  * upload of `site/` that has landed some files, runs one, waits with others
- * and failed one, beside a file copied on its own. A plain module, so the
- * browser mock and the Node spec share it.
+ * and failed one, beside a file copied on its own. The copy planned its walk
+ * (#9215): 20 files of 2 MB, of which five have started. A plain module, so
+ * the browser mock and the Node spec share it.
  */
 
 const STAMP = 1_790_000_000_000;
-const GROUP = { id: "visual-folder-site", name: "site", destination: "/srv/www/site" };
+const GROUP = {
+  id: "visual-folder-site",
+  name: "site",
+  destination: "/srv/www/site",
+  totalFiles: 20,
+  totalBytes: 40_000_000,
+};
 
 /** One file of the folder copy. */
 function file(name: string, fields: Record<string, unknown>): [string, unknown] {

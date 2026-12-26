@@ -26,3 +26,19 @@ export function failureLeftoverText(entry: TransferEntry): string | null {
     size,
   });
 }
+
+/**
+ * A kept partial at least this large asks before Remove or Clear finished
+ * discards it (#9200): a misclick must not throw away a long download that
+ * Retry could finish.
+ */
+export const LARGE_PARTIAL_BYTES = 100 * 1024 * 1024;
+
+/**
+ * The bytes a failed download keeps to resume when they are worth asking
+ * about (at least {@link LARGE_PARTIAL_BYTES}), or `null`.
+ */
+export function largeKeptPartial(entry: TransferEntry): number | null {
+  if (entry.state !== "failed" || entry.direction !== "download") return null;
+  return entry.transferred >= LARGE_PARTIAL_BYTES ? entry.transferred : null;
+}

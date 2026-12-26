@@ -147,6 +147,7 @@ fn paused_transfer(id: &str) -> PersistedTransfer {
         agent: None,
         graphical: None,
         no_clobber: false,
+        folder_group: None,
     }
 }
 

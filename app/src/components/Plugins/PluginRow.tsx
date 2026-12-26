@@ -1,7 +1,7 @@
 import type React from "react";
-import { Power, PowerOff, RefreshCw } from "lucide-react";
+import { Power, PowerOff, RefreshCw, SlidersHorizontal } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
-import { Button, DeleteMenuItem, MenuItem, StatusDot, Tooltip } from "@/components/ui";
+import { Button, DeleteMenuItem, MenuItem, Tooltip } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import {
   ROW_ACTION_BUTTON_SIZE,
@@ -11,11 +11,12 @@ import {
 import { RowReasonLine } from "@/components/Sidebar/RowReasonLine";
 import { TreeListRow, TreeRowMark, type TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
 import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
-import { updateMark } from "@/components/Sidebar/wordMark";
+import { failureMark, updateMark } from "@/components/Sidebar/wordMark";
 import { t, tf } from "@/i18n/catalog";
 import type { InstalledPlugin } from "@/types/plugin";
 import type { SearchHit } from "@/utils/searchHighlight";
 import {
+  hasSettings,
   pluginCrashed,
   pluginDisplayState,
   pluginDotState,
@@ -46,16 +47,26 @@ export interface PluginRowProps {
   selected: boolean;
   /** The names of the listed plugins, so a cut name keeps what tells it apart. */
   siblings: readonly string[];
-  /** An update is available for it (amber dot, #6901). */
-  updateAvailable: boolean;
-  /** Its last update check failed (red dot, #7160). */
-  updateCheckFailed: boolean;
+  /**
+   * The version an available update installs (amber dot, #6901), whose
+   * Update to vX… leads its menu (#9307); `null` when none is offered.
+   */
+  updateVersion: string | null;
+  /**
+   * Why its last update check failed (the failure mark, #7160, #9307), said
+   * in its reason line with Retry; `null` when it did not fail.
+   */
+  updateCheckError: string | null;
   /** Show its detail panel (click, Enter). */
   onSelect: (plugin: InstalledPlugin) => void;
   onEnable: (plugin: InstalledPlugin) => void;
   onDisable: (plugin: InstalledPlugin) => void;
   /** Check it for an update (and show its detail panel, which says the outcome). */
   onCheckUpdate: (plugin: InstalledPlugin) => void;
+  /** Download its available update and open the install dialog (#9307). */
+  onUpdate: (plugin: InstalledPlugin) => void;
+  /** Open its own settings in Settings ▸ Plugins, as its page's Settings… (#9307). */
+  onOpenPluginSettings: (plugin: InstalledPlugin) => void;
   /** Start the uninstall, which asks first (Delete). */
   onUninstall: (plugin: InstalledPlugin) => void;
   /** Open Settings ▸ Plugins at `section`: a blocked plugin's fix (#9055). */
@@ -74,7 +85,10 @@ export interface PluginRowProps {
  * (#9055). The description, type, state word, version, author and id are its
  * tooltip and the detail panel. Its actions are in the one row menu
  * (#7967), opened by right-click, "…" and Shift+F10: Switch on or Switch off
- * (as a schedule, #8176), Check for update, and Uninstall… last. An Off
+ * (as a schedule, #8176), Update to vX… when an update is offered (as an
+ * agent's Update agent…, #9307), Check for update, Settings… for a plugin that
+ * declares settings, and Uninstall… last. A failed update check draws the
+ * failure mark and says why under the row, with Retry (#9307). An Off
  * plugin's Switch on is also its one hover action. Enter and a click show its
  * detail panel; Delete uninstalls. A plugin's name is its manifest's, so there
  * is no Rename.
@@ -85,12 +99,14 @@ export function PluginRow({
   offReason,
   selected,
   siblings,
-  updateAvailable,
-  updateCheckFailed,
+  updateVersion,
+  updateCheckError,
   onSelect,
   onEnable,
   onDisable,
   onCheckUpdate,
+  onUpdate,
+  onOpenPluginSettings,
   onUninstall,
   onOpenSettings,
   rowProps,
@@ -111,9 +127,27 @@ export function PluginRow({
   const enableWord = dot === "error" ? "Retry" : switchOn;
   // A manifest that no longer validates can never be switched on (#4392).
   const canSwitchOn = plugin.invalidManifest !== true;
-  const why = pluginRowReason(plugin, frontendPluginsEnabled, offReason);
+  const updateAvailable = updateVersion !== null;
+  const updateCheckFailed = updateCheckError !== null;
+  const mark = rowMark({
+    id,
+    state,
+    crashed,
+    reason,
+    held: gateWait ? pluginGateWaitCopy(gateWait, manifest.name).why : undefined,
+    updateAvailable,
+    updateCheckFailed,
+  });
+  // A failed check says why under the row only while it is the row's mark (#9307).
+  const why = pluginRowReason(
+    plugin,
+    frontendPluginsEnabled,
+    offReason,
+    mark?.kind === "updateFailed" ? updateCheckError : null
+  );
   const takeStep = (step: PluginReasonStepId) => {
     if (step === "retry") onEnable(plugin);
+    else if (step === "retryUpdateCheck") onCheckUpdate(plugin);
     else if (step === "details") onSelect(plugin);
     else if (gateWait) onOpenSettings(pluginGateSection(gateWait, id));
   };
@@ -136,6 +170,17 @@ export function PluginRow({
       >
         {enabled ? t("plugin.menu.switchOff") : enableWord}
       </MenuItem>
+      {updateVersion !== null && (
+        // The update's fix first, with the glyph of every update, as an
+        // agent's Update agent… (#9307): the detail panel's Download & install….
+        <MenuItem
+          icon={<MEANING_ICONS.update size={ICON_SIZE.sm} />}
+          onSelect={() => onUpdate(plugin)}
+          data-testid={`plugin-menu-update-${id}`}
+        >
+          {tf("plugin.menu.updateTo", { version: updateVersion })}
+        </MenuItem>
+      )}
       <MenuItem
         icon={<RefreshCw size={ICON_SIZE.sm} />}
         onSelect={() => onCheckUpdate(plugin)}
@@ -143,6 +188,16 @@ export function PluginRow({
       >
         Check for update
       </MenuItem>
+      {hasSettings(manifest) && (
+        // The detail panel's Settings… (#2000, #9307).
+        <MenuItem
+          icon={<SlidersHorizontal size={ICON_SIZE.sm} />}
+          onSelect={() => onOpenPluginSettings(plugin)}
+          data-testid={`plugin-menu-settings-${id}`}
+        >
+          Settings…
+        </MenuItem>
+      )}
       <DeleteMenuItem
         kind="plugin"
         onSelect={() => onUninstall(plugin)}
@@ -178,15 +233,6 @@ export function PluginRow({
       </Tooltip>
     ) : undefined;
 
-  const mark = rowMark({
-    id,
-    state,
-    crashed,
-    reason,
-    held: gateWait ? pluginGateWaitCopy(gateWait, manifest.name).why : undefined,
-    updateAvailable,
-    updateCheckFailed,
-  });
   const row = (
     <TreeListRow
       menu={menu}
@@ -275,7 +321,7 @@ interface RowMark {
  * The plugin row's one mark (#8147), the most urgent first: a failure, a
  * plugin a switch holds back, one the host switched off after crashes
  * ("Crashed", in the failure colour, #8176, #8286), a switched-off one ("Off"), then an update
- * waiting or a failed update check. An enabled plugin with nothing to say
+ * waiting or a failed update check (the failure mark, #9307). An enabled plugin with nothing to say
  * shows none, as a closed connection.
  */
 function rowMark({
@@ -326,10 +372,9 @@ function rowMark({
       text,
       label: text,
       node: (
-        // A failed check is red, like every failure (#6901, #7160).
-        <TreeRowMark text={text} tone="error" testId={`plugin-update-failed-${id}`}>
-          <StatusDot tone="error" size="sm" ariaHidden />
-        </TreeRowMark>
+        // A failed check is a failure: the failure glyph, so it differs from
+        // the amber update dot by more than colour (#7160, #8206, #9307).
+        <TreeRowMark {...failureMark(text)} testId={`plugin-update-failed-${id}`} />
       ),
     };
   }

@@ -22,6 +22,16 @@ import { quoteName } from "@/utils/joinWords";
 export const THEME_FILE_SCHEMA = "termihub-theme-v1";
 
 /**
+ * `$schema` marker of a file holding several themes (#9198): one file with a
+ * `themes` list, like the automation and workspace exports. A single theme is
+ * still written as a {@link THEME_FILE_SCHEMA} file, so older builds read it.
+ */
+export const THEMES_FILE_SCHEMA = "termihub-themes-v1";
+
+/** Default file name of an export holding several themes. */
+export const THEMES_FILE_NAME = "termihub-themes.json";
+
+/**
  * The stable, explicit on-disk shape for an exported theme — deliberately NOT
  * the raw {@link ThemeDefinition} (no `id`, which is regenerated on import) so
  * the file format can evolve independently of the runtime type. Only
@@ -49,6 +59,14 @@ export interface ThemeImportResult {
   hadInvalidColors: boolean;
 }
 
+/** Result of parsing an imported file that holds one theme or several (#9198). */
+export interface ThemesImportResult {
+  /** The validated themes in file order, each with a fresh id. */
+  themes: ThemeDefinition[];
+  /** True when any theme had a present-but-invalid color (see {@link ThemeImportResult}). */
+  hadInvalidColors: boolean;
+}
+
 /** Type guard: a JSON value is a non-null, non-array object. */
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -60,14 +78,34 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * self-contained even if the base theme later changes.
  */
 export function serializeTheme(theme: ThemeDefinition): string {
-  const file: ThemeFile = {
-    $schema: THEME_FILE_SCHEMA,
+  const file: ThemeFile = { $schema: THEME_FILE_SCHEMA, ...themeEntry(theme) };
+  return `${JSON.stringify(file, null, 2)}\n`;
+}
+
+/** The on-disk fields of one theme, without the `$schema` marker. */
+function themeEntry(theme: ThemeDefinition): Omit<ThemeFile, "$schema"> {
+  return {
     name: theme.name,
     baseTheme: theme.baseTheme ?? "dark",
     colorScheme: theme.colorScheme,
     colors: { ...theme.colors },
   };
+}
+
+/**
+ * Serialise the themes an export picked (#9198). One theme gives the
+ * single-theme file of {@link serializeTheme}; several give one
+ * {@link THEMES_FILE_SCHEMA} file with a `themes` list, in the given order.
+ */
+export function serializeThemes(themes: readonly ThemeDefinition[]): string {
+  if (themes.length === 1) return serializeTheme(themes[0]);
+  const file = { $schema: THEMES_FILE_SCHEMA, themes: themes.map(themeEntry) };
   return `${JSON.stringify(file, null, 2)}\n`;
+}
+
+/** Default file name of an export of `themes`: the theme's own name for one. */
+export function themesFileName(themes: readonly ThemeDefinition[]): string {
+  return themes.length === 1 ? themeFileName(themes[0].name) : THEMES_FILE_NAME;
 }
 
 /**
@@ -95,6 +133,41 @@ export function themeFileName(name: string): string {
  * only for values that were present but corrupt).
  */
 export function parseThemeFile(json: string): ThemeImportResult {
+  const raw = parseJsonObject(json);
+  const schema = raw.$schema;
+  if (typeof schema === "string" && schema !== THEME_FILE_SCHEMA) {
+    throw new Error(`Unsupported theme file version ${quoteName(schema)}.`);
+  }
+  return parseThemeRecord(raw);
+}
+
+/**
+ * Parse a theme file that holds one theme or several (#9198): a
+ * {@link THEMES_FILE_SCHEMA} file with a `themes` list, or any file
+ * {@link parseThemeFile} reads. Every theme is validated like a single one;
+ * an empty list is an error.
+ */
+export function parseThemesFile(json: string): ThemesImportResult {
+  const raw = parseJsonObject(json);
+  if (raw.$schema !== THEMES_FILE_SCHEMA) {
+    const { theme, hadInvalidColors } = parseThemeFile(json);
+    return { themes: [theme], hadInvalidColors };
+  }
+  if (!Array.isArray(raw.themes) || raw.themes.length === 0) {
+    throw new Error("Theme file holds no themes.");
+  }
+  const parsed = raw.themes.map((entry: unknown) => {
+    if (!isRecord(entry)) throw new Error("Theme file has a theme that is not a JSON object.");
+    return parseThemeRecord(entry);
+  });
+  return {
+    themes: parsed.map((p) => p.theme),
+    hadInvalidColors: parsed.some((p) => p.hadInvalidColors),
+  };
+}
+
+/** Parse `json` into a JSON object, or throw the file's error message. */
+function parseJsonObject(json: string): Record<string, unknown> {
   let raw: unknown;
   try {
     raw = JSON.parse(json);
@@ -104,11 +177,11 @@ export function parseThemeFile(json: string): ThemeImportResult {
   if (!isRecord(raw)) {
     throw new Error("Theme file must be a JSON object.");
   }
+  return raw;
+}
 
-  const schema = raw.$schema;
-  if (typeof schema === "string" && schema !== THEME_FILE_SCHEMA) {
-    throw new Error(`Unsupported theme file version ${quoteName(schema)}.`);
-  }
+/** Validate one theme's fields; see {@link parseThemeFile} for the rules. */
+function parseThemeRecord(raw: Record<string, unknown>): ThemeImportResult {
   if (typeof raw.name !== "string" || raw.name.trim() === "") {
     throw new Error("Theme file is missing a name.");
   }

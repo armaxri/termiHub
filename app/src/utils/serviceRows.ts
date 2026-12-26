@@ -63,9 +63,16 @@ export interface GroupRow extends Group {
   kind: ServiceKind;
 }
 
-/** The line of an agent that is offline and has several services. */
+/**
+ * The line of an agent that is offline and has several services of one kind
+ * (#9279): a folder-like row inside that kind's group, which the user opens
+ * and closes as any group. Its id, `agent <agentId>`, is the same in both
+ * groups, so closing the agent closes it in both.
+ */
 export interface AgentRow extends Group {
   type: "agent";
+  /** The group it stands in. */
+  kind: ServiceKind;
   agentId: string;
   name: string;
 }
@@ -73,7 +80,10 @@ export interface AgentRow extends Group {
 export interface EntryRow {
   type: "service";
   entry: ServiceEntry;
+  /** It is the service that runs on the offline agent of its line (not its hop). */
   underAgent: boolean;
+  /** It stands in the section of this offline agent, a level deeper (#9279). */
+  inAgent?: string;
 }
 
 export type ServiceRow = GroupRow | AgentRow | EntryRow;
@@ -94,6 +104,21 @@ export interface ServiceRowsInput {
 
 /** The groups, in the order they always have. */
 export const SERVICE_GROUPS: readonly ServiceKind[] = ["tunnel", "fileServer"];
+
+/** The id of an offline agent's section, the same in every group (#9279). */
+export function agentGroupId(agentId: string): string {
+  return `agent ${agentId}`;
+}
+
+/** The agent of an {@link agentGroupId}, else none: the id of a kind group. */
+export function agentOfGroupId(id: string): string | undefined {
+  return id.startsWith("agent ") ? id.slice("agent ".length) : undefined;
+}
+
+/** How deep a service row stands below its group's line, 2 at the top (#9279). */
+export function serviceRowLevel(row: EntryRow): number {
+  return 2 + (row.inAgent !== undefined ? 1 : 0) + (row.entry.parentId !== undefined ? 1 : 0);
+}
 
 /** What stands and moves together: a service, or a chained pair. */
 type Unit = readonly ServiceEntry[];
@@ -188,16 +213,6 @@ export function serviceRows({
   const units = unitsOf(entries);
   // The agents that are offline: one of their services asks to connect them.
   const offline = new Set(units.flatMap((unit) => offlineAgentOf(unit[0].model) ?? []));
-  // All of an offline agent's services stand under its line, the stopped ones
-  // too, so the agent is not shown twice (#6342, services-3).
-  const byAgent = new Map<string, Unit[]>();
-  for (const unit of units) {
-    const agentId = unit[0].model.where.agentId;
-    if (agentId !== undefined && offline.has(agentId)) {
-      byAgent.set(agentId, [...(byAgent.get(agentId) ?? []), unit]);
-    }
-  }
-  for (const [agentId, own] of byAgent) if (own.length < 2) byAgent.delete(agentId);
 
   /** What the line of a group and its rows need; none when it shows nothing. */
   const group = (id: string, own: readonly Unit[]): { line: Group; shown: Unit[] } | undefined => {
@@ -215,34 +230,74 @@ export function serviceRows({
     };
     return { line, shown: line.open ? ordered(shown, held) : [] };
   };
-  const rowsOf = (shown: readonly Unit[], underAgent: boolean): EntryRow[] =>
+  const rowsOf = (shown: readonly Unit[], inAgent?: string): EntryRow[] =>
     shown.flatMap((unit) =>
       unit.map((entry, index) => ({
         type: "service" as const,
         entry,
         // A hop runs on this computer.
-        underAgent: underAgent && index === 0,
+        underAgent: inAgent !== undefined && index === 0,
+        ...(inAgent !== undefined ? { inAgent } : {}),
       }))
     );
 
-  // An offline agent is said once, with all that is on it, whatever it is.
-  const agents = [...byAgent].flatMap(([agentId, own]): ServiceRow[] => {
-    const found = group(`agent ${agentId}`, own);
-    if (!found) return [];
-    const name = own[0][0].model.where.name ?? agentId;
-    return [{ type: "agent", agentId, name, ...found.line }, ...rowsOf(found.shown, true)];
-  });
-  const kinds = SERVICE_GROUPS.flatMap((kind): ServiceRow[] => {
-    const own = units.filter(
-      (unit) => unit[0].model.kind === kind && !byAgent.has(unit[0].model.where.agentId ?? "")
-    );
+  // All of an offline agent's services stand under its line, the stopped ones
+  // too, so the agent is not shown twice (#6342, services-3); a lone one says
+  // "Offline" on its own row.
+  const agentOf = (unit: Unit): string | undefined => {
+    const agentId = unit[0].model.where.agentId;
+    return agentId !== undefined && offline.has(agentId) ? agentId : undefined;
+  };
+  const counted = new Map<string, number>();
+  for (const unit of units) {
+    const agentId = agentOf(unit);
+    if (agentId !== undefined) counted.set(agentId, (counted.get(agentId) ?? 0) + 1);
+  }
+
+  // Each group in its fixed place (#9279): the line of an offline agent stands
+  // inside each group it has services in, after the group's own services.
+  return SERVICE_GROUPS.flatMap((kind): ServiceRow[] => {
+    const own = units.filter((unit) => unit[0].model.kind === kind);
     const found = group(kind, own);
-    return found ? [{ type: "group", kind, ...found.line }, ...rowsOf(found.shown, false)] : [];
+    if (!found) return [];
+    const head: ServiceRow = { type: "group", kind, ...found.line };
+    if (!found.line.open) return [head];
+    const byAgent = new Map<string, Unit[]>();
+    for (const unit of own) {
+      const agentId = agentOf(unit);
+      if (agentId !== undefined && (counted.get(agentId) ?? 0) >= 2) {
+        byAgent.set(agentId, [...(byAgent.get(agentId) ?? []), unit]);
+      }
+    }
+    const inAgent = new Set([...byAgent.values()].flat());
+    // The agents after the group's own services, by name, so an offline agent
+    // never pushes the services that work out of sight (#9279).
+    const agents = [...byAgent].map(([agentId, mine]) => ({
+      agentId,
+      mine,
+      name: mine[0][0].model.where.name ?? agentId,
+    }));
+    const at = (agentId: string) => {
+      const index = held?.indexOf(agentRowKey(kind, agentId)) ?? -1;
+      return index < 0 ? Number.MAX_SAFE_INTEGER : index;
+    };
+    agents.sort((a, b) => (held ? at(a.agentId) - at(b.agentId) : compareNames(a.name, b.name)));
+    const agentRows = agents.flatMap(({ agentId, mine, name }): ServiceRow[] => {
+      const sub = group(agentGroupId(agentId), mine);
+      if (!sub) return [];
+      return [{ type: "agent", kind, agentId, name, ...sub.line }, ...rowsOf(sub.shown, agentId)];
+    });
+    return [head, ...rowsOf(found.shown.filter((unit) => !inAgent.has(unit))), ...agentRows];
   });
-  return [...agents, ...kinds];
+}
+
+function agentRowKey(kind: ServiceKind, agentId: string): string {
+  return `group ${kind} ${agentGroupId(agentId)}`;
 }
 
 /** A key for React, and for the order on screen. */
 export function serviceRowKey(row: ServiceRow): string {
-  return row.type === "service" ? row.entry.model.id : `group ${row.id}`;
+  if (row.type === "service") return row.entry.model.id;
+  // An agent stands in each group it has services in.
+  return row.type === "agent" ? agentRowKey(row.kind, row.agentId) : `group ${row.id}`;
 }

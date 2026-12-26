@@ -15,6 +15,7 @@ vi.mock("@/services/networkApi", () => ({
   networkPortScan: vi.fn(() => Promise.resolve("task-1")),
   networkPortScanCancel: vi.fn(() => Promise.resolve()),
   onScanResult: vi.fn(() => Promise.resolve(() => {})),
+  onScanProgress: vi.fn(() => Promise.resolve(() => {})),
   onScanComplete: vi.fn(() => Promise.resolve(() => {})),
   onScanError: vi.fn(() => Promise.resolve(() => {})),
 }));
@@ -69,7 +70,7 @@ describe("PortScannerPanel — live open-count", () => {
     await emitResult(443, "open");
 
     const text = footerText();
-    expect(text).toContain("3 checked");
+    expect(text).toContain("Checked 3 of 5");
     expect(text).toContain("2 open");
   });
 });

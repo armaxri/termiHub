@@ -1,5 +1,14 @@
 import { describe, it, expect } from "vitest";
-import { THEME_FILE_SCHEMA, serializeTheme, parseThemeFile, themeFileName } from "./themeIO";
+import {
+  THEME_FILE_SCHEMA,
+  THEMES_FILE_SCHEMA,
+  serializeTheme,
+  serializeThemes,
+  parseThemeFile,
+  parseThemesFile,
+  themeFileName,
+  themesFileName,
+} from "./themeIO";
 import { COLOR_TOKEN_KEYS } from "./colorTokens";
 import { darkTheme } from "./dark";
 import { lightTheme } from "./light";
@@ -121,5 +130,76 @@ describe("themeFileName", () => {
   it("falls back to theme.json for an unsluggable name", () => {
     expect(themeFileName("   ")).toBe("theme.json");
     expect(themeFileName("***")).toBe("theme.json");
+  });
+});
+
+describe("several themes in one file (#9198)", () => {
+  const ocean = fullTheme({ id: "a", name: "Ocean" });
+  const sand = fullTheme({
+    id: "b",
+    name: "Sand",
+    baseTheme: "light",
+    colorScheme: "light",
+    colors: { ...lightTheme.colors },
+  });
+
+  it("writes one theme as the single-theme file older builds read", () => {
+    expect(serializeThemes([ocean])).toBe(serializeTheme(ocean));
+    expect(themesFileName([ocean])).toBe("ocean.json");
+  });
+
+  it("writes several themes as one file with a themes list, in order", () => {
+    const file = JSON.parse(serializeThemes([ocean, sand])) as {
+      $schema: string;
+      themes: Record<string, unknown>[];
+    };
+    expect(file.$schema).toBe(THEMES_FILE_SCHEMA);
+    expect(file.themes.map((t) => t.name)).toEqual(["Ocean", "Sand"]);
+    expect(file.themes[0]).not.toHaveProperty("$schema");
+    expect(file.themes[0]).not.toHaveProperty("id");
+    expect(themesFileName([ocean, sand])).toBe("termihub-themes.json");
+  });
+
+  it("round-trips a several-theme file with fresh ids", () => {
+    const { themes, hadInvalidColors } = parseThemesFile(serializeThemes([ocean, sand]));
+    expect(hadInvalidColors).toBe(false);
+    expect(themes.map((t) => t.name)).toEqual(["Ocean", "Sand"]);
+    expect(themes[1].baseTheme).toBe("light");
+    expect(themes[1].colors.bgPrimary).toBe(lightTheme.colors.bgPrimary);
+    expect(themes.map((t) => t.id)).not.toContain("a");
+  });
+
+  it("still reads a single-theme file, with or without $schema", () => {
+    expect(parseThemesFile(serializeTheme(ocean)).themes.map((t) => t.name)).toEqual(["Ocean"]);
+    expect(parseThemesFile(JSON.stringify({ name: "Bare" })).themes[0].name).toBe("Bare");
+  });
+
+  it("flags invalid colors of any theme in the list", () => {
+    const json = JSON.stringify({
+      $schema: THEMES_FILE_SCHEMA,
+      themes: [{ name: "Ok" }, { name: "Bad", colors: { bgPrimary: "" } }],
+    });
+    expect(parseThemesFile(json).hadInvalidColors).toBe(true);
+  });
+
+  it("rejects an empty list, a non-object entry and a nameless theme", () => {
+    expect(() =>
+      parseThemesFile(JSON.stringify({ $schema: THEMES_FILE_SCHEMA, themes: [] }))
+    ).toThrow(/holds no themes/);
+    expect(() => parseThemesFile(JSON.stringify({ $schema: THEMES_FILE_SCHEMA }))).toThrow(
+      /holds no themes/
+    );
+    expect(() =>
+      parseThemesFile(JSON.stringify({ $schema: THEMES_FILE_SCHEMA, themes: ["x"] }))
+    ).toThrow(/not a JSON object/);
+    expect(() =>
+      parseThemesFile(JSON.stringify({ $schema: THEMES_FILE_SCHEMA, themes: [{ colors: {} }] }))
+    ).toThrow(/missing a name/);
+  });
+
+  it("keeps rejecting an unknown schema", () => {
+    expect(() => parseThemesFile(JSON.stringify({ $schema: "termihub-themes-v9" }))).toThrow(
+      /Unsupported theme file version/
+    );
   });
 });

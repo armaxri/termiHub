@@ -119,4 +119,77 @@ describe("appStore — launchWorkspace failure feedback (#1146)", () => {
     expect(mockToast.error).not.toHaveBeenCalled();
     expect(mockToast.info).not.toHaveBeenCalled();
   });
+
+  it("says why nothing opened and offers the workspace's editor (#9277)", async () => {
+    mockLoad.mockResolvedValueOnce({
+      id: "ws-empty",
+      name: "Deleted Everything",
+      tabGroups: [{ name: "Group 1", layout: { type: "leaf", tabs: [] } }],
+    });
+    const openWorkspaceEditorTab = vi.fn();
+    useAppStore.setState({ openWorkspaceEditorTab });
+
+    await useAppStore.getState().launchWorkspace("ws-empty");
+
+    const [title, options] = mockToast.info.mock.calls[0];
+    expect(title).toBe("Workspace “Deleted Everything” had no launchable tabs");
+    expect(options?.description).toBe("It has no tabs.");
+    expect(options?.action?.label).toBe("Edit workspace");
+    options!.action!.onClick();
+    expect(openWorkspaceEditorTab).toHaveBeenCalledWith("ws-empty");
+  });
+
+  it("names deleted connections as the reason, in one toast (#9277)", async () => {
+    const browser = (ref: string) => ({ kind: "file-browser", connectionRef: ref, title: ref });
+    mockLoad.mockResolvedValueOnce({
+      id: "ws-gone",
+      name: "Gone",
+      tabGroups: [
+        { name: "Group 1", layout: { type: "leaf", tabs: [browser("a"), browser("b")] } },
+      ],
+    });
+
+    await useAppStore.getState().launchWorkspace("ws-gone");
+
+    expect(mockToast.info).toHaveBeenCalledTimes(1);
+    expect(mockToast.info.mock.calls[0][1]?.description).toBe("Its 2 connections were deleted.");
+  });
+});
+
+describe("appStore — a launch during a launch (#9276)", () => {
+  beforeEach(() => {
+    useAppStore.setState(useAppStore.getInitialState());
+    useAppStore.setState({
+      workspaces: [
+        { id: "ws-1", name: "Dev", connectionCount: 1 },
+        { id: "ws-2", name: "Prod", connectionCount: 1 },
+      ],
+    });
+    vi.clearAllMocks();
+  });
+
+  it("says the second launch was ignored, naming the one still launching", async () => {
+    let resolve!: (definition: WorkspaceDefinition) => void;
+    mockLoad.mockReturnValueOnce(new Promise((res) => (resolve = res)));
+    const first = useAppStore.getState().launchWorkspace("ws-1");
+
+    await useAppStore.getState().launchWorkspace("ws-2");
+
+    expect(mockLoad).toHaveBeenCalledTimes(1);
+    expect(mockToast.info).toHaveBeenCalledWith(
+      "“Dev” is still launching",
+      expect.objectContaining({ id: "workspace-still-launching" })
+    );
+    resolve({ id: "ws-1", name: "Dev", tabGroups: [] });
+    await first;
+  });
+
+  it("refuses a requested launch before any confirm, and says so", async () => {
+    useAppStore.setState({ launchingWorkspaceId: "ws-1" });
+
+    useAppStore.getState().requestLaunchWorkspace("ws-2", { revert: true });
+
+    expect(useAppStore.getState().pendingWorkspaceLaunch).toBeNull();
+    expect(mockToast.info).toHaveBeenCalledWith("“Dev” is still launching", expect.anything());
+  });
 });

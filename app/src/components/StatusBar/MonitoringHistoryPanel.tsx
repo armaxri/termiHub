@@ -2,13 +2,15 @@ import { useMemo } from "react";
 import { LineChart } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { formatRate } from "@/utils/formatters";
 import type { MonitorHistories } from "@/store/useMonitorHistory";
-import { MetricSparkline } from "./MetricSparkline";
+import { DEFAULT_MONITORING_INTERVAL_MS } from "@/types/monitoring";
+import { MetricHistoryChart } from "./MetricHistoryChart";
 import {
   buildMetricBlocks,
+  formatBlockStats,
+  formatHistorySpan,
   hasTrend,
-  latestValue,
+  windowLength,
   type MetricBlock,
 } from "./monitoringHistoryModel";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -26,18 +28,12 @@ export interface MonitoringHistoryPanelProps {
   histories: MonitorHistories;
   /** The filesystem the Disk chart measures (#9209); unknown reads as `/`. */
   diskMount?: string | null;
+  /** The refresh interval the samples are taken at, in ms (#9207). */
+  intervalMs?: number;
 }
 
 /** Chart height (px) for a panel metric — taller than the dropdown sparkline. */
 const PANEL_CHART_HEIGHT = 64;
-
-/** Format a block's latest value for its header read-out. */
-function formatLatest(block: MetricBlock): string {
-  const latest = latestValue(block.values);
-  if (latest == null) return "—";
-  if (block.unit === "percent") return `${latest.toFixed(0)}%`;
-  return formatRate(latest) || "0 B/s";
-}
 
 /** Whether a block has its one reading so far: a dot, no line yet (#8343). */
 function isSingleReading(block: MetricBlock): boolean {
@@ -61,11 +57,15 @@ export function singleReadingNote(allSingle: boolean): string {
  * and network throughput (down/up) — over the client-side rolling window
  * reconstructed by {@link import("@/store/useMonitorHistory").useMonitorHistory}.
  *
- * Composed from the shared {@link Modal} and {@link MetricSparkline} primitives.
+ * Composed from the shared {@link Modal} and {@link MetricHistoryChart} (the shared
+ * {@link import("./MetricSparkline").MetricSparkline} with a scale, axis and read-out).
  * Each metric renders its chart only once it has two real samples; a metric with
  * one reading marks it as a dot (#8343), and one note above the list says the
- * line starts with the next (#8441) rather than once per metric; and a just-connected (or fully idle) monitor shows a loading empty-state
- * instead of broken charts.
+ * line starts with the next (#8441) rather than once per metric; and a
+ * just-connected (or fully idle) monitor shows a loading empty-state instead of
+ * broken charts. The window's span ("Last 3 min · every 2 s") follows the
+ * refresh rate, each header gives latest, peak and average, and each chart
+ * states its scale and reads out a point on hover or with the arrow keys (#9207).
  */
 export function MonitoringHistoryPanel({
   open,
@@ -73,18 +73,20 @@ export function MonitoringHistoryPanel({
   host,
   histories,
   diskMount = null,
+  intervalMs = DEFAULT_MONITORING_INTERVAL_MS,
 }: MonitoringHistoryPanelProps) {
   const blocks = useMemo(() => buildMetricBlocks(histories, diskMount), [histories, diskMount]);
   const anyData = blocks.some((b) => b.hasData);
   const withData = blocks.filter((b) => b.hasData);
   const singles = withData.filter(isSingleReading);
+  const span = formatHistorySpan(windowLength(blocks), intervalMs);
 
   return (
     <Modal
       open={open}
       onOpenChange={onOpenChange}
       title={host ? `Monitoring history — ${host}` : "Monitoring history"}
-      description="Time-series charts of the active host's system metrics over the recent rolling window."
+      description={`Time-series charts of the active host's system metrics. ${span}.`}
       size="lg"
       data-testid="monitoring-history-panel"
     >
@@ -97,6 +99,9 @@ export function MonitoringHistoryPanel({
         />
       ) : (
         <div className="monitoring-history">
+          <div className="monitoring-history__span" data-testid="monitoring-history-span">
+            {span}
+          </div>
           {singles.length > 0 && (
             <div
               className="monitoring-history__note"
@@ -115,7 +120,7 @@ export function MonitoringHistoryPanel({
             >
               <div className="monitoring-history__header">
                 <span className="monitoring-history__label">{block.label}</span>
-                <span className="monitoring-history__value">{formatLatest(block)}</span>
+                <span className="monitoring-history__value">{formatBlockStats(block)}</span>
               </div>
               {isSingleReading(block) ? (
                 // The note above says what the dot means; the row keeps the dot.
@@ -128,12 +133,10 @@ export function MonitoringHistoryPanel({
                   <span className="monitoring-history__dot" aria-hidden="true" />
                 </div>
               ) : block.hasData ? (
-                <MetricSparkline
-                  values={block.values}
-                  min={block.min}
-                  max={block.max}
+                <MetricHistoryChart
+                  block={block}
+                  intervalMs={intervalMs}
                   height={PANEL_CHART_HEIGHT}
-                  ariaLabel={`${block.label} history`}
                 />
               ) : (
                 <div className="monitoring-history__pending" role="status">

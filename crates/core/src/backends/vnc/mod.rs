@@ -1279,6 +1279,7 @@ mod tests {
                 "features",
                 "vnc",
                 "fileTransfer",
+                "advanced",
                 "proxy"
             ]
         );

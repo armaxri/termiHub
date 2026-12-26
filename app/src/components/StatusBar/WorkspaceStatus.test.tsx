@@ -27,6 +27,7 @@ beforeEach(() => {
   useAppStore.setState({
     workspaces: [{ id: "ws-1", name: "sshtest", connectionCount: 2 }],
     activeWorkspaceName: null,
+    launchingWorkspaceId: null,
     sidebarView: "connections",
     sidebarCollapsed: false,
   });
@@ -130,5 +131,34 @@ describe("WorkspaceStatus (#6523)", () => {
     useAppStore.setState({ activeWorkspaceName: "sshtest" });
     render();
     expect(item()!.querySelector(".status-bar__label--shrink")!.textContent).toBe("sshtest");
+  });
+});
+
+describe("WorkspaceStatus while a workspace launches (#9276)", () => {
+  it("says which workspace is launching, with no workspace active yet", () => {
+    useAppStore.setState({ launchingWorkspaceId: "ws-1" });
+    render();
+    const launching = container.querySelector('[data-testid="workspace-status-launching"]')!;
+    expect(launching.textContent).toBe("Launching “sshtest”…");
+    expect(launching.querySelector(".ui-spinner")).not.toBeNull();
+  });
+
+  it("says it in place of the old active workspace, and returns to it after", () => {
+    useAppStore.setState({
+      workspaces: [
+        { id: "ws-1", name: "sshtest", connectionCount: 2 },
+        { id: "ws-2", name: "prod", connectionCount: 1 },
+      ],
+      activeWorkspaceName: "sshtest",
+      launchingWorkspaceId: "ws-2",
+    });
+    render();
+    expect(item()).toBeNull();
+    expect(container.querySelector('[data-testid="workspace-status-launching"]')!.textContent).toBe(
+      "Launching “prod”…"
+    );
+    act(() => useAppStore.setState({ launchingWorkspaceId: null }));
+    expect(container.querySelector('[data-testid="workspace-status-launching"]')).toBeNull();
+    expect(item()!.textContent).toBe("sshtest");
   });
 });

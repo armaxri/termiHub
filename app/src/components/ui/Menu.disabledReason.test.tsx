@@ -139,6 +139,21 @@ describe("menu rows off with a reason (#9023)", () => {
     expect(offReasonOf(row)).toBe("Can't start: no hotkeys");
   });
 
+  it("speaks a description that already says the reason only once", () => {
+    render(
+      <MenuItem
+        data-testid="off"
+        disabledReason="Nothing to revert"
+        description="Nothing to revert"
+      >
+        Revert
+      </MenuItem>
+    );
+    const row = q("off")!;
+    expect(row.querySelector(".ui-menu__description")!.getAttribute("aria-hidden")).toBe("true");
+    expect(offReasonOf(row)).toBe("Nothing to revert");
+  });
+
   it("works on an on/off row too", () => {
     const onSelect = vi.fn();
     render(

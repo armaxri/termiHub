@@ -793,8 +793,52 @@ describe("folder copy groups (#9133)", () => {
     await copyPaneEntry("local", dir("/l/site"), "/srv", queued);
     const groups = feedback.seedTransferQueueRow.mock.calls.map(([seed]) => seed.group);
     expect(groups).toHaveLength(2);
-    expect(groups[0]).toEqual({ id: expect.any(String), name: "site", destination: "/srv/site" });
-    expect(groups[1]).toEqual(groups[0]);
+    expect(groups[0]).toMatchObject({ name: "site", destination: "/srv/site" });
+    expect(groups[1].id).toBe(groups[0].id);
+  });
+
+  it("plans the walk beside the copy, so its files carry the planned totals (#9215)", async () => {
+    api.localListDir.mockImplementation(async (path: string) =>
+      path === "/l/site"
+        ? [file("/l/site/a.html"), dir("/l/site/css"), file("/l/site/b.html")]
+        : [file("/l/site/css/c.css")]
+    );
+    await copyPaneEntry("local", dir("/l/site"), "/srv", queued);
+    const groups = feedback.seedTransferQueueRow.mock.calls.map(([seed]) => seed.group);
+    expect(groups).toHaveLength(3);
+    expect(groups[groups.length - 1]).toMatchObject({ totalFiles: 3, totalBytes: 3 });
+  });
+
+  it("never holds the copy back while the plan is still walking (#9215)", async () => {
+    // A slow subfolder keeps the plan from finishing; the copy's first file
+    // starts anyway, counted as before, and the later ones carry the plan.
+    let release: (entries: FileEntry[]) => void = () => undefined;
+    api.localListDir.mockImplementation((path: string) =>
+      path === "/l/site"
+        ? Promise.resolve([file("/l/site/a.html"), dir("/l/site/slow")])
+        : new Promise<FileEntry[]>((resolve) => {
+            release = resolve;
+          })
+    );
+    const copy = copyPaneEntry("local", dir("/l/site"), "/srv", queued);
+    await vi.waitFor(() => expect(feedback.seedTransferQueueRow).toHaveBeenCalledTimes(1));
+    expect(feedback.seedTransferQueueRow.mock.calls[0][0].group.totalFiles).toBeUndefined();
+    release([file("/l/site/slow/b.css")]);
+    await copy;
+    const groups = feedback.seedTransferQueueRow.mock.calls.map(([seed]) => seed.group);
+    expect(groups).toHaveLength(2);
+    expect(groups[1]).toMatchObject({ id: groups[0].id, totalFiles: 2, totalBytes: 2 });
+  });
+
+  it("counts the files it starts when continuing an interrupted copy (#9215)", async () => {
+    api.sessionListFiles.mockImplementation(async (_s: string, path: string) =>
+      path === "/r/site" ? [file("/r/site/a"), file("/r/site/b")] : []
+    );
+    api.localListDir.mockResolvedValue([]);
+    await copyPaneFolder("remote", "/r/site", "/l/site", queued, { continueExisting: true });
+    const groups = feedback.seedTransferQueueRow.mock.calls.map(([seed]) => seed.group);
+    expect(groups.length).toBeGreaterThan(0);
+    expect(groups.every((g) => g.totalFiles === undefined)).toBe(true);
   });
 
   it("gives two folder copies two groups", async () => {

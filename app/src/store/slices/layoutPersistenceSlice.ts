@@ -59,9 +59,19 @@ import { currentConnectionsView } from "@/store/connectionsBridge";
 import { currentSettingsView } from "@/store/settingsBridge";
 import { errorMessage } from "@/utils/errorMessage";
 import { createLayoutCommit } from "./layoutCommit";
-import { emptyRestoreOutcome, isSavedInWorkspace } from "@/utils/workspaceTabKinds";
+import {
+  emptyRestoreOutcome,
+  isSavedInWorkspace,
+  type SkippedRestoreTab,
+} from "@/utils/workspaceTabKinds";
 import type { WorkspaceSaveResult } from "@/components/WorkspaceSidebar/workspaceSaveConfirm";
-import { announceSkippedRestoreTabs, shownGroupIndex } from "../restoredLayout";
+import {
+  announceSkippedRestoreTabs,
+  nothingToLaunchReason,
+  shownGroupIndex,
+} from "../restoredLayout";
+import { announce } from "@/services/announcer";
+import { t, tf } from "@/i18n/catalog";
 import { quoteName } from "@/utils/joinWords";
 import { assessLayoutReplace, type LayoutLoss } from "@/utils/layoutReplaceGuard";
 import { openLayoutKey, workspaceLayoutKey } from "@/utils/workspaceLayoutKey";
@@ -103,8 +113,9 @@ const NO_LOSS: LayoutLoss = { liveCount: 0, runningCount: 0, rows: { sessions: [
 export interface LayoutPersistenceSlice {
   /**
    * The id of the workspace whose launch is currently in flight, or `null` when
-   * none is launching. Used to guard against re-entrant `launchWorkspace` calls
-   * (double-click / repeated Play) and to disable the Launch controls in the UI.
+   * none is launching. Used to refuse re-entrant launches (double-click /
+   * repeated Play) with a toast, to mark the launching row and to say
+   * "Launching …" in the status bar (#9276).
    */
   launchingWorkspaceId: string | null;
 
@@ -254,6 +265,51 @@ export const createLayoutPersistenceSlice: StateCreator<
     const key = openLayoutKey(curLayout(), currentConnectionsView().connections, get().tabColors);
     return key === baseline.key;
   };
+  /** A listed workspace's name, for what a launch says. */
+  const workspaceNameOf = (workspaceId: string): string =>
+    get().workspaces.find((ws) => ws.id === workspaceId)?.name ?? "this workspace";
+  /**
+   * In-flight guard (#1146): launching a workspace awaits several
+   * multi-second phases (credential unlock, agent connects). Without it a
+   * second double-click / Play press starts a concurrent launch, racing the
+   * two `set(...)` calls and orphaning sessions. A launch request (of this or
+   * any other workspace) while one runs is refused, and says so in a toast
+   * (#9276): the launch happens off-screen, so the press would read as lost.
+   * `true` when it was refused.
+   */
+  const refuseWhileLaunching = (workspaceId: string): boolean => {
+    const launching = get().launchingWorkspaceId;
+    if (launching === null) return false;
+    frontendLog("workspace", `launch of ${workspaceId} ignored: a launch is already in flight`);
+    // toast-policy: explains-outcome — the press did nothing, and this says why
+    toast.info(tf("workspace.launching.ignored", { name: quoteName(workspaceNameOf(launching)) }), {
+      id: "workspace-still-launching",
+      description: t("workspace.launching.ignoredDetail"),
+      testId: "workspace-still-launching",
+    });
+    return true;
+  };
+  /**
+   * A launch that opens nothing (#1146, #9277): the toast says why, from the
+   * tabs the build skipped, and offers the workspace's editor, the one place
+   * to fix it.
+   */
+  const announceNothingToLaunch = (
+    definition: { id: string; name: string },
+    skipped: readonly SkippedRestoreTab[]
+  ) => {
+    frontendLog("workspace", `"${definition.name}" produced no launchable tabs`);
+    // toast-policy: explains-outcome — nothing opens, and this says why
+    toast.info(tf("workspace.noTabs.title", { name: quoteName(definition.name) }), {
+      id: "workspace-no-launchable-tabs",
+      description: nothingToLaunchReason(skipped),
+      action: {
+        label: t("workspace.noTabs.edit"),
+        onClick: () => get().openWorkspaceEditorTab(definition.id),
+      },
+      testId: "workspace-no-launchable-tabs",
+    });
+  };
   return {
     // Workspaces — `workspaces` / `activeWorkspaceName` state and the
     // `loadWorkspaces` / `saveWorkspaceToBackend` / `deleteWorkspaceFromBackend`
@@ -267,6 +323,8 @@ export const createLayoutPersistenceSlice: StateCreator<
     setPendingWorkspaceLaunch: (req) => set({ pendingWorkspaceLaunch: req }),
 
     requestLaunchWorkspace: (workspaceId, options) => {
+      // One launch at a time (#9276): a second one says so before any confirm.
+      if (refuseWhileLaunching(workspaceId)) return;
       const revert = options?.revert === true;
       // The open tabs already are this workspace as saved (#9152): show them.
       if (!revert && isOpenAsSaved(workspaceId)) {
@@ -308,8 +366,7 @@ export const createLayoutPersistenceSlice: StateCreator<
           (entry) => entry.tabGroups.length > 0
         );
         if (windows.length === 0) {
-          // toast-policy: explains-outcome — nothing opens, and this says why
-          toast.info(`Workspace ${quoteName(definition.name)} had no launchable tabs`);
+          announceNothingToLaunch(definition, []);
           return;
         }
         for (const entry of windows) {
@@ -331,19 +388,12 @@ export const createLayoutPersistenceSlice: StateCreator<
     },
 
     launchWorkspace: async (workspaceId) => {
-      // In-flight guard (#1146): launching a workspace awaits several
-      // multi-second phases (credential unlock, agent connects). Without this
-      // guard a second double-click / Play press starts a concurrent launch,
-      // racing the two `set(...)` calls and orphaning sessions. Ignore any
-      // re-entrant launch (of this or any other workspace) while one is running.
-      if (get().launchingWorkspaceId !== null) {
-        frontendLog(
-          "workspace",
-          `launchWorkspace(${workspaceId}) ignored: a launch is already in flight`
-        );
-        return;
-      }
+      // The in-flight guard (#1146): one launch at a time.
+      if (refuseWhileLaunching(workspaceId)) return;
       set({ launchingWorkspaceId: workspaceId });
+      // Screen readers hear it start, wherever it came from (#9276); the row's
+      // mark and the status bar show it.
+      announce(tf("workspace.launching", { name: quoteName(workspaceNameOf(workspaceId)) }));
       try {
         const definition = await apiLoadWorkspace(workspaceId);
         const state = get();
@@ -519,9 +569,9 @@ export const createLayoutPersistenceSlice: StateCreator<
             "workspace",
             `launchWorkspace(${workspaceId}): "${definition.name}" produced no launchable tabs`
           );
-          // toast-policy: explains-outcome — nothing opens, and this says why
-          toast.info(`Workspace ${quoteName(definition.name)} had no launchable tabs`);
-          announceSkippedRestoreTabs(outcome.skipped);
+          announceNothingToLaunch(definition, outcome.skipped);
+          // Text lost with a tab still gets its own warning (#8359).
+          announceSkippedRestoreTabs(outcome.skipped.filter((tab) => tab.lostText));
           return;
         }
         // Show the group that was shown when the workspace was saved (#7057).

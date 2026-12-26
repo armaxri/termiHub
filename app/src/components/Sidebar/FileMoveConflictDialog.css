@@ -4,6 +4,12 @@
   margin-top: var(--spacing-md);
 }
 
+/* A replace that can only write the file in place says so (#9214). */
+.file-move-conflict__in-place {
+  margin: var(--spacing-md) 0 0;
+  color: var(--color-warning);
+}
+
 /* The existing and the new copy's size and date (#6621), under the message. */
 .file-conflict-details {
   display: grid;
