@@ -7,8 +7,11 @@ import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { MonitoringSettingsFields } from "./MonitoringSettingsFields";
 import { settingAnchor } from "./settingsAnchors";
 
-/** One line: what the toggle does, for which connections (#5930: not only the agent). */
-export const POWER_MONITORING_HINT = "Monitor CPU, memory and power events for SSH connections.";
+/**
+ * One line: what the toggle does, for which connections (#5930: not only the
+ * agent). It names only what is collected (#9209: no power events).
+ */
+export const POWER_MONITORING_HINT = "Show CPU, memory, disk and network for SSH connections.";
 
 /**
  * What turning it off really does (#5930, `updateSettings` in settingsSlice): the
@@ -16,7 +19,7 @@ export const POWER_MONITORING_HINT = "Monitor CPU, memory and power events for S
  * its terminal stay connected, so no confirmation is needed.
  */
 export const POWER_MONITORING_HELP =
-  "Turning it off stops the CPU and memory monitor of open sessions that use this default. The sessions stay connected.";
+  "Turning it off stops the host monitor of open sessions that use this default. The sessions stay connected.";
 
 /**
  * The Monitoring settings category (#5775): host metrics for SSH agent sessions

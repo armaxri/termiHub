@@ -26,6 +26,11 @@ import { DEFAULT_TERMINAL_BELL } from "@/components/Terminal/terminalBell";
 import { DEFAULT_NEW_TERMINAL_START_FOLDER } from "@/utils/defaultShellConfig";
 import { DEFAULT_STATUS_BAR_METRICS } from "@/components/StatusBar/statusBarMetrics";
 import {
+  DEFAULT_MONITORING_CRITICAL_PERCENT,
+  DEFAULT_MONITORING_WARN_PERCENT,
+} from "@/components/StatusBar/monitoringSeverity";
+import { DEFAULT_MONITORING_INTERVAL_MS } from "@/types/monitoring";
+import {
   DEFAULT_HIGHLIGHTING_ENABLED,
   defaultHighlightingConfig,
 } from "@/services/syntaxHighlightingConfig";
@@ -293,6 +298,13 @@ export const SETTING_DEFAULT_RULES = {
   powerMonitoring: valueRule("powerMonitoringEnabled", true),
   monitorLocalShells: valueRule("monitorLocalShells", false),
   statusBarMetrics: { isDefault: statusBarMetricsAtDefault, reset: unsetKeys("statusBarMetrics") },
+  monitoringWarnPercent: valueRule("monitoringWarnPercent", DEFAULT_MONITORING_WARN_PERCENT),
+  monitoringCriticalPercent: valueRule(
+    "monitoringCriticalPercent",
+    DEFAULT_MONITORING_CRITICAL_PERCENT
+  ),
+  monitoringIntervalMs: valueRule("monitoringIntervalMs", DEFAULT_MONITORING_INTERVAL_MS),
+  monitoringHostAlerts: valueRule("monitoringHostAlerts", true),
   // Updates
   // No document reset: the backend keeps its own copy of the switch.
   updateAutoCheck: {
