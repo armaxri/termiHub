@@ -33,12 +33,13 @@ export interface TransferControlsProps {
    */
   retryDescribedBy?: string;
   /**
-   * The row says "Retry won't help" (#8474, the rule of #6522): Retry is not
-   * the row's first action then. It follows Remove and reads "Retry anyway",
-   * the way "Retry failed" leaves such a row out (#8393). It stays, since the
-   * user may have fixed the cause.
+   * Why Retry cannot help a failed row, or `null` (#8961, the rule of #6522):
+   * the row's "Retry won't help" hint. Retry then stays in its place but is
+   * unavailable (`aria-disabled`) with this reason as its tooltip, so Retry and
+   * Remove sit in the same spots on every failed row. It is not `disabled`, so
+   * it stays focusable and its tooltip shows on keyboard focus too.
    */
-  retryWontHelp?: boolean;
+  retryUnavailableReason?: string | null;
   /**
    * The transfer writes its remote file in place (#7299): the server cannot
    * replace it in one step, so Cancel warns that the file may be left partial.
@@ -55,7 +56,9 @@ const ICON = ICON_SIZE.sm;
  * - `paused`    → Resume, Cancel
  * - `queued`    → Cancel
  * - `completed` → Reveal in Finder (a download with a known destination), Remove
- * - `failed` / `cancelled` → Retry, Remove
+ * - `failed` / `cancelled` → Retry, Remove — always in that order (#8961); a
+ *   failed row whose Retry cannot help shows Retry unavailable, with the reason
+ *   as its tooltip, rather than moving it
  *
  * Cancel draws the stop square (`MEANING_ICONS.stop`, #8316): cancelling a
  * transfer stops it, and the `X` means Close or Dismiss elsewhere.
@@ -89,25 +92,11 @@ export const TransferControls = memo(function TransferControls({
   onReveal,
   revealLabel = "Show in folder",
   retryDescribedBy,
-  retryWontHelp = false,
+  retryUnavailableReason = null,
   inPlace = false,
 }: TransferControlsProps) {
   const canRetry = state === "failed" || state === "cancelled";
-  const demoteRetry = retryWontHelp && state === "failed";
-  const retry = canRetry && (
-    <Tooltip content={demoteRetry ? "Retry anyway" : "Retry"} side="top">
-      <Button
-        iconOnly
-        variant="ghost"
-        size="sm"
-        aria-label={demoteRetry ? "Retry transfer anyway" : "Retry transfer"}
-        aria-describedby={retryDescribedBy}
-        data-testid="transfer-retry"
-        icon={<MEANING_ICONS.retry size={ICON} />}
-        onClick={onRetry}
-      />
-    </Tooltip>
-  );
+  const retryUnavailable = state === "failed" && !!retryUnavailableReason;
   return (
     <span className="transfer-row__actions">
       {state === "active" && (
@@ -138,7 +127,23 @@ export const TransferControls = memo(function TransferControls({
         </Tooltip>
       )}
 
-      {!demoteRetry && retry}
+      {canRetry && (
+        <Tooltip content={retryUnavailable ? retryUnavailableReason : "Retry"} side="top">
+          <Button
+            iconOnly
+            variant="ghost"
+            size="sm"
+            aria-label="Retry transfer"
+            // Unavailable but still focusable and hoverable, so its tooltip can
+            // say why; the row's reason and hint describe it (#8961).
+            aria-describedby={retryDescribedBy}
+            aria-disabled={retryUnavailable || undefined}
+            data-testid="transfer-retry"
+            icon={<MEANING_ICONS.retry size={ICON} />}
+            onClick={retryUnavailable ? undefined : onRetry}
+          />
+        </Tooltip>
+      )}
 
       {(state === "active" || state === "paused" || state === "queued") && (
         <Tooltip content={inPlace ? t("transfer.cancel.inPlace.tooltip") : "Cancel"} side="top">
@@ -181,8 +186,6 @@ export const TransferControls = memo(function TransferControls({
           />
         </Tooltip>
       )}
-
-      {demoteRetry && retry}
     </span>
   );
 });

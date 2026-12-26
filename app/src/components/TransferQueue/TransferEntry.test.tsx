@@ -280,25 +280,40 @@ describe("TransferEntryRow", () => {
     expect(bar.classList.contains("ui-progress--warning")).toBe(true);
   });
 
-  // #8474: a row that says Retry won't help has no first-place Retry.
-  it("puts Retry after Remove, as 'Retry anyway', when Retry won't help", () => {
+  // #8961: Retry and Remove sit in the same spots on every failed row; a Retry
+  // that cannot help stays first but unavailable, with the reason as its tooltip.
+  const actionOrder = () =>
+    Array.from(container.querySelectorAll(".transfer-row__actions button")).map((b) =>
+      b.getAttribute("data-testid")
+    );
+
+  it("keeps Retry before Remove whether or not a retry may help", () => {
+    render(entry({ state: "failed", error: "Connection reset by peer", speedBytesPerSec: null }));
+    const retryable = actionOrder();
     render(entry({ state: "failed", error: "Permission denied", speedBytesPerSec: null }));
-    const actions = Array.from(container.querySelectorAll(".transfer-row__actions button"));
-    expect(actions.map((b) => b.getAttribute("data-testid"))).toEqual([
-      "transfer-remove",
-      "transfer-retry",
-    ]);
-    expect(query("transfer-retry")?.getAttribute("aria-label")).toBe("Retry transfer anyway");
+    const permanent = actionOrder();
+    expect(retryable).toEqual(["transfer-retry", "transfer-remove"]);
+    expect(permanent).toEqual(retryable);
   });
 
-  it("keeps Retry first on a failure a retry may fix", () => {
+  it("shows an unhelpful Retry unavailable, described by the reason", () => {
+    render(entry({ state: "failed", error: "Permission denied", speedBytesPerSec: null }));
+    const retry = query("transfer-retry")!;
+    expect(retry.getAttribute("aria-label")).toBe("Retry transfer");
+    expect(retry.getAttribute("aria-disabled")).toBe("true");
+    expect(retry.hasAttribute("disabled")).toBe(false);
+    const described = (retry.getAttribute("aria-describedby") ?? "")
+      .split(" ")
+      .map((id) => document.getElementById(id)?.textContent ?? "")
+      .join(" ");
+    expect(described).toContain("Retry won't help until the permissions allow it.");
+  });
+
+  it("keeps a Retry that may help available", () => {
     render(entry({ state: "failed", error: "Connection reset by peer", speedBytesPerSec: null }));
-    const actions = Array.from(container.querySelectorAll(".transfer-row__actions button"));
-    expect(actions.map((b) => b.getAttribute("data-testid"))).toEqual([
-      "transfer-retry",
-      "transfer-remove",
-    ]);
-    expect(query("transfer-retry")?.getAttribute("aria-label")).toBe("Retry transfer");
+    const retry = query("transfer-retry")!;
+    expect(retry.getAttribute("aria-label")).toBe("Retry transfer");
+    expect(retry.hasAttribute("aria-disabled")).toBe(false);
   });
 
   it("active state shows Pause + Cancel", () => {
