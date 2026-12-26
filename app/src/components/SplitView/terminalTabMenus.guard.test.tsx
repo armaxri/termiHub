@@ -63,6 +63,9 @@ import { StripTab, type StripTabActions } from "@/components/Terminal/StripTab";
 import { STRIP_ONLY_TAB_ITEMS } from "@/components/Terminal/terminalTabMenuItems";
 import type { TerminalTab } from "@/types/terminal";
 import { TerminalContextMenu } from "./TerminalContextMenu";
+import { TerminalTabMenuSection } from "./TerminalTabMenuSection";
+import { ZoomOverlay } from "./ZoomOverlay";
+import { useAppStore } from "@/store/appStore";
 
 const SSH = {
   type: "ssh",
@@ -70,13 +73,16 @@ const SSH = {
 } as TerminalTab["config"];
 const LOCAL = { type: "local", config: {} } as TerminalTab["config"];
 
-function makeTab(config: TerminalTab["config"] = SSH): TerminalTab {
+function makeTab(
+  config: TerminalTab["config"] = SSH,
+  contentType: TerminalTab["contentType"] = "terminal"
+): TerminalTab {
   return {
     id: "t1",
     sessionId: "sess-1",
     title: "server",
     connectionType: config.type,
-    contentType: "terminal",
+    contentType,
     config,
     panelId: "panel-1",
     isActive: true,
@@ -146,7 +152,7 @@ function tabItems(): Array<{ id: string; label: string; key: string | null }> {
 }
 
 function openTabMenu(state: { liveSession: boolean; sessionAction: SessionMenuAction | null }) {
-  const tab = makeTab(currentConfig);
+  const tab = makeTab(currentConfig, currentKind);
   mount(
     <StripTab
       tab={tab}
@@ -199,11 +205,44 @@ function openTerminalMenu() {
   return tabItems();
 }
 
+/**
+ * The maximized view's title menu (#9032), built the way SplitView builds it:
+ * the overlay's `menu` is the shared tab section of the zoomed tab.
+ */
+function openMaximizedTitleMenu() {
+  const tab = makeTab(currentConfig, currentKind);
+  act(() => useAppStore.setState({ zoomedTabId: tab.id }));
+  mount(
+    <ZoomOverlay
+      title={tab.title}
+      icon={null}
+      onClose={vi.fn()}
+      menu={
+        <TerminalTabMenuSection
+          tab={tab}
+          horizontalScrolling={false}
+          onToggleHorizontalScrolling={vi.fn()}
+          onRename={vi.fn()}
+          onSetColor={vi.fn()}
+          onClose={vi.fn()}
+        />
+      }
+    >
+      <div />
+    </ZoomOverlay>
+  );
+  contextMenu(q("zoom-overlay-title")!);
+  return tabItems();
+}
+
 let currentConfig: TerminalTab["config"] = SSH;
+let currentKind: TerminalTab["contentType"] = "terminal";
 
 beforeEach(() => {
   vi.clearAllMocks();
   currentConfig = SSH;
+  currentKind = "terminal";
+  useAppStore.setState({ zoomedTabId: null });
   menuState.sessionAction = null;
   menuState.liveSession = true;
   menuState.automationRunning = false;
@@ -260,6 +299,46 @@ describe("one item list for both terminal-tab menus (#7928)", () => {
     expect(q("tab-context-session-action")!.textContent?.trim()).toBe("Restart");
     act(() => q("tab-context-session-action")!.click());
     expect(runSessionMenuAction).toHaveBeenCalledWith("t1", "restart");
+  });
+
+  it.each([
+    ...STATES.map((state) => ({ ...state, kind: "terminal" as const })),
+    {
+      name: "settings tab",
+      config: LOCAL,
+      liveSession: false,
+      sessionAction: null,
+      kind: "settings",
+    },
+    { name: "editor tab", config: LOCAL, liveSession: false, sessionAction: null, kind: "editor" },
+  ] as const)(
+    "$name: the maximized title menu shows the tab menu's items, minus the strip-only ones (#9032)",
+    ({ config, liveSession, sessionAction, kind }) => {
+      currentConfig = config;
+      currentKind = kind;
+      menuState.liveSession = liveSession;
+      menuState.sessionAction = sessionAction;
+      const fromTab = openTabMenu({ liveSession, sessionAction })
+        .filter((item) => !STRIP_ONLY_TAB_ITEMS.includes(item.id))
+        // The maximized tab's item restores the panel; same key, other word.
+        .map((item) =>
+          item.id === "tab-context-maximize" ? { ...item, label: "Restore panel" } : item
+        );
+      const fromTitle = openMaximizedTitleMenu();
+      expect(fromTitle).toEqual(fromTab);
+      const ids = fromTitle.map((item) => item.id);
+      expect(ids).toContain("tab-context-maximize");
+      expect(ids).toContain("tab-context-close");
+      expect(fromTitle.find((item) => item.id === "tab-context-maximize")?.key).toBeTruthy();
+      expect(fromTitle.find((item) => item.id === "tab-context-close")?.key).toBeTruthy();
+    }
+  );
+
+  it("the maximized title menu is the shared tab section, not a hand-built list (#9032)", () => {
+    const src = readFileSync(resolve(__dirname, "./SplitView.tsx"), "utf8");
+    const menu = src.slice(src.indexOf("<ZoomOverlay"), src.indexOf("<PanelErrorBoundary"));
+    expect(menu).toContain("<TerminalTabMenuSection");
+    expect(src).not.toContain("zoom-context-");
   });
 
   it("neither menu hand-builds the tab items", () => {

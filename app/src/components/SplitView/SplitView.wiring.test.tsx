@@ -570,38 +570,40 @@ describe("SplitView zoomed tab menu and dialogs (#5171)", () => {
   it("save / copy / clear act on the zoomed terminal", async () => {
     await zoom("t1");
     await openTitleMenu();
-    await clickItem("zoom-context-save");
+    await clickItem("tab-context-output");
+    await clickItem("tab-context-save");
     expect(registry.saveTerminalToFile).toHaveBeenCalledWith("t1");
 
     await openTitleMenu();
-    await clickItem("zoom-context-copy");
+    await clickItem("tab-context-output");
+    await clickItem("tab-context-copy");
     expect(registry.copyTerminalToClipboard).toHaveBeenCalledWith("t1");
 
     await openTitleMenu();
-    await clickItem("zoom-context-clear");
+    await clickItem("tab-context-clear");
     expect(registry.clearTerminal).toHaveBeenCalledWith("t1");
 
     await openTitleMenu();
-    await clickItem("zoom-context-reset");
+    await clickItem("tab-context-reset");
     expect(registry.resetTerminal).toHaveBeenCalledWith("t1");
   });
 
   it("toggles horizontal scrolling from the stored value", async () => {
     await zoom("t1");
     await openTitleMenu();
-    await clickItem("zoom-context-horizontal-scroll");
+    await clickItem("tab-context-horizontal-scroll");
     expect(ops.setTabHorizontalScrolling).toHaveBeenCalledWith("t1", true);
 
     act(() => useAppStore.setState({ tabHorizontalScrolling: { t1: true } }));
     await openTitleMenu();
-    await clickItem("zoom-context-horizontal-scroll");
+    await clickItem("tab-context-horizontal-scroll");
     expect(ops.setTabHorizontalScrolling).toHaveBeenLastCalledWith("t1", false);
   });
 
   it("rename round-trips through the dialog", async () => {
     await zoom("t1");
     await openTitleMenu();
-    await clickItem("zoom-context-rename");
+    await clickItem("tab-context-rename");
 
     const input = q("rename-dialog-input") as HTMLInputElement;
     expect(input.value).toBe("Title t1");
@@ -619,7 +621,7 @@ describe("SplitView zoomed tab menu and dialogs (#5171)", () => {
   it("rename cancel closes without renaming", async () => {
     await zoom("t1");
     await openTitleMenu();
-    await clickItem("zoom-context-rename");
+    await clickItem("tab-context-rename");
     await clickItem("rename-dialog-cancel");
     expect(ops.renameTabByUser).not.toHaveBeenCalled();
     expect(q("rename-dialog-input")).toBeNull();
@@ -628,7 +630,7 @@ describe("SplitView zoomed tab menu and dialogs (#5171)", () => {
   it("set colour applies the picked swatch, and clear removes it", async () => {
     await zoom("t1");
     await openTitleMenu();
-    await clickItem("zoom-context-set-color");
+    await clickItem("tab-context-set-color");
 
     const swatch = document.querySelector<HTMLElement>('[data-testid^="color-picker-swatch-"]');
     expect(swatch).not.toBeNull();
@@ -639,17 +641,27 @@ describe("SplitView zoomed tab menu and dialogs (#5171)", () => {
     expect(q("color-picker-apply")).toBeNull();
 
     await openTitleMenu();
-    await clickItem("zoom-context-set-color");
+    await clickItem("tab-context-set-color");
     await clickItem("color-picker-clear");
     expect(ops.setTabColor).toHaveBeenLastCalledWith("t1", null);
   });
 
-  it("a non-terminal zoomed tab offers only Set color", async () => {
+  it("a non-terminal zoomed tab gets the shared tab-management items (#9032)", async () => {
     await zoom("s1", leaf("left", [tab("s1", "left", "settings")]));
     await openTitleMenu();
-    expect(q("zoom-context-set-color")).not.toBeNull();
-    expect(q("zoom-context-rename")).toBeNull();
-    expect(q("zoom-context-clear")).toBeNull();
+    for (const id of ["rename", "pin", "maximize", "set-color", "close"]) {
+      expect(q(`tab-context-${id}`), id).not.toBeNull();
+    }
+    expect(q("tab-context-maximize")!.textContent).toContain("Restore panel");
+    expect(q("tab-context-clear")).toBeNull();
+    expect(q("tab-context-output")).toBeNull();
+  });
+
+  it("Restore panel in the title menu clears the zoom (#9032)", async () => {
+    await zoom("t1");
+    await openTitleMenu();
+    await clickItem("tab-context-maximize");
+    expect(useAppStore.getState().zoomedTabId).toBeNull();
   });
 
   it("the zoomed terminal's right-click menu opens the same rename dialog", async () => {

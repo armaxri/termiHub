@@ -6,6 +6,8 @@ import {
   runSessionMenuAction,
   useTerminalTabMenuState,
 } from "@/components/Terminal/useTerminalTabMenuState";
+import { stopSessionLogging } from "@/components/Terminal/sessionLoggingActions";
+import { useSessionLoggingStore } from "@/store/sessionLoggingState";
 import type { TerminalTab } from "@/types/terminal";
 import { isPinned } from "@/utils/pinnedTabs";
 import { terminalTextSizeMenuActions } from "@/services/terminalTextSize";
@@ -22,8 +24,12 @@ export interface TerminalTabMenuSectionProps {
 }
 
 /**
- * The tab items of the in-terminal context menu (#7928): the tab's own item
- * list, the one its tab-strip menu renders, minus what only the strip can do.
+ * The tab items of a menu outside the tab strip (#7928): the tab's own item
+ * list, the one its tab-strip menu renders, minus what only the strip can do
+ * (`STRIP_ONLY_TAB_ITEMS`). The in-terminal context menu and the maximized
+ * view's title menu (#9032) both render it. A tab that is not a terminal gets
+ * the shared tab-management items its strip menu gives it (Rename, Pin,
+ * Maximize / Restore panel, Set color…, Close tab), without the terminal's own.
  * Rendered inside the open menu, so it reads the session state only then.
  */
 export function TerminalTabMenuSection({
@@ -46,29 +52,39 @@ export function TerminalTabMenuSection({
   const maximized = useAppStore((s) => s.zoomedTabId === tab.id);
   const disconnectTerminal = useAppStore((s) => s.disconnectTerminal);
   const textSizeOverride = useAppStore((s) => s.tabTextSize[tab.id]);
+  const logging = useSessionLoggingStore(
+    (s) => tab.sessionId != null && s.sessions.has(tab.sessionId)
+  );
   const { sessionAction, liveSession, automationRunning } = useTerminalTabMenuState(tab);
   const pinned = isPinned(tab);
+  const isTerminal = tab.contentType === "terminal";
   const entries = terminalTabMenuItems({
     config: tab.config,
-    sessionAction,
+    sessionAction: isTerminal ? sessionAction : null,
     onSessionAction: (action) => runSessionMenuAction(tab.id, action),
     onRename,
     onPin: () => setTabPinned(tab.id, !pinned),
     pinned,
-    onRunAutomation: automationRunning
-      ? undefined
-      : () => runAutomationIntoTab(tab.id, tab.panelId),
-    onEndSession: liveSession ? () => disconnectTerminal(tab.id) : undefined,
+    onStopLogging:
+      logging && tab.sessionId ? () => void stopSessionLogging(tab.sessionId!) : undefined,
     onToggleMaximize: () => toggleZoomTab(tab.id, tab.panelId),
     maximized,
-    onSave: () => saveTerminalToFile(tab.id),
-    onOpenInEditor: () => openTerminalInEditor(tab.id, tab.title),
-    onCopyAll: () => copyTerminalToClipboard(tab.id),
-    onClear: () => clearTerminal(tab.id),
-    onReset: () => resetTerminal(tab.id),
-    ...terminalTextSizeMenuActions(tab.id, textSizeOverride),
-    horizontalScrolling,
-    onToggleHorizontalScrolling,
+    ...(isTerminal
+      ? {
+          onRunAutomation: automationRunning
+            ? undefined
+            : () => runAutomationIntoTab(tab.id, tab.panelId),
+          onEndSession: liveSession ? () => disconnectTerminal(tab.id) : undefined,
+          onSave: () => saveTerminalToFile(tab.id),
+          onOpenInEditor: () => openTerminalInEditor(tab.id, tab.title),
+          onCopyAll: () => copyTerminalToClipboard(tab.id),
+          onClear: () => clearTerminal(tab.id),
+          onReset: () => resetTerminal(tab.id),
+          ...terminalTextSizeMenuActions(tab.id, textSizeOverride),
+          horizontalScrolling,
+          onToggleHorizontalScrolling,
+        }
+      : {}),
     onSetColor,
     onClose,
   });
