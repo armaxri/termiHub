@@ -25,6 +25,7 @@ import type { EmbeddedServerConfig, ServerStatus } from "@/types/embeddedServer"
 import type { TunnelConfig, TunnelStatus } from "@/types/tunnel";
 import { ServicesSidebar } from "./ServicesSidebar";
 import { useServicesView } from "./servicesView";
+import { useSidebarSections } from "@/components/Sidebar/sidebarSections";
 import { chooseInRowMore, openRowMore, rowMark, rowTip } from "@/test/sharedRow";
 
 const EDGE = { kind: "agent", agentId: "edge" } as const;
@@ -129,6 +130,7 @@ beforeEach(() => {
     openServerEditorTab,
   });
   useServicesView.setState(useServicesView.getInitialState());
+  useSidebarSections.setState({ choices: {} });
   seedAgentsRegion({ remoteAgents: [{ id: "edge", name: "Edge box", config: {} } as never] });
 });
 afterEach(() => {
@@ -447,42 +449,55 @@ describe("an offline agent", () => {
       [tunnel("b", { host: EDGE }), "waiting", { ...AWAY, error: "Starts until 14:32." }],
     ]);
     await render();
-    expect(shown()).toEqual(["service-agent-edge", "tunnel-item-a", "tunnel-item-b"]);
+    // Inside its group, not above it (#9279).
+    expect(shown()).toEqual([
+      "service-group-tunnels",
+      "service-agent-tunnel-edge",
+      "tunnel-item-a",
+      "tunnel-item-b",
+    ]);
     // The shared tree row (#8147): its name and the one "Offline" mark; the
     // count and what its services do are its tooltip.
-    expect(q("service-agent-edge")?.textContent).toBe("Edge boxOffline");
-    expect(q("service-agent-edge")?.closest(".tree-list-row")).not.toBeNull();
-    expect(rowMark("service-agent-edge")).toBe("Offline · 2 services");
-    expect(rowTip("service-agent-edge")).toEqual([
+    expect(q("service-agent-tunnel-edge")?.textContent).toBe("Edge boxOffline");
+    expect(q("service-agent-tunnel-edge")?.closest(".tree-list-row")).not.toBeNull();
+    expect(rowMark("service-agent-tunnel-edge")).toBe("Offline · 2 services");
+    expect(rowTip("service-agent-tunnel-edge")).toEqual([
       "Offline · 2 services",
       "Services on this agent may still be running; termiHub cannot check until it connects.",
       "Start when it connects: 1 tunnel",
       "May still run there: 1 tunnel",
     ]);
-    expect(q("service-agent-edge")?.getAttribute("aria-level")).toBe("1");
+    expect(q("service-agent-tunnel-edge")?.getAttribute("aria-level")).toBe("2");
     // The icon and size of the same agent in Connections (#8163).
-    const icon = q("service-agent-edge")!.querySelector("svg")!;
+    // It opens and closes as an agent in Connections does: the tree's chevron first.
+    const [chevron, icon] = Array.from(q("service-agent-tunnel-edge")!.querySelectorAll("svg"));
+    expect(chevron.getAttribute("class")).toContain("connection-tree__chevron");
+    expect(q("service-agent-tunnel-edge")?.getAttribute("aria-expanded")).toBe("true");
     expect(icon.getAttribute("class")).toContain("lucide-server");
     expect(icon.getAttribute("width")).toBe(String(ICON_SIZE.sm));
-    // The line says "Offline" once: the offline row under it shows no mark of
-    // its own; the waiting one, whose state differs, keeps its own (#8163).
-    expect(q("tunnel-item-a")!.querySelector(".tree-row-mark")).toBeNull();
+    // Every row says its state (#9279): the offline one "Offline", as a lone
+    // offline row does, with why in its accessible name; the waiting one its own.
+    expect(q("tunnel-item-a")!.querySelector(".tree-row-mark")?.textContent).toBe("Offline");
+    expect(q("tunnel-item-a")?.getAttribute("aria-label")).toBe("Tunnel a, Offline");
+    expect(rowMark("tunnel-item-a")).toMatch(/^Offline · /);
     expect(q("tunnel-item-b")!.querySelector(".tree-row-mark")?.textContent).toBe("Waiting");
     // Connect agent is its hover action, as Connect is on a connection.
-    expect(q("service-agent-connect-edge")?.classList).toContain("connection-tree__connect");
+    expect(q("service-agent-connect-tunnel-edge")?.classList).toContain("connection-tree__connect");
     for (const id of ["a", "b"]) {
       expect(q(`tunnel-machine-${id}`)).toBeNull();
-      expect(q(`tunnel-connect-agent-${id}`)).toBeNull();
-      expect(q(`tunnel-item-${id}`)?.getAttribute("aria-level")).toBe("2");
+      // A level below the agent's line.
+      expect(q(`tunnel-item-${id}`)?.getAttribute("aria-level")).toBe("3");
     }
-    // What is only the row's own stays on it.
-    expect(q("tunnel-reason-a")).toBeNull();
+    // Why it cannot be reached is its own mark's (#9279), and Connect agent its fix.
+    expect(q("tunnel-reason-a")).not.toBeNull();
     expect(rowMark("tunnel-item-b")).toContain("Starts until 14:32.");
-    await click("service-agent-connect-edge");
+    await click("service-agent-connect-tunnel-edge");
     expect(connectAgent.mock.calls[0]).toEqual([
       expect.objectContaining({ id: "edge" }),
       expect.anything(),
     ]);
+    await openRowMore("tunnel-more-a");
+    expect(q("tunnel-connect-agent-a")).not.toBeNull();
   });
 
   it("counts every row under its line, the ones it did not answer for too (#6778)", async () => {
@@ -499,14 +514,17 @@ describe("an offline agent", () => {
     ]);
     await render();
     expect(shown()).toEqual([
-      "service-agent-edge",
+      "service-group-tunnels",
+      "service-agent-tunnel-edge",
       "tunnel-item-a",
       "tunnel-item-b",
       "tunnel-item-c",
     ]);
-    expect(rowMark("service-agent-edge")).toBe("Offline · 3 services");
-    // One reason for all of them, said by the line: none asks to check again.
-    expect(q("tunnel-reason-c")).toBeNull();
+    expect(rowMark("service-agent-tunnel-edge")).toBe("Offline · 3 services");
+    // Each says "Offline" and why (#9279); none asks to check again.
+    for (const id of ["a", "b", "c"]) {
+      expect(rowMark(`tunnel-item-${id}`)).toMatch(/^Offline · \S/);
+    }
     expect(q("tunnel-check-again-c")).toBeNull();
   });
 
@@ -520,13 +538,16 @@ describe("an offline agent", () => {
       [[server("s", { host: EDGE }), "waiting", waits]]
     );
     await render();
-    expect(rowTip("service-agent-edge")[1]).toBe("Its services start when it connects.");
+    expect(rowTip("service-agent-tunnel-edge")[1]).toBe("Its services start when it connects.");
     // The row says only what it waits for and until when (#6888).
     expect(rowMark("tunnel-item-a")).toBe("Waiting for agent · until 02:28");
-    // Which ones, by kind, are in the line's tooltip; a keyboard user hears
-    // them as the row's description (#7916, #8147).
-    expect(rowTip("service-agent-edge").slice(2)).toEqual([
-      "Start when it connects: 1 tunnel and 1 file server",
+    // Which ones are in the line's tooltip; a keyboard user hears them as the
+    // row's description (#7916, #8147). Its line in each group says its own (#9279).
+    expect(rowTip("service-agent-tunnel-edge").slice(2)).toEqual([
+      "Start when it connects: 1 tunnel",
+    ]);
+    expect(rowTip("service-agent-fileServer-edge").slice(2)).toEqual([
+      "Start when it connects: 1 file server",
     ]);
   });
 
@@ -540,7 +561,7 @@ describe("an offline agent", () => {
       [tunnel("b", { host: EDGE }), "notReachable", AWAY],
     ]);
     await render();
-    expect(rowTip("service-agent-edge").slice(2)).toEqual([
+    expect(rowTip("service-agent-tunnel-edge").slice(2)).toEqual([
       "Start when it connects: 1 tunnel",
       "May still run there: 1 tunnel",
     ]);
@@ -571,17 +592,23 @@ describe("an offline agent", () => {
       ]
     );
     await render();
-    expect(shown()).toEqual(["service-agent-edge", "server-item-s", "server-item-t"]);
-    expect(rowMark("service-agent-edge")).toBe("Offline · 2 services");
+    expect(shown()).toEqual([
+      "service-group-file-servers",
+      "service-agent-fileServer-edge",
+      "server-item-s",
+      "server-item-t",
+    ]);
+    expect(rowMark("service-agent-fileServer-edge")).toBe("Offline · 2 services");
     expect(q("server-machine-s")).toBeNull();
-    expect(q("server-reason-s")).toBeNull();
-    act(() => q("service-agent-edge")!.focus());
-    key(q("service-agent-edge")!, "Enter");
+    // Its row says why, as a lone offline one (#9279).
+    expect(q("server-reason-s")).not.toBeNull();
+    act(() => q("service-agent-fileServer-edge")!.focus());
+    key(q("service-agent-fileServer-edge")!, "Enter");
     await flushAsync();
     expect(connectAgent).toHaveBeenCalledOnce();
   });
 
-  it("has the services of both kinds under its line, without the part that runs here", async () => {
+  it("stands in each group it has services in, without the part that runs here", async () => {
     seed(
       [
         [tunnel("a", { host: EDGE }), "notReachable", AWAY],
@@ -591,21 +618,27 @@ describe("an offline agent", () => {
       [[server("s", { host: EDGE }), "notReachable", AWAY]]
     );
     await render();
+    // The two groups in their fixed order, the agent's line inside each, after
+    // the group's own services (#9279).
     expect(shown()).toEqual([
-      "service-agent-edge",
-      "tunnel-item-a",
-      "tunnel-item-hop",
-      "server-item-s",
       "service-group-tunnels",
       "tunnel-item-here",
+      "service-agent-tunnel-edge",
+      "tunnel-item-a",
+      "tunnel-item-hop",
+      "service-group-file-servers",
+      "service-agent-fileServer-edge",
+      "server-item-s",
     ]);
     // The part that runs here is not counted on the agent's line.
-    expect(rowMark("service-agent-edge")).toBe("Offline · 2 services");
-    expect(rowTip("service-agent-edge")[1]).toBe(
+    expect(rowMark("service-agent-tunnel-edge")).toBe("Offline · 1 service");
+    expect(rowMark("service-agent-fileServer-edge")).toBe("Offline · 1 service");
+    expect(rowTip("service-agent-tunnel-edge")[1]).toBe(
       "Services on this agent may still be running; termiHub cannot check until it connects."
     );
-    expect(q("service-group-tunnels")?.textContent).toContain("1 of 1 running");
-    expect(q("tunnel-item-hop")?.getAttribute("aria-level")).toBe("3");
+    // The group's line counts the agent's services in it too.
+    expect(q("service-group-tunnels")?.textContent).toContain("1 offline");
+    expect(q("tunnel-item-hop")?.getAttribute("aria-level")).toBe("4");
   });
 
   it("says once what a stop that waits for it will do, and takes them all back", async () => {
@@ -620,9 +653,9 @@ describe("an offline agent", () => {
     const keepTunnelRunning = vi.fn(() => Promise.resolve());
     useAppStore.setState({ keepTunnelRunning });
     await render();
-    expect(rowTip("service-agent-edge")[1]).toBe("Its services stop when it connects.");
+    expect(rowTip("service-agent-tunnel-edge")[1]).toBe("Its services stop when it connects.");
     // Keep all running is the line's menu's, after Connect agent (#8147).
-    expect(await openRowMore("service-agent-more-edge")).toEqual([
+    expect(await openRowMore("service-agent-more-tunnel-edge")).toEqual([
       expect.stringMatching(/^Connect agent/),
       "Keep all running",
     ]);
@@ -631,8 +664,14 @@ describe("an offline agent", () => {
     // Nothing happens until its agent is back: "Pending", not a spinner (#8414).
     expect(rowMark("tunnel-item-a")).toMatch(/^Pending · Stops it when the agent connects/);
     expect((await openRowMore("tunnel-more-a"))[0]).toBe("Keep running");
-    await chooseInRowMore("service-agent-more-edge", "service-agent-keep-edge");
+    // Its line in each group takes back what is in that group (#9279).
+    await chooseInRowMore("service-agent-more-tunnel-edge", "service-agent-keep-tunnel-edge");
     expect(keepTunnelRunning.mock.calls).toEqual([["a"], ["b"]]);
+    expect(keepEmbeddedServerRunning).not.toHaveBeenCalled();
+    await chooseInRowMore(
+      "service-agent-more-fileServer-edge",
+      "service-agent-keep-fileServer-edge"
+    );
     expect(keepEmbeddedServerRunning).toHaveBeenCalledWith("s");
   });
 
@@ -642,10 +681,56 @@ describe("an offline agent", () => {
       [tunnel("b", { host: EDGE }), "notReachable", AWAY],
     ]);
     await render();
-    expect(await openRowMore("service-agent-more-edge")).toEqual([
+    expect(await openRowMore("service-agent-more-tunnel-edge")).toEqual([
       expect.stringMatching(/^Connect agent/),
     ]);
-    expect(rowTip("service-agent-edge")[1]).toContain("may still be running");
+    expect(rowTip("service-agent-tunnel-edge")[1]).toContain("may still be running");
+  });
+
+  it("opens and closes as a group does, in both groups at once, and stays so (#9279)", async () => {
+    seed(
+      [
+        [tunnel("a", { host: EDGE }), "notReachable", AWAY],
+        [tunnel("b", { host: EDGE }), "waiting", AWAY],
+        [tunnel("here"), "connected"],
+      ],
+      [[server("s", { host: EDGE }), "notReachable", AWAY]]
+    );
+    await render();
+    const line = () => q("service-agent-tunnel-edge")!;
+    const open = (testId: string) => q(testId)?.getAttribute("aria-expanded");
+    // A click closes it, in each group it stands in.
+    await act(async () => line().click());
+    expect(open("service-agent-tunnel-edge")).toBe("false");
+    expect(open("service-agent-fileServer-edge")).toBe("false");
+    expect(shown()).toEqual([
+      "service-group-tunnels",
+      "tunnel-item-here",
+      "service-agent-tunnel-edge",
+      "service-group-file-servers",
+      "service-agent-fileServer-edge",
+    ]);
+    // In the one sidebar sections store, under the agent's id.
+    expect(useSidebarSections.getState().choices["services.agent.edge"]?.open).toBe(false);
+    // The view switched away and back: it stays closed.
+    act(() => root.unmount());
+    root = createRoot(container);
+    await render();
+    expect(open("service-agent-tunnel-edge")).toBe("false");
+    expect(q("tunnel-item-a")).toBeNull();
+    // The tree's keys: ArrowRight opens, ArrowLeft closes; Enter still connects.
+    act(() => line().focus());
+    key(line(), "ArrowRight");
+    expect(open("service-agent-tunnel-edge")).toBe("true");
+    expect(q("tunnel-item-a")).not.toBeNull();
+    key(line(), "ArrowRight");
+    expect(open("service-agent-tunnel-edge")).toBe("true");
+    key(line(), "ArrowLeft");
+    expect(open("service-agent-tunnel-edge")).toBe("false");
+    expect(connectAgent).not.toHaveBeenCalled();
+    // A search shows what it finds, also under a closed agent.
+    await search("Tunnel b");
+    expect(shown()).toContain("tunnel-item-b");
   });
 
   it("with one service here is said on its row", async () => {

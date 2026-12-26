@@ -49,14 +49,13 @@ export function serviceRowTooltip(
   const addressLine = [kind.type, kind.to ? `${at} → ${kind.to}` : at, reach]
     .filter(Boolean)
     .join(" · ");
-  // What its mark says (stateMark): nothing under an offline agent's line,
-  // which says it once (#6888), nor while it is stopped, unless it starts by
-  // itself ("Stopped · starts with termiHub", #6776).
+  // What its mark says (stateMark): nothing while it is stopped, unless it
+  // starts by itself ("Stopped · starts with termiHub", #6776).
   // A folder shared for now is marked in every state (#8791).
   const marked =
     model.state === "stopped"
       ? model.startsBy !== undefined || model.temporary !== undefined
-      : !(model.state === "notReachable" && model.underOfflineAgent);
+      : true;
   return rowTooltip({
     state: [
       marked ? model.stateLabel : null,
