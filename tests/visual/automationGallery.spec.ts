@@ -114,6 +114,8 @@ const STATES = {
   "run--program-output-history":
     "After the run: what did the program print? Read it in the History (#8584).",
   "run--stopped": "A run was stopped: how far did it get?",
+  "run--stopped-history":
+    "Follow the stopped run's History link: that run is open, with the focus on it (#9162).",
   "run--replace": "Start one while another one runs: what happens to it?",
   "run--side-by-side": "Start one in another terminal while one runs: both go on (#6042).",
   "run--stopped-by": "A run was stopped by another one: see which, in the History (#6042).",
@@ -1478,6 +1480,15 @@ for (const viewport of WINDOWS) {
           page.locator(`.th-toast__link${id("automation-failed-history")}`)
         ).toBeVisible();
         await shot(page, "run--stopped", SIDEBAR);
+        // The link opens History at that run: opened, scrolled to and focused (#9162).
+        await page.locator(`.th-toast__link${id("automation-failed-history")}`).click();
+        const opened = page.locator(
+          '[data-testid^="automation-run-toggle-"][aria-expanded="true"]'
+        );
+        await expect(opened).toHaveCount(1);
+        await expect(opened).toBeFocused();
+        await expect(opened).toBeInViewport();
+        await shot(page, "run--stopped-history", SIDEBAR);
       });
 
       test("runs side by side, and what stopped one (#6042)", async ({ page }) => {
