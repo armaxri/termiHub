@@ -15,7 +15,6 @@ import {
 } from "@/store/systemMonitorBridge";
 import {
   HostAlertTracker,
-  hostAttentionText,
   useHostMonitorAlerts,
   type HostAttention,
 } from "@/components/StatusBar/hostMonitorAlerts";
@@ -41,15 +40,28 @@ function toastId(key: string): string {
 /** Alert `attention` the way a down HTTP monitor is alerted (#6829). */
 function alertHost(attention: HostAttention): void {
   frontendLog("host_monitor_notify", `${attention.key} needs a look: ${attention.reason}`);
-  toast.error(hostAttentionText(attention), {
-    id: toastId(attention.key),
-    action: {
-      label: t("hostAlert.show"),
-      onClick: () => showMonitoredHost(attention.key),
-      testId: "host-alert-show",
-    },
-    testId: "host-alert",
-  });
+  const host = attention.host;
+  const value = Math.round(attention.value ?? 0);
+  // The title is an i18n key per case, as the HTTP monitor's down alert passes
+  // one (#6829), so the error-toast copy guard (#6903) can read it.
+  toast.error(
+    attention.reason === "offline"
+      ? tf("hostAlert.offline", { host })
+      : attention.metric === "memory"
+        ? tf("hostAlert.memory", { host, value })
+        : attention.metric === "swap"
+          ? tf("hostAlert.swap", { host, value })
+          : tf("hostAlert.disk", { host, value }),
+    {
+      id: toastId(attention.key),
+      action: {
+        label: t("hostAlert.show"),
+        onClick: () => showMonitoredHost(attention.key),
+        testId: "host-alert-show",
+      },
+      testId: "host-alert",
+    }
+  );
 }
 
 /** Report that `attention`'s host reads normal again. */
