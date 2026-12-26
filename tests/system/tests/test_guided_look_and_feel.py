@@ -8,7 +8,7 @@ width. The underlying rules are pinned by unit tests (named per item in
 scrollback, zoom, split, a sample file in the editor, the Settings category)
 and the operator looks.
 
-Covered: MT-UI-40, MT-UI-46. The theme, layout and scrollbar items
+Covered: MT-UI-40, MT-UI-46, MT-UI-57. The theme, layout and scrollbar items
 (MT-UI-05, 13, 41, 43, 45, 47..52) are graded automatically by
 ``test_theme_grades.py`` / ``test_layout_grades.py`` /
 ``test_terminal_command_marks.py`` since #4930. MT-UI-54/55 (Settings layout)
@@ -28,6 +28,8 @@ Run with ``./pytest.sh --manual -k guided_look_and_feel -s``.
 """
 
 from __future__ import annotations
+
+import sys
 
 import pytest
 
@@ -93,6 +95,40 @@ class TestGuidedLookAndFeel(
             + (f"; the Dark | Light contact sheet is at {sheet}." if sheet else "."),
             "Every surface stays legible and on-theme in both Light and Dark.",
             evidence=sheet,
+        )
+        self._theme("dark")
+
+    # ── MT-UI-57: the macOS title bar follows the app theme ─────────────────
+    @pytest.mark.skipif(sys.platform != "darwin", reason="macOS window title bar")
+    def test_macos_title_bar_follows_the_app_theme(self):
+        """MT-UI-57 (#9053): the native title bar matches the app theme on macOS.
+
+        The theme-to-appearance mapping and the hook calling it on macOS are
+        pinned by unit tests (``window::chrome`` and ``useWindowChrome.test.tsx``);
+        here the operator judges the real NSWindow title bar.
+        """
+        self._theme("light")
+        self.manual_step(
+            "Put the Mac in Dark mode (System Settings > Appearance > Dark) and look at "
+            "the termiHub test window's title bar (the harness switched it to Light).",
+            "The title bar is light with dark title text, like the app below it, not a "
+            "black strip.",
+        )
+        for theme, look in (
+            ("solarized-light", "light"),
+            ("high-contrast-light", "light"),
+            ("dark", "dark"),
+        ):
+            self._theme(theme)
+            self.manual_observe(
+                f"The harness switched to {theme}. Look at the title bar.",
+                f"The title bar is {look} and matches the app.",
+            )
+        self._theme("system")
+        self.manual_step(
+            "The harness switched to System. Flip the Mac between Light and Dark mode "
+            "and watch the title bar, then put the Mac back the way it was.",
+            "The title bar and the app both follow the Mac's appearance each time.",
         )
         self._theme("dark")
 

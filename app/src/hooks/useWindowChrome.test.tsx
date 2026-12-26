@@ -1,6 +1,6 @@
 /**
- * Window chrome (#7187, #8681): on Windows/Linux the native title bar follows
- * the app theme; on every platform the window title names the active tab or
+ * Window chrome (#7187, #8681, #9053): on every platform the native title bar
+ * follows the app theme; on every platform the window title names the active tab or
  * workspace, live, plus the window's name once more than one window is open.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -113,12 +113,24 @@ describe("useWindowChrome (#7187)", () => {
     expect(setWindowTitle).toHaveBeenLastCalledWith("Zsh — Window 2 — termiHub");
   });
 
-  it("leaves the macOS title bar theme alone but still titles the window (#8681)", () => {
+  it("themes the macOS title bar too and still titles the window (#9053, #8681)", () => {
     platform.mac = true;
     Object.assign(windowInfo, { label: "win-3", name: "Window 3", count: 3 });
     mount();
+    expect(setWindowAppearance).toHaveBeenLastCalledWith("dark", "#0f1117");
     act(() => applyTheme("light"));
-    expect(setWindowAppearance).not.toHaveBeenCalled();
+    expect(setWindowAppearance).toHaveBeenLastCalledWith("light", "#ffffff");
+    act(() => applyTheme("solarized-light"));
+    expect(setWindowAppearance).toHaveBeenLastCalledWith("light", "#fdf6e3");
+    act(() => applyTheme("high-contrast-light"));
+    expect(setWindowAppearance).toHaveBeenLastCalledWith("light", "#ffffff");
     expect(setWindowTitle).toHaveBeenLastCalledWith("Window 3 — termiHub");
+  });
+
+  it("lets the macOS title bar follow the OS for the System theme (#9053)", () => {
+    platform.mac = true;
+    mount();
+    act(() => applyTheme("system"));
+    expect(setWindowAppearance).toHaveBeenLastCalledWith(null, expect.any(String));
   });
 });
