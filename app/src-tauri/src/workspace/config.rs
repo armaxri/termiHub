@@ -503,6 +503,9 @@ pub struct WorkspaceExportEntry {
 #[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct UntrustedImportedTab {
+    /// Id of the workspace the tab belongs to, as stored here (#8984): what
+    /// the import notice's Review opens, since a name can repeat.
+    pub workspace_id: String,
     /// Name of the workspace the tab belongs to.
     pub workspace_name: String,
     /// The tab's title override, when it has one.
