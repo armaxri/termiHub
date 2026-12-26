@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { ConfirmDialog, FingerprintText, InlineStatus } from "@/components/ui";
+import { ConfirmDialog, FingerprintFact, InlineStatus } from "@/components/ui";
 import { sshKnownHostsReplacePreview, sshKnownHostsReplace } from "@/services/api";
 import type { SshKnownHostsReplacePreview } from "@/types/generated/SshKnownHostsReplacePreview";
 import { t, tf } from "@/i18n/catalog";
@@ -137,20 +137,31 @@ export function KnownHostsReplaceConfirm({
         <Fact label={t("sshHostKey.knownHosts.replace.host")}>
           <span data-testid="ssh-known-hosts-replace-host">{entryName(host, port)}</span>
         </Fact>
-        {keys.map((key, i) => (
-          <Fact
-            key={key.fingerprint}
-            label={tf("sshHostKey.knownHosts.replace.oldKey", { type: key.key_type })}
-          >
-            <FingerprintText
+        {/* The same fingerprint facts as the changed-key prompt one step
+            before (#9320): glyph, full value and copy, so the shape the user
+            just compared is still there when they confirm the write. */}
+        {keys.map((key, i) => {
+          const testId = `ssh-known-hosts-replace-old${i === 0 ? "" : `-${i}`}`;
+          return (
+            <FingerprintFact
+              key={key.fingerprint}
+              label={tf("sshHostKey.knownHosts.replace.oldKey", { type: key.key_type })}
               value={key.fingerprint}
-              testId={`ssh-known-hosts-replace-old${i === 0 ? "" : `-${i}`}`}
+              copyNoun={t("sshHostKey.knownHosts.replace.oldCopyNoun")}
+              fingerprintTestId={testId}
+              glyphTestId={`${testId}-glyph`}
+              copyTestId={`${testId}-copy`}
             />
-          </Fact>
-        ))}
-        <Fact label={tf("sshHostKey.knownHosts.replace.newKey", { type: newKeyType })}>
-          <FingerprintText value={newFingerprint} testId="ssh-known-hosts-replace-new" />
-        </Fact>
+          );
+        })}
+        <FingerprintFact
+          label={tf("sshHostKey.knownHosts.replace.newKey", { type: newKeyType })}
+          value={newFingerprint}
+          copyNoun={t("sshHostKey.knownHosts.replace.newCopyNoun")}
+          fingerprintTestId="ssh-known-hosts-replace-new"
+          glyphTestId="ssh-known-hosts-replace-new-glyph"
+          copyTestId="ssh-known-hosts-replace-new-copy"
+        />
         <Fact label={t("sshHostKey.knownHosts.replace.file")}>
           <span
             className="ssh-known-hosts-replace__file"

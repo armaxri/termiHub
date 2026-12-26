@@ -171,9 +171,6 @@ const en = {
   // The refused key on that screen, to send to the administrator (#7859).
   "connection.refusedKey.type": "Key",
   "connection.refusedKey.fingerprint": "Fingerprint",
-  "connection.refusedKey.copy": "Copy fingerprint",
-  "connection.refusedKey.copied": "Fingerprint copied to clipboard",
-  "connection.refusedKey.copyFailed": "Couldn't copy the fingerprint",
   // The user rejected an RDP server's certificate in the trust prompt (#6590).
   "connection.heading.certificateRejected": "You rejected the certificate",
   "connection.hint.certificateRejected":
@@ -676,6 +673,8 @@ const en = {
   "sshHostKey.knownHosts.replace.host": "Host",
   "sshHostKey.knownHosts.replace.oldKey": "Old key to replace ({type})",
   "sshHostKey.knownHosts.replace.newKey": "New key to write ({type})",
+  "sshHostKey.knownHosts.replace.oldCopyNoun": "old fingerprint",
+  "sshHostKey.knownHosts.replace.newCopyNoun": "new fingerprint",
   "sshHostKey.knownHosts.replace.file": "File",
   "sshHostKey.knownHosts.replace.backup": "The file as it is now is saved as {file}.old first.",
   "sshHostKey.knownHosts.replace.confirm": "Replace key in known_hosts",
