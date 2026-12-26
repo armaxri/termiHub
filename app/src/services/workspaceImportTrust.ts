@@ -331,17 +331,17 @@ export function formatUntrustedImportNotice(tabs: readonly UntrustedImportedTab[
  * Where the import notice's Review goes (#8545): the one imported workspace
  * whose tabs wait (its editor lists them with Confirm), or the workspace list
  * when they are spread over several (each held row carries the mark). `null`
- * when nothing waits.
+ * when nothing waits. The workspace is named by id (#8984), never by name.
  */
-export type ImportReviewTarget = { kind: "workspace"; workspaceName: string } | { kind: "list" };
+export type ImportReviewTarget = { kind: "workspace"; workspaceId: string } | { kind: "list" };
 
 /** The {@link ImportReviewTarget} for an import's held tabs. */
 export function importReviewTarget(
   tabs: readonly UntrustedImportedTab[]
 ): ImportReviewTarget | null {
-  const names = [...new Set(tabs.map((tab) => tab.workspaceName))];
-  if (names.length === 0) return null;
-  return names.length === 1 ? { kind: "workspace", workspaceName: names[0] } : { kind: "list" };
+  const ids = [...new Set(tabs.map((tab) => tab.workspaceId))];
+  if (ids.length === 0) return null;
+  return ids.length === 1 ? { kind: "workspace", workspaceId: ids[0] } : { kind: "list" };
 }
 
 /** A name the backend quoted, with curly or straight quotes. */

@@ -100,7 +100,12 @@ export function ConfirmSessionCloseDialog() {
   // The opt-out only suppresses live-session prompts, so it is not offered when
   // the close would also discard unsaved editors, nor beside a merge, whose
   // dialog is a choice between keeping and ending the sessions.
-  const offerDontAsk = !mergeLabelText && (request.kind === "tab" || request.dirtyCount === 0);
+  // Nor when it stops an automation: that asks whatever the choice (#9028).
+  const offerDontAsk =
+    !mergeLabelText &&
+    (request.kind === "tab"
+      ? !request.automation
+      : request.dirtyCount === 0 && !request.automationCount);
 
   return (
     <ConfirmDialog
@@ -143,7 +148,7 @@ function dialogCopy(request: SessionCloseConfirmRequest): {
     case "tab":
       return {
         title: "Close tab?",
-        message: tabMessage(request.label, request.running, request.agentReconnecting),
+        message: tabMessage(request),
         confirmLabel: "Close tab",
       };
     case "panel":
@@ -154,7 +159,8 @@ function dialogCopy(request: SessionCloseConfirmRequest): {
           request.liveCount,
           request.dirtyCount,
           request.runningCount,
-          request.mergeInto?.place
+          request.mergeInto?.place,
+          request.automationCount
         ),
         confirmLabel: "Close panel",
       };
@@ -166,7 +172,8 @@ function dialogCopy(request: SessionCloseConfirmRequest): {
           request.liveCount,
           request.dirtyCount,
           request.runningCount,
-          request.mergeInto?.name
+          request.mergeInto?.name,
+          request.automationCount
         ),
         confirmLabel: "Close group",
       };
@@ -176,7 +183,13 @@ function dialogCopy(request: SessionCloseConfirmRequest): {
         title: `Close ${n} other group${n === 1 ? "" : "s"}?`,
         message: closeMessage(
           groupsSubject(request.names),
-          lossParts(request.liveCount, request.dirtyCount, request.runningCount),
+          lossParts(
+            request.liveCount,
+            request.dirtyCount,
+            request.runningCount,
+            undefined,
+            request.automationCount
+          ),
           moveKeeps(request.keep.name)
         ),
         confirmLabel: n === 1 ? "Close group" : "Close groups",
@@ -187,7 +200,13 @@ function dialogCopy(request: SessionCloseConfirmRequest): {
         title: `Close ${request.tabCount} tabs?`,
         message: closeMessage(
           "them",
-          lossParts(request.liveCount, request.dirtyCount, request.runningCount)
+          lossParts(
+            request.liveCount,
+            request.dirtyCount,
+            request.runningCount,
+            undefined,
+            request.automationCount
+          )
         ),
         confirmLabel: "Close tabs",
       };
@@ -199,19 +218,44 @@ function dialogCopy(request: SessionCloseConfirmRequest): {
  * reported one, else says a program runs, else the plain live-session copy.
  * An agent session that is reconnecting may still run there (#8643): the
  * body says so instead of claiming a live session or a program the marks
- * last saw before the drop.
+ * last saw before the drop. An automation running in the tab is named too
+ * (#9028): "Closing “Bash 2” stops “Deploy” (step 2 of 5)". When the close
+ * ends no session (`keeps`), the body is about the automation only and says
+ * what happens to the session instead (#9027).
  */
-function tabMessage(
-  label: string,
-  running?: { program: string | null },
-  agentReconnecting?: boolean
-): string {
-  if (agentReconnecting) {
-    return `The session in ${quoteName(label)} may still run on the agent. Closing the tab ends it there.`;
+function tabMessage(request: Extract<SessionCloseConfirmRequest, { kind: "tab" }>): string {
+  const { label, running, agentReconnecting, automation, keeps } = request;
+  const name = quoteName(label);
+  const andStops = automation ? ` and stops ${automation}` : "";
+  if (keeps && automation) {
+    return `Closing ${name} stops ${automation}.${keepsNote(keeps)}`;
   }
-  if (!running) return `Closing ${quoteName(label)} will end its live session.`;
+  if (agentReconnecting) {
+    return `The session in ${name} may still run on the agent. Closing the tab ends it there${andStops}.`;
+  }
+  if (!running) {
+    return automation
+      ? `Closing ${name} stops ${automation} and ends its live session.`
+      : `Closing ${name} will end its live session.`;
+  }
   const what = running.program ? quoteName(running.program) : "A program";
-  return `${what} is still running in ${quoteName(label)}. Closing the tab ends it.`;
+  return `${what} is still running in ${name}. Closing the tab ends it${andStops}.`;
+}
+
+/** What happens to the session of a tab whose close ends none (#9027). */
+function keepsNote(
+  keeps: NonNullable<Extract<SessionCloseConfirmRequest, { kind: "tab" }>["keeps"]>
+): string {
+  switch (keeps) {
+    case "background":
+      return " The session keeps running in the background.";
+    case "window":
+      return " The session keeps running in the window that took it over; this tab only closes here.";
+    case "desktop":
+      return " The session keeps running in the other termiHub; this tab only closes here.";
+    case "none":
+      return "";
+  }
 }
 
 /**
@@ -241,11 +285,12 @@ function groupMessage(
   liveCount: number,
   dirtyCount: number,
   runningCount?: number,
-  mergeName?: string
+  mergeName?: string,
+  automationCount?: number
 ): string {
   return closeMessage(
     `group ${quoteName(label)}`,
-    lossParts(liveCount, dirtyCount, runningCount),
+    lossParts(liveCount, dirtyCount, runningCount, undefined, automationCount),
     mergeName ? moveKeeps(mergeName) : undefined
   );
 }
@@ -279,7 +324,8 @@ function panelMessage(
   liveCount: number,
   dirtyCount: number,
   runningCount?: number,
-  mergePlace?: string
+  mergePlace?: string,
+  automationCount?: number
 ): string {
   const tabs = `close ${tabCount} tab${tabCount === 1 ? "" : "s"}`;
   const wayOut = mergePlace
@@ -287,7 +333,7 @@ function panelMessage(
     : undefined;
   return closeMessage(
     "this panel",
-    [tabs, ...lossParts(liveCount, dirtyCount, runningCount)],
+    [tabs, ...lossParts(liveCount, dirtyCount, runningCount, undefined, automationCount)],
     wayOut
   );
 }

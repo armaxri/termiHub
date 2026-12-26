@@ -4,6 +4,7 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useHostQueryActions } from "@/hooks/useQuickConnect";
 import { t } from "@/i18n/catalog";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { MIDDLE_TRUNCATION_TAIL_CHARS } from "@/utils/middleTruncation";
 import "./HostQueryNoResultsActions.css";
 
 /** Props of {@link HostQueryNoResultsActions}. */
@@ -32,11 +33,12 @@ export function HostQueryNoResultsActions({ query }: HostQueryNoResultsActionsPr
         className="host-query-actions__connect"
         data-testid="connections-filter-empty-connect"
       >
-        {/* The words stay; a long host ellipsizes (the message above shows
-            its end). */}
+        {/* The words stay; a long host is cut in its middle, as the message
+            above cuts it, so its domain stays (#9022). A cut host names
+            itself in full in the shared tooltip. */}
         <span className="host-query-actions__label">
           {before}
-          <TruncatedText>{query.trim()}</TruncatedText>
+          <TruncatedText keepEnd={MIDDLE_TRUNCATION_TAIL_CHARS}>{query.trim()}</TruncatedText>
           {after}
         </span>
       </Button>

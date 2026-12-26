@@ -8,6 +8,7 @@ import { AppSettings } from "@/types/connection";
 import { TooltipProvider } from "@/components/ui";
 import { SettingsPanel } from "./SettingsPanel";
 import { DEFAULT_SHELL_ANCHOR, IMPORT_FROM_TOOL_ANCHOR } from "./settingsAnchors";
+import { REDUCE_MOTION_ATTRIBUTE } from "@/utils/reduceMotion";
 import {
   clearOverrides as clearKeybindingOverrides,
   setOverrides as setKeybindingOverrides,
@@ -322,6 +323,42 @@ describe("SettingsPanel — dirty state on revert to default", () => {
       Element.prototype.scrollIntoView = original;
     }
   });
+
+  // #9026: with Reduce motion on, the deep link jumps instead of animating.
+  it.each([
+    ["on", "auto"],
+    ["off", "smooth"],
+  ] as const)(
+    "scrolls a deep-linked section with Reduce motion %s using behavior %s",
+    async (choice, behavior) => {
+      seedSettings(SPARSE_SETTINGS);
+      const base = mockedInvoke.getMockImplementation()!;
+      mockedInvoke.mockImplementation((cmd, ...rest) =>
+        cmd.startsWith("list_") ? Promise.resolve([]) : base(cmd, ...rest)
+      );
+      const calls: { el: Element; opts: unknown }[] = [];
+      const original = Element.prototype.scrollIntoView;
+      Element.prototype.scrollIntoView = function (this: Element, opts?: unknown) {
+        calls.push({ el: this, opts });
+      };
+      document.documentElement.setAttribute(REDUCE_MOTION_ATTRIBUTE, choice);
+      try {
+        useAppStore.setState({
+          pendingSettingsCategory: "plugins",
+          pendingSettingsSection: "plugin-browse",
+        });
+        render();
+        await act(async () => {});
+
+        const browse = container.querySelector("[data-testid='settings-plugin-catalog']");
+        const call = calls.find((c) => c.el === browse);
+        expect(call?.opts).toEqual({ block: "start", behavior });
+      } finally {
+        Element.prototype.scrollIntoView = original;
+        document.documentElement.removeAttribute(REDUCE_MOTION_ATTRIBUTE);
+      }
+    }
+  );
 
   // #6675: the command palette's "Search settings for …" fills the search box.
   it("fills the search box from a pending search, once", async () => {

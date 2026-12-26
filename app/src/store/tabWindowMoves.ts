@@ -28,6 +28,7 @@ import { describeMovedGroup, newGroupMoveKey } from "./movedGroupHandoff";
 import type { LayoutCommit } from "./slices/layoutCommit";
 import { describeMoveTarget, finishTabMove } from "./tabMoveFeedback";
 import { prunedTabsState, releaseTabFromSharedRegions } from "./tabTeardown";
+import { stopAutomationsOnTabs } from "./stopTabAutomations";
 import { canCarryEditorBuffer, removeTransferSessionsFromWindow } from "./windowHelpers";
 import { notifyWorkflowTabDeparted } from "./workflowSessionTriggers";
 
@@ -144,6 +145,10 @@ export function createTabWindowMoves(
       ...movable.filter((tab) => tab.sessionId),
       ...movable.filter((tab) => !tab.sessionId),
     ];
+    // A run types from this window into its terminal, which goes with the tab
+    // and stops taking this window's input once the destination has it: the
+    // run stops first, saying the tab moved, instead of failing (#9028).
+    stopAutomationsOnTabs(get, ordered, "moved");
     const batch = buildHandoffBatch(ordered, get().tabTerminalOptions, group);
     const sessionIds = ordered.flatMap((tab) => (tab.sessionId ? [tab.sessionId] : []));
     // Moving sessions survive their source view unmounting (#1900 seam).

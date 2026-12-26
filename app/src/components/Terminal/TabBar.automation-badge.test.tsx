@@ -89,6 +89,10 @@ async function render() {
   await flushAsync();
 }
 
+function stopItem(tabId: string): HTMLElement | null {
+  return document.querySelector(`[data-testid="tab-automation-badge-${tabId}-action"]`);
+}
+
 function badge(tabId: string): HTMLElement | null {
   return container.querySelector(`[data-testid="tab-automation-badge-${tabId}"]`);
 }
@@ -175,6 +179,8 @@ describe("TabBar — running-automation badge (#5818)", () => {
       "Running automation “Health check” (step 2 of 3)"
     );
     act(() => badge("d")!.click());
+    expect(cancelWorkflowRun).not.toHaveBeenCalled();
+    act(() => stopItem("d")!.click());
     expect(cancelWorkflowRun).toHaveBeenCalledWith("r1");
   });
 
@@ -184,6 +190,7 @@ describe("TabBar — running-automation badge (#5818)", () => {
     setPlayback(playback());
     await render();
     act(() => badge("c")!.click());
+    act(() => stopItem("c")!.click());
     expect(cancelMacroPlaybackOnTab).toHaveBeenCalledWith("c");
   });
 

@@ -113,6 +113,23 @@ describe("classifyWindowCloseSessions — the one close rule (#8643)", () => {
     ]);
   });
 
+  it("leaves a taken-over session out: it keeps running where it is controlled (#9027)", () => {
+    const takenOver = (t: TerminalTab): TabSessionLiveness =>
+      t.id === "desk" || t.id === "win" ? "takenOver" : "live";
+    const rows = classifyWindowCloseSessions(
+      [
+        tab({ id: "up", sessionId: "s-up" }),
+        tab({ id: "desk", sessionId: "s-desk" }),
+        tab({ id: "win", sessionId: "s-win" }),
+      ],
+      new Set(),
+      running,
+      takenOver
+    );
+    expect(rows.map((r) => r.tabId)).toEqual(["up"]);
+    expect(windowCloseOutcomeSentence(rows, 0, "close")).toBe("Closing ends it.");
+  });
+
   it("ends a reconnecting agent session with an unknown activity, not the stale marks", () => {
     const rows = classifyWindowCloseSessions(
       [tab({ id: "agent", sessionId: "s-agent" })],

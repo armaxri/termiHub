@@ -9,7 +9,7 @@ import {
 import { deleteTitleMany } from "@/utils/deleteWording";
 import { findFileRouteDependents, findJumpHostDependents } from "@/utils/jumpHost";
 import type { FocusTarget } from "@/utils/treeRowKeys";
-import { joinWordsCapped, quoteName } from "@/utils/joinWords";
+import { countOf, joinWordsCapped, quoteName } from "@/utils/joinWords";
 import type { WorkspaceSummary } from "@/types/workspace";
 import { bulkNamesList } from "./connectionSelection";
 
@@ -25,8 +25,9 @@ export interface ConnectionDeleteTarget {
  * what goes (#6838): the first five, then "+N more". A connection others use
  * as a jump host (#941) or file-transfer route (#4194, #4380), or that
  * automations and schedules name (#7159), or that saved workspaces open
- * (#8957), breaks them once the Undo window ends, so the message says so. A bulk or referenced delete always asks; a
- * plain single one offers "Don't ask again".
+ * (#8957), breaks them once the Undo window ends, so the message says so.
+ * A bulk or referenced delete always asks; a plain single one offers "Don't
+ * ask again".
  */
 export function describeConnectionDelete(
   connections: SavedConnection[],
@@ -40,18 +41,14 @@ export function describeConnectionDelete(
   const subject = bulk ? "These connections are" : "This connection is";
   const dependents = findJumpHostDependents(connections, ids);
   if (dependents.length > 0) {
-    const names = dependents.map((d) => d.name).join(", ");
-    details.push(
-      `${subject} used as a jump host by ${dependents.length} other connection(s): ${names}.`
-    );
+    details.push(`${subject} used as a jump host by ${otherConnections(dependents)}.`);
   }
   const routeDependents = findFileRouteDependents(connections, ids);
   if (routeDependents.length > 0) {
-    const names = routeDependents.map((d) => d.name).join(", ");
     const also = bulk ? "They are also" : "It is also";
     const lead = dependents.length > 0 ? also : subject;
     details.push(
-      `${lead} used as the file-transfer route by ${routeDependents.length} other connection(s): ${names}.`
+      `${lead} used as the file-transfer route by ${otherConnections(routeDependents)}.`
     );
   }
   // Read at delete time, so the rows don't re-render on automation changes.
@@ -73,6 +70,17 @@ export function describeConnectionDelete(
     details,
     alwaysAsk: bulk || referenced,
   };
+}
+
+/**
+ * The connections that use a deleted one, as its confirm names them (#9022):
+ * `1 other connection: “app”`, `5 other connections: “a”, “b” and 3 more`.
+ * The count says one or many in plain words, and the names are capped the way
+ * every bulk confirm caps them ({@link joinWordsCapped}).
+ */
+function otherConnections(dependents: readonly { name: string }[]): string {
+  const names = joinWordsCapped(dependents.map((d) => quoteName(d.name)));
+  return `${countOf(dependents.length, "other connection")}: ${names}`;
 }
 
 /**

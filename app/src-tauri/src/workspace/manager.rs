@@ -31,6 +31,35 @@ pub struct WorkspaceManager {
     active_id: Mutex<Option<String>>,
 }
 
+/// What a workspace name is compared by (#8984): trimmed and
+/// case-insensitive, the frontend's rule in `app/src/utils/workspaceName.ts`.
+/// Two workspaces whose names have the same key are a clash.
+fn workspace_name_key(name: &str) -> String {
+    name.trim().to_lowercase()
+}
+
+/// Whether a workspace of `workspaces` other than `except_id` already has
+/// `name` (compared by [`workspace_name_key`]). An empty name never clashes.
+fn name_taken(workspaces: &[WorkspaceDefinition], name: &str, except_id: Option<&str>) -> bool {
+    let key = workspace_name_key(name);
+    !key.is_empty()
+        && workspaces
+            .iter()
+            .any(|ws| Some(ws.id.as_str()) != except_id && workspace_name_key(&ws.name) == key)
+}
+
+/// `base` when no workspace of `workspaces` has it, else the first free
+/// "`base` (n)" from n = 2 (#8954, #8984).
+fn first_free_name(workspaces: &[WorkspaceDefinition], base: &str) -> String {
+    if !name_taken(workspaces, base, None) {
+        return base.to_string();
+    }
+    (2..)
+        .map(|n| format!("{base} ({n})"))
+        .find(|candidate| !name_taken(workspaces, candidate, None))
+        .unwrap_or_else(|| base.to_string())
+}
+
 /// Normalize a definition's settings overrides before storing: validate them
 /// and drop an all-empty record so it is not persisted.
 fn normalize_settings(definition: &mut WorkspaceDefinition) -> Result<(), TerminalError> {
@@ -176,12 +205,31 @@ impl WorkspaceManager {
     }
 
     /// Save (add or update) a workspace definition.
+    ///
+    /// Workspace names are unique (#8984), compared trimmed and
+    /// case-insensitively: a new workspace, or a rename, to a name another
+    /// workspace has is refused, so a caller that bypasses the UI (the CLI,
+    /// the test bridge, an older window) cannot store a duplicate. An update
+    /// that keeps its workspace's name is always accepted, so two workspaces
+    /// that already share a name from before this rule can still be edited.
     pub fn save_workspace(&self, mut definition: WorkspaceDefinition) -> Result<(), TerminalError> {
         normalize_settings(&mut definition)?;
         let mut store = self
             .store
             .lock()
             .map_err(|e| TerminalError::WorkspaceError(e.to_string()))?;
+
+        let keeps_its_name = store.workspaces.iter().any(|ws| {
+            ws.id == definition.id
+                && workspace_name_key(&ws.name) == workspace_name_key(&definition.name)
+        });
+        if !keeps_its_name && name_taken(&store.workspaces, &definition.name, Some(&definition.id))
+        {
+            return Err(TerminalError::WorkspaceError(format!(
+                "A workspace named {} already exists.",
+                quote_name(definition.name.trim())
+            )));
+        }
 
         if let Some(existing) = store
             .workspaces
@@ -290,7 +338,7 @@ impl WorkspaceManager {
 
         let duplicate = WorkspaceDefinition {
             id: new_id.clone(),
-            name: format!("Copy of {}", original.name),
+            name: first_free_name(&store.workspaces, &format!("Copy of {}", original.name)),
             description: original.description,
             tab_groups: original.tab_groups,
             windows: original.windows,
@@ -462,10 +510,15 @@ impl WorkspaceManager {
         };
         for (index, entry) in data.workspaces.into_iter().enumerate() {
             let choice = options.choices.get(index).copied().unwrap_or_default();
-            let taken = next.workspaces.iter().position(|ws| ws.name == entry.name);
+            // A clash is the frontend's rule (#8984): trimmed, case-insensitive.
+            let key = workspace_name_key(&entry.name);
+            let taken = next
+                .workspaces
+                .iter()
+                .position(|ws| !key.is_empty() && workspace_name_key(&ws.name) == key);
             let existing_id = before
                 .iter()
-                .find(|(name, _)| *name == entry.name)
+                .find(|(name, _)| !key.is_empty() && workspace_name_key(name) == key)
                 .map(|(_, id)| id.clone());
 
             let skip = match (choice, taken) {
@@ -497,10 +550,7 @@ impl WorkspaceManager {
                 ),
                 (_, Some(_)) => {
                     // Keep both: the first free "Name (n)".
-                    let renamed = (2..)
-                        .map(|n| format!("{} ({n})", entry.name))
-                        .find(|candidate| !next.workspaces.iter().any(|ws| ws.name == *candidate))
-                        .unwrap_or_else(|| entry.name.clone());
+                    let renamed = first_free_name(&next.workspaces, &entry.name);
                     (new_workspace_id(), renamed, WorkspaceImportOutcome::Renamed)
                 }
                 (_, None) => (
@@ -565,7 +615,7 @@ impl WorkspaceManager {
                 record_dangling_ref_warnings(&definition.name, unresolved, recovery_warnings);
             let unlinked_connections = ws_warnings.len();
             warnings.extend(ws_warnings);
-            let held = collect_untrusted_tabs(&definition.name, &definition.tab_groups);
+            let held = collect_untrusted_tabs(&id, &definition.name, &definition.tab_groups);
             entries.push(WorkspaceImportEntry {
                 name: file_name,
                 imported_name,
@@ -1515,6 +1565,109 @@ mod tests {
             mgr.load_workspace("ws-1").unwrap().tab_groups[0].name,
             "Main"
         );
+    }
+
+    #[test]
+    fn save_refuses_a_new_workspace_with_a_taken_name() {
+        let dir = TempDir::new().unwrap();
+        let mgr = create_test_manager(&dir);
+        mgr.save_workspace(sample_definition("ws-1", "Dev"))
+            .unwrap();
+
+        // #8984: trimmed and case-insensitive, the frontend's rule.
+        for taken in ["Dev", "dev", "  DEV  "] {
+            let err = mgr
+                .save_workspace(sample_definition("ws-2", taken))
+                .unwrap_err();
+            assert!(err.to_string().contains("already exists"), "{taken}: {err}");
+        }
+        assert_eq!(mgr.get_workspaces().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn save_refuses_a_rename_to_a_taken_name() {
+        let dir = TempDir::new().unwrap();
+        let mgr = create_test_manager(&dir);
+        mgr.save_workspace(sample_definition("ws-1", "Dev"))
+            .unwrap();
+        mgr.save_workspace(sample_definition("ws-2", "Ops"))
+            .unwrap();
+
+        assert!(mgr
+            .save_workspace(sample_definition("ws-2", "dev "))
+            .is_err());
+        assert_eq!(mgr.load_workspace("ws-2").unwrap().name, "Ops");
+    }
+
+    #[test]
+    fn save_accepts_its_own_name_in_another_case_and_a_free_name() {
+        let dir = TempDir::new().unwrap();
+        let mgr = create_test_manager(&dir);
+        mgr.save_workspace(sample_definition("ws-1", "Dev"))
+            .unwrap();
+
+        mgr.save_workspace(sample_definition("ws-1", "DEV"))
+            .unwrap();
+        mgr.save_workspace(sample_definition("ws-2", "Ops"))
+            .unwrap();
+        assert_eq!(mgr.load_workspace("ws-1").unwrap().name, "DEV");
+        assert_eq!(mgr.get_workspaces().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn duplicate_picks_a_free_copy_name() {
+        let dir = TempDir::new().unwrap();
+        let mgr = create_test_manager(&dir);
+        mgr.save_workspace(sample_definition("ws-1", "Dev"))
+            .unwrap();
+        mgr.save_workspace(sample_definition("ws-2", "copy of dev"))
+            .unwrap();
+
+        let new_id = mgr.duplicate_workspace("ws-1").unwrap();
+        assert_eq!(mgr.load_workspace(&new_id).unwrap().name, "Copy of Dev (2)");
+    }
+
+    #[test]
+    fn import_treats_a_name_in_another_case_as_a_clash() {
+        let dir = TempDir::new().unwrap();
+        let mgr = create_test_manager(&dir);
+        mgr.save_workspace(sample_definition("ws-1", "existing "))
+            .unwrap();
+
+        // Skipped by default: "Existing" and "existing " are one name (#8984).
+        let result = mgr
+            .import_json(CLASH_IMPORT, &ConnectionRefMap::default())
+            .unwrap();
+        assert_eq!(result.entries[0].outcome, WorkspaceImportOutcome::Skipped);
+        assert!(result.entries[0].clash);
+        assert_eq!(result.entries[0].existing_id.as_deref(), Some("ws-1"));
+
+        // Keep both still renames it beside the original.
+        let result = mgr
+            .import_json_with(
+                CLASH_IMPORT,
+                &ConnectionRefMap::default(),
+                &choices(vec![
+                    WorkspaceImportChoice::KeepBoth,
+                    WorkspaceImportChoice::Skip,
+                ]),
+            )
+            .unwrap();
+        assert_eq!(result.entries[0].outcome, WorkspaceImportOutcome::Renamed);
+        assert_eq!(result.entries[0].imported_name, "Existing (2)");
+    }
+
+    #[test]
+    fn import_result_names_the_held_tabs_workspace_by_id() {
+        let dir = TempDir::new().unwrap();
+        let mgr = create_test_manager(&dir);
+
+        let result = mgr
+            .import_json(UNTRUSTED_IMPORT, &ConnectionRefMap::default())
+            .unwrap();
+        let id = result.entries[0].id.clone().unwrap();
+        assert!(!result.untrusted_tabs.is_empty());
+        assert!(result.untrusted_tabs.iter().all(|t| t.workspace_id == id));
     }
 
     #[test]

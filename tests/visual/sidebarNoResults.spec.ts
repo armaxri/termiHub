@@ -283,6 +283,24 @@ for (const [width, height] of [
           .locator("[data-testid=sidebar]")
           .screenshot({ path: join(DIR, `connections-host-${width}-${theme}-long.png`) });
       expect((await readButtons(page)).overflow).toEqual([]);
+      // The button cuts the host in its middle, as the message above does, so
+      // its domain stays in view (#9022), never at its end.
+      const connectCut = await page.evaluate(() => {
+        const button = document.querySelector<HTMLElement>(
+          "[data-testid=connections-filter-empty-connect]"
+        )!;
+        const cut = button.querySelector<HTMLElement>(".ui-truncate--middle");
+        const head = cut?.querySelector<HTMLElement>(".ui-truncate__head");
+        return {
+          middle: cut !== null && cut.hasAttribute("data-full-text-tooltip"),
+          tail: cut?.querySelector(".ui-truncate__tail")?.textContent ?? "",
+          headClipped: head ? head.scrollWidth > head.clientWidth : false,
+        };
+      });
+      expect(connectCut.middle).toBe(true);
+      expect(connectCut.tail.length).toBeGreaterThan(0);
+      expect(LONG_HOST.endsWith(connectCut.tail)).toBe(true);
+      if (width === 800) expect(connectCut.headClipped).toBe(true);
 
       // A search that is not a host keeps the plain state.
       await search(page, NO_MATCH);
