@@ -2220,6 +2220,20 @@ const en = {
   "workspace.openInNewWindow": "Open in new window",
   "workspace.palette.newWindow": "{key}: new window",
   "workspace.saveCurrent.empty": "Open a tab first: an empty layout has nothing to launch",
+  // A workspace launch on its way (#9276): its row's mark, the status bar, the toast.
+  "workspace.state.launching": "Launching",
+  "workspace.launching": "Launching {name}…",
+  "workspace.launching.wait": "Wait for {name} to finish launching",
+  "workspace.launching.ignored": "{name} is still launching",
+  "workspace.launching.ignoredDetail": "termiHub opens one workspace at a time.",
+  // A workspace that opens nothing (#9277): why, and the way to fix it.
+  "workspace.noTabs.title": "Workspace {name} had no launchable tabs",
+  "workspace.noTabs.empty": "It has no tabs.",
+  "workspace.noTabs.deletedOne": "Its connection was deleted.",
+  "workspace.noTabs.deletedMany": "Its {count} connections were deleted.",
+  "workspace.noTabs.edit": "Edit workspace",
+  "workspace.opensNothing.empty": "Opens nothing: it has no tabs",
+  "workspace.opensNothing.deleted": "Opens nothing: its connections were deleted",
   // The workspace editor's layout designer (#8544).
   "workspace.layout.sideBySide": "Side by side",
   "workspace.layout.stacked": "Stacked",

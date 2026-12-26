@@ -146,7 +146,7 @@ describe("findActiveWorkspace", () => {
   });
 
   it("puts the active line first in the row tooltip", () => {
-    const active = workspaceRowTooltip(WORKSPACES[0], true);
+    const active = workspaceRowTooltip(WORKSPACES[0], { active: true });
     expect(active[0]).toBe("Active: the open tabs come from this workspace");
     expect(active[active.length - 1]).toBe("Opens 3 tabs");
     expect(workspaceRowTooltip(WORKSPACES[0])).toEqual(active.slice(1));

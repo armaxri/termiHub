@@ -6,9 +6,10 @@
  */
 
 import type { WorkspaceTabGroupDef } from "@/types/workspace";
-import type { SkippedRestoreTab } from "@/utils/workspaceTabKinds";
+import { DELETED_CONNECTION_REASON, type SkippedRestoreTab } from "@/utils/workspaceTabKinds";
 import { toast } from "@/components/ui";
 import { frontendLog } from "@/utils/frontendLog";
+import { t, tf } from "@/i18n/catalog";
 
 /**
  * The index of the group to show among `defs` (built one to one into groups):
@@ -26,6 +27,22 @@ export function skippedRestoreMessage(skipped: readonly SkippedRestoreTab[]): st
   const names = skipped.map((s) => `${s.title} (${s.reason})`).join(", ");
   const count = skipped.length === 1 ? "1 tab" : `${skipped.length} tabs`;
   return `Couldn't reopen ${count}: ${names}`;
+}
+
+/**
+ * Why a workspace launch opened nothing (#9277), for its toast's description,
+ * from the tabs the build skipped (the reasons {@link skippedRestoreMessage}
+ * names): "It has no tabs.", "Its 3 connections were deleted.", or the skipped
+ * tabs with their reasons.
+ */
+export function nothingToLaunchReason(skipped: readonly SkippedRestoreTab[]): string {
+  if (skipped.length === 0) return t("workspace.noTabs.empty");
+  if (skipped.every((tab) => tab.reason === DELETED_CONNECTION_REASON)) {
+    return skipped.length === 1
+      ? t("workspace.noTabs.deletedOne")
+      : tf("workspace.noTabs.deletedMany", { count: skipped.length });
+  }
+  return `${skippedRestoreMessage(skipped)}.`;
 }
 
 /** At most this many lost tabs are named in the warning's description. */

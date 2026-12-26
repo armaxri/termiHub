@@ -766,8 +766,9 @@ Open the **Workspaces** view in the Activity Bar.
   reads "name · changed" and the workspace's row is marked **Active · changed**; **Update
   "name"** is also in the status-bar item's menu. While the open tabs match the saved
   workspace, Update is disabled ("Matches the saved workspace"). Settings tabs are never saved
-  in a workspace, so they do not count as a change. With no tab open, **Save current layout**
-  is disabled ("Open a tab first: an empty layout has nothing to launch").
+  in a workspace, so they do not count as a change. With no tab open, or only Settings tabs,
+  **Save current layout** is disabled ("Open a tab first: an empty layout has nothing to
+  launch"), and the empty Workspaces view offers only **New workspace**.
 - **New workspace** opens the workspace editor: name and description, its tab groups (add,
   rename, remove), and a layout designer where you split panels right or down,
   set their sizes and add saved or inline connections to each panel. **Workspace settings**
@@ -780,6 +781,14 @@ Open the **Workspaces** view in the Activity Bar.
   lists what would be lost ([What a close loses](#what-a-close-loses)), offers **Save all and
   launch** when editors hold unsaved changes, and **Save layout first…** to keep the current
   layout as a workspace before launching. Right-click also offers Edit, Duplicate and Delete.
+- While a workspace launches, its row is marked **Launching** with a spinner, and the workspace
+  item in the status bar reads "Launching "name"…", also for a launch from the command palette
+  or `--workspace`. termiHub launches one workspace at a time: the other rows' Launch is
+  disabled ("Wait for "name" to finish launching"), and a launch you start meanwhile is ignored
+  with a notice that says so.
+- A workspace that would open nothing (it has no tabs, or all its connections were deleted)
+  carries the warning mark, and its tooltip says why. Launching it says why nothing opened and
+  offers **Edit workspace**.
 - **Open in new window** (right-click, or **Alt+Enter** on a workspace in the command palette)
   opens the workspace in a new window and keeps the open tabs and their sessions running. The
   launch confirm offers it too; while live sessions would end it is the main choice, and
