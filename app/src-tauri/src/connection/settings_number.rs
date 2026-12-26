@@ -36,6 +36,14 @@ pub const MAX_SESSION_LOG_RETENTION_DAYS: u32 = 3650;
 pub const MIN_SESSION_LOG_MAX_SIZE_MB: u32 = 10;
 /// Largest accepted session-transcript folder cap, in MiB (1 TiB).
 pub const MAX_SESSION_LOG_MAX_SIZE_MB: u32 = 1_048_576;
+/// Smallest accepted host-usage threshold, in percent (#9205).
+pub const MIN_MONITORING_PERCENT: u32 = 1;
+/// Largest accepted host-usage threshold, in percent (#9205).
+pub const MAX_MONITORING_PERCENT: u32 = 100;
+/// Smallest accepted default monitoring refresh interval, in ms (#9209).
+pub const MIN_MONITORING_INTERVAL_MS: u32 = 1000;
+/// Largest accepted default monitoring refresh interval, in ms (#9209).
+pub const MAX_MONITORING_INTERVAL_MS: u32 = 10_000;
 /// Smallest accepted interface zoom factor (50 %).
 pub const MIN_INTERFACE_ZOOM: f64 = 0.5;
 /// Largest accepted interface zoom factor (300 %).
@@ -109,6 +117,18 @@ clamped_field!(
         n,
         MIN_SESSION_LOG_MAX_SIZE_MB,
         MAX_SESSION_LOG_MAX_SIZE_MB
+    ))
+);
+clamped_field!(
+    /// A host-usage threshold (#9205), a whole percentage in 1–100.
+    monitoring_percent: u32 => |n| Some(clamp_whole(n, MIN_MONITORING_PERCENT, MAX_MONITORING_PERCENT))
+);
+clamped_field!(
+    /// The default monitoring refresh interval (#9209), whole ms in 1000–10000.
+    monitoring_interval_ms: u32 => |n| Some(clamp_whole(
+        n,
+        MIN_MONITORING_INTERVAL_MS,
+        MAX_MONITORING_INTERVAL_MS
     ))
 );
 clamped_field!(

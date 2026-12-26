@@ -2,8 +2,11 @@ import { useState, type RefObject } from "react";
 import { Download, FolderOpen, ShieldCheck, Upload } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { Button, Spinner } from "@/components/ui";
-import { TransferEntryRow, useTransferSiblingNames } from "@/components/TransferQueue";
-import { useAppStore } from "@/store/appStore";
+import {
+  TransferEntryRow,
+  useDiscardPartialConfirm,
+  useTransferSiblingNames,
+} from "@/components/TransferQueue";
 import { useProjectedTransfers } from "@/store/useProjectedTransfers";
 import { useTransferControls } from "@/hooks/useTransferControls";
 import type { RemoteDesktopFilesStatus } from "@/hooks/useRemoteDesktopFiles";
@@ -114,7 +117,8 @@ export function RemoteDesktopFiles({
   const [folderOpen, setFolderOpen] = useState(false);
   const { queue } = useProjectedTransfers();
   const { handlePause, handleResume, handleCancel, handleRetry } = useTransferControls();
-  const removeTransfer = useAppStore((s) => s.removeTransfer);
+  // Remove asks before discarding a large partial (#9200).
+  const { requestRemove, dialog: discardDialog } = useDiscardPartialConfirm(queue);
   const transfers = Object.values(queue).filter((t) => t.sessionId === sessionId);
   const transferNames = useTransferSiblingNames(transfers);
   const ready = files.status === "ready";
@@ -182,7 +186,7 @@ export function RemoteDesktopFiles({
               onResume={handleResume}
               onCancel={handleCancel}
               onRetry={handleRetry}
-              onRemove={removeTransfer}
+              onRemove={requestRemove}
             />
           ))}
         </div>
@@ -200,6 +204,7 @@ export function RemoteDesktopFiles({
           }}
         />
       )}
+      {discardDialog}
     </RemoteDesktopPopover>
   );
 }

@@ -92,6 +92,20 @@ describe("ToastProvider keyboard reach (#8590)", () => {
     }
   });
 
+  it("folds a repeated failure into one toast, announced once (#9228)", async () => {
+    await showActionToast();
+    await showActionToast();
+    await showActionToast();
+    await waitFor(
+      () => document.querySelector("[data-testid='toast-count']")?.textContent === "×3"
+    );
+    expect(document.querySelectorAll("[data-sonner-toast]")).toHaveLength(1);
+    expect(document.querySelector("[data-testid='toast-count']")?.getAttribute("aria-hidden")).toBe(
+      "true"
+    );
+    expect(announced).toEqual([`Press ${toastHotkeyLabel()} to reach it.`]);
+  });
+
   it("says nothing extra for a toast without a button", async () => {
     act(() => {
       toast.error("Plain failure");

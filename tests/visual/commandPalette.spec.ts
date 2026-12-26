@@ -222,7 +222,7 @@ for (const viewport of [
         await shoot(page, "opens-browser");
       });
 
-      test("a search ranks settings in and a miss offers a settings search", async ({ page }) => {
+      test("a search ranks settings in and a miss offers a real way on", async ({ page }) => {
         await boot(page, theme);
         await openWith(page, "setCommandPaletteOpen");
         const input = page.locator(id("command-palette-input"));
@@ -244,12 +244,23 @@ for (const viewport of [
         const empty = page.locator(id("command-palette-empty"));
         await expect(empty).toContainText("No results match “zzzz-nothing”.");
         await expect(empty).not.toContainText("Open this list any time");
-        await expect(page.locator(id("command-palette-search-settings"))).toHaveText(
-          "Search settings for “zzzz-nothing”"
-        );
+        // No Settings search that would find nothing too (#9223): a real way on.
+        await expect(empty).toContainText("Try fewer or other words.");
+        await expect(page.locator(id("command-palette-search-settings"))).toHaveCount(0);
         await expect(page.locator(id("command-palette-new-connection"))).toHaveCount(0);
+        await expect(page.locator(id("command-palette-blank-connection"))).toHaveText(
+          "New connection…"
+        );
         await audit(page, PALETTE, "no-match");
         await shoot(page, "no-match");
+
+        // A shortcut's name no command carries: Settings finds it, so it is offered.
+        await input.fill("Command palette");
+        await expect(page.locator(id("command-palette-search-settings"))).toHaveText(
+          "Search settings for “Command palette”"
+        );
+        await audit(page, PALETTE, "no-match-settings");
+        await shoot(page, "no-match-settings");
       });
 
       test("every row joins its target and its kind the same way", async ({ page }) => {
@@ -350,7 +361,8 @@ for (const viewport of [
         await page.locator(id("command-palette-input")).fill("db01.example.com");
         const offer = page.locator(id("command-palette-new-connection"));
         await expect(offer).toHaveText("New connection to db01.example.com…");
-        await expect(page.locator(id("command-palette-search-settings"))).toBeVisible();
+        // Settings would find nothing for a host either (#9223).
+        await expect(page.locator(id("command-palette-search-settings"))).toHaveCount(0);
         await audit(page, PALETTE, "no-match-host");
         await shoot(page, "no-match-host");
 

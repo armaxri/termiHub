@@ -1774,6 +1774,14 @@ const en = {
   "monitor.alert.open": "Open",
   "monitor.alert.badge.one": "{count} monitor down",
   "monitor.alert.badge.other": "{count} monitors down",
+  "hostAlert.disk": "{host}: disk {value}% full",
+  "hostAlert.memory": "{host}: memory {value}% used",
+  "hostAlert.swap": "{host}: swap {value}% used",
+  "hostAlert.offline": "{host}: host monitoring is offline",
+  "hostAlert.recovered": "{host} is back to normal",
+  "hostAlert.show": "Show",
+  "hostAlert.chip.one": "{count} host needs a look",
+  "hostAlert.chip.other": "{count} hosts need a look",
   "monitor.state.checking": "Checking",
   // Its agent is not connected: the word its row mark shows (#8163).
   "monitor.state.agentOffline": "Offline",
@@ -1939,6 +1947,9 @@ const en = {
   // middle when it does not fit (#8175): "No {things} match" + "“{query}”.".
   "sidebar.noResults": "No {things} match",
   "sidebar.noResults.query": "“{query}”.",
+  // The hint under a search that found nothing (#9223): the same words in
+  // Settings and the command palette.
+  "search.noResults.hint": "Try fewer or other words.",
   // The one search count (#6840, #8578): beside a list's search, and in a
   // find bar's count slot at zero. A find bar that steps through its matches
   // says where it is the way the editor's find does: "2 of 7".
@@ -2898,6 +2909,16 @@ const en = {
   "transfer.failed.kept.note": "{size} kept to resume. Remove discards it.",
   "transfer.failed.kept.diskFull.note":
     "Free space, then Retry, or Remove to discard the {size} kept.",
+  // Removing a failed download that keeps a large partial asks first (#9200).
+  "transfer.discardPartial.title": "Discard the partial download?",
+  "transfer.discardPartial.remove.message":
+    "{name} kept {size} to resume. Removing it discards those bytes, and Retry would start over.",
+  "transfer.discardPartial.remove.confirm": "Remove and discard",
+  "transfer.discardPartial.clear.message.one":
+    "1 failed download kept {size} to resume. Clearing it discards those bytes, and Retry would start over.",
+  "transfer.discardPartial.clear.message":
+    "{count} failed downloads kept {size} to resume. Clearing them discards those bytes, and Retry would start over.",
+  "transfer.discardPartial.clear.confirm": "Clear and discard",
   // Remote entries whose name is not one safe path component (#7293): a copy
   // skips them instead of writing outside the chosen folder.
   "transfer.unsafeName.skipped.title.one": "Couldn't copy “{name}”",

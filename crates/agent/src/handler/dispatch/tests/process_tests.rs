@@ -7,7 +7,10 @@ use super::*;
 use std::collections::HashMap;
 use std::sync::Mutex as StdMutex;
 
-use termihub_core::monitoring::{KillSignal, ProcessError, ProcessInfo, ProcessManager};
+use termihub_core::monitoring::{
+    KillSignal, ProcessError, ProcessInfo, ProcessListQuery, ProcessListing, ProcessManager,
+    ProcessSortKey,
+};
 
 use crate::session::manager::SessionProcessError;
 use termihub_core::connection::{
@@ -34,15 +37,32 @@ impl FakeProcesses {
 
 #[async_trait::async_trait]
 impl ProcessManager for FakeProcesses {
-    async fn list_processes(&self) -> Result<Vec<ProcessInfo>, ProcessError> {
-        Ok(vec![ProcessInfo {
-            pid: 100,
-            name: format!("{}-init", self.host),
-            user: "root".into(),
-            cpu_percent: 0.5,
-            memory_percent: 0.1,
-            memory_kb: None,
-        }])
+    async fn list_processes(
+        &self,
+        query: &ProcessListQuery,
+    ) -> Result<ProcessListing, ProcessError> {
+        let all = vec![
+            ProcessInfo {
+                pid: 100,
+                name: format!("{}-init", self.host),
+                user: "root".into(),
+                cpu_percent: 0.5,
+                memory_percent: 0.1,
+                memory_kb: None,
+            },
+            ProcessInfo {
+                pid: 200,
+                name: format!("{}-hog", self.host),
+                user: "svc".into(),
+                cpu_percent: 0.0,
+                memory_percent: 40.0,
+                memory_kb: None,
+            },
+        ];
+        Ok(ProcessListing::new(
+            termihub_core::monitoring::apply_query(all, query),
+            query.sort_by,
+        ))
     }
 
     async fn kill_process(&self, pid: u32, signal: KillSignal) -> Result<(), ProcessError> {
@@ -231,6 +251,40 @@ async fn ssh_docker_and_wsl_sessions_list_their_own_processes() {
             serde_json::from_value(r["result"].clone()).unwrap_or_else(|e| panic!("{e}: {r}"));
         assert_eq!(listed.processes[0].name, format!("{host}-init"));
     }
+}
+
+/// The sort key and filter reach the session's manager, and the reply says
+/// what it ranked by (#9208).
+#[tokio::test]
+async fn list_passes_sort_and_filter_and_reports_the_ranking() {
+    let sessions = ProcessSessionManager::new();
+    sessions.script("ssh-session", Ok(FakeProcesses::new("ssh")));
+    let handler = handler_with(sessions).await;
+
+    let r = dispatch(
+        &handler,
+        pm::CONNECTION_PROCESSES_LIST,
+        json!({ "connection_id": "ssh-session", "sort_by": "memory" }),
+        2,
+    )
+    .await;
+    let listed: ProcessesListResult =
+        serde_json::from_value(r["result"].clone()).unwrap_or_else(|e| panic!("{e}: {r}"));
+    assert_eq!(listed.ranked_by, Some(ProcessSortKey::Memory));
+    assert_eq!(listed.processes[0].name, "ssh-hog");
+
+    let r = dispatch(
+        &handler,
+        pm::CONNECTION_PROCESSES_LIST,
+        json!({ "connection_id": "ssh-session", "filter": "INIT" }),
+        3,
+    )
+    .await;
+    let listed: ProcessesListResult =
+        serde_json::from_value(r["result"].clone()).unwrap_or_else(|e| panic!("{e}: {r}"));
+    assert_eq!(listed.ranked_by, Some(ProcessSortKey::Cpu));
+    assert_eq!(listed.processes.len(), 1);
+    assert_eq!(listed.processes[0].name, "ssh-init");
 }
 
 #[tokio::test]

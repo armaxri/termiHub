@@ -237,8 +237,9 @@ describe("StatusBar — Docker stats fallback (#3202)", () => {
     const metric = (id: string) => container.querySelector(`[data-testid="${id}"]`)!;
     // The text in the bar stays as it was.
     expect(metric("monitoring-disk").textContent).toBe("Disk 50%");
-    expect(metric("monitoring-disk").getAttribute("aria-label")).toBe("Disk 50% on sess-1");
-    expect(tooltipOf(metric("monitoring-disk"))).toMatch(/^Disk 50% on sess-1 · /u);
+    // The disk names its filesystem (#9209); no mount reads as /.
+    expect(metric("monitoring-disk").getAttribute("aria-label")).toBe("Disk (/) 50% on sess-1");
+    expect(tooltipOf(metric("monitoring-disk"))).toMatch(/^Disk \(\/\) 50% on sess-1 · /u);
     expect(metric("monitoring-mem").getAttribute("aria-label")).toBe("Mem 50% on sess-1");
     expect(metric("monitoring-net").getAttribute("aria-label")).toBe(
       "Network 1 KB/s down, 512 B/s up on sess-1"

@@ -1,9 +1,11 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { RefreshCw } from "lucide-react";
-import { Button, Field, Input, Select, EmptyState } from "@/components/ui";
+import { Button, Field, Input, Select, EmptyState, PaneNotice, Tooltip } from "@/components/ui";
 import { networkOpenPorts } from "@/services/networkApi";
-import type { DiagnosticStatus, OpenPort, PortProtocol } from "@/types/network";
-import { NetworkToolError } from "./NetworkToolError";
+import type { DiagnosticStatus, OpenPort, OpenPortsPartial, PortProtocol } from "@/types/network";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
+import { NetworkToolError, useRunPlace } from "./NetworkToolError";
+import { HIDDEN_OWNER_TOOLTIP, openPortsFooter, openPortsPartialCopy } from "./openPortsPartial";
 import { DiagnosticResultsTable } from "./DiagnosticResultsTable";
 import { openPortsTable } from "./exportResults";
 import { NetworkToolHistory } from "./NetworkToolHistory";
@@ -28,6 +30,8 @@ const PROTOCOL_OPTIONS = [
 export function OpenPortsPanel() {
   const [loaded, setLoaded] = useState(false);
   const [ports, setPorts] = useState<OpenPort[]>([]);
+  // What the listing could not see without enough rights (#9211).
+  const [partial, setPartial] = useState<OpenPortsPartial | null>(null);
   const [filter, setFilter] = useState("");
   const [protocolFilter, setProtocolFilter] = useState<PortProtocol | "All">("All");
   const [error, setError] = useState<string | null>(null);
@@ -38,6 +42,13 @@ export function OpenPortsPanel() {
   // Where it lists must be able to take the run (#8337): no listing, not even
   // the automatic one, while the agent it runs on is not connected.
   const runPlace = useRunLocationReady("open-ports");
+  const place = useRunPlace("open-ports");
+  // Read by the run's summary; a ref so a new place object each render does
+  // not re-create the listing callback (and re-run the automatic listing).
+  const placeRef = useRef(place);
+  useEffect(() => {
+    placeRef.current = place;
+  }, [place]);
   const placeReady = runPlace.ready;
   // A listing's run state, shown on the tab like every network tool's (#8438).
   const status: DiagnosticStatus = loading
@@ -54,21 +65,29 @@ export function OpenPortsPanel() {
     const startedAt = new Date().toISOString();
     try {
       const result = await networkOpenPorts();
-      setPorts(result);
+      setPorts(result.ports);
+      setPartial(result.partial ?? null);
       setLoaded(true);
       void recordToolRun({
         tool: "open-ports",
         status: "completed",
         startedAt,
         params: {},
-        summary: `${result.length} listening port(s)`,
-        table: openPortsTable(result),
+        summary: openPortsFooter(
+          result.ports.length,
+          result.ports.length,
+          false,
+          result.partial,
+          placeRef.current
+        ),
+        table: openPortsTable(result.ports),
       });
     } catch (err) {
       const failure = parseBackendError(err);
       // A failed listing shows no list (#8338): an earlier run's ports under
       // "none can be listed" would contradict the failure.
       setPorts([]);
+      setPartial(null);
       setLoaded(false);
       setError(failure.message);
       setErrorCode(failure.code ?? null);
@@ -124,6 +143,7 @@ export function OpenPortsPanel() {
     if (previousLocation.current === location) return;
     previousLocation.current = location;
     setPorts([]);
+    setPartial(null);
     setLoaded(false);
     setError(null);
   }, [location]);
@@ -152,12 +172,15 @@ export function OpenPortsPanel() {
     { key: "process", label: "Process" },
   ];
 
+  // Another user's socket whose owner could not be read says why (#9211).
+  const ownersHidden = partial?.reason === "otherUsersProcessesHidden";
   const formattedRows = filtered.map((p) => ({
     protocol: p.protocol,
     localAddr: p.localAddr,
-    pid: p.pid ?? "—",
-    process: p.process ?? "—",
+    pid: p.pid ?? (ownersHidden ? <HiddenOwner /> : "—"),
+    process: p.process ?? (ownersHidden ? <HiddenOwner /> : "—"),
   }));
+  const partialCopy = loaded && partial ? openPortsPartialCopy(partial, place) : null;
 
   return (
     <div className="network-panel" data-testid="open-ports-panel">
@@ -220,12 +243,27 @@ export function OpenPortsPanel() {
         />
       )}
 
+      {/* A list the listing's rights could not see all of says so, why,
+          and how to see the rest (#9211). */}
+      {partialCopy && (
+        <PaneNotice
+          placement="inline"
+          tone="warning"
+          icon={<MEANING_ICONS.warning className={MEANING_TONE_CLASS.warning} />}
+          heading={partialCopy.heading}
+          subheading={partialCopy.text}
+          cause={partial?.reason}
+          data-testid="open-ports-partial"
+        />
+      )}
+
       <DiagnosticResultsTable
         columns={columns}
         rows={formattedRows}
+        footerTestId="open-ports-footer"
         footer={
           loaded
-            ? `${filtered.length} listening port(s)${filter ? ` (filtered from ${ports.length})` : ""}`
+            ? openPortsFooter(filtered.length, ports.length, filter !== "", partial, place)
             : null
         }
       />
@@ -236,5 +274,21 @@ export function OpenPortsPanel() {
         rerunDisabled={loading}
       />
     </div>
+  );
+}
+
+/** A "—" PID/Process cell of another user's socket, with why it is blank (#9211). */
+function HiddenOwner() {
+  return (
+    <Tooltip content={HIDDEN_OWNER_TOOLTIP} side="top">
+      <span
+        className="network-panel__hidden-owner"
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- focusable so a keyboard user can open its tooltip (WCAG 1.4.13); the tooltip becomes its description
+        tabIndex={0}
+        data-testid="open-ports-hidden-owner"
+      >
+        —
+      </span>
+    </Tooltip>
   );
 }

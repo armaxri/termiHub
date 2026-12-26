@@ -142,7 +142,7 @@ function buildPaletteEntries(mode: PaletteMode, src: PaletteSources): PaletteEnt
     ...tabs,
     ...connectionEntries(src.connections, src.tabPlaces, src.activeTabGroupId),
     // The remote agents' connections, then the agents and their actions (#8516).
-    ...agentConnectionEntries(src.agentCandidates),
+    ...agentConnectionEntries(src.agentCandidates, src.tabPlaces, src.activeTabGroupId),
     ...(src.experimental ? remoteAgentEntries(src) : []),
     ...settingEntries(src.experimental),
   ];

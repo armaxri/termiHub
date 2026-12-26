@@ -81,16 +81,19 @@ const actions = {
   closeTab: vi.fn(),
 };
 
-async function render(meta: Partial<ServerEditorMeta> = {}, tabId = TAB) {
+/** `parent` is the element the editor renders under: a new one re-mounts it (#9227). */
+async function render(meta: Partial<ServerEditorMeta> = {}, tabId = TAB, parent = "panel-1") {
   await act(async () =>
     root.render(
       withTooltip(
-        <FileServerEditor
-          key={tabId}
-          tabId={tabId}
-          meta={{ serverId: null, ...meta }}
-          isVisible={true}
-        />
+        <div key={parent}>
+          <FileServerEditor
+            key={tabId}
+            tabId={tabId}
+            meta={{ serverId: null, ...meta }}
+            isVisible={true}
+          />
+        </div>
       )
     )
   );
@@ -934,6 +937,30 @@ describe("a tab that moves to another window (#4500)", () => {
     expect(useAppStore.getState().editorDirtyTabs[moved]).toBe(true);
     expect(actions.saveEmbeddedServer).not.toHaveBeenCalled();
   });
+});
+
+it("keeps its unsaved values across a re-mount in the same window (#9227)", async () => {
+  seed([DOCS]);
+  seedSingleTab({
+    id: "tab-src",
+    sessionId: null,
+    title: "Edit: Docs",
+    connectionType: "local",
+    contentType: "server-editor",
+    config: { type: "local", config: {} },
+    panelId: "panel-src",
+    isActive: true,
+    serverEditorMeta: { serverId: "srv-1" },
+  } as TerminalTab);
+  await render({ serverId: "srv-1" }, "tab-src");
+  type("name", "Mine");
+  expect(useAppStore.getState().editorDirtyTabs["tab-src"]).toBe(true);
+
+  await render({ serverId: "srv-1" }, "tab-src", "panel-2");
+
+  expect((field("name") as HTMLInputElement).value).toBe("Mine");
+  expect(useAppStore.getState().editorDirtyTabs["tab-src"]).toBe(true);
+  expect(actions.saveEmbeddedServer).not.toHaveBeenCalled();
 });
 
 it("a tab without changes moves without a draft", async () => {

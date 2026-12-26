@@ -2,7 +2,7 @@
 
 Protocol specification for communication between the termiHub desktop app and remote agents.
 
-**Protocol version**: 0.65.0 (see [Protocol Versioning](#protocol-versioning))
+**Protocol version**: 0.66.0 (see [Protocol Versioning](#protocol-versioning))
 
 ---
 
@@ -355,7 +355,7 @@ Notifications have **no `id` field** and do not expect a response.
 
 ## Protocol Versioning
 
-The current protocol version is **0.65.0**: `AGENT_PROTOCOL_VERSION` in
+The current protocol version is **0.66.0**: `AGENT_PROTOCOL_VERSION` in
 `crates/agent/src/handler/dispatch.rs`. Versions follow [Semantic Versioning](https://semver.org/)
 (`MAJOR.MINOR.PATCH`).
 
@@ -3379,7 +3379,8 @@ Stop periodic monitoring for a host.
 
 ### `connection.processes.list`
 
-List the top processes by CPU. Scoped by `connection_id`:
+List the top 50 processes, ranked by `sort_by` (CPU by default) **before** the cap, after an
+optional `filter`. Scoped by `connection_id`:
 
 | `connection_id`                | Lists processes of                                                            |
 | ------------------------------ | ----------------------------------------------------------------------------- |
@@ -3404,9 +3405,15 @@ connection is not found; it never falls back to the agent host.
 }
 ```
 
-| Param           | Type     | Required | Description                                            |
-| --------------- | -------- | -------- | ------------------------------------------------------ |
-| `connection_id` | `string` | No       | Session id or saved connection id; absent = agent host |
+| Param           | Type     | Required | Description                                                                                      |
+| --------------- | -------- | -------- | ------------------------------------------------------------------------------------------------ |
+| `connection_id` | `string` | No       | Session id or saved connection id; absent = agent host                                           |
+| `sort_by`       | `string` | No       | `"cpu"` (default) or `"memory"`: the key that picks the top 50 (0.66.0)                          |
+| `filter`        | `string` | No       | Keep processes whose name or user contains it (case-insensitive) or whose pid equals it (0.66.0) |
+
+The filter is applied to the parsed process list on the agent, never passed to a shell. An agent
+older than 0.66.0 ignores `sort_by` and `filter` and answers its CPU top 50 without `ranked_by`;
+the desktop then filters and orders those rows itself and tells the user to update the agent.
 
 **Response:**
 
@@ -3423,11 +3430,15 @@ connection is not found; it never falls back to the agent host.
         "memoryPercent": 3.1,
         "memoryKb": null
       }
-    ]
+    ],
+    "ranked_by": "cpu"
   },
   "id": 32
 }
 ```
+
+`ranked_by` (0.66.0) is the key that picked the rows, with the filter already applied. It is absent
+from an older agent's reply.
 
 **Errors:**
 
@@ -3984,7 +3995,7 @@ Result: `{"runId": "<runId>"}`.
 
 Errors: [`-32602` Invalid params](#standard-json-rpc-errors) for a malformed request or an empty/over-long `runId`; [`-32022` Tool run rejected](#application-errors) for an unknown tool, a duplicate `runId`, the concurrency limit, or a connection that cannot stream.
 
-The streamed events per tool: `ping` → `result` (a `PingResult`), `port_scan` → `result` (a `PortScanResult`), `ping_sweep` → `result` (`{host, latencyMs, hostname}`), `traceroute` → `hop` (a `TracerouteHop`; its optional `host` is the router's reverse-DNS name when one resolves within 1.5 s and is omitted otherwise; a reader treats a `host` equal to `ip` as no name). `latencyMs` is fractional milliseconds for a desktop that sent `clientCapabilities.fractionalLatency` and whole milliseconds otherwise. One-shot tools (`dns`, `open_ports`, `wol`) emit no events; their whole result is `tool.done`'s `result`.
+The streamed events per tool: `ping` → `result` (a `PingResult`), `port_scan` → `result` (a `PortScanResult`), `ping_sweep` → `result` (`{host, latencyMs, hostname}`), `traceroute` → `hop` (a `TracerouteHop`; its optional `host` is the router's reverse-DNS name when one resolves within 1.5 s and is omitted otherwise; a reader treats a `host` equal to `ip` as no name). `latencyMs` is fractional milliseconds for a desktop that sent `clientCapabilities.fractionalLatency` and whole milliseconds otherwise. `ping_sweep` and `port_scan` also stream `progress` (`{done, total}`: probes finished of all, at most every 250 ms, the first at `done: 0` and always the last); an older agent sends none, and a desktop ignores an event kind it does not know. A collected `tool.run` leaves `progress` out. One-shot tools (`dns`, `open_ports`, `wol`) emit no events; their whole result is `tool.done`'s `result`.
 
 ### `tool.cancel`
 

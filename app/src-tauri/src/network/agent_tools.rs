@@ -12,11 +12,10 @@
 //! payload — an agent is simply asked to run a network probe from its own
 //! vantage.
 
-use serde::Deserialize;
 use serde_json::{json, Value};
 
 use termihub_core::network::defaults;
-use termihub_core::network::types::OpenPort;
+use termihub_core::network::types::OpenPortsListing;
 
 use crate::run_location::Locality;
 
@@ -136,16 +135,11 @@ pub fn wol_tool_params(mac: &str, broadcast: &str, port: u16) -> Value {
     json!({ "mac": mac, "broadcast": broadcast, "port": port })
 }
 
-/// The `open_ports` aggregate: `{ ports: [OpenPort] }`.
-#[derive(Debug, Deserialize)]
-struct OpenPortsResult {
-    ports: Vec<OpenPort>,
-}
-
-/// Unwrap the `open_ports` aggregate into the bare port list the command
-/// returns (the frontend cannot tell where it ran).
-pub fn parse_open_ports_result(result: Value) -> Result<Vec<OpenPort>, serde_json::Error> {
-    serde_json::from_value::<OpenPortsResult>(result).map(|r| r.ports)
+/// Unwrap the `open_ports` aggregate, `{ ports: [OpenPort], partial }`, into
+/// the listing the command returns (the frontend cannot tell where it ran).
+/// An older agent sends no `partial`; its list reads as complete (#9211).
+pub fn parse_open_ports_result(result: Value) -> Result<OpenPortsListing, serde_json::Error> {
+    serde_json::from_value::<OpenPortsListing>(result)
 }
 
 #[cfg(test)]
@@ -267,24 +261,40 @@ mod tests {
     }
 
     #[test]
-    fn open_ports_result_parses_into_bare_list() {
-        // The `{ports}` aggregate of the `open_ports` tool; the command returns
-        // the bare array.
+    fn open_ports_result_from_an_older_agent_reads_as_complete() {
+        // An older agent's `{ports}` aggregate has no `partial` (#9211).
         let result = json!({
             "ports": [
                 { "protocol": "TCP", "localAddr": "0.0.0.0:22", "pid": 1, "process": "sshd" },
                 { "protocol": "UDP", "localAddr": "[::]:53", "pid": null, "process": null }
             ]
         });
-        let ports = parse_open_ports_result(result).unwrap();
-        assert_eq!(ports.len(), 2);
-        assert_eq!(ports[0].local_addr, "0.0.0.0:22");
-        assert_eq!(ports[0].pid, Some(1));
-        assert_eq!(ports[1].process, None);
+        let listing = parse_open_ports_result(result).unwrap();
+        assert_eq!(listing.ports.len(), 2);
+        assert_eq!(listing.ports[0].local_addr, "0.0.0.0:22");
+        assert_eq!(listing.ports[0].pid, Some(1));
+        assert_eq!(listing.ports[1].process, None);
+        assert!(listing.partial.is_none());
 
-        let wire = serde_json::to_value(&ports).unwrap();
-        assert!(wire.is_array());
-        assert_eq!(wire[0]["localAddr"], "0.0.0.0:22");
+        let wire = serde_json::to_value(&listing).unwrap();
+        assert_eq!(wire["ports"][0]["localAddr"], "0.0.0.0:22");
+        assert!(wire["partial"].is_null());
+    }
+
+    #[test]
+    fn open_ports_result_keeps_the_partial_marker() {
+        // A listing that could not see everything says so (#9211).
+        let result = json!({
+            "ports": [],
+            "partial": { "reason": "ownPortsOnly", "user": "deploy", "hiddenOwners": 0 }
+        });
+        let listing = parse_open_ports_result(result).unwrap();
+        let partial = listing.partial.expect("partial marker survives the parse");
+        assert_eq!(
+            partial.reason,
+            termihub_core::network::OpenPortsPartialReason::OwnPortsOnly
+        );
+        assert_eq!(partial.user.as_deref(), Some("deploy"));
     }
 
     #[test]

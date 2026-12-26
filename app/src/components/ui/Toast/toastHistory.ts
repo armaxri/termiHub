@@ -63,6 +63,11 @@ export interface ToastHistoryEntry {
    * failure out of view on the toast stack no longer counts as unseen.
    */
   seen: boolean;
+  /**
+   * Nobody had seen it when the panel was last opened (#9232): the bell counted
+   * it, so its row carries a "New" mark until the panel is opened again.
+   */
+  fresh?: boolean;
 }
 
 /** What {@link useToastHistory} returns. */
@@ -162,6 +167,11 @@ export interface ToastRecord {
   cancel?: ToastAction;
   link?: ToastAction;
   glyph?: ToastGlyph;
+  /**
+   * The toast stack folded this repeat into the toast already showing under
+   * `id` (#9228): it counts as one more raise of that entry.
+   */
+  repeat?: true;
 }
 
 /** The buttons to give the recorded toast, see {@link recordToast}. */
@@ -170,15 +180,37 @@ export interface RecordedButtons {
   cancel?: ToastAction;
 }
 
-/** Whether `entry` says the same as `record`, so `record` is a repeat of it (#9109). */
-function sameNotification(entry: ToastHistoryEntry, record: ToastRecord): boolean {
+/** What makes two notifications the same: their kind and their words. */
+export interface NotificationText {
+  kind: ToastHistoryKind;
+  message: string;
+  description?: string;
+  details?: readonly string[];
+}
+
+/**
+ * Whether `a` says the same as `b`, so one is a repeat of the other (#9109):
+ * the same kind, message, description and details. Recent notifications folds
+ * such repeats into one row, and the toast stack into one toast (#9228).
+ */
+export function sameNotification(a: NotificationText, b: NotificationText): boolean {
   const lines = (d: readonly string[] | undefined) => (d ?? []).join("\n");
   return (
-    entry.kind === record.kind &&
-    entry.message === record.message &&
-    (entry.description ?? "") === (record.description ?? "") &&
-    lines(entry.details) === lines(record.details)
+    a.kind === b.kind &&
+    a.message === b.message &&
+    (a.description ?? "") === (b.description ?? "") &&
+    lines(a.details) === lines(b.details)
   );
+}
+
+/**
+ * The count `record` gives its own id's entry: the same notification re-raised
+ * in place keeps its count, one more when the toast stack folded a repeat into
+ * it (#9228); anything else starts at one.
+ */
+function sameIdCount(sameId: ToastHistoryEntry | undefined, record: ToastRecord): number {
+  if (!sameId || !sameNotification(sameId, record)) return 1;
+  return sameId.count + (record.repeat ? 1 : 0);
 }
 
 /**
@@ -203,7 +235,7 @@ export function recordToast(record: ToastRecord): RecordedButtons {
     ...(record.description !== undefined ? { description: record.description } : {}),
     ...(record.details && record.details.length > 0 ? { details: record.details } : {}),
     at: clock.now(),
-    count: (repeat?.count ?? 0) + (sameId && sameNotification(sameId, record) ? sameId.count : 1),
+    count: (repeat?.count ?? 0) + sameIdCount(sameId, record),
     action: record.action,
     ...(record.cancel ? { cancel: record.cancel } : {}),
     ...(record.link ? { link: record.link } : {}),
@@ -228,13 +260,20 @@ export function runHistoryAction(key: number, slot: "action" | "cancel" = "actio
   action.onClick();
 }
 
-/** Open the notification history panel; everything in it counts as seen. */
+/**
+ * Open the notification history panel; everything in it counts as seen. The
+ * entries the bell counted as unseen are kept as `fresh` (#9232), so their
+ * rows say "New"; the marks clear the next time the panel opens.
+ */
 export function openNotificationHistory(): void {
+  if (snapshot.open) return;
   publish({
     open: true,
-    entries: snapshot.entries.map((e) =>
-      e.missed || !e.seen ? { ...e, missed: false, seen: true } : e
-    ),
+    entries: snapshot.entries.map((e) => {
+      const fresh = unseen(e);
+      if (!fresh && !e.fresh && !e.missed && e.seen) return e;
+      return { ...e, missed: false, seen: true, fresh };
+    }),
   });
 }
 
@@ -244,9 +283,12 @@ export function closeNotificationHistory(): void {
   publish({ ...snapshot, open: false });
 }
 
-/** Empty the history (its Clear button). */
-export function clearToastHistory(): void {
-  publish({ ...snapshot, entries: [] });
+/**
+ * Empty the history (its Clear button). Entries for which `keep` holds stay
+ * (#9232: rows whose Retry or Restart still stands).
+ */
+export function clearToastHistory(keep?: (entry: ToastHistoryEntry) => boolean): void {
+  publish({ ...snapshot, entries: keep ? snapshot.entries.filter(keep) : [] });
 }
 
 /** Reset everything, the panel included (tests). */

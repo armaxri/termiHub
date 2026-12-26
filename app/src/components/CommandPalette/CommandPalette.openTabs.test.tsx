@@ -79,6 +79,21 @@ async function render() {
   await flushAsync();
 }
 
+/** Enter "Go to tab…", which lists every tab, a saved connection's too (#9224). */
+async function enterGoToTab() {
+  await render();
+  typeInto("go to tab");
+  press("Enter");
+  expect(q("command-palette-picker")?.textContent).toContain("Go to tab…");
+}
+
+/** The option keys the list shows, in order. */
+function optionKeys(): (string | undefined)[] {
+  return Array.from(document.querySelectorAll('[role="option"]'), (el) =>
+    el.getAttribute("data-testid")?.replace("command-palette-item-", "")
+  );
+}
+
 setupConnectionsRegion();
 const sessions = installSessionLifecycleHarness();
 
@@ -103,7 +118,9 @@ afterEach(() => {
 describe("CommandPalette — open tabs (#7930)", () => {
   it("lists every open tab under Open tabs, before the connections", async () => {
     await render();
-    expect(sectionKeys("tabs")).toEqual(["tab:prod", "tab:logs", "tab:db", "tab:local"]);
+    // tab:db is the open session of saved connection Database: listed once,
+    // as that connection's row (#9224).
+    expect(sectionKeys("tabs")).toEqual(["tab:prod", "tab:logs", "tab:local"]);
     const labels = Array.from(document.querySelectorAll(".command-palette__section-label"), (el) =>
       el.textContent?.trim()
     );
@@ -111,7 +128,7 @@ describe("CommandPalette — open tabs (#7930)", () => {
   });
 
   it("says where a tab is and shows its status mark", async () => {
-    await render();
+    await enterGoToTab();
     const row = q("command-palette-item-tab:db")!;
     expect(row.textContent).toContain("prod-db");
     expect(row.textContent).toContain("Lab");
@@ -129,7 +146,7 @@ describe("CommandPalette — open tabs (#7930)", () => {
         message: "plugin stopped answering",
       },
     });
-    await render();
+    await enterGoToTab();
     await flushSessionRegion();
     const mark = q("command-palette-tab-status-db");
     expect(mark?.className).toContain("tab__state-dot--failed");
@@ -157,9 +174,60 @@ describe("CommandPalette — open tabs (#7930)", () => {
   });
 
   it("finds a tab by its connection's name", async () => {
+    await enterGoToTab();
+    typeInto("Database");
+    expect(optionKeys()).toEqual(["tab:db"]);
+  });
+
+  it("lists an open connection once in a search, as its connection's row (#9224)", async () => {
     await render();
     typeInto("Database");
-    expect(q("command-palette-item-tab:db")).not.toBeNull();
+    const keys = optionKeys();
+    expect(keys).toContain("connection:c-db");
+    expect(keys).not.toContain("tab:db");
+    // It is the top hit, and says where its tab is and what Alt+Enter does.
+    expect(keys[0]).toBe("connection:c-db");
+    const row = q("command-palette-item-connection:c-db")!;
+    expect(row.getAttribute("aria-selected")).toBe("true");
+    expect(row.textContent).toContain("Go to open tab · Lab");
+    expect(row.textContent).toContain("Alt+Enter: new session");
+  });
+
+  it("lists an open connection once in the empty list, under Connections (#9224)", async () => {
+    await render();
+    expect(optionKeys().filter((k) => k === "tab:db" || k === "connection:c-db")).toEqual([
+      "connection:c-db",
+    ]);
+  });
+
+  it("Alt+Enter on the top hit of an open connection opens another session (#9224)", async () => {
+    await render();
+    typeInto("Database");
+    press("Enter", { altKey: true });
+    await flushAsync();
+    expect(connectSpy).toHaveBeenCalledWith(expect.objectContaining({ id: "c-db" }));
+    expect(getActiveTabGroupId()).toBe("g-main");
+  });
+
+  it("Alt+Enter on a tab row does nothing, never going to the tab (#9224)", async () => {
+    await render();
+    typeInto("Logs");
+    expect(optionKeys()[0]).toBe("tab:logs");
+    press("Enter", { altKey: true });
+    await flushAsync();
+    expect(getActivePanelId()).toBe("p-left");
+    expect(useAppStore.getState().commandPaletteOpen).toBe(true);
+    expect(connectSpy).not.toHaveBeenCalled();
+  });
+
+  it("Alt+Enter on a connection with no open tab does nothing (#9224)", async () => {
+    await render();
+    typeInto("Staging");
+    expect(optionKeys()[0]).toBe("connection:c-free");
+    press("Enter", { altKey: true });
+    await flushAsync();
+    expect(connectSpy).not.toHaveBeenCalled();
+    expect(useAppStore.getState().commandPaletteOpen).toBe(true);
   });
 
   it("a connection with an open tab goes to it and says where", async () => {
@@ -199,15 +267,9 @@ describe("CommandPalette — open tabs (#7930)", () => {
     expect(connectSpy).toHaveBeenCalledWith(expect.objectContaining({ id: "c-free" }));
   });
 
-  it("Go to tab… lists only the open tabs", async () => {
-    await render();
-    typeInto("go to tab");
-    press("Enter");
-    expect(q("command-palette-picker")?.textContent).toContain("Go to tab…");
-    const keys = Array.from(document.querySelectorAll('[role="option"]'), (el) =>
-      el.getAttribute("data-testid")?.replace("command-palette-item-", "")
-    );
-    expect(keys).toEqual(["tab:prod", "tab:logs", "tab:db", "tab:local"]);
+  it("Go to tab… lists only the open tabs, a saved connection's too", async () => {
+    await enterGoToTab();
+    expect(optionKeys()).toEqual(["tab:prod", "tab:logs", "tab:db", "tab:local"]);
   });
 
   it("the Go to tab command opens the palette on the open tabs", async () => {

@@ -3,7 +3,8 @@ import { toast as sonnerToast } from "sonner";
 import { clock } from "@/utils/clock";
 import { failureReason } from "./failureReason";
 import { frontendError } from "@/utils/frontendLog";
-import { recordToast, type ToastHistoryKind } from "./toastHistory";
+import { recordToast, sameNotification, type ToastHistoryKind } from "./toastHistory";
+import { boundOffer, countedTitle } from "./toastFold";
 import { toastDescription } from "./toastDescription";
 import { toastGlyphIcon, type ToastGlyph } from "./toastGlyphs";
 import {
@@ -323,11 +324,20 @@ function trackModalStale(id: string | number | undefined, stale: boolean | undef
   }
 }
 
+/** The options a shown toast keeps: always an id, and its repeat count (#9228). */
+type SpecOptions = ToastOptions & {
+  id: string | number;
+  /** How many times it was raised while up, folded into it; unset for once. */
+  count?: number;
+  /** This raise is a repeat folded into the toast up under `id`. */
+  repeat?: true;
+};
+
 /** A success/info toast, kept so it can be taken down and shown again later. */
 interface TransientSpec {
   kind: "success" | "info";
   message: string;
-  opts: ToastOptions & { id: string | number };
+  opts: SpecOptions;
   /** When it went on screen (`Date.now()`), for its remaining lifetime (#5914). */
   shownAt?: number;
 }
@@ -343,7 +353,7 @@ const shownTransient = new Map<string | number, TransientSpec>();
 interface PersistentSpec {
   kind: "error" | "warning";
   message: string;
-  opts: ToastOptions & { id: string | number };
+  opts: SpecOptions;
   /** The lifetime it shows with, in ms (`Infinity` when it persists). */
   duration: number;
   /** When it went on screen (`clock.now()`). */
@@ -543,11 +553,7 @@ function withActionMinimum<T extends ToastOptions>(opts: T, fallback?: number): 
  * Record a toast in the notification history (#6904) and return `opts` with
  * its button tracked there, unless it opted out.
  */
-function recorded<T extends ToastOptions & { id: string | number }>(
-  kind: ToastHistoryKind,
-  message: string,
-  opts: T
-): T {
+function recorded<T extends SpecOptions>(kind: ToastHistoryKind, message: string, opts: T): T {
   if (opts.history === false) return opts;
   const tracked = recordToast({
     id: opts.id,
@@ -559,12 +565,89 @@ function recorded<T extends ToastOptions & { id: string | number }>(
     cancel: opts.cancel,
     link: opts.link,
     glyph: opts.glyph,
+    ...(opts.repeat ? { repeat: opts.repeat } : {}),
   });
   return {
     ...opts,
     ...(tracked.action ? { action: tracked.action } : {}),
     ...(tracked.cancel ? { cancel: tracked.cancel } : {}),
   };
+}
+
+/**
+ * Toast ids folded into another toast (#9228), to the id that toast shows
+ * under: dismissing or asking about the folded id reaches that toast.
+ */
+const foldedIds = new Map<string | number, string | number>();
+
+/** At most this many folded ids are remembered; the oldest are dropped. */
+const MAX_FOLDED_IDS = 200;
+
+/** The id `id` shows under: the toast it was folded into, or itself. */
+function foldedId(id: string | number): string | number {
+  return foldedIds.get(id) ?? id;
+}
+
+/** The toasts up or held back now, newest last. */
+function liveSpecs(): (TransientSpec | PersistentSpec)[] {
+  const held = Array.from(heldBack.values(), (h) => h.persistent ?? h.transient);
+  return [...shownTransient.values(), ...shownPersistent.values(), ...held].filter(
+    (spec): spec is TransientSpec | PersistentSpec => spec !== undefined
+  );
+}
+
+/**
+ * The options of the toast up (or held back) that says the same as the toast
+ * about to be raised (#9228), unless either is an offer bound to its moment.
+ */
+function foldTarget(kind: StackFoldKind, message: string, opts: SpecOptions) {
+  if (boundOffer(opts)) return undefined;
+  const text = { kind, message, description: opts.description, details: opts.details };
+  const same = liveSpecs().filter(
+    (spec) =>
+      !boundOffer(spec.opts) &&
+      sameNotification(
+        {
+          kind: spec.kind,
+          message: spec.message,
+          description: spec.opts.description,
+          details: spec.opts.details,
+        },
+        text
+      )
+  );
+  // The caller's own toast first, when it is one of them.
+  return (same.find((spec) => spec.opts.id === opts.id) ?? same[0])?.opts;
+}
+
+/** Take down what shows under `own`, folded into `into`, and point `own` at it. */
+function foldOwnId(own: string | number, into: string | number): void {
+  forgetTransientSpec(own);
+  shownPersistent.delete(own);
+  trackTransient(own, false);
+  trackModalStale(own, false);
+  if (getStackEntries().some((e) => e.id === own)) dismissById(own);
+  foldedIds.set(own, into);
+  if (foldedIds.size > MAX_FOLDED_IDS) {
+    const oldest = foldedIds.keys().next().value;
+    if (oldest !== undefined) foldedIds.delete(oldest);
+  }
+}
+
+/**
+ * `opts`, folded into the toast up that says the same (#9228): raised under
+ * that toast's id with its count one up, so it is updated in place instead of
+ * stacking a copy. A different id of the caller's is taken down (a loading
+ * toast resolving into the repeat) and from then on reaches the folded toast.
+ */
+function folded(kind: StackFoldKind, message: string, opts: SpecOptions): SpecOptions {
+  foldedIds.delete(opts.id);
+  const target = foldTarget(kind, message, opts);
+  if (!target) return opts;
+  // The same toast updated in place under its id is no repeat: it keeps its count.
+  if (target.id === opts.id) return { ...opts, count: target.count };
+  foldOwnId(opts.id, target.id);
+  return { ...opts, id: target.id, count: (target.count ?? 1) + 1, repeat: true };
 }
 
 /**
@@ -576,7 +659,7 @@ function raiseTransient(
   message: string,
   given: ToastOptions | undefined
 ): string | number {
-  const opts = withActionMinimum(withId(given));
+  const opts = folded(kind, message, withActionMinimum(withId(given)));
   const inline = inlineSinks.length > 0 && !opts.action && !opts.cancel;
   return showTransient({ kind, message, opts: inline ? opts : recorded(kind, message, opts) });
 }
@@ -593,7 +676,11 @@ function raisePersistent(
   cancelRedismiss(given?.id);
   forgetTransientSpec(given?.id);
   // One without an id gets one, so its history entry can dismiss it.
-  const opts = recorded(kind, message, withActionMinimum(withId(given), PERSIST_DURATION));
+  const opts = recorded(
+    kind,
+    message,
+    folded(kind, message, withActionMinimum(withId(given), PERSIST_DURATION))
+  );
   dropHeld(opts.id);
   trackTransient(opts.id, false);
   trackModalStale(opts.id, opts.dismissOnModal);
@@ -625,7 +712,7 @@ function showPersistent(spec: PersistentSpec): void {
     if (shownPersistent.get(opts.id) === shown) shownPersistent.delete(opts.id);
     unstack(sonnerId);
   };
-  show(message, {
+  show(countedTitle(message, opts.count), {
     id: sonnerId,
     description: toastDescription(opts.description, opts.details, opts.testId, opts.link),
     ...toastGlyphIcon(opts.glyph),
@@ -754,6 +841,9 @@ function showInline(spec: TransientSpec): boolean {
   return true;
 }
 
+/** The kinds of toast that fold their repeats (#9228); loading toasts do not. */
+type StackFoldKind = "success" | "info" | "error" | "warning";
+
 /** Counter for ids given to toasts raised without one. */
 let nextTransientId = 0;
 
@@ -801,7 +891,7 @@ function showTransient(spec: TransientSpec): string | number {
     unstack(sonnerId);
   };
   const show = spec.kind === "success" ? sonnerToast.success : sonnerToast.info;
-  show(spec.message, {
+  show(countedTitle(spec.message, spec.opts.count), {
     id: sonnerId,
     // The same description, Details and link as an error or warning (#8954).
     description: toastDescription(
@@ -1025,6 +1115,7 @@ export const toast: ToastApi = {
   },
 
   loading(message, opts) {
+    if (opts?.id !== undefined) foldedIds.delete(opts.id);
     cancelRedismiss(opts?.id);
     forgetTransientSpec(opts?.id);
     if (opts?.id !== undefined) shownPersistent.delete(opts.id);
@@ -1079,7 +1170,8 @@ export const toast: ToastApi = {
     return promise;
   },
 
-  dismiss(id) {
+  dismiss(given) {
+    const id = given === undefined ? undefined : foldedId(given);
     if (id === undefined) {
       transientIds.clear();
       modalStaleIds.clear();
@@ -1091,6 +1183,7 @@ export const toast: ToastApi = {
         if (held.timer !== undefined) clock.clearTimeout(held.timer);
       }
       heldBack.clear();
+      foldedIds.clear();
       stackClear();
       clearInline();
       sonnerToast.dismiss();
@@ -1111,7 +1204,8 @@ export const toast: ToastApi = {
     for (const id of ids) dismissById(id);
   },
 
-  isActive(id) {
+  isActive(given) {
+    const id = foldedId(given);
     return (
       shownTransient.has(id) ||
       deferredTransient.has(id) ||

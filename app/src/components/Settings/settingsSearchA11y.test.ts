@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { isSettingsFindKey, settingsSearchAnnouncement } from "./settingsSearchA11y";
+import {
+  isSettingsFindKey,
+  settingsNoResultsTitle,
+  settingsSearchAnnouncement,
+} from "./settingsSearchA11y";
 
 describe("settingsSearchAnnouncement (#7174)", () => {
   it("names both counts when settings and shortcuts match", () => {
@@ -22,6 +26,15 @@ describe("settingsSearchAnnouncement (#7174)", () => {
 
   it("is empty for an empty query", () => {
     expect(settingsSearchAnnouncement("   ", 0, 0)).toBe("");
+  });
+});
+
+describe("nothing found is said once, as shown (#9230)", () => {
+  it("announces the empty state's own title", () => {
+    for (const query of ["zzz", "changed", "changed zzz"]) {
+      expect(settingsSearchAnnouncement(query, 0, 0)).toBe(settingsNoResultsTitle(query));
+    }
+    expect(settingsSearchAnnouncement("changed", 0, 0)).toBe("Every setting is at its default.");
   });
 });
 

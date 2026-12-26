@@ -25,12 +25,16 @@ export const EDITOR_COMMAND_ACTIONS = [
   "editor-find",
   "editor-replace",
   "editor-go-to-line",
+  "editor-revert",
 ] as const;
 
 export type EditorCommandAction = (typeof EDITOR_COMMAND_ACTIONS)[number];
 
+/** The actions the app implements itself, not through a Monaco command. */
+type AppEditorAction = "editor-save" | "editor-revert";
+
 /** Monaco's own command behind each action that Monaco implements. */
-export const MONACO_COMMAND_OF: Record<Exclude<EditorCommandAction, "editor-save">, string> = {
+export const MONACO_COMMAND_OF: Record<Exclude<EditorCommandAction, AppEditorAction>, string> = {
   "editor-find": "actions.find",
   "editor-replace": "editor.action.startFindReplaceAction",
   "editor-go-to-line": "editor.action.gotoLine",
@@ -48,6 +52,14 @@ export interface EditorCommandTarget {
   runMonacoCommand: (commandId: string) => void;
   /** Save the file, the same as the toolbar's Save. */
   save: () => void;
+  /**
+   * Revert to saved (#9233): discard the unsaved edits and load the file again,
+   * the same undoable reload as the "changed on disk" banner's "Reload from
+   * disk", so one Undo brings the edits back.
+   */
+  revert: () => void;
+  /** Why Revert to saved is off right now ("No unsaved changes"), or `null`. */
+  revertUnavailableReason: () => string | null;
 }
 
 const targets = new Set<EditorCommandTarget>();
@@ -87,7 +99,20 @@ export function runEditorCommand(action: EditorCommandAction, target: EditorComm
     target.save();
     return;
   }
+  if (action === "editor-revert") {
+    if (target.revertUnavailableReason() === null) target.revert();
+    return;
+  }
   target.runMonacoCommand(MONACO_COMMAND_OF[action]);
+}
+
+/**
+ * Why Revert to saved is off for the active tab's editor, or `null` when it
+ * can run. Without a file editor the palette does not list it.
+ */
+export function activeRevertUnavailableReason(): string | null {
+  const target = activeEditorTarget();
+  return target ? target.revertUnavailableReason() : "No file editor is active";
 }
 
 /** Run an editor action on the active tab's editor; a no-op without one. */

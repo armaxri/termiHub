@@ -1850,7 +1850,7 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
   {
     id: "powerMonitoring",
     label: "Host monitoring",
-    description: "Monitor CPU, memory and power events for SSH connections",
+    description: "Show CPU, memory, disk and network for SSH connections",
     category: "monitoring",
     // "advanced" / "external" keep the pre-#5775 home (External files ▸ Advanced) findable;
     // "agent" keeps the pre-#5930 hint ("via SSH agent connections") findable.
@@ -1901,6 +1901,34 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
       "advanced",
       "external",
     ],
+  },
+  {
+    id: "monitoringWarnPercent",
+    label: "Warn at",
+    description: "Host usage at which the status bar and the host menu turn amber",
+    category: "monitoring",
+    keywords: ["threshold", "warning", "amber", "severity", "disk", "memory", "monitoring"],
+  },
+  {
+    id: "monitoringCriticalPercent",
+    label: "Critical at",
+    description: "Host usage at which the status bar and the host menu turn red",
+    category: "monitoring",
+    keywords: ["threshold", "critical", "red", "severity", "disk", "memory", "monitoring"],
+  },
+  {
+    id: "monitoringIntervalMs",
+    label: "Refresh every",
+    description: "How often new host monitors read CPU, memory, disk and network",
+    category: "monitoring",
+    keywords: ["refresh", "interval", "rate", "seconds", "polling", "monitoring"],
+  },
+  {
+    id: "monitoringHostAlerts",
+    label: "Alert when a host needs a look",
+    description: "Notify when a host in a background tab is critical or its monitor goes offline",
+    category: "monitoring",
+    keywords: ["alert", "notification", "critical", "offline", "background", "monitoring"],
   },
   {
     id: "trustedPublishers",

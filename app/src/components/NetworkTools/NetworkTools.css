@@ -313,7 +313,9 @@
   color: var(--text-secondary);
 }
 
-.network-panel__no-reply {
+/* Another user's socket's blank owner (#9211) reads the same: quiet, explained. */
+.network-panel__no-reply,
+.network-panel__hidden-owner {
   color: var(--text-secondary);
   text-decoration: underline dotted;
   text-underline-offset: 2px;

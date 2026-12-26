@@ -16,13 +16,15 @@
 use serde::Serialize;
 use serde_json::{json, Value};
 
-use termihub_core::network::PortScanResult;
+use termihub_core::network::{NetworkProgress, PortScanResult};
 
 /// Event names for the built-in network tools. Single-sourced so the frontend
 /// listener names and the backend cannot diverge.
 pub mod name {
     /// Port scan: one per probed port — `{ taskId, host, port, state, latencyMs? }`.
     pub const SCAN_RESULT: &str = "network-scan-result";
+    /// Port scan progress, throttled — `{ taskId, done, total }` (#9210).
+    pub const SCAN_PROGRESS: &str = "network-scan-progress";
     /// Port scan completion — `{ taskId, summary }`.
     pub const SCAN_COMPLETE: &str = "network-scan-complete";
     /// Port scan failure — `{ taskId, error }`.
@@ -37,6 +39,8 @@ pub mod name {
 
     /// Ping sweep: one per responding host — `{ taskId, host, latencyMs?, hostname? }`.
     pub const SWEEP_RESULT: &str = "network-sweep-result";
+    /// Ping sweep progress, throttled — `{ taskId, done, total }` (#9210).
+    pub const SWEEP_PROGRESS: &str = "network-sweep-progress";
     /// Ping sweep completion — `{ taskId, summary, canceled }`.
     pub const SWEEP_COMPLETE: &str = "network-sweep-complete";
     /// Ping sweep failure — `{ taskId, error }`.
@@ -61,6 +65,12 @@ pub fn scan_result_payload(task_id: &str, result: &PortScanResult) -> Value {
         "state": result.state,
         "latencyMs": result.latency_ms,
     })
+}
+
+/// `network-scan-progress` / `network-sweep-progress` payload — how many
+/// probes of the run are done (#9210).
+pub fn progress_payload(task_id: &str, progress: NetworkProgress) -> Value {
+    json!({ "taskId": task_id, "done": progress.done, "total": progress.total })
 }
 
 /// `network-scan-complete` payload — the run summary.
@@ -122,6 +132,18 @@ pub fn error_payload(task_id: &str, error: &str, code: Option<&str>) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn progress_shape_is_stable() {
+        let p = progress_payload(
+            "task-1",
+            NetworkProgress {
+                done: 37,
+                total: 254,
+            },
+        );
+        assert_eq!(p, json!({ "taskId": "task-1", "done": 37, "total": 254 }));
+    }
     use termihub_core::network::{PortScanSummary, PortState};
 
     #[test]

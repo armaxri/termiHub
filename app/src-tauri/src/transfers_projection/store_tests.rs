@@ -22,6 +22,7 @@ fn seed(id: &str) -> TransferSeed {
         path: Some("/remote/data.csv".to_string()),
         local_path: None,
         total_bytes: Some(1000),
+        group: None,
     }
 }
 
@@ -533,4 +534,51 @@ fn entry_json_omits_absent_optional_fields_but_keeps_nullable_ones() {
     assert_eq!(row["percent"], json!(null));
     assert_eq!(row["speedBytesPerSec"], json!(null));
     assert_eq!(row["etaSeconds"], json!(null));
+}
+
+// ── Folder copy groups (#9133) ───────────────────────────────────────────────
+
+fn folder_group() -> super::TransferGroup {
+    super::TransferGroup {
+        id: "g1".to_string(),
+        name: "site".to_string(),
+        destination: "/srv/site".to_string(),
+    }
+}
+
+#[test]
+fn a_folder_copys_group_survives_every_progress_event() {
+    // The seed is the only place the folder copy is known (#9133); the events
+    // that follow never carry it, so the row keeps it to the end.
+    let store = TransferStore::new();
+    let mut s = seed("t1");
+    s.group = Some(folder_group());
+    store.seed(&s, 1_000);
+    store.progress(&progress("t1", TransferQueueState::Active, 500), 2_000);
+    store.progress(&progress("t1", TransferQueueState::Failed, 500), 3_000);
+
+    assert_eq!(store.get("t1").unwrap().group, Some(folder_group()));
+    assert_eq!(
+        store.snapshot()["queue"]["t1"]["group"],
+        json!({ "id": "g1", "name": "site", "destination": "/srv/site" })
+    );
+}
+
+#[test]
+fn a_row_outside_a_folder_copy_serializes_without_a_group() {
+    let store = TransferStore::new();
+    store.seed(&seed("t1"), 1_000);
+    assert!(store.snapshot()["queue"]["t1"].get("group").is_none());
+}
+
+#[test]
+fn a_late_seed_gives_a_row_the_events_made_its_folder_copy() {
+    // A small file can finish before its seed lands: the events make the row,
+    // and the late seed still files it under its folder.
+    let store = TransferStore::new();
+    store.progress(&progress("t1", TransferQueueState::Completed, 1000), 1_000);
+    let mut s = seed("t1");
+    s.group = Some(folder_group());
+    store.enrich(&s);
+    assert_eq!(store.get("t1").unwrap().group, Some(folder_group()));
 }

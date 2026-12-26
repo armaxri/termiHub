@@ -13,16 +13,21 @@ import type { ProcessInfo } from "@/types/monitoring";
 const killProcess = vi.fn();
 vi.mock("@/services/api", () => ({
   listProcesses: () =>
-    Promise.resolve([
-      {
-        pid: 4321,
-        name: "firefox",
-        user: "alice",
-        cpuPercent: 12.5,
-        memoryPercent: 3.4,
-        memoryKb: null,
-      },
-    ] satisfies ProcessInfo[]),
+    Promise.resolve({
+      processes: [
+        {
+          pid: 4321,
+          name: "firefox",
+          user: "alice",
+          cpuPercent: 12.5,
+          memoryPercent: 3.4,
+          memoryKb: null,
+        },
+      ] satisfies ProcessInfo[],
+      rankedBy: "cpu",
+      limit: 50,
+      queryApplied: true,
+    }),
   killProcess: (...args: unknown[]) => killProcess(...args),
 }));
 vi.mock("@/utils/platform", () => ({ getPlatform: () => "linux" }));

@@ -5,7 +5,8 @@
  *   label and keywords ("dark theme" → Theme);
  * - a shortcut action's name lists it as a result, and choosing it opens
  *   Settings ▸ Keyboard with focus on its row (#8913);
- * - a search that finds nothing offers next steps instead of a dead end;
+ * - a search that finds nothing offers next steps instead of a dead end, and
+ *   the command palette opens with the search typed in (#9223);
  * - results come best match first, with only the matching rows (#8404);
  * - the Changed chip runs the "changed" filter, and a page with a changed
  *   setting offers "Reset this page" (#8912).
@@ -104,6 +105,18 @@ test("a search that finds nothing offers next steps (#7139)", async ({ page }) =
   await page.locator("[data-testid=settings-no-results-clear]").click();
   await expect(page.locator(SEARCH)).toHaveValue("");
   await expect(empty).toHaveCount(0);
+});
+
+test("the palette opens with the search typed in, not empty (#9223)", async ({ page }) => {
+  await openSettings(page);
+  await page.locator(SEARCH).fill("zzz nothing here");
+  await page.locator("[data-testid=settings-no-results-palette]").click();
+  await expect(page.locator("[data-testid=command-palette-input]")).toHaveValue("zzz nothing here");
+  // The palette offers a real way on, never a Settings search that finds nothing.
+  await expect(page.locator("[data-testid=command-palette-blank-connection]")).toBeVisible();
+  await expect(page.locator("[data-testid=command-palette-search-settings]")).toHaveCount(0);
+  await settle(page);
+  await page.screenshot({ path: join(OUT, "palette-from-no-results.png") });
 });
 
 test("results come best match first, with only the matching rows (#8404)", async ({ page }) => {

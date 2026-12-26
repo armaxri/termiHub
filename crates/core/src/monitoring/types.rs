@@ -76,6 +76,12 @@ pub struct SystemStats {
     #[cfg_attr(test, ts(type = "number"))]
     pub disk_used_kb: u64,
     pub disk_used_percent: f64,
+    /// The mount point the disk figures describe (#9209): `/` for an SSH host
+    /// (`df -Pk /`), `/System/Volumes/Data` for a local Mac, `C:\\` for a local
+    /// Windows machine. Absent from older agents; the UI then reads it as `/`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub disk_mount: Option<String>,
     pub os_info: String,
     /// Total swap space in kB. `0` when the host has no swap or the metric is
     /// unavailable (older agents / non-Linux SSH remotes) — never an error.

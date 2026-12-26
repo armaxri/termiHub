@@ -466,6 +466,34 @@ monitorLocalShells?: boolean,
  */
 statusBarMetrics?: Array<"cpu" | "memory" | "disk" | "swap" | "network">, 
 /**
+ * Where host usage (CPU, memory, disk, swap) turns amber, in percent
+ * (#9205): one scale for the status-bar chips, the host menu and its
+ * legend. `None` → the frontend default (90). Clamped to 1–100. Owned by
+ * the frontend `AppSettings.monitoringWarnPercent`; the backend only
+ * persists it.
+ */
+monitoringWarnPercent?: number, 
+/**
+ * Where host usage turns red, in percent (#9205). `None` → the frontend
+ * default (95). Clamped to 1–100; see `monitoring_warn_percent`.
+ */
+monitoringCriticalPercent?: number, 
+/**
+ * Refresh interval new host monitors start at, in milliseconds (#9209).
+ * `None` → the frontend default (2000). Clamped to 1000–10000; the
+ * frontend snaps it to one of the host menu's Refresh options. Owned by
+ * the frontend `AppSettings.monitoringIntervalMs`; the backend only
+ * persists it.
+ */
+monitoringIntervalMs?: number, 
+/**
+ * Alert when a monitored host in a background tab turns critical or goes
+ * offline (#9206): a toast, a notification-bell entry and a status-bar
+ * chip. `None` → the frontend default (on). Owned by the frontend
+ * `AppSettings.monitoringHostAlerts`; the backend only persists it.
+ */
+monitoringHostAlerts?: boolean, 
+/**
  * What was picked in the command palette lately (#6676), newest first, as
  * palette entry keys (`"command:new-terminal"`, `"connection:<id>"`). The
  * frontend caps and prunes the list; `None` → nothing picked yet. Owned by

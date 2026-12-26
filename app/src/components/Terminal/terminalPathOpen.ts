@@ -8,11 +8,8 @@
  * A path never goes to the OS opener.
  */
 
-import { useAppStore } from "@/store/appStore";
-import { requestFileBrowserReveal } from "@/store/fileBrowserRevealStore";
-import { showSidebarView } from "@/services/sidebarFocus";
+import { revealInFileBrowser } from "@/services/revealInFileBrowser";
 import { toast } from "@/components/ui";
-import { parentDir } from "@/utils/paths";
 import { openEditorFile } from "@/utils/showTabInWindow";
 import { statPathKind } from "./terminalPathStat";
 import type { TerminalFileTarget } from "./terminalPathMatch";
@@ -23,15 +20,6 @@ export function formatFileTarget(target: TerminalFileTarget): string {
   return target.col === undefined
     ? `${target.path}:${target.line}`
     : `${target.path}:${target.line}:${target.col}`;
-}
-
-/** Show folder `dir` of `target`'s tab in the File Browser sidebar. */
-function showFolder(target: TerminalFileTarget, dir: string): void {
-  if (target.tabId !== undefined) {
-    const cwd = useAppStore.getState().tabCwds[target.tabId] ?? null;
-    requestFileBrowserReveal(target.tabId, dir, cwd);
-  }
-  showSidebarView("files");
 }
 
 /**
@@ -47,7 +35,7 @@ export async function openTerminalFileTarget(target: TerminalFileTarget): Promis
     return false;
   }
   if (kind === "dir") {
-    showFolder(target, target.path);
+    revealInFileBrowser(target.tabId, target.path, "dir");
     return true;
   }
   const session = target.session;
@@ -59,8 +47,9 @@ export async function openTerminalFileTarget(target: TerminalFileTarget): Promis
 
 /**
  * Reveal in file browser (#8872): open the File Browser sidebar at `target`
- * when it is a folder, else at the folder holding it.
+ * when it is a folder, else at the folder holding it with the file selected
+ * (#9234), as an editor tab's Reveal in file browser does.
  */
 export function revealTerminalFileTarget(target: TerminalFileTarget): void {
-  showFolder(target, target.kind === "dir" ? target.path : parentDir(target.path));
+  revealInFileBrowser(target.tabId, target.path, target.kind === "dir" ? "dir" : "file");
 }

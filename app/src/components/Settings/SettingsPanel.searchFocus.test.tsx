@@ -233,6 +233,19 @@ describe("SettingsPanel — reaching the search and hearing it (#7174)", () => {
       );
     });
 
+    it("says nothing found once: the empty state stays silent (#9230)", async () => {
+      await render();
+      await search("zzqqxx-nothing");
+      await advance(SETTINGS_SEARCH_ANNOUNCE_DELAY_MS);
+      expect(mockedAnnounce).toHaveBeenCalledTimes(1);
+      const noResults = container.querySelector('[data-testid="settings-no-results"]');
+      expect(noResults).not.toBeNull();
+      const live = [noResults!, ...noResults!.querySelectorAll("*")].filter((el) =>
+        el.matches('[role="status"], [role="alert"], [aria-live]')
+      );
+      expect(live).toEqual([]);
+    });
+
     it("says nothing when the search is cleared", async () => {
       await render();
       await search("font");

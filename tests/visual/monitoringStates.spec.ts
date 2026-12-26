@@ -159,7 +159,12 @@ async function settle(page: Page): Promise<void> {
 }
 
 /** Boot with an SSH tab whose monitor is in `entry`'s state. */
-async function boot(page: Page, entry: Record<string, unknown>): Promise<void> {
+async function boot(
+  page: Page,
+  entry: Record<string, unknown>,
+  others: Record<string, unknown>[] = [],
+  cpuSeries: number[] = []
+): Promise<void> {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.addInitScript(() => {
     window.__VISUAL_SCENARIO__ = { populated: true, statusBarBusy: true };
@@ -168,7 +173,7 @@ async function boot(page: Page, entry: Record<string, unknown>): Promise<void> {
   await page.waitForFunction(() => window.__visual !== undefined);
   await page.locator(id("sidebar")).waitFor();
   await page.evaluate(
-    ({ host, key, stats, patch }) => {
+    ({ host, key, stats, patch, extra, cpu }) => {
       const monitor = {
         key,
         host,
@@ -183,11 +188,22 @@ async function boot(page: Page, entry: Record<string, unknown>): Promise<void> {
         intervalMs: 2000,
         ...patch,
       };
-      const history = monitor.stats
-        ? [1, 2, 3, 4, 5].map((sampleCount) => ({ sampleCount, stats }))
-        : [];
+      // A CPU series (#9207) gives View history a shape; otherwise 5 flat samples.
+      const shaped = (cpuUsagePercent: number, i: number) => ({
+        ...stats,
+        cpuUsagePercent,
+        netRxBytesPerSec: stats.netRxBytesPerSec * (0.5 + (i % 7) / 7),
+      });
+      const history = !monitor.stats
+        ? []
+        : cpu.length > 0
+          ? cpu.map((v, i) => ({ sampleCount: i + 1, stats: shaped(v, i) }))
+          : [1, 2, 3, 4, 5].map((sampleCount) => ({ sampleCount, stats }));
       window.__visual.setMonitors({
-        monitors: { [key]: monitor },
+        monitors: {
+          [key]: monitor,
+          ...Object.fromEntries(extra.map((other) => [String(other.key), other])),
+        },
         statsCache: {},
         history: { [key]: history },
       });
@@ -202,7 +218,7 @@ async function boot(page: Page, entry: Record<string, unknown>): Promise<void> {
         { contentType: "terminal", sessionId: key }
       );
     },
-    { host: HOST, key: BUSY_SESSION_ID, stats: STATS, patch: entry }
+    { host: HOST, key: BUSY_SESSION_ID, stats: STATS, patch: entry, extra: others, cpu: cpuSeries }
   );
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   await settle(page);
@@ -213,13 +229,28 @@ test.beforeAll(() => {
   writeFileSync(
     join(DIR, "index.json"),
     `${JSON.stringify(
-      Object.entries(STATES).flatMap(([name, state]) =>
-        (state.menu ? ["bar", "menu"] : ["bar"]).map((view) => ({
-          name: `${name}--${view}`,
-          situation: state.situation,
-          screenshots: WINDOWS.map((w) => `${name}--${view}--${w.width}x${w.height}.png`),
-        }))
-      ),
+      [
+        ...Object.entries(STATES).flatMap(([name, state]) =>
+          (state.menu ? ["bar", "menu"] : ["bar"]).map((view) => ({
+            name: `${name}--${view}`,
+            situation: state.situation,
+            screenshots: WINDOWS.map((w) => `${name}--${view}--${w.width}x${w.height}.png`),
+          }))
+        ),
+        {
+          name: "background-attention--bar",
+          situation:
+            "A background host's monitor went offline: its toast and the monitoring-attention chip (#9206).",
+          screenshots: WINDOWS.map((w) => `background-attention--bar--${w.width}x${w.height}.png`),
+        },
+        {
+          name: "history--dialog",
+          situation:
+            "View history with 45 readings at 2 s: the span, each scale, latest/peak/avg, " +
+            "and the CPU read-out on a point (#9207).",
+          screenshots: WINDOWS.map((w) => `history--dialog--${w.width}x${w.height}.png`),
+        },
+      ],
       null,
       2
     )}\n`
@@ -317,9 +348,81 @@ for (const viewport of WINDOWS) {
             bars.locator(".ui-progress--warning, .ui-progress--critical").first()
           ).toBeAttached();
         }
+        if (name === "live") {
+          // #9205: one scale. Disk 91% is amber in the chip and in the bar, Mem
+          // 75% plain in both, and the legend states the bands the chip uses.
+          await expect(page.locator(inBar("monitoring-disk")).first()).toHaveClass(
+            /monitoring-status__stat--warning/
+          );
+          await expect(page.locator(inBar("monitoring-mem")).first()).toHaveClass(
+            /monitoring-status__stat--normal/
+          );
+          const diskRow = menu.locator(id("monitoring-metric-disk"));
+          await expect(diskRow.locator(".ui-progress--warning")).toHaveCount(1);
+          await expect(
+            menu.locator(id("monitoring-metric-memory")).locator(".ui-progress--warning")
+          ).toHaveCount(0);
+          await expect(menu.locator(id("monitoring-thresholds"))).toHaveText(
+            "Amber from 90%Red from 95%"
+          );
+          // #9209: the Disk row names its filesystem.
+          await expect(diskRow).toContainText("Disk (/)");
+        }
         await settle(page);
         await page.screenshot({ path: join(DIR, `${name}--menu--${size}.png`) });
       });
     }
+
+    // #9207: View history says its span, its scales, peak and average, and
+    // reads out a point from the keyboard.
+    test("history dialog", async ({ page }) => {
+      const cpu = Array.from({ length: 45 }, (_, i) => (i === 30 ? 92 : 20 + ((i * 7) % 30)));
+      await boot(page, { ...live, sampleCount: cpu.length }, [], cpu);
+      await page.locator(inBar("monitoring-host")).first().click();
+      await page.locator(id("monitoring-history-open")).click();
+      const panel = page.locator(id("monitoring-history-panel"));
+      await panel.waitFor();
+      await expect(panel.locator(id("monitoring-history-span"))).toHaveText(
+        "Last 1.5 min · every 2 s"
+      );
+      await expect(panel.locator(id("monitoring-history-cpu"))).toContainText("peak 92%");
+      await expect(panel.locator(id("monitoring-history-cpu-scale"))).toHaveText("100%");
+      await expect(panel.locator(id("monitoring-history-netRx-scale"))).toHaveText(/^max /);
+      await expect(panel.locator(id("monitoring-history-cpu-summary"))).toContainText(
+        "CPU over the last 1.5 min"
+      );
+      const chart = panel.locator(id("monitoring-history-cpu-chart"));
+      await chart.focus();
+      await page.keyboard.press("Home");
+      for (let i = 0; i < 30; i += 1) await page.keyboard.press("ArrowRight");
+      await expect(panel.locator(id("monitoring-history-cpu-readout"))).toHaveText(
+        "CPU 92% · 28 s ago"
+      );
+      await settle(page);
+      await page.screenshot({ path: join(DIR, `history--dialog--${size}.png`) });
+    });
+
+    // #9206: a background host that goes offline gets the attention chip.
+    test("background host needs a look", async ({ page }) => {
+      await boot(page, live, [
+        {
+          key: "visual-background-host",
+          host: "deploy@build-box-01",
+          monitorSessionId: "visual-background-host",
+          stats: STATS,
+          loading: false,
+          error: null,
+          status: "offline",
+          statusReason: "transport",
+          sampleCount: 5,
+          paused: false,
+          intervalMs: 2000,
+        },
+      ]);
+      const chip = page.locator(inBar("monitoring-attention")).first();
+      await expect(chip).toContainText("1 host needs a look");
+      await settle(page);
+      await page.screenshot({ path: join(DIR, `background-attention--bar--${size}.png`) });
+    });
   });
 }

@@ -104,13 +104,29 @@ test("appearance shows no disabled theme actions and an empty font family (#5561
 }) => {
   await boot(page);
   await openSettings(page, "appearance");
+  // With a built-in theme in use the theme row offers only New theme: Edit and
+  // Delete appear with a custom theme, never disabled.
   const actions = page.locator(`${SETTINGS_PANEL} .appearance-settings__theme-actions button`);
-  await expect(actions).toHaveCount(2);
+  await expect(actions).toHaveCount(1);
+  await expect(actions).toHaveText("New theme");
   expect(
     await actions.evaluateAll((buttons) =>
       buttons.filter((b) => (b as HTMLButtonElement).disabled).map((b) => b.textContent)
     )
   ).toEqual([]);
+  // Import and export live in the shared file transfer row (#9145). Its Export
+  // is the one unavailable button, and it names why beside it.
+  await expect(
+    page.locator(`${SETTINGS_PANEL} [data-testid=appearance-theme-import]`)
+  ).toBeEnabled();
+  const exportTheme = page.locator(`${SETTINGS_PANEL} [data-testid=appearance-theme-export]`);
+  await expect(exportTheme).toBeDisabled();
+  await expect(exportTheme).toHaveAccessibleDescription(
+    "To export a theme, switch to a custom theme first."
+  );
+  await expect(
+    page.locator(`${SETTINGS_PANEL} [data-testid=appearance-theme-export-needs-custom]`)
+  ).toBeVisible();
   const font = page.locator("[data-testid=settings-font-family-input]");
   await expect(font).toHaveValue("");
   // Beside the installed-font picker the text field names itself (#6536).

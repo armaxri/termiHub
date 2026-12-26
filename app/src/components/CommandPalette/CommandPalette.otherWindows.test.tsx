@@ -97,6 +97,15 @@ async function render() {
   await flushAsync();
 }
 
+/** Enter "Go to tab…", which lists every tab, a saved connection's too (#9224). */
+async function enterGoToTab() {
+  await render();
+  typeInto("go to tab");
+  press("Enter");
+  await flushAsync();
+  expect(q("command-palette-picker")?.textContent).toContain("Go to tab…");
+}
+
 const SHOW_STAGING = {
   label: "win-2",
   target: { groupIndex: 0, panelIndex: 0, tabIndex: 0, title: "Staging", connectionId: "c-free" },
@@ -132,7 +141,7 @@ afterEach(() => {
 
 describe("CommandPalette — tabs of other windows (#8683)", () => {
   it("lists another window's tab after this window's, named with its window", async () => {
-    await render();
+    await enterGoToTab();
     const rows = tabRows();
     // This window's own report is not listed twice.
     expect(rows).toHaveLength(5);
@@ -143,13 +152,21 @@ describe("CommandPalette — tabs of other windows (#8683)", () => {
   });
 
   it("choosing it shows the tab in its window and focuses that window", async () => {
-    await render();
+    await enterGoToTab();
     act(() => window2Row().click());
     await flushAsync();
     expect(emit).toHaveBeenCalledWith("window-show-tab", SHOW_STAGING);
     expect(focusWindow).toHaveBeenCalledWith("win-2");
     expect(connectSpy).not.toHaveBeenCalled();
     expect(useAppStore.getState().commandPaletteOpen).toBe(false);
+  });
+
+  it("the root list shows that tab once, as its connection's row (#9224)", async () => {
+    await render();
+    expect(tabRows().some((r) => r.textContent?.includes("Window 2"))).toBe(false);
+    expect(q("command-palette-item-connection:c-free")!.textContent).toContain(
+      "Go to open tab · Window 2"
+    );
   });
 
   it("Go to tab… lists it too", async () => {
@@ -198,8 +215,13 @@ describe("CommandPalette — tabs of other windows (#8683)", () => {
 
   it("lists only this window's tabs when the other windows cannot be read", async () => {
     collectWindowLayouts.mockRejectedValue(new Error("no tauri"));
-    await render();
+    await enterGoToTab();
     expect(tabRows()).toHaveLength(4);
+  });
+
+  it("a connection open only in an unreadable window says nothing of it", async () => {
+    collectWindowLayouts.mockRejectedValue(new Error("no tauri"));
+    await render();
     expect(q("command-palette-item-connection:c-free")!.textContent).not.toContain("Go to open");
   });
 });

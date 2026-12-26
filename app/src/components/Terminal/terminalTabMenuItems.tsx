@@ -5,6 +5,7 @@ import {
   Eraser,
   FileDown,
   FileSearch,
+  FolderOpen,
   ListRestart,
   Play,
   Plus,
@@ -142,6 +143,12 @@ export const STRIP_ONLY_TAB_ITEMS: readonly string[] = [
   "tab-context-close-all",
 ];
 
+/** "Reveal in file browser": the terminal path link's words (#8872), also an editor tab's (#9234). */
+export const REVEAL_IN_FILE_BROWSER_LABEL = "Reveal in file browser";
+
+/** "Copy path": the file browser's and terminal path link's words, also an editor tab's (#9234). */
+export const COPY_PATH_LABEL = "Copy path";
+
 /** The state and actions a terminal tab's item list is built from. */
 export interface TerminalTabMenuInput extends Pick<
   TabManagementActions,
@@ -180,6 +187,13 @@ export interface TerminalTabMenuInput extends Pick<
    * must not import.
    */
   broadcastSection?: ReactNode;
+  /**
+   * An editor tab's file (#9234): open the file browser at its folder with
+   * the file selected, the words and glyph of a terminal path link's item.
+   */
+  onRevealInFileBrowser?: () => void;
+  /** An editor tab's file (#9234): put its full path on the clipboard. */
+  onCopyPath?: () => void;
   onSave?: () => void;
   onOpenInEditor?: () => void;
   onCopyAll?: () => void;
@@ -375,7 +389,26 @@ export function terminalTabMenuItems(input: TerminalTabMenuInput): TabMenuEntry[
 
   // The terminal's output (#8978): Copy all, Save to file… and Open in editor
   // share one "Output ▸" row, so the menus fit the minimum window whole.
+  // An editor tab's file (#9234) takes this group, the tab's own section.
   sep();
+  if (input.onRevealInFileBrowser) {
+    entries.push({
+      kind: "item",
+      testId: "tab-context-reveal-in-file-browser",
+      label: REVEAL_IN_FILE_BROWSER_LABEL,
+      icon: FolderOpen,
+      onSelect: input.onRevealInFileBrowser,
+    });
+  }
+  if (input.onCopyPath) {
+    entries.push({
+      kind: "item",
+      testId: "tab-context-copy-path",
+      label: COPY_PATH_LABEL,
+      icon: MEANING_ICONS.copyPath,
+      onSelect: input.onCopyPath,
+    });
+  }
   const outputItems = terminalOutputItems(input);
   if (outputItems.length > 0) {
     entries.push({

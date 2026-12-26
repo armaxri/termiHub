@@ -109,7 +109,7 @@ impl StatsCollector for LocalCollector {
             0.0
         };
 
-        let (disk_total_kb, disk_used_kb, disk_used_percent) = root_disk_stats(&disks);
+        let (disk_total_kb, disk_used_kb, disk_used_percent, disk_mount) = root_disk_stats(&disks);
 
         // Network throughput: sum cumulative byte counters over all non-loopback
         // interfaces, then diff against the previous snapshot for a per-second
@@ -148,6 +148,7 @@ impl StatsCollector for LocalCollector {
             disk_total_kb,
             disk_used_kb,
             disk_used_percent,
+            disk_mount,
             os_info: self.cached_os_info.clone(),
             swap_total_kb,
             swap_used_kb,
@@ -165,8 +166,9 @@ impl StatsCollector for LocalCollector {
 /// On macOS Catalina+, `/` is a read-only System snapshot; the real user
 /// data (and correct total/used figures) live on `/System/Volumes/Data`.
 /// On every other platform we use `/` (Linux) or `C:\` (Windows) and fall
-/// back to whichever mounted disk has the most total space.
-fn root_disk_stats(disks: &Disks) -> (u64, u64, f64) {
+/// back to whichever mounted disk has the most total space. The last value is
+/// the picked disk's mount point (#9209), so the UI can name what it measures.
+fn root_disk_stats(disks: &Disks) -> (u64, u64, f64, Option<String>) {
     let preferred = if cfg!(target_os = "macos") {
         std::path::Path::new("/System/Volumes/Data")
     } else if cfg!(windows) {
@@ -183,7 +185,7 @@ fn root_disk_stats(disks: &Disks) -> (u64, u64, f64) {
         .or_else(|| disks.iter().max_by_key(|d| d.total_space()));
 
     let Some(disk) = disk else {
-        return (0, 0, 0.0);
+        return (0, 0, 0.0, None);
     };
 
     let total = disk.total_space() / 1024;
@@ -194,7 +196,8 @@ fn root_disk_stats(disks: &Disks) -> (u64, u64, f64) {
     } else {
         0.0
     };
-    (total, used, pct)
+    let mount = disk.mount_point().to_string_lossy().into_owned();
+    (total, used, pct, Some(mount))
 }
 
 #[cfg(test)]
@@ -311,6 +314,11 @@ mod tests {
             (0.0..=100.0).contains(&stats.disk_used_percent),
             "disk_used_percent out of range: {}",
             stats.disk_used_percent
+        );
+        // The disk is named by its mount point (#9209).
+        assert!(
+            stats.disk_mount.as_deref().is_some_and(|m| !m.is_empty()),
+            "disk_mount should name the measured filesystem"
         );
     }
 }

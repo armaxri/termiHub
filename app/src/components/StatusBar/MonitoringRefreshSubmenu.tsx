@@ -7,7 +7,8 @@ import {
   MenuSubContent,
   MenuSubTrigger,
 } from "@/components/ui";
-import { DEFAULT_MONITORING_INTERVAL_MS, MONITORING_INTERVAL_OPTIONS } from "@/types/monitoring";
+import { MONITORING_INTERVAL_OPTIONS, resolveMonitoringIntervalMs } from "@/types/monitoring";
+import { useProjectedSettings } from "@/store/useProjectedSettings";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /** Format a refresh interval (ms) as a spaced label like "2 s" (#5628). */
@@ -29,12 +30,14 @@ export interface MonitoringRefreshSubmenuProps {
  * The host menu's refresh interval as one `Refresh: 2 s ▸` row (#5628): the
  * options (`1 s`, `2 s (default)`, …) live in a submenu instead of four rows
  * under a heading, which kept the host menu from fitting an 800×600 window.
+ * The "(default)" mark follows Settings ▸ Monitoring ▸ Refresh every (#9209).
  */
 export function MonitoringRefreshSubmenu({
   intervalMs,
   enabled,
   onSetInterval,
 }: MonitoringRefreshSubmenuProps) {
+  const defaultMs = resolveMonitoringIntervalMs(useProjectedSettings().monitoringIntervalMs);
   return (
     <MenuSub>
       <MenuSubTrigger
@@ -58,7 +61,7 @@ export function MonitoringRefreshSubmenu({
               </MenuItemIndicator>
               <span className="monitoring-menu__radio-label">
                 {formatRefreshInterval(opt)}
-                {opt === DEFAULT_MONITORING_INTERVAL_MS && " (default)"}
+                {opt === defaultMs && " (default)"}
               </span>
             </MenuRadioItem>
           ))}

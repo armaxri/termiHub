@@ -12,13 +12,14 @@ import { NetworkToolTabContext } from "./networkToolTab";
 import { useNetworkToolRunStates } from "./networkToolRunState";
 import { WolPanel } from "./WolPanel";
 import { OpenPortsPanel } from "./OpenPortsPanel";
+import type { OpenPortsListing } from "@/types/network";
 
 vi.mock("@/services/networkApi", () => ({
   networkWolSend: vi.fn(() => Promise.resolve()),
   networkWolDevicesList: vi.fn(() => Promise.resolve([])),
   networkWolDeviceSave: vi.fn(() => Promise.resolve()),
   networkWolDeviceDelete: vi.fn(() => Promise.resolve()),
-  networkOpenPorts: vi.fn(() => Promise.resolve([])),
+  networkOpenPorts: vi.fn(() => Promise.resolve({ ports: [], partial: null })),
 }));
 
 vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn() }));
@@ -142,14 +143,14 @@ describe("WolPanel run state (#8438)", () => {
 
 describe("OpenPortsPanel run state (#8438)", () => {
   it("marks the tab running while the first listing loads, then done", async () => {
-    let resolveList: (v: []) => void = () => {};
+    let resolveList: (v: OpenPortsListing) => void = () => {};
     vi.mocked(networkOpenPorts).mockImplementationOnce(
       () => new Promise((resolve) => (resolveList = resolve))
     );
     await renderInTab(<OpenPortsPanel />);
     expect(runState()).toBe("running");
 
-    await act(async () => resolveList([]));
+    await act(async () => resolveList({ ports: [], partial: null }));
     await flush();
     expect(runState()).toBe("done");
   });

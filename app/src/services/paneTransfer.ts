@@ -57,6 +57,8 @@ import {
 import { FolderWalkGuard, isLinkedFolder } from "@/services/folderWalkGuard";
 import { RemoteNameGuard } from "@/services/remoteNameGuard";
 import type { FileEntry } from "@/types/connection";
+import type { TransferGroup } from "@/types/transfer";
+import { newTransferGroup } from "@/services/transferGroup";
 import { fileOpFailureKind } from "@/utils/fileOpError";
 import { joinPath } from "@/utils/paths";
 import { displayAddress, joinEntryName } from "@/utils/rawPath";
@@ -115,10 +117,11 @@ function startQueuedUpload(
   localPath: string,
   remotePath: string,
   overwrite: boolean,
-  onRegistered?: (transferId: string) => void
+  onRegistered?: (transferId: string) => void,
+  group?: TransferGroup
 ): Promise<number> {
   return sessionUpload(sessionId, localPath, remotePath, overwrite, (transferId) => {
-    seedTransferQueueRow({ transferId, sessionId, direction: "upload", remotePath });
+    seedTransferQueueRow({ transferId, sessionId, direction: "upload", remotePath, group });
     onRegistered?.(transferId);
   });
 }
@@ -134,6 +137,8 @@ function startQueuedUpload(
  *
  * `overwrite` is `true` only once the user confirmed replacing an existing
  * file (#7734); otherwise the download refuses to write over one.
+ *
+ * `group` is the folder copy the file is one of (#9133).
  */
 export function startQueuedDownload(
   sessionId: string,
@@ -141,7 +146,8 @@ export function startQueuedDownload(
   localPath: string,
   overwrite: boolean,
   onRegistered?: (transferId: string) => void,
-  showDestination = true
+  showDestination = true,
+  group?: TransferGroup
 ): Promise<number> {
   return sessionDownload(sessionId, remotePath, localPath, overwrite, (transferId) => {
     seedTransferQueueRow({
@@ -150,6 +156,7 @@ export function startQueuedDownload(
       direction: "download",
       remotePath,
       ...(showDestination ? { localPath } : {}),
+      group,
     });
     onRegistered?.(transferId);
   });
@@ -162,19 +169,28 @@ export function startQueuedDownload(
  *
  * `overwrite` is `true` only once the user confirmed replacing an existing
  * file (#7734); otherwise an existing `remotePath` is refused ("already
- * exists") and left as it is.
+ * exists") and left as it is. `group` is the folder copy the file is one
+ * of (#9133).
  */
 export async function uploadLocalFile(
   remote: PaneRemote,
   localPath: string,
   remotePath: string,
   overwrite: boolean,
-  onRegistered?: (transferId: string) => void
+  onRegistered?: (transferId: string) => void,
+  group?: TransferGroup
 ): Promise<boolean> {
   // A local path that is not valid UTF-8 travels as its raw address, through
   // the queue too (#7853).
   if (remote.queueCapable) {
-    await startQueuedUpload(remote.sessionId, localPath, remotePath, overwrite, onRegistered);
+    await startQueuedUpload(
+      remote.sessionId,
+      localPath,
+      remotePath,
+      overwrite,
+      onRegistered,
+      group
+    );
     return true;
   }
   await sessionUploadLocalFile(remote.sessionId, localPath, remotePath, overwrite);
@@ -185,19 +201,28 @@ export async function uploadLocalFile(
  * Copy one session file to the local disk: a queued download on a
  * queue-capable session, a backend-side byte copy otherwise. Resolves to whether the
  * leg is tracked by the transfer queue. `overwrite` as for
- * {@link uploadLocalFile}, for `localPath` (#7734).
+ * {@link uploadLocalFile}, for `localPath` (#7734); so is `group`.
  */
 export async function downloadToLocal(
   remote: PaneRemote,
   remotePath: string,
   localPath: string,
   overwrite: boolean,
-  onRegistered?: (transferId: string) => void
+  onRegistered?: (transferId: string) => void,
+  group?: TransferGroup
 ): Promise<boolean> {
   const { sessionId, queueCapable } = remote;
   // As for an upload: a local raw address is queued too (#7853).
   if (queueCapable) {
-    await startQueuedDownload(sessionId, remotePath, localPath, overwrite, onRegistered);
+    await startQueuedDownload(
+      sessionId,
+      remotePath,
+      localPath,
+      overwrite,
+      onRegistered,
+      true,
+      group
+    );
     return true;
   }
   await sessionDownloadToLocalFile(sessionId, remotePath, localPath, overwrite);
@@ -277,6 +302,11 @@ interface PaneCopyOptions {
    * a link was skipped).
    */
   walk?: FolderWalkGuard;
+  /**
+   * The folder copy every file transfer belongs to (#9133). A folder copy
+   * that passes none starts its own, named after its destination.
+   */
+  group?: TransferGroup;
 }
 
 /** {@link PaneCopyOptions} once the copy's guards are in place. */
@@ -326,8 +356,8 @@ function copyFile(
   // A continued paste rewrites the files it left partly copied (#7734).
   const overwrite = !!(options.overwrite || options.continueExisting);
   return from === "local"
-    ? uploadLocalFile(remote, src, dest, overwrite, options.onRegistered)
-    : downloadToLocal(remote, src, dest, overwrite, options.onRegistered);
+    ? uploadLocalFile(remote, src, dest, overwrite, options.onRegistered, options.group)
+    : downloadToLocal(remote, src, dest, overwrite, options.onRegistered, options.group);
 }
 
 /**
@@ -430,7 +460,9 @@ export function copyPaneFolder(
   remote: PaneRemote,
   options: PaneCopyOptions = {}
 ): Promise<boolean> {
-  return withCopyGuards(from, remote, options, (guarded) =>
+  // One folder copy, one group (#9133): the panel shows it as one row.
+  const group = options.group ?? newTransferGroup(destPath);
+  return withCopyGuards(from, remote, { ...options, group }, (guarded) =>
     copyFolderTree(from, srcDir, destPath, remote, guarded, 0)
   );
 }

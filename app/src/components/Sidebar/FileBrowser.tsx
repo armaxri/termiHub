@@ -158,7 +158,7 @@ import {
   SessionLinkLine,
   sessionLinkChangesUnavailable,
 } from "@/components/SessionLink/sessionLinkNotice";
-import { parentDir } from "@/utils/paths";
+import { normalizeDirPath, parentDir } from "@/utils/paths";
 import { hasBinaryExtension } from "@/utils/fileTextProbe";
 import { showFileInFolder } from "@/utils/showFileInFolder";
 import {
@@ -920,10 +920,13 @@ function useFileBrowserSync() {
 
     // Editor tabs: navigate to the file's parent directory. A remote editor tab
     // is session-backed and navigates through the session-mode effects below; only
-    // a local editor tab drives the local pane here.
+    // a local editor tab drives the local pane here. The tab's Reveal in file
+    // browser (#9234) opens a remote file's folder in its session's pane too.
     if (activeTabContentType === "editor" && activeTabEditorMeta) {
       if (!activeTabEditorMeta.isRemote) {
-        navigateLocal(parentDir(activeTabEditorMeta.filePath));
+        navigateLocal(revealPath ?? parentDir(activeTabEditorMeta.filePath));
+      } else if (revealPath !== null && activeTabEditorMeta.sessionBrowser) {
+        navigateSession(activeTabEditorMeta.sessionBrowser.sessionId, revealPath);
       }
       return;
     }
@@ -1118,11 +1121,12 @@ function useFileBrowserSync() {
     cdToCurrentPath,
     canCd,
     placeholder,
+    reveal,
   };
 }
 
 export function FileBrowser() {
-  const { navigateToCwd, cwdTarget, cwdUnavailable, cdToCurrentPath, canCd, placeholder } =
+  const { navigateToCwd, cwdTarget, cwdUnavailable, cdToCurrentPath, canCd, placeholder, reveal } =
     useFileBrowserSync();
   // The refresh spinner is static under reduced motion (#4039); the refresh
   // button then carries a steady "Refreshing…" label instead.
@@ -1274,6 +1278,21 @@ export function FileBrowser() {
     onKey: (e, context) => handleEditKey(e, context),
   });
   const { listRef, virtualizer: rowVirtualizer, reset } = list;
+
+  // A revealed file (#9234) is selected once its folder is listed: once per
+  // request, so browsing back to the folder later selects nothing.
+  const revealedSeq = useRef(0);
+  const revealSelect = reveal?.select;
+  const revealFolder = reveal?.path ?? null;
+  const revealRequestSeq = reveal?.seq ?? 0;
+  const revealEntry = list.reveal;
+  useEffect(() => {
+    if (revealSelect === undefined || revealFolder === null) return;
+    if (revealedSeq.current === revealRequestSeq) return;
+    if (normalizeDirPath(currentPath) !== normalizeDirPath(revealFolder)) return;
+    revealedSeq.current = revealRequestSeq;
+    revealEntry(revealSelect);
+  }, [revealSelect, revealFolder, revealRequestSeq, currentPath, revealEntry]);
   const { selectedIds: selectedPaths, clearSelection } = list.selection;
   const startRename = list.rename.start;
 

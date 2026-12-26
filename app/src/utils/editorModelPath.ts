@@ -9,9 +9,9 @@
  *
  * The buffer's identity is therefore the tab: every editor tab gets its own
  * model, and every editor instance of the same tab (the in-panel editor and its
- * zoom overlay, which mounts with `keepModel`) gets the same one. Anything that
- * must find a tab's live buffer again, such as keeping unsaved edits when a tab
- * moves (#9227), should look it up through this function.
+ * zoom overlay) gets the same one. The model outlives a re-mount of the tab's
+ * editor and is disposed when the tab closes (#9227, see
+ * {@link isEditorModelOfTab}).
  *
  * - A file tab's path ends in the file name, so the model URI still names the
  *   file. A changed file name (a rename or Save As) gives a new model.
@@ -26,4 +26,22 @@
 export function editorModelPath(tabId: string, fileName: string, scratch: boolean): string {
   const tab = encodeURIComponent(tabId);
   return scratch ? `scratch/${tab}` : `tab/${tab}/${fileName}`;
+}
+
+/**
+ * Whether a Monaco model URI path belongs to the editor tab `tabId` (#9227):
+ * any of the paths {@link editorModelPath} gave the tab, including one under a
+ * file name the tab no longer shows (after a rename or Save As).
+ *
+ * Monaco parses a scheme-less `path` as a `file` URI, which adds a leading `/`
+ * and decodes percent escapes, so both spellings of the tab id are accepted.
+ *
+ * @param uriPath - The model's `uri.path`.
+ * @param tabId - The editor tab's id.
+ */
+export function isEditorModelOfTab(uriPath: string, tabId: string): boolean {
+  const path = uriPath.replace(/^\/+/, "");
+  return [tabId, encodeURIComponent(tabId)].some(
+    (id) => path.startsWith(`tab/${id}/`) || path === `scratch/${id}`
+  );
 }
