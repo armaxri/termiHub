@@ -11,7 +11,8 @@
  *   a background desktop tab's mark while it reconnects and once it ended;
  * - the clipboard panel: empty, with a pending remote change, and with remote
  *   files and an image;
- * - the Files popover, the drop overlay (its words on a solid card, graded
+ * - the Files popover, empty and (#9287) with a dropped folder's upload as
+ *   one folder row beside a failed file, listed first; the drop overlay (its words on a solid card, graded
  *   for 4.5:1 contrast, #8479) and the "Upload to folder" picker, listed and
  *   with a listing that failed;
  * - the first-frame wait and its timeout;
@@ -56,6 +57,8 @@ const STATES = {
   "toolbar-files-warning": "Files is offered, but its route has a problem: do I notice, and why?",
   "toolbar-files-disabled": "Files cannot work for this connection: is it clear why it is off?",
   "files-popover": "Send files to the remote desktop: where do they go, and how do I start?",
+  "files-popover-transfers":
+    "I dropped a folder and a file on the desktop: how far is the folder, and which upload failed?",
   "drop-overlay": "I drag two files over the remote desktop: what happens when I let go?",
   "upload-folder": "Upload into another folder: can I find it, go up, and start?",
   "upload-folder-error":
@@ -113,6 +116,54 @@ const FOLDER_ANSWERS = {
     writable: true,
   })),
 };
+
+/**
+ * This session's uploads in the Files popover (#9287): a dropped folder
+ * `photos/` with files landed, running and waiting, one folder group, and a
+ * file dropped on its own that failed.
+ */
+const PHOTOS = { id: "rd-photos", name: "photos", destination: `${DESKTOP_DIR}/photos` };
+function upload(name: string, fields: Record<string, unknown>): [string, unknown] {
+  const transferId = `rd-up-${name}`;
+  return [
+    transferId,
+    {
+      id: transferId,
+      sessionId: SESSION,
+      direction: "upload",
+      name,
+      path: `${DESKTOP_DIR}/photos/${name}`,
+      transferred: 0,
+      totalBytes: 3_000_000,
+      percent: 0,
+      speedBytesPerSec: null,
+      etaSeconds: null,
+      group: PHOTOS,
+      updatedAt: 1_790_000_000_000,
+      ...fields,
+    },
+  ];
+}
+const RD_UPLOADS: Record<string, unknown> = Object.fromEntries([
+  upload("beach.jpg", { state: "completed", transferred: 3_000_000, percent: 100 }),
+  upload("dunes.jpg", { state: "completed", transferred: 3_000_000, percent: 100 }),
+  upload("harbour.jpg", {
+    state: "active",
+    transferred: 1_200_000,
+    percent: 40,
+    speedBytesPerSec: 600_000,
+    etaSeconds: 3,
+  }),
+  upload("sunset.jpg", { state: "queued" }),
+  upload("report.pdf", {
+    path: `${DESKTOP_DIR}/report.pdf`,
+    group: undefined,
+    state: "failed",
+    error: "No space left on device (os error 28)",
+    errorCode: "disk_full",
+    errorSide: "remote",
+  }),
+]);
 
 /** Resolve any CSS colour to `#rrggbb` through a canvas. */
 async function toHex(page: Page, color: string): Promise<string> {
@@ -405,6 +456,29 @@ for (const win of CAPTURE_WINDOWS) {
         await page.locator(id("remote-desktop-drop-overlay")).waitFor();
         await expectReadableDropCard(page, `${win.width}x${win.height} ${theme}`);
         await shoot(page, "drop-overlay");
+      });
+
+      test("Files popover with a folder upload and a failed file (#9287)", async ({ page }) => {
+        await openDesktop(page, theme, {
+          ...scenario({ remote_desktop_file_channel: FILES_READY }, DESKTOP),
+          transfers: RD_UPLOADS,
+        });
+        await live(page);
+        await hoverDesktop(page);
+        await page.locator(id("remote-desktop-files-btn")).click();
+        const list = page.locator(id("remote-desktop-files-transfers"));
+        await list.waitFor();
+        // The folder is one row; the failed file comes first (#8474).
+        const rows = list.locator(':scope > [role="listitem"] > [data-testid="transfer-row"]');
+        await expect(rows).toHaveCount(2);
+        await expect(rows.first().locator(id("transfer-row-name"))).toHaveText("report.pdf");
+        const folder = list.locator(
+          '[data-testid="transfer-folder"] > [data-testid="transfer-row"]'
+        );
+        await expect(folder.locator(id("transfer-row-name"))).toHaveText("photos");
+        await expect(folder.locator(id("transfer-row-status"))).toHaveText("2 of 4 files");
+        await expect(page.locator(id("remote-desktop-files-clear-finished"))).toBeEnabled();
+        await shoot(page, "files-popover-transfers");
       });
 
       test("Upload to folder: listed, then a listing that failed (#8479)", async ({ page }) => {

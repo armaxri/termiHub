@@ -6,6 +6,7 @@ import { flushAsync } from "@/test/flushAsync";
 import type { RemoteDesktopFilesStatus } from "@/hooks/useRemoteDesktopFiles";
 import type { TransferEntry } from "@/types/generated/TransferEntry";
 import { MEANING_TONE_CLASS } from "@/utils/meaningIcons";
+import { useAppStore } from "@/store/appStore";
 import { RemoteDesktopFiles } from "./RemoteDesktopFiles";
 
 const hoisted = vi.hoisted(() => ({
@@ -86,6 +87,7 @@ function render(files: RemoteDesktopFilesStatus, destDir: string | null = null) 
 describe("RemoteDesktopFiles popover (#4192, #4193)", () => {
   beforeEach(() => {
     hoisted.queue = {};
+    useAppStore.setState(useAppStore.getInitialState());
     hoisted.list.mockReset();
     hoisted.list.mockImplementation((_sessionId: string, dir: string) =>
       Promise.resolve(listing(dir.replace(/^~/, "/home/arne"), ["inbox", "photos"]))
@@ -242,6 +244,67 @@ describe("RemoteDesktopFiles popover (#4192, #4193)", () => {
     const list = query("remote-desktop-files-transfers");
     expect(list?.textContent).toContain("a.bin");
     expect(list?.textContent).not.toContain("b.bin");
+  });
+
+  describe("the shared transfer list (#9287)", () => {
+    const group = { id: "g1", name: "photos", destination: "/home/arne/Desktop/photos" };
+    const rowNames = () =>
+      Array.from(
+        query("remote-desktop-files-transfers")?.querySelectorAll(
+          ':scope > [role="listitem"] [data-testid="transfer-row-name"]'
+        ) ?? []
+      ).map((el) => el.textContent);
+
+    it("shows a dropped folder as one folder row with its files beneath it", () => {
+      hoisted.queue = {
+        a: { ...entry("a", "rd-1"), group },
+        b: { ...entry("b", "rd-1"), group },
+        c: { ...entry("c", "rd-1"), group },
+      };
+      render(READY);
+      expect(document.querySelectorAll('[data-testid="transfer-folder"]')).toHaveLength(1);
+      expect(rowNames()).toEqual(["photos"]);
+      expect(query("remote-desktop-files-transfers")?.textContent).toContain("0 of 3 files");
+      act(() => query("transfer-folder-toggle")?.click());
+      expect(
+        query("transfer-folder-files")?.querySelectorAll('[data-testid="transfer-row"]')
+      ).toHaveLength(3);
+    });
+
+    it("lists a failed row first", () => {
+      hoisted.queue = {
+        done: { ...entry("done", "rd-1"), state: "completed", percent: 100 },
+        live: entry("live", "rd-1"),
+        bad: { ...entry("bad", "rd-1"), state: "failed", error: "Permission denied" },
+      };
+      render(READY);
+      expect(rowNames()).toEqual(["bad.bin", "live.bin", "done.bin"]);
+    });
+
+    it("clears only this session's finished rows", () => {
+      const removeTransfer = vi.fn();
+      const clearFinished = vi.fn();
+      useAppStore.setState({ removeTransfer, clearFinished });
+      hoisted.queue = {
+        done: { ...entry("done", "rd-1"), state: "completed", percent: 100 },
+        live: entry("live", "rd-1"),
+        other: { ...entry("other", "ssh-9"), state: "completed", percent: 100 },
+      };
+      render(READY);
+      const clear = query("remote-desktop-files-clear-finished") as HTMLButtonElement;
+      expect(clear.disabled).toBe(false);
+      act(() => clear.click());
+      expect(removeTransfer.mock.calls).toEqual([["done"]]);
+      expect(clearFinished).not.toHaveBeenCalled();
+    });
+
+    it("disables Clear finished while nothing has finished", () => {
+      hoisted.queue = { live: entry("live", "rd-1") };
+      render(READY);
+      expect((query("remote-desktop-files-clear-finished") as HTMLButtonElement).disabled).toBe(
+        true
+      );
+    });
   });
 
   it("closes from its close button and on Escape", () => {

@@ -573,7 +573,7 @@ export const TransferEntryRow = memo(function TransferEntryRow({
       entry.percent != null ? `${entry.percent}%` : indeterminate ? byteCountLabel(entry) : "";
     return (
       <div
-        className="transfer-row transfer-row--compact"
+        className={`transfer-row transfer-row--compact${folder ? " transfer-row--folder" : ""}`}
         data-testid="transfer-row"
         aria-describedby={describedBy}
       >
@@ -582,6 +582,7 @@ export const TransferEntryRow = memo(function TransferEntryRow({
             {isUpload ? <ArrowUp size={ICON_SIZE.xs} /> : <ArrowDown size={ICON_SIZE.xs} />}
           </span>
           <span className="transfer-row__name" data-testid="transfer-row-name">
+            {folder && <FolderDisclosure name={entry.name} folder={folder} />}
             <CutName text={entry.name} siblings={siblingNames} tooltip />
           </span>
           {meta && (
