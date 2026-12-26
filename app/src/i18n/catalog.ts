@@ -2766,6 +2766,8 @@ const en = {
   // the title says what did happen, because its Show and Undo act on that.
   "import.connections.partial.title": "Imported {saved} of {total} connections into {destination}",
   "import.connections.partial.reason": "{count} couldn't be saved: {list}",
+  // Its main button (#9021): import only the connections that failed, again.
+  "import.connections.partial.retry": "Retry {count}",
   "import.connections.failed.title": "Couldn't import {count} connections",
   "import.connections.failed.title.one": "Couldn't import “{name}”",
   // Trusting the SSH host keys of a PuTTY or MobaXterm import (#4852, #6583).
