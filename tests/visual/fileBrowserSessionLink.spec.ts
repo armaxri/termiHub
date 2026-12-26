@@ -4,6 +4,9 @@
  * action and glyph), and dims the last known listing. Captured at 800x600 and
  * 1280x800, in dark and light; screenshots land in
  * screens/file-browser-session-link/.
+ *
+ * #8996: a listing that fails on the dropped link adds no second notice, and
+ * a session lost for good offers "Start new shell" instead of Reconnect.
  */
 
 import { expect, test, type Page } from "@playwright/test";
@@ -27,6 +30,10 @@ const REMOTE_DIR = "/srv/app";
 const STATES = {
   "link-down":
     "The SSH session behind the file browser dropped: is it clear the list is stale, and how to get it back?",
+  "link-down-listing-failed":
+    "A listing failed on the dropped link: is the loss named once, with one Reconnect?",
+  "session-lost":
+    "The live session can't be resumed: does the line offer a way back that works, not Reconnect?",
 } as const;
 type State = keyof typeof STATES;
 
@@ -109,6 +116,62 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(page.locator(id("file-browser-list"))).toHaveAttribute("data-stale", "true");
         await restPointer(page);
         await CAPTURES.shoot(page, "link-down", win, theme, SIDEBAR);
+      });
+
+      test("a listing fails on the dropped link: one notice, one Reconnect", async ({ page }) => {
+        const tabId = await openSshFiles(page, theme);
+        await page.evaluate(
+          (tid) =>
+            window.__visual.setSessions({
+              [tid]: {
+                status: "failed",
+                error: "timed out",
+                reconnect: { phase: "idle", attempt: 0, delayMs: 0 },
+              },
+            }),
+          tabId
+        );
+        await expect(page.locator(id("file-browser-link-banner"))).toBeVisible();
+        // The next listing fails for the lost connection.
+        await page.evaluate(() => {
+          const scenario = window.__VISUAL_SCENARIO__!;
+          delete scenario.answers!.session_list_files;
+          scenario.rejects = {
+            session_list_files: { code: "connection_lost", message: "SFTP not connected" },
+          };
+          window.__VISUAL_INVOKED__ = [];
+        });
+        await store(page, "refreshSession");
+        await expect
+          .poll(() => page.evaluate(() => window.__VISUAL_INVOKED__ ?? []))
+          .toContain("session_list_files");
+        await expect(page.locator(`${SIDEBAR} .file-browser__error`)).toHaveCount(0);
+        await expect(page.locator(SIDEBAR).getByRole("button", { name: /Reconnect/ })).toHaveCount(
+          1
+        );
+        await restPointer(page);
+        await CAPTURES.shoot(page, "link-down-listing-failed", win, theme, SIDEBAR);
+      });
+
+      test("a session lost for good: Start new shell, no Reconnect", async ({ page }) => {
+        const tabId = await openSshFiles(page, theme);
+        await page.evaluate(
+          (tid) =>
+            window.__visual.setSessions({
+              [tid]: {
+                status: "sessionLost",
+                endReason: "error",
+                reconnect: { phase: "idle", attempt: 0, delayMs: 0 },
+              },
+            }),
+          tabId
+        );
+        const banner = page.locator(id("file-browser-link-banner"));
+        await expect(banner).toContainText("The session on build.example.com can't be resumed.");
+        await expect(page.locator(id("file-browser-link-new-shell"))).toHaveText("Start new shell");
+        await expect(page.locator(id("file-browser-link-reconnect"))).toHaveCount(0);
+        await restPointer(page);
+        await CAPTURES.shoot(page, "session-lost", win, theme, SIDEBAR);
       });
     });
   }
