@@ -1,17 +1,13 @@
 import { showTabInWindow } from "@/utils/showTabInWindow";
-import { Fragment, useEffect, useState, useCallback, useMemo, useRef } from "react";
+import { useEffect, useState, useCallback, useMemo, useRef, type ReactNode } from "react";
 import { ServiceRemedies } from "@/components/ServiceActivity/ServiceRemedies";
 import { serviceFails, serviceLeadStep, type ServiceModel } from "@/utils/serviceModel";
-import { failingGlyph } from "@/components/Sidebar/wordMark";
 import { useServiceEntries } from "@/components/ServicesSidebar/useServiceEntries";
 import { useServiceLifecycleConfirm } from "@/hooks/useServiceLifecycleConfirm";
-import { serviceTrafficLine } from "@/utils/serviceTraffic";
 import {
-  AppWindow,
   ArrowDownUp,
   Check,
   Download,
-  HardDrive,
   Loader2,
   MonitorCog,
   MonitorStop,
@@ -57,7 +53,6 @@ import {
   isServiceActive,
   serverServiceState,
   serviceReason,
-  serviceStateLabel,
   tunnelServiceState,
 } from "@/utils/serviceState";
 import { findCompanion, isCompanion, orderTunnelRows } from "@/utils/tunnelChain";
@@ -122,6 +117,13 @@ import { withLoggedFallback } from "@/utils/loggedFallback";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./OpenConnectionsModal.css";
 import { CutName } from "@/components/ui/TruncatedText";
+import {
+  ConnectionRow,
+  ServiceCells,
+  serviceLines,
+  type BadgeVariant,
+  type OwningWindow,
+} from "./ConnectionRow";
 import { quoteName } from "@/utils/joinWords";
 
 /** An HTTP monitor draws the HTTP monitor tool's glyph, as in Network tools (#8202). */
@@ -173,17 +175,22 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
   const stopService = (model: ServiceModel | undefined, run: () => Promise<void>) =>
     model ? lifecycle.request("stop", model, run) : run();
   // Retry is one of them: after the fix, when one clears the error (#7874).
-  const remedies = (id: string, start: () => Promise<void>, sshConnectionId?: string) => {
-    const model = serviceModels.get(id);
-    return model ? (
-      <ServiceRemedies
-        model={model}
-        sshConnectionId={sshConnectionId}
-        onLeave={() => onOpenChange(false)}
-        onRetry={retries(model) ? start : undefined}
-      />
-    ) : undefined;
-  };
+  // Each in its column of the row's grid, with the row's Stop (#9040).
+  const remedies =
+    (id: string, start: () => Promise<void>, sshConnectionId?: string) => (stop: ReactNode) => {
+      const model = serviceModels.get(id);
+      return model ? (
+        <ServiceRemedies
+          model={model}
+          sshConnectionId={sshConnectionId}
+          onLeave={() => onOpenChange(false)}
+          onRetry={retries(model) ? start : undefined}
+          stop={stop}
+        />
+      ) : (
+        <ServiceCells run={stop} />
+      );
+    };
   // Live single source of truth for tunnel status (folded from the authoritative
   // `tunnels` projection region by the tunnel slice); the panel reads it directly
   // so it never drifts from the sidebar.
@@ -835,9 +842,14 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
   // cuts off, and asked whenever two or more run.
   const handleStopAllServices = () =>
     lifecycle.requestStopAll(
-      [...activeTunnels, ...runningEmbeddedServers].map(({ id, name }) => {
+      [
+        ...activeTunnels.map((t) => ({ id: t.id, name: t.name, hop: isCompanion(t) })),
+        ...runningEmbeddedServers.map(({ id, name }) => ({ id, name, hop: false })),
+      ].map(({ id, name, hop }) => {
         const model = serviceModels.get(id);
-        return model ? { ...model, name: standaloneNames.get(id) ?? model.name } : { name };
+        return model
+          ? { ...model, name: standaloneNames.get(id) ?? model.name, hop }
+          : { id, name, hop };
       }),
       async () => {
         await Promise.all([handleKillAllTunnels(), handleStopAllEmbeddedServers()]);
@@ -1334,6 +1346,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
             onKillAll={handleStopAllServices}
             killAllLabel="Stop all…"
             killAllAsks
+            grid
             data-testid="open-connections-services-section"
           >
             {inKeyOrder(
@@ -1408,7 +1421,8 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
                       killIcon={<StopIcon size={ICON_SIZE.xs} />}
                       data-testid={`open-connections-tunnel-${t.id}`}
                       killTestId={`open-connections-tunnel-stop-${t.id}`}
-                      actions={remedies(t.id, () => startTunnel(t.id), t.sshConnectionId)}
+                      grid
+                      controls={remedies(t.id, () => startTunnel(t.id), t.sshConnectionId)}
                     />
                   );
                 }),
@@ -1451,7 +1465,8 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
                       killAriaLabel={`${stopLabel(model)} ${s.name}`}
                       killVariant={stopVariant(model)}
                       killIcon={<StopIcon size={ICON_SIZE.xs} />}
-                      actions={remedies(s.id, () => startEmbeddedServer(s.id))}
+                      grid
+                      controls={remedies(s.id, () => startEmbeddedServer(s.id))}
                       data-testid={`open-connections-embedded-server-${s.id}`}
                       killTestId={`open-connections-embedded-server-stop-${s.id}`}
                     />
@@ -1740,6 +1755,8 @@ interface SectionProps {
   killAllLabel?: string;
   /** `onKillAll` asks itself, so the section adds no confirm of its own (#7875). */
   killAllAsks?: boolean;
+  /** Its rows share one grid, so their columns line up (#9040). */
+  grid?: boolean;
   "data-testid"?: string;
   children: React.ReactNode;
 }
@@ -1750,6 +1767,7 @@ function Section({
   onKillAll,
   killAllLabel = "Stop all…",
   killAllAsks = false,
+  grid = false,
   "data-testid": testId,
   children,
 }: SectionProps) {
@@ -1790,29 +1808,10 @@ function Section({
           </ConfirmButton>
         )}
       </div>
-      {children}
+      {grid ? <div className="oc-service-grid">{children}</div> : children}
     </div>
   );
 }
-
-export type BadgeVariant =
-  | "alive"
-  | "dead"
-  | "connected"
-  | "connecting"
-  | "reconnecting"
-  | "managed"
-  | "external"
-  | "up"
-  | "down"
-  | "paused"
-  | "stopped"
-  | "orphaned"
-  | "spawned"
-  | "notReachable"
-  | "error"
-  /** A service that runs but does not work (#8499): amber, with the warning triangle. */
-  | "failing";
 
 interface TransferRowProps {
   transfer: TransferState;
@@ -1865,151 +1864,6 @@ function TransferRow({ transfer, onCancel }: TransferRowProps) {
       >
         Cancel
       </Button>
-    </div>
-  );
-}
-
-/**
- * The window that owns a session, resolved from the backend ownership map for
- * the owning-window badge / focus affordance (#1926).
- */
-interface OwningWindow {
-  /** The owning window's runtime label (`main`, `win-1`, …). */
-  label: string;
-  /** Human-readable name, e.g. "Window 2". */
-  name: string;
-}
-
-export interface ConnectionRowProps {
-  icon: React.ReactNode;
-  title: string;
-  /** Secondary line of context (e.g. the X display number). */
-  detail?: string;
-  badge: BadgeVariant;
-  /** The badge's word when the row has its own, e.g. a service's state word. */
-  badgeLabel?: string;
-  /** Why it is in its state: on its own line, up to two lines, all of it on hover. */
-  reason?: string;
-  /** Extra info rendered between the title and the status badge (e.g. agent version). */
-  meta?: React.ReactNode;
-  /**
-   * The window owning this row's session (#1926). When set, the row renders a
-   * clickable "Window N" chip that focuses that window. Null/undefined for
-   * single-window mode or an unclaimed session — the row then shows no chip.
-   */
-  owningWindow?: OwningWindow | null;
-  /** Bring the owning window to the foreground and show the row's tab (#1926, #8683). */
-  onFocusWindow?: (label: string) => void | Promise<void>;
-  /** When omitted, no per-row kill button is rendered. */
-  onKill?: () => void | Promise<void>;
-  /** Label for the kill button (defaults to "Kill"). */
-  killLabel?: string;
-  "data-testid"?: string;
-  /** data-testid forwarded to the kill button. */
-  killTestId?: string;
-  /** Accessible name for the kill button, when the visible label alone is ambiguous. */
-  killAriaLabel?: string;
-  /**
-   * Custom trailing actions, rendered before the kill button. Used by rows that
-   * expose more than one teardown intent (e.g. an agent's Disconnect vs
-   * Shut down agent, which omit `onKill`) or extra controls alongside Kill (a
-   * monitoring row's Pause / interval / Retry, #5277).
-   */
-  actions?: React.ReactNode;
-  /** Indent the row + show a link badge — a chained companion nested under its parent (#2597). */
-  indent?: boolean;
-  /** Lines under the name, each on its own line and cut at its end (#6775). */
-  lines?: React.ReactNode[];
-  /** The kill button's look: red by default, neutral for a service's Stop (#6775). */
-  killVariant?: "danger" | "secondary" | "ghost";
-  /** The kill button's icon. */
-  killIcon?: React.ReactNode;
-}
-
-export function ConnectionRow({
-  icon,
-  title,
-  detail,
-  badge,
-  badgeLabel,
-  reason,
-  meta,
-  owningWindow,
-  onFocusWindow,
-  onKill,
-  killLabel = "Kill",
-  "data-testid": testId,
-  killTestId,
-  killAriaLabel,
-  actions,
-  indent = false,
-  lines = [],
-  killVariant = "danger",
-  killIcon,
-}: ConnectionRowProps) {
-  // The name comes first: the detail beside it gives way, never the name (#6775).
-  const titleLine = (
-    <span className="oc-row__title">
-      <span className="oc-row__name">
-        <CutName text={title} tooltip />
-      </span>
-      {detail && (
-        <span className="oc-row__detail" title={detail}>
-          {detail}
-        </span>
-      )}
-    </span>
-  );
-  return (
-    <div className={indent ? "oc-row oc-row--indent" : "oc-row"} data-testid={testId}>
-      <span className="oc-row__icon">{icon}</span>
-      {reason || lines.length > 0 ? (
-        <span className="oc-row__main">
-          {titleLine}
-          {lines}
-          {reason && (
-            <span className="oc-row__reason" title={reason} data-testid="oc-row-reason">
-              {reason}
-            </span>
-          )}
-        </span>
-      ) : (
-        titleLine
-      )}
-      {meta}
-      {owningWindow && (
-        <Tooltip content={`Go to its tab in ${owningWindow.name}`} side="top">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="oc-row__window"
-            icon={<AppWindow size={ICON_SIZE.xs} />}
-            onClick={() => onFocusWindow?.(owningWindow.label)}
-            aria-label={`Go to its tab in ${owningWindow.name}`}
-            data-testid="oc-row-window"
-          >
-            {owningWindow.name}
-          </Button>
-        </Tooltip>
-      )}
-      <span className={`oc-row__badge oc-row__badge--${badge}`}>
-        {badge === "failing" && failingGlyph("oc-row__badge-glyph")}
-        {badgeLabel ?? (badge === "notReachable" ? serviceStateLabel(badge).toLowerCase() : badge)}
-      </span>
-      {actions}
-      {onKill && (
-        <Button
-          variant={killVariant}
-          size="sm"
-          icon={killIcon}
-          className="oc-row__kill"
-          onClick={() => onKill()}
-          aria-label={killAriaLabel}
-          data-testid={killTestId}
-        >
-          {killLabel}
-        </Button>
-      )}
     </div>
   );
 }
@@ -2144,66 +1998,6 @@ function MonitorRowActions({
 /** The word on a service's Stop, as its row in Services says it. */
 function stopLabel(model: ServiceModel | undefined): string {
   return model?.actions.find((a) => a.id === "stop")?.label ?? "Stop";
-}
-
-/**
- * What a service row says under its name, as its row in Services does (#6775):
- * the machine, the address and who reaches it, then the traffic. Each is one
- * line that is cut at its end; its title has all of it.
- */
-export function serviceLines(model: ServiceModel | undefined): React.ReactNode[] {
-  if (!model) return [];
-  const { address, machine, counters } = model;
-  // An address that opens only on another machine is named by it.
-  const onlyOn = address?.copy ? address.on : undefined;
-  // "Anyone on your network can upload" says who reaches it, too.
-  const reach =
-    model.risk !== undefined && address?.copy !== undefined
-      ? model.risk
-      : onlyOn
-        ? onlyOn === machine
-          ? undefined
-          : address?.reach
-        : address?.reach;
-  const where = [machine, address?.copy, reach].filter((part): part is string => !!part);
-  const lines: React.ReactNode[] = [];
-  if (where.length > 0) {
-    const text = where.join(" · ");
-    // The address is never cut (#8420): the machine and who reaches it give way.
-    lines.push(
-      <span key="where" className="oc-row__info" title={text} data-testid="oc-row-where">
-        {machine !== undefined && (
-          <HardDrive size={ICON_SIZE.xs} className="oc-row__info-icon" aria-hidden="true" />
-        )}
-        <span className="oc-row__info-parts">
-          {where.map((part, index) => (
-            <Fragment key={index}>
-              {index > 0 && <span className="oc-row__info-sep"> · </span>}
-              <span
-                className={part === address?.copy ? "oc-row__info-address" : "oc-row__info-text"}
-              >
-                {part}
-              </span>
-            </Fragment>
-          ))}
-        </span>
-      </span>
-    );
-  }
-  if (counters) {
-    const text = serviceTrafficLine({
-      bytesSent: counters.sent,
-      bytesReceived: counters.received,
-      activeConnections: counters.active,
-      totalConnections: counters.total,
-    });
-    lines.push(
-      <span key="traffic" className="oc-row__info" title={text} data-testid="oc-row-traffic">
-        <span className="oc-row__info-text">{text}</span>
-      </span>
-    );
-  }
-  return lines;
 }
 
 /**

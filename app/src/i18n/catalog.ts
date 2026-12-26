@@ -1871,8 +1871,6 @@ const en = {
     "Someone is connected to it now. Restarting cuts them off; they can connect again.",
   "service.confirm.inUse.restart":
     "{count} are connected to it now. Restarting cuts them all off; they can connect again.",
-  "service.confirm.inUse.item": "{name} ({count} connected)",
-  "service.confirm.inUse.itemOnAgent": "{name} on {agent} ({count} connected)",
   "service.delete.running": "It is running. Deleting stops it.",
   "service.delete.running.one":
     "It is running and someone is connected. Deleting stops it and cuts them off.",

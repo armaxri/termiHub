@@ -1,14 +1,16 @@
-import {} from "lucide-react";
+import type { ReactNode } from "react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { useEditorViews } from "@/components/ServiceEditor/editorView";
 import { Button } from "@/components/ui";
 import { told, useServiceNextStep } from "@/hooks/useServiceNextStep";
 import { t, tf } from "@/i18n/catalog";
 import { useAppStore } from "@/store/appStore";
-import { serviceLeadStep, type ServiceModel } from "@/utils/serviceModel";
+import { serviceLeadStep, type ServiceModel, type ServiceNextStep } from "@/utils/serviceModel";
 import { fireAndForget } from "@/utils/frontendLog";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { ServiceCells } from "@/components/OpenConnections/ConnectionRow";
+
 interface ServiceRemediesProps {
   model: ServiceModel;
   /** The tunnel's SSH connection, for "Edit connection" and "Open a terminal". */
@@ -17,17 +19,23 @@ interface ServiceRemediesProps {
   onLeave?: () => void;
   /** Start it again after an error: after the fix, if it has one (#7874). */
   onRetry?: () => Promise<void>;
+  /** Its Stop, Stop pair or Stop when back: the run control's cell, with Retry. */
+  stop?: ReactNode;
 }
 
 /**
  * The next steps of a service and its Activity, outside the Services view: in
  * Open connections (#6028, slice 10). The same steps as its row and its Activity.
+ * Each kind of button has its column on the row's grid (#9040): the steps, the
+ * lead one first and the one bordered button, then Activity, then the run
+ * control (Retry, Stop, Stop when back), quiet whenever a step leads.
  */
 export function ServiceRemedies({
   model,
   sshConnectionId,
   onLeave,
   onRetry,
+  stop,
 }: ServiceRemediesProps) {
   const showIn = useEditorViews((s) => s.show);
   const openTunnelEditorTab = useAppStore((s) => s.openTunnelEditorTab);
@@ -70,30 +78,53 @@ export function ServiceRemedies({
       {t("service.action.retry")}
     </Button>
   );
+  // The first step has the lead column; any others are quiet, on their own
+  // line, so the columns keep their width (#9040).
+  const stepButton = (step: ServiceNextStep) => (
+    <Button
+      key={step.id}
+      variant={step === fix ? "secondary" : "ghost"}
+      size="sm"
+      title={step.label}
+      onClick={() => fireAndForget(Promise.resolve(take(step)), `${step.id} ${model.id}`)}
+      data-testid={`${ids}-next-${step.id}`}
+    >
+      <span className="oc-row__step-label">{step.label}</span>
+    </Button>
+  );
   return (
-    <span className="oc-row__remedies" data-testid={`${ids}-remedies`}>
-      {!fix && retry}
-      {steps.map((step) => (
+    <ServiceCells
+      lead={
+        <span className="oc-row__remedies" data-testid={`${ids}-remedies`}>
+          {steps.slice(0, 1).map(stepButton)}
+        </span>
+      }
+      more={
+        steps.length > 1 && (
+          <span className="oc-row__remedies" data-testid={`${ids}-more-steps`}>
+            {steps.slice(1).map(stepButton)}
+          </span>
+        )
+      }
+      activity={
         <Button
-          key={step.id}
-          variant={step === fix ? "secondary" : "ghost"}
+          variant="ghost"
           size="sm"
-          onClick={() => fireAndForget(Promise.resolve(take(step)), `${step.id} ${model.id}`)}
-          data-testid={`${ids}-next-${step.id}`}
+          icon={<MEANING_ICONS.serviceActivity size={ICON_SIZE.xs} />}
+          onClick={() => open("activity")}
+          data-testid={`${ids}-activity`}
         >
-          {step.label}
+          {t("service.action.activity")}
         </Button>
-      ))}
-      {fix && retry}
-      <Button
-        variant="ghost"
-        size="sm"
-        icon={<MEANING_ICONS.serviceActivity size={ICON_SIZE.xs} />}
-        onClick={() => open("activity")}
-        data-testid={`${ids}-activity`}
-      >
-        {t("service.action.activity")}
-      </Button>
-    </span>
+      }
+      run={
+        (retry || stop) && (
+          <>
+            {retry}
+            {stop}
+          </>
+        )
+      }
+    />
   );
 }
