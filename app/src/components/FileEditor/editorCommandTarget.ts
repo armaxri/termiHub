@@ -36,6 +36,8 @@ export function releaseMonacoKeys(): void {
 /** What a mounted file editor gives its command target besides Monaco. */
 export interface EditorCommandTargetOptions {
   save: () => void;
+  revert: () => void;
+  revertUnavailableReason: () => string | null;
   isSuperseded: () => boolean;
 }
 
@@ -56,5 +58,7 @@ export function createEditorCommandTarget(
       editor.trigger("termihub", commandId, null);
     },
     save: options.save,
+    revert: options.revert,
+    revertUnavailableReason: options.revertUnavailableReason,
   };
 }

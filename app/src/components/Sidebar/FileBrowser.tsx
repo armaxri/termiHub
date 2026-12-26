@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { useAppStore, getActiveTab } from "@/store/appStore";
+import { openEditorFile } from "@/utils/showTabInWindow";
 import { FileBrowserEmptyActions } from "./FileBrowserEmptyActions";
 import { getAllTabsAcrossGroupTrees } from "@/store/layoutSelectors";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
@@ -1578,11 +1579,12 @@ export function FileBrowser() {
       switch (action) {
         case "edit":
           if (mode === "local") {
-            useAppStore.getState().openEditorTab(entry.path, false);
+            // Goes to the file's open editor, in any group or window (#9229).
+            void openEditorFile(entry.path, false);
           } else if (mode === "session" && sessionFileBrowserId) {
             // Session-layer browsing (FTP, Docker, agent sessions): the editor
             // reads and writes through session_read_file / session_write_file. (#1557)
-            useAppStore.getState().openEditorTab(entry.path, true, entry.permissions, {
+            void openEditorFile(entry.path, true, entry.permissions, {
               sessionId: sessionFileBrowserId,
               connectionType: activeTabConnectionType ?? "remote-session",
             });

@@ -14,7 +14,10 @@ use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 
 use super::error::NetworkError;
-use super::types::{duration_to_latency_ms, PortScanResult, PortScanSummary, PortState};
+use super::progress::ProgressTicker;
+use super::types::{
+    duration_to_latency_ms, NetworkProgress, PortScanResult, PortScanSummary, PortState,
+};
 
 /// Scan a set of TCP ports on a single host, streaming individual results via
 /// `on_result`. Convenience wrapper around [`scan_targets`].
@@ -70,19 +73,51 @@ pub async fn scan_targets(
     on_result: impl Fn(PortScanResult) + Send + Sync + 'static,
     cancel: CancellationToken,
 ) -> Result<PortScanSummary, NetworkError> {
+    scan_targets_with_progress(
+        targets,
+        ports,
+        timeout_ms,
+        concurrency,
+        on_result,
+        |_| {},
+        cancel,
+    )
+    .await
+}
+
+/// [`scan_targets`] that also reports how many `(target, port)` probes are
+/// done (#9210): `0 of total` up front, so the total is known before the first
+/// probe ends, then a throttled count (see [`ProgressTicker`]) and always the
+/// last probe.
+pub async fn scan_targets_with_progress(
+    targets: &[String],
+    ports: &[u16],
+    timeout_ms: u64,
+    concurrency: usize,
+    on_result: impl Fn(PortScanResult) + Send + Sync + 'static,
+    on_progress: impl Fn(NetworkProgress) + Send + Sync + 'static,
+    cancel: CancellationToken,
+) -> Result<PortScanSummary, NetworkError> {
     let timeout = Duration::from_millis(timeout_ms);
     let on_result = Arc::new(on_result);
     let probe_cancel = cancel.clone();
+    let total = u32::try_from(targets.len().saturating_mul(ports.len())).unwrap_or(u32::MAX);
+    let progress = Arc::new(ProgressTicker::new(total, on_progress));
+    if !cancel.is_cancelled() {
+        progress.start();
+    }
 
     let summary = run_bounded_scan(targets, ports, concurrency, cancel, move |host, port| {
         let cb = Arc::clone(&on_result);
         let cancel = probe_cancel.clone();
+        let progress = Arc::clone(&progress);
         async move {
             if cancel.is_cancelled() {
                 return None;
             }
             let result = probe_port(&host, port, timeout).await;
             cb(result.clone());
+            progress.tick();
             Some(result)
         }
     })
@@ -378,6 +413,29 @@ pub fn parse_port_spec(spec: &str) -> Result<Vec<u16>, NetworkError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn scan_reports_progress_with_the_probe_total() {
+        // #9210: the total (targets x ports) is known before the first probe
+        // ends, and the last report says every probe is done.
+        let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let sink = Arc::clone(&seen);
+        let targets = vec!["127.0.0.1".to_string(), "127.0.0.2".to_string()];
+        scan_targets_with_progress(
+            &targets,
+            &[9, 10, 11],
+            200,
+            4,
+            |_| {},
+            move |p| sink.lock().unwrap().push(p),
+            CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.first(), Some(&NetworkProgress { done: 0, total: 6 }));
+        assert_eq!(seen.last(), Some(&NetworkProgress { done: 6, total: 6 }));
+    }
 
     #[test]
     fn parse_single_port() {

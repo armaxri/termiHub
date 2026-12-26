@@ -32,7 +32,10 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::oneshot;
 use tracing::debug;
 
-use termihub_core::monitoring::{KillSignal, ProcessError, ProcessInfo, ProcessManager};
+use termihub_core::monitoring::{
+    KillSignal, ProcessError, ProcessInfo, ProcessListQuery, ProcessListing, ProcessManager,
+    ProcessSortKey,
+};
 
 use super::client::{write_frame_timed, DaemonWriterHandle};
 use super::protocol::MSG_PROCESS_REQUEST;
@@ -58,8 +61,15 @@ pub struct ProcessRequest {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum ProcessOp {
-    /// List the top processes by CPU.
-    List,
+    /// List the top processes, ranked by `sort_by` (CPU when absent) after
+    /// `filter` (#9208). Both fields are optional so an older worker's bare
+    /// `{"op":"list"}` still parses, and an older daemon ignores them.
+    List {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sort_by: Option<ProcessSortKey>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        filter: Option<String>,
+    },
     /// Deliver `signal` to exactly `pid`.
     Kill { pid: u32, signal: KillSignal },
 }
@@ -76,9 +86,17 @@ pub struct ProcessResponse {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum ProcessOutcome {
-    Listed { processes: Vec<ProcessInfo> },
+    Listed {
+        processes: Vec<ProcessInfo>,
+        /// What the daemon ranked by, filter applied (#9208). Absent from an
+        /// older daemon, which ranked by CPU and did not filter.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ranked_by: Option<ProcessSortKey>,
+    },
     Killed,
-    Failed { error: WireProcessError },
+    Failed {
+        error: WireProcessError,
+    },
 }
 
 /// A [`ProcessError`] as it crosses the daemon socket. `ProcessError`
@@ -140,9 +158,16 @@ pub async fn serve(
         return failed(ProcessError::NotSupported);
     };
     match op {
-        ProcessOp::List => {
-            match tokio::time::timeout(DAEMON_OP_TIMEOUT, manager.list_processes()).await {
-                Ok(Ok(processes)) => ProcessOutcome::Listed { processes },
+        ProcessOp::List { sort_by, filter } => {
+            let query = ProcessListQuery {
+                sort_by: sort_by.unwrap_or_default(),
+                filter,
+            };
+            match tokio::time::timeout(DAEMON_OP_TIMEOUT, manager.list_processes(&query)).await {
+                Ok(Ok(listing)) => ProcessOutcome::Listed {
+                    processes: listing.processes,
+                    ranked_by: Some(listing.ranked_by),
+                },
                 Ok(Err(e)) => failed(e),
                 Err(_) => failed(ProcessError::ListFailed(format!(
                     "timed out after {DAEMON_OP_TIMEOUT:?}"
@@ -284,9 +309,19 @@ impl DaemonProcessManager {
 
 #[async_trait::async_trait]
 impl ProcessManager for DaemonProcessManager {
-    async fn list_processes(&self) -> Result<Vec<ProcessInfo>, ProcessError> {
-        match self.call(ProcessOp::List).await {
-            Ok(ProcessOutcome::Listed { processes }) => Ok(processes),
+    async fn list_processes(
+        &self,
+        query: &ProcessListQuery,
+    ) -> Result<ProcessListing, ProcessError> {
+        let op = ProcessOp::List {
+            sort_by: Some(query.sort_by),
+            filter: query.filter_text().map(str::to_string),
+        };
+        match self.call(op).await {
+            Ok(ProcessOutcome::Listed {
+                processes,
+                ranked_by,
+            }) => Ok(ProcessListing::from_reply(processes, ranked_by, query)),
             Ok(ProcessOutcome::Failed { error }) => Err(error.into()),
             Ok(ProcessOutcome::Killed) => Err(ProcessError::ListFailed(
                 "unexpected reply from the session daemon".into(),

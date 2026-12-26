@@ -72,6 +72,15 @@ describe("CommandPalette", () => {
     expect(useAppStore.getState().commandPaletteOpen).toBe(false);
   });
 
+  it("does nothing on Alt+Enter on a command row, rather than running it (#9224)", () => {
+    const addLocalShellTab = vi.fn(() => "tab-1");
+    setStore({ addLocalShellTab });
+    typeInto("new terminal");
+    keydown("Enter", { altKey: true });
+    expect(addLocalShellTab).not.toHaveBeenCalled();
+    expect(useAppStore.getState().commandPaletteOpen).toBe(true);
+  });
+
   it("moves the selection with the arrow keys", () => {
     // Empty query lists commands first; the first command is initially active.
     const firstActive = activeLabel();

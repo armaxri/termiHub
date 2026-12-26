@@ -18,12 +18,18 @@ vi.mock("./MetricSparkline", () => ({
     <div data-testid="sparkline" aria-label={ariaLabel} data-frozen={frozen ? "true" : undefined} />
   ),
 }));
+// The severity scale comes from Settings ▸ Monitoring (#9205).
+const projected = vi.hoisted(() => ({
+  view: {} as { monitoringWarnPercent?: number; monitoringCriticalPercent?: number },
+}));
+vi.mock("@/store/useProjectedSettings", () => ({ useProjectedSettings: () => projected.view }));
 const { MonitoringMetricRows } = await import("./MonitoringMetricRows");
 
 let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
+  projected.view = {};
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -52,7 +58,7 @@ describe("MonitoringMetricRows (#6183, states-3)", () => {
     act(() =>
       root.render(
         <MonitoringMetricRows
-          blocks={[block("cpu", "percent", [45]), block("swap", "percent", [10, 89])]}
+          blocks={[block("cpu", "percent", [45]), block("swap", "percent", [10, 92])]}
         />
       )
     );
@@ -62,7 +68,7 @@ describe("MonitoringMetricRows (#6183, states-3)", () => {
     // The shared bar (#8079): its track and fill, not a bar of the menu's own.
     expect(cpu.classList.contains("ui-progress")).toBe(true);
     expect(cpu.querySelector<HTMLElement>(".ui-progress__fill")!.style.width).toBe("45%");
-    // A high value takes the warning and critical tones of the per-core bars.
+    // A high value takes the warning tone the status-bar chip uses too (#9205).
     expect(q('[data-testid="monitoring-metric-swap"] [role="meter"]')!.className).toContain(
       progressToneClass("warning")
     );
@@ -97,10 +103,11 @@ describe("MonitoringMetricRows (#6183, states-3)", () => {
     ).toBeNull();
   });
 
-  it("states the bars' colour thresholds under them (#6734)", () => {
+  it("states the bars' colour thresholds under them (#6734, #9205)", () => {
     act(() => root.render(<MonitoringMetricRows blocks={[block("cpu", "percent", [45])]} />));
     const legend = q('[data-testid="monitoring-thresholds"]')!;
-    expect(legend.textContent).toBe("Amber from 70%Red from 90%");
+    // The status-bar chips' scale, so the legend describes the chip too (#9205).
+    expect(legend.textContent).toBe("Amber from 90%Red from 95%");
     // The legend's swatches are the bars' own tones.
     expect(legend.querySelector(`.${progressToneClass("warning")}`)).not.toBeNull();
     expect(legend.querySelector(`.${progressToneClass("critical")}`)).not.toBeNull();
@@ -109,12 +116,35 @@ describe("MonitoringMetricRows (#6183, states-3)", () => {
       root.render(
         <MonitoringMetricRows
           blocks={[
-            block("a", "percent", [69]),
-            block("b", "percent", [70]),
-            block("c", "percent", [90]),
+            block("a", "percent", [89]),
+            block("b", "percent", [90]),
+            block("c", "percent", [95]),
           ]}
         />
       )
+    );
+    const tone = (key: string) =>
+      q(`[data-testid="monitoring-metric-${key}"] [role="meter"]`)!.className;
+    expect(tone("a")).toContain("--accent");
+    expect(tone("b")).toContain("--warning");
+    expect(tone("c")).toContain("--critical");
+  });
+
+  it("colours the bars and states the legend from custom thresholds (#9205)", () => {
+    projected.view = { monitoringWarnPercent: 60, monitoringCriticalPercent: 80 };
+    act(() =>
+      root.render(
+        <MonitoringMetricRows
+          blocks={[
+            block("a", "percent", [59]),
+            block("b", "percent", [65]),
+            block("c", "percent", [80]),
+          ]}
+        />
+      )
+    );
+    expect(q('[data-testid="monitoring-thresholds"]')!.textContent).toBe(
+      "Amber from 60%Red from 80%"
     );
     const tone = (key: string) =>
       q(`[data-testid="monitoring-metric-${key}"] [role="meter"]`)!.className;

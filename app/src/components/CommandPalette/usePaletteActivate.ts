@@ -78,6 +78,9 @@ function runPaletteEntry(
     run.openSettingsTab({ category: entry.category, section: entry.anchor });
   } else if (entry.kind === "agent") {
     runAgentRowEntry(entry);
+  } else if (entry.kind === "agent-connection" && entry.openTab && !newSession) {
+    // Already open: go there, as a saved connection does (#9224).
+    showTabPlace(entry.openTab);
   } else if (entry.kind === "agent-connection") {
     // On its agent, connecting the agent first, as its favorite does (#8516).
     void openAgentConnection(

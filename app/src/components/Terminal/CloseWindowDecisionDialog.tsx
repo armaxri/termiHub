@@ -6,8 +6,7 @@ import { BLOCKED_GLYPH } from "@/components/Sidebar/wordMark";
 import { Button, ConfirmDialog, Select, toast } from "@/components/ui";
 import type { ConfirmFooterAction } from "@/components/ui/ConfirmDialog";
 import { useAppStore } from "@/store/appStore";
-import { getLayoutTabGroups } from "@/store/layoutSelectors";
-import { getAllLeaves } from "@/utils/panelTree";
+import { locateTab, showEditorTab } from "@/utils/showEditorTab";
 import { cancelQuit, quitWindowReady } from "@/services/api";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendError } from "@/utils/frontendLog";
@@ -273,6 +272,12 @@ function DecisionDialog({ request, windowLosses }: DecisionDialogProps) {
    * Leave the close and open the blocked editor with its own unsaved-changes
    * prompt, where the user saves or discards it explicitly.
    */
+  // "Show editor" on a failed save (#9231): cancel the close, nothing is lost.
+  const handleShowEditor = (tabId: string) => {
+    void handleCancel();
+    showEditorTab(tabId);
+  };
+
   const handleReviewEditor = (editor: WindowCloseDirtyEditor) => {
     setRequest(null);
     const located = locateTab(editor.tabId);
@@ -456,6 +461,7 @@ function DecisionDialog({ request, windowLosses }: DecisionDialogProps) {
           saves={saves}
           offerSaveAll={primary !== "saveAll"}
           onSaveRecording={(label) => void handleSaveRecording(label)}
+          onShowEditor={handleShowEditor}
         />
       ) : (
         <CloseLossList
@@ -472,6 +478,7 @@ function DecisionDialog({ request, windowLosses }: DecisionDialogProps) {
           destination={destination}
           saves={saves}
           offerSaveAll={primary !== "saveAll"}
+          onShowEditor={handleShowEditor}
           blockedEditor={(editor) => (
             <>
               <CloseLossPill
@@ -591,16 +598,4 @@ function MoveSummary({ otherTabs }: { otherTabs: ReadonlyArray<WindowCloseOtherT
       )}
     </p>
   );
-}
-
-/** The tab group and panel currently holding `tabId` in this window, if any. */
-function locateTab(tabId: string): { groupId: string; panelId: string } | null {
-  for (const group of getLayoutTabGroups()) {
-    for (const leaf of getAllLeaves(group.rootPanel)) {
-      if (leaf.tabs.some((tab) => tab.id === tabId)) {
-        return { groupId: group.id, panelId: leaf.id };
-      }
-    }
-  }
-  return null;
 }

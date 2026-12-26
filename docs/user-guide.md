@@ -915,6 +915,11 @@ overlay says why and nothing is uploaded.
 
 ## Built-in Editor
 
+Opening a file that is already open goes to its editor tab, so each file has one editor: in another
+tab group, termiHub switches to that group; in another window, that window comes to the front with
+the tab shown. A remote file is the same file only on the same host or session: the same path on
+another host opens its own editor.
+
 Double-click a file in the file browser (or right-click > Edit) to open it in a Monaco-powered editor tab:
 
 - Syntax highlighting with automatic language detection
@@ -943,6 +948,10 @@ Double-click a file in the file browser (or right-click > Edit) to open it in a 
 - **Save a copy…** in the toolbar writes your current text, unsaved changes included, to another
   file: on the remote host or on this computer. The opened file stays as it is, and an existing
   file is only replaced after you confirm.
+- **Revert to saved** in the editor's right-click menu and the command palette throws away your
+  unsaved edits and loads the saved file again, in the same tab. Ctrl+Z / Cmd+Z brings the edits
+  back. It is off while there is nothing to revert, while a remote file's connection is down, and
+  for a new file that was never saved.
 
 When the open file changes outside the editor, a clean buffer shows the new text. With unsaved
 edits, a banner says the file changed **on disk** (or **on** the host, for a remote file) and keeps
@@ -1116,8 +1125,11 @@ setting on top, "help" or "docs" finds **Documentation**, and "ssh" finds **New 
 example "Lab · Right panel") and its status, then the tabs of your other windows, each named with
 its window ("Window 2 · Lab"). Choosing one shows its group, panel and tab and focuses it, bringing
 its window to the front; it is found by its title or its connection's name. A saved connection that
-is already open, in this window or another, goes to its tab instead of opening a second session,
-and its row says where; `Alt+Enter` (or `Alt`+click) opens another session. **Go to tab…** opens the palette on the open tabs alone; it is
+is already open, in this window or another, here or on a remote agent, is listed once, as its
+connection's row: Enter goes to its tab instead of opening a second session, the row says where,
+and `Alt+Enter` (or `Alt`+click) opens another session. **Open tabs** then lists only the tabs
+that have no saved connection. A workspace's `Alt+Enter` opens it in a new window; on any other row
+`Alt+Enter` does nothing. **Go to tab…** opens the palette on every open tab; it is
 unbound by default, so bind it under **Settings → Keyboard** if you use it often.
 
 **Services** finds each SSH tunnel and file server by its name, with its kind's icon: start, retry
@@ -1142,11 +1154,30 @@ While an SSH or Docker session (or a session on a remote agent) is in front, the
 the host's CPU, memory and more. Click the figures for **View history** (charts of the recent
 readings), **View processes**, **Pause monitoring** and the refresh interval.
 
+**View processes** lists the host's top 50 processes by the sorted column: click **MEM%** to see
+the top 50 by memory, not just the busiest 50 re-sorted. The line above the table says what it
+holds. The **Search processes** box finds processes by name, user or PID across the whole host. While the
+pointer is over the rows or a row has focus, the order holds and only the values update; the list
+re-sorts when you move away. A session on an older remote agent lists its top 50 by CPU only, and
+the panel says to update the agent.
+
 - **Settings → Monitoring → Host monitoring** (on by default) turns monitoring of remote sessions
   on or off; a connection's own monitoring setting overrides it.
 - **Monitor local shells** (off by default) shows the same for this computer in local shell tabs.
 - **Status bar metrics** picks which figures the status bar shows: CPU, memory, disk, swap and
   network.
+- **Warn at** (90 % by default) and **Critical at** (95 %) set where a reading turns amber and
+  red. The status bar, the host menu's bars and the legend under them all use these values.
+- **Refresh every** (2 s by default) is the refresh interval new monitors start at. The host
+  menu still changes it for one session.
+- **Alert when a host needs a look** (on by default): a host in a background tab whose memory,
+  disk or swap stays critical, or whose monitor goes offline, shows a notification (kept under
+  the notification bell) and a status-bar chip such as **1 host needs a look**. Down HTTP
+  monitors are listed in the same chip. Pick an entry to bring its tab or monitor to the front.
+
+Disk figures cover one filesystem, named beside the reading: **Disk (/)** for a remote host,
+**Disk (Data)** for a Mac, **Disk (C:)** for Windows. A separately mounted `/var` or `/home` is
+not included.
 
 ## Plugins
 

@@ -6,6 +6,7 @@
  */
 
 import type { MonitorHistories, MonitorMetricKey } from "@/store/useMonitorHistory";
+import { diskLabel } from "./diskMount";
 
 /** How a metric's value should be formatted / y-scaled. */
 export type MetricUnit = "percent" | "rate";
@@ -79,14 +80,25 @@ export function networkMax(rx: (number | null)[], tx: (number | null)[]): number
 /**
  * Build the ordered metric blocks for the panel. Swap is included only when the
  * host actually has swap history (a swapless host records only gaps), matching
- * the status bar's "hide Swap when absent" rule.
+ * the status bar's "hide Swap when absent" rule. The Disk block names the
+ * filesystem it measures (#9209); an unknown mount reads as `/`.
  */
-export function buildMetricBlocks(histories: MonitorHistories): MetricBlock[] {
+export function buildMetricBlocks(
+  histories: MonitorHistories,
+  diskMount?: string | null
+): MetricBlock[] {
   const netCeil = networkMax(histories.netRx, histories.netTx);
   const blocks: Omit<MetricBlock, "hasData">[] = [
     { key: "cpu", label: "CPU", unit: "percent", values: histories.cpu, min: 0, max: 100 },
     { key: "memory", label: "Memory", unit: "percent", values: histories.memory, min: 0, max: 100 },
-    { key: "disk", label: "Disk", unit: "percent", values: histories.disk, min: 0, max: 100 },
+    {
+      key: "disk",
+      label: diskLabel(diskMount),
+      unit: "percent",
+      values: histories.disk,
+      min: 0,
+      max: 100,
+    },
   ];
   if (hasSamples(histories.swap)) {
     blocks.push({

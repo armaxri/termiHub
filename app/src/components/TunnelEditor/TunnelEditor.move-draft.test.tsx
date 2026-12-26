@@ -51,11 +51,14 @@ function editorTab(tunnelId: string | null): TerminalTab {
   };
 }
 
-async function render(tabId: string, tunnelId: string | null) {
+/** `parent` is the element the editor renders under: a new one re-mounts it (#9227). */
+async function render(tabId: string, tunnelId: string | null, parent = "panel-1") {
   act(() => {
     root.render(
       <TooltipProvider>
-        <TunnelEditor key={tabId} tabId={tabId} meta={{ tunnelId }} isVisible={true} />
+        <div key={parent}>
+          <TunnelEditor key={tabId} tabId={tabId} meta={{ tunnelId }} isVisible={true} />
+        </div>
       </TooltipProvider>
     );
   });
@@ -145,5 +148,31 @@ describe("TunnelEditor — Move tabs carries the unsaved draft (#4500)", () => {
     const record = await moveTabs();
     expect(record.tab.formDraft).toBeUndefined();
     expect(record.tab.editorDirty).toBeUndefined();
+  });
+});
+
+describe("TunnelEditor — a re-mount in the same window keeps the draft (#9227)", () => {
+  it("keeps the unsaved values and the unsaved mark when the tab is split or moved", async () => {
+    seedSingleTab(editorTab(null));
+    await render("tab-src", null);
+    typeInto("tunnel-editor-name", "Dev DB");
+
+    await render("tab-src", null, "panel-2");
+
+    expect(nameValue()).toBe("Dev DB");
+    expect(useAppStore.getState().editorDirtyTabs["tab-src"]).toBe(true);
+    expect(useAppStore.getState().saveTunnel).not.toHaveBeenCalled();
+  });
+
+  it("keeps them when the editor unmounts first and mounts again later", async () => {
+    seedSingleTab(editorTab(null));
+    await render("tab-src", null);
+    typeInto("tunnel-editor-name", "Dev DB");
+
+    act(() => root.render(<></>));
+    await render("tab-src", null, "panel-2");
+
+    expect(nameValue()).toBe("Dev DB");
+    expect(useAppStore.getState().editorDirtyTabs["tab-src"]).toBe(true);
   });
 });

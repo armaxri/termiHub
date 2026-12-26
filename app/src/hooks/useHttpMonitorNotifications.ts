@@ -8,6 +8,8 @@ import { monitorRowName } from "@/components/NetworkTools/monitorRow";
 import { useMonitorDownAlerts } from "@/components/NetworkTools/monitorDownAlerts";
 import { openMonitor } from "@/components/NetworkTools/monitorShowRequest";
 import { useDeletedMonitors } from "@/components/NetworkTools/monitorDelete";
+import { monitorShowing } from "@/components/NetworkTools/monitorShowing";
+import { recordToast } from "@/components/ui/Toast/toastHistory";
 import { frontendLog } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
 
@@ -29,6 +31,24 @@ async function monitorName(id: string): Promise<string> {
   return monitor ? monitorRowName(monitor) : id;
 }
 
+/**
+ * While the monitor is on screen its row already says it (#9228, #9169's
+ * rule): the alert goes to Recent notifications only, and an earlier alert of
+ * it still up is taken down. Returns whether the toast stays quiet.
+ */
+function quietWhileShowing(
+  id: string,
+  toastId: string,
+  kind: "error" | "success",
+  message: string
+): boolean {
+  if (!monitorShowing(id)) return false;
+  frontendLog("http_monitor_notify", `monitor ${id} on screen: no toast`);
+  toast.dismiss(toastId);
+  recordToast({ id: toastId, kind, message });
+  return true;
+}
+
 /** Report `result` as a down alert or a recovery (#6829). */
 async function notify(result: HttpCheckResult): Promise<void> {
   const id = result.monitorId;
@@ -40,6 +60,8 @@ async function notify(result: HttpCheckResult): Promise<void> {
       result.error ??
       (result.statusCode ? `HTTP ${result.statusCode}` : t("monitor.alert.noResponse"));
     frontendLog("http_monitor_notify", `monitor ${id} went DOWN: ${detail}`);
+    const message = tf("monitor.alert.down", { name, detail });
+    if (quietWhileShowing(id, toastId, "error", message)) return;
     toast.error(tf("monitor.alert.down", { name, detail }), {
       id: toastId,
       action: {
@@ -52,8 +74,10 @@ async function notify(result: HttpCheckResult): Promise<void> {
   } else {
     const detail = result.statusCode ? `HTTP ${result.statusCode}` : "OK";
     frontendLog("http_monitor_notify", `monitor ${id} recovered: ${detail}`);
+    const message = tf("monitor.alert.recovered", { name, detail });
+    if (quietWhileShowing(id, toastId, "success", message)) return;
     // toast-policy: background — a background monitor recovered
-    toast.success(tf("monitor.alert.recovered", { name, detail }), {
+    toast.success(message, {
       id: toastId,
       testId: "monitor-alert-recovered",
     });

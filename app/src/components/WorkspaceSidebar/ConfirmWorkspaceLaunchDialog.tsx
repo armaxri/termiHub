@@ -5,6 +5,7 @@ import { quoteName } from "@/utils/joinWords";
 import type { LayoutLoss } from "@/utils/layoutReplaceGuard";
 import type { PendingWorkspaceLaunch } from "@/store/slices/layoutPersistenceSlice";
 import { CloseLossList } from "@/components/Terminal/CloseLossList";
+import { showEditorTab } from "@/utils/showEditorTab";
 import { useCloseLossSaves } from "@/components/Terminal/useCloseLossSaves";
 import { SavesIncompleteError, saveAllLabel } from "@/components/Terminal/closeLossSaveAll";
 import { useSaveCurrentWorkspace } from "./useSaveCurrentWorkspace";
@@ -152,6 +153,10 @@ function LaunchConfirm({ pending }: LaunchConfirmProps) {
             action="close"
             saves={saves}
             spaced
+            onShowEditor={(tabId) => {
+              setPending(null);
+              showEditorTab(tabId);
+            }}
           />
         )}
       </ConfirmDialog>

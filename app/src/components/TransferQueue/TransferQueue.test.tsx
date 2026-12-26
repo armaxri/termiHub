@@ -371,6 +371,80 @@ describe("TransferQueue panel", () => {
     expect(Object.keys(currentTransfersView().queue).sort()).toEqual(["held", "live", "wait"]);
   });
 
+  describe("discarding a large partial (#9200)", () => {
+    const MB = 1024 * 1024;
+    const inBody = (testId: string) =>
+      document.body.querySelector(`[data-testid="${testId}"]`) as HTMLButtonElement | null;
+    const render = () =>
+      act(() =>
+        root.render(
+          <TooltipProvider>
+            <TransferQueue />
+          </TooltipProvider>
+        )
+      );
+
+    it("asks before Remove discards a failed download's large partial", async () => {
+      seed([entry({ id: "big", name: "disk.iso", state: "failed", transferred: 312 * MB })]);
+      render();
+      act(() => (query("transfer-remove") as HTMLButtonElement).click());
+      await flush();
+      expect(transport.kinds()).not.toContain("transfer.remove");
+      expect(Object.keys(currentTransfersView().queue)).toEqual(["big"]);
+      expect(document.body.textContent).toContain(
+        "“disk.iso” kept 312.0 MB to resume. Removing it discards those bytes"
+      );
+      act(() => inBody("transfer-discard-partial-confirm")!.click());
+      await flush();
+      expect(Object.keys(currentTransfersView().queue)).toEqual([]);
+    });
+
+    it("keeps the row when the question is cancelled", async () => {
+      seed([entry({ id: "big", state: "failed", transferred: 200 * MB })]);
+      render();
+      act(() => (query("transfer-remove") as HTMLButtonElement).click());
+      await flush();
+      act(() => inBody("transfer-discard-partial-cancel")!.click());
+      await flush();
+      expect(inBody("transfer-discard-partial-confirm")).toBeNull();
+      expect(Object.keys(currentTransfersView().queue)).toEqual(["big"]);
+    });
+
+    it("removes a small partial, an upload or a finished row at once", async () => {
+      for (const row of [
+        entry({ id: "small", state: "failed", transferred: 99 * MB }),
+        entry({ id: "up", state: "failed", direction: "upload", transferred: 500 * MB }),
+        entry({ id: "done", state: "completed", transferred: 500 * MB }),
+      ]) {
+        seed([row]);
+        render();
+        act(() => (query("transfer-remove") as HTMLButtonElement).click());
+        await flush();
+        expect(inBody("transfer-discard-partial-confirm")).toBeNull();
+        expect(Object.keys(currentTransfersView().queue)).toEqual([]);
+      }
+    });
+
+    it("asks before Clear finished discards large partials", async () => {
+      seed([
+        entry({ id: "a", state: "failed", transferred: 150 * MB }),
+        entry({ id: "b", state: "failed", transferred: 250 * MB }),
+        entry({ id: "done", state: "completed" }),
+      ]);
+      render();
+      act(() => (query("transfer-clear-finished") as HTMLButtonElement).click());
+      await flush();
+      expect(transport.kinds()).not.toContain("transfer.clearFinished");
+      expect(document.body.textContent).toContain(
+        "2 failed downloads kept 400.0 MB to resume. Clearing them discards those bytes"
+      );
+      act(() => inBody("transfer-discard-partial-confirm")!.click());
+      await flush();
+      expect(transport.kinds()).toContain("transfer.clearFinished");
+      expect(Object.keys(currentTransfersView().queue)).toEqual([]);
+    });
+  });
+
   it("enables Clear finished for failed rows alone, and disables it with none finished", () => {
     seed([entry({ id: "bad", state: "failed" })]);
     act(() =>

@@ -1,6 +1,7 @@
 /**
- * Command palette tests (#1484), no-match fallbacks: the empty state, settings search and a new
- * connection to a typed host.
+ * Command palette tests (#1484), no-match fallbacks: the empty state, settings search, a new
+ * connection to a typed host, a blank new connection (#9223), and the one no-results
+ * announcement (#9230).
  *
  * The connect flow itself is covered by useConnectSavedConnection's own tests;
  * here it is mocked so the palette's wiring is verified in isolation.
@@ -10,7 +11,14 @@ import { act } from "react";
 import { useAppStore } from "@/store/appStore";
 import { getAllLeaves } from "@/utils/panelTree";
 import { layoutState } from "@/test/layoutState";
-import { keydown, setupCommandPalette, typeInto } from "@/test/commandPaletteHarness";
+import {
+  getInput,
+  keydown,
+  remount,
+  setStore,
+  setupCommandPalette,
+  typeInto,
+} from "@/test/commandPaletteHarness";
 
 vi.mock("@/hooks/useConnectSavedConnection", () => ({
   useConnectSavedConnection: () => ({ connect: vi.fn(() => Promise.resolve()) }),
@@ -88,23 +96,108 @@ describe("settings in the palette (#6675)", () => {
     expect(empty()?.textContent).not.toContain("Open this list any time");
   });
 
-  it("offers to search Settings for what found nothing", () => {
+  it("does not offer a Settings search that would find nothing too (#9223)", () => {
     typeInto("zzzz-nothing");
-    expect(searchSettings()?.textContent).toBe("Search settings for “zzzz-nothing”");
+    expect(searchSettings()).toBeNull();
+    expect(empty()?.textContent).toContain("Try fewer or other words.");
+  });
+
+  it("offers the Settings search when Settings finds what the palette did not (#9223)", () => {
+    // A shortcut's name that no command carries: only Settings lists it.
+    typeInto("Command palette");
+    expect(searchSettings()?.textContent).toBe("Search settings for “Command palette”");
     act(() => {
       searchSettings()!.click();
     });
     const state = useAppStore.getState();
     expect(state.commandPaletteOpen).toBe(false);
-    expect(state.pendingSettingsSearch).toBe("zzzz-nothing");
+    expect(state.pendingSettingsSearch).toBe("Command palette");
   });
 
-  it("searches Settings on Enter when nothing matches", () => {
-    typeInto("  zzzz-nothing  ");
+  it("searches Settings on Enter when that is the first way on (#9223)", () => {
+    typeInto("  Command palette  ");
     keydown("Enter");
     const state = useAppStore.getState();
     expect(state.commandPaletteOpen).toBe(false);
-    expect(state.pendingSettingsSearch).toBe("zzzz-nothing");
+    expect(state.pendingSettingsSearch).toBe("Command palette");
+  });
+
+  it("never sends Enter to a Settings page that finds nothing (#9223)", () => {
+    typeInto("zzzz-nothing");
+    keydown("Enter");
+    expect(useAppStore.getState().pendingSettingsSearch ?? null).toBeNull();
+  });
+});
+
+describe("a blank new connection for a search that found nothing (#9223)", () => {
+  const blank = () =>
+    document.querySelector<HTMLButtonElement>('[data-testid="command-palette-blank-connection"]');
+  const editorTabs = () =>
+    getAllLeaves(layoutState().rootPanel)
+      .flatMap((leaf) => leaf.tabs)
+      .filter((tab) => tab.contentType === "connection-editor");
+
+  it("offers New connection… for a word that is not a host", () => {
+    typeInto("zzzz-nothing");
+    expect(blank()?.textContent).toBe("New connection…");
+    act(() => {
+      blank()!.click();
+    });
+    expect(useAppStore.getState().commandPaletteOpen).toBe(false);
+    expect(editorTabs()[0]?.connectionEditorMeta).toMatchObject({ connectionId: "new" });
+  });
+
+  it("takes it on Enter when it is the only way on", () => {
+    typeInto("zzzz-nothing");
+    keydown("Enter");
+    expect(useAppStore.getState().commandPaletteOpen).toBe(false);
+    expect(editorTabs()).toHaveLength(1);
+  });
+
+  it("lists it after the Settings search when that finds something", () => {
+    typeInto("Command palette");
+    const buttons = Array.from(
+      document.querySelectorAll('[data-testid="command-palette-empty"] button'),
+      (b) => b.getAttribute("data-testid")
+    );
+    expect(buttons).toEqual([
+      "command-palette-search-settings",
+      "command-palette-blank-connection",
+    ]);
+  });
+});
+
+describe("Settings hands its search to the palette (#9223)", () => {
+  it("opens with the search typed in, read once", async () => {
+    setStore({ commandPaletteOpen: false });
+    act(() => {
+      useAppStore.getState().openCommandPaletteWithQuery("zzzz-nothing");
+    });
+    expect(getInput().value).toBe("zzzz-nothing");
+    expect(useAppStore.getState().pendingPaletteQuery).toBeNull();
+    // The next plain open starts empty again.
+    setStore({ commandPaletteOpen: false });
+    act(() => {
+      useAppStore.getState().setCommandPaletteOpen(true);
+    });
+    await remount();
+    expect(getInput().value).toBe("");
+  });
+});
+
+describe("no results is said once (#9230)", () => {
+  const liveTexts = () =>
+    Array.from(
+      document.querySelectorAll('[aria-live="polite"], [role="status"], [role="alert"]'),
+      (el) => el.textContent ?? ""
+    ).filter((text) => text.includes("zzzz-nothing"));
+
+  it("says the no-results line in the count region only", () => {
+    typeInto("zzzz-nothing");
+    expect(document.querySelector('[data-testid="command-palette-count"]')?.textContent).toBe(
+      "No results match “zzzz-nothing”."
+    );
+    expect(liveTexts()).toEqual(["No results match “zzzz-nothing”."]);
   });
 });
 
@@ -116,14 +209,14 @@ describe("a new connection to a host that found nothing (#6685)", () => {
       .flatMap((leaf) => leaf.tabs)
       .filter((tab) => tab.contentType === "connection-editor");
 
-  it("offers a new connection to a host name, before the settings search", () => {
+  it("offers a new connection to a host name, and no Settings search that finds nothing", () => {
     typeInto("db01.example.com");
     expect(newConnection()?.textContent).toBe("New connection to db01.example.com…");
     const buttons = Array.from(
       document.querySelectorAll('[data-testid="command-palette-empty"] button'),
       (b) => b.getAttribute("data-testid")
     );
-    expect(buttons).toEqual(["command-palette-new-connection", "command-palette-search-settings"]);
+    expect(buttons).toEqual(["command-palette-new-connection"]);
   });
 
   it("opens the connection editor with the host filled in and closes", () => {
@@ -150,12 +243,11 @@ describe("a new connection to a host that found nothing (#6685)", () => {
     });
   });
 
-  it("does not offer a connection to a plain word", () => {
+  it("does not offer a connection to a plain word as a host", () => {
     typeInto("zzzz-nothing");
     expect(newConnection()).toBeNull();
     keydown("Enter");
-    expect(useAppStore.getState().pendingSettingsSearch).toBe("zzzz-nothing");
-    expect(editorTabs()).toHaveLength(0);
+    expect(editorTabs()[0]?.connectionEditorMeta?.prefill).toBeUndefined();
   });
 
   it("does not offer a connection while something matches", () => {

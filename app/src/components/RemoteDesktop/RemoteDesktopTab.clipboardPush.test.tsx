@@ -13,6 +13,7 @@ import type { RemoteDesktopSession } from "@/hooks/useRemoteDesktopSession";
 import { remoteDesktopGetClipboard } from "@/services/api";
 import { readText } from "@tauri-apps/plugin-clipboard-manager";
 import { toast } from "sonner";
+import { toast as toastLayer } from "@/components/ui/Toast/toast";
 import { RemoteDesktopTab } from "./RemoteDesktopTab";
 
 const hoisted = vi.hoisted(() => ({
@@ -44,7 +45,7 @@ vi.mock("@/services/api", () => ({
 }));
 
 vi.mock("sonner", () => ({
-  toast: { success: vi.fn(), info: vi.fn(), error: vi.fn() },
+  toast: { success: vi.fn(), info: vi.fn(), error: vi.fn(), dismiss: vi.fn() },
 }));
 
 const SID = "rd-clip-push";
@@ -90,6 +91,9 @@ let root: Root;
 let tabId: string;
 
 beforeEach(() => {
+  // The mocked sonner never closes a toast, so the toast layer still holds the
+  // last test's: clear it, or a repeat folds into that one as "×2" (#9228).
+  toastLayer.dismiss();
   vi.clearAllMocks();
   useAppStore.setState(useAppStore.getInitialState());
   vi.mocked(remoteDesktopGetClipboard).mockResolvedValue("on open");

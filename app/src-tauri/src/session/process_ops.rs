@@ -14,7 +14,9 @@
 
 use std::sync::Arc;
 
-use termihub_core::monitoring::{KillSignal, ProcessError, ProcessInfo, ProcessManager};
+use termihub_core::monitoring::{
+    KillSignal, ProcessError, ProcessListQuery, ProcessListing, ProcessManager,
+};
 
 use super::manager::SessionManager;
 
@@ -50,13 +52,14 @@ pub async fn supports_processes(manager: &SessionManager, session_id: &str) -> b
         .unwrap_or(false)
 }
 
-/// List the top processes for a session.
+/// List the top processes for a session, ranked and filtered per `query`.
 pub async fn list_processes(
     manager: &SessionManager,
     session_id: &str,
-) -> Result<Vec<ProcessInfo>, ProcessError> {
+    query: &ProcessListQuery,
+) -> Result<ProcessListing, ProcessError> {
     let handle = resolve(manager, session_id).await?;
-    handle.list_processes().await
+    handle.list_processes(query).await
 }
 
 /// Terminate `pid` in a session with `signal`. Targets the exact pid only.

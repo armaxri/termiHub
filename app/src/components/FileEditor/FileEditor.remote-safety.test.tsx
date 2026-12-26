@@ -505,6 +505,48 @@ describe("FileEditor — connection state (#7097)", () => {
     );
   });
 
+  it("says up front that Save and close can't run while the link is down (#9231)", async () => {
+    render();
+    await flush();
+    editContent("key = 1\nwork\n");
+    await flush();
+    lifecycle("failed", { error: "timed out" });
+    await flush();
+    act(() => {
+      useAppStore.setState({ pendingCloseRequest: { tabId: TAB_ID, panelId: "panel-7" } });
+    });
+    await flush();
+
+    const saveAndClose = document.querySelector<HTMLButtonElement>(
+      '[data-testid="unsaved-changes-save-and-close"]'
+    );
+    // Shown as unavailable, described by why.
+    expect(saveAndClose?.getAttribute("aria-disabled")).toBe("true");
+    const blocked = document.querySelector('[data-testid="unsaved-changes-save-blocked"]');
+    expect(blocked?.textContent).toMatch(
+      /The connection to the server was lost\. Reconnect first, or save a copy/
+    );
+    expect(saveAndClose?.getAttribute("aria-describedby")).toBe(blocked?.id);
+  });
+
+  it("offers Save and close plainly while the link is up (#9231)", async () => {
+    render();
+    await flush();
+    editContent("key = 1\nwork\n");
+    await flush();
+    act(() => {
+      useAppStore.setState({ pendingCloseRequest: { tabId: TAB_ID, panelId: "panel-7" } });
+    });
+    await flush();
+
+    expect(
+      document
+        .querySelector('[data-testid="unsaved-changes-save-and-close"]')
+        ?.getAttribute("aria-disabled")
+    ).toBeNull();
+    expect(document.querySelector('[data-testid="unsaved-changes-save-blocked"]')).toBeNull();
+  });
+
   it("shows Connection failed and Session ended in the error tone", async () => {
     render();
     await flush();

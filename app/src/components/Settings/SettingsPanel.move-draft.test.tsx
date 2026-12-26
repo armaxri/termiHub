@@ -95,11 +95,14 @@ async function settle() {
   });
 }
 
-async function render(tabId: string) {
+/** `parent` is the element the panel renders under: a new one re-mounts it (#9227). */
+async function render(tabId: string, parent = "panel-1") {
   act(() => {
     root.render(
       <TooltipProvider delayDuration={0}>
-        <SettingsPanel key={tabId} tabId={tabId} isVisible={true} />
+        <div key={parent}>
+          <SettingsPanel key={tabId} tabId={tabId} isVisible={true} />
+        </div>
       </TooltipProvider>
     );
   });
@@ -200,6 +203,23 @@ describe("SettingsPanel — Move tabs carries unsaved settings (#4758)", () => {
     });
     expect(savedDocs()).toEqual([expect.objectContaining({ fontSize: 18 })]);
     expect(useAppStore.getState().editorDirtyTabs[tabId]).toBe(false);
+  });
+
+  it("keeps an unsaved change across a re-mount in the same window (#9227)", async () => {
+    await render(SOURCE_TAB.id);
+    await click("edit-font-size");
+    expect(useAppStore.getState().editorDirtyTabs[SOURCE_TAB.id]).toBe(true);
+
+    // Split or move: the panel re-mounts before the debounced save fires. The
+    // panel being replaced writes the pending change as it unmounts, so the new
+    // one opens on the saved value and nothing is lost.
+    await render(SOURCE_TAB.id, "panel-2");
+    await act(async () => {
+      vi.advanceTimersByTime(350);
+    });
+
+    expect(savedDocs()[savedDocs().length - 1]).toEqual(expect.objectContaining({ fontSize: 18 }));
+    expect(useAppStore.getState().editorDirtyTabs[SOURCE_TAB.id]).toBe(false);
   });
 
   it("a clean Settings panel moves without a draft", async () => {

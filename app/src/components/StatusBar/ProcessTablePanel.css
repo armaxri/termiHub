@@ -1,0 +1,29 @@
+/* Process table toolbar (#9208): the filter box and the visible line that
+   states the cap and the ranking. Tokens only. */
+.process-table__toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-md);
+  margin: 0 0 var(--spacing-sm);
+}
+
+.process-table__filter {
+  flex: 0 1 18rem;
+  min-width: 0;
+}
+
+.process-table__caption {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+  text-align: right;
+}
+
+.process-table__no-match {
+  margin: 0;
+  padding: var(--spacing-md) var(--spacing-sm);
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+}

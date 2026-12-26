@@ -14,7 +14,10 @@ use crate::daemon::transport::{self, DaemonListener};
 use crate::io::transport::NotificationSender;
 use termihub_core::connection::{Capabilities, ConnectionType, OutputReceiver, SettingsSchema};
 use termihub_core::errors::SessionError;
-use termihub_core::monitoring::{KillSignal, ProcessError, ProcessInfo, ProcessManager};
+use termihub_core::monitoring::{
+    KillSignal, ProcessError, ProcessInfo, ProcessListQuery, ProcessListing, ProcessManager,
+    ProcessSortKey,
+};
 
 /// The backend-side process manager a daemon session exposes.
 struct FakeProcesses {
@@ -23,15 +26,22 @@ struct FakeProcesses {
 
 #[async_trait::async_trait]
 impl ProcessManager for FakeProcesses {
-    async fn list_processes(&self) -> Result<Vec<ProcessInfo>, ProcessError> {
-        Ok(vec![ProcessInfo {
+    async fn list_processes(
+        &self,
+        query: &ProcessListQuery,
+    ) -> Result<ProcessListing, ProcessError> {
+        let all = vec![ProcessInfo {
             pid: 4242,
             name: "postgres".into(),
             user: "db".into(),
             cpu_percent: 12.0,
             memory_percent: 3.0,
             memory_kb: None,
-        }])
+        }];
+        Ok(ProcessListing::new(
+            termihub_core::monitoring::apply_query(all, query),
+            query.sort_by,
+        ))
     }
 
     async fn kill_process(&self, pid: u32, signal: KillSignal) -> Result<(), ProcessError> {
@@ -166,10 +176,26 @@ async fn a_daemon_session_lists_and_kills_through_its_own_backend() {
         .process_manager()
         .expect("the daemon advertises the process capability");
 
-    let listed = manager.list_processes().await.expect("list");
+    let listing = manager
+        .list_processes(&ProcessListQuery::default())
+        .await
+        .expect("list");
+    assert_eq!(listing.ranked_by, ProcessSortKey::Cpu);
+    let listed = listing.processes;
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].pid, 4242);
     assert_eq!(listed[0].name, "postgres");
+
+    // The sort key and the filter cross the daemon hop (#9208).
+    let listing = manager
+        .list_processes(&ProcessListQuery {
+            sort_by: ProcessSortKey::Memory,
+            filter: Some("nomatch".into()),
+        })
+        .await
+        .expect("filtered list");
+    assert_eq!(listing.ranked_by, ProcessSortKey::Memory);
+    assert!(listing.processes.is_empty());
 
     manager
         .kill_process(4242, KillSignal::Quit)
@@ -248,5 +274,13 @@ async fn an_evicted_worker_loses_process_access() {
     );
 
     let manager = client_b.process_manager().expect("the new holder does");
-    assert_eq!(manager.list_processes().await.unwrap()[0].pid, 4242);
+    assert_eq!(
+        manager
+            .list_processes(&ProcessListQuery::default())
+            .await
+            .unwrap()
+            .processes[0]
+            .pid,
+        4242
+    );
 }

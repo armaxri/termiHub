@@ -1,7 +1,13 @@
 import { matchSorter, matchSorterWithRankInfo, rankings } from "match-sorter";
 import { compareNames } from "@/utils/locale";
 import { rankedPaletteSettings, type RankedSetting } from "./paletteSettings";
-import { isCurrentTab, isDisabled, type PaletteEntry, type PaletteSection } from "./paletteEntry";
+import {
+  isCurrentTab,
+  isDisabled,
+  openPlaceOf,
+  type PaletteEntry,
+  type PaletteSection,
+} from "./paletteEntry";
 
 /*
  * How the palette orders its list: the empty query's labelled parts and a
@@ -78,6 +84,23 @@ function firstOfEachSubject(entries: PaletteEntry[]): PaletteEntry[] {
   });
 }
 
+/**
+ * One row per open session (#9224): a tab row is left out when a saved
+ * connection's row in `entries` goes to that same tab, here or on an agent.
+ * That row says "Go to open tab · where" and offers Alt+Enter for another
+ * session; a tab with no saved connection keeps its own row, and "Go to
+ * tab…" lists every tab.
+ */
+export function withoutTabsOfListedConnections(entries: PaletteEntry[]): PaletteEntry[] {
+  const shownByConnection = new Set(
+    entries.flatMap((entry) => {
+      const place = entry.kind === "tab" ? null : openPlaceOf(entry);
+      return place ? [`tab:${place.tab.id}`] : [];
+    })
+  );
+  return entries.filter((entry) => entry.kind !== "tab" || !shownByConnection.has(entry.key));
+}
+
 /** Whether anything is saved: a connection here or on a remote agent. */
 function hasSavedConnections(entries: PaletteEntry[]): boolean {
   return entries.some((e) => e.kind === "connection" || e.kind === "agent-connection");
@@ -98,7 +121,7 @@ export function emptyQuerySections(
   entries: PaletteEntry[],
   recentKeys: readonly string[]
 ): PaletteSection[] {
-  const runnable = entries.filter((entry) => !isDisabled(entry));
+  const runnable = withoutTabsOfListedConnections(entries.filter((entry) => !isDisabled(entry)));
   const byKey = new Map(runnable.map((entry) => [entry.key, entry]));
   const getStarted = hasSavedConnections(entries)
     ? []
@@ -157,10 +180,11 @@ function labelWordTier({ item, rank, keyIndex }: RankedEntry): number {
  * cannot run (the highlight still starts on one that can, #8733); then an agent or a service found by a whole word of what
  * it is ("tunnel"), as the thing the user searched for (#9041); then by which
  * key matched. Among equally good matches an entry that can run beats one that
- * cannot (#6676), so Enter on the top hit does something; an open tab beats
- * the rest, so Enter goes back to a session rather than opening another
- * (#7930), but the tab the user is on comes after the other tabs, as in the
- * unfiltered list (#8733); what the user runs beats a setting (#6675); then
+ * cannot (#6676), so Enter on the top hit does something; a row that goes to
+ * an open tab (a tab, or a connection with one, #9224) beats the rest, so
+ * Enter goes back to a session rather than opening another (#7930), but the
+ * tab the user is on comes after the other tabs, as in the unfiltered list
+ * (#8733); what the user runs beats a setting (#6675); then
  * alphabetical.
  */
 function compareRanked(a: RankedEntry, b: RankedEntry): number {
@@ -170,7 +194,7 @@ function compareRanked(a: RankedEntry, b: RankedEntry): number {
     Number(!!b.byKind) - Number(!!a.byKind) ||
     a.keyIndex - b.keyIndex ||
     Number(isDisabled(a.item)) - Number(isDisabled(b.item)) ||
-    Number(b.item.kind === "tab") - Number(a.item.kind === "tab") ||
+    Number(openPlaceOf(b.item) !== null) - Number(openPlaceOf(a.item) !== null) ||
     Number(isCurrentTab(a.item)) - Number(isCurrentTab(b.item)) ||
     Number(a.item.kind === "setting") - Number(b.item.kind === "setting") ||
     compareNames(a.item.label, b.item.label)
@@ -333,8 +357,10 @@ export function searchSections(entries: PaletteEntry[], query: string): PaletteS
     entries.filter((e): e is Extract<PaletteEntry, { kind: "setting" }> => e.kind === "setting"),
     query
   );
-  const results = withoutScatteredInert([...ranked, ...settings])
-    .sort(compareRanked)
-    .map(({ item }) => item);
+  const results = withoutTabsOfListedConnections(
+    withoutScatteredInert([...ranked, ...settings])
+      .sort(compareRanked)
+      .map(({ item }) => item)
+  );
   return results.length > 0 ? [{ id: "results", label: null, entries: results }] : [];
 }

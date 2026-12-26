@@ -54,31 +54,45 @@ function subjectKind(entry: Extract<PaletteEntry, { kind: "command" }>): string 
   return entry.agent ? t("agent.palette.kind") : undefined;
 }
 
-/** A saved connection row's end: an open tab's hint, its type's name, then Alt+Enter. */
+/** The "Alt+Enter: new session" hint of a row with an open tab (#7930). */
+function NewSessionHint({ id, entryKey }: { id: string; entryKey: string }) {
+  return (
+    <span
+      id={id}
+      className="command-palette__accelerator command-palette__another"
+      data-testid={`command-palette-another-${entryKey}`}
+    >
+      {`${NEW_SESSION_KEY}: new session`}
+    </span>
+  );
+}
+
+/**
+ * A saved connection row's end, here or on an agent (#9224): an open tab's
+ * hint, the agent it opens on, its type's name, then Alt+Enter.
+ */
 function ConnectionTrail({
   entry,
-  connectionTypes,
+  kind,
+  on,
   anotherId,
 }: {
-  entry: Extract<PaletteEntry, { kind: "connection" }>;
-  connectionTypes: readonly ConnectionTypeInfo[];
+  entry: Extract<PaletteEntry, { kind: "connection" | "agent-connection" }>;
+  kind: string;
+  /** "On <agent>", for a connection saved on an agent. */
+  on?: string;
   anotherId: string | undefined;
 }) {
   const openTab = anotherId ? entry.openTab : null;
+  const target = [openTab ? openTabHint(openTab) : null, on ?? null]
+    .filter((part): part is string => !!part)
+    .join(PALETTE_TRAIL_SEPARATOR);
   return (
     <PaletteTrail
-      target={openTab ? openTabHint(openTab) : undefined}
-      kind={typeName(connectionTypes, entry.connection.config.type)}
+      target={target || undefined}
+      kind={kind}
       accelerator={
-        openTab ? (
-          <span
-            id={anotherId}
-            className="command-palette__accelerator command-palette__another"
-            data-testid={`command-palette-another-${entry.key}`}
-          >
-            {`${NEW_SESSION_KEY}: new session`}
-          </span>
-        ) : null
+        openTab && anotherId ? <NewSessionHint id={anotherId} entryKey={entry.key} /> : null
       }
     />
   );
@@ -166,11 +180,14 @@ export function PaletteOptionTrail({
         />
       );
     case "agent-connection":
-      // As a saved connection: the agent it opens on, then its type (#8516).
+      // As a saved connection (#9224): its open tab, the agent it opens on,
+      // then its type (#8516) and Alt+Enter.
       return (
-        <PaletteTrail
-          target={tf("agent.palette.on", { agent: entry.agentName })}
+        <ConnectionTrail
+          entry={entry}
           kind={typeName(context.connectionTypes, entry.details.sessionType)}
+          on={tf("agent.palette.on", { agent: entry.agentName })}
+          anotherId={anotherId}
         />
       );
     case "connection":
@@ -179,7 +196,7 @@ export function PaletteOptionTrail({
       ) : (
         <ConnectionTrail
           entry={entry}
-          connectionTypes={context.connectionTypes}
+          kind={typeName(context.connectionTypes, entry.connection.config.type)}
           anotherId={anotherId}
         />
       );

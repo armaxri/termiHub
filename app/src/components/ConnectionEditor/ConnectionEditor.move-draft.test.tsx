@@ -74,16 +74,19 @@ function editorTab(): TerminalTab {
   };
 }
 
-function render(tabId: string) {
+/** `parent` is the element the editor renders under: a new one re-mounts it (#9227). */
+function render(tabId: string, parent = "panel-1") {
   act(() => {
     root.render(
       <TooltipProvider delayDuration={0}>
-        <ConnectionEditor
-          key={tabId}
-          tabId={tabId}
-          meta={{ connectionId: CONN.id, folderId: null }}
-          isVisible={true}
-        />
+        <div key={parent}>
+          <ConnectionEditor
+            key={tabId}
+            tabId={tabId}
+            meta={{ connectionId: CONN.id, folderId: null }}
+            isVisible={true}
+          />
+        </div>
       </TooltipProvider>
     );
   });
@@ -202,5 +205,36 @@ describe("ConnectionEditor — Move tabs carries the unsaved draft (#4500)", () 
     const record = await moveTabs();
     expect(record.tab.formDraft).toBeUndefined();
     expect(record.tab.editorDirty).toBeUndefined();
+  });
+});
+
+describe("ConnectionEditor — a re-mount in the same window keeps the draft (#9227)", () => {
+  it("keeps the unsaved values and the unsaved mark when the tab is split or moved", async () => {
+    seedSingleTab(editorTab());
+    render("tab-src");
+    await flush();
+    setInput(NAME, "Token Server (edited)");
+    setInput(HOST, "10.0.0.10");
+    expect(useAppStore.getState().editorDirtyTabs["tab-src"]).toBe(true);
+
+    render("tab-src", "panel-2");
+    await flush();
+
+    expect(input(NAME).value).toBe("Token Server (edited)");
+    expect(input(HOST).value).toBe("10.0.0.10");
+    expect(useAppStore.getState().editorDirtyTabs["tab-src"]).toBe(true);
+    expect(useAppStore.getState().updateConnection).not.toHaveBeenCalled();
+  });
+
+  it("a clean editor re-mounts clean", async () => {
+    seedSingleTab(editorTab());
+    render("tab-src");
+    await flush();
+
+    render("tab-src", "panel-2");
+    await flush();
+
+    expect(input(NAME).value).toBe("Token Server");
+    expect(useAppStore.getState().editorDirtyTabs["tab-src"]).toBeFalsy();
   });
 });

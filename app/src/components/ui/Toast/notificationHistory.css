@@ -101,3 +101,10 @@
   font-size: var(--font-size-sm);
   font-style: italic;
 }
+
+/* The "New" mark on a row nobody had seen when the panel opened (#9232). */
+.th-notification-history__new {
+  display: inline-flex;
+  vertical-align: middle;
+  margin-right: var(--spacing-xs);
+}
