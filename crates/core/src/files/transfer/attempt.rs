@@ -116,6 +116,29 @@ fn emit_failure(
     sink(&TransferProgress::from_snapshot(&snap, phase, None, Some(message)).with_failure(failure));
 }
 
+/// Report a failed attempt that is about to be retried (#9131).
+///
+/// The handle is `Failed { retryable }` during the backoff, but the transfer
+/// moves on by itself, so the event reads `active` (as the next attempt's will)
+/// and carries the attempt's error, its typed cause and the attempt count. A
+/// row then says "Connection lost, retrying (2 of 3)…" instead of flashing a
+/// failure, and the durable queue keeps the record it would prune for a
+/// `failed` one. The next attempt's first progress event carries no message,
+/// which clears the reason.
+fn emit_retrying(
+    handle: &TransferHandle,
+    sink: &ProgressSink,
+    message: String,
+    failure: TransferFailure,
+) {
+    let snap = handle.snapshot();
+    let mut progress =
+        TransferProgress::from_snapshot(&snap, TransferPhase::Transferring, None, Some(message))
+            .with_failure(failure);
+    progress.state = TransferStateTag::Active;
+    sink(&progress);
+}
+
 /// Throttled progress reporter shared across chunks of one attempt.
 pub(super) struct ProgressReporter {
     handle: Arc<TransferHandle>,
@@ -1080,13 +1103,7 @@ pub(super) async fn handle_attempt_error<E: Display + AttemptFailure>(
         Some(delay) => {
             handle.transition(TransferEvent::Fail { attempt });
             warn!(backend, transfer_id = %handle.transfer_id, attempt, error = %e, "transfer attempt failed; retrying");
-            emit_failure(
-                handle,
-                sink,
-                TransferPhase::Transferring,
-                e.to_string(),
-                failure,
-            );
+            emit_retrying(handle, sink, e.to_string(), failure);
             if cancellable_backoff(handle, delay).await {
                 handle.transition(TransferEvent::Cancel);
                 return Some(AttemptsResult::Cancelled);
@@ -1491,6 +1508,39 @@ mod tests {
                 Some(TransferSide::Remote)
             )]
         );
+    }
+
+    /// A retried attempt reads as still moving, with its cause and count
+    /// (#9131): the row says "Connection lost, retrying…", not "failed".
+    #[tokio::test(start_paused = true)]
+    async fn a_retried_attempt_reads_active_with_its_cause_and_attempt() {
+        let reg = TransferRegistry::new();
+        let handle = reg.enqueue("t1", "s1", TransferDirection::Upload, "f", "/f", 0);
+        handle.transition(TransferEvent::Activate);
+        handle.set_attempt(2);
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let sink_log = log.clone();
+        let sink: ProgressSink = Arc::new(move |p: &TransferProgress| {
+            sink_log.lock().expect("lock").push(p.clone());
+        });
+        let err = TypedErr(TransferFailure::new(
+            FileErrorKind::ConnectionLost,
+            TransferSide::Remote,
+        ));
+        assert_eq!(
+            handle_attempt_error(&handle, &sink, 2, &err, "T").await,
+            None
+        );
+        let log = log.lock().expect("lock");
+        let event = log.first().expect("a retrying event");
+        assert_eq!(event.state, TransferStateTag::Active);
+        assert_eq!(event.phase, TransferPhase::Transferring);
+        assert_eq!(event.attempt, 2);
+        assert_eq!(event.code, Some("connection_lost"));
+        assert!(event
+            .message
+            .as_deref()
+            .is_some_and(|m| m.contains("ConnectionLost")));
     }
 
     #[tokio::test(start_paused = true)]

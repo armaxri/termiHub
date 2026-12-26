@@ -308,6 +308,21 @@ impl TransferPersistenceManager {
         self.schedule_write(&store);
     }
 
+    /// Point a transfer's record at the session `session_id` (#9131): its own
+    /// session dropped and its tab reconnected with a new one, which the
+    /// relaunch then resumes the transfer over. Returns whether a record was
+    /// found; a no-op for an unknown id (never fabricates a record).
+    pub fn rebind_session(&self, transfer_id: &str, session_id: &str) -> bool {
+        let mut store = self.lock();
+        let Some(mut entry) = store.get(transfer_id).cloned() else {
+            return false;
+        };
+        entry.session_id = session_id.to_string();
+        store.upsert(entry);
+        self.schedule_write(&store);
+        true
+    }
+
     /// Attach the agent-hosted session identity to a registered ranged
     /// transfer (#4114), so a relaunch after a restart can find the session
     /// once the user reconnects the agent. Ids only — never a secret. A no-op

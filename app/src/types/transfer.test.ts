@@ -44,6 +44,33 @@ describe("isTerminalTransferState", () => {
 });
 
 describe("transferEntryFromProgress", () => {
+  // #9131: a retried attempt reads active with its error and typed cause; the
+  // next attempt's progress (no message) clears them.
+  it("keeps a retried attempt's error and cause on an active row", () => {
+    const retrying = transferEntryFromProgress(
+      progress({
+        state: "active",
+        message: "Connection reset by peer",
+        code: "connection_lost",
+        side: "remote",
+        attempt: 1,
+        maxAttempts: 3,
+      }),
+      undefined,
+      1000
+    );
+    expect(retrying.error).toBe("Connection reset by peer");
+    expect(retrying.errorCode).toBe("connection_lost");
+    expect(retrying.errorSide).toBe("remote");
+    const moving = transferEntryFromProgress(
+      progress({ state: "active", transferred: 50, attempt: 2, maxAttempts: 3 }),
+      retrying,
+      2000
+    );
+    expect(moving.error).toBeUndefined();
+    expect(moving.errorCode).toBeUndefined();
+  });
+
   it("derives an active entry from a legacy transferring event", () => {
     const entry = transferEntryFromProgress(progress({ transferred: 45 }), undefined, 1000);
     expect(entry).toMatchObject({
@@ -396,11 +423,13 @@ describe("transferEntryFromProgress typed cause (#9130)", () => {
   });
 
   it("drops the cause once the row moves on", () => {
-    const row = transferEntryFromProgress(
+    // A retried attempt keeps it (#9131); the next attempt's progress clears it.
+    const retrying = transferEntryFromProgress(
       progress({ state: "active", message: "retrying", code: "connection_lost", side: "remote" }),
       undefined,
       1000
     );
+    const row = transferEntryFromProgress(progress({ state: "active" }), retrying, 2000);
     expect(row.errorCode).toBeUndefined();
     expect(row.errorSide).toBeUndefined();
   });

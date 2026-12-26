@@ -168,6 +168,23 @@ impl RecordingSink {
             .iter()
             .any(|p| p.state == state)
     }
+
+    /// Whether any attempt failed: a final failure, or a retried attempt,
+    /// which reads `active` with its error (#9131).
+    pub fn saw_failed_attempt(&self) -> bool {
+        self.events
+            .lock()
+            .expect("sink mutex")
+            .iter()
+            .any(is_failed_attempt)
+    }
+}
+
+/// Whether `p` reports a failed attempt: a `failed` event, or an `active` one
+/// carrying the error of an attempt that is retried (#9131).
+pub fn is_failed_attempt(p: &TransferProgress) -> bool {
+    p.state == TransferStateTag::Failed
+        || (p.state == TransferStateTag::Active && p.message.is_some())
 }
 
 /// Connect a core [`SftpFileBrowser`] against the container and return it, ready

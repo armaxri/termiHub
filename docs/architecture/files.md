@@ -116,6 +116,18 @@ stateDiagram-v2
   OpenSSH answers a write that hits `ENOSPC` with the bare `SSH_FX_FAILURE`, so a bare failure on
   an upload's write or close counts as a full disk only when `statvfs@openssh.com` shows no space
   left. FTP replies 452 and 552 are a full disk.
+- **Retrying reads as active.** The event of a failed attempt that is retried carries
+  `state: active` with the error, its `code` and the attempt count, so the row says "Connection
+  lost, retrying (2 of 3)…" with an amber bar; the next attempt's progress clears it.
+- **A dropped session parks its transfers.** When a session (SFTP/FTP) transfer's last attempt
+  fails with `connection_lost` while its session is gone and its tab can still bring it back
+  (reconnecting, or dropped with Reconnect), the desktop sink pauses the row with "Waiting for
+  the connection to come back" instead of failing it, keeps its record and offset, and puts it on
+  the `relaunch_auto` wait list for that tab (`app/src-tauri/src/files/transfer/relaunch_link.rs`).
+  A watch reads the tab's session lifecycle: once the tab runs a new session the record is pointed
+  at it and relaunched from its checkpoint; once the session is given up (reconnect failed, the
+  user disconnected, the session is lost or the tab closed) the row fails with `connection_lost`.
+  The file browser's and the transfer view's lost-link line name the waiting transfers.
 - `Completed` and `Cancelled` are terminal. The state crosses to the frontend as a lowercase string
   in the `transfer-progress` payload.
 

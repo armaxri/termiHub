@@ -2,7 +2,9 @@ import { useEffect, useRef } from "react";
 
 import { sessionLinkChangesUnavailable } from "@/components/SessionLink/sessionLinkNotice";
 import type { RemoteLink } from "@/components/FileEditor/remoteEditorSafety";
+import { useLinkWaitingTransfers } from "@/hooks/useLinkWaitingTransfers";
 import { useSessionLink } from "@/hooks/useSessionLink";
+import type { TransferEntry } from "@/types/transfer";
 import type { TabContent } from "@/types/terminal";
 import { readConfigString } from "@/utils/connectionConfigFields";
 
@@ -21,6 +23,8 @@ export interface RemotePaneLink {
    * now, or `null` while the link is up.
    */
   changesUnavailable: string | null;
+  /** The session's transfers that wait for its connection (#9131), named in the line. */
+  waitingTransfers: readonly TransferEntry[];
 }
 
 /**
@@ -38,6 +42,7 @@ export function useRemotePaneLink(
   const host = remoteTab
     ? readConfigString(remoteTab.config, "host")?.trim() || remoteTab.title
     : null;
+  const waitingTransfers = useLinkWaitingTransfers(remoteTab?.sessionId ?? null);
   const previous = useRef(link);
   useEffect(() => {
     const wasDown = previous.current !== "up";
@@ -50,5 +55,6 @@ export function useRemotePaneLink(
     reconnect,
     startNewShell,
     changesUnavailable: link === "up" ? null : sessionLinkChangesUnavailable(link, host, lost),
+    waitingTransfers,
   };
 }
