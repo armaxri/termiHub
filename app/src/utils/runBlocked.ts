@@ -42,6 +42,26 @@ export function runBlockedReason(
     : `${tf("automation.blocked.localPrograms", { path: LOCAL_PROGRAMS_SETTING_PATH })} ${t("automation.blocked.turnOn")}`;
 }
 
+/** The Settings category that holds a switch a blocked automation waits for. */
+export type BlockingSettingCategory = "general" | "local-programs";
+
+/**
+ * The Settings category to open so `automation` can run (#9092): General for
+ * experimental features, Local programs for its own switch; `null` when no
+ * switch blocks it (it runs, or something else keeps it from running). The same
+ * order as {@link runBlockedReason}, so the action opens the switch it names.
+ */
+export function runBlockedSetting(
+  automation: Automation,
+  resolve: ResolveAutomation,
+  switches: boolean | LocalProcessSwitches
+): BlockingSettingCategory | null {
+  if (findUnknownStep(automation, resolve)) return null;
+  if (findStoppingMissingCallee(automation, resolve)) return null;
+  if (localProcessBlockedReason(automation, resolve, switches) === null) return null;
+  return localProcessSwitchOff(switches) === "experimental" ? "general" : "local-programs";
+}
+
 /** A reason of {@link runBlockedReason} split into its words and the switch it asks for. */
 export interface BlockedReasonParts {
   /** The reason up to its action, with its own full stop. */

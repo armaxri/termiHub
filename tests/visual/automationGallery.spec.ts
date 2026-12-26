@@ -1672,6 +1672,11 @@ for (const viewport of WINDOWS) {
       test("editor, a local process step with the switch off", async ({ page }) => {
         await boot(page, theme, { experimentalOff: true });
         await edit(page, "full");
+        // #9092: the footer names the switch that is off, and opens it.
+        await expect(page.locator(id("automation-editor-footer-note"))).toContainText(
+          "Allow experimental features"
+        );
+        await expect(page.locator(id("automation-editor-footer-open-settings"))).toBeVisible();
         await shot(page, "editor--blocked-collapsed", EDITOR);
         await page.locator(id("automation-editor-step-toggle-4")).click();
         await page.locator(id("automation-editor-step-4")).scrollIntoViewIfNeeded();
@@ -1925,8 +1930,9 @@ for (const viewport of WINDOWS) {
         await shot(page, "run--missing-refused", SIDEBAR);
         await edit(page, "missing");
         await expect(page.locator(id("automation-editor-footer-note"))).toHaveText(
-          "Blocked · step 2 runs an automation that was deleted."
+          /^Blocked · Step 2 runs an automation that was deleted/
         );
+        await expect(page.locator(id("automation-editor-footer-open-settings"))).toHaveCount(0);
         await shot(page, "editor--missing-refused", EDITOR);
       });
 
