@@ -152,9 +152,12 @@ describe("Export settings (#8987)", () => {
   it("starts without a passphrase while no credentials are included", async () => {
     await renderExport("settings");
     await click("backup-export-next");
+    expect(q("backup-export-step")?.textContent).toBe("Step 2 of 2 · Passphrase");
     expect(isChecked("backup-export-plain")).toBe(true);
     expect(q("backup-export-passphrase")).toBeNull();
-    expect(q("backup-export-plain-warning")).not.toBeNull();
+    expect(q("backup-export-plain-warning")?.textContent).toBe(
+      "Without a passphrase, anyone who gets the file can read what it holds."
+    );
     expect(q("backup-export-submit")?.textContent).toBe("Save settings…");
   });
 

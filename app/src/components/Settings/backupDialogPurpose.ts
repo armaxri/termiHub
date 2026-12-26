@@ -19,12 +19,15 @@ export interface BackupDialogCopy {
   savePendingLabel: string;
   /** "Backup saved to …": the noun that starts the saved line. */
   savedNoun: string;
-  /** The first export step's name. */
+  /** The export steps' names: what to include, and the passphrase. */
   chooseStepName: string;
+  passphraseStepName: string;
   /** Whether "Save without a passphrase" starts ticked (when the parts allow it). */
   plainByDefault: boolean;
   /** The note above the passphrase fields when the file is locked. */
   lockedRule: string;
+  /** The note when the file is saved without a passphrase. */
+  plainWarning: string;
   /** The restore dialog's title. */
   restoreTitle: string;
   /** The restore dialog's first line. */
@@ -49,9 +52,12 @@ export const BACKUP_DIALOG_COPY: Record<BackupDialogPurpose, BackupDialogCopy> =
     savePendingLabel: "Creating backup…",
     savedNoun: "Backup",
     chooseStepName: "What to back up",
+    passphraseStepName: "Backup passphrase",
     plainByDefault: false,
     lockedRule:
       "Everything in this file is locked with the backup passphrase. You need it to restore the backup. If you forget it, the backup cannot be recovered.",
+    plainWarning:
+      "Without a passphrase, anyone who gets the file can read your connection hosts, usernames and settings.",
     restoreTitle: "Restore backup",
     restoreLead: "Nothing is changed until you review the backup and confirm the restore.",
     restartNote: "termiHub restarts to finish the restore, and asks first if open work would end.",
@@ -68,9 +74,11 @@ export const BACKUP_DIALOG_COPY: Record<BackupDialogPurpose, BackupDialogCopy> =
     savePendingLabel: "Saving settings…",
     savedNoun: "Settings",
     chooseStepName: "What to export",
+    passphraseStepName: "Passphrase",
     plainByDefault: true,
     lockedRule:
       "Everything in this file is locked with the passphrase. You need it to import the file. If you forget it, the file cannot be read.",
+    plainWarning: "Without a passphrase, anyone who gets the file can read what it holds.",
     restoreTitle: "Import settings",
     restoreLead: "Nothing is changed until you review the file and confirm the import.",
     restartNote: "Settings load on restart. termiHub asks first if open work would end.",
