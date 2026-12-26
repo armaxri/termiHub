@@ -7,10 +7,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { ILink, Terminal as XTerm } from "@xterm/xterm";
 
-const { localStat, sessionStat, openEditorTab, showSidebarView, tabCwds } = vi.hoisted(() => ({
+const { localStat, sessionStat, openEditorFile, showSidebarView, tabCwds } = vi.hoisted(() => ({
   localStat: vi.fn(),
   sessionStat: vi.fn(),
-  openEditorTab: vi.fn(),
+  openEditorFile: vi.fn(() => Promise.resolve()),
   showSidebarView: vi.fn(),
   tabCwds: {} as Record<string, string>,
 }));
@@ -21,8 +21,10 @@ vi.mock("@/services/api", () => ({
   getHomeDir: vi.fn(() => Promise.resolve("/Users/me")),
 }));
 vi.mock("@/store/appStore", () => ({
-  useAppStore: { getState: () => ({ openEditorTab, tabCwds }) },
+  useAppStore: { getState: () => ({ tabCwds }) },
 }));
+// One editor per file, in any window (#9257): covered in openEditorFileCallers.test.ts.
+vi.mock("@/utils/showTabInWindow", () => ({ openEditorFile }));
 vi.mock("@/services/sidebarFocus", () => ({ showSidebarView }));
 vi.mock("@/components/ui", () => ({ toast: { failure: vi.fn() } }));
 vi.mock("@/utils/platform", () => ({ isWindows: () => false, isMac: () => true }));
@@ -39,7 +41,6 @@ import {
   revealTerminalFileTarget,
 } from "./terminalPathLinks";
 import { resolveTerminalPath, type PathLinkContext } from "./terminalPathMatch";
-import { editorRevealKey, takeEditorReveal } from "@/components/FileEditor/editorReveal";
 import {
   activeFileBrowserReveal,
   clearFileBrowserReveal,
@@ -84,7 +85,7 @@ function provide(rows: string[], ctx: PathLinkContext | null): Promise<ILink[] |
 beforeEach(() => {
   localStat.mockReset();
   sessionStat.mockReset();
-  openEditorTab.mockReset();
+  openEditorFile.mockClear();
   showSidebarView.mockReset();
   clearPathStatCache();
   clearFileBrowserReveal();
@@ -182,13 +183,10 @@ describe("opening a remote path", () => {
       tabId: "t1",
     });
     expect(opened).toBe(true);
-    expect(openEditorTab).toHaveBeenCalledWith("/srv/app/src/main.rs", true, null, SESSION);
-    expect(takeEditorReveal(editorRevealKey("/srv/app/src/main.rs", "ssh-1"))).toEqual({
+    expect(openEditorFile).toHaveBeenCalledWith("/srv/app/src/main.rs", true, null, SESSION, {
       line: 42,
       col: 7,
     });
-    // A local editor of the same path does not take the remote request.
-    expect(takeEditorReveal("/srv/app/src/main.rs")).toBeNull();
   });
 });
 
@@ -199,7 +197,7 @@ describe("folders open the file browser there", () => {
     expect(await openTerminalFileTarget({ path: "/var/log", session: SESSION, tabId: "t1" })).toBe(
       true
     );
-    expect(openEditorTab).not.toHaveBeenCalled();
+    expect(openEditorFile).not.toHaveBeenCalled();
     expect(showSidebarView).toHaveBeenCalledWith("files");
     expect(useFileBrowserRevealStore.getState().request).toMatchObject({
       tabId: "t1",
