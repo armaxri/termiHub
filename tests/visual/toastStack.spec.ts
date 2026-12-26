@@ -92,6 +92,7 @@ const STATES = {
   "history-bell":
     "Four notifications came while termiHub was in the background: they are in the toast " +
     "stack, and the bell at the right of the status bar shows '4' (its name says '4 missed'). " +
+    "The failure came three times and is one toast marked '×3' (#9228). " +
     "Can the bell be found and read?",
   history:
     "The bell was pressed: 'Recent notifications' lists them newest first, each with how long " +
@@ -516,6 +517,15 @@ for (const viewport of WINDOWS) {
         await expect(bell).toBeVisible();
         await expect(bell).toHaveAttribute("aria-label", /4 missed/);
         await expect(page.locator(id("notification-bell-count"))).toHaveText("4");
+        // The stack folds the same three failures into one toast, "×3" (#9228).
+        const stopToasts = page.locator("[data-sonner-toast]", {
+          hasText: "Couldn't stop tunnel “db”",
+        });
+        await expect(stopToasts).toHaveCount(1);
+        await expect(stopToasts.locator(id("toast-count"))).toHaveText("×3");
+        await expect
+          .poll(async () => (await visibleToasts(page)).map((t) => t.text).join(" | "))
+          .toContain("Couldn't stop tunnel “db”");
         await shot(page, "history-bell");
 
         await bell.click();
