@@ -24,6 +24,7 @@ import {
 import type { ThemeDefinition } from "@/themes";
 import { ThemeEditor } from "@/components/ThemeEditor/ThemeEditor";
 import { ThemeOptionItems } from "./ThemeOptionItems";
+import { ThemeFileTransferField } from "./ThemeFileTransferField";
 import { useThemeFileTransfer } from "./useThemeFileTransfer";
 import { FontPreview } from "./FontPreview";
 import { fontWarnings } from "./fontCheck";
@@ -93,11 +94,8 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
   const customThemes = settings.customThemes ?? [];
 
   // Theme file export and import, shared with Settings ▸ Import & migration (#8914).
-  const {
-    selectedCustom,
-    exportTheme: handleExportTheme,
-    importTheme: handleImportTheme,
-  } = useThemeFileTransfer(settings, onChange);
+  const themeFiles = useThemeFileTransfer(settings, onChange);
+  const { selectedCustom } = themeFiles;
 
   const openNewTheme = () => {
     const baseId = settings.theme && BUILTIN_BASE_IDS.has(settings.theme) ? settings.theme : "dark";
@@ -194,8 +192,8 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
               </Select>
             </TooltipProvider>
           </SettingsField>
-          {/* Edit, Export and Delete act on a custom theme, so they appear only
-              while one is selected instead of sitting there disabled (#5561). */}
+          {/* Edit and Delete act on a custom theme, so they appear only while
+              one is selected instead of sitting there disabled (#5561). */}
           <div className="appearance-settings__theme-actions">
             <Button
               variant="secondary"
@@ -204,14 +202,6 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
               data-testid="appearance-theme-new"
             >
               New theme
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={handleImportTheme}
-              data-testid="appearance-theme-import"
-            >
-              Import
             </Button>
             {selectedCustom && (
               <div
@@ -229,14 +219,6 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
                   Edit
                 </Button>
                 <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={handleExportTheme}
-                  data-testid="appearance-theme-export"
-                >
-                  Export
-                </Button>
-                <Button
                   variant="danger"
                   size="sm"
                   onClick={handleDeleteTheme}
@@ -247,6 +229,13 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
               </div>
             )}
           </div>
+          {/* The same row as Import & migration's (#9145). */}
+          <ThemeFileTransferField
+            transfer={themeFiles}
+            importTestId="appearance-theme-import"
+            exportTestId="appearance-theme-export"
+            needsCustomTestId="appearance-theme-export-needs-custom"
+          />
         </>
       )}
       {themeDelete.dialog}

@@ -11,6 +11,7 @@ import type { ThemeDefinition } from "@/themes/types";
 import { useAppStore } from "@/store/appStore";
 import type { ToastOptions } from "@/components/ui";
 import { UNDO_WINDOW_MS } from "@/utils/undoableDelete";
+import { THEME_EXPORT_NEEDS_CUSTOM_HINT } from "./ThemeFileTransferField";
 import { AppearanceSettings } from "./AppearanceSettings";
 import { INTERFACE_ZOOM_ANCHOR } from "./settingsAnchors";
 
@@ -284,11 +285,10 @@ describe("AppearanceSettings — custom themes", () => {
     container.remove();
   });
 
-  it("hides Edit, Export and Delete when no custom theme is selected (#5561)", () => {
+  it("hides Edit and Delete when no custom theme is selected (#5561)", () => {
     renderWith({ ...defaultSettings, theme: "dark" });
     expect(byId("appearance-theme-custom-actions")).toBeNull();
     expect(byId("appearance-theme-edit")).toBeNull();
-    expect(byId("appearance-theme-export")).toBeNull();
     expect(byId("appearance-theme-delete")).toBeNull();
     expect((byId("appearance-theme-new") as HTMLButtonElement).disabled).toBe(false);
     expect((byId("appearance-theme-import") as HTMLButtonElement).disabled).toBe(false);
@@ -371,14 +371,19 @@ describe("AppearanceSettings — theme import/export (#1880)", () => {
     customThemes: [customTheme("t1", "Ocean")],
   };
 
-  it("shows Export only once a custom theme is selected", () => {
+  it("enables Export, with the reason gone, once a custom theme is selected (#9145)", () => {
     renderWith({ ...defaultSettings, theme: "dark" });
-    expect(byId("appearance-theme-export")).toBeNull();
+    const exportBtn = () => byId("appearance-theme-export") as HTMLButtonElement;
+    expect(exportBtn().disabled).toBe(true);
+    const reason = byId("appearance-theme-export-needs-custom")!;
+    expect(reason.textContent).toBe(THEME_EXPORT_NEEDS_CUSTOM_HINT);
+    expect(exportBtn().getAttribute("aria-describedby")).toBe(reason.id);
     // Import is always available.
     expect((byId("appearance-theme-import") as HTMLButtonElement).disabled).toBe(false);
 
     act(() => root.render(<AppearanceSettings settings={withOcean} onChange={vi.fn()} />));
-    expect((byId("appearance-theme-export") as HTMLButtonElement).disabled).toBe(false);
+    expect(exportBtn().disabled).toBe(false);
+    expect(byId("appearance-theme-export-needs-custom")).toBeNull();
   });
 
   it("serializes the selected theme and saves it atomically to the chosen file", async () => {
