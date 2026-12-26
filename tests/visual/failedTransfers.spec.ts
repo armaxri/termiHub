@@ -175,6 +175,27 @@ test.describe("failed transfer rows gallery", () => {
         expect.soft(short.text).toBe("Connection reset by peer.");
         // A transient cause: Retry may help, so no hint.
         expect.soft(short.hint, `${theme} / ${cell}: the short reason has no hint`).toBeNull();
+        // #9135: the failed in-place upload says the remote file may be partly
+        // written, on its own line in the row, never cut.
+        const leftover = await page
+          .locator(`[data-testid=ftg-cell-${cell}] [data-testid=transfer-row-leftover]`)
+          .evaluate((el) => {
+            const row = el.closest<HTMLElement>("[data-testid=transfer-row]")!;
+            const box = el.getBoundingClientRect();
+            const rowBox = row.getBoundingClientRect();
+            return {
+              text: el.textContent ?? "",
+              cut: el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1,
+              inside:
+                box.height > 0 && box.top >= rowBox.top - 1 && box.bottom <= rowBox.bottom + 1,
+            };
+          });
+        const leftoverAt = `${theme} / ${cell}: the in-place note`;
+        expect
+          .soft(leftover.text, leftoverAt)
+          .toContain("the remote file may be left partly written");
+        expect.soft(leftover.cut, `${leftoverAt} is never cut`).toBe(false);
+        expect.soft(leftover.inside, `${leftoverAt} lies in its row`).toBe(true);
         const long = reports.find((r) => r.name === LONG_NAME)!;
         // The typed reason is worded plainly, without the OS code (#9130); the
         // hint is its own element (#6553).

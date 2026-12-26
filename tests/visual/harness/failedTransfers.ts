@@ -27,6 +27,9 @@ export const FAILED_TRANSFERS: Record<string, unknown> = {
     error: "Connection reset by peer",
     attempt: 3,
     maxAttempts: 3,
+    // Written in place (#7299): the row says the remote file may be left
+    // partly written (#9135).
+    inPlace: true,
     updatedAt: STAMP,
   },
   [LONG_REASON_ID]: {
