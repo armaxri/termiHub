@@ -8,7 +8,7 @@ use async_trait::async_trait;
 
 use super::RemoteDest;
 use super::{CopyEndpoint, CopyReader, CopyWriter, EndpointLink, OpenError};
-use crate::errors::FileError;
+use crate::errors::{FileError, FileErrorKind};
 use crate::files::transfer::SourceFingerprint;
 
 #[cfg(feature = "ssh")]
@@ -29,6 +29,7 @@ mod sftp {
     use tracing::debug;
 
     use super::*;
+    use crate::backends::ssh::sftp_failure::{handle_io_kind, is_bare_failure_io};
     use crate::backends::ssh::{SftpFileBrowser, SftpTransferChannel};
     use crate::files::transfer::attempt::RELEASE_TIMEOUT;
 
@@ -82,11 +83,8 @@ mod sftp {
             }
         }
 
-        async fn replace(&self, partial: &str, dest: &str) -> Result<(), String> {
-            self.browser
-                .replace_with(partial, dest)
-                .await
-                .map_err(|e| e.to_string())
+        async fn replace(&self, partial: &str, dest: &str) -> Result<(), FileError> {
+            self.browser.replace_with(partial, dest).await
         }
 
         async fn remove_partial(&self, path: &str) {
@@ -139,7 +137,10 @@ mod sftp {
                 Ok(file) => Ok(Box::new(file)),
                 // A server refusing the seek → restart from zero.
                 Err(e) if offset > 0 => Err(OpenError::ResumeRejected(e.to_string())),
-                Err(e) => Err(OpenError::Failed(format!("open source file: {e}"))),
+                Err(e) => Err(OpenError::Failed(
+                    format!("open source file: {e}"),
+                    e.kind(),
+                )),
             }
         }
 
@@ -159,7 +160,7 @@ mod sftp {
                 .create_write(path)
                 .await
                 .map(|file| Box::new(file) as Box<dyn CopyWriter>)
-                .map_err(|e| OpenError::Failed(format!("create destination file: {e}")))
+                .map_err(|e| OpenError::Failed(format!("create destination file: {e}"), e.kind()))
         }
 
         async fn mode(&self, path: &str) -> Option<u32> {
@@ -172,6 +173,22 @@ mod sftp {
 
         async fn set_mode(&self, path: &str, mode: u32) -> Result<(), FileError> {
             self.channel.set_mode(path, mode).await
+        }
+
+        /// The status the server answered the handle with, else the I/O
+        /// kind (#9157), as the SFTP transfer reads it.
+        fn stream_failure(&self, e: &io::Error) -> FileErrorKind {
+            handle_io_kind(e)
+        }
+
+        fn is_bare_failure(&self, e: &io::Error) -> bool {
+            is_bare_failure_io(e)
+        }
+
+        /// Per `statvfs@openssh.com`, as the SFTP upload checks a bare
+        /// failure (#9157).
+        async fn out_of_space(&self, path: &str) -> bool {
+            self.channel.out_of_space(path).await
         }
     }
 
@@ -283,12 +300,21 @@ mod docker {
             }
         }
 
-        async fn replace(&self, partial: &str, dest: &str) -> Result<(), String> {
-            self.target
-                .replace_with(partial, dest)
-                .await
-                .map_err(|e| e.to_string())
+        async fn replace(&self, partial: &str, dest: &str) -> Result<(), FileError> {
+            self.target.replace_with(partial, dest).await
         }
+
+        /// By the words of the container command's error (#9157).
+        fn file_failure(&self, e: &FileError) -> FileErrorKind {
+            container_failure(e)
+        }
+    }
+
+    /// The cause of a failed container command: only its error text is
+    /// known there, so the common POSIX wordings ("Permission denied", "No
+    /// space left on device") type it, as the Docker transfer does (#9157).
+    fn container_failure(e: impl std::fmt::Display) -> FileErrorKind {
+        FileError::from_command_output(&e.to_string()).kind()
     }
 
     struct DockerLink {
@@ -335,7 +361,9 @@ mod docker {
                 .open_read(path, offset)
                 .await
                 .map(|r| Box::new(r) as Box<dyn CopyReader>)
-                .map_err(|e| OpenError::Failed(format!("open container file: {e}")))
+                .map_err(|e| {
+                    OpenError::Failed(format!("open container file: {e}"), container_failure(&e))
+                })
         }
 
         async fn open_write(
@@ -347,7 +375,9 @@ mod docker {
                 .open_write(path, offset > 0)
                 .await
                 .map(|w| Box::new(w) as Box<dyn CopyWriter>)
-                .map_err(|e| OpenError::Failed(format!("open container file: {e}")))
+                .map_err(|e| {
+                    OpenError::Failed(format!("open container file: {e}"), container_failure(&e))
+                })
         }
 
         async fn mode(&self, path: &str) -> Option<u32> {
@@ -360,6 +390,10 @@ mod docker {
 
         async fn set_mode(&self, path: &str, mode: u32) -> Result<(), FileError> {
             self.target.set_mode(path, mode).await
+        }
+
+        fn stream_failure(&self, e: &io::Error) -> FileErrorKind {
+            container_failure(e)
         }
     }
 
@@ -378,6 +412,36 @@ mod docker {
             // Close stdin and wait for `cat` to exit 0: only then is the file
             // complete in the container.
             ExecWriter::finish(*self).await.map_err(io::Error::other)
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        /// A container's command error is typed by its words (#9157).
+        #[test]
+        fn container_errors_are_typed_by_their_words() {
+            let cases = [
+                (
+                    "sh: can't create /etc/x: Permission denied",
+                    FileErrorKind::PermissionDenied,
+                ),
+                (
+                    "cat: /srv/x: No such file or directory",
+                    FileErrorKind::NotFound,
+                ),
+                (
+                    "cat: write error: No space left on device",
+                    FileErrorKind::DiskFull,
+                ),
+                ("broken pipe", FileErrorKind::Failed),
+            ];
+            for (text, kind) in cases {
+                assert_eq!(container_failure(text), kind, "{text}");
+                let stream = io::Error::new(io::ErrorKind::BrokenPipe, text);
+                assert_eq!(container_failure(&stream), kind, "{text}");
+            }
         }
     }
 }
@@ -467,11 +531,8 @@ mod ranged {
                 .await
         }
 
-        async fn replace(&self, partial: &str, dest: &str) -> Result<(), String> {
-            self.target
-                .replace(partial, dest)
-                .await
-                .map_err(|e| e.to_string())
+        async fn replace(&self, partial: &str, dest: &str) -> Result<(), FileError> {
+            self.target.replace(partial, dest).await
         }
 
         async fn remove_partial(&self, path: &str) {

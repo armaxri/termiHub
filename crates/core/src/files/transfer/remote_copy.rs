@@ -39,7 +39,7 @@ use async_trait::async_trait;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tracing::{debug, warn};
 
-use crate::errors::FileError;
+use crate::errors::{FileError, FileErrorKind};
 use crate::files::copy::{run_chunked_copy, ChunkedCopyOutcome, CopyPhase};
 use crate::files::paste_guard::{check_across, AcrossEnd, PathResolver};
 use crate::files::shared_fs::{sharing, FilesystemHint, FilesystemId, Sharing};
@@ -50,7 +50,7 @@ use super::attempt::{
     trim_remote_partial, AttemptOutcome, AttemptsResult, PartialProbe, Probed, ProgressReporter,
     RemoteDest, ResumeCursor, StopReason, RELEASE_TIMEOUT, STALL_TIMEOUT,
 };
-use super::failure::{AttemptFailure, TransferFailure};
+use super::failure::{AttemptFailure, TransferFailure, TransferSide};
 #[cfg(feature = "local-transfer")]
 use super::ranged::RangedTransferTarget;
 use super::registry::{TransferHandle, TransferRegistry};
@@ -315,21 +315,71 @@ impl std::fmt::Debug for RemoteCopyEndpoint {
 
 /// Error of one attempt; its `Display` becomes the progress message, prefixed
 /// by the end that failed ("SSH error: …", "Docker error: …").
+///
+/// It keeps the typed cause the failing end gave (#9157), always on the
+/// remote side: both ends of a remote→remote copy are remote.
 #[derive(Debug, thiserror::Error)]
-#[error("{0}")]
-pub(crate) struct RemoteCopyError(String);
+#[error("{message}")]
+pub(crate) struct RemoteCopyError {
+    message: String,
+    failure: TransferFailure,
+    /// The destination answered a write or close with a failure that says
+    /// nothing (an SFTP server's bare `SSH_FX_FAILURE`), which may hide a
+    /// full disk: see [`RemoteCopyError::check_disk_full`].
+    bare: bool,
+}
 
-/// Both ends are remote and their errors arrive as text, so a remote→remote
-/// copy's failure carries no typed cause yet and is retried as before.
 impl AttemptFailure for RemoteCopyError {
     fn failure(&self) -> TransferFailure {
-        TransferFailure::UNTYPED
+        self.failure
     }
 }
 
 impl RemoteCopyError {
+    /// An error of unknown cause, worded `message`.
+    fn untyped(message: String) -> Self {
+        Self {
+            message,
+            failure: TransferFailure::UNTYPED,
+            bare: false,
+        }
+    }
+
+    /// An error of unknown cause on the end whose messages start `prefix`.
     fn at(prefix: &str, what: impl std::fmt::Display) -> Self {
-        Self(format!("{prefix}: {what}"))
+        Self::untyped(format!("{prefix}: {what}"))
+    }
+
+    /// An error of cause `kind` on the end whose messages start `prefix`.
+    fn typed_at(prefix: &str, what: impl std::fmt::Display, kind: FileErrorKind) -> Self {
+        Self {
+            message: format!("{prefix}: {what}"),
+            failure: TransferFailure::new(kind, TransferSide::Remote),
+            bare: false,
+        }
+    }
+
+    /// A failed read, write or close of `link`'s stream, typed by that end.
+    fn stream(
+        prefix: &str,
+        what: impl std::fmt::Display,
+        link: &dyn EndpointLink,
+        e: &io::Error,
+    ) -> Self {
+        Self {
+            bare: link.is_bare_failure(e),
+            ..Self::typed_at(prefix, what, link.stream_failure(e))
+        }
+    }
+
+    /// Type a bare failure on the destination's write or close (#9157), as
+    /// the SFTP upload does: a destination that shows no space left at
+    /// `path` makes it a full disk. Any other failure is kept.
+    async fn check_disk_full(mut self, dst: &dyn EndpointLink, path: &str) -> Self {
+        if self.bare && dst.out_of_space(path).await {
+            self.failure = TransferFailure::new(FileErrorKind::DiskFull, TransferSide::Remote);
+        }
+        self
     }
 }
 
@@ -344,8 +394,9 @@ pub(crate) enum OpenError {
         expect(dead_code, reason = "only the SFTP end refuses an offset open")
     )]
     ResumeRejected(String),
-    /// Any other failure (retried with backoff).
-    Failed(String),
+    /// Any other failure, worded and typed by the end (#9157): retried with
+    /// backoff unless its cause is permanent.
+    Failed(String, FileErrorKind),
 }
 
 /// One end of a copy, as the engine drives it.
@@ -377,9 +428,16 @@ pub(crate) trait CopyEndpoint: Send + Sync {
     }
     /// Move a finished staged `partial` over `dest` in one step. Only called
     /// for a destination [`plan_write`](Self::plan_write) staged.
-    async fn replace(&self, partial: &str, dest: &str) -> Result<(), String> {
+    async fn replace(&self, partial: &str, dest: &str) -> Result<(), FileError> {
         let _ = (partial, dest);
-        Err("this end cannot replace a file".to_string())
+        Err(FileError::OperationFailed(
+            "this end cannot replace a file".to_string(),
+        ))
+    }
+    /// The cause of a failed operation on this end (#9157). By default the
+    /// error's own [`FileError::kind`].
+    fn file_failure(&self, e: &FileError) -> FileErrorKind {
+        e.kind()
     }
 }
 
@@ -420,6 +478,24 @@ pub(crate) trait EndpointLink: Send + Sync {
         let _ = (path, mode);
         Err(FileError::NotSupported)
     }
+    /// The cause of a failed read, write or close of one of this end's
+    /// streams (#9157). By default the error's [`io::ErrorKind`].
+    fn stream_failure(&self, e: &io::Error) -> FileErrorKind {
+        FileErrorKind::from_io(e.kind())
+    }
+    /// Whether a failed write or close of this end's stream is a failure that
+    /// says nothing and may hide a full disk (an SFTP server's bare
+    /// `SSH_FX_FAILURE`). `false` by default.
+    fn is_bare_failure(&self, e: &io::Error) -> bool {
+        let _ = e;
+        false
+    }
+    /// Whether the filesystem holding `path` has (almost) no space left.
+    /// `false` by default, and whenever this end cannot tell.
+    async fn out_of_space(&self, path: &str) -> bool {
+        let _ = path;
+        false
+    }
 }
 
 /// A source stream.
@@ -437,14 +513,25 @@ pub(crate) trait CopyWriter: AsyncWrite + Unpin + Send {
     async fn finish(self: Box<Self>) -> io::Result<()>;
 }
 
-/// Map a chunked-copy phase error to the end it happened on.
-fn copy_error(phase: CopyPhase, e: io::Error, src: &str, dst: &str) -> RemoteCopyError {
-    let (prefix, what) = match phase {
-        CopyPhase::Read => (src, "read"),
-        CopyPhase::Write => (dst, "write"),
-        CopyPhase::Flush => (dst, "flush"),
+/// Map a chunked-copy phase error to the end it happened on, typed by that
+/// end (#9157).
+fn copy_error(phase: CopyPhase, e: io::Error, ends: AttemptEnds<'_>) -> RemoteCopyError {
+    let (prefix, link, what) = match phase {
+        CopyPhase::Read => (ends.src_prefix, ends.src, "read"),
+        CopyPhase::Write => (ends.dst_prefix, ends.dst, "write"),
+        CopyPhase::Flush => (ends.dst_prefix, ends.dst, "flush"),
     };
-    RemoteCopyError::at(prefix, format!("transfer {what} failed: {e}"))
+    let message = format!("transfer {what} failed: {e}");
+    let error = RemoteCopyError::stream(prefix, message, link, &e);
+    if phase == CopyPhase::Read {
+        // Only the destination's writes can hit a full disk.
+        RemoteCopyError {
+            bare: false,
+            ..error
+        }
+    } else {
+        error
+    }
 }
 
 /// Which end refused an offset open, recorded by the attempt for the restart
@@ -483,7 +570,9 @@ where
             rejected_by.store(REJECTED_SRC, Ordering::Relaxed);
             return Ok(AttemptOutcome::ResumeRejected);
         }
-        Err(OpenError::Failed(e)) => return Err(RemoteCopyError::at(ends.src_prefix, e)),
+        Err(OpenError::Failed(e, kind)) => {
+            return Err(RemoteCopyError::typed_at(ends.src_prefix, e, kind))
+        }
     };
     let mut writer = match ends.dst.open_write(ends.dst_path, offset).await {
         Ok(w) => w,
@@ -492,7 +581,9 @@ where
             rejected_by.store(REJECTED_DST, Ordering::Relaxed);
             return Ok(AttemptOutcome::ResumeRejected);
         }
-        Err(OpenError::Failed(e)) => return Err(RemoteCopyError::at(ends.dst_prefix, e)),
+        Err(OpenError::Failed(e, kind)) => {
+            return Err(RemoteCopyError::typed_at(ends.dst_prefix, e, kind))
+        }
     };
 
     let copied = run_chunked_copy(
@@ -502,7 +593,7 @@ where
         offset,
         should_stop,
         on_progress,
-        |phase, e| copy_error(phase, e, ends.src_prefix, ends.dst_prefix),
+        |phase, e| copy_error(phase, e, ends),
     )
     .await;
     let settled = match copied {
@@ -511,11 +602,22 @@ where
             // were counted have landed before the next attempt measures them.
             let read = reader.finish().await;
             let write = writer.finish().await;
-            read.map_err(|e| RemoteCopyError::at(ends.src_prefix, format!("read failed: {e}")))
-                .and(write.map_err(|e| {
-                    RemoteCopyError::at(ends.dst_prefix, format!("write failed: {e}"))
-                }))
-                .map(|()| outcome)
+            read.map_err(|e| {
+                let error = RemoteCopyError::stream(
+                    ends.src_prefix,
+                    format!("read failed: {e}"),
+                    ends.src,
+                    &e,
+                );
+                RemoteCopyError {
+                    bare: false,
+                    ..error
+                }
+            })
+            .and(write.map_err(|e| {
+                RemoteCopyError::stream(ends.dst_prefix, format!("write failed: {e}"), ends.dst, &e)
+            }))
+            .map(|()| outcome)
         }
         Ok(outcome @ ChunkedCopyOutcome::Stopped { .. }) => {
             // Close the source, then best-effort settle the destination so the
@@ -547,7 +649,10 @@ where
             debug!("a failed copy's destination may still be open");
         }
     }
-    settled.map(map_copy_outcome)
+    match settled {
+        Ok(outcome) => Ok(map_copy_outcome(outcome)),
+        Err(e) => Err(e.check_disk_full(ends.dst, ends.dst_path).await),
+    }
 }
 
 /// Both endpoints and paths of a copy.
@@ -643,9 +748,10 @@ async fn run_one(
                 ));
             }
             ends.dst.replace(work, dest).await.map_err(|e| {
-                RemoteCopyError::at(
+                RemoteCopyError::typed_at(
                     ends.dst.error_prefix(),
                     format!("move the copy into place: {e}"),
+                    ends.dst.file_failure(&e),
                 )
             })?;
         }
@@ -656,7 +762,7 @@ async fn run_one(
         &progress,
         handle,
         STALL_TIMEOUT,
-        RemoteCopyError,
+        RemoteCopyError::untyped,
     )
     .await;
     let reached = progress.load(Ordering::Relaxed);
@@ -703,7 +809,7 @@ async fn run_attempts(
                 handle.transition(TransferEvent::Cancel);
                 return AttemptsResult::Cancelled;
             }
-            Probed::TimedOut => Err(RemoteCopyError(probe_timed_out(
+            Probed::TimedOut => Err(RemoteCopyError::untyped(probe_timed_out(
                 "open copy endpoints",
                 STALL_TIMEOUT,
             ))),
@@ -760,7 +866,7 @@ async fn run_attempts(
                     return AttemptsResult::Cancelled;
                 }
                 Probed::TimedOut => (
-                    Err(RemoteCopyError(probe_timed_out(
+                    Err(RemoteCopyError::untyped(probe_timed_out(
                         "verify resume point",
                         STALL_TIMEOUT,
                     ))),
