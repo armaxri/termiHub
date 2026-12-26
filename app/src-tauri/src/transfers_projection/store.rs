@@ -116,6 +116,18 @@ pub struct TransferGroup {
     pub name: String,
     /// Where the folder lands: its path at the destination.
     pub destination: String,
+    /// How many files the copy plans to copy (#9215), counted by walking the
+    /// source before (or while) the first file copies. Absent while the plan
+    /// is not known (it failed, or has not finished yet); the folder row then
+    /// counts the files started so far.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional, type = "number"))]
+    pub total_files: Option<u64>,
+    /// The summed size of the planned files in bytes (#9215). Absent like
+    /// [`total_files`](Self::total_files).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional, type = "number"))]
+    pub total_bytes: Option<u64>,
 }
 
 /// A single row in the Transfer Queue panel — the render-ready projection of the

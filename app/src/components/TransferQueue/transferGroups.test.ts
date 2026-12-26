@@ -107,3 +107,104 @@ describe("folder copy rows (#9133)", () => {
     expect(groupLeftoverText(running, () => "kept")).toBeNull();
   });
 });
+
+describe("folder copy rows with a planned walk (#9215)", () => {
+  const planned = { ...group, totalFiles: 212, totalBytes: 10_000 };
+
+  function plannedMember(id: string, overrides: Partial<TransferEntry> = {}): TransferEntry {
+    return fakeTransferEntry(id, { sessionId: "s1", group: planned, ...overrides });
+  }
+
+  it("counts against the planned files and bytes from the first file on", () => {
+    const row = aggregateGroup(planned, [
+      plannedMember("a", {
+        state: "active",
+        transferred: 500,
+        totalBytes: 1000,
+        speedBytesPerSec: 100,
+      }),
+    ]);
+    expect(row.filesTotal).toBe(212);
+    expect(groupStatusLabel(row)).toBe("0 of 212 files");
+    expect(row.entry).toMatchObject({ totalBytes: 10_000, percent: 5, etaSeconds: 95 });
+  });
+
+  it("reads '38 of 212 files' and a bar that only grows as files join", () => {
+    const done = Array.from({ length: 38 }, (_, i) =>
+      plannedMember(`d${i}`, { state: "completed", transferred: 100, totalBytes: 100 })
+    );
+    // Without a plan the bar would drop back as each new file joins the total.
+    const before = aggregateGroup(planned, [
+      ...done,
+      plannedMember("x", { state: "active", transferred: 50, totalBytes: 100 }),
+    ]);
+    const after = aggregateGroup(planned, [
+      ...done,
+      plannedMember("x", { state: "completed", transferred: 100, totalBytes: 100 }),
+      plannedMember("next", { state: "active", transferred: 0, totalBytes: 5000 }),
+    ]);
+    expect(groupStatusLabel(before)).toBe("38 of 212 files");
+    expect(groupStatusLabel(after)).toBe("39 of 212 files");
+    expect(before.entry.percent).toBe(39);
+    expect(after.entry.percent).toBe(39);
+    expect(after.entry.totalBytes).toBe(10_000);
+  });
+
+  it("keeps a bar while a started file's size is not known yet", () => {
+    const row = aggregateGroup(planned, [
+      plannedMember("a", { state: "active", transferred: 2500, totalBytes: null, percent: null }),
+    ]);
+    expect(row.entry.totalBytes).toBe(10_000);
+    expect(row.entry.percent).toBe(25);
+  });
+
+  it("never counts fewer files or bytes than the copy already started or sent", () => {
+    const small = { ...group, totalFiles: 1, totalBytes: 100 };
+    const row = aggregateGroup(small, [
+      fakeTransferEntry("a", {
+        group: small,
+        state: "completed",
+        transferred: 300,
+        totalBytes: 300,
+      }),
+      fakeTransferEntry("b", { group: small, state: "active", transferred: 50, totalBytes: 400 }),
+    ]);
+    expect(row.filesTotal).toBe(2);
+    expect(row.entry.totalBytes).toBe(700);
+    expect(row.entry.percent).toBe(50);
+  });
+
+  it("is done at 100% when every file landed, though fewer than planned", () => {
+    // A file that disappeared mid-copy never starts: the row must not stay
+    // stuck below 100% once the files that did start all landed.
+    const row = aggregateGroup(planned, [
+      plannedMember("a", { state: "completed", transferred: 100, totalBytes: 100 }),
+      plannedMember("b", { state: "completed", transferred: 200, totalBytes: 200 }),
+    ]);
+    expect(row.entry.state).toBe("completed");
+    expect(row.entry.percent).toBe(100);
+    expect(row.entry.totalBytes).toBe(300);
+    expect(row.filesTotal).toBe(2);
+    expect(groupStatusLabel(row)).toBe("done");
+  });
+
+  it("counts the files started so far when the plan is not known", () => {
+    const row = aggregateGroup(group, [member("a", { state: "active", totalBytes: 100 })]);
+    expect(row.filesTotal).toBe(1);
+    expect(row.entry.totalBytes).toBe(100);
+  });
+
+  it("reads a plan that only the copy's later files carry", () => {
+    // The pane copy plans beside the copy: files started before the plan
+    // finished carry the group without totals.
+    const rows = groupTransferRows([
+      member("a", { state: "completed", transferred: 100, totalBytes: 100 }),
+      plannedMember("b", { state: "active", transferred: 0, totalBytes: 100 }),
+    ]);
+    expect(rows).toHaveLength(1);
+    const row = rows[0];
+    if (row.kind !== "group") throw new Error("expected a folder row");
+    expect(row.filesTotal).toBe(212);
+    expect(row.entry.totalBytes).toBe(10_000);
+  });
+});

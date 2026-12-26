@@ -2302,8 +2302,15 @@ describe("useSessionFileSystem — downloading a folder into a picked folder (#3
         name: "notes.txt",
         path: "/remote/dir/sub/notes.txt",
         localPath: "/local/target/sub/notes.txt",
-        // One folder copy, one group (#9133).
-        group: { id: expect.any(String), name: "sub", destination: "/local/target/sub" },
+        // One folder copy, one group (#9133), whose planned totals the
+        // first file already carries (#9215).
+        group: {
+          id: expect.any(String),
+          name: "sub",
+          destination: "/local/target/sub",
+          totalFiles: 1,
+          totalBytes: 3,
+        },
       },
     });
     expect(vi.mocked(toast.loading)).toHaveBeenCalledWith("Downloading sub…");
@@ -2534,8 +2541,15 @@ describe("useSessionFileSystem — dropping a local folder (#3966)", () => {
         direction: "upload",
         name: "a.jpg",
         path: "/remote/dir/photos/a.jpg",
-        // One folder copy, one group (#9133).
-        group: { id: expect.any(String), name: "photos", destination: "/remote/dir/photos" },
+        // One folder copy, one group (#9133), whose planned totals the
+        // first file already carries (#9215).
+        group: {
+          id: expect.any(String),
+          name: "photos",
+          destination: "/remote/dir/photos",
+          totalFiles: 1,
+          totalBytes: 3,
+        },
       },
     });
     expect(vi.mocked(toast.loading)).toHaveBeenCalledWith("Uploading photos…");
