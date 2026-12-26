@@ -215,6 +215,7 @@ export function TerminalContextMenu({
   // A split this panel is too small for is off and says why (#9034).
   const splitRightRefusal = usePanelSplitRefusal(panelId, "horizontal");
   const splitDownRefusal = usePanelSplitRefusal(panelId, "vertical");
+  const pasteOffReason = inputPause ? inputPausedReasonText(inputPause) : null;
 
   const handleSplit = useCallback(
     (direction: "horizontal" | "vertical") => {
@@ -348,8 +349,8 @@ export function TerminalContextMenu({
             shortcut={getActionAccelerator("paste")}
             onSelect={() => pasteToTerminal(tabId)}
             // Off while input is paused, saying why (#9117), as Split does.
-            disabled={inputPause !== null}
-            description={inputPause ? inputPausedReasonText(inputPause) : undefined}
+            disabledReason={pasteOffReason}
+            description={pasteOffReason ?? undefined}
             data-testid="terminal-context-paste"
           >
             {actionLabel("paste")}
@@ -387,7 +388,7 @@ export function TerminalContextMenu({
                 icon={<SquareSplitHorizontal size={ICON_SIZE.sm} />}
                 shortcut={getActionAccelerator("split-right")}
                 onSelect={() => handleSplit("horizontal")}
-                disabled={splitRightRefusal !== null}
+                disabledReason={splitRightRefusal}
                 description={splitRightRefusal ?? undefined}
                 data-testid="terminal-context-split-right"
               >
@@ -397,7 +398,7 @@ export function TerminalContextMenu({
                 icon={<SquareSplitVertical size={ICON_SIZE.sm} />}
                 shortcut={getActionAccelerator("split-down")}
                 onSelect={() => handleSplit("vertical")}
-                disabled={splitDownRefusal !== null}
+                disabledReason={splitDownRefusal}
                 description={splitDownRefusal ?? undefined}
                 data-testid="terminal-context-split-down"
               >

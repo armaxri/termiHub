@@ -130,6 +130,21 @@ async function render() {
   await flush();
 }
 
+/**
+ * Press ArrowDown on the focused menu row and wait until focus reaches
+ * `next`: Radix moves it on a timer.
+ */
+async function arrowDownTo(next: HTMLElement | null) {
+  act(() => {
+    (document.activeElement ?? document.body).dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })
+    );
+  });
+  await act(async () => {
+    await vi.waitFor(() => expect(document.activeElement).toBe(next));
+  });
+}
+
 async function click(el: HTMLElement | null) {
   expect(el).not.toBeNull();
   await act(async () => {
@@ -242,6 +257,37 @@ describe("TransferView remote pane on a dropped session (#8938)", () => {
     );
     expect(isActionDisabled(q(`${PREFIX}-menu-rename`)!)).toBe(true);
     expect(isActionDisabled(q(`${PREFIX}-menu-new-folder`)!)).toBe(true);
+  });
+
+  it("keeps a row menu's off changes reachable by the arrows, each saying why (#9283)", async () => {
+    await render();
+    await lifecycle("reconnecting");
+    const reason = "Reconnecting to build.example.com… Changes wait until it is back.";
+    const trigger = q(`${PREFIX}-actions-a.txt`)!;
+    await act(async () => {
+      trigger.focus();
+      trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    await flush();
+
+    // Copy as text, then Rename: the arrows no longer skip the off row.
+    await act(async () => q(`${PREFIX}-menu-copy-text`)!.focus());
+    await arrowDownTo(q(`${PREFIX}-menu-rename`));
+    expect(offReasonOf(q(`${PREFIX}-menu-rename`))).toBe(reason);
+    await arrowDownTo(q(`${PREFIX}-menu-delete`));
+    expect(offReasonOf(q(`${PREFIX}-menu-delete`))).toBe(reason);
+    expect(offReasonOf(q(`${PREFIX}-menu-new-folder`))).toBe(reason);
+  });
+
+  it("keeps the pane menu's off New folder reachable by the arrows, saying why (#9283)", async () => {
+    await render();
+    await lifecycle("failed", { error: "timed out" });
+    const reason = "The connection to build.example.com was lost. Reconnect to make changes.";
+
+    const newFolder = (await findFileBrowserAction(`${PREFIX}-new-folder`, PREFIX))!;
+    await act(async () => q(`${PREFIX}-bookmarks`)!.focus());
+    await arrowDownTo(newFolder);
+    expect(offReasonOf(newFolder)).toBe(reason);
   });
 
   it("says it is reconnecting, without Reconnect, and keeps the listing undimmed", async () => {

@@ -30,7 +30,11 @@ import { AgentDefinitionInfo } from "@/services/api";
 import { AgentDefFileMenuItems } from "../AgentDefFileMenuItems";
 import { NetworkToolsSubmenu } from "../NetworkToolsSubmenu";
 import { ConnectMenuItems, useConnectInNewPanel } from "../ConnectMenuItems";
-import { AgentReconnectingMenuNote, useAgentChangesBlocked } from "../AgentReconnectingMenuNote";
+import {
+  AgentReconnectingMenuNote,
+  useAgentChangesBlocked,
+  useChangesUnavailableReason,
+} from "../AgentReconnectingMenuNote";
 import { refuseAgentChangeWhileReconnecting } from "@/utils/agentReconnectingGate";
 import {
   agentTreeScope,
@@ -174,6 +178,8 @@ export const AgentConnectionItem = memo(function AgentConnectionItem({
   // The agent is reconnecting (#7346): it refuses changes to its saved
   // connections, so Edit, Duplicate, Move and Delete are disabled and say why.
   const changesBlocked = useAgentChangesBlocked();
+  // The change rows stay reachable by the arrows and say why (#9283).
+  const changesReason = useChangesUnavailableReason();
   const connectInNewPanel = useConnectInNewPanel();
 
   const rowRef = getRowRef(rowIndex);
@@ -275,12 +281,12 @@ export const AgentConnectionItem = memo(function AgentConnectionItem({
       )}
       <AgentDefFileMenuItems agentId={agentId} definition={definition} onOpen={onOpen} />
       <EditMenuItem
-        disabled={changesBlocked}
+        disabledReason={changesReason}
         onSelect={() => onEdit(definition)}
         testId="context-agent-def-edit"
       />
       <RenameMenuItem
-        disabled={changesBlocked}
+        disabledReason={changesReason}
         onSelect={startRename}
         testId="context-agent-def-rename"
       />
@@ -292,7 +298,7 @@ export const AgentConnectionItem = memo(function AgentConnectionItem({
         {favoriteToggleLabel(starred)}
       </MenuItem>
       <DuplicateMenuItem
-        disabled={changesBlocked}
+        disabledReason={changesReason}
         onSelect={() => onDuplicate(definition)}
         testId="context-agent-def-duplicate"
       />
@@ -301,10 +307,10 @@ export const AgentConnectionItem = memo(function AgentConnectionItem({
         definition={definition}
         folderTargets={folderTargets}
         onMoveToFolder={onMoveToFolder}
-        disabled={changesBlocked}
+        disabledReason={changesReason}
       />
       <DeleteMenuItem
-        disabled={changesBlocked}
+        disabledReason={changesReason}
         onSelect={requestDelete}
         testId="context-agent-def-delete"
       />

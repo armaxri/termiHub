@@ -11,6 +11,7 @@ import { WorkspaceSidebar } from "./WorkspaceSidebar";
 import { withTooltip } from "@/test/tooltip";
 import { WorkspaceSummary } from "@/types/workspace";
 import { checkA11y } from "@/test/axe";
+import { offReasonOf } from "@/test/offReason";
 import { installResizeObserverMock, type ResizeObserverMock } from "@/test/resizeObserver";
 
 vi.mock("@tauri-apps/api/core", () => ({
@@ -127,9 +128,12 @@ function overflowNames(): string[] {
   act(() => {
     trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
   });
-  return Array.from(document.querySelectorAll('[role="menuitem"]')).map(
-    (el) => el.textContent ?? ""
-  );
+  // The row's own text: an off row's reason line (#9283) is its description.
+  return Array.from(document.querySelectorAll('[role="menuitem"]')).map((el) => {
+    const copy = el.cloneNode(true) as HTMLElement;
+    copy.querySelectorAll(".ui-menu__off-reason").forEach((reason) => reason.remove());
+    return copy.textContent ?? "";
+  });
 }
 
 describe("WorkspaceSidebar at narrow widths (#4709)", () => {
@@ -168,6 +172,8 @@ describe("WorkspaceSidebar at narrow widths (#4709)", () => {
     );
     const item = document.querySelector('[data-testid="workspace-save-current-btn"]')!;
     expect(item.hasAttribute("data-disabled")).toBe(true);
+    // Off with a reason (#9283): the arrows reach it, and it says why.
+    expect(offReasonOf(item)).toBe("Open a tab first: an empty layout has nothing to launch");
   });
 
   it("keeps every action reachable through the overflow menu when even narrower", () => {

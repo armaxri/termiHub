@@ -16,6 +16,7 @@ import { AgentNode } from "./AgentNode";
 import { DEFAULT_AGENT_SETTINGS, type RemoteAgentDefinition } from "@/types/connection";
 import type { AgentDefinitionInfo, AgentFolderInfo } from "@/services/api";
 import { setupAgentsRegion, seedAgentsRegion } from "@/test/agentsRegionTestHarness";
+import { offReasonOf } from "@/test/offReason";
 
 vi.mock("@dnd-kit/sortable", () => ({
   useSortable: () => ({
@@ -146,6 +147,21 @@ async function press(rowTestId: string, key: string) {
   await flushAsync();
 }
 
+/**
+ * Press ArrowDown on the focused menu row and wait until focus reaches
+ * `next`: Radix moves it on a timer.
+ */
+async function arrowDownTo(next: HTMLElement | null) {
+  act(() => {
+    (document.activeElement ?? document.body).dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })
+    );
+  });
+  await act(async () => {
+    await vi.waitFor(() => expect(document.activeElement).toBe(next));
+  });
+}
+
 setupAgentsRegion();
 
 describe("AgentNode — changes while the agent reconnects (#7346)", () => {
@@ -191,6 +207,29 @@ describe("AgentNode — changes while the agent reconnects (#7346)", () => {
 
     expect(q("agent-reconnecting-menu-note")?.textContent).toBe(REASON);
     for (const id of FOLDER_CHANGES) expect(isDisabled(id), id).toBe(true);
+  });
+
+  it("keeps a saved connection's off changes reachable by the arrows, each saying why (#9283)", async () => {
+    await render("reconnecting");
+    await openMenu("agent-definition-db");
+
+    // Favorite, then Duplicate: the arrows no longer skip the off row.
+    await act(async () => q("context-agent-def-favorite")!.focus());
+    await arrowDownTo(q("context-agent-def-duplicate"));
+    expect(offReasonOf(q("context-agent-def-duplicate"))).toBe(REASON);
+    await arrowDownTo(q("context-agent-def-move-folder"));
+    expect(offReasonOf(q("context-agent-def-move-folder"))).toBe(REASON);
+    for (const id of DEF_CHANGES) expect(offReasonOf(q(id)), id).toBe(REASON);
+  });
+
+  it("keeps a folder's off changes reachable by the arrows, each saying why (#9283)", async () => {
+    await render("reconnecting");
+    await openMenu("agent-folder-toggle-prod");
+
+    await act(async () => q("context-agent-folder-new-connection")!.focus());
+    await arrowDownTo(q("context-agent-folder-new-subfolder"));
+    expect(offReasonOf(q("context-agent-folder-new-subfolder"))).toBe(REASON);
+    for (const id of FOLDER_CHANGES) expect(offReasonOf(q(id)), id).toBe(REASON);
   });
 
   it("offers every change, without the note, once the agent is connected", async () => {

@@ -16,8 +16,11 @@ export interface MoveToFolderSubmenuProps {
   targets: readonly FolderMoveTarget[];
   /** Move it into `folderId` (`null` = the top level). */
   onMove: (folderId: string | null) => void;
-  /** The trigger is disabled (an agent that is reconnecting refuses moves, #7346). */
-  disabled?: boolean;
+  /**
+   * Why the trigger is off (an agent that is reconnecting refuses moves,
+   * #7346), or `null`: it stays reachable and says why (#9023).
+   */
+  disabledReason?: string | null;
   /** Prefix of the test hooks: `<prefix>`, `<prefix>-submenu`, `<prefix>-root`, `<prefix>-<id>`. */
   testIdPrefix: string;
 }
@@ -32,13 +35,13 @@ export function MoveToFolderSubmenu({
   currentFolderId,
   targets,
   onMove,
-  disabled = false,
+  disabledReason = null,
   testIdPrefix,
 }: MoveToFolderSubmenuProps) {
   const atRoot = currentFolderId === null;
   return (
     <MenuSub>
-      <MenuSubTrigger disabled={disabled} data-testid={testIdPrefix}>
+      <MenuSubTrigger disabledReason={disabledReason} data-testid={testIdPrefix}>
         <FolderInput size={ICON_SIZE.sm} /> {label}
       </MenuSubTrigger>
       <MenuSubContent data-testid={`${testIdPrefix}-submenu`}>

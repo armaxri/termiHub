@@ -382,7 +382,7 @@ export function TransferPane({
     ...(placeholder
       ? []
       : [
-          newFolderAction(prefix, actions.newFolder, !path || !!changesBlocked),
+          newFolderAction(prefix, actions.newFolder, !path || !!changesBlocked, changesBlocked),
           copyPathAction(prefix, copyCurrentPath, copyPathNote),
           fileBookmarksAction(
             prefix,

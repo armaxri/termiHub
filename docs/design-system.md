@@ -212,12 +212,16 @@ SSH key row puts one line under Copy public key and Install on server while Key 
 **Menu rows.** Give `MenuItem` or `MenuSubTrigger` a `disabledReason`. The row keeps the disabled
 row's look, but keyboard focus highlights it and shows the reason on a line under the label;
 selecting it does nothing and keeps the menu open. An off `MenuSubTrigger` opens nothing. A row
-whose `hint` already says the reason keeps it, and the reason is spoken once. A menu-wide note line
+whose `hint` or `description` already says the reason keeps it, and the reason is spoken once. The
+shared row items (`EditMenuItem`, `RenameMenuItem`, `DeleteMenuItem`, …), `FolderRowMenuItems` and
+"Move to folder ▸" take only a `disabledReason`, and a file browser action's `disabledReason` reaches
+its "…" menu entry. A menu-wide note line
 (the agent-reconnecting note) may stay as a summary, but each row it covers still carries the
 reason.
 
-A control with no reason to give (Paste with nothing copied, the current window in "Move to
-window") may stay plainly disabled. `app/src/test/offWithReason.guard.test.ts` rejects a tooltip on
+A control with no reason to give may stay plainly disabled: nothing to act on (Paste with nothing
+copied), the current choice or place (the current window in "Move to window", Move up on the first
+row), or a placeholder line whose label is the message ("No bookmarks yet"). `app/src/test/offWithReason.guard.test.ts` rejects a tooltip on
 a span around a disabled `Button` and a disabled menu row with a `hint`, and lists every plainly
 disabled menu row, so a new one has to choose.
 

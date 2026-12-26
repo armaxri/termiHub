@@ -42,6 +42,11 @@ export function keepFieldFocus(event: Event): void {
   event.preventDefault();
 }
 
+/** Why a disabled action is off, or `null` while it is on (#9283). */
+function offReason(action: FileBrowserAction): string | null {
+  return action.disabled ? (action.disabledReason ?? null) : null;
+}
+
 /**
  * One action as an overflow-menu entry: a plain command, a toggle (the shared
  * check-box row, whose box sits in the icon column, #5832, #8044), a sub-menu of its
@@ -52,7 +57,12 @@ export function ActionMenuEntry({ action }: { action: FileBrowserAction }): Reac
   if (action.children !== undefined) {
     return (
       <MenuSub>
-        <MenuSubTrigger icon={action.icon} disabled={action.disabled} data-testid={action.testId}>
+        <MenuSubTrigger
+          icon={action.icon}
+          disabled={action.disabled}
+          disabledReason={offReason(action)}
+          data-testid={action.testId}
+        >
           {action.label}
         </MenuSubTrigger>
         <MenuSubContent sideOffset={4} data-testid={`${action.testId}-menu`}>
@@ -68,6 +78,7 @@ export function ActionMenuEntry({ action }: { action: FileBrowserAction }): Reac
       <MenuCheckboxItem
         checked={action.checked}
         disabled={action.disabled}
+        disabledReason={offReason(action)}
         onSelect={entrySelect(action)}
         data-testid={action.testId}
       >
@@ -79,6 +90,7 @@ export function ActionMenuEntry({ action }: { action: FileBrowserAction }): Reac
     <MenuItem
       icon={action.icon}
       disabled={action.disabled}
+      disabledReason={offReason(action)}
       onSelect={entrySelect(action)}
       data-testid={action.testId}
     >

@@ -5,6 +5,7 @@ import { DeleteMenuItems } from "@/components/Sidebar/DeleteMenuItems";
 import {
   AgentReconnectingMenuNote,
   useAgentChangesBlocked,
+  useChangesUnavailableReason,
 } from "@/components/Sidebar/AgentReconnectingMenuNote";
 import { localKeyShortcut } from "@/services/localKeys";
 import {
@@ -18,6 +19,9 @@ import { toDisplayPath } from "@/utils/paths";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { PaneSide } from "@/services/paneTransfer";
 import type { FileEntry } from "@/types/connection";
+
+/** Why Rename is off for a selection of more than one item. */
+export const RENAME_ONE_AT_A_TIME = "Select one item to rename it";
 
 /** Props for {@link PaneRowMenuItems}. */
 export interface PaneRowMenuItemsProps {
@@ -40,8 +44,9 @@ export interface PaneRowMenuItemsProps {
  * name / Copy path", rename, delete, new folder — with the same labels, icons
  * and keys. The file manager and Copy as text rows are the sidebar's own
  * components (#8390, #8998), so the two menus cannot drift apart. While the pane's
- * session link is down (#8938) the changes are disabled and the menu's first
- * line says why, as in the sidebar.
+ * session link is down (#8938) the changes are off and the menu's first line
+ * says why, as in the sidebar; the off rows stay reachable by the arrows and
+ * say it too (#9283).
  */
 export function PaneRowMenuItems({
   side,
@@ -58,6 +63,7 @@ export function PaneRowMenuItems({
   const afterClose = useRunAfterMenuClose();
   const many = targets.length > 1;
   const blocked = useAgentChangesBlocked();
+  const changesReason = useChangesUnavailableReason();
   return (
     <>
       <AgentReconnectingMenuNote blocked={blocked} />
@@ -81,7 +87,7 @@ export function PaneRowMenuItems({
       />
       <MenuSeparator />
       <MenuItem
-        disabled={many || blocked}
+        disabledReason={changesReason ?? (many ? RENAME_ONE_AT_A_TIME : null)}
         onSelect={() => afterClose(() => onRename(entry))}
         shortcut={localKeyShortcut("transferList", "rename")}
         data-testid={`${prefix}-rename`}
@@ -91,7 +97,7 @@ export function PaneRowMenuItems({
       <DeleteMenuItems
         local={side === "local"}
         count={targets.length}
-        disabled={blocked}
+        disabledReason={changesReason}
         onDelete={() => onDelete(targets)}
         onDeletePermanently={() => onDelete(targets, { permanent: true })}
         testIdPrefix={prefix}
@@ -113,10 +119,10 @@ export function PaneNewFolderItem({
   // The name field opens once the menu has closed: opened at once, the menu's
   // focus return would end it (#8803).
   const afterClose = useRunAfterMenuClose();
-  const blocked = useAgentChangesBlocked();
+  const changesReason = useChangesUnavailableReason();
   return (
     <MenuItem
-      disabled={blocked}
+      disabledReason={changesReason}
       onSelect={() => afterClose(onNewFolder)}
       data-testid={`transfer-pane-${side}-menu-new-folder`}
     >

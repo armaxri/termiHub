@@ -10,7 +10,7 @@ import { frontendLog } from "@/utils/frontendLog";
 import { quoteName } from "@/utils/joinWords";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { showFileInFolder } from "@/utils/showFileInFolder";
-import { undecodableBlocks } from "@/utils/undecodableName";
+import { undecodableBlocks, undecodableNameExplanation } from "@/utils/undecodableName";
 
 /*
  * The rows a file row's menu shares between the sidebar File browser and the
@@ -53,7 +53,9 @@ export function CopyPathMenuItem({
 }) {
   return (
     <MenuItem
-      disabled={undecodableBlocks(entry, "copyPath")}
+      disabledReason={
+        undecodableBlocks(entry, "copyPath") ? undecodableNameExplanation(entry) : null
+      }
       onSelect={onSelect}
       data-testid={`${testIdPrefix}-copy-path`}
     >
@@ -124,7 +126,9 @@ export function ShowInFileManagerItem({
   if (!local) return null;
   return (
     <MenuItem
-      disabled={undecodableBlocks(entry, "openInExplorer")}
+      disabledReason={
+        undecodableBlocks(entry, "openInExplorer") ? undecodableNameExplanation(entry) : null
+      }
       onSelect={onSelect}
       data-testid={`${testIdPrefix}-open-in-explorer`}
     >
