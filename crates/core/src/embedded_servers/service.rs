@@ -34,7 +34,8 @@ use crate::service::{
     ServiceStatus,
 };
 use crate::util::service_cause::{
-    folder_missing_reason, port_in_use_reason, tcp_port_in_use, udp_port_in_use,
+    folder_missing_reason, next_free_tcp_port, next_free_udp_port, port_in_use_reason,
+    tcp_port_in_use, udp_port_in_use,
 };
 use crate::util::service_host::listen_address;
 
@@ -316,6 +317,19 @@ impl EmbeddedServerService {
         }
     }
 
+    /// A port the server of `config` can listen on instead of its own, when
+    /// something else listens on that (#9051): the next free one after it.
+    /// `None` when its port is not taken, or no port near it is free.
+    pub fn free_port_instead(config: &EmbeddedServerConfig) -> Option<u16> {
+        if !Self::port_is_taken(config) {
+            return None;
+        }
+        match config.server_type {
+            ServerType::Tftp => next_free_udp_port(&config.bind_host, config.port),
+            _ => next_free_tcp_port(&config.bind_host, config.port),
+        }
+    }
+
     /// Start the server for `config` synchronously.
     ///
     /// Spawns the listener thread, waits for its bind to confirm, and emits the
@@ -507,6 +521,7 @@ impl EmbeddedServerService {
                     bound_address: Some(bound_address(config, active.local_addr)),
                     restart_pending: false,
                     waits_until_ms: None,
+                    free_port: None,
                 }
             }
             // Not listening: stopped, or why the last start failed.
@@ -522,6 +537,7 @@ impl EmbeddedServerService {
                     bound_address: None,
                     restart_pending: false,
                     waits_until_ms: None,
+                    free_port: None,
                 }
             }
         })
@@ -754,6 +770,7 @@ pub(super) fn build_status_state(
         bound_address: None,
         restart_pending: false,
         waits_until_ms: None,
+        free_port: None,
     }
 }
 
@@ -901,6 +918,31 @@ mod tests {
             msg.contains("Choose another one"),
             "message must guide the user to recover: {msg}"
         );
+    }
+
+    /// A taken port has a free one to offer instead, on the protocol the
+    /// server listens on; a free port has none (#9051).
+    #[test]
+    fn a_taken_port_has_a_free_one_instead() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let taken = listener.local_addr().expect("local addr").port();
+        let free = EmbeddedServerService::free_port_instead(&http_config(taken))
+            .expect("a free port instead");
+        assert!(free > taken, "{free} after {taken}");
+        EmbeddedServerService::check_port_config(&http_config(free)).expect("free");
+        drop(listener);
+        assert_eq!(
+            EmbeddedServerService::free_port_instead(&http_config(taken)),
+            None,
+            "nothing listens on it any more"
+        );
+
+        let socket = std::net::UdpSocket::bind("127.0.0.1:0").expect("bind udp");
+        let mut tftp = http_config(socket.local_addr().expect("local addr").port());
+        tftp.server_type = ServerType::Tftp;
+        let free = EmbeddedServerService::free_port_instead(&tftp).expect("a free udp port");
+        tftp.port = free;
+        EmbeddedServerService::check_port_config(&tftp).expect("free on udp");
     }
 
     // ── liveness ──────────────────────────────────────────────────────────────

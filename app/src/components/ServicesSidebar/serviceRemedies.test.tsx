@@ -182,6 +182,26 @@ describe("Use another port", () => {
     expect(toastError).toHaveBeenCalledWith(`Couldn't start “Docs” — disk full`);
   });
 
+  it("uses the port an agent found free there, keeping it on that agent (#9051)", async () => {
+    await tunnel({ host: EDGE }, { cause: "portInUse", freePort: 5440 });
+    await press("tunnel-use-port-t");
+    expect(actions.saveTunnel.mock.calls[0][0]).toEqual({
+      ...TUNNEL,
+      host: EDGE,
+      tunnelType: { type: "local", config: { ...TUNNEL.tunnelType.config, localPort: 5440 } },
+    });
+    expect(actions.startTunnel).toHaveBeenCalledWith("t");
+    await server({ host: EDGE }, { cause: "portInUse", freePort: 2122 });
+    await press("server-use-port-s");
+    // Without the host, as always: the backend keeps it on that agent.
+    expect(actions.saveEmbeddedServer.mock.calls[0][0]).toEqual({
+      ...SERVER,
+      port: 2122,
+      host: undefined,
+    });
+    expect(actions.startEmbeddedServer).toHaveBeenCalledWith("s");
+  });
+
   it("or the editor", async () => {
     await tunnel({}, { cause: "portInUse" });
     await press("tunnel-edit-port-t");

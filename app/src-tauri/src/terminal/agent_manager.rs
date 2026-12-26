@@ -177,6 +177,11 @@ pub(crate) struct AgentRpcFailure {
     /// host, which shares `FILE_OPERATION_FAILED` with every other failure.
     /// `None` from an older agent, for an unknown slug or any other error.
     pub file_failure: Option<termihub_core::errors::FileErrorKind>,
+    /// A port free on the agent's machine, which an agent (0.65.0+) sends in
+    /// the error `data` of a `service.start` or `tunnel.start` whose listen
+    /// port is taken there (#9051). `None` from an older agent or any other
+    /// error.
+    pub free_port: Option<u16>,
     /// `true` when the request failed because the agent's transport closed
     /// (link drop / EOF / write to a dead channel) before any reply — never an
     /// agent-reported error (#2840). Set only via [`Self::transport_closed`].
@@ -280,6 +285,7 @@ impl From<String> for AgentRpcFailure {
             message,
             connect_failure: None,
             file_failure: None,
+            free_port: None,
             transport_closed: false,
         }
     }
@@ -295,6 +301,7 @@ impl AgentRpcFailure {
             message: message.into(),
             connect_failure: None,
             file_failure: None,
+            free_port: None,
             transport_closed: true,
         }
     }
@@ -320,6 +327,7 @@ impl AgentRpcFailure {
                             .and_then(termihub_core::errors::ConnectFailureKind::from_code)
                     }),
             file_failure: termihub_core::protocol::errors::FileErrorData::file_failure_from(data),
+            free_port: termihub_core::protocol::errors::PortInUseErrorData::free_port_from(data),
             transport_closed: false,
         }
     }
@@ -345,6 +353,15 @@ impl AgentRpcFailure {
         // the frontend words it, instead of showing the agent's own text.
         if let Some(refusal) = self.code.and_then(errors::UpdateRefusal::from_rpc_code) {
             return TerminalError::update_refused(refusal, self.message);
+        }
+        // A start whose port is taken there, with a port free instead (#9051).
+        if let (Some(errors::SERVICE_START_FAILED | errors::TUNNEL_START_FAILED), Some(free_port)) =
+            (self.code, self.free_port)
+        {
+            return TerminalError::AgentPortInUse {
+                message: self.message,
+                free_port,
+            };
         }
         match self.code {
             Some(errors::SESSION_HELD_BY_OTHER) => TerminalError::SessionHeldByPeer(self.message),

@@ -379,6 +379,39 @@ fn a_port_taken_on_the_agent_names_the_agent_and_keeps_its_cause() {
     assert_eq!(state.cause, Some(ServiceCause::PortInUse));
 }
 
+/// A port taken on the agent's machine carries the port that agent found free
+/// there, for the row's "Use <port>"; never in the text (#9051).
+#[test]
+fn a_port_taken_on_the_agent_carries_the_port_free_there() {
+    let (dir, root) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let agent = Arc::new(FakeAgent {
+        responder: Some(Box::new(|method, _| {
+            (method == SERVICE_START).then(|| {
+                Err(TerminalError::AgentPortInUse {
+                    message: termihub_core::util::service_cause::port_in_use_reason(2121),
+                    free_port: 2122,
+                })
+            })
+        })),
+        ..FakeAgent::default()
+    });
+    write(
+        dir.path(),
+        vec![server("web", root.path(), Some(on_agent("edge")))],
+    );
+    let h = run(dir.path(), &agent, &[("edge", "Edge gateway")]);
+    h.manager.start_server("web").expect_err("refused");
+    let state = h.state("web");
+    assert_eq!(
+        state.error.as_deref(),
+        Some("Port 2121 is already in use on Edge gateway.")
+    );
+    assert_eq!(state.cause, Some(ServiceCause::PortInUse));
+    assert_eq!(state.free_port, Some(2122));
+    let json = serde_json::to_value(&state).unwrap();
+    assert_eq!(json["freePort"], 2122);
+}
+
 /// Every host this build cannot read: from a newer build, or damaged.
 fn unreadable_hosts() -> Vec<Value> {
     vec![

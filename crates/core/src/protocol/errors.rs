@@ -244,6 +244,33 @@ impl ToolErrorData {
     }
 }
 
+/// Optional structured `data` of a [`SERVICE_START_FAILED`] or
+/// [`TUNNEL_START_FAILED`] error whose listen port is taken on the agent host
+/// (protocol 0.65.0, #9051): a port that is free there now, under `free_port`,
+/// for the row to offer instead (its Use-port remedy).
+///
+/// Purely additive: the code and message are unchanged, so an older desktop
+/// sees what it did before; an older agent sends no `data`, and the desktop
+/// offers only to change the port.
+pub struct PortInUseErrorData;
+
+impl PortInUseErrorData {
+    /// The `data` member for a taken port with `free_port` free instead.
+    pub fn for_free_port(free_port: u16) -> serde_json::Value {
+        serde_json::json!({ "free_port": free_port })
+    }
+
+    /// Read the free port from a JSON-RPC error `data` value. Absent data, a
+    /// different shape or a number that is no port yield `None`.
+    pub fn free_port_from(data: Option<&serde_json::Value>) -> Option<u16> {
+        data?
+            .get("free_port")?
+            .as_u64()
+            .and_then(|port| u16::try_from(port).ok())
+            .filter(|&port| port != 0)
+    }
+}
+
 /// Why an agent refused an update RPC (#7126), read from the JSON-RPC error
 /// code it answered with. Each has a stable slug the desktop carries to the
 /// frontend as the IPC error code, so the update strip and the Update agent
@@ -538,5 +565,27 @@ mod tests {
             SessionCreateErrorData::connect_failure_from(Some(&other_shape)),
             None
         );
+    }
+
+    /// A taken port's free one round-trips; anything else reads as none (#9051).
+    #[test]
+    fn a_free_port_rides_the_error_data() {
+        let data = PortInUseErrorData::for_free_port(2122);
+        assert_eq!(data, serde_json::json!({ "free_port": 2122 }));
+        assert_eq!(PortInUseErrorData::free_port_from(Some(&data)), Some(2122));
+        assert_eq!(PortInUseErrorData::free_port_from(None), None);
+        for other in [
+            serde_json::json!({}),
+            serde_json::json!({ "free_port": 0 }),
+            serde_json::json!({ "free_port": 70000 }),
+            serde_json::json!({ "free_port": "2122" }),
+            serde_json::json!({ "file_failure": "disk_full" }),
+        ] {
+            assert_eq!(
+                PortInUseErrorData::free_port_from(Some(&other)),
+                None,
+                "{other}"
+            );
+        }
     }
 }
