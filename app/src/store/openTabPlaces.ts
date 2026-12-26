@@ -100,9 +100,43 @@ export function openSessionIn(
   connectionId: string
 ): OpenTabPlace | null {
   if (!connectionId) return null;
-  const places = all.filter(
-    (p) => p.tab.connectionId === connectionId && SESSION_CONTENT.has(p.tab.contentType)
-  );
+  return openSessionWhere(all, activeGroup, (tab) => tab.connectionId === connectionId);
+}
+
+/** Whether `tab` is a session of definition `definitionId` saved on agent `agentId`. */
+function isAgentSessionOf(tab: TerminalTab, agentId: string, definitionId: string): boolean {
+  const ref = tab.workspaceAgentRef;
+  if (ref?.agentId === agentId && ref.definitionId === definitionId) return true;
+  const config = tab.config?.config as Record<string, unknown> | undefined;
+  return config?.agentId === agentId && config?.definitionId === definitionId;
+}
+
+/**
+ * The open session tab of definition `definitionId` saved on agent `agentId`
+ * (#9224), among `all`, picked as {@link openSessionIn} picks a saved
+ * connection's: a connection saved on an agent goes to its open tab too.
+ */
+export function openAgentSessionIn(
+  all: readonly OpenTabPlace[],
+  activeGroup: string,
+  agentId: string,
+  definitionId: string
+): OpenTabPlace | null {
+  if (!agentId || !definitionId) return null;
+  return openSessionWhere(all, activeGroup, (tab) => isAgentSessionOf(tab, agentId, definitionId));
+}
+
+/**
+ * The session tab among `all` that `matches`: the one the user is on, then
+ * the active one of the active group, then one in the active group, then the
+ * first. `null` when none matches.
+ */
+function openSessionWhere(
+  all: readonly OpenTabPlace[],
+  activeGroup: string,
+  matches: (tab: TerminalTab) => boolean
+): OpenTabPlace | null {
+  const places = all.filter((p) => SESSION_CONTENT.has(p.tab.contentType) && matches(p.tab));
   return (
     places.find((p) => p.current) ??
     places.find((p) => p.groupId === activeGroup && p.tab.isActive) ??

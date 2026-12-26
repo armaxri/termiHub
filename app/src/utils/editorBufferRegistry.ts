@@ -12,6 +12,15 @@
  * `app/src/utils/formDraftSecrets.ts`). A dirty editor with no provider registered
  * (it is not mounted) cannot hand over its unsaved state: it blocks the move
  * until the user explicitly saves or discards it.
+ *
+ * The same registry keeps unsaved state when an editor tab re-mounts inside
+ * one window (#9227): splitting a panel, collapsing a split, moving a tab to
+ * another panel or tab group and maximizing all mount a new editor for the
+ * tab. A new editor reads the unsaved state of a still-mounted editor of the
+ * same tab while it first renders, and an editor that unmounts while its tab
+ * stays open stashes it like a window move does ({@link stashCarriedBuffer},
+ * {@link stashCarriedFormDraft}). It is dropped when the tab closes
+ * ({@link forgetTabBuffers}).
  */
 
 /** A snapshot of one file editor's buffer at the moment it is read. */
@@ -31,33 +40,83 @@ export interface EditorBufferSnapshot {
 
 type BufferProvider = () => EditorBufferSnapshot | null;
 
-const providers = new Map<string, BufferProvider>();
+/** The buffer an unmounting editor hands back to the tab's remaining editor (#9227). */
+export interface EditorBufferHandBack {
+  /** The current buffer text. */
+  content: string;
+  /** The text last read from or written to disk. */
+  savedContent: string | null;
+}
+
+interface BufferEntry {
+  read: BufferProvider;
+  receive?: (handBack: EditorBufferHandBack) => void;
+}
+
+/**
+ * Every mounted editor of a tab, oldest first. A tab has two while it is
+ * maximized: the in-panel editor and the zoom overlay's.
+ */
+const providers = new Map<string, BufferEntry[]>();
+
+function addEntry<T>(map: Map<string, T[]>, tabId: string, entry: T): () => void {
+  map.set(tabId, [...(map.get(tabId) ?? []), entry]);
+  return () => {
+    const rest = (map.get(tabId) ?? []).filter((e) => e !== entry);
+    if (rest.length > 0) map.set(tabId, rest);
+    else map.delete(tabId);
+  };
+}
 
 /**
  * Register the buffer provider for `tabId`. Returns an unregister function that
  * removes only this provider, so a second instance of the same tab (the zoom
  * overlay) unmounting cannot drop the other instance's registration.
+ *
+ * `receive` takes the buffer of another editor of the same tab that unmounts
+ * while this one stays (the zoom overlay closing, #9227).
  */
-export function registerEditorBuffer(tabId: string, provider: BufferProvider): () => void {
-  providers.set(tabId, provider);
-  return () => {
-    if (providers.get(tabId) === provider) providers.delete(tabId);
-  };
+export function registerEditorBuffer(
+  tabId: string,
+  provider: BufferProvider,
+  receive?: (handBack: EditorBufferHandBack) => void
+): () => void {
+  return addEntry(providers, tabId, { read: provider, receive });
 }
 
 /**
  * Read `tabId`'s current buffer, or `null` when no editor is registered for it
- * or the editor has not loaded a buffer yet.
+ * or the editor has not loaded a buffer yet. With two editors mounted, the one
+ * mounted last answers.
  */
 export function readEditorBuffer(tabId: string): EditorBufferSnapshot | null {
-  return providers.get(tabId)?.() ?? null;
+  const entries = providers.get(tabId);
+  return entries?.[entries.length - 1]?.read() ?? null;
+}
+
+/** Whether an editor is mounted for `tabId`. */
+export function hasEditorBuffer(tabId: string): boolean {
+  return (providers.get(tabId)?.length ?? 0) > 0;
+}
+
+/**
+ * Hand an unmounting editor's buffer to the editor of `tabId` mounted last
+ * (#9227). Returns whether an editor took it.
+ */
+export function handBackEditorBuffer(tabId: string, handBack: EditorBufferHandBack): boolean {
+  const entries = providers.get(tabId) ?? [];
+  const target = entries[entries.length - 1];
+  if (!target?.receive) return false;
+  target.receive(handBack);
+  return true;
 }
 
 const carried = new Map<string, string>();
 
 /**
- * Hold the unsaved text of an editor moved in from another window until the
- * editor mounted for `tabId` takes it.
+ * Hold the unsaved text of an editor moved in from another window, or of one
+ * re-mounting in this window (#9227), until the editor mounted for `tabId`
+ * takes it.
  */
 export function stashCarriedBuffer(tabId: string, content: string): void {
   carried.set(tabId, content);
@@ -76,7 +135,8 @@ export type { FormDraftKind, FormDraftSnapshot };
 
 type FormDraftProvider = () => FormDraftSnapshot | null;
 
-const draftProviders = new Map<string, FormDraftProvider>();
+/** Every mounted form editor of a tab, oldest first (see {@link providers}). */
+const draftProviders = new Map<string, FormDraftProvider[]>();
 
 /**
  * Register the form draft provider for `tabId` (#4500). The provider returns
@@ -84,22 +144,29 @@ const draftProviders = new Map<string, FormDraftProvider>();
  * function that removes only this provider, like {@link registerEditorBuffer}.
  */
 export function registerFormDraft(tabId: string, provider: FormDraftProvider): () => void {
-  draftProviders.set(tabId, provider);
-  return () => {
-    if (draftProviders.get(tabId) === provider) draftProviders.delete(tabId);
-  };
+  return addEntry(draftProviders, tabId, provider);
 }
 
-/** Read `tabId`'s current form draft, or `null` when no form editor is registered. */
+/**
+ * Read `tabId`'s current form draft, or `null` when no form editor is
+ * registered. With two editors mounted, the one mounted last answers.
+ */
 export function readFormDraft(tabId: string): FormDraftSnapshot | null {
-  return draftProviders.get(tabId)?.() ?? null;
+  const entries = draftProviders.get(tabId);
+  return entries?.[entries.length - 1]?.() ?? null;
+}
+
+/** Whether a form editor is mounted for `tabId`. */
+export function hasFormDraftProvider(tabId: string): boolean {
+  return (draftProviders.get(tabId)?.length ?? 0) > 0;
 }
 
 const carriedDrafts = new Map<string, FormDraftSnapshot>();
 
 /**
- * Hold the unsaved draft of a form editor moved in from another window until
- * the editor mounted for `tabId` takes it (#4500).
+ * Hold the unsaved draft of a form editor moved in from another window, or of
+ * one re-mounting in this window (#9227), until the editor mounted for `tabId`
+ * takes it (#4500).
  */
 export function stashCarriedFormDraft(tabId: string, draft: FormDraftSnapshot): void {
   carriedDrafts.set(tabId, draft);
@@ -156,6 +223,15 @@ export function deliverCarriedFormDraft(tabId: string, draft: FormDraftSnapshot)
     return;
   }
   carriedDrafts.set(tabId, draft);
+}
+
+/**
+ * Forget the unsaved buffer or draft stashed for `tabId` (#9227). Called when
+ * the tab leaves the window, so a stash no editor took cannot outlive its tab.
+ */
+export function forgetTabBuffers(tabId: string): void {
+  carried.delete(tabId);
+  carriedDrafts.delete(tabId);
 }
 
 /**

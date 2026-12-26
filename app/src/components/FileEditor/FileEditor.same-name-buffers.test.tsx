@@ -8,6 +8,7 @@ import type { FileEntry } from "@/types/generated/FileEntry";
 import { fakeBackend, type CommandHandlers, type FakeBackend } from "@/test/fakeBackend";
 import { withTooltip } from "@/test/tooltip";
 import { flushAsync } from "@/test/flushAsync";
+import { fakeMonacoRegistry as registry, resetFakeMonaco } from "@/test/fakeMonaco";
 
 /**
  * #9225: two open files with the same name must never share one text buffer.
@@ -16,141 +17,10 @@ import { flushAsync } from "@/test/flushAsync";
  * `@monaco-editor/react`. The real library runs, so its model reuse
  * (`getModel(path) || createModel(...)`) and its dispose-on-unmount are what the
  * test exercises. Only `monaco-editor` itself is replaced, by a small fake with a
- * real model registry: one model per URI, shared by every editor that asks for
- * that URI, the same way Monaco behaves. FileEditor hands this fake to the
- * library through its module-level `loader.config({ monaco })`.
+ * real model registry (`@/test/fakeMonaco`).
  */
 
-interface FakeModel {
-  uri: string;
-  value: string;
-  disposed: boolean;
-  listeners: Set<() => void>;
-  setValue(v: string): void;
-  getValue(): string;
-  dispose(): void;
-}
-
-const registry = vi.hoisted(() => ({
-  models: new Map<string, FakeModel>(),
-  editors: [] as { model: FakeModel | null; input: HTMLTextAreaElement }[],
-}));
-
-vi.mock("monaco-editor", () => {
-  const noop = () => ({ dispose() {} });
-  // Answer any member the editor code reads but this fake does not model.
-  const lenient = <T extends object>(target: T): T =>
-    new Proxy(target, {
-      get(t, key) {
-        if (key in t) return (t as Record<PropertyKey, unknown>)[key];
-        if (key === "then") return undefined;
-        return noop;
-      },
-    });
-
-  function createModel(value: string, _language?: string, uri?: { path: string }): FakeModel {
-    const key = uri?.path ?? `inmemory://model/${registry.models.size + 1}`;
-    const model: FakeModel = lenient({
-      uri: key,
-      value,
-      disposed: false,
-      listeners: new Set<() => void>(),
-      setValue(v: string) {
-        model.value = v;
-        for (const l of [...model.listeners]) l();
-      },
-      getValue: () => model.value,
-      dispose() {
-        model.disposed = true;
-        model.listeners.clear();
-        if (registry.models.get(key) === model) registry.models.delete(key);
-      },
-      getOptions: () => ({ tabSize: 4, insertSpaces: true }),
-      getLanguageId: () => "plaintext",
-      getEOL: () => "\n",
-      getLineCount: () => 1,
-      getFullModelRange: () => ({
-        startLineNumber: 1,
-        startColumn: 1,
-        endLineNumber: 1,
-        endColumn: 1,
-      }),
-      uriObject: { path: key },
-    } as FakeModel);
-    registry.models.set(key, model);
-    return model;
-  }
-
-  function create(container: HTMLElement, opts: { model: FakeModel }) {
-    const input = document.createElement("textarea");
-    input.setAttribute("data-testid", "fake-monaco");
-    container.appendChild(input);
-    const entry = { model: null as FakeModel | null, input };
-    registry.editors.push(entry);
-    const contentListeners = new Set<() => void>();
-    const relay = () => {
-      input.value = entry.model?.value ?? "";
-      for (const l of [...contentListeners]) l();
-    };
-    const attach = (m: FakeModel | null) => {
-      entry.model?.listeners.delete(relay);
-      entry.model = m;
-      m?.listeners.add(relay);
-      input.value = m?.value ?? "";
-    };
-    attach(opts.model);
-    // Typing goes into the model, like Monaco: every editor on it sees it.
-    input.addEventListener("input", () => entry.model?.setValue(input.value));
-
-    const editor = lenient({
-      getModel: () => (entry.model && !entry.model.disposed ? entry.model : null),
-      setModel: (m: FakeModel | null) => attach(m),
-      getValue: () => entry.model?.value ?? "",
-      setValue: (v: string) => entry.model?.setValue(v),
-      onDidChangeModelContent(cb: () => void) {
-        contentListeners.add(cb);
-        return { dispose: () => contentListeners.delete(cb) };
-      },
-      getDomNode: () => container,
-      getPosition: () => ({ lineNumber: 1, column: 1 }),
-      getOption: () => false,
-      saveViewState: () => ({}),
-      restoreViewState: () => {},
-      pushUndoStop: () => true,
-      executeEdits: (_s: string, edits: { text: string | null }[]) => {
-        entry.model?.setValue(edits[0]?.text ?? "");
-        return true;
-      },
-      dispose() {
-        attach(null);
-        input.remove();
-        const i = registry.editors.indexOf(entry);
-        if (i >= 0) registry.editors.splice(i, 1);
-      },
-    });
-    return editor;
-  }
-
-  return {
-    KeyMod: { CtrlCmd: 2048 },
-    KeyCode: { KeyS: 49 },
-    Uri: { parse: (path: string) => ({ path }) },
-    editor: lenient({
-      create,
-      createModel,
-      getModel: (uri: { path: string }) => registry.models.get(uri.path) ?? null,
-      EndOfLineSequence: { LF: 0, CRLF: 1 },
-      EditorOption: { readOnly: 91 },
-      getModelMarkers: () => [],
-    }),
-    languages: lenient({
-      getLanguages: () => [
-        { id: "plaintext", aliases: ["Plain Text"] },
-        { id: "yaml", aliases: ["YAML"] },
-      ],
-    }),
-  };
-});
+vi.mock("monaco-editor", async () => (await import("@/test/fakeMonaco")).fakeMonaco);
 
 vi.mock("@/themes", () => ({
   getCurrentTheme: () => ({ id: "dark" }),
@@ -227,7 +97,7 @@ let root: Root;
 interface Pane {
   tabId: string;
   meta: EditorTabMeta;
-  keepModel?: boolean;
+  zoom?: boolean;
   supersededByZoom?: boolean;
 }
 
@@ -237,12 +107,11 @@ function render(panes: Pane[]) {
       withTooltip(
         <>
           {panes.map((p) => (
-            <div key={`${p.tabId}${p.keepModel ? "-zoom" : ""}`} data-pane={p.tabId}>
+            <div key={`${p.tabId}${p.zoom ? "-zoom" : ""}`} data-pane={p.tabId}>
               <FileEditor
                 tabId={p.tabId}
                 meta={p.meta}
                 isVisible
-                keepModel={p.keepModel}
                 supersededByZoom={p.supersededByZoom}
               />
             </div>
@@ -289,8 +158,7 @@ beforeEach(() => {
   document.body.appendChild(container);
   root = createRoot(container);
   useAppStore.setState({ ...useAppStore.getInitialState() });
-  registry.models.clear();
-  registry.editors.length = 0;
+  resetFakeMonaco();
   disk = {
     "sess-host-a|/a/config.yml": "host: a\n",
     "sess-host-b|/b/config.yml": "host: b\n",
@@ -381,7 +249,8 @@ describe("FileEditor — same-name files keep their own buffers (#9225)", () => 
     ]);
     await flush();
 
-    // Close tab A: its editor unmounts and disposes its own model.
+    // Close tab A (it is in no panel of the window): its editor unmounts and
+    // disposes its own model.
     render([{ tabId: "tab-b", meta: HOST_B }]);
     await flush();
 
@@ -400,14 +269,14 @@ describe("FileEditor — same-name files keep their own buffers (#9225)", () => 
   it("still shares one model between a tab and its own zoom overlay", async () => {
     render([
       { tabId: "tab-a", meta: HOST_A, supersededByZoom: true },
-      { tabId: "tab-a", meta: HOST_A, keepModel: true },
+      { tabId: "tab-a", meta: HOST_A, zoom: true },
     ]);
     await flush();
 
     expect(registry.editors).toHaveLength(2);
     expect(registry.editors[0].model).toBe(registry.editors[1].model);
 
-    // Closing the overlay (keepModel) keeps the in-panel editor's model alive.
+    // Closing the overlay keeps the in-panel editor's model alive.
     render([{ tabId: "tab-a", meta: HOST_A, supersededByZoom: false }]);
     await flush();
     expect(registry.editors).toHaveLength(1);

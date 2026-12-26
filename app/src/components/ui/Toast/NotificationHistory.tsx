@@ -1,6 +1,8 @@
+import { useEffect, useState } from "react";
 import { Bell, CheckCircle2, Info } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Button } from "../Button";
+import { Chip } from "../Chip";
 import { EmptyState } from "../EmptyState";
 import { Modal, ModalClose } from "../Modal";
 import { ICON_SIZE } from "../iconSize";
@@ -38,6 +40,37 @@ const KIND: Record<ToastHistoryKind, { label: string; Icon: typeof Info }> = {
 function stands(entry: ToastHistoryEntry, action: ToastAction | undefined): boolean {
   if (!action) return false;
   return !action.expires || toast.isActive(entry.id);
+}
+
+/** How often the rows' relative times ("2 min ago") refresh while the panel is open (#9232). */
+export const HISTORY_TICK_MS = 30_000;
+
+/**
+ * Whether `entry` still offers a button that can be pressed (#9232): Clear
+ * keeps such rows, since a standing Retry or Restart is the useful part.
+ */
+function hasStandingAction(entry: ToastHistoryEntry): boolean {
+  return stands(entry, entry.action) || stands(entry, entry.cancel);
+}
+
+/**
+ * The rows in panel order (#9232): the ones nobody had seen when the panel
+ * opened first, newest first within each group.
+ */
+function panelOrder(entries: readonly ToastHistoryEntry[]): ToastHistoryEntry[] {
+  return [...entries.filter((e) => e.fresh), ...entries.filter((e) => !e.fresh)];
+}
+
+/** The current time, refreshed every {@link HISTORY_TICK_MS} while `active`. */
+function useTickingNow(active: boolean): number {
+  const [now, setNow] = useState(() => clock.now());
+  useEffect(() => {
+    if (!active) return undefined;
+    setNow(clock.now());
+    const handle = clock.setInterval(() => setNow(clock.now()), HISTORY_TICK_MS);
+    return () => clock.clearInterval(handle);
+  }, [active]);
+  return active ? now : clock.now();
 }
 
 /** Press a button of `entry` from the history: run it, take its toast down, close. */
@@ -121,11 +154,17 @@ function NotificationRow({ entry, now }: { entry: ToastHistoryEntry; now: number
       data-testid="notification-history-entry"
       data-kind={entry.kind}
       data-glyph={entry.glyph}
+      data-fresh={entry.fresh ? "true" : undefined}
     >
       <Icon className="th-notification-history__icon" size={ICON_SIZE.sm} aria-hidden />
       <div className="th-notification-history__text">
         <span className="th-notification-history__title">
-          <span className="sr-only">{`${label}: `}</span>
+          <span className="sr-only">{`${entry.fresh ? "New, " : ""}${label}: `}</span>
+          {entry.fresh && (
+            <span className="th-notification-history__new" aria-hidden="true">
+              <Chip label="New" data-testid="notification-history-new" />
+            </span>
+          )}
           {entry.message}
         </span>
         {description && <div className="th-notification-history__description">{description}</div>}
@@ -161,20 +200,21 @@ function NotificationRow({ entry, now }: { entry: ToastHistoryEntry; now: number
  */
 export function NotificationHistory() {
   const { entries, open } = useToastHistory();
-  const now = clock.now();
+  const now = useTickingNow(open);
+  const clearable = entries.some((e) => !hasStandingAction(e));
   return (
     <Modal
       open={open}
       onOpenChange={(next) => (next ? openNotificationHistory() : closeNotificationHistory())}
       title="Recent notifications"
-      description={`The last ${MAX_HISTORY} notifications of this session, newest first. They are not kept after termiHub restarts.`}
+      description={`The last ${MAX_HISTORY} notifications of this session, newest first. They are not kept after termiHub restarts. Clear keeps the ones whose button still stands.`}
       data-testid="notification-history"
       footer={
         <>
           <Button
             variant="ghost"
-            onClick={clearToastHistory}
-            disabled={entries.length === 0}
+            onClick={() => clearToastHistory(hasStandingAction)}
+            disabled={!clearable}
             data-testid="notification-history-clear"
           >
             Clear
@@ -193,7 +233,7 @@ export function NotificationHistory() {
         />
       ) : (
         <ul className="th-notification-history__list" aria-label="Notifications, newest first">
-          {entries.map((entry) => (
+          {panelOrder(entries).map((entry) => (
             <NotificationRow key={entry.key} entry={entry} now={now} />
           ))}
         </ul>

@@ -3,10 +3,11 @@ import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { drainSonnerRemovalTimers } from "@/test/sonnerTimers";
 import { ToastProvider } from "./ToastProvider";
-import { NotificationHistory } from "./NotificationHistory";
+import { HISTORY_TICK_MS, NotificationHistory } from "./NotificationHistory";
 import { toast } from "./toast";
 import {
   closeNotificationHistory,
+  getToastHistory,
   openNotificationHistory,
   resetToastHistory,
 } from "./toastHistory";
@@ -100,7 +101,8 @@ describe("Recent notifications panel (#6904)", () => {
 
     const rows = all("notification-history-entry");
     expect(rows.map((r) => r.dataset.kind)).toEqual(["success", "error"]);
-    expect(rows[1].textContent).toContain("Error: Couldn't stop tunnel “db”");
+    expect(rows[1].querySelector(".sr-only")?.textContent).toMatch(/Error: $/);
+    expect(rows[1].textContent).toContain("Couldn't stop tunnel “db”");
     expect(rows[1].textContent).toContain("port in use");
     expect(rows[0].querySelector("time")?.getAttribute("dateTime")).toBeTruthy();
   });
@@ -322,5 +324,92 @@ describe("Recent notifications panel (#6904)", () => {
     await waitFor(() => all("notification-history-entry").length === 1);
     act(() => q("notification-history-clear")?.click());
     await waitFor(() => all("notification-history-entry").length === 0);
+  });
+
+  it('marks the rows the bell counted as missed "New", first, matching the count (#9232)', async () => {
+    render(
+      <>
+        <ToastProvider />
+        <NotificationHistory />
+      </>
+    );
+    const focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    act(() => {
+      toast.error("Couldn't save “a”");
+    });
+    focus.mockReturnValue(false);
+    act(() => {
+      toast.failure({ title: "Couldn't stop tunnel “db”", reason: "port in use" });
+      // toast-policy: background — a transfer finished off-screen
+      toast.success("Download finished");
+    });
+    focus.mockReturnValue(true);
+    act(() => {
+      toast.error("Couldn't save “b”");
+    });
+    const counted = getToastHistory().missed;
+    expect(counted).toBe(2);
+
+    act(() => openNotificationHistory());
+    await waitFor(() => q("notification-history") !== null);
+    const rows = all("notification-history-entry");
+    const fresh = rows.filter((r) => r.dataset.fresh === "true");
+    expect(fresh).toHaveLength(counted);
+    expect(all("notification-history-new")).toHaveLength(counted);
+    // The missed rows come first, so an older missed failure is not buried.
+    expect(rows.slice(0, counted)).toEqual(fresh);
+    expect(fresh[1].querySelector(".sr-only")?.textContent).toBe("New, Error: ");
+    expect(fresh[1].textContent).toContain("Couldn't stop tunnel “db”");
+    expect(rows[counted].textContent).not.toContain("New");
+
+    // The marks clear the next time the panel opens.
+    act(() => closeNotificationHistory());
+    await waitFor(() => q("notification-history") === null);
+    act(() => openNotificationHistory());
+    await waitFor(() => q("notification-history") !== null);
+    expect(all("notification-history-new")).toHaveLength(0);
+    focus.mockRestore();
+  });
+
+  it("Clear keeps the rows whose Retry or Restart still stands (#9232)", async () => {
+    const retry = vi.fn();
+    render(
+      <>
+        <ToastProvider />
+        <NotificationHistory />
+      </>
+    );
+    act(() => {
+      toast.failure({ title: "Couldn't connect to “prod”", reason: "refused", retry });
+      toast.error("Couldn't save");
+    });
+    act(() => openNotificationHistory());
+    await waitFor(() => all("notification-history-entry").length === 2);
+    act(() => q("notification-history-clear")?.click());
+    await waitFor(() => all("notification-history-entry").length === 1);
+    expect(all("notification-history-entry")[0].textContent).toContain("Couldn't connect");
+    // Only standing rows are left: nothing more to clear.
+    expect((q("notification-history-clear") as HTMLButtonElement).disabled).toBe(true);
+    act(() => (q("notification-history-action") as HTMLButtonElement).click());
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
+
+  it("ages the rows' times while the panel stays open (#9232)", async () => {
+    render(
+      <>
+        <ToastProvider />
+        <NotificationHistory />
+      </>
+    );
+    act(() => {
+      toast.error("Couldn't save");
+    });
+    act(() => openNotificationHistory());
+    await waitFor(() => q("notification-history") !== null);
+    const time = () => q("notification-history-entry")?.querySelector("time")?.textContent;
+    const first = time();
+    await tick(2 * 60_000 + HISTORY_TICK_MS);
+    expect(time()).not.toBe(first);
+    expect(time()).toBe("2m ago");
   });
 });

@@ -153,6 +153,8 @@ export interface QuitWindowGroupsProps {
   offerSaveAll: boolean;
   /** "Save recording…" of window `label`. */
   onSaveRecording: (label: string) => void;
+  /** "Show editor" of a failed save in this window (#9231); other windows' rows go without. */
+  onShowEditor?: (tabId: string) => void;
 }
 
 /**
@@ -169,6 +171,7 @@ export function QuitWindowGroups({
   saves,
   offerSaveAll,
   onSaveRecording,
+  onShowEditor,
 }: QuitWindowGroupsProps) {
   const groups = [
     ...(hasRows(own.request, own.editors)
@@ -207,6 +210,7 @@ export function QuitWindowGroups({
             action="close"
             saves={group.saves}
             offerSaveAll={offerSaveAll}
+            onShowEditor={group.label === own.label ? onShowEditor : undefined}
           >
             <WindowLossRows
               recording={group.request.recording}

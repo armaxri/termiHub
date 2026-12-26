@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDownUp, Minus } from "lucide-react";
 import { Button, MoreBelow, Tooltip, toast, TOAST_AVOID_PROPS } from "@/components/ui";
 import { useRowsBelow } from "@/hooks/useRowsBelow";
@@ -15,6 +15,7 @@ import {
 } from "@/types/transfer";
 import { formatElapsed } from "@/utils/formatters";
 import {
+  failureReasonText,
   TransferEntryRow,
   transferNeedsLook,
   useTransferSiblingNames,
@@ -28,6 +29,16 @@ import { MEANING_ICONS } from "@/utils/meaningIcons";
 import "./TransferQueue.css";
 import { clock } from "@/utils/clock";
 import { useTransferHosts } from "./useTransferHosts";
+import {
+  groupFailureText,
+  groupLeftoverText,
+  groupStatusLabel,
+  groupTransferRows,
+  type TransferGroupRow,
+  type TransferQueueRow,
+} from "./transferGroups";
+import { useTransferGroupControls } from "./useTransferGroupControls";
+import { failureLeftoverText } from "./transferLeftover";
 
 /**
  * Where a row sorts in the panel after the rows that need a look (#6599,
@@ -69,6 +80,20 @@ export function sortTransferRows(entries: TransferEntry[]): TransferEntry[] {
   return problemsFirstKeys(
     byState.map((e) => ({ key: e.id, child: false, problem: transferNeedsLook(e) }))
   ).map((id) => byId.get(id)!);
+}
+
+/**
+ * The panel rows in display order (#9133): a folder copy sorts by its folder
+ * row, as one transfer, see {@link sortTransferRows}.
+ */
+export function sortQueueRows(rows: readonly TransferQueueRow[]): TransferQueueRow[] {
+  const byId = new Map(rows.map((row) => [row.entry.id, row]));
+  return sortTransferRows(rows.map((row) => row.entry)).map((e) => byId.get(e.id)!);
+}
+
+/** The id of the element holding a folder row's file rows. */
+function filesIdOf(row: TransferGroupRow): string {
+  return `transfer-files-${row.group.id}`;
 }
 
 /**
@@ -136,7 +161,8 @@ function useAutoCollapse(
 /**
  * The connection-type-agnostic Transfer Queue panel (#1337), docked above the
  * status bar. Shows one {@link TransferEntryRow} per transfer with per-row
- * controls, a header summary + Minimize, and a footer with Retry failed (shown
+ * controls (a folder copy is one folder row, its files collapsed beneath it,
+ * #9133), a header summary + Minimize, and a footer with Retry failed (shown
  * once two or more transfers failed and a retry may fix one; it counts only
  * those, #8312, #8393), Clear finished (drops done, failed
  * and cancelled rows, #8312) and Cancel All (shown only while something can be
@@ -156,19 +182,33 @@ export function TransferQueue() {
   const setMinimized = useAppStore((s) => s.setTransferQueueMinimized);
 
   const entries = useMemo(() => Object.values(transferQueue), [transferQueue]);
-  const rows = useMemo(() => sortTransferRows(entries), [entries]);
-  const siblingNames = useTransferSiblingNames(rows);
+  // A folder copy is one row, its files collapsed beneath it (#9133).
+  const rows = useMemo(() => sortQueueRows(groupTransferRows(entries)), [entries]);
+  const units = useMemo(() => rows.map((row) => row.entry), [rows]);
+  const groups = useMemo(() => rows.flatMap((row) => (row.kind === "group" ? [row] : [])), [rows]);
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
+  const toggleGroup = useCallback(
+    (groupId: string) =>
+      setExpanded((open) => {
+        const next = new Set(open);
+        if (!next.delete(groupId)) next.add(groupId);
+        return next;
+      }),
+    []
+  );
+  const siblingNames = useTransferSiblingNames(units);
   const [list, setList] = useState<HTMLDivElement | null>(null);
   const hiddenBelow = useRowsBelow(list, undefined, rows);
   const summary = useMemo(() => panelSummaryParts(entries), [entries]);
   const throughput = useMemo(() => summarizeQueueThroughput(entries), [entries]);
-  const { hostOf, sharedHost } = useTransferHosts(rows);
+  const { hostOf, sharedHost } = useTransferHosts(units);
 
   // The per-row control handlers are shared with the file-browser footer so both
   // surfaces drive one control language with honest
   // feedback (success only on a real state change, info on a no-op, error toast
   // on rejection). See {@link useTransferControls}.
   const { handlePause, handleResume, handleCancel, handleRetry } = useTransferControls();
+  const groupControls = useTransferGroupControls(groups, removeTransfer);
 
   useAutoCollapse(entries, minimized, setMinimized);
 
@@ -264,11 +304,11 @@ export function TransferQueue() {
         role="list"
         data-testid="transfer-queue-list"
       >
-        {rows.map((entry) => (
-          <div key={entry.id} role="listitem" className="transfer-queue__item">
+        {rows.map((row) => {
+          const fileRow = (entry: TransferEntry, names: readonly string[]) => (
             <TransferEntryRow
               entry={entry}
-              siblingNames={siblingNames}
+              siblingNames={names}
               host={hostOf(entry.sessionId)}
               hideHost={sharedHost !== null}
               onPause={handlePause}
@@ -277,8 +317,64 @@ export function TransferQueue() {
               onRetry={handleRetry}
               onRemove={removeTransfer}
             />
-          </div>
-        ))}
+          );
+          if (row.kind === "file") {
+            return (
+              <div key={row.entry.id} role="listitem" className="transfer-queue__item">
+                {fileRow(row.entry, siblingNames)}
+              </div>
+            );
+          }
+          const open = expanded.has(row.group.id);
+          const host = hostOf(row.entry.sessionId);
+          return (
+            <div
+              key={row.entry.id}
+              role="listitem"
+              className="transfer-queue__item"
+              data-testid="transfer-folder"
+            >
+              <TransferEntryRow
+                entry={row.entry}
+                siblingNames={siblingNames}
+                host={host}
+                hideHost={sharedHost !== null}
+                onPause={groupControls.handlePause}
+                onResume={groupControls.handleResume}
+                onCancel={groupControls.handleCancel}
+                onRetry={groupControls.handleRetry}
+                onRemove={groupControls.handleRemove}
+                folder={{
+                  status: groupStatusLabel(row),
+                  reason: groupFailureText(row, (e) => failureReasonText(e, hostOf(e.sessionId))),
+                  leftover: groupLeftoverText(row, failureLeftoverText),
+                  expanded: open,
+                  onToggle: () => toggleGroup(row.group.id),
+                  filesId: filesIdOf(row),
+                }}
+              />
+              {open && (
+                <div
+                  id={filesIdOf(row)}
+                  role="list"
+                  aria-label={`Files of ${row.group.name}`}
+                  className="transfer-queue__files"
+                  data-testid="transfer-folder-files"
+                >
+                  {sortTransferRows(row.members).map((member) => (
+                    <div
+                      key={member.id}
+                      role="listitem"
+                      className="transfer-queue__item transfer-queue__item--file"
+                    >
+                      {fileRow(member, siblingNames)}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })}
       </div>
 
       <div className="transfer-queue__footer">

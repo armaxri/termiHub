@@ -2,6 +2,7 @@ import type { AppState } from "./appStore";
 import { collectWindowTabs, omitKey, type LayoutViewState } from "./layoutHelpers";
 import { mirrorSessionIntent } from "./sessionBridge";
 import { currentBroadcastView } from "./broadcastBridge";
+import { forgetTabBuffers } from "@/utils/editorBufferRegistry";
 
 /**
  * Shared per-tab / per-session teardown (#4313).
@@ -147,11 +148,14 @@ export function prunedSessionState(
  * Release a departing tab from the shared, cross-window regions: drop its
  * session-lifecycle record (#2203) and its broadcast membership (#1955) —
  * departing as the source ends broadcast, departing as a target leaves the set.
+ * Also forgets any unsaved editor buffer or form draft stashed for the tab
+ * across a re-mount that no editor took (#9227).
  */
 export function releaseTabFromSharedRegions(
   get: () => Pick<AppState, "stopBroadcast" | "removeBroadcastTarget">,
   tabId: string
 ): void {
+  forgetTabBuffers(tabId);
   mirrorSessionIntent("session.remove", tabId);
 
   const bcView = currentBroadcastView();

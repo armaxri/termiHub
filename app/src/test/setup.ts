@@ -1,8 +1,9 @@
 // First: must run before anything imports an xterm addon.
 import "./bufferPool";
-import { afterEach, expect, vi } from "vitest";
+import { afterEach, beforeEach, expect, vi } from "vitest";
 import { cancelDebouncedWrites } from "@/utils/debouncedWrites";
 import { resetHiddenSets } from "@/utils/hiddenItems";
+import { clearEditorBuffers } from "@/utils/editorBufferRegistry";
 import { toHaveNoViolations } from "jest-axe";
 import { installConsoleGuard } from "./consoleGuard";
 import { installLazyImportGuard } from "./lazyImportGuard";
@@ -47,6 +48,10 @@ installLazyImportGuard();
 afterEach(() => cancelDebouncedWrites());
 // A delete a test left inside its Undo window must not hide items in the next.
 afterEach(() => resetHiddenSets());
+// An editor whose tab is still in the store stashes its unsaved state when it
+// unmounts (#9227); tests reuse tab ids, so no stash may reach the next test.
+beforeEach(() => clearEditorBuffers());
+afterEach(() => clearEditorBuffers());
 // A section a test opened or closed must not stay so in the next (#7904).
 // Imported late, so the setup itself does not load React ahead of a test's mocks.
 afterEach(async () => {
