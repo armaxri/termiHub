@@ -1,10 +1,7 @@
-import { useCallback, useMemo } from "react";
+import { useCallback } from "react";
 import { useAppStore } from "@/store/appStore";
 import { useHostQueryActions } from "@/hooks/useQuickConnect";
-import { useExperimentalFeatures } from "@/hooks/useExperimentalFeatures";
-import { isChangedFilterQuery, searchSettings } from "@/components/Settings/settingsRegistry";
-import { searchShortcutActions } from "@/components/Settings/shortcutSearch";
-import { isKeyQuery } from "@/components/KeyboardShortcuts/shortcutSearch";
+import { useSettingsSearchFinds } from "@/components/Settings/useSettingsSearchFinds";
 import type { PaletteMode } from "./paletteEntry";
 
 /** The ways on when a search finds nothing. */
@@ -33,39 +30,16 @@ export interface PaletteFallbacks {
   firstOffer: (() => void) | null;
 }
 
-/**
- * Whether the Settings search for `query` lists anything (#9223). The palette
- * already searches every setting, so when it found nothing this is what
- * Settings finds that it did not: a shortcut by a name no command has, a key
- * ("ctrl+k", offered on the Keyboard page) or the "changed" filter. The same
- * calls Settings' own search makes, so the two cannot drift apart.
- */
-export function settingsSearchFindsSomething(
-  query: string,
-  { experimental = false }: { experimental?: boolean } = {}
-): boolean {
-  if (query.trim() === "") return false;
-  if (isChangedFilterQuery(query) || isKeyQuery(query)) return true;
-  return (
-    searchSettings(query, { experimental }).length > 0 ||
-    searchShortcutActions(query, { experimental }).length > 0
-  );
-}
-
 /** What a search that finds nothing offers instead (#6675, #6685, #9223). */
 export function usePaletteFallbacks(mode: PaletteMode, query: string): PaletteFallbacks {
   const setOpen = useAppStore((s) => s.setCommandPaletteOpen);
   const openSettingsTab = useAppStore((s) => s.openSettingsTab);
   const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
-  const experimental = useExperimentalFeatures();
   const rootSearch = mode === "root" && query.trim() !== "";
 
   // Offer the Settings search only when it finds something (#9223): it uses
   // the palette's own index, so mostly it would say "nothing" a second time.
-  const offerSettingsSearch = useMemo(
-    () => rootSearch && settingsSearchFindsSomething(query, { experimental }),
-    [rootSearch, query, experimental]
-  );
+  const offerSettingsSearch = useSettingsSearchFinds(query, rootSearch);
   const searchSettingsFor = useCallback(() => {
     setOpen(false);
     openSettingsTab({ search: query.trim() });

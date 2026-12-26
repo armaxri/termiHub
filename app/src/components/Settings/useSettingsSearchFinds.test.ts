@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { settingsSearchFindsSomething } from "./usePaletteFallbacks";
+import { settingsSearchFindsSomething } from "./useSettingsSearchFinds";
 
 describe("settingsSearchFindsSomething (#9223)", () => {
   it("is false for a search Settings would find nothing for", () => {
