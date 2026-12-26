@@ -77,15 +77,15 @@ function settle(transferId: string, phase: "done" | "error" | "cancelled" | "tra
 
 describe("file transfer copy", () => {
   it("names the carrier and the account", () => {
-    expect(routeVia(SSH)).toBe("via SFTP over the SSH tunnel (arne@tiger-box)");
+    expect(routeVia(SSH)).toBe("via SFTP on the jump host (arne@tiger-box)");
     expect(routeVia(AGENT)).toBe("via the termiHub agent on lab-pi");
-    expect(routeVia({ ...SSH, user: "" })).toBe("via SFTP over the SSH tunnel (tiger-box)");
+    expect(routeVia({ ...SSH, user: "" })).toBe("via SFTP on the jump host (tiger-box)");
     expect(routeCarrier(SSH)).toContain("host key verified");
     expect(routeCarrier(AGENT)).toBe("termiHub agent (pi@lab-pi)");
   });
 
   it("names the account and carrier on the File Browser's route line (#4193)", () => {
-    expect(browseRoute(SSH)).toBe("arne@tiger-box · SFTP via SSH tunnel");
+    expect(browseRoute(SSH)).toBe("arne@tiger-box · SFTP via jump host");
     expect(browseRoute(AGENT)).toBe("pi@lab-pi · termiHub agent");
   });
 
@@ -99,7 +99,7 @@ describe("file transfer copy", () => {
 
   it("says why there is no transfer and how to enable it", () => {
     expect(unavailableCopy("noRoute").hint).toContain("link a saved SSH connection");
-    expect(unavailableCopy("noRoute").hint).toContain("Enable the SSH tunnel");
+    expect(unavailableCopy("noRoute").hint).toContain("Add a jump host");
     expect(unavailableCopy("disabled").hint).toContain("Turn on File transfer");
     expect(unavailableCopy("viewOnly").hint).toContain("View-only");
   });

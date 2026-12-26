@@ -164,7 +164,7 @@ describe("FileBrowser — remote-desktop side channel (#4193)", () => {
     });
     expect(container.textContent).toContain("report.pdf");
     const route = q("remote-desktop-browse-route");
-    expect(route?.textContent).toContain("arne@tiger-box · SFTP via SSH tunnel");
+    expect(route?.textContent).toContain("arne@tiger-box · SFTP via jump host");
     expect(route?.textContent).toContain("the desktop host");
   });
 

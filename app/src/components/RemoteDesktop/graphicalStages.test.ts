@@ -1,6 +1,6 @@
 /**
  * The graphical connect stepper (#5626): Connect → Authenticate → First frame,
- * with an SSH tunnel step first for a tunnelled session, and the
+ * with a jump-host step first for a routed session, and the
  * "via SSH user@host" label read from the connection config.
  */
 import { describe, it, expect } from "vitest";
@@ -28,15 +28,15 @@ describe("graphicalStages", () => {
     ]);
   });
 
-  it("puts the SSH tunnel first for a tunnelled session", () => {
+  it("puts the jump host first for a routed session", () => {
     expect(states("connect", true)).toEqual([
-      "SSH tunnel:active",
+      "Jump host:active",
       "Connect:pending",
       "Authenticate:pending",
       "First frame:pending",
     ]);
     expect(states("firstFrame", true)).toEqual([
-      "SSH tunnel:done",
+      "Jump host:done",
       "Connect:done",
       "Authenticate:done",
       "First frame:active",
@@ -73,5 +73,30 @@ describe("sshTunnelVia", () => {
 
   it("is null when the tunnel is on but has no host yet", () => {
     expect(sshTunnelVia({ type: "vnc", config: { useSshTunnel: true, sshHost: "" } })).toBeNull();
+  });
+
+  // #9101: the shared jump-host route names its innermost hop.
+  it("names the innermost jump host of the route", () => {
+    expect(
+      sshTunnelVia({
+        type: "rdp",
+        config: {
+          proxyJump: [
+            { host: "edge", port: 22, username: "e", authMethod: "agent" },
+            { host: "bastion", port: 22, username: "arne", authMethod: "key" },
+          ],
+        },
+      })
+    ).toBe("arne@bastion");
+    expect(
+      sshTunnelVia({
+        type: "vnc",
+        config: {
+          proxyJump: [
+            { connectionId: "Servers/Bastion", host: "", port: 22, username: "", authMethod: "" },
+          ],
+        },
+      })
+    ).toBe("Servers/Bastion");
   });
 });

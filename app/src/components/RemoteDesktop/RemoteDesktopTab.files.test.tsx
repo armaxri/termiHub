@@ -198,7 +198,7 @@ describe("RemoteDesktopTab — drop to upload (#4192)", () => {
     expect(hoisted.upload).not.toHaveBeenCalled();
     expect(hoisted.info).toHaveBeenCalledWith(
       "File transfer isn't available here",
-      expect.objectContaining({ description: expect.stringContaining("SSH tunnel") })
+      expect.objectContaining({ description: expect.stringContaining("jump host") })
     );
   });
 

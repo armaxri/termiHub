@@ -51,7 +51,7 @@ interface RemoteDesktopOverlayProps {
   protocol?: string;
   /**
    * `user@host` of the SSH gateway for a tunnelled session, else `null`
-   * (#5626): adds the SSH tunnel step and a "via SSH" chip.
+   * (#5626): adds the jump-host step and a "via SSH" chip.
    */
   via?: string | null;
   reconnectAttempt: number;
@@ -176,7 +176,7 @@ export function RemoteDesktopOverlay({
       state === "authenticating"
         ? "Authenticating"
         : via
-          ? `Opening the SSH tunnel via ${via}`
+          ? `Signing in to the jump host ${via}`
           : "Establishing connection";
     // The headline follows the stepper (#5836): signing in once the
     // handshake is done, never "Connecting to …" past the Connect step.
