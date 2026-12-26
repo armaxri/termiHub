@@ -244,11 +244,7 @@ describe("EmptyWindowState (#1902)", () => {
       expect(container.textContent).not.toContain("This window is empty");
       expect(container.textContent).toContain(welcomePurpose(""));
       expect(primaries()).toEqual(["New connection"]);
-      expect(buttonLabels().slice(0, 3)).toEqual([
-        "New connection",
-        "New terminal",
-        "Restore from backup…",
-      ]);
+      expect(buttonLabels().slice(0, 2)).toEqual(["New connection", "New terminal"]);
       expect(q("empty-window-recent")).toBeNull();
     });
 
@@ -322,6 +318,7 @@ describe("EmptyWindowState (#1902)", () => {
         "empty-window-import-mobaxterm",
         "empty-window-import-ssh-config",
         "empty-window-import-other",
+        "empty-window-restore",
       ]);
       expect(primaries()).toEqual(["New connection"]);
       clickTestId(container, "empty-window-import-putty");
@@ -371,6 +368,20 @@ describe("EmptyWindowState (#1902)", () => {
       clickTestId(container, "empty-window-new-connection");
 
       expect(openConnectionEditorTab).toHaveBeenCalledWith("new");
+    });
+
+    // #9106: few first-run users have a backup, so it is a quiet link, not a row.
+    it("offers Restore from backup… as a ghost link right after the import link", async () => {
+      await renderSettled();
+      const restore = q("empty-window-restore")!;
+      const importLink = q("empty-window-import-other")!;
+      expect(restore.parentElement).toBe(q("empty-window-import-links"));
+      expect(importLink.parentElement).toBe(q("empty-window-import-links"));
+      expect(importLink.nextElementSibling).toBe(restore);
+      expect(restore.className).toContain("ui-btn--ghost");
+      expect(restore.className).toBe(importLink.className);
+      expect(restore.textContent).toBe("Restore from backup…");
+      expect(q("empty-window-import")!.contains(q("empty-window-new-terminal"))).toBe(false);
     });
 
     it("opens the restore dialog from Restore from backup…", () => {
