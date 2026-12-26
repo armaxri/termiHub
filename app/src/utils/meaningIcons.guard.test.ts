@@ -963,10 +963,8 @@ describe("Connect has one glyph (#8266)", () => {
   it("draws the background, SSH-hop and DTR marks without the plug", () => {
     const uses: [string, RegExp][] = [
       [path.join("components", "SessionRestoreDialog.tsx"), /<MEANING_ICONS\.keepsRunning\b/],
-      [
-        path.join("components", "Terminal", "CloseWindowDecisionDialog.tsx"),
-        /<MEANING_ICONS\.keepsRunning\b/,
-      ],
+      // The shared close loss list draws the window close's rows (#9148).
+      [path.join("components", "Terminal", "CloseLossList.tsx"), /<MEANING_ICONS\.keepsRunning\b/],
       [
         path.join("components", "TunnelEditor", "TunnelChainPreviewDialog.tsx"),
         /<ConnectionTypeIcon type="ssh"/,

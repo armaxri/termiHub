@@ -6,6 +6,8 @@ import "@/utils/monacoEnvironment";
 import * as monaco from "monaco-editor";
 import { Save, FileEdit, Lock, ShieldCheck, Copy, Info } from "lucide-react";
 import { Button, ConfirmDialog, UnsavedChangesDialog, toast } from "@/components/ui";
+import { useEditorSave } from "@/hooks/useEditorSave";
+import { SAVE_FAILED, type EditorSaveResult } from "@/utils/editorSave";
 import { save } from "@/services/nativeDialog";
 import { EditorTabMeta, EditorStatus } from "@/types/terminal";
 import { useAppStore, deriveEditorHostLabel } from "@/store/appStore";
@@ -291,6 +293,20 @@ interface FileEditorProps {
  *   stopped to ask (#8663); the close (if any) waits for the answer.
  */
 type SaveOutcome = "saved" | "failed" | "prompting" | "asking";
+
+/** A save's outcome as a bulk close dialog reports it (#9148). */
+function saveResult(outcome: SaveOutcome): EditorSaveResult {
+  switch (outcome) {
+    case "saved":
+      return { saved: true };
+    case "asking":
+      return { saved: false, reason: "The file changed on disk. Answer the editor's question." };
+    case "prompting":
+      return { saved: false, reason: "Enter the password in the editor to save it." };
+    case "failed":
+      return { saved: false, reason: SAVE_FAILED };
+  }
+}
 
 /** What a "Retry" on a failed reload runs again (#8663). */
 type ReloadRetry = "auto" | "discard" | "large" | "compare";
@@ -1972,6 +1988,10 @@ export function FileEditor({
 
   // Keep saveRef up to date for Monaco keybinding
   saveRef.current = () => void handleSave();
+
+  // The bulk close dialogs save this editor through the same save as its
+  // own "Save and close" (#9148).
+  useEditorSave(tabId, async () => saveResult(await handleSave()));
 
   // Toolbar Save button handler. The shared Button primitive drives its pending
   // ("Saving...") state off the returned promise, so this resolves to void; the

@@ -90,7 +90,8 @@ describe("TabGroupChips — closing a group with live sessions", () => {
       liveCount: 1,
       dirtyCount: 0,
     });
-    expect(q("confirm-session-close-dialog")?.textContent).toContain("1 live session");
+    // The shared loss list names the session that ends (#9148).
+    expect(q("close-loss-outcome-terminate")).not.toBeNull();
   });
 
   it("cancel keeps the group and its tab", async () => {
@@ -160,7 +161,9 @@ describe("TabGroupChips — closing a group with live sessions", () => {
       liveCount: 0,
       dirtyCount: 1,
     });
-    expect(q("confirm-session-close-dialog")?.textContent).toContain("1 unsaved editor");
+    // The shared loss list names the editor, with its own Save (#9148).
+    expect(q("close-loss-outcome-discard")).not.toBeNull();
+    expect(q("close-loss-save")).not.toBeNull();
     // The opt-out only covers live sessions, so it is not offered for unsaved work.
     expect(q("confirm-dialog-dont-ask-again")).toBeNull();
   });

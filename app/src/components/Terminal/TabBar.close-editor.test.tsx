@@ -229,14 +229,15 @@ describe("TabBar — unsaved-changes fallback dialog (shared Modal, no window.co
     expect(confirmSpy).not.toHaveBeenCalled();
     const dialog = document.querySelector(DIALOG);
     expect(dialog).toBeTruthy();
-    expect(dialog?.textContent).toContain("unsaved changes");
-    // Generic copy: the fallback is not only reached by file tabs.
-    expect(dialog?.textContent).toContain("This tab has unsaved changes");
+    expect(dialog?.textContent).toContain("Unsaved changes");
+    // The shared loss list names the tab, with its own Save (#9148).
+    expect(dialog?.querySelector('[data-testid="close-loss-editor-row"]')).toBeTruthy();
+    expect(dialog?.querySelector('[data-testid="close-loss-save"]')).toBeTruthy();
     // Nothing closes until the user confirms.
     expect(closeTab).not.toHaveBeenCalled();
   });
 
-  it("confirming proceeds with the close", async () => {
+  it("Discard changes proceeds with the close", async () => {
     const closeTab = vi.fn();
     useAppStore.setState({ closeTab });
     await render([makeDirtyOtherTab()]);
@@ -250,7 +251,7 @@ describe("TabBar — unsaved-changes fallback dialog (shared Modal, no window.co
     });
 
     act(() => {
-      (document.querySelector('[data-testid="confirm-dialog-confirm"]') as HTMLElement).click();
+      (document.querySelector('[data-testid="confirm-dialog-alternate"]') as HTMLElement).click();
     });
 
     expect(closeTab).toHaveBeenCalledWith(TAB_ID, PANEL_ID);

@@ -1,18 +1,10 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import {
-  ArrowRight,
-  CircleDot,
-  FileWarning,
-  KeyRound,
-  LoaderCircle,
-  Power,
-  Trash2,
-} from "lucide-react";
-import { ConnectionTypeIcon } from "@/utils/connectionIcons";
+import { ArrowRight, CircleDot, KeyRound, Power, Save, Trash2 } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { BLOCKED_GLYPH } from "@/components/Sidebar/wordMark";
-import { BreakableToken, Button, Modal, Select, toast } from "@/components/ui";
+import { BreakableToken, Button, ConfirmDialog, Select, toast } from "@/components/ui";
+import type { ConfirmFooterAction } from "@/components/ui/ConfirmDialog";
 import { useAppStore } from "@/store/appStore";
 import { getLayoutTabGroups } from "@/store/layoutSelectors";
 import { getAllLeaves } from "@/utils/panelTree";
@@ -25,37 +17,43 @@ import type {
   WindowCloseDirtyEditor,
   WindowCloseRequest,
   WindowCloseOtherTab,
-  WindowCloseSessionRow,
 } from "@/types/window";
 import "./CloseWindowDecisionDialog.css";
 import { joinWords, quoteName } from "@/utils/joinWords";
-import {
-  windowCloseActivityLabel,
-  windowCloseActivitySentence,
-  windowCloseEndLabel,
-  windowCloseIsAppWide,
-  windowCloseOutcomeSentence,
-  windowCloseRowOutcome,
-  windowCloseWords,
-} from "@/utils/windowClose";
+import { windowCloseEndLabel, windowCloseIsAppWide, windowCloseWords } from "@/utils/windowClose";
 import { servicesAtQuitSentence } from "@/utils/servicesAtQuit";
 import { QuitServiceRows } from "./QuitServiceRows";
-import { CutName } from "@/components/ui/TruncatedText";
+import { CloseLossList, CloseLossPill, CloseLossRow, type CloseLossAction } from "./CloseLossList";
+import { useCloseLossSaves } from "./useCloseLossSaves";
+import { SavesIncompleteError, saveAllLabel } from "./closeLossSaveAll";
+
+// The footer's test ids, as literals for the testid catalog (#8693): the
+// confirm button is Move tabs, Save all, or the red close when there is no
+// safe primary.
+const moveTestId = "close-window-decision-move";
+const saveAllTestId = "close-window-decision-save-all";
+const endTestId = "close-window-decision-end";
 
 /**
  * The close-with-live-tabs decision surface (#1903, epic #1899).
  *
  * When the OS requests a window's close and that window still owns a
  * non-persistent live session, {@link AppState.prepareWindowClose} raises this
- * dialog instead of silently killing sessions. It lists each owned session with
- * its outcome — persistent/agent sessions **detach** (keep going in the background),
- * non-persistent ones **would be terminated** — and offers three choices:
+ * dialog instead of silently killing sessions. The shared loss list
+ * ({@link CloseLossList}, #9148) shows each owned session with its outcome
+ * — persistent/agent sessions **detach** (keep going in the background),
+ * non-persistent ones **would be terminated** — and each unsaved editor with
+ * its own Save. The footer is the shared {@link ConfirmDialog} footer on one
+ * row (#9151): Cancel, the red close, and the safe primary:
  *
- * - **Move tabs to another window** (safe primary) — re-parents every owned live
- *   tab so nothing is lost, then closes the now-empty window. Shown only when
- *   another window exists.
+ * - **Move tabs to another window** — re-parents every owned live tab so
+ *   nothing is lost, then closes the now-empty window. Shown only when another
+ *   window exists; the list then offers "Save all" for the editors.
+ * - **Save all and close / quit** — with no window to move to and unsaved
+ *   editors: saves each through its own save, and goes on only when every save
+ *   wrote. A failed or cancelled save keeps the dialog open and closes nothing.
  * - **Close & end sessions** (destructive, red) — detaches persistent sessions,
- *   terminates non-persistent ones, then closes.
+ *   terminates non-persistent ones, discards what is unsaved, then closes.
  * - **Cancel** — keep the window open.
  *
  * All-persistent and empty windows never reach this dialog; they close with a
@@ -69,9 +67,7 @@ import { CutName } from "@/components/ui/TruncatedText";
  * password, a key passphrase) is never copied to another window: the dialog
  * names the typed secrets that do not move. Only an editor whose unsaved state
  * cannot be read at all (it is not mounted) still blocks the move, until the
- * user explicitly discards it here or opens it to save or discard. Without a
- * window to move to, unsaved editors are listed as discarded and the choices are
- * Cancel or "Discard & close".
+ * user explicitly discards it here or opens it to save or discard.
  *
  * The window's other tabs (saved file editors, Settings, the log viewer, the
  * transfer view and so on) move too when the destination can reopen them
@@ -91,22 +87,26 @@ import { CutName } from "@/components/ui/TruncatedText";
  */
 export function CloseWindowDecisionDialog() {
   const request = useAppStore((s) => s.pendingWindowClose);
+  // Mounted per request, so a new close starts with nothing saved.
+  return request ? <DecisionDialog request={request} /> : null;
+}
+
+/** Props of {@link DecisionDialog}. */
+interface DecisionDialogProps {
+  request: WindowCloseRequest;
+}
+
+/** The decision for one pending window close, quit or restart. */
+function DecisionDialog({ request }: DecisionDialogProps) {
   const setRequest = useAppStore((s) => s.setPendingWindowClose);
   const endWindowSessions = useAppStore((s) => s.endWindowSessions);
   const endStartingConnects = useAppStore((s) => s.endStartingConnects);
   const moveWindowSessionsToWindow = useAppStore((s) => s.moveWindowSessionsToWindow);
+  const saves = useCloseLossSaves();
   const [targetLabel, setTargetLabel] = useState<string | undefined>(undefined);
-  // Move is the safe, primary action: the dialog
-  // starts on it, so Enter keeps the sessions. Without it, the Modal starts on
-  // the first control of the body, never on the destructive one.
-  const moveRef = useRef<HTMLButtonElement>(null);
-  const endRef = useRef<HTMLButtonElement>(null);
-  // The action the rows describe (#6474): the one the user is about to take,
-  // so the focused or hovered button. It belongs to one request, so a new
-  // close starts on the default again.
-  const [preview, setPreview] = useState<{ request: WindowCloseRequest; action: RowAction }>();
-
-  if (!request) return null;
+  // The footer action the rows describe (#6474): the one the user is about to
+  // take, so the focused or hovered button.
+  const [preview, setPreview] = useState<ConfirmFooterAction | undefined>(undefined);
 
   const others = request.otherWindows;
   const selected = targetLabel ?? others[0]?.label;
@@ -117,6 +117,24 @@ export function CloseWindowDecisionDialog() {
   const words = windowCloseWords(request.mode);
   const runs = request.runs ?? [];
   const services = request.services ?? [];
+  const count = request.sessions.length;
+  // A saved editor leaves the loss (#9148).
+  const dirtyEditors = (request.dirtyEditors ?? []).filter((e) => !saves.saved.has(e.tabId));
+  const dirtyCount = dirtyEditors.length;
+  const { recording } = request;
+  const movableCount = dirtyEditors.filter((editor) => editor.movable).length;
+  const blockedEditors = dirtyEditors.filter((editor) => !editor.movable);
+  // Move is offered when there is somewhere to go and something to carry; it
+  // stays disabled while an editor would otherwise be discarded silently.
+  const showMove = canMove && (count > 0 || movableCount > 0);
+  const moveBlocked = blockedEditors.length > 0 || recording !== undefined;
+  // With nowhere to move to, saving the editors is the safe primary (#9148).
+  const showSaveAll = !showMove && dirtyCount > 0;
+  const otherTabs = request.otherTabs ?? [];
+  // Movable form editors whose typed secrets stay behind (#4500).
+  const secretEditors = dirtyEditors.filter(
+    (editor) => editor.movable && (editor.clearedSecrets?.length ?? 0) > 0
+  );
 
   const answerQuit = async (answer: () => Promise<void>) => {
     try {
@@ -144,26 +162,13 @@ export function CloseWindowDecisionDialog() {
     await destroyWindowSafely(getCurrentWindow());
   };
 
-  const count = request.sessions.length;
-  // Connections still starting (#5112) are listed apart from the live sessions.
-  const startingCount = request.sessions.filter((session) => session.starting).length;
-  const liveCount = count - startingCount;
-  // Running programs apart from idle prompts, as a tab or group close counts them (#6805).
-  const activitySentence = windowCloseActivitySentence(request.sessions);
-  const dirtyEditors = request.dirtyEditors ?? [];
-  const dirtyCount = dirtyEditors.length;
-  const { recording } = request;
-  const movableCount = dirtyEditors.filter((editor) => editor.movable).length;
-  const blockedEditors = dirtyEditors.filter((editor) => !editor.movable);
-  // Move is offered when there is somewhere to go and something to carry; it
-  // stays disabled while an editor would otherwise be discarded silently.
-  const showMove = canMove && (count > 0 || movableCount > 0);
-  const moveBlocked = blockedEditors.length > 0 || recording !== undefined;
-  const otherTabs = request.otherTabs ?? [];
-  // Movable form editors whose typed secrets stay behind (#4500).
-  const secretEditors = dirtyEditors.filter(
-    (editor) => editor.movable && (editor.clearedSecrets?.length ?? 0) > 0
-  );
+  /** Save every unsaved editor, then close or quit; a failed save stops it. */
+  const handleSaveAll = async () => {
+    if (!(await saves.saveAll(dirtyEditors.map((editor) => editor.tabId)))) {
+      throw new SavesIncompleteError();
+    }
+    await handleEnd();
+  };
 
   const handleMove = async () => {
     if (!selected || moveBlocked) return;
@@ -234,18 +239,14 @@ export function CloseWindowDecisionDialog() {
     others.length === 1 && selected ? `Move tabs to ${windowDisplayName(selected)}` : "Move tabs";
   const destination = selected ? windowDisplayName(selected) : "";
 
-  // The rows follow the focused or hovered button: Move by default (Enter
-  // moves), the close outcome while the destructive button is focused or
-  // hovered, and always when there is nowhere to move to.
-  const rowAction: RowAction = !showMove
+  // The rows follow the focused or hovered button: Move by default (it starts
+  // focused), the close outcome while the red button is focused or hovered,
+  // and always when there is nowhere to move to.
+  const rowAction: CloseLossAction = !showMove
     ? "close"
-    : preview?.request === request
-      ? preview.action
+    : preview === "alternate"
+      ? "close"
       : "move";
-  const previewAction = (action: RowAction) => setPreview({ request, action });
-  /** On mouse leave, the rows go back to the focused button's outcome. */
-  const previewFocused = () =>
-    previewAction(document.activeElement === endRef.current ? "close" : "move");
   // Sessions the destructive button ends: every non-persistent one and every
   // connection still starting. Persistent ones only detach (#6474).
   const endedCount = request.sessions.filter(
@@ -253,17 +254,39 @@ export function CloseWindowDecisionDialog() {
   ).length;
   // The destructive button names everything it destroys (#6889): the sessions
   // it ends and the unsaved editors it discards.
-  const endLabel = windowCloseEndLabel(request.mode ?? "close", endedCount, dirtyCount);
+  // Beside "Save all and …" it leads with the plain verb, so the row fits (#9151).
+  const endLabel = windowCloseEndLabel(
+    request.mode ?? "close",
+    endedCount,
+    dirtyCount,
+    showSaveAll
+  );
+  const servicesOnly = count === 0 && dirtyCount === 0 && services.length > 0;
+  const endIcon =
+    recording || (endedCount === 0 && dirtyCount > 0) ? (
+      <Trash2 className="li" aria-hidden="true" />
+    ) : (
+      <Power className="li" aria-hidden="true" />
+    );
+  const endText = recording
+    ? `${words.verb} without saving`
+    : servicesOnly
+      ? `${words.verb} & stop services`
+      : (endLabel ??
+        (runs.length > 0
+          ? `${words.verb}${words.verb.includes(" and ") ? "," : " and"} stop ${automationCount(runs.length)}`
+          : isQuit
+            ? words.verb
+            : "Close window"));
+  const primary = showMove ? "move" : showSaveAll ? "saveAll" : null;
+  const hasLoss = count > 0 || dirtyCount > 0 || recording !== undefined || runs.length > 0;
 
   return (
-    <Modal
+    <ConfirmDialog
       open
-      onOpenChange={(isOpen) => {
-        if (!isOpen) void handleCancel();
-      }}
       title={words.title}
       description={
-        count === 0 && dirtyCount === 0 && services.length > 0
+        servicesOnly
           ? `What ${words.doing} does to the services.`
           : count > 0
             ? `What ${words.doing} does to this window's live sessions.`
@@ -271,73 +294,52 @@ export function CloseWindowDecisionDialog() {
                 isQuit ? words.doing : "closing it"
               } would discard.`
       }
-      moreBelowRows=".close-window-decision__row, .oc-row"
+      // Cancel, the red close and the primary on one row (#9151).
+      size="lg"
+      moreBelowRows=".close-loss__row, .oc-row"
       data-testid="close-window-decision-dialog"
-      initialFocusRef={showMove && !moveBlocked ? moveRef : undefined}
-      footer={
-        <>
-          <Button
-            variant="secondary"
-            onClick={handleCancel}
-            data-testid="close-window-decision-cancel"
-          >
-            Cancel
-          </Button>
-          <Button
-            ref={endRef}
-            variant="danger"
-            onClick={handleEnd}
-            onFocus={() => previewAction("close")}
-            onMouseEnter={() => previewAction("close")}
-            onMouseLeave={previewFocused}
-            data-testid="close-window-decision-end"
-          >
-            {recording ? (
-              <>
-                <Trash2 className="li close-window-decision__button-icon" aria-hidden="true" />{" "}
-                {words.verb} without saving
-              </>
-            ) : count === 0 && dirtyCount === 0 && services.length > 0 ? (
-              <>
-                <Power className="li close-window-decision__button-icon" aria-hidden="true" />{" "}
-                {words.verb} &amp; stop services
-              </>
-            ) : endedCount > 0 ? (
-              <>
-                <Power className="li close-window-decision__button-icon" aria-hidden="true" />{" "}
-                {endLabel}
-              </>
-            ) : (
-              <>
-                {dirtyCount > 0 ? (
-                  <Trash2 className="li close-window-decision__button-icon" aria-hidden="true" />
-                ) : (
-                  <Power className="li close-window-decision__button-icon" aria-hidden="true" />
-                )}{" "}
-                {endLabel ??
-                  (runs.length > 0
-                    ? `${words.verb}${words.verb.includes(" and ") ? "," : " and"} stop ${automationCount(runs.length)}`
-                    : isQuit
-                      ? words.verb
-                      : "Close window")}
-              </>
-            )}
-          </Button>
-          {showMove && (
-            <Button
-              ref={moveRef}
-              variant="primary"
-              onClick={handleMove}
-              disabled={moveBlocked}
-              onFocus={() => previewAction("move")}
-              onMouseEnter={() => previewAction("move")}
-              onMouseLeave={previewFocused}
-              data-testid="close-window-decision-move"
-            >
-              <ArrowRight className="li" aria-hidden="true" /> {moveLabel}
-            </Button>
-          )}
-        </>
+      testIdBase="close-window-decision"
+      onCancel={() => void handleCancel()}
+      // Enter takes the safe primary only; the red close needs a click.
+      confirmOnEnter={primary !== null && !(primary === "move" && moveBlocked)}
+      initialFocus={primary === "move" && !moveBlocked ? "confirm" : "cancel"}
+      onActionPreview={setPreview}
+      confirmErrorToast={primary !== "saveAll"}
+      {...(primary === "move"
+        ? {
+            confirmLabel: moveLabel,
+            confirmVariant: "primary" as const,
+            confirmIcon: <ArrowRight className="li" aria-hidden="true" />,
+            confirmTestId: moveTestId,
+            confirmDisabled: moveBlocked,
+            onConfirm: handleMove,
+          }
+        : primary === "saveAll"
+          ? {
+              confirmLabel: saveAllLabel(words.short.toLowerCase()),
+              confirmVariant: "primary" as const,
+              confirmIcon: <Save className="li" aria-hidden="true" />,
+              confirmTestId: saveAllTestId,
+              confirmDisabled: saves.busy,
+              onConfirm: handleSaveAll,
+            }
+          : {
+              confirmLabel: endText,
+              confirmVariant: "danger" as const,
+              confirmIcon: endIcon,
+              confirmTestId: endTestId,
+              onConfirm: handleEnd,
+            })}
+      alternateAction={
+        primary
+          ? {
+              label: endText,
+              variant: "danger",
+              icon: endIcon,
+              onClick: handleEnd,
+              testId: endTestId,
+            }
+          : undefined
       }
     >
       <div className="close-window-decision__lead">
@@ -346,48 +348,11 @@ export function CloseWindowDecisionDialog() {
           aria-hidden="true"
         />
         <div className="close-window-decision__lead-lines">
-          {count > 0 && (
-            <p data-testid="close-window-decision-lead-sessions">
-              This window owns {sessionCountPhrase(liveCount, startingCount)}.
-            </p>
-          )}
-          {activitySentence && (
-            <p data-testid="close-window-decision-lead-activity">{activitySentence}</p>
-          )}
-          {count > 0 && showMove && (
-            <p data-testid="close-window-decision-lead-move">
-              {moveSentence(liveCount, startingCount)}
-            </p>
-          )}
-          {count > 0 && (
-            <p data-testid="close-window-decision-lead-close">
-              {windowCloseOutcomeSentence(
-                request.sessions,
-                showMove ? 0 : runs.length,
-                request.mode ?? "close"
-              )}
-            </p>
-          )}
-          {dirtyCount > 0 && (
-            <p data-testid="close-window-decision-lead-editors">
-              {showMove ? (
-                <>
-                  {dirtyCount} unsaved editor{dirtyCount === 1 ? "" : "s"}: moving keeps{" "}
-                  {dirtyCount === 1 ? "it" : "them"}, closing discards{" "}
-                  {dirtyCount === 1 ? "it" : "them"}.
-                </>
-              ) : (
-                <>
-                  {dirtyCount} unsaved editor{dirtyCount === 1 ? "" : "s"} will be discarded.
-                </>
-              )}
-            </p>
-          )}
-          {recording && <p>The recording is not saved and will be lost.</p>}
-          {runs.length > 0 && (count === 0 || showMove) && (
-            <p>
-              {automationCount(runs.length)} will be stopped
-              {showMove ? ", also when the tabs move" : ""}.
+          {hasLoss && (
+            <p data-testid="close-window-decision-lead">
+              {showMove
+                ? `Move the tabs to keep everything, or ${isQuit ? words.verb.toLowerCase() : "close the window"} and lose what's marked below.`
+                : `${capitalized(words.doing)} loses what's marked below.`}
             </p>
           )}
           {services.length > 0 && (
@@ -434,157 +399,112 @@ export function CloseWindowDecisionDialog() {
         </div>
       )}
 
-      <div className="close-window-decision__rows">
-        {(count > 0 || dirtyCount > 0) && (
-          <p
-            className="close-window-decision__rows-caption"
-            data-testid="close-window-decision-rows-caption"
-            aria-live="polite"
-          >
-            {rowAction === "move"
-              ? `If you move the tabs to ${destination}:`
-              : isQuit
-                ? `If you ${words.verb.toLowerCase()}:`
-                : "If you close the window:"}
-          </p>
-        )}
-        {request.sessions.map((session) => (
-          <SessionRow
-            key={session.tabId}
-            session={session}
-            action={rowAction}
-            destination={destination}
-          />
-        ))}
-        {recording && (
-          <div className="close-window-decision__row" data-testid="close-window-decision-recording">
-            <CircleDot className="li close-window-decision__row-icon" aria-hidden="true" />
-            <span className="close-window-decision__row-name close-window-decision__row-name--wrap">
-              Recording in <BreakableToken text={recording.tabTitle} />
-            </span>
-            <span className="close-window-decision__pill close-window-decision__pill--terminate">
-              <Trash2 className="li" aria-hidden="true" /> Will be lost
-            </span>
+      <CloseLossList
+        caption={
+          rowAction === "move"
+            ? `If you move the tabs to ${destination}:`
+            : isQuit
+              ? `If you ${words.verb.toLowerCase()}:`
+              : "If you close the window:"
+        }
+        sessions={request.sessions}
+        editors={dirtyEditors}
+        action={rowAction}
+        destination={destination}
+        saves={saves}
+        offerSaveAll={primary !== "saveAll"}
+        blockedEditor={(editor) => (
+          <>
+            <CloseLossPill
+              tone="lose"
+              icon={<BLOCKED_GLYPH className="li" aria-hidden="true" />}
+              testId="close-window-decision-outcome-blocked"
+            >
+              Can&apos;t be moved
+            </CloseLossPill>
             <Button
               variant="secondary"
               size="xs"
-              onClick={() => void handleSaveRecording()}
-              data-testid="close-window-decision-save-recording"
+              onClick={() => handleReviewEditor(editor)}
+              data-testid="close-window-decision-review-editor"
             >
-              Save recording…
+              Save or discard…
             </Button>
-          </div>
+            <Button
+              variant="danger"
+              size="xs"
+              onClick={() => void handleDiscardEditor(editor)}
+              data-testid="close-window-decision-discard-editor"
+            >
+              Discard changes
+            </Button>
+          </>
+        )}
+      >
+        {recording && (
+          <CloseLossRow
+            data-testid="close-window-decision-recording"
+            icon={<CircleDot className="li" aria-hidden="true" />}
+            name={
+              <>
+                Recording in <BreakableToken text={recording.tabTitle} />
+              </>
+            }
+            wrapName
+            outcome={
+              <CloseLossPill tone="lose" icon={<Trash2 className="li" aria-hidden="true" />}>
+                Will be lost
+              </CloseLossPill>
+            }
+            actions={
+              <Button
+                variant="secondary"
+                size="xs"
+                onClick={() => void handleSaveRecording()}
+                data-testid="close-window-decision-save-recording"
+              >
+                Save recording…
+              </Button>
+            }
+          />
         )}
         {runs.map((run) => (
-          <div
+          <CloseLossRow
             key={run.key}
-            className="close-window-decision__row"
             data-testid={`close-window-decision-run-${run.key}`}
-          >
-            <MEANING_ICONS.automation
-              className="li close-window-decision__row-icon"
-              aria-hidden="true"
-            />
-            <span className="close-window-decision__row-name close-window-decision__row-name--wrap">
-              <BreakableToken text={`“${run.name}”`} />{" "}
-              {run.waiting ? "waits for you" : "is running"} in{" "}
-              <BreakableToken text={run.tabTitle} />
-            </span>
-            <span className="close-window-decision__pill close-window-decision__pill--terminate">
-              <MEANING_ICONS.stop className="li" aria-hidden="true" /> Will be stopped
-            </span>
-          </div>
+            icon={<MEANING_ICONS.automation className="li" aria-hidden="true" />}
+            name={
+              <>
+                <BreakableToken text={`“${run.name}”`} />{" "}
+                {run.waiting ? "waits for you" : "is running"} in{" "}
+                <BreakableToken text={run.tabTitle} />
+              </>
+            }
+            wrapName
+            outcome={
+              <CloseLossPill
+                tone="lose"
+                icon={<MEANING_ICONS.stop className="li" aria-hidden="true" />}
+              >
+                Will be stopped
+              </CloseLossPill>
+            }
+          />
         ))}
         {services.length > 0 && <QuitServiceRows services={services} />}
-        {dirtyEditors.map((editor) => (
-          <div
-            key={editor.tabId}
-            className="close-window-decision__row"
-            data-testid="close-window-decision-dirty-row"
-          >
-            <FileWarning className="li close-window-decision__row-icon" aria-hidden="true" />
-            <span className="close-window-decision__row-name">
-              <CutName text={editor.title} tooltip />
-            </span>
-            <span className="close-window-decision__row-type">editor</span>
-            {rowAction === "close" ? (
-              <span
-                className="close-window-decision__pill close-window-decision__pill--terminate"
-                data-testid="close-window-decision-outcome-discard"
-              >
-                <Trash2 className="li" aria-hidden="true" /> Unsaved — discarded
-              </span>
-            ) : editor.movable ? (
-              <span
-                className="close-window-decision__pill close-window-decision__pill--detach"
-                data-testid="close-window-decision-outcome-move"
-              >
-                <ArrowRight className="li" aria-hidden="true" /> Unsaved — moves with tabs
-              </span>
-            ) : (
-              <>
-                <span
-                  className="close-window-decision__pill close-window-decision__pill--terminate"
-                  data-testid="close-window-decision-outcome-blocked"
-                >
-                  <BLOCKED_GLYPH className="li" aria-hidden="true" /> Can&apos;t be moved
-                </span>
-                <Button
-                  variant="secondary"
-                  size="xs"
-                  onClick={() => handleReviewEditor(editor)}
-                  data-testid="close-window-decision-review-editor"
-                >
-                  Save or discard…
-                </Button>
-                <Button
-                  variant="danger"
-                  size="xs"
-                  onClick={() => void handleDiscardEditor(editor)}
-                  data-testid="close-window-decision-discard-editor"
-                >
-                  Discard changes
-                </Button>
-              </>
-            )}
-          </div>
-        ))}
-      </div>
-    </Modal>
+      </CloseLossList>
+    </ConfirmDialog>
   );
 }
 
-/** Which button's outcome the rows show (#6474). */
-type RowAction = "move" | "close";
-
-/** What moving does to the sessions: they move, a connection still starting ends (#5112). */
-function moveSentence(liveCount: number, startingCount: number): string {
-  if (startingCount === 0) return `Moving the tabs keeps ${liveCount === 1 ? "it" : "them"}.`;
-  const starting = startingCount === 1 ? "the one still starting" : "the ones still starting";
-  if (liveCount === 0) return `Moving the tabs ends ${startingCount === 1 ? "it" : "them"}.`;
-  return `Moving the tabs keeps the open ${liveCount === 1 ? "session" : "sessions"} and ends ${starting}.`;
+/** `Closing`, `Quitting`, `Restarting`. */
+function capitalized(text: string): string {
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 }
 
 /** `1 automation` / `2 automations`. */
 function automationCount(count: number): string {
   return `${count} automation${count === 1 ? "" : "s"}`;
-}
-
-/**
- * `2 open sessions`, `1 connection that is still starting`, or both joined:
- * what the window owns, for the lead sentence (#5112).
- */
-function sessionCountPhrase(liveCount: number, startingCount: number): string {
-  const parts: string[] = [];
-  if (liveCount > 0) parts.push(`${liveCount} open session${liveCount === 1 ? "" : "s"}`);
-  if (startingCount > 0) {
-    parts.push(
-      startingCount === 1
-        ? "1 connection that is still starting"
-        : `${startingCount} connections that are still starting`
-    );
-  }
-  return joinWords(parts);
 }
 
 /** `"A"`, `"A" and "B"`, `"A", "B" and "C"`: quoted tab titles for prose. */
@@ -668,79 +588,4 @@ function locateTab(tabId: string): { groupId: string; panelId: string } | null {
     }
   }
   return null;
-}
-
-/**
- * One per-session row: icon, name, connection type, and the outcome pill of
- * the action the user is about to take (#6474): it moves to `destination`, or
- * closing detaches or ends it. A connection still starting (#5112) says so: it
- * is ended either way, and closed at once if it finishes starting afterwards.
- */
-function SessionRow({
-  session,
-  action,
-  destination,
-}: {
-  session: WindowCloseSessionRow;
-  action: RowAction;
-  destination: string;
-}) {
-  // Under Close, the pill says what ends (`Ends — running "make"`), so the
-  // activity is not repeated beside the type (#6889).
-  const closing = action === "close" && !session.starting;
-  const activity = closing ? null : windowCloseActivityLabel(session);
-  return (
-    <div className="close-window-decision__row" data-testid="close-window-decision-row">
-      <ConnectionTypeIcon
-        type={session.connectionType}
-        className="li close-window-decision__row-icon"
-        aria-hidden
-      />
-      <span className="close-window-decision__row-name">
-        <CutName text={session.title} tooltip />
-      </span>
-      <span className="close-window-decision__row-type">
-        {session.connectionType}
-        {activity && (
-          <span
-            className={`close-window-decision__row-activity close-window-decision__row-activity--${session.activity?.state}`}
-            data-testid="close-window-decision-row-activity"
-          >
-            {" · "}
-            {activity}
-          </span>
-        )}
-      </span>
-      {session.starting ? (
-        <span
-          className="close-window-decision__pill close-window-decision__pill--terminate"
-          data-testid="close-window-decision-outcome-starting"
-        >
-          <LoaderCircle className="li" aria-hidden="true" /> Still starting — will be ended
-        </span>
-      ) : action === "move" ? (
-        <span
-          className="close-window-decision__pill close-window-decision__pill--detach"
-          data-testid="close-window-decision-outcome-move"
-        >
-          <ArrowRight className="li" aria-hidden="true" /> Moves to {destination}
-        </span>
-      ) : session.outcome === "detach" ? (
-        <span
-          className="close-window-decision__pill close-window-decision__pill--detach"
-          data-testid="close-window-decision-outcome-detach"
-        >
-          <MEANING_ICONS.keepsRunning className="li" aria-hidden="true" />{" "}
-          {windowCloseRowOutcome(session)}
-        </span>
-      ) : (
-        <span
-          className="close-window-decision__pill close-window-decision__pill--terminate"
-          data-testid="close-window-decision-outcome-terminate"
-        >
-          <Power className="li" aria-hidden="true" /> {windowCloseRowOutcome(session)}
-        </span>
-      )}
-    </div>
-  );
 }

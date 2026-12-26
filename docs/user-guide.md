@@ -533,11 +533,29 @@ menu, with **Restore panel** in place of **Maximize panel**.
   termiHub asks first. The dialog leads with **Merge into … panel** (for example **Merge into
   left panel**), which keeps every session; **Close and end N sessions** is the second choice.
   Only **Never** in **Ask before closing a live session** closes the panel without asking.
+  The dialog lists what closing loses; see [What a close loses](#what-a-close-loses).
 - Closing a panel's last tab, or moving it to another panel, removes the panel too.
 - When a panel goes away, the neighbouring panel takes all of its space: the panel before it (to
   its left or above), or the one after it if it was first. That is the panel **Merge panels** and
   the dialog name. The other panels keep their size. If the closed panel had focus, focus moves to
   that neighbour.
+
+### What a close loses
+
+Every close that takes several tabs at once asks with the same list: closing a panel, a group or
+the other groups, **Close others**, **Close tabs to the right** and **Close all** in the tab menu,
+launching a workspace, closing a window and quitting termiHub (also restarting it for an update
+or a restore). The list has one row per session that ends or keeps running in the background, and
+one row per editor with unsaved changes, each with what happens to it.
+
+- **Save** on an editor's row saves it, as its own **Save** does, and the row leaves the list.
+  When the save cannot write (the disk refused it, a required field is empty, a new file's
+  **Save As** was cancelled), the row stays and says why.
+- **Save all and close** (**Save all and quit**, **Save all and launch**) saves every listed
+  editor first and closes only when all of them saved. If one does not save, nothing closes and
+  the dialog stays open.
+- When the dialog offers to keep everything instead (**Merge into …**, **Move tabs to …**), that
+  button stays the main one and **Save all** sits above the list.
 
 ### An empty panel
 
@@ -576,6 +594,7 @@ sessions in a hidden group keep running, so switching groups never disconnects a
   every session; **Close and end N sessions** is the second choice. **Close other groups** asks
   once for all the groups it closes, and its **Move tabs to "…"** gathers their tabs into the
   group you kept. Only **Never** in **Ask before closing a live session** closes without asking.
+  Unsaved editors can be saved from the dialog ([What a close loses](#what-a-close-loses)).
 
 ## Multiple Windows
 
@@ -617,7 +636,9 @@ running: nothing reconnects, and the scrollback comes along.
   (such as sessions on a remote agent) keep running, the others end. **Move tabs** moves
   everything to another window and closes the empty one, closing ends the listed sessions, and
   **Cancel** keeps the window. Unsaved editors move with their changes; typed passwords and
-  passphrases never move to another window. A window with nothing to lose closes at once.
+  passphrases never move to another window. Each unsaved editor can also be saved from its row,
+  and with no other window to move to, **Save all and close** saves them all before closing (see
+  [What a close loses](#what-a-close-loses)). A window with nothing to lose closes at once.
 - **Quitting** termiHub asks the same question for every window that would lose something.
 - **Taken over**: only one window, or one termiHub, controls a session at a time. When another
   one takes it over, the tab says so in a strip above the session ("Input and resize are paused
@@ -722,8 +743,9 @@ Open the **Workspaces** view in the Activity Bar.
   option.
 - **Double-click** a workspace (or right-click → **Launch**) to open it. Launching replaces the
   open tabs; if that would end live sessions or discard unsaved changes, termiHub asks first,
-  names what would be lost, and offers **Save layout first…** to keep the current layout as a
-  workspace before launching. Right-click also offers Edit, Duplicate and Delete.
+  lists what would be lost ([What a close loses](#what-a-close-loses)), offers **Save all and
+  launch** when editors hold unsaved changes, and **Save layout first…** to keep the current
+  layout as a workspace before launching. Right-click also offers Edit, Duplicate and Delete.
 - **Import and export** workspaces as JSON files under **Settings → Import & migration →
   Import / export workspaces**; **Import or export…** in the toolbar's **⋯** menu opens it.
   **Export workspaces…** lists every workspace, all ticked; untick the ones to leave out.

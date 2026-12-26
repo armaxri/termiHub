@@ -273,9 +273,9 @@ describe("app quit request (#4296)", () => {
       expect(q("close-window-decision-dialog").textContent).toContain(
         "Restore and restart termiHub?"
       );
-      expect(q("close-window-decision-end").textContent).toContain(
-        "Restore and restart, discard 1 editor"
-      );
+      // Beside "Save all and restart" the red button leads with the plain verb (#9151).
+      expect(q("close-window-decision-end").textContent).toContain("Restart and discard 1 editor");
+      expect(q("close-window-decision-save-all").textContent).toBe("Save all and restart");
       await act(async () => {
         q("close-window-decision-end").click();
       });

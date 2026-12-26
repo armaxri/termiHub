@@ -104,10 +104,10 @@ describe("closing a tab group offers moving its tabs (#8363)", () => {
       mergeInto: { tabGroupId: main, name: "Main" },
     });
     const dialog = q("confirm-session-close-dialog");
-    expect(dialog?.textContent).toContain("Closing group “Staging” will end 2 live sessions.");
     expect(dialog?.textContent).toContain(
-      "Moving the tabs into “Main” instead keeps every session."
+      "Move the tabs into “Main” to keep everything, or close and lose what's marked below."
     );
+    expect(dialog?.textContent).toContain("If you close group “Staging”:");
     expect(q("confirm-dialog-confirm")?.textContent).toContain("Move tabs to “Main”");
     expect(q("confirm-dialog-alternate")?.textContent).toContain("Close and end 2 sessions");
     // Move or close is the choice; the opt-out would hide it, as for a panel.
@@ -182,8 +182,9 @@ describe("Close other groups asks once for all of them (#8382)", () => {
     });
     const dialog = q("confirm-session-close-dialog");
     expect(dialog?.textContent).toContain("Close 2 other groups?");
+    expect(dialog?.textContent).toContain("If you close groups “Main” and “Prod”:");
     expect(dialog?.textContent).toContain(
-      "Closing groups “Main” and “Prod” will end 2 live sessions. Moving the tabs into “Staging” instead keeps every session."
+      "Move the tabs into “Staging” to keep everything, or close and lose what's marked below."
     );
     expect(q("confirm-dialog-confirm")?.textContent).toContain("Move tabs to “Staging”");
     expect(q("confirm-dialog-alternate")?.textContent).toContain("Close and end 2 sessions");

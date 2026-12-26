@@ -3,15 +3,16 @@
  * closes every open tab, so each live session ends and each unsaved editor is
  * discarded. It assesses every tab through the same bulk-close assessment a
  * tab group close uses ({@link assessTabsLoss}), so the two cannot drift
- * apart, and names the unsaved editors for the dialog. A later "close
- * workspace" action (#8543) replaces the layout the same way and reuses it.
+ * apart, and lists the sessions and unsaved editors for the shared loss list
+ * (#9148). A later "close workspace" action (#8543) replaces the layout the
+ * same way and reuses it.
  *
  * It takes the store state from its caller instead of importing the root
  * store, so the layout-persistence slice can call it (#2881).
  */
-import { assessTabsLoss, lossParts, type BulkCloseMaps } from "@/utils/bulkCloseLoss";
-import { dirtyEditorTabs } from "@/utils/tabLiveSession";
+import { assessTabsLoss, endedSessionRow, type BulkCloseMaps } from "@/utils/bulkCloseLoss";
 import type { TerminalTab } from "@/types/terminal";
+import type { CloseLossRows } from "@/types/window";
 
 /** What replacing the layout would lose: live sessions and unsaved editors. */
 export interface LayoutLoss {
@@ -19,8 +20,8 @@ export interface LayoutLoss {
   liveCount: number;
   /** Of {@link LayoutLoss.liveCount}, those known to run a program. */
   runningCount: number;
-  /** Titles of the editor tabs holding unsaved changes, in tab order. */
-  dirtyNames: string[];
+  /** The sessions that end and the editors discarded, row by row (#9148). */
+  rows: CloseLossRows;
 }
 
 /**
@@ -36,17 +37,12 @@ export function assessLayoutReplace(tabs: TerminalTab[], maps: BulkCloseMaps): L
   // too, though a tab close does not count it as a terminal session.
   const otherSessions = tabs.filter(
     (tab) => tab.contentType !== "terminal" && tab.sessionId && !tab.persistentConnectionId
-  ).length;
-  const liveCount = assessed.liveCount + otherSessions;
-  const dirtyNames = dirtyEditorTabs(tabs, maps.editorDirtyTabs).map((tab) => tab.title);
-  if (liveCount === 0 && dirtyNames.length === 0) return null;
-  return { liveCount, runningCount: assessed.runningCount, dirtyNames };
-}
-
-/**
- * The losses as phrases for the confirm's body: "stop 1 running program",
- * "end 2 live sessions", "discard unsaved changes in “notes.md”".
- */
-export function layoutLossParts(loss: LayoutLoss): string[] {
-  return lossParts(loss.liveCount, loss.dirtyNames.length, loss.runningCount, loss.dirtyNames);
+  );
+  const liveCount = assessed.liveCount + otherSessions.length;
+  if (liveCount === 0 && assessed.dirtyCount === 0) return null;
+  const rows: CloseLossRows = {
+    sessions: [...assessed.rows.sessions, ...otherSessions.map((tab) => endedSessionRow(tab))],
+    editors: assessed.rows.editors,
+  };
+  return { liveCount, runningCount: assessed.runningCount, rows };
 }

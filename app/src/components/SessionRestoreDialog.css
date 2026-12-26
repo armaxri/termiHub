@@ -8,7 +8,7 @@
 }
 
 /* A tab that reattaches to a background session (#7081): the quit dialog's
-   "Keeps in background" pill (.close-window-decision__pill--detach). */
+   "Keeps in background" pill (.close-loss__pill--keep). */
 .session-restore__tab-background {
   flex: 0 0 auto;
   display: inline-flex;

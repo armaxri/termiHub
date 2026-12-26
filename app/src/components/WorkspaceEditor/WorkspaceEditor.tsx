@@ -2,6 +2,8 @@ import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { ITEM_DESCRIPTION_MAX_LENGTH, normalizeItemDescription } from "@/utils/itemDescription";
 import { Pencil, Plus, X } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
+import { useEditorSave } from "@/hooks/useEditorSave";
+import { EDITOR_SAVE_UNAVAILABLE, SAVE_NEEDS_FIELDS } from "@/utils/editorSave";
 import { useLayoutRenderTree } from "@/store/layoutSelectors";
 import { WorkspaceEditorMeta } from "@/types/terminal";
 import {
@@ -402,6 +404,16 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
       tabId,
     ]
   );
+
+  // The bulk close dialogs save this editor as its own "Save and close" does
+  // (#9148): the plain save, which closes the tab once written. Replacing a
+  // workspace that never loaded asks first, so that one is left to the editor.
+  useEditorSave(tabId, async () => {
+    if (!canSave) return { saved: false, reason: SAVE_NEEDS_FIELDS };
+    if (unloadedExisting) return { saved: false, reason: EDITOR_SAVE_UNAVAILABLE };
+    await handleSave();
+    return { saved: true };
+  });
 
   // Save from the form: a carried draft over a workspace that never loaded
   // asks before it replaces the stored one (#8958).

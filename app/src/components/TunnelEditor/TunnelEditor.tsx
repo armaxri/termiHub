@@ -43,6 +43,8 @@ import {
   startModeNote,
 } from "@/components/ServiceEditor/ServiceEditorShell";
 import { useEditorTab } from "@/components/ServiceEditor/useEditorTab";
+import { useEditorSave } from "@/hooks/useEditorSave";
+import { SAVE_NEEDS_FIELDS } from "@/utils/editorSave";
 import { WhoCanOpen } from "@/components/ServiceEditor/WhoCanOpen";
 import {
   freePort,
@@ -468,6 +470,13 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
       throw err instanceof Error ? err : new Error("Failed to save tunnel");
     }
   };
+  // The bulk close dialogs save this editor as its own "Save and close" does
+  // (#9148): the plain save, which closes the tab once written.
+  useEditorSave(tabId, async () => {
+    if (!canSave) return { saved: false, reason: SAVE_NEEDS_FIELDS };
+    await store(false);
+    return { saved: true };
+  });
 
   const sshOptions = sshConnections.map((c) =>
     ambiguousIds.has(c.id)

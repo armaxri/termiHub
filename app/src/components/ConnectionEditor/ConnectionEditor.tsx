@@ -2,6 +2,8 @@ import { toastingSaveFailure } from "@/utils/credentialSaveFailure";
 import { toastConnectCanceledNotice } from "@/utils/connectCanceledToast";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { t } from "@/i18n/catalog";
+import { useEditorSave } from "@/hooks/useEditorSave";
+import { SAVE_FAILED, SAVE_NEEDS_FIELDS } from "@/utils/editorSave";
 import { useConnectAgent } from "@/hooks/useConnectAgent";
 import { useElementWidth } from "@/hooks/useElementWidth";
 import { useState, useCallback, useEffect, useRef, useMemo, useId } from "react";
@@ -1572,6 +1574,13 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       closeThisTab();
     }
   }, [handleSaveOnly, closeThisTab]);
+
+  // The bulk close dialogs save this editor as its own "Save and close" does
+  // (#9148). A form that cannot save yet says so instead of leaving the dialog.
+  useEditorSave(tabId, async () => {
+    if (!canSave) return { saved: false, reason: SAVE_NEEDS_FIELDS };
+    return (await handleSaveOnly()) ? { saved: true } : { saved: false, reason: SAVE_FAILED };
+  });
 
   /**
    * "Save and add tunnel" in a new SSH connection's tunnels section (#8888):

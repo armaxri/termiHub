@@ -1,9 +1,12 @@
 import { useState } from "react";
 import { ConfirmDialog } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
-import { joinWords, quoteName } from "@/utils/joinWords";
-import { layoutLossParts, type LayoutLoss } from "@/utils/layoutReplaceGuard";
+import { quoteName } from "@/utils/joinWords";
+import type { LayoutLoss } from "@/utils/layoutReplaceGuard";
 import type { PendingWorkspaceLaunch } from "@/store/slices/layoutPersistenceSlice";
+import { CloseLossList } from "@/components/Terminal/CloseLossList";
+import { useCloseLossSaves } from "@/components/Terminal/useCloseLossSaves";
+import { SavesIncompleteError, saveAllLabel } from "@/components/Terminal/closeLossSaveAll";
 import { useSaveCurrentWorkspace } from "./useSaveCurrentWorkspace";
 
 /**
@@ -14,11 +17,12 @@ import { useSaveCurrentWorkspace } from "./useSaveCurrentWorkspace";
  * `--workspace` all call — so no launch path can skip it. Renders nothing when
  * no launch is pending.
  *
- * Like the group-close confirm, the body names what is lost: "Launching
- * “sshtest” replaces your current layout. It will end 2 live sessions and
- * discard unsaved changes in “notes.md”." Besides Launch and Cancel,
- * "Save layout first…" opens the shared save-workspace flow and launches once
- * the layout is saved; cancelling the save comes back here.
+ * Like every close dialog, it lists what is lost in the shared loss list
+ * (#9148): each session that ends and each unsaved editor, with Save on the
+ * editor rows. With unsaved editors, "Save all and launch" saves them first and
+ * launches only once every save wrote. Besides Launch and Cancel, "Save layout
+ * first…" opens the shared save-workspace flow and launches once the layout is
+ * saved; cancelling the save comes back here.
  */
 export function ConfirmWorkspaceLaunchDialog() {
   const pending = useAppStore((s) => s.pendingWorkspaceLaunch);
@@ -34,6 +38,7 @@ interface LaunchConfirmProps {
 function LaunchConfirm({ pending }: LaunchConfirmProps) {
   const setPending = useAppStore((s) => s.setPendingWorkspaceLaunch);
   const launchWorkspace = useAppStore((s) => s.launchWorkspace);
+  const saves = useCloseLossSaves();
   // While the save flow is open, this confirm steps aside.
   const [saving, setSaving] = useState(false);
   const saveFlow = useSaveCurrentWorkspace({
@@ -47,9 +52,20 @@ function LaunchConfirm({ pending }: LaunchConfirmProps) {
     onCancel: () => setSaving(false),
   });
 
+  // A saved editor leaves the loss (#9148).
+  const editors = pending.loss.rows.editors.filter((editor) => !saves.saved.has(editor.tabId));
+
   const handleConfirm = () => {
     setPending(null);
     void launchWorkspace(pending.id);
+  };
+
+  /** Save every unsaved editor, then launch; a failed save launches nothing. */
+  const handleSaveAll = async () => {
+    if (!(await saves.saveAll(editors.map((editor) => editor.tabId)))) {
+      throw new SavesIncompleteError();
+    }
+    handleConfirm();
   };
 
   const handleSaveFirst = () => {
@@ -57,44 +73,55 @@ function LaunchConfirm({ pending }: LaunchConfirmProps) {
     saveFlow.openSaveDialog();
   };
 
+  const offerSaveAll = editors.length > 0;
+  const launchAction = { label: "Launch", variant: "danger" as const, onClick: handleConfirm };
+
   return (
     <>
       <ConfirmDialog
         open={!saving}
         variant="danger"
-        title={launchTitle(pending.loss)}
-        message={launchMessage(pending.name, pending.loss)}
-        confirmLabel="Launch"
-        confirmVariant="danger"
+        title={launchTitle(pending.loss, editors.length)}
+        message={`Launching ${quoteName(pending.name)} replaces your current layout and loses what's marked below.`}
+        // With unsaved editors, saving them is the safe primary and Launch the
+        // red choice beside it (#9148).
+        confirmLabel={offerSaveAll ? saveAllLabel("launch") : "Launch"}
+        confirmVariant={offerSaveAll ? "primary" : "danger"}
+        confirmErrorToast={!offerSaveAll}
+        confirmDisabled={offerSaveAll && saves.busy}
         // Save, Launch and Cancel do not fit one row of the default width.
         size="lg"
-        alternateAction={{ label: "Save layout first…", onClick: handleSaveFirst }}
+        secondaryActions={[
+          {
+            label: "Save layout first…",
+            onClick: handleSaveFirst,
+            testId: "confirm-launch-workspace-save-layout",
+          },
+        ]}
+        alternateAction={offerSaveAll ? launchAction : undefined}
         testIdBase="confirm-launch-workspace"
         data-testid="confirm-launch-workspace-dialog"
-        onConfirm={handleConfirm}
+        moreBelowRows=".close-loss__row"
+        onConfirm={offerSaveAll ? handleSaveAll : handleConfirm}
         onCancel={() => setPending(null)}
-      />
+      >
+        <CloseLossList
+          caption={`If you launch ${quoteName(pending.name)}:`}
+          sessions={pending.loss.rows.sessions}
+          editors={editors}
+          action="close"
+          saves={saves}
+          spaced
+        />
+      </ConfirmDialog>
       {saving && saveFlow.dialogs}
     </>
   );
 }
 
 /** The title: what kind of loss the launch brings. */
-function launchTitle(loss: LayoutLoss): string {
-  const dirty = loss.dirtyNames.length > 0;
-  if (loss.liveCount > 0 && dirty) return "End sessions and discard changes?";
-  if (dirty) return "Discard unsaved changes?";
+function launchTitle(loss: LayoutLoss, dirtyCount: number): string {
+  if (loss.liveCount > 0 && dirtyCount > 0) return "End sessions and discard changes?";
+  if (dirtyCount > 0) return "Discard unsaved changes?";
   return "Close live sessions?";
-}
-
-/**
- * The body, in the shared bulk-close wording (#8440): "Launching “sshtest”
- * replaces your current layout. It will stop 1 running program, end 1 other
- * live session and discard unsaved changes in “notes.md”."
- */
-function launchMessage(name: string, loss: LayoutLoss): string {
-  return (
-    `Launching ${quoteName(name)} replaces your current layout. ` +
-    `It will ${joinWords(layoutLossParts(loss))}.`
-  );
 }

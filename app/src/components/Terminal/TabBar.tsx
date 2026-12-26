@@ -28,7 +28,6 @@ import { useProjectedWorkflowRun } from "@/store/useProjectedWorkflowRun";
 import { tabHoldsSession } from "@/utils/tabLiveSession";
 import { routeDirtyTabClose } from "@/utils/tabCloseGuard";
 import { continueTabClose, requestTabClose } from "@/utils/tabCloseFlow";
-import { ConfirmDialog } from "@/components/ui";
 import { useAgentSetupStatus } from "@/store/agentSetupStatus";
 import { useTerminalRegistry } from "./TerminalRegistry";
 import { setupOutcomeMarkLabel, withSetupOutcome } from "./AgentSetupTabStrip";
@@ -40,6 +39,7 @@ import { usePinnedTabGroup } from "./usePinnedTabGroup";
 import { useTabActivityOf } from "./useTabActivity";
 import { useTerminalTabStatusMaps } from "./useTerminalTabStatusMaps";
 import { ColorPickerDialog } from "./ColorPickerDialog";
+import { UnsavedTabCloseDialog } from "./UnsavedTabCloseDialog";
 import { useTabInlineRename } from "./useTabInlineRename";
 import type { InlineRename } from "@/hooks/useInlineRename";
 import { rovingTabIndexFromKey, focusRovingTab } from "@/utils/rovingTablist";
@@ -610,21 +610,20 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
           if (colorPickerTabId) setTabColor(colorPickerTabId, color);
         }}
       />
-      <ConfirmDialog
-        confirmVariant="danger"
-        open={unsavedCloseTabId !== null}
-        title="Unsaved changes"
-        message="This tab has unsaved changes. Discard them and close the tab?"
-        confirmLabel="Discard changes"
-        cancelLabel="Cancel"
-        data-testid="unsaved-editor-close-dialog"
-        onConfirm={() => {
-          const tabId = unsavedCloseTabId;
-          setUnsavedCloseTabId(null);
-          if (tabId) finishCloseTab(tabId);
-        }}
-        onCancel={() => setUnsavedCloseTabId(null)}
-      />
+      {unsavedCloseTabId !== null && (
+        <UnsavedTabCloseDialog
+          key={unsavedCloseTabId}
+          tab={{
+            id: unsavedCloseTabId,
+            title: tabs.find((t) => t.id === unsavedCloseTabId)?.title ?? "This tab",
+          }}
+          onClose={(tabId) => {
+            setUnsavedCloseTabId(null);
+            finishCloseTab(tabId);
+          }}
+          onCancel={() => setUnsavedCloseTabId(null)}
+        />
+      )}
     </div>
   );
 }

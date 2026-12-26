@@ -54,6 +54,8 @@ export interface ConfirmAlternateAction {
   onClick: () => void | Promise<void>;
   /** Button variant (defaults to `"secondary"`). */
   variant?: ButtonVariant;
+  /** Optional leading icon inside the button, before its label. */
+  icon?: React.ReactNode;
   /** Disable the button. Prefer {@link ConfirmAlternateAction.disabledReason}, which says why. */
   disabled?: boolean;
   /**
@@ -69,7 +71,8 @@ export interface ConfirmAlternateAction {
    * `${testIdBase}-secondary-<index>`). Give the whole id as a literal string,
    * not a suffix: the static testid catalog and the system-test drift guard read
    * it from the call site, and a suffix joined at render time hides it (#8693).
-   * Its disabled-reason line is `${testId}-reason`. Ignored on `alternateAction`.
+   * Its disabled-reason line is `${testId}-reason`. On `alternateAction` it
+   * replaces `${testIdBase}-alternate`.
    */
   testId?: string;
 }
@@ -106,6 +109,9 @@ const OWN_ENTER_MEANING_SELECTOR = [
 function hasOwnEnterMeaning(target: HTMLElement | null): boolean {
   return Boolean(target?.closest?.(OWN_ENTER_MEANING_SELECTOR));
 }
+
+/** A footer action of a {@link ConfirmDialog}, for {@link ConfirmDialogProps.onActionPreview}. */
+export type ConfirmFooterAction = "cancel" | "alternate" | "confirm";
 
 /** Props for the shared {@link ConfirmDialog} primitive. */
 export interface ConfirmDialogProps {
@@ -147,7 +153,13 @@ export interface ConfirmDialogProps {
    */
   children?: React.ReactNode;
   /** Confirm button label (defaults to "Confirm"). */
-  confirmLabel?: string;
+  confirmLabel?: React.ReactNode;
+  /**
+   * Full test id of the confirm button, replacing `${testIdBase}-confirm`
+   * (e.g. the window close's `close-window-decision-move`, #9151). Give it as a
+   * literal string for the testid catalog (#8693).
+   */
+  confirmTestId?: string;
   /** Cancel button label (defaults to "Cancel"). */
   cancelLabel?: string;
   /**
@@ -168,6 +180,23 @@ export interface ConfirmDialogProps {
    * {@link ConfirmDialogProps.icon | icon}, which tints the title.
    */
   confirmIcon?: React.ReactNode;
+  /**
+   * Which button holds focus when the dialog opens (defaults to `"cancel"`,
+   * the safe choice). `"confirm"` only when the confirm keeps everything, as
+   * the window close's "Move tabs" does (#9151).
+   */
+  initialFocus?: "cancel" | "confirm";
+  /**
+   * Told which footer action the user is about to take, as it gains focus or
+   * the pointer (#6474): a dialog whose body shows that action's outcome
+   * follows it. On pointer leave it is told the focused footer action again.
+   */
+  onActionPreview?: (action: ConfirmFooterAction) => void;
+  /**
+   * Selector of the body's rows, forwarded to {@link Modal}'s `moreBelowRows`
+   * ("3 more below" in the footer when the rows scroll).
+   */
+  moreBelowRows?: string;
   /** Disable the confirm button (e.g. while a body-slot form is invalid). */
   confirmDisabled?: boolean;
   /**
@@ -274,6 +303,10 @@ export function ConfirmDialog({
   cancelLabel = "Cancel",
   confirmVariant,
   confirmIcon,
+  confirmTestId,
+  initialFocus = "cancel",
+  onActionPreview,
+  moreBelowRows,
   confirmDisabled,
   confirmDisabledReason,
   confirmErrorToast,
@@ -298,6 +331,7 @@ export function ConfirmDialog({
   const isDanger =
     variant === "danger" || confirmVariant === "danger" || confirmVariant === "danger-filled";
   const confirmBtnRef = useRef<HTMLButtonElement>(null);
+  const alternateBtnRef = useRef<HTMLButtonElement>(null);
   const confirmReasonId = useId();
   const askAgainHintId = useId();
   const confirmOff = confirmDisabled || !!confirmDisabledReason;
@@ -328,12 +362,32 @@ export function ConfirmDialog({
   );
 
   // Focus the safe (Cancel) button on open so an accidental Enter does not
-  // trigger the destructive action.
+  // trigger the destructive action, or a confirm that keeps everything.
   useEffect(() => {
     if (open) {
-      requestAnimationFrame(() => cancelBtnRef.current?.focus());
+      const start = initialFocus === "confirm" ? confirmBtnRef : cancelBtnRef;
+      requestAnimationFrame(() => (start.current ?? cancelBtnRef.current)?.focus());
     }
-  }, [open]);
+  }, [open, initialFocus]);
+
+  // The footer action the user is about to take (#6474): focused or hovered.
+  const previewProps = (action: ConfirmFooterAction) =>
+    onActionPreview
+      ? {
+          onFocus: () => onActionPreview(action),
+          onMouseEnter: () => onActionPreview(action),
+          onMouseLeave: () => {
+            const focused = document.activeElement;
+            onActionPreview(
+              focused === confirmBtnRef.current
+                ? "confirm"
+                : focused === alternateBtnRef.current
+                  ? "alternate"
+                  : "cancel"
+            );
+          },
+        }
+      : {};
 
   return (
     <Modal
@@ -345,6 +399,7 @@ export function ConfirmDialog({
       role={isDanger ? "alertdialog" : "dialog"}
       describedById={message != null && message !== false ? messageId : undefined}
       data-testid={rest["data-testid"]}
+      moreBelowRows={moreBelowRows}
       onKeyDown={(e) => {
         if (e.key === "Enter") {
           if (!confirmOnEnter || confirmOff) return;
@@ -370,6 +425,7 @@ export function ConfirmDialog({
             ref={cancelBtnRef}
             variant="secondary"
             onClick={onCancel}
+            {...previewProps("cancel")}
             data-testid={`${testIdBase}-cancel`}
           >
             {cancelLabel}
@@ -388,9 +444,12 @@ export function ConfirmDialog({
           ))}
           {alternateAction && (
             <Button
+              ref={alternateBtnRef}
               variant={alternateAction.variant ?? "secondary"}
+              icon={alternateAction.icon}
               onClick={alternateAction.onClick}
-              data-testid={`${testIdBase}-alternate`}
+              {...previewProps("alternate")}
+              data-testid={alternateAction.testId ?? `${testIdBase}-alternate`}
             >
               {alternateAction.label}
             </Button>
@@ -403,7 +462,8 @@ export function ConfirmDialog({
             disabled={confirmOff}
             aria-describedby={confirmDisabledReason ? confirmReasonId : undefined}
             errorToast={confirmErrorToast}
-            data-testid={`${testIdBase}-confirm`}
+            {...previewProps("confirm")}
+            data-testid={confirmTestId ?? `${testIdBase}-confirm`}
           >
             {confirmLabel}
           </Button>

@@ -34,10 +34,10 @@ CLOSE_DIALOG = "close-window-decision-dialog"
 CLOSE_DIALOG_MOVE = "close-window-decision-move"
 CLOSE_DIALOG_END = "close-window-decision-end"
 CLOSE_DIALOG_CANCEL = "close-window-decision-cancel"
-CLOSE_DIALOG_TERMINATE_ROW = "close-window-decision-outcome-terminate"
+CLOSE_DIALOG_TERMINATE_ROW = "close-loss-outcome-terminate"
 #: A row's outcome under the default Move tabs: the rows follow the focused
 #: button (#6474), so this shows until the destructive button is focused.
-CLOSE_DIALOG_MOVE_ROW = "close-window-decision-outcome-move"
+CLOSE_DIALOG_MOVE_ROW = "close-loss-outcome-move"
 
 #: The group chip menu's "Move group to window ▸" trigger (#8685). Its rows are
 #: ``tab-group-ctx-move-window-new`` and ``tab-group-ctx-move-window-<label>``.

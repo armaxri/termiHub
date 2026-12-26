@@ -81,10 +81,14 @@ async function requestLaunch(page: Page): Promise<Locator> {
   return dialog;
 }
 
-/** Cancel, Save layout first… and Launch keep their labels on one line, in one row. */
+/**
+ * Cancel, Save layout first…, Launch and Save all and launch keep their labels
+ * on one line, in one row.
+ */
 async function expectOneRow(page: Page, width: number): Promise<void> {
   const buttons: Locator[] = [
     page.locator(id("confirm-launch-workspace-cancel")),
+    page.locator(id("confirm-launch-workspace-save-layout")),
     page.locator(id("confirm-launch-workspace-alternate")),
     page.locator(id("confirm-launch-workspace-confirm")),
   ];
@@ -114,12 +118,18 @@ for (const [width, height] of [
 
       await expect(dialog).toContainText("Discard unsaved changes?");
       await expect(dialog).toContainText(
-        "Launching “sshtest” replaces your current layout. It will discard unsaved changes in “notes.md”."
+        "Launching “sshtest” replaces your current layout and loses what's marked below."
       );
-      await expect(page.locator(id("confirm-launch-workspace-alternate"))).toHaveText(
+      // The shared loss list names the editor, with its own Save (#9148).
+      await expect(page.locator(id("close-loss-editor-row"))).toContainText("notes.md");
+      await expect(page.locator(id("close-loss-save"))).toHaveCount(1);
+      await expect(page.locator(id("confirm-launch-workspace-save-layout"))).toHaveText(
         "Save layout first…"
       );
-      await expect(page.locator(id("confirm-launch-workspace-confirm"))).toHaveText("Launch");
+      await expect(page.locator(id("confirm-launch-workspace-alternate"))).toHaveText("Launch");
+      await expect(page.locator(id("confirm-launch-workspace-confirm"))).toHaveText(
+        "Save all and launch"
+      );
       await expectOneRow(page, width);
       for (const theme of ["dark", "light"] as const) {
         await page.evaluate((t) => window.__visual.applyTheme(t), theme);
@@ -140,8 +150,8 @@ for (const [width, height] of [
       const dialog = await requestLaunch(page);
 
       await expect(dialog).toContainText("End sessions and discard changes?");
-      await expect(dialog).toContainText("end 2 live sessions");
-      await expect(dialog).toContainText("discard unsaved changes in “notes.md”");
+      await expect(page.locator(id("close-loss-session-row"))).toHaveCount(2);
+      await expect(page.locator(id("close-loss-editor-row"))).toContainText("notes.md");
       await expectOneRow(page, width);
       await page.evaluate(() => window.__visual.applyTheme("dark"));
       await settle(page);

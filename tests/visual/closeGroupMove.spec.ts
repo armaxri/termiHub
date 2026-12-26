@@ -99,7 +99,9 @@ for (const [width, height] of [
       await dialog.waitFor();
       await settle(page);
 
-      await expect(dialog).toContainText("Moving the tabs into “Main” instead keeps every session");
+      await expect(dialog).toContainText(
+        "Move the tabs into “Main” to keep everything, or close and lose what's marked below."
+      );
       await expect(page.locator("[data-testid=confirm-dialog-confirm]")).toHaveText(
         /Move tabs to “Main”/
       );
@@ -122,7 +124,7 @@ for (const [width, height] of [
       await settle(page);
 
       await expect(dialog).toContainText("Close 2 other groups?");
-      await expect(dialog).toContainText("Closing groups “Main” and “Prod” will end");
+      await expect(dialog).toContainText("If you close groups “Main” and “Prod”:");
       await expect(page.locator("[data-testid=confirm-dialog-confirm]")).toHaveText(
         /Move tabs to “Staging”/
       );
