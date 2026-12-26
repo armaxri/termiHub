@@ -122,14 +122,11 @@ def test_grade_the_empty_remote_says_what_to_do():
 
 
 def test_grade_idle_copy_arrows_are_off_and_say_why():
-    reason = "Copy selected local items to the remote folder: Open a remote connection first"
-    assert idle_copy_arrow_problems({"→": (True, reason)}) == []
-    problems = idle_copy_arrow_problems(
-        {"→": (False, "Copy selected local items to the remote folder"), "←": (True, "Copy")}
-    )
+    assert idle_copy_arrow_problems({"→": (True, "reason-1")}) == []
+    problems = idle_copy_arrow_problems({"→": (False, None), "←": (True, None)})
     assert problems == [
         "the → arrow is enabled with nothing to copy to",
-        "the ← arrow is off but does not say why: 'Copy'",
+        "the ← arrow is off but does not say why",
     ]
 
 
@@ -208,7 +205,11 @@ class TestProductRunTransferView(
         )
 
     def _is_disabled(self, testid: str) -> bool:
-        return self.driver.get_attribute(testid, "disabled") is not None
+        # Natively disabled, or off with a reason (aria-disabled, #9023).
+        return (
+            self.driver.get_attribute(testid, "disabled") is not None
+            or self.driver.get_attribute(testid, "aria-disabled") == "true"
+        )
 
     def _dialog_text(self) -> Optional[str]:
         if not self.driver.exists(REPLACE_DIALOG):
@@ -250,7 +251,7 @@ class TestProductRunTransferView(
                 and not (t == REMOTE_PICKER and self._is_disabled(REMOTE_PICKER))
             ]
             arrows = {
-                name: (self._is_disabled(tid), self.driver.get_attribute(tid, "aria-label"))
+                name: (self._is_disabled(tid), self.driver.get_attribute(tid, "aria-describedby"))
                 for name, tid in (("→", COPY_TO_REMOTE), ("←", COPY_TO_LOCAL))
             }
             rows = self._local_rows()
@@ -323,7 +324,7 @@ class TestProductRunTransferView(
             self.require("files.transfer-view.paired")
             self.driver.click(transfer_pane_row_testid("local", CONFLICT_FILE))
             self.wait(
-                lambda: self.driver.get_attribute(COPY_TO_REMOTE, "disabled") is None,
+                lambda: not self._is_disabled(COPY_TO_REMOTE),
                 what="the → button to enable for the selection",
             )
             self.driver.click(COPY_TO_REMOTE)

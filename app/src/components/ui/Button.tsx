@@ -389,7 +389,11 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
         {button}
       </Tooltip>
       {disabledReason && disabledReasonId === undefined ? (
-        <span id={reasonNodeId} hidden>
+        <span
+          id={reasonNodeId}
+          hidden
+          data-testid={rest["data-testid"] ? `${rest["data-testid"]}-reason` : undefined}
+        >
           {disabledReason}
         </span>
       ) : null}
