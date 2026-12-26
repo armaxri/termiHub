@@ -304,8 +304,10 @@ class TestNativeDialogs(
         # Right-click the tab and choose Save → opens the native Save dialog.
         self.driver.context_menu(f"tab-{tab['id']}")
         self.wait(
-            lambda: self.driver.exists("tab-context-save"), what="the tab context menu"
+            lambda: self.driver.exists("tab-context-output"), what="the tab context menu"
         )
+        self.driver.click("tab-context-output")  # Output ▸ (#8978)
+        self.wait(lambda: self.driver.exists("tab-context-save"), what="Save to file…")
         self.driver.stub_native_dialog("save", target)
         self.driver.click("tab-context-save")
 
@@ -423,8 +425,12 @@ class TestNativeDialogs(
         # MT-TAB-17: Open in editor → a scratch "(output)" tab with an Unsaved badge.
         self.driver.context_menu(f"tab-{tab['id']}")
         self.wait(
-            lambda: self.driver.exists("tab-context-open-in-editor"),
+            lambda: self.driver.exists("tab-context-output"),
             what="the tab context menu",
+        )
+        self.driver.click("tab-context-output")  # Output ▸ (#8978)
+        self.wait(
+            lambda: self.driver.exists("tab-context-open-in-editor"), what="Open in editor"
         )
         self.driver.click("tab-context-open-in-editor")
         self.wait(
@@ -460,8 +466,12 @@ class TestNativeDialogs(
         # MT-TAB-19: a *fresh* unsaved capture warns before discarding on close.
         self.driver.context_menu(f"tab-{tab['id']}")
         self.wait(
-            lambda: self.driver.exists("tab-context-open-in-editor"),
+            lambda: self.driver.exists("tab-context-output"),
             what="the tab context menu (second capture)",
+        )
+        self.driver.click("tab-context-output")  # Output ▸ (#8978)
+        self.wait(
+            lambda: self.driver.exists("tab-context-open-in-editor"), what="Open in editor"
         )
         self.driver.click("tab-context-open-in-editor")
         self.wait(

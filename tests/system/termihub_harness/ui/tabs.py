@@ -22,6 +22,8 @@ REOPEN_TOAST = "reopen-tab-toast"
 TAB_TEXT_BIGGER = "tab-context-text-bigger"
 TAB_TEXT_SMALLER = "tab-context-text-smaller"
 TAB_TEXT_RESET = "tab-context-text-reset"
+# The one "Text size ▸" row of the tab menu that holds the three (#8978).
+TAB_TEXT_SIZE_MENU = "tab-context-text-size"
 
 
 class TabsUi(HarnessMixin):
@@ -236,31 +238,42 @@ class TabsUi(HarnessMixin):
         """The tab's text size override in px (``tabTextSize``), ``None`` when it has none."""
         return (self.driver.get_state("tabTextSize") or {}).get(tab_id)
 
-    def tab_menu_items(self, tab_id: str, items: tuple[str, ...]) -> dict[str, bool]:
-        """Open the tab's menu and report which of ``items`` it shows; closes it again."""
-        self._open_tab_menu(tab_id)
-        shown = {item: self.driver.exists(item) for item in items}
+    def tab_text_size_rows(self, tab_id: str, items: tuple[str, ...]) -> dict[str, bool]:
+        """Open the tab's **Text size ▸** submenu and report which of ``items`` are
+        enabled (shown and not greyed out); closes the menu again."""
+        self._open_text_size_menu(tab_id)
+
+        def enabled(item: str) -> bool:
+            return self.driver.exists(item) and (
+                self.driver.get_attribute(item, "aria-disabled") != "true"
+            )
+
+        shown = {item: enabled(item) for item in items}
         self.driver.close_menus()
         return shown
 
-    def _open_tab_menu(self, tab_id: str) -> None:
+    def _open_text_size_menu(self, tab_id: str) -> None:
+        """Open the tab's menu and its **Text size ▸** submenu (#8978)."""
         self.driver.context_menu(f"tab-{tab_id}")
-        self.wait(lambda: self.driver.exists(TAB_TEXT_BIGGER), what="the tab menu")
+        self.wait(lambda: self.driver.exists(TAB_TEXT_SIZE_MENU), what="the tab menu")
+        self.driver.click(TAB_TEXT_SIZE_MENU)
+        self.wait(lambda: self.driver.exists(TAB_TEXT_BIGGER), what="the Text size submenu")
 
     def increase_tab_text_size(self, tab_id: str) -> None:
-        """Pick **Increase terminal text size** from the tab's menu."""
-        self._open_tab_menu(tab_id)
+        """Pick **Increase terminal text size** from the tab's **Text size ▸** menu."""
+        self._open_text_size_menu(tab_id)
         self.driver.click(TAB_TEXT_BIGGER)
 
     def decrease_tab_text_size(self, tab_id: str) -> None:
-        """Pick **Decrease terminal text size** from the tab's menu."""
-        self._open_tab_menu(tab_id)
+        """Pick **Decrease terminal text size** from the tab's **Text size ▸** menu."""
+        self._open_text_size_menu(tab_id)
         self.wait(lambda: self.driver.exists(TAB_TEXT_SMALLER), what="the Decrease row")
         self.driver.click(TAB_TEXT_SMALLER)
 
     def reset_tab_text_size(self, tab_id: str) -> None:
-        """Pick **Reset terminal text size** from the tab's menu (shown only with an override)."""
-        self._open_tab_menu(tab_id)
+        """Pick **Reset terminal text size** from the tab's **Text size ▸** menu
+        (enabled only with an override)."""
+        self._open_text_size_menu(tab_id)
         self.wait(lambda: self.driver.exists(TAB_TEXT_RESET), what="the Reset row")
         self.driver.click(TAB_TEXT_RESET)
 

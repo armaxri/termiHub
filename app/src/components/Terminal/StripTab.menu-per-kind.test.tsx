@@ -62,10 +62,9 @@ const SHARED_ITEMS = [
 ];
 
 const TERMINAL_ONLY_ITEMS = [
-  "tab-context-save",
-  "tab-context-open-in-editor",
-  "tab-context-copy",
+  "tab-context-output",
   "tab-context-clear",
+  "tab-context-text-size",
   "tab-context-horizontal-scroll",
   "tab-context-run-automation",
 ];
