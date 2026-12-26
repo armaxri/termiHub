@@ -9,14 +9,12 @@ import {
   useDiagnosticsDialogStore,
 } from "@/components/Diagnostics/diagnosticsDialogStore";
 import { listCrashReports, readCrashReport } from "@/services/api";
-import { withLoggedFallback } from "@/utils/loggedFallback";
-import { crashReportLabel, crashReportMeta } from "@/utils/crashReportName";
+import { CrashReportRow } from "@/components/Diagnostics/CrashReportRow";
 import { SettingsField } from "./SettingsField";
 import { settingAnchor } from "./settingsAnchors";
 import type { SettingsUpdate } from "./GeneralSettings";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import "./CrashDiagnosticsFields.css";
 interface CrashDiagnosticsFieldsProps {
   settings: AppSettings;
   onChange: (update: SettingsUpdate) => void;
@@ -26,61 +24,11 @@ interface CrashDiagnosticsFieldsProps {
 const SHOWN_CRASH_REPORTS = 5;
 
 /**
- * One past crash report (#8573): when it happened, in the local date and time,
- * and the version that crashed, both read from the report's own header (the
- * time falls back to the file name's). The file name is the secondary line.
- * "View report" is the crash notice's wording for the same action.
- */
-interface CrashReportRowProps {
-  /** The report's file name. */
-  name: string;
-}
-
-function CrashReportRow({ name }: CrashReportRowProps) {
-  const [text, setText] = useState<string | null>(null);
-  const setViewedReport = useDiagnosticsDialogStore((s) => s.setViewedReport);
-
-  useEffect(() => {
-    let cancelled = false;
-    // Unreadable: the row keeps the file name's time and no version.
-    void withLoggedFallback(readCrashReport(name), null, "crash_report", `read ${name}`).then(
-      (t) => {
-        if (!cancelled) setText(t);
-      }
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [name]);
-
-  const meta = crashReportMeta(name, text);
-  const label = crashReportLabel(name, meta);
-  return (
-    <li className="crash-reports__row">
-      <span className="crash-reports__text">
-        <span className="crash-reports__time" data-testid={`settings-crash-report-time-${name}`}>
-          {label}
-          {meta.version && <span className="crash-reports__build"> · Version {meta.version}</span>}
-        </span>
-        {label !== name && <span className="crash-reports__name">{name}</span>}
-      </span>
-      <Button
-        variant="link"
-        size="sm"
-        onClick={() => setViewedReport(name)}
-        data-testid={`settings-crash-report-view-${name}`}
-      >
-        View report
-      </Button>
-    </li>
-  );
-}
-
-/**
  * The local crash reports, newest first (#7020). The next-start notice is shown
  * once; this list keeps every report on this computer reachable afterwards.
  */
 function LocalCrashReportsField() {
+  const setViewedReport = useDiagnosticsDialogStore((s) => s.setViewedReport);
   const [reports, setReports] = useState<LocalCrashReport[] | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -122,7 +70,13 @@ function LocalCrashReportsField() {
         {count > 0 && (
           <ul className="crash-reports__list">
             {reports!.slice(0, SHOWN_CRASH_REPORTS).map((r) => (
-              <CrashReportRow key={r.name} name={r.name} />
+              <CrashReportRow
+                key={r.name}
+                name={r.name}
+                read={readCrashReport}
+                onView={() => setViewedReport(r.name)}
+                testIdPrefix="settings-crash-report"
+              />
             ))}
           </ul>
         )}
