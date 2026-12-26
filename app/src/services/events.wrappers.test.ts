@@ -46,6 +46,7 @@ const PAYLOADS: Record<string, unknown> = {
   onLocalFileChanged: { watchId: "w-1", path: "/p/f" },
   onLocalDirChanged: { watchId: "w-2", path: "/p/d" },
   onCredentialStoreLocked: { auto: true },
+  onCredentialStoreUnlockNeeded: { ownerId: "c-1", secret: "passphrase" },
 };
 
 /** What each transforming wrapper hands its callback. */
@@ -76,6 +77,7 @@ const EXPECTED_ARGS: Record<string, unknown[]> = {
   onLocalFileChanged: ["w-1", "/p/f"],
   onLocalDirChanged: ["w-2", "/p/d"],
   onCredentialStoreLocked: [true],
+  onCredentialStoreUnlockNeeded: [{ ownerId: "c-1", secret: "passphrase" }],
 };
 
 const wrappers = (Object.entries(events) as [string, unknown][]).filter(

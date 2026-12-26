@@ -70,6 +70,7 @@ import {
 } from "./monitoringSeverity";
 import { diskLabel } from "./diskMount";
 import { MonitoringAttentionStatus } from "./MonitoringAttentionStatus";
+import { useLastSampleAt } from "./useLastSampleAt";
 import { PortableBadge } from "./PortableBadge";
 import { InterfaceSizeStatus } from "./InterfaceSizeStatus";
 import { UpdateIndicator } from "./UpdateIndicator";
@@ -944,6 +945,8 @@ function MonitoringStatus() {
     values: monitorMetricValues(monitoringStats, monitoringSampleCount),
     regionSamples: activeMonitorKey ? projectedHistory?.[activeMonitorKey] : undefined,
   });
+  // When the newest reading arrived, so a frozen View history can say its age (#9341).
+  const lastSampleAt = useLastSampleAt(activeMonitorKey, monitoringSampleCount);
 
   // Hide monitoring UI when disabled or when active tab doesn't support monitoring
   if (!monitoringEnabled) return null;
@@ -1078,6 +1081,7 @@ function MonitoringStatus() {
         paused={monitoringPaused}
         intervalMs={monitoringInterval}
         histories={monitorHistories}
+        lastSampleAt={lastSampleAt}
         onStop={() => activeMonitorKey && stopMonitoring(activeMonitorKey)}
         onSetPaused={handleSetPaused}
         onSetInterval={handleSetInterval}
@@ -1452,6 +1456,8 @@ interface MonitoringDetailDropdownProps {
   intervalMs: number;
   /** Rolling per-metric history for the sparklines and history panel. */
   histories: MonitorHistories;
+  /** When the newest reading arrived (epoch ms), or `null` before one (#9341). */
+  lastSampleAt: number | null;
   /** Stop collecting readings; the terminal session stays open (#5750). */
   onStop: () => void;
   /** Pause/resume collection (#1233). */
@@ -1481,6 +1487,7 @@ function MonitoringDetailDropdown({
   paused,
   intervalMs,
   histories,
+  lastSampleAt,
   onStop,
   onSetPaused,
   onSetInterval,
@@ -1489,6 +1496,7 @@ function MonitoringDetailDropdown({
 }: MonitoringDetailDropdownProps) {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [processesOpen, setProcessesOpen] = useState(false);
+  const severityThresholds = useSeverityThresholds();
   const diskMount = stats?.diskMount ?? null;
   const metricBlocks = useMemo(
     () => buildMetricBlocks(histories, diskMount),
@@ -1697,6 +1705,10 @@ function MonitoringDetailDropdown({
         histories={histories}
         diskMount={diskMount}
         intervalMs={intervalMs}
+        state={menuState}
+        reason={statusReason}
+        thresholds={severityThresholds}
+        lastSampleAt={lastSampleAt}
       />
       {monitorKey && (
         <ProcessTablePanel
