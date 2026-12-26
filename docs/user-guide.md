@@ -760,8 +760,12 @@ server skips it and says so; to get it onto a Mac or Windows PC, use **Download*
 under a name you choose, or rename it first.
 
 **Drag and drop:** drop files or folders from your system's file manager onto the browser to upload
-them into the folder shown, not the row under the pointer; the overlay names that folder and, for a
-remote connection, the host. Drag rows out of the window onto your file manager to copy them there.
+them. Over a folder row or a path segment they go into that folder, which is outlined; elsewhere
+they go into the folder shown. The overlay names the folder and, for a remote connection, the host.
+Drag rows onto a folder to move them (hold Alt, Option on macOS, to copy); the chip under the
+pointer says what releasing does. Drop rows on a terminal to type their quoted paths there: this
+computer's files into a local or WSL shell, a connection's files into that connection's terminal.
+Drag rows out of the window onto your file manager to copy them there.
 
 ## Built-in Editor
 

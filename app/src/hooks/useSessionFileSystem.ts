@@ -344,9 +344,10 @@ export function useSessionFileSystem() {
         queueCapable: transferQueueCapable,
         rawNames,
       };
+      const destDir = options?.destDir ?? sessionCurrentPath;
       const destPath = options?.destName
-        ? joinPath(sessionCurrentPath, options.destName)
-        : joinEntryName(sessionCurrentPath, { name: fileName, path: localPath }, joinPath);
+        ? joinPath(destDir, options.destName)
+        : joinEntryName(destDir, { name: fileName, path: localPath }, joinPath);
       let entry: FileEntry | null = null;
       try {
         entry = await localStat(localPath);

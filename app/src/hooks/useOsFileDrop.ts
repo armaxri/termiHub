@@ -41,15 +41,23 @@ export function dropPositionToCss(
  *
  * `dragPaths` holds the dragged OS paths while a drag is in progress (from the
  * `enter` event), so a drop target can name what it would receive (#4192).
+ *
+ * `targetAt` names the target inside the container under the pointer (a
+ * folder row, #8932), as CSS pixels; `dropTarget` is the one hovered now and
+ * `onDrop` gets the one the drop landed on (`null`: none).
  */
 export function useOsFileDrop(
   containerRef: RefObject<HTMLElement | null>,
-  onDrop: (paths: string[]) => void
-): { isDragOver: boolean; dragPaths: string[] } {
+  onDrop: (paths: string[], target: string | null) => void,
+  targetAt?: (position: { x: number; y: number }) => string | null
+): { isDragOver: boolean; dragPaths: string[]; dropTarget: string | null } {
   const [isDragOver, setIsDragOver] = useState(false);
   const [dragPaths, setDragPaths] = useState<string[]>([]);
+  const [dropTarget, setDropTarget] = useState<string | null>(null);
   const onDropRef = useRef(onDrop);
   onDropRef.current = onDrop;
+  const targetAtRef = useRef(targetAt);
+  targetAtRef.current = targetAt;
 
   useEffect(() => {
     let ownDrag = false;
@@ -62,6 +70,8 @@ export function useOsFileDrop(
       const rect = el.getBoundingClientRect();
       return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
     };
+    const targetOf = (pos: { x: number; y: number } | undefined): string | null =>
+      pos && targetAtRef.current ? targetAtRef.current(dropPositionToCss(pos)) : null;
 
     // Disposed guard: an unmount before registration resolves still
     // unregisters the listener once it does.
@@ -79,6 +89,7 @@ export function useOsFileDrop(
           if (payload.type === "drop" && isOwnDragOut(payload.paths)) ownDrag = true;
           if (ownDrag) {
             setIsDragOver(false);
+            setDropTarget(null);
             if (payload.type === "drop" || payload.type === "leave") ownDrag = false;
             return;
           }
@@ -88,17 +99,19 @@ export function useOsFileDrop(
             // pane this avoids redundant updates across every pane on every event.
             const over = isOver(payload.position);
             setIsDragOver((prev) => (prev === over ? prev : over));
+            const target = over ? targetOf(payload.position) : null;
+            setDropTarget((prev) => (prev === target ? prev : target));
           } else if (payload.type === "drop") {
             setDragPaths([]);
+            setDropTarget(null);
+            setIsDragOver(false);
             if (isOver(payload.position)) {
-              setIsDragOver(false);
-              onDropRef.current(payload.paths);
-            } else {
-              setIsDragOver(false);
+              onDropRef.current(payload.paths, targetOf(payload.position));
             }
           } else {
             setIsDragOver(false);
             setDragPaths([]);
+            setDropTarget(null);
           }
         }),
       "os_file_drop",
@@ -110,8 +123,9 @@ export function useOsFileDrop(
       dispose();
       setIsDragOver(false);
       setDragPaths([]);
+      setDropTarget(null);
     };
   }, [containerRef]);
 
-  return { isDragOver, dragPaths };
+  return { isDragOver, dragPaths, dropTarget };
 }

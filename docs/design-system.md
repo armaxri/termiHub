@@ -817,7 +817,10 @@ confirmation of its own.
   breadcrumb: `dropTargetClassName()` gives `.ui-row--drop-over` (a dashed accent outline) or
   `.ui-row--drop-refused` (a dashed error outline and the no-drop cursor), and a whole list or
   pane that takes the drop (the connection tree's root, a Transfer pane) shows
-  `.ui-row-list--drop-over`. A flat
+  `.ui-row-list--drop-over`. A file drag's preview is one chip for the File browser and the
+  Transfer panes (`FileDragChip`, `app/src/components/FileList/`): it names the target ("Move
+  “a” into “b”"), reads dimmed (`.ui-drag-preview--idle`) over nothing, shows the copy modifier
+  (`.ui-drag-preview__hint`) and over a refused target says why. A flat
   list wires them with `useListMoves` and `useFlatRovingNav`'s `onMove`; its store action goes
   through `reorderAndPersist`, and the backend stores the order with `reorder_by_ids`
   (`termihub_core::util::reorder`). Connections, folders, remote agents, automations, workspaces,
