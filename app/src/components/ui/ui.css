@@ -858,6 +858,31 @@ svg.ui-meaning-tone--warning {
   background-color: transparent;
 }
 
+/*
+ * Off with a reason (#9023): `MenuItem`/`MenuSubTrigger` `disabledReason`.
+ * The row borrows the disabled row's look above (`data-disabled`) but stays
+ * reachable by arrows, so keyboard focus highlights it like any row, and the
+ * reason shows on a line of its own under the label while it has keyboard
+ * focus; a pointer hover keeps the disabled row's look. The line lines up
+ * with the label, after the icon column.
+ */
+.ui-menu__off-reason {
+  display: none;
+  flex-basis: 100%;
+  padding-left: calc(var(--icon-sm) + var(--spacing-sm));
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  white-space: normal;
+}
+
+.ui-menu__item[data-off-reason]:focus-visible {
+  flex-wrap: wrap;
+}
+
+.ui-menu__item[data-off-reason]:focus-visible .ui-menu__off-reason {
+  display: block;
+}
+
 /* Stop in a menu row (#9056): the error colour, as on the toolbar's recording
    chip, so its small solid square never reads as the text-coloured check box
    of an on/off row beside it. A disabled row keeps its muted colour. */

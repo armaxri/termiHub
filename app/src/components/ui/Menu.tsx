@@ -1,4 +1,4 @@
-import React, { createContext, useContext } from "react";
+import React, { createContext, useContext, useId } from "react";
 import * as RadixContextMenu from "@radix-ui/react-context-menu";
 import * as RadixDropdownMenu from "@radix-ui/react-dropdown-menu";
 import { Check, ChevronRight, Square, SquareCheck } from "lucide-react";
@@ -267,6 +267,49 @@ interface MenuRowExtras {
    * accessible name, the same marker `Button` draws.
    */
   opensExternal?: boolean;
+  /**
+   * Why the row is off (#9023), or `null` while it is on. Set, the row is "off
+   * with a reason": `aria-disabled` rather than Radix `disabled`, so arrows and
+   * type-ahead still reach it; selecting it does nothing and keeps the menu
+   * open; and the reason is its `aria-describedby` description, shown under
+   * the label while the row has keyboard focus. It looks like a disabled row.
+   * Prefer it over `disabled` whenever there is a reason to give: a row left
+   * Radix-`disabled` is skipped by the keyboard and says nothing.
+   */
+  disabledReason?: string | null;
+}
+
+/**
+ * The parts an "off with a reason" row (#9023) adds to a Radix menu row: the
+ * aria and data attributes, a select that does nothing, and the reason node.
+ * `null` fields while the row is on, so a Radix-`disabled` row keeps its own
+ * attributes.
+ */
+function useOffReason<E extends Event>(
+  disabledReason: string | null | undefined,
+  describedBy: string | undefined,
+  onSelect: ((event: E) => void) | undefined
+) {
+  const reasonId = useId();
+  if (!disabledReason) return { rowProps: { onSelect }, reasonNode: null };
+  return {
+    rowProps: {
+      onSelect: (event: E) => event.preventDefault(),
+      "aria-disabled": true,
+      "aria-describedby": describedBy ? `${reasonId} ${describedBy}` : reasonId,
+      // Radix reads `disabled` from its prop, not this attribute: the row
+      // stays focusable and only borrows the disabled row's look.
+      "data-disabled": "",
+      "data-off-reason": "",
+    },
+    // aria-hidden keeps the reason out of the row's name; the description
+    // still reads it. Visible only on keyboard focus (ui.css).
+    reasonNode: (
+      <span id={reasonId} className="ui-menu__off-reason" aria-hidden="true">
+        {disabledReason}
+      </span>
+    ),
+  };
 }
 
 /** Renders a row's icon, label and trailing decorations. */
@@ -277,9 +320,18 @@ function RowBody({
   shortcut,
   description,
   opensExternal,
-}: Pick<MenuRowExtras, "icon" | "hint" | "shortcut" | "description" | "opensExternal"> & {
+  reasonNode,
+  disabledReason,
+}: Pick<
+  MenuRowExtras,
+  "icon" | "hint" | "shortcut" | "description" | "opensExternal" | "disabledReason"
+> & {
   children?: React.ReactNode;
+  reasonNode?: React.ReactNode;
 }) {
+  // A hint that already says the reason is shown, not spoken twice; the
+  // reason line under the label then stays hidden too.
+  const hintIsReason = !!disabledReason && hint === disabledReason;
   return (
     <>
       {icon}
@@ -292,8 +344,13 @@ function RowBody({
         children
       )}
       {opensExternal ? <ExternalMark /> : null}
-      {hint ? <span className="ui-menu__hint">{hint}</span> : null}
+      {hint ? (
+        <span className="ui-menu__hint" aria-hidden={hintIsReason || undefined}>
+          {hint}
+        </span>
+      ) : null}
       {shortcut ? <span className="ui-menu__shortcut">{shortcut}</span> : null}
+      {hintIsReason ? <span hidden>{reasonNode}</span> : reasonNode}
     </>
   );
 }
@@ -312,21 +369,30 @@ export const MenuItem = React.forwardRef<HTMLDivElement, MenuItemProps>(function
     hint,
     description,
     opensExternal,
+    disabledReason,
     children,
     onPointerUp,
+    onSelect,
+    disabled,
+    "aria-describedby": describedBy,
     ...rest
   },
   ref
 ) {
   const kind = useMenuKind("MenuItem");
   const guardedPointerUp = useGuardedPointerUp(onPointerUp);
+  const { rowProps, reasonNode } = useOffReason(disabledReason, describedBy, onSelect);
   const Item = kind === "context" ? RadixContextMenu.Item : RadixDropdownMenu.Item;
   return (
     <Item
       ref={ref}
       className={cx("ui-menu__item", danger && "ui-menu__item--danger", className)}
       onPointerUp={guardedPointerUp}
+      aria-describedby={describedBy}
+      // A reason wins over a bare `disabled`: the row stays reachable.
+      disabled={disabledReason ? false : disabled}
       {...rest}
+      {...rowProps}
     >
       <RowBody
         icon={icon}
@@ -334,6 +400,8 @@ export const MenuItem = React.forwardRef<HTMLDivElement, MenuItemProps>(function
         shortcut={shortcut}
         description={description}
         opensExternal={opensExternal}
+        disabledReason={disabledReason}
+        reasonNode={reasonNode}
       >
         {children}
       </RowBody>
@@ -379,11 +447,25 @@ export type MenuCheckboxItemProps = React.ComponentPropsWithoutRef<
  */
 export const MenuCheckboxItem = React.forwardRef<HTMLDivElement, MenuCheckboxItemProps>(
   function MenuCheckboxItem(
-    { className, danger, shortcut, hint, description, children, onPointerUp, ...rest },
+    {
+      className,
+      danger,
+      shortcut,
+      hint,
+      description,
+      disabledReason,
+      children,
+      onPointerUp,
+      onSelect,
+      disabled,
+      "aria-describedby": describedBy,
+      ...rest
+    },
     ref
   ) {
     const kind = useMenuKind("MenuCheckboxItem");
     const guardedPointerUp = useGuardedPointerUp(onPointerUp);
+    const { rowProps, reasonNode } = useOffReason(disabledReason, describedBy, onSelect);
     const Item =
       kind === "context" ? RadixContextMenu.CheckboxItem : RadixDropdownMenu.CheckboxItem;
     return (
@@ -391,10 +473,19 @@ export const MenuCheckboxItem = React.forwardRef<HTMLDivElement, MenuCheckboxIte
         ref={ref}
         className={cx("ui-menu__item", danger && "ui-menu__item--danger", className)}
         onPointerUp={guardedPointerUp}
+        aria-describedby={describedBy}
+        disabled={disabledReason ? false : disabled}
         {...rest}
+        {...rowProps}
       >
         <MenuCheckBox checked={rest.checked === true} />
-        <RowBody hint={hint} shortcut={shortcut} description={description}>
+        <RowBody
+          hint={hint}
+          shortcut={shortcut}
+          description={description}
+          disabledReason={disabledReason}
+          reasonNode={reasonNode}
+        >
           {children}
         </RowBody>
       </Item>
@@ -425,20 +516,45 @@ export type MenuRadioItemProps = React.ComponentPropsWithoutRef<
 /** One choice inside a {@link MenuRadioGroup}; pair with {@link MenuItemIndicator} for its tick. */
 export const MenuRadioItem = React.forwardRef<HTMLDivElement, MenuRadioItemProps>(
   function MenuRadioItem(
-    { className, danger, icon, shortcut, hint, description, children, onPointerUp, ...rest },
+    {
+      className,
+      danger,
+      icon,
+      shortcut,
+      hint,
+      description,
+      disabledReason,
+      children,
+      onPointerUp,
+      onSelect,
+      disabled,
+      "aria-describedby": describedBy,
+      ...rest
+    },
     ref
   ) {
     const kind = useMenuKind("MenuRadioItem");
     const guardedPointerUp = useGuardedPointerUp(onPointerUp);
+    const { rowProps, reasonNode } = useOffReason(disabledReason, describedBy, onSelect);
     const Item = kind === "context" ? RadixContextMenu.RadioItem : RadixDropdownMenu.RadioItem;
     return (
       <Item
         ref={ref}
         className={cx("ui-menu__item", danger && "ui-menu__item--danger", className)}
         onPointerUp={guardedPointerUp}
+        aria-describedby={describedBy}
+        disabled={disabledReason ? false : disabled}
         {...rest}
+        {...rowProps}
       >
-        <RowBody icon={icon} hint={hint} shortcut={shortcut} description={description}>
+        <RowBody
+          icon={icon}
+          hint={hint}
+          shortcut={shortcut}
+          description={description}
+          disabledReason={disabledReason}
+          reasonNode={reasonNode}
+        >
           {children}
         </RowBody>
       </Item>
@@ -540,15 +656,47 @@ export function MenuSub(props: MenuSubProps): React.ReactElement {
 export type MenuSubTriggerProps = React.ComponentPropsWithoutRef<
   typeof RadixDropdownMenu.SubTrigger
 > &
-  Pick<MenuRowExtras, "icon" | "hint">;
+  Pick<MenuRowExtras, "icon" | "hint" | "disabledReason">;
 
-/** The row that opens a {@link MenuSubContent}; renders a trailing chevron. */
+/**
+ * The row that opens a {@link MenuSubContent}; renders a trailing chevron.
+ * Off with a reason ({@link MenuRowExtras.disabledReason}), it is a plain
+ * row that opens nothing: arrows still reach it and it says why.
+ */
 export const MenuSubTrigger = React.forwardRef<HTMLDivElement, MenuSubTriggerProps>(
-  function MenuSubTrigger({ className, icon, hint, children, ...rest }, ref) {
+  function MenuSubTrigger(
+    { className, icon, hint, disabledReason, children, "aria-describedby": describedBy, ...rest },
+    ref
+  ) {
     const kind = useMenuKind("MenuSubTrigger");
+    const { rowProps, reasonNode } = useOffReason<Event>(disabledReason, describedBy, undefined);
+    if (disabledReason) {
+      // A Radix sub trigger would open its submenu on hover, Enter or
+      // ArrowRight; an item in its place opens nothing and stays reachable.
+      const Item = kind === "context" ? RadixContextMenu.Item : RadixDropdownMenu.Item;
+      return (
+        <Item
+          ref={ref}
+          className={cx("ui-menu__item ui-menu__sub-trigger", className)}
+          aria-haspopup="menu"
+          {...(rest as React.ComponentPropsWithoutRef<typeof RadixDropdownMenu.Item>)}
+          {...rowProps}
+        >
+          <RowBody icon={icon} hint={hint} disabledReason={disabledReason} reasonNode={reasonNode}>
+            {children}
+          </RowBody>
+          <ChevronRight size={ICON_SIZE.sm} className="ui-menu__sub-arrow" aria-hidden="true" />
+        </Item>
+      );
+    }
     const Trigger = kind === "context" ? RadixContextMenu.SubTrigger : RadixDropdownMenu.SubTrigger;
     return (
-      <Trigger ref={ref} className={cx("ui-menu__item ui-menu__sub-trigger", className)} {...rest}>
+      <Trigger
+        ref={ref}
+        className={cx("ui-menu__item ui-menu__sub-trigger", className)}
+        aria-describedby={describedBy}
+        {...rest}
+      >
         <RowBody icon={icon} hint={hint}>
           {children}
         </RowBody>
