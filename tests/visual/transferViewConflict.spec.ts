@@ -9,7 +9,8 @@
  * A folder copied onto a folder of the same name asks to merge into it, not
  * to replace it (#9132): every folder copy merges. It says how many files
  * inside have the same name, with the danger button only when some do
- * (#9154).
+ * (#9154). A copy onto a server that can only write the file in place
+ * says so before the user confirms (#9214).
  *
  * Screenshots land in screens/transfer-view-conflict/ for human review.
  */
@@ -215,6 +216,35 @@ for (const viewport of [
       await expect(tid(page, "file-move-conflict-confirm")).toHaveText("Merge");
       await expect(tid(page, "file-move-conflict-confirm")).toHaveClass(/ui-btn--danger/);
       await shot(page, testInfo, `folder-merge-${size}-${theme}`);
+    });
+
+    test(`a copy the server can only write in place says so at ${size} (${theme})`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize(viewport);
+      await openPaired(page, theme, {
+        ...SCENARIO,
+        answers: { ...SCENARIO.answers, session_upload_replace_preview: "inPlace" },
+      });
+      await tid(page, `transfer-pane-local-row-${FILE}`).click();
+      await tid(page, "transfer-view-copy-to-remote").click();
+
+      const dialog = tid(page, "file-move-conflict-dialog");
+      await expect(dialog).toContainText("Copy and replace?");
+      await expect(tid(page, "file-move-conflict-in-place")).toHaveText(
+        `This server can\u2019t swap files safely; if the copy stops, \u201c${FILE}\u201d is left incomplete.`
+      );
+      await expect(tid(page, "file-move-conflict-confirm")).toHaveText("Copy and replace");
+      // The warning stays inside the dialog, wrapped, never cut off.
+      const fits = await dialog.evaluate((root) => {
+        const box = root.getBoundingClientRect();
+        const note = root
+          .querySelector('[data-testid="file-move-conflict-in-place"]')!
+          .getBoundingClientRect();
+        return note.left >= box.left - 1 && note.right <= box.right + 1;
+      });
+      expect(fits).toBe(true);
+      await shot(page, testInfo, `in-place-${size}-${theme}`);
     });
 
     test(`a folder merge that replaces nothing is a plain Merge at ${size} (${theme})`, async ({

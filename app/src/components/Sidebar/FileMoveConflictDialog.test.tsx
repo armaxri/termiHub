@@ -515,3 +515,65 @@ describe("FileMoveConflictDialog merge count and blocked moves (#9154)", () => {
     expect(confirm().disabled).toBe(true);
   });
 });
+
+describe("FileMoveConflictDialog in-place replace warning (#9214)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    vi.clearAllMocks();
+  });
+
+  const report: PendingFileWriteConflict = {
+    kind: "write",
+    verb: "Upload",
+    destDir: "/srv",
+    name: "report.pdf",
+    conflicts: ["report.pdf"],
+    keepBothName: "report (1).pdf",
+  };
+
+  const warning = () =>
+    document.querySelector('[data-testid="file-move-conflict-in-place"]')?.textContent ?? null;
+
+  function show(pending: PendingFileWriteConflict) {
+    render(
+      <FileMoveConflictDialog
+        pending={pending}
+        onConfirm={vi.fn()}
+        onKeepBoth={vi.fn()}
+        onCancel={vi.fn()}
+        onBatchAnswer={vi.fn()}
+      />
+    );
+  }
+
+  it("says an in-place replace leaves the file incomplete if the upload stops", () => {
+    show({ ...report, inPlace: true });
+    expect(warning()).toBe(
+      "This server can’t swap files safely; if the upload stops, “report.pdf” is left incomplete."
+    );
+  });
+
+  it("says nothing when the server swaps files safely or could not tell", () => {
+    show(report);
+    expect(warning()).toBeNull();
+    show({ ...report, inPlace: false });
+    expect(warning()).toBeNull();
+  });
+
+  it("warns on a batch's per-file prompt too", () => {
+    show({ ...report, inPlace: true, batch: { index: 1, total: 2 } });
+    expect(warning()).toContain("is left incomplete");
+  });
+
+  it("says nothing when the destination could not be listed", () => {
+    show({ ...report, conflicts: null, inPlace: true });
+    expect(warning()).toBeNull();
+  });
+});

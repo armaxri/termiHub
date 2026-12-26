@@ -110,6 +110,27 @@ function writeMessage(pending: PendingFileWriteConflict): string {
   return `${quoteName(pending.name)} already exists in ${pending.destDir}. Replace it${keepBoth}?`;
 }
 
+/**
+ * The warning a replace that can only write the file in place carries
+ * (#9214), or `null` when the backend swaps files safely or could not tell.
+ */
+function inPlaceWarning(pending: PendingFileWriteConflict | null): string | null {
+  if (!pending?.inPlace || pending.conflicts === null) return null;
+  if (isMerge(pending) || isBlockedRename(pending)) return null;
+  return `This server can\u2019t swap files safely; if the ${pending.verb.toLowerCase()} stops, ${quoteName(pending.name)} is left incomplete.`;
+}
+
+/** The in-place warning (#9214) under a prompt's message, when there is one. */
+function InPlaceWarning({ pending }: { pending: PendingFileWriteConflict | null }) {
+  const warning = inPlaceWarning(pending);
+  if (!warning) return null;
+  return (
+    <p className="file-move-conflict__in-place" data-testid="file-move-conflict-in-place">
+      {warning}
+    </p>
+  );
+}
+
 /** Whether confirming a single-entry prompt replaces anything (#9154). */
 function writeReplaces(pending: PendingFileWriteConflict): boolean {
   return !(isMerge(pending) && pending.replacedInside === 0);
@@ -409,6 +430,7 @@ function BatchItemConflictDialog({
       onConfirm={() => answer("replace")}
       onCancel={() => onAnswer({ choice: "cancel" })}
     >
+      <InPlaceWarning pending={pending} />
       <FileConflictDetails existing={pending.existing} incoming={pending.incoming} />
     </ConfirmDialog>
   );
@@ -484,6 +506,7 @@ export function FileMoveConflictDialog({
       onConfirm={onConfirm}
       onCancel={onCancel}
     >
+      <InPlaceWarning pending={write} />
       {write && <FileConflictDetails existing={write.existing} incoming={write.incoming} />}
     </ConfirmDialog>
   );
