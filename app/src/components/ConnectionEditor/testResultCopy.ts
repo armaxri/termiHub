@@ -16,11 +16,14 @@ import {
   connectionErrorKindFromCode,
   editFieldsForFailure,
   hopEditFieldForFailure,
+  startsAShell,
   type BackendFamily,
   type ConnectionErrorKind,
 } from "@/utils/connectionErrorHints";
 import { restingConnectHeading } from "@/components/Terminal/ConnectFailure";
 import { connectionStateHeading } from "@/utils/connectionStateCopy";
+import { connectOverlayIdentity } from "@/utils/connectStages";
+import { containerImageOf } from "@/utils/containerImage";
 import { getPlatform } from "@/utils/platform";
 import { hopFieldLabel, hopFieldTestId, hopLabelPrefix } from "./jumpHostFields";
 
@@ -281,7 +284,7 @@ export function classifyTestFailure(
     ...(authFailure && { acceptedAuthMethods: authFailure.acceptedMethods }),
   });
   return {
-    heading: testFailureHeading(kind, family, authMethod),
+    heading: testFailureHeading(kind, headingInputs(typeId, settings, authMethod)),
     hint: hint?.text ?? null,
     command: hint?.command ?? null,
     // A test's key or certificate review also ends this way when nobody
@@ -352,34 +355,74 @@ function hopFailureHeading(kind: ConnectionErrorKind, where: string, authMethod?
     case "unreachable":
       return `${where} is unreachable`;
     default: {
-      const heading = testFailureHeading(kind, "ssh", authMethod);
+      const heading = testFailureHeading(kind, headingInputs("ssh", {}, authMethod));
       return `${heading} at ${where.charAt(0).toLowerCase()}${where.slice(1)}`;
     }
   }
 }
 
 /**
- * The heading of a failed Test: the connect overlay's (#5183), except a
- * rejected sign-in names itself, and an unaccepted host key or certificate
- * does not claim the user rejected it — a review left unanswered ends the
- * same way (#6645). A failure without a heading of its own takes the shared
- * connection-state word (#6159), like every other surface.
+ * What the connect overlay heads a failure with (#9118): the backend family,
+ * whether the session starts a shell, the container runtime and image, the
+ * serial port and the sign-in method — read from the form's `settings` the
+ * way the overlay reads them from a tab's config ({@link connectOverlayIdentity}),
+ * so a Test and a connect of the same connection get the same heading.
  */
-function testFailureHeading(
-  kind: ConnectionErrorKind,
-  family: BackendFamily,
+interface HeadingInputs {
+  family: BackendFamily;
+  startsShell: boolean;
+  containerRuntime?: string;
+  serialPort?: string;
+  authMethod?: string;
+  image?: string;
+}
+
+/** The {@link HeadingInputs} of a Test of `typeId` with `settings`. */
+function headingInputs(
+  typeId: string,
+  settings: Record<string, unknown>,
   authMethod?: string
-): string {
+): HeadingInputs {
+  const config = { type: typeId, config: settings };
+  const identity = connectOverlayIdentity(config);
+  return {
+    family: backendFamilyFromSessionType(typeId),
+    startsShell: startsAShell(identity.sessionType, identity.containerName !== undefined),
+    containerRuntime: identity.containerRuntime,
+    serialPort: identity.serialPort,
+    authMethod,
+    image: containerImageOf(config),
+  };
+}
+
+/**
+ * The heading of a failed Test: the connect overlay's (#5183), built by the
+ * same `connectionErrorHeading` with the same inputs (#9118) — a busy serial
+ * port says "/dev/ttyUSB1 is in use" in both — except a rejected sign-in
+ * names itself, and an unaccepted host key or certificate does not claim the
+ * user rejected it — a review left unanswered ends the same way (#6645). A
+ * failure without a heading of its own takes the shared connection-state word
+ * (#6159), like every other surface.
+ */
+function testFailureHeading(kind: ConnectionErrorKind, inputs: HeadingInputs): string {
   switch (kind) {
     case "auth":
       return "Authentication failed";
     case "host-key-rejected":
-      return family === "rdp" ? "Certificate not accepted" : "Host key not accepted";
+      return inputs.family === "rdp" ? "Certificate not accepted" : "Host key not accepted";
     case "timeout":
       return restingConnectHeading("timeout", kind);
-    case "auth-method":
-      return connectionErrorHeading(kind, family, false, undefined, undefined, authMethod) ?? "";
     default:
-      return connectionErrorHeading(kind) ?? connectionStateHeading("failed");
+      return (
+        connectionErrorHeading(
+          kind,
+          inputs.family,
+          inputs.startsShell,
+          inputs.containerRuntime,
+          inputs.serialPort,
+          inputs.authMethod,
+          inputs.image
+        ) ?? connectionStateHeading("failed")
+      );
   }
 }
