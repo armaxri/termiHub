@@ -23,10 +23,11 @@ import { useHeldImports } from "./useHeldImports";
 import { useListMoves } from "@/hooks/useListReorder";
 import { ReorderList } from "@/components/ui/ReorderList";
 import { WorkspacesEmptyState } from "./WorkspacesEmptyState";
-import { useActiveWorkspaceSummary } from "./activeWorkspace";
+import { useActiveWorkspaceChanged, useActiveWorkspaceSummary } from "./activeWorkspace";
 import { useSaveCurrentWorkspace } from "./useSaveCurrentWorkspace";
 import "./WorkspaceSidebar.css";
 import { quoteName } from "@/utils/joinWords";
+import { t } from "@/i18n/catalog";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 
@@ -68,6 +69,8 @@ export function WorkspaceSidebar() {
   );
   // The workspace the open tabs come from (#6523).
   const activeWorkspace = useActiveWorkspaceSummary();
+  // Whether the open tabs still match it (#8956).
+  const activeChange = useActiveWorkspaceChanged();
   // Save as new / Update, with their confirmations (shared with the launch confirm, #8542).
   const saveFlow = useSaveCurrentWorkspace();
   // The delete flow comes from the shared sidebar hook.
@@ -193,6 +196,11 @@ export function WorkspaceSidebar() {
                   shortLabel: "Update",
                   icon: <MEANING_ICONS.updateSaved size={ICON_SIZE.sm} />,
                   onClick: () => void saveFlow.updateActive(),
+                  // Nothing to update while the open tabs match it (#8956).
+                  disabled: activeChange === "unchanged",
+                  ...(activeChange === "unchanged"
+                    ? { tooltip: t("workspace.update.matches") }
+                    : {}),
                   testId: "workspace-update-active-btn",
                 },
               ]
@@ -261,6 +269,7 @@ export function WorkspaceSidebar() {
                   onDelete={handleDelete}
                   launchDisabled={launchingWorkspaceId !== null}
                   active={workspace.id === activeWorkspace?.id}
+                  changed={workspace.id === activeWorkspace?.id && activeChange === "changed"}
                   justSaved={workspace.id === justSaved?.id}
                   heldImports={heldImports[workspace.id] ?? 0}
                   rowProps={nav.getRowProps(index)}

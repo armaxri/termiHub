@@ -3,6 +3,8 @@
  * and the usual one: the tab bar's "+ ▾" menu, the Connections sidebar's
  * New ▾ ▸ New terminal, and Settings ▸ Default shell, each listing the same
  * shells (the detected ones, then the WSL distributions) with the same names.
+ * With no shells found, both menus open to the same disabled row (#8979), and
+ * the "▾" keeps the 24px target floor apart from "+".
  *
  * Screenshots land in the usual screens/ folder for human review.
  */
@@ -37,15 +39,29 @@ async function settle(page: Page): Promise<void> {
   );
 }
 
-/** Open the app with one terminal and two WSL distributions installed. */
-async function boot(page: Page): Promise<void> {
-  await page.addInitScript(() => {
+/** The backend answers of a machine with two WSL distributions installed. */
+const TWO_DISTROS = {
+  list_wsl_distributions: { state: "listed", distros: ["Ubuntu", "Debian"] },
+};
+
+/** The backend answers of a machine where no shell and no WSL is found (#8979). */
+const NO_SHELLS = {
+  list_available_shells: [],
+  list_wsl_distributions: { state: "noneInstalled" },
+};
+
+/** The one disabled row an empty shell list shows (#8979). */
+const NO_SHELLS_ROW = ["No other shells found"];
+
+/** Open the app with one terminal and the backend answering `answers`. */
+async function boot(page: Page, answers: Record<string, unknown> = TWO_DISTROS): Promise<void> {
+  await page.addInitScript((scenarioAnswers) => {
     window.__VISUAL_SCENARIO__ = {
       populated: true,
       terminal: true,
-      answers: { list_wsl_distributions: { state: "listed", distros: ["Ubuntu", "Debian"] } },
+      answers: scenarioAnswers,
     };
-  });
+  }, answers);
   await page.goto("/tests/visual/harness/index.html");
   await page.waitForFunction(() => window.__visual !== undefined);
   await page.locator("[data-testid=sidebar]").waitFor();
@@ -112,6 +128,45 @@ for (const viewport of [
       await expect(page.locator(menu)).toBeVisible();
       await expect.poll(() => rowTexts(page, menu)).toEqual(SHELL_ROWS);
       await check(page, "sidebar-new-menu", menu);
+    });
+
+    test("'▾' is a 24px target set apart from '+' (#8979)", async ({ page }) => {
+      await boot(page);
+      const plus = (await page.locator(id("terminal-view-new-terminal")).boundingBox())!;
+      const menu = (await page.locator(id("terminal-view-new-terminal-menu")).boundingBox())!;
+      expect(menu.width).toBeGreaterThanOrEqual(24);
+      expect(menu.height).toBeGreaterThanOrEqual(24);
+      expect(menu.x).toBeGreaterThan(plus.x + plus.width);
+      await expect(page.locator(id("terminal-view-new-terminal-divider"))).toBeVisible();
+    });
+
+    test("with no shells found, '+ ▾' says so in one disabled row (#8979)", async ({ page }) => {
+      await boot(page, NO_SHELLS);
+      await page.locator(id("terminal-view-new-terminal-menu")).click();
+      const menu = id("terminal-view-new-terminal-menu-content");
+      await expect(page.locator(menu)).toBeVisible();
+      await expect.poll(() => rowTexts(page, menu)).toEqual(NO_SHELLS_ROW);
+      await expect(page.locator(id("terminal-view-shell-empty"))).toHaveAttribute(
+        "aria-disabled",
+        "true"
+      );
+      await check(page, "tab-bar-menu-empty", menu);
+    });
+
+    test("with no shells found, New ▾ ▸ New terminal shows the same row (#8979)", async ({
+      page,
+    }) => {
+      await boot(page, NO_SHELLS);
+      await page.locator(id("connection-list-new-menu")).click();
+      await page.locator(id("connection-list-new-terminal")).hover();
+      const menu = id("connection-list-new-terminal-menu");
+      await expect(page.locator(menu)).toBeVisible();
+      await expect.poll(() => rowTexts(page, menu)).toEqual(NO_SHELLS_ROW);
+      await expect(page.locator(id("connection-list-new-shell-empty"))).toHaveAttribute(
+        "aria-disabled",
+        "true"
+      );
+      await check(page, "sidebar-new-menu-empty", menu);
     });
 
     test("Settings ▸ Default shell offers the WSL distributions", async ({ page }) => {

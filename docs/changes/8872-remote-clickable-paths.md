@@ -8,4 +8,4 @@
 - Terminal: a folder path or OSC 8 folder link opens the file browser at that folder, in local and
   remote tabs. Right-click a path for **Reveal in file browser** (#8872).
 
-<!-- system-test-gap: #8940 resolution, remote stat and open, folder reveal and the menu row are covered by vitest; a live-app SSH run is still to write -->
+<!-- system-test: tests/system/tests/test_ssh_path_links.py -->
