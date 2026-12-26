@@ -127,11 +127,25 @@ export function emptyQuerySections(
 type RankedEntry = RankedSetting<PaletteEntry> & { byKind?: boolean };
 
 /**
- * Whether a hit is on the row's own text at a word's start or better: the
- * words the user reads on the row (#9090).
+ * Whether a row's name is one the user gave (#9090): a connection, an
+ * automation, a workspace, an agent, an open tab, or an agent's or a
+ * service's action, which leads with its name. A command's or a setting's
+ * name is the app's.
  */
-function isLabelWordHit({ rank, keyIndex }: RankedEntry): boolean {
-  return keyIndex === 0 && rank >= rankings.WORD_STARTS_WITH;
+function isUserNamed(entry: PaletteEntry): boolean {
+  if (entry.kind === "command") return subjectOf(entry) !== "";
+  return entry.kind !== "setting" && entry.kind !== "broadcast";
+}
+
+/**
+ * How much a hit is on the words the user reads on the row (#9090): its own
+ * text at a word's start or better, a name the user gave above the app's
+ * names ("Release" above "Reset interface size" for "re"); 0 for a hit
+ * anywhere else.
+ */
+function labelWordTier({ item, rank, keyIndex }: RankedEntry): number {
+  if (keyIndex !== 0 || rank < rankings.WORD_STARTS_WITH) return 0;
+  return isUserNamed(item) ? 2 : 1;
 }
 
 /**
@@ -139,7 +153,8 @@ function isLabelWordHit({ rank, keyIndex }: RankedEntry): boolean {
  * word-start match of any kind beats a scattered-letter one; then a match on
  * the row's own text before one on a word it is only found by. The user's
  * words beat the app's words (#9090): a row whose name starts a word with the
- * query comes first; then an agent or a service found by a whole word of what
+ * query comes first, a name the user gave before the app's own, even one that
+ * cannot run (the highlight still starts on one that can, #8733); then an agent or a service found by a whole word of what
  * it is ("tunnel"), as the thing the user searched for (#9041); then by which
  * key matched. Among equally good matches an entry that can run beats one that
  * cannot (#6676), so Enter on the top hit does something; an open tab beats
@@ -151,7 +166,7 @@ function isLabelWordHit({ rank, keyIndex }: RankedEntry): boolean {
 function compareRanked(a: RankedEntry, b: RankedEntry): number {
   return (
     b.rank - a.rank ||
-    Number(isLabelWordHit(b)) - Number(isLabelWordHit(a)) ||
+    labelWordTier(b) - labelWordTier(a) ||
     Number(!!b.byKind) - Number(!!a.byKind) ||
     a.keyIndex - b.keyIndex ||
     Number(isDisabled(a.item)) - Number(isDisabled(b.item)) ||

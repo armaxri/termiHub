@@ -268,6 +268,22 @@ describe("searchSections: the user's words beat the app's words (#9090)", () => 
     ]);
   });
 
+  it("ranks a name the user gave above the app's command names of the same rank", () => {
+    const blocked = { ...automation("release", "Release"), blocked: "off", blockedShort: "off" };
+    const entries = [
+      command("command:reset", "Reset interface size"),
+      command("command:recent", "Recent notifications"),
+      blocked,
+      setting("restore", "Restore tabs"),
+    ];
+    expect(keysOf(searchSections(entries, "re")[0].entries)).toEqual([
+      "automation:release",
+      "command:recent",
+      "command:reset",
+      "setting:restore",
+    ]);
+  });
+
   it("still lists the agents first for a whole kind word", () => {
     const entries = [...agents, automation("deploy", "Deploy the agent build")];
     // "agent" starts a word of the automation's name, so it leads (#9090);
