@@ -156,12 +156,29 @@ export interface RemoteDesktopSession {
   disconnect: () => void;
   /**
    * True while a session adopted from another window (a cross-window tab move,
-   * #1904) is waiting for its first repaint. The tab shows the "reconnecting
-   * view…" placeholder over the still-blank destination canvas until then.
+   * #1904) is waiting for its first repaint. The tab shows the "Showing the
+   * desktop in this window…" wait over the still-blank destination canvas
+   * until then, bounded by the first-frame timeout (#9289).
    */
   awaitingFirstFrame: boolean;
   /** Clear {@link awaitingFirstFrame} once the destination canvas paints a frame. */
   noteFirstFrame: () => void;
+  /**
+   * Why the full-frame request of an adopted session failed (#9289), or
+   * `null` while it has not failed. The tab then rests on its "No picture in
+   * this window" screen instead of waiting on.
+   */
+  fullFrameError: string | null;
+  /**
+   * How many times this adoption asked for a full frame again (#9289): each
+   * new request restarts the tab's wait and its timeout.
+   */
+  fullFrameRequests: number;
+  /**
+   * Ask the adopted session for a full frame again (#9289) — the moved tab's
+   * "Request the picture again", which keeps the session and only repaints.
+   */
+  requestFullFrameAgain: () => void;
   /**
    * Record that `sessionId` connected but sent no first frame in time (#8261),
    * or `null` once that no longer holds. While it holds the state reported to
@@ -222,12 +239,26 @@ export function useRemoteDesktopSession(tabId: string): RemoteDesktopSession {
   // Set when this tab adopts a live session handed off from another window
   // (#1904); cleared when the destination canvas paints its first frame.
   const [awaitingFirstFrame, setAwaitingFirstFrame] = useState(false);
+  // Why the adopted session's full-frame request failed (#9289), or null.
+  const [fullFrameError, setFullFrameError] = useState<string | null>(null);
+  // Each "Request the picture again" bumps this, restarting the tab's wait.
+  const [fullFrameRequests, setFullFrameRequests] = useState(0);
   // The session that connected but sent no first frame in time (#8261).
   const [firstFrameTimedOutFor, setFirstFrameTimedOutFor] = useState<string | null>(null);
   // The monitor layout stamped into the last connect (#3696), or null.
   const [connectLayout, setConnectLayout] = useState<MonitorRect[] | null>(null);
 
   const sessionIdRef = useRef<string | null>(null);
+  // Ask an adopted session for a full frame (#1904). A failure is no longer
+  // only logged (#9289): it puts the moved tab on its resting screen, unless
+  // the tab has since moved on to another session.
+  const requestAdoptedFrame = useCallback((id: string) => {
+    void remoteDesktopRequestFullFrame(id).catch((err) => {
+      const why = errorMessage(err);
+      frontendLog("remote_desktop", `request_full_frame failed: ${why}`);
+      if (sessionIdRef.current === id) setFullFrameError(why);
+    });
+  }, []);
   // The last pixel size this tab asked the remote for (Match Window), recorded
   // even while another window controls the session so a Reclaim can re-assert
   // it (#3388). `null` until the canvas first requests a size.
@@ -413,10 +444,9 @@ export function useRemoteDesktopSession(tabId: string): RemoteDesktopSession {
       setReconnectAttempt(0);
       setMessage(null);
       setAwaitingFirstFrame(true);
+      setFullFrameError(null);
       frontendLog("remote_desktop", `adopting moved session ${adoptId} for tab ${tabId}`);
-      void remoteDesktopRequestFullFrame(adoptId).catch((err) =>
-        frontendLog("remote_desktop", `request_full_frame failed: ${errorMessage(err)}`)
-      );
+      requestAdoptedFrame(adoptId);
       // Consume the one-shot move marker so nothing else acts on it.
       useAppStore.getState().clearPendingScrollbackReplay(tabId);
     } else {
@@ -468,7 +498,7 @@ export function useRemoteDesktopSession(tabId: string): RemoteDesktopSession {
         });
       }
     };
-  }, [tabId, setTabSessionId, readTab, retryNonce, applyState]);
+  }, [tabId, setTabSessionId, readTab, retryNonce, applyState, requestAdoptedFrame]);
 
   // Subscribe to lifecycle state for the tab's whole life, not per session
   // (#4017): a connect's own events fire before it returns the session id, so
@@ -698,6 +728,7 @@ export function useRemoteDesktopSession(tabId: string): RemoteDesktopSession {
     }
     setSessionId(null);
     setAwaitingFirstFrame(false);
+    setFullFrameError(null);
     setRetryNonce((n) => n + 1);
   }, []);
 
@@ -782,9 +813,19 @@ export function useRemoteDesktopSession(tabId: string): RemoteDesktopSession {
 
   const noteFirstFrame = useCallback(() => {
     // The destination canvas painted a frame after a cross-window adoption
-    // (#1904): drop the "reconnecting view…" placeholder.
+    // (#1904): drop the "Showing the desktop in this window…" wait.
     setAwaitingFirstFrame(false);
+    setFullFrameError(null);
   }, []);
+
+  const requestFullFrameAgain = useCallback(() => {
+    const id = sessionIdRef.current;
+    if (!id) return;
+    setFullFrameError(null);
+    setAwaitingFirstFrame(true);
+    setFullFrameRequests((n) => n + 1);
+    requestAdoptedFrame(id);
+  }, [requestAdoptedFrame]);
 
   const noteFirstFrameTimedOut = useCallback((id: string | null) => {
     setFirstFrameTimedOutFor(id);
@@ -817,6 +858,9 @@ export function useRemoteDesktopSession(tabId: string): RemoteDesktopSession {
     disconnect,
     awaitingFirstFrame,
     noteFirstFrame,
+    fullFrameError,
+    fullFrameRequests,
+    requestFullFrameAgain,
     noteFirstFrameTimedOut,
   };
 }

@@ -74,6 +74,9 @@ function fakeSession(over: Partial<RemoteDesktopSession> = {}): RemoteDesktopSes
     awaitingFirstFrame: false,
     noteFirstFrame: vi.fn(),
     noteFirstFrameTimedOut: vi.fn(),
+    fullFrameError: null,
+    fullFrameRequests: 0,
+    requestFullFrameAgain: vi.fn(),
     ...over,
   };
 }
@@ -156,10 +159,57 @@ describe("RemoteDesktopTab — first frame (#5626)", () => {
     expect(q("remote-desktop-overlay-no-frame")).toBeNull();
   });
 
-  it("keeps the cross-window reconnecting-view placeholder instead while adopting", () => {
+  it("shows the moved-tab wait instead while adopting, never 'Reconnecting' (#9289)", () => {
     render(fakeSession({ awaitingFirstFrame: true }));
-    expect(q("remote-desktop-reconnecting-view")).not.toBeNull();
+    const wait = q("remote-desktop-moved-view");
+    expect(wait).not.toBeNull();
+    expect(wait?.textContent).toContain("Showing the desktop in this window");
+    expect(wait?.textContent).not.toMatch(/reconnecting/i);
+    // The shared connect screen, with the type and host chips (#8478).
+    expect(wait?.querySelector(".ui-connect-progress")).not.toBeNull();
+    expect(wait?.textContent).toContain("desk");
     expect(q("remote-desktop-overlay-first-frame")).toBeNull();
+  });
+
+  it("rests a moved tab whose picture never comes on its no-picture screen (#9289)", () => {
+    const session = fakeSession({ awaitingFirstFrame: true });
+    render(session);
+    act(() => vi.advanceTimersByTime(FIRST_FRAME_TIMEOUT_MS - 10));
+    expect(q("remote-desktop-moved-no-frame")).toBeNull();
+    act(() => vi.advanceTimersByTime(20));
+    const resting = q("remote-desktop-moved-no-frame");
+    expect(resting).not.toBeNull();
+    expect(resting?.textContent).toContain("No picture in this window");
+    expect(resting?.textContent).not.toMatch(/reconnecting/i);
+    expect(q("remote-desktop-moved-view")).toBeNull();
+    // The tab mark says failed, like the overlay (#8261).
+    expect(session.noteFirstFrameTimedOut).toHaveBeenLastCalledWith(SID);
+
+    act(() => q("remote-desktop-moved-request-frame")?.click());
+    expect(session.requestFullFrameAgain).toHaveBeenCalledTimes(1);
+    act(() => q("remote-desktop-moved-reconnect")?.click());
+    expect(session.reconnect).toHaveBeenCalledTimes(1);
+    expect(q("remote-desktop-moved-close-tab")).not.toBeNull();
+  });
+
+  it("rests a moved tab at once when its full-frame request failed (#9289)", () => {
+    render(fakeSession({ awaitingFirstFrame: true, fullFrameError: "frame channel closed" }));
+    const resting = q("remote-desktop-moved-no-frame");
+    expect(resting).not.toBeNull();
+    expect(resting?.textContent).toContain("Request the picture again");
+  });
+
+  it("restarts the moved-tab wait when the picture is requested again (#9289)", () => {
+    const session = fakeSession({ awaitingFirstFrame: true });
+    render(session);
+    act(() => vi.advanceTimersByTime(FIRST_FRAME_TIMEOUT_MS + 10));
+    expect(q("remote-desktop-moved-no-frame")).not.toBeNull();
+
+    render({ ...session, fullFrameRequests: 1 });
+    expect(q("remote-desktop-moved-view")).not.toBeNull();
+    expect(q("remote-desktop-moved-no-frame")).toBeNull();
+    act(() => vi.advanceTimersByTime(FIRST_FRAME_TIMEOUT_MS + 10));
+    expect(q("remote-desktop-moved-no-frame")).not.toBeNull();
   });
 
   it("shows no waiting overlay while the session is still connecting", () => {

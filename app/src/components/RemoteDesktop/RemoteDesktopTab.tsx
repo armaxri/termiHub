@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent } from "react";
-import { Spinner, ContentOverlay, toast } from "@/components/ui";
+import { toast } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { isMac } from "@/utils/platform";
@@ -243,7 +243,7 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
     sessionLive &&
     session.sessionId !== null &&
     paintedSessionId !== session.sessionId &&
-    // A cross-window adoption shows its own "reconnecting view…" placeholder.
+    // A cross-window adoption shows its own "Showing the desktop…" wait.
     !session.awaitingFirstFrame;
   const frameTimedOut = awaitingFrame && frameTimedOutFor === session.sessionId;
   useEffect(() => {
@@ -252,12 +252,26 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
     const timer = clock.setTimeout(() => setFrameTimedOutFor(id), FIRST_FRAME_TIMEOUT_MS);
     return () => clock.clearTimeout(timer);
   }, [awaitingFrame, session.sessionId]);
+  // A tab moved here from another window waits for its picture (#9289), with
+  // the same timeout. Each "Request the picture again" restarts the wait.
+  const awaitingMovedFrame =
+    !evicted && sessionLive && session.sessionId !== null && session.awaitingFirstFrame;
+  const movedWaitKey = `${session.sessionId}#${session.fullFrameRequests}`;
+  const [movedTimedOutFor, setMovedTimedOutFor] = useState<string | null>(null);
+  const movedTimedOut = awaitingMovedFrame && movedTimedOutFor === movedWaitKey;
+  useEffect(() => {
+    if (!awaitingMovedFrame) return;
+    const timer = clock.setTimeout(() => setMovedTimedOutFor(movedWaitKey), FIRST_FRAME_TIMEOUT_MS);
+    return () => clock.clearTimeout(timer);
+  }, [awaitingMovedFrame, movedWaitKey]);
+  const movedNoFrame = awaitingMovedFrame && (movedTimedOut || session.fullFrameError !== null);
   // Report the timeout to the session, so the state the tab strip and status
   // bar show says "failed" like this tab's overlay, not "connected" (#8261).
   const { noteFirstFrameTimedOut } = session;
+  const noFrame = frameTimedOut || movedNoFrame;
   useEffect(() => {
-    noteFirstFrameTimedOut(frameTimedOut ? session.sessionId : null);
-  }, [frameTimedOut, session.sessionId, noteFirstFrameTimedOut]);
+    noteFirstFrameTimedOut(noFrame ? session.sessionId : null);
+  }, [noFrame, session.sessionId, noteFirstFrameTimedOut]);
 
   const handleDimensions = (width: number, height: number) => {
     setResolution({ width, height });
@@ -551,14 +565,21 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
         />
       )}
 
-      {!evicted && session.awaitingFirstFrame && (
-        <div className="rd-overlay" data-testid="remote-desktop-reconnecting-view">
-          <ContentOverlay
-            icon={<Spinner size="lg" label={null} className="rd-overlay__icon" />}
-            heading="Reconnecting view…"
-            subheading="The remote desktop is still connected — repainting the framebuffer in this window."
-          />
-        </div>
+      {awaitingMovedFrame && (
+        <RemoteDesktopFirstFrameOverlay
+          host={host}
+          protocol={protocol}
+          via={via}
+          timedOut={movedTimedOut}
+          onRetry={session.reconnect}
+          onCloseTab={failureActions.onCloseTab}
+          onAbort={session.cancelReconnect}
+          isActive={isVisible}
+          moved={{
+            requestError: session.fullFrameError,
+            onRequestFrame: session.requestFullFrameAgain,
+          }}
+        />
       )}
 
       {!evicted && (session.state === "active" || session.state === "resizing") && (
