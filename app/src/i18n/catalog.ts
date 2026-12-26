@@ -1207,9 +1207,16 @@ const en = {
   "serialLine.marker.rtsOff": "— RTS off {time} —",
   "serialLine.marker.pulseDtr": "— DTR pulsed {time} —",
   "serialLine.failed": "Couldn't change the serial line",
+  // ── Serial line settings summary (#9105) ───────────────────────────────
+  "serialFraming.usual": "{frame}, no flow control (the usual setting)",
+  "serialFraming.summary": "{frame}, {flow}",
+  "serialFraming.flow.none": "no flow control",
+  "serialFraming.flow.hardware": "hardware flow control (RTS/CTS)",
+  "serialFraming.flow.software": "software flow control (XON/XOFF)",
+  "serialFraming.flow.other": "{flow} flow control",
   // ── Serial baud rate (#6931): picker, live switch and save ─────────────
   "baudRate.custom": "Custom…",
-  "baudRate.customLabel": "Custom baud rate",
+  "baudRate.customLabel": "Custom baud rate (bit/s)",
   "baudRate.customPlaceholder": "e.g. 1843200",
   "baudRate.invalid": "Enter a positive whole number",
   "serialLine.baudRate": "Baud rate",

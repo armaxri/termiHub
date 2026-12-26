@@ -697,6 +697,8 @@ class ConnectionsUi(HarnessMixin):
                 lambda: self.driver.exists("field-flowControl"),
                 what="the Flow control field",
             )
+            # Framing and flow control live in the collapsed Line settings group (#9105).
+            self.expand_form_group("lineSettings")
             self.driver.select("field-flowControl", flow_control)
         if not auto_reconnect:
             self.wait(

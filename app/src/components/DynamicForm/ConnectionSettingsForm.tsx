@@ -12,6 +12,7 @@ import { vncPortForDisplay } from "@/utils/vncDisplayPort";
 import { settingsSchemaToZod } from "./settingsSchemaToZod";
 import { DynamicField } from "./DynamicField";
 import { savedConnectionValues } from "./savedConnectionValues";
+import { settingsGroupSummary } from "@/utils/settingsGroupSummary";
 import {
   connectionSecretState,
   storedSecretState,
@@ -600,7 +601,11 @@ export function ConnectionSettingsForm({
             leadNoteShown = true;
             return (
               <React.Fragment key={group.key}>
-                <FormGroupSection group={group} description={isLeadGroup ? leadNote : undefined}>
+                <FormGroupSection
+                  group={group}
+                  description={isLeadGroup ? leadNote : undefined}
+                  summary={settingsGroupSummary(group.key, visibilityValues)}
+                >
                   {visibleFields.map((field) => (
                     <React.Fragment key={field.key}>
                       {slotsFor(beforeField, field.key)}
@@ -737,16 +742,19 @@ function matchHostOf(key: string | undefined, values: Record<string, unknown>): 
 function FormGroupSection({
   group,
   description,
+  summary,
   children,
 }: {
   group: SettingsGroup;
   /** Section description shown in the header, under the title (#5641). */
   description?: React.ReactNode;
+  /** What a collapsed group holds, shown beside its label (#9105). */
+  summary?: string;
   children: React.ReactNode;
 }) {
   if (group.collapsed === true) {
     return (
-      <CollapsibleGroupSection group={group}>
+      <CollapsibleGroupSection group={group} summary={summary}>
         {description}
         {children}
       </CollapsibleGroupSection>
@@ -785,9 +793,12 @@ function FormGroupSection({
  */
 function CollapsibleGroupSection({
   group,
+  summary,
   children,
 }: {
   group: SettingsGroup;
+  /** The current values in a few words, beside the label (#9105). */
+  summary?: string;
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -815,6 +826,14 @@ function CollapsibleGroupSection({
         <span className="settings-panel__category-title settings-panel__category-title--button">
           {group.label}
         </span>
+        {summary && (
+          <span
+            className="settings-panel__category-summary"
+            data-testid={`form-group-${group.key}-summary`}
+          >
+            {summary}
+          </span>
+        )}
       </button>
       <div
         id={contentId}
