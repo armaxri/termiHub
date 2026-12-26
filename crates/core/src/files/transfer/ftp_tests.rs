@@ -991,3 +991,75 @@ async fn without_overwrite_on_rename_the_upload_writes_in_place() {
     assert!(server.renames().is_empty());
     assert!(!server.paths().iter().any(|p| p.contains(".termihub-")));
 }
+
+// --- Free space (#9200) ---
+
+/// A download larger than this computer's free space fails at once with the
+/// typed `disk_full` on the local side, before a byte is fetched or written.
+#[tokio::test]
+async fn a_download_that_cannot_fit_locally_fails_at_once_with_disk_full() {
+    let server = MockFtpServer::start(MockFtpOptions::default()).await;
+    server.put_claiming_size(REMOTE, &content(1024), 1 << 60);
+    let dir = tempfile::tempdir().expect("tempdir");
+    let local = dir.path().join("data.bin");
+    let reg = TransferRegistry::new();
+    let handle = reg.enqueue(
+        "ftp-full",
+        "ftp-session",
+        TransferDirection::Download,
+        "data.bin",
+        REMOTE,
+        0,
+    );
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let rec = events.clone();
+    let sink: ProgressSink = Arc::new(move |p: &TransferProgress| {
+        rec.lock()
+            .expect("lock")
+            .push((p.phase, p.code, p.side, p.attempt));
+    });
+
+    let task = tokio::spawn(run_ftp_transfer(
+        server.config(),
+        FtpDirection::Download,
+        REMOTE.to_string(),
+        s(&local),
+        handle.clone(),
+        reg.clone(),
+        sink,
+        0,
+    ));
+    // A failed transfer waits for a manual retry; cancel ends it.
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        while handle.state().tag() != TransferStateTag::Failed {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the download fails at once");
+    assert!(reg.cancel("ftp-full"));
+    task.await.expect("join");
+
+    let events = events.lock().expect("lock").clone();
+    let failures: Vec<_> = events.iter().filter(|e| e.1.is_some()).collect();
+    assert_eq!(
+        failures,
+        [&(
+            TransferPhase::Error,
+            Some("disk_full"),
+            Some(TransferSide::Local),
+            1
+        )],
+        "{events:?}"
+    );
+    assert!(
+        !server.transfers().iter().any(|t| t.command == "RETR"),
+        "nothing was fetched: {:?}",
+        server.transfers()
+    );
+    assert!(
+        !part_of(&local, "ftp-full").exists(),
+        "no partial was written"
+    );
+    assert!(!local.exists());
+}

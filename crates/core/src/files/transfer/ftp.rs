@@ -42,9 +42,10 @@ use tracing::{debug, info};
 
 use super::attempt::{
     apply_partial_gate, drive_transfer, emit, guard_probe, guard_stall, handle_attempt_error,
-    local_fingerprint, local_partial_size, probe_timed_out, rehydrate_start_offset, settle_attempt,
-    stop_reason, trim_remote_partial, AttemptOutcome, AttemptsResult, LocalEnd, PartialProbe,
-    Probed, ProgressReporter, RemoteDest, ResumeCursor, StopReason, STALL_TIMEOUT,
+    local_fingerprint, local_partial_size, probe_timed_out, refuse_short_local_space,
+    rehydrate_start_offset, settle_attempt, stop_reason, trim_remote_partial, AttemptOutcome,
+    AttemptsResult, LocalEnd, PartialProbe, Probed, ProgressReporter, RemoteDest, ResumeCursor,
+    StopReason, STALL_TIMEOUT,
 };
 use super::failure::{AttemptFailure, TransferFailure, TransferSide};
 use super::registry::{TransferHandle, TransferRegistry};
@@ -252,6 +253,20 @@ async fn run_attempts(
             endpoints.partial,
             BACKEND,
         );
+        // A download that cannot fit on this computer fails before it writes
+        // a byte (#9200).
+        if let Some(outcome) = refuse_short_local_space(
+            local.download_partial(),
+            cursor,
+            handle,
+            sink,
+            attempt,
+            BACKEND,
+        )
+        .await
+        {
+            return outcome;
+        }
 
         let progress = Arc::new(AtomicU64::new(cursor.offset));
         let mut reporter = ProgressReporter::new(

@@ -2909,6 +2909,16 @@ const en = {
   "transfer.failed.kept.note": "{size} kept to resume. Remove discards it.",
   "transfer.failed.kept.diskFull.note":
     "Free space, then Retry, or Remove to discard the {size} kept.",
+  // Removing a failed download that keeps a large partial asks first (#9200).
+  "transfer.discardPartial.title": "Discard the partial download?",
+  "transfer.discardPartial.remove.message":
+    "{name} kept {size} to resume. Removing it discards those bytes, and Retry would start over.",
+  "transfer.discardPartial.remove.confirm": "Remove and discard",
+  "transfer.discardPartial.clear.message.one":
+    "1 failed download kept {size} to resume. Clearing it discards those bytes, and Retry would start over.",
+  "transfer.discardPartial.clear.message":
+    "{count} failed downloads kept {size} to resume. Clearing them discards those bytes, and Retry would start over.",
+  "transfer.discardPartial.clear.confirm": "Clear and discard",
   // Remote entries whose name is not one safe path component (#7293): a copy
   // skips them instead of writing outside the chosen folder.
   "transfer.unsafeName.skipped.title.one": "Couldn't copy “{name}”",

@@ -39,6 +39,7 @@ import {
 } from "./transferGroups";
 import { useTransferGroupControls } from "./useTransferGroupControls";
 import { failureLeftoverText } from "./transferLeftover";
+import { useDiscardPartialConfirm } from "./useDiscardPartialConfirm";
 
 /**
  * Where a row sorts in the panel after the rows that need a look (#6599,
@@ -177,8 +178,9 @@ function useAutoCollapse(
 export function TransferQueue() {
   // Render from the authoritative `transfers` region (#2229).
   const { queue: transferQueue, minimized } = useProjectedTransfers();
-  const removeTransfer = useAppStore((s) => s.removeTransfer);
-  const clearFinished = useAppStore((s) => s.clearFinished);
+  // Remove / Clear finished ask before discarding a large partial (#9200).
+  const { requestRemove, requestRemoveAll, requestClearFinished, dialog } =
+    useDiscardPartialConfirm(transferQueue);
   const setMinimized = useAppStore((s) => s.setTransferQueueMinimized);
 
   const entries = useMemo(() => Object.values(transferQueue), [transferQueue]);
@@ -208,7 +210,7 @@ export function TransferQueue() {
   // feedback (success only on a real state change, info on a no-op, error toast
   // on rejection). See {@link useTransferControls}.
   const { handlePause, handleResume, handleCancel, handleRetry } = useTransferControls();
-  const groupControls = useTransferGroupControls(groups, removeTransfer);
+  const groupControls = useTransferGroupControls(groups, requestRemoveAll);
 
   useAutoCollapse(entries, minimized, setMinimized);
 
@@ -315,7 +317,7 @@ export function TransferQueue() {
               onResume={handleResume}
               onCancel={handleCancel}
               onRetry={handleRetry}
-              onRemove={removeTransfer}
+              onRemove={requestRemove}
             />
           );
           if (row.kind === "file") {
@@ -415,7 +417,7 @@ export function TransferQueue() {
             size="sm"
             disabled={!hasFinished}
             data-testid="transfer-clear-finished"
-            onClick={() => clearFinished()}
+            onClick={requestClearFinished}
           >
             Clear finished
           </Button>
@@ -432,6 +434,7 @@ export function TransferQueue() {
           </Button>
         )}
       </div>
+      {dialog}
     </section>
   );
 }

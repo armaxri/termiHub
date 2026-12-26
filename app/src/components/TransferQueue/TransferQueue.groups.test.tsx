@@ -207,4 +207,30 @@ describe("folder copies in the Transfers panel (#9133)", () => {
     });
     expect(removeTransfer.mock.calls.map(([id]) => id).sort()).toEqual(["a", "b"]);
   });
+
+  it("asks before Remove discards a large partial among the folder's files (#9200)", async () => {
+    const MB = 1024 * 1024;
+    const removeTransfer = vi.fn();
+    useAppStore.setState({ removeTransfer });
+    render([
+      file("a", { state: "completed", direction: "download" }),
+      file("b", { state: "failed", direction: "download", transferred: 150 * MB, error: "reset" }),
+      file("c", { state: "failed", direction: "download", transferred: 50 * MB, error: "reset" }),
+    ]);
+    await act(async () => {
+      (folderRow().querySelector('[data-testid="transfer-remove"]') as HTMLButtonElement).click();
+    });
+    expect(removeTransfer).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain(
+      "“site” kept 150.0 MB to resume. Removing it discards those bytes"
+    );
+    await act(async () => {
+      (
+        document.body.querySelector(
+          '[data-testid="transfer-discard-partial-confirm"]'
+        ) as HTMLButtonElement
+      ).click();
+    });
+    expect(removeTransfer.mock.calls.map(([id]) => id).sort()).toEqual(["a", "b", "c"]);
+  });
 });
