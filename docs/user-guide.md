@@ -915,6 +915,11 @@ overlay says why and nothing is uploaded.
 
 ## Built-in Editor
 
+Opening a file that is already open goes to its editor tab, so each file has one editor: in another
+tab group, termiHub switches to that group; in another window, that window comes to the front with
+the tab shown. A remote file is the same file only on the same host or session: the same path on
+another host opens its own editor.
+
 Double-click a file in the file browser (or right-click > Edit) to open it in a Monaco-powered editor tab:
 
 - Syntax highlighting with automatic language detection
