@@ -97,7 +97,12 @@ test("a PuTTY re-import skips the session already there and offers Show and Undo
   await page.locator("[data-testid=putty-import-submit]").click();
   const toast = page.locator("[data-testid=connection-import-result-toast]");
   await expect(toast).toContainText("Imported 2 connections into Connections");
-  await expect(page.locator("[data-testid=connection-import-result-show]")).toBeVisible();
+  // One undo look (#9110): Show is the link under the message, Undo the only
+  // button; nothing sits in the decline slot.
+  await expect(page.locator("[data-testid=connection-import-result-show]")).toHaveClass(
+    /th-toast__link/
+  );
   await expect(page.locator("[data-testid=connection-import-result-undo]")).toBeVisible();
+  await expect(toast.locator("[data-cancel]")).toHaveCount(0);
   await captureThemes(page, testInfo, "result-toast");
 });

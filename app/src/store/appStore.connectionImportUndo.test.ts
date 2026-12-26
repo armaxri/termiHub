@@ -125,21 +125,30 @@ interface ResultToast {
   undo: () => void;
 }
 
-function resultToast(): ResultToast {
-  const call = toastMock.success.mock.calls[toastMock.success.mock.calls.length - 1] as unknown as [
-    string,
-    {
-      testId: string;
-      action: { label: string; onClick: () => void };
-      cancel: { label: string; onClick: () => void };
-    },
-  ];
+interface ResultToastOpts {
+  testId: string;
+  details?: string[];
+  duration?: number;
+  action: { label: string; testId?: string; onClick: () => void };
+  cancel?: { label: string; onClick: () => void };
+  link: { label: string; testId?: string; onClick: () => void };
+}
+
+/** The last import result toast's options: an info toast, like every undo offer (#9110). */
+function resultToastCall(): [string, ResultToastOpts] {
+  const calls = toastMock.info.mock.calls as unknown as [string, ResultToastOpts][];
+  const call = calls.filter(([, o]) => o?.testId === "connection-import-result-toast").pop();
   expect(call).toBeDefined();
-  const [message, opts] = call;
-  expect(opts.testId).toBe("connection-import-result-toast");
-  expect(opts.cancel.label).toBe("Show");
+  return call!;
+}
+
+function resultToast(): ResultToast {
+  const [message, opts] = resultToastCall();
+  // One undo look (#9110): Undo is the only button, Show is the link.
+  expect(opts.cancel).toBeUndefined();
+  expect(opts.link.label).toBe("Show");
   expect(opts.action.label).toBe("Undo");
-  return { message, show: opts.cancel.onClick, undo: opts.action.onClick };
+  return { message, show: opts.link.onClick, undo: opts.action.onClick };
 }
 
 function removedToast(): { message: string; undo: () => void } {
@@ -189,6 +198,18 @@ describe("appStore — import result with Show and Undo (#6812)", () => {
   it("names the destination folder and offers Show and Undo", async () => {
     await importIntoNewLab();
     expect(resultToast().message).toBe("Imported 2 connections into Work / Lab");
+  });
+
+  it("is an undo offer like every other: info glyph, one Undo, Show as the link (#9110)", async () => {
+    await importIntoNewLab();
+    // Not the green success toast (#5956): the info toast showUndoToast raises.
+    expect(toastMock.success).not.toHaveBeenCalled();
+    const [, opts] = resultToastCall();
+    expect(opts.duration).toBe(UNDO_WINDOW_MS);
+    expect(opts.action.testId).toBe("connection-import-result-undo");
+    expect(opts.link.testId).toBe("connection-import-result-show");
+    // Navigation never sits in the decline slot.
+    expect(opts.cancel).toBeUndefined();
   });
 
   it("names the top level for a root import", async () => {
@@ -351,10 +372,7 @@ describe("appStore — result of an import the backend saved (#8700)", () => {
 
     const toast = resultToast();
     expect(toast.message).toBe("Imported 1 connection into Work / Lab, skipped 2");
-    const opts = toastMock.success.mock.calls[toastMock.success.mock.calls.length - 1]?.[1] as {
-      details?: string[];
-    };
-    expect(opts.details).toEqual(["A note"]);
+    expect(resultToastCall()[1].details).toEqual(["A note"]);
 
     toast.undo();
     expect(ids()).toEqual(["web01", "cache01"]);
