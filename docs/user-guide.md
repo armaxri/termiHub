@@ -1198,6 +1198,12 @@ pointer is over the rows or a row has focus, the order holds and only the values
 re-sorts when you move away. A session on an older remote agent lists its top 50 by CPU only, and
 the panel says to update the agent.
 
+**CPU%** is current use, measured over about half a second on every host: local, agents, SSH,
+Docker and WSL. It is a percentage of one core, so a process busy on four cores reads 400 %; a
+line under the caption says so when a process passes 100 %. A remote host without `/proc` (a
+macOS server, for example) can only report the average over each process's run time: the header
+then reads **CPU% (avg)** and a line explains it.
+
 - **Settings → Monitoring → Host monitoring** (on by default) turns monitoring of remote sessions
   on or off; a connection's own monitoring setting overrides it.
 - **Monitor local shells** (off by default) shows the same for this computer in local shell tabs.
