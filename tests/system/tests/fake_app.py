@@ -29,6 +29,7 @@ UNHANDLED_ACTIONS: frozenset[str] = frozenset(
         "type",
         "getText",
         "getAttribute",
+        "getFocused",
         "measureElement",
         "scrollIntoView",
         "selectOptions",

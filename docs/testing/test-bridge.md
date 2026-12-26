@@ -240,6 +240,7 @@ unmount.
 | `getText`                  | Read an element's visible text                                 |
 | `getAttribute`             | Read an element's markup attribute                             |
 | `getValue`                 | Read the live `value` of an `<input>`/`<textarea>`/`<select>`  |
+| `getFocused`               | Read the focused element's testid and tag (`activeElement`)    |
 | `getComputedStyle`         | Read a _computed_ CSS property — incl. theme custom properties |
 | `measureElement`           | Read an element's box, overflow and visible buttons / text     |
 | `scrollIntoView`           | Scroll an element into view inside its scroll containers       |

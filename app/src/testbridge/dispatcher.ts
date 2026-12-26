@@ -1373,6 +1373,14 @@ export async function dispatchCommand(
       return ok("getValue", el.value);
     }
 
+    case "getFocused": {
+      const active = ownerDocument(deps.root).activeElement;
+      return ok("getFocused", {
+        testId: active?.getAttribute("data-testid") ?? null,
+        tag: active ? active.tagName.toLowerCase() : null,
+      });
+    }
+
     case "getComputedStyle": {
       const doc = ownerDocument(deps.root);
       let el: Element | null;
