@@ -328,6 +328,18 @@ describe("TerminalView — macro playback and dialogs (#5172)", () => {
     expect(probes.playback?.automations.map((a) => a.id)).toEqual(["a1", "a2"]);
   });
 
+  it("opens the picker on the terminals a History run went to, not the last choice (#9303)", async () => {
+    seed(leaf("a", [tab("t1", "a"), tab("t2", "a")]), "a");
+    await renderView();
+    act(() => openRunPicker("a1", undefined, ["t2"]));
+    expect(probes.playback?.open).toBe(true);
+    expect(probes.playback?.pickTabIds).toEqual(["t2"]);
+    expect(probes.playback?.startOnActive).toBe(false);
+    act(() => probes.playback!.onOpenChange(false));
+    act(() => openRunPicker("a1"));
+    expect(probes.playback?.pickTabIds).toBeUndefined();
+  });
+
   it("opens the playback dialog and forwards a play request to the store", async () => {
     const runAutomation = vi.fn(() => Promise.resolve());
     useAppStore.setState({ runAutomation });

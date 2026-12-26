@@ -190,6 +190,16 @@ export interface RunFailureNow {
 /** The failure kinds a dropped link causes, which a reconnect brings back. */
 const LINK_DROPPED: ReadonlySet<RunFailure["kind"]> = new Set(["disconnected", "waitGone"]);
 
+/**
+ * Whether a failed run stopped because its terminal's link dropped (#9303):
+ * its "What to do" says to connect the terminal again, so a History that
+ * still has the terminal open offers the terminal's own Reconnect.
+ */
+export function failedRunLinkDropped(run: { failure?: unknown }): boolean {
+  const failure = parseRunFailure(run.failure);
+  return failure !== undefined && LINK_DROPPED.has(failure.kind);
+}
+
 /** Why a run failed, what to do, and whether running it again can help. */
 export function describeRunFailure(failure: RunFailure, now: RunFailureNow = {}): RunFailureText {
   const kind = describeKind(failure);

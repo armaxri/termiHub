@@ -417,11 +417,29 @@ export interface OpenRunPickerDetail {
    * the picker starts on "This terminal" rather than the last choice.
    */
   tabId?: string;
+  /**
+   * Run again… of a run from the History (#9303): the picker starts on "Pick
+   * terminals…" with these checked, the terminal the run went to, rather than
+   * the last choice. As the failure toast's Run again… does (#8583).
+   */
+  targetTabIds?: string[];
 }
 
-/** Open the run picker on one automation, or on all of them to pick from. */
-export function openRunPicker(automationId?: string, tabId?: string): void {
-  const detail: OpenRunPickerDetail = { automationId, tabId };
+/**
+ * Open the run picker on one automation, or on all of them to pick from;
+ * aimed at the terminal `tabId` whose menu opened it, or on the terminals
+ * `targetTabIds` a run went to.
+ */
+export function openRunPicker(
+  automationId?: string,
+  tabId?: string,
+  targetTabIds?: readonly string[]
+): void {
+  const detail: OpenRunPickerDetail = {
+    automationId,
+    tabId,
+    ...(targetTabIds?.length ? { targetTabIds: [...targetTabIds] } : {}),
+  };
   window.dispatchEvent(new CustomEvent(OPEN_RUN_AUTOMATION_EVENT, { detail }));
 }
 

@@ -115,7 +115,8 @@ export function runSessionMenuActionWith(
   else store.reconnectTerminal(tabId);
 }
 
-const SESSION_ACTION_ICONS: Record<SessionMenuAction, LucideIcon> = {
+/** The icon of a session menu action, the session-end strip's own. */
+export const SESSION_ACTION_ICONS: Record<SessionMenuAction, LucideIcon> = {
   reconnect: RefreshCw,
   restart: RotateCcw,
   "new-shell": Plus,
