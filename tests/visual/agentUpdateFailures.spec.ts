@@ -17,6 +17,8 @@
  *   look (#8258), on the apply button or the refused strip's buttons.
  * - One next step (#8259): the toast and the refused strip name the same
  *   next step, and the strip's button is that step ("Set up agent…").
+ * - Said once (#9169): while the refused strip shows, no toast repeats it;
+ *   the toast speaks only when the strip is off screen (another view shows).
  * - An update that waits for sessions to close: the strip becomes a one-line
  *   note with Cancel, and the row marker stays on.
  * - The Update agent dialog: a new version that did not start and was rolled
@@ -88,11 +90,13 @@ const REFUSALS = {
 
 const STATES: Record<string, string> = {
   "strip-signature":
-    "The agent refused the new version's signature: is it clearly a security stop, a failure in the strip and the toast alike, with one next step (set the agent up again) in both?",
+    "The agent refused the new version's signature: is it clearly a security stop, with one next step (set the agent up again), said once in the strip and no toast beside it?",
   "strip-downgrade":
-    "The agent refused an older version: is it a calm notice (nothing failed), the same in the strip and the toast?",
+    "The agent refused an older version: is it a calm notice (nothing failed), said once in the strip?",
   "strip-unauthorized":
-    "termiHub was not allowed to update the agent: what next? Do the strip and the toast both say it failed?",
+    "termiHub was not allowed to update the agent: what next? Does the strip say it failed, with no toast repeating it?",
+  "toast-signature":
+    "The signature was refused while another view showed: does the toast say it, with Set up agent… one click away?",
   "strip-diskFull": "The host's disk is full: does it say to free space, not to retry?",
   "strip-failed": "The update failed for another reason: is the reason readable, can I retry?",
   "strip-waiting": "The update waits for 3 sessions: is it still visible, can I cancel it?",
@@ -251,6 +255,11 @@ const STRIP_EXPECT = {
   },
 } as const;
 
+/** Click the strip's Update, as the user does. */
+async function applyFromStrip(page: Page): Promise<void> {
+  await page.locator(id(`agent-update-banner-apply-${AGENT}`)).click();
+}
+
 for (const kind of Object.keys(REFUSALS) as (keyof typeof REFUSALS)[]) {
   test(`strip: ${kind}`, async ({ page }) => {
     await boot(page, {
@@ -259,46 +268,112 @@ for (const kind of Object.keys(REFUSALS) as (keyof typeof REFUSALS)[]) {
     });
     await stageUpdate(page);
     await watchSuccessFlash(page);
-    await page.locator(id(`agent-update-banner-apply-${AGENT}`)).click();
+    await applyFromStrip(page);
     const toast = page.locator(id(`agent-update-error-${AGENT}-${kind}`));
     const expected = STRIP_EXPECT[kind];
-    await expect(toast).toContainText(expected.title);
-    await expect(toast).toContainText(expected.text);
-    await expect(page.getByText("Couldn't complete that action")).toHaveCount(0);
-    await expect(toast).not.toContainText("Remote agent error");
-    await expect(page.locator(id(`agent-update-error-${AGENT}-retry`))).toHaveCount(
-      expected.retry ? 1 : 0
-    );
-    await expect(toast).not.toContainText(/reconnect/i);
     const strip = page.locator(id(`agent-update-banner-${AGENT}`));
     const apply = page.locator(id(`agent-update-banner-apply-${AGENT}`));
     const setup = page.locator(id(`agent-update-banner-setup-${AGENT}`));
+    await expect(page.getByText("Couldn't complete that action")).toHaveCount(0);
     if (expected.refused === null) {
+      // The strip keeps its offer and does not say why: the toast does.
+      await expect(toast).toContainText(expected.title);
+      await expect(toast).toContainText(expected.text);
+      await expect(toast).not.toContainText("Remote agent error");
+      await expect(page.locator(id(`agent-update-error-${AGENT}-retry`))).toHaveCount(
+        expected.retry ? 1 : 0
+      );
+      await expect(toast).not.toContainText(/reconnect/i);
+      await expect(toast).toHaveAttribute("data-type", "error");
       await expect(apply).toBeVisible();
     } else {
-      // The strip and the toast agree: no offer of the refused version.
       await expect(strip).toHaveAttribute("data-state", "refused");
       await expect(apply).toHaveCount(0);
       await expect(setup).toHaveCount(expected.refused === "setup" ? 1 : 0);
-      // One next step (#8259): the toast says what the strip's note says.
-      const note = await page.locator(id(`agent-update-banner-note-${AGENT}`)).innerText();
-      const nextStep = expected.refused === "setup" ? note : note.split(". ").pop()!;
-      await expect(toast).toContainText(nextStep);
-      await expect(toast).not.toContainText(/don't retry/i);
-      // One event, one meaning (#8244): the strip's glyph is the toast's.
+      // Said once (#9169): the strip on screen says it, so no toast repeats it.
+      await page.waitForTimeout(300);
+      await expect(toast).toHaveCount(0);
+      await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
+      const note = page.locator(id(`agent-update-banner-note-${AGENT}`));
+      await expect(note).not.toContainText(/remote agent error|reconnect|don't retry/i);
+      // #9169: the note names no action the strip has no button for.
+      await expect(note).not.toContainText(/\breport\b/i);
+      // One event, one meaning (#8244): the strip draws the kind's glyph.
       await expect(strip).toHaveAttribute("data-meaning", expected.meaning);
       await expect(page.locator(id(`agent-update-banner-icon-${AGENT}`))).toHaveClass(
         expected.meaning === "failure" ? /lucide-octagon-x/ : /lucide-info/
       );
     }
+    // No green success flash at any point since the click, on any strip button (#8258).
+    expect(await successFlashes(page)).toEqual([]);
+    await shot(page, `strip-${kind}`);
+  });
+}
+
+/** The refused kinds: their strip carries the outcome (#7882). */
+const REFUSED_KINDS = (Object.keys(STRIP_EXPECT) as (keyof typeof STRIP_EXPECT)[]).filter(
+  (kind) => STRIP_EXPECT[kind].refused !== null
+);
+
+for (const kind of REFUSED_KINDS) {
+  // #9169: the refusal lands while another view shows, so the strip is off
+  // screen and the toast says it, naming the strip's one next step (#8259).
+  test(`toast: ${kind} while the strip is off screen`, async ({ page }) => {
+    await boot(page, { populated: true });
+    await stageUpdate(page);
+    // Hold the apply call, so the refusal arrives after the view changed.
+    await page.evaluate(() => {
+      const w = window as unknown as {
+        __VISUAL_SCENARIO__: { answers?: Record<string, unknown> };
+        __refuseUpdate?: (err: unknown) => void;
+      };
+      const held = new Promise((_, reject) => {
+        w.__refuseUpdate = reject;
+      });
+      w.__VISUAL_SCENARIO__.answers = {
+        ...w.__VISUAL_SCENARIO__.answers,
+        request_agent_deferred_update: held,
+      };
+    });
+    await applyFromStrip(page);
+    await page.evaluate(() => {
+      const store = window.__visual.store.getState() as unknown as {
+        setSidebarView(view: string): void;
+      };
+      store.setSidebarView("services");
+    });
+    await expect(page.locator(id(`agent-update-banner-${AGENT}`))).toHaveCount(0);
+    await page.evaluate(
+      (err) => (window as unknown as { __refuseUpdate: (e: unknown) => void }).__refuseUpdate(err),
+      REFUSALS[kind]
+    );
+    const expected = STRIP_EXPECT[kind];
+    const toast = page.locator(id(`agent-update-error-${AGENT}-${kind}`));
+    await expect(toast).toContainText(expected.title);
+    await expect(toast).toContainText(expected.text);
+    await expect(toast).not.toContainText("Remote agent error");
+    await expect(toast).not.toContainText(/reconnect|don't retry|\breport\b/i);
     await expect(toast).toHaveAttribute(
       "data-type",
       expected.meaning === "failure" ? "error" : "info"
     );
     if (expected.meaning === "info") await expect(toast).not.toContainText("Couldn't");
-    // No green success flash at any point since the click, on any strip button (#8258).
-    expect(await successFlashes(page)).toEqual([]);
-    await shot(page, `strip-${kind}`);
+    await expect(page.locator(id(`agent-update-error-${AGENT}-retry`))).toHaveCount(0);
+    await expect(page.locator(id(`agent-update-error-${AGENT}-setup`))).toHaveCount(
+      expected.refused === "setup" ? 1 : 0
+    );
+    if (kind === "signature") await shot(page, "toast-signature");
+    // One next step (#8259): back in Connections, the strip's note ends with
+    // the toast's next step.
+    await page.evaluate(() => {
+      const store = window.__visual.store.getState() as unknown as {
+        setSidebarView(view: string): void;
+      };
+      store.setSidebarView("connections");
+    });
+    const note = await page.locator(id(`agent-update-banner-note-${AGENT}`)).innerText();
+    const nextStep = expected.refused === "setup" ? note : note.split(". ").pop()!;
+    await expect(toast).toContainText(nextStep);
   });
 }
 

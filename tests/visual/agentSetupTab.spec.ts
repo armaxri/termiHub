@@ -13,6 +13,8 @@
  * #9168: with the setup tab closed, the agent's row still says the setup
  * failed and why, with Set up again leading and Show error, and the status-bar
  * chip counts it as failed.
+ * #9169: a failure its strip shows is said once: no toast repeats it. With the
+ * setup tab behind another tab and Connections not showing, the toast says it.
  * At the default and the minimum window, in dark and light, audited for layout.
  *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts agentSetupTab.spec --workers=1`.
@@ -39,13 +41,8 @@ const CAPTURES = new CaptureSet<State>("agent-setup-tab", STATES);
 
 test.beforeAll(() => CAPTURES.writeIndex());
 
-/** Set up the edge agent and let its setup report `step` (installed, a failure, a cancel). */
-async function installAgent(
-  page: Page,
-  step: "installed" | "failed" | "cancelled" = "installed",
-  message = "Agent installed",
-  failureKind?: string
-): Promise<void> {
+/** Open the edge agent's setup dialog and start the setup, up to its progress block. */
+async function startSetup(page: Page): Promise<void> {
   await page.evaluate(() => {
     const s = window.__visual.store.getState() as unknown as {
       sidebarView: string;
@@ -61,6 +58,15 @@ async function installAgent(
   await expect(submit).toBeEnabled();
   await submit.click();
   await page.locator(id("agent-setup-progress")).waitFor();
+}
+
+/** Let the edge agent's setup report `step`, as the backend's progress event does. */
+async function emitSetupStep(
+  page: Page,
+  step: string,
+  message: string,
+  failureKind?: string
+): Promise<void> {
   await page.evaluate(
     ([s, m, k]) =>
       window.__visual.emit("agent-setup-progress", {
@@ -72,6 +78,22 @@ async function installAgent(
       }),
     [step, message, failureKind] as const
   );
+}
+
+/** The failure toast of the edge agent's setup (#9169: only when its strip is off screen). */
+function setupFailureToast(page: Page) {
+  return page.locator("[data-sonner-toast]", { hasText: "Couldn't set up the agent" });
+}
+
+/** Set up the edge agent and let its setup report `step` (installed, a failure, a cancel). */
+async function installAgent(
+  page: Page,
+  step: "installed" | "failed" | "cancelled" = "installed",
+  message = "Agent installed",
+  failureKind?: string
+): Promise<void> {
+  await startSetup(page);
+  await emitSetupStep(page, step, message, failureKind);
   // The dialog steps aside: the setup tab under it is what this shows.
   await page.keyboard.press("Escape");
   await expect(page.locator("[role=dialog]")).toHaveCount(0);
@@ -197,6 +219,9 @@ for (const win of CAPTURE_WINDOWS) {
           /ui-btn--secondary/
         );
         await expect(again).toBeInViewport({ ratio: 1 });
+        // #9169: the strip on screen says the failure, so no toast repeats it.
+        await expect(setupFailureToast(page)).toHaveCount(0);
+        await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
         // #8285: the shell is still open, and the tab already draws the octagon.
         await expectSetupTabMarkMatchesNotice(page, await activeTabId(page), "failed");
         await restPointer(page);
@@ -210,6 +235,39 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(page.locator(id("agent-setup-last-download-failed"))).toBeVisible();
         await expect(page.locator(id("agent-setup-binary-path"))).toBeVisible();
         await expect(strip).toBeAttached();
+      });
+
+      // #9169: the setup fails while neither its tab nor its row shows, so
+      // the toast says it, with the dialog's plain words.
+      test("failed off screen", async ({ page }) => {
+        await boot(page, { populated: true, choiceHelp: true }, theme);
+        await startSetup(page);
+        // The dialog closes with the setup running: a loading toast takes over.
+        await page.keyboard.press("Escape");
+        await expect(
+          page.locator("[data-sonner-toast]", { hasText: "Setting up the agent" })
+        ).toHaveCount(1);
+        await page.evaluate(() => {
+          const s = window.__visual.store.getState() as unknown as {
+            setSidebarView(view: string): void;
+            addTab(...args: unknown[]): string;
+          };
+          s.setSidebarView("services");
+          s.addTab("shell", "local", { type: "local", config: {} }, { contentType: "terminal" });
+        });
+        await expect(page.locator(STRIP)).toHaveCount(0);
+        await emitSetupStep(
+          page,
+          "failed",
+          "Failed to obtain agent binary: Download failed: HTTP 404 Not Found",
+          "notPublished"
+        );
+        const toast = setupFailureToast(page);
+        await expect(toast).toHaveCount(1);
+        await expect(toast).toContainText("No agent build is published for this version");
+        await expect(
+          page.locator("[data-sonner-toast]", { hasText: "Setting up the agent" })
+        ).toHaveCount(0);
       });
 
       test("failed row", async ({ page }) => {
