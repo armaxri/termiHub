@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 
-import { BreakableToken, TruncatedText } from "@/components/ui";
+import { BreakableToken, MenuItem, TruncatedText } from "@/components/ui";
 import { treeRowPaddingLeft } from "./TreeRow";
 
 /** A next step a reason line offers. */
@@ -39,10 +39,15 @@ export interface RowReasonLineProps<Id extends string> {
   /** A step button's test id. */
   stepTestId: (step: Id) => string;
   /**
-   * Whether Tab reaches the steps. In a roving tree they are reached from
-   * their row only, while it is the tree's Tab stop (#8593). Default `true`.
+   * The line stands under a row of a roving `role="tree"` (#9338). A tree owns
+   * only its tree items, so a step button beside them breaks it (axe
+   * `aria-required-children`): the line is then hidden from assistive tech
+   * and its steps are pointer-only. Its row says the sentence instead, as part
+   * of its description ({@link rowReasonDescription}, `TreeListRow`'s
+   * `reason`), and its row menu lists the steps for the keyboard
+   * ({@link RowReasonMenuItems}). The look stays the same. Default `false`.
    */
-  tabbable?: boolean;
+  inTree?: boolean;
   /**
    * How deep its row stands: the `depth` its row's indent is placed with
    * ({@link treeRowPaddingLeft}). The line moves right by the same step per
@@ -61,6 +66,45 @@ export function rowReasonDepthStyle(depth: number): CSSProperties | undefined {
   if (depth <= 0) return undefined;
   const indent = treeRowPaddingLeft(depth) - treeRowPaddingLeft(0);
   return { "--row-reason-depth-indent": `${indent}px` } as CSSProperties;
+}
+
+/**
+ * What a tree row whose reason line stands under it adds to its description
+ * (#9338): the line's sentence, so a screen reader says why with the row while
+ * the line itself is hidden from it ({@link RowReasonLineProps.inTree}).
+ */
+export function rowReasonDescription(reason: RowReason | null | undefined): string | undefined {
+  return reason?.text || undefined;
+}
+
+/** Props for {@link RowReasonMenuItems}. */
+export interface RowReasonMenuItemsProps<Id extends string> {
+  steps: readonly RowReasonStep<Id>[];
+  /** Take one of the steps. */
+  onStep: (step: Id) => void;
+  /** A step item's test id. */
+  testIdOf: (step: Id) => string;
+}
+
+/**
+ * A reason line's steps as row menu items (#9338): how the keyboard reaches
+ * the steps of a line under a tree row, whose own buttons are pointer-only
+ * there. A row lists here only the steps its menu has no item for yet.
+ */
+export function RowReasonMenuItems<Id extends string>({
+  steps,
+  onStep,
+  testIdOf,
+}: RowReasonMenuItemsProps<Id>) {
+  return (
+    <>
+      {steps.map((step) => (
+        <MenuItem key={step.id} onSelect={() => onStep(step.id)} data-testid={testIdOf(step.id)}>
+          {step.label}
+        </MenuItem>
+      ))}
+    </>
+  );
 }
 
 /**
@@ -96,7 +140,7 @@ export interface RowReasonStepsProps<Id extends string> {
   testId?: string;
   /** A step button's test id. */
   stepTestId: (step: Id) => string;
-  /** Whether Tab reaches the steps (#8593). Default `true`. */
+  /** Whether Tab reaches the steps: not under a tree row (#9338). Default `true`. */
   tabbable?: boolean;
 }
 
@@ -152,12 +196,14 @@ export function RowReasonLine<Id extends string>({
   testId,
   stepsTestId,
   stepTestId,
-  tabbable = true,
+  inTree = false,
   depth = 0,
 }: RowReasonLineProps<Id>) {
   return (
     <p
       className="agent-node__hint agent-node__reason service-row__reason"
+      // Under a tree row its row says it, and its menu offers the steps (#9338).
+      aria-hidden={inTree || undefined}
       style={rowReasonDepthStyle(depth)}
       data-state={reason.tone}
       data-testid={testId}
@@ -169,7 +215,7 @@ export function RowReasonLine<Id extends string>({
           onStep={onStep}
           testId={stepsTestId}
           stepTestId={stepTestId}
-          tabbable={tabbable}
+          tabbable={!inTree}
         />
       )}
     </p>

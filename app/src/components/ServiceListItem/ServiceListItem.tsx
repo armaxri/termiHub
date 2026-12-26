@@ -638,8 +638,9 @@ export function ServiceListItem({
       <RowReasonLine
         reason={reason}
         onStep={takeReasonStep}
-        // In the roving tree the steps are reached from their row only (#8593).
-        tabbable={rowProps.tabIndex === 0}
+        // Under a tree row (#9338): its menu lists the steps first, and its
+        // description already says the reason, after its state.
+        inTree
         depth={depth}
         testId={ids.reasonLineTestId}
         stepsTestId={ids.reasonStepsTestId}

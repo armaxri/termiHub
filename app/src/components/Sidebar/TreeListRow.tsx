@@ -227,6 +227,12 @@ export interface TreeListRowProps {
    * four facts, nothing said twice.
    */
   details: readonly (string | null | undefined | false)[];
+  /**
+   * The sentence of the reason line under the row (#9338): read first in the
+   * row's description, not its tooltip, because under a tree row the line is
+   * hidden from assistive tech (`RowReasonLine`'s `inTree`).
+   */
+  reason?: string;
   /** The row's accessible name ("Nightly, Off"); the name by default. */
   ariaLabel?: string;
   /** The list's roving props for the row. */
@@ -302,6 +308,7 @@ export function TreeListRow({
   action,
   secondAction,
   details,
+  reason,
   ariaLabel,
   rowProps = LONE_ROW,
   selected,
@@ -393,7 +400,8 @@ export function TreeListRow({
             dragListeners={reorder?.listeners}
             title={title}
             // The lines also as the row's description, as every sidebar row has (#5757).
-            aria-description={lines.join("\n") || undefined}
+            // A reason line's sentence leads it: the line is hidden from it (#9338).
+            aria-description={[reason, ...lines].filter(Boolean).join("\n") || undefined}
             aria-label={ariaLabel ?? name}
             aria-current={current ? "true" : undefined}
             aria-busy={busy || undefined}

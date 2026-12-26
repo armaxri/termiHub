@@ -9,21 +9,22 @@ export interface AgentReasonLineProps {
   reason: AgentFailureReason;
   /** Take one of the reason's next steps. */
   onStep: (step: AgentFailureStepId) => void;
-  /** Whether Tab reaches the steps: while the agent's row is the Tab stop (#8593). */
-  tabbable?: boolean;
 }
 
 /**
  * Why an agent's last connect failed, readable without hovering (#6160), on
  * the sidebar's one failed-row line ({@link RowReasonLine}). A host without
- * the agent is no failure: its line is neutral (#6692).
+ * the agent is no failure: its line is neutral (#6692). It stands under the
+ * agent's row of the Remote agents tree: hidden from assistive tech, its steps
+ * pointer-only; the row's description and menu carry them (#9338).
  */
-export function AgentReasonLine({ agentId, reason, onStep, tabbable }: AgentReasonLineProps) {
+export function AgentReasonLine({ agentId, reason, onStep }: AgentReasonLineProps) {
   return (
     <RowReasonLine
       reason={reason}
       onStep={onStep}
-      tabbable={tabbable}
+      // Under the agent's tree row: the row says it, its menu has the steps (#9338).
+      inTree
       testId={`agent-reason-${agentId}`}
       stepsTestId={`agent-reason-steps-${agentId}`}
       stepTestId={(step) => `agent-reason-step-${step}-${agentId}`}
