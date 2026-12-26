@@ -1696,6 +1696,7 @@ function MonitoringDetailDropdown({
         host={host}
         histories={histories}
         diskMount={diskMount}
+        intervalMs={intervalMs}
       />
       {monitorKey && (
         <ProcessTablePanel

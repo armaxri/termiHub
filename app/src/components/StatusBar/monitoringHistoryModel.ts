@@ -6,6 +6,7 @@
  */
 
 import type { MonitorHistories, MonitorMetricKey } from "@/store/useMonitorHistory";
+import { formatRate } from "@/utils/formatters";
 import { diskLabel } from "./diskMount";
 
 /** How a metric's value should be formatted / y-scaled. */
@@ -141,4 +142,118 @@ export function alignBlockStarts(blocks: MetricBlock[]): MetricBlock[] {
   const start = Math.min(MAX_ALIGN_TRIM, Math.max(...starts));
   if (start === 0) return blocks;
   return blocks.map((b) => (b.hasData ? { ...b, values: b.values.slice(start) } : b));
+}
+
+/** Format one value of a block in its unit: `37%` or `1.2 MB/s` (#9207). */
+export function formatMetricValue(unit: MetricUnit, value: number | null): string {
+  if (value == null) return "—";
+  if (unit === "percent") return `${value.toFixed(0)}%`;
+  return formatRate(value) || "0 B/s";
+}
+
+/** Peak and average of a series' real samples (#9207). */
+export interface SeriesStats {
+  /** The highest real sample, or `null` when the series has none. */
+  peak: number | null;
+  /** The mean of the real samples (gaps are skipped), or `null` when none. */
+  average: number | null;
+}
+
+/** The peak and average over a series' real samples; gaps do not count (#9207). */
+export function seriesStats(values: (number | null)[]): SeriesStats {
+  let peak: number | null = null;
+  let sum = 0;
+  let n = 0;
+  for (const v of values) {
+    if (v == null) continue;
+    if (peak == null || v > peak) peak = v;
+    sum += v;
+    n += 1;
+  }
+  return { peak, average: n > 0 ? sum / n : null };
+}
+
+/** Format a whole number of seconds as `45 s`, `3 min`, `1.5 min` or `1.5 h`. */
+function formatSpanSeconds(seconds: number): string {
+  if (seconds < 60) return `${Math.round(seconds)} s`;
+  const trim = (n: number): string => String(Math.round(n * 10) / 10);
+  if (seconds < 3600) return `${trim(seconds / 60)} min`;
+  return `${trim(seconds / 3600)} h`;
+}
+
+/** How many samples the window holds: the longest series (#9207). */
+export function windowLength(blocks: MetricBlock[]): number {
+  return blocks.reduce((n, b) => Math.max(n, b.values.length), 0);
+}
+
+/**
+ * The time a window of `samples` readings covers at the refresh `intervalMs`,
+ * said as "Last 3 min · every 2 s" (#9207). The ring holds a fixed number of
+ * samples, so the span follows the refresh rate: 90 samples are 3 minutes at
+ * 2 s and 15 minutes at 10 s.
+ */
+export function formatHistorySpan(samples: number, intervalMs: number): string {
+  const every = formatSpanSeconds(intervalMs / 1000);
+  return `Last ${formatSpanSeconds((samples * intervalMs) / 1000)} · every ${every}`;
+}
+
+/**
+ * How long ago a reading `stepsBack` samples before the newest was taken, at
+ * the refresh `intervalMs`: `now`, `40 s ago`, `2 min ago`, `1 min 20 s ago`.
+ */
+export function formatAgo(stepsBack: number, intervalMs: number): string {
+  const seconds = Math.round((stepsBack * intervalMs) / 1000);
+  if (seconds <= 0) return "now";
+  if (seconds < 60) return `${seconds} s ago`;
+  const min = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  return rest === 0 ? `${min} min ago` : `${min} min ${rest} s ago`;
+}
+
+/**
+ * The read-out for one point of a block: "CPU 88% · 40 s ago" (#9207). A gap
+ * (frozen, paused or not yet primed) says "no reading" instead of a value.
+ */
+export function sampleReadout(block: MetricBlock, index: number, intervalMs: number): string {
+  const value = block.values[index];
+  const ago = formatAgo(block.values.length - 1 - index, intervalMs);
+  const shown = value == null ? "no reading" : formatMetricValue(block.unit, value);
+  return `${block.label} ${shown} · ${ago}`;
+}
+
+/**
+ * The top of a block's y scale, said on the chart (#9207): percent charts run
+ * to `100%`; rate charts scale to their own peak, so the label states it
+ * (`max 1.2 MB/s`) and a flat line at 2 KB/s never reads like one at 200 MB/s.
+ */
+export function scaleLabel(block: MetricBlock): string {
+  return block.unit === "percent" ? "100%" : `max ${formatMetricValue("rate", block.max)}`;
+}
+
+/**
+ * A block's latest, peak and average, as the header shows them:
+ * "37% · peak 92% · avg 41%" (#9207).
+ */
+export function formatBlockStats(block: MetricBlock): string {
+  const latest = formatMetricValue(block.unit, latestValue(block.values));
+  const { peak, average } = seriesStats(block.values);
+  if (peak == null || average == null || !hasTrend(block.values)) return latest;
+  const peakText = formatMetricValue(block.unit, peak);
+  return `${latest} · peak ${peakText} · avg ${formatMetricValue(block.unit, average)}`;
+}
+
+/**
+ * The text a screen reader hears for a block's chart (#9207): what it covers
+ * and its latest, peak and average, e.g. "CPU over the last 3 min: latest 37%,
+ * peak 92%, average 41%."
+ */
+export function blockSummary(block: MetricBlock, intervalMs: number): string {
+  const span = formatSpanSeconds((block.values.length * intervalMs) / 1000);
+  const latest = formatMetricValue(block.unit, latestValue(block.values));
+  const { peak, average } = seriesStats(block.values);
+  return (
+    `${block.label} over the last ${span}: latest ${latest}, ` +
+    `peak ${formatMetricValue(block.unit, peak)}, ` +
+    `average ${formatMetricValue(block.unit, average)}.`
+  );
 }
