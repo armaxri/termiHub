@@ -61,6 +61,7 @@ BRIDGE_ACTIONS: frozenset[str] = frozenset(
         "loseTerminalWebglContext",
         "measureTerminal",
         "osInputProbe",
+        "pointTerminal",
         "pressKey",
         "terminalKey",
         "projectionDispatch",

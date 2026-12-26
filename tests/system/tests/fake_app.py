@@ -35,6 +35,8 @@ UNHANDLED_ACTIONS: frozenset[str] = frozenset(
         "renderSettled",
         "sampleCanvas",
         "editorCursor",
+        # Needs a real xterm and its link provider under the pointer.
+        "pointTerminal",
         # Needs the real agent transport.
         "severAgentTransport",
         # Needs a real serial port's modem-status lines.
