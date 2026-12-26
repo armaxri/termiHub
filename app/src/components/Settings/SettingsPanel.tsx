@@ -73,6 +73,7 @@ import { SettingsResetContext, type SettingsResetApi } from "./settingsResetUndo
 import { loadNativePluginsEnabled, useKnownNativePluginsEnabled } from "./nativePluginGateState";
 import { ANCHOR_CONTROLS, flashSettingsAnchor } from "./settingsAnchors";
 import { changedShortcutActions, searchShortcutActions } from "./shortcutSearch";
+import { formatKeyQuery, isKeyQuery } from "@/components/KeyboardShortcuts/shortcutSearch";
 import { ShortcutSearchResults } from "./ShortcutSearchResults";
 import { SettingsNoResults } from "./SettingsNoResults";
 import { AboutSettingsLink } from "./AboutSettingsLink";
@@ -244,6 +245,7 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
   const pendingSettingsSearch = useAppStore((s) => s.pendingSettingsSearch);
   const pendingSettingsFocusSearch = useAppStore((s) => s.pendingSettingsFocusSearch);
   const pendingSettingsChangedShortcuts = useAppStore((s) => s.pendingSettingsChangedShortcuts);
+  const pendingSettingsShortcutSearch = useAppStore((s) => s.pendingSettingsShortcutSearch);
 
   const [activeCategory, setActiveCategory] = useState<SettingsCategory>("general");
   const [focusPluginId, setFocusPluginId] = useState<string | null>(null);
@@ -497,7 +499,8 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
       !pendingSettingsSection &&
       pendingSettingsSearch === null &&
       !pendingSettingsFocusSearch &&
-      !pendingSettingsChangedShortcuts
+      !pendingSettingsChangedShortcuts &&
+      pendingSettingsShortcutSearch === null
     ) {
       return;
     }
@@ -523,6 +526,13 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
       setSearchQuery("");
       setShortcutQueryRequest({ text: "", changedOnly: true });
     }
+    // The Keyboard page with its shortcut search filled in, e.g. from the
+    // shortcuts overlay's "Edit shortcuts…" (#9143).
+    if (pendingSettingsShortcutSearch !== null) {
+      setActiveCategory("keyboard");
+      setSearchQuery("");
+      setShortcutQueryRequest(pendingSettingsShortcutSearch);
+    }
     useAppStore.setState({
       pendingSettingsCategory: null,
       pendingSettingsPluginId: null,
@@ -530,6 +540,7 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
       pendingSettingsSearch: null,
       pendingSettingsFocusSearch: false,
       pendingSettingsChangedShortcuts: false,
+      pendingSettingsShortcutSearch: null,
     });
   }, [
     pendingSettingsCategory,
@@ -538,6 +549,7 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
     pendingSettingsSearch,
     pendingSettingsFocusSearch,
     pendingSettingsChangedShortcuts,
+    pendingSettingsShortcutSearch,
   ]);
 
   // Put focus in the search once the panel shows (a hidden panel cannot take it).
@@ -770,9 +782,13 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
     : changedOnly
       ? changedShortcutActions(searchQuery, { experimental })
       : searchShortcutActions(searchQuery, { experimental });
+  // A search that reads as keys is offered on the Keyboard page, which finds
+  // shortcuts by key; this search finds them by name only (#9143).
+  const keyQuery =
+    isSearchActive && !changedOnly && isKeyQuery(searchQuery) ? formatKeyQuery(searchQuery) : null;
   // The nav marks Keyboard when only its shortcuts match.
   const highlightedCategories =
-    !settingCategories || shortcutResults.length === 0
+    !settingCategories || (shortcutResults.length === 0 && !keyQuery)
       ? settingCategories
       : new Set<SettingsCategory>([...settingCategories, "keyboard"]);
 
@@ -988,13 +1004,13 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
     const matched = (rankedCategories ?? []).flatMap(
       (id) => CATEGORIES.find((c) => c.id === id) ?? []
     );
-    if (matched.length === 0 && shortcutResults.length === 0) {
+    if (matched.length === 0 && shortcutResults.length === 0 && !keyQuery) {
       return (
         <SettingsNoResults
           query={searchQuery}
           changedOnly={changedOnly}
           onClear={clearSearch}
-          onBrowseShortcuts={() => openShortcuts("")}
+          onBrowseShortcuts={() => openShortcuts(searchQuery.trim())}
           onOpenPalette={openPalette}
           changedCount={changes.count}
           onShowChanged={showChanged}
@@ -1025,10 +1041,11 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
             {sections[c.id](visibleFields)}
           </Fragment>
         ))}
-        {shortcutResults.length > 0 && (
+        {(shortcutResults.length > 0 || keyQuery) && (
           <ShortcutSearchResults
             results={shortcutResults}
             query={searchQuery}
+            keyQuery={keyQuery}
             onOpenShortcuts={openShortcuts}
           />
         )}

@@ -13,7 +13,7 @@ export interface SettingsNoResultsProps {
   changedOnly?: boolean;
   /** Empty the search box. */
   onClear: () => void;
-  /** Open Settings ▸ Keyboard (unfiltered: nothing there matched either). */
+  /** Open Settings ▸ Keyboard with the search in its shortcut search (#9143). */
   onBrowseShortcuts: () => void;
   /** Open the command palette, which also finds commands and connections. */
   onOpenPalette: () => void;

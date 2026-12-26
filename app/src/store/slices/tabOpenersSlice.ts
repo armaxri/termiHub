@@ -111,7 +111,9 @@ export interface TabOpenersSlice {
    * An optional `search` fills in the Settings search, e.g. from the command
    * palette's "Search settings for …" (#6675). `changedShortcuts` turns on
    * the Keyboard page's "Changed only" filter, e.g. from the restored-shortcuts
-   * notice (#8988).
+   * notice (#8988). `shortcutSearch` opens the Keyboard page with its shortcut
+   * search filled in, landing on `shortcutAction`'s row when one is given,
+   * e.g. from the shortcuts overlay's "Edit shortcuts…" (#9143).
    */
   openSettingsTab: (target?: {
     category?: string;
@@ -119,6 +121,8 @@ export interface TabOpenersSlice {
     section?: string;
     search?: string;
     changedShortcuts?: boolean;
+    shortcutSearch?: string;
+    shortcutAction?: string;
   }) => void;
 
   /**
@@ -164,6 +168,14 @@ export interface TabOpenersSlice {
    * {@link openSettingsTab} and cleared by the panel after it applies.
    */
   pendingSettingsChangedShortcuts: boolean;
+
+  /**
+   * The shortcut search the Keyboard settings page should fill in, and the
+   * action whose row it should land on, when the panel next reads this
+   * (#9143), or `null`. Set by {@link openSettingsTab} and cleared by the
+   * panel after it applies.
+   */
+  pendingSettingsShortcutSearch: { text: string; action?: string } | null;
 
   openLogViewerTab: () => void;
 
@@ -393,6 +405,8 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
 
     pendingSettingsChangedShortcuts: false,
 
+    pendingSettingsShortcutSearch: null,
+
     openSettingsTab: (target) =>
       setAndReseed((state) => {
         // Deep-link target (#2000): a null category leaves the panel's current
@@ -403,6 +417,13 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
           pendingSettingsSection: target?.section ?? null,
           pendingSettingsSearch: target?.search ?? null,
           pendingSettingsChangedShortcuts: target?.changedShortcuts === true,
+          pendingSettingsShortcutSearch:
+            target?.shortcutSearch === undefined
+              ? null
+              : {
+                  text: target.shortcutSearch,
+                  ...(target.shortcutAction ? { action: target.shortcutAction } : {}),
+                },
           // No deep link: the search is where the user goes next (#7174).
           pendingSettingsFocusSearch: !target?.category && !target?.pluginId && !target?.section,
         };

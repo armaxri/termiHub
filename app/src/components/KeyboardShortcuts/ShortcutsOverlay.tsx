@@ -12,7 +12,7 @@ import {
 } from "@/services/keybindings";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { LocalKeysRows, matchingLocalKeyRows } from "./LocalKeysRows";
-import { shortcutMatchesQuery } from "./shortcutSearch";
+import { bindingMatchesQuery } from "./shortcutSearch";
 import { UnsetShortcut } from "./UnsetShortcut";
 import {
   KeybindingCollisionNote,
@@ -20,21 +20,6 @@ import {
 } from "@/components/Settings/KeybindingCollisionNote";
 import "./ShortcutsOverlay.css";
 import { noResultsLabel, searchPlaceholder } from "@/utils/searchHighlight";
-
-/**
- * Whether a keybinding matches the search: by its label, action id and
- * category, or by its keys on this platform, user overrides included, however
- * they are written (`ctrl shift w`, `⌘⇧W`, `Strg+Umschalt+W`; #6905). Read at
- * render, so an override made while the overlay is open is searched too.
- */
-function bindingMatches(binding: KeyBinding, query: string): boolean {
-  const keys = formatActionBindings(binding.action);
-  return shortcutMatchesQuery(
-    [binding.label, binding.displayLabel, binding.action, binding.category],
-    keys === null ? [] : [keys],
-    query
-  );
-}
 
 /**
  * Where an action works, in plain words (#6478). A row that works everywhere
@@ -156,11 +141,17 @@ export function ShortcutsOverlay({ open, onOpenChange }: ShortcutsOverlayProps) 
   /**
    * Close the read-only overlay and deep-link to Settings → Keyboard, where the
    * shortcuts can actually be rebound. This is the single discoverable bridge
-   * from the shortcuts cheat sheet to the editor.
+   * from the shortcuts cheat sheet to the editor. The search goes along, so the
+   * table shows the rows the overlay showed (#9143); `action` lands on that
+   * action's row instead, as "Change" on a shared-key note does.
    */
-  const handleEditShortcuts = () => {
+  const handleEditShortcuts = (action?: string) => {
     onOpenChange(false);
-    openSettingsTab({ category: "keyboard" });
+    openSettingsTab(
+      action === undefined
+        ? { category: "keyboard", shortcutSearch: query.trim() }
+        : { category: "keyboard", shortcutSearch: "", shortcutAction: action }
+    );
   };
 
   /** Empty the search and put the cursor back in it, to type another (#6905). */
@@ -174,7 +165,9 @@ export function ShortcutsOverlay({ open, onOpenChange }: ShortcutsOverlayProps) 
 
   const rows = shortcutRows(
     bindings,
-    bindings.filter((b) => bindingMatches(b, query))
+    // Read at render, so an override made while the overlay is open is
+    // searched too; the same matcher as Settings ▸ Keyboard (#6905, #9143).
+    bindings.filter((b) => bindingMatchesQuery(b, query))
   );
   const groupedRows = CATEGORY_ORDER.map((cat) => ({
     category: cat,
@@ -213,7 +206,7 @@ export function ShortcutsOverlay({ open, onOpenChange }: ShortcutsOverlayProps) 
           variant="secondary"
           size="sm"
           icon={<Pencil size={ICON_SIZE.sm} />}
-          onClick={handleEditShortcuts}
+          onClick={() => handleEditShortcuts()}
           data-testid="shortcuts-overlay-edit"
         >
           Edit shortcuts…
@@ -290,7 +283,7 @@ export function ShortcutsOverlay({ open, onOpenChange }: ShortcutsOverlayProps) 
                         collision={collision}
                         colSpan={2}
                         onShow={() => handleShowCollision(collision.others[0])}
-                        onChange={handleEditShortcuts}
+                        onChange={() => handleEditShortcuts(member.action)}
                       />
                     ))}
                   </Fragment>
