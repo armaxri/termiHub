@@ -517,8 +517,9 @@ describe("FileEditor — connection state (#7097)", () => {
     lifecycle("sessionLost");
     await flush();
     expect(query("file-editor-link-badge")?.textContent).toBe("Session ended");
+    // Lost for good, it says so rather than "the connection was lost" (#9004).
     expect(query("file-editor-link-banner")?.textContent).toMatch(
-      /connection to the server was lost/
+      /The session on the server can't be resumed\./
     );
 
     lifecycle("connected");
@@ -561,6 +562,36 @@ describe("FileEditor — Reconnect (#8314)", () => {
     await flush();
     expect(query("file-editor-link-banner")).not.toBeNull();
     expect(query("file-editor-link-reconnect")).toBeNull();
+  });
+
+  it("names a lost-for-good session and offers Start new shell, keeping the edits (#9004)", async () => {
+    const startFreshShellForTab = vi.fn();
+    useAppStore.setState({ startFreshShellForTab } as never);
+    render();
+    await flush();
+    editContent("key = 1\nunsaved work\n");
+    await flush();
+
+    lifecycle("sessionLost");
+    await flush();
+
+    const banner = query("file-editor-link-banner");
+    expect(banner?.textContent).toMatch(/The session on the server can't be resumed\./);
+    expect(banner?.textContent).toMatch(/Your changes are kept here\./);
+    expect(banner?.textContent).toMatch(/Start a new shell to save\./);
+    // No copy asks for a Reconnect that is not offered.
+    expect(banner?.textContent).not.toMatch(/Reconnect/);
+    expect(query("file-editor-link-new-shell")?.textContent).toBe("Start new shell");
+    // The unsaved text stays, and a local copy is still on offer.
+    expect(currentModelValue).toBe("key = 1\nunsaved work\n");
+    expect((query("mock-monaco") as HTMLTextAreaElement).value).toBe("key = 1\nunsaved work\n");
+    expect(query("file-editor-link-save-local")).not.toBeNull();
+    expect((query("file-editor-save") as HTMLButtonElement).disabled).toBe(true);
+
+    await click("file-editor-link-new-shell");
+    expect(startFreshShellForTab).toHaveBeenCalledWith(OWNER_TAB);
+    expect(currentModelValue).toBe("key = 1\nunsaved work\n");
+    expect(writes()).toEqual([]);
   });
 
   it("a load error on a lost link reconnects, then reads the file again", async () => {

@@ -2,7 +2,7 @@
  * #7097: the remote file editor's safety states, rendered from the real
  * components (harness/remote-editor-safety.html) at the minimum window and the
  * usual one, in dark and light: the toolbar badge and banner while the session
- * reconnects or has ended, the save-error banner, the load-error view, the
+ * reconnects or has ended, a session lost for good (#9004), the save-error banner, the load-error view, the
  * external-change banners (#8663): changed on the server, deleted or moved, and
  * a reload that failed, and the binary-file pane (#8661), and the editor's
  * other states on the shared EmptyState card and PaneNotice (#8665): loading,
@@ -43,6 +43,17 @@ const STATES = [
     state: "ended",
     shows: id("file-editor-link-banner"),
     text: ["Session ended", "The connection to build.example.com was lost.", "Reconnect"],
+  },
+  {
+    state: "session-lost",
+    shows: id("file-editor-link-banner"),
+    // Lost for good: the new shell replaces Reconnect, the local copy stays (#9004).
+    text: [
+      "The session on build.example.com can't be resumed.",
+      "Your changes are kept here.",
+      "Start new shell",
+      "Save a copy on this computer…",
+    ],
   },
   {
     state: "save-error",
@@ -195,6 +206,12 @@ for (const viewport of WINDOWS) {
           // Reconnect and retry replaces a Retry over the dead link (#8391).
           await expect(page.locator(id("file-editor-save-error-reconnect"))).toHaveClass(/primary/);
           await expect(page.locator(id("file-editor-save-error-retry"))).toHaveCount(0);
+        }
+        if (state === "session-lost") {
+          // No Reconnect is asked for or offered; Start new shell is the primary action.
+          await expect(frame).not.toContainText("Reconnect");
+          await expect(page.locator(id("file-editor-link-new-shell"))).toHaveClass(/primary/);
+          await expect(page.locator(id("file-editor-link-reconnect"))).toHaveCount(0);
         }
         if (state === "reconnecting" || state === "ended") {
           // The path reads as it is: leading "/" first, file name last (#8309).

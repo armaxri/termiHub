@@ -41,7 +41,8 @@ export type RemoteEditorLink = SessionLink;
 
 /**
  * The live link state of a remote editor tab's session (#7097), read from the
- * owning tab's projected session lifecycle, and its Reconnect (#8314). Local
+ * owning tab's projected session lifecycle, and its Reconnect (#8314), or its
+ * Start new shell once the session is lost for good (#9004). Local
  * tabs and tabs whose owner has no lifecycle record are always `up`. The
  * shared {@link useSessionLink} does the reading.
  */
