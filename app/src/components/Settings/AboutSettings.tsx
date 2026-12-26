@@ -77,7 +77,7 @@ export function AboutSettings() {
         aria-labelledby="about-help-actions-label"
       >
         <h3
-          className="settings-panel__subsection-title"
+          className="about-settings__group-label"
           id="about-help-actions-label"
           data-testid="about-help-actions-label"
         >
@@ -122,7 +122,7 @@ export function AboutSettings() {
         aria-labelledby="about-project-actions-label"
       >
         <h3
-          className="settings-panel__subsection-title"
+          className="about-settings__group-label"
           id="about-project-actions-label"
           data-testid="about-project-actions-label"
         >
