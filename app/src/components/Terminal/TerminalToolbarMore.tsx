@@ -37,6 +37,11 @@ export interface ToolbarRun {
 /** State and callbacks of the actions that live in the "…" menu. */
 export interface TerminalToolbarMoreProps {
   broadcastActive: boolean;
+  /**
+   * The broadcast chip's label (#9114): "Broadcasting" on the source,
+   * "Broadcasting from “source”" on any other tab. Defaults to "Broadcasting".
+   */
+  broadcastLabel?: string;
   onToggleBroadcast: () => void;
   loggingActive: boolean;
   /**
@@ -101,6 +106,7 @@ export interface TerminalToolbarMoreProps {
 export function TerminalToolbarMore(props: TerminalToolbarMoreProps) {
   const {
     broadcastActive,
+    broadcastLabel,
     onToggleBroadcast,
     loggingActive,
     onToggleLogging,
@@ -127,7 +133,7 @@ export function TerminalToolbarMore(props: TerminalToolbarMoreProps) {
         >
           {broadcastActive && (
             <ActiveChip
-              label={t("terminalToolbar.chip.broadcast")}
+              label={broadcastLabel ?? t("terminalToolbar.chip.broadcast")}
               tooltip={actionTitle("toggle-broadcast", { broadcasting: true })}
               icon={<Radio size={ICON_SIZE.sm} />}
               tone="broadcast"

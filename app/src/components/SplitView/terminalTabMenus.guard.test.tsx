@@ -168,7 +168,6 @@ function openTabMenu(state: { liveSession: boolean; sessionAction: SessionMenuAc
       currentWindowLabel="main"
       displayTitle={tab.title}
       otherTitles=""
-      isBroadcast={false}
       isRecording={false}
       runningAutomation={null}
       controlledByWindow={null}

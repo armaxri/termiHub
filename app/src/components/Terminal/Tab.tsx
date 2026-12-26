@@ -12,7 +12,6 @@ import {
   Puzzle,
   Columns2,
   AppWindow,
-  Radio,
   LayoutGrid,
   Pin,
   ServerCrash,
@@ -50,6 +49,8 @@ import type { RunningAutomationInfo } from "@/utils/automationTabBadge";
 import { TabAutomationBadge } from "./TabAutomationBadge";
 import { TabRecordingBadge } from "@/components/Recording/TabRecordingBadge";
 import { TabTextSizeBadge } from "./TabTextSizeBadge";
+import { BroadcastRoleBadge } from "./BroadcastRoleBadge";
+import type { BroadcastCue } from "@/utils/broadcastRole";
 import { useAppStore } from "@/store/appStore";
 import { terminalTextSizeMenuActions } from "@/services/terminalTextSize";
 import type { SessionLogInfo } from "@/store/sessionLoggingState";
@@ -178,11 +179,12 @@ interface TabProps {
    */
   activity?: TabActivity;
   /**
-   * Whether this tab participates in the active broadcast session (#1957). When
-   * true a Radio badge is shown next to the title, visible even while the tab is
-   * inactive so participation is always at a glance.
+   * This tab's part in the active broadcast (#1957, #9114), from the shared
+   * role decision. A member shows its role badge next to the title (source,
+   * target, or target not connected), visible even while the tab is inactive.
+   * `undefined` or the `none` role draws nothing.
    */
-  isBroadcast?: boolean;
+  broadcast?: BroadcastCue;
   /**
    * Set while an automation (a macro or a workflow) is typing into this tab
    * (#5818, slice 5). Shows the one "running automation" badge, distinct in
@@ -311,7 +313,7 @@ export function Tab({
   endKind,
   statusLabel: statusLabelProp,
   activity,
-  isBroadcast,
+  broadcast,
   isRecording,
   onStopRecording,
   logging,
@@ -561,16 +563,12 @@ export function Tab({
       {shownActivity && (
         <TabActivityMark activity={shownActivity} testId={`tab-activity-${tab.id}`} />
       )}
-      {isBroadcast && (
-        <span
+      {broadcast && (
+        <BroadcastRoleBadge
+          cue={broadcast}
           className="tab__broadcast-badge"
-          role="img"
-          aria-label="Broadcast target: input is sent to all group members"
-          title="Broadcast target"
-          data-testid={`tab-broadcast-badge-${tab.id}`}
-        >
-          <Radio size={ICON_SIZE.xs} aria-hidden />
-        </span>
+          testId={`tab-broadcast-badge-${tab.id}`}
+        />
       )}
       {isTerminalTab && <TabTextSizeBadge tabId={tab.id} />}
       {isRecording && <TabRecordingBadge tabId={tab.id} onStop={onStopRecording} />}

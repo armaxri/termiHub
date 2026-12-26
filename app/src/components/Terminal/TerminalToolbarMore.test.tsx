@@ -297,6 +297,13 @@ describe("TerminalToolbarMore (#5756)", () => {
     act(() => q("terminal-view-active-broadcast")!.click());
     expect(p.onToggleBroadcast).toHaveBeenCalledTimes(1);
   });
+
+  it("names the source on the broadcast chip of a tab that is not it (#9114)", () => {
+    render(props({ broadcastActive: true, broadcastLabel: "Broadcasting from “router-1”" }));
+    expect(q("terminal-view-active-broadcast")!.textContent).toContain(
+      "Broadcasting from “router-1”"
+    );
+  });
 });
 
 describe("Maximize panel row (#8864)", () => {

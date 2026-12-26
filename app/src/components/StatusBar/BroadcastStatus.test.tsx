@@ -132,4 +132,33 @@ describe("BroadcastStatus (#1957)", () => {
     render();
     expect(pill()).toBeNull();
   });
+
+  it("shows partial reach as connected of total in the warning tone (#9114)", () => {
+    seedTabs([makeTab("src"), makeTab("t2"), makeTab("t3"), makeTab("t4", { sessionId: null })]);
+    useAppStore.getState().startBroadcast("all", "src", ["t2", "t3", "t4"]);
+    render();
+    const el = pill();
+    expect(el?.textContent).toContain("Broadcast (3/4 connected)");
+    expect(el?.textContent).not.toContain("4 terminals");
+    expect(el?.className).toContain("status-bar__item--broadcast-partial");
+    expect(el?.className).not.toContain("status-bar__item--broadcast-warning");
+  });
+
+  it("lists the source first, marked Typing here, with each member's role badge (#9114)", () => {
+    seedTabs([makeTab("t2"), makeTab("src"), makeTab("t3", { sessionId: null })]);
+    useAppStore.getState().startBroadcast("all", "src", ["t2", "t3"]);
+    render();
+    openMenu("broadcast-status");
+    const rows = [
+      ...document.querySelectorAll<HTMLElement>('[data-testid^="broadcast-status-target-"]'),
+    ];
+    expect(rows.map((r) => r.dataset.testid)).toEqual([
+      "broadcast-status-target-src",
+      "broadcast-status-target-t2",
+      "broadcast-status-target-t3",
+    ]);
+    expect(rows.map((r) => r.dataset.role)).toEqual(["source", "target", "target-offline"]);
+    expect(rows[0].textContent).toContain("Typing here");
+    expect(rows[2].querySelector(".broadcast-role-badge--target-offline")).not.toBeNull();
+  });
 });

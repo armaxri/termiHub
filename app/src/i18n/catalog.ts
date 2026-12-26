@@ -2337,6 +2337,28 @@ const en = {
   "terminalToolbar.logging.description": "Saves everything the session prints to a file",
   "terminalToolbar.play.start": "Run automation…",
   "terminalToolbar.chip.broadcast": "Broadcasting",
+  // Typing in a tab other than the source is not broadcast (#9114).
+  "terminalToolbar.chip.broadcastFrom": "Broadcasting from “{source}”",
+  "broadcast.terminals.one": "1 terminal",
+  "broadcast.terminals.other": "{count} terminals",
+  "broadcast.badge.source": "Broadcast source: what you type here goes to {terminals}",
+  "broadcast.badge.target": "Receives broadcast input from “{source}”",
+  "broadcast.badge.targetOffline": "Broadcast target, not connected: input is not sent",
+  "broadcast.row.source": "Typing here",
+  "broadcast.row.target": "Connected",
+  "broadcast.row.targetOffline": "Not connected: input is not sent",
+  "broadcast.pill.all": "Broadcast ({terminals})",
+  "broadcast.pill.partial": "Broadcast ({connected}/{total} connected)",
+  "broadcast.pill.allTooltip":
+    "Broadcasting what you type in the source to every target. Click to see the targets or stop.",
+  "broadcast.pill.partialTooltip":
+    "Broadcast is active, but only {connected} of {total} terminals are connected: the others do not get your input. Click to see the targets or stop.",
+  "broadcast.pill.noneTooltip":
+    "Broadcast is active but no targets are connected: input is dropped until one reconnects. Click to see the targets or stop.",
+  "broadcast.notice.heading": "Broadcast is typed from “{source}”.",
+  "broadcast.notice.detail": "What you type here goes to this terminal only.",
+  "broadcast.notice.typeHere": "Type from here",
+  "broadcast.notice.stop": "Stop broadcast",
   // A control like the recording chip: it says what a click does (#8817).
   "terminalToolbar.chip.logging": "Stop logging",
   "terminalToolbar.chip.loggingFailing": "Stop logging (writes failing)",
