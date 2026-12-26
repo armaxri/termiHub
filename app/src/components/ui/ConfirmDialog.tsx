@@ -4,6 +4,7 @@ import { Modal } from "./Modal";
 import { CutName } from "./TruncatedText";
 import { Button, ButtonVariant } from "./Button";
 import { Checkbox } from "./Checkbox";
+import { OffReasonNote } from "./OffReasonNote";
 import { ICON_SIZE } from "./iconSize";
 import "./ui.css";
 
@@ -439,20 +440,7 @@ export function ConfirmDialog({
       footer={
         <>
           {/* Every off action's reason in one place, the foot-note (#9023). */}
-          {offReasons.length > 0 && (
-            <span className="ui-modal__foot-note">
-              {offReasons.map((reason) => (
-                <span
-                  key={reason.id}
-                  id={reason.id}
-                  className="ui-confirm__off-reason"
-                  data-testid={reason.testId}
-                >
-                  {reason.text}
-                </span>
-              ))}
-            </span>
-          )}
+          <OffReasonNote reasons={offReasons} />
           <Button
             ref={cancelBtnRef}
             variant="secondary"

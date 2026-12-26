@@ -193,6 +193,8 @@ export { PaneNotice, PANE_NOTICE_ICON_SIZE } from "./PaneNotice";
 export type { PaneNoticeIconTone, PaneNoticeProps, PaneNoticeTone } from "./PaneNotice";
 
 export { InlineStatus } from "./InlineStatus";
+export { OffReasonNote } from "./OffReasonNote";
+export type { OffReason, OffReasonNoteProps } from "./OffReasonNote";
 export type { InlineStatusProps } from "./InlineStatus";
 
 export { Announcer } from "./Announcer";

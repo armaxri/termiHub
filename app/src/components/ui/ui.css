@@ -2036,9 +2036,9 @@ label[data-disabled] {
   color: var(--text-secondary);
 }
 
-/* Why a ConfirmDialog action is off (#8365, #9023): one line each in the
-   footer's foot-note, the reason's one place for every kind of action. */
-.ui-confirm__off-reason {
+/* Why an action is off (#8365, #9023, #9319): one line each in the footer's
+   foot-note (OffReasonNote), the reason's one place for every kind of action. */
+.ui-modal__off-reason {
   display: block;
 }
 
