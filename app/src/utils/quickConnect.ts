@@ -66,7 +66,7 @@ const USER_NAME = /^[A-Za-z0-9._-]+$/;
  * and a zone id (`fe80::1%en0`). The zone is kept in the host: the SSH backend
  * resolves the host with the system resolver, which honours the scope id.
  */
-function isIpAddress(host: string): boolean {
+export function isIpAddress(host: string): boolean {
   return ipaddr.IPv4.isValidFourPartDecimal(host) || ipaddr.IPv6.isValid(host);
 }
 

@@ -1038,7 +1038,9 @@ What each tool adds:
   To ping it properly, run the tool from a remote agent that may send ICMP.
 - **Port check** sorts ports into open, closed and filtered (no answer, usually a firewall).
   **Ping sweep** and **Port check** ask first when a run would take a while.
-- **DNS lookup** queries A, AAAA, MX, CNAME, NS, TXT, SRV, SOA, PTR or ANY records.
+- **DNS lookup** queries A, AAAA, MX, CNAME, NS, TXT, SRV, SOA, PTR or ANY records. For PTR,
+  enter an IP address: the lookup asks its reverse name (`in-addr.arpa` or `ip6.arpa`) and shows
+  which name it asked.
 - **HTTP monitor** keeps checking a URL in the background. A monitor that goes down shows a toast
   and a badge on the Network tools icon until it answers again or you open it. Monitors are listed
   in the Network tools view; open one to see its checks, with **Edit**, **Pause**, **Start**,

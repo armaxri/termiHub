@@ -70,6 +70,6 @@ describe("DnsLookupPanel — hostname validation", () => {
     });
     await act(async () => setInputValue(hostnameInput(), ""));
     expect(runButton().disabled).toBe(true);
-    expect(fieldError()?.textContent).toContain("Hostname is required");
+    expect(fieldError()?.textContent).toContain("Hostname or IP is required");
   });
 });
