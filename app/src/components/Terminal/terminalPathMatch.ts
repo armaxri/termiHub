@@ -166,16 +166,59 @@ function joinWindows(base: string, rel: string): string {
   return `${root}\\${parts.join("\\")}`;
 }
 
+/** A Windows drive path: `C:`, `C:/…` or `C:\\…`. */
+const DRIVE_PATH = /^[A-Za-z]:(?:[\\/]|$)/;
+/** A Git Bash (MSYS) drive path: `/c` or `/c/…`. */
+const MSYS_DRIVE = /^\/([A-Za-z])(?:\/|$)/;
+
+/** `rel` joined to the drive path `base`, in the `C:/x/y` form a Windows SFTP server reads. */
+function joinDrive(base: string, rel: string): string {
+  return joinWindows(base, rel).replace(/\\/g, "/");
+}
+
+/**
+ * The path on the remote host that `printed` names in an SSH or agent tab
+ * (#8872), or `null` when it cannot be resolved.
+ *
+ * A POSIX host's paths stay POSIX paths. A Windows host (#8975) is one whose
+ * shell reports a drive folder in OSC 7 (`C:/Users/me`: Git Bash's `pwd -W`,
+ * the form the shell hook reports): there a drive path (`C:\x`, `C:/x`), a
+ * Git Bash drive path (`/c/x`), a path rooted on the cwd's drive (`\x`) and a
+ * relative path (`src\main.rs`, `src/main.rs`) all become `C:/x`, the form
+ * the session's SFTP stat, editor and file browser read. A drive path is a
+ * drive path on any host, so it resolves while the cwd is still unknown; a
+ * `/c/x` then stays as printed (the SSH file browser maps it on a Windows
+ * server, #6147).
+ */
+function resolveRemotePath(printed: string, ctx: PathLinkContext): string | null {
+  if (/^~(?:[\\/]|$)/.test(printed)) return null; // The remote home is not known here.
+  if (DRIVE_PATH.test(printed)) return joinDrive(printed.slice(0, 2), printed.slice(2));
+  const cwd = ctx.cwd;
+  if (cwd !== null && DRIVE_PATH.test(cwd)) {
+    if (printed.startsWith("\\\\")) return null; // A UNC share is not on the SFTP server.
+    const msys = MSYS_DRIVE.exec(printed);
+    if (msys) return joinDrive(`${msys[1]}:`, printed.slice(2));
+    // Git Bash's own root (`/usr/bin`) is not on a drive: it stays as printed.
+    if (printed.startsWith("/")) return printed.includes("\\") ? null : joinPosix("/", printed);
+    if (printed.startsWith("\\")) return joinDrive(cwd.slice(0, 2), printed);
+    return joinDrive(cwd, printed);
+  }
+  if (printed.includes("\\")) return null;
+  if (printed.startsWith("/")) return joinPosix("/", printed);
+  return cwd ? joinPosix(cwd, printed) : null;
+}
+
 /**
  * The absolute local path `printed` names in a tab described by `ctx`, or
  * `null` when it cannot be resolved (a relative path with no known working
  * directory, `~/…` with no known home, a Windows path in a POSIX shell). A
  * WSL path becomes its `//wsl$/<distro>` share (or the Windows drive for
  * `/mnt/c/…`), the form the local file commands read. A `remote` tab's path
- * stays a POSIX path on the remote host; its `~/…` is not resolved, since
- * the remote home is not known here.
+ * is a path on the remote host (see {@link resolveRemotePath}); its `~/…` is
+ * not resolved, since the remote home is not known here.
  */
 export function resolveTerminalPath(printed: string, ctx: PathLinkContext): string | null {
+  if (ctx.flavor === "remote") return resolveRemotePath(printed, ctx);
   if (ctx.flavor === "windows") {
     if (/^[A-Za-z]:[\\/]/.test(printed) || printed.startsWith("\\\\")) {
       return joinWindows(
@@ -199,7 +242,7 @@ export function resolveTerminalPath(printed: string, ctx: PathLinkContext): stri
   if (printed.startsWith("/")) absolute = joinPosix("/", printed);
   else if (printed.startsWith("~/")) {
     // The distro's or remote host's home is not known here.
-    if (ctx.flavor === "wsl" || ctx.flavor === "remote") return null;
+    if (ctx.flavor === "wsl") return null;
     absolute = ctx.home ? joinPosix(ctx.home, printed.slice(2)) : null;
   } else absolute = ctx.cwd ? joinPosix(ctx.cwd, printed) : null;
   if (absolute === null) return null;
