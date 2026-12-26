@@ -126,8 +126,9 @@ export type { HelpTipProps } from "./HelpTip";
 export { Tooltip, TooltipLines, TooltipProvider } from "./Tooltip";
 export type { TooltipLinesProps, TooltipProps, TooltipProviderProps } from "./Tooltip";
 
-export { ResponsiveToolbar } from "./ResponsiveToolbar";
+export { MenuEntries, ResponsiveToolbar } from "./ResponsiveToolbar";
 export type {
+  MenuEntriesProps,
   ResponsiveToolbarProps,
   ToolbarAction,
   ToolbarMenuEntry,

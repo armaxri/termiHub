@@ -882,6 +882,14 @@ pub struct AppSettings {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(type = "\"visual\" | \"off\"", optional))]
     pub terminal_bell: Option<String>,
+    /// Where Settings ▸ General ▸ New terminal starts in opens a new local
+    /// terminal (#8847): `"home"` (the home folder, or the workspace's
+    /// directory) or `"current"` (the folder of the current terminal). `None`
+    /// → the frontend default (`"current"`). Owned by the frontend
+    /// `AppSettings.newTerminalStartFolder`; the backend only persists it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(type = "\"home\" | \"current\"", optional))]
+    pub new_terminal_start_folder: Option<String>,
     /// Row order of Network Tools host lists (Ping Sweep, Port Scanner, #5067):
     /// `"address"` (numeric address order) or `"response"` (the order hosts
     /// answered). `None` → the frontend default (`"address"`). Owned by the
@@ -1071,6 +1079,7 @@ impl Default for AppSettings {
             combine_emoji: None,
             background_tab_output_mark: None,
             terminal_bell: None,
+            new_terminal_start_folder: None,
             network_host_order: None,
             remote_desktop_command_key: None,
             monitor_local_shells: None,
@@ -3421,6 +3430,30 @@ mod tests {
         assert_eq!(value["combineEmoji"], serde_json::json!(true));
         let reloaded = storage.load_with_recovery().unwrap().data;
         assert_eq!(reloaded.combine_emoji, Some(true));
+    }
+
+    #[test]
+    fn new_terminal_start_folder_defaults_unset_and_survives_save_load() {
+        // #8847: unset means the frontend default ("current"); a choice of the
+        // home folder must persist.
+        assert!(AppSettings::default().new_terminal_start_folder.is_none());
+
+        let dir = TempDir::new().unwrap();
+        let storage = create_test_storage(&dir);
+        let incoming = r#"{
+            "version": "1",
+            "externalConnectionFiles": [],
+            "newTerminalStartFolder": "home"
+        }"#;
+        let settings: AppSettings = serde_json::from_str(incoming).unwrap();
+        assert!(settings.extra.is_empty(), "{:?}", settings.extra);
+        storage.save(&settings).unwrap();
+
+        let persisted = std::fs::read_to_string(&storage.file_path).unwrap();
+        let value: serde_json::Value = serde_json::from_str(&persisted).unwrap();
+        assert_eq!(value["newTerminalStartFolder"], serde_json::json!("home"));
+        let reloaded = storage.load_with_recovery().unwrap().data;
+        assert_eq!(reloaded.new_terminal_start_folder.as_deref(), Some("home"));
     }
 
     #[test]

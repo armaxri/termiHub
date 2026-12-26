@@ -200,6 +200,25 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
     ],
   },
   {
+    id: "newTerminalStartFolder",
+    label: "New terminal starts in",
+    description:
+      "Where a new local terminal starts: the home folder or the current terminal's folder",
+    category: "general",
+    keywords: [
+      "new terminal",
+      "start",
+      "starting directory",
+      "working directory",
+      "cwd",
+      "folder",
+      "home",
+      "current folder",
+      "same folder",
+      "new tab",
+    ],
+  },
+  {
     id: "defaultX11Forwarding",
     label: "X11 forwarding by default",
     description: "Pre-enable X11 forwarding for new SSH connections",

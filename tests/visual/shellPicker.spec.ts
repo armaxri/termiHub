@@ -1,0 +1,132 @@
+/**
+ * The local shell choices in the rendered app (#8845), at the minimum window
+ * and the usual one: the tab bar's "+ ▾" menu, the Connections sidebar's
+ * New ▾ ▸ New terminal, and Settings ▸ Default shell, each listing the same
+ * shells (the detected ones, then the WSL distributions) with the same names.
+ *
+ * Screenshots land in the usual screens/ folder for human review.
+ */
+
+import { join } from "node:path";
+
+import { expect, test, type Page } from "@playwright/test";
+
+import type { VisualHandle } from "./harness/visualHandle";
+import { auditLayout } from "./layoutAudit";
+import { SCREENS } from "./surfaces";
+import { styledPrimitiveClasses } from "./uiClasses";
+
+declare global {
+  interface Window {
+    __visual: VisualHandle;
+  }
+}
+
+const STYLED_CLASSES = styledPrimitiveClasses();
+const id = (testId: string) => `[data-testid="${testId}"]`;
+
+/** The shells every picker lists, in order, the platform default (Bash here) marked. */
+const SHELL_ROWS = ["Bash (default)", "Zsh", "WSL: Ubuntu", "WSL: Debian"];
+
+async function settle(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      )
+  );
+}
+
+/** Open the app with one terminal and two WSL distributions installed. */
+async function boot(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    window.__VISUAL_SCENARIO__ = {
+      populated: true,
+      terminal: true,
+      answers: { list_wsl_distributions: { state: "listed", distros: ["Ubuntu", "Debian"] } },
+    };
+  });
+  await page.goto("/tests/visual/harness/index.html");
+  await page.waitForFunction(() => window.__visual !== undefined);
+  await page.locator("[data-testid=sidebar]").waitFor();
+}
+
+/** The visible text of each row of the open menu `menu`. */
+async function rowTexts(page: Page, menu: string): Promise<string[]> {
+  return page.locator(`${menu} [role="menuitem"]`).allInnerTexts();
+}
+
+for (const viewport of [
+  { width: 800, height: 600 },
+  { width: 1280, height: 800 },
+]) {
+  const size = `${viewport.width}x${viewport.height}`;
+
+  test.describe(`shell picker at ${size}`, () => {
+    test.use({ viewport });
+
+    async function shot(page: Page, name: string): Promise<void> {
+      await settle(page);
+      const path = join(SCREENS, "shell-picker", `${name}-${size}.png`);
+      await page.screenshot({ path });
+      await test.info().attach(`${name} (${size})`, { path, contentType: "image/png" });
+    }
+
+    /** Audit `root`, check that it fits the window, and screenshot it. */
+    async function check(page: Page, name: string, root: string): Promise<void> {
+      await shot(page, name);
+      const issues = await page.evaluate(auditLayout, { root, styledClasses: STYLED_CLASSES });
+      expect.soft(issues, name).toEqual([]);
+      const box = (await page.locator(root).boundingBox())!;
+      expect.soft(box.x).toBeGreaterThanOrEqual(0);
+      expect.soft(box.y).toBeGreaterThanOrEqual(0);
+      expect.soft(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+      expect.soft(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+    }
+
+    test("'+ ▾' lists the shells and opens a WSL distribution as a WSL tab", async ({ page }) => {
+      await boot(page);
+      await page.locator(id("terminal-view-new-terminal-menu")).click();
+      const menu = id("terminal-view-new-terminal-menu-content");
+      await expect(page.locator(menu)).toBeVisible();
+      await expect.poll(() => rowTexts(page, menu)).toEqual(SHELL_ROWS);
+      await check(page, "tab-bar-menu", menu);
+
+      await page.locator(id("terminal-view-shell-wsl:Ubuntu")).click();
+      await expect(page.locator('[role="tab"]', { hasText: "WSL: Ubuntu" })).toHaveCount(1);
+      const type = await page.evaluate(() => {
+        const state = window.__visual.store.getState() as unknown as {
+          tabContent: Record<string, { title?: string; connectionType?: string }>;
+        };
+        return Object.values(state.tabContent).find((t) => t.title === "WSL: Ubuntu")
+          ?.connectionType;
+      });
+      expect(type).toBe("wsl");
+    });
+
+    test("New ▾ ▸ New terminal lists the same shells", async ({ page }) => {
+      await boot(page);
+      await page.locator(id("connection-list-new-menu")).click();
+      await page.locator(id("connection-list-new-terminal")).hover();
+      const menu = id("connection-list-new-terminal-menu");
+      await expect(page.locator(menu)).toBeVisible();
+      await expect.poll(() => rowTexts(page, menu)).toEqual(SHELL_ROWS);
+      await check(page, "sidebar-new-menu", menu);
+    });
+
+    test("Settings ▸ Default shell offers the WSL distributions", async ({ page }) => {
+      await boot(page);
+      await page.evaluate(() => {
+        const state = window.__visual.store.getState() as unknown as {
+          openSettingsTab(target: { category: string }): void;
+        };
+        state.openSettingsTab({ category: "general" });
+      });
+      await page.locator(id("settings-default-shell")).click();
+      const options = page.locator('[role="option"]');
+      await expect(options.filter({ hasText: "WSL: Ubuntu" })).toHaveCount(1);
+      await expect(options.filter({ hasText: "WSL: Debian" })).toHaveCount(1);
+      await check(page, "default-shell-select", '[role="listbox"]');
+    });
+  });
+}

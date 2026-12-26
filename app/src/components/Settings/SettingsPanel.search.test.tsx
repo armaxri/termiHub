@@ -5,6 +5,8 @@ import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
 import { TooltipProvider } from "@/components/ui";
 import { SettingsPanel } from "./SettingsPanel";
+import { clearOverrides, unbindAction } from "@/services/keybindings";
+import { UNSET_SHORTCUT_TEXT } from "@/components/KeyboardShortcuts/unsetShortcutText";
 
 /**
  * Search-mode rendering (#3308): a query that matches a category's registry
@@ -327,7 +329,7 @@ describe("SettingsPanel — search surfaces every settings section (#3308)", () 
       }
     });
 
-    it("lists a shortcut action and opens Keyboard filtered to it", async () => {
+    it("lists a shortcut action and opens Keyboard with focus on its row (#8913)", async () => {
       await render();
       await searchSettled("toggle sidebar");
       const result = byTestId("settings-shortcut-result-toggle-sidebar");
@@ -339,9 +341,23 @@ describe("SettingsPanel — search surfaces every settings section (#3308)", () 
       act(() => result?.click());
       expect(navItem("keyboard")?.getAttribute("aria-selected")).toBe("true");
       expect(container.querySelector<HTMLInputElement>(".settings-search input")?.value).toBe("");
-      expect(keyboardSearch()?.value).toBe("Toggle sidebar");
-      expect(byTestId("keybinding-row-toggle-sidebar")).not.toBeNull();
-      expect(byTestId("keybinding-row-new-terminal")).toBeNull();
+      // The whole table shows, and the action's own row takes focus.
+      expect(keyboardSearch()?.value).toBe("");
+      expect(byTestId("keybinding-row-new-terminal")).not.toBeNull();
+      expect(document.activeElement).toBe(byTestId("keybinding-binding-toggle-sidebar"));
+    });
+
+    it("says 'Not set' for an action without a shortcut, as the Keyboard page does (#8913)", async () => {
+      unbindAction("toggle-sidebar");
+      try {
+        await render();
+        await searchSettled("toggle sidebar");
+        const result = byTestId("settings-shortcut-result-toggle-sidebar");
+        expect(result?.textContent).toContain(UNSET_SHORTCUT_TEXT);
+        expect(result?.textContent).not.toContain("Not bound");
+      } finally {
+        clearOverrides();
+      }
     });
 
     it("keeps the Keyboard search empty when the page is opened again from the nav", async () => {

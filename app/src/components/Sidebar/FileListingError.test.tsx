@@ -83,3 +83,32 @@ describe("FileListingError (#8804)", () => {
     expect(button("err-retry")).not.toBeNull();
   });
 });
+
+describe("FileListingError on a lost connection (#8930)", () => {
+  const LOST = "Couldn't open “app”: the connection was lost.";
+
+  it("offers 'Reconnect and retry' in place of Retry when it can reconnect", () => {
+    const onReconnect = vi.fn();
+    render({ error: LOST, onReconnect });
+    expect(button("err-retry")).toBeNull();
+    const reconnect = button("err-reconnect")!;
+    expect(reconnect.textContent).toBe("Reconnect and retry");
+    act(() => reconnect.click());
+    expect(onReconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps Retry when there is no session to reconnect", () => {
+    render({ error: LOST, onReconnect: null });
+    expect(button("err-reconnect")).toBeNull();
+    expect(button("err-retry")?.textContent).toBe("Retry");
+  });
+
+  it("keeps Retry for another cause", () => {
+    render({
+      error: "Couldn't open “app”: the server did not answer in time.",
+      onReconnect: vi.fn(),
+    });
+    expect(button("err-reconnect")).toBeNull();
+    expect(button("err-retry")).not.toBeNull();
+  });
+});
