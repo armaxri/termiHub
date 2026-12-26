@@ -93,3 +93,18 @@
 .diagnostics__preview .diagnostics__report {
   max-height: 40vh;
 }
+
+/* A failed agent listing and its Retry (#9170). */
+.diagnostics__status {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  flex-wrap: wrap;
+}
+
+/* An agent the export cannot list: its name, then why (#9170). */
+.diagnostics__agent-state {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}

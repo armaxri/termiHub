@@ -1,6 +1,7 @@
-import { BreakableToken, Checkbox } from "@/components/ui";
+import { BreakableToken } from "@/components/ui";
 import type { AgentCrashReports } from "@/types/diagnostics";
 import { formatBytes } from "@/utils/formatters";
+import { CrashReportRow } from "./CrashReportRow";
 
 /** Stable key of one remote report in the include/exclude set. */
 export function agentReportKey(agentId: string, name: string): string {
@@ -17,19 +18,24 @@ export interface AgentCrashReportsSectionProps {
   excluded: ReadonlySet<string>;
   /** Include (`true`) or exclude (`false`) one report. */
   onToggle: (key: string, include: boolean) => void;
+  /** Open one report in the viewer (#9170). */
+  onView: (agentId: string, name: string) => void;
 }
 
 /**
  * The "Connected agents" part of the Export Diagnostics preview (#3574): each
  * already-connected remote agent's crash reports with an include checkbox, plus
  * a note for agents that are too old to share them or could not be reached.
- * Renders nothing when no agent is connected.
+ * Each report is named by when it happened, with View report, in the shared
+ * crash-report row (#9170). Renders nothing when no agent is connected: the
+ * agents that are not are listed by `AgentsNotListedSection`.
  */
 export function AgentCrashReportsSection({
   agents,
   agentName,
   excluded,
   onToggle,
+  onView,
 }: AgentCrashReportsSectionProps) {
   if (agents === null) {
     return (
@@ -54,6 +60,7 @@ export function AgentCrashReportsSection({
             name={agentName(agent.agentId)}
             excluded={excluded}
             onToggle={onToggle}
+            onView={onView}
           />
         ))}
       </ul>
@@ -66,10 +73,11 @@ interface AgentRowsProps {
   name: string;
   excluded: ReadonlySet<string>;
   onToggle: (key: string, include: boolean) => void;
+  onView: (agentId: string, name: string) => void;
 }
 
 /** One agent's rows: its reports, or why it has none to offer. */
-function AgentRows({ agent, name, excluded, onToggle }: AgentRowsProps) {
+function AgentRows({ agent, name, excluded, onToggle, onView }: AgentRowsProps) {
   let status: string | null = null;
   if (!agent.supported) status = "skipped — this agent version cannot share crash reports";
   else if (agent.error) status = `skipped — could not list crash reports: ${agent.error}`;
@@ -88,24 +96,20 @@ function AgentRows({ agent, name, excluded, onToggle }: AgentRowsProps) {
     <>
       {agent.reports.map((report) => {
         const key = agentReportKey(agent.agentId, report.name);
-        const id = `diagnostics-agent-report-${agent.agentId}-${report.name}`;
         return (
-          <li key={key} className="diagnostics__row">
-            <span className="diagnostics__check">
-              <Checkbox
-                id={id}
-                checked={!excluded.has(key)}
-                onCheckedChange={(include) => onToggle(key, include)}
-                data-testid={id}
-              />
-              <label htmlFor={id} className="diagnostics__name">
-                <BreakableToken text={`${name}: ${report.name}`} />
-              </label>
-            </span>
-            <span className="diagnostics__meta">
-              Remote agent crash report · {formatBytes(report.size)}
-            </span>
-          </li>
+          <CrashReportRow
+            key={key}
+            name={report.name}
+            labelPrefix={name}
+            detail={`Remote agent crash report · ${formatBytes(report.size)}`}
+            onView={() => onView(agent.agentId, report.name)}
+            testIdPrefix={`diagnostics-agent-report-${agent.agentId}`}
+            checkbox={{
+              id: `diagnostics-agent-report-${agent.agentId}-${report.name}`,
+              checked: !excluded.has(key),
+              onCheckedChange: (include) => onToggle(key, include),
+            }}
+          />
         );
       })}
     </>

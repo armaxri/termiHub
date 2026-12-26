@@ -9,7 +9,10 @@
  *   one Copy, Check for updates and the help buttons;
  * - Report a problem shows what it would prefill before anything is opened,
  *   runs Export diagnostics from inside the report, whose dialog previews a
- *   file's redacted text, and comes back with the saved zip named (#7020).
+ *   file's redacted text, and comes back with the saved zip named (#7020);
+ * - Export diagnostics accounts for every saved agent (#9170): the connected
+ *   one's crash reports by date with View report, the agents that are not
+ *   connected with Connect agent, and a failed log listing with Retry.
  *
  * Every value here is made up.
  *
@@ -74,11 +77,40 @@ const REPORT_HUB_ANSWERS = {
   export_diagnostics_bundle: { path: SAVED_ZIP, fileCount: 4 },
 };
 
-async function boot(page: Page, theme: string, answers?: Record<string, unknown>): Promise<void> {
+/**
+ * What the agents scenario answers (#9170): the connected lab agent has two
+ * crash reports, and listing the agents' log files fails.
+ */
+const AGENT_EXPORT_SCENARIO = {
+  answers: {
+    ...REPORT_HUB_ANSWERS,
+    list_agent_crash_reports: [
+      {
+        agentId: "agent-lab",
+        supported: true,
+        reports: [
+          { name: "crash-20261224T180211Z-4242.txt", size: 3_412 },
+          { name: "crash-20261219T071503Z-977.txt", size: 2_980 },
+        ],
+      },
+    ],
+  },
+  rejects: { list_agent_logs: "the agent manager is busy" },
+};
+
+async function boot(
+  page: Page,
+  theme: string,
+  answers?: Record<string, unknown>,
+  rejects?: Record<string, unknown>
+): Promise<void> {
   if (answers) {
-    await page.addInitScript((a) => {
-      window.__VISUAL_SCENARIO__ = { populated: true, answers: a };
-    }, answers);
+    await page.addInitScript(
+      ([a, r]) => {
+        window.__VISUAL_SCENARIO__ = { populated: true, answers: a, rejects: r };
+      },
+      [answers, rejects ?? {}] as const
+    );
   }
   await page.goto("/tests/visual/harness/index.html");
   await page.waitForFunction(() => window.__visual !== undefined);
@@ -205,6 +237,37 @@ for (const viewport of [
         await settle(page);
         await audit(page, id("report-problem-dialog"), "report-problem-hub");
         await dialog.screenshot({ path: shot("report-problem-hub") });
+      });
+
+      test("Export diagnostics accounts for every saved agent (#9170)", async ({ page }) => {
+        await boot(page, theme, AGENT_EXPORT_SCENARIO.answers, AGENT_EXPORT_SCENARIO.rejects);
+        await openGearMenu(page);
+        await page.locator(id("settings-menu-export-diagnostics")).click();
+        const exportDialog = page.locator(id("diagnostics-export-dialog"));
+        await exportDialog.waitFor();
+        const report = "crash-20261224T180211Z-4242.txt";
+        // Named by its date, the file name second, with View report.
+        await expect(
+          page.locator(id(`diagnostics-agent-report-agent-lab-time-${report}`))
+        ).not.toContainText("crash-");
+        await expect(
+          page.locator(id(`diagnostics-agent-report-agent-lab-view-${report}`))
+        ).toBeVisible();
+        // The agents that are not connected are named, with Connect agent.
+        for (const agent of ["agent-edge", "agent-down"]) {
+          await expect(page.locator(id(`diagnostics-agent-not-listed-${agent}`))).toContainText(
+            "Not connected"
+          );
+          await expect(page.locator(id(`diagnostics-agent-connect-${agent}`))).toBeVisible();
+        }
+        // A failed listing says why, with Retry.
+        await expect(page.locator(id("diagnostics-agent-logs-error"))).toContainText(
+          "the agent manager is busy"
+        );
+        await expect(page.locator(id("diagnostics-agent-logs-error-retry"))).toBeVisible();
+        await settle(page);
+        await audit(page, id("diagnostics-export-dialog"), "export-agents");
+        await exportDialog.screenshot({ path: shot("export-agents") });
       });
     });
   }

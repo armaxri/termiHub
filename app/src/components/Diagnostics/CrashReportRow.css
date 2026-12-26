@@ -1,4 +1,5 @@
-/* Settings ▸ General ▸ Diagnostics: past crash reports (#7020). Tokens only. */
+/* A list of crash reports (#7020, #9170): Settings ▸ General ▸ Diagnostics, an
+   agent's Crash reports… and the export preview share these rows. Tokens only. */
 
 .crash-reports {
   display: flex;
@@ -30,6 +31,7 @@
 .crash-reports__text {
   display: flex;
   flex-direction: column;
+  flex: 1;
   min-width: 0;
 }
 

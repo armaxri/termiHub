@@ -10,7 +10,9 @@ import { readAgentCrashReport, readCrashReport } from "@/services/api";
 import { errorMessage } from "@/utils/errorMessage";
 import { redactForExport } from "@/utils/exportRedaction";
 import { frontendLog } from "@/utils/frontendLog";
+import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { openDiagnosticsExport, useDiagnosticsDialogStore } from "./diagnosticsDialogStore";
+import { AgentCrashReportList } from "./AgentCrashReportList";
 import "./Diagnostics.css";
 
 /**
@@ -24,11 +26,18 @@ import "./Diagnostics.css";
  * The title names when the crash happened and a line above the text names the
  * build that crashed (#8573), both read from the report's header through
  * {@link crashReportMeta}, the same reading the Settings list uses.
+ *
+ * Opened on an agent's list (#9170, the agent menu's and the palette's "Crash
+ * reports…"), it lists that agent's reports; a report viewed from there
+ * returns to the list when closed.
  */
 export function CrashReportViewer() {
   const name = useDiagnosticsDialogStore((s) => s.viewedReport);
   const agentReport = useDiagnosticsDialogStore((s) => s.viewedAgentReport);
   const setViewedReport = useDiagnosticsDialogStore((s) => s.setViewedReport);
+  const listAgentId = useDiagnosticsDialogStore((s) => s.viewedAgentReportsOf);
+  const setViewedAgentReport = useDiagnosticsDialogStore((s) => s.setViewedAgentReport);
+  const { remoteAgents } = useProjectedAgents();
   const [text, setText] = useState<string | null>(null);
   const [error, setError] = useState("");
   const agentId = agentReport?.agentId ?? null;
@@ -54,7 +63,14 @@ export function CrashReportViewer() {
     };
   }, [name, agentId, agentReportName]);
 
-  const close = () => setViewedReport(null);
+  // A report opened from an agent's list goes back to that list (#9170).
+  const close = () =>
+    agentReport && listAgentId ? setViewedAgentReport(null) : setViewedReport(null);
+  const closeAll = () => setViewedReport(null);
+  const listing = listAgentId !== null && agentReport === null && name === null;
+  const listAgentName = listAgentId
+    ? (remoteAgents.find((a) => a.id === listAgentId)?.name ?? listAgentId)
+    : "";
 
   const handleCopy = async () => {
     if (text === null) return;
@@ -79,9 +95,46 @@ export function CrashReportViewer() {
   const build = meta ? crashReportBuild(meta) : null;
 
   const handleReport = () => {
-    close();
+    closeAll();
     openReportProblem();
   };
+
+  if (listing) {
+    return (
+      <Modal
+        open
+        onOpenChange={(open) => !open && closeAll()}
+        size="lg"
+        title={`Crash reports — ${listAgentName}`}
+        description="Crash reports saved on the agent's host, read over the existing connection"
+        data-testid="crash-report-viewer"
+        footer={
+          <>
+            <Button variant="secondary" onClick={closeAll} data-testid="crash-report-viewer-close">
+              Close
+            </Button>
+            <Button
+              variant="secondary"
+              icon={<MEANING_ICONS.exportDiagnostics size={ICON_SIZE.xs} />}
+              onClick={() => {
+                closeAll();
+                openDiagnosticsExport();
+              }}
+              data-testid="crash-report-viewer-export"
+            >
+              Export diagnostics…
+            </Button>
+          </>
+        }
+      >
+        <AgentCrashReportList
+          agentId={listAgentId}
+          agentName={listAgentName}
+          onView={(report) => setViewedAgentReport({ agentId: listAgentId, name: report })}
+        />
+      </Modal>
+    );
+  }
 
   return (
     <Modal
@@ -114,7 +167,7 @@ export function CrashReportViewer() {
             variant="secondary"
             icon={<MEANING_ICONS.exportDiagnostics size={ICON_SIZE.xs} />}
             onClick={() => {
-              close();
+              closeAll();
               openDiagnosticsExport();
             }}
             data-testid="crash-report-viewer-export"

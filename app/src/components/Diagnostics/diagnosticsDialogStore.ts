@@ -28,6 +28,11 @@ interface DiagnosticsDialogState {
   /** Remote agent crash report being viewed, or `null` (#3593). */
   viewedAgentReport: ViewedAgentReport | null;
   /**
+   * The agent whose crash-report list the viewer shows, or `null` (#9170). A
+   * report opened from that list returns to it when closed.
+   */
+  viewedAgentReportsOf: string | null;
+  /**
    * Who opened the export and wants to hear how it ended, or `null`. Report a
    * problem uses it to come back after the export (#7020).
    */
@@ -38,14 +43,20 @@ interface DiagnosticsDialogState {
   finishExport: (result: DiagnosticsExportResult | null) => void;
   /** Open the viewer on a report (`null` closes it). */
   setViewedReport: (name: string | null) => void;
-  /** Open the viewer on a remote agent's report (`null` closes it). */
+  /**
+   * Open the viewer on a remote agent's report. `null` closes it, back to the
+   * agent's list when the report was opened from there.
+   */
   setViewedAgentReport: (report: ViewedAgentReport | null) => void;
+  /** Open the viewer on an agent's list of crash reports (`null` closes it, #9170). */
+  setViewedAgentReportsOf: (agentId: string | null) => void;
 }
 
 export const useDiagnosticsDialogStore = create<DiagnosticsDialogState>((set, get) => ({
   exportOpen: false,
   viewedReport: null,
   viewedAgentReport: null,
+  viewedAgentReportsOf: null,
   onExportDone: null,
   setExportOpen: (exportOpen) => {
     if (exportOpen) set({ exportOpen });
@@ -56,9 +67,29 @@ export const useDiagnosticsDialogStore = create<DiagnosticsDialogState>((set, ge
     set({ exportOpen: false, onExportDone: null });
     done?.(result);
   },
-  setViewedReport: (viewedReport) => set({ viewedReport, viewedAgentReport: null }),
-  setViewedAgentReport: (viewedAgentReport) => set({ viewedAgentReport, viewedReport: null }),
+  setViewedReport: (viewedReport) =>
+    set({ viewedReport, viewedAgentReport: null, viewedAgentReportsOf: null }),
+  setViewedAgentReport: (viewedAgentReport) =>
+    set((s) => ({
+      viewedAgentReport,
+      viewedReport: null,
+      // A report of another agent leaves this agent's list behind.
+      viewedAgentReportsOf:
+        viewedAgentReport && viewedAgentReport.agentId !== s.viewedAgentReportsOf
+          ? null
+          : s.viewedAgentReportsOf,
+    })),
+  setViewedAgentReportsOf: (viewedAgentReportsOf) =>
+    set({ viewedAgentReportsOf, viewedAgentReport: null, viewedReport: null }),
 }));
+
+/**
+ * Open an agent's crash reports (#9170): the agent menu's and the palette's
+ * "Crash reports…", so a report stays reachable after its one-time notice.
+ */
+export function openAgentCrashReports(agentId: string): void {
+  useDiagnosticsDialogStore.getState().setViewedAgentReportsOf(agentId);
+}
 
 /**
  * Open the "Export diagnostics" dialog from anywhere (menus, settings). Pass

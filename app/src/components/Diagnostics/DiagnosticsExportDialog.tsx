@@ -7,6 +7,7 @@ import {
   listAgentLogs,
   previewDiagnosticsBundle,
   previewDiagnosticsEntry,
+  readAgentCrashReport,
 } from "@/services/api";
 import { revealDownload, revealDownloadLabel } from "@/components/TransferQueue/revealDownload";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
@@ -20,8 +21,11 @@ import type {
 import { errorMessage } from "@/utils/errorMessage";
 import { MASKED_IDENTIFIERS_NOTE } from "@/utils/exportRedaction";
 import { formatBytes } from "@/utils/formatters";
+import { crashReportLabel, crashReportMeta } from "@/utils/crashReportName";
+import { requestAgentRowAction } from "@/components/Sidebar/AgentNode/agentRowRequest";
 import { AgentCrashReportsSection, agentReportKey } from "./AgentCrashReportsSection";
 import { AgentLogsSection } from "./AgentLogsSection";
+import { AgentsNotListedSection, type AgentListingFailure } from "./AgentsNotListedSection";
 import { useDiagnosticsDialogStore } from "./diagnosticsDialogStore";
 import { useToastAfterClose } from "@/hooks/useToastAfterClose";
 import "./Diagnostics.css";
@@ -65,18 +69,41 @@ function toggleExcluded(prev: ReadonlySet<string>, key: string, include: boolean
   return next;
 }
 
-/** The redacted text of the entry being previewed (#7020). */
-type EntryPreview =
-  | { name: string; state: "loading" }
-  | { name: string; state: "ready"; text: string }
-  | { name: string; state: "error"; message: string };
+/**
+ * The redacted text of the entry being previewed (#7020): a bundle entry, or a
+ * remote agent's crash report (`agentId`, #9170), keyed by `key`.
+ */
+interface PreviewTarget {
+  key: string;
+  name: string;
+  /** Its name for people: the entry's path, or the report's agent and date. */
+  label: string;
+  agentId?: string;
+}
+
+/** What the read of the previewed entry gave, for the entry it was read for. */
+type PreviewResult =
+  | { key: string; state: "ready"; text: string }
+  | { key: string; state: "error"; message: string };
+
+/** A sorted, stable key of the connected agents, to list them again when it changes. */
+function connectedAgentsKey(agents: readonly { id: string; connectionState: string }[]): string {
+  return agents
+    .filter((a) => a.connectionState === "connected")
+    .map((a) => a.id)
+    .sort()
+    .join("\n");
+}
 
 /**
  * Help → "Export diagnostics". Lists exactly which files the bundle
  * will contain, and shows any of them, redacted exactly as the zip will hold
  * it, when the user clicks its row (#7020) — including crash reports of already-connected remote agents,
  * each of which the user can exclude (#3574), and those agents' log files,
- * excludable per agent (#4519) — then, only when the user
+ * excludable per agent (#4519). Every saved agent is accounted for (#9170):
+ * one that is not connected is named with Connect agent, the agent lists are
+ * fetched again whenever an agent connects or disconnects, and a listing that
+ * fails says why, with Retry — then, only when the user
  * confirms and picks a destination in the save dialog, writes a redacted zip
  * there. Nothing is sent anywhere.
  */
@@ -92,19 +119,27 @@ export function DiagnosticsExportDialog() {
   const [entries, setEntries] = useState<DiagnosticsBundleEntry[] | null>(null);
   const [error, setError] = useState("");
   const [agentReports, setAgentReports] = useState<AgentCrashReports[] | null>(null);
+  const [reportsError, setReportsError] = useState("");
+  const [reportsAttempt, setReportsAttempt] = useState(0);
   const [excluded, setExcluded] = useState<ReadonlySet<string>>(new Set());
   const [agentLogs, setAgentLogs] = useState<AgentLogs[] | null>(null);
+  const [logsError, setLogsError] = useState("");
+  const [logsAttempt, setLogsAttempt] = useState(0);
   const [excludedLogs, setExcludedLogs] = useState<ReadonlySet<string>>(new Set());
-  const [preview, setPreview] = useState<EntryPreview | null>(null);
+  const [preview, setPreview] = useState<PreviewTarget | null>(null);
+  const [previewResult, setPreviewResult] = useState<PreviewResult | null>(null);
   const { remoteAgents } = useProjectedAgents();
+  const connectedKey = connectedAgentsKey(remoteAgents);
 
   useEffect(() => {
     setPreview(null);
     setEntries(null);
     setError("");
     setAgentReports(null);
+    setReportsError("");
     setExcluded(new Set());
     setAgentLogs(null);
+    setLogsError("");
     setExcludedLogs(new Set());
     if (!open) return;
     let cancelled = false;
@@ -115,52 +150,117 @@ export function DiagnosticsExportDialog() {
       .catch((err: unknown) => {
         if (!cancelled) setError(`Could not list the diagnostics files: ${errorMessage(err)}`);
       });
-    // Agent reports load separately so a slow agent never delays the preview.
-    listAgentCrashReports()
-      .then((list) => {
-        if (!cancelled) setAgentReports(list);
-      })
-      .catch(() => {
-        if (!cancelled) setAgentReports([]);
-      });
-    listAgentLogs()
-      .then((list) => {
-        if (!cancelled) setAgentLogs(list);
-      })
-      .catch(() => {
-        if (!cancelled) setAgentLogs([]);
-      });
     return () => {
       cancelled = true;
     };
   }, [open]);
+
+  // Agent reports and logs load separately so a slow agent never delays the
+  // preview, and again when an agent connects or disconnects (#9170): one that
+  // reconnects after a rolled-back update is listed once it is back. A failed
+  // listing says why instead of looking like "no agents".
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    listAgentCrashReports()
+      .then((list) => {
+        if (cancelled) return;
+        setAgentReports(list);
+        setReportsError("");
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setAgentReports((prev) => prev ?? []);
+        setReportsError(errorMessage(err));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, connectedKey, reportsAttempt]);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    listAgentLogs()
+      .then((list) => {
+        if (cancelled) return;
+        setAgentLogs(list);
+        setLogsError("");
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setAgentLogs((prev) => prev ?? []);
+        setLogsError(errorMessage(err));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, connectedKey, logsAttempt]);
 
   const agentName = useCallback(
     (agentId: string) => remoteAgents.find((a) => a.id === agentId)?.name ?? agentId,
     [remoteAgents]
   );
 
-  // The redacted text of the clicked entry, from the same pass the zip uses.
-  const previewName = preview?.name ?? null;
+  // The redacted text of the clicked entry, from the same pass the zip uses;
+  // an agent's report is read over its connection, redacted again here (#9170).
   useEffect(() => {
-    if (!previewName) return;
+    if (!preview) return;
+    const { key, name, agentId } = preview;
     let cancelled = false;
-    previewDiagnosticsEntry(previewName)
+    const read = agentId ? readAgentCrashReport(agentId, name) : previewDiagnosticsEntry(name);
+    read
       .then((text) => {
-        if (!cancelled) setPreview({ name: previewName, state: "ready", text });
+        if (!cancelled) setPreviewResult({ key, state: "ready", text });
       })
       .catch((err: unknown) => {
-        if (!cancelled)
-          setPreview({ name: previewName, state: "error", message: errorMessage(err) });
+        if (!cancelled) setPreviewResult({ key, state: "error", message: errorMessage(err) });
       });
     return () => {
       cancelled = true;
     };
-  }, [previewName]);
+  }, [preview]);
+  const shown = preview && previewResult?.key === preview.key ? previewResult : null;
 
   const handlePreview = useCallback((name: string) => {
-    setPreview((prev) => (prev?.name === name ? null : { name, state: "loading" }));
+    setPreview((prev) => (prev?.key === name ? null : { key: name, name, label: name }));
   }, []);
+
+  const handleAgentReportView = useCallback(
+    (agentId: string, name: string) => {
+      const key = agentReportKey(agentId, name);
+      const label = `${agentName(agentId)}: ${crashReportLabel(name, crashReportMeta(name, null))}`;
+      setPreview((prev) => (prev?.key === key ? null : { key, name, label, agentId }));
+    },
+    [agentName]
+  );
+
+  // Every saved agent that is not connected, and so not listed (#9170).
+  const listed = new Set([
+    ...(agentReports ?? []).map((a) => a.agentId),
+    ...(agentLogs ?? []).map((a) => a.agentId),
+  ]);
+  const notListed =
+    agentReports === null || agentLogs === null
+      ? []
+      : remoteAgents.filter((a) => a.connectionState !== "connected" && !listed.has(a.id));
+  const failures: AgentListingFailure[] = [];
+  if (reportsError) {
+    failures.push({
+      what: "crash reports",
+      reason: reportsError,
+      onRetry: () => setReportsAttempt((n) => n + 1),
+      testId: "diagnostics-agent-reports-error",
+    });
+  }
+  if (logsError) {
+    failures.push({
+      what: "log files",
+      reason: logsError,
+      onRetry: () => setLogsAttempt((n) => n + 1),
+      testId: "diagnostics-agent-logs-error",
+    });
+  }
 
   const handleToggle = useCallback((key: string, include: boolean) => {
     setExcluded((prev) => toggleExcluded(prev, key, include));
@@ -245,10 +345,10 @@ export function DiagnosticsExportDialog() {
               <button
                 type="button"
                 className={`${rowClassName({
-                  selected: preview?.name === e.name,
+                  selected: preview?.key === e.name,
                   onSecondary: true,
                 })} diagnostics__row diagnostics__row--button`}
-                aria-pressed={preview?.name === e.name}
+                aria-pressed={preview?.key === e.name}
                 onClick={() => handlePreview(e.name)}
                 data-testid={`diagnostics-export-entry-${e.name}`}
               >
@@ -264,18 +364,18 @@ export function DiagnosticsExportDialog() {
       {preview && (
         <div className="diagnostics__preview" data-testid="diagnostics-export-preview">
           <p className="diagnostics__note">
-            <BreakableToken className="diagnostics__name" text={preview.name} />, as the zip will
+            <BreakableToken className="diagnostics__name" text={preview.label} />, as the zip will
             hold it:
           </p>
-          {preview.state === "error" ? (
+          {shown?.state === "error" ? (
             <InlineStatus
               kind="error"
               role="alert"
-              message={`Could not preview ${preview.name}: ${preview.message}`}
+              message={`Could not preview ${preview.label}: ${shown.message}`}
             />
           ) : (
             <pre className="diagnostics__report" data-testid="diagnostics-export-preview-text">
-              {preview.state === "ready" ? preview.text : "Loading…"}
+              {shown?.state === "ready" ? shown.text : "Loading…"}
             </pre>
           )}
         </div>
@@ -285,12 +385,18 @@ export function DiagnosticsExportDialog() {
         agentName={agentName}
         excluded={excluded}
         onToggle={handleToggle}
+        onView={handleAgentReportView}
       />
       <AgentLogsSection
         agents={agentLogs}
         agentName={agentName}
         excluded={excludedLogs}
         onToggle={handleLogToggle}
+      />
+      <AgentsNotListedSection
+        agents={notListed}
+        failures={failures}
+        onConnect={(agentId) => requestAgentRowAction(agentId, "connect")}
       />
       {error && (
         <InlineStatus kind="error" role="alert" message={error} testId="diagnostics-export-error" />

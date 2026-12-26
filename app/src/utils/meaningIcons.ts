@@ -15,6 +15,7 @@ import {
   CornerLeftUp,
   FileArchive,
   FileClock,
+  HeartCrack,
   LayoutList,
   Maximize2,
   Minimize2,
@@ -193,6 +194,9 @@ import { StopIcon } from "@/components/ui/StopIcon";
  * - `exportDiagnostics`: Export diagnostics…, saving the redacted logs and
  *   crash reports as a zip (#8573): the gear menu, Settings ▸ General, the
  *   palette, the crash screens, the crash report viewer and Report a problem.
+ * - `crashReports`: an agent's crash reports (#9170): a connected agent's
+ *   "Crash reports…" menu item and palette command. The cracked heart, so it
+ *   is not the bug of Report a problem… nor the archive of Export diagnostics….
  * - `runAgain`: Run again, running a past run once more (#8585): a past
  *   automation run's "Run again…" in its History details and its row menu,
  *   and a past network-tool run's Re-run. The counter-clockwise arrow, so it
@@ -246,6 +250,7 @@ export const MEANING_ICONS = {
   runningSessions: LayoutList,
   reportProblem: Bug,
   exportDiagnostics: FileArchive,
+  crashReports: HeartCrack,
   runAgain: RotateCcw,
   maximizePanel: Maximize2,
   restorePanel: Minimize2,

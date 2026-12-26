@@ -7,6 +7,8 @@ import { DiagnosticsExportDialog, defaultDiagnosticsFileName } from "./Diagnosti
 import { openDiagnosticsExport, useDiagnosticsDialogStore } from "./diagnosticsDialogStore";
 import { toast } from "@/components/ui";
 import { recordToastCalls } from "@/test/inlineStatusProbe";
+import { useAgentRowRequests } from "@/components/Sidebar/AgentNode/agentRowRequest";
+import { crashReportLabel, crashReportMeta } from "@/utils/crashReportName";
 
 vi.mock("@/services/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/services/api")>();
@@ -18,6 +20,7 @@ vi.mock("@/services/api", async (importOriginal) => {
     localOpenFolder: vi.fn(),
     listAgentCrashReports: vi.fn(),
     listAgentLogs: vi.fn(),
+    readAgentCrashReport: vi.fn(),
   };
 });
 
@@ -25,10 +28,11 @@ vi.mock("@/components/ui/Toast/toast", async (importOriginal) =>
   (await import("@/test/inlineStatusProbe")).probeInlineStatus(importOriginal)
 );
 
+const BUILD_BOX = { id: "agent-a", name: "Build box", connectionState: "connected" };
+let mockAgents: { id: string; name: string; connectionState: string }[] = [BUILD_BOX];
+
 vi.mock("@/store/useProjectedAgents", () => ({
-  useProjectedAgents: () => ({
-    remoteAgents: [{ id: "agent-a", name: "Build box" }],
-  }),
+  useProjectedAgents: () => ({ remoteAgents: mockAgents }),
 }));
 
 const mockedApi = vi.mocked(api);
@@ -81,6 +85,8 @@ describe("DiagnosticsExportDialog", () => {
     mockedApi.exportDiagnosticsBundle.mockResolvedValue({ path: "/tmp/d.zip", fileCount: 4 });
     mockedApi.listAgentCrashReports.mockResolvedValue([]);
     mockedApi.listAgentLogs.mockResolvedValue([]);
+    mockAgents = [BUILD_BOX];
+    useAgentRowRequests.setState({ pending: null });
   });
 
   afterEach(async () => {
@@ -163,11 +169,16 @@ describe("DiagnosticsExportDialog", () => {
       ]);
     });
 
-    it("previews each connected agent's reports under its name", async () => {
+    it("names each connected agent's reports by its name and date, file name second (#9170)", async () => {
       await renderOpen();
-      const section = byTestId("diagnostics-agent-reports");
-      expect(section?.textContent).toContain(`Build box: ${R1}`);
-      expect(section?.textContent).toContain(`Build box: ${R2}`);
+      for (const r of [R1, R2]) {
+        const when = crashReportLabel(r, crashReportMeta(r, null));
+        expect(when).not.toBe(r);
+        expect(byTestId(`diagnostics-agent-report-agent-a-time-${r}`)?.textContent).toBe(
+          `Build box: ${when}`
+        );
+        expect(byTestId("diagnostics-agent-reports")?.textContent).toContain(r);
+      }
       expect(byTestId(`diagnostics-agent-report-agent-a-${R1}`)?.getAttribute("aria-checked")).toBe(
         "true"
       );
@@ -192,6 +203,21 @@ describe("DiagnosticsExportDialog", () => {
         "/tmp/d.zip",
         [{ agentId: "agent-a", name: R1 }],
         []
+      );
+    });
+
+    it("shows a report, read over the agent's connection, from its View report (#9170)", async () => {
+      mockedApi.readAgentCrashReport.mockResolvedValue(
+        "termihub-agent crash report\nmessage: oops"
+      );
+      await renderOpen();
+      await act(async () => {
+        byTestId(`diagnostics-agent-report-agent-a-view-${R1}`)?.click();
+      });
+      expect(mockedApi.readAgentCrashReport).toHaveBeenCalledWith("agent-a", R1);
+      expect(byTestId("diagnostics-export-preview-text")?.textContent).toContain("message: oops");
+      expect(byTestId("diagnostics-export-preview")?.textContent).toContain(
+        `Build box: ${crashReportLabel(R1, crashReportMeta(R1, null))}`
       );
     });
 
@@ -269,6 +295,78 @@ describe("DiagnosticsExportDialog", () => {
       await renderOpen();
       expect(byTestId("diagnostics-agent-logs")).toBeNull();
       expect(byTestId("diagnostics-agent-logs-loading")).toBeNull();
+    });
+  });
+
+  describe("agents that are not listed (#9170)", () => {
+    const LAB = { id: "agent-lab", name: "Lab", connectionState: "disconnected" };
+
+    it("names a saved agent that is not connected, with Connect agent", async () => {
+      mockAgents = [BUILD_BOX, LAB];
+      mockedApi.listAgentCrashReports.mockResolvedValue([
+        { agentId: "agent-a", supported: true, reports: [] },
+      ]);
+      await renderOpen();
+      const row = byTestId("diagnostics-agent-not-listed-agent-lab");
+      expect(row?.textContent).toContain("Lab");
+      expect(row?.textContent).toContain(
+        "Not connected — its crash reports and logs can't be fetched"
+      );
+      expect(byTestId("diagnostics-agent-not-listed-agent-a")).toBeNull();
+      await act(async () => {
+        byTestId("diagnostics-agent-connect-agent-lab")?.click();
+      });
+      expect(useAgentRowRequests.getState().pending).toMatchObject({
+        agentId: "agent-lab",
+        kind: "connect",
+      });
+    });
+
+    it("waits for a reconnecting agent and lists it once it is back", async () => {
+      mockAgents = [{ ...LAB, connectionState: "reconnecting" }];
+      await renderOpen();
+      expect(byTestId("diagnostics-agent-not-listed-agent-lab")?.textContent).toContain(
+        "listed once it is connected"
+      );
+      expect(byTestId("diagnostics-agent-connect-agent-lab")).toBeNull();
+      expect(mockedApi.listAgentCrashReports).toHaveBeenCalledTimes(1);
+
+      mockedApi.listAgentCrashReports.mockResolvedValue([
+        {
+          agentId: "agent-lab",
+          supported: true,
+          reports: [{ name: "crash-20260926T120102Z-1.txt", size: 9 }],
+        },
+      ]);
+      mockAgents = [{ ...LAB, connectionState: "connected" }];
+      await act(async () => {
+        root.render(<DiagnosticsExportDialog />);
+      });
+      expect(mockedApi.listAgentCrashReports).toHaveBeenCalledTimes(2);
+      expect(mockedApi.listAgentLogs).toHaveBeenCalledTimes(2);
+      expect(byTestId("diagnostics-agent-not-listed-agent-lab")).toBeNull();
+      expect(byTestId("diagnostics-agent-reports")?.textContent).toContain("Lab: ");
+    });
+
+    it("says why a listing failed instead of dropping the agents, and retries it", async () => {
+      mockedApi.listAgentCrashReports.mockRejectedValueOnce(new Error("agent manager busy"));
+      mockedApi.listAgentLogs.mockRejectedValueOnce(new Error("socket closed"));
+      await renderOpen();
+      expect(byTestId("diagnostics-agent-reports-error")?.textContent).toContain(
+        "Couldn't list the agents' crash reports: agent manager busy"
+      );
+      expect(byTestId("diagnostics-agent-logs-error")?.textContent).toContain(
+        "Couldn't list the agents' log files: socket closed"
+      );
+      mockedApi.listAgentCrashReports.mockResolvedValue([
+        { agentId: "agent-a", supported: true, reports: [] },
+      ]);
+      await act(async () => {
+        byTestId("diagnostics-agent-reports-error-retry")?.click();
+      });
+      expect(mockedApi.listAgentCrashReports).toHaveBeenCalledTimes(2);
+      expect(byTestId("diagnostics-agent-reports-error")).toBeNull();
+      expect(byTestId("diagnostics-agent-logs-error")).not.toBeNull();
     });
   });
 

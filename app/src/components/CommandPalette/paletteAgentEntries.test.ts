@@ -5,6 +5,7 @@ import { useAppStore } from "@/store/appStore";
 import { searchSections, emptyQuerySections } from "./paletteRanking";
 import type { PaletteEntry } from "./paletteEntry";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { useDiagnosticsDialogStore } from "@/components/Diagnostics/diagnosticsDialogStore";
 
 const requestAgentRowAction = vi.fn();
 vi.mock("@/components/Sidebar/AgentNode/agentRowRequest", () => ({
@@ -114,12 +115,13 @@ describe("remoteAgentEntries (#8516)", () => {
     ]);
   });
 
-  it("adds New shell session and Disconnect while the agent is connected", () => {
+  it("adds New shell session, Crash reports… and Disconnect while the agent is connected", () => {
     const entries = remoteAgentEntries(sources([agent({ connectionState: "connected" })]));
     // Each leads with the agent's name and says its action at the end (#8737).
     expect(entries.map((e) => [e.label, e.kind === "command" ? (e.does ?? null) : null])).toEqual([
       ["Raspberry", null],
       ["Raspberry", "New shell session"],
+      ["Raspberry", "Crash reports…"],
       ["Raspberry", "Disconnect"],
       ["Raspberry", "Edit"],
       ["New remote agent…", null],
@@ -131,6 +133,7 @@ describe("remoteAgentEntries (#8516)", () => {
     const phrases = entries.flatMap((e) => (e.kind === "command" && e.searchText) || []);
     expect(phrases).toEqual([
       "New shell session: Raspberry",
+      "Crash reports…: Raspberry",
       "Disconnect: Raspberry",
       "Edit remote agent: Raspberry",
     ]);
@@ -144,10 +147,15 @@ describe("remoteAgentEntries (#8516)", () => {
       (e): e is Extract<PaletteEntry, { kind: "command" }> =>
         e.kind === "command" && e.key.endsWith("-agent-pi") && !e.key.startsWith("command:edit")
     );
-    // The menu lists New shell session before Disconnect (#8522).
-    const menu = [AGENT_CONNECTED_ITEMS.newShell, AGENT_CONNECTED_ITEMS.disconnect];
+    // The menu lists New shell session, then Crash reports…, before Disconnect (#8522, #9170).
+    const menu = [
+      AGENT_CONNECTED_ITEMS.newShell,
+      AGENT_CONNECTED_ITEMS.crashReports,
+      AGENT_CONNECTED_ITEMS.disconnect,
+    ];
     expect(commands.map((c) => c.key)).toEqual([
       "command:new-shell-agent-pi",
+      "command:crash-reports-agent-pi",
       "command:disconnect-agent-pi",
     ]);
     commands.forEach((command, i) => {
@@ -159,7 +167,22 @@ describe("remoteAgentEntries (#8516)", () => {
     });
     // New shell session draws the shell glyph, not the terminal panel one.
     expect(commands[0].icon).not.toBe(MEANING_ICONS.terminal);
-    expect(commands[1].description).toBeTruthy();
+    expect(commands[2].description).toBeTruthy();
+  });
+
+  it("opens the agent's crash reports from Crash reports… (#9170)", () => {
+    useDiagnosticsDialogStore.setState({ viewedAgentReportsOf: null });
+    const entries = remoteAgentEntries(sources([agent({ connectionState: "connected" })]));
+    const crash = entries.find((e) => e.key === "command:crash-reports-agent-pi");
+    expect(crash?.kind).toBe("command");
+    if (crash?.kind === "command") crash.run();
+    expect(useDiagnosticsDialogStore.getState().viewedAgentReportsOf).toBe("pi");
+  });
+
+  it("offers Crash reports… only while the agent is connected (#9170)", () => {
+    expect(keys(remoteAgentEntries(sources([agent()])))).not.toContain(
+      "command:crash-reports-agent-pi"
+    );
   });
 
   it("keeps New shell session away while the agent must be updated", () => {

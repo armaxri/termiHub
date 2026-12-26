@@ -16,6 +16,7 @@ import {
 } from "@/components/Sidebar/AgentNode/agentRowAction";
 import { requestAgentRowAction } from "@/components/Sidebar/AgentNode/agentRowRequest";
 import { openAgentShellSession } from "@/components/Sidebar/AgentNode/openAgentShellSession";
+import { openAgentCrashReports } from "@/components/Diagnostics/diagnosticsDialogStore";
 import type { PaletteEntry } from "./paletteEntry";
 
 /** What the palette's remote agent entries are made from. */
@@ -97,7 +98,7 @@ export function runAgentRowEntry(entry: Extract<PaletteEntry, { kind: "agent" }>
 /**
  * An agent's entries (#8516): the agent itself, whose Enter does its row's
  * action, then the items of its row's menu, so typing its name finds them.
- * While it is connected, New shell session and Disconnect come in the menu's
+ * While it is connected, New shell session, Crash reports… and Disconnect come in the menu's
  * order, with the menu's words, glyphs and second lines (#8562); then Edit.
  * Each leads with the agent's name and says its action at the end, as an
  * automation does; the empty list shows only the agent's own row (#8737).
@@ -159,7 +160,11 @@ function agentEntries(agent: RemoteAgentDefinition, src: AgentPaletteSources): P
         menuItem("new-shell", AGENT_CONNECTED_ITEMS.newShell, () => openAgentShellSession(agent))
       );
     }
+    // Its crash reports stay reachable after their notice (#9170).
     entries.push(
+      menuItem("crash-reports", AGENT_CONNECTED_ITEMS.crashReports, () =>
+        openAgentCrashReports(agent.id)
+      ),
       menuItem("disconnect", AGENT_CONNECTED_ITEMS.disconnect, () =>
         requestAgentRowAction(agent.id, "disconnect")
       )

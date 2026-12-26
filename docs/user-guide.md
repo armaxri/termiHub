@@ -813,7 +813,9 @@ and the window you last worked in gets the focus again.
 After a crash, the next start says **termiHub quit unexpectedly last time** and what happened to
 the tabs: reopened (Always), waiting in **Reopen your tabs from before the crash?** (Ask), or not
 reopened (Never). **View report** opens the crash report, titled with its date and the version
-that crashed. **Settings → General → Crash reports** lists past reports the same way.
+that crashed. **Settings → General → Crash reports** lists past reports the same way. A remote
+agent's crash reports are listed the same way from its **Crash reports…** (the connected agent's
+menu, or the command palette).
 
 ## Files
 

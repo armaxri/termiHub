@@ -5,6 +5,7 @@ import { RemoteAgentDefinition } from "@/types/connection";
 import { AgentNewSerialSessionItem } from "../AgentNewSerialSessionItem";
 import { FolderTreeMenuItems } from "../FolderTreeMenu";
 import { t } from "@/i18n/catalog";
+import { openAgentCrashReports } from "@/components/Diagnostics/diagnosticsDialogStore";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { AgentHeaderActions, AgentHeaderView } from "./agentHeaderTypes";
 import {
@@ -28,6 +29,7 @@ export const AGENT_MENU_ITEMS = [
   "new-folder",
   "running-sessions",
   "refresh",
+  "crash-reports",
   "update",
   "disconnect",
   "shutdown",
@@ -70,7 +72,8 @@ const NO_SERIAL_PORTS: string[] = [];
  * (#8268); Replace with verified agent… for an unverified install (#8468).
  * Then the work, the safe and frequent items (#8522): New shell session, New
  * serial session, New connection, New folder and the folder tools; then
- * Running sessions…, Refresh sessions and Update agent…; then its lifecycle,
+ * Running sessions…, Refresh sessions, Crash reports… (#9170) and Update
+ * agent…; then its lifecycle,
  * Disconnect and the destructive Shut down agent…, in a group of their own.
  * The two menus keep their own test hooks (`context-agent-*`, `agent-*-<id>`).
  */
@@ -258,6 +261,7 @@ export function AgentHeaderMenuItems({ agent, view, actions, menu }: AgentHeader
           {/* What runs on the agent, and its update (#8522). */}
           {connectedItem("runningSessions", "running-sessions", () => setRunningSessionsOpen(true))}
           {connectedItem("refresh", "refresh", handleRefresh)}
+          {connectedItem("crashReports", "crash-reports", () => openAgentCrashReports(agent.id))}
           {canUpdateAgent && !updateRequired && actionItem("update", handleOpenUpdate)}
           <MenuSeparator />
           {/* Its lifecycle last, before the shared tail (#8522): Disconnect,
