@@ -26,7 +26,6 @@ import {
   MenuItem,
   MenuSeparator,
   RenameMenuItem,
-  Spinner,
   StatusDot,
   StopIcon,
   type InlineRenameInputProps,
@@ -46,7 +45,8 @@ import {
   type TreeListRowRoving,
   type TreeRowMarkWord,
 } from "@/components/Sidebar/TreeListRow";
-import { failureMark, warningMark, wordMark } from "@/components/Sidebar/wordMark";
+import { warningMark, wordMark } from "@/components/Sidebar/wordMark";
+import { runStateMark } from "@/components/Sidebar/runStateMark";
 import { TREE_ROW_SECOND_ACTION_CLASS } from "@/components/Sidebar/TreeRowActions";
 import { treeItemPaddingLeft } from "@/components/Sidebar/TreeRow";
 import { localKeyShortcut } from "@/services/localKeys";
@@ -186,13 +186,13 @@ function stateMark(
   const reasonId = model.reason ? ids.reasonTestId : ids.statusTestId;
   switch (model.state) {
     case "error":
-      return <TreeRowMark {...failureMark(said)} testId={reasonId} />;
+      return <TreeRowMark {...runStateMark("failed", said)} testId={reasonId} />;
     case "stopping":
       // A stop that waits for its agent (#8414): nothing happens until it is back.
       if (model.stopPending) {
         return (
           <TreeRowMark
-            {...wordMark(PENDING_WORD, t("service.action.stop.whenAgentBack"), model.reason)}
+            {...runStateMark("stopPending", t("service.action.stop.whenAgentBack"), model.reason)}
             testId={ids.statusTestId}
           />
         );
@@ -207,7 +207,7 @@ function stateMark(
     // Under its offline agent's line the line says "Offline" once (#8163).
     case "notReachable":
       return model.underOfflineAgent ? null : (
-        <TreeRowMark {...wordMark("treeRow.mark.offline", ...says)} testId={reasonId} />
+        <TreeRowMark {...runStateMark("offline", ...says)} testId={reasonId} />
       );
     case "waiting":
       return (
@@ -233,8 +233,8 @@ function stateMark(
       // pair does not work on this computer. The warning mark, never a dot; the
       // model's one `failing` state, as Activity, Open connections and counts (#8499).
       if (serviceFails(model)) {
-        const warns = [model.reason, model.risk ?? extra?.text].filter(Boolean).join(" · ");
-        return <TreeRowMark {...warningMark(warns)} testId={ids.reasonTestId} />;
+        const warns = runStateMark("failing", model.reason, model.risk ?? extra?.text);
+        return <TreeRowMark {...warns} testId={ids.reasonTestId} />;
       }
       if (model.risk || extra) {
         return (
@@ -253,11 +253,7 @@ function stateMark(
           </TreeRowMark>
         );
       }
-      return (
-        <TreeRowMark text={said} testId={ids.statusTestId}>
-          <StatusDot {...model.dot} size="sm" ariaHidden />
-        </TreeRowMark>
-      );
+      return <TreeRowMark {...runStateMark("running", said)} testId={ids.statusTestId} />;
     case "stopped":
       if (extra) return <TreeRowMark {...warningMark(extra.text)} testId={extra.testId} />;
       // Shared for now (#8791): stopped, it is still removed when termiHub closes.
@@ -274,21 +270,11 @@ function stateMark(
   }
 }
 
-/** The word of a stop that waits for its agent (#8414). */
-const PENDING_WORD = "service.mark.pending" satisfies TreeRowMarkWord;
-
 /** The word of a stopped service that starts by itself (#8414). */
 const AUTO_WORD = "service.mark.auto" satisfies TreeRowMarkWord;
 
 /** The word of a folder shared for now, removed when termiHub closes (#8791). */
 const TEMPORARY_WORD = "service.mark.temporary" satisfies TreeRowMarkWord;
-
-/** The word each state on its way shows beside the spinner (#8414). */
-const ON_ITS_WAY_WORDS = {
-  starting: "service.state.starting",
-  reconnecting: "service.state.reconnecting",
-  stopping: "service.state.stopping",
-} as const satisfies Record<string, TreeRowMarkWord>;
 
 interface OnItsWayMarkProps {
   model: ServiceModel;
@@ -299,16 +285,13 @@ interface OnItsWayMarkProps {
 
 /**
  * The mark of a service on its way (#8414): the shared spinner and its own word,
- * "Starting", "Reconnecting" or "Stopping"; its tooltip keeps the detail ("Try 3
- * of 10 at 14:32:08").
+ * "Starting", "Reconnecting" or "Stopping" (`runStateMark`, the one a monitor
+ * on its way draws too, #9039); its tooltip keeps the detail ("Try 3 of 10 at
+ * 14:32:08").
  */
 function OnItsWayMark({ model, said, testId }: OnItsWayMarkProps) {
-  const state = model.state as keyof typeof ON_ITS_WAY_WORDS;
-  return (
-    <TreeRowMark {...wordMark(ON_ITS_WAY_WORDS[state], ...said)} tone="strong" testId={testId}>
-      <Spinner size={ICON_SIZE.xs} label={null} />
-    </TreeRowMark>
-  );
+  const state = model.state as "starting" | "reconnecting" | "stopping";
+  return <TreeRowMark {...runStateMark(state, ...said)} testId={testId} />;
 }
 
 /**

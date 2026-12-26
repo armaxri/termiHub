@@ -11,6 +11,7 @@ import {
   monitorRowMarker,
   monitorRowTooltip,
   monitorRunActions,
+  monitorRunState,
 } from "./monitorRow";
 
 const NOW = 1_700_000_100_000;
@@ -93,7 +94,7 @@ describe("where it checks from (#6039)", () => {
     );
     expect(monitorRowTooltip(monitor(), NOW).join(" ")).not.toContain("Checks from");
     const why = "Its agent is not connected.";
-    expect(monitorRowTooltip(monitor({ reason: why }), NOW, "Edge box")).toContain(why);
+    expect(monitorRowTooltip(monitor({ reason: why }), NOW, "Edge box").join("\n")).toContain(why);
   });
 });
 
@@ -255,5 +256,44 @@ describe("a failed monitor says why under its row (#8333)", () => {
     expect(stopped).toBe("lastCheckFailed");
     expect(monitorMarkWord(down)).toBeUndefined();
     expect(monitorMarkWord(stopped)).toBe("monitor.marker.stopped");
+  });
+});
+
+describe("a monitor's mark follows the service row's rule (#9039)", () => {
+  it.each([
+    ["up", "running"],
+    ["stopped", "stopped"],
+    ["checking", "checking"],
+    ["starting", "starting"],
+    ["stopping", "stopping"],
+    ["down", "failed"],
+    ["notStarted", "failed"],
+    ["overdue", "failing"],
+    ["agentOffline", "offline"],
+    ["paused", null],
+    ["lastCheckFailed", null],
+  ] as const)("%s is marked as a %s service", (kind, state) => {
+    expect(monitorRunState(kind)).toBe(state);
+  });
+
+  it("a stop owed to an agent that is gone is Pending, as a service's (#8414)", () => {
+    expect(monitorRunState("stopping", true)).toBe("stopPending");
+    expect(monitorRunState("up", true)).toBe("running");
+  });
+
+  it("an overdue one says since when it has not checked, in the warning tone", () => {
+    const old = monitor({
+      lastResult: {
+        monitorId: "m",
+        statusCode: 200,
+        latencyMs: 3,
+        ok: true,
+        timestampMs: NOW - 10 * 60_000,
+      },
+    });
+    const line = monitorReasonLine(old, NOW, { kind: "thisComputer" }, true);
+    expect(line?.tone).toBe("warning");
+    expect(line?.text).toMatch(/^No check since \d{2}:\d{2}\.$/);
+    expect(line?.steps).toEqual([]);
   });
 });

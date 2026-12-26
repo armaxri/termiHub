@@ -47,6 +47,8 @@ export const TREE_ROW_MARK_WORDS = [
   "service.state.starting",
   "service.state.reconnecting",
   "service.state.stopping",
+  // A monitor's first check on its way (#9039), beside the same spinner.
+  "monitor.state.checking",
   // A stop that waits for its agent (#8414): nothing happens until it is back.
   "service.mark.pending",
   // A stopped service that starts by itself (#8414): with termiHub or its sessions.
@@ -89,8 +91,8 @@ export interface TreeRowMarkProps {
   /**
    * The one word it shows at rest ("Off", "Offline"), from
    * {@link TREE_ROW_MARK_WORDS}. A word mark's `children`, if any, is one
-   * small glyph drawn before the word (#8333): a stopped monitor's stop square,
-   * a monitor stopped after a failed check's failure octagon.
+   * small glyph drawn before the word (#8333): a monitor stopped after a failed
+   * check's failure octagon.
    */
   word?: TreeRowMarkWord;
   /**
