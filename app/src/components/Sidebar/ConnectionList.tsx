@@ -1097,7 +1097,7 @@ function ConnectionListView() {
   const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
   const openNetworkDiagnosticTab = useAppStore((s) => s.openNetworkDiagnosticTab);
   const openSettingsTab = useAppStore((s) => s.openSettingsTab);
-  // The empty window's welcome holds the one primary "New connection" (#6578).
+  // The first-run welcome holds the one pitch and first steps (#6578, #9106).
   const windowEmpty = useWindowEmpty();
   const deleteConnectionsWithUndo = useAppStore((s) => s.deleteConnectionsWithUndo);
   const deleteFolderWithUndo = useAppStore((s) => s.deleteFolderWithUndo);
@@ -2429,7 +2429,7 @@ interface RootDropZoneProps extends TreeNavProps {
   compactEmptyState: boolean;
   /** Opens Settings ▸ Import & migration ▸ From another tool (#6578). */
   onImport: () => void;
-  /** The main area's empty-window welcome holds the one primary button (#6578). */
+  /** The main area shows the first-run welcome: the card collapses to its line (#9106). */
   primaryInWindow: boolean;
   onNewFolder: () => void;
   rootFolders: ConnectionFolder[];

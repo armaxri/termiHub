@@ -746,8 +746,9 @@ for (const win of WINDOWS) {
     test("first-run empty connections list", async ({ page }, testInfo) => {
       // #6513: nothing saved yet — the list says so and offers a first connection.
       // #6578: one obvious first step. The main area welcomes with the one
-      // primary "New connection"; the sidebar card steps its button down and
-      // links to the importers. No file-manager offer covers either yet.
+      // primary "New connection"; the sidebar shows its compact line, not a
+      // second pitch (#9106). Restore from backup is a quiet link beside the
+      // import link. No file-manager offer covers either yet.
       const report = new SurfaceReport(page, testInfo, win.name);
       await boot(page, { populated: false });
       await showSidebar(page, "connections");
@@ -764,7 +765,10 @@ for (const win of WINDOWS) {
         "termiHub checks GitHub for updates automatically."
       );
       await expect(page.locator("button.ui-btn--primary:visible")).toHaveText(["New connection"]);
-      await expect(page.locator("[data-testid=connections-empty-import]")).toBeVisible();
+      await expect(page.locator("[data-testid=connections-empty-state]")).toHaveClass(
+        /connections-empty--compact/
+      );
+      await expect(page.locator("[data-testid=connections-empty-import]")).toHaveCount(0);
       await expect(page.locator("[data-testid=file-manager-offer]")).toHaveCount(0);
       await report.check("main/empty-window-first-run", "[data-testid=empty-window-state]");
       const minWidth = await sidebarMinWidth(page);
@@ -774,7 +778,7 @@ for (const win of WINDOWS) {
           "setSidebarWidth",
           width.width === "aria-valuemin" ? minWidth : width.width
         );
-        await expect(page.locator("[data-testid=connections-empty-new-connection]")).toBeVisible();
+        await expect(page.locator("[data-testid=connections-empty-state]")).toBeVisible();
         await report.check(`sidebar/connections-first-run@${width.name}`, "[data-testid=sidebar]");
       }
       await report.finish();
@@ -1155,11 +1159,14 @@ for (const win of EMPTY_STATE_WINDOWS) {
         // #6582: what a new user sees first: the empty window with its one
         // first step (#6578) and the empty connections list. The one-time
         // file-manager offer is due, but waits until a connection is saved,
-        // so it never covers the start screen (#6578).
+        // so it never covers the start screen (#6578). Beside the welcome the
+        // sidebar shows its compact line, not a second pitch (#9106).
         const report = new SurfaceReport(page, testInfo, where);
         await bootEmpty(page, theme, { firstLaunch: true });
         await expect(page.locator("[data-testid=empty-window-new-connection]")).toBeVisible();
-        await expect(page.locator("[data-testid=connections-empty-new-connection]")).toBeVisible();
+        await expect(page.locator("[data-testid=connections-empty-state]")).toHaveClass(
+          /connections-empty--compact/
+        );
         await report.check("window/first-launch", "body");
         await expect(page.locator("[data-testid=file-manager-offer]")).toHaveCount(0);
         await report.finish();
