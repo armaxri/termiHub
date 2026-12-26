@@ -16,7 +16,7 @@ import { quoteName } from "@/utils/joinWords";
  */
 
 /** Extract a human-readable message from an unknown transfer error. */
-function transferErrorMessage(error: unknown): string {
+export function transferErrorMessage(error: unknown): string {
   return errorMessage(error);
 }
 
@@ -218,6 +218,40 @@ export async function runMaybeTrackedTransfer(
   messages: { loading: string; success: string; retry?: () => void }
 ): Promise<boolean> {
   const toastId = toast.loading(messages.loading);
+  const outcome = await settleMaybeTracked(action, toastId, messages.success);
+  if (outcome.ok) return true;
+  if (outcome.surfaced) {
+    // The event path already surfaced this (or is quiet on cancel).
+    toast.dismiss(toastId);
+    return false;
+  }
+  frontendLog("file_transfer", `${label} failed: ${transferErrorMessage(outcome.error)}`);
+  toast.failure({
+    title: `Couldn't ${failedAction(label)}`,
+    reason: outcome.error,
+    retry: messages.retry,
+    id: toastId,
+  });
+  return false;
+}
+
+/** How a maybe-tracked leg ended, see {@link settleMaybeTracked}. */
+export type LegOutcome =
+  | { ok: true }
+  /** `surfaced`: the transfer event path already reported it (or is quiet on cancel). */
+  | { ok: false; error: unknown; surfaced: boolean };
+
+/**
+ * Run a maybe-tracked leg under the loading toast `toastId` and settle its
+ * success feedback ({@link runMaybeTrackedTransfer}): a tracked leg leaves the
+ * success toast to the event path, a byte-based one turns the loading toast
+ * into `success`. A failure is handed back for the caller to report.
+ */
+export async function settleMaybeTracked(
+  action: () => Promise<boolean>,
+  toastId: string | number,
+  success: string
+): Promise<LegOutcome> {
   try {
     const tracked = await action();
     if (tracked) {
@@ -227,23 +261,11 @@ export async function runMaybeTrackedTransfer(
     } else {
       // Byte-based round-trip: no event will cover it, so own the success toast.
       // toast-policy: background — a byte-based transfer finished; no transfer event reports it
-      toast.success(messages.success, { id: toastId });
+      toast.success(success, { id: toastId });
     }
-    return true;
+    return { ok: true };
   } catch (error) {
-    if (error instanceof TransferTerminalError) {
-      // The event path already surfaced this (or is quiet on cancel).
-      toast.dismiss(toastId);
-      return false;
-    }
-    frontendLog("file_transfer", `${label} failed: ${transferErrorMessage(error)}`);
-    toast.failure({
-      title: `Couldn't ${failedAction(label)}`,
-      reason: error,
-      retry: messages.retry,
-      id: toastId,
-    });
-    return false;
+    return { ok: false, error, surfaced: error instanceof TransferTerminalError };
   }
 }
 
