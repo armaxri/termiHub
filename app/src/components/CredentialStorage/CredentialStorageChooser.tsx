@@ -37,7 +37,8 @@ type Step = "choose" | "master_password";
  *   option or a password field presses the primary action.
  * - Create vault stays disabled until the master password is valid and
  *   confirmed; a live checklist under the fields says what is missing
- *   (#5825). Back sits at the footer's left edge as a ghost button.
+ *   (#5825). Back leads the footer at its left edge as a ghost button, on one
+ *   row with the dismiss and primary actions (#9049).
  * - A settled choice shows no toast (#5825, toast policy #5859): the save
  *   control that asked names the chosen store in place.
  *
@@ -121,6 +122,8 @@ export function CredentialStorageChooser() {
   ]);
 
   const settingUpVault = step === "master_password";
+  const savePurpose = purpose === "save";
+  const dismissLabel = savePurpose ? CREDENTIAL_STORAGE_DISMISS_SAVE_LABEL : "Cancel";
   const advancesToVaultStep = choice === "master_password" && !settingUpVault;
   // Create vault cannot succeed before both fields are valid and match, so it
   // says so by being disabled; the live hint and mismatch line say why (#5630).
@@ -146,6 +149,10 @@ export function CredentialStorageChooser() {
         if (!next) cancel();
       }}
       title={settingUpVault ? "Set a master password" : CREDENTIAL_STORAGE_CHOOSER_TITLE}
+      // Back, "Not for this connection" and "Set master password" overflow the
+      // default width by a pixel and wrapped Back onto a row of its own; the wide
+      // dialog keeps the footer on one row (#9049, as #6547 did for four actions).
+      size={savePurpose ? "lg" : undefined}
       data-testid="credential-storage-chooser"
       onKeyDown={handleKeyDown}
       footer={
@@ -153,7 +160,7 @@ export function CredentialStorageChooser() {
           {settingUpVault && (
             <Button
               variant="ghost"
-              className="credential-storage-chooser__back"
+              className="ui-modal__foot-lead"
               onClick={() => {
                 setError("");
                 setStep("choose");
@@ -163,28 +170,26 @@ export function CredentialStorageChooser() {
               Back
             </Button>
           )}
-          <div className="credential-storage-chooser__actions">
-            <Button
-              variant="secondary"
-              onClick={cancel}
-              data-testid="credential-storage-chooser-cancel"
-            >
-              {purpose === "save" ? CREDENTIAL_STORAGE_DISMISS_SAVE_LABEL : "Cancel"}
-            </Button>
-            <Button
-              // A fresh Button per step, so no async state carries across (#5551).
-              key={step}
-              ref={primaryRef}
-              variant="primary"
-              onClick={advancesToVaultStep ? goToVaultStep : handleContinue}
-              disabled={vaultInvalid}
-              errorToast={false}
-              pendingLabel="Setting up…"
-              data-testid="credential-storage-chooser-continue"
-            >
-              {settingUpVault ? t("savedPasswords.masterPassword.create") : "Continue"}
-            </Button>
-          </div>
+          <Button
+            variant="secondary"
+            onClick={cancel}
+            data-testid="credential-storage-chooser-cancel"
+          >
+            {dismissLabel}
+          </Button>
+          <Button
+            // A fresh Button per step, so no async state carries across (#5551).
+            key={step}
+            ref={primaryRef}
+            variant="primary"
+            onClick={advancesToVaultStep ? goToVaultStep : handleContinue}
+            disabled={vaultInvalid}
+            errorToast={false}
+            pendingLabel="Setting up…"
+            data-testid="credential-storage-chooser-continue"
+          >
+            {settingUpVault ? t("savedPasswords.masterPassword.create") : "Continue"}
+          </Button>
         </>
       }
     >

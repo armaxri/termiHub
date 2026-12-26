@@ -300,13 +300,13 @@ describe("CredentialStorageChooser (#5187)", () => {
       Node.DOCUMENT_POSITION_FOLLOWING
     );
     expect(backBtn.classList.contains("ui-btn--ghost")).toBe(true);
-    expect(backBtn.classList.contains("credential-storage-chooser__back")).toBe(true);
-    // Cancel and Create vault share the right-hand group; Back is outside it.
-    expect(cancelBtn.parentElement).toBe(createBtn.parentElement);
-    expect(cancelBtn.parentElement!.classList.contains("credential-storage-chooser__actions")).toBe(
-      true
-    );
-    expect(backBtn.parentElement).not.toBe(cancelBtn.parentElement);
+    // The shared footer lead (#9049): Back at the left edge, all three actions
+    // direct children of the one footer row, so it never splits into groups.
+    expect(backBtn.classList.contains("ui-modal__foot-lead")).toBe(true);
+    const foot = backBtn.parentElement!;
+    expect(foot.classList.contains("ui-modal__foot")).toBe(true);
+    expect(cancelBtn.parentElement).toBe(foot);
+    expect(createBtn.parentElement).toBe(foot);
     expect(createBtn.textContent).toBe("Set master password");
 
     await click("credential-storage-chooser-cancel");
@@ -335,6 +335,18 @@ describe("CredentialStorageChooser (#5187)", () => {
 
     await openChooser();
     expect(query("credential-storage-chooser-cancel")!.textContent).toBe("Cancel");
+  });
+
+  it("widens the dialog for the long dismiss label, so the footer stays one row (#9049)", async () => {
+    await act(async () => {
+      void useAppStore.getState().requestStorageChoice("save");
+    });
+    const dialog = () => query("credential-storage-chooser")!;
+    expect(dialog().classList.contains("ui-modal--lg")).toBe(true);
+    await click("credential-storage-chooser-cancel");
+
+    await openChooser();
+    expect(dialog().classList.contains("ui-modal--lg")).toBe(false);
   });
 
   it("the × dismisses like the dismiss action: canceled, no toast (#5825)", async () => {

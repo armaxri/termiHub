@@ -75,7 +75,10 @@ upward or scrolls rather than covering the footer's actions and its still-needed
 
 A modal footer is one row: a note at its left (why the primary is greyed, what it leaves out) uses
 `ui-modal__foot-note`, which takes the room the buttons leave and wraps its own text there, so it
-never pushes an action onto a second row.
+never pushes an action onto a second row. A leading action set apart at the left edge (Back in a
+stepped dialog) takes `ui-modal__foot-lead`; every action stays a direct child of the footer, lead
+first and primary last. When the actions do not fit the default width on one row, the dialog takes
+`size="lg"` rather than wrapping one of them onto a row of its own.
 
 The high-contrast themes set `data-contrast="high"` on the root, and `app/src/styles/high-contrast.css`
 adds shape cues (thicker focus ring, outlined rows, borders on every button) so no state is told by
