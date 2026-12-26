@@ -4,8 +4,11 @@ import {
   agentDropReason,
   agentFailureReason,
   agentFailureSteps,
+  agentSetupFailedReason,
+  agentSetupFailureError,
   agentUpdateRequiredReason,
 } from "./agentFailureReason";
+import { setupFailureToast } from "./agentSetupProgress";
 
 const reason = (error: string) => agentFailureReason(classifyAgentError(error), "box.example");
 const steps = (error: string) => reason(error).steps.map((s) => s.id);
@@ -212,5 +215,38 @@ describe("agentUpdateRequiredReason (#8268)", () => {
     expect(required.host).toBe("box.example");
     expect(required.tone).toBe("error");
     expect(required.steps).toEqual([{ id: "update", label: "Update agent" }]);
+  });
+});
+
+describe("agentSetupFailedReason (#9168)", () => {
+  it("says the setup failed in the setup toast's words, with Set up again leading", () => {
+    const failure = { message: "HTTP 404", failureKind: "notPublished" as const };
+    const line = agentSetupFailedReason(failure);
+    const toastReason = setupFailureToast("Edge", failure.failureKind, failure.message).reason;
+    expect(line.text).toBe(`Setup failed: ${toastReason}.`);
+    expect(line.text).toBe("Setup failed: No agent build is published for this version.");
+    expect(line.tone).toBe("error");
+    // Set up again fixes it: no Reconnect before it; the full error last.
+    expect(line.steps).toEqual([
+      { id: "setup", label: "Set up again" },
+      { id: "details", label: "Show error" },
+    ]);
+  });
+
+  it("says the raw text when the failure has no plain kind", () => {
+    expect(agentSetupFailedReason({ message: "install.sh: exit 3" }).text).toBe(
+      "Setup failed: install.sh: exit 3."
+    );
+    expect(agentSetupFailedReason({ message: "Disk quota exceeded!" }).text).toBe(
+      "Setup failed: Disk quota exceeded!"
+    );
+    expect(agentSetupFailedReason({ message: "" }).text).toBe("The agent setup failed.");
+  });
+
+  it("Show error shows the plain kind, its next step and the backend's text", () => {
+    const error = agentSetupFailureError({ message: "HTTP 404", failureKind: "notPublished" });
+    expect(error.title).toBe("No agent build is published for this version");
+    expect(error.message).toMatch(/^Use a local file/);
+    expect(error.rawError).toBe("HTTP 404");
   });
 });

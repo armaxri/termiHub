@@ -7,6 +7,8 @@ import { t } from "@/i18n/catalog";
 import { connectionVerb } from "@/utils/connectionStateCopy";
 import { LOOK_UP_HOST_LABEL, PING_HOST_LABEL } from "@/utils/networkToolActions";
 import { offersRetry } from "./rowReasonRetry";
+import { setupFailureReasonText, setupFailureView } from "./agentSetupProgress";
+import type { AgentSetupFailure } from "@/store/agentSetupStatus";
 import {
   classifyAgentError,
   type AgentErrorCategory,
@@ -228,6 +230,48 @@ export function agentUpdateRequiredReason(host: string): AgentFailureReason {
   const text = outdatedAgentText(host);
   const steps = [{ id: "update" as const, label: STEP_LABELS.update }];
   return host !== "" ? { text, host, steps, tone: "error" } : { text, steps, tone: "error" };
+}
+
+/** The label of the setup step on a failed setup's line (#9168). */
+const SET_UP_AGAIN_LABEL = "Set up again";
+
+/**
+ * What the row of an agent whose setup failed says (#9168): "Setup failed:"
+ * and what went wrong, in the setup toast's words, and Set up again leading,
+ * the step that fixes it, so no Reconnect comes first ({@link offersRetry}).
+ * Set up again opens the setup on the local file after a failed download
+ * (#7881). Show error has the setup's full error.
+ */
+export function agentSetupFailedReason(failure: AgentSetupFailure): AgentFailureReason {
+  const what = setupFailureReasonText(failure.failureKind, failure.message).trim();
+  const text = what === "" ? "The agent setup failed." : `Setup failed: ${withStop(what)}`;
+  const steps: AgentFailureStep[] = [
+    { id: "setup", label: SET_UP_AGAIN_LABEL },
+    { id: "details", label: STEP_LABELS.details },
+  ];
+  return { text, steps, tone: "error" };
+}
+
+/** `text` ending in a full stop, unless it already ends in punctuation. */
+function withStop(text: string): string {
+  return /[.!?]$/.test(text) ? text : `${text}.`;
+}
+
+/**
+ * A failed setup as the error the agent's Show error dialog shows (#9168): the
+ * plain kind as its title, the one next step as its message, and the backend's
+ * text as its technical details, as the setup tab's strip says it.
+ */
+export function agentSetupFailureError(failure: AgentSetupFailure): ClassifiedAgentError {
+  const view = setupFailureView(failure.failureKind, failure.message);
+  return {
+    category: "unknown",
+    title: view.title,
+    message: view.nextStep,
+    rawError: failure.message,
+    kind: "other",
+    hint: null,
+  };
 }
 
 /**

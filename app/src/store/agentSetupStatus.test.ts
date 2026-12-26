@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { isSetupOutcome, setupPhaseAfterStep, useAgentSetupStatus } from "./agentSetupStatus";
 
 describe("agentSetupStatus (#5906)", () => {
-  beforeEach(() => useAgentSetupStatus.setState({ phases: {}, tabs: {} }));
+  beforeEach(() => useAgentSetupStatus.setState({ phases: {}, failures: {}, tabs: {} }));
 
   it.each([
     ["connect", "installing"],
@@ -12,8 +12,9 @@ describe("agentSetupStatus (#5906)", () => {
     ["done", "installed"],
     ["installed", "installed"],
     ["unknown", "unknown"],
-    ["failed", null],
-    ["error", null],
+    // A failure stays on the row until the user acts (#9168).
+    ["failed", "failed"],
+    ["error", "failed"],
     ["cancelled", null],
     // A POSIX setup that ended without installing (live product run, #5518).
     ["ended", null],
@@ -46,11 +47,9 @@ describe("agentSetupStatus (#5906)", () => {
     expect(useAgentSetupStatus.getState().phases).toEqual({ a: "installed" });
   });
 
-  it("drops the agent on a failed or cancelled setup and on clear", () => {
+  it("drops the agent on a cancelled setup and on clear", () => {
     const s = useAgentSetupStatus.getState();
-    s.markInstalling("a");
     s.markInstalling("b");
-    s.applyProgress("a", "error");
     s.applyProgress("b", "cancelled");
     expect(useAgentSetupStatus.getState().phases).toEqual({});
     s.applyProgress("c", "done");
@@ -92,7 +91,7 @@ describe("agentSetupStatus setup tabs (#5865)", () => {
 
   it.each([
     ["installed", { kind: "installed" }, { a: "installed" }],
-    ["failed", { kind: "failed", message: "why" }, {}],
+    ["failed", { kind: "failed", message: "why" }, { a: "failed" }],
     ["unknown", { kind: "unknown", message: "why" }, { a: "unknown" }],
   ])("a Windows run's '%s' is its tab's and the agent's outcome (#5992)", (step, want, phases) => {
     register("t1", "a", false);
@@ -126,7 +125,8 @@ describe("agentSetupStatus setup tabs (#5865)", () => {
     expect(useAgentSetupStatus.getState().phases).toEqual({ a: "installing" });
     s.applyProgress("a", "failed", "no", "s2");
     expect(progress("t2")).toEqual({ kind: "failed", message: "no" });
-    expect(useAgentSetupStatus.getState().phases).toEqual({});
+    // The newest run's failure stays on the row (#9168).
+    expect(useAgentSetupStatus.getState().phases).toEqual({ a: "failed" });
   });
 
   it("an error or a cancel ends the run, and a repeated or late event changes nothing", () => {
@@ -242,5 +242,54 @@ describe("agentSetupStatus failure kind (#7881)", () => {
     s.applyProgress("a", "error", "HTTP 404", undefined, "notPublished");
     s.applyProgress("a", "failed", "the agent does not run");
     expect(useAgentSetupStatus.getState().lastFailureKind.a).toBeUndefined();
+  });
+});
+
+describe("a failed setup (#9168)", () => {
+  beforeEach(() => useAgentSetupStatus.setState({ phases: {}, failures: {}, tabs: {} }));
+
+  it("keeps the failure and why, until the next setup starts", () => {
+    const s = useAgentSetupStatus.getState();
+    s.markInstalling("a");
+    s.applyProgress("a", "error", "HTTP 404 for the agent build", null, "notPublished");
+    let state = useAgentSetupStatus.getState();
+    expect(state.phases).toEqual({ a: "failed" });
+    expect(state.failures).toEqual({
+      a: { message: "HTTP 404 for the agent build", failureKind: "notPublished" },
+    });
+    s.markInstalling("a");
+    state = useAgentSetupStatus.getState();
+    expect(state.phases).toEqual({ a: "installing" });
+    expect(state.failures).toEqual({});
+  });
+
+  it("a successful retry clears it", () => {
+    const s = useAgentSetupStatus.getState();
+    s.applyProgress("a", "failed", "boom");
+    expect(useAgentSetupStatus.getState().failures).toEqual({ a: { message: "boom" } });
+    s.applyProgress("a", "connect");
+    s.applyProgress("a", "installed");
+    const state = useAgentSetupStatus.getState();
+    expect(state.phases).toEqual({ a: "installed" });
+    expect(state.failures).toEqual({});
+  });
+
+  it("a connect attempt (clear) and a cancel forget it", () => {
+    const s = useAgentSetupStatus.getState();
+    s.applyProgress("a", "error", "boom");
+    s.applyProgress("b", "error", "boom");
+    s.clear("a");
+    s.stopSetup("b");
+    const state = useAgentSetupStatus.getState();
+    expect(state.phases).toEqual({});
+    expect(state.failures).toEqual({});
+  });
+
+  it("is session-only: a restarted app starts without it", () => {
+    useAgentSetupStatus.getState().applyProgress("a", "error", "boom");
+    // A restart builds the store from its initial state; nothing is persisted.
+    const initial = useAgentSetupStatus.getInitialState();
+    expect(initial.phases).toEqual({});
+    expect(initial.failures).toEqual({});
   });
 });
