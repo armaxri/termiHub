@@ -50,7 +50,9 @@ describe("the success line claims exactly what the Test verified (#9104)", () =>
       testReachedText(
         "rdp",
         { host: "build-win.example.com", port: 3389, username: "builder", domain: "CORP" },
-        "Build"
+        "Build",
+        undefined,
+        { security: "credSsp" }
       )
     ).toBe("Signed in as builder on build-win.example.com:3389");
     expect(testReachedText("vnc", { host: "lab-screen", port: 5900, username: "viewer" }, "")).toBe(
@@ -86,6 +88,38 @@ describe("the success line claims exactly what the Test verified (#9104)", () =>
     expect(testVerified("rdp", settings)).toBe("sign-in-unchecked");
     expect(testReachedText("rdp", settings, "")).toBe(
       `Reached win:3389${SIGN_IN_UNCHECKED_SUFFIX}`
+    );
+  });
+
+  it("an RDP test in Auto mode whose server negotiated TLS does not claim a sign-in (#9119)", () => {
+    const settings = { host: "win", port: 3389, username: "builder", securityMode: "auto" };
+    const tls = { security: "tls" } as const;
+    expect(testVerified("rdp", settings, tls)).toBe("sign-in-unchecked");
+    const line = testReachedText("rdp", settings, "", undefined, tls);
+    expect(line).toBe(`Reached win:3389${SIGN_IN_UNCHECKED_SUFFIX}`);
+    expect(line).not.toContain("builder");
+  });
+
+  it("an RDP test in Auto mode whose server negotiated CredSSP says it signed in (#9119)", () => {
+    const settings = { host: "win", port: 3389, username: "builder", securityMode: "auto" };
+    const credSsp = { security: "credSsp" } as const;
+    expect(testVerified("rdp", settings, credSsp)).toBe("signed-in");
+    expect(testReachedText("rdp", settings, "", undefined, credSsp)).toBe(
+      "Signed in as builder on win:3389"
+    );
+  });
+
+  it("an RDP test in Auto mode without a negotiated security does not claim a sign-in", () => {
+    expect(testVerified("rdp", { securityMode: "auto" })).toBe("sign-in-unchecked");
+    expect(testVerified("rdp", {}, { security: null })).toBe("sign-in-unchecked");
+  });
+
+  it("the explicit RDP modes keep their verdict (#9119)", () => {
+    expect(testVerified("rdp", { securityMode: "nla" })).toBe("signed-in");
+    expect(testVerified("rdp", { securityMode: "nla" }, { security: "credSsp" })).toBe("signed-in");
+    expect(testVerified("rdp", { securityMode: "tls" })).toBe("sign-in-unchecked");
+    expect(testVerified("rdp", { securityMode: "tls" }, { security: "tls" })).toBe(
+      "sign-in-unchecked"
     );
   });
 

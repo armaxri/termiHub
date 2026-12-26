@@ -172,3 +172,47 @@ async fn a_disconnected_backend_is_not_running() {
         "{verdict:?}"
     );
 }
+
+/// The security the sidecar reports (#9119) is recorded before the session
+/// goes active, so a Test that awaited the verdict reads the negotiated mode.
+async fn security_after(script: Vec<SidecarMessage>) -> Option<NegotiatedSecurity> {
+    let (mut sidecar_stdout, shared, _frames) = spawn_reader();
+    for msg in &script {
+        write_message(&mut sidecar_stdout, msg).await.unwrap();
+    }
+    tokio::time::timeout(Duration::from_secs(5), shared.wait_until_established())
+        .await
+        .expect("the waiter must resolve")
+        .expect("established");
+    let security = *shared.security.lock().unwrap();
+    security
+}
+
+#[tokio::test]
+async fn an_auto_session_that_negotiated_tls_records_tls() {
+    let security = security_after(vec![
+        SidecarMessage::State(GraphicalState::Connecting),
+        SidecarMessage::Security(NegotiatedSecurity::Tls),
+        SidecarMessage::State(GraphicalState::Authenticating),
+        SidecarMessage::State(GraphicalState::Active),
+    ])
+    .await;
+    assert_eq!(security, Some(NegotiatedSecurity::Tls));
+}
+
+#[tokio::test]
+async fn a_redirected_session_keeps_the_last_hops_security() {
+    let security = security_after(vec![
+        SidecarMessage::Security(NegotiatedSecurity::CredSsp),
+        SidecarMessage::Security(NegotiatedSecurity::Tls),
+        SidecarMessage::State(GraphicalState::Active),
+    ])
+    .await;
+    assert_eq!(security, Some(NegotiatedSecurity::Tls));
+}
+
+#[tokio::test]
+async fn a_sidecar_that_reports_no_security_leaves_it_unknown() {
+    let security = security_after(vec![SidecarMessage::State(GraphicalState::Active)]).await;
+    assert_eq!(security, None);
+}

@@ -44,7 +44,7 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 use crate::connection::{
     ClipboardImage, CursorUpdate, FrameUpdate, GraphicalState, InputEvent, MonitorRect,
-    RemoteClipboardFile,
+    NegotiatedSecurity, RemoteClipboardFile,
 };
 
 use super::config::RdpConfig;
@@ -227,6 +227,12 @@ pub enum SidecarMessage {
     /// the clipboard-image caps by the sidecar (the desktop re-validates).
     /// Appended (never reordered) for wire compatibility.
     ClipboardImage(ClipboardImage),
+    /// The security protocol the server selected in the X.224 negotiation
+    /// (#9119), sent once per hop before the logon starts. In Auto mode a
+    /// server may pick plain TLS, which skips CredSSP: the host's Test then
+    /// does not claim the credentials were checked. Appended (never reordered)
+    /// for wire compatibility.
+    Security(NegotiatedSecurity),
 }
 
 /// Classification carried by [`SidecarMessage::Failure`] (#3390).
@@ -715,6 +721,14 @@ mod tests {
         assert_eq!(round_trip_host(host.clone()).await, host);
         let sidecar = SidecarMessage::ClipboardImage(image);
         assert_eq!(round_trip_sidecar(sidecar.clone()).await, sidecar);
+    }
+
+    #[tokio::test]
+    async fn negotiated_security_round_trips() {
+        for security in [NegotiatedSecurity::CredSsp, NegotiatedSecurity::Tls] {
+            let msg = SidecarMessage::Security(security);
+            assert_eq!(round_trip_sidecar(msg.clone()).await, msg);
+        }
     }
 
     #[test]
