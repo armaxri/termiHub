@@ -530,6 +530,13 @@ for (const viewport of WINDOWS) {
         });
         await expect(stopToasts).toHaveCount(1);
         await expect(stopToasts.locator(id("toast-count"))).toHaveText("×3");
+        // A short window shows only the newest toast, the undo offer, which
+        // outranks the failure (#8553, #8766): the row under it counts the
+        // held failure. Expand it so the folded failure is in view.
+        if (viewport.height < SHORT_WINDOW) {
+          await expect(page.locator(id("toast-more-button"))).toContainText("1 failed");
+          await expandShortStack(page);
+        }
         await expect
           .poll(async () => (await visibleToasts(page)).map((t) => t.text).join(" | "))
           .toContain("Couldn't stop tunnel “db”");
