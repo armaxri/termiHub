@@ -5,6 +5,7 @@ import { Toggle } from "@/components/ui";
 import { SettingsField } from "./SettingsField";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { MonitoringSettingsFields } from "./MonitoringSettingsFields";
+import { MonitoringReadingsFields } from "./MonitoringReadingsFields";
 import { settingAnchor } from "./settingsAnchors";
 
 /**
@@ -72,6 +73,13 @@ export function MonitoringSettings() {
           <SettingsSectionHeading>This computer and status bar</SettingsSectionHeading>
         </div>
         <MonitoringSettingsFields />
+      </div>
+
+      <div className="settings-panel__section">
+        <div className="settings-panel__section-header">
+          <SettingsSectionHeading>Readings and alerts</SettingsSectionHeading>
+        </div>
+        <MonitoringReadingsFields />
       </div>
     </div>
   );

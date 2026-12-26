@@ -72,30 +72,4 @@ describe("MonitoringSettingsFields (#5754)", () => {
       expect.objectContaining({ monitorLocalShells: true })
     );
   });
-
-  it("shows the severity thresholds at 90% and 95% by default (#9205)", () => {
-    render();
-    expect((q("settings-monitoring-warn-percent-input") as HTMLInputElement).value).toBe("90");
-    expect((q("settings-monitoring-critical-percent-input") as HTMLInputElement).value).toBe("95");
-  });
-
-  it("shows stored thresholds and the refresh default (#9205, #9209)", () => {
-    render({
-      monitoringWarnPercent: 60,
-      monitoringCriticalPercent: 80,
-      monitoringIntervalMs: 10000,
-    });
-    expect((q("settings-monitoring-warn-percent-input") as HTMLInputElement).value).toBe("60");
-    expect((q("settings-monitoring-critical-percent-input") as HTMLInputElement).value).toBe("80");
-    expect(q("settings-monitoring-interval")!.textContent).toContain("10 s");
-  });
-
-  it("turns host alerts off (#9206)", () => {
-    render();
-    expect(checked("toggle-monitoring-host-alerts")).toBe(true);
-    act(() => q("toggle-monitoring-host-alerts")!.click());
-    expect(updateSettings).toHaveBeenCalledWith(
-      expect.objectContaining({ monitoringHostAlerts: false })
-    );
-  });
 });
