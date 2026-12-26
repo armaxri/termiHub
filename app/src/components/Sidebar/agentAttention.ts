@@ -10,8 +10,12 @@ import { nextSeen } from "@/components/ServicesSidebar/servicesAttention";
 import { toast } from "@/components/ui";
 import { t, tf } from "@/i18n/catalog";
 import { isAgentNotInstalledError } from "./agentFailureReason";
-import { requestRemoteAgentReveal } from "./remoteAgentReveal";
+import { showRemoteAgent } from "./showRemoteAgent";
+import { connectionVerb } from "@/utils/connectionStateCopy";
+import { requestAgentRowAction } from "./AgentNode/agentRowRequest";
 import { agentRowPresentation } from "./AgentNode/agentRowPresentation";
+
+export { showRemoteAgent };
 
 interface AgentFailures {
   /**
@@ -104,19 +108,6 @@ function connectionsViewShowing(): boolean {
   );
 }
 
-/**
- * Show the Connections view and reveal the agent's row (expand Remote agents,
- * scroll to it). Selecting the view that already shows would close the
- * sidebar, so that case leaves it alone.
- */
-export function showRemoteAgent(agentId: string): void {
-  const { sidebarView, layoutConfig, setSidebarView, updateLayoutConfig } = useAppStore.getState();
-  const sidebarHidden = !sidebarShown(useAppStore.getState());
-  if (!layoutConfig.sidebarVisible) updateLayoutConfig({ sidebarVisible: true });
-  if (sidebarView !== "connections" || sidebarHidden) setSidebarView("connections");
-  requestRemoteAgentReveal(agentId);
-}
-
 const same = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((key, i) => key === b[i]);
 
@@ -164,8 +155,9 @@ export interface AgentFailureTransition {
  * reconnecting and went down without the user asking (a reconnect that gave up,
  * or a drop) is marked failed for the status-bar chip and the Connections
  * badge, and, when this window does not show Connections, a failure toast names
- * it with "Show agent". A new connect clears the mark and the toast; a user
- * Disconnect or Shutdown never toasts.
+ * it with Reconnect, the step that usually helps, and the link "Show agent"
+ * (#9167). A new connect clears the mark and the toast; a user Disconnect or
+ * Shutdown never toasts.
  */
 export function noteAgentFailure(f: AgentFailureTransition): void {
   if (f.next === "connecting" || f.next === "connected") {
@@ -186,6 +178,13 @@ export function noteAgentFailure(f: AgentFailureTransition): void {
     title: tf("agent.lost.title", { name: f.name }),
     reason: f.error,
     action: {
+      label: connectionVerb("reconnect"),
+      // The row, shown, runs its own Reconnect, the header's deed: the user
+      // sees it connect there, with any prompt it asks (#8516).
+      onClick: () => requestAgentRowAction(f.agentId, "reconnect"),
+      testId: "agent-lost-reconnect",
+    },
+    link: {
       label: t("agent.lost.show"),
       onClick: () => showRemoteAgent(f.agentId),
       testId: "agent-lost-show",

@@ -427,13 +427,24 @@
 }
 
 /* The reason's next steps, on their own line under it (#6526). They wrap as
-   whole steps, each with the "·" before it, so a line never ends in a "·" and a
-   wrapped step starts at the line's indent, not one space in (#9019). */
+   whole steps, each with the "·" before it, so a line never ends in a "·"
+   (#9019). The "·" sits in a box of a fixed width; the row starts that box
+   and the step's padding left of the indent, and clips there, so each line's
+   leading "·" is cut off: a wrapped line never starts with one and its text
+   starts at the indent (#9167). The clip
+   leaves room for a focus ring on every side. */
 .agent-node__steps {
+  --row-step-sep-width: var(--spacing-md);
+  --row-step-ring: calc(var(--focus-ring-width) + var(--focus-ring-offset));
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   margin-top: var(--spacing-xxs);
+  margin-left: calc(-1 * (var(--row-step-sep-width) + var(--spacing-xs)));
+  clip-path: inset(
+    calc(-1 * var(--row-step-ring)) calc(-1 * var(--row-step-ring)) calc(-1 * var(--row-step-ring))
+      calc(var(--row-step-sep-width) - var(--row-step-ring))
+  );
 }
 
 .agent-node__steps .service-row__step {
@@ -447,13 +458,19 @@
   padding-bottom: var(--spacing-xxs);
 }
 
-.agent-node__steps .service-row__step:first-child .service-row__next {
-  margin-left: calc(-1 * var(--spacing-xs));
+.agent-node__step-sep {
+  flex-shrink: 0;
+  width: var(--row-step-sep-width);
+  text-align: center;
+  color: var(--text-secondary);
 }
 
-.agent-node__step-sep {
-  color: var(--text-secondary);
-  margin: 0 var(--spacing-xxs);
+/* The first step's place for a "·" (#9167): its text starts at the indent as
+   a wrapped line's first step's does. */
+.agent-node__steps .service-row__step:first-child::before {
+  content: "";
+  flex-shrink: 0;
+  width: var(--row-step-sep-width);
 }
 
 /* A reason's host and the text glued after it (its closing "."): one no-wrap

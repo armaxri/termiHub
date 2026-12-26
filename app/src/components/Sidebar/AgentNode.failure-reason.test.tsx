@@ -10,6 +10,8 @@ import { DEFAULT_AGENT_SETTINGS, type RemoteAgentDefinition } from "@/types/conn
 import { setupAgentsRegion, seedAgentsRegion } from "@/test/agentsRegionTestHarness";
 import { useAgentSetupStatus } from "@/store/agentSetupStatus";
 import { useAppStore } from "@/store/appStore";
+import { requestAgentRowAction } from "./AgentNode/agentRowRequest";
+import { flushAsync } from "@/test/flushAsync";
 
 // --- mocks required by AgentNode --------------------------------------------
 
@@ -198,5 +200,62 @@ describe("AgentNode — a failed agent says why in its row (#6160)", () => {
     await act(async () => q(`agent-reason-step-copy-command-${AGENT_ID}`)!.click());
     expect(clipboard.writeText).toHaveBeenCalledTimes(1);
     expect(String((clipboard.writeText.mock.calls[0] as unknown[])[0])).toContain("ssh-agent");
+  });
+
+  // The step that usually fixes a drop or a timeout, as a service row's Retry
+  // (#9167): it runs the header's Reconnect.
+  describe("Reconnect (#9167)", () => {
+    const keyAgent = (overrides: Partial<RemoteAgentDefinition>) =>
+      makeAgent({
+        config: { host: "edge.example", port: 22, username: "ops", authMethod: "key" },
+        ...overrides,
+      });
+    const settle = () => act(() => flushAsync());
+
+    it("a failed agent's row offers Reconnect first, and it reconnects", async () => {
+      const connect = vi.fn().mockResolvedValue(undefined);
+      useAppStore.setState({ connectRemoteAgent: connect });
+      renderAgent(keyAgent({ lastError: "[thub-code:timeout] timed out after 10s" }));
+      const steps = q(`agent-reason-steps-${AGENT_ID}`)!.querySelectorAll("button");
+      expect(Array.from(steps, (b) => b.textContent)).toEqual([
+        "Reconnect",
+        "Edit remote agent",
+        "Ping host",
+        "Show error",
+      ]);
+      await act(async () => q(`agent-reason-step-reconnect-${AGENT_ID}`)!.click());
+      await settle();
+      expect(connect).toHaveBeenCalledWith(AGENT_ID, undefined);
+    });
+
+    it("a reconnect that gave up offers Reconnect beside Show error", () => {
+      renderAgent(keyAgent({ lastError: "Connection timed out after 3 attempts" }));
+      expect(q(`agent-reason-step-reconnect-${AGENT_ID}`)?.textContent).toBe("Reconnect");
+      expect(q(`agent-reason-step-details-${AGENT_ID}`)).not.toBeNull();
+    });
+
+    it("a drop with no error says it was lost, with Reconnect", () => {
+      renderAgent(keyAgent({ connectionState: "connected" }));
+      expect(reasonRow()).toBeNull();
+      renderAgent(keyAgent({ connectionState: "disconnected" }));
+      expect(reasonRow()?.textContent).toContain("Lost the connection to edge.example.");
+      expect(q(`agent-reason-step-reconnect-${AGENT_ID}`)).not.toBeNull();
+      expect(q(`agent-reason-step-details-${AGENT_ID}`)).toBeNull();
+    });
+
+    it("offers no Reconnect where a step fixes it", () => {
+      renderAgent(keyAgent({ lastError: "[thub-code:auth_failed] denied" }));
+      expect(q(`agent-reason-step-edit-${AGENT_ID}`)).not.toBeNull();
+      expect(q(`agent-reason-step-reconnect-${AGENT_ID}`)).toBeNull();
+    });
+
+    it("the lost toast's Reconnect runs the row's Reconnect", async () => {
+      const connect = vi.fn().mockResolvedValue(undefined);
+      useAppStore.setState({ connectRemoteAgent: connect });
+      renderAgent(keyAgent({ lastError: "Connection timed out after 3 attempts" }));
+      await act(async () => requestAgentRowAction(AGENT_ID, "reconnect"));
+      await settle();
+      expect(connect).toHaveBeenCalledWith(AGENT_ID, undefined);
+    });
   });
 });

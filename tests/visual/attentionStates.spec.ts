@@ -281,10 +281,11 @@ test("a failed agent keeps the agents chip, badges Connections and toasts off-sc
     "aria-label",
     "Connections, 1 agent failed"
   );
-  // One failure toast names it, with Show agent.
+  // One failure toast names it, with Reconnect and the link Show agent (#9167).
   const toast = page.locator("[data-testid=agent-lost-toast]");
   await expect(toast).toContainText("Lost the connection to “Raspberry Pi in the lab");
   await expect(toast).toContainText("Connection timed out after 3 attempts");
+  await expect(page.locator("[data-testid=agent-lost-reconnect]")).toHaveText("Reconnect");
   await expect(page.locator("[data-testid=agent-lost-show]")).toHaveText("Show agent");
   await shoot(page, page.locator("[data-testid=status-bar]"), "agents-failed-chip", testInfo);
   await shoot(page, page.locator("[data-testid=activity-bar]"), "agents-failed-badge", testInfo);
@@ -294,5 +295,10 @@ test("a failed agent keeps the agents chip, badges Connections and toasts off-sc
   await page.locator("[data-testid=agent-lost-show]").click();
   await expect(page.locator("[data-testid=agent-node-agent-lab]")).toBeVisible();
   await expect(badge).toHaveCount(0);
+  // Its reason line offers Reconnect beside Show error (#9167).
+  await expect(page.locator("[data-testid=agent-reason-step-reconnect-agent-lab]")).toHaveText(
+    "Reconnect"
+  );
+  await expect(page.locator("[data-testid=agent-reason-step-details-agent-lab]")).toBeVisible();
   await shoot(page, page.locator("[data-testid=sidebar]"), "agent-lost-shown", testInfo);
 });
