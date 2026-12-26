@@ -152,6 +152,17 @@ describe("RunTargetsDialog (#5818 slice 5)", () => {
     expect(runButton().disabled).toBe(true);
   });
 
+  it("says this terminal's state in a refused run's words (#9029)", () => {
+    seedTabs([term("a", "s-a"), term("b", "s-b")]);
+    useAppStore.setState({ windowLabel: "main" });
+    useAppStore.getState().setSessionOwners({ "s-a": "win-2" });
+    render();
+    expect(document.body.textContent).toContain(
+      "This terminal is not connected: Taken over by Window 2."
+    );
+    expect(runButton().disabled).toBe(true);
+  });
+
   it("counts live terminals for this panel and all terminals", () => {
     seedTabs([term("a", "s-a"), term("b", "s-b"), term("c", null)]);
     render();

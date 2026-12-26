@@ -197,7 +197,10 @@ describe("appStore — multi-target macro playback", () => {
     await useAppStore.getState().playMacro("m1", { targetTabIds: ["c", "zz"] });
 
     expect(injected).toEqual([]);
-    expect(toast.error).toHaveBeenCalledWith("None of the selected terminals are connected");
+    expect(toast.error).toHaveBeenCalledWith(
+      "Couldn't run “Macro m1”",
+      expect.objectContaining({ description: "None of the selected terminals are connected." })
+    );
     expect(useAppStore.getState().macroPlayback).toBeNull();
   });
 
