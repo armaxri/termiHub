@@ -616,6 +616,42 @@ describe("resolveFieldSecrets", () => {
     });
   });
 
+  // #9101: an old SSH tunnel migrated into the jump-host chain keeps the
+  // password stored for it, without a prompt.
+  it("uses an old tunnel's stored password for the hop it became", async () => {
+    setStore("os_keychain", "unlocked");
+    mockedResolve.mockResolvedValue({ fields: { sshPassword: "old-pw" } });
+    const settings = {
+      host: "127.0.0.1",
+      sshHost: "gw",
+      sshPort: 2222,
+      sshUsername: "ops",
+      proxyJump: [{ host: "gw", port: 2222, username: "ops", authMethod: "password" }],
+    };
+    const r = await resolveFieldSecrets(opts({ schema: undefined, settings }));
+    expect(requestPassword).not.toHaveBeenCalled();
+    expect(r.status === "resolved" && r.settings.proxyJump).toEqual([
+      { host: "gw", port: 2222, username: "ops", authMethod: "password", password: "old-pw" },
+    ]);
+  });
+
+  it("never gives an old tunnel's stored password to a different hop", async () => {
+    setStore("os_keychain", "unlocked");
+    mockedResolve.mockResolvedValue({ fields: { sshPassword: "old-pw" } });
+    requestPassword.mockResolvedValue({ password: "typed", shouldSave: false });
+    const settings = {
+      host: "127.0.0.1",
+      sshHost: "gw",
+      sshUsername: "ops",
+      proxyJump: [{ host: "elsewhere", port: 22, username: "ops", authMethod: "password" }],
+    };
+    const r = await resolveFieldSecrets(opts({ schema: undefined, settings }));
+    expect(requestPassword).toHaveBeenCalledTimes(1);
+    expect(r.status === "resolved" && r.settings.proxyJump).toEqual([
+      { host: "elsewhere", port: 22, username: "ops", authMethod: "password", password: "typed" },
+    ]);
+  });
+
   it("does nothing when no field secret is needed", async () => {
     setStore("master_password", "locked");
     const r = await resolveFieldSecrets(opts({ settings: { host: "desk" } }));

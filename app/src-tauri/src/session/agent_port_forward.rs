@@ -115,7 +115,7 @@ pub fn agent_route(type_id: &str, settings: &Value) -> Result<Option<AgentRoute>
 /// Why a graphical connection cannot use its own SSH tunnel and an agent route
 /// at once.
 #[cfg(any(feature = "vnc", feature = "rdp-sidecar"))]
-const SSH_TUNNEL_WITH_AGENT: &str = "An SSH tunnel cannot be combined with connecting through \
+const SSH_TUNNEL_WITH_AGENT: &str = "Jump hosts cannot be combined with connecting through \
      an agent — the agent already carries the connection";
 
 /// Why a direct VNC or RDP connection cannot use its outbound proxy and an
@@ -137,7 +137,7 @@ fn routed_target_port(type_id: &str, settings: &Value) -> Result<u16, String> {
         "vnc" => {
             let cfg = termihub_core::backends::vnc::VncConfig::from_settings(settings.clone())
                 .map_err(|e| format!("Invalid VNC settings: {e}"))?;
-            if cfg.use_ssh_tunnel {
+            if cfg.ssh_tunnel_enabled() {
                 return Err(SSH_TUNNEL_WITH_AGENT.to_string());
             }
             if cfg.direct_proxy().is_some() {
@@ -154,7 +154,7 @@ fn routed_target_port(type_id: &str, settings: &Value) -> Result<u16, String> {
             // The tunnel rows live outside `RdpConfig` (#4865) — read them apart.
             let tunnel = SshTunnelSettings::from_settings(settings)
                 .map_err(|e| format!("Invalid RDP settings: {e}"))?;
-            if tunnel.use_ssh_tunnel {
+            if tunnel.is_enabled() {
                 return Err(SSH_TUNNEL_WITH_AGENT.to_string());
             }
             // So do the direct Proxy rows (#4899).

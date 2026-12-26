@@ -1,46 +1,69 @@
-//! The shared **SSH Tunnel** settings group of the graphical connection types
-//! (VNC #1681, RDP #4865).
+//! The **SSH route** of the graphical connection types (VNC #1681, RDP #4865):
+//! reaching the server through one or more SSH jump hosts (#9101).
 //!
 //! A graphical connection can reach its server through an SSH local forward —
-//! what `ssh -L` does — instead of a direct TCP connect. Both VNC and RDP offer
-//! the same group with the same keys, so the editor rows, the parsed settings
-//! and the [`SshConfig`] they produce live here once. The tunnel itself (the
-//! authenticated SSH session plus the loopback forwarder) is
-//! `backends::ssh_tunnel`, compiled only with the `ssh` feature; this module
-//! carries no SSH dependency, so the RDP sidecar's slim core build can still
-//! render the schema.
+//! what `ssh -L` does — instead of a direct TCP connect. The route is the same
+//! **Jump host** chain an SSH connection uses: the settings key `proxyJump`
+//! (legacy alias `jumpHosts`), a list of [`JumpHostConfig`] hops ordered
+//! outermost → innermost, each inline or a saved SSH connection the desktop
+//! layer resolves to inline fields before the settings reach core. The editor
+//! renders one shared Jump host section for every type that has it, so there is
+//! no schema group here. The innermost hop is the SSH server the forward runs
+//! on; the outer hops are its own `proxy_jump` chain ([`SshConfig::proxy_jump`]).
+//! The connection's own Proxy rows
+//! ([`DIRECT_PROXY_KEYS`](crate::connection::proxy_settings::DIRECT_PROXY_KEYS))
+//! then apply to the
+//! first hop, as they do for an SSH connection.
 //!
-//! The SSH hop itself can go through an outbound SOCKS or HTTP proxy (#4887):
-//! the group's proxy rows use [`SSH_TUNNEL_PROXY_KEYS`] (`sshProxyType`, …)
-//! and become [`SshConfig::proxy`], which the SSH dial honours.
+//! **Saved connections from before #9101** carry the old one-hop "SSH tunnel"
+//! rows instead: `useSshTunnel`, `sshHost`, `sshPort`, `sshUsername`,
+//! `sshAuthMethod`, `sshKeyPath`, `sshPassword` and the `sshProxy*` rows
+//! ([`SSH_TUNNEL_PROXY_KEYS`], #4887). They still connect exactly as before
+//! while `useSshTunnel` is on and there is no `proxyJump` chain. The editor
+//! migrates them on read into a one-hop chain and drops `useSshTunnel`; the
+//! other old rows stay, inert, so the secrets saved for them keep meaning
+//! something: a hop with no password whose identity (`user@host:port`) is the
+//! old SSH host's takes the saved `sshPassword`, and a Proxy row set with no
+//! password on the old proxy's host and port takes the saved
+//! `sshProxyPassword`. Nothing saved is rewritten or lost.
 //!
-//! Secrets: [`SshTunnelSettings::ssh_password`] and the proxy password
-//! (`sshProxyPassword`) are `Password` fields, so the editor keeps them in the
-//! credential store (schema field secrets, #4289) and fills them in only at
-//! connect time. `Debug` redacts both.
+//! The tunnel itself (the authenticated SSH session plus the loopback
+//! forwarder) is `backends::ssh_tunnel`, compiled only with the `ssh` feature;
+//! this module carries no SSH dependency, so the RDP sidecar's slim core build
+//! can still parse the settings.
+//!
+//! Secrets: the hop passwords, [`SshTunnelSettings::ssh_password`] and both
+//! proxy passwords are credential-store secrets (#4289) filled in only at
+//! connect time. `Debug` redacts them.
 
-use crate::connection::placeholder::example_placeholder;
 use serde::{Deserialize, Deserializer};
 
-use crate::config::{SshConfig, SshProxyConfig};
+use crate::config::{JumpHostConfig, SshConfig, SshProxyConfig};
 use crate::connection::proxy_settings::{
-    parse_proxy_with_keys, proxy_fields, SSH_TUNNEL_PROXY_KEYS,
-};
-use crate::connection::schema::{
-    Condition, FieldType, FilePathKind, NoticeSeverity, SelectOption, SettingsField, SettingsGroup,
+    parse_proxy_with_keys, DirectProxy, SSH_TUNNEL_PROXY_KEYS,
 };
 
-/// The settings group key of the SSH Tunnel group.
-pub const SSH_TUNNEL_GROUP_KEY: &str = "sshTunnel";
-
-/// The boolean settings key that turns the tunnel on.
+/// The boolean settings key that turned the old one-hop tunnel on.
 pub const USE_SSH_TUNNEL_KEY: &str = "useSshTunnel";
+
+/// The settings key of the route's jump-host chain, shared with the SSH type.
+pub const ROUTE_KEY: &str = "proxyJump";
+
+/// The value the editor derives for visibility conditions while the Jump host
+/// section has hops (`true`), like `<key>.host` for a saved-connection field
+/// (#4194). Core never derives it.
+pub const ROUTE_ENABLED_VALUE: &str = "proxyJump.enabled";
+
+/// The value the editor derives for conditions and notice placeholders: the
+/// innermost jump host's host name (a saved connection's own host). Core
+/// never derives it.
+pub const ROUTE_HOST_VALUE: &str = "proxyJump.host";
 
 /// Default SSH gateway port.
 pub const DEFAULT_SSH_TUNNEL_PORT: u16 = 22;
 
-/// The outbound proxy of an SSH tunnel's SSH hop (#4887), parsed from the
-/// group's [`SSH_TUNNEL_PROXY_KEYS`] rows; `None` for a direct connection.
+/// The outbound proxy of an old SSH tunnel's SSH hop (#4887), parsed from
+/// the [`SSH_TUNNEL_PROXY_KEYS`] rows; `None` for a direct connection.
 ///
 /// Its `Deserialize` reads the whole settings object, so a config struct
 /// takes it with `#[serde(flatten)]` next to its other fields. `Debug` redacts
@@ -58,31 +81,71 @@ impl<'de> Deserialize<'de> for SshTunnelProxy {
     }
 }
 
-/// The SSH Tunnel settings of a graphical connection.
+/// Read a route's hops. A hop that only references a saved connection
+/// (`connectionId`) and has not been resolved to inline fields yet is kept
+/// with its reference and an empty host, so settings parsed before the
+/// desktop layer resolves them still parse; establishing the route refuses it.
+pub fn deserialize_route_hops<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<JumpHostConfig>, D::Error> {
+    let value = Option::<serde_json::Value>::deserialize(deserializer)?;
+    let Some(serde_json::Value::Array(hops)) = value else {
+        return Ok(Vec::new());
+    };
+    hops.into_iter()
+        .map(|hop| {
+            let reference = hop
+                .get("connectionId")
+                .and_then(serde_json::Value::as_str)
+                .filter(|id| !id.is_empty())
+                .map(str::to_owned);
+            match serde_json::from_value::<JumpHostConfig>(hop) {
+                Ok(parsed) => Ok(parsed),
+                Err(_) if reference.is_some() => Ok(JumpHostConfig {
+                    connection_id: reference,
+                    ..JumpHostConfig::default()
+                }),
+                Err(e) => Err(serde::de::Error::custom(format!("invalid jump host: {e}"))),
+            }
+        })
+        .collect()
+}
+
+/// The SSH route settings of a graphical connection: the shared jump-host
+/// chain, plus the old one-hop tunnel rows of connections saved before #9101.
 ///
 /// Parsed from the same settings object as the protocol config; unknown keys
 /// are ignored, so it reads only its own rows.
 #[derive(Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SshTunnelSettings {
-    /// Connect through an SSH tunnel when `true`.
+    /// The route's jump hosts, outermost → innermost (`proxyJump`, #9101).
+    /// Non-empty means the server is reached through them; it wins over the
+    /// old tunnel rows below.
+    #[serde(alias = "jumpHosts", deserialize_with = "deserialize_route_hops")]
+    pub proxy_jump: Vec<JumpHostConfig>,
+    /// The connection's own Proxy rows: with a route, the first hop is dialed
+    /// through them, as for an SSH connection.
+    #[serde(flatten)]
+    pub route_proxy: DirectProxy,
+    /// Old tunnel: connect through an SSH tunnel when `true`.
     pub use_ssh_tunnel: bool,
-    /// SSH gateway host.
+    /// Old tunnel: SSH gateway host.
     pub ssh_host: String,
-    /// SSH gateway port.
+    /// Old tunnel: SSH gateway port.
     pub ssh_port: u16,
-    /// SSH gateway username.
+    /// Old tunnel: SSH gateway username.
     pub ssh_username: String,
-    /// SSH gateway authentication method: `"password"`, `"key"`, or `"agent"`.
-    /// Empty is treated as `"password"` (connections saved before key/agent
-    /// auth existed).
+    /// Old tunnel: SSH gateway authentication method: `"password"`, `"key"`,
+    /// or `"agent"`. Empty is treated as `"password"` (connections saved
+    /// before key/agent auth existed).
     pub ssh_auth_method: String,
-    /// Private key file when the auth method is `"key"`.
+    /// Old tunnel: private key file when the auth method is `"key"`.
     pub ssh_key_path: Option<String>,
-    /// SSH gateway password; doubles as the key passphrase for `"key"`, ignored
-    /// for `"agent"`.
+    /// Old tunnel: SSH gateway password; doubles as the key passphrase for
+    /// `"key"`, ignored for `"agent"`.
     pub ssh_password: String,
-    /// Outbound proxy for the SSH hop (#4887).
+    /// Old tunnel: outbound proxy for the SSH hop (#4887).
     #[serde(flatten)]
     pub ssh_proxy: SshTunnelProxy,
 }
@@ -90,6 +153,8 @@ pub struct SshTunnelSettings {
 impl Default for SshTunnelSettings {
     fn default() -> Self {
         Self {
+            proxy_jump: Vec::new(),
+            route_proxy: DirectProxy::default(),
             use_ssh_tunnel: false,
             ssh_host: String::new(),
             ssh_port: DEFAULT_SSH_TUNNEL_PORT,
@@ -104,7 +169,14 @@ impl Default for SshTunnelSettings {
 
 impl std::fmt::Debug for SshTunnelSettings {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let hops: Vec<String> = self
+            .proxy_jump
+            .iter()
+            .map(|h| format!("{}@{}:{}", h.username, h.host, h.port))
+            .collect();
         f.debug_struct("SshTunnelSettings")
+            .field("proxy_jump", &hops)
+            .field("route_proxy", &self.route_proxy)
             .field("use_ssh_tunnel", &self.use_ssh_tunnel)
             .field("ssh_host", &self.ssh_host)
             .field("ssh_port", &self.ssh_port)
@@ -124,14 +196,33 @@ impl std::fmt::Debug for SshTunnelSettings {
     }
 }
 
+/// The identity of a hop, `user@host:port`, as the credential store keys an
+/// inline hop's secret ([`crate::connection::secrets::hop_identity`]).
+fn identity(username: &str, host: &str, port: u16) -> String {
+    format!("{username}@{host}:{port}")
+}
+
 impl SshTunnelSettings {
-    /// Parse the tunnel rows from a connection's settings, treating an explicit
+    /// Parse the route rows from a connection's settings, treating an explicit
     /// `null` member like a missing one (#4017).
     pub fn from_settings(settings: &serde_json::Value) -> Result<Self, serde_json::Error> {
         serde_json::from_value(crate::backends::without_null_fields(settings.clone()))
     }
 
-    /// The effective auth method, defaulting to `"password"` when unset.
+    /// Whether the server is reached through SSH: a jump-host chain, or the
+    /// old tunnel toggle.
+    pub fn is_enabled(&self) -> bool {
+        self.uses_route() || self.use_ssh_tunnel
+    }
+
+    /// Whether the jump-host chain (`proxyJump`) is set; it wins over the old
+    /// tunnel rows.
+    pub fn uses_route(&self) -> bool {
+        !self.proxy_jump.is_empty()
+    }
+
+    /// The effective auth method of the old tunnel, defaulting to
+    /// `"password"` when unset.
     pub fn auth_method(&self) -> &str {
         if self.ssh_auth_method.trim().is_empty() {
             "password"
@@ -140,12 +231,20 @@ impl SshTunnelSettings {
         }
     }
 
-    /// Build the [`SshConfig`] for the gateway, reusing the SSH backend's own
-    /// auth machinery: `"password"`, `"key"` (key path plus an optional
-    /// passphrase in the password), or `"agent"`. Empty password / key-path
-    /// values map to `None` so an unencrypted key is not mistaken for a
-    /// passphrase-protected one. The proxy rows become [`SshConfig::proxy`].
+    /// Build the [`SshConfig`] of the SSH server the forward runs on.
+    ///
+    /// With a jump-host chain it is the innermost hop, with the outer hops as
+    /// its [`SshConfig::proxy_jump`] and the connection's Proxy rows as the
+    /// first hop's proxy; host, username and key path are `${VAR}`/`~`
+    /// expanded as for an SSH connection's hops. Otherwise it is the old
+    /// tunnel's gateway: `"password"`, `"key"` (key path plus an optional
+    /// passphrase in the password), or `"agent"`, with empty password /
+    /// key-path values mapped to `None` so an unencrypted key is not mistaken
+    /// for a passphrase-protected one, and the `sshProxy*` rows as its proxy.
     pub fn ssh_config(&self) -> SshConfig {
+        if self.uses_route() {
+            return self.route_ssh_config();
+        }
         let password = (!self.ssh_password.is_empty()).then(|| self.ssh_password.clone());
         let key_path = self.ssh_key_path.clone().filter(|p| !p.trim().is_empty());
         SshConfig {
@@ -159,170 +258,51 @@ impl SshTunnelSettings {
             ..SshConfig::default()
         }
     }
-}
 
-fn field(key: &str, label: &str, field_type: FieldType) -> SettingsField {
-    SettingsField {
-        key: key.to_string(),
-        label: label.to_string(),
-        description: None,
-        help_text: None,
-        field_type,
-        required: false,
-        default: None,
-        placeholder: None,
-        supports_env_expansion: false,
-        supports_tilde_expansion: false,
-        visible_when: None,
+    fn route_ssh_config(&self) -> SshConfig {
+        let mut hops: Vec<JumpHostConfig> = self
+            .proxy_jump
+            .iter()
+            .cloned()
+            .map(|hop| self.with_old_tunnel_password(hop.expand()))
+            .collect();
+        let innermost = hops.pop().unwrap_or_default();
+        let mut config = innermost.to_ssh_config();
+        config.key_path = config.key_path.filter(|p| !p.trim().is_empty());
+        config.proxy_jump = hops;
+        config.proxy = self.route_proxy_with_old_password();
+        config
     }
-}
 
-fn when_equals(key: &str, value: serde_json::Value) -> Option<Condition> {
-    Some(Condition {
-        field: key.to_string(),
-        equals: value,
-        ..Default::default()
-    })
-}
-
-fn opt(value: &str, label: &str) -> SelectOption {
-    SelectOption {
-        value: value.to_string(),
-        label: label.to_string(),
-        description: None,
+    /// `hop` with the old tunnel's saved password when it has none of its own
+    /// and is the old tunnel's SSH host (see the module docs).
+    fn with_old_tunnel_password(&self, mut hop: JumpHostConfig) -> JumpHostConfig {
+        let has_password = hop.password.as_deref().is_some_and(|p| !p.is_empty());
+        let old_host = self.ssh_host.trim();
+        if !has_password
+            && hop.connection_id.is_none()
+            && !self.ssh_password.is_empty()
+            && !old_host.is_empty()
+            && identity(&hop.username, &hop.host, hop.port)
+                == identity(&self.ssh_username, old_host, self.ssh_port)
+        {
+            hop.password = Some(self.ssh_password.clone());
+        }
+        hop
     }
-}
 
-/// The key of the Connection group's notice that, with the tunnel on, says
-/// Host / Port are resolved from the SSH server (#6698).
-pub const TUNNEL_TARGET_NOTICE_KEY: &str = "sshTunnelTargetNotice";
-
-/// The notice under Host / Port while the tunnel is on (#6698): the same
-/// fields then name the server as the SSH server sees it, which their labels
-/// alone do not say ("127.0.0.1" is the SSH server itself, not this computer).
-fn tunnel_target_notice(server_kind: &str) -> SettingsField {
-    SettingsField {
-        description: Some(format!(
-            "With the SSH tunnel on, Host and Port are the {server_kind} server as seen \
-             from the SSH server: 127.0.0.1 means the SSH server itself."
-        )),
-        visible_when: when_equals(USE_SSH_TUNNEL_KEY, serde_json::json!(true)),
-        ..field(
-            TUNNEL_TARGET_NOTICE_KEY,
-            "",
-            FieldType::Notice {
-                severity: NoticeSeverity::Info,
-            },
-        )
-    }
-}
-
-/// Place the **SSH Tunnel** group right after the **Connection** group (#5626),
-/// so the tunnel sits next to Host / Port instead of below the display and
-/// protocol options, where it was out of sight. Appended when there is no
-/// Connection group. The Connection group also gets the tunnel-only notice
-/// that says how Host / Port are resolved then (#6698).
-pub fn insert_ssh_tunnel_group(groups: &mut Vec<SettingsGroup>, server_kind: &str) {
-    let connection = groups.iter().position(|g| g.key == "connection");
-    if let Some(i) = connection {
-        groups[i].fields.push(tunnel_target_notice(server_kind));
-    }
-    let at = connection.map_or(groups.len(), |i| i + 1);
-    groups.insert(at, ssh_tunnel_group(server_kind));
-}
-
-/// The **SSH Tunnel** settings group. `server_kind` names the server in the
-/// toggle's description ("VNC", "RDP").
-///
-/// The rows after the toggle show only with the tunnel on; the key path only
-/// with key auth (the auth-method select is itself tunnel-gated). The proxy
-/// rows (#4887) follow the password: the type select with the tunnel on, the
-/// rest only with a proxy chosen as well.
-pub fn ssh_tunnel_group(server_kind: &str) -> SettingsGroup {
-    let tunnel_on = || when_equals(USE_SSH_TUNNEL_KEY, serde_json::json!(true));
-    let mut fields = vec![
-        SettingsField {
-            default: Some(serde_json::json!(false)),
-            description: Some(format!(
-                "Reach the {server_kind} server through an SSH tunnel (SSH local forward)."
-            )),
-            ..field(USE_SSH_TUNNEL_KEY, "Use SSH tunnel", FieldType::Boolean)
-        },
-        SettingsField {
-            required: true,
-            supports_env_expansion: true,
-            placeholder: example_placeholder("bastion.example.com"),
-            visible_when: tunnel_on(),
-            ..field("sshHost", "SSH host", FieldType::Text)
-        },
-        SettingsField {
-            default: Some(serde_json::json!(DEFAULT_SSH_TUNNEL_PORT)),
-            visible_when: tunnel_on(),
-            ..field("sshPort", "SSH port", FieldType::Port)
-        },
-        SettingsField {
-            supports_env_expansion: true,
-            visible_when: tunnel_on(),
-            ..field("sshUsername", "SSH username", FieldType::Text)
-        },
-        SettingsField {
-            default: Some(serde_json::json!("password")),
-            description: Some(
-                "How to authenticate to the SSH gateway: a password, a private \
-                     key file, or the local ssh-agent."
-                    .to_string(),
-            ),
-            visible_when: tunnel_on(),
-            ..field(
-                "sshAuthMethod",
-                "SSH auth method",
-                FieldType::Select {
-                    options: vec![
-                        opt("password", "Password"),
-                        opt("key", "Key file"),
-                        opt("agent", "SSH agent"),
-                    ],
-                },
-            )
-        },
-        SettingsField {
-            supports_tilde_expansion: true,
-            supports_env_expansion: true,
-            placeholder: example_placeholder("~/.ssh/id_ed25519"),
-            description: Some("Private key used to authenticate the SSH tunnel.".to_string()),
-            visible_when: when_equals("sshAuthMethod", serde_json::json!("key")),
-            ..field(
-                "sshKeyPath",
-                "SSH key path",
-                FieldType::FilePath {
-                    kind: FilePathKind::File,
-                },
-            )
-        },
-        SettingsField {
-            description: Some(
-                "SSH gateway password, or the passphrase for the selected key file.".to_string(),
-            ),
-            visible_when: tunnel_on(),
-            ..field("sshPassword", "SSH password", FieldType::Password)
-        },
-    ];
-    fields.extend(proxy_fields(
-        &SSH_TUNNEL_PROXY_KEYS,
-        tunnel_on(),
-        concat!(
-            "Reach the SSH host through a SOCKS or HTTP proxy, like OpenSSH's ",
-            "`ProxyCommand nc -X`. Only the SSH connection goes through the proxy; ",
-            "the SSH host's key is still checked against the SSH host. HTTP ",
-            "proxies must allow `CONNECT` to the SSH port. SOCKS4 has no password ",
-            "support.",
-        ),
-    ));
-    SettingsGroup {
-        collapsed: false,
-        key: SSH_TUNNEL_GROUP_KEY.to_string(),
-        label: "SSH tunnel".to_string(),
-        fields,
+    /// The connection's Proxy rows, with the old tunnel proxy's saved password
+    /// when they name the same proxy and carry none of their own.
+    fn route_proxy_with_old_password(&self) -> Option<SshProxyConfig> {
+        let mut proxy = self.route_proxy.0.clone()?;
+        if proxy.password.as_deref().is_none_or(str::is_empty) {
+            if let Some(old) = &self.ssh_proxy.0 {
+                if old.host == proxy.host && old.port == proxy.port {
+                    proxy.password = old.password.clone();
+                }
+            }
+        }
+        Some(proxy)
     }
 }
 
@@ -400,107 +380,6 @@ mod tests {
     }
 
     #[test]
-    fn group_has_the_tunnel_and_proxy_rows_gated_on_the_toggle() {
-        let g = ssh_tunnel_group("RDP");
-        assert_eq!(g.key, SSH_TUNNEL_GROUP_KEY);
-        let keys: Vec<&str> = g.fields.iter().map(|f| f.key.as_str()).collect();
-        assert_eq!(
-            keys,
-            [
-                "useSshTunnel",
-                "sshHost",
-                "sshPort",
-                "sshUsername",
-                "sshAuthMethod",
-                "sshKeyPath",
-                "sshPassword",
-                "sshProxyType",
-                "sshProxyHost",
-                "sshProxyPort",
-                "sshProxyUsername",
-                "sshProxyPassword",
-            ]
-        );
-        assert!(g.fields[0]
-            .description
-            .as_deref()
-            .unwrap()
-            .contains("RDP server"));
-        assert!(g.fields[0].visible_when.is_none());
-        for f in &g.fields[1..7] {
-            let cond = f.visible_when.as_ref().expect("gated");
-            assert!(
-                cond.field == "useSshTunnel" || cond.field == "sshAuthMethod",
-                "{}",
-                f.key
-            );
-        }
-        assert!(matches!(g.fields[6].field_type, FieldType::Password));
-        assert!(matches!(g.fields[11].field_type, FieldType::Password));
-        // Both secrets are schema secrets (credential store, #4289).
-        let secrets: Vec<&str> = g
-            .fields
-            .iter()
-            .filter(|f| crate::connection::secrets::is_secret_field(f))
-            .map(|f| f.key.as_str())
-            .collect();
-        assert_eq!(secrets, ["sshPassword", "sshProxyPassword"]);
-    }
-
-    /// The visible rows of the group for `settings`.
-    fn visible(settings: serde_json::Value) -> Vec<String> {
-        use crate::connection::schema_defaults::is_field_visible;
-        let settings = settings.as_object().expect("object").clone();
-        ssh_tunnel_group("VNC")
-            .fields
-            .iter()
-            .filter(|f| is_field_visible(f, &settings))
-            .map(|f| f.key.clone())
-            .collect()
-    }
-
-    #[test]
-    fn proxy_rows_need_the_tunnel_on_and_a_proxy_chosen() {
-        // Tunnel off: a chosen proxy shows nothing but the toggle.
-        assert_eq!(
-            visible(serde_json::json!({ "useSshTunnel": false, "sshProxyType": "socks5" })),
-            ["useSshTunnel"]
-        );
-        let tunnel = [
-            "useSshTunnel",
-            "sshHost",
-            "sshPort",
-            "sshUsername",
-            "sshAuthMethod",
-            "sshPassword",
-        ];
-        let on = |proxy: &str| {
-            visible(serde_json::json!({
-                "useSshTunnel": true, "sshAuthMethod": "password", "sshProxyType": proxy,
-            }))
-        };
-        let with = |extra: &[&str]| {
-            tunnel
-                .iter()
-                .chain(extra)
-                .map(|k| k.to_string())
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(on("none"), with(&["sshProxyType"]));
-        let all = [
-            "sshProxyType",
-            "sshProxyHost",
-            "sshProxyPort",
-            "sshProxyUsername",
-            "sshProxyPassword",
-        ];
-        assert_eq!(on("socks5"), with(&all));
-        assert_eq!(on("http"), with(&all));
-        // SOCKS4 has no password support.
-        assert_eq!(on("socks4"), with(&all[..4]));
-    }
-
-    #[test]
     fn from_settings_reads_the_proxy_rows() {
         let s = SshTunnelSettings::from_settings(&serde_json::json!({
             "useSshTunnel": true, "sshHost": "bastion",
@@ -545,49 +424,144 @@ mod tests {
         assert!(printed.contains("<redacted>"), "{printed}");
     }
 
-    /// #5626: the tunnel sits right after Connection, next to Host / Port.
-    #[test]
-    fn tunnel_group_is_inserted_after_connection() {
-        let group = |key: &str| SettingsGroup {
-            key: key.to_string(),
-            label: key.to_string(),
-            fields: vec![],
-            collapsed: false,
-        };
-        let mut groups = vec![group("connection"), group("display"), group("vnc")];
-        insert_ssh_tunnel_group(&mut groups, "VNC");
-        let keys: Vec<&str> = groups.iter().map(|g| g.key.as_str()).collect();
-        assert_eq!(keys, ["connection", "sshTunnel", "display", "vnc"]);
-
-        let mut bare = vec![group("display")];
-        insert_ssh_tunnel_group(&mut bare, "RDP");
-        assert_eq!(bare.last().map(|g| g.key.as_str()), Some("sshTunnel"));
+    fn route_settings(extra: serde_json::Value) -> SshTunnelSettings {
+        let mut settings = serde_json::json!({
+            "host": "desk", "port": 3389,
+            "proxyJump": [
+                { "host": "edge", "port": 22, "username": "e", "authMethod": "agent" },
+                { "host": "bastion", "port": 2222, "username": "arne", "authMethod": "key",
+                  "keyPath": "~/.ssh/id_ed25519" },
+            ],
+        });
+        if let (Some(map), Some(more)) = (settings.as_object_mut(), extra.as_object()) {
+            map.extend(more.clone());
+        }
+        SshTunnelSettings::from_settings(&settings).unwrap()
     }
 
-    /// #6698: with the tunnel on, a notice under Host / Port says they are
-    /// resolved from the SSH server; it is hidden for a direct connection.
+    /// #9101: the jump-host chain is the route; the innermost hop runs the
+    /// forward and the outer hops are its own chain.
     #[test]
-    fn connection_group_explains_tunnelled_host_and_port() {
-        let mut groups = vec![SettingsGroup {
-            key: "connection".to_string(),
-            label: "Connection".to_string(),
-            fields: vec![],
-            collapsed: false,
-        }];
-        insert_ssh_tunnel_group(&mut groups, "VNC");
-        let notice = groups[0]
-            .fields
-            .iter()
-            .find(|f| f.key == TUNNEL_TARGET_NOTICE_KEY)
-            .expect("the Connection group carries the tunnel notice");
-        assert!(matches!(notice.field_type, FieldType::Notice { .. }));
-        let text = notice.description.as_deref().unwrap_or_default();
+    fn a_jump_host_chain_is_the_route() {
+        let s = route_settings(serde_json::json!({}));
+        assert!(s.is_enabled());
+        assert!(s.uses_route());
+        let c = s.ssh_config();
+        assert_eq!(c.host, "bastion");
+        assert_eq!(c.port, 2222);
+        assert_eq!(c.username, "arne");
+        assert_eq!(c.auth_method, "key");
         assert!(
-            text.contains("VNC server as seen from the SSH server"),
-            "{text}"
+            c.key_path.is_some_and(|p| !p.starts_with('~')),
+            "key path expanded"
         );
-        let when = notice.visible_when.as_ref().expect("tunnel-gated");
-        assert_eq!(when.field, USE_SSH_TUNNEL_KEY);
-        assert_eq!(when.equals, serde_json::json!(true));
+        assert_eq!(c.proxy_jump.len(), 1);
+        assert_eq!(c.proxy_jump[0].host, "edge");
+        assert_eq!(c.proxy, None);
+    }
+
+    /// #9101: the legacy `jumpHosts` key is read too, as for SSH.
+    #[test]
+    fn the_legacy_jump_hosts_key_is_read() {
+        let s = SshTunnelSettings::from_settings(&serde_json::json!({
+            "jumpHosts": [{ "host": "gw", "username": "u", "authMethod": "agent" }],
+        }))
+        .unwrap();
+        assert_eq!(s.ssh_config().host, "gw");
+        assert_eq!(s.ssh_config().port, 22);
+    }
+
+    /// The chain wins over the old tunnel rows.
+    #[test]
+    fn the_route_wins_over_the_old_tunnel_rows() {
+        let s = route_settings(serde_json::json!({
+            "useSshTunnel": true, "sshHost": "old", "sshUsername": "x",
+        }));
+        assert_eq!(s.ssh_config().host, "bastion");
+    }
+
+    /// The connection's own Proxy rows dial the first hop, as for SSH.
+    #[test]
+    fn the_proxy_rows_dial_the_first_hop() {
+        let s = route_settings(serde_json::json!({
+            "proxyType": "socks5", "proxyHost": "proxy.corp", "proxyPort": 1080,
+        }));
+        let proxy = s.ssh_config().proxy.expect("proxy");
+        assert_eq!(proxy.host, "proxy.corp");
+    }
+
+    /// An unresolved saved-connection hop still parses (the desktop layer
+    /// resolves it before connect); a malformed inline hop does not.
+    #[test]
+    fn an_unresolved_reference_parses_and_a_broken_hop_does_not() {
+        let s = SshTunnelSettings::from_settings(&serde_json::json!({
+            "proxyJump": [{ "connectionId": "Servers/Bastion" }],
+        }))
+        .unwrap();
+        assert_eq!(
+            s.proxy_jump[0].connection_id.as_deref(),
+            Some("Servers/Bastion")
+        );
+        assert_eq!(s.ssh_config().host, "");
+        assert!(SshTunnelSettings::from_settings(&serde_json::json!({
+            "proxyJump": [{ "port": 22 }],
+        }))
+        .is_err());
+    }
+
+    /// #9101: an old tunnel migrated by the editor keeps its saved password:
+    /// the hop that is the old SSH host takes the restored `sshPassword`.
+    #[test]
+    fn a_migrated_hop_takes_the_old_saved_password() {
+        let s = SshTunnelSettings::from_settings(&serde_json::json!({
+            "proxyJump": [{ "host": "bastion", "port": 2222, "username": "arne",
+                            "authMethod": "password" }],
+            "sshHost": "bastion", "sshPort": 2222, "sshUsername": "arne",
+            "sshPassword": "hunter2",
+        }))
+        .unwrap();
+        assert_eq!(s.ssh_config().password.as_deref(), Some("hunter2"));
+        // A different hop never gets it.
+        let other = SshTunnelSettings::from_settings(&serde_json::json!({
+            "proxyJump": [{ "host": "elsewhere", "port": 2222, "username": "arne",
+                            "authMethod": "password" }],
+            "sshHost": "bastion", "sshPort": 2222, "sshUsername": "arne",
+            "sshPassword": "hunter2",
+        }))
+        .unwrap();
+        assert_eq!(other.ssh_config().password, None);
+        // A password of the hop's own wins.
+        let own = SshTunnelSettings::from_settings(&serde_json::json!({
+            "proxyJump": [{ "host": "bastion", "port": 2222, "username": "arne",
+                            "authMethod": "password", "password": "new" }],
+            "sshHost": "bastion", "sshPort": 2222, "sshUsername": "arne",
+            "sshPassword": "hunter2",
+        }))
+        .unwrap();
+        assert_eq!(own.ssh_config().password.as_deref(), Some("new"));
+    }
+
+    /// The migrated proxy keeps the old tunnel proxy's saved password.
+    #[test]
+    fn a_migrated_proxy_takes_the_old_saved_proxy_password() {
+        let s = route_settings(serde_json::json!({
+            "proxyType": "http", "proxyHost": "p", "proxyPort": 3128,
+            "sshProxyType": "http", "sshProxyHost": "p", "sshProxyPort": 3128,
+            "sshProxyPassword": "pw",
+        }));
+        assert_eq!(
+            s.ssh_config().proxy.unwrap().password.as_deref(),
+            Some("pw")
+        );
+    }
+
+    #[test]
+    fn debug_never_prints_a_hop_password() {
+        let s = SshTunnelSettings::from_settings(&serde_json::json!({
+            "proxyJump": [{ "host": "gw", "username": "u", "authMethod": "password",
+                            "password": "hunter2" }],
+        }))
+        .unwrap();
+        assert!(!format!("{s:?}").contains("hunter2"));
     }
 }

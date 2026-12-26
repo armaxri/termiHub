@@ -1719,282 +1719,10 @@
               "required": true,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false
-            },
-            {
-              "description": "With the SSH tunnel on, Host and Port are the VNC server as seen from the SSH server: 127.0.0.1 means the SSH server itself.",
-              "fieldType": {
-                "severity": "info",
-                "type": "notice"
-              },
-              "key": "sshTunnelTargetNotice",
-              "label": "",
-              "required": false,
-              "supportsEnvExpansion": false,
-              "supportsTildeExpansion": false,
-              "visibleWhen": {
-                "equals": true,
-                "field": "useSshTunnel"
-              }
             }
           ],
           "key": "connection",
           "label": "Connection"
-        },
-        {
-          "fields": [
-            {
-              "default": false,
-              "description": "Reach the VNC server through an SSH tunnel (SSH local forward).",
-              "fieldType": {
-                "type": "boolean"
-              },
-              "key": "useSshTunnel",
-              "label": "Use SSH tunnel",
-              "required": false,
-              "supportsEnvExpansion": false,
-              "supportsTildeExpansion": false
-            },
-            {
-              "fieldType": {
-                "type": "text"
-              },
-              "key": "sshHost",
-              "label": "SSH host",
-              "placeholder": "e.g. bastion.example.com",
-              "required": true,
-              "supportsEnvExpansion": true,
-              "supportsTildeExpansion": false,
-              "visibleWhen": {
-                "equals": true,
-                "field": "useSshTunnel"
-              }
-            },
-            {
-              "default": 22,
-              "fieldType": {
-                "type": "port"
-              },
-              "key": "sshPort",
-              "label": "SSH port",
-              "required": false,
-              "supportsEnvExpansion": false,
-              "supportsTildeExpansion": false,
-              "visibleWhen": {
-                "equals": true,
-                "field": "useSshTunnel"
-              }
-            },
-            {
-              "fieldType": {
-                "type": "text"
-              },
-              "key": "sshUsername",
-              "label": "SSH username",
-              "required": false,
-              "supportsEnvExpansion": true,
-              "supportsTildeExpansion": false,
-              "visibleWhen": {
-                "equals": true,
-                "field": "useSshTunnel"
-              }
-            },
-            {
-              "default": "password",
-              "description": "How to authenticate to the SSH gateway: a password, a private key file, or the local ssh-agent.",
-              "fieldType": {
-                "options": [
-                  {
-                    "label": "Password",
-                    "value": "password"
-                  },
-                  {
-                    "label": "Key file",
-                    "value": "key"
-                  },
-                  {
-                    "label": "SSH agent",
-                    "value": "agent"
-                  }
-                ],
-                "type": "select"
-              },
-              "key": "sshAuthMethod",
-              "label": "SSH auth method",
-              "required": false,
-              "supportsEnvExpansion": false,
-              "supportsTildeExpansion": false,
-              "visibleWhen": {
-                "equals": true,
-                "field": "useSshTunnel"
-              }
-            },
-            {
-              "description": "Private key used to authenticate the SSH tunnel.",
-              "fieldType": {
-                "kind": "file",
-                "type": "filePath"
-              },
-              "key": "sshKeyPath",
-              "label": "SSH key path",
-              "placeholder": "e.g. ~/.ssh/id_ed25519",
-              "required": false,
-              "supportsEnvExpansion": true,
-              "supportsTildeExpansion": true,
-              "visibleWhen": {
-                "equals": "key",
-                "field": "sshAuthMethod"
-              }
-            },
-            {
-              "description": "SSH gateway password, or the passphrase for the selected key file.",
-              "fieldType": {
-                "type": "password"
-              },
-              "key": "sshPassword",
-              "label": "SSH password",
-              "required": false,
-              "supportsEnvExpansion": false,
-              "supportsTildeExpansion": false,
-              "visibleWhen": {
-                "equals": true,
-                "field": "useSshTunnel"
-              }
-            },
-            {
-              "default": "none",
-              "description": "Proxy the SSH connection is made through",
-              "fieldType": {
-                "options": [
-                  {
-                    "label": "None (direct)",
-                    "value": "none"
-                  },
-                  {
-                    "label": "SOCKS5",
-                    "value": "socks5"
-                  },
-                  {
-                    "label": "SOCKS4 / SOCKS4a",
-                    "value": "socks4"
-                  },
-                  {
-                    "label": "HTTP (CONNECT)",
-                    "value": "http"
-                  }
-                ],
-                "type": "select"
-              },
-              "helpText": "Reach the SSH host through a SOCKS or HTTP proxy, like OpenSSH's `ProxyCommand nc -X`. Only the SSH connection goes through the proxy; the SSH host's key is still checked against the SSH host. HTTP proxies must allow `CONNECT` to the SSH port. SOCKS4 has no password support.",
-              "key": "sshProxyType",
-              "label": "Proxy type",
-              "required": false,
-              "supportsEnvExpansion": false,
-              "supportsTildeExpansion": false,
-              "visibleWhen": {
-                "equals": true,
-                "field": "useSshTunnel"
-              }
-            },
-            {
-              "description": "Hostname or IP address of the proxy",
-              "fieldType": {
-                "type": "text"
-              },
-              "key": "sshProxyHost",
-              "label": "Proxy host",
-              "placeholder": "e.g. proxy.example.com",
-              "required": false,
-              "supportsEnvExpansion": true,
-              "supportsTildeExpansion": false,
-              "visibleWhen": {
-                "allOf": [
-                  {
-                    "equals": true,
-                    "field": "useSshTunnel"
-                  }
-                ],
-                "equals": "none",
-                "field": "sshProxyType",
-                "negate": true
-              }
-            },
-            {
-              "description": "Port of the proxy",
-              "fieldType": {
-                "type": "port"
-              },
-              "helpText": "Leave empty for the usual port: 1080 for SOCKS, 8080 for HTTP.",
-              "key": "sshProxyPort",
-              "label": "Proxy port",
-              "placeholder": "Blank: 1080 for SOCKS, 8080 for HTTP",
-              "required": false,
-              "supportsEnvExpansion": false,
-              "supportsTildeExpansion": false,
-              "visibleWhen": {
-                "allOf": [
-                  {
-                    "equals": true,
-                    "field": "useSshTunnel"
-                  }
-                ],
-                "equals": "none",
-                "field": "sshProxyType",
-                "negate": true
-              }
-            },
-            {
-              "description": "User name for the proxy, if it requires one",
-              "fieldType": {
-                "type": "text"
-              },
-              "key": "sshProxyUsername",
-              "label": "Proxy user",
-              "required": false,
-              "supportsEnvExpansion": true,
-              "supportsTildeExpansion": false,
-              "visibleWhen": {
-                "allOf": [
-                  {
-                    "equals": true,
-                    "field": "useSshTunnel"
-                  }
-                ],
-                "equals": "none",
-                "field": "sshProxyType",
-                "negate": true
-              }
-            },
-            {
-              "description": "Password for the proxy user",
-              "fieldType": {
-                "type": "password"
-              },
-              "helpText": "Kept in saved passwords, never in the connection file. Used for SOCKS5 and HTTP proxies.",
-              "key": "sshProxyPassword",
-              "label": "Proxy password",
-              "required": false,
-              "supportsEnvExpansion": false,
-              "supportsTildeExpansion": false,
-              "visibleWhen": {
-                "allOf": [
-                  {
-                    "equals": true,
-                    "field": "useSshTunnel"
-                  },
-                  {
-                    "equals": "socks4",
-                    "field": "sshProxyType",
-                    "negate": true
-                  }
-                ],
-                "equals": "none",
-                "field": "sshProxyType",
-                "negate": true
-              }
-            }
-          ],
-          "key": "sshTunnel",
-          "label": "SSH tunnel"
         },
         {
           "fields": [
@@ -2385,7 +2113,7 @@
           "fields": [
             {
               "default": false,
-              "description": "Move files over the connection's SSH tunnel (SFTP) or its agent. VNC itself has no portable file transfer. Not available in view-only sessions.",
+              "description": "Move files over SFTP on the connection's last jump host, or its agent. VNC itself has no portable file transfer. Not available in view-only sessions.",
               "fieldType": {
                 "type": "boolean"
               },
@@ -2426,8 +2154,9 @@
               "visibleWhen": {
                 "allOf": [
                   {
-                    "equals": false,
-                    "field": "useSshTunnel"
+                    "equals": true,
+                    "field": "proxyJump.enabled",
+                    "negate": true
                   }
                 ],
                 "equals": true,
@@ -2435,7 +2164,7 @@
               }
             },
             {
-              "description": "Files go to the SSH tunnel host, the agent host, or — for a direct connection — the linked SSH connection's host, as that host's user. If that is not the VNC desktop host, files land there, not on the desktop.",
+              "description": "Files go to the last jump host, the agent host, or — for a direct connection — the linked SSH connection's host, as that host's user. If that is not the VNC desktop host, files land there, not on the desktop.",
               "fieldType": {
                 "severity": "info",
                 "type": "notice"
@@ -2455,19 +2184,20 @@
                         "sameNameAs": "fileTransferVia.host"
                       }
                     ],
-                    "equals": false,
-                    "field": "useSshTunnel"
+                    "equals": true,
+                    "field": "proxyJump.enabled",
+                    "negate": true
                   },
                   {
                     "allOf": [
                       {
                         "equals": true,
                         "field": "host",
-                        "sameHostAs": "sshHost"
+                        "sameHostAs": "proxyJump.host"
                       }
                     ],
                     "equals": true,
-                    "field": "useSshTunnel"
+                    "field": "proxyJump.enabled"
                   }
                 ],
                 "equals": true,
@@ -2475,7 +2205,7 @@
               }
             },
             {
-              "description": "Files would go to {{sshHost}}, not to the desktop host {{host}}. The VNC host is reached through the SSH tunnel, so uploads land on the tunnel host, as its user.",
+              "description": "Files would go to {{proxyJump.host}}, not to the desktop host {{host}}. The VNC host is reached through that jump host, so uploads land there, as its user.",
               "fieldType": {
                 "severity": "warning",
                 "type": "notice"
@@ -2489,12 +2219,12 @@
                 "allOf": [
                   {
                     "equals": true,
-                    "field": "useSshTunnel"
+                    "field": "proxyJump.enabled"
                   },
                   {
                     "equals": false,
                     "field": "host",
-                    "sameHostAs": "sshHost"
+                    "sameHostAs": "proxyJump.host"
                   }
                 ],
                 "equals": true,
@@ -2515,8 +2245,9 @@
               "visibleWhen": {
                 "allOf": [
                   {
-                    "equals": false,
-                    "field": "useSshTunnel"
+                    "equals": true,
+                    "field": "proxyJump.enabled",
+                    "negate": true
                   },
                   {
                     "equals": false,
@@ -2559,17 +2290,12 @@
                 ],
                 "type": "select"
               },
-              "helpText": "Connect to the VNC server through a SOCKS or HTTP proxy, like OpenSSH's `ProxyCommand nc -X`. Used only without an SSH tunnel; with the tunnel on, set the SSH tunnel's own proxy instead. HTTP proxies must allow `CONNECT` to the VNC port. SOCKS4 has no password support.",
+              "helpText": "Connect through a SOCKS or HTTP proxy, like OpenSSH's `ProxyCommand nc -X`. With jump hosts set, only the connection to the first jump host goes through the proxy. HTTP proxies must allow `CONNECT` to the VNC port (or the first jump host's SSH port). SOCKS4 has no password support.",
               "key": "proxyType",
               "label": "Proxy type",
               "required": false,
               "supportsEnvExpansion": false,
-              "supportsTildeExpansion": false,
-              "visibleWhen": {
-                "equals": true,
-                "field": "useSshTunnel",
-                "negate": true
-              }
+              "supportsTildeExpansion": false
             },
             {
               "description": "Hostname or IP address of the proxy",
@@ -2583,13 +2309,6 @@
               "supportsEnvExpansion": true,
               "supportsTildeExpansion": false,
               "visibleWhen": {
-                "allOf": [
-                  {
-                    "equals": true,
-                    "field": "useSshTunnel",
-                    "negate": true
-                  }
-                ],
                 "equals": "none",
                 "field": "proxyType",
                 "negate": true
@@ -2608,13 +2327,6 @@
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false,
               "visibleWhen": {
-                "allOf": [
-                  {
-                    "equals": true,
-                    "field": "useSshTunnel",
-                    "negate": true
-                  }
-                ],
                 "equals": "none",
                 "field": "proxyType",
                 "negate": true
@@ -2631,13 +2343,6 @@
               "supportsEnvExpansion": true,
               "supportsTildeExpansion": false,
               "visibleWhen": {
-                "allOf": [
-                  {
-                    "equals": true,
-                    "field": "useSshTunnel",
-                    "negate": true
-                  }
-                ],
                 "equals": "none",
                 "field": "proxyType",
                 "negate": true
@@ -2656,11 +2361,6 @@
               "supportsTildeExpansion": false,
               "visibleWhen": {
                 "allOf": [
-                  {
-                    "equals": true,
-                    "field": "useSshTunnel",
-                    "negate": true
-                  },
                   {
                     "equals": "socks4",
                     "field": "proxyType",
@@ -2717,282 +2417,10 @@
               "required": true,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false
-            },
-            {
-              "description": "With the SSH tunnel on, Host and Port are the RDP server as seen from the SSH server: 127.0.0.1 means the SSH server itself.",
-              "fieldType": {
-                "severity": "info",
-                "type": "notice"
-              },
-              "key": "sshTunnelTargetNotice",
-              "label": "",
-              "required": false,
-              "supportsEnvExpansion": false,
-              "supportsTildeExpansion": false,
-              "visibleWhen": {
-                "equals": true,
-                "field": "useSshTunnel"
-              }
             }
           ],
           "key": "connection",
           "label": "Connection"
-        },
-        {
-          "fields": [
-            {
-              "default": false,
-              "description": "Reach the RDP server through an SSH tunnel (SSH local forward).",
-              "fieldType": {
-                "type": "boolean"
-              },
-              "key": "useSshTunnel",
-              "label": "Use SSH tunnel",
-              "required": false,
-              "supportsEnvExpansion": false,
-              "supportsTildeExpansion": false
-            },
-            {
-              "fieldType": {
-                "type": "text"
-              },
-              "key": "sshHost",
-              "label": "SSH host",
-              "placeholder": "e.g. bastion.example.com",
-              "required": true,
-              "supportsEnvExpansion": true,
-              "supportsTildeExpansion": false,
-              "visibleWhen": {
-                "equals": true,
-                "field": "useSshTunnel"
-              }
-            },
-            {
-              "default": 22,
-              "fieldType": {
-                "type": "port"
-              },
-              "key": "sshPort",
-              "label": "SSH port",
-              "required": false,
-              "supportsEnvExpansion": false,
-              "supportsTildeExpansion": false,
-              "visibleWhen": {
-                "equals": true,
-                "field": "useSshTunnel"
-              }
-            },
-            {
-              "fieldType": {
-                "type": "text"
-              },
-              "key": "sshUsername",
-              "label": "SSH username",
-              "required": false,
-              "supportsEnvExpansion": true,
-              "supportsTildeExpansion": false,
-              "visibleWhen": {
-                "equals": true,
-                "field": "useSshTunnel"
-              }
-            },
-            {
-              "default": "password",
-              "description": "How to authenticate to the SSH gateway: a password, a private key file, or the local ssh-agent.",
-              "fieldType": {
-                "options": [
-                  {
-                    "label": "Password",
-                    "value": "password"
-                  },
-                  {
-                    "label": "Key file",
-                    "value": "key"
-                  },
-                  {
-                    "label": "SSH agent",
-                    "value": "agent"
-                  }
-                ],
-                "type": "select"
-              },
-              "key": "sshAuthMethod",
-              "label": "SSH auth method",
-              "required": false,
-              "supportsEnvExpansion": false,
-              "supportsTildeExpansion": false,
-              "visibleWhen": {
-                "equals": true,
-                "field": "useSshTunnel"
-              }
-            },
-            {
-              "description": "Private key used to authenticate the SSH tunnel.",
-              "fieldType": {
-                "kind": "file",
-                "type": "filePath"
-              },
-              "key": "sshKeyPath",
-              "label": "SSH key path",
-              "placeholder": "e.g. ~/.ssh/id_ed25519",
-              "required": false,
-              "supportsEnvExpansion": true,
-              "supportsTildeExpansion": true,
-              "visibleWhen": {
-                "equals": "key",
-                "field": "sshAuthMethod"
-              }
-            },
-            {
-              "description": "SSH gateway password, or the passphrase for the selected key file.",
-              "fieldType": {
-                "type": "password"
-              },
-              "key": "sshPassword",
-              "label": "SSH password",
-              "required": false,
-              "supportsEnvExpansion": false,
-              "supportsTildeExpansion": false,
-              "visibleWhen": {
-                "equals": true,
-                "field": "useSshTunnel"
-              }
-            },
-            {
-              "default": "none",
-              "description": "Proxy the SSH connection is made through",
-              "fieldType": {
-                "options": [
-                  {
-                    "label": "None (direct)",
-                    "value": "none"
-                  },
-                  {
-                    "label": "SOCKS5",
-                    "value": "socks5"
-                  },
-                  {
-                    "label": "SOCKS4 / SOCKS4a",
-                    "value": "socks4"
-                  },
-                  {
-                    "label": "HTTP (CONNECT)",
-                    "value": "http"
-                  }
-                ],
-                "type": "select"
-              },
-              "helpText": "Reach the SSH host through a SOCKS or HTTP proxy, like OpenSSH's `ProxyCommand nc -X`. Only the SSH connection goes through the proxy; the SSH host's key is still checked against the SSH host. HTTP proxies must allow `CONNECT` to the SSH port. SOCKS4 has no password support.",
-              "key": "sshProxyType",
-              "label": "Proxy type",
-              "required": false,
-              "supportsEnvExpansion": false,
-              "supportsTildeExpansion": false,
-              "visibleWhen": {
-                "equals": true,
-                "field": "useSshTunnel"
-              }
-            },
-            {
-              "description": "Hostname or IP address of the proxy",
-              "fieldType": {
-                "type": "text"
-              },
-              "key": "sshProxyHost",
-              "label": "Proxy host",
-              "placeholder": "e.g. proxy.example.com",
-              "required": false,
-              "supportsEnvExpansion": true,
-              "supportsTildeExpansion": false,
-              "visibleWhen": {
-                "allOf": [
-                  {
-                    "equals": true,
-                    "field": "useSshTunnel"
-                  }
-                ],
-                "equals": "none",
-                "field": "sshProxyType",
-                "negate": true
-              }
-            },
-            {
-              "description": "Port of the proxy",
-              "fieldType": {
-                "type": "port"
-              },
-              "helpText": "Leave empty for the usual port: 1080 for SOCKS, 8080 for HTTP.",
-              "key": "sshProxyPort",
-              "label": "Proxy port",
-              "placeholder": "Blank: 1080 for SOCKS, 8080 for HTTP",
-              "required": false,
-              "supportsEnvExpansion": false,
-              "supportsTildeExpansion": false,
-              "visibleWhen": {
-                "allOf": [
-                  {
-                    "equals": true,
-                    "field": "useSshTunnel"
-                  }
-                ],
-                "equals": "none",
-                "field": "sshProxyType",
-                "negate": true
-              }
-            },
-            {
-              "description": "User name for the proxy, if it requires one",
-              "fieldType": {
-                "type": "text"
-              },
-              "key": "sshProxyUsername",
-              "label": "Proxy user",
-              "required": false,
-              "supportsEnvExpansion": true,
-              "supportsTildeExpansion": false,
-              "visibleWhen": {
-                "allOf": [
-                  {
-                    "equals": true,
-                    "field": "useSshTunnel"
-                  }
-                ],
-                "equals": "none",
-                "field": "sshProxyType",
-                "negate": true
-              }
-            },
-            {
-              "description": "Password for the proxy user",
-              "fieldType": {
-                "type": "password"
-              },
-              "helpText": "Kept in saved passwords, never in the connection file. Used for SOCKS5 and HTTP proxies.",
-              "key": "sshProxyPassword",
-              "label": "Proxy password",
-              "required": false,
-              "supportsEnvExpansion": false,
-              "supportsTildeExpansion": false,
-              "visibleWhen": {
-                "allOf": [
-                  {
-                    "equals": true,
-                    "field": "useSshTunnel"
-                  },
-                  {
-                    "equals": "socks4",
-                    "field": "sshProxyType",
-                    "negate": true
-                  }
-                ],
-                "equals": "none",
-                "field": "sshProxyType",
-                "negate": true
-              }
-            }
-          ],
-          "key": "sshTunnel",
-          "label": "SSH tunnel"
         },
         {
           "fields": [
@@ -3420,17 +2848,12 @@
                 ],
                 "type": "select"
               },
-              "helpText": "Connect to the RDP server through a SOCKS or HTTP proxy, like OpenSSH's `ProxyCommand nc -X`. Used only without an SSH tunnel; with the tunnel on, set the SSH tunnel's own proxy instead. HTTP proxies must allow `CONNECT` to the RDP port. SOCKS4 has no password support.",
+              "helpText": "Connect through a SOCKS or HTTP proxy, like OpenSSH's `ProxyCommand nc -X`. With jump hosts set, only the connection to the first jump host goes through the proxy. HTTP proxies must allow `CONNECT` to the RDP port (or the first jump host's SSH port). SOCKS4 has no password support.",
               "key": "proxyType",
               "label": "Proxy type",
               "required": false,
               "supportsEnvExpansion": false,
-              "supportsTildeExpansion": false,
-              "visibleWhen": {
-                "equals": true,
-                "field": "useSshTunnel",
-                "negate": true
-              }
+              "supportsTildeExpansion": false
             },
             {
               "description": "Hostname or IP address of the proxy",
@@ -3444,13 +2867,6 @@
               "supportsEnvExpansion": true,
               "supportsTildeExpansion": false,
               "visibleWhen": {
-                "allOf": [
-                  {
-                    "equals": true,
-                    "field": "useSshTunnel",
-                    "negate": true
-                  }
-                ],
                 "equals": "none",
                 "field": "proxyType",
                 "negate": true
@@ -3469,13 +2885,6 @@
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false,
               "visibleWhen": {
-                "allOf": [
-                  {
-                    "equals": true,
-                    "field": "useSshTunnel",
-                    "negate": true
-                  }
-                ],
                 "equals": "none",
                 "field": "proxyType",
                 "negate": true
@@ -3492,13 +2901,6 @@
               "supportsEnvExpansion": true,
               "supportsTildeExpansion": false,
               "visibleWhen": {
-                "allOf": [
-                  {
-                    "equals": true,
-                    "field": "useSshTunnel",
-                    "negate": true
-                  }
-                ],
                 "equals": "none",
                 "field": "proxyType",
                 "negate": true
@@ -3517,11 +2919,6 @@
               "supportsTildeExpansion": false,
               "visibleWhen": {
                 "allOf": [
-                  {
-                    "equals": true,
-                    "field": "useSshTunnel",
-                    "negate": true
-                  },
                   {
                     "equals": "socks4",
                     "field": "proxyType",

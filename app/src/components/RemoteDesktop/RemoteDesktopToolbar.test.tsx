@@ -326,18 +326,18 @@ describe("RemoteDesktopToolbar", () => {
 
     it("is unavailable with the reason as tooltip when there is no route", () => {
       const onToggleFiles = vi.fn();
-      render({ filesButton: "disabled", filesTitle: "Enable the SSH tunnel", onToggleFiles });
+      render({ filesButton: "disabled", filesTitle: "Add a jump host", onToggleFiles });
       const btn = query("remote-desktop-files-btn") as HTMLButtonElement;
       // aria-disabled, not disabled: it stays keyboard-reachable (#7622).
       expect(btn.disabled).toBe(false);
       expect(btn.getAttribute("aria-disabled")).toBe("true");
       // The reason is its description and the tooltip its own focus opens.
       expect(btn.getAttribute("aria-label")).toBe("Files");
-      expect(btn.getAttribute("aria-description")).toBe("Enable the SSH tunnel");
+      expect(btn.getAttribute("aria-description")).toBe("Add a jump host");
       act(() => btn.focus());
       expect(document.activeElement).toBe(btn);
       expect(document.querySelector(".ui-tooltip__content")?.textContent).toContain(
-        "Enable the SSH tunnel"
+        "Add a jump host"
       );
       act(() => btn.click());
       expect(onToggleFiles).not.toHaveBeenCalled();

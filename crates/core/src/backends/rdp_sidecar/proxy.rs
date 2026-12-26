@@ -19,13 +19,15 @@ use crate::connection::graphical_ssh_tunnel::SshTunnelSettings;
 use crate::connection::proxy_settings::{parse_proxy_with_keys, DIRECT_PROXY_KEYS};
 
 /// The direct connection's proxy from the **Proxy** group's rows; `None` for
-/// no proxy, or with the SSH tunnel on — the tunnel's own proxy rows then reach
-/// its SSH hop, and the RDP server is reached through the tunnel.
+/// no proxy, or through SSH — the proxy then dials the first jump host (or the
+/// old tunnel's own proxy rows its SSH hop, see
+/// [`SshTunnelSettings::ssh_config`]), and the RDP server is reached through
+/// the forward.
 pub(super) fn direct_proxy(
     settings: &serde_json::Value,
     tunnel: &SshTunnelSettings,
 ) -> Option<SshProxyConfig> {
-    if tunnel.use_ssh_tunnel {
+    if tunnel.is_enabled() {
         return None;
     }
     parse_proxy_with_keys(settings, &DIRECT_PROXY_KEYS)

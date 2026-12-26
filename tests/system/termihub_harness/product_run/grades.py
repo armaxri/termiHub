@@ -268,7 +268,7 @@ def connection_editor_layout_problems(m: dict) -> list[str]:
       Cancel and every button sits on one row.
     - ``fields``: ``{key: rect}`` of a remote-desktop editor's shown fields.
       Save credentials only shows with a password field; the password follows the
-      username directly; the SSH tunnel toggle sits after Port, before Username.
+      username directly; the Jump host section follows the sign-in fields (#9101).
     - ``terminal_page`` with ``terminal``: whether the editor offers a Terminal
       page, and whether the type has a terminal. A terminal-less type has none.
     """
@@ -308,7 +308,8 @@ def _footer_layout_problems(buttons: "list[dict]") -> list[str]:
 
 
 def _remote_desktop_order_problems(fields: dict) -> list[str]:
-    """Password beside Username; Save credentials only with a password; tunnel after Port."""
+    """Password beside Username; Save credentials only with a password; the
+    Jump host section after the sign-in fields, where SSH has it (#9101)."""
     if not fields:
         return []
     problems: list[str] = []
@@ -316,14 +317,17 @@ def _remote_desktop_order_problems(fields: dict) -> list[str]:
     if "savePassword" in y and "password" not in y:
         problems.append("Save credentials shows without a password field")
     if "username" in y and "password" in y:
-        between = [k for k, v in y.items() if y["username"] < v < y["password"]]
+        between = [
+            k for k, v in y.items() if k != "jumpHost" and y["username"] < v < y["password"]
+        ]
         if y["password"] <= y["username"] or between:
             problems.append(f"Password does not follow Username directly (between: {between})")
-    if "useSshTunnel" in y:
-        if "port" in y and y["useSshTunnel"] <= y["port"]:
-            problems.append("the SSH tunnel toggle is above Port")
-        if "username" in y and y["useSshTunnel"] >= y["username"]:
-            problems.append("the SSH tunnel toggle is below Username, far from Host / Port")
+    if "jumpHost" in y:
+        if "port" in y and y["jumpHost"] <= y["port"]:
+            problems.append("the Jump host section is above Port")
+        sign_in = [y[k] for k in ("username", "password") if k in y]
+        if sign_in and y["jumpHost"] <= max(sign_in):
+            problems.append("the Jump host section is above the sign-in fields, unlike SSH")
     return problems
 
 

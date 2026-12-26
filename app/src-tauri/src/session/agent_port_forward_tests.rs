@@ -121,7 +121,15 @@ fn unroutable_settings_are_rejected_with_a_reason() {
         &json!({ "agentId": "a", "host": "h", "useSshTunnel": true }),
     )
     .unwrap_err();
-    assert!(err.contains("SSH tunnel"), "{err}");
+    assert!(err.contains("Jump hosts"), "{err}");
+    // #9101: the shared jump-host chain is refused the same way.
+    let err = agent_route(
+        "rdp",
+        &json!({ "agentId": "a", "host": "h",
+                 "proxyJump": [{ "host": "b", "username": "u", "authMethod": "agent" }] }),
+    )
+    .unwrap_err();
+    assert!(err.contains("Jump hosts"), "{err}");
     // A direct VNC proxy (#4897) would dial the loopback forward through it.
     let err = agent_route(
         "vnc",
@@ -141,7 +149,15 @@ fn unroutable_settings_are_rejected_with_a_reason() {
         &json!({ "agentId": "a", "host": "h", "useSshTunnel": true }),
     )
     .unwrap_err();
-    assert!(err.contains("SSH tunnel"), "{err}");
+    assert!(err.contains("Jump hosts"), "{err}");
+    // #9101: the shared jump-host chain is refused the same way.
+    let err = agent_route(
+        "rdp",
+        &json!({ "agentId": "a", "host": "h",
+                 "proxyJump": [{ "host": "b", "username": "u", "authMethod": "agent" }] }),
+    )
+    .unwrap_err();
+    assert!(err.contains("Jump hosts"), "{err}");
     // Nor can RDP's direct proxy (#4899).
     let err = agent_route(
         "rdp",

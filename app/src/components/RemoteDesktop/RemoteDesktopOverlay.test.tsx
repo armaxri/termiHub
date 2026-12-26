@@ -114,10 +114,10 @@ describe("RemoteDesktopOverlay", () => {
     expect(el?.textContent).toContain("Establishing connection");
   });
 
-  it("names the SSH tunnel step and gateway while a tunnelled session connects (#5626)", () => {
+  it("names the jump-host step and gateway while a routed session connects (#5626, #9101)", () => {
     render("connecting", { via: "arne@bastion" });
     const el = query("remote-desktop-overlay-connecting");
-    expect(el?.textContent).toContain("SSH tunnel");
+    expect(el?.textContent).toContain("Jump host");
     expect(el?.textContent).toContain("via SSH arne@bastion");
     expect(el?.textContent).toContain("First frame");
   });

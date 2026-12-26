@@ -1,13 +1,15 @@
 //! Optional SSH-tunnel transport for the graphical backends (VNC, RDP #4865).
 //!
-//! When the connection editor's **SSH Tunnel** group is enabled, the server is
-//! reached through an SSH local forward rather than a direct TCP connection —
-//! the same thing `ssh -L` does. Rather than hand-roll forwarding, this reuses
-//! the existing SSH backend ([`connect_and_authenticate`]) to establish an
-//! authenticated session — host-key verification included, through the same
-//! known-hosts trust flow every SSH connection uses — then opens a
-//! `direct-tcpip` channel to the target and pumps bytes between that channel
-//! and a loopback [`TcpListener`].
+//! When the connection has jump hosts (the shared Jump host section, #9101) —
+//! or, saved before that, the old one-hop SSH tunnel on — the server is
+//! reached through an SSH local forward rather than a direct TCP connection,
+//! the same thing `ssh -J … -L` does. Rather than hand-roll forwarding, this
+//! reuses the existing SSH backend ([`connect_target`], which walks the outer
+//! jump hosts through the pooled gateway exactly as an SSH connection does) to
+//! establish an authenticated session on the innermost hop — host-key
+//! verification included, through the same known-hosts trust flow every SSH
+//! connection uses — then opens a `direct-tcpip` channel to the target and
+//! pumps bytes between that channel and a loopback [`TcpListener`].
 //!
 //! Why a loopback listener instead of handing the channel stream straight to
 //! the protocol client: `vnc::VncConnector` requires its transport to be
@@ -23,8 +25,8 @@ use tokio::net::TcpListener;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, warn};
 
-use crate::backends::ssh::auth::connect_and_authenticate;
 use crate::backends::ssh::handler::SshSession;
+use crate::backends::ssh::jump_host::{connect_target, GatewayHold};
 use crate::config::SshConfig;
 use crate::errors::SessionError;
 
@@ -43,6 +45,9 @@ pub struct SshTunnel {
     pub local_port: u16,
     /// The tunnel's authenticated SSH session (host key already verified).
     session: Arc<SshSession>,
+    /// The pooled gateway the session rides when it is reached through outer
+    /// jump hosts; dropping it would close the session's transport.
+    _gateway: Option<GatewayHold>,
     cancel: CancellationToken,
 }
 
@@ -56,8 +61,9 @@ impl std::fmt::Debug for SshTunnel {
 }
 
 impl SshTunnel {
-    /// Establish an SSH tunnel through the gateway in `ssh_config` to
-    /// `<target_host>:<target_port>` (as seen from the gateway), returning the
+    /// Establish an SSH tunnel through the SSH server in `ssh_config` — reached
+    /// through its own [`SshConfig::proxy_jump`] hops, if any — to
+    /// `<target_host>:<target_port>` (as seen from that server), returning the
     /// loopback endpoint to connect the protocol client to.
     ///
     /// The SSH session and a single-connection forwarder run on a background
@@ -69,15 +75,25 @@ impl SshTunnel {
     ) -> Result<Self, SessionError> {
         if ssh_config.host.trim().is_empty() {
             return Err(SessionError::InvalidConfig(
-                "SSH tunnel enabled but no SSH host configured".to_string(),
+                "Jump host has no host configured".to_string(),
             ));
         }
+        if let Some(i) = ssh_config
+            .proxy_jump
+            .iter()
+            .position(|hop| hop.host.trim().is_empty())
+        {
+            return Err(SessionError::InvalidConfig(format!(
+                "Jump host {} has no host configured",
+                i + 1
+            )));
+        }
 
-        // Authenticate the SSH gateway first, so an SSH failure (including a
+        // Authenticate the SSH server first, so an SSH failure (including a
         // rejected or unconfirmed host key) surfaces before we bind anything.
-        let (session, _registry) = connect_and_authenticate(ssh_config)
+        let (session, _registry, gateway) = connect_target(ssh_config, None)
             .await
-            .map_err(|e| SessionError::SpawnFailed(format!("SSH tunnel connect failed: {e}")))?;
+            .map_err(|e| SessionError::SpawnFailed(format!("Jump host connect failed: {e}")))?;
         let session = Arc::new(session);
 
         // Bind an ephemeral loopback port for the protocol client to dial.
@@ -103,6 +119,7 @@ impl SshTunnel {
         Ok(Self {
             local_port,
             session,
+            _gateway: gateway,
             cancel,
         })
     }

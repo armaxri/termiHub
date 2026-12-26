@@ -104,7 +104,7 @@ describe("RemoteDesktopFiles popover (#4192, #4193)", () => {
     render(READY);
     const route = query("remote-desktop-files-route")?.textContent ?? "";
     expect(route).toContain("/home/arne/Desktop on tiger-box");
-    expect(route).toContain("SFTP via SSH tunnel (arne@tiger-box, host key verified)");
+    expect(route).toContain("SFTP via jump host (arne@tiger-box, host key verified)");
   });
 
   it("states that name clashes keep both files (#8479)", () => {
@@ -220,7 +220,7 @@ describe("RemoteDesktopFiles popover (#4192, #4193)", () => {
     render({ status: "unavailable", reason: "noRoute" });
     expect((query("remote-desktop-files-upload") as HTMLButtonElement).disabled).toBe(true);
     expect((query("remote-desktop-files-upload-folder") as HTMLButtonElement).disabled).toBe(true);
-    expect(query("remote-desktop-files-route")?.textContent).toContain("Enable the SSH tunnel");
+    expect(query("remote-desktop-files-route")?.textContent).toContain("Add a jump host");
   });
 
   it("shows a degraded route's message with a retry", () => {

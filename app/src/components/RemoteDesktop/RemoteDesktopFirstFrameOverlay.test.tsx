@@ -95,7 +95,7 @@ describe("RemoteDesktopFirstFrameOverlay", () => {
   it("names the SSH gateway of a tunnelled session", () => {
     render(false, { via: "arne@bastion" });
     const overlay = q("remote-desktop-overlay-first-frame");
-    expect(overlay?.textContent).toContain("SSH tunnel");
+    expect(overlay?.textContent).toContain("Jump host");
     expect(overlay?.textContent).toContain("via SSH arne@bastion");
   });
 

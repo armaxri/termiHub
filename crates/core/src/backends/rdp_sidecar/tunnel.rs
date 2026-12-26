@@ -68,7 +68,7 @@ pub(super) fn tunnel_settings(
     settings: &serde_json::Value,
 ) -> Result<SshTunnelSettings, SessionError> {
     SshTunnelSettings::from_settings(settings)
-        .map_err(|e| SessionError::InvalidConfig(format!("Invalid RDP SSH tunnel settings: {e}")))
+        .map_err(|e| SessionError::InvalidConfig(format!("Invalid RDP jump host settings: {e}")))
 }
 
 /// Point the sidecar at the loopback end of a forward on `local_port`: the
@@ -92,7 +92,7 @@ pub(super) async fn open(
     proxy: Option<&SshProxyConfig>,
     cfg: &mut RdpConfig,
 ) -> Result<Option<RdpForward>, SessionError> {
-    if tunnel.use_ssh_tunnel {
+    if tunnel.is_enabled() {
         return open_enabled(tunnel, cfg)
             .await
             .map(|t| Some(RdpForward::Ssh(t)));
@@ -148,7 +148,7 @@ async fn open_enabled(
     _cfg: &mut RdpConfig,
 ) -> Result<RdpTunnel, SessionError> {
     Err(SessionError::InvalidConfig(
-        "SSH tunnels are not available in this build".to_string(),
+        "Jump hosts are not available in this build".to_string(),
     ))
 }
 

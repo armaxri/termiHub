@@ -39,7 +39,7 @@ function account(channel: FileSideChannel): string {
 }
 
 /**
- * The carrier line of the drop overlay: "via SFTP over the SSH tunnel
+ * The carrier line of the drop overlay: "via SFTP on the jump host
  * (arne@tiger-box)", "via SFTP over the linked SSH connection Tiger
  * (arne@tiger-box)" (#4194) or "via the termiHub agent on lab-pi".
  */
@@ -47,24 +47,24 @@ export function routeVia(channel: FileSideChannel): string {
   if (channel.kind === "agent") return `via the termiHub agent on ${channel.host}`;
   return channel.linkedConnection
     ? `via SFTP over the linked SSH connection ${channel.linkedConnection} (${account(channel)})`
-    : `via SFTP over the SSH tunnel (${account(channel)})`;
+    : `via SFTP on the jump host (${account(channel)})`;
 }
 
 /**
  * The carrier half of the popover's route line, the trust statement:
- * "SFTP via SSH tunnel (host key verified)", "SFTP via the linked SSH
+ * "SFTP via jump host (host key verified)", "SFTP via the linked SSH
  * connection Tiger (…, host key verified)" or "termiHub agent".
  */
 export function routeCarrier(channel: FileSideChannel): string {
   if (channel.kind === "agent") return `termiHub agent (${account(channel)})`;
   return channel.linkedConnection
     ? `SFTP via the linked SSH connection ${channel.linkedConnection} (${account(channel)}, host key verified)`
-    : `SFTP via SSH tunnel (${account(channel)}, host key verified)`;
+    : `SFTP via jump host (${account(channel)}, host key verified)`;
 }
 
 /**
  * The File Browser header's route line for a side channel (#4193):
- * "arne@tiger-box · SFTP via SSH tunnel", "arne@tiger-box · SFTP via the
+ * "arne@tiger-box · SFTP via jump host", "arne@tiger-box · SFTP via the
  * linked SSH connection Tiger" (#4194) or "pi@lab-pi · termiHub agent".
  */
 export function browseRoute(channel: FileSideChannel): string {
@@ -73,7 +73,7 @@ export function browseRoute(channel: FileSideChannel): string {
       ? "termiHub agent"
       : channel.linkedConnection
         ? `SFTP via the linked SSH connection ${channel.linkedConnection}`
-        : "SFTP via SSH tunnel";
+        : "SFTP via jump host";
   return `${account(channel)} · ${carrier}`;
 }
 
@@ -101,7 +101,7 @@ export function unavailableCopy(reason: FileChannelUnavailable): UnavailableCopy
     default:
       return {
         title,
-        hint: "VNC has no portable file transfer. Enable the SSH tunnel (or host this connection under an agent), or link a saved SSH connection under File transfer in the connection settings.",
+        hint: "VNC has no portable file transfer. Add a jump host (or host this connection under an agent), or link a saved SSH connection under File transfer in the connection settings.",
       };
   }
 }

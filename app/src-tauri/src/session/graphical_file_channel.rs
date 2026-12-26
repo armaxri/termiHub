@@ -83,8 +83,8 @@ impl FileChannelContext {
     /// Read the policy (`fileTransfer`, `viewOnly`), the default folder
     /// (`fileTransferDir`) and the linked SSH connection (`fileTransferVia`)
     /// from `settings`; `agent` is the session's agent route. The link is kept
-    /// only for a direct connection — neither agent-hosted nor SSH-tunnelled —
-    /// so a stale link never stands in for a tunnel that is down.
+    /// only for a direct connection — neither agent-hosted nor through jump
+    /// hosts — so a stale link never stands in for a route that is down.
     pub(crate) fn new(settings: &Value, agent: Option<AgentFileRoute>) -> Self {
         let text = |key: &str| {
             settings
@@ -94,7 +94,17 @@ impl FileChannelContext {
                 .filter(|v| !v.is_empty())
                 .map(str::to_string)
         };
-        let tunnelled = settings.get("useSshTunnel").and_then(Value::as_bool) == Some(true);
+        // Jump hosts (#9101), or the old one-hop tunnel of a connection saved
+        // before them.
+        let has_hops = |key: &str| {
+            settings
+                .get(key)
+                .and_then(Value::as_array)
+                .is_some_and(|hops| !hops.is_empty())
+        };
+        let tunnelled = has_hops("proxyJump")
+            || has_hops("jumpHosts")
+            || settings.get("useSshTunnel").and_then(Value::as_bool) == Some(true);
         let linked = match (&agent, tunnelled, text(FILE_TRANSFER_VIA_KEY)) {
             (None, false, Some(connection_id)) => Some(LinkedFileRoute {
                 connection_id,

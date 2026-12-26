@@ -25,13 +25,14 @@ graph LR
         GM --> RDPA
     end
     RDPA <-->|"framed IPC on stdio"| SIDE["termihub-rdp-helper<br/>(IronRDP)"]
-    VNC -->|"RFB (direct, proxied<br/>or over an SSH tunnel)"| VS[VNC server]
+    VNC -->|"RFB (direct, proxied<br/>or through jump hosts)"| VS[VNC server]
     SIDE -->|RDP| RS[RDP server]
 ```
 
 - **VNC** (`crates/core/src/backends/vnc/`) is built on the in-tree `crates/vendor/vnc-rs` fork (VeNCrypt over
   rustls, bounded cut-text, hostile-server hardening; see [Supply chain](../supply-chain.md)). It
-  can connect directly, through a proxy, or through an SSH tunnel.
+  can connect directly, through a proxy, or through jump hosts (the SSH connection's shared
+  `proxyJump` route, `crates/core/src/connection/graphical_ssh_tunnel.rs`).
 - **RDP** runs in a separate process, `termihub-rdp-helper` (`crates/rdp-sidecar/`), spawned per session.
   IronRDP's CredSSP crypto and russh pin incompatible RustCrypto pre-releases, so IronRDP lives in
   a crate outside the workspace with its own `Cargo.lock`; core keeps only the adapter
@@ -58,7 +59,7 @@ Everything the user sees or touches is built once for both protocols; only the w
 per backend.
 
 - **One tab type**, `remote-desktop`, with one canvas, one floating toolbar, one set of connect and
-  reconnect overlays and one schema-driven editor. Connect stages are SSH tunnel (tunnelled
+  reconnect overlays and one schema-driven editor. Connect stages are Jump host (routed
   sessions only) · Connect · Authenticate · First frame (`graphicalStages.ts`).
 - **Frame bounds.** `FrameUpdate::sanitize` (`crates/core/src/connection/graphical.rs`) caps every
   framebuffer side at 8192 pixels (`MAX_FRAMEBUFFER_DIMENSION`, at most 256 MiB RGBA) for every
@@ -90,7 +91,7 @@ RFB has no usable file transfer, so VNC moves files over the carrier its connect
 - **Route**, resolved on every call against the session's current backend (so a reconnect
   re-resolves it), in this order:
   1. **Agent**: the hosting agent's host-level `connection.files.*` service.
-  2. **SSH tunnel**: SFTP on the tunnel's own SSH session; no second login.
+  2. **Jump host**: SFTP on the SSH session to the last jump host; no second login.
   3. **Linked SSH connection** (`fileTransferVia`, direct connections only): the session opens that
      saved SSH connection's own SSH session, with its stored secret, jump hosts and host-key trust
      (`graphical_linked_ssh.rs`), keeps it for the graphical session and drops it when the link no

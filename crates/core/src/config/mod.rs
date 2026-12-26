@@ -476,7 +476,7 @@ impl Default for DockerConfig {
 /// The TypeScript DTO is generated from this struct via ts-rs.
 /// The `skip_serializing_if` fields are absent (not `null`) on the wire, so they
 /// are emitted as optional `field?: T`.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
 #[serde(rename_all = "camelCase")]

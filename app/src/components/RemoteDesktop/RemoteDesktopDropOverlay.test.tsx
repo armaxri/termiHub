@@ -42,12 +42,12 @@ describe("RemoteDesktopDropOverlay (#4192)", () => {
     container.remove();
   });
 
-  it("names folder, host and the SSH tunnel carrier", () => {
+  it("names folder, host and the jump-host carrier", () => {
     const overlay = render(sshReady);
     expect(overlay.dataset.state).toBe("ready");
     expect(overlay.textContent).toContain("Drop to upload 2 files");
     expect(overlay.textContent).toContain("to /home/arne/Desktop on tiger-box");
-    expect(overlay.textContent).toContain("via SFTP over the SSH tunnel (arne@tiger-box)");
+    expect(overlay.textContent).toContain("via SFTP on the jump host (arne@tiger-box)");
     expect(overlay.classList.contains("rd-drop--off")).toBe(false);
   });
 
@@ -77,7 +77,7 @@ describe("RemoteDesktopDropOverlay (#4192)", () => {
   });
 
   it.each([
-    ["noRoute", "Enable the SSH tunnel"],
+    ["noRoute", "Add a jump host"],
     ["disabled", "Turn on File transfer"],
     ["viewOnly", "View-only session"],
   ] as const)("explains the %s state and how to enable it", (reason, hint) => {

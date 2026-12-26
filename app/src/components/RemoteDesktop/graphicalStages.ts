@@ -1,16 +1,16 @@
 import type { ConnectStage } from "@/components/ui/ConnectProgress";
 import type { ConnectionConfig } from "@/types/terminal";
-import { readConfigBoolean, readConfigString } from "@/utils/connectionConfigFields";
+import { routeVia } from "@/utils/sshRoute";
 
 /**
- * A step of a graphical (VNC / RDP) connect (#5068, #5626): the SSH tunnel
- * (tunnelled sessions only), the protocol handshake, authentication, and the
+ * A step of a graphical (VNC / RDP) connect (#5068, #5626): the jump hosts
+ * (#9101, routed sessions only), the protocol handshake, authentication, and the
  * first painted frame.
  */
 export type GraphicalStep = "tunnel" | "connect" | "authenticate" | "firstFrame";
 
 const LABELS: Record<GraphicalStep, string> = {
-  tunnel: "SSH tunnel",
+  tunnel: "Jump host",
   connect: "Connect",
   authenticate: "Authenticate",
   firstFrame: "First frame",
@@ -19,7 +19,7 @@ const LABELS: Record<GraphicalStep, string> = {
 /**
  * The stepper for a graphical connect with `at` reached: earlier steps are
  * done, `at` is active (or failed when `failed`), later ones pending. A
- * tunnelled session goes through the SSH tunnel first.
+ * routed session goes through its jump hosts first.
  */
 export function graphicalStages(
   at: GraphicalStep,
@@ -39,13 +39,13 @@ export function graphicalStages(
 }
 
 /**
- * The SSH gateway a graphical connection tunnels through, as `user@host` (or
- * just `host` without a username), or `null` for a direct connection (#5626).
+ * The jump host a graphical connection is routed through — the innermost one,
+ * as `user@host` (or just `host`, or a saved connection's id) — or `null` for
+ * a direct connection (#5626, #9101).
  */
 export function sshTunnelVia(config: ConnectionConfig | undefined | null): string | null {
-  if (readConfigBoolean(config, "useSshTunnel") !== true) return null;
-  const host = readConfigString(config, "sshHost")?.trim();
-  if (!host) return null;
-  const user = readConfigString(config, "sshUsername")?.trim();
-  return user ? `${user}@${host}` : host;
+  const settings = config?.config;
+  return settings && typeof settings === "object"
+    ? routeVia(settings as Record<string, unknown>)
+    : null;
 }
