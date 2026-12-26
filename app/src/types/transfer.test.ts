@@ -376,3 +376,32 @@ describe("summarizeQueueThroughput", () => {
     expect(t.etaSeconds).toBeNull();
   });
 });
+
+describe("transferEntryFromProgress typed cause (#9130)", () => {
+  it("carries the code and side onto a failed row", () => {
+    const row = transferEntryFromProgress(
+      progress({
+        phase: "error",
+        state: "failed",
+        message: "SSH error: transfer write failed: Failure",
+        code: "disk_full",
+        side: "remote",
+      }),
+      undefined,
+      1000
+    );
+    expect(row.error).toBe("SSH error: transfer write failed: Failure");
+    expect(row.errorCode).toBe("disk_full");
+    expect(row.errorSide).toBe("remote");
+  });
+
+  it("drops the cause once the row moves on", () => {
+    const row = transferEntryFromProgress(
+      progress({ state: "active", message: "retrying", code: "connection_lost", side: "remote" }),
+      undefined,
+      1000
+    );
+    expect(row.errorCode).toBeUndefined();
+    expect(row.errorSide).toBeUndefined();
+  });
+});

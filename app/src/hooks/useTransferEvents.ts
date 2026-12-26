@@ -12,6 +12,7 @@ import { clock } from "@/utils/clock";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
 import { transferHostLabels, transferHostPhrase } from "@/utils/transferHost";
+import { describeTransferFailure } from "@/utils/transferFailure";
 
 /**
  * Raise the single terminal-phase toast for a settled transfer (#1286).
@@ -74,10 +75,25 @@ function toastTerminalPhase(progress: TransferProgress): void {
     const host = transferHostLabels(Object.values(useAppStore.getState().tabContent)).get(
       progress.sessionId
     );
+    // A typed cause is worded like the row says it (#9130); the engine's own
+    // words are the reason only when the cause is unknown.
+    const reason =
+      message && progress.code
+        ? describeTransferFailure(
+            {
+              direction,
+              name: fileName,
+              error: message,
+              errorCode: progress.code,
+              errorSide: progress.side,
+            },
+            { host, localCopy: isLocalCopy }
+          ).title
+        : (message ?? undefined);
     // The queue keeps the failed row, so Retry re-queues it (#7098).
     toast.failure({
       title: `Couldn't ${verb} \u201c${fileName}\u201d${transferHostPhrase(verb, host)}`,
-      reason: message ?? undefined,
+      reason,
       retry: () => retryFailedTransfer(progress.transferId),
       retryTestId: "transfer-error-toast-retry",
       testId: "transfer-error-toast",
