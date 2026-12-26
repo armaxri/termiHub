@@ -13,7 +13,13 @@ import {
 import { monitorRowName } from "@/components/NetworkTools/monitorRow";
 import { openMonitor } from "@/components/NetworkTools/monitorShowRequest";
 import { showMonitoredHost } from "@/hooks/useHostMonitorNotifications";
-import { hostAttentionLabel, hostAttentionText, useHostMonitorAlerts } from "./hostMonitorAlerts";
+import {
+  ATTENTION_SEVERITY_MEANING,
+  hostAttentionLabel,
+  hostAttentionSeverity,
+  hostAttentionText,
+  useHostMonitorAlerts,
+} from "./hostMonitorAlerts";
 import { StatusBarCount } from "./StatusBarLabel";
 import { StatusBarMenu } from "./StatusBarMenu";
 
@@ -23,6 +29,10 @@ import { StatusBarMenu } from "./StatusBarMenu";
  * ("1 monitor down", #6829). Its menu lists each; a host focuses its tab, a
  * monitor opens it. The host in front is left out: its own chips are red.
  * Renders nothing while nothing needs a look.
+ *
+ * One tone per reason (#9342), the one its toast has: a critical host and a
+ * down monitor are failures (red octagon), a host whose monitor went offline
+ * is a warning (amber triangle). The dot takes the worst tone listed.
  */
 export function MonitoringAttentionStatus() {
   const { monitoringHostAlerts } = useProjectedSettings();
@@ -44,7 +54,8 @@ export function MonitoringAttentionStatus() {
     downCount > 0 && downMonitorLabel(downCount),
   ].filter((part): part is string => !!part);
   const text = parts.join(" · ");
-  const offlineOnly = background.length > 0 && background.every((h) => h.reason === "offline");
+  const warningOnly =
+    downCount === 0 && background.every((h) => hostAttentionSeverity(h) === "warning");
 
   return (
     <StatusBarMenu
@@ -57,7 +68,7 @@ export function MonitoringAttentionStatus() {
         <>
           <StatusBarCount icon={<MEANING_ICONS.hostStats size={ICON_SIZE.xs} />} text={text} />
           <StatusDot
-            tone={offlineOnly ? "warning" : "error"}
+            tone={warningOnly ? "warning" : "error"}
             size="sm"
             className="status-bar__attention-dot"
             testId="monitoring-attention-dot"
@@ -69,7 +80,9 @@ export function MonitoringAttentionStatus() {
       {background.map((host) => (
         <MenuItem
           key={host.key}
-          icon={<MEANING_ICONS.hostStats size={ICON_SIZE.sm} aria-hidden="true" />}
+          icon={
+            <AttentionGlyph meaning={ATTENTION_SEVERITY_MEANING[hostAttentionSeverity(host)]} />
+          }
           onSelect={() => showMonitoredHost(host.key)}
           data-testid={`monitoring-attention-host-${host.key}`}
         >
@@ -79,13 +92,7 @@ export function MonitoringAttentionStatus() {
       {downMonitors.map((monitor) => (
         <MenuItem
           key={monitor.config.id}
-          icon={
-            <MEANING_ICONS.failure
-              size={ICON_SIZE.sm}
-              className={MEANING_TONE_CLASS.failure}
-              aria-hidden="true"
-            />
-          }
+          icon={<AttentionGlyph meaning={ATTENTION_SEVERITY_MEANING.critical} />}
           onSelect={() => openMonitor(monitor.config.id)}
           data-testid={`monitoring-attention-monitor-${monitor.config.id}`}
         >
@@ -93,5 +100,21 @@ export function MonitoringAttentionStatus() {
         </MenuItem>
       ))}
     </StatusBarMenu>
+  );
+}
+
+/**
+ * A menu line's state glyph (#9342): host and monitor lines draw it alike, in
+ * the tone their toast has.
+ */
+function AttentionGlyph({ meaning }: { meaning: "failure" | "warning" }) {
+  const Glyph = MEANING_ICONS[meaning];
+  return (
+    <Glyph
+      size={ICON_SIZE.sm}
+      className={MEANING_TONE_CLASS[meaning]}
+      aria-hidden="true"
+      data-meaning={meaning}
+    />
   );
 }
