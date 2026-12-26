@@ -1223,7 +1223,6 @@ mod tests {
             keys,
             vec![
                 "connection",
-                "sshTunnel",
                 "authentication",
                 "display",
                 "features",

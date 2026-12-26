@@ -11,15 +11,15 @@
 //!   group (`proxyType`, `proxyHost`, …). The serialized
 //!   [`SshConfig`](crate::config::SshConfig) shape (a nested `proxy` object) is
 //!   accepted there too.
-//! - [`SSH_TUNNEL_PROXY_KEYS`] — the proxy rows of the graphical types' shared
-//!   **SSH Tunnel** group (`sshProxyType`, `sshProxyHost`, …, #4887), so a VNC
-//!   or RDP connection's SSH hop can go through a proxy too.
-//! - [`DIRECT_PROXY_KEYS`] — a direct (untunnelled) VNC or RDP connection's
-//!   own collapsed **Proxy** group (#4897, #4899). The same keys as the SSH type's, shown
-//!   only with the SSH tunnel off ([`direct_proxy_group`]).
+//! - [`SSH_TUNNEL_PROXY_KEYS`] — the proxy rows of the graphical types' old
+//!   one-hop **SSH tunnel** (`sshProxyType`, `sshProxyHost`, …, #4887), still
+//!   read for connections saved before the shared jump-host route (#9101).
+//! - [`DIRECT_PROXY_KEYS`] — a VNC or RDP connection's own collapsed **Proxy**
+//!   group (#4897, #4899, [`direct_proxy_group`]). The same keys as the SSH
+//!   type's; with jump hosts they dial the first jump host.
 //!
 //! This module carries no SSH dependency (it lives outside the `ssh` feature),
-//! so the RDP sidecar's slim core build can still render the tunnel group.
+//! so the RDP sidecar's slim core build can still render the Proxy group.
 
 use crate::config::{SshProxyConfig, SshProxyType};
 use crate::connection::{Condition, FieldType, SelectOption, SettingsField, SettingsGroup};
@@ -58,8 +58,9 @@ pub const SSH_TUNNEL_PROXY_KEYS: ProxyKeys = ProxyKeys {
     password: "sshProxyPassword",
 };
 
-/// The proxy keys of a graphical connection's own **Proxy** group, used when
-/// it dials its server directly (no SSH tunnel, #4897). The same keys as the
+/// The proxy keys of a graphical connection's own **Proxy** group (#4897):
+/// the server, or with jump hosts the first jump host (#9101), is dialed
+/// through it. The same keys as the
 /// SSH type's [`SSH_PROXY_KEYS`] for consistency; a graphical type has no SSH
 /// proxy rows of its own, so they never clash.
 pub const DIRECT_PROXY_KEYS: ProxyKeys = SSH_PROXY_KEYS;
@@ -311,29 +312,20 @@ pub fn proxy_settings_group() -> SettingsGroup {
     }
 }
 
-/// The collapsed **Proxy** group of a graphical connection that dials its
-/// server directly (VNC #4897, RDP #4899). `server_kind` names the server
-/// ("VNC", "RDP").
+/// The collapsed **Proxy** group of a graphical connection (VNC #4897, RDP
+/// #4899). `server_kind` names the server ("VNC", "RDP").
 ///
-/// Every row needs the SSH tunnel off (`useSshTunnel` not `true`): with the
-/// tunnel on, the server is reached through the tunnel and only the SSH Tunnel
-/// group's own proxy rows (`sshProxy*`) apply, to the SSH hop.
+/// Without jump hosts the server is dialed through the proxy; with jump hosts
+/// (#9101) only the connection to the first jump host is, as for an SSH
+/// connection.
 pub fn direct_proxy_group(server_kind: &str) -> SettingsGroup {
-    let tunnel_off = Condition {
-        // `graphical_ssh_tunnel::USE_SSH_TUNNEL_KEY`, spelled out: that module
-        // is compiled only with a graphical feature, this one always.
-        field: "useSshTunnel".to_string(),
-        equals: serde_json::json!(true),
-        negate: true,
-        ..Default::default()
-    };
     let help = format!(
-        "Connect to the {server_kind} server through a SOCKS or HTTP proxy, like \
-         OpenSSH's `ProxyCommand nc -X`. Used only without an SSH tunnel; with the \
-         tunnel on, set the SSH tunnel's own proxy instead. HTTP proxies must allow \
-         `CONNECT` to the {server_kind} port. SOCKS4 has no password support."
+        "Connect through a SOCKS or HTTP proxy, like OpenSSH's `ProxyCommand nc -X`. \
+         With jump hosts set, only the connection to the first jump host goes \
+         through the proxy. HTTP proxies must allow `CONNECT` to the {server_kind} \
+         port (or the first jump host's SSH port). SOCKS4 has no password support."
     );
-    let mut fields = proxy_fields(&DIRECT_PROXY_KEYS, Some(tunnel_off), &help);
+    let mut fields = proxy_fields(&DIRECT_PROXY_KEYS, None, &help);
     if let Some(type_field) = fields.first_mut() {
         type_field.description = Some(format!(
             "Proxy the connection to the {server_kind} server is made through"
@@ -513,7 +505,7 @@ mod tests {
     }
 
     #[test]
-    fn direct_proxy_group_needs_the_tunnel_off() {
+    fn direct_proxy_group_shows_with_or_without_jump_hosts() {
         use crate::connection::schema_defaults::is_field_visible;
         let group = direct_proxy_group("VNC");
         assert!(group.collapsed);
@@ -530,13 +522,13 @@ mod tests {
         };
         assert_eq!(visible(json!({"proxyType": "http"})), 5);
         assert_eq!(
-            visible(json!({"useSshTunnel": false, "proxyType": "http"})),
+            visible(json!({"proxyType": "http", "proxyJump": [{"host": "gw"}]})),
             5
         );
-        assert_eq!(
-            visible(json!({"useSshTunnel": true, "proxyType": "http"})),
-            0
-        );
+        // #9101: the help says the proxy then dials the first jump host.
+        let help = group.fields[0].help_text.as_deref().unwrap_or("");
+        assert!(help.contains("first jump host"), "{help}");
+        assert!(!help.contains("tunnel"), "{help}");
         assert!(crate::connection::secrets::is_secret_field(
             &group.fields[4]
         ));

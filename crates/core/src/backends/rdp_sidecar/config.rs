@@ -21,7 +21,6 @@ use crate::connection::graphical_monitors::{
 use crate::connection::graphical_resolution::{
     DEFAULT_FIXED_HEIGHT, DEFAULT_FIXED_WIDTH, RESOLUTION_MODE_DYNAMIC,
 };
-use crate::connection::graphical_ssh_tunnel::insert_ssh_tunnel_group;
 use crate::connection::proxy_settings::direct_proxy_group;
 use crate::connection::schema::{Condition, FieldType, SelectOption, SettingsField, SettingsGroup};
 use crate::connection::{
@@ -692,16 +691,14 @@ pub fn rdp_settings_schema() -> SettingsSchema {
         ],
     });
 
-    // Reach the server through an SSH local forward — the same group VNC has.
-    // The host process runs the tunnel; the sidecar only ever sees the loopback
-    // endpoint, never the gateway credentials (see `SidecarRdp::connect`).
-    // Placed right after Connection, next to Host / Port (#5626).
-    insert_ssh_tunnel_group(&mut groups, "RDP");
-
-    // Outbound proxy for a direct connection (#4899), collapsed and shown only
-    // with the SSH tunnel off. Like the tunnel, the host process dials it and
-    // hands the sidecar a loopback forward; its rows are not part of
-    // `RdpConfig`, so the proxy password never reaches the sidecar.
+    // The SSH route (jump hosts) is the editor's shared Jump host section
+    // (#9101), not a schema group. The host process runs the SSH forward; the
+    // sidecar only ever sees the loopback endpoint, never the jump hosts'
+    // credentials (see `SidecarRdp::connect`).
+    //
+    // Outbound proxy (#4899), collapsed. Like the route, the host process
+    // dials it and hands the sidecar a loopback forward; its rows are not part
+    // of `RdpConfig`, so the proxy password never reaches the sidecar.
     groups.push(direct_proxy_group("RDP"));
 
     // Silence the unused helper if no field currently uses a security condition;
@@ -1277,7 +1274,6 @@ mod tests {
             keys,
             vec![
                 "connection",
-                "sshTunnel",
                 "authentication",
                 "display",
                 "features",
@@ -1369,7 +1365,7 @@ mod tests {
         let schema = rdp_settings_schema();
         let json = serde_json::to_string(&schema).unwrap();
         let back: SettingsSchema = serde_json::from_str(&json).unwrap();
-        assert_eq!(back.groups.len(), 7);
+        assert_eq!(back.groups.len(), 6);
     }
 
     /// The connect timeout reaches the sidecar from the unified
@@ -1441,22 +1437,15 @@ mod tests {
         ));
     }
 
-    /// #4865: the SSH Tunnel group mirrors VNC's — same keys, tunnel-gated.
+    /// #9101: the SSH route is the shared Jump host section, not a schema
+    /// group.
     #[test]
-    fn schema_has_the_shared_ssh_tunnel_group() {
+    fn schema_has_no_ssh_tunnel_group() {
         let schema = rdp_settings_schema();
-        let group = schema
-            .groups
-            .iter()
-            .find(|g| g.key == "sshTunnel")
-            .expect("RDP offers an SSH Tunnel group");
-        let vnc = crate::connection::graphical_ssh_tunnel::ssh_tunnel_group("VNC");
-        let keys = |g: &SettingsGroup| g.fields.iter().map(|f| f.key.clone()).collect::<Vec<_>>();
-        assert_eq!(keys(group), keys(&vnc));
-        let toggle = &group.fields[0];
-        assert_eq!(toggle.key, "useSshTunnel");
-        assert_eq!(toggle.default, Some(serde_json::json!(false)));
-        assert!(toggle.description.as_deref().unwrap().contains("RDP"));
+        assert!(schema.groups.iter().all(|g| g.key != "sshTunnel"));
+        for field in schema.groups.iter().flat_map(|g| g.fields.iter()) {
+            assert!(!field.key.starts_with("ssh"), "{}", field.key);
+        }
     }
 
     /// #4865: the SSH-tunnel rows are not part of `RdpConfig`, so the gateway
@@ -1475,6 +1464,8 @@ mod tests {
             "proxyType": "http", "proxyHost": "direct-proxy.corp",
             "proxyPort": 3128, "proxyUsername": "direct-user",
             "proxyPassword": "direct-proxy-secret",
+            "proxyJump": [{ "host": "hop.corp", "username": "hop-user",
+                            "authMethod": "password", "password": "hop-secret" }],
         }))
         .unwrap();
         let wire = serde_json::to_string(&cfg).unwrap();
@@ -1491,6 +1482,9 @@ mod tests {
             "direct-user",
             "proxyType",
             "proxyPassword",
+            "hop.corp",
+            "hop-user",
+            "hop-secret",
         ] {
             assert!(!wire.contains(leaked), "{leaked}: {wire}");
         }
@@ -1510,9 +1504,9 @@ mod tests {
     }
 
     /// #4899: the direct Proxy group mirrors VNC's — same keys, a secret
-    /// password, shown only with the SSH tunnel off.
+    /// password, shown with or without jump hosts (#9101).
     #[test]
-    fn schema_proxy_group_shows_only_with_the_tunnel_off() {
+    fn schema_proxy_group_mirrors_vnc() {
         use crate::connection::schema_defaults::is_field_visible;
         let schema = rdp_settings_schema();
         let group = schema.groups.iter().find(|g| g.key == "proxy").unwrap();
@@ -1543,14 +1537,7 @@ mod tests {
                 .count()
         };
         assert_eq!(visible(serde_json::json!({"proxyType": "socks5"})), 5);
-        assert_eq!(
-            visible(serde_json::json!({"useSshTunnel": false, "proxyType": "socks4"})),
-            4
-        );
-        assert_eq!(
-            visible(serde_json::json!({"useSshTunnel": true, "proxyType": "http"})),
-            0
-        );
+        assert_eq!(visible(serde_json::json!({"proxyType": "socks4"})), 4);
     }
 
     #[test]

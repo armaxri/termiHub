@@ -28,9 +28,9 @@ pub async fn connect_transport(
     let host = cfg.host.clone();
     let port = cfg.effective_port();
 
-    if cfg.use_ssh_tunnel {
-        // Password, key file (with an optional passphrase), or ssh-agent —
-        // chosen by the editor's SSH-tunnel "SSH auth method" field (#1714).
+    if cfg.ssh_tunnel_enabled() {
+        // Through the jump hosts (#9101), or the old one-hop tunnel: each hop
+        // signs in with a password, a key file or the ssh-agent (#1714).
         let tunnel = SshTunnel::establish(&cfg.tunnel_ssh_config(), host, port).await?;
         let stream = TcpStream::connect(("127.0.0.1", tunnel.local_port))
             .await

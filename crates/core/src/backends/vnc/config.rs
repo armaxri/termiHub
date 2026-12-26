@@ -8,7 +8,7 @@
 
 use serde::Deserialize;
 
-use crate::config::SshConfig;
+use crate::config::{JumpHostConfig, SshConfig};
 use crate::connection::graphical_files::FILE_TRANSFER_VIA_KEY;
 use crate::connection::graphical_monitors::{
     deserialize_monitor_count, deserialize_monitor_rects, monitor_fields, resolve_monitor_layout,
@@ -19,7 +19,8 @@ use crate::connection::graphical_resolution::{
     RESOLUTION_MODE_DYNAMIC, RESOLUTION_MODE_SERVER,
 };
 use crate::connection::graphical_ssh_tunnel::{
-    insert_ssh_tunnel_group, SshTunnelProxy, SshTunnelSettings,
+    deserialize_route_hops, SshTunnelProxy, SshTunnelSettings, ROUTE_ENABLED_VALUE,
+    ROUTE_HOST_VALUE,
 };
 use crate::connection::proxy_settings::{direct_proxy_group, DirectProxy};
 use crate::connection::schema::{
@@ -101,7 +102,14 @@ pub struct VncConfig {
     pub width: Option<u16>,
     /// Fixed desktop height in pixels (fixed resolution mode only).
     pub height: Option<u16>,
-    /// Connect through an SSH tunnel when `true` (reuses the SSH backend).
+    /// The SSH route's jump hosts, outermost → innermost (`proxyJump`, the
+    /// shared Jump host section, #9101). Non-empty means the server is reached
+    /// through an SSH local forward on the innermost hop.
+    #[serde(alias = "jumpHosts", deserialize_with = "deserialize_route_hops")]
+    pub proxy_jump: Vec<JumpHostConfig>,
+    /// The old one-hop SSH tunnel's toggle (saved before #9101); the `ssh*`
+    /// rows below are that tunnel's. See
+    /// [`graphical_ssh_tunnel`](crate::connection::graphical_ssh_tunnel).
     pub use_ssh_tunnel: bool,
     /// SSH gateway host for the tunnel.
     pub ssh_host: String,
@@ -122,9 +130,10 @@ pub struct VncConfig {
     /// Outbound proxy for the SSH tunnel's SSH hop (`sshProxy*` rows, #4887).
     #[serde(flatten)]
     pub ssh_proxy: SshTunnelProxy,
-    /// Outbound proxy for a direct connection to the VNC server — the **Proxy**
-    /// group's `proxy*` rows (#4897). Used only without the SSH tunnel; with
-    /// it, [`ssh_proxy`](Self::ssh_proxy) applies to the SSH hop instead.
+    /// The **Proxy** group's `proxy*` rows (#4897): the VNC server, or with
+    /// jump hosts the first jump host (#9101), is dialed through it. With the
+    /// old tunnel on, [`ssh_proxy`](Self::ssh_proxy) applies to its SSH hop
+    /// instead.
     #[serde(flatten)]
     pub proxy: DirectProxy,
     /// Allow file transfer over the connection's side channel — SFTP on the SSH
@@ -174,6 +183,7 @@ impl Default for VncConfig {
             resolution_mode: RESOLUTION_MODE_SERVER.to_string(),
             width: None,
             height: None,
+            proxy_jump: Vec::new(),
             use_ssh_tunnel: false,
             ssh_host: String::new(),
             ssh_port: 22,
@@ -288,10 +298,12 @@ impl VncConfig {
         }
     }
 
-    /// The SSH Tunnel rows of this connection, in the shared shape the RDP
-    /// connection uses too (#4865).
+    /// The SSH route of this connection, in the shared shape the RDP
+    /// connection uses too (#4865, #9101).
     pub fn ssh_tunnel(&self) -> SshTunnelSettings {
         SshTunnelSettings {
+            proxy_jump: self.proxy_jump.clone(),
+            route_proxy: self.proxy.clone(),
             use_ssh_tunnel: self.use_ssh_tunnel,
             ssh_host: self.ssh_host.clone(),
             ssh_port: self.ssh_port,
@@ -303,11 +315,17 @@ impl VncConfig {
         }
     }
 
+    /// Whether the VNC server is reached through SSH: jump hosts (#9101), or
+    /// the old tunnel toggle.
+    pub fn ssh_tunnel_enabled(&self) -> bool {
+        !self.proxy_jump.is_empty() || self.use_ssh_tunnel
+    }
+
     /// The outbound proxy the VNC server itself is dialed through (#4897):
-    /// the Proxy group's rows for a direct connection, `None` with the SSH
-    /// tunnel on (the tunnel's own proxy rows then reach its SSH hop).
+    /// the Proxy group's rows for a direct connection, `None` through SSH
+    /// (the proxy then dials the first SSH hop, see [`Self::tunnel_ssh_config`]).
     pub fn direct_proxy(&self) -> Option<&crate::config::SshProxyConfig> {
-        if self.use_ssh_tunnel {
+        if self.ssh_tunnel_enabled() {
             None
         } else {
             self.proxy.0.as_ref()
@@ -324,8 +342,8 @@ impl VncConfig {
         }
     }
 
-    /// Build the [`SshConfig`] for the SSH-tunnel gateway from the VNC settings
-    /// — see [`SshTunnelSettings::ssh_config`].
+    /// Build the [`SshConfig`] of the SSH server the forward runs on, with its
+    /// outer jump hosts — see [`SshTunnelSettings::ssh_config`].
     pub fn tunnel_ssh_config(&self) -> SshConfig {
         self.ssh_tunnel().ssh_config()
     }
@@ -517,13 +535,10 @@ pub fn vnc_settings_schema() -> SettingsSchema {
         ],
     });
 
-    // Right after Connection, next to Host / Port (#5626).
-    insert_ssh_tunnel_group(&mut groups, "VNC");
-
     groups.push(file_transfer_group());
 
-    // Outbound proxy for a direct connection (#4897), collapsed and shown only
-    // with the SSH tunnel off.
+    // Outbound proxy (#4897), collapsed. The SSH route is the editor's shared
+    // Jump host section (#9101), not a schema group.
     groups.push(direct_proxy_group("VNC"));
 
     SettingsSchema { groups }
@@ -538,23 +553,27 @@ fn when_file_transfer_enabled() -> Option<Condition> {
     })
 }
 
-/// `useSshTunnel == enabled`.
+/// Whether the connection goes through jump hosts (#9101): the editor derives
+/// [`ROUTE_ENABLED_VALUE`] from its Jump host section. Core never derives it,
+/// so here a connection counts as direct.
 fn when_tunnel_is(enabled: bool) -> Condition {
     Condition {
-        field: "useSshTunnel".to_string(),
-        equals: serde_json::json!(enabled),
+        field: ROUTE_ENABLED_VALUE.to_string(),
+        equals: serde_json::json!(true),
+        negate: !enabled,
         ..Default::default()
     }
 }
 
-/// Whether the VNC `host`, as seen from the SSH tunnel host, is that same host
+/// Whether the VNC `host`, as seen from the innermost jump host (the
+/// editor-derived [`ROUTE_HOST_VALUE`], #9101), is that same host
 /// (loopback or the same name) — the editor-side twin of the per-session
 /// `sameHost` verdict (#4198, [`crate::connection::graphical_files::is_same_host`]).
 fn when_vnc_host_is_ssh_host(same: bool) -> Condition {
     Condition {
         field: "host".to_string(),
         equals: serde_json::json!(same),
-        same_host_as: Some("sshHost".to_string()),
+        same_host_as: Some(ROUTE_HOST_VALUE.to_string()),
         ..Default::default()
     }
 }
@@ -574,7 +593,7 @@ fn when_vnc_host_is_linked_host(same: bool) -> Condition {
 }
 
 /// The "File transfer" group (#3770, #4191): the opt-in plus the default
-/// folder, after SSH Tunnel. Off by default. The notice says where files land;
+/// folder. Off by default. The notice says where files land;
 /// the live route (SSH vs agent host, and whether that is the desktop host) is
 /// resolved per session by `remote_desktop_file_channel`. A direct connection
 /// may link a saved SSH connection as its route (#4194).
@@ -587,7 +606,7 @@ fn file_transfer_group() -> SettingsGroup {
             SettingsField {
                 default: Some(serde_json::json!(false)),
                 description: Some(
-                    "Move files over the connection's SSH tunnel (SFTP) or its agent. \
+                    "Move files over SFTP on the connection's last jump host, or its agent. \
                      VNC itself has no portable file transfer. Not available in \
                      view-only sessions."
                         .to_string(),
@@ -631,7 +650,7 @@ fn file_transfer_group() -> SettingsGroup {
             },
             SettingsField {
                 description: Some(
-                    "Files go to the SSH tunnel host, the agent host, or — for a \
+                    "Files go to the last jump host, the agent host, or — for a \
                      direct connection — the linked SSH connection's host, as that \
                      host's user. If that is not the VNC desktop host, files land \
                      there, not on the desktop."
@@ -660,9 +679,9 @@ fn file_transfer_group() -> SettingsGroup {
             },
             SettingsField {
                 description: Some(
-                    "Files would go to {{sshHost}}, not to the desktop host {{host}}. \
-                     The VNC host is reached through the SSH tunnel, so uploads land \
-                     on the tunnel host, as its user."
+                    "Files would go to {{proxyJump.host}}, not to the desktop host {{host}}. \
+                     The VNC host is reached through that jump host, so uploads land \
+                     there, as its user."
                         .to_string(),
                 ),
                 visible_when: Some(Condition {
@@ -846,7 +865,6 @@ mod tests {
             keys,
             vec![
                 "connection",
-                "sshTunnel",
                 "authentication",
                 "display",
                 "features",
@@ -1201,15 +1219,10 @@ mod tests {
     }
 
     #[test]
-    fn schema_has_file_transfer_group_after_ssh_tunnel_off_by_default() {
+    fn schema_has_file_transfer_group_off_by_default() {
         let schema = vnc_settings_schema();
         let keys: Vec<&str> = schema.groups.iter().map(|g| g.key.as_str()).collect();
-        let tunnel = keys.iter().position(|k| *k == "sshTunnel").unwrap();
         let files = keys.iter().position(|k| *k == "fileTransfer").unwrap();
-        assert!(
-            files > tunnel,
-            "File transfer follows the SSH tunnel it may route over"
-        );
         let group = &schema.groups[files];
         assert_eq!(group.label, "File transfer");
         let toggle = group
@@ -1262,32 +1275,32 @@ mod tests {
             )
         };
         let gateway = serde_json::json!({
-            "fileTransfer": true, "useSshTunnel": true,
-            "host": "10.0.4.17", "sshHost": "bastion.corp",
+            "fileTransfer": true, "proxyJump.enabled": true,
+            "host": "10.0.4.17", "proxyJump.host": "bastion.corp",
         });
         assert_eq!(shown(gateway), (false, true));
         let loopback = serde_json::json!({
-            "fileTransfer": true, "useSshTunnel": true,
-            "host": "localhost", "sshHost": "bastion.corp",
+            "fileTransfer": true, "proxyJump.enabled": true,
+            "host": "localhost", "proxyJump.host": "bastion.corp",
         });
         assert_eq!(shown(loopback), (true, false));
         let same_name = serde_json::json!({
-            "fileTransfer": true, "useSshTunnel": true,
-            "host": "Desk.Corp", "sshHost": "desk.corp.",
+            "fileTransfer": true, "proxyJump.enabled": true,
+            "host": "Desk.Corp", "proxyJump.host": "desk.corp.",
         });
         assert_eq!(shown(same_name), (true, false));
         let no_tunnel = serde_json::json!({
-            "fileTransfer": true, "useSshTunnel": false,
-            "host": "10.0.4.17", "sshHost": "bastion.corp",
+            "fileTransfer": true, "proxyJump.enabled": false,
+            "host": "10.0.4.17", "proxyJump.host": "bastion.corp",
         });
         assert_eq!(shown(no_tunnel), (true, false));
         let off = serde_json::json!({
-            "fileTransfer": false, "useSshTunnel": true,
-            "host": "10.0.4.17", "sshHost": "bastion.corp",
+            "fileTransfer": false, "proxyJump.enabled": true,
+            "host": "10.0.4.17", "proxyJump.host": "bastion.corp",
         });
         assert_eq!(shown(off), (false, false));
         let warning_text = warning.description.as_deref().unwrap();
-        assert!(warning_text.contains("{{sshHost}}") && warning_text.contains("{{host}}"));
+        assert!(warning_text.contains("{{proxyJump.host}}") && warning_text.contains("{{host}}"));
     }
 
     /// #4194: a direct connection (no SSH tunnel) offers a "File transfer via"
@@ -1334,7 +1347,7 @@ mod tests {
             )
         };
         let mismatch = serde_json::json!({
-            "fileTransfer": true, "useSshTunnel": false,
+            "fileTransfer": true, "proxyJump.enabled": false,
             "host": "office-pc", "fileTransferVia": "Lab/Tiger",
             "fileTransferVia.host": "tiger-box",
         });
@@ -1345,24 +1358,24 @@ mod tests {
         );
         assert_eq!(shown(mismatch), (true, true));
         let same = serde_json::json!({
-            "fileTransfer": true, "useSshTunnel": false,
+            "fileTransfer": true, "proxyJump.enabled": false,
             "host": "Tiger-Box", "fileTransferVia": "Lab/Tiger",
             "fileTransferVia.host": "tiger-box",
         });
         assert!(is_field_visible(info, same.as_object().unwrap()));
         assert_eq!(shown(same), (true, false));
         let loopback_desktop = serde_json::json!({
-            "fileTransfer": true, "useSshTunnel": false,
+            "fileTransfer": true, "proxyJump.enabled": false,
             "host": "localhost", "fileTransferVia": "Lab/Tiger",
             "fileTransferVia.host": "tiger-box",
         });
         assert_eq!(shown(loopback_desktop), (true, true));
         let unlinked = serde_json::json!({
-            "fileTransfer": true, "useSshTunnel": false, "host": "office-pc",
+            "fileTransfer": true, "proxyJump.enabled": false, "host": "office-pc",
         });
         assert_eq!(shown(unlinked), (true, false));
         let tunnelled = serde_json::json!({
-            "fileTransfer": true, "useSshTunnel": true,
+            "fileTransfer": true, "proxyJump.enabled": true,
             "host": "office-pc", "fileTransferVia": "Lab/Tiger",
             "fileTransferVia.host": "tiger-box",
         });
@@ -1372,32 +1385,13 @@ mod tests {
             "only for direct connections"
         );
         let off = serde_json::json!({
-            "fileTransfer": false, "useSshTunnel": false,
+            "fileTransfer": false, "proxyJump.enabled": false,
             "host": "office-pc", "fileTransferVia.host": "tiger-box",
         });
         assert_eq!(shown(off), (false, false));
         let text = warning.description.as_deref().unwrap();
         assert!(text.contains("{{fileTransferVia.host}}") && text.contains("{{host}}"));
     }
-
-    #[test]
-    fn ssh_tunnel_fields_are_conditionally_visible() {
-        let schema = vnc_settings_schema();
-        let group = schema.groups.iter().find(|g| g.key == "sshTunnel").unwrap();
-        let host = group.fields.iter().find(|f| f.key == "sshHost").unwrap();
-        let cond = host.visible_when.as_ref().unwrap();
-        assert_eq!(cond.field, "useSshTunnel");
-        assert_eq!(cond.equals, serde_json::json!(true));
-        // The toggle itself is always visible.
-        let toggle = group
-            .fields
-            .iter()
-            .find(|f| f.key == "useSshTunnel")
-            .unwrap();
-        assert!(toggle.visible_when.is_none());
-    }
-
-    // --- SSH-tunnel key/agent auth (#1714) ---
 
     #[test]
     fn tunnel_defaults_to_password_auth() {
@@ -1515,7 +1509,7 @@ mod tests {
     }
 
     #[test]
-    fn schema_proxy_group_shows_only_with_the_tunnel_off() {
+    fn schema_proxy_group_shows_with_or_without_jump_hosts() {
         use crate::connection::schema_defaults::is_field_visible;
         let schema = vnc_settings_schema();
         let group = schema.groups.iter().find(|g| g.key == "proxy").unwrap();
@@ -1544,18 +1538,8 @@ mod tests {
                 .count()
         };
         assert_eq!(visible(serde_json::json!({"proxyType": "socks5"})), 5);
-        assert_eq!(
-            visible(serde_json::json!({"useSshTunnel": false, "proxyType": "none"})),
-            1
-        );
-        assert_eq!(
-            visible(serde_json::json!({"useSshTunnel": false, "proxyType": "socks4"})),
-            4
-        );
-        assert_eq!(
-            visible(serde_json::json!({"useSshTunnel": true, "proxyType": "http"})),
-            0
-        );
+        assert_eq!(visible(serde_json::json!({"proxyType": "none"})), 1);
+        assert_eq!(visible(serde_json::json!({"proxyType": "socks4"})), 4);
     }
 
     #[test]
@@ -1589,56 +1573,62 @@ mod tests {
     }
 
     #[test]
-    fn schema_exposes_ssh_auth_method_and_key_path() {
-        let schema = vnc_settings_schema();
-        let group = schema.groups.iter().find(|g| g.key == "sshTunnel").unwrap();
-        let keys: Vec<&str> = group.fields.iter().map(|f| f.key.as_str()).collect();
-        assert!(keys.contains(&"sshAuthMethod"));
-        assert!(keys.contains(&"sshKeyPath"));
-
-        // Auth method is a select over password/key/agent, defaulting to password.
-        let method = group
-            .fields
-            .iter()
-            .find(|f| f.key == "sshAuthMethod")
-            .unwrap();
-        assert_eq!(method.default, Some(serde_json::json!("password")));
-        if let FieldType::Select { options } = &method.field_type {
-            let values: Vec<&str> = options.iter().map(|o| o.value.as_str()).collect();
-            assert_eq!(values, vec!["password", "key", "agent"]);
-        } else {
-            panic!("sshAuthMethod must be a select");
-        }
-        // The method select only appears once a tunnel is enabled.
-        let cond = method.visible_when.as_ref().unwrap();
-        assert_eq!(cond.field, "useSshTunnel");
-        assert_eq!(cond.equals, serde_json::json!(true));
-    }
-
-    #[test]
-    fn schema_key_path_is_file_picker_gated_on_key_auth() {
-        let schema = vnc_settings_schema();
-        let group = schema.groups.iter().find(|g| g.key == "sshTunnel").unwrap();
-        let key_path = group.fields.iter().find(|f| f.key == "sshKeyPath").unwrap();
-        assert!(matches!(
-            key_path.field_type,
-            FieldType::FilePath {
-                kind: FilePathKind::File
-            }
-        ));
-        assert!(key_path.supports_tilde_expansion);
-        let cond = key_path.visible_when.as_ref().unwrap();
-        assert_eq!(cond.field, "sshAuthMethod");
-        assert_eq!(cond.equals, serde_json::json!("key"));
-    }
-
-    #[test]
     fn schema_serializes() {
         // The whole schema must round-trip through serde for the IPC boundary.
         let schema = vnc_settings_schema();
         let json = serde_json::to_string(&schema).unwrap();
         let back: SettingsSchema = serde_json::from_str(&json).unwrap();
-        assert_eq!(back.groups.len(), 8);
+        assert_eq!(back.groups.len(), 7);
+    }
+
+    /// #9101: the SSH route is the shared Jump host section, not a schema
+    /// group, and no field calls a route an "SSH tunnel".
+    #[test]
+    fn schema_has_no_ssh_tunnel_group() {
+        let schema = vnc_settings_schema();
+        assert!(schema.groups.iter().all(|g| g.key != "sshTunnel"));
+        for field in schema.groups.iter().flat_map(|g| g.fields.iter()) {
+            assert!(!field.key.starts_with("ssh"), "{}", field.key);
+            assert!(!field.label.contains("SSH tunnel"), "{}", field.label);
+        }
+    }
+
+    /// #9101: a jump-host chain is the route; the Proxy rows then dial the
+    /// first hop instead of the VNC server.
+    #[test]
+    fn a_jump_host_chain_routes_the_connection() {
+        let cfg = VncConfig::from_settings(serde_json::json!({
+            "host": "127.0.0.1",
+            "proxyJump": [{ "host": "bastion", "username": "u", "authMethod": "agent" }],
+            "proxyType": "socks5", "proxyHost": "p", "proxyPort": 1080,
+        }))
+        .unwrap();
+        assert!(cfg.ssh_tunnel_enabled());
+        assert!(cfg.direct_proxy().is_none());
+        let ssh = cfg.tunnel_ssh_config();
+        assert_eq!(ssh.host, "bastion");
+        assert_eq!(ssh.proxy.map(|p| p.host).as_deref(), Some("p"));
+    }
+
+    /// #9101: a connection saved with the old one-hop tunnel still connects
+    /// the same way.
+    #[test]
+    fn an_old_tunnel_still_connects_the_same_way() {
+        let cfg = VncConfig::from_settings(serde_json::json!({
+            "host": "127.0.0.1",
+            "useSshTunnel": true, "sshHost": "gw", "sshPort": 2222,
+            "sshUsername": "admin", "sshPassword": "pw",
+            "proxyType": "http", "proxyHost": "stale",
+        }))
+        .unwrap();
+        assert!(cfg.ssh_tunnel_enabled());
+        assert!(cfg.direct_proxy().is_none());
+        let ssh = cfg.tunnel_ssh_config();
+        assert_eq!((ssh.host.as_str(), ssh.port), ("gw", 2222));
+        assert_eq!(ssh.auth_method, "password");
+        assert_eq!(ssh.password.as_deref(), Some("pw"));
+        assert!(ssh.proxy_jump.is_empty());
+        assert!(ssh.proxy.is_none());
     }
 
     /// #4348: VNC's `fileTransfer` opt-in is what makes the side channel offered.
