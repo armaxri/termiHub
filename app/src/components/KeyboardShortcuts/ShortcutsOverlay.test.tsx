@@ -241,7 +241,8 @@ describe("ShortcutsOverlay", () => {
       edit.click();
     });
 
-    expect(openSettingsTab).toHaveBeenCalledWith({ category: "keyboard" });
+    // The overlay's search goes along (#9143); here it is empty.
+    expect(openSettingsTab).toHaveBeenCalledWith({ category: "keyboard", shortcutSearch: "" });
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 

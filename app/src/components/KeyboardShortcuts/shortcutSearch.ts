@@ -1,8 +1,16 @@
-import { CHORD_STEP_SEPARATOR } from "@/services/keybindings";
+import {
+  CHORD_STEP_SEPARATOR,
+  formatActionBindings,
+  metaKeyDisplayName,
+} from "@/services/keybindings";
+import type { KeyBinding, ShortcutCategory } from "@/types/keybindings";
 import { textFieldsMatchQuery } from "@/utils/searchMatching";
 
 /**
- * Key search for the shortcuts overlay (#6905): "what does this key do?".
+ * The one shortcut search (#6905, #9143): "what does this key do?" and "where
+ * is the shortcut for X?". The shortcuts overlay, the Keyboard page's table and
+ * the Settings search all match shortcuts here, so a search finds the same rows
+ * in each of them.
  *
  * A key text ("Ctrl+Shift+W", "Cmd+P / Cmd+Shift+P", "Cmd+K, then Cmd+S") and the
  * search text are both read as sets of key names, so the search finds a key
@@ -99,6 +107,12 @@ const KEY_ALIASES: Record<string, string> = {
   "+": "=",
 };
 
+/** The key names every written key name maps to: a key a search can name. */
+const KNOWN_KEYS = new Set(Object.values(KEY_ALIASES));
+
+/** The modifiers among {@link KNOWN_KEYS}. */
+const MODIFIER_KEYS = new Set(["ctrl", "cmd", "shift", "alt"]);
+
 /** Modifier symbols that may be written straight before the key: `⌘⇧W`. */
 const PREFIX_SYMBOLS = new Set(["⌘", "⇧", "⌥", "⌃"]);
 
@@ -156,10 +170,27 @@ export function keyTextMatchesQuery(keyText: string, query: string): boolean {
 }
 
 /**
+ * Whether every word of the search is in `fields`, in any order ("tab new"
+ * finds "New tab"), or the search as a whole is (case and accents ignored,
+ * {@link textFieldsMatchQuery}). An empty search matches everything.
+ */
+function wordsMatchQuery(fields: ReadonlyArray<string>, query: string): boolean {
+  const normalized = query.trim();
+  if (!normalized) return true;
+  if (textFieldsMatchQuery([...fields], normalized)) return true;
+  const text = fields.join(" ").toLowerCase();
+  return normalized
+    .toLowerCase()
+    .split(/\s+/)
+    .every((word) => text.includes(word));
+}
+
+/**
  * Whether a shortcut row matches the search: by its words (label, action,
- * category, place) as a substring, as every list search does, or by its keys
- * however they are written ({@link keyTextMatchesQuery}). Keys are compared
- * whole, never as a substring, so `F1` does not find Shift+F10.
+ * category, place, every word in any order), or by its keys however they are
+ * written ({@link keyTextMatchesQuery}). Keys are compared whole, never as a
+ * substring, so `F1` does not find Shift+F10 and `ctrl w` does not find every
+ * Ctrl row with a "w" in it (#9143).
  */
 export function shortcutMatchesQuery(
   words: ReadonlyArray<string | null | undefined>,
@@ -169,6 +200,148 @@ export function shortcutMatchesQuery(
   const normalized = query.trim();
   if (!normalized) return true;
   const fields = words.filter((f): f is string => typeof f === "string" && f !== "");
-  if (textFieldsMatchQuery(fields, normalized)) return true;
+  if (wordsMatchQuery(fields, normalized)) return true;
   return keyTexts.some((text) => keyTextMatchesQuery(text, normalized));
+}
+
+/** A function key's name: f1 … f24. */
+const FUNCTION_KEY = /^f\d{1,2}$/;
+
+/**
+ * Whether the search reads as keys, not words (#9143): every word is a key
+ * name, and it names a modifier or a function key, or is written as keys, with
+ * "+" or a key symbol (`ctrl shift w`, `⌘⇧P`, `Strg+K`, `option`, `F5`, `⌫`).
+ * Words that are also key names (`tab`, `end`, `delete`) and plain letters
+ * read as words. The Settings search, which finds shortcuts by name only,
+ * hands a key search to the Keyboard page.
+ */
+export function isKeyQuery(query: string): boolean {
+  const text = query.trim();
+  const keys = keyNames(text);
+  if (keys.length === 0) return false;
+  const isKey = (k: string) => KNOWN_KEYS.has(k) || FUNCTION_KEY.test(k) || [...k].length === 1;
+  if (!keys.every(isKey)) return false;
+  const writtenAsKeys = /[+\u2190-\u23ff\u2423]/.test(text);
+  return writtenAsKeys || keys.some((k) => MODIFIER_KEYS.has(k) || FUNCTION_KEY.test(k));
+}
+
+/** How {@link formatKeyQuery} writes a key name. */
+const KEY_DISPLAY_NAMES: Record<string, string> = {
+  ctrl: "Ctrl",
+  shift: "Shift",
+  alt: "Alt",
+  esc: "Esc",
+  enter: "Enter",
+  space: "Space",
+  tab: "Tab",
+  backspace: "Backspace",
+  delete: "Delete",
+  insert: "Insert",
+  home: "Home",
+  end: "End",
+  pageup: "PageUp",
+  pagedown: "PageDown",
+  up: "Up",
+  down: "Down",
+  left: "Left",
+  right: "Right",
+  contextmenu: "Menu",
+};
+
+/**
+ * A key search written as the app writes keys (#9143): `ctrl shift w` and
+ * `Strg+Umschalt+W` read `Ctrl+Shift+W`, `⌘⇧P` reads `Cmd+Shift+P` on macOS,
+ * modifiers first.
+ */
+export function formatKeyQuery(query: string): string {
+  const keys = keyNames(query.trim());
+  const ordered = [
+    ...keys.filter((k) => MODIFIER_KEYS.has(k)),
+    ...keys.filter((k) => !MODIFIER_KEYS.has(k)),
+  ];
+  return ordered
+    .map((k) => (k === "cmd" ? metaKeyDisplayName() : (KEY_DISPLAY_NAMES[k] ?? k.toUpperCase())))
+    .join("+");
+}
+
+/** Each shortcut group's name on the Keyboard page, so "navigation" finds its rows. */
+export const SHORTCUT_CATEGORY_LABELS: Record<ShortcutCategory, string> = {
+  general: "General",
+  clipboard: "Clipboard",
+  terminal: "Terminal",
+  navigation: "Navigation / split",
+  "tab-groups": "Tab groups",
+  editor: "File editor",
+  "remote-desktop": "Remote desktop",
+};
+
+/**
+ * Words people use for an action that its name does not contain. "New tab"
+ * is how most apps name what termiHub calls "New terminal".
+ */
+const ACTION_ALIASES: Record<string, string[]> = {
+  "new-terminal": ["new tab", "open tab"],
+  "command-palette": ["commands", "quick open"],
+  "toggle-sidebar": ["hide sidebar", "show sidebar"],
+  "close-tab": ["close terminal"],
+};
+
+/**
+ * The words a shortcut is found by: its name (and the shorter name the
+ * overlay shows), its former names (#8735), its id (also with spaces), its
+ * group and the group's name, and its aliases. Not its keys: those match as keys
+ * ({@link shortcutMatchesQuery}), never as text.
+ */
+export function shortcutNameFields(binding: KeyBinding): string[] {
+  return [
+    binding.label,
+    ...(binding.displayLabel ? [binding.displayLabel] : []),
+    ...(binding.formerLabels ?? []),
+    binding.action,
+    binding.action.replace(/-/g, " "),
+    binding.category,
+    SHORTCUT_CATEGORY_LABELS[binding.category],
+    ...(ACTION_ALIASES[binding.action] ?? []),
+  ];
+}
+
+/**
+ * Whether every word of `query` is in the shortcut's words
+ * ({@link shortcutNameFields}) and `extraWords`, in any order: "tab new" and
+ * "new tab" both find New terminal. An empty search matches everything.
+ */
+export function shortcutNameMatchesQuery(
+  binding: KeyBinding,
+  query: string,
+  extraWords: ReadonlyArray<string> = []
+): boolean {
+  const fields = [...shortcutNameFields(binding), ...extraWords].filter((f) => f !== "");
+  return wordsMatchQuery(fields, query);
+}
+
+/** Options of {@link bindingMatchesQuery}. */
+export interface BindingMatchOptions {
+  /** More words the row is found by, e.g. the "Changed" tag it shows. */
+  extraWords?: ReadonlyArray<string>;
+  /**
+   * The key texts the row shows. Default: the action's keys on this platform,
+   * user overrides included.
+   */
+  keyTexts?: ReadonlyArray<string>;
+}
+
+/**
+ * The shortcut search (#9143): whether a shortcut matches by its words
+ * ({@link shortcutNameMatchesQuery}) or by its keys however they are written
+ * ({@link keyTextMatchesQuery}). Keys match as a set of key names, never as a
+ * substring, so `ctrl w` finds Ctrl+W, not every Ctrl row with a "w" in it.
+ * Used by the shortcuts overlay and the Keyboard page's table.
+ */
+export function bindingMatchesQuery(
+  binding: KeyBinding,
+  query: string,
+  { extraWords = [], keyTexts }: BindingMatchOptions = {}
+): boolean {
+  const keys = keyTexts ?? [formatActionBindings(binding.action)].filter((k) => k !== null);
+  return shortcutMatchesQuery([...shortcutNameFields(binding), ...extraWords], keys, query);
 }

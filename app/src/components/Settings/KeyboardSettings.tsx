@@ -53,39 +53,44 @@ import { showUndoToast } from "@/utils/undoableDelete";
 import { restoreKeybindings } from "./restoreKeybindings";
 import { orderKeyPairs, pairKeyNote, settingsRowLabel } from "./keybindingPairs";
 import { useKeybindingFileTransfer } from "./useKeybindingFileTransfer";
-import type { ListFilterFields } from "@/hooks/useListFilter";
 import { useExperimentalFeatures } from "@/hooks/useExperimentalFeatures";
 import { isShortcutCategoryVisible } from "@/utils/experimentalTypes";
 import "./KeyboardSettings.css";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
-import { containsEveryWord, searchWords } from "./settingsRegistry";
-import { SHORTCUT_CATEGORY_LABELS } from "./shortcutSearch";
+import {
+  bindingMatchesQuery,
+  SHORTCUT_CATEGORY_LABELS,
+} from "@/components/KeyboardShortcuts/shortcutSearch";
 import { UNSET_SHORTCUT_TEXT } from "@/components/KeyboardShortcuts/unsetShortcutText";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { searchPlaceholder } from "@/utils/searchHighlight";
 import { flashSettingsAnchor, settingAnchor, settingAnchorProps } from "./settingsAnchors";
 /**
- * Searchable text of a keybinding: its label, action id, category, and its
- * currently-effective combo string. Module-level so the {@link useListFilter}
- * memo stays stable across renders.
+ * The words and key text a row is found by besides its names (#9143): "not
+ * set" and its alias "unbound" (#8538), the "Changed" tag it shows and its
+ * synonym "custom" (#8913, #8985), and the keys it shows.
  */
-const keybindingFields: ListFilterFields<KeyBinding> = (binding) => {
+function keybindingSearchExtras(binding: KeyBinding): {
+  extraWords: string[];
+  keyTexts: string[];
+} {
   const effective = getEffectiveCombo(binding.action);
   const combo = effective ?? binding.winLinuxDefault;
-  // "unbound" stays findable as an alias of the word the row shows (#8538).
-  const comboStr = isUnboundCombo(effective)
-    ? `${UNSET_SHORTCUT_TEXT} unbound`
+  const unbound = isUnboundCombo(effective);
+  const keyText = unbound
+    ? ""
     : effective
       ? (formatActionBindings(binding.action) ?? "")
       : combo
         ? formatBindingForDisplay(combo)
         : "";
-  // A changed row is findable by the tag it shows (#8913, #8985); "custom"
-  // stays a synonym.
-  const changed = isActionCustomized(binding.action) ? "changed custom" : "";
-  return [binding.label, binding.action, binding.category, comboStr, changed];
-};
+  const extraWords = [
+    ...(unbound ? [`${UNSET_SHORTCUT_TEXT} unbound`] : []),
+    ...(isActionCustomized(binding.action) ? ["changed", "custom"] : []),
+  ];
+  return { extraWords, keyTexts: keyText ? [keyText] : [] };
+}
 
 const CATEGORY_LABELS = SHORTCUT_CATEGORY_LABELS;
 
@@ -168,14 +173,15 @@ interface KeyboardSettingsProps {
 }
 
 /**
- * The bindings whose label, action, group or keys contain every word of
- * `query`, in any order (#7139), as the Settings search matches.
+ * The bindings the shortcut search finds (#9143): by name, alias or former
+ * name, every word in any order, or by keys however they are written (`⌘⇧P`,
+ * `cmd shift p`, `Strg+K`, `option`), as the shortcuts overlay and the
+ * Settings search find them.
  */
 function filterBindings(bindings: KeyBinding[], query: string): KeyBinding[] {
-  const words = searchWords(query);
-  if (words.length === 0) return bindings;
+  if (!query.trim()) return bindings;
   return bindings.filter((binding) =>
-    containsEveryWord(keybindingFields(binding).filter(Boolean).join(" "), words)
+    bindingMatchesQuery(binding, query, keybindingSearchExtras(binding))
   );
 }
 
