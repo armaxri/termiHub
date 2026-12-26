@@ -244,6 +244,27 @@
   border-color: color-mix(in srgb, var(--color-error) 50%, transparent);
 }
 
+/*
+ * Off with a reason (`ui-btn--off`, #9023): the Button's `disabledReason`. It
+ * is aria-disabled, so it keeps focus and pointer events and its tooltip can
+ * say why on hover and on keyboard focus, but it looks exactly like the
+ * natively disabled button above, not like the half-strength aria-disabled
+ * look: an off control looks the same whatever its implementation. The
+ * primary already shares one look in both (#6798).
+ */
+.ui-btn--off[aria-disabled="true"]:not([disabled]):not(.ui-btn--primary) {
+  background: var(--bg-tertiary);
+  color: var(--text-muted);
+  border-color: var(--border-primary);
+}
+.ui-btn--ghost.ui-btn--off[aria-disabled="true"]:not([disabled]),
+.ui-btn--link.ui-btn--off[aria-disabled="true"]:not([disabled]) {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-disabled);
+  cursor: default;
+}
+
 /* Async lifecycle: idle → pending (disabled + spinner) → success (brief). */
 .ui-btn--pending {
   cursor: progress;
@@ -835,6 +856,31 @@ svg.ui-meaning-tone--warning {
 
 .ui-menu__item[data-disabled]:hover {
   background-color: transparent;
+}
+
+/*
+ * Off with a reason (#9023): `MenuItem`/`MenuSubTrigger` `disabledReason`.
+ * The row borrows the disabled row's look above (`data-disabled`) but stays
+ * reachable by arrows, so keyboard focus highlights it like any row, and the
+ * reason shows on a line of its own under the label while it has keyboard
+ * focus; a pointer hover keeps the disabled row's look. The line lines up
+ * with the label, after the icon column.
+ */
+.ui-menu__off-reason {
+  display: none;
+  flex-basis: 100%;
+  padding-left: calc(var(--icon-sm) + var(--spacing-sm));
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  white-space: normal;
+}
+
+.ui-menu__item[data-off-reason]:focus-visible {
+  flex-wrap: wrap;
+}
+
+.ui-menu__item[data-off-reason]:focus-visible .ui-menu__off-reason {
+  display: block;
 }
 
 /* Stop in a menu row (#9056): the error colour, as on the toolbar's recording
@@ -1990,11 +2036,10 @@ label[data-disabled] {
   color: var(--text-secondary);
 }
 
-/* Why a ConfirmDialog choice is off, said under the body (#8365). */
-.ui-confirm__disabled-reason {
-  margin: var(--spacing-md) 0 0;
-  color: var(--text-secondary);
-  font-size: var(--font-size-sm);
+/* Why a ConfirmDialog action is off (#8365, #9023): one line each in the
+   footer's foot-note, the reason's one place for every kind of action. */
+.ui-confirm__off-reason {
+  display: block;
 }
 
 /* A name in a ConfirmDialog title or message (ConfirmName, #8365): one line,

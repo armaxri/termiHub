@@ -185,6 +185,35 @@ An async `onClick` on `Button` drives its lifecycle: pending (disabled, spinner,
 (`errorToast`, on by default). Under reduced motion the spinner is still and the button reads
 "Working…".
 
+## Disabled states
+
+A control that is off and has a reason to give is **off with a reason** (#9023): there is one
+implementation for buttons and one for menu rows, modelled on the command palette's off rows.
+
+- It is `aria-disabled="true"`, never native or Radix `disabled`, so Tab or the arrow keys and
+  type-ahead still reach it. Activating it does nothing.
+- Its reason is its description (`aria-describedby`), so a screen reader speaks it on focus, and it
+  shows on keyboard focus as well as on hover.
+- It looks exactly like a disabled control. Only the reason on focus is added.
+
+**Buttons.** Give `Button` a `disabledReason` (a string while off, `null` while on). It draws the
+reason in the button's own tooltip, opened from the focused button itself, and `tooltip` holds what
+the tooltip says while the button is on ("Next (Enter)"). Never anchor a tooltip on a `<span>`
+around a disabled button: the span cannot take focus. Where the reason is already a line on screen,
+pass that line's id as `disabledReasonId` instead, as `ConfirmDialog` does with its foot-note.
+
+**Menu rows.** Give `MenuItem` or `MenuSubTrigger` a `disabledReason`. The row keeps the disabled
+row's look, but keyboard focus highlights it and shows the reason on a line under the label;
+selecting it does nothing and keeps the menu open. An off `MenuSubTrigger` opens nothing. A row
+whose `hint` already says the reason keeps it, and the reason is spoken once. A menu-wide note line
+(the agent-reconnecting note) may stay as a summary, but each row it covers still carries the
+reason.
+
+A control with no reason to give (Paste with nothing copied, the current window in "Move to
+window") may stay plainly disabled. `app/src/test/offWithReason.guard.test.ts` rejects a tooltip on
+a span around a disabled `Button` and a disabled menu row with a `hint`, and lists every plainly
+disabled menu row, so a new one has to choose.
+
 ## Feedback and toasts
 
 No mutating or async action resolves silently, but the changed screen is the feedback:
@@ -506,12 +535,13 @@ Fixed behavior:
   action button, or a checkbox, radio, switch, select or multi-line field in the body.
 - A `danger` dialog (by `variant` or `confirmVariant`) has the `alertdialog` role.
 - Footer order: Cancel, secondary actions, alternate action, confirm.
-- A secondary action that is off says why: give it `disabledReason` and the dialog shows that line
-  under its body, tied to the button with `aria-describedby`. A choice that can never apply is left
-  out instead of shown greyed.
-- A confirm button that is off says why the same way: give it `confirmDisabledReason` and the
-  dialog shows that line at the left of the footer, tied to the button with `aria-describedby`;
-  Enter does nothing while it is off. A counted confirm ("Reopen 4 selected") drops the count at
+- A secondary action that is off says why: give it `disabledReason`. A choice that can never apply
+  is left out instead of shown greyed.
+- A confirm button that is off says why the same way: give it `confirmDisabledReason`; Enter does
+  nothing while it is off.
+- Both are off with a reason (see [Disabled states](#disabled-states)): they stay in the tab order,
+  and every reason shows in one place, the foot-note at the left of the footer, tied to its button
+  with `aria-describedby`. A counted confirm ("Reopen 4 selected") drops the count at
   zero ("Reopen selected"), never "0 selected" (`pickActionLabel`).
 - A name in the title or message goes in `ConfirmName` ("Paste 11 lines into router-1?"): it stays
   on one line, never split at a hyphen, and a long one is cut in its middle with the full name on
@@ -837,7 +867,7 @@ leaves out what only a tab strip can do. An ended, dropped or failed session off
 session-end strip's action ("Reconnect", "Restart" or "Start new shell") first among the tab's items in both menus.
 Both menus must fit the minimum window (800x600) whole, with a path's link rows: related actions
 share one submenu row (`MenuSub`), **Text size ▸** (bigger, smaller, reset; the row shows the tab's
-own size while it differs, and Reset stays in place, disabled, while it does not) and **Output ▸**
+own size while it differs, and Reset stays in place, off with a reason, while it does not) and **Output ▸**
 (Copy all, Save to file…, Open in editor) (#8978).
 
 ### On/off menu entries

@@ -190,7 +190,7 @@ describe("SessionRestoreDialog", () => {
 
       act(() => (byTestId("session-restore-select-all") as HTMLElement).click());
       expect(byTestId("session-restore-count")?.textContent).toBe("0 of 3 tabs selected");
-      expect((byTestId("session-restore-confirm") as HTMLButtonElement).disabled).toBe(true);
+      expect(byTestId("session-restore-confirm")?.getAttribute("aria-disabled")).toBe("true");
 
       act(() => (byTestId("session-restore-tab-checkbox-1") as HTMLElement).click());
       await act(async () => {
@@ -278,7 +278,8 @@ describe("SessionRestoreDialog", () => {
     act(() => (byTestId("session-restore-tab-checkbox-0") as HTMLElement).click());
     const confirm = byTestId("session-restore-confirm") as HTMLButtonElement;
     expect(confirm.textContent).toBe("Reopen selected");
-    expect(confirm.disabled).toBe(true);
+    // Off with a reason (#9023): still focusable, aria-disabled.
+    expect(confirm.getAttribute("aria-disabled")).toBe("true");
     const reason = byTestId("session-restore-confirm-reason")!;
     expect(reason.textContent).toBe("Tick at least one tab to reopen it.");
     expect(confirm.getAttribute("aria-describedby")).toBe(reason.id);
@@ -368,7 +369,7 @@ describe("SessionRestoreDialog", () => {
     act(() => (byTestId("session-restore-tab-checkbox-0") as HTMLElement).click());
 
     const confirm = byTestId("session-restore-confirm") as HTMLButtonElement;
-    expect(confirm.disabled).toBe(true);
+    expect(confirm.getAttribute("aria-disabled")).toBe("true");
   });
 
   it("passes remember=true to dismiss after ticking 'Remember my choice'", async () => {

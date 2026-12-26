@@ -2326,6 +2326,8 @@ const en = {
   "terminal.textSize.resetTo": "Reset to {size} px",
   // The tab menus' one Text size ▸ row (#8978), holding bigger, smaller and reset.
   "terminal.textSize.menu": "Text size",
+  // Why the Text size ▸ Reset row is off (#9023): nothing differs to reset.
+  "terminal.textSize.resetOff": "Already at the text size in Settings",
   // The tab menus' one Output ▸ row (#8978): Copy all, Save to file…, Open in editor.
   "terminal.output.menu": "Output",
 

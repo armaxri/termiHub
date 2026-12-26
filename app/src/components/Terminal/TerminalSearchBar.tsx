@@ -242,42 +242,32 @@ export function TerminalSearchBar({ tabId }: TerminalSearchBarProps) {
         />
       </Tooltip>
       {/* The tooltips name the keys the field already answers to (#6561). */}
-      {/* Off with nothing to go to, saying why (#8493): a span anchors the
-          tooltip, which a disabled button cannot open itself (as #7547). */}
-      <Tooltip
-        content={navOffReason ?? "Previous (Shift+Enter)"}
-        side="bottom"
-        data-testid="terminal-search-previous-tooltip"
-      >
-        <span className="terminal-search-bar__nav-anchor">
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={<ChevronUp size={ICON_SIZE.sm} />}
-            onClick={handleFindPrevious}
-            disabled={navOffReason !== null}
-            aria-label={navOffReason ? `Previous match: ${navOffReason}` : "Previous match"}
-            aria-keyshortcuts="Shift+Enter"
-          />
-        </span>
-      </Tooltip>
-      <Tooltip
-        content={navOffReason ?? "Next (Enter)"}
-        side="bottom"
-        data-testid="terminal-search-next-tooltip"
-      >
-        <span className="terminal-search-bar__nav-anchor">
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={<ChevronDown size={ICON_SIZE.sm} />}
-            onClick={handleFindNext}
-            disabled={navOffReason !== null}
-            aria-label={navOffReason ? `Next match: ${navOffReason}` : "Next match"}
-            aria-keyshortcuts="Enter"
-          />
-        </span>
-      </Tooltip>
+      {/* Off with nothing to go to, saying why (#8493): off with a reason
+          (#9023), so Tab still reaches them and focus shows the reason. */}
+      <Button
+        variant="ghost"
+        size="sm"
+        icon={<ChevronUp size={ICON_SIZE.sm} />}
+        onClick={handleFindPrevious}
+        tooltip="Previous (Shift+Enter)"
+        tooltipSide="bottom"
+        tooltipTestId="terminal-search-previous-tooltip"
+        disabledReason={navOffReason}
+        aria-label="Previous match"
+        aria-keyshortcuts="Shift+Enter"
+      />
+      <Button
+        variant="ghost"
+        size="sm"
+        icon={<ChevronDown size={ICON_SIZE.sm} />}
+        onClick={handleFindNext}
+        tooltip="Next (Enter)"
+        tooltipSide="bottom"
+        tooltipTestId="terminal-search-next-tooltip"
+        disabledReason={navOffReason}
+        aria-label="Next match"
+        aria-keyshortcuts="Enter"
+      />
       <Tooltip content="Close" side="bottom">
         <Button
           variant="ghost"

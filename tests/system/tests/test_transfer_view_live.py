@@ -208,7 +208,8 @@ class TestTransferViewLive(
         self.wait_for_transfer_pane_row("local", name)
         self.driver.click(transfer_pane_row_testid("local", name))
         self.wait(
-            lambda: self.driver.get_attribute(COPY_TO_REMOTE, "disabled") is None,
+            # Off with a reason is aria-disabled, not disabled (#9023).
+            lambda: self.driver.get_attribute(COPY_TO_REMOTE, "aria-disabled") is None,
             what="the → button to enable for the selection",
         )
         self.driver.click(COPY_TO_REMOTE)

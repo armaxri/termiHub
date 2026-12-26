@@ -13,7 +13,7 @@ export function TabMenuItemRow({ entry }: TabMenuItemRowProps) {
   return (
     <MenuItem
       shortcut={entry.shortcut ?? undefined}
-      disabled={entry.disabled}
+      disabledReason={entry.disabledReason}
       onSelect={() => entry.onSelect()}
       data-testid={entry.testId}
     >

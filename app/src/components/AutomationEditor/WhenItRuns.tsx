@@ -284,7 +284,7 @@ export function WhenItRuns({
                 <MenuItem
                   key={kind}
                   icon={<Icon size={ICON_SIZE.sm} />}
-                  disabled={cannotStart(kind)}
+                  disabledReason={cannotStart(kind) ? cannotHint : null}
                   hint={cannotStart(kind) ? cannotHint : t(TRIGGER_HINT[kind])}
                   onSelect={() => addTrigger(kind)}
                   data-testid={`automation-editor-add-trigger-${kind}`}
@@ -296,7 +296,7 @@ export function WhenItRuns({
             <MenuSeparator />
             <MenuItem
               icon={<CalendarClock size={ICON_SIZE.sm} />}
-              disabled={unattendedBlocked !== null}
+              disabledReason={unattendedBlocked !== null ? cannotHint : null}
               hint={unattendedBlocked !== null ? cannotHint : t("automation.triggerHint.schedule")}
               onSelect={addSchedule}
               data-testid="automation-editor-add-schedule"

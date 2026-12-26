@@ -126,6 +126,7 @@ import {
   isUndecodableEntry,
   refuseUndecodable,
   undecodableBlocks,
+  undecodableNameExplanation,
 } from "@/utils/undecodableName";
 import { useFileMoveTransfer, type FileWriteRequest } from "@/hooks/useFileMoveTransfer";
 import { useFileDragOut } from "@/hooks/useFileDragOut";
@@ -160,6 +161,7 @@ import {
   AgentReconnectingMenuNote,
   ChangesUnavailableReasonContext,
   useAgentChangesBlocked,
+  useChangesUnavailableReason,
 } from "./AgentReconnectingMenuNote";
 import { useSessionLink } from "@/hooks/useSessionLink";
 import { useLinkWaitingTransfers } from "@/hooks/useLinkWaitingTransfers";
@@ -270,10 +272,15 @@ export function FileMenuItems({
   // While the session's agent reconnects, the actions it refuses are disabled
   // and the menu's first line says why (#7346).
   const changesBlocked = useAgentChangesBlocked();
+  // Off rows say why (#9023): the agent reconnecting for a change, the
+  // undecodable name for an action that addresses the entry by text.
+  const changesReason = useChangesUnavailableReason();
   // A name that is not valid UTF-8 is shown lossily, so every action that
   // addresses the entry by text is disabled and the first line says why
   // (#7735); the rest act on it by its raw bytes (#7824, #7842).
   const blocked = (action: string) => undecodableBlocks(entry, action);
+  const offFor = (action: string) => (blocked(action) ? undecodableNameExplanation(entry) : null);
+  const offForChange = (action?: string) => changesReason ?? (action ? offFor(action) : null);
   // The rename field opens once the menu has closed, so the menu's focus
   // return never ends it (#7908).
   const runAfterMenuClose = useRunAfterMenuClose();
@@ -285,7 +292,7 @@ export function FileMenuItems({
       <UndecodableNameMenuNote entry={entry} />
       {entry.isDirectory && (
         <MenuItem
-          disabled={blocked("open")}
+          disabledReason={offFor("open")}
           onSelect={() => onNavigate(entry)}
           data-testid={`${testIdPrefix}-open`}
         >
@@ -296,21 +303,21 @@ export function FileMenuItems({
         <>
           <MenuSeparator />
           <MenuItem
-            disabled={blocked("share")}
+            disabledReason={offFor("share")}
             onSelect={() => onShareVia(entry.path, "http")}
             data-testid={`${testIdPrefix}-share-http`}
           >
             <SERVICE_KIND_ICONS.http size={ICON_SIZE.sm} /> Share this folder in a browser…
           </MenuItem>
           <MenuItem
-            disabled={blocked("share")}
+            disabledReason={offFor("share")}
             onSelect={() => onShareVia(entry.path, "ftp")}
             data-testid={`${testIdPrefix}-share-ftp`}
           >
             <SERVICE_KIND_ICONS.ftp size={ICON_SIZE.sm} /> Share this folder by FTP…
           </MenuItem>
           <MenuItem
-            disabled={blocked("share")}
+            disabledReason={offFor("share")}
             onSelect={() => onShareVia(entry.path, "tftp")}
             data-testid={`${testIdPrefix}-share-tftp`}
           >
@@ -329,7 +336,7 @@ export function FileMenuItems({
           />
           {vscodeAvailable && (
             <MenuItem
-              disabled={blocked("openFolderVscode")}
+              disabledReason={offFor("openFolderVscode")}
               onSelect={() => onContextAction(entry, "openFolderVscode")}
               data-testid={`${testIdPrefix}-open-folder-vscode`}
             >
@@ -342,7 +349,7 @@ export function FileMenuItems({
       {entry.isDirectory && (
         <OpenTerminalHereMenuItem
           path={entry.path}
-          disabled={blocked("openTerminalHere")}
+          disabledReason={offFor("openTerminalHere")}
           testIdPrefix={testIdPrefix}
         />
       )}
@@ -350,7 +357,7 @@ export function FileMenuItems({
           local entry is already on this computer, so it is saved as a copy,
           in the editor's words (#8933). */}
       <MenuItem
-        disabled={blocked("download")}
+        disabledReason={offFor("download")}
         onSelect={() => onContextAction(entry, "download")}
         data-testid={`${testIdPrefix}-download`}
       >
@@ -358,7 +365,7 @@ export function FileMenuItems({
       </MenuItem>
       {!entry.isDirectory && (
         <MenuItem
-          disabled={blocked("edit")}
+          disabledReason={offFor("edit")}
           onSelect={() => onContextAction(entry, "edit")}
           data-testid={`${testIdPrefix}-edit`}
         >
@@ -367,7 +374,7 @@ export function FileMenuItems({
       )}
       {!entry.isDirectory && vscodeAvailable && (
         <MenuItem
-          disabled={blocked("vscode")}
+          disabledReason={offFor("vscode")}
           onSelect={() => onContextAction(entry, "vscode")}
           data-testid={`${testIdPrefix}-vscode`}
         >
@@ -387,7 +394,7 @@ export function FileMenuItems({
       )}
       <MenuSeparator />
       <MenuItem
-        disabled={blocked("copy")}
+        disabledReason={offFor("copy")}
         onSelect={() => onContextAction(entry, "copy")}
         shortcut={fileListShortcut("copy")}
         data-testid={`${testIdPrefix}-copy`}
@@ -395,7 +402,7 @@ export function FileMenuItems({
         <Copy size={ICON_SIZE.sm} /> Copy
       </MenuItem>
       <MenuItem
-        disabled={changesBlocked || blocked("cut")}
+        disabledReason={offForChange("cut")}
         onSelect={() => onContextAction(entry, "cut")}
         shortcut={fileListShortcut("cut")}
         data-testid={`${testIdPrefix}-cut`}
@@ -407,7 +414,7 @@ export function FileMenuItems({
           to show Delete at 800x600. */}
       {hasClipboard && (
         <MenuItem
-          disabled={changesBlocked}
+          disabledReason={changesReason}
           onSelect={onPaste}
           shortcut={fileListShortcut("paste")}
           data-testid={`${testIdPrefix}-paste`}
@@ -416,14 +423,14 @@ export function FileMenuItems({
         </MenuItem>
       )}
       <MenuItem
-        disabled={changesBlocked || blocked("moveTo")}
+        disabledReason={offForChange("moveTo")}
         onSelect={() => onContextAction(entry, "moveTo")}
         data-testid={`${testIdPrefix}-move-to`}
       >
         <FolderInput size={ICON_SIZE.sm} /> Move to…
       </MenuItem>
       <MenuItem
-        disabled={changesBlocked || blocked("copyTo")}
+        disabledReason={offForChange("copyTo")}
         onSelect={() => onContextAction(entry, "copyTo")}
         data-testid={`${testIdPrefix}-copy-to`}
       >
@@ -440,7 +447,7 @@ export function FileMenuItems({
       />
       <MenuSeparator />
       <MenuItem
-        disabled={changesBlocked || blocked("rename")}
+        disabledReason={offForChange("rename")}
         onSelect={() => runAfterMenuClose(() => onContextAction(entry, "rename"))}
         shortcut={localKeyShortcut("fileList", "rename")}
         data-testid={`${testIdPrefix}-rename`}
@@ -449,7 +456,7 @@ export function FileMenuItems({
       </MenuItem>
       {canChangePermissions && (
         <MenuItem
-          disabled={changesBlocked || blocked("permissions")}
+          disabledReason={offForChange("permissions")}
           onSelect={() => onContextAction(entry, "permissions")}
           // The row itself never shows the mode (#8112): it would cover the
           // name and the Size column. Its menu item names the current mode.
@@ -470,7 +477,7 @@ export function FileMenuItems({
       )}
       {canChangeOwner && (
         <MenuItem
-          disabled={changesBlocked || blocked("owner")}
+          disabledReason={offForChange("owner")}
           onSelect={() => onContextAction(entry, "owner")}
           data-testid={`${testIdPrefix}-owner`}
         >
@@ -479,7 +486,7 @@ export function FileMenuItems({
       )}
       {canCreateSymlink && (
         <MenuItem
-          disabled={changesBlocked || blocked("symlink")}
+          disabledReason={offForChange("symlink")}
           onSelect={() => onContextAction(entry, "symlink")}
           data-testid={`${testIdPrefix}-symlink`}
         >
@@ -489,7 +496,7 @@ export function FileMenuItems({
       <DeleteMenuItems
         local={local}
         count={1}
-        disabled={changesBlocked || blocked("delete")}
+        disabledReason={offForChange("delete")}
         onDelete={() => onContextAction(entry, "delete")}
         onDeletePermanently={() => onContextAction(entry, "deletePermanently")}
         testIdPrefix={testIdPrefix}
@@ -516,6 +523,7 @@ export function MultiSelectMenuItems({
   hasClipboard: boolean;
 }) {
   const changesBlocked = useAgentChangesBlocked();
+  const changesReason = useChangesUnavailableReason();
   return (
     <>
       <AgentReconnectingMenuNote blocked={changesBlocked} />
@@ -527,7 +535,7 @@ export function MultiSelectMenuItems({
         <Copy size={ICON_SIZE.sm} /> Copy ({count} items)
       </MenuItem>
       <MenuItem
-        disabled={changesBlocked}
+        disabledReason={changesReason}
         onSelect={() => onAction("cut")}
         shortcut={fileListShortcut("cut")}
         data-testid="multi-select-cut"
@@ -535,7 +543,8 @@ export function MultiSelectMenuItems({
         <Scissors size={ICON_SIZE.sm} /> Cut ({count} items)
       </MenuItem>
       <MenuItem
-        disabled={!hasClipboard || changesBlocked}
+        disabled={!hasClipboard}
+        disabledReason={changesReason}
         onSelect={onPaste}
         shortcut={fileListShortcut("paste")}
         data-testid="multi-select-paste"
@@ -543,14 +552,14 @@ export function MultiSelectMenuItems({
         <ClipboardPaste size={ICON_SIZE.sm} /> Paste
       </MenuItem>
       <MenuItem
-        disabled={changesBlocked}
+        disabledReason={changesReason}
         onSelect={() => onAction("moveTo")}
         data-testid="multi-select-move-to"
       >
         <FolderInput size={ICON_SIZE.sm} /> Move to… ({count} items)
       </MenuItem>
       <MenuItem
-        disabled={changesBlocked}
+        disabledReason={changesReason}
         onSelect={() => onAction("copyTo")}
         data-testid="multi-select-copy-to"
       >
@@ -564,7 +573,7 @@ export function MultiSelectMenuItems({
       <DeleteMenuItems
         local={local}
         count={count}
-        disabled={changesBlocked}
+        disabledReason={changesReason}
         onDelete={() => onAction("delete")}
         onDeletePermanently={() => onAction("deletePermanently")}
         testIdPrefix="multi-select"

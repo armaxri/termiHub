@@ -16,6 +16,7 @@ import { setupSettingsRegion, seedSettings } from "@/test/settingsRegionTestHarn
 import { currentSettingsView } from "@/store/settingsBridge";
 import { KeyboardSettings } from "./KeyboardSettings";
 import { NOTHING_CHANGES_TEXT } from "./useKeybindingFileTransfer";
+import { offReasonOf } from "@/test/offReason";
 
 const toastInfo = vi.fn((_message: string, _opts?: ToastOptions) => "toast-id");
 const { openDialog, readTextFile } = vi.hoisted(() => ({
@@ -221,7 +222,9 @@ describe("KeyboardSettings — previewed import with undo (#5375)", () => {
         await startImport(NOTHING);
 
         const confirm = byTestId("confirm-keybinding-import-confirm") as HTMLButtonElement;
-        expect(confirm.disabled).toBe(true);
+        // Off with a reason (#9023): still focusable, described by the reason.
+        expect(confirm.getAttribute("aria-disabled")).toBe("true");
+        expect(offReasonOf(confirm)).toBe(NOTHING_CHANGES_TEXT);
         expect(byTestId("confirm-keybinding-import-confirm-reason")?.textContent).toBe(
           NOTHING_CHANGES_TEXT
         );
@@ -246,10 +249,11 @@ describe("KeyboardSettings — previewed import with undo (#5375)", () => {
           serializeKeybindings([{ action: "open-settings", key: "Ctrl+Shift+B" }], "linux")
         );
         const confirm = () => byTestId("confirm-keybinding-import-confirm") as HTMLButtonElement;
-        expect(confirm().disabled).toBe(true);
+        expect(confirm().getAttribute("aria-disabled")).toBe("true");
 
         await click("keybinding-import-take-open-settings");
 
+        expect(confirm().getAttribute("aria-disabled")).toBeNull();
         expect(confirm().disabled).toBe(false);
         expect(byTestId("confirm-keybinding-import-confirm-reason")).toBeNull();
       });

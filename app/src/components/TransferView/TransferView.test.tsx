@@ -87,6 +87,7 @@ import type { FileBookmark } from "@/types/fileBookmark";
 import type { TabContent, TransferViewMeta } from "@/types/terminal";
 import { TransferView } from "./TransferView";
 import { registerTerminalFileDropTarget } from "@/components/FileList";
+import { offReasonOf } from "@/test/offReason";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -202,29 +203,28 @@ describe("TransferView", () => {
     await render({ remoteTabId: null });
     expect(q("transfer-view-no-remote")?.textContent).toContain("Choose a remote");
     expect(api.sessionListFiles).not.toHaveBeenCalled();
-    expect((q("transfer-view-copy-to-remote") as HTMLButtonElement).disabled).toBe(true);
+    expect(q("transfer-view-copy-to-remote")?.getAttribute("aria-disabled")).toBe("true");
     // The stacked layout's labels name the target pane (transfer-1, #7524).
     expect(q("transfer-view-copy-to-remote")!.textContent).toBe("Copy to remote");
     expect(q("transfer-view-copy-to-local")!.textContent).toBe("Copy to local");
   });
 
-  it("says why each arrow is off, in its name and its tooltip (#7547)", async () => {
+  it("says why each arrow is off, as its description and its tooltip (#7547, #9023)", async () => {
     await render({ remoteTabId: null });
     const toRemote = q("transfer-view-copy-to-remote") as HTMLButtonElement;
     const toLocal = q("transfer-view-copy-to-local") as HTMLButtonElement;
-    expect(toLocal.disabled).toBe(true);
+    // Off with a reason: still a focusable button, named for what it does.
+    expect(toLocal.disabled).toBe(false);
     expect(toRemote.getAttribute("aria-label")).toBe(
-      "Copy selected local items to the remote folder: Choose a remote connection first"
+      "Copy selected local items to the remote folder"
     );
-    expect(toLocal.getAttribute("aria-label")).toBe(
-      "Copy selected remote items to the local folder: Choose a remote connection first"
-    );
-    // A disabled button opens no tooltip itself; its anchor does.
+    expect(offReasonOf(toRemote)).toBe("Choose a remote connection first");
+    expect(offReasonOf(toLocal)).toBe("Choose a remote connection first");
+    // Keyboard focus on the button itself opens the reason's tooltip.
     act(() => {
-      q("transfer-view-copy-to-remote-anchor")!.dispatchEvent(
-        new FocusEvent("focusin", { bubbles: true })
-      );
+      toRemote.focus();
     });
+    expect(document.activeElement).toBe(toRemote);
     expect(document.querySelector(".ui-tooltip__content")?.textContent).toContain(
       "Choose a remote connection first"
     );
@@ -233,15 +233,13 @@ describe("TransferView", () => {
   it("asks for a selection once the remote is there, and names the arrow when on", async () => {
     await render({ remoteTabId: "tab-ssh" });
     const toRemote = q("transfer-view-copy-to-remote") as HTMLButtonElement;
-    expect(toRemote.disabled).toBe(true);
-    expect(toRemote.getAttribute("aria-label")).toBe(
-      "Copy selected local items to the remote folder: Select items in the local pane first"
-    );
-    expect(q("transfer-view-copy-to-local")?.getAttribute("aria-label")).toBe(
-      "Copy selected remote items to the local folder: Select items in the remote pane first"
+    expect(offReasonOf(toRemote)).toBe("Select items in the local pane first");
+    expect(offReasonOf(q("transfer-view-copy-to-local"))).toBe(
+      "Select items in the remote pane first"
     );
     await click("transfer-pane-local-row-a.txt");
-    expect(toRemote.disabled).toBe(false);
+    expect(offReasonOf(toRemote)).toBeNull();
+    expect(toRemote.getAttribute("aria-disabled")).toBeNull();
     expect(toRemote.getAttribute("aria-label")).toBe(
       "Copy selected local items to the remote folder"
     );

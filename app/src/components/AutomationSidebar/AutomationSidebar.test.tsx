@@ -9,6 +9,7 @@ import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { flushAsync } from "@/test/flushAsync";
 import { withTooltip } from "@/test/tooltip";
+import { offReasonOf } from "@/test/offReason";
 import { checkA11y } from "@/test/axe";
 import { installResizeObserverMock, type ResizeObserverMock } from "@/test/resizeObserver";
 import { openAutomationRowMenu, openMenu } from "@/test/automationRowMenu";
@@ -742,6 +743,40 @@ describe("markers", () => {
     key(item, "Enter", { ctrlKey: true });
     expect(storeFns.runAutomation).not.toHaveBeenCalled();
     expect(item.getAttribute("aria-label")).toContain("Blocked");
+  });
+
+  it("lets ArrowDown reach the off Run and Run on… in the row menu, saying why (#9023)", async () => {
+    await render([
+      {
+        ...steps,
+        steps: [{ kind: "run-local-process", program: "make", args: [] }],
+      },
+    ]);
+    // Radix moves focus between rows on a timer after the key.
+    const arrowDown = async () => {
+      act(() => {
+        (document.activeElement ?? document.body).dispatchEvent(
+          new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })
+        );
+      });
+      await flushAsync();
+    };
+    openAutomationRowMenu("workflow-1");
+    const run = query("automation-menu-run-workflow-1")!;
+    const runOn = query("automation-menu-run-on-workflow-1")!;
+    // Not skipped by the arrows, as a Radix-disabled row would be.
+    for (let i = 0; i < 3 && document.activeElement !== run; i++) await arrowDown();
+    expect(document.activeElement).toBe(run);
+    expect(run.getAttribute("aria-disabled")).toBe("true");
+    expect(offReasonOf(run)).toMatch(/Allow experimental features/);
+    await arrowDown();
+    expect(document.activeElement).toBe(runOn);
+    expect(offReasonOf(runOn)).toMatch(/Allow experimental features/);
+    // Selecting an off row does nothing and keeps the menu open.
+    key(run, "Enter");
+    act(() => run.click());
+    expect(storeFns.runAutomation).not.toHaveBeenCalled();
+    expect(query("automation-menu-run-workflow-1")).not.toBeNull();
   });
 
   it("a run that waits for the user says so, and is not Running (#6026)", async () => {
