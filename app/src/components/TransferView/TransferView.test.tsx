@@ -85,6 +85,7 @@ import { useFileBookmarksStore } from "@/store/fileBookmarksStore";
 import type { FileBookmark } from "@/types/fileBookmark";
 import type { TabContent, TransferViewMeta } from "@/types/terminal";
 import { TransferView } from "./TransferView";
+import { registerTerminalFileDropTarget } from "@/components/FileList";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -359,6 +360,48 @@ describe("TransferView", () => {
     expect(engine.copyBetweenPanes).toHaveBeenCalledWith(
       expect.objectContaining({ from: "remote", entries: dragged, destDir: "/home/me/docs" })
     );
+  });
+
+  it("types a pane row's path into its own host's terminal, and refuses another (#8932)", async () => {
+    await render({ remoteTabId: "tab-ssh" });
+    const insert = vi.fn(() => Promise.resolve());
+    const element = document.createElement("div");
+    element.getBoundingClientRect = () => new DOMRect(500, 0, 300, 300);
+    const host = { kind: "session", sessionId: "s1" } as const;
+    let unregister = registerTerminalFileDropTarget({ element, title: "box", host, insert });
+    const dragOnto = async (origin: string, entries: FileEntry[]) => {
+      const active = { data: { current: { type: "file-entries", origin, entries } } };
+      await act(async () => {
+        dndProps?.onDragStart?.({ active } as unknown as DndCore.DragStartEvent);
+      });
+      await act(async () => {
+        window.dispatchEvent(new MouseEvent("pointermove", { clientX: 600, clientY: 100 }));
+      });
+      await act(async () => {
+        dndProps?.onDragEnd?.({ active, over: null } as unknown as DndCore.DragEndEvent);
+      });
+    };
+    try {
+      await dragOnto("remote", [REMOTE["/srv/app"][0]]);
+      expect(insert).toHaveBeenCalledWith("'/srv/app/a.txt'");
+      // This computer's rows are refused on the remote host's terminal.
+      insert.mockClear();
+      await dragOnto("local", [LOCAL["/home/me"][1]]);
+      expect(insert).not.toHaveBeenCalled();
+      // And a local shell takes them.
+      unregister();
+      unregister = registerTerminalFileDropTarget({
+        element,
+        title: "zsh",
+        host: { kind: "local" },
+        insert,
+      });
+      await dragOnto("local", [LOCAL["/home/me"][1]]);
+      expect(insert).toHaveBeenCalledWith("'/home/me/a.txt'");
+      expect(engine.copyBetweenPanes).not.toHaveBeenCalled();
+    } finally {
+      unregister();
+    }
   });
 
   it("ignores a drop back onto the pane the rows came from", async () => {

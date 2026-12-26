@@ -217,7 +217,9 @@ export function classifyTestFailure(
     };
   }
   // A failure at a jump host names the hop and points at its fields (#8889).
-  if (jumpHost) return classifyHopFailure(jumpHost, code, message, settings);
+  if (jumpHost) {
+    return classifyJumpHostFailure(jumpHost, connectionErrorKindFromCode(code), message, settings);
+  }
   // A wrong passphrase and a method the server does not accept name
   // themselves, as on the connect overlay (#8841, #8842).
   const kind = connectionErrorKindFromCode(code, authFailure);
@@ -245,15 +247,18 @@ export function classifyTestFailure(
 }
 
 /**
- * A Test that failed at a jump host (#8889): headed with that hop, the hint
+ * A connect that failed at a jump host (#8889): headed with that hop, the hint
  * for its kind with the hop's own key and method, and "Go to …" on the hop's
  * field — its connection picker when the hop references a saved connection.
  * A hop's rejected sign-in never carries the `auth_failed` code (that would
- * discard the target's saved credential), so `authRejected` says it.
+ * discard the target's saved credential), so `authRejected` says it. The
+ * editor's Test and the terminal's connect overlay (#8925) both use it;
+ * `codeKind` is the kind from the failure's code, `settings` the connection's
+ * settings with its `proxyJump` chain.
  */
-function classifyHopFailure(
+export function classifyJumpHostFailure(
   jumpHost: JumpHostFailure,
-  code: string | undefined,
+  codeKind: ConnectionErrorKind,
   message: string,
   settings: Record<string, unknown>
 ): TestFailure {
@@ -261,9 +266,7 @@ function classifyHopFailure(
   const hops = hopsOf(settings);
   const hop = hops[index] ?? {};
   const total = Math.max(hops.length, index + 1);
-  const kind: ConnectionErrorKind = jumpHost.authRejected
-    ? "auth"
-    : connectionErrorKindFromCode(code);
+  const kind: ConnectionErrorKind = jumpHost.authRejected ? "auth" : codeKind;
   const authMethod = text(hop, "authMethod");
   const hint = connectionErrorHint("ssh", kind, getPlatform(), {
     keyPath: text(hop, "keyPath"),

@@ -15,7 +15,7 @@ export async function detectAvailableShells(): Promise<ShellType[]> {
 }
 
 /** Extract the distro name from a WSL shell type, or null if not a WSL shell. */
-export function getWslDistroName(shell: ShellType): string | null {
+export function getWslDistroName(shell: ShellType | string): string | null {
   if (!shell.startsWith("wsl:")) {
     return null;
   }

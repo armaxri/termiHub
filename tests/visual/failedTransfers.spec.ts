@@ -527,11 +527,13 @@ for (const viewport of [
       expect(rows[0].name).toBe("file-14-failed.bin");
       const failed = panel.locator("[data-testid=transfer-row]").first();
       await expect(failed).toBeInViewport();
-      // Its Retry won't help: Remove comes first, Retry follows as "Retry anyway".
+      // #8961: its Retry won't help, so Retry stays in its place, unavailable;
+      // Retry and Remove keep the same order on every failed row.
       const actions = await failed
         .locator(".transfer-row__actions button")
         .evaluateAll((els) => els.map((b) => b.getAttribute("data-testid")));
-      expect(actions).toEqual(["transfer-remove", "transfer-retry"]);
+      expect(actions).toEqual(["transfer-retry", "transfer-remove"]);
+      await expect(failed.getByTestId("transfer-retry")).toHaveAttribute("aria-disabled", "true");
 
       // #8474: the user's pause is neutral, not amber.
       const paused = panel

@@ -108,9 +108,50 @@ export function FileDragSourceProvider({
 }
 
 /**
+ * The folder an OS file drag (from Finder or Explorer) hovers (#8932), or
+ * `null`. OS drops are not dnd-kit drags (`useOsFileDrop`), so the list that
+ * hit-tests them with {@link fileDropDirAt} hands the folder down here, and
+ * that folder's drop target draws the same move-into look.
+ */
+const OsDropDirContext = createContext<string | null>(null);
+
+/** Hands the folder an OS file drag hovers to the drop targets below. */
+export function OsFileDropTargetProvider({
+  dir,
+  children,
+}: {
+  dir: string | null;
+  children: React.ReactNode;
+}) {
+  return <OsDropDirContext.Provider value={dir}>{children}</OsDropDirContext.Provider>;
+}
+
+/** The attribute every enabled drop target carries: the folder it lands in. */
+const DROP_DIR_ATTRIBUTE = "data-file-drop-dir";
+
+/**
+ * The folder of the drop target (a folder row, a path breadcrumb) under the
+ * point (`x`, `y`, CSS pixels) inside `container`, or `null` (#8932): where an
+ * OS file drop there lands. A target with an empty box (scrolled out of the
+ * virtual list, hidden) is never hit.
+ */
+export function fileDropDirAt(container: HTMLElement | null, x: number, y: number): string | null {
+  if (!container) return null;
+  for (const el of container.querySelectorAll<HTMLElement>(`[${DROP_DIR_ATTRIBUTE}]`)) {
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) continue;
+    if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) {
+      return el.getAttribute(DROP_DIR_ATTRIBUTE);
+    }
+  }
+  return null;
+}
+
+/**
  * Register a folder as a drop target and report whether the hovering drag could
  * land there. A target the judge leaves out of the current drag is disabled, so
- * it never takes the drop from the target around it.
+ * it never takes the drop from the target around it. An OS file drag over the
+ * target shows the same look (a read-only folder refuses it).
  */
 export function useFileDropTarget(
   id: string,
@@ -118,13 +159,30 @@ export function useFileDropTarget(
   disabled = false
 ): { setNodeRef: (el: HTMLElement | null) => void; highlight: FileDropHighlight } {
   const { drag, judge } = useContext(FileDragSourceContext);
+  const osDropDir = useContext(OsDropDirContext);
   const verdict = drag ? judge(drag, data) : null;
-  const { setNodeRef, isOver } = useDroppable({
+  const { setNodeRef: setDroppableRef, isOver } = useDroppable({
     id,
     data,
     disabled: disabled || (drag !== null && verdict === null),
   });
-  return { setNodeRef, highlight: isOver ? verdict : null };
+  const destDir = data.destDir;
+  const setNodeRef = useCallback(
+    (el: HTMLElement | null) => {
+      setDroppableRef(el);
+      if (!el) return;
+      if (disabled) el.removeAttribute(DROP_DIR_ATTRIBUTE);
+      else el.setAttribute(DROP_DIR_ATTRIBUTE, destDir);
+    },
+    [setDroppableRef, disabled, destDir]
+  );
+  const osHighlight: FileDropHighlight =
+    !disabled && osDropDir !== null && osDropDir === destDir
+      ? data.destEntry?.writable === false
+        ? "invalid"
+        : "valid"
+      : null;
+  return { setNodeRef, highlight: isOver ? verdict : osHighlight };
 }
 
 /** What {@link useFileRowDnd} gives a row. */

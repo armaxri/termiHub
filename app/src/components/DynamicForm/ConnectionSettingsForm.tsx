@@ -63,6 +63,30 @@ function storedSecretFor(
     : undefined;
 }
 
+/** Content placed beside the field with `key` (see `afterField`/`beforeField`). */
+export interface FieldSlot {
+  key: string;
+  node: React.ReactNode;
+}
+
+/** A section placed after the group with `key` (see `afterGroup`). */
+export interface GroupSlot {
+  key: string;
+  node: React.ReactNode;
+}
+
+/** The slots of `slots` that belong to the field or group `key`, in order. */
+function slotsFor(
+  slots: FieldSlot | readonly FieldSlot[] | undefined,
+  key: string
+): React.ReactNode[] {
+  if (!slots) return [];
+  const list: readonly FieldSlot[] = Array.isArray(slots) ? slots : [slots as FieldSlot];
+  return list
+    .filter((slot) => slot.key === key)
+    .map((slot, i) => <React.Fragment key={`${key}-slot-${i}`}>{slot.node}</React.Fragment>);
+}
+
 interface ConnectionSettingsFormProps {
   schema: SettingsSchema;
   settings: Record<string, unknown>;
@@ -147,8 +171,21 @@ interface ConnectionSettingsFormProps {
   /**
    * Extra content rendered right after the field with `key` while that field
    * is shown — e.g. the shared-credential picker after `authMethod` (#3557).
+   * Several slots on one field render in the given order.
    */
-  afterField?: { key: string; node: React.ReactNode };
+  afterField?: FieldSlot | readonly FieldSlot[];
+  /**
+   * Extra content rendered right before the field with `key` while that field
+   * is shown, inside its group — e.g. SSH agent forwarding just above X11
+   * forwarding, so both forwarding toggles sit together (#8890).
+   */
+  beforeField?: FieldSlot | readonly FieldSlot[];
+  /**
+   * Whole sections rendered right after the group with `key` — e.g. the SSH
+   * route (Jump host, SSH tunnels) after Authentication, before Advanced
+   * (#8890). They render even when that group shows no field.
+   */
+  afterGroup?: readonly GroupSlot[];
   /**
    * Content rendered in place of the select with `key` while it offers no
    * option at all — e.g. the WSL form's "No WSL distributions are installed"
@@ -227,6 +264,8 @@ export function ConnectionSettingsForm({
   onValidityChange,
   hiddenFieldKeys,
   afterField,
+  beforeField,
+  afterGroup,
   labelAction,
   leadNote,
   emptySelectNotice,
@@ -549,123 +588,131 @@ export function ConnectionSettingsForm({
         <div data-testid="connection-settings-form" {...revealProps}>
           {schema.groups.map((group) => {
             const visibleFields = group.fields.filter(isShown);
-            if (visibleFields.length === 0) return null;
+            const groupSlots = slotsFor(afterGroup, group.key);
+            const trailing =
+              groupSlots.length > 0 ? (
+                <React.Fragment key={`${group.key}-after`}>{groupSlots}</React.Fragment>
+              ) : null;
+            if (visibleFields.length === 0) return trailing;
             const isLeadGroup = leadNoteField
               ? leadNoteField.groupKey === group.key && leadNoteField.fieldKey === undefined
               : !leadNoteShown;
             leadNoteShown = true;
             return (
-              <FormGroupSection
-                key={group.key}
-                group={group}
-                description={isLeadGroup ? leadNote : undefined}
-              >
-                {visibleFields.map((field) => (
-                  <React.Fragment key={field.key}>
-                    {
-                      // Display-only notice fields carry no value, so they render
-                      // standalone rather than through a react-hook-form Controller.
-                      // Their message may name live values as `{{fieldKey}}` (#4198).
-                      emptySelectNotice?.key === field.key &&
-                      field.fieldType.type === "select" &&
-                      field.fieldType.options.length === 0 ? (
-                        <React.Fragment key={field.key}>{emptySelectNotice.node}</React.Fragment>
-                      ) : field.fieldType.type === "notice" && noticeOverride?.key === field.key ? (
-                        <React.Fragment key={field.key}>
-                          {noticeOverride.render(field.description ?? "")}
-                        </React.Fragment>
-                      ) : field.fieldType.type === "notice" ? (
-                        <DynamicField
-                          key={field.key}
-                          field={
-                            field.description
-                              ? {
-                                  ...field,
-                                  description: interpolateSettings(
-                                    field.description,
-                                    visibilityValues
-                                  ),
+              <React.Fragment key={group.key}>
+                <FormGroupSection group={group} description={isLeadGroup ? leadNote : undefined}>
+                  {visibleFields.map((field) => (
+                    <React.Fragment key={field.key}>
+                      {slotsFor(beforeField, field.key)}
+                      {
+                        // Display-only notice fields carry no value, so they render
+                        // standalone rather than through a react-hook-form Controller.
+                        // Their message may name live values as `{{fieldKey}}` (#4198).
+                        emptySelectNotice?.key === field.key &&
+                        field.fieldType.type === "select" &&
+                        field.fieldType.options.length === 0 ? (
+                          <React.Fragment key={field.key}>{emptySelectNotice.node}</React.Fragment>
+                        ) : field.fieldType.type === "notice" &&
+                          noticeOverride?.key === field.key ? (
+                          <React.Fragment key={field.key}>
+                            {noticeOverride.render(field.description ?? "")}
+                          </React.Fragment>
+                        ) : field.fieldType.type === "notice" ? (
+                          <DynamicField
+                            key={field.key}
+                            field={
+                              field.description
+                                ? {
+                                    ...field,
+                                    description: interpolateSettings(
+                                      field.description,
+                                      visibilityValues
+                                    ),
+                                  }
+                                : field
+                            }
+                            value={undefined}
+                            onChange={() => {}}
+                          />
+                        ) : (
+                          <Controller
+                            key={field.key}
+                            name={field.key}
+                            control={control}
+                            render={({ field: rhfField }) => (
+                              <DynamicField
+                                field={field}
+                                value={rhfField.value}
+                                onChange={(value: unknown) => {
+                                  rhfField.onChange(value);
+                                  syncDisplayPort(field.key, value);
+                                }}
+                                onBlur={() => handleFieldBlur(field.key, rhfField.value)}
+                                labelAction={
+                                  labelAction?.key === field.key ? labelAction.node : undefined
                                 }
-                              : field
-                          }
-                          value={undefined}
-                          onChange={() => {}}
-                        />
-                      ) : (
-                        <Controller
-                          key={field.key}
-                          name={field.key}
-                          control={control}
-                          render={({ field: rhfField }) => (
-                            <DynamicField
-                              field={field}
-                              value={rhfField.value}
-                              onChange={(value: unknown) => {
-                                rhfField.onChange(value);
-                                syncDisplayPort(field.key, value);
-                              }}
-                              onBlur={() => handleFieldBlur(field.key, rhfField.value)}
-                              labelAction={
-                                labelAction?.key === field.key ? labelAction.node : undefined
-                              }
-                              extraHint={fieldExtraHint(
-                                leadNoteField?.groupKey === group.key &&
-                                  leadNoteField.fieldKey === field.key
-                                  ? leadNote
-                                  : undefined,
-                                fieldNote?.key === field.key ? fieldNote.text : undefined,
-                                field.key
-                              )}
-                              error={
-                                revealedKeys.has(field.key) ? validity.errors[field.key] : undefined
-                              }
-                              credentialStorageOff={
-                                credentialStorageOff && field.key === SAVE_PASSWORD_KEY
-                              }
-                              credentialStorageChoose={
-                                credentialStorageChoose && field.key === SAVE_PASSWORD_KEY
-                              }
-                              passwordNotSaved={passwordNotSaved && field.key === PASSWORD_KEY}
-                              storedSecret={storedSecretFor(
-                                field,
-                                rhfField.value,
-                                storedFieldSecrets,
-                                connectionSecrets
-                              )}
-                              availablePorts={availablePorts}
-                              serialPortAgentId={serialPortAgentId}
-                              containerContext={
-                                field.fieldType.type === "dockerContainer"
-                                  ? {
-                                      runtime: visibilityValues.runtime as string | undefined,
-                                      listingEnabled:
-                                        containerListingAgentId !== undefined ||
-                                        localContainerListing,
-                                      agentId: containerListingAgentId,
-                                    }
-                                  : undefined
-                              }
-                              savedConnectionContext={
-                                field.fieldType.type === "savedConnection"
-                                  ? {
-                                      connections: savedConnections,
-                                      folders: connectionFolders,
-                                      matchHost: matchHostOf(
-                                        field.fieldType.matchHostField,
-                                        visibilityValues
-                                      ),
-                                    }
-                                  : undefined
-                              }
-                            />
-                          )}
-                        />
-                      )
-                    }
-                    {afterField?.key === field.key && afterField.node}
-                  </React.Fragment>
-                ))}
-              </FormGroupSection>
+                                extraHint={fieldExtraHint(
+                                  leadNoteField?.groupKey === group.key &&
+                                    leadNoteField.fieldKey === field.key
+                                    ? leadNote
+                                    : undefined,
+                                  fieldNote?.key === field.key ? fieldNote.text : undefined,
+                                  field.key
+                                )}
+                                error={
+                                  revealedKeys.has(field.key)
+                                    ? validity.errors[field.key]
+                                    : undefined
+                                }
+                                credentialStorageOff={
+                                  credentialStorageOff && field.key === SAVE_PASSWORD_KEY
+                                }
+                                credentialStorageChoose={
+                                  credentialStorageChoose && field.key === SAVE_PASSWORD_KEY
+                                }
+                                passwordNotSaved={passwordNotSaved && field.key === PASSWORD_KEY}
+                                storedSecret={storedSecretFor(
+                                  field,
+                                  rhfField.value,
+                                  storedFieldSecrets,
+                                  connectionSecrets
+                                )}
+                                availablePorts={availablePorts}
+                                serialPortAgentId={serialPortAgentId}
+                                containerContext={
+                                  field.fieldType.type === "dockerContainer"
+                                    ? {
+                                        runtime: visibilityValues.runtime as string | undefined,
+                                        listingEnabled:
+                                          containerListingAgentId !== undefined ||
+                                          localContainerListing,
+                                        agentId: containerListingAgentId,
+                                      }
+                                    : undefined
+                                }
+                                savedConnectionContext={
+                                  field.fieldType.type === "savedConnection"
+                                    ? {
+                                        connections: savedConnections,
+                                        folders: connectionFolders,
+                                        matchHost: matchHostOf(
+                                          field.fieldType.matchHostField,
+                                          visibilityValues
+                                        ),
+                                      }
+                                    : undefined
+                                }
+                              />
+                            )}
+                          />
+                        )
+                      }
+                      {slotsFor(afterField, field.key)}
+                    </React.Fragment>
+                  ))}
+                </FormGroupSection>
+                {trailing}
+              </React.Fragment>
             );
           })}
         </div>

@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect, useRef, useMemo, lazy, Suspense } from "react";
 import { connectOverlayIdentity } from "@/utils/connectStages";
+import { getJumpHosts } from "@/utils/jumpHost";
 import { containerImageOf } from "@/utils/containerImage";
 import { Group, Panel, Separator, useGroupRef } from "react-resizable-panels";
 import {
@@ -625,6 +626,7 @@ export function SplitView() {
                   isVisible={true}
                   {...connectOverlayIdentity(zoomedTab.config)}
                   containerImage={containerImageOf(zoomedTab.config)}
+                  jumpHosts={getJumpHosts(zoomedTab.config)}
                   connectionId={zoomedTab.connectionId}
                 />
               ) : zoomedTab.contentType === "terminal" ? (
@@ -1021,7 +1023,7 @@ function LeafPanelView({ panel, setActivePanel, activeDragTab }: LeafPanelViewPr
   // OS file drop is scoped per pane: a path dropped onto this panel is inserted
   // into the session of the tab shown here, so each open connection is its own
   // drop target rather than the whole terminal area being a single zone.
-  const { terminalAreaRef, isFileDragOver, panelSessionId } = usePaneFileDrop(panel);
+  const { terminalAreaRef, isFileDragOver, rowDragOver, panelSessionId } = usePaneFileDrop(panel);
 
   // A pane of a split is a named group, "Pane 2 of 3", so moving between panes
   // says where focus landed; a lone pane stays silent (#6594).
@@ -1055,7 +1057,7 @@ function LeafPanelView({ panel, setActivePanel, activeDragTab }: LeafPanelViewPr
     >
       <TabBar panelId={panel.id} tabs={panel.tabs} renaming={tabRenaming} />
       <div className="split-view__terminal-area" ref={terminalAreaRef}>
-        {isFileDragOver && panelSessionId && (
+        {(isFileDragOver || rowDragOver === "valid") && panelSessionId && (
           <div
             className="split-view__file-drag-overlay"
             data-testid={`panel-file-drag-overlay-${panel.id}`}
@@ -1063,6 +1065,12 @@ function LeafPanelView({ panel, setActivePanel, activeDragTab }: LeafPanelViewPr
             <FileInput size={ICON_SIZE.xl} />
             <span>Drop to insert path</span>
           </div>
+        )}
+        {rowDragOver === "invalid" && !isFileDragOver && panelSessionId && (
+          <div
+            className="split-view__file-drag-overlay split-view__file-drag-overlay--refused"
+            data-testid={`panel-file-drag-refused-${panel.id}`}
+          />
         )}
         {panel.tabs.length === 0 && (
           // The same next steps as an empty window, compact, for this panel (#6162).
@@ -1211,6 +1219,7 @@ function LeafPanelView({ panel, setActivePanel, activeDragTab }: LeafPanelViewPr
                 isVisible={tab.id === panel.activeTabId && zoomedTabId !== tab.id}
                 {...connectOverlayIdentity(tab.config)}
                 containerImage={containerImageOf(tab.config)}
+                jumpHosts={getJumpHosts(tab.config)}
                 connectionId={tab.connectionId}
               />
             ) : (

@@ -19,6 +19,7 @@ import { INVENTORY_FORMAT_HINT, noHostsText, readFailureTitle } from "./importFi
 import "./ImportMigrationSettings.css";
 import { AutomationFileSettings } from "./AutomationFileSettings";
 import { WorkspaceFileSettings } from "./WorkspaceFileSettings";
+import { PreferenceFileSettings } from "./PreferenceFileSettings";
 import { SettingsField } from "./SettingsField";
 import { SettingsPageLink } from "./SettingsPageLink";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
@@ -57,7 +58,8 @@ export const FLEET_NEEDS_TEMPLATE_HINT =
  * - **Between termiHub installs**: JSON connection import / export (the
  *   app-level `ImportDialog` / `ExportDialog`), JSON automation import / export
  *   (`AutomationFileSettings`, #5818), JSON workspace import / export
- *   (`WorkspaceFileSettings`, #8178) and a link to Backup & restore.
+ *   (`WorkspaceFileSettings`, #8178), settings only, keyboard shortcuts and
+ *   themes (`PreferenceFileSettings`, #8914) and a link to Backup & restore.
  *
  * Each group carries a `data-settings-anchor`, so sidebar links land on it with
  * `openSettingsTab({ category: "import", section })`.
@@ -425,6 +427,8 @@ export function ImportMigrationSettings() {
         <AutomationFileSettings />
 
         <WorkspaceFileSettings />
+
+        <PreferenceFileSettings />
 
         <section className="import-migration__group" data-testid="import-migration-backup">
           <SettingsField

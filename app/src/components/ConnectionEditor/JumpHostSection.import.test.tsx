@@ -2,11 +2,12 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import type { JumpHostConfig, SshConfigImportHost } from "@/types/connection";
+import { TooltipProvider } from "@/components/ui";
 import { JumpHostSection } from "./JumpHostSection";
 import { importSshConfigHosts } from "@/services/api";
 
-// The section only pulls `importSshConfigHosts` from the api layer; a disabled
-// section (no hops) renders no JumpHostEntry, so nothing else touches api here.
+// The section only pulls `importSshConfigHosts` from the api layer; an inline
+// hop's JumpHostEntry needs nothing else from it here.
 vi.mock("@/services/api", () => ({
   importSshConfigHosts: vi.fn(),
 }));
@@ -26,6 +27,9 @@ async function flush() {
     await Promise.resolve();
   });
 }
+
+/** A blank inline hop: the chain is on, so the chain fill shows (#8890). */
+const ONE_HOP: JumpHostConfig = { host: "", port: 22, username: "", authMethod: "key" };
 
 const IMPORTABLE: SshConfigImportHost[] = [
   {
@@ -51,18 +55,37 @@ describe("JumpHostSection — import from ~/.ssh/config", () => {
     vi.clearAllMocks();
   });
 
-  it("exposes an import action even when jump hosts are disabled", () => {
+  it("offers no chain fill while jump hosts are off (#8890)", () => {
     act(() => {
-      root.render(<JumpHostSection value={undefined} targetHost="target" onChange={vi.fn()} />);
+      root.render(
+        <TooltipProvider delayDuration={0}>
+          <JumpHostSection value={undefined} targetHost="target" onChange={vi.fn()} />
+        </TooltipProvider>
+      );
     });
-    expect(query("jump-host-import-open")).toBeTruthy();
+    expect(query("jump-host-import-open")).toBeNull();
+  });
+
+  it("names the chain fill like the Host helper once jump hosts are on (#8890)", () => {
+    act(() => {
+      root.render(
+        <TooltipProvider delayDuration={0}>
+          <JumpHostSection value={[ONE_HOP]} targetHost="target" onChange={vi.fn()} />
+        </TooltipProvider>
+      );
+    });
+    expect(query("jump-host-import-open")?.textContent).toBe("Fill chain from ~/.ssh/config…");
   });
 
   it("selecting an imported host calls onChange with the resolved hop chain", async () => {
     mockedImport.mockResolvedValue(IMPORTABLE);
     const onChange = vi.fn<(hops: JumpHostConfig[] | undefined) => void>();
     act(() => {
-      root.render(<JumpHostSection value={undefined} targetHost="target" onChange={onChange} />);
+      root.render(
+        <TooltipProvider delayDuration={0}>
+          <JumpHostSection value={[ONE_HOP]} targetHost="target" onChange={onChange} />
+        </TooltipProvider>
+      );
     });
 
     act(() => {

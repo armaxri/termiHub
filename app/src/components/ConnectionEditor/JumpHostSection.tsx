@@ -109,7 +109,7 @@ export function JumpHostSection({
   // Inline-hop fields sourced from the SSH connection schema.
   const inlineFields = useMemo(() => jumpHostInlineFields(sshSchema), [sshSchema]);
 
-  /** Replace the chain with an imported one (enables the section if it was off). */
+  /** Replace the chain with an imported one (an empty import turns the chain off). */
   const importChain = useCallback(
     (imported: JumpHostConfig[]) => {
       onChange(imported.length > 0 ? imported : undefined);
@@ -175,16 +175,6 @@ export function JumpHostSection({
         />
       </Field>
 
-      <button
-        type="button"
-        className="jump-host__import"
-        onClick={() => setImportOpen(true)}
-        data-testid="jump-host-import-open"
-      >
-        <FileDown size={ICON_SIZE.xs} aria-hidden />
-        Import from ~/.ssh/config
-      </button>
-
       <SshConfigImportDialog
         open={importOpen}
         onOpenChange={setImportOpen}
@@ -193,6 +183,20 @@ export function JumpHostSection({
 
       {enabled && (
         <>
+          {/* The same helper as "Fill from ~/.ssh/config…" beside Host, scoped
+              to the chain, so it shares the verb and shows only while the
+              chain is on (#8890). */}
+          <button
+            type="button"
+            className="jump-host__import"
+            title="Replaces the jump-host chain with the ProxyJump hops of one OpenSSH config entry."
+            onClick={() => setImportOpen(true)}
+            data-testid="jump-host-import-open"
+          >
+            <FileDown size={ICON_SIZE.xs} aria-hidden />
+            Fill chain from ~/.ssh/config…
+          </button>
+
           {/* The route first, so the user sees where the hops sit (#6477). */}
           <JumpHostPathDisplay hops={hops.map(displayHost)} target={targetHost ?? ""} />
 

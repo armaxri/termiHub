@@ -77,15 +77,19 @@ export const AGENT_CHANGES_UNAVAILABLE_TOAST_ID = "agent-reconnecting-changes-un
 
 /**
  * Stop a change action that was reached while the agent reconnects: show the
- * reason once (replaceable). Returns `blocked`, so a handler can write
- * `if (refuseAgentChangeWhileReconnecting(blocked)) return;`.
+ * reason once (replaceable). Returns whether it was blocked, so a handler can
+ * write `if (refuseAgentChangeWhileReconnecting(blocked)) return;`.
+ *
+ * `blocked` may be the reason itself, for a surface whose changes are also
+ * unavailable for another cause (the file browser's dropped session, #8930);
+ * `true` shows the agent's sentence, `false` / `null` lets the action run.
  */
-export function refuseAgentChangeWhileReconnecting(blocked: boolean): boolean {
-  if (blocked) {
-    // toast-policy: explains-outcome — a key or drag did nothing; this says why
-    toast.info(agentChangesUnavailableReason(), { id: AGENT_CHANGES_UNAVAILABLE_TOAST_ID });
-  }
-  return blocked;
+export function refuseAgentChangeWhileReconnecting(blocked: boolean | string | null): boolean {
+  if (!blocked) return false;
+  const reason = typeof blocked === "string" ? blocked : agentChangesUnavailableReason();
+  // toast-policy: explains-outcome — a key or drag did nothing; this says why
+  toast.info(reason, { id: AGENT_CHANGES_UNAVAILABLE_TOAST_ID });
+  return true;
 }
 
 /** Whether the agent `agentId` is reconnecting (reactive). */

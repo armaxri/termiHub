@@ -287,6 +287,16 @@ describe("backup restore helpers", () => {
     expect(ids).toContainEqual({ id: "settings", mode: "replace", conflicts: "skip" });
   });
 
+  it("ticks only a preset's sections, Replace-only ones included (#8914)", () => {
+    const choices = defaultChoices(PREVIEW, ["settings"]);
+    expect(choices.settings).toEqual({ include: true, mode: "replace", conflicts: "skip" });
+    for (const s of PREVIEW.sections) {
+      if (s.id !== "settings") expect(choices[s.id].include, s.id).toBe(false);
+    }
+    const ids = buildRestoreRequest(PREVIEW, choices, null).sections.map((s) => s.id);
+    expect(ids).toEqual(["settings"]);
+  });
+
   it("never requests an unrestorable section even if marked included", () => {
     const choices = defaultChoices(PREVIEW);
     choices.workflows.include = true;

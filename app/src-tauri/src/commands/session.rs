@@ -706,6 +706,21 @@ pub fn list_available_shells() -> Vec<String> {
     shell_detect::detect_available_shells()
 }
 
+/// List the installed WSL distributions for the local shell pickers (#8845):
+/// listed, none installed, or unreadable with a reason (#8848). `wsl.exe` can
+/// take seconds to answer, so it runs off the main thread.
+#[tauri::command]
+pub async fn list_wsl_distributions() -> shell_detect::WslDistributionListing {
+    run_blocking_probe(
+        "wsl distributions",
+        shell_detect::WslDistributionListing::Unreadable {
+            reason: "the WSL listing stopped unexpectedly".to_string(),
+        },
+        shell_detect::list_wsl_distributions,
+    )
+    .await
+}
+
 /// Detect the user's default shell on this platform.
 #[tauri::command]
 pub fn get_default_shell() -> Option<String> {

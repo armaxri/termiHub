@@ -3,6 +3,7 @@ import {
   broadcastLabelOf,
   commandStateLabels,
   loggingLabelOf,
+  maximizeLabelOf,
   pinLabelOf,
   recordLabelOf,
   runAutomationLabelOf,
@@ -17,6 +18,7 @@ const IDLE: CommandToggleState = {
   logging: false,
   runningAutomation: null,
   pinned: false,
+  maximized: false,
 };
 
 describe("recordLabelOf", () => {
@@ -64,6 +66,14 @@ describe("pinLabelOf (#8734)", () => {
   });
 });
 
+describe("maximizeLabelOf (#8864)", () => {
+  it("maximizes, or restores while maximized, and never says close", () => {
+    expect(maximizeLabelOf(false)).toBe("Maximize panel");
+    expect(maximizeLabelOf(true)).toBe("Restore panel");
+    expect(maximizeLabelOf(true)).not.toMatch(/close/i);
+  });
+});
+
 describe("commandStateLabels (#8734)", () => {
   it("labels every toggle command by its action id", () => {
     expect(commandStateLabels(IDLE)).toEqual({
@@ -72,6 +82,7 @@ describe("commandStateLabels (#8734)", () => {
       "toggle-session-logging": "Log session output",
       "play-macro": "Run automation…",
       "toggle-pin-tab": "Pin tab",
+      "zoom-panel": "Maximize panel",
     });
   });
 
@@ -85,6 +96,7 @@ describe("commandStateLabels (#8734)", () => {
         logging: true,
         runningAutomation: "Stop “Health check” (step 2 of 3)",
         pinned: true,
+        maximized: true,
       })
     ).toEqual({
       "toggle-macro-recording": "Stop recording",
@@ -92,6 +104,7 @@ describe("commandStateLabels (#8734)", () => {
       "toggle-session-logging": "Stop logging output",
       "play-macro": "Stop “Health check” (step 2 of 3)",
       "toggle-pin-tab": "Unpin tab",
+      "zoom-panel": "Restore panel",
     });
   });
 });

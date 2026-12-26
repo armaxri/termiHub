@@ -23,6 +23,7 @@ import { endSessionMenuLabel, isLocalProcessTab, sessionEndActionLabel } from ".
 import {
   TabManagementClose,
   TabManagementColor,
+  TabManagementMaximize,
   TabManagementTop,
   type TabManagementActions,
 } from "./TabManagementMenu";
@@ -154,6 +155,10 @@ export interface TerminalTabMenuInput extends Pick<
   onResetTextSize?: () => void;
   horizontalScrolling?: boolean;
   onToggleHorizontalScrolling?: () => void;
+  /** Maximize the tab over the window, or restore it (#8864). */
+  onToggleMaximize?: () => void;
+  /** The tab is the maximized one, so the item reads "Restore panel" (#8864). */
+  maximized?: boolean;
   /** The strip's move items (#4329, #6750, #1901). */
   moveSection?: ReactNode;
   /** The strip's "Focus <window>" item (#2872). */
@@ -258,6 +263,20 @@ export function terminalTabMenuItems(input: TerminalTabMenuInput): TabMenuEntry[
       // A local shell is ended, not disconnected (#7077).
       icon: isLocalProcessTab(input.config) ? StopIcon : MEANING_ICONS.disconnect,
       onSelect: input.onEndSession,
+    });
+  }
+
+  if (input.onToggleMaximize) {
+    sep();
+    entries.push({
+      kind: "node",
+      key: "maximize",
+      node: (
+        <TabManagementMaximize
+          onToggleMaximize={input.onToggleMaximize}
+          maximized={input.maximized}
+        />
+      ),
     });
   }
 

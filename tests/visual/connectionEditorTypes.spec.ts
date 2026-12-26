@@ -10,6 +10,9 @@
  * editor right after SSH is picked (every field still blank, the "Still
  * needed" line in the footer) and its Authentication method list opened.
  *
+ * #8890: SSH agent picked as the method: "Set up SSH agent" right under it,
+ * then the route (Jump host, SSH tunnels), Advanced, Proxy and Details last.
+ *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts connectionEditorTypes --workers=1`.
  * The shots land in `test-results/screens/editor-types/`, named
  * `<state>--<window>--<theme>.png`, with `index.json` beside them.
@@ -140,7 +143,7 @@ const FIRST_FIELD: Partial<Record<TypeState, string>> = {
 };
 type TestState = "test-reached" | "test-refused" | "test-canceled";
 type WslState = "wsl-no-distributions" | "wsl-distribution-missing";
-type SshState = "ssh-new" | "ssh-auth-open";
+type SshState = "ssh-new" | "ssh-auth-open" | "ssh-agent-method";
 type DockerState = "docker-stopped-picked";
 
 /** A Docker connection to the listed container that is stopped (#8757). */
@@ -170,6 +173,8 @@ const STATES: Record<TypeState | TestState | WslState | SshState | DockerState, 
     "Edit a WSL connection whose distribution was removed: is the saved one still visible?",
   "ssh-new": "Make my first SSH connection: what do I fill in?",
   "ssh-auth-open": "Which sign-in method does my server want?",
+  "ssh-agent-method":
+    "I picked SSH agent: what do I set up, and where do the jump host and tunnels go?",
 };
 
 const CAPTURES = new CaptureSet("editor-types", STATES);
@@ -603,6 +608,41 @@ for (const win of CAPTURE_WINDOWS) {
         await expectChoiceHelpClosed(page);
         await restPointer(page);
         await CAPTURES.shoot(page, "ssh-auth-open", win, theme, EDITOR);
+      });
+
+      // #8890: the SSH page in task order, with SSH agent as the method.
+      test("SSH: agent method and the page order", async ({ page }) => {
+        await boot(page, SCENARIO, theme);
+        await openNewSshEditor(page);
+        await page.locator(`${EDITOR} ${id("field-authMethod")}`).click();
+        await page.getByRole("option", { name: "SSH agent" }).click();
+        const setup = page.locator(
+          `${EDITOR} ${id("form-group-authentication")} ${id("ssh-agent-setup-section")}`
+        );
+        await expect(setup).toBeVisible();
+        const order = await page.locator(EDITOR).evaluate((editor) => {
+          const ids = [
+            "form-group-authentication",
+            "jump-host-section",
+            "connection-port-forwarding-section",
+            "form-group-advanced",
+            "form-group-proxy",
+            "connection-editor-details",
+          ];
+          const all = Array.from(editor.querySelectorAll("[data-testid]")).map((el) =>
+            el.getAttribute("data-testid")
+          );
+          return ids.map((testId) => all.indexOf(testId));
+        });
+        expect(order.every((at) => at >= 0)).toBe(true);
+        expect([...order].sort((a, b) => a - b)).toEqual(order);
+        await page
+          .locator(`${EDITOR} ${id("dynamic-field-authMethod")}`)
+          .evaluate((el) => el.scrollIntoView({ block: "start" }));
+        await expect(setup).toBeInViewport();
+        await expectChoiceHelpClosed(page);
+        await restPointer(page);
+        await CAPTURES.shoot(page, "ssh-agent-method", win, theme, EDITOR);
       });
 
       // #8293: "More about <choice>" opens its lines and closes them again.

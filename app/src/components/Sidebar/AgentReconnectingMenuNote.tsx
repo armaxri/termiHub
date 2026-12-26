@@ -10,6 +10,13 @@ import { agentChangesUnavailableReason } from "@/utils/agentReconnectingGate";
  */
 export const AgentChangesBlockedContext = createContext(false);
 
+/**
+ * Why the surface's change actions are unavailable, when the cause is not the
+ * agent reconnecting: the file browser's dropped session (#8930). `null`
+ * keeps the agent's sentence.
+ */
+export const ChangesUnavailableReasonContext = createContext<string | null>(null);
+
 /** Whether the nearest surface's agent is reconnecting. */
 export function useAgentChangesBlocked(): boolean {
   return useContext(AgentChangesBlockedContext);
@@ -21,11 +28,12 @@ export function useAgentChangesBlocked(): boolean {
  * nothing while the agent is connected.
  */
 export function AgentReconnectingMenuNote({ blocked }: { blocked: boolean }) {
+  const reason = useContext(ChangesUnavailableReasonContext);
   if (!blocked) return null;
   return (
     <>
       <MenuLabel className="ui-menu__label--note" data-testid="agent-reconnecting-menu-note">
-        {agentChangesUnavailableReason()}
+        {reason ?? agentChangesUnavailableReason()}
       </MenuLabel>
       <MenuSeparator />
     </>

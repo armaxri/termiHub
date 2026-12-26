@@ -23,4 +23,10 @@ connectionCount: number,
 /**
  * Number of tab groups (omitted when 1 for clean display).
  */
-groupCount?: number, };
+groupCount?: number, 
+/**
+ * The saved connection ids its tabs open, each once, in layout order
+ * (#8957), so deleting a connection can name the workspaces that use it.
+ * Omitted when no tab references a saved connection.
+ */
+connectionRefs?: Array<string>, };

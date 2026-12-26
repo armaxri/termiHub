@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { getTabDisplayTitle } from "@/utils/editorTabTitle";
-import { Plus, SquareSplitHorizontal, SquareSplitVertical, X, PanelLeft } from "lucide-react";
+import { SquareSplitHorizontal, SquareSplitVertical, X, PanelLeft } from "lucide-react";
 import { useTauriListener } from "@/hooks/useTauriListener";
 import { useAppStore, getActiveTab } from "@/store/appStore";
 import { sidebarShown } from "@/store/slices/uiChromeSlice";
@@ -25,6 +25,7 @@ import { Terminal } from "./Terminal";
 import { handleAgentStateChange, type AgentStateChangePayload } from "./agentStateHandlers";
 import { TabGroupChips } from "./TabGroupChips";
 import { TerminalToolbarMore } from "./TerminalToolbarMore";
+import { NewTerminalSplitButton } from "./NewTerminalSplitButton";
 import { isSerialTerminalTab, useSerialLineStore } from "@/services/serialLine";
 import { RecordingBar } from "@/components/Recording";
 import { useRecordingLabel } from "@/components/Recording/useRecordingLabel";
@@ -127,6 +128,8 @@ export function TerminalView() {
   // the step-by-step run in the active terminal; both stop the one shared way.
   const { workflowRuns } = useProjectedWorkflowRun();
   const activeTabId = useAppStore((s) => getActiveTab(s)?.id ?? null);
+  const toggleZoomActiveTab = useAppStore((s) => s.toggleZoomActiveTab);
+  const maximized = useAppStore((s) => s.zoomedTabId !== null);
   const toolbarRun = activeTerminalRun(macroPlayback, workflowRuns, activeTabId);
   // Open for one automation (the palette, without a terminal) or to pick one.
   const [runDialog, setRunDialog] = useState<OpenRunPickerDetail | null>(null);
@@ -308,18 +311,7 @@ export function TerminalView() {
               aria-label="Layout"
               data-testid="terminal-view-toolbar-layout"
             >
-              <Tooltip content={newTerminalTitle} side="bottom">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  iconOnly
-                  icon={<Plus size={ICON_SIZE.md} />}
-                  onClick={handleNewTerminal}
-                  aria-label={newTerminalTitle}
-                  data-icon="plus"
-                  data-testid="terminal-view-new-terminal"
-                />
-              </Tooltip>
+              <NewTerminalSplitButton title={newTerminalTitle} onNewTerminal={handleNewTerminal} />
               <Tooltip content={splitRightTitle} side="bottom">
                 <Button
                   variant="ghost"
@@ -392,6 +384,8 @@ export function TerminalView() {
               onEvenOutPanels={
                 allLeaves.length > 1 ? () => requestEvenOutPanels(splitIds(rootPanel)) : undefined
               }
+              onToggleMaximize={activeTabId ? toggleZoomActiveTab : undefined}
+              maximized={maximized}
               broadcastActive={broadcastActive}
               onToggleBroadcast={handleToggleBroadcast}
               loggingActive={isActiveSessionLogging}

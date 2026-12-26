@@ -5,4 +5,4 @@
   that connection's editor, and opens the tunnel editor with the connection chosen. A form
   that cannot be saved yet answers the click the way Save does (#8888).
 
-<!-- system-test-gap: #8924 covered by component tests; the real-app SSH tunnels test follows -->
+<!-- system-test: tests/system/tests/test_ssh_tunnels.py -->

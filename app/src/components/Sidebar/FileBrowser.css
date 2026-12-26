@@ -29,6 +29,22 @@
   z-index: var(--z-sticky);
 }
 
+/* An OS drag over a folder row or breadcrumb (#8932): the target folder draws
+   the shared move-into look, so the overlay steps aside: no tint over the
+   list, and the line naming the folder sits at the bottom. */
+.file-browser__drag-overlay--folder {
+  justify-content: flex-end;
+  padding-bottom: var(--spacing-md);
+  background: transparent;
+}
+
+.file-browser__drag-overlay--folder > span {
+  padding: var(--spacing-xs) var(--spacing-sm);
+  background-color: var(--bg-dropdown);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-dropdown);
+}
+
 .file-browser__toolbar {
   display: flex;
   flex-direction: column;
@@ -704,4 +720,9 @@
   font-size: var(--font-size-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The session is gone (#8930): the rows are the last known listing, dimmed. */
+.file-browser__list--stale {
+  opacity: 0.6;
 }

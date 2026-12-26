@@ -11,6 +11,11 @@
   font-size: var(--font-size-md);
 }
 
+/* A failed load (#8958): the shared failed-open card fills the editor. */
+.workspace-editor__load-failure {
+  height: 100%;
+}
+
 .workspace-editor__field {
   display: flex;
   flex-direction: column;

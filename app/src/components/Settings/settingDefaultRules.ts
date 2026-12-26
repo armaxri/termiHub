@@ -23,6 +23,7 @@ import {
   DEFAULT_SESSION_LOG_RETENTION_DAYS,
 } from "@/components/Terminal/terminalDefaults";
 import { DEFAULT_TERMINAL_BELL } from "@/components/Terminal/terminalBell";
+import { DEFAULT_NEW_TERMINAL_START_FOLDER } from "@/utils/defaultShellConfig";
 import { DEFAULT_STATUS_BAR_METRICS } from "@/components/StatusBar/statusBarMetrics";
 import {
   DEFAULT_HIGHLIGHTING_ENABLED,
@@ -165,6 +166,7 @@ const linuxDefault = (ctx: SettingDefaultContext) => ctx.platform === "linux";
 export const SETTING_DEFAULT_RULES = {
   // General
   defaultShell: unsetRule("defaultShell"),
+  newTerminalStartFolder: valueRule("newTerminalStartFolder", DEFAULT_NEW_TERMINAL_START_FOLDER),
   experimentalFeaturesEnabled: valueRule("experimentalFeaturesEnabled", false),
   // The reset also sets the live log level in the backend.
   fileLogLevel: backendReset(valueRule("fileLogLevel", DEFAULT_FILE_LOG_LEVEL)),
@@ -352,6 +354,9 @@ export const SETTINGS_WITHOUT_DEFAULT: readonly string[] = [
   "importExportConnections",
   "importExportAutomations",
   "importExportWorkspaces",
+  "importExportSettings",
+  "importExportShortcuts",
+  "importExportThemes",
   "portableMode",
   "portableMigration",
   "schedules",

@@ -47,6 +47,12 @@ interface BackupRestoreDialogProps {
    * like a fresh pick, so only the passphrase (if any) and Preview are left.
    */
   initialFile?: PickedFile | null;
+  /**
+   * Start with only these sections ticked and the credentials off, such as
+   * the settings alone for "Import settings…" (#8914). Without it, the safe
+   * defaults of {@link defaultChoices} apply.
+   */
+  preset?: readonly string[];
 }
 
 /** What the file line says when a file was handed over without a name (#8746). */
@@ -151,13 +157,18 @@ export function choiceChangesSection(
  * sections that can merge start ticked on Merge; a section that can only be
  * replaced (Settings) starts unticked, so Replace is always a deliberate pick.
  * A section with nothing new starts unticked too (#8701): ticking it would
- * restore nothing.
+ * restore nothing. A `preset` ticks only its sections instead (#8914).
  */
-export function defaultChoices(preview: BackupRestorePreview): Record<string, SectionChoice> {
+export function defaultChoices(
+  preview: BackupRestorePreview,
+  preset?: readonly string[]
+): Record<string, SectionChoice> {
   const choices: Record<string, SectionChoice> = {};
   for (const s of preview.sections) {
+    // A preset is the user's deliberate pick (#8914), so it may tick a Replace-only part.
+    const wanted = preset ? preset.includes(s.id) : s.supportsMerge;
     choices[s.id] = {
-      include: isRestorable(s) && s.supportsMerge && !isEmptyInBackup(s) && !isNothingNew(s),
+      include: isRestorable(s) && wanted && !isEmptyInBackup(s) && !isNothingNew(s),
       mode: s.supportsMerge ? "merge" : "replace",
       conflicts: "skip",
     };
@@ -204,6 +215,7 @@ export function BackupRestoreDialog({
   open,
   onOpenChange,
   initialFile = null,
+  preset,
 }: BackupRestoreDialogProps) {
   const [fileName, setFileName] = useState("");
   const [fileContent, setFileContent] = useState("");
@@ -323,15 +335,17 @@ export function BackupRestoreDialog({
     try {
       const result = await previewBackupRestore(fileContent, passphrase || null);
       setPreview(result);
-      setChoices(defaultChoices(result));
+      setChoices(defaultChoices(result, preset));
       setRestoreCredentials(
-        (result.credentials?.available ?? false) && !credentialsEmptyInBackup(result.credentials)
+        !preset &&
+          (result.credentials?.available ?? false) &&
+          !credentialsEmptyInBackup(result.credentials)
       );
     } catch (err) {
       setError(isVaultError(err) ? err.message : errorMessage(err));
       throw err;
     }
-  }, [header, passphrase, fileContent]);
+  }, [header, passphrase, fileContent, preset]);
 
   // Storage off (#5631): set a store up in place via the storage chooser, then
   // re-read the credentials preview so they can be restored into it. The

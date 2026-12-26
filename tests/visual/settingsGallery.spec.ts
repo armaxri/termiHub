@@ -539,6 +539,10 @@ for (const viewport of WINDOWS) {
             row
           ).toHaveCount(1);
         }
+        // Your preferences move from here too (#8914).
+        for (const row of ["settings-only", "shortcuts", "themes"]) {
+          await expect(page.locator(id(`import-migration-${row}`)), row).toBeVisible();
+        }
         await shot(page, "data--import");
         await page.locator(id("import-migration-putty-help")).click();
         await expect(page.locator(id("import-migration-putty-help-content"))).toContainText(
@@ -921,6 +925,11 @@ for (const viewport of WINDOWS) {
         expect(shortcutSearch!.y - (settingsSearch!.y + settingsSearch!.height)).toBeGreaterThan(
           80
         );
+        // "Custom only" sits beside the table search, and the page actions
+        // right under it, above the 86 rows (#8913).
+        await expect(page.locator(id("keyboard-settings-custom-only"))).toBeInViewport();
+        await expect(page.locator(id("keyboard-settings-import-json"))).toBeInViewport();
+        await expect(page.locator(id("keyboard-settings-export-json"))).toBeInViewport();
         await shot(page, "keyboard--page");
       });
 

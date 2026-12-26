@@ -3,7 +3,6 @@ import { ITEM_DESCRIPTION_MAX_LENGTH, normalizeItemDescription } from "@/utils/i
 import { Pencil, Plus, X } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { useLayoutRenderTree } from "@/store/layoutSelectors";
-import { markRowSaved } from "@/store/savedRows";
 import { WorkspaceEditorMeta } from "@/types/terminal";
 import {
   WorkspaceDefinition,
@@ -14,12 +13,23 @@ import {
 } from "@/types/workspace";
 import { loadWorkspace } from "@/services/workspaceApi";
 import { getWorkspaceLeaves, countWorkspaceTabs } from "@/utils/workspaceLayout";
-import { Button, Input, Field, Tooltip, UnsavedChangesDialog, toast } from "@/components/ui";
+import {
+  Button,
+  ConfirmDialog,
+  Input,
+  Field,
+  Tooltip,
+  UnsavedChangesDialog,
+  toast,
+} from "@/components/ui";
 import { showUndoToast } from "@/utils/undoableDelete";
 import { frontendLog } from "@/utils/frontendLog";
+import { confirmWorkspaceSaved } from "@/components/WorkspaceSidebar/workspaceSaveConfirm";
 import { LayoutDesigner } from "./LayoutDesigner";
 import { WorkspaceSettingsSection } from "./WorkspaceSettingsSection";
 import { ImportedItemsSection } from "./ImportedItemsSection";
+import { WorkspaceCarriedDraftNotice, WorkspaceLoadFailure } from "./WorkspaceLoadFailure";
+import { holdUnloadedWorkspace, UNLOADED_WORKSPACE_SAVE_REFUSED } from "@/store/unloadedWorkspaces";
 import { ServiceEditorShell } from "@/components/ServiceEditor/ServiceEditorShell";
 import { normalizeWorkspaceSettings } from "@/services/workspaceSettings";
 import { newId } from "@/services/transport/ids";
@@ -52,6 +62,16 @@ const DEFAULT_GROUP_NAME = "Main";
 
 /** Inline error on Name when Save finds it empty (#6679). */
 const NAME_REQUIRED = "Enter a name for the workspace.";
+
+/**
+ * Where a saved workspace's load stands: `loaded` once its definition is in
+ * the editor (a new workspace starts `loaded`), `failed` with the reason when
+ * it could not be read (#8958).
+ */
+type WorkspaceLoadState =
+  | { kind: "loading" }
+  | { kind: "loaded" }
+  | { kind: "failed"; reason: string };
 
 /** The editable part of a workspace draft, compared to its baseline for dirtiness. */
 function workspaceDraftKey(
@@ -94,7 +114,20 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
     carriedDraft?.tabGroupDefs ?? [{ name: DEFAULT_GROUP_NAME, layout: DEFAULT_LAYOUT }]
   );
   const [activeGroupIndex, setActiveGroupIndex] = useState(carriedDraft?.activeGroupIndex ?? 0);
-  const [loading, setLoading] = useState(!!meta.workspaceId);
+  const [loadState, setLoadState] = useState<WorkspaceLoadState>(() =>
+    meta.workspaceId ? { kind: "loading" } : { kind: "loaded" }
+  );
+  const loading = loadState.kind === "loading";
+  // A saved workspace whose definition is not in the editor (still loading, or
+  // the load failed): Save must never write a draft over it (#8958).
+  const unloadedExisting = !!meta.workspaceId && loadState.kind !== "loaded";
+  // Bumped by Retry to read the saved workspace again.
+  const [loadNonce, setLoadNonce] = useState(0);
+  // Save on a carried draft over an unloaded workspace asks first (#8958).
+  const [confirmReplaceOpen, setConfirmReplaceOpen] = useState(false);
+  const savedName = useAppStore((s) =>
+    meta.workspaceId ? s.workspaces.find((w) => w.id === meta.workspaceId)?.name : undefined
+  );
   const [renamingGroupIndex, setRenamingGroupIndex] = useState<number | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [settings, setSettings] = useState<WorkspaceSettings>(carriedDraft?.settings ?? {});
@@ -135,37 +168,57 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
   );
 
   useEffect(() => {
-    if (meta.workspaceId) {
-      setLoading(true);
-      loadWorkspace(meta.workspaceId)
-        .then((ws) => {
-          const groups =
-            ws.tabGroups.length > 0
-              ? ws.tabGroups
-              : [{ name: DEFAULT_GROUP_NAME, layout: DEFAULT_LAYOUT }];
-          setName(carriedDraft?.name ?? ws.name);
-          setDescription(carriedDraft?.description ?? ws.description ?? "");
-          setSettings(carriedDraft?.settings ?? ws.settings ?? {});
-          setWindows(ws.windows);
-          setTabGroupDefs(carriedDraft?.tabGroupDefs ?? groups);
-          setActiveGroupIndex(carriedDraft?.activeGroupIndex ?? 0);
-          setBaselineGroups(groups);
-          setBaselineFields({
-            name: ws.name,
-            description: ws.description ?? "",
-            settings: ws.settings ?? {},
-          });
-        })
-        .catch(() => {
-          // Discard broken workspace; editor starts fresh (or from a carried draft)
-          setTabGroupDefs(
-            carriedDraft?.tabGroupDefs ?? [{ name: DEFAULT_GROUP_NAME, layout: DEFAULT_LAYOUT }]
-          );
-        })
-        .finally(() => setLoading(false));
-    }
+    const workspaceId = meta.workspaceId;
+    if (!workspaceId) return;
+    let cancelled = false;
+    setLoadState({ kind: "loading" });
+    loadWorkspace(workspaceId)
+      .then((ws) => {
+        if (cancelled) return;
+        const groups =
+          ws.tabGroups.length > 0
+            ? ws.tabGroups
+            : [{ name: DEFAULT_GROUP_NAME, layout: DEFAULT_LAYOUT }];
+        // A carried draft's values (and any edits made on it since) stay: the
+        // draft fields started from it, so only the baseline comes from disk.
+        if (!carriedDraft) {
+          setName(ws.name);
+          setDescription(ws.description ?? "");
+          setSettings(ws.settings ?? {});
+          setTabGroupDefs(groups);
+          setActiveGroupIndex(0);
+        }
+        setWindows(ws.windows);
+        setBaselineGroups(groups);
+        setBaselineFields({
+          name: ws.name,
+          description: ws.description ?? "",
+          settings: ws.settings ?? {},
+        });
+        setLoadState({ kind: "loaded" });
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        // A failed load is a failure state, never a fresh draft under the
+        // stored id that Save would write over the real workspace (#8958).
+        const reason = errorMessage(err);
+        frontendLog("workspace_editor", `Failed to load workspace ${workspaceId}: ${reason}`);
+        setLoadState({ kind: "failed", reason });
+      });
+    return () => {
+      cancelled = true;
+    };
     // `carriedDraft` is fixed at mount, so it never re-triggers the load.
-  }, [meta.workspaceId, carriedDraft]);
+  }, [meta.workspaceId, carriedDraft, loadNonce]);
+
+  // Tell the store this workspace is not loaded here, so any save of it from
+  // this editor is refused below the UI as well (#8958).
+  useEffect(() => {
+    if (!unloadedExisting || !meta.workspaceId) return;
+    return holdUnloadedWorkspace(meta.workspaceId);
+  }, [unloadedExisting, meta.workspaceId]);
+
+  const retryLoad = useCallback(() => setLoadNonce((n) => n + 1), []);
 
   const updateActiveGroupLayout = useCallback(
     (layout: WorkspaceLayoutNode) => {
@@ -271,53 +324,82 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
     return true;
   }, [name]);
 
-  const handleSave = useCallback(async () => {
-    // Callers check the name first; a missing one never saves as "Untitled".
-    if (flagMissingName()) throw new Error(NAME_REQUIRED);
-    // Throws a user-facing message on an invalid override; the async Button toasts it.
-    const normalizedSettings = normalizeWorkspaceSettings(settings);
-    const definition: WorkspaceDefinition = {
-      id: meta.workspaceId ?? newId("ws"),
-      name: name.trim(),
-      description: normalizeItemDescription(description),
-      tabGroups: tabGroupDefs,
-      ...(windows ? { windows } : {}),
-      ...(normalizedSettings ? { settings: normalizedSettings } : {}),
-    };
-
-    try {
-      await saveWorkspace(definition);
-      // Its row in the sidebar shows the shared just-saved mark (#8029).
-      markRowSaved("workspaces", definition.id);
-      const { findLeafByTab } = await import("@/utils/panelTree");
-      const leaf = findLeafByTab(rootPanel, tabId);
-      if (leaf) {
-        closeTab(tabId, leaf.id);
+  const handleSave = useCallback(
+    async (options?: { replaceUnloaded?: boolean }) => {
+      // Callers check the name first; a missing one never saves as "Untitled".
+      if (flagMissingName()) throw new Error(NAME_REQUIRED);
+      // A saved workspace that never loaded is not written from this draft
+      // unless the user confirmed replacing it (#8958); the store refuses too.
+      if (unloadedExisting && !options?.replaceUnloaded) {
+        throw new Error(UNLOADED_WORKSPACE_SAVE_REFUSED);
       }
-    } catch (err) {
-      // Save failed — surface it via the async Button's error toast and stay open.
-      frontendLog("workspace_editor", `Failed to save workspace: ${errorMessage(err)}`);
-      throw err instanceof Error ? err : new Error("Failed to save workspace");
+      // Throws a user-facing message on an invalid override; the async Button toasts it.
+      const normalizedSettings = normalizeWorkspaceSettings(settings);
+      const definition: WorkspaceDefinition = {
+        id: meta.workspaceId ?? newId("ws"),
+        name: name.trim(),
+        description: normalizeItemDescription(description),
+        tabGroups: tabGroupDefs,
+        ...(windows ? { windows } : {}),
+        ...(normalizedSettings ? { settings: normalizedSettings } : {}),
+      };
+
+      try {
+        await (options?.replaceUnloaded
+          ? saveWorkspace(definition, { replaceUnloaded: true })
+          : saveWorkspace(definition));
+        // The one workspace-save confirmation (#8953): its row's just-saved
+        // mark (#8029), and a toast when the Workspaces list is not on screen.
+        confirmWorkspaceSaved({
+          id: definition.id,
+          name: definition.name,
+          tabCount: definition.tabGroups.reduce((n, g) => n + countWorkspaceTabs(g.layout), 0),
+          skippedTabs: [],
+        });
+        const { findLeafByTab } = await import("@/utils/panelTree");
+        const leaf = findLeafByTab(rootPanel, tabId);
+        if (leaf) {
+          closeTab(tabId, leaf.id);
+        }
+      } catch (err) {
+        // Save failed — surface it via the async Button's error toast and stay open.
+        frontendLog("workspace_editor", `Failed to save workspace: ${errorMessage(err)}`);
+        throw err instanceof Error ? err : new Error("Failed to save workspace");
+      }
+    },
+    [
+      meta.workspaceId,
+      unloadedExisting,
+      name,
+      description,
+      tabGroupDefs,
+      settings,
+      windows,
+      saveWorkspace,
+      flagMissingName,
+      closeTab,
+      rootPanel,
+      tabId,
+    ]
+  );
+
+  // Save from the form: a carried draft over a workspace that never loaded
+  // asks before it replaces the stored one (#8958).
+  const requestSave = useCallback(() => {
+    if (unloadedExisting) {
+      setConfirmReplaceOpen(true);
+      return undefined;
     }
-  }, [
-    meta.workspaceId,
-    name,
-    description,
-    tabGroupDefs,
-    settings,
-    windows,
-    saveWorkspace,
-    flagMissingName,
-    closeTab,
-    rootPanel,
-    tabId,
-  ]);
+    return handleSave();
+  }, [unloadedExisting, handleSave]);
 
   // Report unsaved edits like ConnectionEditor does, so the tab-bar close guard
   // and every bulk close (panel, group, window) see this tab as dirty.
   // A draft carried in from another window is unsaved even before the saved
   // workspace has loaded to compare against (#4500).
-  const isDirty = loading
+  // A saved workspace that has not loaded (or failed to) has nothing of its
+  // own to lose: only a carried draft is unsaved then (#8958).
+  const isDirty = unloadedExisting
     ? carriedDraft !== null
     : workspaceDraftKey(name, description, tabGroupDefs, settings) !== baselineKey;
   useEffect(() => {
@@ -381,6 +463,13 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
         // No name yet (#8893): leave the prompt and go to the name field, as
         // the connection editor does (#8886), instead of an error toast.
         if (!name.trim()) return leaveUnsavedDialog(stopAsking, flagMissingName);
+        // A carried draft over a workspace that never loaded: ask before
+        // replacing the stored one (#8958).
+        if (unloadedExisting) {
+          stopAsking();
+          setConfirmReplaceOpen(true);
+          return;
+        }
         // Save closes the tab on success; on failure it throws, the Button
         // toasts the error and the prompt stays up.
         await handleSave();
@@ -393,7 +482,45 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
     />
   );
 
-  if (!isVisible) return unsavedDialog;
+  const replaceDialog = (
+    <ConfirmDialog
+      open={confirmReplaceOpen}
+      variant="warn"
+      title="Replace the saved workspace?"
+      message="The saved workspace couldn't be loaded. Saving replaces it with these edits, and its saved window arrangement is dropped."
+      confirmLabel="Replace"
+      confirmVariant="danger"
+      confirmOnEnter={false}
+      onConfirm={async () => {
+        await handleSave({ replaceUnloaded: true });
+        setConfirmReplaceOpen(false);
+      }}
+      onCancel={() => setConfirmReplaceOpen(false)}
+      testIdBase="workspace-replace-confirm"
+    />
+  );
+  const dialogs = (
+    <>
+      {unsavedDialog}
+      {replaceDialog}
+    </>
+  );
+
+  if (!isVisible) return dialogs;
+
+  if (loadState.kind === "failed" && !carriedDraft) {
+    return (
+      <>
+        <WorkspaceLoadFailure
+          name={savedName}
+          reason={loadState.reason}
+          onRetry={retryLoad}
+          onClose={closeThisTab}
+        />
+        {dialogs}
+      </>
+    );
+  }
 
   if (loading) {
     return (
@@ -430,7 +557,7 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
             <Button
               variant="primary"
               // A missing name is shown on the field, not as an error toast.
-              onClick={() => (flagMissingName() ? undefined : handleSave())}
+              onClick={() => (flagMissingName() ? undefined : requestSave())}
               data-testid="workspace-save-btn"
             >
               Save
@@ -438,6 +565,13 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
           </>
         }
       >
+        {loadState.kind === "failed" && (
+          <WorkspaceCarriedDraftNotice
+            name={savedName}
+            reason={loadState.reason}
+            onRetry={retryLoad}
+          />
+        )}
         <Field
           label="Name"
           htmlFor="ws-name"
@@ -635,7 +769,7 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
           }
         />
       </ServiceEditorShell>
-      {unsavedDialog}
+      {dialogs}
     </>
   );
 }

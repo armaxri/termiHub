@@ -32,6 +32,8 @@ import { OpenTestMenu } from "@/test/OpenTestMenu";
 import type { FileEntry } from "@/types/connection";
 import { seedLayoutState } from "@/test/layoutState";
 import { findFileBrowserAction } from "@/test/fileBrowserMenu";
+import { setupVirtualListSizing } from "@/test/virtualListSize";
+import { fileManagerActionLabel } from "@/utils/platform";
 
 vi.mock("@/services/openExternalUrl", () => ({
   openExternalUrl: vi.fn().mockResolvedValue(undefined),
@@ -162,6 +164,7 @@ async function renderSession() {
 }
 
 setupFileBrowsersRegion();
+setupVirtualListSizing();
 
 describe("FileBrowser — local OS-integration toolbar actions (#2656)", () => {
   beforeEach(() => {
@@ -304,6 +307,7 @@ describe("FileBrowser — folder-row OS-integration context items (#2656)", () =
             onPaste={vi.fn()}
             hasClipboard={false}
             onShareVia={opts.local ? vi.fn() : undefined}
+            local={opts.local}
             testIdPrefix="file-menu"
           />
         </OpenTestMenu>
@@ -330,10 +334,22 @@ describe("FileBrowser — folder-row OS-integration context items (#2656)", () =
     expect(container.querySelector('[data-testid="file-menu-open-folder-vscode"]')).toBeNull();
   });
 
-  it("does not show the folder items for a file entry", () => {
+  it("does not show the folder's VS Code item for a file entry", () => {
     renderMenu(fileEntry, { vscodeAvailable: true, local: true });
-    expect(container.querySelector('[data-testid="file-menu-open-in-explorer"]')).toBeNull();
     expect(container.querySelector('[data-testid="file-menu-open-folder-vscode"]')).toBeNull();
+  });
+
+  it("shows a local file in its folder with the folders' item and words (#8933)", () => {
+    const onAction = renderMenu(fileEntry, { vscodeAvailable: false, local: true });
+    const item = container.querySelector<HTMLElement>('[data-testid="file-menu-open-in-explorer"]');
+    expect(item?.textContent?.trim()).toBe(fileManagerActionLabel());
+    act(() => item!.click());
+    expect(onAction).toHaveBeenCalledWith(fileEntry, "openInExplorer");
+  });
+
+  it("offers no file manager for a remote file (#8933)", () => {
+    renderMenu(fileEntry, { vscodeAvailable: false, local: false });
+    expect(container.querySelector('[data-testid="file-menu-open-in-explorer"]')).toBeNull();
   });
 
   it("dispatches openInExplorer when the file-manager item is clicked", () => {
@@ -360,5 +376,51 @@ describe("FileBrowser — folder-row OS-integration context items (#2656)", () =
     expect(container.querySelector('[data-testid="file-menu-vscode"]')).toBeTruthy();
     renderMenu(fileEntry, { vscodeAvailable: false, local: true });
     expect(container.querySelector('[data-testid="file-menu-vscode"]')).toBeNull();
+  });
+});
+
+describe("FileBrowser — a local file row's Show in folder (#8933)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    useAppStore.setState(useAppStore.getInitialState());
+    toastError.mockClear();
+    installBackend({
+      local_list_dir: () => [
+        {
+          name: "report.pdf",
+          path: "/home/report.pdf",
+          isDirectory: false,
+          size: 10,
+          modified: "2026-01-01T00:00:00Z",
+          permissions: null,
+          writable: null,
+        },
+      ],
+      session_list_files: () => [],
+    });
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    vi.clearAllMocks();
+  });
+
+  it("opens the file's folder, never the file itself", async () => {
+    await renderLocal({ vscodeAvailable: false });
+    const row = document.querySelector('[data-testid="file-row-report.pdf"]') as HTMLElement;
+    await act(async () => {
+      row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+    });
+    await act(async () => {
+      (
+        document.querySelector('[data-testid="context-file-open-in-explorer"]') as HTMLElement
+      ).click();
+    });
+    await flushAsync();
+    expect(openFolderCalls()).toEqual([{ path: "/home" }]);
+    expect(toastError).not.toHaveBeenCalled();
   });
 });

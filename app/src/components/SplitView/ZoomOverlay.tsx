@@ -1,12 +1,17 @@
 import React from "react";
 import {
+  Button,
   Modal,
+  Tooltip,
   useModalPortalContainer,
   ContextMenuContent,
   ContextMenuRoot,
   ContextMenuTrigger,
 } from "@/components/ui";
+import { ICON_SIZE } from "@/components/ui/iconSize";
 import { getActionAccelerator } from "@/services/keybindings";
+import { actionLabel, actionTitle } from "@/services/actionLabel";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 
 /** Props for {@link ZoomOverlay}. */
 export interface ZoomOverlayProps {
@@ -14,7 +19,7 @@ export interface ZoomOverlayProps {
   title: string;
   /** The tab's icon, shown before the title. */
   icon: React.ReactNode;
-  /** Close the overlay (Escape, Shift+Escape, the close button, a scrim click). */
+  /** Restore the panel (Escape, Shift+Escape, the Restore button, a scrim click). */
   onClose: () => void;
   /** Context-menu items for a right-click on the title. Omit for no menu. */
   menu?: React.ReactNode;
@@ -63,14 +68,25 @@ function ZoomTitle({ title, icon, menu }: Pick<ZoomOverlayProps, "title" | "icon
 }
 
 /**
- * The panel zoom overlay: one tab expanded over the whole window, built on the
- * shared {@link Modal} (#4329). It is a labelled modal dialog that
- * traps focus, closes on Escape (Shift+Escape from inside a terminal or editor)
- * and returns focus to where it was when it opened.
+ * How to leave the maximized view, in words (#8864): "restore", never "close",
+ * which next to a tab's title reads as closing the tab and ending its session.
+ */
+export function restoreHint(accelerator: string | null): string {
+  return accelerator ? `Shift+Esc or ${accelerator} to restore` : "Shift+Esc to restore";
+}
+
+/**
+ * The panel zoom overlay ("Maximize panel"): one tab expanded over the whole
+ * window, built on the shared {@link Modal} (#4329). It is a labelled modal
+ * dialog that traps focus, restores the panel on Escape (Shift+Escape from
+ * inside a terminal or editor) and returns focus to where it was when it
+ * opened. Its head ends in a labelled Restore button instead of the modal's
+ * close X (#8864): the tab and its session stay, only the layout comes back.
  */
 export function ZoomOverlay({ title, icon, onClose, menu, children }: ZoomOverlayProps) {
-  // The effective (possibly user-customised) Toggle Panel Zoom binding (#4374).
+  // The effective (possibly user-customised) Maximize panel binding (#4374).
   const zoomAccelerator = getActionAccelerator("zoom-panel");
+  const RestoreIcon = MEANING_ICONS.restorePanel;
   return (
     <Modal
       open
@@ -78,11 +94,26 @@ export function ZoomOverlay({ title, icon, onClose, menu, children }: ZoomOverla
         if (!open) onClose();
       }}
       size="full"
+      hideClose
       title={<ZoomTitle title={title} icon={icon} menu={menu} />}
       headExtra={
-        <span className="zoom-overlay__hint" data-testid="zoom-overlay-hint">
-          {zoomAccelerator ? `Shift+Esc or ${zoomAccelerator} to close` : "Shift+Esc to close"}
-        </span>
+        <>
+          <span className="zoom-overlay__hint" data-testid="zoom-overlay-hint">
+            {restoreHint(zoomAccelerator)}
+          </span>
+          <Tooltip content={actionTitle("zoom-panel", { maximized: true })} side="bottom">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="zoom-overlay__restore"
+              icon={<RestoreIcon size={ICON_SIZE.sm} />}
+              onClick={onClose}
+              data-testid="zoom-overlay-restore"
+            >
+              {actionLabel("zoom-panel", { maximized: true })}
+            </Button>
+          </Tooltip>
+        </>
       }
       onEscapeKeyDown={handleEscape}
       data-testid="zoom-overlay"

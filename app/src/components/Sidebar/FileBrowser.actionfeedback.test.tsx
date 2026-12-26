@@ -29,7 +29,7 @@ import { FileBrowser } from "./FileBrowser";
 import { TooltipProvider } from "@/components/ui";
 import type { TerminalTab, LeafPanel } from "@/types/terminal";
 import { seedLayoutState } from "@/test/layoutState";
-import { findFileBrowserAction } from "@/test/fileBrowserMenu";
+import { findFileBrowserAction, openCopyAsText } from "@/test/fileBrowserMenu";
 
 const toastSuccess = vi.fn();
 const toastError = vi.fn();
@@ -342,6 +342,8 @@ describe("FileBrowser — mutating/clipboard action feedback (#1399)", () => {
     await act(async () => {
       row(name).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
     });
+    // Copy name and Copy path sit in the "Copy as text" submenu (#8933).
+    if (/-copy-(name|path)$/.test(actionTestId)) await openCopyAsText("context-file");
     await act(async () => {
       q(actionTestId).click();
     });
