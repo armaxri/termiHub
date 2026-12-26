@@ -140,6 +140,7 @@ import { getPlatform } from "@/utils/platform";
 import {
   readTerminalPrompt,
   registerTerminalPrompt,
+  screenPromptReader,
   textBeforeCursor,
   type PromptReader,
 } from "@/services/passwordPrompt";
@@ -1445,22 +1446,14 @@ export function Terminal({
         };
         const unregisterPrompt = registerTerminalPrompt(tabId, {
           // What the screen shows, and whether the PTY reads with echo off (#6014).
-          read: (then) =>
-            whenOutputShown(() => {
-              const before = textBeforeCursor(xterm.buffer.active);
-              let hidden: Promise<boolean | null>;
-              try {
-                hidden = sessionInputHidden(sessionId);
-              } catch {
-                hidden = Promise.resolve(null);
-              }
-              // Called in the same guard as the reader itself (#6073): what it
-              // throws is logged, and goes no further.
-              hidden.then(
-                (value) => callWaiter(() => then(before, value ?? null)),
-                () => callWaiter(() => then(before, null))
-              );
-            }),
+          // Answered in the order asked (#9048). Called in the same guard as the
+          // reader itself (#6073): what it throws is logged, and goes no further.
+          read: screenPromptReader(
+            whenOutputShown,
+            () => textBeforeCursor(xterm.buffer.active),
+            () => sessionInputHidden(sessionId),
+            callWaiter
+          ),
           arrived: () => arrived,
           pin: () => {
             const seen = arrived;

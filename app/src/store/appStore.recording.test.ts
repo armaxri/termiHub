@@ -20,6 +20,12 @@ import { useAppStore } from "./appStore";
 import { automationLibraryState } from "./slices/automationStoreState";
 import { recordingSteps, type SaveTakeRequest } from "./slices/recordingSlice";
 import { STOP_READ_LIMIT_MS } from "@/services/inputRecorder";
+import {
+  readTerminalPrompt,
+  registerTerminalPrompt,
+  screenPromptReader,
+  type PromptReader,
+} from "@/services/passwordPrompt";
 import { __emitSessionViewForTest, type ProjectedSessionLifecycle } from "./sessionBridge";
 
 let version = 1000;
@@ -553,5 +559,38 @@ describe("into the editor", () => {
     expect(store().takeForEditor()?.chunks).toEqual([]);
     expect(store().recordedTake).toBeNull();
     expect(store().takeForEditor()).toBeNull();
+  });
+
+  it("records every key typed at once, also when the echo checks come back out of order (#9048)", async () => {
+    // A zsh prompt: its line editor reads with echo off but not a line at a time.
+    let screen = "product-run ~ % ";
+    const lookups: ((hidden: boolean | null) => void)[] = [];
+    const off = registerTerminalPrompt("b", {
+      read: screenPromptReader(
+        (then) => then(),
+        () => screen,
+        () => new Promise((resolve) => lookups.push(resolve))
+      ),
+      arrived: () => 0,
+      pin: () => ({ holds: () => true, dispose: () => {} }),
+    });
+    const readPrompt: PromptReader = (then) => readTerminalPrompt("b", then);
+    try {
+      expect(store().startRecording({ tabId: "b", intoEditor: "Deploy" })).toBe(true);
+      for (const key of ["d", "a", "t", "e", "\r"]) {
+        store().recordInput("b", key, readPrompt);
+        screen += key === "\r" ? "" : key;
+      }
+      // The first key's round trip comes back last, as when the bar's resize holds it up.
+      for (const answer of [...lookups].reverse()) answer(false);
+      await vi.waitFor(() => expect(store().recording?.judging).toBe(0));
+      store().stopRecording();
+      const take = store().takeForEditor();
+      expect(take?.chunks.map((c) => c.data).join("")).toBe("date\r");
+      // Nothing is kept apart as a password typed at an empty prompt.
+      expect(take?.secrets).toEqual([]);
+    } finally {
+      off();
+    }
   });
 });
