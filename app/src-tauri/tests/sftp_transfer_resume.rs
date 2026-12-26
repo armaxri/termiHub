@@ -219,7 +219,7 @@ fn assert_resumed_not_restarted(sink: &RecordingSink) {
     let events = sink.events.lock().expect("sink mutex").clone();
     let first_fail = events
         .iter()
-        .position(|p| p.state == TransferStateTag::Failed)
+        .position(common::is_failed_attempt)
         .expect("the dropped channel must surface a failed attempt before the retry");
     let min_after = events[first_fail..]
         .iter()
@@ -334,7 +334,7 @@ async fn download_resumes_after_channel_drop() {
         got.len(),
         content.len()
     );
-    if landed && sink.saw_state(TransferStateTag::Failed) {
+    if landed && sink.saw_failed_attempt() {
         assert_resumed_not_restarted(&sink);
     } else {
         eprintln!("NOTE: the drop did not land before completion; resume path not exercised");
@@ -396,7 +396,7 @@ async fn upload_resumes_after_channel_drop() {
         readback.len(),
         content.len()
     );
-    if landed && sink.saw_state(TransferStateTag::Failed) {
+    if landed && sink.saw_failed_attempt() {
         assert_resumed_not_restarted(&sink);
     } else {
         eprintln!("NOTE: the drop did not land before completion; resume path not exercised");

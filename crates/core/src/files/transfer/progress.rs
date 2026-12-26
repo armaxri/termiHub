@@ -73,7 +73,9 @@ impl TransferPhase {
 /// older consumers simply ignore.
 ///
 /// `total == 0` means indeterminate (stat unavailable); the UI shows a spinner.
-/// `message` is only populated for a failed/error update.
+/// `message` is only populated for a failed/error update — a final failure,
+/// a paused row's reason, or an `active` attempt that failed and is about to be
+/// retried (#9131), which carries `code` and `attempt` too.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TransferProgress {
