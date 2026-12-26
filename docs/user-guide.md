@@ -470,11 +470,12 @@ command palette, and every shortcut is a default you can rebind under **Settings
 - **Split right** (`Cmd+\` / `Alt+Shift+\`) and **Split down** (`Cmd+Shift+\` / `Alt+Shift+-`)
   split the active panel. They are also the split buttons in the toolbar and in a terminal's
   right-click menu. The new panel opens empty and gets the focus (see
-  [An empty panel](#an-empty-panel)). A panel that is too small to split says so and stays as it
-  is.
+  [An empty panel](#an-empty-panel)). Each split needs room for two panels side by side (Split
+  right) or stacked (Split down). When the panel is too narrow or too short, that split's button
+  and menu row are off and say why, for example "This panel is too narrow to split right".
 - **Drag a tab** to the edge of a panel to split there with that tab. While you drag, the
   highlighted area says what the drop does: **Split right**, **Split down** (and left/up), or
-  **Move here**.
+  **Move here**. A panel shows no edge for a split it has no room for.
 - Right-click a tab for **Move to new panel**, or a connection for **Connect in new panel**.
 - Splits can be nested (horizontal within vertical and vice versa).
 
