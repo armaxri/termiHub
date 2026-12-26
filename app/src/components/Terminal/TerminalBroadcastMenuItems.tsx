@@ -86,15 +86,15 @@ export interface TerminalBroadcastMenuItemsProps {
 
 /**
  * The Broadcast rows of one terminal (#9116), rendered inside its open tab or
- * in-terminal menu; Add / Remove run the store's `addBroadcastTarget` /
- * `removeBroadcastTarget` (the `broadcast.addTarget` / `broadcast.removeTarget`
- * intents). Range is read when the menu opens; the menu is short-lived.
+ * in-terminal menu; Add / Remove run the store's `addBroadcastTargetByHand` /
+ * `removeBroadcastTargetByHand`, which switch a derived scope to Custom so the
+ * change sticks (#9165). Range is read when the menu opens; the menu is short-lived.
  */
 export function TerminalBroadcastMenuItems({ tabId }: TerminalBroadcastMenuItemsProps) {
   const roles = useBroadcastRoles();
   const stopBroadcast = useAppStore((s) => s.stopBroadcast);
-  const addBroadcastTarget = useAppStore((s) => s.addBroadcastTarget);
-  const removeBroadcastTarget = useAppStore((s) => s.removeBroadcastTarget);
+  const addBroadcastTarget = useAppStore((s) => s.addBroadcastTargetByHand);
+  const removeBroadcastTarget = useAppStore((s) => s.removeBroadcastTargetByHand);
   const source = roles.active ? roles.sourceTabId : null;
   const inRange =
     source !== null &&

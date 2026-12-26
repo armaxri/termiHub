@@ -679,8 +679,8 @@ toolbar shows a **Broadcasting** chip on the source. On any other tab it reads *
 “source”**, and a target shows a notice that what you type there goes to that terminal only, with
 **Type from here** (makes it the source) and **Stop broadcast**. The status bar shows **Broadcast
 (N terminals)**, or **Broadcast (2/4 connected)** when some targets are not connected; click it
-for a menu that lists the source first ("Typing here") and every target, connected or not, and
-offers **Stop broadcast**. `Cmd+Shift+B` /
+for a menu that names the scope, lists the source first ("Typing here") and every target,
+connected or not, and offers **Stop broadcast**. `Cmd+Shift+B` /
 `Alt+Shift+B` starts broadcast with the last scope (after a custom selection it opens the scope
 dialog) and stops it again. In the command palette the entry says which: **Start broadcasting to
 all terminals**, **Start broadcasting input…** or **Stop broadcasting input**. Closing the terminal
@@ -692,6 +692,9 @@ you type in also stops it.
 - While broadcast is on, a terminal's tab menu and right-click menu offer **Add to broadcast**
   (a terminal of the source's tab group that is not a member), **Remove from broadcast** (a
   target) and **Stop broadcast**, so one terminal can join or leave without starting over.
+  Under All terminals in this tab group or All in this panel, adding or removing a terminal
+  this way switches the broadcast to a custom selection of its current members: the status-bar
+  menu reads **Scope: Custom selection**, and new terminals no longer join automatically.
 - Pasted text is broadcast like typed text. A multi-line paste to several terminals always asks
   first and names how many terminals receive it.
 - **Save selection as group** in the custom selection keeps it as a named broadcast group. A

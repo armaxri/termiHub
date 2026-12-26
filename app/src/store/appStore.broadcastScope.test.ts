@@ -283,3 +283,106 @@ describe("refreshBroadcastMembership — dynamic add on open (#1956)", () => {
     expect(currentBroadcastView().targetTabIds).toContain(newId);
   });
 });
+
+describe("manual Add / Remove under a derived scope sticks (#9165)", () => {
+  let harness: ReturnType<typeof installBroadcastHarness>;
+
+  beforeEach(async () => {
+    useAppStore.setState(useAppStore.getInitialState());
+    harness = installBroadcastHarness();
+    await ensureBroadcastSubscribed();
+  });
+
+  afterEach(() => {
+    harness.teardown();
+  });
+
+  /** Open a terminal in leaf-1 through the real `addTab`, which runs the refresh. */
+  const openTerminal = () =>
+    useAppStore
+      .getState()
+      .addTab("Terminal", "local", { type: "local", config: {} }, { panelId: "leaf-1" });
+
+  it("a target removed under 'all' stays removed when a new tab opens", () => {
+    seed(leaf("leaf-1", [makeTab({ id: "src" }), makeTab({ id: "t2" }), makeTab({ id: "t3" })]));
+    useAppStore.getState().startBroadcast("all", "src", ["t2", "t3"]);
+
+    useAppStore.getState().removeBroadcastTargetByHand("t2");
+    expect(currentBroadcastView().scope).toBe("custom");
+    expect([...currentBroadcastView().targetTabIds].sort()).toEqual(["src", "t3"]);
+
+    const opened = openTerminal();
+    const members = currentBroadcastView().targetTabIds;
+    expect(members).not.toContain("t2");
+    // Custom never auto-adds, so the new terminal does not join either.
+    expect(members).not.toContain(opened);
+    expect([...members].sort()).toEqual(["src", "t3"]);
+  });
+
+  it("a target added under 'all' is still a member when a new tab opens", () => {
+    seed(leaf("leaf-1", [makeTab({ id: "src" }), makeTab({ id: "t2" }), makeTab({ id: "t3" })]));
+    useAppStore.getState().startBroadcast("all", "src", ["t2", "t3"]);
+    useAppStore.getState().removeBroadcastTargetByHand("t3");
+
+    useAppStore.getState().addBroadcastTargetByHand("t3");
+    expect(currentBroadcastView().scope).toBe("custom");
+
+    openTerminal();
+    expect(currentBroadcastView().targetTabIds).toContain("t3");
+  });
+
+  it("a target added from another panel under 'panel' survives the next tab opening", () => {
+    const split: SplitContainer = {
+      type: "split",
+      id: "root",
+      direction: "horizontal",
+      children: [
+        leaf("leaf-1", [makeTab({ id: "src" }), makeTab({ id: "t2" })]),
+        leaf("leaf-2", [makeTab({ id: "t3", panelId: "leaf-2" })]),
+      ],
+    };
+    seed(split);
+    useAppStore.getState().startBroadcast("panel", "src", ["t2"]);
+
+    useAppStore.getState().addBroadcastTargetByHand("t3");
+    expect(currentBroadcastView().scope).toBe("custom");
+    expect([...currentBroadcastView().targetTabIds].sort()).toEqual(["src", "t2", "t3"]);
+
+    openTerminal();
+    expect([...currentBroadcastView().targetTabIds].sort()).toEqual(["src", "t2", "t3"]);
+  });
+
+  it("converts with one broadcast.start, keeping the source", () => {
+    seed(leaf("leaf-1", [makeTab({ id: "src" }), makeTab({ id: "t2" })]));
+    useAppStore.getState().startBroadcast("all", "src", ["t2"]);
+    harness.transport.dispatched = [];
+
+    useAppStore.getState().removeBroadcastTargetByHand("t2");
+
+    expect(harness.transport.kinds()).toEqual(["broadcast.start"]);
+    expect(currentBroadcastView().active).toBe(true);
+    expect(currentBroadcastView().sourceTabId).toBe("src");
+  });
+
+  it("under 'custom' a manual change is a plain add/remove", () => {
+    seed(leaf("leaf-1", [makeTab({ id: "src" }), makeTab({ id: "t2" }), makeTab({ id: "t3" })]));
+    useAppStore.getState().startBroadcast("custom", "src", ["t2"]);
+    harness.transport.dispatched = [];
+
+    useAppStore.getState().addBroadcastTargetByHand("t3");
+    useAppStore.getState().removeBroadcastTargetByHand("t2");
+
+    expect(harness.transport.kinds()).toEqual(["broadcast.addTarget", "broadcast.removeTarget"]);
+    expect([...currentBroadcastView().targetTabIds].sort()).toEqual(["src", "t3"]);
+  });
+
+  it("never removes the source by converting the scope", () => {
+    seed(leaf("leaf-1", [makeTab({ id: "src" }), makeTab({ id: "t2" })]));
+    useAppStore.getState().startBroadcast("all", "src", ["t2"]);
+
+    useAppStore.getState().removeBroadcastTargetByHand("src");
+
+    expect(currentBroadcastView().scope).toBe("all");
+    expect(harness.transport.kinds().filter((k) => k === "broadcast.start")).toHaveLength(1);
+  });
+});
