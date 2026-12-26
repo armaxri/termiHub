@@ -1491,6 +1491,8 @@ const en = {
   "automationHistory.next.attended":
     "Run it yourself, or take the Wait for you step out to let it start by itself.",
   "automationHistory.next.reconnect": "Connect the terminal again, then run it again.",
+  "automationHistory.next.reconnecting":
+    "A reconnect is in progress. Run it again once the terminal is back.",
   "automationHistory.next.pattern":
     "Look in the terminal at what was printed. If it was only slow, run it again; otherwise correct the text or give the step more time.",
   "automationHistory.next.allow":

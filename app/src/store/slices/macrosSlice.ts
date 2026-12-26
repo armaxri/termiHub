@@ -22,7 +22,8 @@ import { filterConnectedTerminalTabIds } from "../tabQueries";
 import { automationToMacro, isMacroShaped } from "./automationViews";
 import { createTargetInjector, tallyMacroTargets, typedKeysResult } from "./macroFanout";
 import { toastFanoutSummary } from "./workflowFanout";
-import { refuseRun } from "./runRefusal";
+import { toastStoppedRun } from "./stoppedRunToast";
+import { refuseRun, terminalReconnecting } from "./runRefusal";
 import {
   playAutomationKeys,
   playAutomationKeysOnTargets,
@@ -312,6 +313,7 @@ export const createMacrosSlice: StateCreator<AppState, [], [], MacrosSlice> = (s
         title: targetLabels[targets.indexOf(outcome.tabId)],
         tabId: outcome.tabId,
         result: typedKeysResult(outcome.queued ? undefined : outcome.status, outcome, total),
+        ...(terminalReconnecting(get(), outcome.tabId) ? { reconnecting: true } : {}),
       })),
       targets.length,
       skipped,
@@ -450,10 +452,21 @@ export const createMacrosSlice: StateCreator<AppState, [], [], MacrosSlice> = (s
           ...(show ? { show: { where: targetLabel, onClick: show } } : {}),
         });
       } else if (result.status === "cancelled") {
-        // toast-policy: explains-outcome — says how far the canceled playback got
-        toast.info(`“${macro.name}” stopped`, {
+        // The one stopped-run toast every run shows (#9030).
+        const show = terminalShower(get, targetTabId);
+        toastStoppedRun({
+          name: macro.name,
           id: toastId,
-          description: `${typedProgress(result.stepsPlayed, total)} in ${targetLabel}`,
+          automationId: macroId,
+          stopped: [
+            {
+              title: targetLabel,
+              progress: { kind: "typed", typed: result.stepsPlayed, total },
+              // Keys it typed with no Enter after them stay on the line (#6926).
+              ...(result.lineLeft ? { lineLeft: true as const } : {}),
+              ...(show ? { show } : {}),
+            },
+          ],
         });
       } else {
         // The one failed-run toast every run shows (#8583).
@@ -466,6 +479,7 @@ export const createMacrosSlice: StateCreator<AppState, [], [], MacrosSlice> = (s
               title: targetLabel,
               tabId: targetTabId,
               result: typedKeysResult(result.status, result, total),
+              ...(terminalReconnecting(get(), targetTabId) ? { reconnecting: true } : {}),
             },
           ],
         });

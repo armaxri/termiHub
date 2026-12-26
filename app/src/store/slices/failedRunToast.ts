@@ -40,6 +40,8 @@ export interface FailedTarget {
   title?: string;
   /** The terminal's tab, so Run again… can pick it (#8583). */
   tabId?: string;
+  /** It is reconnecting on its own: a dropped link says a reconnect is in progress (#9030). */
+  reconnecting?: boolean;
 }
 
 /** A failed run, for {@link toastFailedRun}. */
@@ -129,7 +131,9 @@ export function toastFailedRun({
   const steps = typeof automation === "string" ? undefined : automation?.steps;
   const at = failed.map((f) => failedAt(steps, f.result));
   // One wording of why and what next per terminal, shared with the History (#7158).
-  const words = failed.map((f) => describeFailedRun(f.result));
+  const words = failed.map((f) =>
+    describeFailedRun(f.result, f.reconnecting ? { reconnecting: true } : {})
+  );
   const reasons = words.map((w) => w?.reason ?? "Failed.");
   const notStarted = failed.length > 0 && failed.every((f) => f.result.notStarted);
   // The step every terminal failed at, if they all failed at one.

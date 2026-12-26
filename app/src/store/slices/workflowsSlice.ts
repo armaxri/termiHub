@@ -23,7 +23,7 @@ import {
   type FanoutOutcome,
   type FanoutTargetStatus,
 } from "./workflowFanout";
-import { refuseRun } from "./runRefusal";
+import { refuseRun, terminalReconnecting } from "./runRefusal";
 import { filterConnectedTerminalTabIds } from "../tabQueries";
 import {
   runWorkflowOnTarget,
@@ -460,7 +460,16 @@ export const createWorkflowsSlice: StateCreator<AppState, [], [], WorkflowsSlice
     });
     const outcomes: FanoutOutcome[] = [];
     results.forEach((result, index) => {
-      if (result) outcomes.push({ title: targets[index].title, tabId: targets[index].id, result });
+      if (!result) return;
+      const tabId = targets[index].id;
+      // A dropped link on a terminal that is coming back says so (#9030).
+      const reconnecting = result.status === "failed" && terminalReconnecting(get(), tabId);
+      outcomes.push({
+        title: targets[index].title,
+        tabId,
+        result,
+        ...(reconnecting ? { reconnecting } : {}),
+      });
     });
     toastFanoutSummary(
       workflow.name,

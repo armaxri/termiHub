@@ -20,7 +20,12 @@ import {
   type SessionMenuAction,
 } from "@/components/Terminal/terminalTabMenuItems";
 import { windowEvictedTabNames } from "@/utils/tabOwnership";
-import { deriveTabStatus, deriveTabStatusLabel, type TabStatusMaps } from "@/utils/tabStatus";
+import {
+  deriveTabStatus,
+  deriveTabStatusLabel,
+  terminalConnectPhase,
+  type TabStatusMaps,
+} from "@/utils/tabStatus";
 import { connectionStateWord } from "@/utils/connectionStateCopy";
 import type { TerminalTab } from "@/types/terminal";
 
@@ -112,6 +117,19 @@ export function terminalRunBlock(state: AppState, tabId: string): TerminalRunBlo
   if (status === "connecting") return { tabId, title, word, action: "show" };
   const action = sessionMenuActionFor(tab, status, !!maps.terminalSessionLost?.[tabId]);
   return { tabId, title, word, action: action ?? "show" };
+}
+
+/**
+ * Whether `tabId` is on its way back on its own (#9030): its tab mark says it
+ * is reconnecting, retrying, restoring its session or waiting for its agent,
+ * so a run that failed because the link dropped says a reconnect is in
+ * progress rather than "Connect the terminal again".
+ */
+export function terminalReconnecting(state: AppState, tabId: string): boolean {
+  const maps = terminalStatusMaps(state);
+  if (deriveTabStatus(maps, tabId) !== "connecting") return false;
+  const phase = terminalConnectPhase(maps, tabId);
+  return phase === null ? !!maps.terminalReconnectingTabs[tabId] : phase !== "connecting";
 }
 
 /**
