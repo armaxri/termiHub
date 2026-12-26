@@ -61,9 +61,10 @@ pub use container_stats::{
 pub use exec_provider::{ExecMonitoringProvider, ProcStatsSource};
 
 pub use process::{
-    build_kill_command, parse_ps_output, sort_and_cap, ExecProcessManager, KillSignal,
-    ProcessCommandOutput, ProcessError, ProcessExecSource, ProcessInfo, ProcessManager,
-    MAX_PROCESSES, PROCESS_LIST_COMMAND,
+    apply_query, build_kill_command, parse_ps_output, parse_ps_rows, process_list_command,
+    process_matches_filter, sort_and_cap, ExecProcessManager, KillSignal, ProcessCommandOutput,
+    ProcessError, ProcessExecSource, ProcessInfo, ProcessListQuery, ProcessListing, ProcessManager,
+    ProcessSortKey, MAX_PROCESSES, PROCESS_LIST_BY_MEMORY_COMMAND, PROCESS_LIST_COMMAND,
 };
 
 pub use parser::{

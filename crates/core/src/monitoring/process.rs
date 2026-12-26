@@ -10,10 +10,10 @@
 //!   Backends with no notion of processes (serial, telnet, …) return `None` and
 //!   the capability is simply absent.
 //! * Linux-like remotes (SSH / Docker / WSL) share one implementation,
-//!   [`ExecProcessManager`], which runs [`PROCESS_LIST_COMMAND`] / a `kill`
+//!   [`ExecProcessManager`], which runs [`process_list_command`] / a `kill`
 //!   command over the backend's own exec transport (a [`ProcessExecSource`],
 //!   the process twin of `ProcStatsSource`) and parses
-//!   the output with [`parse_ps_output`]. One exec per refresh — never one per
+//!   the output with [`parse_ps_rows`]. One exec per refresh — never one per
 //!   process.
 //! * The local machine uses a `sysinfo`-based manager (see
 //!   `local_process`), gated behind the `local-shell` feature.
@@ -38,23 +38,173 @@ use crate::errors::CoreError;
 
 /// Maximum number of processes returned by a single list.
 ///
-/// The list is the top CPU consumers (the `ps` command sorts by `-pcpu`; the
-/// local `sysinfo` manager sorts the same way before truncating). A hard cap
-/// keeps the payload — and the rendered table — bounded regardless of how many
-/// processes the host runs.
+/// The list is the top consumers by the requested [`ProcessSortKey`] (CPU or
+/// memory), after the optional name/user/pid filter of a [`ProcessListQuery`].
+/// A hard cap keeps the payload — and the rendered table — bounded regardless
+/// of how many processes the host runs. The UI states the cap in visible text.
 pub const MAX_PROCESSES: usize = 50;
 
-/// The command run on Linux-like hosts (SSH / Docker / WSL) to list processes.
+/// The command run on Linux-like hosts (SSH / Docker / WSL) to list processes
+/// ranked by CPU. See [`process_list_command`] for the per-sort-key variant.
 ///
 /// `export LC_ALL=C LANG=C;` pins a stable locale so `pcpu` / `pmem` are
 /// dot-decimal and ungrouped regardless of the remote's `$LANG` (mirrors
 /// [`MONITORING_COMMAND`](super::MONITORING_COMMAND)). Columns are fixed and
-/// parsed positionally by [`parse_ps_output`]: `pid user pcpu pmem comm`, sorted
-/// by descending CPU so the interesting processes come first even before the
-/// cap is applied. `comm` (the executable name, not the full arg vector) is last
-/// so a name with embedded spaces still parses.
+/// parsed positionally by [`parse_ps_output`]: `pid user pcpu pmem comm`.
+/// `comm` (the executable name, not the full arg vector) is last so a name with
+/// embedded spaces still parses. `ps` prints every process; the cap and the
+/// filter are applied after parsing, so no user text ever reaches the shell.
 pub const PROCESS_LIST_COMMAND: &str =
     "export LC_ALL=C LANG=C; ps -eo pid,user,pcpu,pmem,comm --sort=-pcpu";
+
+/// [`PROCESS_LIST_COMMAND`] ranked by memory instead of CPU.
+pub const PROCESS_LIST_BY_MEMORY_COMMAND: &str =
+    "export LC_ALL=C LANG=C; ps -eo pid,user,pcpu,pmem,comm --sort=-pmem";
+
+/// The `ps` command for a sort key (#9208). Both are fixed strings: the sort
+/// key picks one of two constants, never interpolates anything.
+pub fn process_list_command(sort_by: ProcessSortKey) -> &'static str {
+    match sort_by {
+        ProcessSortKey::Cpu => PROCESS_LIST_COMMAND,
+        ProcessSortKey::Memory => PROCESS_LIST_BY_MEMORY_COMMAND,
+    }
+}
+
+/// Which column ranks the processes before the [`MAX_PROCESSES`] cap (#9208).
+///
+/// Sorting by memory must surface the memory hogs, so the host ranks by the
+/// chosen key *before* truncating — re-sorting a CPU top-50 is not enough.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
+#[serde(rename_all = "camelCase")]
+pub enum ProcessSortKey {
+    /// Highest CPU usage first. The default, and all an older agent can do.
+    #[default]
+    Cpu,
+    /// Highest resident memory first.
+    Memory,
+}
+
+/// What a process list asks the host for (#9208).
+///
+/// Serialized camelCase; both fields default, so `{}` is the old request (top
+/// CPU, unfiltered).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
+#[serde(rename_all = "camelCase", default)]
+pub struct ProcessListQuery {
+    /// The key that ranks the processes before the cap.
+    pub sort_by: ProcessSortKey,
+    /// Keep only processes whose name or user contains this text (case
+    /// insensitive), or whose pid equals it. Blank = no filter. Applied by the
+    /// manager after collection, never passed to a shell.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub filter: Option<String>,
+}
+
+impl ProcessListQuery {
+    /// The filter text, trimmed, or `None` when blank.
+    pub fn filter_text(&self) -> Option<&str> {
+        self.filter
+            .as_deref()
+            .map(str::trim)
+            .filter(|f| !f.is_empty())
+    }
+}
+
+/// The result of a process list (#9208): the rows plus how the host chose them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
+#[serde(rename_all = "camelCase")]
+pub struct ProcessListing {
+    /// At most [`limit`](Self::limit) rows, ordered by the requested key.
+    pub processes: Vec<ProcessInfo>,
+    /// The key that picked which processes made the cut. Differs from the
+    /// requested key only on an agent too old to rank by it (it ranks by CPU);
+    /// the UI says so rather than presenting a CPU top-N as a memory top-N.
+    pub ranked_by: ProcessSortKey,
+    /// The cap that was applied ([`MAX_PROCESSES`]), for the visible
+    /// "Top 50 by …" line.
+    pub limit: u32,
+    /// `false` when the host ignored the query (an agent older than #9208):
+    /// it sent its CPU top-N, and the filter and order were applied to those
+    /// rows only. The UI then says the list is not the whole host's answer.
+    pub query_applied: bool,
+}
+
+impl ProcessListing {
+    /// A listing ranked by `ranked_by` and capped at [`MAX_PROCESSES`].
+    pub fn new(processes: Vec<ProcessInfo>, ranked_by: ProcessSortKey) -> Self {
+        Self {
+            processes,
+            ranked_by,
+            limit: MAX_PROCESSES as u32,
+            query_applied: true,
+        }
+    }
+}
+
+impl ProcessListing {
+    /// The listing for a reply from another host that may predate #9208
+    /// (an older agent or session daemon).
+    ///
+    /// `ranked_by` is what the reply says it ranked by. `None` means the host
+    /// ignored the query: it ranked by CPU and did not filter, so the filter
+    /// and the requested order are applied here to the rows it sent, and the
+    /// listing honestly reports [`ProcessSortKey::Cpu`] as the ranking.
+    pub fn from_reply(
+        processes: Vec<ProcessInfo>,
+        ranked_by: Option<ProcessSortKey>,
+        query: &ProcessListQuery,
+    ) -> Self {
+        match ranked_by {
+            Some(key) => Self::new(processes, key),
+            None => Self {
+                query_applied: false,
+                ..Self::new(apply_query(processes, query), ProcessSortKey::Cpu)
+            },
+        }
+    }
+}
+
+/// `true` when `process` matches the trimmed, non-empty `filter`: the name or
+/// user contains it (case insensitive), or the pid equals it.
+pub fn process_matches_filter(process: &ProcessInfo, filter: &str) -> bool {
+    let needle = filter.to_lowercase();
+    if let Ok(pid) = needle.parse::<u32>() {
+        if process.pid == pid {
+            return true;
+        }
+    }
+    process.name.to_lowercase().contains(&needle) || process.user.to_lowercase().contains(&needle)
+}
+
+/// Filter, rank and cap a full process list for `query` — the single shared
+/// place the filter, the ordering and the [`MAX_PROCESSES`] cap live.
+///
+/// Expects the *whole* list (not a pre-capped one): ranking before capping is
+/// what lets a memory query surface a low-CPU memory hog.
+pub fn apply_query(mut processes: Vec<ProcessInfo>, query: &ProcessListQuery) -> Vec<ProcessInfo> {
+    if let Some(filter) = query.filter_text() {
+        processes.retain(|p| process_matches_filter(p, filter));
+    }
+    let key = |p: &ProcessInfo| match query.sort_by {
+        ProcessSortKey::Cpu => p.cpu_percent,
+        ProcessSortKey::Memory => p.memory_percent,
+    };
+    // Stable sort: ties keep the host's order.
+    processes.sort_by(|a, b| {
+        key(b)
+            .partial_cmp(&key(a))
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    processes.truncate(MAX_PROCESSES);
+    processes
+}
 
 /// A single process as shown in the process table.
 ///
@@ -175,10 +325,19 @@ pub fn build_kill_command(pid: u32, signal: KillSignal) -> String {
 ///   does not parse as a `u32`.
 /// * Any line whose pid / cpu / mem columns do not parse, or that has too few
 ///   columns, is **skipped**, never panicked on.
-/// * At most [`MAX_PROCESSES`] rows are returned; input is assumed pre-sorted by
-///   descending CPU (the command's `--sort=-pcpu`), so truncation keeps the top
-///   consumers.
+/// * At most [`MAX_PROCESSES`] rows are returned, in the host's order (the
+///   command's `--sort`). [`ExecProcessManager`] uses [`parse_ps_rows`] +
+///   [`apply_query`] instead, so a filter sees every row before the cap.
 pub fn parse_ps_output(output: &str) -> Vec<ProcessInfo> {
+    let mut rows = parse_ps_rows(output);
+    rows.truncate(MAX_PROCESSES);
+    rows
+}
+
+/// Parse every row of `ps -eo pid,user,pcpu,pmem,comm` output, uncapped and in
+/// the host's order. Malformed lines (and the header) are skipped, never
+/// panicked on — this output comes from an untrusted remote.
+pub fn parse_ps_rows(output: &str) -> Vec<ProcessInfo> {
     let mut processes = Vec::new();
 
     for line in output.lines() {
@@ -223,10 +382,6 @@ pub fn parse_ps_output(output: &str) -> Vec<ProcessInfo> {
             memory_percent,
             memory_kb: None,
         });
-
-        if processes.len() >= MAX_PROCESSES {
-            break;
-        }
     }
 
     processes
@@ -234,17 +389,9 @@ pub fn parse_ps_output(output: &str) -> Vec<ProcessInfo> {
 
 /// Truncate a process list to [`MAX_PROCESSES`], keeping the highest CPU first.
 ///
-/// Used by the local (`sysinfo`) manager, whose source is not pre-sorted. The
-/// `ps` path is already sorted and capped in [`parse_ps_output`], so this is the
-/// single shared place the cap and ordering rule live.
-pub fn sort_and_cap(mut processes: Vec<ProcessInfo>) -> Vec<ProcessInfo> {
-    processes.sort_by(|a, b| {
-        b.cpu_percent
-            .partial_cmp(&a.cpu_percent)
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
-    processes.truncate(MAX_PROCESSES);
-    processes
+/// Shorthand for [`apply_query`] with the default query (CPU, no filter).
+pub fn sort_and_cap(processes: Vec<ProcessInfo>) -> Vec<ProcessInfo> {
+    apply_query(processes, &ProcessListQuery::default())
 }
 
 /// A typed error from a [`ProcessManager`] operation.
@@ -368,8 +515,12 @@ pub trait ProcessExecSource: Send + Sync + 'static {
 /// A backend that returns `None` has no process capability at all.
 #[async_trait::async_trait]
 pub trait ProcessManager: Send + Sync {
-    /// List the top [`MAX_PROCESSES`] processes by CPU.
-    async fn list_processes(&self) -> Result<Vec<ProcessInfo>, ProcessError>;
+    /// List the top [`MAX_PROCESSES`] processes for `query`: filtered, then
+    /// ranked by its sort key before the cap.
+    async fn list_processes(
+        &self,
+        query: &ProcessListQuery,
+    ) -> Result<ProcessListing, ProcessError>;
 
     /// Terminate `pid` with `signal`. Targets the exact pid only.
     async fn kill_process(&self, pid: u32, signal: KillSignal) -> Result<(), ProcessError>;
@@ -430,8 +581,8 @@ fn command_succeeded(output: &ProcessCommandOutput) -> bool {
 
 /// [`ProcessManager`] for Linux-like exec backends (SSH / Docker / WSL).
 ///
-/// Runs [`PROCESS_LIST_COMMAND`] / [`build_kill_command`] over a
-/// [`ProcessExecSource`] and reuses [`parse_ps_output`]. One exec per operation.
+/// Runs [`process_list_command`] / [`build_kill_command`] over a
+/// [`ProcessExecSource`] and reuses [`parse_ps_rows`] + [`apply_query`]. One exec per operation.
 pub struct ExecProcessManager {
     source: std::sync::Arc<dyn ProcessExecSource>,
 }
@@ -445,17 +596,20 @@ impl ExecProcessManager {
 
 #[async_trait::async_trait]
 impl ProcessManager for ExecProcessManager {
-    async fn list_processes(&self) -> Result<Vec<ProcessInfo>, ProcessError> {
+    async fn list_processes(
+        &self,
+        query: &ProcessListQuery,
+    ) -> Result<ProcessListing, ProcessError> {
         let output = self
             .source
-            .exec(PROCESS_LIST_COMMAND)
+            .exec(process_list_command(query.sort_by))
             .await
             .map_err(|e| ProcessError::ListFailed(e.to_string()))?;
         // `ps` may exit non-zero on some minimal hosts while still producing a
         // usable table; parse whatever stdout we got. Only a total absence of
         // parseable rows is a failure.
-        let processes = parse_ps_output(&output.stdout);
-        if processes.is_empty() && !command_succeeded(&output) {
+        let rows = parse_ps_rows(&output.stdout);
+        if rows.is_empty() && !command_succeeded(&output) {
             let detail = if output.stderr.trim().is_empty() {
                 "ps produced no parseable output".to_string()
             } else {
@@ -463,7 +617,9 @@ impl ProcessManager for ExecProcessManager {
             };
             return Err(ProcessError::ListFailed(detail));
         }
-        Ok(processes)
+        // Rank and filter here too, not only through `--sort`: a `ps` that
+        // ignores the sort flag must still yield the right top-N.
+        Ok(ProcessListing::new(apply_query(rows, query), query.sort_by))
     }
 
     async fn kill_process(&self, pid: u32, signal: KillSignal) -> Result<(), ProcessError> {
@@ -681,6 +837,173 @@ garbage line with too few
         assert_eq!(out[2].pid, 1); // 5%
     }
 
+    // ── sort key + filter (#9208) ───────────────────────────────────────
+
+    fn proc_(pid: u32, name: &str, user: &str, cpu: f64, mem: f64) -> ProcessInfo {
+        ProcessInfo {
+            pid,
+            name: name.into(),
+            user: user.into(),
+            cpu_percent: cpu,
+            memory_percent: mem,
+            memory_kb: None,
+        }
+    }
+
+    /// 60 busy, small processes plus one idle memory hog: the hog is outside
+    /// the CPU top-50 but must lead the memory top-50.
+    fn busy_host_with_memory_hog() -> Vec<ProcessInfo> {
+        let mut all: Vec<ProcessInfo> = (0..60)
+            .map(|i| proc_(1000 + i, &format!("worker{i}"), "app", 10.0 + i as f64, 0.1))
+            .collect();
+        all.push(proc_(4242, "leaky-java", "svc", 0.0, 61.5));
+        all
+    }
+
+    #[test]
+    fn memory_query_surfaces_a_low_cpu_memory_hog() {
+        let by_cpu = apply_query(busy_host_with_memory_hog(), &ProcessListQuery::default());
+        assert_eq!(by_cpu.len(), MAX_PROCESSES);
+        assert!(
+            by_cpu.iter().all(|p| p.pid != 4242),
+            "hog is not a CPU top-50"
+        );
+
+        let query = ProcessListQuery {
+            sort_by: ProcessSortKey::Memory,
+            filter: None,
+        };
+        let by_mem = apply_query(busy_host_with_memory_hog(), &query);
+        assert_eq!(by_mem.len(), MAX_PROCESSES);
+        assert_eq!(
+            by_mem[0].pid, 4242,
+            "the memory hog leads the memory top-50"
+        );
+    }
+
+    #[test]
+    fn filter_matches_name_user_or_pid_case_insensitively() {
+        let p = proc_(4242, "Leaky-Java", "svc", 0.0, 1.0);
+        assert!(process_matches_filter(&p, "leaky"));
+        assert!(process_matches_filter(&p, "JAVA"));
+        assert!(process_matches_filter(&p, "svc"));
+        assert!(process_matches_filter(&p, "4242"));
+        assert!(!process_matches_filter(&p, "424"), "a pid matches exactly");
+        assert!(!process_matches_filter(&p, "node"));
+    }
+
+    #[test]
+    fn filter_sees_rows_beyond_the_cap() {
+        let query = ProcessListQuery {
+            sort_by: ProcessSortKey::Cpu,
+            filter: Some("  leaky ".into()),
+        };
+        let out = apply_query(busy_host_with_memory_hog(), &query);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].pid, 4242);
+    }
+
+    #[test]
+    fn blank_filter_is_no_filter() {
+        let query = ProcessListQuery {
+            sort_by: ProcessSortKey::Cpu,
+            filter: Some("   ".into()),
+        };
+        assert_eq!(query.filter_text(), None);
+        assert_eq!(
+            apply_query(busy_host_with_memory_hog(), &query).len(),
+            MAX_PROCESSES
+        );
+    }
+
+    #[test]
+    fn reply_from_an_old_host_is_filtered_here_and_reports_cpu_ranking() {
+        let old_reply = apply_query(busy_host_with_memory_hog(), &ProcessListQuery::default());
+        let query = ProcessListQuery {
+            sort_by: ProcessSortKey::Memory,
+            filter: Some("worker5".into()),
+        };
+        let listing = ProcessListing::from_reply(old_reply, None, &query);
+        assert_eq!(listing.ranked_by, ProcessSortKey::Cpu);
+        assert!(!listing.query_applied);
+        assert!(!listing.processes.is_empty());
+        assert!(listing.processes.iter().all(|p| p.name.contains("worker5")));
+
+        let new_reply = vec![proc_(4242, "leaky-java", "svc", 0.0, 61.5)];
+        let listing =
+            ProcessListing::from_reply(new_reply.clone(), Some(ProcessSortKey::Memory), &query);
+        assert_eq!(listing.ranked_by, ProcessSortKey::Memory);
+        assert!(listing.query_applied);
+        assert_eq!(
+            listing.processes, new_reply,
+            "a new host's rows are kept as sent"
+        );
+    }
+
+    #[test]
+    fn process_list_command_sorts_by_the_requested_key() {
+        assert!(process_list_command(ProcessSortKey::Cpu).ends_with("--sort=-pcpu"));
+        assert!(process_list_command(ProcessSortKey::Memory).ends_with("--sort=-pmem"));
+    }
+
+    #[test]
+    fn query_serde_is_camel_case_and_defaults() {
+        let q: ProcessListQuery = serde_json::from_str("{}").unwrap();
+        assert_eq!(q, ProcessListQuery::default());
+        let q = ProcessListQuery {
+            sort_by: ProcessSortKey::Memory,
+            filter: Some("node".into()),
+        };
+        assert_eq!(
+            serde_json::to_value(&q).unwrap(),
+            serde_json::json!({ "sortBy": "memory", "filter": "node" })
+        );
+    }
+
+    #[tokio::test]
+    async fn exec_manager_memory_query_runs_pmem_ps_and_ranks_by_memory() {
+        let mut ps = String::from("  PID USER %CPU %MEM COMMAND\n");
+        // A `ps` that ignored `--sort` and printed CPU order: the manager must
+        // still rank by memory itself.
+        for p in busy_host_with_memory_hog().iter().rev() {
+            ps.push_str(&format!(
+                "{} {} {} {} {}\n",
+                p.pid, p.user, p.cpu_percent, p.memory_percent, p.name
+            ));
+        }
+        let src = Arc::new(FakeExecSource::new(&ps, ProcessCommandOutput::default()));
+        let mgr = ExecProcessManager::new(src.clone());
+        let query = ProcessListQuery {
+            sort_by: ProcessSortKey::Memory,
+            filter: None,
+        };
+        let listing = mgr.list_processes(&query).await.expect("list");
+        assert_eq!(listing.ranked_by, ProcessSortKey::Memory);
+        assert_eq!(listing.processes.len(), MAX_PROCESSES);
+        assert_eq!(listing.processes[0].pid, 4242);
+        let cmds = src.commands.lock().unwrap();
+        assert_eq!(cmds.len(), 1);
+        assert!(cmds[0].ends_with("--sort=-pmem"), "{}", cmds[0]);
+    }
+
+    #[tokio::test]
+    async fn exec_manager_filter_never_reaches_the_shell() {
+        let src = Arc::new(FakeExecSource::new(
+            PS_SAMPLE,
+            ProcessCommandOutput::default(),
+        ));
+        let mgr = ExecProcessManager::new(src.clone());
+        let query = ProcessListQuery {
+            sort_by: ProcessSortKey::Cpu,
+            filter: Some("node; rm -rf /".into()),
+        };
+        let listing = mgr.list_processes(&query).await.expect("list");
+        assert!(listing.processes.is_empty());
+        let cmds = src.commands.lock().unwrap();
+        assert!(!cmds[0].contains("rm"), "{}", cmds[0]);
+        assert!(!cmds[0].contains("node"), "{}", cmds[0]);
+    }
+
     // ── kill failure classification ─────────────────────────────────────
 
     #[test]
@@ -819,9 +1142,15 @@ garbage line with too few
             ProcessCommandOutput::default(),
         ));
         let mgr = ExecProcessManager::new(src.clone());
-        let procs = mgr.list_processes().await.expect("list");
+        let listing = mgr
+            .list_processes(&ProcessListQuery::default())
+            .await
+            .expect("list");
+        assert_eq!(listing.ranked_by, ProcessSortKey::Cpu);
+        assert_eq!(listing.limit, MAX_PROCESSES as u32);
+        let procs = listing.processes;
         assert_eq!(procs.len(), 3);
-        assert_eq!(procs[1].name, "firefox");
+        assert_eq!(procs[0].name, "firefox");
         // Exactly one exec — never one per process.
         assert_eq!(src.calls.load(Ordering::SeqCst), 1);
         assert!(src.commands.lock().unwrap()[0].contains("ps -eo pid,user,pcpu,pmem,comm"));
@@ -865,7 +1194,10 @@ garbage line with too few
         let mut src = FakeExecSource::new("", ProcessCommandOutput::default());
         src.fail_exec = true;
         let mgr = ExecProcessManager::new(Arc::new(src));
-        let err = mgr.list_processes().await.unwrap_err();
+        let err = mgr
+            .list_processes(&ProcessListQuery::default())
+            .await
+            .unwrap_err();
         matches!(err, ProcessError::ListFailed(_))
             .then_some(())
             .expect("transport error must be a typed ListFailed");

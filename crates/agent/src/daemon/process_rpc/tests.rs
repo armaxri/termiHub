@@ -22,8 +22,14 @@ impl FakeManager {
 
 #[async_trait::async_trait]
 impl ProcessManager for FakeManager {
-    async fn list_processes(&self) -> Result<Vec<ProcessInfo>, ProcessError> {
-        Ok(self.processes.clone())
+    async fn list_processes(
+        &self,
+        query: &ProcessListQuery,
+    ) -> Result<ProcessListing, ProcessError> {
+        Ok(ProcessListing::new(
+            termihub_core::monitoring::apply_query(self.processes.clone(), query),
+            query.sort_by,
+        ))
     }
 
     async fn kill_process(&self, pid: u32, signal: KillSignal) -> Result<(), ProcessError> {
@@ -49,12 +55,50 @@ fn process(pid: u32, name: &str) -> ProcessInfo {
 fn list_request_wire_shape() {
     let req = ProcessRequest {
         id: 1,
-        op: ProcessOp::List,
+        op: ProcessOp::List {
+            sort_by: None,
+            filter: None,
+        },
     };
     let v = serde_json::to_value(&req).unwrap();
     assert_eq!(v, serde_json::json!({ "id": 1, "op": "list" }));
     let back: ProcessRequest = serde_json::from_value(v).unwrap();
     assert_eq!(back, req);
+}
+
+#[test]
+fn list_request_carries_sort_and_filter() {
+    let req = ProcessRequest {
+        id: 2,
+        op: ProcessOp::List {
+            sort_by: Some(ProcessSortKey::Memory),
+            filter: Some("java".into()),
+        },
+    };
+    let v = serde_json::to_value(&req).unwrap();
+    assert_eq!(
+        v,
+        serde_json::json!({ "id": 2, "op": "list", "sort_by": "memory", "filter": "java" })
+    );
+    let back: ProcessRequest = serde_json::from_value(v).unwrap();
+    assert_eq!(back, req);
+}
+
+/// An older daemon replies without `ranked_by`; that still parses.
+#[test]
+fn listed_reply_without_ranked_by_parses() {
+    let back: ProcessResponse = serde_json::from_value(serde_json::json!({
+        "id": 3,
+        "outcome": { "status": "listed", "processes": [] }
+    }))
+    .unwrap();
+    assert_eq!(
+        back.outcome,
+        ProcessOutcome::Listed {
+            processes: vec![],
+            ranked_by: None
+        }
+    );
 }
 
 #[test]
@@ -80,6 +124,7 @@ fn response_round_trips_each_outcome() {
     for outcome in [
         ProcessOutcome::Listed {
             processes: vec![process(1, "init")],
+            ranked_by: Some(ProcessSortKey::Memory),
         },
         ProcessOutcome::Killed,
         ProcessOutcome::Failed {
@@ -125,11 +170,43 @@ fn every_process_error_survives_the_wire() {
 #[tokio::test]
 async fn serve_lists_through_the_sessions_manager() {
     let manager: Arc<dyn ProcessManager + Send + Sync> = Arc::new(FakeManager::new());
-    let outcome = serve(Some(&manager), ProcessOp::List).await;
+    let outcome = serve(
+        Some(&manager),
+        ProcessOp::List {
+            sort_by: None,
+            filter: None,
+        },
+    )
+    .await;
     assert_eq!(
         outcome,
         ProcessOutcome::Listed {
-            processes: vec![process(42, "sleep")]
+            processes: vec![process(42, "sleep")],
+            ranked_by: Some(ProcessSortKey::Cpu),
+        }
+    );
+}
+
+#[tokio::test]
+async fn serve_passes_the_sort_key_and_filter_to_the_manager() {
+    let fake = FakeManager {
+        processes: vec![process(1, "init"), process(42, "sleep")],
+        ..FakeManager::new()
+    };
+    let manager: Arc<dyn ProcessManager + Send + Sync> = Arc::new(fake);
+    let outcome = serve(
+        Some(&manager),
+        ProcessOp::List {
+            sort_by: Some(ProcessSortKey::Memory),
+            filter: Some("slee".into()),
+        },
+    )
+    .await;
+    assert_eq!(
+        outcome,
+        ProcessOutcome::Listed {
+            processes: vec![process(42, "sleep")],
+            ranked_by: Some(ProcessSortKey::Memory),
         }
     );
 }
@@ -179,7 +256,14 @@ async fn serve_reports_an_unsupported_signal() {
 
 #[tokio::test]
 async fn serve_without_a_manager_is_not_supported() {
-    let outcome = serve(None, ProcessOp::List).await;
+    let outcome = serve(
+        None,
+        ProcessOp::List {
+            sort_by: None,
+            filter: None,
+        },
+    )
+    .await;
     assert_eq!(
         outcome,
         ProcessOutcome::Failed {
@@ -247,7 +331,7 @@ async fn a_detached_writer_fails_list_and_kill() {
     let writer: crate::daemon::client::DaemonWriterHandle = Arc::new(tokio::sync::Mutex::new(None));
     let manager = DaemonProcessManager::new(writer, Arc::new(ProcessChannel::default()));
     assert!(matches!(
-        manager.list_processes().await,
+        manager.list_processes(&ProcessListQuery::default()).await,
         Err(ProcessError::ListFailed(_))
     ));
     assert!(matches!(

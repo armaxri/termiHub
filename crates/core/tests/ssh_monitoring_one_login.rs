@@ -109,7 +109,11 @@ async fn monitoring_a_one_time_code_tab_asks_for_the_code_once() {
     // The process table, too.
     let processes = ssh.process_manager().expect("ssh lists processes");
     let execs_before = observed.lock().unwrap().execs.len();
-    let listing = tokio::spawn(async move { processes.list_processes().await });
+    let listing = tokio::spawn(async move {
+        processes
+            .list_processes(&termihub_core::monitoring::ProcessListQuery::default())
+            .await
+    });
     wait_for("the process listing on the tab's connection", || {
         observed.lock().unwrap().execs.len() > execs_before
     })
