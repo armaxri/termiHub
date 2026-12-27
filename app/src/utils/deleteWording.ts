@@ -17,6 +17,7 @@ export type DeleteNoun =
   | "tunnel"
   | "fileServer"
   | "monitor"
+  | "wolDevice"
   | "theme";
 
 /** What a delete removes: a saved item, or an entry of the session history. */
