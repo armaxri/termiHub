@@ -5,10 +5,17 @@
  * `tabActivity.ts`, #8360). This module adds what happens on top of that, from
  * the same `onBell` listener ({@link watchTabActivity}'s `onBell` hook):
  *
- * - The shown terminal flashes its edge once, briefly, in the bell mark's
- *   accent colour ({@link createBellFlash}). Under reduced motion the flash is
- *   a still outline for {@link BELL_FLASH_MS} instead. A program that rings
- *   over and over flashes at most once per {@link BELL_FLASH_INTERVAL_MS}.
+ * - The shown terminal's surface takes a brief wash of the bell mark's colour
+ *   that fades out ({@link createBellFlash}, #9458). It is a tint, not a
+ *   frame, so a ringing pane never looks like the active pane of a split
+ *   (#7062). Under reduced motion the wash holds still for
+ *   {@link BELL_FLASH_MS}, and a bell chip shows in the terminal's corner
+ *   stack ({@link TerminalBellChip}); in forced colours the chip alone shows.
+ *   A program that rings over and over flashes at most once per
+ *   {@link BELL_FLASH_INTERVAL_MS}.
+ * - In screen-reader mode the shown terminal's bell is announced politely
+ *   ("Bell"), rate-limited per tab ({@link announceShownBell} in
+ *   `tabActivity.ts`).
  * - When termiHub's window is not focused, the OS is asked for attention,
  *   informationally (the dock icon bounces once, the taskbar button flashes):
  *   {@link requestBellAttention}, at most once per
@@ -19,6 +26,7 @@
  */
 
 import { getCurrentWindow, UserAttentionType } from "@tauri-apps/api/window";
+import { create } from "zustand";
 
 import type { AppSettings } from "@/types/connection";
 import { clock, type TimerHandle } from "@/utils/clock";
@@ -35,12 +43,13 @@ export function resolveTerminalBell(settings: Pick<AppSettings, "terminalBell">)
   return settings.terminalBell === "off" ? "off" : DEFAULT_TERMINAL_BELL;
 }
 
-/** The class a flashing terminal carries (Terminal.css draws the edge). */
+/** The class a flashing terminal carries (Terminal.css draws the wash). */
 export const BELL_FLASH_CLASS = "terminal-bell-flash";
 
 /**
- * How long a flash keeps its class (ms). With motion the edge fades within
- * the first part of it; under reduced motion it is a still outline for all of it.
+ * How long a flash keeps its class (ms). With motion the wash fades within
+ * the first part of it; under reduced motion it holds still for all of it,
+ * and the corner chip shows for as long.
  */
 export const BELL_FLASH_MS = 1000;
 
@@ -58,15 +67,38 @@ export interface BellFlash {
   dispose(): void;
 }
 
+/** The tabs whose terminal is flashing its bell right now, for the corner chip. */
+const useBellRingingStore = create<{ ringing: Record<string, true> }>(() => ({ ringing: {} }));
+
+function setBellRinging(tabId: string, on: boolean): void {
+  const ringing = useBellRingingStore.getState().ringing;
+  if (tabId in ringing === on) return;
+  const next = { ...ringing };
+  if (on) next[tabId] = true;
+  else delete next[tabId];
+  useBellRingingStore.setState({ ringing: next });
+}
+
+/** Whether tab `tabId`'s terminal is flashing its bell (the corner chip shows). */
+export function useTerminalBellRinging(tabId: string): boolean {
+  return useBellRingingStore((s) => tabId in s.ringing);
+}
+
 /**
  * Give `element` a visual bell: {@link BELL_FLASH_CLASS} for {@link BELL_FLASH_MS}.
  * Each flash also counts up the element's `data-bell-flashes`, so a system
- * test can see a flash it may poll too late to catch.
+ * test can see a flash it may poll too late to catch. With a `tabId`, the tab
+ * is marked ringing for as long ({@link useTerminalBellRinging}), which draws
+ * the bell chip in its corner stack.
  */
-export function createBellFlash(element: HTMLElement): BellFlash {
+export function createBellFlash(element: HTMLElement, tabId?: string): BellFlash {
   let lastFlash: number | undefined;
   let timer: TimerHandle | undefined;
   let flashes = 0;
+  const stop = () => {
+    element.classList.remove(BELL_FLASH_CLASS);
+    if (tabId !== undefined) setBellRinging(tabId, false);
+  };
   return {
     flash() {
       const now = clock.monotonic();
@@ -75,16 +107,17 @@ export function createBellFlash(element: HTMLElement): BellFlash {
       flashes += 1;
       element.dataset.bellFlashes = String(flashes);
       element.classList.add(BELL_FLASH_CLASS);
+      if (tabId !== undefined) setBellRinging(tabId, true);
       clock.clearTimeout(timer);
       timer = clock.setTimeout(() => {
         timer = undefined;
-        element.classList.remove(BELL_FLASH_CLASS);
+        stop();
       }, BELL_FLASH_MS);
     },
     dispose() {
       clock.clearTimeout(timer);
       timer = undefined;
-      element.classList.remove(BELL_FLASH_CLASS);
+      stop();
     },
   };
 }
@@ -132,15 +165,30 @@ export interface TerminalBellRing {
   flash: BellFlash;
   /** The window's attention seam; the Tauri window by default. */
   window?: AttentionWindow;
+  /**
+   * Speak the shown terminal's bell (#9458): passed only in screen-reader
+   * mode; rate-limited by its owner ({@link announceShownBell}).
+   */
+  announce?: () => void;
 }
 
 /**
- * A terminal rang its bell: flash it if its tab is shown, and ask the OS for
- * attention if the window is not focused, unless the bell is off.
+ * A terminal rang its bell: flash it (and, in screen-reader mode, announce
+ * it) if its tab is shown, and ask the OS for attention if the window is not
+ * focused, unless the bell is off.
  */
-export function ringTerminalBell({ onScreen, mode, flash, window }: TerminalBellRing): void {
+export function ringTerminalBell({
+  onScreen,
+  mode,
+  flash,
+  window,
+  announce,
+}: TerminalBellRing): void {
   if (mode === "off") return;
-  if (onScreen) flash.flash();
+  if (onScreen) {
+    flash.flash();
+    announce?.();
+  }
   requestBellAttention(window);
 }
 
@@ -151,4 +199,5 @@ export function ringTerminalBell({ onScreen, mode, flash, window }: TerminalBell
  */
 export function resetTerminalBellForTest(): void {
   lastAttention = undefined;
+  useBellRingingStore.setState({ ringing: {} });
 }
