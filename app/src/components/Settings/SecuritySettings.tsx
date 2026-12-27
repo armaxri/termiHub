@@ -44,7 +44,10 @@ import { MasterPasswordSetUp } from "./MasterPasswordSetUp";
 import { ResetBackupRestore } from "./ResetBackupRestore";
 import { clock } from "@/utils/clock";
 import { credentialStorageNeedsChoice } from "@/utils/credentialStorageChoice";
-import { CREDENTIAL_STORAGE_NOT_CHOSEN_TEXT } from "@/utils/credentialStorageCopy";
+import {
+  CREDENTIAL_STORAGE_NOT_CHOSEN_TEXT,
+  credentialStorageChoices,
+} from "@/utils/credentialStorageCopy";
 import { PasswordLockState } from "./PasswordLockState";
 import {
   DEFAULT_CREDENTIAL_AUTO_LOCK_MINUTES,
@@ -69,6 +72,25 @@ const STORAGE_MODE_TEST_IDS: { mode: CredentialStorageMode; testId: string }[] =
 
 function storageModeTestId(mode: CredentialStorageMode): string {
   return STORAGE_MODE_TEST_IDS.find((o) => o.mode === mode)?.testId ?? mode;
+}
+
+/**
+ * The one action under the storage cards that starts a switch to the chosen
+ * card (#9432). Choosing a card only picks it; this names what pressing the
+ * button does. Before any choice exists (#6695), "Don't save passwords" only
+ * records the choice, so it carries no ellipsis.
+ */
+function switchActionLabel(
+  mode: CredentialStorageMode,
+  needsChoice: boolean,
+  portable: boolean
+): string {
+  if (mode === "none") {
+    return needsChoice ? t("savedPasswords.switch.chooseNone") : t("savedPasswords.switch.none");
+  }
+  const label =
+    credentialStorageChoices(undefined, portable).find((c) => c.mode === mode)?.label ?? mode;
+  return tf("savedPasswords.switch.action", { mode: label });
 }
 
 /**
@@ -164,6 +186,13 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
   // the first save still asks where to keep passwords.
   const needsChoice = credentialStorageNeedsChoice(credentialStoreStatus);
   const shownMode = pendingMode ?? (needsChoice ? "" : currentMode);
+  // The card the user has picked but not switched to yet (#9432). Arrow keys
+  // move the selection in a radio group, so picking a card must have no side
+  // effect: only the switch button below acts. A pick belongs to the mode it
+  // was made from, so it lapses once the shown mode changes.
+  const [picked, setPicked] = useState<{ mode: CredentialStorageMode; from: string } | null>(null);
+  const chosenMode: CredentialStorageMode | "" =
+    picked && picked.from === shownMode ? picked.mode : shownMode;
   const switchCopy = confirmSwitch
     ? switchConfirmCopy(currentMode, confirmSwitch, savedCount)
     : null;
@@ -233,6 +262,7 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
         setMasterPasswordSetup(false);
         setNewPassword("");
         setConfirmPassword("");
+        setPicked(null);
         await loadCredentialStoreStatus();
         // The outcome is confirmed once, by the inline result banner
         // (status/alert role by outcome) — never a toast on top of it (#5629).
@@ -307,6 +337,35 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
       runSwitch,
     ]
   );
+
+  /**
+   * Picks a card without acting on it (#9432): the arrow keys select as they
+   * move, so a keyboard user arrowing through the options must not open a
+   * form, a confirmation or the unlock prompt. Picking another card closes a
+   * confirmation that was open for a different one.
+   */
+  const handleModePick = useCallback(
+    (mode: CredentialStorageMode) => {
+      setPicked({ mode, from: shownMode });
+      if (confirmSwitch && confirmSwitch !== mode) resetSwitchDialogs();
+    },
+    [shownMode, confirmSwitch, resetSwitchDialogs]
+  );
+
+  /** Starts the switch to `mode` from an explicit action, keeping the cards on it. */
+  const startSwitch = useCallback(
+    (mode: CredentialStorageMode) => {
+      setPicked({ mode, from: shownMode });
+      void handleModeSelect(mode);
+    },
+    [shownMode, handleModeSelect]
+  );
+
+  /** Cancel in a switch dialog: the cards go back to the current mode. */
+  const cancelSwitch = useCallback(() => {
+    resetSwitchDialogs();
+    setPicked(null);
+  }, [resetSwitchDialogs]);
 
   const handleConfirmSwitch = useCallback(async () => {
     if (!confirmSwitch) return;
@@ -462,18 +521,30 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
           <RadioGroup
             variant="cards"
             className="settings-panel__radio-group"
-            value={shownMode}
-            onValueChange={(v) => void handleModeSelect(v as CredentialStorageMode)}
+            value={chosenMode}
+            onValueChange={(v) => handleModePick(v as CredentialStorageMode)}
             disabled={switching}
             aria-label="Storage mode"
             data-testid="storage-mode-group"
             options={credentialStorageRadioOptions(storageModeTestId, isPortableMode)}
           />
+          {chosenMode !== "" && chosenMode !== shownMode && !confirmSwitch && !switching && (
+            <div className="settings-panel__inline-dialog-actions">
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => startSwitch(chosenMode)}
+                data-testid="storage-mode-switch-btn"
+              >
+                {switchActionLabel(chosenMode, needsChoice, isPortableMode)}
+              </Button>
+            </div>
+          )}
           {currentMode === "os_keychain" &&
             credentialStoreStatus?.status === "unavailable" &&
             !confirmSwitch && (
               <OsKeychainUnavailableNotice
-                onUseMasterPassword={() => void handleModeSelect("master_password")}
+                onUseMasterPassword={() => startSwitch("master_password")}
                 disabled={switching}
               />
             )}
@@ -484,7 +555,7 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
             credentialStoreStatus?.status !== "unavailable" &&
             !confirmSwitch && (
               <PortableSystemStoreNotice
-                onUseMasterPassword={() => void handleModeSelect("master_password")}
+                onUseMasterPassword={() => startSwitch("master_password")}
                 disabled={switching}
               />
             )}
@@ -507,7 +578,7 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
                 inputClassName="settings-panel__inline-dialog-input"
               />
               <div className="settings-panel__inline-dialog-actions">
-                <Button variant="secondary" size="sm" onClick={resetSwitchDialogs}>
+                <Button variant="secondary" size="sm" onClick={cancelSwitch}>
                   Cancel
                 </Button>
                 <Button
@@ -535,7 +606,7 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
                 <Button
                   variant="secondary"
                   size="sm"
-                  onClick={resetSwitchDialogs}
+                  onClick={cancelSwitch}
                   data-testid="confirm-switch-cancel-btn"
                 >
                   Cancel
