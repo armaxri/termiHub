@@ -1112,6 +1112,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::network::network_wol_devices_list,
             commands::network::network_wol_device_save,
             commands::network::network_wol_device_delete,
+            commands::network::network_wol_device_reorder,
             commands::network::list_network_tool_runs,
             commands::network::record_network_tool_run,
             commands::network::delete_network_tool_run,

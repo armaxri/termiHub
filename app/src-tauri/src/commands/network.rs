@@ -374,6 +374,16 @@ pub fn network_wol_device_delete(
     manager.delete_wol_device(&device_id)
 }
 
+/// Put the saved WoL devices in the given id order, the user's order in the
+/// Wake-on-LAN panel (#9686).
+#[tauri::command]
+pub fn network_wol_device_reorder(
+    device_ids: Vec<String>,
+    manager: State<'_, Arc<NetworkManager>>,
+) -> Result<(), TerminalError> {
+    manager.reorder_wol_devices(&device_ids)
+}
+
 // ── HTTP Monitor ─────────────────────────────────────────────────────────────
 
 /// Start a new HTTP monitor. Returns the monitor ID.

@@ -229,6 +229,11 @@ export async function networkWolDeviceDelete(deviceId: string): Promise<void> {
   await invoke("network_wol_device_delete", { deviceId });
 }
 
+/** Put the saved WoL devices in the given id order, the user's order (#9686). */
+export async function networkWolDeviceReorder(deviceIds: string[]): Promise<void> {
+  await invoke("network_wol_device_reorder", { deviceIds });
+}
+
 // ── HTTP Monitor ─────────────────────────────────────────────────────────────
 
 /**
