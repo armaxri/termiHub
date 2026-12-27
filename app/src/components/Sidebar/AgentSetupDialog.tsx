@@ -252,6 +252,9 @@ export function AgentSetupDialog({
   // A setup is running from this dialog: closing it mid-run hands the report
   // to one toast (#6721). While it is open, its progress block is the only one.
   const runningRef = useRef(false);
+  // The step the running setup is on, which the toast says once it took over (#9497).
+  const runningStepRef = useRef<string | undefined>(undefined);
+  runningStepRef.current = phase.kind === "running" ? phase.view.heading : undefined;
   // A result raised while the dialog is open lands in its status line and
   // vanishes with it (#5830), so results are raised once it closed (#6718).
   const afterClose = useToastAfterClose(isOpen);
@@ -394,7 +397,9 @@ export function AgentSetupDialog({
       // Leaving the dialog: drop any live progress subscription. A setup still
       // running is reported by a toast from now on (#6721).
       stopProgressListener();
-      if (runningRef.current) showBackgroundSetupToast(agent.id, agent.name);
+      if (runningRef.current) {
+        showBackgroundSetupToast(agent.id, agent.name, runningStepRef.current);
+      }
       runningRef.current = false;
       return;
     }

@@ -10,6 +10,7 @@
  * rejected sign-in, ssh-agent not ready, rejected host key) offers the next
  * steps its row offers (#6591): Edit connection and Review key, and shows the
  * ssh-agent start command with a copy button, in a terminal tab's words. A
+ * local ssh-agent that is not ready leads with Set up SSH agent (#9467). A
  * host that is unreachable or not found offers Ping host / Look up host (#6833).
  *
  * A host without the agent yet is an expected first-run step, not a failure
@@ -24,7 +25,7 @@ import { Modal, Button, Disclosure } from "@/components/ui";
 import { ClassifiedAgentError } from "@/utils/classifyAgentError";
 import { CommandBlock } from "@/components/Terminal/ConnectFailure";
 import { RefusedHostKeyFacts } from "@/components/Terminal/RefusedHostKeyFacts";
-import { agentFailureStepLabel, agentFailureSteps } from "./agentFailureReason";
+import { AGENT_AUTH_TEXT, agentFailureStepLabel, agentFailureSteps } from "./agentFailureReason";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./ConnectionErrorDialog.css";
 
@@ -42,6 +43,19 @@ interface ConnectionErrorDialogProps {
   host?: string;
   /** Ping or look up the host that is not there (#6833); omitted hides it. */
   onNetworkStep?: (tool: "ping" | "dns-lookup") => void;
+  /** Open the shell tab that sets up this computer's ssh-agent (#9467). */
+  onSshAgentSetup?: () => void;
+}
+
+/**
+ * Title and message of the dialog for a local ssh-agent that is not ready
+ * (#9467): the row's words, then the two ways out its buttons and command
+ * block offer, instead of pointing at the connection editor.
+ */
+export function agentAuthCopy(error: ClassifiedAgentError): { title: string; message: string } {
+  const setUp = `Use “${agentFailureStepLabel("ssh-agent-setup")}”`;
+  const run = error.hint?.command ? ", or run this in a terminal:" : ".";
+  return { title: error.title, message: `${AGENT_AUTH_TEXT} ${setUp}${run}` };
 }
 
 /** Title and message of the "agent not installed" dialog for `host` (#5851). */
@@ -64,13 +78,19 @@ export function ConnectionErrorDialog({
   onReviewKey,
   host,
   onNetworkStep,
+  onSshAgentSetup,
 }: ConnectionErrorDialogProps) {
   const setupRef = useRef<HTMLButtonElement>(null);
   const editRef = useRef<HTMLButtonElement>(null);
   if (!error) return null;
 
   const notInstalled = error.category === "agent-missing";
-  const copy = notInstalled && host ? agentMissingCopy(host) : error;
+  const copy =
+    notInstalled && host
+      ? agentMissingCopy(host)
+      : error.category === "agent-auth"
+        ? agentAuthCopy(error)
+        : error;
   const Icon = notInstalled ? Info : MEANING_ICONS.failure;
 
   // An agent too old to connect is updated, not set up (#7127).
@@ -81,6 +101,8 @@ export function ConnectionErrorDialog({
   const steps = agentFailureSteps(error);
   const showReviewKey = steps.includes("review-key") && Boolean(onReviewKey);
   const showEdit = steps.includes("edit") && Boolean(onEditConnection);
+  // This computer's ssh-agent is set up first, as on the row (#9467).
+  const showSshAgentSetup = steps.includes("ssh-agent-setup") && Boolean(onSshAgentSetup);
   // A host that is not there is pinged or looked up next (#6833).
   const networkStep = onNetworkStep
     ? steps.find((id): id is "ping" | "dns-lookup" => id === "ping" || id === "dns-lookup")
@@ -91,7 +113,12 @@ export function ConnectionErrorDialog({
   const hostKeyRevoked = error.category === "host-key-revoked";
   // Edit connection is the primary action unless another one is.
   const editPrimary =
-    showEdit && !showSetupAgent && !showForceReconnect && !showReviewKey && !hostKeyRevoked;
+    showEdit &&
+    !showSetupAgent &&
+    !showForceReconnect &&
+    !showReviewKey &&
+    !showSshAgentSetup &&
+    !hostKeyRevoked;
   // A hint's command (the ssh-agent start command) shows to copy, as on a tab.
   const command = error.hint?.command;
 
@@ -100,7 +127,9 @@ export function ConnectionErrorDialog({
       open={open}
       onOpenChange={onOpenChange}
       dismissTransientToasts
-      initialFocusRef={showSetupAgent ? setupRef : editPrimary ? editRef : undefined}
+      initialFocusRef={
+        showSetupAgent || showSshAgentSetup ? setupRef : editPrimary ? editRef : undefined
+      }
       title={
         <span className="connection-error-dialog__title-row">
           <Icon
@@ -170,6 +199,18 @@ export function ConnectionErrorDialog({
               data-testid="connection-error-setup-agent"
             >
               {agentFailureStepLabel(outdated ? "update" : "setup")}
+            </Button>
+          ) : showSshAgentSetup ? (
+            <Button
+              ref={setupRef}
+              variant="primary"
+              onClick={() => {
+                onOpenChange(false);
+                onSshAgentSetup?.();
+              }}
+              data-testid="connection-error-ssh-agent-setup"
+            >
+              {agentFailureStepLabel("ssh-agent-setup")}
             </Button>
           ) : showForceReconnect ? (
             <Button

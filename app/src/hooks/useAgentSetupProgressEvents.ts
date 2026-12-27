@@ -1,8 +1,11 @@
 import { onAgentSetupProgress } from "@/services/events";
-import { useAgentSetupStatus } from "@/store/agentSetupStatus";
+import { isSetupOutcome, useAgentSetupStatus } from "@/store/agentSetupStatus";
 import { toast } from "@/components/ui";
-import { settleBackgroundSetupToast } from "@/components/Sidebar/agentSetupToast";
-import { setupFailureToast } from "@/components/Sidebar/agentSetupProgress";
+import {
+  settleBackgroundSetupToast,
+  stepBackgroundSetupToast,
+} from "@/components/Sidebar/agentSetupToast";
+import { setupFailureToast, setupStepView } from "@/components/Sidebar/agentSetupProgress";
 import { outcomeSurfaceShowing } from "@/components/Sidebar/outcomeSurface";
 import type { AgentSetupFailureKind } from "@/types/generated/AgentSetupFailureKind";
 import type { AgentSetupProgress } from "@/types/generated/AgentSetupProgress";
@@ -51,13 +54,22 @@ export function useAgentSetupProgressEvents(): void {
       step: string,
       message: string,
       sessionId?: string | null,
-      detail?: Pick<AgentSetupProgress, "failureKind">
+      detail?: Partial<
+        Pick<
+          AgentSetupProgress,
+          "failureKind" | "stepIndex" | "stepTotal" | "bytesSent" | "bytesTotal"
+        >
+      >
     ) => {
       // The failure kind lets the tab and the toast say it plainly (#7881).
       const failureKind = detail?.failureKind;
       applyProgress(agentId, step, message, sessionId, failureKind);
       // A setup whose dialog closed mid-run reports through its one toast (#6721).
       if (settleBackgroundSetupToast(agentId, step, message, failureKind)) return;
+      // An in-flight step: the closed dialog's progress toast says it (#9497).
+      if (step !== "sent" && !isSetupOutcome(step)) {
+        if (stepBackgroundSetupToast(agentId, setupStepView({ ...detail, step }).heading)) return;
+      }
       const tab = Object.values(useAgentSetupStatus.getState().tabs).find(
         (t) => t.agentId === agentId && t.sessionId === sessionId
       );

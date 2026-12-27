@@ -25,6 +25,7 @@ import { seedLayoutState } from "@/test/layoutState";
 
 const toastSuccess = vi.fn();
 const toastError = vi.fn();
+const toastWarning = vi.fn();
 
 vi.mock("@/components/ui/Toast", async () => {
   const actual =
@@ -34,6 +35,7 @@ vi.mock("@/components/ui/Toast", async () => {
     toast: {
       success: (...args: unknown[]) => toastSuccess(...args),
       error: (...args: unknown[]) => toastError(...args),
+      warning: (...args: unknown[]) => toastWarning(...args),
       info: vi.fn(),
       loading: vi.fn(() => "toast-id"),
       dismiss: vi.fn(),
@@ -248,14 +250,24 @@ describe("FileBrowser — drag-to-move", () => {
   it("refuses dropping a folder into itself", async () => {
     await renderLocal();
     await drop("/home/docs", "dir:/home/docs");
-    expect(toastError).toHaveBeenCalledWith(`Couldn't move “docs” into itself`);
+    // A slip, not a failure: a short warning out of the history (#9501).
+    expect(toastWarning).toHaveBeenCalledWith(`Couldn't move “docs” into itself`, {
+      duration: 4000,
+      history: false,
+    });
+    expect(toastError).not.toHaveBeenCalled();
     expect(calls("local_rename")).toEqual([]);
   });
 
   it("refuses dropping into a read-only folder", async () => {
     await renderLocal();
     await drop("/home/a.txt", "dir:/home/locked");
-    expect(toastError).toHaveBeenCalledWith(`Couldn't move into “locked”: it is read-only`);
+    // A slip, not a failure: a short warning out of the history (#9501).
+    expect(toastWarning).toHaveBeenCalledWith(`Couldn't move into “locked”: it is read-only`, {
+      duration: 4000,
+      history: false,
+    });
+    expect(toastError).not.toHaveBeenCalled();
     expect(calls("local_rename")).toEqual([]);
   });
 

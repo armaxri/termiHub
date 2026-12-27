@@ -6,6 +6,7 @@ import { useEditorSave } from "@/hooks/useEditorSave";
 import { SAVE_FAILED, SAVE_NEEDS_FIELDS } from "@/utils/editorSave";
 import { useConnectAgent, useConnectAgentDefinition } from "@/hooks/useConnectAgent";
 import { useElementWidth } from "@/hooks/useElementWidth";
+import { shellPathProblemMessage, useShellPathCheck } from "@/hooks/useShellPathCheck";
 import { useState, useCallback, useEffect, useRef, useMemo, useId } from "react";
 import type { ReactNode } from "react";
 import { confirmOnceSaved } from "@/services/savedConnectionTrust";
@@ -32,6 +33,7 @@ import {
   ShellType,
   TerminalOptions,
   ConnectionEditorMeta,
+  ConnectionEditorPrefillSource,
 } from "@/types/terminal";
 import {
   storeCredential,
@@ -43,7 +45,7 @@ import { onConnectionTestCertPrompt } from "@/services/events";
 import { RemoteDesktopCertPrompt } from "@/components/RemoteDesktop/RemoteDesktopCertPrompt";
 import type { RemoteDesktopCertPromptPayload } from "@/types/remoteDesktop";
 import { fireAndForget, frontendLog } from "@/utils/frontendLog";
-import { openSshAgentSetupTab } from "@/utils/sshAgentSetup";
+import { openSshAgentSetupTab, SSH_AGENT_SETUP_LABEL } from "@/utils/sshAgentSetup";
 import { persistSecretOnceConnected } from "@/utils/persistSecretOnceConnected";
 import { resolveConnectSecret } from "@/utils/resolveConnectSecret";
 import { ensureCredentialStoreUnlocked } from "@/utils/ensureCredentialStoreUnlocked";
@@ -57,6 +59,8 @@ import type { SettingsSchema } from "@/types/schema";
 import { normalizeAgentTypeId } from "@/utils/agentSessionType";
 import { newId } from "@/services/transport/ids";
 import { applyImportedSshHost } from "@/services/sshConfigImport";
+import { applyImportedSshHostToAgent, sshConfigHostSource } from "@/utils/remoteAgentFromSsh";
+import { AgentSourceNote } from "./AgentSourceNote";
 import {
   buildAgentConnectionCreate,
   buildAgentConnectionUpdate,
@@ -625,6 +629,11 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     const prefill = meta.prefill;
     const newAgentDefinition = isAgentDefinitionMode && meta.agentDefinitionId === "new";
     if (!prefill || carriedDraft) return null;
+    // A new remote agent copied from a saved SSH connection (#9470).
+    if (editingConnectionId === "new-remote-agent") {
+      if (prefill.type !== "remote") return null;
+      return { typeId: "remote", settings: { ...buildDefaults(AGENT_SCHEMA), ...prefill.config } };
+    }
     if (editingConnectionId !== "new" && !newAgentDefinition) return null;
     const typeId = newAgentDefinition
       ? normalizeAgentTypeId(prefill.type, agentConnectionTypes)
@@ -656,6 +665,22 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     (!!existingAgent || (selectedType === "remote" && !existingConnection));
   /** Either agent mode (used for shared behavior like hiding Terminal/Appearance). */
   const isAnyAgentMode = isAgentTransportMode || isAgentDefinitionMode;
+  // A direct local shell's Custom... path is checked as it is typed, the same
+  // check as Settings ▸ Default shell ▸ Other shell… (#9502). A path that
+  // cannot start blocks Save. An agent's shell runs on the agent, so its path
+  // cannot be checked here.
+  const checkedShellPath =
+    selectedType === "local" && !isAnyAgentMode && connSettings.shell === "custom"
+      ? String(connSettings.customShellPath ?? "").trim()
+      : "";
+  const shellPathProblem = useShellPathCheck(checkedShellPath);
+  const fieldProblems = useMemo(
+    () =>
+      shellPathProblem
+        ? { customShellPath: shellPathProblemMessage(checkedShellPath, shellPathProblem) }
+        : undefined,
+    [checkedShellPath, shellPathProblem]
+  );
   // Favorite (#7230): an existing connection is starred at once, a new one when
   // it is saved. A remote agent itself and a new agent definition have none.
   const [newFavorite, setNewFavorite] = useState(false);
@@ -689,15 +714,33 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   /** Whether the SSH-only route extras (port forwards) apply. */
   const showSshRouteExtras = selectedType === "ssh" && !isAnyAgentMode;
 
-  /** Whether the whole-connection `~/.ssh/config` import applies (#1722). */
-  const showSshConfigImport = selectedType === "ssh" && !isAnyAgentMode;
+  /**
+   * Whether the whole-connection `~/.ssh/config` import applies (#1722): an
+   * SSH connection, or a remote agent's own SSH transport (#9470).
+   */
+  const showSshConfigImport = (selectedType === "ssh" && !isAnyAgentMode) || isAgentTransportMode;
+
+  /**
+   * Where a new remote agent's settings were copied from (#9470): a saved SSH
+   * connection it was opened from, or the `~/.ssh/config` host it was filled
+   * from. Said under its Name, with a warning when the source's route (jump
+   * host, proxy) is not copied.
+   */
+  const [agentSource, setAgentSource] = useState<ConnectionEditorPrefillSource | null>(() =>
+    prefilled && editingConnectionId === "new-remote-agent" ? (meta.prefill?.from ?? null) : null
+  );
 
   /** Whether the SSH "Agent Forwarding" toggle applies (same gate as jump hosts). */
   const showAgentForwarding = selectedType === "ssh" && !isAnyAgentMode;
 
-  /** Whether the SSH "Set up SSH agent" helper applies (SSH + agent auth). */
+  /**
+   * Whether the "Set up SSH agent" helper applies: agent auth on an SSH
+   * connection or on a remote agent, whose sign-in uses this computer's
+   * ssh-agent too (#9467). Not an agent-side connection: its agent is remote.
+   */
   const showSshAgentSetup =
-    selectedType === "ssh" && !isAnyAgentMode && connSettings.authMethod === "agent";
+    (isAgentTransportMode || (selectedType === "ssh" && !isAnyAgentMode)) &&
+    connSettings.authMethod === "agent";
 
   // The schema-driven form only tracks its own fields, so its onChange would drop
   // sibling keys the editor manages directly (`proxyJump` from JumpHostSection,
@@ -746,6 +789,9 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
 
   /** Whole-connection import from `~/.ssh/config` (#1722). */
   const [importOpen, setImportOpen] = useState(false);
+  // The settings form seeds itself once per type, so an import mounts it
+  // afresh on the imported values; without it the fields kept the old ones.
+  const [importCount, setImportCount] = useState(0);
 
   /**
    * Populate the editor from an imported `~/.ssh/config` host: name, target
@@ -756,9 +802,16 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   const handleImportConnection = useCallback(
     (conn: SshConfigImportConnection) => {
       if (conn.name) setTopLevelValue("name", conn.name);
+      setImportCount((n) => n + 1);
+      if (isAgentTransportMode) {
+        // An agent has no route: copy the target and sign-in, say the rest.
+        setConnSettings((prev) => applyImportedSshHostToAgent(prev, conn));
+        setAgentSource(sshConfigHostSource(conn));
+        return;
+      }
       setConnSettings((prev) => applyImportedSshHost(prev, conn));
     },
-    [setTopLevelValue]
+    [setTopLevelValue, isAgentTransportMode]
   );
 
   /** SSH connections offered as saved-connection jump-host hops (#940), labelled
@@ -2573,7 +2626,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
               onClick={handleSetupSshAgent}
               data-testid="ssh-setup-agent"
             >
-              Set up SSH agent
+              {SSH_AGENT_SETUP_LABEL}
             </Button>
             <p className="settings-form__hint">
               Opens a terminal that starts your SSH agent and adds your keys (<code>ssh-add</code>),
@@ -2818,6 +2871,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
             </Field>
           )}
         />
+        {isAgentTransportMode && agentSource && <AgentSourceNote source={agentSource} />}
         {isAgentTunnelledGraphical && (
           <p className="settings-form__hint" data-testid="connection-editor-agent-tunnel-hint">
             Runs on this computer and connects through a tunnel on the agent — the host and port
@@ -2830,8 +2884,9 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
         <ConnectionSettingsForm
           // The settings form seeds itself once per type: a draft handed back
           // from the zoom overlay (#9250) mounts it afresh on those values, and
-          // so does a type change, on the values it carried over (#9446).
-          key={`${selectedType}:${handBackCount}`}
+          // so does a type change, on the values it carried over (#9446), and an
+          // ssh-config host import (#9470).
+          key={`${selectedType}:${handBackCount}:${importCount}`}
           schema={currentSchema}
           settings={connSettings}
           onChange={handleSchemaSettingsChange}
@@ -2841,6 +2896,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
             // Workspace variables reach direct local shells only (#6995).
             selectedType === "local" && !isAnyAgentMode ? LOCAL_ENV_PRECEDENCE_NOTE : undefined
           }
+          fieldProblems={fieldProblems}
           hiddenFieldKeys={usesSharedCredential ? SHARED_CREDENTIAL_HIDDEN_FIELDS : undefined}
           labelAction={
             // An editor helper, not an import (#5195): it fills in *this* form
@@ -2855,7 +2911,11 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
                       variant="ghost"
                       size="xs"
                       className="connection-editor__label-action"
-                      title="Copies host, user, port, key and jump hosts from one OpenSSH config entry. Review before saving."
+                      title={
+                        isAgentTransportMode
+                          ? "Copies host, user, port and key from one OpenSSH config entry. Review before saving."
+                          : "Copies host, user, port, key and jump hosts from one OpenSSH config entry. Review before saving."
+                      }
                       icon={<FileDown size={ICON_SIZE.xs} aria-hidden />}
                       onClick={(e) => {
                         e.preventDefault();
@@ -3008,6 +3068,11 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
           open={importOpen}
           onOpenChange={setImportOpen}
           onImport={handleImportConnection}
+          description={
+            isAgentTransportMode
+              ? "Pick a host from your OpenSSH client config to fill in this remote agent's connection. Jump hosts are not copied."
+              : undefined
+          }
         />
       )}
 

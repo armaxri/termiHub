@@ -130,7 +130,7 @@ describe("StatusBar — connected-agent update summary (#1347)", () => {
     // every update uses (#6901), not a separate arrow glyph.
     expect(item!.textContent).toBe("3 agents · 2 updates");
     const dot = container.querySelector('[data-testid="agent-updates-dot"]')!;
-    expect(dot.classList.contains("status-dot--notice")).toBe(true);
+    expect(dot.classList.contains("attention-mark--notice")).toBe(true);
     expect(
       item!.querySelector("svg.lucide-circle-arrow-up, svg.lucide-arrow-up-circle")
     ).toBeNull();
@@ -192,7 +192,7 @@ describe("StatusBar — connected-agent update summary (#1347)", () => {
     expect(item.textContent).toBe("1 agent failed");
     expect(item.getAttribute("aria-label")).toBe("1 agent failed — click to open Connections");
     const dot = container.querySelector('[data-testid="agent-updates-dot"]')!;
-    expect(dot.classList.contains("status-dot--error")).toBe(true);
+    expect(dot.classList.contains("attention-mark--error")).toBe(true);
 
     act(() => {
       item.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -214,7 +214,7 @@ describe("StatusBar — connected-agent update summary (#1347)", () => {
 
     expect(indicator()!.textContent).toBe("1 agent connected · 1 reconnecting · 1 failed");
     const dot = container.querySelector('[data-testid="agent-updates-dot"]')!;
-    expect(dot.classList.contains("status-dot--error")).toBe(true);
+    expect(dot.classList.contains("attention-mark--error")).toBe(true);
   });
 
   it("does not count a not-installed agent as failed, as its row does not (#8524)", async () => {
@@ -240,6 +240,6 @@ describe("StatusBar — connected-agent update summary (#1347)", () => {
 
     expect(indicator()!.textContent).toBe("1 agent reconnecting");
     const dot = container.querySelector('[data-testid="agent-updates-dot"]')!;
-    expect(dot.classList.contains("status-dot--notice")).toBe(true);
+    expect(dot.classList.contains("attention-mark--notice")).toBe(true);
   });
 });

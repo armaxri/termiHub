@@ -25,6 +25,7 @@ import { seedLayoutState } from "@/test/layoutState";
 
 const toastSuccess = vi.fn();
 const toastError = vi.fn();
+const toastWarning = vi.fn();
 const toastInfo = vi.fn();
 
 vi.mock("@/components/ui/Toast", async () => {
@@ -37,6 +38,7 @@ vi.mock("@/components/ui/Toast", async () => {
     toast: {
       success: (...args: unknown[]) => toastSuccess(...args),
       error: (...args: unknown[]) => toastError(...args),
+      warning: (...args: unknown[]) => toastWarning(...args),
       failure: (f: Parameters<typeof failureTo>[1]) => failureTo(toastError, f),
       info: (...args: unknown[]) => toastInfo(...args),
       loading: vi.fn(() => "toast-id"),
@@ -263,7 +265,12 @@ describe("FileBrowser — plain Paste feedback (#3458)", () => {
     // A cut of /home's parent folder, pasted into /home (its own descendant).
     setClipboard("home", "", "cut", true);
     await clickPaste();
-    expect(toastError).toHaveBeenCalledWith(`Couldn't move “home” into itself`);
+    // A slip, not a failure: a short warning out of the history (#9501).
+    expect(toastWarning).toHaveBeenCalledWith(`Couldn't move “home” into itself`, {
+      duration: 4000,
+      history: false,
+    });
+    expect(toastError).not.toHaveBeenCalled();
     expect(calls("local_rename")).toEqual([]);
   });
 

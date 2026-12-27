@@ -10,6 +10,9 @@ import {
 } from "@/store/restoreCohortBridge";
 import { frontendLog } from "@/utils/frontendLog";
 
+/** Counter for the ids of bulk-reconnect progress toasts. */
+let bulkReconnects = 0;
+
 /**
  * Restore-cohort slice (appStore god-module split via #2881):
  * the aggregate partial-restore feedback (#1146) and the bulk retry of
@@ -93,10 +96,13 @@ export const createRestoreCohortSlice: StateCreator<AppState, [], [], RestoreCoh
     const targets = captured.filter((id) => liveTerminalIds.has(id));
     if (targets.length === 0) return;
     frontendLog("workspace_restore", `bulk reconnect: re-driving ${targets.length} failed tab(s)`);
-    // Pending feedback that resolves into the aggregate cohort summary.
-    const toastId = toast.loading(
-      `Reconnecting ${targets.length} ${targets.length === 1 ? "tab" : "tabs"}…`
-    );
+    // Pending feedback that resolves into the aggregate cohort summary: the
+    // shared progress toast (#9497), with Hide while the tabs come back.
+    const toastId = `bulk-reconnect-${++bulkReconnects}`;
+    toast.progress({
+      id: toastId,
+      title: `Reconnecting ${targets.length} ${targets.length === 1 ? "tab" : "tabs"}…`,
+    });
     // Register the fresh cohort before re-driving so each settle lands in it.
     get().beginRestoreCohort(targets, 0, toastId);
     for (const id of targets) {
