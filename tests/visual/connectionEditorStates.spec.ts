@@ -2,7 +2,8 @@
  * #9107: connection-editor states the usability review could only read from
  * code, beside the per-type pages of `connectionEditorTypes.spec.ts`:
  *
- * - the local-shell editor, its Shell picker list and a custom shell's path (#9582);
+ * - the local-shell editor, its Shell picker list and a custom shell's path (#9582),
+ *   and an empty Shell that means the default shell (#9654);
  * - the unsaved-changes dialog over the editor, saveable and blocked;
  * - serial with no ports found, a saved port that is not connected, and a
  *   Test that fails because the port is busy or permission is denied;
@@ -128,6 +129,7 @@ type State =
   | "local"
   | "local-shell-list"
   | "local-custom-shell"
+  | "local-default-shell"
   | "unsaved-saveable"
   | "unsaved-blocked"
   | "serial-no-ports"
@@ -143,6 +145,8 @@ const STATES: Record<State, string> = {
     "Pick a local connection's shell: which shells this computer has, which is the default and what each runs.",
   "local-custom-shell":
     "Edit a local connection that runs a shell the list lacks: the program's path, typed into the same field.",
+  "local-default-shell":
+    "Leave a local connection's Shell empty: which shell will it open, and can I still save?",
   "unsaved-saveable":
     "Close a connection editor with a changed host: can I save, discard or keep editing?",
   "unsaved-blocked":
@@ -259,8 +263,9 @@ for (const win of CAPTURE_WINDOWS) {
         await openEditor(page, ROWS.local.id);
         const editor = page.locator(EDITOR);
         // The Shell is the detected-target picker (#9582): the picked shell,
-        // the program it runs and how many shells were found.
-        await expect(editor.locator(id("field-shell"))).toHaveValue("bash");
+        // the program it runs and how many shells were found. The field names
+        // the shell as the list does (#9654).
+        await expect(editor.locator(id("field-shell"))).toHaveValue("Bash");
         await expect(editor.locator(id("field-shell-note"))).toHaveText("Runs /bin/bash");
         await expect(editor.locator(id("field-shell-status"))).toHaveText("3 shells found");
         await expect(editor.locator(id("field-startingDirectory"))).toHaveValue("~/src/shop");
@@ -292,6 +297,29 @@ for (const win of CAPTURE_WINDOWS) {
         await scrollToField(page, "dynamic-field-shell");
         await restPointer(page);
         await CAPTURES.shoot(page, "local-custom-shell", win, theme, EDITOR);
+      });
+
+      test("local shell: an empty Shell means the default", async ({ page }) => {
+        await boot(page, SCENARIO, theme);
+        await openEditor(page, ROWS.local.id);
+        const editor = page.locator(EDITOR);
+        // Empty means the marked default, as in Docker (#9654): the
+        // placeholder names it, no "required" error, Save stays available.
+        await editor.locator(id("field-shell")).fill("");
+        await expect(editor.locator(id("field-shell"))).toHaveValue("");
+        await expect(editor.locator(id("field-shell"))).toHaveAttribute(
+          "placeholder",
+          "Default (Zsh)"
+        );
+        await expect(editor.locator(id("field-shell-error"))).toHaveCount(0);
+        await expect(editor.locator(id("connection-editor-save"))).not.toHaveAttribute(
+          "aria-disabled",
+          "true"
+        );
+        await scrollToField(page, "dynamic-field-shell");
+        await restPointer(page);
+        await expect(editor.locator(id("field-shell"))).toHaveValue("");
+        await CAPTURES.shoot(page, "local-default-shell", win, theme, EDITOR);
       });
 
       test("unsaved changes: saveable", async ({ page }) => {
