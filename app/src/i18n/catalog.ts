@@ -2346,6 +2346,15 @@ const en = {
   "agent.shells.unsaved":
     "Save and connect the agent to pick from its shells; empty means auto-detect.",
   "agent.shells.none": "This agent lists no shells; type one or leave Auto-detect.",
+  // The agent menu's New serial session ▸ (#9469): one row per port the agent
+  // reports, then Other… for the line settings; off with a reason when the
+  // agent reports no port.
+  "agent.serial.new": "New serial session",
+  "agent.serial.other": "Other…",
+  "agent.serial.otherDescription": "Choose the port, baud rate and line settings",
+  "agent.serial.none": "No serial port found on {agent}. Plug one in; the list refreshes.",
+  "agent.serial.noneOldAgent":
+    "No serial port found on {agent} when it connected. This agent is too old to look again: update it, or reconnect after plugging a port in.",
   // A remote agent in the command palette (#8516): its row, its actions and
   // the connections saved on it.
   "agent.palette.kind": "Remote agent",

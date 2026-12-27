@@ -1,9 +1,12 @@
 /**
- * "New Serial Session" in a connected agent's context menu (#5075): an agent
+ * "New serial session ▸" in a connected agent's context menu (#5075, #9469):
+ * one row per port the agent reports, then Other…, which opens the agent's
+ * New connection editor on the Serial type with the port filled in. An agent
  * advertising `serialPortRescan` is asked for its current ports while the menu
  * is open (rescanned with the editor's backoff), so an adapter plugged in after
  * connect is offered and an unplugged one is not. Older agents keep the
- * connect-time `availableSerialPorts` snapshot.
+ * connect-time `availableSerialPorts` snapshot. With no port the item stays,
+ * off, with a reason. The tab names the agent: `Lab Box · ttyUSB0`.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import React, { act } from "react";
@@ -14,6 +17,8 @@ import { DEFAULT_AGENT_SETTINGS, type RemoteAgentDefinition } from "@/types/conn
 import { setupAgentsRegion, seedAgentsRegion } from "@/test/agentsRegionTestHarness";
 import type { AgentSerialPortsResult } from "@/services/api";
 import { SERIAL_PORT_RESCAN_INTERVAL_MS } from "@/components/DynamicForm/useSerialPortRescan";
+import { offReasonOf } from "@/test/offReason";
+import { collectLiveTabs } from "@/store/layoutHelpers";
 
 vi.mock("@dnd-kit/sortable", () => ({
   useSortable: () => ({
@@ -105,6 +110,7 @@ function makeAgent(snapshot: string[], serialPortRescan?: boolean): RemoteAgentD
 let container: HTMLDivElement;
 let root: Root;
 let addTab: ReturnType<typeof vi.fn<(...args: unknown[]) => string>>;
+let openAgentDefinitionEditorTab: ReturnType<typeof vi.fn<(...args: unknown[]) => void>>;
 
 async function flush(): Promise<void> {
   for (let i = 0; i < 4; i++) {
@@ -116,17 +122,25 @@ async function flush(): Promise<void> {
 
 const serialItem = () =>
   document.querySelector<HTMLElement>('[data-testid="context-agent-new-serial"]');
+const portRows = () =>
+  Array.from(
+    document.querySelectorAll<HTMLElement>('[data-testid="context-agent-new-serial-port"]')
+  );
+const portNames = () => portRows().map((row) => row.dataset.port);
+const otherRow = () =>
+  document.querySelector<HTMLElement>('[data-testid="context-agent-new-serial-other"]');
 
 setupAgentsRegion();
 
-describe("AgentNode — New Serial Session port list (#5075)", () => {
+describe("AgentNode — New serial session port submenu (#5075, #9469)", () => {
   beforeEach(() => {
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
     useAppStore.setState(useAppStore.getInitialState());
     addTab = vi.fn((..._args: unknown[]) => "tab-id");
-    useAppStore.setState({ addTab });
+    openAgentDefinitionEditorTab = vi.fn();
+    useAppStore.setState({ addTab, openAgentDefinitionEditorTab });
   });
 
   afterEach(() => {
@@ -154,30 +168,141 @@ describe("AgentNode — New Serial Session port list (#5075)", () => {
     await flush();
   }
 
-  async function chooseSerial(): Promise<void> {
+  async function openSubmenu(): Promise<void> {
+    await openMenu();
     const item = serialItem();
     expect(item).not.toBeNull();
     act(() => item!.click());
     await flush();
   }
 
-  it("offers a port plugged in after connect, from a fresh agent scan", async () => {
-    listAgentSerialPortsMock.mockResolvedValue({ supported: true, ports: ["/dev/ttyUSB0"] });
-    render(makeAgent([], true));
-    await openMenu();
+  async function choosePort(port: string): Promise<void> {
+    const row = portRows().find((r) => r.dataset.port === port);
+    expect(row).toBeDefined();
+    act(() => row!.click());
+    await flush();
+  }
 
-    expect(listAgentSerialPortsMock).toHaveBeenCalledWith(AGENT_ID);
-    await chooseSerial();
+  function expectSerialTab(title: string, port: string): void {
     expect(addTab).toHaveBeenCalledWith(
-      "Serial: /dev/ttyUSB0",
+      title,
       "remote-session",
       expect.objectContaining({
-        config: expect.objectContaining({ agentId: AGENT_ID, port: "/dev/ttyUSB0" }),
+        config: expect.objectContaining({ agentId: AGENT_ID, sessionType: "serial", port }),
       })
     );
-    // The agent's serial backend reads `port` only (#6970).
-    const { config } = addTab.mock.calls[0][2] as { config: Record<string, unknown> };
-    expect("serialPort" in config).toBe(false);
+  }
+
+  describe("no port", () => {
+    it("keeps the item, off, saying the list refreshes, for a rescanning agent", async () => {
+      listAgentSerialPortsMock.mockResolvedValue({ supported: true, ports: [] });
+      render(makeAgent(["/dev/ttyACM0"], true));
+      await openMenu();
+      const item = serialItem();
+      expect(item).not.toBeNull();
+      expect(item!.getAttribute("aria-disabled")).toBe("true");
+      expect(offReasonOf(item)).toBe(
+        "No serial port found on Lab Box. Plug one in; the list refreshes."
+      );
+      act(() => item!.click());
+      await flush();
+      expect(portRows()).toHaveLength(0);
+      expect(otherRow()).toBeNull();
+      expect(addTab).not.toHaveBeenCalled();
+    });
+
+    it("names an agent too old to look again with a reason of its own", async () => {
+      render(makeAgent([], false));
+      await openMenu();
+      const item = serialItem();
+      expect(item).not.toBeNull();
+      expect(offReasonOf(item)).toMatch(/^No serial port found on Lab Box when it connected\./);
+      expect(offReasonOf(item)).toMatch(/too old to look again/);
+      expect(listAgentSerialPortsMock).not.toHaveBeenCalled();
+    });
+
+    it("gives the too-old reason when the agent answers rescan as unsupported", async () => {
+      listAgentSerialPortsMock.mockResolvedValue({ supported: false, ports: [] });
+      render(makeAgent([], true));
+      await openMenu();
+      expect(offReasonOf(serialItem())).toMatch(/too old to look again/);
+    });
+  });
+
+  describe("one port", () => {
+    it("lists it, then Other…, and opens a tab that names the agent", async () => {
+      listAgentSerialPortsMock.mockResolvedValue({ supported: true, ports: ["/dev/ttyUSB0"] });
+      render(makeAgent([], true));
+      await openSubmenu();
+
+      expect(listAgentSerialPortsMock).toHaveBeenCalledWith(AGENT_ID);
+      expect(portNames()).toEqual(["/dev/ttyUSB0"]);
+      expect(otherRow()).not.toBeNull();
+      await choosePort("/dev/ttyUSB0");
+      expectSerialTab("Lab Box · ttyUSB0", "/dev/ttyUSB0");
+      // The agent's serial backend reads `port` only (#6970).
+      const { config } = addTab.mock.calls[0][2] as { config: Record<string, unknown> };
+      expect("serialPort" in config).toBe(false);
+      expect(config.title).toBe("Lab Box · ttyUSB0");
+    });
+
+    it("numbers the title when a tab already carries it", async () => {
+      listAgentSerialPortsMock.mockResolvedValue({ supported: true, ports: ["/dev/ttyUSB0"] });
+      render(makeAgent([], true));
+      // A real tab already carries the title.
+      useAppStore.getInitialState().addTab("Lab Box · ttyUSB0", "local", {
+        type: "local",
+        config: {},
+      });
+      expect(collectLiveTabs(useAppStore.getState()).map((t) => t.title)).toContain(
+        "Lab Box · ttyUSB0"
+      );
+      await openSubmenu();
+      await choosePort("/dev/ttyUSB0");
+      expectSerialTab("Lab Box · ttyUSB0 2", "/dev/ttyUSB0");
+    });
+
+    it("shows the device the agent reports beside the port", async () => {
+      listAgentSerialPortsMock.mockResolvedValue({
+        supported: true,
+        ports: ["/dev/ttyUSB0"],
+        details: [{ path: "/dev/ttyUSB0", description: "FT232R USB UART" }],
+      });
+      render(makeAgent([], true));
+      await openSubmenu();
+      expect(portRows()[0].textContent).toContain("FT232R USB UART");
+    });
+  });
+
+  describe("several ports", () => {
+    it("lists every port in natural order and opens the one chosen", async () => {
+      listAgentSerialPortsMock.mockResolvedValue({
+        supported: true,
+        ports: ["/dev/ttyUSB10", "/dev/ttyACM0", "/dev/ttyUSB2"],
+      });
+      render(makeAgent(["/dev/ttyS0"], true));
+      await openSubmenu();
+      expect(portNames()).toEqual(["/dev/ttyACM0", "/dev/ttyUSB2", "/dev/ttyUSB10"]);
+      await choosePort("/dev/ttyUSB10");
+      expect(addTab).toHaveBeenCalledTimes(1);
+      expectSerialTab("Lab Box · ttyUSB10", "/dev/ttyUSB10");
+    });
+
+    it("Other… opens the agent's new Serial connection with the first port filled in", async () => {
+      listAgentSerialPortsMock.mockResolvedValue({
+        supported: true,
+        ports: ["/dev/ttyUSB0", "/dev/ttyACM0"],
+      });
+      render(makeAgent([], true));
+      await openSubmenu();
+      act(() => otherRow()!.click());
+      await flush();
+      expect(addTab).not.toHaveBeenCalled();
+      expect(openAgentDefinitionEditorTab).toHaveBeenCalledWith(AGENT_ID, "new", null, undefined, {
+        type: "serial",
+        config: { port: "/dev/ttyACM0" },
+      });
+    });
   });
 
   it("does not scan the agent while the menu is closed", async () => {
@@ -186,29 +311,11 @@ describe("AgentNode — New Serial Session port list (#5075)", () => {
     expect(listAgentSerialPortsMock).not.toHaveBeenCalled();
   });
 
-  it("drops an unplugged snapshot port and defaults to the first port in natural order", async () => {
-    listAgentSerialPortsMock.mockResolvedValue({
-      supported: true,
-      ports: ["/dev/ttyUSB10", "/dev/ttyUSB2"],
-    });
+  it("drops an unplugged snapshot port", async () => {
+    listAgentSerialPortsMock.mockResolvedValue({ supported: true, ports: ["/dev/ttyUSB2"] });
     render(makeAgent(["/dev/ttyACM0"], true));
-    await openMenu();
-    await chooseSerial();
-    expect(addTab).toHaveBeenCalledWith(
-      "Serial: /dev/ttyUSB2",
-      "remote-session",
-      expect.objectContaining({
-        config: expect.objectContaining({ port: "/dev/ttyUSB2" }),
-      })
-    );
-  });
-
-  it("hides the item when the fresh scan finds no ports, despite a snapshot", async () => {
-    listAgentSerialPortsMock.mockResolvedValue({ supported: true, ports: [] });
-    render(makeAgent(["/dev/ttyACM0"], true));
-    await openMenu();
-    expect(document.querySelector('[data-testid="context-agent-new-shell"]')).not.toBeNull();
-    expect(serialItem()).toBeNull();
+    await openSubmenu();
+    expect(portNames()).toEqual(["/dev/ttyUSB2"]);
   });
 
   it("rescans while the menu stays open, so a newly plugged port appears", async () => {
@@ -217,59 +324,42 @@ describe("AgentNode — New Serial Session port list (#5075)", () => {
     listAgentSerialPortsMock.mockResolvedValue({ supported: true, ports: ["COM3"] });
     render(makeAgent([], true));
     await openMenu();
-    expect(serialItem()).toBeNull();
+    expect(serialItem()!.getAttribute("aria-disabled")).toBe("true");
 
     await act(async () => {
       vi.advanceTimersByTime(SERIAL_PORT_RESCAN_INTERVAL_MS);
     });
     await flush();
     expect(listAgentSerialPortsMock).toHaveBeenCalledTimes(2);
-    expect(serialItem()).not.toBeNull();
+    expect(serialItem()!.getAttribute("aria-disabled")).toBeNull();
+    act(() => serialItem()!.click());
+    await flush();
+    expect(portNames()).toEqual(["COM3"]);
   });
 
   it("keeps the snapshot while a scan fails", async () => {
     listAgentSerialPortsMock.mockRejectedValue(new Error("agent did not answer"));
     render(makeAgent(["/dev/ttyACM0"], true));
-    await openMenu();
-    await chooseSerial();
-    expect(addTab).toHaveBeenCalledWith(
-      "Serial: /dev/ttyACM0",
-      "remote-session",
-      expect.objectContaining({ config: expect.objectContaining({ port: "/dev/ttyACM0" }) })
-    );
+    await openSubmenu();
+    await choosePort("/dev/ttyACM0");
+    expectSerialTab("Lab Box · ttyACM0", "/dev/ttyACM0");
   });
 
   it("keeps the snapshot when the agent reports rescan as unsupported", async () => {
     listAgentSerialPortsMock.mockResolvedValue({ supported: false, ports: [] });
     render(makeAgent(["/dev/ttyACM0"], true));
-    await openMenu();
-    await chooseSerial();
-    expect(addTab).toHaveBeenCalledWith(
-      "Serial: /dev/ttyACM0",
-      "remote-session",
-      expect.objectContaining({ config: expect.objectContaining({ port: "/dev/ttyACM0" }) })
-    );
+    await openSubmenu();
+    expect(portNames()).toEqual(["/dev/ttyACM0"]);
   });
 
   describe("older agent without serialPortRescan", () => {
-    it("uses the connect-time snapshot and never asks the agent", async () => {
+    it("lists every snapshot port in natural order and never asks the agent", async () => {
       render(makeAgent(["/dev/ttyS1", "/dev/ttyS0"]));
-      await openMenu();
-      await chooseSerial();
+      await openSubmenu();
       expect(listAgentSerialPortsMock).not.toHaveBeenCalled();
-      expect(addTab).toHaveBeenCalledWith(
-        "Serial: /dev/ttyS1",
-        "remote-session",
-        expect.objectContaining({ config: expect.objectContaining({ port: "/dev/ttyS1" }) })
-      );
-    });
-
-    it("hides the item when the snapshot is empty", async () => {
-      render(makeAgent([], false));
-      await openMenu();
-      expect(document.querySelector('[data-testid="context-agent-new-shell"]')).not.toBeNull();
-      expect(serialItem()).toBeNull();
-      expect(listAgentSerialPortsMock).not.toHaveBeenCalled();
+      expect(portNames()).toEqual(["/dev/ttyS0", "/dev/ttyS1"]);
+      await choosePort("/dev/ttyS1");
+      expectSerialTab("Lab Box · ttyS1", "/dev/ttyS1");
     });
   });
 });
