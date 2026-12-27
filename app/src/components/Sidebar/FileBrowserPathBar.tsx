@@ -60,6 +60,20 @@ export function historyShortcut(
   return null;
 }
 
+/** Shortcut action of Undo in a focused file browser or transfer pane (#9600). */
+export const FILE_UNDO_ACTION = "file-browser-undo";
+
+/**
+ * Whether a keydown in a file browser or transfer pane asks to undo the last
+ * move or rename (#9600): Cmd/Ctrl+Z by default. A text field (filter, path,
+ * new name) keeps the key for its own text.
+ */
+export function isFileUndoShortcut(event: React.KeyboardEvent | KeyboardEvent): boolean {
+  const native = "nativeEvent" in event ? event.nativeEvent : event;
+  if (native.isComposing || targetsTextField(native.target)) return false;
+  return eventMatchesSingleBinding(native, FILE_UNDO_ACTION);
+}
+
 /**
  * Which history step a mouse button asks for (#7101): the back (4th, `button`
  * 3) and forward (5th, `button` 4) buttons many mice have.

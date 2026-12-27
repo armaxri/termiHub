@@ -91,6 +91,7 @@ import {
   FileBrowserPathBar,
   historyMouseButton,
   historyShortcut,
+  isFileUndoShortcut,
   isEditPathShortcut,
   type FileBrowserPathBarHandle,
   type NavHistoryDirection,
@@ -170,7 +171,8 @@ import {
   SessionLinkLine,
   sessionLinkChangesUnavailable,
 } from "@/components/SessionLink/sessionLinkNotice";
-import { normalizeDirPath, parentDir } from "@/utils/paths";
+import { joinPath, normalizeDirPath, parentDir } from "@/utils/paths";
+import { fileUndoPlace, offerFileUndo, renamedMessage, undoLastFileOp } from "@/utils/fileMoveUndo";
 import { hasBinaryExtension } from "@/utils/fileTextProbe";
 import { showFileInFolder } from "@/utils/showFileInFolder";
 import {
@@ -1468,6 +1470,13 @@ export function FileBrowser() {
     [goBack, goForward, resetNavState]
   );
 
+  const sessionFileBrowserId = useAppStore((s) => s.sessionFileBrowserId);
+  // Where a move or rename here runs, for its Undo (#9600).
+  const undoPlace = useMemo(
+    () => fileUndoPlace(mode, sessionFileBrowserId),
+    [mode, sessionFileBrowserId]
+  );
+
   const handleBrowserKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
       const step = historyShortcut(e);
@@ -1476,9 +1485,14 @@ export function FileBrowser() {
         handleHistoryStep(step);
         return;
       }
+      // Cmd/Ctrl+Z undoes the last move or rename here (#9600).
+      if (isFileUndoShortcut(e)) {
+        if (undoPlace && undoLastFileOp(undoPlace)) e.preventDefault();
+        return;
+      }
       handleEditPathShortcut(e);
     },
-    [handleHistoryStep, handleEditPathShortcut]
+    [handleHistoryStep, handleEditPathShortcut, undoPlace]
   );
 
   const handleBrowserMouseUp = useCallback(
@@ -1502,7 +1516,6 @@ export function FileBrowser() {
     setSort((prev) => nextFileSort(prev, key));
   }, []);
 
-  const sessionFileBrowserId = useAppStore((s) => s.sessionFileBrowserId);
   const bookmarkScope = useFileBookmarkScope(mode, sessionFileBrowserId);
   const ownerTab = useFileBrowserOwnerTab(mode, sessionFileBrowserId);
   const openTerminalHere = useOpenTerminalHere();
@@ -1825,18 +1838,31 @@ export function FileBrowser() {
 
   // A rename the inline field confirmed; the list puts focus back on the row.
   const handleRenameSubmit = useCallback(
-    (entry: FileEntry, newName: string) =>
+    (entry: FileEntry, newName: string) => {
+      // A confirmed Replace cannot be put back; a plain rename can (#9600).
+      let replaced = false;
       // Same exists-check and "Rename and Replace?" prompt as a move (#5157).
-      requestWrite({
+      return requestWrite({
         verb: "Rename",
         destDir: parentDir(entry.path),
         name: newName,
         isDirectory: entry.isDirectory,
-        run: (name, overwrite) =>
-          renameEntry(entry.path, name, { overwrite, source: entryAddress(entry) }),
+        run: (name, overwrite) => {
+          replaced = overwrite;
+          return renameEntry(entry.path, name, { overwrite, source: entryAddress(entry) });
+        },
+        onDone: (name) => {
+          if (replaced || !undoPlace) return;
+          const step = { from: entryAddress(entry), to: joinPath(parentDir(entry.path), name) };
+          offerFileUndo(
+            { kind: "rename", place: undoPlace, steps: [step], onUndone: refresh },
+            renamedMessage(step)
+          );
+        },
         onError: (err) => showFileOpFailure("rename", entry.name, err),
-      }),
-    [renameEntry, requestWrite, showFileOpFailure]
+      });
+    },
+    [renameEntry, requestWrite, showFileOpFailure, undoPlace, refresh]
   );
 
   const handleApplyPermissions = useCallback(

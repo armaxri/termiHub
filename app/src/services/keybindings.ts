@@ -954,6 +954,18 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     configurable: true,
     scope: "file-browser",
   },
+  // Undo the last move or rename in a focused file browser or transfer pane
+  // (#9600), as in Finder and Explorer. Scoped like the keys above, so a
+  // terminal and the file editor keep their own Cmd/Ctrl+Z.
+  {
+    action: "file-browser-undo",
+    label: "File browser: undo move or rename",
+    category: "navigation",
+    macDefault: { key: "z", meta: true },
+    winLinuxDefault: { key: "z", ctrl: true },
+    configurable: true,
+    scope: "file-browser",
+  },
 
   // File editor (#8666). Scoped to a focused file editor, which matches these
   // keys itself before Monaco sees them, so they never reach a terminal: Ctrl+S

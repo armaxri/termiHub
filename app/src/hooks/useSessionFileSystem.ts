@@ -46,6 +46,7 @@ import { clock } from "@/utils/clock";
 import type { OwnerValue } from "@/utils/fileOwner";
 import { quoteName } from "@/utils/joinWords";
 import { useSessionEntryDownload } from "./sessionFileDownload";
+import { moveWithinSession } from "./sessionMove";
 
 /** No attribute op offered — before the capability probe resolves, or on error. */
 const NO_ATTRIBUTE_OPS: FileAttributeOps = { permissions: false, owner: false, symlink: false };
@@ -576,22 +577,34 @@ export function useSessionFileSystem() {
           : pasteFileLeg(transport, clipEntry.path, destPath, true);
       };
 
-      for (const clipEntry of clipboard.entries) {
-        // A paste leg may drive the dedicated SFTP channel (event path owns the
-        // success toast) or fall back to a byte-based round-trip that emits no
-        // event; runMaybeTrackedTransfer surfaces the byte-based success itself
-        // without double-toasting the SFTP path (#2906).
-        const ok = await runMaybeTrackedTransfer(
-          options?.verb ?? "Paste",
-          () => pasteOne(clipEntry),
-          {
-            loading: `${labels.loading} ${clipEntry.name}…`,
-            success: `${labels.done} ${clipEntry.name}`,
-          }
+      // A move within this session renames every item: one toast for them
+      // all, like a move on this computer, with Undo (#9600).
+      if (transport.operation === "cut" && srcSession === destSession) {
+        const ok = await moveWithinSession(
+          clipboard.entries,
+          { sessionId: destSession, destDir, refresh: refreshSession },
+          pasteOne,
+          options
         );
-        // Abort on first failure so a cut clipboard is not cleared and the user is
-        // not left with a partial, silently-incomplete paste.
         if (!ok) return;
+      } else {
+        for (const clipEntry of clipboard.entries) {
+          // A paste leg may drive the dedicated SFTP channel (event path owns the
+          // success toast) or fall back to a byte-based round-trip that emits no
+          // event; runMaybeTrackedTransfer surfaces the byte-based success itself
+          // without double-toasting the SFTP path (#2906).
+          const ok = await runMaybeTrackedTransfer(
+            options?.verb ?? "Paste",
+            () => pasteOne(clipEntry),
+            {
+              loading: `${labels.loading} ${clipEntry.name}…`,
+              success: `${labels.done} ${clipEntry.name}`,
+            }
+          );
+          // Abort on first failure so a cut clipboard is not cleared and the user is
+          // not left with a partial, silently-incomplete paste.
+          if (!ok) return;
+        }
       }
 
       if (clipboard.operation === "cut" && !options?.clipboard) {
