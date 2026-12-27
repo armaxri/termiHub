@@ -1,25 +1,22 @@
 /**
  * The bell of the terminal the user is looking at (#8495): a shown terminal
  * flashes once per bell with a rate limit, an unfocused window asks the OS for
- * attention with its own rate limit, and the "Off" setting does neither.
+ * attention through the shared window-attention helper (#9494), and the "Off" setting does neither.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { installClock } from "@/utils/clock";
 import {
-  BELL_ATTENTION_INTERVAL_MS,
   BELL_FLASH_CLASS,
   BELL_FLASH_INTERVAL_MS,
   BELL_FLASH_MS,
   createBellFlash,
-  requestBellAttention,
   resetTerminalBellForTest,
   resolveTerminalBell,
   ringTerminalBell,
-  type AttentionWindow,
 } from "./terminalBell";
+import { setAttentionWindowForTest, type AttentionWindow } from "@/utils/windowAttention";
 import { TerminalBellChip } from "./TerminalBellChip";
 
 function fakeWindow(focused: boolean) {
@@ -38,6 +35,7 @@ describe("terminal bell (#8495)", () => {
     now = 1_000_000;
     restoreClock = installClock({ monotonic: () => now });
     resetTerminalBellForTest();
+    setAttentionWindowForTest(null);
     el = document.createElement("div");
   });
 
@@ -80,35 +78,6 @@ describe("terminal bell (#8495)", () => {
       flash.flash();
       flash.dispose();
       expect(el.classList.contains(BELL_FLASH_CLASS)).toBe(false);
-    });
-  });
-
-  describe("requestBellAttention", () => {
-    it("asks nothing while the window is focused", () => {
-      const { win, request } = fakeWindow(true);
-      requestBellAttention(win);
-      expect(request).not.toHaveBeenCalled();
-    });
-
-    it("asks once per interval while the window is not focused", () => {
-      const { win, request } = fakeWindow(false);
-      requestBellAttention(win);
-      requestBellAttention(win);
-      expect(request).toHaveBeenCalledTimes(1);
-      now += BELL_ATTENTION_INTERVAL_MS;
-      requestBellAttention(win);
-      expect(request).toHaveBeenCalledTimes(2);
-    });
-
-    it("asks the Tauri window informationally by default", () => {
-      const requestUserAttention = vi.fn(() => Promise.resolve());
-      vi.mocked(getCurrentWindow).mockReturnValueOnce({
-        requestUserAttention,
-      } as unknown as ReturnType<typeof getCurrentWindow>);
-      const hasFocus = vi.spyOn(document, "hasFocus").mockReturnValue(false);
-      requestBellAttention();
-      expect(requestUserAttention).toHaveBeenCalledWith(2);
-      hasFocus.mockRestore();
     });
   });
 

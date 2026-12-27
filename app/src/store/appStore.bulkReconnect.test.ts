@@ -5,7 +5,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 const toastSuccess = vi.fn((_message: unknown, _opts?: unknown) => undefined);
 const toastError = vi.fn((_message: unknown, _opts?: unknown) => undefined);
 const toastWarning = vi.fn((_message: unknown, _opts?: unknown) => undefined);
-const toastLoading = vi.fn((_message: unknown, _opts?: unknown) => "toast-id");
+const toastProgress = vi.fn((spec: { id: string }) => spec.id);
 vi.mock("@/components/ui", () => ({
   toast: {
     success: (message: unknown, opts?: unknown) =>
@@ -14,8 +14,7 @@ vi.mock("@/components/ui", () => ({
       opts === undefined ? toastError(message) : toastError(message, opts),
     warning: (message: unknown, opts?: unknown) =>
       opts === undefined ? toastWarning(message) : toastWarning(message, opts),
-    loading: (message: unknown, opts?: unknown) =>
-      opts === undefined ? toastLoading(message) : toastLoading(message, opts),
+    progress: (spec: { id: string }) => toastProgress(spec),
     dismiss: vi.fn(),
   },
 }));
@@ -187,7 +186,9 @@ describe("bulk reconnect of failed restore tabs", () => {
 
     useAppStore.getState().reconnectFailedRestoreTabs();
     // Pending feedback for the bulk retry (fired synchronously).
-    expect(toastLoading).toHaveBeenCalledTimes(1);
+    expect(toastProgress).toHaveBeenCalledTimes(1);
+    // The shared progress toast (#9497): it always offers Hide.
+    expect(toastProgress.mock.calls[0][0]).toMatchObject({ title: "Reconnecting 1 tab…" });
 
     // The retried tab connects.
     useAppStore.getState().setTabSessionId(ids[2], "sess-c-retry");
@@ -223,7 +224,7 @@ describe("bulk reconnect of failed restore tabs", () => {
     expect(currentRestoreCohortView().failedTabIds).toEqual([]);
     useAppStore.getState().reconnectFailedRestoreTabs();
 
-    expect(toastLoading).not.toHaveBeenCalled();
+    expect(toastProgress).not.toHaveBeenCalled();
     expect(toastWarning).not.toHaveBeenCalled();
     expect(toastSuccess).not.toHaveBeenCalled();
   });
@@ -242,6 +243,6 @@ describe("bulk reconnect of failed restore tabs", () => {
 
     // Nothing live to re-drive → no fresh cohort begun, no pending toast.
     expect(restore.transport().onlyRegionView().cohort).toBeNull();
-    expect(toastLoading).not.toHaveBeenCalled();
+    expect(toastProgress).not.toHaveBeenCalled();
   });
 });

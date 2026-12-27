@@ -15,7 +15,7 @@ const toastMocks = vi.hoisted(() => ({
   success: vi.fn(),
   info: vi.fn(),
   error: vi.fn(),
-  loading: vi.fn(),
+  progress: vi.fn(),
   dismiss: vi.fn(),
   promise: vi.fn(),
 }));
@@ -83,16 +83,16 @@ describe("coordinated agent-update notice (#4489)", () => {
   });
 
   describe("waiting", () => {
-    it("records the notice and shows a loading notice with Stop reconnecting (#7125)", () => {
+    it("records the notice and shows a progress notice with Stop reconnecting (#7125, #9497)", () => {
       useAppStore.getState().handleAgentUpdatePending(AGENT_ID, "1.4.0", 5);
 
       const pending = useAppStore.getState().agentUpdatePending[AGENT_ID];
       expect(pending).toMatchObject({ requestedByVersion: "1.4.0", estimatedRestartSecs: 5 });
-      expect(toastMocks.loading).toHaveBeenCalledTimes(1);
-      const [message, opts] = toastMocks.loading.mock.calls[0];
-      expect(message).toBe("prod-box is being updated by another termiHub…");
-      expect(opts.id).toBe(TOAST_ID);
-      expect(opts.action.label).toBe("Stop reconnecting");
+      expect(toastMocks.progress).toHaveBeenCalledTimes(1);
+      const [spec] = toastMocks.progress.mock.calls[0];
+      expect(spec.title).toBe("prod-box is being updated by another termiHub…");
+      expect(spec.id).toBe(TOAST_ID);
+      expect(spec.stopLabel).toBe("Stop reconnecting");
     });
 
     it("runs no reconnect of its own: the backend owns the suspend and reconnect", () => {
@@ -110,15 +110,15 @@ describe("coordinated agent-update notice (#4489)", () => {
     it("ignores a duplicate notice for the same update", () => {
       useAppStore.getState().handleAgentUpdatePending(AGENT_ID, "1.4.0", 5);
       useAppStore.getState().handleAgentUpdatePending(AGENT_ID, "1.4.0", 5);
-      expect(toastMocks.loading).toHaveBeenCalledTimes(1);
+      expect(toastMocks.progress).toHaveBeenCalledTimes(1);
     });
 
     it("shows a newer update's notice in place of the older one", () => {
       useAppStore.getState().handleAgentUpdatePending(AGENT_ID, "1.4.0", 5);
       useAppStore.getState().handleAgentUpdatePending(AGENT_ID, "1.5.0", 10);
       expect(useAppStore.getState().agentUpdatePending[AGENT_ID].requestedByVersion).toBe("1.5.0");
-      expect(toastMocks.loading).toHaveBeenCalledTimes(2);
-      expect(toastMocks.loading.mock.calls[1][1].id).toBe(TOAST_ID);
+      expect(toastMocks.progress).toHaveBeenCalledTimes(2);
+      expect(toastMocks.progress.mock.calls[1][0].id).toBe(TOAST_ID);
     });
   });
 
@@ -204,7 +204,7 @@ describe("coordinated agent-update notice (#4489)", () => {
     it("the notice's Cancel asks the backend to stop the reconnect", async () => {
       useAppStore.getState().handleAgentUpdatePending(AGENT_ID, "1.4.0", 5);
 
-      toastMocks.loading.mock.calls[0][1].action.onClick();
+      toastMocks.progress.mock.calls[0][0].onStop();
 
       await vi.waitFor(() =>
         expect(apiMocks.cancelAgentUpdateReconnect).toHaveBeenCalledWith(AGENT_ID)

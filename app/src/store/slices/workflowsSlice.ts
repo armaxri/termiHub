@@ -1,6 +1,7 @@
 import { StateCreator } from "zustand";
 
 import { toast } from "@/components/ui";
+import { toastInputSlip } from "@/utils/inputSlip";
 import { claimWorkflowRunToast } from "./workflowRunToasts";
 import type { WorkflowParamValues } from "@/services/workflowRunner";
 import type { AutomationRunOrigin } from "@/types/generated/AutomationRunOrigin";
@@ -289,7 +290,8 @@ export const createWorkflowsSlice: StateCreator<AppState, [], [], WorkflowsSlice
       ? [...new Set(opts.targetTabIds)]
       : [opts?.targetTabId ?? getActiveTab(state)?.id].filter((id): id is string => !!id);
     if (requested.length === 0) {
-      toast.error(
+      // A slip, not a failure: the palette and sidebar ask where instead (#9501).
+      toastInputSlip(
         multi
           ? "No terminals selected to run the automation on"
           : "No active terminal to run the automation on"

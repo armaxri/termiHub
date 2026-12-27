@@ -112,6 +112,13 @@
   min-height: 28px;
 }
 
+/* A line under a control that says what it leaves in place (#9500). */
+.customize-layout-dialog__hint {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+}
+
 .customize-layout-dialog__label {
   font-size: var(--font-size-sm);
   color: var(--text-primary);

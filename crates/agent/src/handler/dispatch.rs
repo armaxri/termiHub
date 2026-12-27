@@ -1199,6 +1199,8 @@ fn register_initialize(module: &mut RpcModule<Mutex<HandlerState>>) -> anyhow::R
             let mut s = ctx.lock().await;
             s.initialized = true;
             s.agent_settings = p.agent_settings.clone();
+            // Log level and protocol trace follow the desktop's settings (#9473).
+            crate::log_control::apply(&p.agent_settings);
             let update_auth_token_path = s.update_auth.get().map(UpdateAuth::token_path);
             // Record the connected client (additive to the single-client
             // settings above). One entry per agent process in `--stdio` mode.
@@ -3331,6 +3333,7 @@ fn register_agent_settings_update(
         let session_manager = {
             let mut s = ctx.lock().await;
             s.agent_settings = p.settings.clone();
+            crate::log_control::apply(&p.settings);
             s.session_manager.clone()
         };
 

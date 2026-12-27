@@ -26,6 +26,13 @@ export function sshAgentStartCommand(platform: Platform = getPlatform()): string
   return 'eval "$(ssh-agent -s)" && ssh-add';
 }
 
+/**
+ * The name of the step that opens the shell tab below, and that tab's title:
+ * the same words on the connection editor's button, the agent-forwarding
+ * strip and a remote agent's failed row (#9467).
+ */
+export const SSH_AGENT_SETUP_LABEL = "Set up SSH agent";
+
 /** The shell tab that sets up the local SSH agent: its title and config. */
 export interface SshAgentSetupTab {
   title: string;
@@ -45,7 +52,7 @@ export function sshAgentSetupTab(
   platform: Platform = getPlatform()
 ): SshAgentSetupTab | null {
   if (shells.length === 0) return null;
-  const title = "Set up SSH agent";
+  const title = SSH_AGENT_SETUP_LABEL;
   if (platform === "windows") {
     return {
       title,
