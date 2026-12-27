@@ -185,10 +185,11 @@ export function showHistoryInSidebar(automationId: string, runId?: string): void
 }
 
 /**
+ * Show the Automations view (the status bar's Automations chip, #9552).
  * Selecting the view that already shows would close the sidebar, so that case
  * leaves it alone.
  */
-function showAutomationsView(): void {
+export function showAutomationsView(): void {
   const { sidebarView, setSidebarView } = useAppStore.getState();
   const sidebarHidden = !sidebarShown(useAppStore.getState());
   if (sidebarView !== "automations" || sidebarHidden) setSidebarView("automations");

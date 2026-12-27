@@ -28,6 +28,7 @@ const SURFACES: [string, RegExp][] = [
   ["components/Automations/WaitingRunBar.css", /\.waiting-run/],
   ["components/AutomationSidebar/AutomationSidebar.css", /--(running|waiting|failed)\b/],
   ["styles/broadcast.css", /\.tab__automation-badge/],
+  ["components/StatusBar/StatusBar.css", /\.status-bar__item--automation/],
 ];
 
 /** Properties that paint. */
@@ -109,6 +110,7 @@ describe("automation run-state colours (#8062)", () => {
     "components/Terminal/TabAutomationBadge.tsx",
     "components/Automations/WaitingRunBar.tsx",
     "components/AutomationSidebar/AutomationRow.tsx",
+    "components/StatusBar/AutomationRunStatus.tsx",
   ])("%s names its run state through runToneClass", (file) => {
     expect(read(file)).toMatch(/runToneClass\(/);
   });
