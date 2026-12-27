@@ -1064,6 +1064,15 @@ use them. A count that is not a search's (the Log Viewer's level chips alone: "6
 keeps its own words. `app/src/test/searchWordingGuard.test.ts` rejects a placeholder or no-results
 line written by hand outside these pieces.
 
+**Escape** works the same in every search field, because `SearchInput` owns it (#9684): with a
+query, Escape clears the query, the focus stays in the field, and a dialog, popover or menu around
+it stays open. On an empty field Escape does nothing special, so the dialog or menu closes, a
+sidebar search folds or leaves the field, as before. A caller's `onKeyDown` runs first and can take
+the key with `preventDefault()`; an IME composition keeps its Escape. A window capture listener
+(`app/src/components/ui/searchEscape.ts`) marks the clearing Escape before Radix layers see it in
+the document's capture phase. No view clears its query on Escape itself;
+`app/src/components/ui/searchEscape.guard.test.ts` rejects such a copy.
+
 ### Empty and no results
 
 - **First use** (the list has no items yet): `SidebarEmptyState`, see

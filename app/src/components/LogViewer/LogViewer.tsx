@@ -39,7 +39,6 @@ import {
 import { errorMessage } from "@/utils/errorMessage";
 import { subscribeGuarded } from "@/hooks/useTauriListener";
 import { findMatchRange, matchCountLabel, searchPlaceholder } from "@/utils/searchHighlight";
-import { isImeComposing } from "@/utils/imeComposition";
 import { isMac } from "@/utils/platform";
 import { isFindKey } from "@/utils/findKey";
 import { MASKED_IDENTIFIERS_NOTE, redactForExport } from "@/utils/exportRedaction";
@@ -306,15 +305,6 @@ export function LogViewer({ isVisible }: LogViewerProps) {
   const clearSearch = useCallback(() => setSearch(""), []);
   const levelsNarrowed = activeLevels.size < LEVELS.length;
 
-  // Escape in the field clears the search, explicitly rather than by the
-  // WebView's own clear of a search field (#8574), as in Settings.
-  const handleSearchKeyDown = useCallback((e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (isImeComposing(e) || e.key !== "Escape") return;
-    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-    e.preventDefault();
-    setSearch("");
-  }, []);
-
   const openLogFolder = useCallback(async () => {
     try {
       const path = await getLogFilePath();
@@ -369,7 +359,6 @@ export function LogViewer({ isVisible }: LogViewerProps) {
           aria-keyshortcuts="Escape Control+F Meta+F"
           value={search}
           onValueChange={setSearch}
-          onKeyDown={handleSearchKeyDown}
           clearLabel="Clear log search"
           data-testid="log-viewer-search"
         />
