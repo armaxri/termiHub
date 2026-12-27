@@ -1600,6 +1600,12 @@ describe("a run summary draws its rows' mark, never a dot (#8585)", () => {
     expect(missing).toEqual([]);
   });
 
+  it("a network tool's history rows draw the same outcome mark (#9716)", () => {
+    const row = sourceOf(path.join("components", "NetworkTools", "NetworkToolHistoryRow.tsx"));
+    expect(row).toMatch(/<RunOutcomeIcon\b/);
+    expect(row).not.toMatch(/<RunStatusBadge\b/);
+  });
+
   it("the Schedules' trouble line draws the toned failure and warning glyphs", () => {
     const text = sourceOf(path.join("components", "Schedules", "SchedulesSection.tsx"));
     expect(text).toMatch(/failureGlyph\(MEANING_TONE_CLASS\.failure\)/);
