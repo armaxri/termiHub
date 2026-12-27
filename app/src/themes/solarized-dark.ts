@@ -102,9 +102,10 @@ export const solarizedDarkTheme: ThemeDefinition = {
     ansiBrightWhite: "#fdf6e3", // base3
 
     // Scrollbar
-    // Indicators (#6154): text on the status bar at 4.5:1, marks at 3:1.
+    // Indicators (#6154): text on the status bar at 4.5:1, marks at 3:1. The
+    // broadcast accent also reaches 4.5:1 on bgHover (the toolbar chip, #9459).
     colorNotice: "#f59e0b",
-    broadcastAccent: "#e87d0d",
+    broadcastAccent: "#f0902a",
     macroAccent: "#b48cf2",
 
     // 3:1 against every surface it sits on (#6167; graded in tokenContrast.test.ts).

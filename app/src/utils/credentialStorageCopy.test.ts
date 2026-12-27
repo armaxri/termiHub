@@ -13,6 +13,7 @@ import {
   SAVE_OFF_REMOVES_TEXT,
   STORAGE_OFF_TEXT,
   storageOffPromptText,
+  systemStoreUnreachableText,
   TURN_ON_SAVING_LABEL,
   withModeAwareSaveHelp,
 } from "./credentialStorageCopy";
@@ -104,6 +105,43 @@ describe("first-use storage chooser copy (#5187)", () => {
       expect(choice.description[0]).toBe(choice.description[0].toUpperCase());
       expect(choice.description.endsWith(".")).toBe(true);
     }
+  });
+});
+
+describe("an unreachable system store is never recommended (#9477)", () => {
+  it("recommends Master password only when the system store is known unreachable", () => {
+    expect(recommendedCredentialStorageMode(false, false)).toBe("master_password");
+    expect(recommendedCredentialStorageMode(false, true)).toBe("os_keychain");
+    // Unknown (macOS is not probed): keep the system store.
+    expect(recommendedCredentialStorageMode(false, null)).toBe("os_keychain");
+    expect(recommendedCredentialStorageMode(false, undefined)).toBe("os_keychain");
+  });
+
+  it("moves the badge and gives the system store the reason line, in the note slot", () => {
+    const reachable = credentialStorageChoices("linux", false, true);
+    const unreachable = credentialStorageChoices("linux", false, false);
+    expect(unreachable.map((c) => c.mode)).toEqual(reachable.map((c) => c.mode));
+    expect(unreachable.filter((c) => c.badge).map((c) => c.mode)).toEqual(["master_password"]);
+    expect(unreachable.find((c) => c.mode === "os_keychain")?.note).toBe(
+      systemStoreUnreachableText("linux")
+    );
+    expect(unreachable.filter((c) => c.note)).toHaveLength(1);
+    expect(reachable.some((c) => c.note)).toBe(false);
+  });
+
+  it("puts the reason ahead of the portable caveat on a portable copy", () => {
+    const choices = credentialStorageChoices("linux", true, false);
+    expect(choices.find((c) => c.mode === "os_keychain")?.note).toBe(
+      systemStoreUnreachableText("linux")
+    );
+  });
+
+  it("names this platform's store, its next step and the way out", () => {
+    const text = systemStoreUnreachableText("linux");
+    expect(text).toContain("termiHub can't reach the Secret Service keyring on this computer.");
+    expect(text).toContain("GNOME Keyring or KWallet");
+    expect(text).toContain("Master password");
+    expect(systemStoreUnreachableText("windows")).toContain("Windows Credential Manager");
   });
 });
 

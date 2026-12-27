@@ -211,13 +211,17 @@ What the agent stores on the server, and how to remove it, is in
 reaches the agent: host, port, user, authentication and the agent binary. **Agent** holds what
 the agent does once it runs:
 
-- **Features** — **System monitoring**, **File browser (SFTP)** and **Docker sessions**.
 - **Session defaults** — **Default shell** (picked from the shells the agent reports while it is
-  connected; empty means auto-detect) and **Starting directory**. While the agent is offline the
-  field says so and offers **Connect agent**.
+  connected; empty means auto-detect) and **Starting directory**. **New shell session** (agent
+  menu and command palette) opens in both. A default shell the agent does not list falls back to
+  the first shell it lists; an empty starting directory leaves the shell's own default. While the
+  agent is offline the field says so and offers **Connect agent**.
 - **Background sessions** — the scrollback buffer the agent keeps per background session
   (1–64 MiB, for sessions started after the change).
-- **Diagnostics** — the agent's **Log level** and **Verbose protocol tracing**.
+- **Diagnostics** — the agent's **Log level** and **Verbose protocol tracing**. Both apply at once
+  while the agent is connected, and on every connect. Verbose protocol tracing logs every message
+  between termiHub and the agent, with passwords, passphrases, keys and tokens removed. A
+  `RUST_LOG` set on the agent host overrides the log level.
 
 These settings are saved with the connection on this computer, never on the agent host, and sent
 to the agent when it connects.
@@ -386,9 +390,12 @@ Open terminals appear as tabs with type-specific icons and optional colored bord
   goes once you show the tab. A bell in a tab that is not shown is announced to screen readers,
   at most once every 30 seconds per tab. **Settings ▸ Terminal ▸ Mark background tabs with new
   output** switches the output dot off; the bell mark always shows.
-- A bell in the tab you are looking at flashes the terminal's edge once (a still outline for a
-  second when motion is reduced). If termiHub's window is in the background, the dock or taskbar
-  marks it too. Repeated bells flash at most once a second and mark the window at most once every
+- A bell in the tab you are looking at tints the terminal briefly. It is a tint, not a frame, so
+  in a split it never looks like the active pane. When motion is reduced the tint holds still
+  for a second and a **Bell** chip shows in the terminal's corner; in high-contrast (forced
+  colours) mode the chip shows instead of the tint. With screen-reader mode on, the bell is
+  announced ("Bell"), at most once every 30 seconds per tab. If termiHub's window is in the
+  background, the dock or taskbar marks it too. Repeated bells flash at most once a second and mark the window at most once every
   30 seconds. **Settings ▸ Terminal ▸ Bell** chooses **Visual** (the default) or **Off**; Off
   stops the flash and the window mark, and a tab that is not shown still gets its bell mark.
 - **Right-click** inside a terminal for Copy selection, Paste, Select all, Find in terminal, Split right and
@@ -918,11 +925,13 @@ them. A transfer-view side shows the same, with **New folder**.
 
 **Right-click** a file or folder for its actions (see **Editing** above).
 
-**Download…** saves one file under a name you choose (**Save as**). On a folder, or on several
-selected items (**Download… (N items)**), it asks once for a folder on this computer and copies
-everything into it, a folder with all its contents. Names the folder already holds are asked about
-in one question for all of them: skip, keep both, replace, or choose for each. Each item then runs
-in the Transfers queue where the connection supports it.
+**Download…** asks for a folder on this computer and copies the item into it: one file, a folder
+with all its contents, or several selected items (**Download… (N items)**) at once. The picker
+opens in the folder the last download went to. A name the folder already holds is asked about
+before anything is replaced: skip, keep both, or replace, with both files' size and date; several
+such names are asked about in one question, with a choice for each. Each item then runs in the
+Transfers queue where the connection supports it. On this computer the same action is **Save a
+copy…**.
 
 A name that is not valid text (UTF-8) on its system is shown dimmed, in italics and with a warning
 sign. termiHub can only show such a name approximately. On this computer and through an agent it

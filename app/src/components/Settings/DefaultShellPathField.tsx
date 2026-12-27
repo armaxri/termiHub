@@ -1,15 +1,11 @@
-import { useEffect, useId, useState } from "react";
-import { useDebouncedCallback } from "@/hooks/useDebounce";
+import { useId } from "react";
+import { useShellPathCheck, shellPathProblemMessage } from "@/hooks/useShellPathCheck";
 import type { AppSettings } from "@/types/connection";
 import { useAppStore } from "@/store/appStore";
-import { checkCustomShellPath, type ShellPathProblem } from "@/services/api";
 import { FilePathInput } from "@/components/DynamicForm/FilePathInput";
 import { shellDisplayName } from "@/utils/shellLabels";
 import { SettingsField } from "./SettingsField";
 import type { SettingsUpdate } from "./GeneralSettings";
-
-/** Debounce (ms) before a typed path is checked. */
-const CHECK_DEBOUNCE_MS = 300;
 
 /** The local shell schema's path field, for its label and placeholder. */
 const CUSTOM_SHELL_PATH_KEY = "customShellPath";
@@ -17,21 +13,6 @@ const CUSTOM_SHELL_PATH_KEY = "customShellPath";
 /** Used until the connection types have loaded. */
 const FALLBACK_LABEL = "Shell executable path";
 const FALLBACK_PLACEHOLDER = "/usr/local/bin/myshell";
-
-/**
- * Why `path` cannot start, worded like the error a local-shell connection
- * shows when it connects with the same path (#6749, #7896).
- */
-export function shellPathProblemMessage(path: string, problem: ShellPathProblem): string {
-  switch (problem) {
-    case "notFound":
-      return `The shell program ${path} was not found. New terminal cannot open it.`;
-    case "isDirectory":
-      return `The shell program ${path} is a directory, not a program.`;
-    case "notExecutable":
-      return `The shell program ${path} is not executable.`;
-  }
-}
 
 interface DefaultShellPathFieldProps {
   settings: AppSettings;
@@ -61,30 +42,12 @@ export function DefaultShellPathField({ settings, onChange }: DefaultShellPathFi
   const label = schemaField?.label ?? FALLBACK_LABEL;
   const path = settings.defaultCustomShellPath ?? "";
   const trimmed = path.trim();
-  const [checked, setChecked] = useState<{ path: string; problem: ShellPathProblem | null }>();
-
-  // A result is kept with the path it is for, so a late answer for an
-  // earlier path never shows against the current one.
-  const debouncedCheck = useDebouncedCallback((candidate: string) => {
-    checkCustomShellPath(candidate)
-      .then((problem) => setChecked({ path: candidate, problem }))
-      // An unchecked path is not a wrong one: show no warning.
-      .catch(() => setChecked({ path: candidate, problem: null }));
-  }, CHECK_DEBOUNCE_MS);
-  useEffect(() => {
-    if (!trimmed) {
-      debouncedCheck.cancel();
-      return;
-    }
-    debouncedCheck(trimmed);
-    return () => debouncedCheck.cancel();
-  }, [trimmed, debouncedCheck]);
-
-  const problem = trimmed && checked?.path === trimmed ? checked.problem : null;
+  // The same check as a local-shell connection's path field (#9502).
+  const problem = useShellPathCheck(path);
   const hint = !trimmed
     ? `Enter the shell's path. Until then New terminal opens ${shellDisplayName(platformDefaultShell)}.`
     : problem
-      ? shellPathProblemMessage(trimmed, problem)
+      ? shellPathProblemMessage(trimmed, problem, "New terminal")
       : "The program New terminal opens. ~ and environment variables are expanded.";
 
   return (

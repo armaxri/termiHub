@@ -70,7 +70,7 @@ export function AgentNodeDialogs({
     handleSetupFromError,
     handleForceReconnect,
   } = connection;
-  const { handleEditForFailure, handleNetworkStep } = failure;
+  const { handleEditForFailure, handleNetworkStep, handleSshAgentSetup } = failure;
   const { pendingShutdown, confirmShutdown, cancelShutdown } = shutdown;
   const { updateDialog, setUpdateDialog } = update;
   const { pendingStop, confirmStopPersistent, cancelStop } = definitionActions;
@@ -150,6 +150,7 @@ export function AgentNodeDialogs({
         onEditConnection={handleEditForFailure}
         onReviewKey={() => void handleConnect()}
         onNetworkStep={handleNetworkStep}
+        onSshAgentSetup={handleSshAgentSetup}
       />
     </>
   );

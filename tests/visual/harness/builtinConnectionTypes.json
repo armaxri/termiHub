@@ -55,7 +55,7 @@
               "key": "customShellPath",
               "label": "Shell executable path",
               "placeholder": "e.g. /usr/local/bin/myshell",
-              "required": false,
+              "required": true,
               "supportsEnvExpansion": true,
               "supportsTildeExpansion": true,
               "visibleWhen": {

@@ -7,8 +7,8 @@ import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { useWindowInfo } from "@/hooks/useWindowInfo";
 import { Button, EmptyState, Shortcut, Tooltip, TruncatedText, toast } from "@/components/ui";
 import { BackupRestoreDialog } from "@/components/Settings/BackupRestoreDialog";
-import { PRIVACY_URL } from "@/components/Settings/AboutSettings";
-import { openHelpUrl } from "@/services/helpActions";
+import { openDoc } from "@/services/helpActions";
+import { PRIVACY_DOC } from "@/services/helpLinks";
 import { ConnectionIcon } from "@/utils/connectionIcons";
 import { connectSavedConnection } from "@/utils/connectSavedConnection";
 import { agentDefinitionLastUsed, pickRecentEntries } from "@/utils/recentConnections";
@@ -463,7 +463,7 @@ export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
                     size="sm"
                     aria-label="Privacy notice"
                     onClick={() => {
-                      openHelpUrl(PRIVACY_URL).catch((err: unknown) => {
+                      openDoc(PRIVACY_DOC).catch((err: unknown) => {
                         toast.failure({ title: "Couldn't open the privacy notice", reason: err });
                       });
                     }}

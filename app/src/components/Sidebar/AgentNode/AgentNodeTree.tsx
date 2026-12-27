@@ -228,12 +228,15 @@ export function AgentNodeTree({
           count={selectedDefIds.size}
           onClear={clearDefSelection}
           testIdPrefix={`agent-selection-${agent.id}`}
+          // In the agent's tree group (#9354): the rows say they are selected.
+          inTree
         />
       )}
 
-      {/* No-match state while filtering */}
+      {/* No-match state while filtering; the agent's row says it, the tree
+          owns only tree items (#9354). */}
       {filter && !hasFilterMatches && agentSessions.length === 0 && (
-        <p className="agent-node__hint" role="status">
+        <p className="agent-node__hint" aria-hidden="true">
           {noResultsLabel("connections", filter.query)}
         </p>
       )}

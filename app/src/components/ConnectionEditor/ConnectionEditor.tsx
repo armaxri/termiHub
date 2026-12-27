@@ -6,6 +6,7 @@ import { useEditorSave } from "@/hooks/useEditorSave";
 import { SAVE_FAILED, SAVE_NEEDS_FIELDS } from "@/utils/editorSave";
 import { useConnectAgent, useConnectAgentDefinition } from "@/hooks/useConnectAgent";
 import { useElementWidth } from "@/hooks/useElementWidth";
+import { shellPathProblemMessage, useShellPathCheck } from "@/hooks/useShellPathCheck";
 import { useState, useCallback, useEffect, useRef, useMemo, useId } from "react";
 import type { ReactNode } from "react";
 import { confirmOnceSaved } from "@/services/savedConnectionTrust";
@@ -43,7 +44,7 @@ import { onConnectionTestCertPrompt } from "@/services/events";
 import { RemoteDesktopCertPrompt } from "@/components/RemoteDesktop/RemoteDesktopCertPrompt";
 import type { RemoteDesktopCertPromptPayload } from "@/types/remoteDesktop";
 import { fireAndForget, frontendLog } from "@/utils/frontendLog";
-import { openSshAgentSetupTab } from "@/utils/sshAgentSetup";
+import { openSshAgentSetupTab, SSH_AGENT_SETUP_LABEL } from "@/utils/sshAgentSetup";
 import { persistSecretOnceConnected } from "@/utils/persistSecretOnceConnected";
 import { resolveConnectSecret } from "@/utils/resolveConnectSecret";
 import { ensureCredentialStoreUnlocked } from "@/utils/ensureCredentialStoreUnlocked";
@@ -619,12 +620,23 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   // carried draft it seeds the form while the baseline stays the default, so
   // the editor is dirty: nothing is saved yet.
   // Captured once at mount (a lazy state initializer), like the baseline above.
+  // A new agent definition takes one too, from the agent's own registry: the
+  // agent menu's serial "Other…" opens on the Serial type with its port (#9469).
   const [prefilled] = useState(() => {
     const prefill = meta.prefill;
-    if (!prefill || editingConnectionId !== "new" || carriedDraft) return null;
-    const typeInfo = findSchema(connectionTypes, prefill.type);
-    const defaults = typeInfo ? buildTypeDefaults(typeInfo, settings) : {};
-    return { typeId: prefill.type, settings: { ...defaults, ...prefill.config } };
+    const newAgentDefinition = isAgentDefinitionMode && meta.agentDefinitionId === "new";
+    if (!prefill || carriedDraft) return null;
+    if (editingConnectionId !== "new" && !newAgentDefinition) return null;
+    const typeId = newAgentDefinition
+      ? normalizeAgentTypeId(prefill.type, agentConnectionTypes)
+      : prefill.type;
+    const typeInfo = findSchema(effectiveRegistry, typeId);
+    const defaults = !typeInfo
+      ? {}
+      : newAgentDefinition
+        ? buildDefaults(typeInfo.schema)
+        : buildTypeDefaults(typeInfo, settings);
+    return { typeId, settings: { ...defaults, ...prefill.config } };
   });
   const [selectedType, setSelectedType] = useState(
     carriedDraft?.selectedType ?? prefilled?.typeId ?? initialTypeAndSettings.typeId
@@ -645,6 +657,22 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     (!!existingAgent || (selectedType === "remote" && !existingConnection));
   /** Either agent mode (used for shared behavior like hiding Terminal/Appearance). */
   const isAnyAgentMode = isAgentTransportMode || isAgentDefinitionMode;
+  // A direct local shell's Custom... path is checked as it is typed, the same
+  // check as Settings ▸ Default shell ▸ Other shell… (#9502). A path that
+  // cannot start blocks Save. An agent's shell runs on the agent, so its path
+  // cannot be checked here.
+  const checkedShellPath =
+    selectedType === "local" && !isAnyAgentMode && connSettings.shell === "custom"
+      ? String(connSettings.customShellPath ?? "").trim()
+      : "";
+  const shellPathProblem = useShellPathCheck(checkedShellPath);
+  const fieldProblems = useMemo(
+    () =>
+      shellPathProblem
+        ? { customShellPath: shellPathProblemMessage(checkedShellPath, shellPathProblem) }
+        : undefined,
+    [checkedShellPath, shellPathProblem]
+  );
   // Favorite (#7230): an existing connection is starred at once, a new one when
   // it is saved. A remote agent itself and a new agent definition have none.
   const [newFavorite, setNewFavorite] = useState(false);
@@ -684,9 +712,14 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   /** Whether the SSH "Agent Forwarding" toggle applies (same gate as jump hosts). */
   const showAgentForwarding = selectedType === "ssh" && !isAnyAgentMode;
 
-  /** Whether the SSH "Set up SSH agent" helper applies (SSH + agent auth). */
+  /**
+   * Whether the "Set up SSH agent" helper applies: agent auth on an SSH
+   * connection or on a remote agent, whose sign-in uses this computer's
+   * ssh-agent too (#9467). Not an agent-side connection: its agent is remote.
+   */
   const showSshAgentSetup =
-    selectedType === "ssh" && !isAnyAgentMode && connSettings.authMethod === "agent";
+    (isAgentTransportMode || (selectedType === "ssh" && !isAnyAgentMode)) &&
+    connSettings.authMethod === "agent";
 
   // The schema-driven form only tracks its own fields, so its onChange would drop
   // sibling keys the editor manages directly (`proxyJump` from JumpHostSection,
@@ -927,7 +960,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   const agentOwnTypes = existingAgent?.capabilities?.connectionTypes;
   useEffect(() => {
     const first = agentOwnTypes?.[0];
-    if (!isAgentDefinitionMode || existingAgentDef || carriedDraft || !first) return;
+    if (!isAgentDefinitionMode || existingAgentDef || carriedDraft || prefilled || !first) return;
     if (typePickedRef.current || agentOwnTypes.some((t) => t.typeId === selectedType)) return;
     const untouched =
       JSON.stringify({ ...connSettingsSchemaDefaultsRef.current, ...connSettings }) ===
@@ -947,6 +980,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     isAgentDefinitionMode,
     existingAgentDef,
     carriedDraft,
+    prefilled,
     selectedType,
     connSettings,
   ]);
@@ -2561,7 +2595,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
               onClick={handleSetupSshAgent}
               data-testid="ssh-setup-agent"
             >
-              Set up SSH agent
+              {SSH_AGENT_SETUP_LABEL}
             </Button>
             <p className="settings-form__hint">
               Opens a terminal that starts your SSH agent and adds your keys (<code>ssh-add</code>),
@@ -2829,6 +2863,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
             // Workspace variables reach direct local shells only (#6995).
             selectedType === "local" && !isAnyAgentMode ? LOCAL_ENV_PRECEDENCE_NOTE : undefined
           }
+          fieldProblems={fieldProblems}
           hiddenFieldKeys={usesSharedCredential ? SHARED_CREDENTIAL_HIDDEN_FIELDS : undefined}
           labelAction={
             // An editor helper, not an import (#5195): it fills in *this* form

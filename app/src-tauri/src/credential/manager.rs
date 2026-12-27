@@ -116,7 +116,14 @@ pub struct CredentialManager {
     /// at boot from the settings, set by every store switch and by the
     /// first-use chooser's "Don't save".
     storage_chosen: AtomicBool,
+    /// Whether the system store can be reached before any choice exists
+    /// (#9477), so the first-use chooser never recommends an unreachable one.
+    system_store_probe: SystemStoreProbe,
 }
+
+/// Answers whether the system credential store can be reached: `None` where
+/// it is not probed (macOS). See [`OsKeychainStore::system_store_reachable`].
+pub type SystemStoreProbe = Box<dyn Fn() -> Option<bool> + Send + Sync>;
 
 impl CredentialManager {
     /// Create a new credential manager with the given storage mode.
@@ -140,7 +147,22 @@ impl CredentialManager {
             os_auth: platform_verifier(),
             biometric,
             storage_chosen: AtomicBool::new(false),
+            system_store_probe: default_system_store_probe(),
         }
+    }
+
+    /// Whether the system credential store can be reached (#9477), or `None`
+    /// where it is not probed. Probes the platform store, so call it only
+    /// while the first-use chooser may open.
+    pub fn system_store_reachable(&self) -> Option<bool> {
+        (self.system_store_probe)()
+    }
+
+    /// Replace the system-store reachability probe (tests: a fixed answer).
+    #[cfg(test)]
+    pub fn with_system_store_probe(mut self, probe: SystemStoreProbe) -> Self {
+        self.system_store_probe = probe;
+        self
     }
 
     /// Whether a credential-storage choice has been recorded (#5187). See
@@ -689,6 +711,22 @@ fn default_biometric_slot(profile: &str) -> Box<dyn SecretSlot> {
     #[cfg(not(test))]
     {
         Box::new(super::biometric_slot::KeyringSlot::for_profile(profile))
+    }
+}
+
+/// The system-store reachability probe: a probe-only [`OsKeychainStore`]
+/// (in-memory index, never writes) that keeps its own recheck interval. Unit
+/// tests get one that answers `None` (never the real keychain); they inject
+/// answers through `with_system_store_probe`.
+fn default_system_store_probe() -> SystemStoreProbe {
+    #[cfg(test)]
+    {
+        Box::new(|| None)
+    }
+    #[cfg(not(test))]
+    {
+        let store = OsKeychainStore::new();
+        Box::new(move || store.system_store_reachable())
     }
 }
 

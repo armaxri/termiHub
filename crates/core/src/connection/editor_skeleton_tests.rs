@@ -415,7 +415,8 @@ mod built_in_types {
         );
         let saved = serde_json::json!({
             "containerMode": "new", "image": "ubuntu:24.04", "runtime": "auto", "shell": "bash",
-            "workingDirectory": "/work", "removeOnExit": true,
+            "workingDirectory": "/work", "initialCommand": "ls", "shellIntegration": false,
+            "removeOnExit": true,
             "envVars": [{ "key": "A", "value": "1" }],
             "volumes": [{ "hostPath": "/tmp", "containerPath": "/tmp", "readOnly": false }]
         });
@@ -430,6 +431,8 @@ mod built_in_types {
                 "composeService",
                 "shell",
                 "workingDirectory",
+                "initialCommand",
+                "shellIntegration",
                 "removeOnExit",
                 "envVars",
                 "volumes",

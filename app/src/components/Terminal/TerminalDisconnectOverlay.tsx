@@ -41,6 +41,7 @@ import { clock } from "@/utils/clock";
 import "./TerminalDisconnectOverlay.css";
 import { connectionStateHeading } from "@/utils/connectionStateCopy";
 import { sessionUptimeAtExit } from "@/store/sessionUptime";
+import { currentAgentsView } from "@/store/agentsBridge";
 import { isStartedShell } from "./shellStartFailure";
 import { ShellStartFailedNotice } from "./ShellStartFailedNotice";
 
@@ -87,7 +88,7 @@ interface TabDisconnectCause {
   cause: DisconnectCause | undefined;
   /** The serial port path, for a serial tab. */
   device: string | undefined;
-  /** The session is a shell termiHub starts (local, WSL, Docker; #8753). */
+  /** The session is a shell termiHub starts (local, WSL, Docker; #8753), also on a connected agent (#9506). */
   startsShell: boolean;
 }
 
@@ -107,8 +108,19 @@ function disconnectCauseForTab(
     transport,
     cause: disconnectCauseOf({ transport, exit, endCause }),
     device: transport === "serial" ? identity?.target : undefined,
-    startsShell: identity ? isStartedShell(identity) : false,
+    startsShell: identity ? isStartedShell(identity, agentLinkUp(identity.agentId)) : false,
   };
+}
+
+/**
+ * Whether the agent `agentId` is connected (#9506): an agent-hosted shell that
+ * exited at once while its agent link is up never started, as a direct one.
+ */
+function agentLinkUp(agentId: string | undefined): boolean {
+  if (!agentId) return false;
+  return (
+    currentAgentsView().remoteAgents.find((a) => a.id === agentId)?.connectionState === "connected"
+  );
 }
 
 /**

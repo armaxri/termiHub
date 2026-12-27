@@ -11,6 +11,8 @@ vi.mock("@/services/nativeDialog", () => ({
   open: (options: unknown) => openMock(options),
 }));
 
+import { installMemoryStorage } from "@/test/memoryStorage";
+import { LAST_DOWNLOAD_FOLDER_KEY } from "./lastDownloadFolder";
 import { downloadEntriesWords, useDownloadEntries } from "./useDownloadEntries";
 
 const entry = (name: string, isDirectory = false): FileEntry => ({
@@ -70,6 +72,7 @@ describe("useDownloadEntries", () => {
     root = createRoot(container);
     openMock.mockClear();
     openMock.mockImplementation(() => Promise.resolve("/downloads"));
+    installMemoryStorage();
   });
 
   afterEach(() => {
@@ -112,6 +115,53 @@ describe("useDownloadEntries", () => {
     );
     const [requests] = requestWriteBatch.mock.calls[0];
     expect(requests.map((r) => r.verb)).toEqual(["Download"]);
+  });
+
+  it("asks for a folder for one remote file too, with Keep both (#9407)", async () => {
+    const report = entry("report.pdf");
+    const { requestWriteBatch } = await run(false, [report]);
+    expect(openMock).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "Download “report.pdf” to…", directory: true })
+    );
+    const [requests] = requestWriteBatch.mock.calls[0];
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toEqual(
+      expect.objectContaining({
+        verb: "Download",
+        destDir: "/downloads",
+        name: "report.pdf",
+        allowKeepBoth: true,
+        localDestination: true,
+        incoming: { size: 1, modified: null },
+      })
+    );
+  });
+
+  it("words one local file as a saved copy (#9407)", async () => {
+    await run(true, [entry("report.pdf")]);
+    expect(openMock).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "Save a copy of “report.pdf” to…" })
+    );
+  });
+
+  it("opens the picker in the folder the last download went to (#9407)", async () => {
+    await run(false, [entry("a.log")]);
+    expect(openMock.mock.calls[0][0]).toEqual(expect.objectContaining({ defaultPath: undefined }));
+    expect(window.localStorage.getItem(LAST_DOWNLOAD_FOLDER_KEY)).toBe("/downloads");
+    openMock.mockImplementation(() => Promise.resolve("/home/me/logs"));
+    await run(false, [entry("b.log"), entry("c.log")]);
+    expect(openMock.mock.calls[1][0]).toEqual(
+      expect.objectContaining({ defaultPath: "/downloads" })
+    );
+    expect(window.localStorage.getItem(LAST_DOWNLOAD_FOLDER_KEY)).toBe("/home/me/logs");
+  });
+
+  it("keeps the last folder when the picker is cancelled (#9407)", async () => {
+    window.localStorage.setItem(LAST_DOWNLOAD_FOLDER_KEY, "/kept");
+    openMock.mockImplementation(() => Promise.resolve(null));
+    const { requestWriteBatch } = await run(false, [entry("a.log")]);
+    expect(requestWriteBatch).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem(LAST_DOWNLOAD_FOLDER_KEY)).toBe("/kept");
   });
 
   it("runs each entry's copy into the picked folder", async () => {
