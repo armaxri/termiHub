@@ -16,14 +16,77 @@ import type { Platform } from "@/utils/platform";
 /** The project's repository. */
 export const REPO_URL = "https://github.com/armaxri/termiHub";
 
-/** The README's usage guide, which links every user doc: readable without a checkout. */
-export const DOCS_URL = `${REPO_URL}#usage-guide`;
+/**
+ * A file in the repository the app links to, and the heading in it, if any. Every
+ * docs link goes through {@link docUrl}, so the path is checked to exist in the
+ * working tree (`app/src/test/helpLinksGuard.test.ts`): a renamed doc breaks the
+ * build, not the link.
+ */
+export interface DocLink {
+  /** The file's path from the repository root, e.g. `docs/privacy.md`. */
+  path: string;
+  /** The heading's anchor without `#`, e.g. `serial-troubleshooting`. */
+  anchor?: string;
+}
+
+/** The user guide, which links every user doc: what Documentation opens. */
+export const DOCUMENTATION_DOC: DocLink = { path: "docs/user-guide.md" };
 
 /**
- * The serial guide's troubleshooting entries (`docs/serial.md`), among them the udev rule that
+ * The privacy notice. Settings ▸ About and the first-run welcome open it (#7198);
+ * `scripts/internal/check-privacy-notice.mjs` reads this path.
+ */
+export const PRIVACY_DOC: DocLink = { path: "docs/privacy.md" };
+
+/** termiHub's own license. */
+export const LICENSE_DOC: DocLink = { path: "LICENSE" };
+
+/** The third-party attribution page, for a build that does not bundle the notices. */
+export const THIRD_PARTY_LICENSES_DOC: DocLink = { path: "licenses/THIRD_PARTY_LICENSES.md" };
+
+/**
+ * The serial guide's troubleshooting entries, among them the udev rule that
  * keeps ModemManager off a USB serial adapter (#7440, #7497).
  */
-export const SERIAL_TROUBLESHOOTING_URL = `${REPO_URL}/blob/main/docs/serial.md#serial-troubleshooting`;
+export const SERIAL_TROUBLESHOOTING_DOC: DocLink = {
+  path: "docs/serial.md",
+  anchor: "serial-troubleshooting",
+};
+
+/** Every doc the app links to. */
+export const LINKED_DOCS: readonly DocLink[] = [
+  DOCUMENTATION_DOC,
+  PRIVACY_DOC,
+  LICENSE_DOC,
+  THIRD_PARTY_LICENSES_DOC,
+  SERIAL_TROUBLESHOOTING_DOC,
+];
+
+/** The branch development builds are made from, and whose docs they link. */
+const DEV_DOCS_REF = "develop";
+
+/** Whether `info` is a development build: no release tag of its own. */
+function isDevBuild(info: Pick<AppInfo, "version" | "isDev">): boolean {
+  return info.isDev || /-dev\b/.test(info.version);
+}
+
+/**
+ * The git ref whose docs match the running build (#9475): a release links its own
+ * tag (`v<version>`), so a doc renamed later does not break an installed copy. A
+ * development build, or one without build info, links `develop`, where
+ * development builds come from.
+ */
+export function docsRef(info: Pick<AppInfo, "version" | "isDev"> | null): string {
+  if (!info || isDevBuild(info)) return DEV_DOCS_REF;
+  return `v${info.version}`;
+}
+
+/** The GitHub page of `doc` as of the running build (see {@link docsRef}). */
+export function docUrl(doc: DocLink, info: Pick<AppInfo, "version" | "isDev"> | null): string {
+  const ref = encodeURIComponent(docsRef(info));
+  const anchor = doc.anchor ? `#${doc.anchor}` : "";
+  return `${REPO_URL}/blob/${ref}/${doc.path}${anchor}`;
+}
 
 /** Every release, for a build that has no release page of its own. */
 export const RELEASES_URL = `${REPO_URL}/releases`;
@@ -45,7 +108,7 @@ export const ENVIRONMENT_FIELD_ID = "environment";
  * its own (its version carries `-dev`), so it links to the list of releases.
  */
 export function releaseNotesUrl(info: Pick<AppInfo, "version" | "isDev"> | null): string {
-  if (!info || info.isDev || /-dev\b/.test(info.version)) return RELEASES_URL;
+  if (!info || isDevBuild(info)) return RELEASES_URL;
   return `${RELEASES_URL}/tag/v${encodeURIComponent(info.version)}`;
 }
 
