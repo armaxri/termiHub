@@ -37,6 +37,7 @@
 //! | ------------------ | ------------------ | ---------------------------------------- |
 //! | `tunnel.create`    | a `TunnelConfig`   | upsert (create or edit) a saved config   |
 //! | `tunnel.remove`    | `{ "id": "…" }`    | delete a saved config (stops it first)   |
+//! | `tunnel.restore`   | `{ "id": "…" }`    | undo a delete: back at its place (#9553) |
 //! | `tunnel.start`     | `{ "id": "…" }`    | start a tunnel (async; result as diffs)  |
 //! | `tunnel.stop`      | `{ "id": "…" }`    | stop an active tunnel                     |
 //! | `tunnel.reconnect` | `{ "id": "…" }`    | force stop-then-start (async)            |
@@ -277,6 +278,18 @@ pub fn register_tunnel_intents(registry: &mut HandlerRegistry, app_handle: AppHa
             .map_err(|e| ("delete_failed".to_string(), e.to_string()))?;
         // `delete_tunnel` stops the tunnel first (which projects the stop), then
         // drops the config — publish once more to reflect the shorter list.
+        Ok(publish_region(&manager, projector))
+    });
+
+    // The Undo of a delete (#9553): the kept config, with its companion hop,
+    // back at its place. Not started; the UI starts what was running.
+    let handle = app_handle.clone();
+    registry.route("tunnel.restore", move |intent, projector| {
+        let id = tunnel_id(intent)?;
+        let manager = manager_of(&handle)?;
+        manager
+            .restore_deleted(&id)
+            .map_err(|e| ("restore_failed".to_string(), e.to_string()))?;
         Ok(publish_region(&manager, projector))
     });
 
