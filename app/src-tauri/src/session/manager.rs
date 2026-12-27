@@ -2467,6 +2467,34 @@ impl SessionManager {
         connection.serial_line()
     }
 
+    /// Send a telnet break (`IAC BRK`) on an open telnet session (#9546).
+    /// The connection is cloned out of the sessions lock and the write runs
+    /// on a blocking thread, since a stalled peer may park it up to the
+    /// backend's write timeout. An unknown session is
+    /// [`TerminalError::SessionNotFound`]; a session whose backend has no
+    /// telnet break (any other type, an agent-hosted telnet session) is
+    /// [`TerminalError::InvalidParams`].
+    pub async fn send_telnet_break(&self, session_id: &str) -> Result<(), TerminalError> {
+        let connection = {
+            let sessions = self.sessions.lock().await;
+            sessions
+                .get(session_id)
+                .ok_or_else(|| TerminalError::SessionNotFound(session_id.to_string()))?
+                .connection
+                .clone()
+        };
+        let outcome = tokio::task::spawn_blocking(move || connection.send_telnet_break())
+            .await
+            .map_err(|e| TerminalError::WriteFailed(e.to_string()))?;
+        match outcome {
+            None => Err(TerminalError::InvalidParams(
+                "This session cannot send a telnet break".to_string(),
+            )),
+            Some(Err(e)) => Err(TerminalError::WriteFailed(e.to_string())),
+            Some(Ok(())) => Ok(()),
+        }
+    }
+
     /// The serial line control of an open direct serial session's own port,
     /// for reading its input lines (#6770); `None` for an unknown session, any
     /// other backend and an agent-hosted serial session. Cloned out so a

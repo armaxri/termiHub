@@ -4,7 +4,7 @@
   pauses every running and queued transfer; Resume all continues every paused one. Nothing is
   lost.
 
-<!-- system-test-gap: #9604 real-app coverage of Pause all, Resume all and the Cancel all confirm is filed; vitest pins the behaviour -->
+<!-- system-test: tests/system/tests/test_transfer_bulk_controls.py -->
 
 ### Changed
 

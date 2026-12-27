@@ -46,7 +46,8 @@ export function localShellDefault(
  * shells with the shared display names (`shellDisplayName`), their binary
  * muted under them, and any other shell typed as a path. The "Custom..."
  * entry and the separate Shell executable path field go away; the picker's
- * "default" chip marks the default instead of a "(default)" label.
+ * "default" chip marks the default instead of a "(default)" label. Shell is
+ * not required: left empty it means the default shell (#9654).
  */
 export function labelLocalShellSchema(schema: SettingsSchema): SettingsSchema {
   return {
@@ -62,6 +63,9 @@ export function labelLocalShellSchema(schema: SettingsSchema): SettingsSchema {
           const shells = ft.options.filter((o) => o.value !== CUSTOM_SHELL);
           return {
             ...field,
+            // Empty means the default shell, as in Docker (#9654): the picker
+            // names it in the placeholder and the default is saved for it.
+            required: false,
             fieldType: { type: "combobox", options: labelShellOptions(shells, undefined) },
           };
         }),

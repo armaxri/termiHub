@@ -32,7 +32,7 @@ import {
   newFolderAction,
 } from "@/components/Sidebar/fileBrowserHeaderActions";
 import { FileDropOverlay } from "@/components/Sidebar/FileBrowser";
-import { copyFileText } from "@/components/Sidebar/FileEntryMenuRows";
+import { copyFileText, showEntryInFileManager } from "@/components/Sidebar/FileEntryMenuRows";
 import { FileListingError } from "@/components/Sidebar/FileListingError";
 import {
   FileEntryIcon,
@@ -43,9 +43,11 @@ import {
   FileBrowserPathBar,
   historyMouseButton,
   historyShortcut,
+  isFileUndoShortcut,
   isEditPathShortcut,
   type FileBrowserPathBarHandle,
 } from "@/components/Sidebar/FileBrowserPathBar";
+import { undoLastFileOp } from "@/utils/fileMoveUndo";
 import { SelectionCountLine } from "@/components/Sidebar/SelectionCountLine";
 import {
   AgentChangesBlockedContext,
@@ -68,7 +70,8 @@ import {
 } from "@/utils/fileBrowserNav";
 import { getPlatform, isMac } from "@/utils/platform";
 import { t, tf } from "@/i18n/catalog";
-import { currentFolderTextPathUnavailable } from "@/utils/undecodableName";
+import { currentFolderTextPathUnavailable, refuseUndecodable } from "@/utils/undecodableName";
+import { hasBinaryExtension } from "@/utils/fileTextProbe";
 import type { PaneListing } from "./usePaneListing";
 import { paneSwitchTarget } from "./paneSwitch";
 import { PaneListHeader, PaneSearch } from "./PaneListHeader";
@@ -108,8 +111,15 @@ export interface TransferPaneProps {
   onSelectionChange: (selected: ReadonlySet<string>) => void;
   /** Entry paths selected when the pane first lists (a gallery's still). */
   initialSelected?: readonly string[];
-  /** Copy entries to the other pane (F5, or the view's copy buttons). */
+  /** Copy entries to the other pane (F5, the row menu, or the view's copy buttons). */
   onCopy: (entries: FileEntry[]) => void;
+  /** The other pane's name, for the row menu's "Copy to <name>" (#9598). */
+  otherTitle: string;
+  /**
+   * Open a file of this pane in the editor (#9598): Enter, a double-click and
+   * the row menu's Edit, as in the sidebar File browser.
+   */
+  onOpenFile: (entry: FileEntry) => void;
   /**
    * Why the view cannot copy out of this pane yet (no remote, a down link),
    * or `none`; F5 then says why, as the copy arrow does (#9291).
@@ -152,7 +162,7 @@ export interface TransferPaneProps {
  *
  * Keys (with the list focused): ↑/↓ move (Shift extends, Ctrl/Cmd moves the
  * cursor only), Home/End, Space toggles, Ctrl/Cmd+A selects all, Enter opens a
- * folder, Backspace goes up, F5 copies the selection to the other pane, F2
+ * folder or a file (as a double-click does, #9598), Backspace goes up, F5 copies the selection to the other pane, F2
  * renames, Delete (Cmd+Backspace on macOS) deletes, Shift+F10 opens the row
  * menu. Typing a name jumps to the next row starting with it, like the sidebar
  * file browser, and ← / → move to the left / right pane's list (#7175).
@@ -164,6 +174,8 @@ export function TransferPane({
   onSelectionChange,
   initialSelected,
   onCopy,
+  otherTitle,
+  onOpenFile,
   copyBlocker,
   headerControls,
   placeholder,
@@ -237,13 +249,6 @@ export function TransferPane({
     dropDir: osDropDir,
   } = useTransferPaneOsDrop(osDrop, listing, setDropRef);
 
-  const open = useCallback(
-    (entry: FileEntry | undefined) => {
-      if (entry?.isDirectory) void listing.navigate(entry.path);
-    },
-    [listing]
-  );
-
   // Why the last F5 copied nothing (#9291), shown and announced in the pane
   // until the selection, the folder or what blocks copies changes.
   const [copyRefusal, setCopyRefusal] = useState<{
@@ -252,6 +257,38 @@ export function TransferPane({
     path: string;
     blocker: CopyBlocker["kind"];
   } | null>(null);
+
+  // The selection the list reports; read by `copyOrSayWhy` for its refusal.
+  const selectionRef = useRef<ReadonlySet<string>>(new Set());
+  /** Copy `targets` to the other pane, or say why not as the arrow does (#9291). */
+  const copyOrSayWhy = (targets: FileEntry[]) => {
+    const reason = copyDisabledReason(side, copyBlocker, targets.length);
+    if (reason) {
+      setCopyRefusal({ reason, selection: selectionRef.current, path, blocker: copyBlocker.kind });
+    } else {
+      onCopy(targets);
+    }
+  };
+
+  /**
+   * Enter, a double-click or the search's top hit (#9598), as in the sidebar
+   * File browser: a folder opens in the pane; a file opens in the editor,
+   * except one whose name says it is binary (#8661), which goes to the system
+   * from the local pane (shown in its folder) and is copied to the local pane
+   * from the remote one, as the sidebar offers it as a download.
+   */
+  const open = (entry: FileEntry | undefined) => {
+    if (!entry || refuseUndecodable([entry], "open")) return;
+    if (entry.isDirectory) {
+      void listing.navigate(entry.path);
+    } else if (!hasBinaryExtension(entry.name)) {
+      onOpenFile(entry);
+    } else if (side === "local") {
+      void showEntryInFileManager(entry);
+    } else {
+      copyOrSayWhy([entry]);
+    }
+  };
 
   /** The pane's own keys (#6643, #7175): ← / →, F5, Delete. True when handled. */
   const handlePaneKey = (e: React.KeyboardEvent, { targets }: FileListKeyContext): boolean => {
@@ -264,12 +301,7 @@ export function TransferPane({
     if (e.key === "F5") {
       e.preventDefault();
       // Nothing to copy or nowhere to copy to says why, in the arrow's words.
-      const reason = copyDisabledReason(side, copyBlocker, targets.length);
-      if (reason) {
-        setCopyRefusal({ reason, selection: selectedIds, path, blocker: copyBlocker.kind });
-      } else {
-        onCopy(targets);
-      }
+      copyOrSayWhy(targets);
       return true;
     }
     const edit = fileListEditKey(e);
@@ -295,6 +327,7 @@ export function TransferPane({
     onKey: handlePaneKey,
   });
   const { selectedIds, selectMany, clearSelection } = list.selection;
+  selectionRef.current = selectedIds;
   const copyRefusalShown =
     copyRefusal &&
     copyRefusal.selection === selectedIds &&
@@ -365,7 +398,11 @@ export function TransferPane({
               side={side}
               entry={entry}
               targets={list.targetsOf(entry)}
+              otherTitle={otherTitle}
+              copyBlocker={copyBlocker}
+              onCopy={copyOrSayWhy}
               onOpen={open}
+              onEdit={onOpenFile}
               onRename={(target) => {
                 if (!refused()) list.rename.start(target.path);
               }}
@@ -444,6 +481,11 @@ export function TransferPane({
               if (step) {
                 e.preventDefault();
                 void listing[step]();
+                return;
+              }
+              // Cmd/Ctrl+Z undoes the last move or rename on this side (#9600).
+              if (isFileUndoShortcut(e)) {
+                if (listing.undoPlace && undoLastFileOp(listing.undoPlace)) e.preventDefault();
                 return;
               }
               if (!isEditPathShortcut(e)) return;

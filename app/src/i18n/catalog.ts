@@ -1283,6 +1283,8 @@ const en = {
   "serialLine.marker.rtsOff": "— RTS off {time} —",
   "serialLine.marker.pulseDtr": "— DTR pulsed {time} —",
   "serialLine.failed": "Couldn't change the serial line",
+  // A telnet tab's Send break (#9546).
+  "sendBreak.failed": "Couldn't send the break",
   // ── Serial line settings summary (#9105) ───────────────────────────────
   "serialFraming.usual": "{frame}, no flow control (the usual setting)",
   "serialFraming.summary": "{frame}, {flow}",

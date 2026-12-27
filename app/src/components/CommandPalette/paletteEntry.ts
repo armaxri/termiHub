@@ -216,6 +216,7 @@ export type PaletteMode =
   | "favorite"
   | "tabs"
   | "new-service"
+  | "move-tab"
   | "move-all-tabs"
   | "move-tab-to-group"
   | "agent-from-ssh";
@@ -258,6 +259,13 @@ export const PICKERS: Record<
     things: "kinds of service",
     aliases: ["Add service", "Tunnel", "File server", "Share a folder"],
   },
+  "move-tab": {
+    title: "Move tab to window…",
+    placeholder: "Pick the window this tab moves to…",
+    things: "windows",
+    // The tab menu's former name for it (#9476).
+    aliases: ["Move to window", "Send tab to window", "Move tab to another window"],
+  },
   "move-all-tabs": {
     title: "Move all tabs to window…",
     placeholder: "Pick the window this window's tabs move to…",
@@ -273,6 +281,7 @@ export const PICKERS: Record<
     title: "Use SSH connection as remote agent…",
     placeholder: "Pick the SSH connection whose host the agent runs on…",
     things: "SSH connections",
+    aliases: ["Use as remote agent", "Set up agent on this host", "Agent from SSH connection"],
   },
 };
 
@@ -284,7 +293,9 @@ export const PICKER_COMMANDS = {
   "browse-files-on": "browse-files",
   "toggle-favorite": "favorite",
   "new-service": "new-service",
+  "move-tab-to-window": "move-tab",
   "move-all-tabs-to-window": "move-all-tabs",
+  "agent-from-ssh": "agent-from-ssh",
 } as const satisfies Record<string, Exclude<PaletteMode, "root">>;
 
 /** The action id of one of the palette's own picker commands. */
@@ -298,7 +309,7 @@ export interface PaletteSection {
 }
 
 /** Said when a command has no reason of its own. */
-const GENERIC_UNAVAILABLE = "Not available here";
+export const GENERIC_UNAVAILABLE = "Not available here";
 
 /** Whether an entry is shown but inert in the current context. */
 export function isDisabled(entry: PaletteEntry): boolean {

@@ -91,6 +91,7 @@ import {
   FileBrowserPathBar,
   historyMouseButton,
   historyShortcut,
+  isFileUndoShortcut,
   isEditPathShortcut,
   type FileBrowserPathBarHandle,
   type NavHistoryDirection,
@@ -170,7 +171,8 @@ import {
   SessionLinkLine,
   sessionLinkChangesUnavailable,
 } from "@/components/SessionLink/sessionLinkNotice";
-import { normalizeDirPath, parentDir } from "@/utils/paths";
+import { joinPath, normalizeDirPath, parentDir } from "@/utils/paths";
+import { fileUndoPlace, offerRenameUndo, undoLastFileOp } from "@/utils/fileMoveUndo";
 import { hasBinaryExtension } from "@/utils/fileTextProbe";
 import { showFileInFolder } from "@/utils/showFileInFolder";
 import {
@@ -234,9 +236,19 @@ interface FileRowProps {
 }
 
 /**
+ * Rows of {@link FileMenuItems} a host can leave out (#9598): the transfer
+ * view's panes drop the ones that act through the sidebar browser (its
+ * clipboard, its Move to / Copy to dialogs, its download flow, its terminal).
+ */
+export type FileMenuOmittable = "download" | "clipboard" | "moveTo" | "copyTo" | "openTerminalHere";
+
+/**
  * Shared menu items for file/directory actions.
  * Renders identically in both the DropdownMenu (kebab) and ContextMenu (right-click)
- * by accepting the Radix Item/Separator components as props.
+ * by accepting the Radix Item/Separator components as props. The sidebar File
+ * browser and the transfer view's panes both render it (#9598), so the two
+ * row menus cannot drift apart; a pane adds its own rows with `leading` and
+ * `trailing` and leaves out the sidebar-only ones with `omit`.
  */
 export function FileMenuItems({
   entry,
@@ -251,6 +263,11 @@ export function FileMenuItems({
   onShareVia,
   testIdPrefix,
   local = false,
+  leading,
+  trailing,
+  omit = [],
+  count = 1,
+  renameDisabledReason = null,
 }: {
   entry: FileEntry;
   vscodeAvailable: boolean;
@@ -269,7 +286,18 @@ export function FileMenuItems({
   /** Only provided in local mode for directory entries. */
   onShareVia?: (path: string, protocol: "http" | "ftp" | "tftp") => void;
   testIdPrefix: string;
+  /** The host's own rows, first in the menu (a pane's "Copy to <other pane>"). */
+  leading?: React.ReactNode;
+  /** The host's own rows, last in the menu (a pane's "New folder"). */
+  trailing?: React.ReactNode;
+  /** Rows this host leaves out (#9598). */
+  omit?: readonly FileMenuOmittable[];
+  /** How many items Delete removes (the selection the row is in); 1 by default. */
+  count?: number;
+  /** Why Rename is off besides a blocked change, e.g. a multi-item selection. */
+  renameDisabledReason?: string | null;
 }) {
+  const shown = (row: FileMenuOmittable) => !omit.includes(row);
   // While the session's agent reconnects, the actions it refuses are disabled
   // and the menu's first line says why (#7346).
   const changesBlocked = useAgentChangesBlocked();
@@ -291,6 +319,7 @@ export function FileMenuItems({
     <>
       <AgentReconnectingMenuNote blocked={changesBlocked} />
       <UndecodableNameMenuNote entry={entry} />
+      {leading}
       {entry.isDirectory && (
         <MenuItem
           disabledReason={offFor("open")}
@@ -327,7 +356,7 @@ export function FileMenuItems({
           <MenuSeparator />
         </>
       )}
-      {entry.isDirectory && onShareVia && (
+      {entry.isDirectory && (local || onShareVia) && (
         <>
           <ShowInFileManagerItem
             entry={entry}
@@ -344,10 +373,12 @@ export function FileMenuItems({
               <CodeXml size={ICON_SIZE.sm} /> Open folder in VS Code
             </MenuItem>
           )}
-          <MenuSeparator />
+          {/* No empty group before the clipboard's separator when a host
+              leaves out the rows between (#9598). */}
+          {(shown("openTerminalHere") || shown("download")) && <MenuSeparator />}
         </>
       )}
-      {entry.isDirectory && (
+      {entry.isDirectory && shown("openTerminalHere") && (
         <OpenTerminalHereMenuItem
           path={entry.path}
           disabledReason={offFor("openTerminalHere")}
@@ -357,13 +388,15 @@ export function FileMenuItems({
       {/* A file opens Save as; a folder asks for a target folder (#8801). A
           local entry is already on this computer, so it is saved as a copy,
           in the editor's words (#8933). */}
-      <MenuItem
-        disabledReason={offFor("download")}
-        onSelect={() => onContextAction(entry, "download")}
-        data-testid={`${testIdPrefix}-download`}
-      >
-        <Download size={ICON_SIZE.sm} /> {local ? "Save a copy…" : "Download…"}
-      </MenuItem>
+      {shown("download") && (
+        <MenuItem
+          disabledReason={offFor("download")}
+          onSelect={() => onContextAction(entry, "download")}
+          data-testid={`${testIdPrefix}-download`}
+        >
+          <Download size={ICON_SIZE.sm} /> {local ? "Save a copy…" : "Download…"}
+        </MenuItem>
+      )}
       {!entry.isDirectory && (
         <MenuItem
           disabledReason={offFor("edit")}
@@ -394,26 +427,30 @@ export function FileMenuItems({
         />
       )}
       <MenuSeparator />
-      <MenuItem
-        disabledReason={offFor("copy")}
-        onSelect={() => onContextAction(entry, "copy")}
-        shortcut={fileListShortcut("copy")}
-        data-testid={`${testIdPrefix}-copy`}
-      >
-        <Copy size={ICON_SIZE.sm} /> Copy
-      </MenuItem>
-      <MenuItem
-        disabledReason={offForChange("cut")}
-        onSelect={() => onContextAction(entry, "cut")}
-        shortcut={fileListShortcut("cut")}
-        data-testid={`${testIdPrefix}-cut`}
-      >
-        <Scissors size={ICON_SIZE.sm} /> Cut
-      </MenuItem>
+      {shown("clipboard") && (
+        <>
+          <MenuItem
+            disabledReason={offFor("copy")}
+            onSelect={() => onContextAction(entry, "copy")}
+            shortcut={fileListShortcut("copy")}
+            data-testid={`${testIdPrefix}-copy`}
+          >
+            <Copy size={ICON_SIZE.sm} /> Copy
+          </MenuItem>
+          <MenuItem
+            disabledReason={offForChange("cut")}
+            onSelect={() => onContextAction(entry, "cut")}
+            shortcut={fileListShortcut("cut")}
+            data-testid={`${testIdPrefix}-cut`}
+          >
+            <Scissors size={ICON_SIZE.sm} /> Cut
+          </MenuItem>
+        </>
+      )}
       {/* Paste shows only when there is something to paste (#8933), as a
           context menu hides what it cannot do: the menu stays short enough
           to show Delete at 800x600. */}
-      {hasClipboard && (
+      {shown("clipboard") && hasClipboard && (
         <MenuItem
           disabledReason={changesReason}
           onSelect={onPaste}
@@ -423,20 +460,24 @@ export function FileMenuItems({
           <ClipboardPaste size={ICON_SIZE.sm} /> Paste
         </MenuItem>
       )}
-      <MenuItem
-        disabledReason={offForChange("moveTo")}
-        onSelect={() => onContextAction(entry, "moveTo")}
-        data-testid={`${testIdPrefix}-move-to`}
-      >
-        <FolderInput size={ICON_SIZE.sm} /> Move to…
-      </MenuItem>
-      <MenuItem
-        disabledReason={offForChange("copyTo")}
-        onSelect={() => onContextAction(entry, "copyTo")}
-        data-testid={`${testIdPrefix}-copy-to`}
-      >
-        <MEANING_ICONS.duplicate size={ICON_SIZE.sm} /> Copy to…
-      </MenuItem>
+      {shown("moveTo") && (
+        <MenuItem
+          disabledReason={offForChange("moveTo")}
+          onSelect={() => onContextAction(entry, "moveTo")}
+          data-testid={`${testIdPrefix}-move-to`}
+        >
+          <FolderInput size={ICON_SIZE.sm} /> Move to…
+        </MenuItem>
+      )}
+      {shown("copyTo") && (
+        <MenuItem
+          disabledReason={offForChange("copyTo")}
+          onSelect={() => onContextAction(entry, "copyTo")}
+          data-testid={`${testIdPrefix}-copy-to`}
+        >
+          <MEANING_ICONS.duplicate size={ICON_SIZE.sm} /> Copy to…
+        </MenuItem>
+      )}
       {/* Copy name and Copy path share one row (#8933), so the menu fits the
           minimum window with Delete in view; the transfer panes draw the
           same row (#8998). */}
@@ -448,7 +489,7 @@ export function FileMenuItems({
       />
       <MenuSeparator />
       <MenuItem
-        disabledReason={offForChange("rename")}
+        disabledReason={offForChange("rename") ?? renameDisabledReason}
         onSelect={() => runAfterMenuClose(() => onContextAction(entry, "rename"))}
         shortcut={localKeyShortcut("fileList", "rename")}
         data-testid={`${testIdPrefix}-rename`}
@@ -496,12 +537,13 @@ export function FileMenuItems({
       )}
       <DeleteMenuItems
         local={local}
-        count={1}
+        count={count}
         disabledReason={offForChange("delete")}
         onDelete={() => onContextAction(entry, "delete")}
         onDeletePermanently={() => onContextAction(entry, "deletePermanently")}
         testIdPrefix={testIdPrefix}
       />
+      {trailing}
     </>
   );
 }
@@ -1428,6 +1470,13 @@ export function FileBrowser() {
     [goBack, goForward, resetNavState]
   );
 
+  const sessionFileBrowserId = useAppStore((s) => s.sessionFileBrowserId);
+  // Where a move or rename here runs, for its Undo (#9600).
+  const undoPlace = useMemo(
+    () => fileUndoPlace(mode, sessionFileBrowserId),
+    [mode, sessionFileBrowserId]
+  );
+
   const handleBrowserKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
       const step = historyShortcut(e);
@@ -1436,9 +1485,14 @@ export function FileBrowser() {
         handleHistoryStep(step);
         return;
       }
+      // Cmd/Ctrl+Z undoes the last move or rename here (#9600).
+      if (isFileUndoShortcut(e)) {
+        if (undoPlace && undoLastFileOp(undoPlace)) e.preventDefault();
+        return;
+      }
       handleEditPathShortcut(e);
     },
-    [handleHistoryStep, handleEditPathShortcut]
+    [handleHistoryStep, handleEditPathShortcut, undoPlace]
   );
 
   const handleBrowserMouseUp = useCallback(
@@ -1462,7 +1516,6 @@ export function FileBrowser() {
     setSort((prev) => nextFileSort(prev, key));
   }, []);
 
-  const sessionFileBrowserId = useAppStore((s) => s.sessionFileBrowserId);
   const bookmarkScope = useFileBookmarkScope(mode, sessionFileBrowserId);
   const ownerTab = useFileBrowserOwnerTab(mode, sessionFileBrowserId);
   const openTerminalHere = useOpenTerminalHere();
@@ -1785,18 +1838,28 @@ export function FileBrowser() {
 
   // A rename the inline field confirmed; the list puts focus back on the row.
   const handleRenameSubmit = useCallback(
-    (entry: FileEntry, newName: string) =>
+    (entry: FileEntry, newName: string) => {
+      // A confirmed Replace cannot be put back; a plain rename can (#9600).
+      let replaced = false;
       // Same exists-check and "Rename and Replace?" prompt as a move (#5157).
-      requestWrite({
+      return requestWrite({
         verb: "Rename",
         destDir: parentDir(entry.path),
         name: newName,
         isDirectory: entry.isDirectory,
-        run: (name, overwrite) =>
-          renameEntry(entry.path, name, { overwrite, source: entryAddress(entry) }),
+        run: (name, overwrite) => {
+          replaced = overwrite;
+          return renameEntry(entry.path, name, { overwrite, source: entryAddress(entry) });
+        },
+        onDone: (name) => {
+          if (replaced || !undoPlace) return;
+          const step = { from: entryAddress(entry), to: joinPath(parentDir(entry.path), name) };
+          offerRenameUndo(undoPlace, step, refresh);
+        },
         onError: (err) => showFileOpFailure("rename", entry.name, err),
-      }),
-    [renameEntry, requestWrite, showFileOpFailure]
+      });
+    },
+    [renameEntry, requestWrite, showFileOpFailure, undoPlace, refresh]
   );
 
   const handleApplyPermissions = useCallback(

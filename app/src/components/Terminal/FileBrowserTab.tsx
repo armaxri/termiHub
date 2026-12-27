@@ -43,6 +43,9 @@ import type { RefusedHostKey } from "@/types/generated/RefusedHostKey";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./FileBrowserTab.css";
 import { connectionStateHeading, connectionVerb } from "@/utils/connectionStateCopy";
+import type { FileBrowserTabState } from "@/types/terminal";
+import { FileBrowserEndedScreen } from "./FileBrowserEndedScreen";
+import { useFileBrowserPaneSession } from "./useFileBrowserPaneSession";
 import { clock, type TimerHandle } from "@/utils/clock";
 
 interface FileBrowserTabProps {
@@ -81,9 +84,15 @@ interface ConnectAttempt {
  * (e.g. pre-minted during credential validation) is adopted rather than
  * re-created, and the owned session is closed on unmount with a short deferral
  * so React StrictMode's mount→unmount→mount does not tear down a live session.
+ *
+ * Like a remote desktop's pane (#9542), it reports its state to the store
+ * (`fileBrowserTabStates`), so the tab session rules cover it (#9550): its
+ * tab mark, the close confirms, and the tab menus' Disconnect and Reconnect,
+ * which reach the pane through `paneSessionControls`. Disconnect closes the
+ * session and rests on a "Session ended" screen offering Reconnect.
  */
 export function FileBrowserTab({ tabId, isVisible }: FileBrowserTabProps) {
-  const [phase, setPhase] = useState<"connecting" | "connected" | "failed">("connecting");
+  const [phase, setPhase] = useState<FileBrowserTabState>("connecting");
   const [failure, setFailure] = useState<ConnectFailure | null>(null);
   // Bumped by the retry button to re-run the connect effect.
   const [retryNonce, setRetryNonce] = useState(0);
@@ -242,6 +251,26 @@ export function FileBrowserTab({ tabId, isVisible }: FileBrowserTabProps) {
     setRetryNonce((n) => n + 1);
   }, []);
 
+  // The tab menus' Disconnect (#9550): close the session and keep the tab,
+  // resting on "Session ended"; while the connect runs it is the Abort.
+  const handleDisconnect = useCallback(() => {
+    if (attemptRef.current) {
+      handleAbort();
+      return;
+    }
+    const sid = sessionIdRef.current;
+    if (!sid) return;
+    sessionIdRef.current = null;
+    fireAndForget(closeTerminal(sid), `close file-browser session ${sid} on disconnect`);
+    setTabSessionId(tabId, null);
+    setFailure(null);
+    setPhase("ended");
+    frontendLog("file_browser_tab", `session ${sid} disconnected for tab ${tabId}`);
+  }, [handleAbort, setTabSessionId, tabId]);
+
+  // The session rules and the tab menus reach this pane (#9550).
+  useFileBrowserPaneSession(tabId, phase, handleDisconnect, handleRetry);
+
   const handleClose = useCallback(() => closeTabById(tabId), [tabId]);
 
   const failureKind = failure?.kind ?? "other";
@@ -329,6 +358,18 @@ export function FileBrowserTab({ tabId, isVisible }: FileBrowserTabProps) {
             </>
           }
           data-testid="file-browser-tab-connected"
+        />
+      )}
+
+      {phase === "ended" && (
+        <FileBrowserEndedScreen
+          target={target}
+          typeLabel={typeLabel}
+          typeIcon={typeIcon}
+          startedAt={startedAt}
+          isVisible={isVisible}
+          onReconnect={handleRetry}
+          onClose={handleClose}
         />
       )}
 

@@ -825,10 +825,14 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
         // Look for an existing connection-editor tab for this connection. A new
         // connection's editor is the same one only when it started from the same
         // prefill (#6685), so a palette host never lands in a blank draft.
+        // An agent-definition editor also stores the agent's id as its
+        // `connectionId`, but it is a different kind of editor: skip it, so
+        // "Edit agent" opens the agent's own editor (#9617).
         for (const leaf of allLeaves) {
           const existing = leaf.tabs.find(
             (t) =>
               t.contentType === "connection-editor" &&
+              t.connectionEditorMeta?.agentDefinitionId == null &&
               t.connectionEditorMeta?.connectionId === connectionId &&
               JSON.stringify(t.connectionEditorMeta.prefill ?? null) === prefillKey
           );

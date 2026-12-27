@@ -25,8 +25,10 @@
  */
 
 import type { CommandActivity } from "@/services/commandMarks";
-import type { TabSessionLiveness } from "@/utils/tabLiveSession";
 import { quoteName } from "@/utils/joinWords";
+import { paneSessionCloseOutcome } from "@/utils/paneSessionCloseCopy";
+import { withPaneTransfer } from "@/utils/paneSessionTransfer";
+import { paneSessionKind, type TabSessionLiveness } from "@/utils/tabLiveSession";
 import type { TerminalTab } from "@/types/terminal";
 import type {
   QuitWindowLosses,
@@ -180,6 +182,7 @@ export function classifyWindowCloseSessions(
           sessionId: tab.sessionId,
           outcome: "terminate",
           ...(activityOf ? { activity: sessionActivity(activityOf(tab.id)) } : {}),
+          ...withPaneTransfer(tab),
         },
       ];
     }
@@ -267,11 +270,15 @@ export const KEEPS_IN_BACKGROUND = "Keeps in background";
 /**
  * A session row's outcome when the user closes (#6889): `Ends — running
  * "make"`, `Ends — idle prompt`, `Ends`, or `Keeps in background` for a
- * persistent session that detaches. A connection still starting has its own
- * label in the dialog.
+ * persistent session that detaches. A remote desktop or a file browser only
+ * disconnects, and its row says so (#9542, #9550), naming an upload the
+ * close stops (#9557). A connection still
+ * starting has its own label in the dialog.
  */
 export function windowCloseRowOutcome(session: WindowCloseSessionRow): string {
   if (session.outcome === "detach") return KEEPS_IN_BACKGROUND;
+  const pane = paneSessionKind(session.contentType);
+  if (pane) return paneSessionCloseOutcome(pane, session.paneTransfer);
   if (session.activity?.state === "idle") return "Ends — idle prompt";
   const activity = windowCloseActivityLabel(session);
   return activity ? `Ends — ${activity}` : "Ends";

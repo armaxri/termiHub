@@ -2,7 +2,8 @@
 
 A focused terminal keeps Tab, Escape, the arrows and bare F6 for its program,
 so the only keyboard way out is the "also from terminal" region keys (Cmd+F6
-on macOS, Ctrl+F6 elsewhere). Two things say so:
+or Cmd+Esc on macOS, Ctrl+F6 elsewhere). Two things say so, on macOS naming
+Cmd+Esc, which needs no fn on a Mac keyboard (#9439):
 
 - the terminal's hidden input is described (``aria-describedby``) by a sentence
   naming both keys, read from the effective binding, so a rebound key is the
@@ -35,21 +36,25 @@ from termihub_harness.product_run.keyboard_shortcuts import CHORD_WINDOW_S
 pytestmark = [pytest.mark.integration, pytest.mark.category("terminal")]
 
 MAC = sys.platform == "darwin"
-#: The primary modifier the default leave keys use on this platform.
-MOD = "Cmd" if MAC else "Ctrl"
 NEXT_ACTION = "focus-next-region-anywhere"
 HINT = "terminal-leave-hint"
 #: The chip leaves by itself after this long (``TERMINAL_LEAVE_HINT_MS``).
 HINT_LIFETIME_S = 8.0
+#: The key the chip and the description name. On macOS F-keys take fn on a
+#: Mac keyboard, so they name the fn-free alternates Cmd+Esc / Shift+Cmd+Esc
+#: (#9439), in Apple's modifier order (#9144); elsewhere Ctrl+F6 / Ctrl+Shift+F6.
+LEAVE_NEXT = "Cmd+Esc" if MAC else "Ctrl+F6"
+LEAVE_PREV = "Shift+Cmd+Esc" if MAC else "Ctrl+Shift+F6"
 #: The rebinding the description must pick up; terminal-safe (has modifiers).
 REBOUND_KEY = ("j", {"ctrl": True, "alt": True})
-REBOUND_LABEL = "Ctrl+Alt+J"  # unbound: the chord this test records
+#: The chord this test records (unbound), as macOS names Alt (#9144).
+REBOUND_LABEL = "Ctrl+Option+J" if MAC else "Ctrl+Alt+J"
 #: Bare F6 presses allowed to cycle from the activity bar into the terminal.
 MAX_REGION_STEPS = 8
 
 
 def default_description() -> str:
-    return f"Press {MOD}+F6 to move to the next area, {MOD}+Shift+F6 to go back."
+    return f"Press {LEAVE_NEXT} to move to the next area, {LEAVE_PREV} to go back."
 
 
 class TestTerminalLeaveKeys(SettingsUi, TerminalUi, TabsUi, SystemTest):
@@ -83,7 +88,11 @@ class TestTerminalLeaveKeys(SettingsUi, TerminalUi, TabsUi, SystemTest):
         )
 
     def _press_leave_key(self) -> None:
-        """Press the default "next region (also from terminal)" key."""
+        """Press the default "next region (also from terminal)" key.
+
+        The primary Cmd+F6 / Ctrl+F6; on macOS the chip names its Cmd+Esc
+        alternate, which does the same (#9439).
+        """
         self.driver.press_key("F6", meta=MAC, ctrl=not MAC)
 
     def _hint_text(self) -> Optional[str]:
@@ -102,7 +111,7 @@ class TestTerminalLeaveKeys(SettingsUi, TerminalUi, TabsUi, SystemTest):
             self._hint_text, timeout=HINT_LIFETIME_S / 2, what="the first-focus chip"
         )
         shown_at = time.monotonic()
-        assert text == f"{MOD}+F6 leaves the terminal"
+        assert text == f"{LEAVE_NEXT} leaves the terminal"
 
         # Leaving the terminal (with the key the chip names) takes it down at
         # once, well before its own timer would.
@@ -155,7 +164,7 @@ class TestTerminalLeaveKeys(SettingsUi, TerminalUi, TabsUi, SystemTest):
             # Back to the terminal: the description names the new key.
             self.switch_to_tab(tab)
             self.driver.terminal_key("Shift", tab_id=tab)
-            expected = f"Press {REBOUND_LABEL} to move to the next area, {MOD}+Shift+F6 to go back."
+            expected = f"Press {REBOUND_LABEL} to move to the next area, {LEAVE_PREV} to go back."
             self.wait(
                 lambda: self._input(tab).get("description") == expected,
                 what="the description to name the rebound key",

@@ -329,7 +329,9 @@ function helperFields(source, name) {
  *
  * Entries are object literals (`{ action: "x", macDefault: {...} }`), calls to a
  * helper whose first argument is the action (`unboundCommand("x", ...)`, #9478),
- * or spreads of another array in the same file (`...APP_COMMAND_BINDINGS`).
+ * object literals that spread such a call and add or override fields
+ * (`{ ...unboundCommand("x", ...), formerLabels: [...] }`, #9476), or spreads of
+ * another array in the same file (`...APP_COMMAND_BINDINGS`).
  *
  * @param {string} source - app/src/services/keybindings.ts.
  * @returns {Map<string, { macDefault, winLinuxDefault, macAlternates, winLinuxAlternates }>}
@@ -339,11 +341,29 @@ export function parseBindings(source) {
   // `action:` is a string literal or a constant (`RELEASE_CHORD_ACTION`).
   const constant = (name) =>
     source.match(new RegExp(`const ${name}\\s*=\\s*"([^"]+)"`))?.[1] ?? name;
+  // An object literal entry. A spread helper call (`...unboundCommand("x", ...)`)
+  // supplies the action and the helper's fields; explicit fields written after
+  // the spread override them, as they do in JavaScript.
+  const objectBinding = (chunk) => {
+    const spread = chunk.match(/\.\.\.(\w+)\(\s*"([^"]+)"/);
+    const base = spread ? helperFields(source, spread[1]) : undefined;
+    const a = chunk.match(/\baction:\s*(?:"([^"]+)"|(\w+))/);
+    const action = a ? (a[1] ?? constant(a[2])) : spread?.[2];
+    if (action === undefined) return undefined;
+    const fields = Object.fromEntries(
+      BINDING_FIELDS.map((f) => {
+        const at = chunk.search(new RegExp(`\\b${f}:`));
+        const explicit = at !== -1 && (!spread || at > spread.index);
+        return [f, explicit || !base ? parseField(chunk, f) : base[f]];
+      })
+    );
+    return { action, fields };
+  };
   const visit = (name, seen) => {
     const body = arrayBody(source, name);
     if (body === undefined || seen.has(name)) return;
     seen.add(name);
-    const entry = /\{\s*action:\s*["\w]|\.\.\.\w+|\b\w+\(\s*"/g;
+    const entry = /\{\s*(?:action:\s*["\w]|\.\.\.)|\.\.\.\w+|\b\w+\(\s*"/g;
     for (let m = entry.exec(body); m; m = entry.exec(body)) {
       if (m[0].startsWith("...")) {
         visit(m[0].slice(3), seen);
@@ -351,12 +371,9 @@ export function parseBindings(source) {
       }
       if (m[0].startsWith("{")) {
         const chunk = balanced(body, m.index);
-        const a = chunk.match(/action:\s*(?:"([^"]+)"|(\w+))/);
-        bindings.set(
-          a[1] ?? constant(a[2]),
-          Object.fromEntries(BINDING_FIELDS.map((f) => [f, parseField(chunk, f)]))
-        );
         entry.lastIndex = m.index + chunk.length;
+        const binding = objectBinding(chunk);
+        if (binding) bindings.set(binding.action, binding.fields);
         continue;
       }
       // A helper call: `unboundCommand("action", ...)`.

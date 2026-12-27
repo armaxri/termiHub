@@ -280,6 +280,12 @@ export interface WindowCloseSessionRow {
    * Absent for a session that detaches and for a connection still starting.
    */
   activity?: WindowCloseSessionActivity;
+  /**
+   * The upload or download running through a remote desktop's or file
+   * browser's file route, which the close stops (#9557): `uploading “x.zip”
+   * (40%)` (`paneSessionTransferPhrase`). Absent when none runs.
+   */
+  paneTransfer?: string;
 }
 
 /** What runs in a session a window close would end (#6805). */

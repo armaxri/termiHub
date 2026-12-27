@@ -51,6 +51,9 @@ pub enum SessionBackend {
         connection: Arc<dyn ConnectionType>,
         /// Handle for the background output-forwarding task.
         output_task: Option<tokio::task::JoinHandle<()>>,
+        /// Relays the backend's auto-login report to the desktop (#9622);
+        /// `None` for a backend without auto-login.
+        auto_login_task: Option<tokio::task::JoinHandle<()>>,
         /// Cleared by the output-forwarder when the connection's output channel
         /// closes (the backend process exited / hit EOF on its own), so the
         /// manager can settle the session to [`SessionStatus::Exited`] (#2369).

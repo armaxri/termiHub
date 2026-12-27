@@ -19,6 +19,9 @@ export const LEAVE_WORKSPACE_ALIASES: readonly string[] = [
   "Stop using workspace settings",
 ];
 
+/** Why "Leave workspace" is not offered (#9653): no workspace is active. */
+export const LEAVE_WORKSPACE_UNAVAILABLE = "You're not in a workspace";
+
 /** "Leave workspace: <name>" while a workspace is active, else nothing. */
 export function workspaceCommands(): AppCommand[] {
   const name = getActiveWorkspace()?.name ?? useAppStore.getState().activeWorkspaceName;

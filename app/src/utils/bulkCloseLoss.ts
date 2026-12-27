@@ -14,6 +14,7 @@ import {
   livenessEndsSession,
   tabSessionActivity,
   tabSessionLiveness,
+  type LiveSessionMaps,
 } from "@/utils/tabLiveSession";
 import { settingsAskBeforeClose, type TabCloseTrigger } from "@/utils/closeConfirm";
 import type { ProbedActivity } from "@/utils/foregroundProbe";
@@ -21,6 +22,7 @@ import type { TerminalTab } from "@/types/terminal";
 import type { CloseLossRows, WindowCloseSessionRow } from "@/types/window";
 import type { CommandActivity } from "@/services/commandMarks";
 import { sessionActivity } from "@/utils/windowClose";
+import { withPaneTransfer } from "@/utils/paneSessionTransfer";
 import { currentWorkflowRunView } from "@/store/workflowRunBridge";
 import { runningAutomationsOnTabs } from "@/utils/automationTabBadge";
 import type { MacroPlaybackState } from "@/store/appStore";
@@ -40,6 +42,10 @@ export interface BulkCloseAssessment {
 /** The store maps {@link assessTabsLoss} reads. */
 export interface BulkCloseMaps {
   terminalSpawnErrors: Record<string, string>;
+  /** Each remote desktop's state, so a live one counts (#9542); see `LiveSessionMaps`. */
+  remoteDesktopStates?: LiveSessionMaps["remoteDesktopStates"];
+  /** Each file browser's state, so a live one counts (#9550); see `LiveSessionMaps`. */
+  fileBrowserTabStates?: LiveSessionMaps["fileBrowserTabStates"];
   editorDirtyTabs: Readonly<Record<string, boolean>>;
   /** Whether another window took the session over (#9027); see `CloseSessionMaps`. */
   isSessionWindowEvicted?: (sessionId: string | null | undefined) => boolean;
@@ -73,6 +79,8 @@ export function assessTabsLoss(
   trigger: TabCloseTrigger,
   {
     terminalSpawnErrors,
+    remoteDesktopStates,
+    fileBrowserTabStates,
     editorDirtyTabs,
     isSessionWindowEvicted,
     startingConnects,
@@ -85,6 +93,8 @@ export function assessTabsLoss(
     // Region-only exited map (#2625), read synchronously in an imperative handler.
     terminalExitedTabs: effectiveExitedMap(sessions),
     terminalSpawnErrors,
+    remoteDesktopStates,
+    fileBrowserTabStates,
     // Connecting, reconnecting and taken-over tabs count by the one close
     // rule (#8643, #9027).
     sessions,
@@ -130,7 +140,7 @@ export function assessTabsLoss(
 
 /**
  * The loss list's row for a session a bulk close ends (#9148), with what runs
- * in it when known.
+ * in it when known and the upload it stops in a pane session (#9557).
  */
 export function endedSessionRow(
   tab: TerminalTab,
@@ -144,5 +154,6 @@ export function endedSessionRow(
     contentType: tab.contentType,
     outcome: "terminate",
     ...(activity ? { activity: sessionActivity(activity) } : {}),
+    ...withPaneTransfer(tab),
   };
 }

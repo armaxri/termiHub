@@ -80,6 +80,9 @@ CONNECT_TIMEOUT = 90.0
 #: Budget for a small upload to finish and its summary toast to appear.
 UPLOAD_TIMEOUT = 60.0
 
+#: How the route line names the carrier: the jump host, not "SSH tunnel" (#9160).
+ROUTE_CARRIER = "SFTP via jump host"
+
 FILES_BTN = "remote-desktop-files-btn"
 FILES_ROUTE = "remote-desktop-files-route"
 FILES_UPLOAD = "remote-desktop-files-upload"
@@ -171,7 +174,7 @@ class TestVncFileTransferOverSshTunnel(
             timeout=CONNECT_TIMEOUT,
             what="the Files popover route line",
         )
-        assert DEST_DIR in route and "SFTP via SSH tunnel" in route, route
+        assert DEST_DIR in route and ROUTE_CARRIER in route, route
 
         stem = f"vnc-ft-{uuid.uuid4().hex[:8]}"
         local = tmp_path / f"{stem}.txt"
@@ -212,7 +215,7 @@ class TestVncFileTransferOverSshTunnel(
                 lambda: self.driver.exists(BROWSE_ROUTE) and self.driver.get_text(BROWSE_ROUTE),
                 what="the File Browser's route line",
             )
-            assert SSH_HOST in route and "SFTP via SSH tunnel" in route, route
+            assert SSH_HOST in route and ROUTE_CARRIER in route, route
             self.wait_for_file_row(name)
 
             target = tmp_path / name

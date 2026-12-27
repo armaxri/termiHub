@@ -71,7 +71,7 @@ A connected serial tab has a serial section in the terminal **…** menu and in 
 
 | Action                      | What it does                                                                                                                         |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| **Send serial break**       | Holds the line in the BREAK condition for 300 ms. Use it for Linux Magic SysRq, Cisco/Juniper ROMMON and some bootloader interrupts. |
+| **Send break**              | Holds the line in the BREAK condition for 300 ms. Use it for Linux Magic SysRq, Cisco/Juniper ROMMON and some bootloader interrupts. |
 | **Assert DTR**              | Raises or drops DTR. The tick shows the level termiHub set; a newly opened port starts with DTR and RTS raised.                      |
 | **Assert RTS**              | Raises or drops RTS. Disabled while the connection uses hardware (RTS/CTS) flow control, because the flow control drives RTS then.   |
 | **Pulse DTR (reset board)** | Flips DTR for 100 ms and puts it back, which resets boards whose reset is wired to DTR (Arduino, many ESP32 boards).                 |

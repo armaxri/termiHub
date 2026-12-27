@@ -7,6 +7,8 @@ import {
   localShellDisplayName,
   SHELL_LABELS,
   shellDisplayName,
+  shellFieldText,
+  shellValueFromText,
 } from "./shellLabels";
 
 describe("shellLabels", () => {
@@ -134,5 +136,29 @@ describe("isShellKind (#9582)", () => {
     expect(isShellKind("/opt/bin/xonsh")).toBe(false);
     expect(isShellKind("xonsh")).toBe(false);
     expect(isShellKind("custom")).toBe(false);
+  });
+
+  it("shows a shell kind by its name in a picker's field, a path as typed (#9654)", () => {
+    expect(shellFieldText("gitbash")).toBe("Git Bash");
+    expect(shellFieldText("pwsh")).toBe("PowerShell 7");
+    expect(shellFieldText("wsl:Ubuntu")).toBe("WSL: Ubuntu");
+    expect(shellFieldText("/bin/zsh")).toBe("/bin/zsh");
+    expect(shellFieldText("Git Bas")).toBe("Git Bas");
+    expect(shellFieldText("")).toBe("");
+  });
+
+  it("stores the kind for a shell's name typed into a picker (#9654)", () => {
+    expect(shellValueFromText("Git Bash")).toBe("gitbash");
+    expect(shellValueFromText("git bash")).toBe("gitbash");
+    expect(shellValueFromText("PowerShell 7")).toBe("pwsh");
+    expect(shellValueFromText("PowerShell")).toBe("powershell");
+    expect(shellValueFromText("Command Prompt")).toBe("cmd");
+    expect(shellValueFromText("WSL: Ubuntu")).toBe("wsl:Ubuntu");
+    expect(shellValueFromText("zsh")).toBe("zsh");
+    expect(shellValueFromText("/opt/bin/xonsh")).toBe("/opt/bin/xonsh");
+    expect(shellValueFromText("Custom")).toBe("Custom");
+    for (const kind of ["zsh", "bash", "sh", "cmd", "powershell", "pwsh", "gitbash", "fish"]) {
+      expect(shellValueFromText(shellFieldText(kind))).toBe(kind);
+    }
   });
 });

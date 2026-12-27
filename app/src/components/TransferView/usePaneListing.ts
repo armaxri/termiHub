@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { fileUndoPlace, type FileUndoPlace } from "@/utils/fileMoveUndo";
 import { getHomeDir } from "@/services/api";
 import type { PaneSide } from "@/services/paneTransfer";
 import type { FileEntry } from "@/types/connection";
@@ -48,6 +49,8 @@ export interface PaneListing {
   forward: () => Promise<void>;
   /** File operations on this pane's side (row menu, folder drops, #6643). */
   ops: PaneFileOps;
+  /** Where this pane's renames run, for their Undo (#9600); `null` without a session. */
+  undoPlace?: FileUndoPlace | null;
 }
 
 /** True for `/`, a Windows drive root and a UNC share root (#6396). */
@@ -88,6 +91,10 @@ export function usePaneListing(
   const inFlight = useRef<Promise<void> | null>(null);
 
   const ops = useMemo(() => paneFileOps(side, sessionId), [side, sessionId]);
+  const undoPlace = useMemo(
+    () => fileUndoPlace(side === "local" ? "local" : "session", sessionId),
+    [side, sessionId]
+  );
 
   const [history, setHistory] = useState<NavHistory>(EMPTY_NAV_HISTORY);
   const historyRef = useRef<NavHistory>(EMPTY_NAV_HISTORY);
@@ -207,5 +214,6 @@ export function usePaneListing(
     back,
     forward,
     ops,
+    undoPlace,
   };
 }

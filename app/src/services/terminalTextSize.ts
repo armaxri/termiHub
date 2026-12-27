@@ -2,6 +2,12 @@ import { useAppStore } from "@/store/appStore";
 import { currentEffectiveSettings } from "@/services/workspaceSettings";
 import { DEFAULT_FONT_SIZE } from "@/components/Terminal/terminalDefaults";
 import { showUndoToast } from "@/utils/undoableDelete";
+import {
+  MAX_TERMINAL_TEXT_SIZE,
+  MIN_TERMINAL_TEXT_SIZE,
+  terminalTextSizeLimit,
+  type TerminalTextSizeLimit,
+} from "@/services/terminalTextSizeLimits";
 
 /**
  * Terminal text size shortcuts (#6754): Cmd/Ctrl + = / - / 0 step the focused
@@ -10,20 +16,13 @@ import { showUndoToast } from "@/utils/undoableDelete";
  * applies it and refits.
  */
 
-/** Smallest terminal text size, as in Settings ▸ Appearance ▸ Font size. */
-export const MIN_TERMINAL_TEXT_SIZE = 8;
-/** Largest terminal text size, as in Settings ▸ Appearance ▸ Font size. */
-export const MAX_TERMINAL_TEXT_SIZE = 32;
-
-/** Which end of the text size range a size sits at (#9460). */
-export type TerminalTextSizeLimit = "smallest" | "largest";
-
-/** The end of the range `size` sits at, or `null` inside it (#9460). */
-export function terminalTextSizeLimit(size: number): TerminalTextSizeLimit | null {
-  if (size >= MAX_TERMINAL_TEXT_SIZE) return "largest";
-  if (size <= MIN_TERMINAL_TEXT_SIZE) return "smallest";
-  return null;
-}
+export {
+  MAX_TERMINAL_TEXT_SIZE,
+  MIN_TERMINAL_TEXT_SIZE,
+  terminalTextSizeLimit,
+  terminalTextSizeStepOffReason,
+  type TerminalTextSizeLimit,
+} from "@/services/terminalTextSizeLimits";
 
 /**
  * The size a tab has without a shortcut override: its connection's font size,

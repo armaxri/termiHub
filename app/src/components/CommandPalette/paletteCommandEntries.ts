@@ -59,6 +59,8 @@ export interface PaletteCommandContext {
   canBrowseFiles: boolean;
   /** Some connection, saved here or on an agent, can be starred (#7230). */
   canToggleFavorite: boolean;
+  /** The active tab can move to another window (#9476). */
+  canMoveTab: boolean;
   /** This window holds a tab to move to another window (#8698). */
   canMoveAllTabs: boolean;
   /** The connection tree's multi-selection (#7231). */
@@ -90,7 +92,7 @@ function appCommandEntries(stateLabels: Readonly<Record<string, string>>): Palet
   }));
 }
 
-/** The commands only the palette offers: four sub-pickers and the bulk editor. */
+/** The commands only the palette offers: five sub-pickers and the bulk editor. */
 function paletteOnlyEntries(context: PaletteCommandContext): PaletteEntry[] {
   const { bulkSelection, openBulkEdit } = context;
   return [
@@ -135,6 +137,20 @@ function paletteOnlyEntries(context: PaletteCommandContext): PaletteEntry[] {
       icon: Plus,
       service: true,
       picker: "new-service",
+      run: () => {},
+    },
+    // "Move tab to window…" sends the active tab to a new or open window (#9476).
+    {
+      kind: "command",
+      key: "command:move-tab-to-window",
+      label: PICKERS["move-tab"].title,
+      // A key the user bound to it (#9478).
+      accelerator: getActionAccelerator("move-tab-to-window"),
+      available: context.canMoveTab,
+      unavailableReason: "This tab can't move to another window",
+      aliases: [...(PICKERS["move-tab"].aliases ?? [])],
+      icon: AppWindow,
+      picker: "move-tab",
       run: () => {},
     },
     // "Move all tabs to window…" merges this window into another (#8698).

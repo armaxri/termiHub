@@ -27,9 +27,13 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { actionMenuEntry } from "@/services/actionLabel";
 import { commandIcon } from "@/services/commandIcons";
-import type { TerminalTextSizeLimit } from "@/services/terminalTextSize";
+import {
+  terminalTextSizeStepOffReason,
+  type TerminalTextSizeLimit,
+} from "@/services/terminalTextSizeLimits";
 import type { TerminalTab } from "@/types/terminal";
 import type { TabStatus } from "@/utils/tabStatus";
+import { paneSessionKind } from "@/utils/tabLiveSession";
 import { endSessionMenuLabel, isLocalProcessTab, sessionEndActionLabel } from "./dropCopy";
 import {
   TabManagementClose,
@@ -70,13 +74,17 @@ export const START_NEW_SHELL_LABEL = "Start new shell";
  * The session action a terminal tab's menus offer, from its status mark: one
  * for an ended (`disconnected`, `exited`) or failed session, or an agent setup
  * tab whose setup was cancelled (#8282), none while it is live, connecting or
- * controlled elsewhere.
+ * controlled elsewhere. A remote desktop (#9542) or a file browser (#9550)
+ * that ended or failed offers Reconnect.
  */
 export function sessionMenuActionFor(
   tab: Pick<TerminalTab, "contentType" | "config">,
   status: TabStatus | undefined,
   sessionLost = false
 ): SessionMenuAction | null {
+  if (paneSessionKind(tab.contentType)) {
+    return status === "disconnected" || status === "failed" ? "reconnect" : null;
+  }
   if (tab.contentType !== "terminal") return null;
   if (sessionLost) return "new-shell";
   if (
@@ -169,6 +177,11 @@ export interface TerminalTabMenuInput extends Pick<
   onClose?: () => void;
   /** The tab's connection, for the wording of End session / Disconnect. */
   config: TerminalTab["config"];
+  /**
+   * A tab whose pane owns its session, a remote desktop (#9542) or a file
+   * browser (#9550): its session is disconnected, never ended.
+   */
+  paneSession?: boolean;
   /** What the menus offer for an ended or failed session; `null` while it is live. */
   sessionAction: SessionMenuAction | null;
   /** Run {@link sessionAction}. */
@@ -348,9 +361,10 @@ export function terminalTabMenuItems(input: TerminalTabMenuInput): TabMenuEntry[
     entries.push({
       kind: "item",
       testId: "tab-context-disconnect",
-      label: endSessionMenuLabel(input.config),
+      label: input.paneSession ? t("drop.menu.disconnect") : endSessionMenuLabel(input.config),
       // A local shell is ended, not disconnected (#7077).
-      icon: isLocalProcessTab(input.config) ? StopIcon : MEANING_ICONS.disconnect,
+      icon:
+        !input.paneSession && isLocalProcessTab(input.config) ? StopIcon : MEANING_ICONS.disconnect,
       onSelect: input.onEndSession,
     });
   }
@@ -392,8 +406,11 @@ export function terminalTabMenuItems(input: TerminalTabMenuInput): TabMenuEntry[
     });
   }
 
+  // The strip's move items share the view group rather than a group of their
+  // own: Maximize panel and the moves both place the tab in the window, and
+  // with "Move to tab group" (#9418) the strip's menu still fits the minimum
+  // window whole. The in-terminal menu has no move items, so it is unchanged.
   if (input.moveSection) {
-    sep();
     entries.push({ kind: "node", key: "move", node: input.moveSection });
   }
 
@@ -510,17 +527,12 @@ function textSizeSubmenu(
   override: number | undefined,
   atLimit: { limit: TerminalTextSizeLimit; size: number } | undefined
 ): TabMenuEntry {
-  const limit = atLimit?.limit;
-  const size = atLimit?.size ?? 0;
+  // The palette's Bigger / Smaller text read the same reason (#9652).
+  const biggerOff = atLimit ? terminalTextSizeStepOffReason(1, atLimit.size) : null;
+  const smallerOff = atLimit ? terminalTextSizeStepOffReason(-1, atLimit.size) : null;
   const rows: { onSelect: (() => void) | undefined; offReason: string }[] = [
-    {
-      onSelect: limit === "largest" ? undefined : onIncrease,
-      offReason: tf("terminal.textSize.biggerOff", { size }),
-    },
-    {
-      onSelect: limit === "smallest" ? undefined : onDecrease,
-      offReason: tf("terminal.textSize.smallerOff", { size }),
-    },
+    { onSelect: biggerOff ? undefined : onIncrease, offReason: biggerOff ?? "" },
+    { onSelect: smallerOff ? undefined : onDecrease, offReason: smallerOff ?? "" },
     { onSelect: onReset, offReason: t("terminal.textSize.resetOff") },
   ];
   return {
