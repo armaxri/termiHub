@@ -67,6 +67,7 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 import { searchPlaceholder } from "@/utils/searchHighlight";
 import { flashSettingsAnchor, settingAnchor, settingAnchorProps } from "./settingsAnchors";
 import { useSettingsSave } from "./settingsSave";
+import { useSettingsSaveScope } from "./settingsSavedAck";
 
 /** The setting this page saves, named in a failed save's toast (#9431). */
 const SHORTCUTS_SETTING = "Keyboard shortcuts";
@@ -207,6 +208,7 @@ export function KeyboardSettings({
   // still list every platform for sharing.
   const [cheatSheetAllPlatforms, setCheatSheetAllPlatforms] = useState(false);
   const saveSettings = useSettingsSave();
+  const saveScope = useSettingsSaveScope();
   // Automation hotkeys count as taken keys too (#9142).
   const automations = useAppStore((s) => s.automations);
   // A focused terminal keeps the shell's keys while this is on (#8909).
@@ -541,8 +543,11 @@ export function KeyboardSettings({
   if (visibleFields && !visibleFields.has("keybindings")) {
     if (!hasVisibleKeyboardField(visibleFields)) return null;
     return (
-      <div className="settings-panel__category">
-        <SettingsSectionHeading>Keyboard shortcuts</SettingsSectionHeading>
+      <div {...saveScope.scopeProps} className="settings-panel__category">
+        <SettingsSectionHeading>
+          Keyboard shortcuts
+          {saveScope.mark}
+        </SettingsSectionHeading>
         <KeyboardBehaviourFields visibleFields={visibleFields} />
       </div>
     );
@@ -559,8 +564,11 @@ export function KeyboardSettings({
   })).filter((g) => g.bindings.length > 0 && isShortcutCategoryVisible(g.category, experimental));
 
   return (
-    <div className="settings-panel__category">
-      <SettingsSectionHeading>Keyboard shortcuts</SettingsSectionHeading>
+    <div {...saveScope.scopeProps} className="settings-panel__category">
+      <SettingsSectionHeading>
+        Keyboard shortcuts
+        {saveScope.mark}
+      </SettingsSectionHeading>
 
       <KeyboardBehaviourFields />
 

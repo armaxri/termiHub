@@ -21,6 +21,7 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 import { quoteName } from "@/utils/joinWords";
 import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
 import { useSettingsSave } from "./settingsSave";
+import { useSettingsSaveScope } from "./settingsSavedAck";
 
 /** The setting this page saves, named in a failed save's toast (#9431). */
 const CONFIRMATIONS_SETTING = "Imported workspace confirmations";
@@ -144,6 +145,7 @@ function rowLabel(row: ConfirmationRow): string {
 export function ImportedWorkspaceConfirmations() {
   const settings = useProjectedSettings();
   const saveSettings = useSettingsSave();
+  const saveScope = useSettingsSaveScope();
   const workspaces = useAppStore((s) => s.workspaces);
   const allowlist = useMemo(
     () => settings.workspaceImportAllowlist ?? [],
@@ -183,12 +185,16 @@ export function ImportedWorkspaceConfirmations() {
 
   return (
     <div
+      {...saveScope.scopeProps}
       {...settingAnchorProps(settingAnchor("workspaceImportConfirmations"))}
       className="settings-panel__section"
       data-testid="imported-confirmations"
     >
       <div className="settings-panel__section-header">
-        <SettingsSectionHeading>Imported workspace confirmations</SettingsSectionHeading>
+        <SettingsSectionHeading>
+          Imported workspace confirmations
+          {saveScope.mark}
+        </SettingsSectionHeading>
         {hasEntries && (
           <div className="settings-panel__section-actions">
             <ClearDataButton

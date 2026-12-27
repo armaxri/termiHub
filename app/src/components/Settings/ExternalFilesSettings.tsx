@@ -14,6 +14,7 @@ import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
 import { useSettingsSave } from "./settingsSave";
+import { useSettingsSaveScope } from "./settingsSavedAck";
 
 /** The setting this page saves, named in a failed save's toast (#9431). */
 const FILES_SETTING = "External connection files";
@@ -26,6 +27,7 @@ const FILES_SETTING = "External connection files";
 export function ExternalFilesSettings() {
   const settings = useProjectedSettings();
   const saveSettings = useSettingsSave();
+  const saveScope = useSettingsSaveScope();
   const reloadExternalConnections = useAppStore((s) => s.reloadExternalConnections);
   const [reloading, setReloading] = useState(false);
   // The reload spinner is static under reduced motion (#4039); the button text
@@ -142,11 +144,15 @@ export function ExternalFilesSettings() {
   return (
     <div className="settings-panel__category" data-testid="settings-external-files">
       <div
+        {...saveScope.scopeProps}
         {...settingAnchorProps(settingAnchor("externalConnectionFiles"))}
         className="settings-panel__section"
       >
         <div className="settings-panel__section-header">
-          <SettingsSectionHeading>External connection files</SettingsSectionHeading>
+          <SettingsSectionHeading>
+            External connection files
+            {saveScope.mark}
+          </SettingsSectionHeading>
           <div className="settings-panel__section-actions">
             <Tooltip content={reloadUnavailable ?? "Reload all external files"} side="bottom">
               <Button

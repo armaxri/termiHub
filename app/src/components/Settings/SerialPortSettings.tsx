@@ -11,6 +11,7 @@ import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
 import { useSettingsSave } from "./settingsSave";
+import { useSettingsSaveScope } from "./settingsSavedAck";
 
 /** The setting this page saves, named in a failed save's toast (#9431). */
 const PREFIXES_SETTING = "Serial port scan prefixes";
@@ -38,6 +39,7 @@ export function SerialPortSettings({
 }: SerialPortSettingsProps) {
   const settings = useProjectedSettings();
   const saveSettings = useSettingsSave();
+  const saveScope = useSettingsSaveScope();
   const [newPrefix, setNewPrefix] = useState("");
   const [addError, setAddError] = useState("");
   const [expanded, setExpanded] = useState(false);
@@ -121,12 +123,16 @@ export function SerialPortSettings({
 
   return (
     <div
+      {...saveScope.scopeProps}
       {...settingAnchorProps(settingAnchor("serialPortScanPrefixes"))}
       className="settings-panel__section"
       data-testid="settings-serial-port-prefixes"
     >
       <div className="settings-panel__section-header">
-        <SettingsSectionHeading>Serial port scan prefixes</SettingsSectionHeading>
+        <SettingsSectionHeading>
+          Serial port scan prefixes
+          {saveScope.mark}
+        </SettingsSectionHeading>
         {/* The count only means something where the scan runs (#5844). */}
         {isLinux && (
           <span

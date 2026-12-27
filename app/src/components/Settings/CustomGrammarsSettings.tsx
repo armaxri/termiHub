@@ -13,6 +13,7 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 import { quoteName } from "@/utils/joinWords";
 import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
 import { useSettingsSave } from "./settingsSave";
+import { useSettingsSaveScope } from "./settingsSavedAck";
 
 /** The setting this page saves, named in a failed save's toast (#9431). */
 const GRAMMARS_SETTING = "Custom language grammars";
@@ -53,6 +54,7 @@ interface ImportDraft {
 export function CustomGrammarsSettings({ visibleFields }: CustomGrammarsSettingsProps) {
   const settings = useProjectedSettings();
   const saveSettings = useSettingsSave();
+  const saveScope = useSettingsSaveScope();
 
   const [draft, setDraft] = useState<ImportDraft | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
@@ -173,10 +175,17 @@ export function CustomGrammarsSettings({ visibleFields }: CustomGrammarsSettings
   );
 
   return (
-    <div className="settings-panel__category" data-testid="custom-grammars-settings">
+    <div
+      {...saveScope.scopeProps}
+      className="settings-panel__category"
+      data-testid="custom-grammars-settings"
+    >
       {show("customLanguageGrammars") && (
         <>
-          <SettingsSectionHeading>Custom language grammars</SettingsSectionHeading>
+          <SettingsSectionHeading>
+            Custom language grammars
+            {saveScope.mark}
+          </SettingsSectionHeading>
 
           <div
             {...settingAnchorProps(settingAnchor("customLanguageGrammars"))}

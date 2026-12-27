@@ -15,6 +15,7 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 import { noResultsLabel, searchPlaceholder } from "@/utils/searchHighlight";
 import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
 import { useSettingsSave } from "./settingsSave";
+import { useSettingsSaveScope } from "./settingsSavedAck";
 
 /** The setting this page saves, named in a failed save's toast (#9431). */
 const PACKAGES_SETTING = "Language packages";
@@ -56,6 +57,7 @@ export function resetPendingLanguagePackageUninstalls(): void {
 export function LanguagePackagesSettings({ visibleFields }: LanguagePackagesSettingsProps) {
   const settings = useProjectedSettings();
   const saveSettings = useSettingsSave();
+  const saveScope = useSettingsSaveScope();
 
   const [pendingUninstall, setPendingUninstall] = useState<ReadonlySet<string>>(
     () => new Set(pendingUninstallIds)
@@ -111,10 +113,17 @@ export function LanguagePackagesSettings({ visibleFields }: LanguagePackagesSett
   );
 
   return (
-    <div className="settings-panel__category" data-testid="language-packages-settings">
+    <div
+      {...saveScope.scopeProps}
+      className="settings-panel__category"
+      data-testid="language-packages-settings"
+    >
       {show("installedLanguagePackages") && (
         <>
-          <SettingsSectionHeading>Language packages</SettingsSectionHeading>
+          <SettingsSectionHeading>
+            Language packages
+            {saveScope.mark}
+          </SettingsSectionHeading>
 
           {/* Installed packages */}
           <div

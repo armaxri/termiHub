@@ -26,6 +26,7 @@ import { quoteName } from "@/utils/joinWords";
 import { noResultsLabel, searchPlaceholder } from "@/utils/searchHighlight";
 import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
 import { useSettingsSave } from "./settingsSave";
+import { useSettingsSaveScope } from "./settingsSavedAck";
 
 /** The setting this page saves, named in a failed save's toast (#9431). */
 const MAPPINGS_SETTING = "Custom file type mappings";
@@ -86,6 +87,7 @@ interface FileTypeSettingsProps {
 export function FileTypeSettings({ visibleFields }: FileTypeSettingsProps) {
   const settings = useProjectedSettings();
   const saveSettings = useSettingsSave();
+  const saveScope = useSettingsSaveScope();
 
   const userMappings = useMemo(
     () => settings.fileLanguageMappings ?? {},
@@ -180,11 +182,15 @@ export function FileTypeSettings({ visibleFields }: FileTypeSettingsProps) {
               (#6561). */}
           {/* User overrides section */}
           <div
+            {...saveScope.scopeProps}
             {...settingAnchorProps(settingAnchor("fileLanguageMappings"))}
             className="settings-panel__section"
           >
             <div className="settings-panel__section-header">
-              <SettingsSectionHeading>Custom file type mappings</SettingsSectionHeading>
+              <SettingsSectionHeading>
+                Custom file type mappings
+                {saveScope.mark}
+              </SettingsSectionHeading>
               {userEntries.length > 0 && (
                 <div className="settings-panel__section-actions">
                   <Button

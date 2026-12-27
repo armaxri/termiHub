@@ -6,6 +6,7 @@ import { LocalProgramsSwitch } from "./LocalProgramsSwitch";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
 import { useSettingsSave } from "./settingsSave";
+import { useSettingsSaveScope } from "./settingsSavedAck";
 
 /** The setting this page saves, named in a failed save's toast (#9431). */
 const ALLOWED_PROGRAMS_SETTING = "Allowed programs";
@@ -23,6 +24,7 @@ interface LocalProgramsSettingsProps {
 export function LocalProgramsSettings({ visibleFields }: LocalProgramsSettingsProps) {
   const settings = useProjectedSettings();
   const saveSettings = useSettingsSave();
+  const saveScope = useSettingsSaveScope();
 
   const show = (field: string): boolean => !visibleFields || visibleFields.has(field);
 
@@ -62,11 +64,15 @@ export function LocalProgramsSettings({ visibleFields }: LocalProgramsSettingsPr
   return (
     <div className="settings-panel__category">
       <div
+        {...saveScope.scopeProps}
         {...settingAnchorProps(settingAnchor("workflowLocalProcess"))}
         className="settings-panel__section"
         data-testid="settings-local-programs"
       >
-        <SettingsSectionHeading>Local programs run by automations</SettingsSectionHeading>
+        <SettingsSectionHeading>
+          Local programs run by automations
+          {saveScope.mark}
+        </SettingsSectionHeading>
         <p className="settings-panel__description">
           The “Run local process” step of an automation runs a program on this computer. When
           enabled, each not-yet-trusted program still requires a one-time confirmation before it can

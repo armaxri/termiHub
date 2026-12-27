@@ -2,7 +2,8 @@
  * One save path for Settings (#9431). The controls that used to write the
  * settings document themselves (Monitoring, Keyboard behaviour, the plugin
  * switches, Updates, Local programs, Serial) now save through the panel's
- * shared save: "Saved" shows beside the edited field, and a failure shows
+ * shared save: "Saved" shows beside the edited field (beside the section
+ * heading for a list outside any field), and a failure shows
  * "Not saved" there, puts the value back and toasts the setting's name with a
  * Retry.
  */
@@ -206,7 +207,7 @@ describe("SettingsPanel — one save path (#9431)", () => {
     }
   );
 
-  it("Serial prefixes, outside any field, show 'Saved' in the panel and name the setting on failure", async () => {
+  it("Serial prefixes, outside any field, show 'Saved' beside their heading and name the setting on failure", async () => {
     await render();
     act(() => {
       container.querySelector<HTMLElement>("[data-testid='settings-nav-serial']")?.click();
@@ -220,9 +221,15 @@ describe("SettingsPanel — one save path (#9431)", () => {
     )!;
     await clickAndSave(toggle);
     expect(saves[0].serialPortScanPrefixes?.[0].enabled).toBe(false);
+    // Beside the section heading, as a field shows it beside its label, not
+    // in a pill over the page.
+    const heading = container.querySelector(
+      "[data-testid='settings-serial-port-prefixes'] [data-testid='settings-section-heading']"
+    )!;
+    expect(heading.querySelector("[data-testid='settings-saved-mark']")).not.toBeNull();
     expect(
-      container.querySelector("[data-testid='settings-saved-ack']")?.textContent ?? ""
-    ).toContain("Saved");
+      container.querySelector("[data-testid='settings-saved-ack']")?.getAttribute("data-anchored")
+    ).toBe("field");
 
     saveFails = true;
     const failure = vi.spyOn(toast, "failure");
