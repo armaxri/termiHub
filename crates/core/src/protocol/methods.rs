@@ -15,6 +15,7 @@ use crate::config::{DockerConfig, EnvVar, SerialConfig, SshConfig, VolumeMount};
 pub use crate::connection::ConnectionTypeInfo;
 use crate::connection::{
     AutoLoginFailure, SerialLineAction, SerialLineState, SessionEndCause, SshNegotiatedAlgorithms,
+    TelnetCommand,
 };
 use crate::monitoring::{
     KillSignal, MonitorStatus, MonitorStatusReason, ProcessInfo, ProcessSortKey, SystemStats,
@@ -115,9 +116,10 @@ pub const CONNECTION_SERIAL_LINE_STATE: &str = "connection.serialLineState";
 /// (protocol 0.49.0, #6761).
 pub const CONNECTION_SERIAL_LINE: &str = "connection.serialLine";
 
-/// Send a telnet break (`IAC BRK`, RFC 854) on a held telnet session
-/// (protocol 0.67.0, #9568), announced by [`Capabilities::telnet_break`].
-pub const CONNECTION_TELNET_BREAK: &str = "connection.telnetBreak";
+/// Send a telnet command (RFC 854) on a held telnet session: a break
+/// (`IAC BRK`, #9568) or an Are You There (`IAC AYT`, #9570), protocol
+/// 0.67.0, announced by [`Capabilities::telnet_commands`].
+pub const CONNECTION_TELNET_COMMAND: &str = "connection.telnetCommand";
 
 // Saved connection & folder CRUD (agent-hosted connection store).
 pub const CONNECTIONS_LIST: &str = "connections.list";
@@ -495,12 +497,12 @@ pub struct Capabilities {
     /// send the raw address to the server as text: the desktop never gives
     /// them one for such a session.
     pub ssh_raw_paths: bool,
-    /// Whether the agent serves [`CONNECTION_TELNET_BREAK`]: a telnet break
-    /// (`IAC BRK`) on an agent-hosted telnet session, which a console server
-    /// passes on to its serial port as a BREAK (protocol 0.67.0, #9568).
-    /// Absent (read as `false`) on older agents: the desktop offers no Send
-    /// break on their telnet tabs.
-    pub telnet_break: bool,
+    /// Whether the agent serves [`CONNECTION_TELNET_COMMAND`]: a telnet break
+    /// (`IAC BRK`, which a console server passes on to its serial port as a
+    /// BREAK) or an Are You There (`IAC AYT`) on an agent-hosted telnet
+    /// session (protocol 0.67.0, #9568, #9570). Absent (read as `false`) on
+    /// older agents: the desktop offers neither on their telnet tabs.
+    pub telnet_commands: bool,
 }
 
 /// One prompt of a [`KbdInteractivePromptNotification`] round.
@@ -1921,14 +1923,16 @@ pub struct SerialLineParams {
     pub action: SerialLineAction,
 }
 
-// ── connection.telnetBreak (#9568) ──────────────────────────────────
+// ── connection.telnetCommand (#9568, #9570) ─────────────────────────
 
-/// Params for `connection.telnetBreak`. The result is an empty object.
+/// Params for `connection.telnetCommand`. The result is an empty object.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct TelnetBreakParams {
-    /// The telnet session to send the break on; it must be held by the
+pub struct TelnetCommandParams {
+    /// The telnet session to send the command on; it must be held by the
     /// calling client.
     pub session_id: String,
+    /// The command: `"break"` (`IAC BRK`) or `"areYouThere"` (`IAC AYT`).
+    pub command: TelnetCommand,
 }
 
 // ── agent.shutdown ──────────────────────────────────────────────────
@@ -3422,7 +3426,7 @@ mod tests {
                 file_replace: true,
                 request_cancel: true,
                 ssh_raw_paths: true,
-                telnet_break: true,
+                telnet_commands: true,
                 available_shells: vec!["/bin/bash".to_string(), "/bin/zsh".to_string()],
                 available_serial_ports: vec!["/dev/ttyUSB0".to_string()],
                 docker_available: false,
@@ -3473,7 +3477,7 @@ mod tests {
         // #7946: agent-hosted SSH sessions decode raw addresses.
         assert_eq!(v["capabilities"]["sshRawPaths"], true);
         // #9568: telnet break on agent-hosted telnet sessions.
-        assert_eq!(v["capabilities"]["telnetBreak"], true);
+        assert_eq!(v["capabilities"]["telnetCommands"], true);
         assert!(v["capabilities"]["availableDockerImages"]
             .as_array()
             .unwrap()
@@ -5262,12 +5266,30 @@ mod tests {
         assert_eq!(CONNECTION_SSH_ALGORITHMS, "connection.sshAlgorithms");
         assert_eq!(CONNECTION_SERIAL_LINE_STATE, "connection.serialLineState");
         assert_eq!(CONNECTION_SERIAL_LINE, "connection.serialLine");
-        assert_eq!(CONNECTION_TELNET_BREAK, "connection.telnetBreak");
+        assert_eq!(CONNECTION_TELNET_COMMAND, "connection.telnetCommand");
         assert_eq!(CONNECTION_RECONNECT, "connection.reconnect");
         assert_eq!(CONNECTION_MONITORING_DATA, "connection.monitoring.data");
         assert_eq!(CONNECTION_MONITORING_STATUS, "connection.monitoring.status");
         assert_eq!(AGENT_UPDATE_PENDING, "agent.update_pending");
         assert_eq!(AGENT_UPDATE_AVAILABLE, "agent.update_available");
+    }
+
+    /// #9570: `connection.telnetCommand` names the command it sends.
+    #[test]
+    fn telnet_command_params_name_the_command() {
+        let p: TelnetCommandParams =
+            serde_json::from_value(json!({ "session_id": "s1", "command": "areYouThere" }))
+                .unwrap();
+        assert_eq!(p.command, TelnetCommand::AreYouThere);
+        let v = serde_json::to_value(TelnetCommandParams {
+            session_id: "s1".into(),
+            command: TelnetCommand::Break,
+        })
+        .unwrap();
+        assert_eq!(v, json!({ "session_id": "s1", "command": "break" }));
+        assert!(
+            serde_json::from_value::<TelnetCommandParams>(json!({ "session_id": "s1" })).is_err()
+        );
     }
 
     /// Exact-JSON round-trip proving the `connection.create` request params keep
