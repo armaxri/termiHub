@@ -217,6 +217,10 @@ the agent does once it runs:
   agent is offline the field says so and offers **Connect agent**.
 - **Background sessions** — the scrollback buffer the agent keeps per background session
   (1–64 MiB, for sessions started after the change).
+- **Diagnostics** — the agent's **Log level** and **Verbose protocol tracing**. Both apply at once
+  while the agent is connected, and on every connect. Verbose protocol tracing logs every message
+  between termiHub and the agent, with passwords, passphrases, keys and tokens removed. A
+  `RUST_LOG` set on the agent host overrides the log level.
 
 These settings are saved with the connection on this computer, never on the agent host, and sent
 to the agent when it connects.
