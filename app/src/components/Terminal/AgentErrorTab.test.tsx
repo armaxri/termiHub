@@ -96,7 +96,8 @@ describe("AgentErrorTab — the shared connect-failure screen (#9386)", () => {
     await render();
     expect(byTestId("agent-error-screen")).not.toBeNull();
     expect(byTestId("agent-error-cause")?.textContent).toContain("agent-down.example.com");
-    expect(container.textContent).not.toContain("Reason");
+    // The cause sits in the placeholder's shared details list (#9020).
+    expect(byTestId("agent-error-cause")?.closest("dl.ui-details")).not.toBeNull();
     expect(byTestId("agent-error-reconnect-btn")).not.toBeNull();
     expect(byTestId("agent-error-edit-btn")?.textContent).toBe("Edit remote agent");
     expect(byTestId("agent-error-close-btn")).not.toBeNull();

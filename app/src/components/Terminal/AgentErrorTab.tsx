@@ -3,6 +3,7 @@ import { useAppStore } from "@/store/appStore";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { useAgentListLoad } from "@/store/agentListLoad";
 import { ConnectProgress } from "@/components/ui/ConnectProgress";
+import { DetailsList, DetailsRow } from "@/components/ui";
 import { AgentErrorMeta } from "@/types/terminal";
 import { connectAgentWithCredentials } from "@/utils/connectAgent";
 import { classifyAgentError, type ClassifiedAgentError } from "@/utils/classifyAgentError";
@@ -60,7 +61,7 @@ function AgentUnavailableTab({ tabId, meta, isVisible }: AgentErrorTabProps) {
   const [attempting, setAttempting] = useState(false);
   const [lastAttempt, setLastAttempt] = useState<ClassifiedAgentError | null>(null);
   const [startedAt, setStartedAt] = useState(() => clock.now());
-  const causeTextId = useId();
+  const detailsId = useId();
 
   const view = useProjectedAgents();
   const listLoad = useAgentListLoad(meta.agentId);
@@ -111,7 +112,6 @@ function AgentUnavailableTab({ tabId, meta, isVisible }: AgentErrorTabProps) {
     target: meta.agentName,
     typeLabel: AGENT_TYPE_LABEL,
     typeIcon: <ConnectTypeIcon type="remote-session" />,
-    details: [meta.definitionName],
     startedAt,
   };
   const closeAction = (
@@ -121,7 +121,12 @@ function AgentUnavailableTab({ tabId, meta, isVisible }: AgentErrorTabProps) {
   if (attempting || cause.kind === "connecting") {
     return (
       <div className={rootClass(isVisible)} data-testid="agent-error-tab">
-        <ConnectProgress {...common} phase="connecting" actions={closeAction} />
+        <ConnectProgress
+          {...common}
+          details={[meta.definitionName]}
+          phase="connecting"
+          actions={closeAction}
+        />
       </div>
     );
   }
@@ -137,7 +142,7 @@ function AgentUnavailableTab({ tabId, meta, isVisible }: AgentErrorTabProps) {
         heading={heading}
         timeText=""
         announcement={`${heading}. ${reason}`}
-        describedBy={causeTextId}
+        describedBy={detailsId}
         autoFocusPrimaryAction={isVisible}
         data-testid="agent-error-screen"
         actions={
@@ -163,15 +168,24 @@ function AgentUnavailableTab({ tabId, meta, isVisible }: AgentErrorTabProps) {
           />
         }
       >
-        <ConnectFailureCause
-          cause={{
-            kind: failedError?.kind ?? "other",
-            message: failedError?.rawError ?? "",
-            hint: { text: reason },
-          }}
-          testId="agent-error-cause"
-          textId={causeTextId}
-        />
+        {/* The shared details list of a placeholder tab (#9020); the reason is
+            the shared failure cause, with the backend's words behind Details. */}
+        <div className="agent-error-tab__details">
+          <DetailsList id={detailsId}>
+            <DetailsRow label="Agent">{meta.agentName}</DetailsRow>
+            <DetailsRow label="Connection">{meta.definitionName}</DetailsRow>
+            <DetailsRow label="Reason" tone="error">
+              <ConnectFailureCause
+                cause={{
+                  kind: failedError?.kind ?? "other",
+                  message: failedError?.rawError ?? "",
+                  hint: { text: reason },
+                }}
+                testId="agent-error-cause"
+              />
+            </DetailsRow>
+          </DetailsList>
+        </div>
       </ConnectProgress>
     </div>
   );
