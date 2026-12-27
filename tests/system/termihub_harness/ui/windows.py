@@ -205,18 +205,18 @@ class WindowsUi(HarnessMixin):
     def move_panel_to_window(self, source: Driver, tab_id: str, target_label: str) -> None:
         """Move every tab of ``tab_id``'s panel in ``source`` into window ``target_label``.
 
-        Uses the tab context menu's "Move all to window ▸ <window>" submenu
+        Uses the tab context menu's "Move panel to window ▸ <window>" submenu
         (#8685), the same submenu as "Move to window" for the whole panel.
         """
         source.context_menu(f"tab-{tab_id}")
         self.wait(
             lambda: source.exists("tab-context-move-all-window"),
-            what="the Move all to window submenu trigger",
+            what="the Move panel to window submenu trigger",
         )
         source.click("tab-context-move-all-window")
         item = f"tab-context-move-all-window-{target_label}"
         self.wait(
-            lambda: source.exists(item), what=f"the {target_label} entry in Move all to window"
+            lambda: source.exists(item), what=f"the {target_label} entry in Move panel to window"
         )
         source.click(item)
 

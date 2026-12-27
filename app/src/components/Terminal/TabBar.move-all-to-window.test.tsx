@@ -1,5 +1,5 @@
 /**
- * "Move all to window ▸" in the tab menu (#8685): the tab menu's "Move to
+ * "Move panel to window ▸" in the tab menu (#8685): the tab menu's "Move to
  * window ▸" submenu again, for every tab of the panel. A lone tab does not
  * offer it: its own "Move to window" already moves the whole panel.
  */
@@ -90,7 +90,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("TabBar — Move all to window ▸ (#8685)", () => {
+describe("TabBar — Move panel to window ▸ (#8685)", () => {
   it("is not offered on a lone tab", async () => {
     const tabId = useAppStore.getState().addTab("only", "local");
     renderBar(layoutState().activePanelId!);
@@ -107,6 +107,10 @@ describe("TabBar — Move all to window ▸ (#8685)", () => {
 
     renderBar(panelId);
     await openMenu(first);
+    // Named by what it moves, apart from the gear menu's whole-window
+    // "Move all tabs to window" (#9421).
+    expect(q("tab-context-move-all-window")?.textContent).toContain("Move panel to window");
+    expect(q("tab-context-move-all-window")?.textContent).not.toContain("Move all");
     await openSubmenu("tab-context-move-all-window");
     expect(q("tab-context-move-all-window-new")?.textContent).toContain("New window");
     expect(q("tab-context-move-all-window-main")?.textContent).toContain("current");
