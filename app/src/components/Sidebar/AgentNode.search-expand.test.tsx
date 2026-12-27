@@ -195,7 +195,7 @@ describe("AgentNode — an agent surfaced by a search match (#9468)", () => {
   });
 
   it("names an offline agent's matches with Connect instead of a bare header", async () => {
-    const mockConnect = vi.fn(() => Promise.resolve());
+    const mockConnect = vi.fn((_agentId: string, _opts?: unknown) => Promise.resolve());
     useAppStore.setState({ connectRemoteAgent: mockConnect });
     const agent = makeAgent({ connectionState: "disconnected", isExpanded: false });
     seed(
@@ -219,7 +219,7 @@ describe("AgentNode — an agent surfaced by a search match (#9468)", () => {
       await Promise.resolve();
     });
     expect(mockConnect).toHaveBeenCalled();
-    expect(mockConnect.mock.calls[0][0]).toBe(AGENT_ID);
+    expect(mockConnect.mock.calls[0]?.[0]).toBe(AGENT_ID);
   });
 
   it("keeps the plain not-connected hint for an offline agent without a filter", () => {
