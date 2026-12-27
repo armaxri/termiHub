@@ -20,8 +20,10 @@ name: string,
  */
 user: string, 
 /**
- * CPU usage percentage. May exceed 100 on multi-core hosts (per `ps`/`top`
- * convention). `0.0` when the source has no delta yet.
+ * Current CPU use as a percentage of one core, so it may exceed 100 on
+ * multi-core hosts (the `ps`/`top` convention). `0.0` when the source has
+ * no delta yet. On a host that cannot sample, it is `ps`'s average and
+ * the listing's [`cpu_is_average`](ProcessListing::cpu_is_average) says so.
  */
 cpuPercent: number, 
 /**

@@ -27,6 +27,7 @@ vi.mock("@/services/api", () => ({
       rankedBy: "cpu",
       limit: 50,
       queryApplied: true,
+      cpuIsAverage: false,
     }),
   killProcess: (...args: unknown[]) => killProcess(...args),
 }));

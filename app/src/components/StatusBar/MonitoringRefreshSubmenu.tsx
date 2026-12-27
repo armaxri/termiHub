@@ -68,29 +68,43 @@ export interface MonitoringRefreshSubmenuProps {
   enabled: boolean;
   /** Change the refresh interval. */
   onSetInterval: (intervalMs: number) => void | Promise<void>;
+  /** Test id of the `Refresh: 2 s ▸` row. */
+  triggerTestId?: string;
+  /** Test id of the options' submenu surface. */
+  menuTestId?: string;
+  /** Test id prefix of each option; see {@link MonitoringRefreshOptionsProps.testIdPrefix}. */
+  optionTestIdPrefix?: string;
 }
 
 /**
  * The host menu's refresh interval as one `Refresh: 2 s ▸` row (#5628): the
  * options ({@link MonitoringRefreshOptions}) live in a submenu instead of four
  * rows under a heading, which kept the host menu from fitting an 800×600 window.
+ * An Open connections monitor row's "…" menu shows the same row (#9353).
  */
 export function MonitoringRefreshSubmenu({
   intervalMs,
   enabled,
   onSetInterval,
+  triggerTestId = "monitoring-refresh-trigger",
+  menuTestId = "monitoring-refresh-menu",
+  optionTestIdPrefix,
 }: MonitoringRefreshSubmenuProps) {
   return (
     <MenuSub>
       <MenuSubTrigger
         icon={<Timer size={ICON_SIZE.sm} />}
         disabled={!enabled}
-        data-testid="monitoring-refresh-trigger"
+        data-testid={triggerTestId}
       >
         Refresh: {formatRefreshInterval(intervalMs)}
       </MenuSubTrigger>
-      <MenuSubContent sideOffset={4} data-testid="monitoring-refresh-menu">
-        <MonitoringRefreshOptions intervalMs={intervalMs} onSetInterval={onSetInterval} />
+      <MenuSubContent sideOffset={4} data-testid={menuTestId}>
+        <MonitoringRefreshOptions
+          intervalMs={intervalMs}
+          onSetInterval={onSetInterval}
+          testIdPrefix={optionTestIdPrefix}
+        />
       </MenuSubContent>
     </MenuSub>
   );

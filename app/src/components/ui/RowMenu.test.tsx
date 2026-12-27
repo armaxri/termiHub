@@ -8,7 +8,8 @@ import {
   RenameMenuItem,
   ShowInHistoryMenuItem,
 } from "./RowMenuItems";
-import { MenuItem } from "./Menu";
+import { MenuItem, MenuSub, MenuSubContent, MenuSubTrigger } from "./Menu";
+import { RowMenu } from "./RowMenu";
 import { TooltipProvider } from "./Tooltip";
 import { TreeListRow } from "@/components/Sidebar/TreeListRow";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
@@ -16,6 +17,7 @@ import { useInlineRename } from "@/hooks/useInlineRename";
 import { flushAsync } from "@/test/flushAsync";
 import {
   chooseMenuItem,
+  closeMenus,
   expectOneRowMenu,
   keyDown,
   openMenuEntries,
@@ -220,5 +222,47 @@ describe("RowMenu (#7908)", () => {
     keyDown(field, "b");
     expect(onDelete).not.toHaveBeenCalled();
     expect(onEdit).not.toHaveBeenCalled();
+  });
+
+  it("portals its menus and their submenus into a given container (#9353)", async () => {
+    const host = document.createElement("div");
+    host.setAttribute("data-testid", "portal-host");
+    document.body.appendChild(host);
+    const items = (
+      <>
+        <MenuItem onSelect={() => {}}>Run</MenuItem>
+        <MenuSub>
+          <MenuSubTrigger data-testid="sub-trigger">More</MenuSubTrigger>
+          <MenuSubContent data-testid="sub-menu">
+            <MenuItem onSelect={() => {}}>Nested</MenuItem>
+          </MenuSubContent>
+        </MenuSub>
+      </>
+    );
+    render(
+      <RowMenu items={items} label="More actions for Alpha" container={host}>
+        {(more) => (
+          <div data-testid="plain-row" tabIndex={0}>
+            Alpha{more}
+          </div>
+        )}
+      </RowMenu>
+    );
+    const plain = document.querySelector<HTMLElement>('[data-testid="plain-row"]')!;
+    for (const open of [() => openMoreMenu(plain), () => rightClick(plain)]) {
+      open();
+      await flushAsync();
+      const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
+      expect(host.contains(menu)).toBe(true);
+      const trigger = document.querySelector<HTMLElement>('[data-testid="sub-trigger"]')!;
+      act(() => {
+        trigger.focus();
+        trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+      });
+      await flushAsync();
+      expect(host.contains(document.querySelector('[data-testid="sub-menu"]'))).toBe(true);
+      closeMenus();
+      await flushAsync();
+    }
   });
 });

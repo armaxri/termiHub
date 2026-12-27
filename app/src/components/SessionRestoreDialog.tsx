@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import {
@@ -101,7 +101,11 @@ function groupTabsByWindow(tabs: RestoreTabInfo[]): WindowTabGroup[] {
  * (#9369), and the description says why.
  *
  * One startup dialog at a time (#9369): the prompt waits while the unlock or
- * recovery dialog is open, the same way `RestoredOffHost` does.
+ * recovery dialog is open, the same way `RestoredOffHost` does. When it had to
+ * wait, it rebuilds its list once that dialog closes (#9378), from the
+ * connections loaded now (`refreshRestorePrompt`), so it never offers a tab
+ * against a connection that was locked away or reset; such a tab reads
+ * "connection deleted" and starts unticked.
  *
  * Escape / backdrop click are a *defer*, not "Start fresh" (#5155): they route
  * to `deferRestorePrompt`, which keeps the stored session, ignores "Don't ask
@@ -114,11 +118,26 @@ export function SessionRestoreDialog(): React.ReactElement | null {
   const deferRestorePrompt = useAppStore((s) => s.deferRestorePrompt);
   const crashed = useStartupRestoreStore((s) => s.crashedLastTime);
   const askedAfterCrash = useStartupRestoreStore((s) => s.askedAfterCrash);
+  const refreshRestorePrompt = useAppStore((s) => s.refreshRestorePrompt);
   const busy = useAppStore((s) => s.unlockDialogOpen || s.recoveryDialogOpen);
   const [remember, setRemember] = useState(false);
   const [overrides, setOverrides] = useState<Record<number, boolean>>({});
+  // #9378: the prompt waited for the unlock or recovery dialog, so its list
+  // was built before the connections it names were loaded. Hidden until rebuilt.
+  const [waited, setWaited] = useState(false);
+  const [rebuilding, setRebuilding] = useState(false);
+  if (restorePrompt && busy && !waited) setWaited(true);
+  if (!restorePrompt && waited) setWaited(false);
 
-  if (!restorePrompt || busy) return null;
+  useEffect(() => {
+    if (!waited || busy || !restorePrompt) return;
+    setWaited(false);
+    setRebuilding(true);
+    setOverrides({});
+    void refreshRestorePrompt().finally(() => setRebuilding(false));
+  }, [waited, busy, restorePrompt, refreshRestorePrompt]);
+
+  if (!restorePrompt || busy || waited || rebuilding) return null;
 
   const { tabCount, tabs } = restorePrompt;
   const noun: PickNoun = {

@@ -19,6 +19,8 @@ pub mod local_process;
 // Process listing + termination types, `ps` parser, and the cross-backend
 // `ProcessManager` seam. Pure logic — always compiled.
 pub mod process;
+// Current per-process CPU for exec remotes: two `/proc` samples (#9339).
+pub mod process_sample;
 // Exec-based monitoring provider for Docker containers + WSL distributions
 // (#3182): both are Linux with `/proc`, so they run `MONITORING_COMMAND` via
 // `docker exec` / `wsl.exe` and reuse the canonical parser + delta trackers.
