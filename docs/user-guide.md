@@ -761,8 +761,10 @@ Open the **Workspaces** view in the Activity Bar.
 
 - **Save current layout** saves the open tabs and splits as a new workspace. With several tab
   groups you choose **All tab groups** or **Active group only**. While a workspace is active,
-  **Update "name"** replaces its saved layout with the open tabs, and **Save as new workspace**
-  keeps it as a copy. Once you open, close or move tabs, the workspace item in the status bar
+  **Update "name"** replaces its saved layout with the open tabs; its notification offers
+  **Undo**, which puts the previous layout back. **Save as new workspace** keeps the open tabs
+  as a new workspace with its own name and description; it never updates the active one, and
+  Enter saves only once a name is typed. Once you open, close or move tabs, the workspace item in the status bar
   reads "name · changed" and the workspace's row is marked **Active · changed**; **Update
   "name"** is also in the status-bar item's menu. While the open tabs match the saved
   workspace, Update is disabled ("Matches the saved workspace"). Settings tabs are never saved

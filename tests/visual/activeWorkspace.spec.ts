@@ -117,7 +117,8 @@ for (const viewport of [
   });
 }
 
-test("the save dialog offers Update beside Save as new (1280x800)", async ({ page }) => {
+// "Save as new workspace" saves a new workspace only (#9417): no Update, empty fields.
+test("Save as new workspace opens a save-as-new dialog (1280x800)", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await openWithActiveWorkspace(page);
   // An empty window has no layout to save (#9152): open a tab first.
@@ -136,8 +137,10 @@ test("the save dialog offers Update beside Save as new (1280x800)", async ({ pag
   await save.click();
   const dialog = page.locator(id("save-workspace-dialog"));
   await expect(dialog).toBeVisible();
-  await expect(page.locator(id("save-workspace-update"))).toHaveText("Update “sshtest”");
-  await expect(page.locator(id("save-workspace-confirm"))).toHaveText("Save as new");
+  await expect(dialog).toContainText("Save as new workspace");
+  await expect(page.locator(id("save-workspace-update"))).toHaveCount(0);
+  await expect(page.locator(id("save-workspace-description"))).toHaveValue("");
+  await expect(page.locator(id("save-workspace-confirm"))).toHaveText("Save");
   for (const theme of ["dark", "light"] as const) {
     await page.evaluate((t) => window.__visual.applyTheme(t), theme);
     await settle(page);
