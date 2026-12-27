@@ -69,13 +69,17 @@ export const START_NEW_SHELL_LABEL = "Start new shell";
  * The session action a terminal tab's menus offer, from its status mark: one
  * for an ended (`disconnected`, `exited`) or failed session, or an agent setup
  * tab whose setup was cancelled (#8282), none while it is live, connecting or
- * controlled elsewhere.
+ * controlled elsewhere. A remote desktop that ended or failed offers
+ * Reconnect (#9542).
  */
 export function sessionMenuActionFor(
   tab: Pick<TerminalTab, "contentType" | "config">,
   status: TabStatus | undefined,
   sessionLost = false
 ): SessionMenuAction | null {
+  if (tab.contentType === "remote-desktop") {
+    return status === "disconnected" || status === "failed" ? "reconnect" : null;
+  }
   if (tab.contentType !== "terminal") return null;
   if (sessionLost) return "new-shell";
   if (
@@ -168,6 +172,8 @@ export interface TerminalTabMenuInput extends Pick<
   onClose?: () => void;
   /** The tab's connection, for the wording of End session / Disconnect. */
   config: TerminalTab["config"];
+  /** A remote-desktop tab (#9542): its session is disconnected, never ended. */
+  remoteDesktop?: boolean;
   /** What the menus offer for an ended or failed session; `null` while it is live. */
   sessionAction: SessionMenuAction | null;
   /** Run {@link sessionAction}. */
@@ -345,9 +351,12 @@ export function terminalTabMenuItems(input: TerminalTabMenuInput): TabMenuEntry[
     entries.push({
       kind: "item",
       testId: "tab-context-disconnect",
-      label: endSessionMenuLabel(input.config),
+      label: input.remoteDesktop ? t("drop.menu.disconnect") : endSessionMenuLabel(input.config),
       // A local shell is ended, not disconnected (#7077).
-      icon: isLocalProcessTab(input.config) ? StopIcon : MEANING_ICONS.disconnect,
+      icon:
+        !input.remoteDesktop && isLocalProcessTab(input.config)
+          ? StopIcon
+          : MEANING_ICONS.disconnect,
       onSelect: input.onEndSession,
     });
   }

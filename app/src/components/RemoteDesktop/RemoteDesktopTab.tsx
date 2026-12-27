@@ -29,6 +29,7 @@ import { usePublishRemoteDesktopFileRoute } from "@/store/remoteDesktopFileRoute
 import { dropSubject, unavailableCopy } from "./fileTransfer";
 import { RemoteDesktopOverlay } from "./RemoteDesktopOverlay";
 import { useRemoteDesktopFailureActions } from "./useRemoteDesktopFailureActions";
+import { useTabMenuSessionControls } from "./useTabMenuSessionControls";
 import { RemoteDesktopCertPrompt } from "./RemoteDesktopCertPrompt";
 import { RemoteDesktopClipboard } from "./RemoteDesktopClipboard";
 import { RemoteDesktopFirstFrameOverlay } from "./RemoteDesktopFirstFrameOverlay";
@@ -279,6 +280,7 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
   useEffect(() => {
     noteFirstFrameTimedOut(noFrame ? session.sessionId : null);
   }, [noFrame, session.sessionId, noteFirstFrameTimedOut]);
+  useTabMenuSessionControls(tabId, session, evicted);
 
   const handleDimensions = (width: number, height: number) => {
     setResolution({ width, height });

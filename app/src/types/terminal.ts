@@ -617,6 +617,12 @@ export type SessionCloseConfirmRequest =
        */
       agentReconnecting?: boolean;
       /**
+       * Set when the tab is a live remote desktop (#9542): closing only
+       * disconnects it and the remote computer's programs keep running, so
+       * the dialog says that instead of "will end its live session".
+       */
+      remoteDesktop?: boolean;
+      /**
        * The automation running in the tab, which the close stops (#9028):
        * `“Deploy” (step 2 of 5)`. A running automation asks whatever the
        * close-confirm choice, as a window close with a run does.

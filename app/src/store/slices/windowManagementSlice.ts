@@ -417,6 +417,8 @@ function windowTabLiveness(state: AppState): (tab: TerminalTab) => TabSessionLiv
   const maps = {
     terminalExitedTabs: effectiveExitedMap(sessions),
     terminalSpawnErrors: state.terminalSpawnErrors,
+    // A connected remote desktop is listed too (#9542).
+    remoteDesktopStates: state.remoteDesktopStates,
     sessions,
     // A session another window took over keeps running there (#9027).
     isSessionWindowEvicted: state.isSessionWindowEvicted,
