@@ -1039,13 +1039,21 @@ confirmation of its own.
   - Shift+ArrowUp/Down extends the selection, and Ctrl/Cmd+Space toggles the focused row.
   - Ctrl/Cmd+A selects every visible row, and Escape clears the selection.
   - Plain arrow keys move focus and leave a multi-selection alone.
+  - A click on the list's empty space (or a folder line) clears the selection.
+  - After a delete, focus moves to the next row, else the previous one, else the list; after
+    Undo it returns to the restored row.
 
   A folder never joins a selection. While one is held, `SelectionCountLine` shows "N selected ·
   Clear". The row menu of a selected row acts on the whole selection: "Move N to folder" and
   "Delete N …", which asks once, always, and offers one Undo for all of them. Move up and Move
   down are left out, and so is anything else that acts on one item. `useTreeSelection` holds the
-  selection; a flat foldered list wires it with `useListSelection` and `useFlatRovingNav`'s
-  `select`, and draws its bulk menu with `BulkRowMenuItems`.
+  selection, and its `handleAreaClick` is the `role="tree"` element's `onClick`. The selection
+  keys come from one helper, `handleSelectionKey`, which `useFlatRovingNav` and the Connections
+  tree both call. A flat foldered list wires the selection with `useListSelection` and
+  `useFlatRovingNav`'s `select`, and draws its bulk menu with `BulkRowMenuItems`. Every list
+  hands `useUndoableDelete`'s `request` a `captureDeleteFocus` (`utils/deleteFocus.ts`), the one
+  focus path after a delete and its Undo. `multiSelectContract.test.tsx` runs one suite over
+  Connections, Automations, Workspaces and Services (#9723).
 
   Services selects within one group: a tunnel and a file server never share a selection, a row
   of the other group starts a new one, and Ctrl/Cmd+A selects the selection's group
