@@ -2,6 +2,9 @@ import { TerminalTab } from "@/types/terminal";
 import { getCommandMarkTracker, type CommandActivity } from "@/services/commandMarks";
 import { regionExited, type ProjectedSessionLifecycle } from "@/store/sessionBridge";
 import { connectOverlayIdentity } from "@/utils/connectStages";
+import { graphicalConnectionState } from "@/utils/connectionStateCopy";
+import type { GraphicalSessionState } from "@/types/remoteDesktop";
+import type { TabContentType } from "@/types/terminal";
 
 /**
  * The subset of the app store's tab-lifecycle maps needed to decide whether a
@@ -13,6 +16,12 @@ export interface LiveSessionMaps {
   terminalExitedTabs: Record<string, boolean>;
   /** Spawn error message for a tab whose terminal failed to start. */
   terminalSpawnErrors: Record<string, string>;
+  /**
+   * A remote-desktop tab's session state (#9542), as its pane reports it
+   * (`remoteDesktopStates`). Absent: no remote desktop is known, so a
+   * remote-desktop tab holds nothing.
+   */
+  remoteDesktopStates?: Readonly<Record<string, GraphicalSessionState | undefined>>;
 }
 
 /**
@@ -39,8 +48,9 @@ export type SessionTab = Pick<TerminalTab, "id" | "contentType" | "persistentCon
  * What closing a tab would end (#8643), the one rule every close confirm reads:
  * the single-tab close, the bulk closes and the window close.
  *
- * - `none`: nothing. Not a terminal, a background session that only detaches,
- *   or a session that exited or failed to start.
+ * - `none`: nothing. A tab kind without a session (see
+ *   {@link tabKindHoldsSession}), a background session that only detaches, or
+ *   a session that exited, ended or failed to start.
  * - `connecting`: the first connect is still running. No session exists yet;
  *   closing cancels the connect.
  * - `reconnecting`: a direct link (SSH, Telnet, serial, local) dropped and the
@@ -53,6 +63,11 @@ export type SessionTab = Pick<TerminalTab, "id" | "contentType" | "persistentCon
  *   controls the session (#9027). Closing the tab only drops this window's
  *   view; the session keeps running there (`close_terminal`, #3401).
  * - `live`: the session is up.
+ *
+ * A remote desktop (#9542) is `live` while its picture is up, `connecting`
+ * while it dials or signs in, `reconnecting` while its auto-reconnect runs
+ * (closing cancels the loop) and `none` once it ended or failed; see
+ * {@link remoteDesktopLiveness}.
  */
 export type TabSessionLiveness =
   | "none"
@@ -75,6 +90,14 @@ export type TakenOverBy = "desktop" | "window";
  *             session view).
  */
 export function tabSessionLiveness(tab: SessionTab, maps: CloseSessionMaps): TabSessionLiveness {
+  if (tab.contentType === "remote-desktop") {
+    const liveness = remoteDesktopLiveness(maps.remoteDesktopStates?.[tab.id]);
+    // Another window controls the session (#3388): it keeps running there.
+    if (liveness !== "none" && tab.sessionId && maps.isSessionWindowEvicted?.(tab.sessionId)) {
+      return "takenOver";
+    }
+    return liveness;
+  }
   if (!tabHoldsSession(tab, maps)) return "none";
   const life = maps.sessions[tab.id];
   if (regionExited(life)) return "none";
@@ -86,6 +109,39 @@ export function tabSessionLiveness(tab: SessionTab, maps: CloseSessionMaps): Tab
   }
   if (life?.status === "connecting") return "connecting";
   return "live";
+}
+
+/**
+ * The tab kinds that hold a backend session the session rules know about
+ * (#9542): a terminal and a remote desktop. Their tab menus offer Disconnect
+ * and Reconnect, and their close asks under the live-session close choice.
+ * Every other kind (settings, editor, file browser, …) holds none here.
+ */
+export function tabKindHoldsSession(contentType: TabContentType): boolean {
+  return contentType === "terminal" || contentType === "remote-desktop";
+}
+
+/**
+ * What closing a remote-desktop tab in `state` would end (#9542): `live`
+ * while connected (`active`, `resizing`), `connecting` while it dials or signs
+ * in, `reconnecting` while the auto-reconnect runs, `none` once it ended or
+ * failed, or before its pane reported a state.
+ */
+export function remoteDesktopLiveness(
+  state: GraphicalSessionState | undefined
+): TabSessionLiveness {
+  if (!state) return "none";
+  switch (graphicalConnectionState(state)) {
+    case "connected":
+      return "live";
+    case "connecting":
+      return "connecting";
+    case "reconnecting":
+      return "reconnecting";
+    case "failed":
+    case "ended":
+      return "none";
+  }
 }
 
 /**
@@ -130,16 +186,20 @@ export function countLiveSessions(tabs: ReadonlyArray<SessionTab>, maps: CloseSe
 }
 
 /**
- * Whether a terminal tab still holds a backend session at all, whatever its
- * link is doing: a terminal tab that has not exited, did not fail to spawn and
- * is not a background session. The tab menus offer Disconnect / End session
- * by it, since that also cancels a connect or a reconnect. Close confirms use
+ * Whether a tab still holds a backend session at all, whatever its link is
+ * doing: a terminal tab that has not exited, did not fail to spawn and is not
+ * a background session, or a remote desktop that is connected, connecting or
+ * reconnecting (#9542). The tab menus offer Disconnect / End session by it,
+ * since that also cancels a connect or a reconnect. Close confirms use
  * {@link tabSessionLiveness} instead.
  */
 export function tabHoldsSession(
   tab: Pick<TerminalTab, "id" | "contentType" | "persistentConnectionId">,
   maps: LiveSessionMaps
 ): boolean {
+  if (tab.contentType === "remote-desktop") {
+    return remoteDesktopLiveness(maps.remoteDesktopStates?.[tab.id]) !== "none";
+  }
   if (tab.contentType !== "terminal") return false;
   if (tab.persistentConnectionId) return false;
   if (maps.terminalExitedTabs[tab.id]) return false;

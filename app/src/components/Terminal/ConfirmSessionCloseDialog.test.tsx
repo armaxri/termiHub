@@ -303,6 +303,24 @@ describe("ConfirmSessionCloseDialog", () => {
       expect(text()).not.toContain("live session");
     });
 
+    it("a live remote desktop says it only disconnects (#9542)", () => {
+      render();
+      act(() =>
+        useAppStore.getState().setPendingSessionCloseConfirm({
+          kind: "tab",
+          tabId: "t",
+          panelId: "p",
+          label: "desk.example",
+          reopen: null,
+          remoteDesktop: true,
+        })
+      );
+      expect(text()).toContain(
+        "Closing “desk.example” disconnects the remote desktop. Programs on the remote computer keep running."
+      );
+      expect(text()).not.toContain("live session");
+    });
+
     it("a tab whose activity is unknown keeps the live-session copy", () => {
       render();
       act(() =>

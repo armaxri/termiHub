@@ -14,6 +14,7 @@ import {
   livenessEndsSession,
   tabSessionActivity,
   tabSessionLiveness,
+  type LiveSessionMaps,
 } from "@/utils/tabLiveSession";
 import { settingsAskBeforeClose, type TabCloseTrigger } from "@/utils/closeConfirm";
 import type { ProbedActivity } from "@/utils/foregroundProbe";
@@ -40,6 +41,8 @@ export interface BulkCloseAssessment {
 /** The store maps {@link assessTabsLoss} reads. */
 export interface BulkCloseMaps {
   terminalSpawnErrors: Record<string, string>;
+  /** Each remote desktop's state, so a live one counts (#9542); see `LiveSessionMaps`. */
+  remoteDesktopStates?: LiveSessionMaps["remoteDesktopStates"];
   editorDirtyTabs: Readonly<Record<string, boolean>>;
   /** Whether another window took the session over (#9027); see `CloseSessionMaps`. */
   isSessionWindowEvicted?: (sessionId: string | null | undefined) => boolean;
@@ -68,7 +71,13 @@ export interface BulkCloseMaps {
 export function assessTabsLoss(
   tabs: TerminalTab[],
   trigger: TabCloseTrigger,
-  { terminalSpawnErrors, editorDirtyTabs, isSessionWindowEvicted, macroPlayback }: BulkCloseMaps,
+  {
+    terminalSpawnErrors,
+    remoteDesktopStates,
+    editorDirtyTabs,
+    isSessionWindowEvicted,
+    macroPlayback,
+  }: BulkCloseMaps,
   probed?: ProbedActivity
 ): BulkCloseAssessment {
   const sessions = currentSessionView();
@@ -76,6 +85,7 @@ export function assessTabsLoss(
     // Region-only exited map (#2625), read synchronously in an imperative handler.
     terminalExitedTabs: effectiveExitedMap(sessions),
     terminalSpawnErrors,
+    remoteDesktopStates,
     // Connecting, reconnecting and taken-over tabs count by the one close
     // rule (#8643, #9027).
     sessions,

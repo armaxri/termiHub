@@ -61,7 +61,11 @@ import { moveTabToPanel } from "@/utils/panelMove";
 import { moveTabToTabGroup, tabGroupMoveTargets, type TabGroupChoice } from "@/utils/tabGroupMove";
 import { isPinned, pinnedCount, tabsOutOfView } from "@/utils/pinnedTabs";
 import { sessionMenuActionFor } from "./terminalTabMenuItems";
-import { runAutomationIntoTab, runSessionMenuAction } from "./useTerminalTabMenuState";
+import {
+  disconnectTab,
+  runAutomationIntoTab,
+  runSessionMenuAction,
+} from "./useTerminalTabMenuState";
 import { useSessionLoggingStore, type SessionLogInfo } from "@/store/sessionLoggingState";
 import { stopSessionLogging } from "./sessionLoggingActions";
 import "./TabBar.css";
@@ -81,7 +85,6 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
   const rootPanel = useLayoutRenderTree();
   const setActiveTab = useAppStore((s) => s.setActiveTab);
   const closeTab = useAppStore((s) => s.closeTab);
-  const disconnectTerminal = useAppStore((s) => s.disconnectTerminal);
   const tabHorizontalScrolling = useAppStore((s) => s.tabHorizontalScrolling);
   const setTabHorizontalScrolling = useAppStore((s) => s.setTabHorizontalScrolling);
   const tabColors = useAppStore((s) => s.tabColors);
@@ -411,7 +414,7 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
     },
     toggleMaximize: (tabId) => toggleZoomTab(tabId, panelId),
     setColor: setColorPickerTabId,
-    disconnect: (tabId) => disconnectTerminal(tabId),
+    disconnect: disconnectTab,
     sessionAction: runSessionMenuAction,
     contextMenuOpenChange: refreshWindowsOnOpen,
     moveToNewWindow: (tabId) => handleMoveTabToWindow(tabId, { kind: "new" }),
@@ -517,7 +520,11 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
         index={index}
         count={tabs.length}
         pinnedCount={stripPinnedCount}
-        liveSession={tabHoldsSession(tab, { terminalExitedTabs, terminalSpawnErrors })}
+        liveSession={tabHoldsSession(tab, {
+          terminalExitedTabs,
+          terminalSpawnErrors,
+          remoteDesktopStates,
+        })}
         sessionAction={sessionMenuActionFor(
           tab,
           status,

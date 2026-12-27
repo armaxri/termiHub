@@ -273,6 +273,12 @@ screen** while the session fills the screen), **More actions** and **Disconnect*
 last. A view-only session shows **View only** next to the host name. When the Files route has a
 problem, the Files button carries a warning triangle.
 
+The tab's menu and the maximized view's title menu offer **Disconnect** while the session is
+connected, and **Reconnect** once it has ended or failed, as a terminal tab's menus do. Closing a
+connected remote desktop asks first, under **Ask before closing a live session**. Closing only
+disconnects it: programs on the remote computer keep running. Closing several tabs, closing the
+window and quitting list a connected remote desktop too.
+
 - **Scaling** — the toolbar names the current mode; its menu lists **Fit to tab** (scale, keep
   the aspect ratio), **1:1 pixel** (native size, scroll when larger) and **Match window** (ask
   the server for the tab's size, and again when the tab resizes, where the server supports it),
