@@ -79,10 +79,14 @@ interface StepLayout {
 /**
  * Where a reason line's steps sit: grouped by line, whether each line's first
  * "·" is visible (the line cuts it off left of its indent), and where its text
- * starts against the reason's indent.
+ * starts against the reason's indent. Scrolls the steps into view first.
  */
 async function stepLayout(page: Page, stepsTestId: string): Promise<StepLayout> {
-  return page.locator(id(stepsTestId)).evaluate((steps) => {
+  const stepsLocator = page.locator(id(stepsTestId));
+  // A "·" is found visible by hitting it, so the steps must be in view: at
+  // 800x600 the last agent's steps sit below the fold of the agents list.
+  await stepsLocator.scrollIntoViewIfNeeded();
+  return stepsLocator.evaluate((steps) => {
     const p = steps.closest("p")!;
     const indent = p.getBoundingClientRect().left + parseFloat(getComputedStyle(p).paddingLeft);
     const items = Array.from(steps.children).map((step) => {
