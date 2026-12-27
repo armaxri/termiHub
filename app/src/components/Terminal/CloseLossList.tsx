@@ -2,7 +2,8 @@ import type { ReactNode } from "react";
 import { ArrowRight, FileWarning, LoaderCircle, Power, Save, Trash2 } from "lucide-react";
 import { ConnectionTypeIcon } from "@/utils/connectionIcons";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
-import { Button } from "@/components/ui";
+import { Badge, Button, type BadgeTone } from "@/components/ui";
+import { ICON_SIZE } from "@/components/ui/iconSize";
 import { CutName } from "@/components/ui/TruncatedText";
 import { windowCloseActivityLabel, windowCloseRowOutcome } from "@/utils/windowClose";
 import type { WindowCloseDirtyEditor, WindowCloseSessionRow } from "@/types/window";
@@ -177,7 +178,18 @@ export function CloseLossRow({
   );
 }
 
-/** The outcome pill: kept (green tint) or lost (red tint). */
+/**
+ * The shared badge tone of each outcome (#9715): a kept session is a check that
+ * passed (`success`), lost work is the urgent case (`danger`). See
+ * docs/design-system.md > Status badges.
+ */
+const OUTCOME_TONE: Record<"keep" | "lose", BadgeTone> = { keep: "success", lose: "danger" };
+
+/**
+ * The outcome pill, drawn by the shared `Badge` (#9715): kept (`success`) or
+ * lost (`danger`). `icon` is an `ICON_SIZE.xs` glyph; it says the outcome, so
+ * the tone is never told by colour alone.
+ */
 export function CloseLossPill({
   tone,
   icon,
@@ -190,9 +202,9 @@ export function CloseLossPill({
   testId?: string;
 }) {
   return (
-    <span className={`close-loss__pill close-loss__pill--${tone}`} data-testid={testId}>
-      {icon} {children}
-    </span>
+    <Badge tone={OUTCOME_TONE[tone]} icon={icon} data-testid={testId}>
+      {children}
+    </Badge>
   );
 }
 
@@ -227,7 +239,7 @@ function EditorRow({
           (action === "close" ? (
             <CloseLossPill
               tone="lose"
-              icon={<Trash2 className="li" aria-hidden="true" />}
+              icon={<Trash2 size={ICON_SIZE.xs} aria-hidden="true" />}
               testId="close-loss-outcome-discard"
             >
               Unsaved — discarded
@@ -235,7 +247,7 @@ function EditorRow({
           ) : (
             <CloseLossPill
               tone="keep"
-              icon={<ArrowRight className="li" aria-hidden="true" />}
+              icon={<ArrowRight size={ICON_SIZE.xs} aria-hidden="true" />}
               testId="close-loss-outcome-move"
             >
               Unsaved — moves with tabs
@@ -334,7 +346,7 @@ function SessionRow({
         session.starting ? (
           <CloseLossPill
             tone="lose"
-            icon={<LoaderCircle className="li" aria-hidden="true" />}
+            icon={<LoaderCircle size={ICON_SIZE.xs} aria-hidden="true" />}
             testId="close-loss-outcome-starting"
           >
             Still starting — will be ended
@@ -342,7 +354,7 @@ function SessionRow({
         ) : action === "move" ? (
           <CloseLossPill
             tone="keep"
-            icon={<ArrowRight className="li" aria-hidden="true" />}
+            icon={<ArrowRight size={ICON_SIZE.xs} aria-hidden="true" />}
             testId="close-loss-outcome-move"
           >
             Moves to {destination}
@@ -350,7 +362,7 @@ function SessionRow({
         ) : session.outcome === "detach" ? (
           <CloseLossPill
             tone="keep"
-            icon={<MEANING_ICONS.keepsRunning className="li" aria-hidden="true" />}
+            icon={<MEANING_ICONS.keepsRunning size={ICON_SIZE.xs} aria-hidden="true" />}
             testId="close-loss-outcome-detach"
           >
             {windowCloseRowOutcome(session)}
@@ -358,7 +370,7 @@ function SessionRow({
         ) : (
           <CloseLossPill
             tone="lose"
-            icon={<Power className="li" aria-hidden="true" />}
+            icon={<Power size={ICON_SIZE.xs} aria-hidden="true" />}
             testId="close-loss-outcome-terminate"
           >
             {windowCloseRowOutcome(session)}

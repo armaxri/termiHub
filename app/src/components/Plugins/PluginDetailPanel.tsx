@@ -5,7 +5,8 @@ import { sidebarShown } from "@/store/slices/uiChromeSlice";
 import { t } from "@/i18n/catalog";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import type { PluginDetailMeta } from "@/types/terminal";
-import { Button, Callout, StatusDot, EmptyState } from "@/components/ui";
+import { Badge, Button, Callout, StatusDot, EmptyState, type BadgeTone } from "@/components/ui";
+import type { TreeRowMarkTone } from "@/components/Sidebar/TreeListRow";
 import {
   permissionDescription,
   PERMISSION_LABELS,
@@ -36,6 +37,21 @@ import { currentIndexOffer, usePluginUpdateStore } from "@/plugins/pluginUpdateS
 import { usePluginHostPlatform } from "@/hooks/usePluginHostPlatform";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./Plugins.css";
+
+/**
+ * The shared badge tone of a plugin's state pill, from its row mark's tone
+ * (#9715, docs/design-system.md > Status badges): a failure or a crash is
+ * `danger`, Blocked (held back, waiting on the user) is `warning`, Off is a
+ * plain state (`neutral`). An On plugin's pill is `success`, with the running dot.
+ */
+const STATE_BADGE_TONE: Record<TreeRowMarkTone, BadgeTone> = {
+  error: "danger",
+  warning: "warning",
+  success: "success",
+  muted: "neutral",
+  strong: "neutral",
+  run: "accent",
+};
 
 /** Props for {@link PluginDetailPanel}. */
 export interface PluginDetailPanelProps {
@@ -172,14 +188,14 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
         <div>
           <div className="plugin-detail__name">
             {manifest.name}
-            <span
-              className={`plugin-detail__status plugin-detail__status--${stateMark?.mark.tone ?? "success"}`}
+            <Badge
+              tone={stateMark ? STATE_BADGE_TONE[stateMark.mark.tone] : "success"}
+              icon={stateMark ? stateMark.mark.children : <StatusDot tone="connected" ariaHidden />}
               data-testid="plugin-detail-status"
               data-state={stateMark?.kind ?? "on"}
             >
-              {stateMark ? stateMark.mark.children : <StatusDot tone="connected" ariaHidden />}
               {stateMark?.label ?? pluginStatusLabel(state, crashed)}
-            </span>
+            </Badge>
           </div>
           {isInvalidManifest ? (
             <InvalidManifestMeta version={manifest.version} author={manifest.author} />

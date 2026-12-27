@@ -196,7 +196,7 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
       });
 
       expect(q("close-loss-caption").textContent).toBe("If you move the tabs to Window 1:");
-      expect(pills()).toEqual([" Moves to Window 1", " Moves to Window 1"]);
+      expect(pills()).toEqual(["Moves to Window 1", "Moves to Window 1"]);
       expect(q("close-loss-outcome-terminate")).toBeNull();
     });
 
@@ -211,14 +211,14 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
 
       act(() => end.focus());
       expect(q("close-loss-caption").textContent).toBe("If you close the window:");
-      expect(pills()).toEqual([" Keeps in background", " Ends"]);
+      expect(pills()).toEqual(["Keeps in background", "Ends"]);
 
       // Hovering Move previews it; leaving goes back to the focused button.
       // React derives enter and leave from the mouseout of the left element.
       act(() => {
         end.dispatchEvent(new MouseEvent("mouseout", { bubbles: true, relatedTarget: move }));
       });
-      expect(pills()).toEqual([" Moves to Window 1", " Moves to Window 1"]);
+      expect(pills()).toEqual(["Moves to Window 1", "Moves to Window 1"]);
       act(() => {
         move.dispatchEvent(new MouseEvent("mouseout", { bubbles: true, relatedTarget: null }));
       });
