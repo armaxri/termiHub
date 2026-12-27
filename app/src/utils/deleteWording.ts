@@ -18,7 +18,8 @@ export type DeleteNoun =
   | "fileServer"
   | "monitor"
   | "wolDevice"
-  | "theme";
+  | "theme"
+  | "credential";
 
 /** What a delete removes: a saved item, or an entry of the session history. */
 export type DeleteEntity = DeleteNoun | "historyEntry";
@@ -69,6 +70,16 @@ export function deletedManyMessage(entity: DeleteNoun, count: number): string {
 export function deleteFailedTitle(entity: DeleteEntity, name: string): string {
   if (entity === "historyEntry") return tf("delete.failed.historyEntry", { name });
   return tf("delete.failed", { noun: noun(entity), name });
+}
+
+/** The failure toast's title of a bulk delete: `Couldn't delete 3 automations`. */
+export function deleteFailedManyTitle(entity: DeleteNoun, count: number): string {
+  return tf("delete.failed.many", { count, nouns: nouns(entity) });
+}
+
+/** A bulk delete's Undo that came too late: `The 3 automations were already deleted`. */
+export function alreadyDeletedManyMessage(entity: DeleteNoun, count: number): string {
+  return tf("delete.already.many", { count, nouns: nouns(entity) });
 }
 
 /** An Undo that came too late: the delete was already committed. */

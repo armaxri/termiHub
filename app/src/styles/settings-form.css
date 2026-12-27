@@ -379,20 +379,7 @@
   gap: var(--spacing-xxs);
 }
 
-.settings-panel__file-item {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-sm);
-  padding: var(--spacing-xs-sm) var(--spacing-sm);
-  border-radius: var(--radius-md);
-  background-color: var(--bg-tertiary);
-  transition: background-color var(--transition-fast);
-}
-
-.settings-panel__file-item:hover {
-  background-color: var(--bg-hover);
-}
-
+/* Each entry is a ListRow (ui/row.css, #9677): its padding, ground and hover. */
 .settings-panel__file-path {
   flex: 1;
   min-width: 0;

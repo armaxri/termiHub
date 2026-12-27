@@ -287,6 +287,7 @@ def test_scan_confirm_dialog_secondary_action_literal_ids():
         'const c = { "data-testid": "foo-bar" };',
         'const c = { modalTestId: "foo-modal" };',
         'el.setAttribute("data-testid", "terminal-root");',
+        'export const FOO_UNDO_TEST_ID = "foo-undo";',
     ],
 )
 def test_every_sink_form_contains_the_trigger(text: str):
@@ -299,6 +300,88 @@ def test_every_sink_form_contains_the_trigger(text: str):
 
 def test_scan_skips_text_without_the_trigger():
     assert mod.scan_testids('<div className="foo-bar" id="x" />') == []
+
+
+# ── test-id constants in both naming forms (#9696) ───────────────────────────
+
+
+def test_scan_snake_case_test_id_constant_is_a_literal():
+    found = mod.scan_testids(
+        'export const TRASH_UNDO_TEST_ID = "file-trash-undo";\n'
+        'const INDICATOR_TEST_ID = "transfer-queue-indicator";\n'
+        'const TEST_ID = "bare-test-id";\n'
+    )
+    assert ("quoted", "file-trash-undo") in found
+    assert ("quoted", "transfer-queue-indicator") in found
+    assert ("quoted", "bare-test-id") in found
+
+
+def test_snake_case_sink_boundaries():
+    # Not a declaration, a comparison, or a longer identifier.
+    assert mod.scan_testids("if (x === FOO_TEST_ID) {}") == []
+    assert mod.scan_testids('const FOO_TEST_IDS = "foo-bar";') == []
+    assert mod.scan_testids('const fooTEST_ID_X = "foo-bar";') == []
+
+
+@pytest.mark.parametrize(
+    "decl,name",
+    [
+        ('export const TRASH_SHOW_TEST_ID = "file-trash-show";', "TRASH_SHOW_TEST_ID"),
+        ('export const trashShowTestId = "file-trash-show";', "trashShowTestId"),
+    ],
+)
+def test_testid_constants_reads_both_naming_forms(decl: str, name: str):
+    local, exported = mod.testid_constants(
+        decl + '\nconst localTestId: string = "x-y";'
+    )
+    assert local == {name: "file-trash-show", "localTestId": "x-y"}
+    assert exported == {name: "file-trash-show"}
+
+
+def test_testid_constants_drops_ambiguous_names():
+    local, _ = mod.testid_constants(
+        'const A_TEST_ID = "a-one";\nconst A_TEST_ID = "a-two";'
+    )
+    assert local == {}
+
+
+@pytest.mark.parametrize("name", ["TRASH_SHOW_TEST_ID", "trashShowTestId"])
+def test_resolve_constants_suffix_and_bare_forms(name: str):
+    consts = {name: "file-trash-show"}
+    assert mod.resolve_constants("expr", f"`${{{name}}}-link`", consts) == (
+        "expr",
+        "`file-trash-show-link`",
+    )
+    assert mod.resolve_constants("expr", name, consts) == ("quoted", "file-trash-show")
+    assert mod.resolve_constants("expr", "`${other}-link`", consts) is None
+    assert mod.resolve_constants("quoted", name, consts) is None
+
+
+@pytest.mark.parametrize(
+    "decl_name,use_name",
+    [("SHOW_TEST_ID", "SHOW_TEST_ID"), ("showTestId", "showTestId")],
+)
+def test_collect_resolves_imported_constants_in_both_forms(
+    tmp_path, monkeypatch, decl_name: str, use_name: str
+):
+    src = tmp_path / "app" / "src" / "utils"
+    src.mkdir(parents=True)
+    (src / "ids.ts").write_text(
+        f'export const {decl_name} = "foo-show";\n', encoding="utf-8"
+    )
+    (src / "toast.tsx").write_text(
+        f'import {{ {use_name} }} from "./ids";\n'
+        f"toast.info(msg, {{ testId: `${{{use_name}}}-undo` }});\n"
+        f"const el = <div data-testid={{{use_name}}} />;\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(mod, "REPO_ROOT", tmp_path)
+    literal = mod.collect(tmp_path / "app" / "src")["literal"]
+    assert "foo-show" in literal
+    assert "app/src/utils/ids.ts" in literal["foo-show"]["files"]
+    assert "app/src/utils/toast.tsx" in literal["foo-show"]["files"]
+    assert "foo-show-undo" in literal
+    assert literal["foo-show-undo"]["files"] == {"app/src/utils/toast.tsx"}
 
 
 # ── generate-and-verify against the live source tree (#1528) ─────────────────
@@ -373,5 +456,21 @@ def test_catalog_lists_confirm_dialog_secondary_action_ids(generated_catalog: st
         "file-move-conflict-skip",
         "large-paste-one-line",
         "large-paste-strip-control",
+    ):
+        assert f"| `{testid}` |" in generated_catalog, f"{testid} missing from catalog"
+
+
+def test_catalog_lists_snake_case_constant_ids(generated_catalog: str):
+    # #9696: ids held in UPPER_SNAKE ``*_TEST_ID`` constants were invisible.
+    for testid in (
+        "connect-canceled-toast",
+        "connect-canceled-retry",
+        "file-trash-undo",
+        "file-trash-show",
+        "file-trash-show-link",
+        "keybinding-reset-toast",
+        "settings-reset-undo-toast",
+        "settings-page-reset-undo-toast",
+        "transfer-queue-indicator",
     ):
         assert f"| `{testid}` |" in generated_catalog, f"{testid} missing from catalog"

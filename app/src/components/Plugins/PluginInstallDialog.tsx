@@ -12,7 +12,7 @@ import type {
   RefusedFilesystemPath,
   ResolvedFilesystemPath,
 } from "@/types/plugin";
-import { BreakableToken, Button, Checkbox, Modal } from "@/components/ui";
+import { BreakableToken, Button, Callout, Checkbox, Modal } from "@/components/ui";
 import {
   FRONTEND_PLUGIN_RISK_DESCRIPTION,
   FRONTEND_PLUGIN_RISK_TITLE,
@@ -342,20 +342,17 @@ export function PluginInstallDialog({
       </header>
 
       {unavailable && (
-        <div
-          className="plugin-install__banner plugin-install__banner--danger"
+        <Callout
+          tone="danger"
+          icon={<MonitorX />}
+          title="Not available for this computer"
+          className="plugin-install__callout"
           data-testid="plugin-install-platform-unavailable"
         >
-          <MonitorX className="plugin-install__banner-icon" aria-hidden="true" />
-          <div>
-            <span className="plugin-install__banner-title">Not available for this computer</span>{" "}
-            <span className="plugin-install__banner-desc">
-              — {manifest.name} ships its native code only for the platforms listed below
-              {hostPlatform ? `, not for ${platformLabel(hostPlatform)}` : ""}. It cannot be
-              installed here; ask the publisher for a build for this computer.
-            </span>
-          </div>
-        </div>
+          {manifest.name} ships its native code only for the platforms listed below
+          {hostPlatform ? `, not for ${platformLabel(hostPlatform)}` : ""}. It cannot be installed
+          here; ask the publisher for a build for this computer.
+        </Callout>
       )}
 
       {refused && (
@@ -383,101 +380,84 @@ export function PluginInstallDialog({
         )}
 
         {!unavailable && (
-          <div
-            className={`plugin-install__banner plugin-install__banner--${banner.tone}`}
+          <Callout
+            tone={banner.tone}
+            icon={<BannerIcon />}
+            title={banner.title}
+            className="plugin-install__callout"
             data-testid={`plugin-install-trust-${trust.level}`}
           >
-            <BannerIcon className="plugin-install__banner-icon" aria-hidden="true" />
-            <div>
-              <span className="plugin-install__banner-title">{banner.title}</span>{" "}
-              <span className="plugin-install__banner-desc">— {banner.description}</span>
-              {trust.level === "signed" && (
-                <label className="plugin-install__trust-check" htmlFor="plugin-trust-publisher">
-                  <Checkbox
-                    id="plugin-trust-publisher"
-                    checked={trustPublisher}
-                    onCheckedChange={setTrustPublisher}
-                    data-testid="plugin-install-trust-publisher"
-                  />
-                  <span>
-                    <span className="plugin-install__trust-check-name">Trust this publisher</span>{" "}
-                    <span className="plugin-install__banner-desc">
-                      — pin the key so future updates verify automatically
-                    </span>
-                  </span>
-                </label>
-              )}
-            </div>
-          </div>
+            <p>{banner.description}</p>
+            {trust.level === "signed" && (
+              <label className="plugin-install__trust-check" htmlFor="plugin-trust-publisher">
+                <Checkbox
+                  id="plugin-trust-publisher"
+                  checked={trustPublisher}
+                  onCheckedChange={setTrustPublisher}
+                  data-testid="plugin-install-trust-publisher"
+                />
+                <span>
+                  <span className="plugin-install__trust-check-name">Trust this publisher</span> —
+                  pin the key so future updates verify automatically
+                </span>
+              </label>
+            )}
+          </Callout>
         )}
 
         {!blocked && runsJavaScript && (
-          <div
-            className="plugin-install__banner plugin-install__banner--warning"
+          <Callout
+            tone="warning"
+            icon={<Braces />}
+            title={FRONTEND_PLUGIN_RISK_TITLE}
+            className="plugin-install__callout"
             data-testid="plugin-install-frontend-warning"
           >
-            <Braces className="plugin-install__banner-icon" aria-hidden="true" />
-            <div>
-              <span className="plugin-install__banner-title">{FRONTEND_PLUGIN_RISK_TITLE}</span>{" "}
-              <span className="plugin-install__banner-desc">
-                — {FRONTEND_PLUGIN_RISK_DESCRIPTION}
-              </span>
-              {!isNative && gateNote && (
-                <div className="plugin-install__gate-note" data-testid="plugin-install-gate-note">
-                  {gateNote}
-                </div>
-              )}
-            </div>
-          </div>
+            <p>{FRONTEND_PLUGIN_RISK_DESCRIPTION}</p>
+            {!isNative && gateNote && <p data-testid="plugin-install-gate-note">{gateNote}</p>}
+          </Callout>
         )}
 
         {!blocked && openSessions > 0 && (
-          <div
-            className="plugin-install__banner plugin-install__banner--warning"
+          <Callout
+            tone="warning"
+            icon={<MEANING_ICONS.terminal />}
+            title={`${capitalize(gerund)} ends its ${openSessionsText(openSessions)}`}
+            className="plugin-install__callout"
             data-testid="plugin-install-ends-sessions"
           >
-            <MEANING_ICONS.terminal className="plugin-install__banner-icon" aria-hidden="true" />
-            <div>
-              <span className="plugin-install__banner-title">
-                {capitalize(gerund)} ends its {openSessionsText(openSessions)}
-              </span>{" "}
-              <span className="plugin-install__banner-desc">
-                — the new version replaces the running one, so its terminals close.
-              </span>
-            </div>
-          </div>
+            The new version replaces the running one, so its terminals close.
+          </Callout>
         )}
 
         {!blocked && isNative && (
-          <div className="plugin-install__native" data-testid="plugin-install-native-warning">
-            <Cpu className="plugin-install__native-icon" aria-hidden="true" />
-            <div>
-              <span className="plugin-install__native-title">Native code — runs sandboxed</span>{" "}
-              <span className="plugin-install__native-desc">
-                — this plugin includes a native terminal backend. It runs in a separate, sandboxed
-                process that can only use its own data folder and the access listed below; termiHub
-                checks every network or file request it makes. It still controls what appears in its
-                terminal, so only install native plugins from sources you trust.
-              </span>
-              {gateNote && (
-                <div className="plugin-install__gate-note" data-testid="plugin-install-gate-note">
-                  {gateNote}
-                </div>
-              )}
-            </div>
-          </div>
+          <Callout
+            tone="neutral"
+            icon={<Cpu />}
+            title="Native code — runs sandboxed"
+            className="plugin-install__callout"
+            data-testid="plugin-install-native-warning"
+          >
+            <p>
+              This plugin includes a native terminal backend. It runs in a separate, sandboxed
+              process that can only use its own data folder and the access listed below; termiHub
+              checks every network or file request it makes. It still controls what appears in its
+              terminal, so only install native plugins from sources you trust.
+            </p>
+            {gateNote && <p data-testid="plugin-install-gate-note">{gateNote}</p>}
+          </Callout>
         )}
         {!blocked && staysDisabled && (
-          <div className="plugin-install__native" data-testid="plugin-install-stays-disabled">
-            <PowerOff className="plugin-install__native-icon" aria-hidden="true" />
-            <div>
-              <span className="plugin-install__native-title">It stays disabled</span>{" "}
-              <span className="plugin-install__native-desc">
-                — {manifest.name} is disabled now and is not turned on by {gerund}. Enable it from
-                its detail tab when you want it to run.
-              </span>
-            </div>
-          </div>
+          <Callout
+            tone="neutral"
+            icon={<PowerOff />}
+            title="It stays disabled"
+            className="plugin-install__callout"
+            data-testid="plugin-install-stays-disabled"
+          >
+            {manifest.name} is disabled now and is not turned on by {gerund}. Enable it from its
+            detail tab when you want it to run.
+          </Callout>
         )}
       </div>
 

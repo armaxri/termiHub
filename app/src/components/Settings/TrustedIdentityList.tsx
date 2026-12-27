@@ -1,5 +1,13 @@
 import { useState, useEffect, useCallback, type ReactNode } from "react";
-import { Button, Tooltip, EmptyState, FingerprintText, SearchInput, toast } from "@/components/ui";
+import {
+  Button,
+  Tooltip,
+  EmptyState,
+  FingerprintText,
+  SearchInput,
+  toast,
+  ListRow,
+} from "@/components/ui";
 import { FingerprintGlyph } from "@/components/ui/FingerprintGlyph";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useListFilter, type ListFilterFields } from "@/hooks/useListFilter";
@@ -212,7 +220,7 @@ export function TrustedIdentityList<H extends TrustedIdentityHost>({
                 {h.fingerprints.map((fp) => {
                   const detail = keyDetail?.(h, fp);
                   return (
-                    <li key={fp} className="settings-panel__file-item settings-panel__trust-item">
+                    <ListRow key={fp} className="settings-panel__trust-item">
                       {/* The same glyph the trust prompt drew beside this key
                           (#5862, #6699), so the user recognises it here. */}
                       <FingerprintGlyph value={fp} testId={testIds.glyphTestId} />
@@ -244,7 +252,7 @@ export function TrustedIdentityList<H extends TrustedIdentityHost>({
                           aria-label={`Revoke ${itemNoun} ${fp} for ${h.host}`}
                         />
                       </Tooltip>
-                    </li>
+                    </ListRow>
                   );
                 })}
               </ul>

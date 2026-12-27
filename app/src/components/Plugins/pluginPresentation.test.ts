@@ -237,7 +237,7 @@ describe("trustBanner", () => {
         keyId: "sha256:ab12cd34ef56ab129f0e",
       })
     );
-    expect(b.tone).toBe("verified");
+    expect(b.tone).toBe("success");
     expect(b.title).toBe("Verified publisher");
     expect(b.description).toContain("ACME");
     expect(b.description).toContain("sha256:ab12…");

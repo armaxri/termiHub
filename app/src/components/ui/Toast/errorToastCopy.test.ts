@@ -135,7 +135,7 @@ export const CHECKED_TITLES: Record<string, Record<string, string>> = {
   "components/ExportImport/chooseConnectionsFile.ts": {
     "readFailureTitle(filePath)": "importFileMessages.test.ts checks readFailureTitle",
   },
-  "components/Sidebar/FileBrowser.tsx": {
+  "components/Sidebar/useFileAttributeDialogs.tsx": {
     "failure.title": "fileOpError.test.ts checks every describeFileOpFailure title",
   },
   // The one connect / reconnect failure title (#8558).

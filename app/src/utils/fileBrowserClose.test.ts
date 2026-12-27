@@ -44,6 +44,7 @@ function files(id = "fb"): TerminalTab {
 const livenessMaps = (state?: FileBrowserTabState) => ({
   terminalExitedTabs: {},
   terminalSpawnErrors: {},
+  startingConnects: {},
   sessions: {},
   fileBrowserTabStates: state ? { fb: state } : {},
 });

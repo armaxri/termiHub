@@ -46,9 +46,9 @@ import {
 } from "@/components/ui";
 import { TransferSummaryChip } from "@/components/TransferQueue";
 import { useFileBrowser } from "@/hooks/useFileBrowser";
-import { onVscodeEditComplete } from "@/services/events";
-import { showVscodeEditOutcome } from "./vscodeEditFeedback";
-import { getHomeDir, localMoveToTrash, localOpenFolder, vscodeEditUpload } from "@/services/api";
+import { offersVscodeRows } from "@/hooks/sessionFileCapabilities";
+import { openEntryInVscode, useVscodeEditFeedback } from "./vscodeEditFeedback";
+import { getHomeDir, localMoveToTrash, localOpenFolder } from "@/services/api";
 import { sendInputDetached } from "@/services/detachedSessionInput";
 import { FileEntry } from "@/types/connection";
 import type { ConnectionTypeInfo } from "@/services/api";
@@ -83,10 +83,11 @@ import {
   type FileBrowserStatusPlaceholder,
 } from "./fileBrowserPlaceholder";
 import { agentFeatureEnabled, EDIT_AGENT_LABEL } from "@/utils/agentFeatures";
-import { PermissionsDialog } from "./PermissionsDialog";
-import { OwnerDialog } from "./OwnerDialog";
-import type { OwnerValue } from "@/utils/fileOwner";
-import { SymlinkDialog } from "./SymlinkDialog";
+import {
+  showFileOpFailure as showFileOpFailureToast,
+  useFileAttributeDialogs,
+  type FileAttributeAction,
+} from "./useFileAttributeDialogs";
 import {
   FileBrowserPathBar,
   historyMouseButton,
@@ -136,7 +137,7 @@ import { useFileBookmarkScope, useFileBrowserOwnerTab } from "@/hooks/useFileBoo
 import { fileBrowserHost, remoteHostLabel } from "@/utils/fileBrowserHost";
 import { FileBrowserHostLabel } from "./FileBrowserHostLabel";
 import { OpenTerminalHereMenuItem } from "./OpenTerminalHereMenuItem";
-import { useOpenTerminalHere } from "./openTerminalHere";
+import { useOpenTerminalHere, type OpenTerminalHereSource } from "./openTerminalHere";
 import { useRemoteDesktopBrowseStore } from "@/store/remoteDesktopBrowseStore";
 import { RemoteDesktopBrowseRoute } from "@/components/RemoteDesktop/RemoteDesktopBrowseRoute";
 import { openRemoteDesktopBrowser } from "@/components/RemoteDesktop/browseRemoteFiles";
@@ -238,7 +239,7 @@ interface FileRowProps {
 /**
  * Rows of {@link FileMenuItems} a host can leave out (#9598): the transfer
  * view's panes drop the ones that act through the sidebar browser (its
- * clipboard, its Move to / Copy to dialogs, its download flow, its terminal).
+ * clipboard, its Move to / Copy to dialogs, its download flow).
  */
 export type FileMenuOmittable = "download" | "clipboard" | "moveTo" | "copyTo" | "openTerminalHere";
 
@@ -268,6 +269,8 @@ export function FileMenuItems({
   omit = [],
   count = 1,
   renameDisabledReason = null,
+  oneItemReason = null,
+  terminalSource,
 }: {
   entry: FileEntry;
   vscodeAvailable: boolean;
@@ -296,6 +299,13 @@ export function FileMenuItems({
   count?: number;
   /** Why Rename is off besides a blocked change, e.g. a multi-item selection. */
   renameDisabledReason?: string | null;
+  /**
+   * Why Change permissions, Change owner or Create symlink is off besides a
+   * blocked change, e.g. a multi-item selection in a transfer pane (#9610).
+   */
+  oneItemReason?: ((action: FileAttributeAction) => string | null) | null;
+  /** Whose files "Open a terminal here" starts in (a transfer pane's side, #9610). */
+  terminalSource?: OpenTerminalHereSource;
 }) {
   const shown = (row: FileMenuOmittable) => !omit.includes(row);
   // While the session's agent reconnects, the actions it refuses are disabled
@@ -310,6 +320,8 @@ export function FileMenuItems({
   const blocked = (action: string) => undecodableBlocks(entry, action);
   const offFor = (action: string) => (blocked(action) ? undecodableNameExplanation(entry) : null);
   const offForChange = (action?: string) => changesReason ?? (action ? offFor(action) : null);
+  const offForAttribute = (action: FileAttributeAction) =>
+    offForChange(action) ?? oneItemReason?.(action) ?? null;
   // The rename field opens once the menu has closed, so the menu's focus
   // return never ends it (#7908).
   const runAfterMenuClose = useRunAfterMenuClose();
@@ -383,6 +395,7 @@ export function FileMenuItems({
           path={entry.path}
           disabledReason={offFor("openTerminalHere")}
           testIdPrefix={testIdPrefix}
+          source={terminalSource}
         />
       )}
       {/* A file opens Save as; a folder asks for a target folder (#8801). A
@@ -498,7 +511,7 @@ export function FileMenuItems({
       </MenuItem>
       {canChangePermissions && (
         <MenuItem
-          disabledReason={offForChange("permissions")}
+          disabledReason={offForAttribute("permissions")}
           onSelect={() => onContextAction(entry, "permissions")}
           // The row itself never shows the mode (#8112): it would cover the
           // name and the Size column. Its menu item names the current mode.
@@ -519,7 +532,7 @@ export function FileMenuItems({
       )}
       {canChangeOwner && (
         <MenuItem
-          disabledReason={offForChange("owner")}
+          disabledReason={offForAttribute("owner")}
           onSelect={() => onContextAction(entry, "owner")}
           data-testid={`${testIdPrefix}-owner`}
         >
@@ -528,7 +541,7 @@ export function FileMenuItems({
       )}
       {canCreateSymlink && (
         <MenuItem
-          disabledReason={offForChange("symlink")}
+          disabledReason={offForAttribute("symlink")}
           onSelect={() => onContextAction(entry, "symlink")}
           data-testid={`${testIdPrefix}-symlink`}
         >
@@ -1263,6 +1276,7 @@ export function FileBrowser() {
     supportsSymlink,
     supportsDragOut,
     transferQueueCapable,
+    sftpCapable,
     openInVscode,
     copyEntry,
     cutEntry,
@@ -1300,24 +1314,15 @@ export function FileBrowser() {
   // A failed file operation reads as what failed and why, with the server's
   // own words on the detail line (#6592). A vanished file offers Refresh.
   const showFileOpFailure = useCallback(
-    (action: string, name: string, err: unknown) => {
-      const failure = describeFileOpFailure(action, name, err);
-      frontendLog(
-        "file_browser",
-        `${action} "${name}" failed (${failure.kind}): ${failure.detail}`
-      );
-      toast.error(failure.title, {
-        description: hasSeparateDetail(failure) ? failure.detail : undefined,
-        action:
-          failure.kind === "not_found"
-            ? { label: "Refresh", onClick: refresh, testId: "file-op-error-refresh" }
-            : undefined,
-      });
-    },
+    (action: string, name: string, err: unknown) =>
+      showFileOpFailureToast("file_browser", action, name, err, refresh),
     [refresh]
   );
 
-  const vscodeAvailable = useAppStore((s) => s.vscodeAvailable);
+  const vscodeInstalled = useAppStore((s) => s.vscodeAvailable);
+  // The VS Code rows follow the transfer panes' rule (#9647): a remote file
+  // only on an SFTP-backed session, the one backend that opens it.
+  const vscodeAvailable = offersVscodeRows(vscodeInstalled, mode === "local", sftpCapable);
   // The copy-cut clipboard is sourced from the authoritative client-scoped
   // file-browser region (#2228).
   const fileClipboard = useProjectedFileBrowsers().clipboard;
@@ -1328,9 +1333,16 @@ export function FileBrowser() {
   // The empty space's menu opens that field once it has closed: opened at
   // once, the menu's focus return would end it.
   const emptyMenu = useMenuAfterClose();
-  const [permissionsTarget, setPermissionsTarget] = useState<FileEntry | null>(null);
-  const [ownerTarget, setOwnerTarget] = useState<FileEntry | null>(null);
-  const [symlinkTarget, setSymlinkTarget] = useState<FileEntry | null>(null);
+  // Change permissions, Change owner and Create symlink, as the transfer
+  // panes run them (#9610). Only this computer looks up names (#8318).
+  const attributeDialogs = useFileAttributeDialogs({
+    setPermissions,
+    setOwner,
+    createSymlink,
+    acceptsNames: mode === "local",
+    onFailure: showFileOpFailure,
+  });
+  const openAttributeDialog = attributeDialogs.open;
   const [moveToRequest, setMoveToRequest] = useState<MoveToRequest | null>(null);
   const [sort, setSort] = useState<{ key: FileSortKey; dir: SortDirection }>({
     key: "name",
@@ -1402,25 +1414,8 @@ export function FileBrowser() {
   const { selectedIds: selectedPaths, clearSelection } = list.selection;
   const startRename = list.rename.start;
 
-  // Listen for VS Code edit-complete events (remote file re-upload)
-  useEffect(() => {
-    let cleanup: (() => void) | null = null;
-    onVscodeEditComplete((event) => {
-      showVscodeEditOutcome(event, { refresh, upload: vscodeEditUpload });
-    })
-      .then((fn) => {
-        cleanup = fn;
-      })
-      .catch((err: unknown) => {
-        frontendLog(
-          "file_browser",
-          `VS Code edit listener failed to register: ${errorMessage(err)}`
-        );
-      });
-    return () => {
-      if (cleanup) cleanup();
-    };
-  }, [refresh]);
+  // How a remote file edited in VS Code was uploaded again; a save re-lists.
+  useVscodeEditFeedback(refresh);
 
   // Full reset when the listing changes underfoot (navigation): drop the
   // selection, return roving focus to the top, and clear any active filter.
@@ -1752,13 +1747,7 @@ export function FileBrowser() {
           void downloadEntries([entry]);
           break;
         case "vscode":
-          openInVscode(entry.path).catch((err: unknown) => {
-            frontendLog("file_browser", `Open in VS Code failed: ${errorMessage(err)}`);
-            toast.failure({
-              title: `Couldn't open ${quoteName(entry.name)} in VS Code`,
-              reason: err,
-            });
-          });
+          openEntryInVscode(openInVscode, entry, "file_browser");
           break;
         case "openInExplorer":
           // Local-only: open the OS-native file manager at this folder, or at
@@ -1767,13 +1756,7 @@ export function FileBrowser() {
           break;
         case "openFolderVscode":
           // Local-only: open this folder as a VS Code workspace (`code <dir>`).
-          openInVscode(entry.path).catch((err: unknown) => {
-            frontendLog("file_browser", `Open folder in VS Code failed: ${errorMessage(err)}`);
-            toast.failure({
-              title: `Couldn't open ${quoteName(entry.name)} in VS Code`,
-              reason: err,
-            });
-          });
+          openEntryInVscode(openInVscode, entry, "file_browser");
           break;
         case "copy":
           copyEntry([entry]);
@@ -1799,21 +1782,13 @@ export function FileBrowser() {
           startRename(entryAddress(entry));
           break;
         }
-        case "permissions": {
-          // Opens the chmod editor dialog, pre-filled from the row's mode.
-          setPermissionsTarget(entry);
+        case "permissions":
+        case "owner":
+        case "symlink":
+          // The chmod / chown editor, pre-filled from the row, or the
+          // create-symlink dialog with the entry as the link's target.
+          openAttributeDialog(action, entry);
           break;
-        }
-        case "owner": {
-          // Opens the chown editor dialog for this entry.
-          setOwnerTarget(entry);
-          break;
-        }
-        case "symlink": {
-          // Opens the create-symlink dialog; the entry is the link target.
-          setSymlinkTarget(entry);
-          break;
-        }
         case "delete":
         case "deletePermanently":
           // The row goes away; that is the confirmation (#5859).
@@ -1833,6 +1808,7 @@ export function FileBrowser() {
       clipboardPath,
       changesBlocked,
       startRename,
+      openAttributeDialog,
     ]
   );
 
@@ -1860,51 +1836,6 @@ export function FileBrowser() {
       });
     },
     [renameEntry, requestWrite, showFileOpFailure, undoPlace, refresh]
-  );
-
-  const handleApplyPermissions = useCallback(
-    async (entry: FileEntry, newMode: number) => {
-      try {
-        await setPermissions(entry.path, newMode);
-        // toast-policy: no-in-place-surface — the file list shows no permissions
-        toast.success(`Permissions updated for ${quoteName(entry.name)}`);
-      } catch (err) {
-        showFileOpFailure("change permissions for", entry.name, err);
-        // Re-throw so the dialog stays open and its Apply button resets.
-        throw err;
-      }
-    },
-    [setPermissions, showFileOpFailure]
-  );
-
-  const handleApplyOwner = useCallback(
-    async (entry: FileEntry, user: OwnerValue, group: OwnerValue) => {
-      try {
-        await setOwner(entry.path, user, group);
-        // toast-policy: no-in-place-surface — the file list shows no owner
-        toast.success(`Owner updated for ${quoteName(entry.name)}`);
-      } catch (err) {
-        showFileOpFailure("change the owner of", entry.name, err);
-        // Re-throw so the dialog stays open and its Apply button resets.
-        throw err;
-      }
-    },
-    [setOwner, showFileOpFailure]
-  );
-
-  const handleCreateSymlink = useCallback(
-    async (entry: FileEntry, linkName: string) => {
-      try {
-        // The selected entry is the link's target; `linkName` is the new link,
-        // created in the current directory.
-        await createSymlink(entry.path, linkName);
-      } catch (err) {
-        showFileOpFailure("create symlink", linkName, err);
-        // Re-throw so the dialog stays open and its Create button resets.
-        throw err;
-      }
-    },
-    [createSymlink, showFileOpFailure]
   );
 
   const handleShareVia = useCallback(
@@ -2562,23 +2493,7 @@ export function FileBrowser() {
         />
       )}
       {deleteDialog}
-      <PermissionsDialog
-        entry={permissionsTarget}
-        onApply={handleApplyPermissions}
-        onClose={() => setPermissionsTarget(null)}
-      />
-      <OwnerDialog
-        entry={ownerTarget}
-        // Only this computer can look up user and group names (#8318).
-        acceptsNames={mode === "local"}
-        onApply={handleApplyOwner}
-        onClose={() => setOwnerTarget(null)}
-      />
-      <SymlinkDialog
-        entry={symlinkTarget}
-        onApply={handleCreateSymlink}
-        onClose={() => setSymlinkTarget(null)}
-      />
+      {attributeDialogs.dialogs}
       <MoveToDialog
         request={moveToRequest}
         currentPath={currentPath}

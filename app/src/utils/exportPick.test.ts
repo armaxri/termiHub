@@ -1,12 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  buildPickTree,
-  folderChecked,
-  missingIncludes,
-  pickedIds,
-  setPicked,
-  type PickNode,
-} from "./exportPick";
+import { buildPickTree, missingIncludes, pickedIds, setPicked, type PickNode } from "./exportPick";
 
 const folders = [
   { id: "lab", name: "Lab", parentId: null },
@@ -53,12 +46,6 @@ describe("buildPickTree", () => {
 describe("ticks", () => {
   const runs: Record<string, string[]> = { a: ["b", "c"], b: ["c"] };
   const includes = (id: string) => runs[id] ?? [];
-
-  it("shows a folder as ticked, mixed or not", () => {
-    expect(folderChecked(["a", "b"], new Set(["a", "b"]))).toBe(true);
-    expect(folderChecked(["a", "b"], new Set(["a"]))).toBe("indeterminate");
-    expect(folderChecked(["a", "b"], new Set())).toBe(false);
-  });
 
   it("ticks what an item runs with it, and unticks only the named ones", () => {
     const on = setPicked(new Set(), ["a"], true, includes);

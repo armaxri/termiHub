@@ -5,8 +5,11 @@ import {
   useUndoableDeleteOptOut,
 } from "@/hooks/useUndoableDeleteOptOut";
 import {
+  alreadyDeletedManyMessage,
   alreadyDeletedMessage,
+  deletedManyMessage,
   deletedMessage,
+  deleteFailedManyTitle,
   deleteFailedTitle,
   deleteMessage,
   deleteTitle,
@@ -42,7 +45,8 @@ export type UndoableRemoval<T> =
        * window ends, and shows the Undo toast.
        */
       hidden: HiddenSet;
-      id: (target: T) => string;
+      /** The item's id, or the ids of a bulk delete (#9685): one Undo brings all back. */
+      id: (target: T) => string | readonly string[];
       commit: (target: T) => Promise<void>;
       /** `data-testid` of the Undo toast. */
       toastTestId?: string;
@@ -121,13 +125,19 @@ export function useUndoableDelete<T>(spec: UndoableDeleteSpec<T>): UndoableDelet
         onUndo: restore,
       });
     } else if ("hidden" in removal) {
+      const id = removal.id(target);
+      const count = typeof id === "string" ? 1 : id.length;
+      // A bulk delete names how many went (#9685), as Connections' does.
+      const many = count > 1 && entity !== "historyEntry";
       deleteWithUndo({
         hidden: removal.hidden,
-        id: removal.id(target),
+        id,
         commit: () => removal.commit(target),
-        message: deletedMessage(entity, name),
-        failureTitle: deleteFailedTitle(entity, name),
-        alreadyDeleted: alreadyDeletedMessage(entity, name),
+        message: many ? deletedManyMessage(entity, count) : deletedMessage(entity, name),
+        failureTitle: many ? deleteFailedManyTitle(entity, count) : deleteFailedTitle(entity, name),
+        alreadyDeleted: many
+          ? alreadyDeletedManyMessage(entity, count)
+          : alreadyDeletedMessage(entity, name),
         testId: removal.toastTestId,
       });
     } else {

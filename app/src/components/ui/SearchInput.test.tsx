@@ -132,4 +132,103 @@ describe("SearchInput", () => {
     const input = document.querySelector('[data-testid="search"]') as HTMLInputElement;
     expect(input.classList.contains("ui-input--sm")).toBe(true);
   });
+
+  describe("Escape (#9684)", () => {
+    function escape(init: KeyboardEventInit = {}): KeyboardEvent {
+      const input = document.querySelector('[data-testid="search"]') as HTMLInputElement;
+      const event = new KeyboardEvent("keydown", {
+        key: "Escape",
+        bubbles: true,
+        cancelable: true,
+        ...init,
+      });
+      act(() => {
+        input.dispatchEvent(event);
+      });
+      return event;
+    }
+
+    it("clears a query, takes the key and keeps it from the layers around the field", () => {
+      const onValueChange = vi.fn();
+      const outer = vi.fn();
+      document.body.addEventListener("keydown", outer);
+      render(<SearchInput value="prod" onValueChange={onValueChange} data-testid="search" />);
+      const event = escape();
+      document.body.removeEventListener("keydown", outer);
+      expect(onValueChange).toHaveBeenCalledWith("");
+      expect(event.defaultPrevented).toBe(true);
+      expect(outer).not.toHaveBeenCalled();
+    });
+
+    it("is already default-prevented for a document capture listener (Radix layers)", () => {
+      let seenPrevented: boolean | null = null;
+      const capture = (e: KeyboardEvent) => {
+        seenPrevented = e.defaultPrevented;
+      };
+      document.addEventListener("keydown", capture, { capture: true });
+      try {
+        render(<SearchInput value="prod" onValueChange={() => {}} data-testid="search" />);
+        escape();
+        expect(seenPrevented).toBe(true);
+        act(() =>
+          root.render(<SearchInput value="" onValueChange={() => {}} data-testid="search" />)
+        );
+        escape();
+        expect(seenPrevented).toBe(false);
+      } finally {
+        document.removeEventListener("keydown", capture, { capture: true });
+      }
+    });
+
+    it("lets Escape on an empty field through, so a dialog around it closes", () => {
+      const onValueChange = vi.fn();
+      const outer = vi.fn();
+      document.body.addEventListener("keydown", outer);
+      render(<SearchInput value="" onValueChange={onValueChange} data-testid="search" />);
+      const event = escape();
+      document.body.removeEventListener("keydown", outer);
+      expect(onValueChange).not.toHaveBeenCalled();
+      expect(event.defaultPrevented).toBe(false);
+      expect(outer).toHaveBeenCalled();
+    });
+
+    it("honours a caller that takes the key with preventDefault", () => {
+      const onValueChange = vi.fn();
+      render(
+        <SearchInput
+          value="prod"
+          onValueChange={onValueChange}
+          onKeyDown={(e) => e.preventDefault()}
+          data-testid="search"
+        />
+      );
+      escape();
+      expect(onValueChange).not.toHaveBeenCalled();
+    });
+
+    it("still runs the caller's own key handler", () => {
+      const onKeyDown = vi.fn();
+      const onValueChange = vi.fn();
+      render(
+        <SearchInput
+          value="prod"
+          onValueChange={onValueChange}
+          onKeyDown={onKeyDown}
+          data-testid="search"
+        />
+      );
+      escape();
+      expect(onKeyDown).toHaveBeenCalledTimes(1);
+      expect(onValueChange).toHaveBeenCalledWith("");
+    });
+
+    it("leaves modified Escape and an IME composition alone", () => {
+      const onValueChange = vi.fn();
+      render(<SearchInput value="prod" onValueChange={onValueChange} data-testid="search" />);
+      escape({ shiftKey: true });
+      escape({ isComposing: true });
+      escape({ keyCode: 229 });
+      expect(onValueChange).not.toHaveBeenCalled();
+    });
+  });
 });

@@ -51,6 +51,8 @@ export interface PaneListing {
   ops: PaneFileOps;
   /** Where this pane's renames run, for their Undo (#9600); `null` without a session. */
   undoPlace?: FileUndoPlace | null;
+  /** The remote pane's session (#9610), for its capabilities and its terminal; `null` locally. */
+  sessionId?: string | null;
 }
 
 /** True for `/`, a Windows drive root and a UNC share root (#6396). */
@@ -215,5 +217,6 @@ export function usePaneListing(
     forward,
     ops,
     undoPlace,
+    sessionId: side === "remote" ? sessionId : null,
   };
 }

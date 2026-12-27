@@ -296,9 +296,51 @@ describe("connecting and reconnecting tabs (#8643)", () => {
     void ensureSessionSubscribed();
     harness.transport.setSession("dial", connecting());
     await flushSessionRegion();
-    requestTabClose(terminal("dial"), PANEL, trigger);
+    requestTabClose(terminal("dial", { sessionId: null }), PANEL, trigger);
     expect(closeTab).toHaveBeenCalledWith("dial", PANEL);
     expect(pending().session).toBeNull();
+  });
+
+  it.each(TRIGGERS)(
+    "a connect starting here closes at once, even with an earlier session's id (%s)",
+    async (trigger) => {
+      useAppStore.getState().setConnectStarting("dial", "c-1");
+      void ensureSessionSubscribed();
+      harness.transport.setSession("dial", connecting());
+      await flushSessionRegion();
+      requestTabClose(terminal("dial"), PANEL, trigger);
+      expect(closeTab).toHaveBeenCalledWith("dial", PANEL);
+      expect(pending().session).toBeNull();
+    }
+  );
+
+  // #9640: `create_connection` returned, the tab left `startingConnects` with
+  // its `sessionId`, but the `session.connected` fold has not reached the
+  // projected view, which still reads `connecting`. Closing ends the session.
+  it.each(TRIGGERS)(
+    "a created session that still reads connecting asks, ignoring its marks (%s)",
+    async (trigger) => {
+      void ensureSessionSubscribed();
+      harness.transport.setSession("made", connecting());
+      await flushSessionRegion();
+      shellRan("made", "tail");
+      requestTabClose(terminal("made"), PANEL, trigger);
+      expect(closeTab).not.toHaveBeenCalled();
+      const req = pending().session;
+      expect(req).toMatchObject({ kind: "tab", tabId: "made", panelId: PANEL, trigger });
+      expect(req).not.toHaveProperty("running");
+      expect(req).not.toHaveProperty("agentReconnecting");
+    }
+  );
+
+  it("a created session asks even under 'only when a program is running' (#9640)", async () => {
+    seedSettings({ closeLiveSessionConfirm: "running" });
+    void ensureSessionSubscribed();
+    harness.transport.setSession("made", connecting());
+    await flushSessionRegion();
+    continueTabClose(terminal("made"), PANEL, "pointer");
+    expect(closeTab).not.toHaveBeenCalled();
+    expect(pending().session).toMatchObject({ kind: "tab", tabId: "made" });
   });
 
   it.each(TRIGGERS)(
@@ -390,7 +432,7 @@ describe("a running automation always asks (#9028)", () => {
     harness.transport.setSession("dial", connecting());
     await flushSessionRegion();
     setWorkflowRunViewForTest(runOn("dial"));
-    requestTabClose(terminal("dial"), PANEL, "pointer");
+    requestTabClose(terminal("dial", { sessionId: null }), PANEL, "pointer");
     expect(closeTab).not.toHaveBeenCalled();
     expect(pending().session).toMatchObject({ tabId: "dial", keeps: "none" });
   });

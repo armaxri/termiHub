@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { Power, RotateCcw, ShieldAlert, ShieldCheck, ShieldX } from "lucide-react";
-import { Button, ConfirmDialog, Tooltip } from "@/components/ui";
+import { Badge, Button, ConfirmDialog, Tooltip, ListRow } from "@/components/ui";
 import { rowTooltipDescription } from "@/utils/rowTooltip";
 import { pluginIdentityLines } from "@/components/Plugins/pluginPresentation";
 import type { PluginSandboxStatus, PluginSandboxView } from "@/store/pluginSandboxBridge";
@@ -193,9 +193,8 @@ export function NativePluginRow({
   );
 
   return (
-    // eslint-disable-next-line jsx-a11y/role-supports-aria-props -- aria-description is an ARIA 1.3 global attribute the lint does not know yet; it carries the tooltip lines like every sidebar row (rowTooltipDescription)
-    <li
-      className="settings-panel__file-item native-plugin-row"
+    <ListRow
+      className="native-plugin-row"
       data-testid={`native-plugin-row-${id}`}
       // A waiting plugin's detail tab links to this row (#6922).
       data-settings-anchor={nativePluginTrustAnchor(id)}
@@ -220,12 +219,7 @@ export function NativePluginRow({
           {trustMarker && (
             <>
               {" "}
-              <span
-                className="settings-panel__section-badge"
-                data-testid={`native-plugin-trust-marker-${id}`}
-              >
-                · {trustMarker}
-              </span>
+              <Badge data-testid={`native-plugin-trust-marker-${id}`}>{trustMarker}</Badge>
             </>
           )}
         </div>
@@ -335,6 +329,6 @@ export function NativePluginRow({
             ))}
         </ul>
       </ConfirmDialog>
-    </li>
+    </ListRow>
   );
 }

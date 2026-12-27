@@ -4,7 +4,7 @@ import { useAppStore } from "@/store/appStore";
 import { sidebarShown } from "@/store/slices/uiChromeSlice";
 import { useKeyedDebouncedCallback } from "@/hooks/useDebounce";
 import type { InstalledPlugin, JsonValue } from "@/types/plugin";
-import { Button, EmptyState } from "@/components/ui";
+import { Badge, Button, EmptyState } from "@/components/ui";
 import { frontendLog } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
 import { ConnectionSettingsForm } from "@/components/DynamicForm";
@@ -240,7 +240,7 @@ function PluginSettingsGroup({
       <div className="plugin-settings__header">
         <Icon size={ICON_SIZE.md} className="plugin-settings__icon" aria-hidden="true" />
         <SettingsSectionHeading>{manifest.name}</SettingsSectionHeading>
-        <span className="settings-panel__badge">plugin</span>
+        <Badge>plugin</Badge>
         <span
           className={`plugin-settings__saved${saved ? " plugin-settings__saved--visible" : ""}`}
           role="status"

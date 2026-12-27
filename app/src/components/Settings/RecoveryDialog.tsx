@@ -22,7 +22,7 @@
 import { useRef, useState } from "react";
 import { FolderOpen, RotateCcw } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
-import { Modal, Button, Disclosure, InlineStatus } from "@/components/ui";
+import { Callout, Modal, Button, Disclosure, InlineStatus } from "@/components/ui";
 import { RecoveryWarning } from "@/types/connection";
 import type { RecoveryWarningKind } from "@/types/generated/RecoveryWarningKind";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -136,33 +136,39 @@ function WarningList({
       {warnings.map((warning, i) => {
         const showFolder = onShowFolder?.(warning);
         return (
-          <li key={i} className="recovery-dialog__warning">
-            <div className="recovery-dialog__row-head">
-              <span className="recovery-dialog__file-name">{rowLabel(warning)}</span>
-              {showFolder && (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  icon={<FolderOpen size={ICON_SIZE.xs} aria-hidden="true" />}
-                  onClick={showFolder}
-                  data-testid="recovery-dialog-show-folder"
-                >
-                  {fileManagerActionLabel()}
-                </Button>
-              )}
-            </div>
-            {showMessage && <span className="recovery-dialog__message">{warning.message}</span>}
-            {warning.backupPath && (
-              <span className="recovery-dialog__backup" data-testid="recovery-dialog-backup-path">
-                Backup: <code className="recovery-dialog__path">{warning.backupPath}</code>
+          <Callout
+            as="li"
+            key={i}
+            tone="warning"
+            title={
+              <span className="recovery-dialog__row-head">
+                <span className="recovery-dialog__file-name">{rowLabel(warning)}</span>
+                {showFolder && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    icon={<FolderOpen size={ICON_SIZE.xs} aria-hidden="true" />}
+                    onClick={showFolder}
+                    data-testid="recovery-dialog-show-folder"
+                  >
+                    {fileManagerActionLabel()}
+                  </Button>
+                )}
               </span>
+            }
+          >
+            {showMessage && <p>{warning.message}</p>}
+            {warning.backupPath && (
+              <p className="recovery-dialog__backup" data-testid="recovery-dialog-backup-path">
+                Backup: <code className="recovery-dialog__path">{warning.backupPath}</code>
+              </p>
             )}
             {warning.details && (
               <Disclosure className="recovery-dialog__details" summary="Technical details">
                 <code className="recovery-dialog__raw">{warning.details}</code>
               </Disclosure>
             )}
-          </li>
+          </Callout>
         );
       })}
     </ul>

@@ -214,14 +214,12 @@
 }
 
 /* Cut when the line has no room for it (#8076), and then only the name in
-   it: "by" / "from" stay (#6326). */
-.automation-history__tag {
-  display: flex;
+   it: "by" / "from" stay (#6326). Layout only: the look is the shared
+   badge's (#9674). */
+.ui-badge.automation-history__tag {
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
-  color: var(--text-secondary);
-  font-size: var(--font-size-xs);
   white-space: pre;
 }
 
