@@ -2186,15 +2186,15 @@ export async function reloadExternalConnections(): Promise<SavedConnection[]> {
   return await invoke<SavedConnection[]>("reload_external_connections");
 }
 
-// --- SFTP transfer types & cancellation ---
+// --- SFTP transfer types ---
 //
 // The standalone UUID `sftp_*` session commands (open/close/list/stat/realpath/
 // read/write/mkdir/delete/rename/download/upload/…) were retired in #2314. SSH
 // file browsing, editing, and transfers now go through the `session_*` /
 // `ConnectionType` path (see the session-scoped mirrors below and
-// `sessionListDir` / `sessionDownload` / …). Only the shared transfer-registry
-// cancellation (`sftpCancelTransfer`) and the transfer event/queue types remain
-// under the `sftp` name, as they are protocol-agnostic (SFTP and FTP).
+// `sessionListDir` / `sessionDownload` / …). Only the transfer event/queue types
+// remain here; they are protocol-agnostic (SFTP and FTP). Cancelling a transfer
+// goes through the generic queue controls below (`transferCancel`).
 
 // The transfer event/queue DTOs are generated via ts-rs (#3088)
 // from the projection mirrors in `app/src-tauri/src/transfers_projection/store.rs`,
@@ -2252,11 +2252,6 @@ async function runTrackedTransfer(
   } finally {
     watch.stop();
   }
-}
-
-/** Cancel an in-flight SFTP transfer. Unknown/finished ids are a no-op (#1245). */
-export async function sftpCancelTransfer(transferId: string): Promise<void> {
-  await invoke("sftp_cancel_transfer", { transferId });
 }
 
 // --- Generic transfer-queue controls (#1336) ---
@@ -3642,6 +3637,14 @@ export async function serialLineControl(
   action: SerialLineAction
 ): Promise<SerialLineState> {
   return await invoke<SerialLineState>("serial_line_control", { sessionId, action });
+}
+
+/**
+ * Send a telnet break (`IAC BRK`) on a direct telnet session (#9546); a
+ * console server passes it on to its serial port as a BREAK.
+ */
+export async function sendTelnetBreak(sessionId: string): Promise<void> {
+  await invoke("send_telnet_break", { sessionId });
 }
 
 /**

@@ -5,7 +5,7 @@ import Editor, { loader } from "@monaco-editor/react";
 import "@/utils/monacoEnvironment";
 import * as monaco from "monaco-editor";
 import { Save, FileEdit, Lock, ShieldCheck, Copy, Info } from "lucide-react";
-import { Button, ConfirmDialog, UnsavedChangesDialog, toast } from "@/components/ui";
+import { Badge, Button, ConfirmDialog, UnsavedChangesDialog, toast } from "@/components/ui";
 import { useEditorSave } from "@/hooks/useEditorSave";
 import {
   EDITOR_SAVE_UNAVAILABLE,
@@ -2559,15 +2559,18 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
       <div className="file-editor__toolbar" data-exec-capable={execCapable}>
         <div className="file-editor__path">
           {meta.isRemote && (
-            <span className="file-editor__remote-badge" data-testid="file-editor-remote-badge">
-              <MEANING_ICONS.host size={ICON_SIZE.xs} />
+            <Badge
+              icon={<MEANING_ICONS.host size={ICON_SIZE.xs} />}
+              data-testid="file-editor-remote-badge"
+            >
               Remote
-            </span>
+            </Badge>
           )}
           {meta.isRemote && <EditorLinkBadge link={link} />}
           {writable === false && (
-            <span
-              className="file-editor__remote-badge file-editor__readonly-badge"
+            <Badge
+              tone="warning"
+              icon={<Lock size={ICON_SIZE.xs} />}
               data-testid="file-editor-readonly-badge"
               title={
                 meta.permissions
@@ -2575,35 +2578,33 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
                   : "Read-only — you don't have write access to this file"
               }
             >
-              <Lock size={ICON_SIZE.xs} />
               Read-only
-            </span>
+            </Badge>
           )}
           {isFtpTab && (
-            <span
-              className="file-editor__remote-badge"
+            <Badge
+              tone="info"
+              icon={<Info size={ICON_SIZE.xs} />}
               data-testid="file-editor-ftp-badge"
               title={FTP_EDIT_LIMITS}
             >
-              <Info size={ICON_SIZE.xs} />
               FTP
-            </span>
+            </Badge>
           )}
           {elevated && (
-            <span
-              className="file-editor__remote-badge file-editor__sudo-badge"
+            <Badge
+              tone="accent"
+              icon={<ShieldCheck size={ICON_SIZE.xs} />}
               data-testid="file-editor-sudo-badge"
               title="Elevated (sudo) edit mode — saves are written with root privileges"
             >
-              <ShieldCheck size={ICON_SIZE.xs} />
               sudo
-            </span>
+            </Badge>
           )}
           {isUnsavedScratch && (
-            <span className="file-editor__remote-badge" data-testid="file-editor-scratch-badge">
-              <FileEdit size={ICON_SIZE.xs} />
+            <Badge icon={<FileEdit size={ICON_SIZE.xs} />} data-testid="file-editor-scratch-badge">
               Unsaved
-            </span>
+            </Badge>
           )}
           {/* A path that is not valid UTF-8 shows as its lossy text (#7842). */}
           <EditorFilePath path={displayAddress(effectivePath)} />

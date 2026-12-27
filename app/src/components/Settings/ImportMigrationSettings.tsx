@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Network } from "lucide-react";
 import { ImportIcon } from "@/components/ui/transferIcons";
 import { BreakableToken, Button, toast } from "@/components/ui";
@@ -11,6 +11,9 @@ import type { InventoryHost } from "@/types/connection";
 import { frontendError } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
 import { useExperimentalFeatures } from "@/hooks/useExperimentalFeatures";
+import { useLockedStores } from "@/hooks/useLockedStores";
+import { lockedCreateReason, type LockedStore } from "@/utils/lockedStores";
+import { LockedStoreState } from "./LockedStoreState";
 import { BulkSshImportDialog } from "@/components/Sidebar/BulkSshImportDialog";
 import { FleetOnboardDialog } from "@/components/Sidebar/FleetOnboardDialog";
 import { chooseConnectionsFile } from "@/components/ExportImport/chooseConnectionsFile";
@@ -31,6 +34,7 @@ import {
 } from "./settingsAnchors";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { BACKUP_MOVE_HINT } from "./backupContents";
 
 /**
  * Why "Onboard from a file…" is unavailable (#7198): onboarding copies the
@@ -62,6 +66,11 @@ export const FLEET_NEEDS_TEMPLATE_HINT =
  *   (`WorkspaceFileSettings`, #8178), settings only, keyboard shortcuts and
  *   themes (`PreferenceFileSettings`, #8914) and a link to Backup & restore.
  *
+ * While a newer termiHub saved the connections or workspaces (#9383), the page
+ * opens with the shared locked state (its "What happened?" reopens the
+ * recovery dialog), and every importer that writes them is off with that
+ * reason up front, rather than failing when it saves.
+ *
  * Each group carries a `data-settings-anchor`, so sidebar links land on it with
  * `openSettingsTab({ category: "import", section })`.
  */
@@ -79,6 +88,15 @@ export function ImportMigrationSettings() {
   // Onboarding copies a host-based connection (#7198): without one, say so before
   // a file is picked rather than after.
   const hasFleetTemplate = connections.some((c) => isHostTemplate(c, connectionTypes));
+  // Stores a newer termiHub saved (#9383): what imports into them cannot be saved.
+  const allLocked = useLockedStores();
+  const locked = useMemo<LockedStore[]>(
+    () => allLocked.filter((store) => store === "connections" || store === "workspaces"),
+    [allLocked]
+  );
+  const connectionsLockedReason = locked.includes("connections")
+    ? lockedCreateReason(["connections"])
+    : undefined;
 
   // Sources found on this computer go first (#6581); the hook is shared with
   // the empty start screen (#6578).
@@ -167,6 +185,7 @@ export function ImportMigrationSettings() {
             size="sm"
             icon={<ImportIcon size={ICON_SIZE.sm} />}
             onClick={() => setMobaxtermImportOpen(true)}
+            disabledReason={connectionsLockedReason}
             data-testid="import-migration-mobaxterm-btn"
           >
             Import from MobaXterm…
@@ -216,6 +235,7 @@ export function ImportMigrationSettings() {
             size="sm"
             icon={<ImportIcon size={ICON_SIZE.sm} />}
             onClick={() => setPuttyImportOpen(true)}
+            disabledReason={connectionsLockedReason}
             data-testid="import-migration-putty-btn"
           >
             Import from PuTTY…
@@ -257,6 +277,7 @@ export function ImportMigrationSettings() {
             size="sm"
             icon={<ImportIcon size={ICON_SIZE.sm} />}
             onClick={() => setSshImportOpen(true)}
+            disabledReason={connectionsLockedReason}
             data-testid="import-migration-ssh-config-btn"
           >
             Import from ~/.ssh/config…
@@ -306,8 +327,11 @@ export function ImportMigrationSettings() {
               icon={<ImportIcon size={ICON_SIZE.sm} />}
               onClick={() => void handleImportCsv()}
               disabled={!hasFleetTemplate}
+              disabledReason={connectionsLockedReason}
               aria-describedby={
-                hasFleetTemplate ? undefined : "import-migration-csv-needs-template"
+                hasFleetTemplate || connectionsLockedReason
+                  ? undefined
+                  : "import-migration-csv-needs-template"
               }
               data-testid="import-migration-csv-btn"
             >
@@ -319,6 +343,7 @@ export function ImportMigrationSettings() {
                 size="sm"
                 icon={<Network size={ICON_SIZE.sm} />}
                 onClick={() => openConnectionEditorTab("new")}
+                disabledReason={connectionsLockedReason}
                 data-testid="import-migration-csv-new-connection"
               >
                 New connection
@@ -344,6 +369,9 @@ export function ImportMigrationSettings() {
 
   return (
     <div className="settings-panel__section" data-testid="import-migration-settings">
+      {locked.length > 0 && (
+        <LockedStoreState stores={locked} data-testid="import-migration-locked" />
+      )}
       <section
         className="import-migration__category"
         data-testid="import-migration-from-tool"
@@ -405,6 +433,7 @@ export function ImportMigrationSettings() {
                 noun="connections"
                 onImport={() => void handleImportJson()}
                 onExport={() => setExportDialogOpen(true)}
+                importBlockedReason={connectionsLockedReason}
                 importTestId="import-migration-json-import-btn"
                 exportTestId="import-migration-json-export-btn"
               />
@@ -421,7 +450,8 @@ export function ImportMigrationSettings() {
         <section className="import-migration__group" data-testid="import-migration-backup">
           <SettingsField
             label="Back up or move everything"
-            hint="To move all app data — settings, connections, credentials, plugins and host keys — to a new machine, use Backup & restore."
+            hint={BACKUP_MOVE_HINT}
+            hintTestId="import-migration-backup-hint"
             actions={
               <SettingsPageLink
                 to={{ category: "backup" }}

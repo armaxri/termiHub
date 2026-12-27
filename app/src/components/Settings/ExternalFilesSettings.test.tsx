@@ -18,9 +18,10 @@ vi.mock("@/utils/frontendLog", () => ({
 }));
 
 const dialogSave = vi.fn();
+const dialogOpen = vi.fn();
 vi.mock("@/services/nativeDialog", () => ({
   save: (...args: unknown[]) => dialogSave(...args),
-  open: vi.fn(),
+  open: (...args: unknown[]) => dialogOpen(...args),
 }));
 
 const fsWriteTextFile = vi.fn();
@@ -195,6 +196,60 @@ describe("ExternalFilesSettings", () => {
   it("shows the empty state when no external files are configured", () => {
     render();
     expect(container.textContent).toContain("No external connection files configured.");
+  });
+
+  // #9679: the list is the shared ExternalFileList the agent editor also draws.
+  describe("shared external file list (#9679)", () => {
+    const TEAM = { path: "/shared/team.json", enabled: true };
+
+    it("draws its rows through the shared list", () => {
+      seedSettings({ externalConnectionFiles: [TEAM] });
+      render();
+      const rows = container.querySelectorAll('[data-testid="external-file-row"]');
+      expect(rows).toHaveLength(1);
+      expect(rows[0].textContent).toContain("/shared/team.json");
+    });
+
+    it("adds a picked file", async () => {
+      seedSettings({ externalConnectionFiles: [] });
+      dialogOpen.mockResolvedValueOnce("/shared/team.json");
+      render();
+      await act(async () => {
+        (query("external-files-add") as HTMLButtonElement).click();
+      });
+      expect(container.querySelectorAll('[data-testid="external-file-row"]')).toHaveLength(1);
+      expect(query("external-file-duplicate")).toBeNull();
+    });
+
+    it("says so in place when the picked file is already listed", async () => {
+      seedSettings({ externalConnectionFiles: [TEAM] });
+      dialogOpen.mockResolvedValueOnce("/shared/team.json");
+      render();
+      await act(async () => {
+        (query("external-files-add") as HTMLButtonElement).click();
+      });
+      expect(query("external-file-duplicate")?.textContent).toContain("already in the list");
+      expect(container.querySelectorAll('[data-testid="external-file-row"]')).toHaveLength(1);
+    });
+
+    it("toggles a file", async () => {
+      seedSettings({ externalConnectionFiles: [TEAM] });
+      render();
+      await act(async () => {
+        (query("external-file-toggle") as HTMLElement).click();
+      });
+      expect(query("external-file-toggle")?.getAttribute("aria-checked")).toBe("false");
+    });
+
+    it("removes a file and falls back to the empty state", async () => {
+      seedSettings({ externalConnectionFiles: [TEAM] });
+      render();
+      await act(async () => {
+        (query("external-file-remove") as HTMLButtonElement).click();
+      });
+      expect(query("external-file-row")).toBeNull();
+      expect(container.textContent).toContain("No external connection files configured.");
+    });
   });
 
   it("keeps the header actions in their own wrapping group beside the title (#4728)", () => {

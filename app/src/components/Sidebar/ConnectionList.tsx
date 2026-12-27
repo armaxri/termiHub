@@ -69,6 +69,7 @@ import { TreeMatchLabel } from "./TreeMatchLabel";
 import { useConnectionClipboard } from "./useConnectionClipboard";
 import {
   bulkCountFor,
+  bulkTargets,
   extendSelectionDelta,
   isToggleSelectKey,
   selectedConnectionsInOrder,
@@ -1181,12 +1182,8 @@ function ConnectionListView() {
   // selection when the row is in a multi-selection, else the row alone. A bulk
   // action never reaches a row the user cannot see as selected (#6838).
   const bulkTargetsFor = useCallback(
-    (connectionId: string): string[] => {
-      if (!selectedConnectionIds.has(connectionId) || selectedConnectionIds.size < 2) {
-        return [connectionId];
-      }
-      return flatVisibleConnectionIds.filter((id) => selectedConnectionIds.has(id));
-    },
+    (connectionId: string): string[] =>
+      bulkTargets(selectedConnectionIds, flatVisibleConnectionIds, connectionId),
     [selectedConnectionIds, flatVisibleConnectionIds]
   );
 

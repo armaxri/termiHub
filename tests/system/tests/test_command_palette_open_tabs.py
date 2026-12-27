@@ -3,7 +3,8 @@
 Feature #7930: the palette lists every open tab of the window, in any panel or
 tab group, and choosing one brings its group, panel and tab to the front
 without opening a session. A saved connection that already has an open tab
-goes to that tab, and ``Alt+Enter`` on it opens a second session. The vitest
+goes to that tab, and ``Alt+Enter`` on it opens a second session; its open tab
+is listed once, as that connection's row (#9260). The vitest
 suite (``CommandPalette.openTabs.test.tsx``) pins the ranking and the actions
 against a seeded store; this suite drives them through real sessions spread
 over two panels and two tab groups.
@@ -170,6 +171,7 @@ class TestCommandPaletteOpenTabs(
         )
         group_one = alpha_place[0]
         alpha_conn = self.require_stable_connection(alpha)["id"]
+        beta_conn = self.require_stable_connection(beta)["id"]
 
         # Group 2, active, with a terminal of its own.
         self.driver.click(GROUP_ADD)
@@ -181,11 +183,19 @@ class TestCommandPaletteOpenTabs(
         self.ensure_terminal_in_active_panel()
         sessions = len(self._window_tabs())
 
-        # 1. Find Beta's tab by its title: the open tab is the top row, and
-        #    Enter brings its group, panel and tab to the front. No new session.
+        # 1. Find Beta's open tab by its name: the open tab is listed once, as
+        #    the saved connection's row that says "Go to open tab" (#9260), and
+        #    it is the top row. Enter brings its group, panel and tab to the
+        #    front. No new session.
         self._open_palette(beta)
-        beta_row = f"command-palette-item-tab:{beta_tab}"
+        beta_row = f"command-palette-item-connection:{beta_conn}"
         self.wait(lambda: self._selected(beta_row), what="Beta's open tab as the top row")
+        assert "Go to open tab" in self.driver.get_text(beta_row), (
+            f"Beta's row does not offer its open tab: {self.driver.get_text(beta_row)!r}"
+        )
+        assert not self.driver.exists(f"command-palette-item-tab:{beta_tab}"), (
+            "Beta's open tab is listed twice: as a tab row and as its connection's row"
+        )
         self._press_enter()
         self.wait(lambda: self._is_focused(beta_tab), what="Beta's tab to be focused")
         assert self.driver.get_state("activeTabGroupId") == group_one

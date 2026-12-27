@@ -5,15 +5,6 @@
   color: var(--text-primary);
 }
 
-.update-settings__security-badge {
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-semibold);
-  padding: 1px var(--spacing-xs);
-  border-radius: var(--radius-sm);
-  background: var(--color-error);
-  color: var(--text-on-accent);
-}
-
 .update-settings__up-to-date {
   color: var(--color-success);
 }
@@ -47,6 +38,11 @@
 /* The word next to the status dot (#7040). */
 .update-settings__available-label {
   color: var(--text-secondary);
+}
+
+/* The new version number, in monospace as the app shows versions (#8454). */
+.update-settings__version {
+  font-family: var(--font-mono);
 }
 
 /* Same gap under the build-info block as in About (#8409). */

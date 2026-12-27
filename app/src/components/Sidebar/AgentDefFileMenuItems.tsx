@@ -20,7 +20,8 @@ export interface AgentDefFileMenuItemsProps {
 
 /**
  * "Browse files" and "Open transfer view" on a connection saved on an agent
- * (#7099), when the agent's registry says its session type browses files.
+ * (#7099), when the agent's registry says its session type browses files and
+ * the agent's own File browser switch is on (#9472).
  *
  * A persistent definition opens through Start session / Attach new tab, so it
  * offers them only while one of its tabs is open; it is rendered inside the
@@ -29,15 +30,17 @@ export interface AgentDefFileMenuItemsProps {
 export function AgentDefFileMenuItems({ agentId, definition, onOpen }: AgentDefFileMenuItemsProps) {
   const { remoteAgents } = useProjectedAgents();
   const globalFileBrowserEnabled = useProjectedSettings().fileBrowserEnabled;
-  const agentTypes = remoteAgents.find((a) => a.id === agentId)?.capabilities?.connectionTypes;
+  const agent = remoteAgents.find((a) => a.id === agentId);
+  const agentTypes = agent?.capabilities?.connectionTypes;
   const actions = useMemo(
     () =>
       agentDefinitionFileActions(
         definition.sessionType,
         agentTypes ?? [],
-        globalFileBrowserEnabled
+        globalFileBrowserEnabled,
+        agent
       ),
-    [definition.sessionType, agentTypes, globalFileBrowserEnabled]
+    [definition.sessionType, agentTypes, globalFileBrowserEnabled, agent]
   );
   const openTab = () => openTabOfAgentDefinition(agentId, definition.id);
   if (definition.persistent && !openTab()) return null;

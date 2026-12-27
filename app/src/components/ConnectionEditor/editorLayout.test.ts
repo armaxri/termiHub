@@ -6,7 +6,9 @@ import {
   COMPACT_EDITOR_BELOW_PX,
   EDITOR_NAV_WIDTH_PX,
   MIN_READABLE_FORM_WIDTH_PX,
+  NARROW_FOOTER_MAX_PX,
   isCompactEditorWidth,
+  isNarrowFooterWidth,
 } from "./editorLayout";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -36,5 +38,18 @@ describe("connection editor compact cut-off (#8765)", () => {
   it("mirrors the side nav width token and the content padding token", () => {
     expect(variablesCss).toMatch(new RegExp(`--settings-nav-width:\\s*${EDITOR_NAV_WIDTH_PX}px`));
     expect(variablesCss).toMatch(/--spacing-lg:\s*16px/);
+  });
+});
+
+describe("connection editor narrow footer (#6702, #9671)", () => {
+  it("gives status lines their own row at 640 px and below", () => {
+    expect(NARROW_FOOTER_MAX_PX).toBe(640);
+    expect(isNarrowFooterWidth(640)).toBe(true);
+    expect(isNarrowFooterWidth(488)).toBe(true);
+    expect(isNarrowFooterWidth(641)).toBe(false);
+  });
+
+  it("keeps the one-row footer until the footer is measured", () => {
+    expect(isNarrowFooterWidth(null)).toBe(false);
   });
 });

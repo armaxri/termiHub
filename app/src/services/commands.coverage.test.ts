@@ -13,6 +13,7 @@ import { buildCommands } from "./commands";
 import { getDefaultBindings, clearOverrides, RELEASE_CHORD_ACTION } from "./keybindings";
 import { useAppStore } from "@/store/appStore";
 import { registerEditorCommandTarget } from "./editorCommands";
+import { registerPaneSessionControls } from "./paneSessionControls";
 import { getAllLeaves } from "@/utils/panelTree";
 import { layoutState } from "@/test/layoutState";
 import { PICKER_COMMANDS } from "@/components/CommandPalette/paletteEntry";
@@ -33,6 +34,30 @@ function activateEditorTab(): () => void {
     save: () => {},
     revert: () => {},
     revertUnavailableReason: () => null,
+  });
+}
+
+/** Make a connected remote desktop, whose toolbar offers every action, the active tab (#9545). */
+function activateRemoteDesktopTab(): () => void {
+  const id = useAppStore
+    .getState()
+    .addTab("Desk", "local", undefined, { contentType: "remote-desktop" });
+  const panel = getAllLeaves(layoutState().rootPanel).find((p) => p.tabs.some((t) => t.id === id))!;
+  useAppStore.getState().setActiveTab(id, panel.id);
+  const noop = () => {};
+  return registerPaneSessionControls(id, {
+    disconnect: noop,
+    reconnect: noop,
+    toolbar: () => ({
+      sendCtrlAltDel: noop,
+      sendWindowsKey: noop,
+      toggleClipboard: noop,
+      toggleFiles: noop,
+      filesUnavailableReason: null,
+      scaleModes: ["fit", "pixel", "match"],
+      setScaleMode: noop,
+      toggleFullscreen: noop,
+    }),
   });
 }
 
@@ -58,6 +83,8 @@ function activateEditorTab(): () => void {
  *   transfer pane (#5540); from the palette, focus sits in the palette dialog.
  * - `file-browser-back` / `file-browser-forward` — Back / Forward of the
  *   focused file browser or transfer pane (#7101), for the same reason.
+ * - `file-browser-undo` — undoes the last move or rename of the focused file
+ *   browser or transfer pane (#9600), for the same reason.
  *
  * The clipboard actions (`copy` / `paste` / `select-all`) are surfaced through
  * `CONTEXT_COMMANDS`, which routes them to the focused terminal via the
@@ -74,6 +101,7 @@ const PALETTE_EXCLUDED_ACTIONS: ReadonlySet<string> = new Set([
   "edit-file-browser-path",
   "file-browser-back",
   "file-browser-forward",
+  "file-browser-undo",
 ]);
 
 /**
@@ -106,6 +134,9 @@ describe("command palette action coverage", () => {
       ...Object.keys(PICKER_COMMANDS),
     ]);
     unregister();
+    const unregisterDesktop = activateRemoteDesktopTab();
+    for (const c of buildCommands()) surfaced.add(c.id);
+    unregisterDesktop();
     const missing = getDefaultBindings()
       .map((b) => b.action)
       .filter(

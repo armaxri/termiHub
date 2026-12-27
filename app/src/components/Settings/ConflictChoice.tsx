@@ -1,5 +1,5 @@
 import type { VaultConflict, VaultConflictStrategy } from "@/types/credential";
-import { BreakableToken, Disclosure, RadioGroup } from "@/components/ui";
+import { BreakableToken, Callout, Disclosure, RadioGroup } from "@/components/ui";
 import { showExactly } from "@/utils/showExactly";
 import "./CredentialVault.css";
 import "./ConflictChoice.css";
@@ -142,14 +142,16 @@ export function ConflictChoice({
           },
         ]}
       />
-      {value === "overwrite" && (
-        <p
-          className={undoable ? "credential-vault__note" : "credential-vault__warning"}
-          data-testid={`${testIdBase}-warning`}
-        >
-          {conflictOverwriteWarning(count, undoable)}
-        </p>
-      )}
+      {value === "overwrite" &&
+        (undoable ? (
+          <p className="credential-vault__note" data-testid={`${testIdBase}-warning`}>
+            {conflictOverwriteWarning(count, undoable)}
+          </p>
+        ) : (
+          <Callout tone="warning" data-testid={`${testIdBase}-warning`}>
+            {conflictOverwriteWarning(count, undoable)}
+          </Callout>
+        ))}
     </div>
   );
 }

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { openExternalUrl } from "@/services/openExternalUrl";
 import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
 import { Copy } from "lucide-react";
-import { Modal, Button, Progress, toast } from "@/components/ui";
+import { Callout, Modal, Button, Progress, toast } from "@/components/ui";
 import type { XServerError, XServerProgress } from "@/types/xserver";
 import "./XServerSetupDialog.css";
 import { errorMessage } from "@/utils/errorMessage";
@@ -174,12 +174,10 @@ export function XServerSetupContent({
     const installCommand = isDependencyMissing ? error?.installCommand : undefined;
     return (
       <div className="x-server-setup__error">
-        <p className="x-server-setup__error-message" data-testid={`${testIdPrefix}-error`}>
-          {message}
-        </p>
-        {isDependencyMissing && error?.installHint && (
-          <p className="x-server-setup__hint">{error.installHint}</p>
-        )}
+        <Callout tone="danger" role="alert">
+          <p data-testid={`${testIdPrefix}-error`}>{message}</p>
+          {isDependencyMissing && error?.installHint && <p>{error.installHint}</p>}
+        </Callout>
         {installCommand && (
           <div className="x-server-setup__command-row">
             <pre className="x-server-setup__command">

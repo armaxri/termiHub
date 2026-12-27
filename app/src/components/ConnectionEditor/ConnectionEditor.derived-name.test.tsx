@@ -156,7 +156,12 @@ beforeEach(() => {
     addConnection,
   });
   seedConnectionsRegion({ connections: [] });
-  fakeBackend({ ...CONNECTION_EDITOR_MOUNT, resolve_credential: () => null });
+  // The WSL form rescans its distributions when shown (#9505).
+  fakeBackend({
+    ...CONNECTION_EDITOR_MOUNT,
+    resolve_credential: () => null,
+    rescan_connection_type: () => TYPES,
+  });
 });
 
 afterEach(() => {

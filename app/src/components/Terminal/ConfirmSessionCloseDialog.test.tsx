@@ -514,7 +514,24 @@ describe("ConfirmSessionCloseDialog", () => {
         })
       );
       expect(text()).toContain(
-        "Merge them into the left panel to keep everything, or close and lose what's marked below."
+        "Merge its tabs into the left panel to keep everything, or close and lose what's marked below."
+      );
+    });
+
+    it("a one-tab panel close names its tab, not a bare 'it' (#9421)", () => {
+      render();
+      act(() =>
+        useAppStore.getState().setPendingSessionCloseConfirm({
+          kind: "panel",
+          panelId: "p",
+          liveCount: 1,
+          tabCount: 1,
+          dirtyCount: 0,
+          mergeInto: { panelId: "q", place: "Left" },
+        })
+      );
+      expect(text()).toContain(
+        "Merge its tab into the left panel to keep everything, or close and lose what's marked below."
       );
     });
 

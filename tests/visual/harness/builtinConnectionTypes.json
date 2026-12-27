@@ -1292,6 +1292,19 @@
               "supportsTildeExpansion": false
             },
             {
+              "description": "User the shell runs as",
+              "fieldType": {
+                "type": "text"
+              },
+              "helpText": "A user name or UID, optionally with a group: name, UID, name:group or UID:GID. In New mode the container runs as this user too.",
+              "key": "user",
+              "label": "User",
+              "placeholder": "Blank: the image's default user",
+              "required": false,
+              "supportsEnvExpansion": false,
+              "supportsTildeExpansion": false
+            },
+            {
               "description": "Directory the shell opens in. Empty: the shell's usual directory",
               "fieldType": {
                 "type": "text"
@@ -1459,6 +1472,18 @@
               "key": "distribution",
               "label": "Distribution",
               "required": true,
+              "supportsEnvExpansion": false,
+              "supportsTildeExpansion": false
+            },
+            {
+              "description": "User the shell runs as",
+              "fieldType": {
+                "type": "text"
+              },
+              "key": "user",
+              "label": "User",
+              "placeholder": "Blank: the distribution's default user",
+              "required": false,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false
             }

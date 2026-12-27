@@ -9,4 +9,4 @@
   command from anywhere and shows on its palette row; a picker's key opens the palette
   on that picker (#9478).
 
-<!-- system-test-gap: #9529 a real-app bridge test of binding and pressing a palette command's key; covered by vitest -->
+<!-- system-test: tests/system/tests/test_palette_command_keys.py -->

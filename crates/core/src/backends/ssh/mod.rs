@@ -3337,14 +3337,11 @@ mod tests {
 
     #[tokio::test]
     async fn osc7_injected_when_shell_integration_enabled() {
-        // A POSIX host gets the bash hook, LF-terminated — byte-identical to
-        // the injection before remote-shell detection existed (#4143).
+        // A POSIX host gets the bash hook run only under bash or zsh, so a
+        // dash login shell parses it too (#9524), LF-terminated.
         let (writes, detected) = writes_for_shell(remote_shell::RemoteShell::Posix).await;
         assert_eq!(detected, Some(true), "integration on must probe the shell");
-        let expected = format!(
-            "{}\n",
-            crate::session::shell::osc7_setup_command("ssh").unwrap()
-        );
+        let expected = format!("{}\n", crate::session::shell::posix_typed_setup_command());
         assert_eq!(writes, vec![expected.into_bytes()]);
     }
 

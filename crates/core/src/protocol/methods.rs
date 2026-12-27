@@ -115,6 +115,10 @@ pub const CONNECTION_SERIAL_LINE_STATE: &str = "connection.serialLineState";
 /// (protocol 0.49.0, #6761).
 pub const CONNECTION_SERIAL_LINE: &str = "connection.serialLine";
 
+/// Send a telnet break (`IAC BRK`, RFC 854) on a held telnet session
+/// (protocol 0.67.0, #9568), announced by [`Capabilities::telnet_break`].
+pub const CONNECTION_TELNET_BREAK: &str = "connection.telnetBreak";
+
 // Saved connection & folder CRUD (agent-hosted connection store).
 pub const CONNECTIONS_LIST: &str = "connections.list";
 pub const CONNECTIONS_CREATE: &str = "connections.create";
@@ -284,7 +288,11 @@ pub const CONNECTION_MONITORING_STATUS: &str = "connection.monitoring.status";
 /// `AgentSettings` into this wire DTO when it builds [`InitializeParams`]
 /// (#3226). `defaultShell` is omitted when unset, matching the
 /// desktop's historical wire shape.
-#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
+///
+/// [`Default`] matches the serde field defaults, so an `initialize` without
+/// `agentSettings` keeps every feature on (the agent refuses a Docker session
+/// only while `enableDocker` is `false`, #9472).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentSettings {
     #[serde(default = "default_true")]
@@ -304,6 +312,21 @@ pub struct AgentSettings {
     /// Ring-buffer size for persistent sessions in MiB (default: 1).
     #[serde(default = "default_persistent_buffer_mb")]
     pub persistent_scrollback_buffer_size_mb: u32,
+}
+
+impl Default for AgentSettings {
+    fn default() -> Self {
+        Self {
+            enable_monitoring: true,
+            enable_file_browser: true,
+            enable_docker: true,
+            default_shell: None,
+            starting_directory: String::new(),
+            log_level: default_log_level(),
+            verbose_tracing: false,
+            persistent_scrollback_buffer_size_mb: default_persistent_buffer_mb(),
+        }
+    }
 }
 
 fn default_true() -> bool {
@@ -491,6 +514,12 @@ pub struct Capabilities {
     /// send the raw address to the server as text: the desktop never gives
     /// them one for such a session.
     pub ssh_raw_paths: bool,
+    /// Whether the agent serves [`CONNECTION_TELNET_BREAK`]: a telnet break
+    /// (`IAC BRK`) on an agent-hosted telnet session, which a console server
+    /// passes on to its serial port as a BREAK (protocol 0.67.0, #9568).
+    /// Absent (read as `false`) on older agents: the desktop offers no Send
+    /// break on their telnet tabs.
+    pub telnet_break: bool,
 }
 
 /// One prompt of a [`KbdInteractivePromptNotification`] round.
@@ -1909,6 +1938,16 @@ pub struct SerialLineParams {
     /// The line action, in the desktop's IPC shape
     /// (`{"kind": "sendBreak", "durationMs": 300}`, …).
     pub action: SerialLineAction,
+}
+
+// ── connection.telnetBreak (#9568) ──────────────────────────────────
+
+/// Params for `connection.telnetBreak`. The result is an empty object.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct TelnetBreakParams {
+    /// The telnet session to send the break on; it must be held by the
+    /// calling client.
+    pub session_id: String,
 }
 
 // ── agent.shutdown ──────────────────────────────────────────────────
@@ -3402,6 +3441,7 @@ mod tests {
                 file_replace: true,
                 request_cancel: true,
                 ssh_raw_paths: true,
+                telnet_break: true,
                 available_shells: vec!["/bin/bash".to_string(), "/bin/zsh".to_string()],
                 available_serial_ports: vec!["/dev/ttyUSB0".to_string()],
                 docker_available: false,
@@ -3451,6 +3491,8 @@ mod tests {
         assert_eq!(v["capabilities"]["requestCancel"], true);
         // #7946: agent-hosted SSH sessions decode raw addresses.
         assert_eq!(v["capabilities"]["sshRawPaths"], true);
+        // #9568: telnet break on agent-hosted telnet sessions.
+        assert_eq!(v["capabilities"]["telnetBreak"], true);
         assert!(v["capabilities"]["availableDockerImages"]
             .as_array()
             .unwrap()
@@ -5239,6 +5281,7 @@ mod tests {
         assert_eq!(CONNECTION_SSH_ALGORITHMS, "connection.sshAlgorithms");
         assert_eq!(CONNECTION_SERIAL_LINE_STATE, "connection.serialLineState");
         assert_eq!(CONNECTION_SERIAL_LINE, "connection.serialLine");
+        assert_eq!(CONNECTION_TELNET_BREAK, "connection.telnetBreak");
         assert_eq!(CONNECTION_RECONNECT, "connection.reconnect");
         assert_eq!(CONNECTION_MONITORING_DATA, "connection.monitoring.data");
         assert_eq!(CONNECTION_MONITORING_STATUS, "connection.monitoring.status");
@@ -5917,6 +5960,20 @@ mod tests {
         // And the agent reads it back unchanged.
         let back: InitializeParams = serde_json::from_value(v).unwrap();
         assert_eq!(back, params);
+    }
+
+    /// #9472: `Default` keeps every feature on, as an absent `agentSettings`
+    /// (or an empty object) deserializes.
+    #[test]
+    fn agent_settings_default_matches_the_serde_defaults() {
+        let from_empty: AgentSettings = serde_json::from_value(json!({})).unwrap();
+        assert_eq!(AgentSettings::default(), from_empty);
+        assert!(AgentSettings::default().enable_docker);
+        let init: InitializeParams = serde_json::from_value(json!({
+            "protocolVersion": "0.1.0", "client": "c", "clientVersion": "1"
+        }))
+        .unwrap();
+        assert!(init.agent_settings.enable_docker);
     }
 
     #[test]

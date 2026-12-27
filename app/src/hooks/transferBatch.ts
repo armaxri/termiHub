@@ -6,6 +6,7 @@ import {
   runMaybeTrackedTransfer,
   settleMaybeTracked,
   transferErrorMessage,
+  transferProgress,
 } from "./transferFeedback";
 
 /**
@@ -111,7 +112,7 @@ export class TransferBatch {
       this.tally.notTried.push(name);
       return "notTried";
     }
-    const toastId = toast.loading(`${this.words.pending} ${name}…`);
+    const toastId = transferProgress(`${this.words.pending} ${name}…`);
     const outcome = await settleMaybeTracked(leg, toastId, `${this.words.done} ${name}`);
     if (outcome.ok) {
       this.tally.done.push(name);

@@ -101,6 +101,14 @@ const en = {
     "This WSL distribution is not installed on this computer. Choose an installed one in the connection's Distribution setting, or install it.",
   "connection.hint.notFound.wslNamed":
     "“{name}” is not installed on this computer. Choose an installed distribution in the connection's Distribution setting, or install it with:",
+  // A WSL / Docker shell user the target does not have (#9507). Headed
+  // "Couldn't start the shell"; the hint names the user.
+  "connection.hint.userNotFound":
+    "The shell's user does not exist. Fix the connection's User setting, or leave it blank for the default user.",
+  "connection.hint.userNotFound.wslNamed":
+    "“{distribution}” has no user “{user}”. Fix the connection's User setting, or leave it blank for the distribution's default user.",
+  "connection.hint.userNotFound.dockerNamed":
+    "The container has no user “{user}”. Fix the connection's User setting, or leave it blank for the image's default user.",
   // A serial port the OS will not open names itself, like a busy one; the
   // hint leads and the OS text stays behind Details (#8754).
   "connection.heading.permission.serial": "No permission to open the serial port",
@@ -242,6 +250,10 @@ const en = {
   "connection.containerList.stoppedPicked":
     "Stopped. termiHub offers to start it when you connect.",
   "combobox.showSuggestions": "Show suggestions for {label}",
+  // The one detected-target picker (#9505).
+  "targetPicker.default": "default",
+  "targetPicker.details": "Details",
+  "targetPicker.notListed": "{value} (not found)",
   // An unusable SSH key, no shared SSH algorithm, a refusing proxy and a
   // refused shell (#6589).
   "connection.heading.keyUnusable": "The SSH key file can't be read",
@@ -556,6 +568,14 @@ const en = {
   "schedule.repairHint": "Choose a connection from its menu.",
   "schedule.menu.switchOn": "Switch on",
   "schedule.menu.switchOff": "Switch off",
+  "schedule.menu.runNow": "Run now…",
+  "schedule.menu.stop": "Stop",
+  "schedule.stop.elsewhere": "It runs in another window, or is still starting",
+  "schedule.runNow.title": "Run “{name}” now?",
+  "schedule.runNow.message": "It runs {action} on {targets} now, unattended, as the schedule does.",
+  "schedule.runNow.accept": "Run now",
+  "schedule.runNow.recorded": "History records it as your run.",
+  "schedule.runNow.skips": "A connection that is not open now is skipped.",
   "schedule.editAutomation": "Edit the automation",
   "schedule.confirm.does": "What it types there ({steps}):",
   "schedule.short.localProcess": "it needs experimental features",
@@ -860,7 +880,9 @@ const en = {
   "savedPasswords.connections.openLabel": "Open {name} in the editor",
   "savedPasswords.connections.editItem": "Edit connection…",
   "savedPasswords.connections.forgetItem": "Forget…",
-  "savedPasswords.shared.removeMessage": "The saved secret is deleted. This cannot be undone.",
+  "savedPasswords.shared.removeDetail": "The saved secret is deleted.",
+  "savedPasswords.shared.rotateItem": "Change secret…",
+  "savedPasswords.shared.nameTaken": "A shared credential named {name} already exists.",
   "savedPasswords.saved.password": "Password saved",
   "savedPasswords.saved.passphrase": "Key passphrase saved",
   "savedPasswords.saved.secret": "Saved",
@@ -1263,6 +1285,8 @@ const en = {
   "serialLine.marker.rtsOff": "— RTS off {time} —",
   "serialLine.marker.pulseDtr": "— DTR pulsed {time} —",
   "serialLine.failed": "Couldn't change the serial line",
+  // A telnet tab's Send break (#9546).
+  "sendBreak.failed": "Couldn't send the break",
   // ── Serial line settings summary (#9105) ───────────────────────────────
   "serialFraming.usual": "{frame}, no flow control (the usual setting)",
   "serialFraming.summary": "{frame}, {flow}",
@@ -1300,6 +1324,7 @@ const en = {
   "serialPort.found.one": "1 port found",
   "serialPort.found.many": "{count} ports found",
   "serialPort.showList": "Show detected serial ports",
+  "serialPort.newChip": "new",
   "serialPort.pick.heading": "Ports found now",
   "serialPort.pick.use": "Use {port}",
   "serialPort.pick.sameDevice": "Same device",
@@ -1354,6 +1379,10 @@ const en = {
     "“{program}” is not in this container, or cannot run there. Leave Shell empty for Auto (bash, else sh), or choose another.",
   "drop.shellStart.docker":
     "The container's shell stopped as soon as it started. Check the image, or set a Shell for this connection.",
+  // A Docker shell set to run as a user that stopped at once (#9507): most
+  // often the container has no such user.
+  "drop.shellStart.dockerUser":
+    "The shell couldn't start as “{user}”: the container may have no such user. Fix the User setting, or leave it blank for the image's default user.",
   "drop.shellStart.wslNamed":
     "The default shell of “{distribution}” stopped as soon as it started. Fix it inside the distribution, or choose another distribution.",
   "drop.shellStart.wsl":
@@ -1404,6 +1433,10 @@ const en = {
   "drop.turnOnAutoReconnect": "Turn on auto-reconnect…",
   "drop.retryNow": "Retry now",
   "drop.afterLastAttempt": "After attempt {max}, retrying stops and the tab offers Reconnect.",
+  // Once the reconnect loop spent its budget (#9544), the resting screen says
+  // so, so it reads differently from auto-reconnect off or a non-retryable drop.
+  "drop.reconnectGaveUp": "termiHub tried {count} times and stopped.",
+  "drop.reconnectGaveUpOnce": "termiHub tried once and stopped.",
   // Waiting for an unplugged serial device (#7111, #7454): the reason leads,
   // in two lines, with no agent-reattach wording (the agent link is fine).
   "drop.deviceWait.heading": "Waiting for {device}",
@@ -1568,6 +1601,8 @@ const en = {
   "automationHistory.outcome.toleratedShort.one": "1 step failed",
   "automationHistory.outcome.toleratedShort.many": "{count} steps failed",
   "automationHistory.origin.you": "You",
+  // A schedule's Run now…: you started it, for that schedule (#9564).
+  "automationHistory.origin.youFromSchedule": "You, from schedule “{name}”",
   "automationHistory.origin.hotkey": "Hotkey",
   "automationHistory.origin.trigger": "Trigger",
   "automationHistory.origin.schedule": "Schedule",
@@ -1643,6 +1678,8 @@ const en = {
   "automationHistory.filter.all": "All automations",
   // How a run was started, after its time on every row, filtered or not (#6259, #6318).
   "automationHistory.tag.you": "by you",
+  // A schedule's Run now…: by you, and the schedule it ran for (#9564).
+  "automationHistory.tag.youFromSchedule": "by you, from schedule “{name}”",
   "automationHistory.tag.palette": "from palette",
   "automationHistory.tag.hotkey": "by hotkey",
   "automationHistory.tag.schedule": "by a schedule",
@@ -1984,6 +2021,8 @@ const en = {
     "It is the part of a chained tunnel on this computer. Without it localhost no longer reaches the port; the part on the agent stays.",
   "service.delete.parent": "Its part on this computer, “{name}”, is deleted, too.",
   "service.delete.folder": "The folder and its files stay.",
+  "service.delete.many.running.one": "{name} is running. Deleting stops it.",
+  "service.delete.many.running": "{names} are running. Deleting stops them.",
   // The Services sidebar (#6028).
   "service.palette.show": "Show services",
   "service.palette.start": "Start service: {name}",
@@ -2027,6 +2066,9 @@ const en = {
   "search.count.one": "1 match",
   "search.count": "{count} matches",
   "search.position": "{index} of {count}",
+  // A find bar whose count stopped at its cap says so (#9457): "2 of 5,000+".
+  "search.count.atLeast": "{count}+ matches",
+  "search.position.atLeast": "{index} of {count}+",
   // A Connections search that reads as a host it has not saved (#8467): the
   // no-results block offers the quick connect and a prefilled new connection.
   "sidebar.noResults.connectTo": "Connect to {target}",
@@ -2433,6 +2475,12 @@ const en = {
   "terminal.textSize.menu": "Text size",
   // Why the Text size ▸ Reset row is off (#9023): nothing differs to reset.
   "terminal.textSize.resetOff": "Already at the text size in Settings",
+  // The size chip's word at a limit of the 8-32 px range (#9460).
+  "terminal.textSize.largest": "largest",
+  "terminal.textSize.smallest": "smallest",
+  // Why Text size ▸ Bigger or Smaller is off at a limit (#9460).
+  "terminal.textSize.biggerOff": "Already the largest text size, {size} px",
+  "terminal.textSize.smallerOff": "Already the smallest text size, {size} px",
   // The tab menus' one Output ▸ row (#8978): Copy all, Save to file…, Open in editor.
   "terminal.output.menu": "Output",
 
@@ -3056,6 +3104,23 @@ const en = {
   "transfer.discardPartial.clear.message":
     "{count} failed downloads kept {size} to resume. Clearing them discards those bytes, and Retry would start over.",
   "transfer.discardPartial.clear.confirm": "Clear and discard",
+  // Cancel all asks first when it would discard real work (#9599).
+  "transfer.cancelAll.title.one": "Cancel 1 transfer?",
+  "transfer.cancelAll.title": "Cancel {count} transfers?",
+  "transfer.cancelAll.copied":
+    "{size} already copied will be discarded, and Retry would start over.",
+  "transfer.cancelAll.inPlace.one":
+    "{names} may be left partly written on the server, which can't replace it in one step.",
+  "transfer.cancelAll.inPlace":
+    "{names} may be left partly written on the server, which can't replace them in one step.",
+  "transfer.cancelAll.confirm.one": "Cancel transfer",
+  "transfer.cancelAll.confirm": "Cancel transfers",
+  "transfer.cancelAll.keep": "Keep transferring",
+  // Pause all / Resume all in the Transfers panel footer (#9599).
+  "transfer.pauseAll.label": "Pause all",
+  "transfer.pauseAll.tooltip": "Pause every running and queued transfer. Nothing is lost.",
+  "transfer.resumeAll.label": "Resume all",
+  "transfer.resumeAll.tooltip": "Resume every paused transfer",
   // Remote entries whose name is not one safe path component (#7293): a copy
   // skips them instead of writing outside the chosen folder.
   "transfer.unsafeName.skipped.title.one": "Couldn't copy “{name}”",
@@ -3175,8 +3240,11 @@ const en = {
   "delete.file.permanent.remote": "{host} has no Trash, so this cannot be undone.",
   "delete.done": "Deleted {noun} “{name}”",
   "delete.done.many": "Deleted {count} {nouns}",
+  "delete.count.many": "{count} {nouns}",
   "delete.failed": "Couldn't delete {noun} “{name}”",
   "delete.already": "“{name}” was already deleted",
+  "delete.failed.many": "Couldn't delete {count} {nouns}",
+  "delete.already.many": "The {count} {nouns} were already deleted",
   "delete.noun.connection": "connection",
   "delete.nouns.connection": "connections",
   "delete.noun.folder": "folder",
@@ -3195,6 +3263,8 @@ const en = {
   "delete.nouns.monitor": "monitors",
   "delete.noun.theme": "theme",
   "delete.nouns.theme": "themes",
+  "delete.noun.credential": "shared credential",
+  "delete.nouns.credential": "shared credentials",
   // Removing a history entry needs no confirmation (#5859); it offers Undo.
   "delete.done.historyEntry": "Removed “{name}” from history",
   "delete.failed.historyEntry": "Couldn't remove “{name}” from history",

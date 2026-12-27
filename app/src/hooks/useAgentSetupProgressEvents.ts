@@ -15,7 +15,8 @@ import { useTauriSubscription } from "./useTauriListener";
  * The steps that report a setup's outcome after its dialog closed: a checked
  * Windows setup's (#5992), and a POSIX setup's `done` once its shell ended and
  * its path is stored (#5518). A failure the setup tab or the agent's row shows
- * on screen is not toasted: its strip says it, with Set up again (#9169).
+ * on screen is not toasted: its strip says it, with Set up again (#9169). It
+ * is still recorded in Recent notifications (#9498).
  */
 function reportOutcome(
   agentId: string,
@@ -28,8 +29,11 @@ function reportOutcome(
     // toast-policy: background — checked on the host after the setup dialog closed
     toast.success(`Agent installed on ${agentName}`);
   } else if (step === "failed") {
-    if (outcomeSurfaceShowing("setup", agentId)) return;
-    toast.failure(setupFailureToast(agentName, failureKind, message));
+    // Its strip shows it: no toast, but Recent notifications keeps it (#9498).
+    toast.failure({
+      ...setupFailureToast(agentName, failureKind, message),
+      quiet: outcomeSurfaceShowing("setup", agentId),
+    });
   } else if (step === "unknown") {
     // toast-policy: background — checked on the host after the setup dialog closed
     toast.info(`Agent setup on ${agentName}: outcome unknown. ${message}`);

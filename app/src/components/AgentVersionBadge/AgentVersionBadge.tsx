@@ -2,6 +2,7 @@ import { CheckCircle2, Loader2 } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import type { AgentUpdateState } from "@/utils/agentVersion";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
+import { Badge, type BadgeTone } from "@/components/ui";
 import "./AgentVersionBadge.css";
 
 /** Per-state icon, short label, and accessible description (version interpolated). */
@@ -10,27 +11,33 @@ const STATE_META: Record<
   {
     Icon: typeof CheckCircle2;
     label: string;
+    /** The shared badge tone, by meaning (#9674). */
+    tone: BadgeTone;
     describe: (version: string) => string;
   }
 > = {
   "up-to-date": {
     Icon: CheckCircle2,
     label: "Up to date",
+    tone: "success",
     describe: (v) => `Agent up to date (v${v})`,
   },
   "update-available": {
     Icon: MEANING_ICONS.update,
     label: "Update available",
+    tone: "warning",
     describe: (v) => `Update available — agent v${v}, a newer version is available`,
   },
   incompatible: {
     Icon: MEANING_ICONS.failure,
     label: "Update required",
+    tone: "danger",
     describe: (v) => `Agent v${v} does not work with this termiHub — update required`,
   },
   updating: {
     Icon: Loader2,
     label: "Updating…",
+    tone: "accent",
     describe: () => "Updating agent…",
   },
 };
@@ -72,27 +79,30 @@ export function AgentVersionBadge({
 
   return (
     <span className="agent-version-badge" data-testid={testId}>
-      <span className="agent-version-badge__chip" title={`Agent binary version v${version}`}>
+      <Badge mono title={`Agent binary version v${version}`} data-part="version">
         v{version}
-      </span>
-      <span
-        className={`agent-version-badge__state agent-version-badge__state--${state}`}
+      </Badge>
+      <Badge
+        tone={meta.tone}
         role="status"
         aria-label={description}
         title={description}
+        data-part="state"
+        data-state={state}
+        icon={
+          <meta.Icon
+            className={
+              state === "updating"
+                ? "agent-version-badge__icon motion-essential-spinner"
+                : state === "incompatible"
+                  ? `agent-version-badge__icon ${MEANING_TONE_CLASS.failure}`
+                  : "agent-version-badge__icon"
+            }
+          />
+        }
       >
-        <meta.Icon
-          className={
-            state === "updating"
-              ? "agent-version-badge__icon motion-essential-spinner"
-              : state === "incompatible"
-                ? `agent-version-badge__icon ${MEANING_TONE_CLASS.failure}`
-                : "agent-version-badge__icon"
-          }
-          aria-hidden="true"
-        />
-        {labelVisible && <span className="agent-version-badge__label">{meta.label}</span>}
-      </span>
+        {labelVisible && meta.label}
+      </Badge>
     </span>
   );
 }

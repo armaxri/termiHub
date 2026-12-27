@@ -2,6 +2,7 @@ import { useRef, type CSSProperties, type HTMLAttributes, type ReactNode } from 
 import { CalendarClock, ChevronRight, CornerDownRight, type LucideIcon } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import {
+  Badge,
   DeleteMenuItem,
   NewMark,
   RowMenu,
@@ -184,7 +185,7 @@ export function HistoryRunRow({
           // When the line is too long, only the name in it is cut, with an
           // ellipsis, never "by" / "from" (#6326, #8076).
           // A caller's name keeps its end, the part that tells callers apart.
-          <span className="automation-history__tag" data-testid={`automation-run-tag-${run.id}`}>
+          <Badge className="automation-history__tag" data-testid={`automation-run-tag-${run.id}`}>
             <span
               className="automation-history__tag-fixed"
               data-testid={`automation-run-tag-prefix-${run.id}`}
@@ -199,7 +200,7 @@ export function HistoryRunRow({
             {triggerParts.after && (
               <span className="automation-history__tag-fixed">{triggerParts.after}</span>
             )}
-          </span>
+          </Badge>
         ),
       },
       {

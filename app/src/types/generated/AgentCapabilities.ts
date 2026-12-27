@@ -145,6 +145,13 @@ sshRawPaths?: boolean,
  */
 hostAddresses?: boolean, 
 /**
+ * Whether the agent sends a telnet break (`IAC BRK`) on an agent-hosted
+ * telnet session (`connection.telnetBreak`, protocol 0.67.0, #9568), so
+ * its tab offers Send break. `false` for older agents, whose telnet tabs
+ * show no Send break.
+ */
+telnetBreak?: boolean, 
+/**
  * Agent binary version string, e.g. "1.4.2".
  */
 agentVersion?: string, };

@@ -300,9 +300,8 @@ describe("tabGroupsSlice — branch coverage (#2979)", () => {
   });
 
   describe("hydrateHandoffTab", () => {
-    it("carries every optional hand-off field and un-releases the session", () => {
+    it("carries every optional hand-off field", () => {
       const existing = addLocalTab("existing");
-      useAppStore.setState({ releasedTransferSessions: ["sess-h", "sess-other"] });
       const record: TabHandoffRecord = {
         tab: {
           sessionId: "sess-h",
@@ -332,7 +331,6 @@ describe("tabGroupsSlice — branch coverage (#2979)", () => {
         spawned: true,
         pendingScrollbackReplay: true,
       });
-      expect(useAppStore.getState().releasedTransferSessions).toEqual(["sess-other"]);
     });
 
     it("keeps a held imported command and connection held across the move (#4434)", () => {
@@ -359,7 +357,6 @@ describe("tabGroupsSlice — branch coverage (#2979)", () => {
     });
 
     it("omits the optional fields and replay flag for a session-less hand-off", () => {
-      useAppStore.setState({ releasedTransferSessions: ["sess-keep"] });
       const record: TabHandoffRecord = {
         tab: {
           sessionId: null,
@@ -379,7 +376,6 @@ describe("tabGroupsSlice — branch coverage (#2979)", () => {
       expect(tab).not.toHaveProperty("connectionId");
       expect(tab).not.toHaveProperty("spawned");
       expect(tab).not.toHaveProperty("pendingScrollbackReplay");
-      expect(useAppStore.getState().releasedTransferSessions).toEqual(["sess-keep"]);
     });
   });
 

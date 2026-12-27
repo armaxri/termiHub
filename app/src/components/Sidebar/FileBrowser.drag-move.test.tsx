@@ -24,6 +24,7 @@ import type { TerminalTab, LeafPanel } from "@/types/terminal";
 import { seedLayoutState } from "@/test/layoutState";
 
 const toastSuccess = vi.fn();
+const toastInfo = vi.fn();
 const toastError = vi.fn();
 const toastWarning = vi.fn();
 
@@ -36,8 +37,9 @@ vi.mock("@/components/ui/Toast", async () => {
       success: (...args: unknown[]) => toastSuccess(...args),
       error: (...args: unknown[]) => toastError(...args),
       warning: (...args: unknown[]) => toastWarning(...args),
-      info: vi.fn(),
+      info: (...args: unknown[]) => toastInfo(...args),
       loading: vi.fn(() => "toast-id"),
+      progress: vi.fn(() => "toast-id"),
       dismiss: vi.fn(),
     },
   };
@@ -217,9 +219,10 @@ describe("FileBrowser — drag-to-move", () => {
       { oldPath: "/home/a.txt", newPath: "/home/docs/a.txt" },
     ]);
     expect(calls("local_copy_start")).toEqual([]);
-    expect(toastSuccess).toHaveBeenCalledWith(
+    // A move by rename offers Undo in its result toast (#9600).
+    expect(toastInfo).toHaveBeenCalledWith(
       "Moved “a.txt” to /home/docs",
-      expect.objectContaining({ id: "toast-id" })
+      expect.objectContaining({ id: "toast-id", testId: "file-move-undo" })
     );
   });
 

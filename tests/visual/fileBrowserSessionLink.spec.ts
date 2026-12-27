@@ -1,7 +1,8 @@
 /**
  * #8930: the sidebar file browser of an SSH session whose link dropped. The
  * browser says the connection was lost, offers Reconnect (the editor banner's
- * action and glyph), and dims the last known listing. Captured at 800x600 and
+ * action and glyph), and dims the last known listing. #9601: a failed session
+ * reads "Connection failed" with Retry, as the terminal beside it does. Captured at 800x600 and
  * 1280x800, in dark and light; screenshots land in
  * screens/file-browser-session-link/.
  *
@@ -43,7 +44,7 @@ const STATES = {
   "link-down":
     "The SSH session behind the file browser dropped: is it clear the list is stale, and how to get it back?",
   "link-down-listing-failed":
-    "A listing failed on the dropped link: is the loss named once, with one Reconnect?",
+    "A listing failed on the dropped link: is the loss named once, with one Retry?",
   "session-lost":
     "The live session can't be resumed: does the line offer a way back that works, not Reconnect?",
   "link-down-waiting-transfers":
@@ -124,7 +125,9 @@ for (const win of CAPTURE_WINDOWS) {
     test.describe(`file browser session link at ${win.width}x${win.height}, ${theme}`, () => {
       test.use({ viewport: win });
 
-      test("a dropped session: lost line with Reconnect, dimmed listing", async ({ page }) => {
+      test("a failed session: the terminal's heading and Retry, dimmed listing", async ({
+        page,
+      }) => {
         const tabId = await openSshFiles(page, theme);
         await page.evaluate(
           (tid) =>
@@ -138,14 +141,17 @@ for (const win of CAPTURE_WINDOWS) {
           tabId
         );
         const banner = page.locator(id("file-browser-link-banner"));
+        // The terminal's words for a failed connection (#9601).
+        await expect(banner.locator(".ui-pane-notice__heading")).toHaveText("Connection failed");
         await expect(banner).toContainText("The connection to build.example.com was lost.");
-        await expect(page.locator(id("file-browser-link-reconnect"))).toBeVisible();
+        await expect(banner).toContainText("Retry restores the session's tab and this list.");
+        await expect(page.locator(id("file-browser-link-reconnect"))).toHaveText("Retry");
         await expect(page.locator(id("file-browser-list"))).toHaveAttribute("data-stale", "true");
         await restPointer(page);
         await CAPTURES.shoot(page, "link-down", win, theme, SIDEBAR, [LINK_TARGET_CUT]);
       });
 
-      test("a listing fails on the dropped link: one notice, one Reconnect", async ({ page }) => {
+      test("a listing fails on the dropped link: one notice, one Retry", async ({ page }) => {
         const tabId = await openSshFiles(page, theme);
         await page.evaluate(
           (tid) =>
@@ -173,9 +179,9 @@ for (const win of CAPTURE_WINDOWS) {
           .poll(() => page.evaluate(() => window.__VISUAL_INVOKED__ ?? []))
           .toContain("session_list_files");
         await expect(page.locator(`${SIDEBAR} .file-browser__error`)).toHaveCount(0);
-        await expect(page.locator(SIDEBAR).getByRole("button", { name: /Reconnect/ })).toHaveCount(
-          1
-        );
+        await expect(
+          page.locator(SIDEBAR).getByRole("button", { name: /^(Retry|Reconnect)$/ })
+        ).toHaveCount(1);
         await restPointer(page);
         await CAPTURES.shoot(page, "link-down-listing-failed", win, theme, SIDEBAR, [
           LINK_TARGET_CUT,

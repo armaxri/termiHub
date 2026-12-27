@@ -63,3 +63,18 @@ export function describeOwner(owner: FileOwner | null | undefined): string {
   }
   return `Now: ${describeSide(owner.user, owner.uid)} / ${describeSide(owner.group, owner.gid)}`;
 }
+
+/**
+ * A session's owner change as numeric ids (#8318): a session's backend takes
+ * ids only, so a name is refused with what to type instead. The dialog never
+ * offers names there; this guards every caller (sidebar, transfer pane #9610).
+ */
+export function numericOwnerIds(
+  user: OwnerValue,
+  group: OwnerValue
+): { uid: number | null; gid: number | null } {
+  if (typeof user === "string" || typeof group === "string") {
+    throw new Error("This connection can't look up user or group names: type the numeric ID.");
+  }
+  return { uid: user, gid: group };
+}

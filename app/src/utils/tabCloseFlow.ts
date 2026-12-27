@@ -21,6 +21,8 @@
  *    (#6804), so that one close waits for it (bounded, see `foregroundProbe`).
  *    The opt-out stops asking for that trigger only — so nobody loses the
  *    confirm they kept for the other kind of close.
+ *    A session that has its `sessionId` but still reads `connecting` (the
+ *    `connected` fold is on its way, #9640) asks too, with an unknown activity.
  *    A live remote desktop (#9542) or file browser (#9550) asks the same way,
  *    worded as a disconnect (`paneSessionCloseCopy`); what runs there is
  *    unknown, so the "running" choice asks. An upload running through its
@@ -187,6 +189,8 @@ function closeMaps(): CloseSessionMaps {
     sessions,
     // A session another window took over keeps running there (#9027).
     isSessionWindowEvicted: state.isSessionWindowEvicted,
+    // A created session still reading connecting is asked about (#9640).
+    startingConnects: state.startingConnects,
   };
 }
 

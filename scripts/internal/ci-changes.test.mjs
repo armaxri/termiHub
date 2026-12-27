@@ -438,6 +438,10 @@ describe("live lane path filters (#4618)", () => {
       "app/src/utils/defaultShellConfig.ts",
       "app/src/utils/localShellChoices.ts",
       "tests/system/tests/test_shell_picker.py",
+      // The WSL shell User setting the same job grades (#9528).
+      "app/src/components/Terminal/shellStartFailure.ts",
+      "app/src/utils/connectionErrorHints.ts",
+      "tests/system/tests/test_wsl_docker_shell_user.py",
       // The WSL install itself (#5317).
       ".github/actions/setup-wsl-debian/**",
       "scripts/internal/fetch-wsl-distro.sh",

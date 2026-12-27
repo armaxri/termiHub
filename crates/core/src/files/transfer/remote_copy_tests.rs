@@ -77,6 +77,8 @@ struct MockEndpoint {
     refuse_write_open: Option<FileErrorKind>,
     /// Fail every write with an I/O error of this kind (#9157).
     fail_writes: Option<io::ErrorKind>,
+    /// Fail every writer's close with an I/O error of this kind (#9629).
+    fail_finish: Option<io::ErrorKind>,
 }
 
 impl MockEndpoint {
@@ -97,6 +99,7 @@ impl MockEndpoint {
             trims: Arc::new(Mutex::new(Vec::new())),
             refuse_write_open: None,
             fail_writes: None,
+            fail_finish: None,
         })
     }
 
@@ -125,6 +128,7 @@ impl MockEndpoint {
             trims: Arc::new(Mutex::new(Vec::new())),
             refuse_write_open: None,
             fail_writes: None,
+            fail_finish: None,
         };
         f(&mut ep);
         Arc::new(ep)
@@ -185,6 +189,7 @@ impl CopyEndpoint for MockEndpoint {
             trims: self.trims.clone(),
             refuse_write_open: self.refuse_write_open,
             fail_writes: self.fail_writes,
+            fail_finish: self.fail_finish,
         }))
     }
 
@@ -215,6 +220,7 @@ struct MockLink {
     trims: Arc<Mutex<Vec<u64>>>,
     refuse_write_open: Option<FileErrorKind>,
     fail_writes: Option<io::ErrorKind>,
+    fail_finish: Option<io::ErrorKind>,
 }
 
 impl MockLink {
@@ -317,6 +323,7 @@ impl EndpointLink for MockLink {
             pos: offset as usize,
             on_write: self.on_write.clone(),
             fail: self.fail_writes,
+            fail_finish: self.fail_finish,
         }))
     }
 }
@@ -360,6 +367,7 @@ struct MockWriter {
     pos: usize,
     on_write: Option<WriteHook>,
     fail: Option<io::ErrorKind>,
+    fail_finish: Option<io::ErrorKind>,
 }
 
 impl AsyncWrite for MockWriter {
@@ -399,7 +407,10 @@ impl AsyncWrite for MockWriter {
 #[async_trait]
 impl CopyWriter for MockWriter {
     async fn finish(self: Box<Self>) -> io::Result<()> {
-        Ok(())
+        match self.fail_finish {
+            Some(kind) => Err(io::Error::new(kind, "close refused")),
+            None => Ok(()),
+        }
     }
 }
 

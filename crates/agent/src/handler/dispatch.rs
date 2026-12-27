@@ -374,7 +374,12 @@ use termihub_core::monitoring::{
 /// ranks by memory or CPU before the cap and filters by name, user or pid. An
 /// older agent ignores the params and sends no `ranked_by`, so the desktop
 /// filters that CPU top-N itself and says it is ranked by CPU.
-const AGENT_PROTOCOL_VERSION: &str = "0.66.0";
+/// Bumped to 0.67.0 for the additive `connection.telnetBreak` and the
+/// matching `capabilities.telnetBreak` flag (#9568): an agent-hosted telnet
+/// tab sends a telnet break (`IAC BRK`) to its server. An older desktop never
+/// calls it; an older agent does not advertise it, and the desktop offers no
+/// Send break on its telnet tabs.
+const AGENT_PROTOCOL_VERSION: &str = "0.67.0";
 
 /// The chmod / chown / symlink operations the agent host's own file system
 /// performs (#4601) — exactly what [`LocalFileBrowser`] answers, which backs
@@ -1120,6 +1125,7 @@ fn register_all(module: &mut RpcModule<Mutex<HandlerState>>) -> anyhow::Result<(
     register_processes_kill(module)?;
     ssh_algorithms::register(module)?;
     serial_line::register(module)?;
+    telnet_break::register(module)?;
     register_tunnel_start(module)?;
     register_tunnel_stop(module)?;
     register_tunnel_status(module)?;
@@ -1339,6 +1345,7 @@ fn register_initialize(module: &mut RpcModule<Mutex<HandlerState>>) -> anyhow::R
                 file_replace: true,
                 request_cancel: true,
                 ssh_raw_paths: true,
+                telnet_break: true,
             },
         };
         result.to_wire_value(&negotiated_version).map_err(|e| {
@@ -1381,6 +1388,12 @@ fn register_connection_create(module: &mut RpcModule<Mutex<HandlerState>>) -> an
                 errors::INVALID_CONFIGURATION,
                 format!("Unsupported connection type: {type_id}"),
             ));
+        }
+        // The desktop hides Docker while it is off (#9472); refusing here too
+        // keeps an older desktop from bypassing the agent's switch.
+        let docker_enabled = ctx.lock().await.agent_settings.enable_docker;
+        if let Some(refusal) = turned_off_type_refusal(type_id, docker_enabled) {
+            return Err(refusal);
         }
 
         let title = p.title.unwrap_or_else(|| default_session_title(type_id));
@@ -2183,6 +2196,7 @@ fn register_connections_folders_delete(
 mod file_ranges;
 mod serial_line;
 mod ssh_algorithms;
+mod telnet_break;
 
 /// Resolve the [`FileBrowser`] capability for a `connection.files.*` request.
 ///
@@ -4129,6 +4143,17 @@ fn detect_docker_images() -> Vec<String> {
 }
 
 /// Normalize user-facing session type names to registry type IDs.
+/// The refusal of a session whose type the agent's settings turned off
+/// (#9472): today only `docker`, while `enableDocker` is `false`.
+fn turned_off_type_refusal(type_id: &str, docker_enabled: bool) -> Option<ErrorObjectOwned> {
+    (type_id == "docker" && !docker_enabled).then(|| {
+        rpc_err(
+            errors::INVALID_CONFIGURATION,
+            "Docker sessions are turned off in this agent's settings.".to_string(),
+        )
+    })
+}
+
 fn normalize_type_id(raw: &str) -> &str {
     match raw {
         "shell" => "local",
@@ -4699,7 +4724,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_protocol_version_advertises_the_coordinated_update() {
-        assert_eq!(AGENT_PROTOCOL_VERSION, "0.66.0");
+        assert_eq!(AGENT_PROTOCOL_VERSION, "0.67.0");
     }
 
     /// #3051: a 0.24.0+ client gets the camelCase `initialize` envelope and
@@ -8101,6 +8126,49 @@ mod tests {
         assert!(conn.get("last_used_at").is_none(), "{list}");
     }
 
+    /// #9472: a Docker session is refused while the agent's Docker switch
+    /// is off, and created again once `agent.settingsUpdate` turns it on.
+    #[tokio::test]
+    async fn connection_create_refuses_docker_while_the_agents_docker_switch_is_off() {
+        let handler = make_mock_handler();
+        let mut params = init_params();
+        params["agentSettings"] = json!({"enableDocker": false});
+        let init = dispatch(&handler, "initialize", params, 1).await;
+        assert!(init["result"].is_object(), "{init}");
+
+        let docker = json!({"type": "docker", "config": {"image": "alpine"}});
+        let refused = dispatch(&handler, "connection.create", docker.clone(), 2).await;
+        assert_eq!(
+            refused["error"]["code"],
+            errors::INVALID_CONFIGURATION,
+            "{refused}"
+        );
+        assert_eq!(
+            refused["error"]["message"],
+            "Docker sessions are turned off in this agent's settings."
+        );
+        // Other types are untouched.
+        let local = json!({"type": "local", "config": {}});
+        let shell = dispatch(&handler, "connection.create", local, 3).await;
+        assert!(shell["result"]["session_id"].is_string(), "{shell}");
+
+        let update = json!({"enableDocker": true});
+        let applied = dispatch(&handler, "agent.settingsUpdate", update, 4).await;
+        assert!(applied["result"].is_object(), "{applied}");
+        let created = dispatch(&handler, "connection.create", docker, 5).await;
+        assert!(created["result"]["session_id"].is_string(), "{created}");
+    }
+
+    /// #9472: an `initialize` without `agentSettings` keeps Docker on.
+    #[tokio::test]
+    async fn connection_create_allows_docker_when_the_desktop_sends_no_settings() {
+        let handler = make_mock_handler();
+        init_handler(&handler).await;
+        let docker = json!({"type": "docker", "config": {"image": "alpine"}});
+        let created = dispatch(&handler, "connection.create", docker, 2).await;
+        assert!(created["result"]["session_id"].is_string(), "{created}");
+    }
+
     fn make_mock_handler_failing(error: SessionCreateError) -> AgentHandler {
         let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
         let tmp = std::env::temp_dir().join(format!("termihub-mock-{}.json", uuid::Uuid::new_v4()));
@@ -8150,6 +8218,14 @@ mod tests {
         let handler = make_handler();
         let result = dispatch(&handler, "initialize", init_params(), 1).await;
         assert_eq!(result["result"]["capabilities"]["sshRawPaths"], true);
+    }
+
+    /// #9568: the agent says it sends telnet breaks on its telnet sessions.
+    #[tokio::test]
+    async fn initialize_advertises_telnet_break() {
+        let handler = make_handler();
+        let result = dispatch(&handler, "initialize", init_params(), 1).await;
+        assert_eq!(result["result"]["capabilities"]["telnetBreak"], true);
     }
 
     #[tokio::test]
@@ -8338,6 +8414,9 @@ mod tests {
 
     /// `host.addresses` — init gate, reply, capability (#6086).
     mod host_addresses_tests;
+
+    /// `connection.telnetBreak` against a loopback telnet server (#9568).
+    mod telnet_break_tests;
 
     /// Update-RPC auth token + matched-downgrade pin (#3213).
     mod update_auth_tests;

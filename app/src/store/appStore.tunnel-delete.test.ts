@@ -14,6 +14,7 @@
  * be optimistically removed.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { flushMacrotask } from "@/test/flushAsync";
 import type { ToastFailure } from "@/components/ui";
 import { failureTo } from "@/test/toastFailure";
 
@@ -150,7 +151,7 @@ describe("appStore — undoable tunnel delete (#5158)", () => {
 
   beforeEach(() => {
     useAppStore.setState(useAppStore.getInitialState());
-    // The companion is listed first: the restore must still re-create the parent first.
+    // The companion is listed first; the backend restores both at their places.
     useAppStore.setState({ tunnels: [companion, parent, other] });
     vi.clearAllMocks();
     dispatchMock.mockResolvedValue(ACCEPTED);
@@ -164,28 +165,49 @@ describe("appStore — undoable tunnel delete (#5158)", () => {
     return opts.action!.onClick;
   }
 
-  it("offers Undo that re-creates the tunnel and its companion, parent first", async () => {
+  it("offers Undo that asks the backend to put the tunnel back at its place (#9553)", async () => {
     await useAppStore.getState().deleteTunnel("tun-1", { undoable: true });
     dispatchMock.mockClear();
 
     undoAction()();
-    await vi.waitFor(() => expect(dispatchMock).toHaveBeenCalledTimes(2));
-    const created = dispatchMock.mock.calls.map((c) => c[0] as { kind: string; payload: unknown });
-    expect(created.map((c) => c.kind)).toEqual(["tunnel.create", "tunnel.create"]);
-    expect(created.map((c) => c.payload)).toEqual([parent, companion]);
+    await vi.waitFor(() => expect(dispatchMock).toHaveBeenCalledTimes(1));
+    // One intent: the backend kept the tunnel, its companion hop, their places
+    // and the fields a newer termiHub wrote. No re-save that would append it.
+    expect(dispatchMock.mock.calls[0][0]).toMatchObject({
+      kind: "tunnel.restore",
+      payload: { id: "tun-1" },
+    });
     // The restored rows are the confirmation; only the Undo toast was raised (#5859).
     expect(toast.info).toHaveBeenCalledTimes(1);
   });
 
-  it("restores only a directly deleted companion", async () => {
-    await useAppStore.getState().deleteTunnel("tun-1-hop", { undoable: true });
+  it("starts a tunnel again that was running when it was deleted (#9553)", async () => {
+    useAppStore.setState({
+      tunnelStates: {
+        "tun-2": {
+          tunnelId: "tun-2",
+          status: "connected",
+          stats: { bytesSent: 0, bytesReceived: 0, activeConnections: 0, totalConnections: 0 },
+        },
+      },
+    });
+    await useAppStore.getState().deleteTunnel("tun-2", { undoable: true });
+    dispatchMock.mockClear();
+
+    undoAction()();
+    await vi.waitFor(() => expect(dispatchMock).toHaveBeenCalledTimes(2));
+    const kinds = dispatchMock.mock.calls.map((c) => (c[0] as { kind: string }).kind);
+    expect(kinds).toEqual(["tunnel.restore", "tunnel.start"]);
+    expect(dispatchMock.mock.calls[1][0]).toMatchObject({ payload: { id: "tun-2" } });
+  });
+
+  it("does not start a tunnel that was stopped when it was deleted", async () => {
+    await useAppStore.getState().deleteTunnel("tun-2", { undoable: true });
     dispatchMock.mockClear();
     undoAction()();
     await vi.waitFor(() => expect(dispatchMock).toHaveBeenCalledTimes(1));
-    expect(dispatchMock.mock.calls[0][0]).toMatchObject({
-      kind: "tunnel.create",
-      payload: companion,
-    });
+    await flushMacrotask();
+    expect(dispatchMock).toHaveBeenCalledTimes(1);
   });
 
   it("reports a failed restore", async () => {

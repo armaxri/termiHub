@@ -1760,6 +1760,9 @@ export function handleCommand(cmd: string, args: Args): unknown {
   const path = typeof args?.path === "string" ? args.path : undefined;
   if (byPath && path !== undefined && path in byPath) return byPath[path];
   if (scenario.answers && cmd in scenario.answers) return scenario.answers[cmd];
+  // A rescan (the WSL picker's Refresh, also run when its form opens, #9505)
+  // re-detects nothing here: it answers the types the scenario booted with.
+  if (cmd === "rescan_connection_type") return handleCommand("get_connection_types", {});
   // mockIPC awaits this, so a throw rejects the command.
   if (scenario.rejects && cmd in scenario.rejects) throw scenario.rejects[cmd];
   if (cmd === "save_connection" && scenario.rejectSaves) {

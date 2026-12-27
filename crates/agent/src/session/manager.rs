@@ -256,6 +256,22 @@ pub trait SessionManagerApi: Send + Sync + 'static {
         Err(SessionProcessError::Unknown)
     }
 
+    /// Send a telnet break (`IAC BRK`) on a telnet session this worker holds
+    /// (#9568). Telnet is non-persistent, so only an in-process session can
+    /// send one; any other session is [`SessionProcessError::Unsupported`].
+    /// Refused otherwise with the same reasons as
+    /// [`session_process_manager`](Self::session_process_manager). The inner
+    /// error is a break the backend could not write (not connected, a failed
+    /// write).
+    ///
+    /// The default knows no sessions.
+    async fn session_telnet_break(
+        &self,
+        _session_id: &str,
+    ) -> Result<Result<(), SessionError>, SessionProcessError> {
+        Err(SessionProcessError::Unknown)
+    }
+
     /// Close a session; returns `true` if found and removed.
     async fn close(&self, session_id: &str) -> bool;
 
@@ -1558,10 +1574,17 @@ impl SessionManager {
             flow.clone(),
         );
 
+        let auto_login_task = crate::session::auto_login_relay::spawn(
+            connection.as_ref(),
+            session_id,
+            self.notification_tx.clone(),
+        );
+
         info!("In-process connection for session {session_id} (type={type_id})");
         Ok(SessionBackend::InProcess {
             connection: Arc::from(connection),
             output_task: Some(output_task),
+            auto_login_task,
             alive,
             flow,
         })
@@ -1865,6 +1888,38 @@ impl SessionManager {
                 quote_name(&info.type_id)
             ))
         })
+    }
+
+    /// See [`SessionManagerApi::session_telnet_break`] (#9568).
+    ///
+    /// The in-process backend is cloned out under the `sessions` lock and the
+    /// write runs on a blocking thread after it is released, since a stalled
+    /// server may park it up to the backend's write timeout.
+    pub async fn session_telnet_break(
+        &self,
+        session_id: &str,
+    ) -> Result<Result<(), SessionError>, SessionProcessError> {
+        let unsupported = |type_id: &str| {
+            SessionProcessError::Unsupported(format!(
+                "A telnet break cannot be sent on this {} session",
+                quote_name(type_id)
+            ))
+        };
+        let (connection, type_id) = {
+            let mut sessions = self.sessions.lock().await;
+            let info = held_session(&mut sessions, session_id)?;
+            match &info.backend {
+                SessionBackend::InProcess { connection, .. } => {
+                    (connection.clone(), info.type_id.clone())
+                }
+                _ => return Err(unsupported(&info.type_id)),
+            }
+        };
+        match tokio::task::spawn_blocking(move || connection.send_telnet_break()).await {
+            Ok(Some(outcome)) => Ok(outcome),
+            Ok(None) => Err(unsupported(&type_id)),
+            Err(e) => Ok(Err(SessionError::Io(std::io::Error::other(e.to_string())))),
+        }
     }
 
     /// See [`SessionManagerApi::session_monitoring`] (#3871).
@@ -2252,10 +2307,19 @@ impl SessionManager {
             info.last_activity = Utc::now();
             match &mut info.backend {
                 SessionBackend::Daemon(client) => client.begin_reconnect(takeover),
-                SessionBackend::InProcess { flow, .. } => {
+                SessionBackend::InProcess {
+                    connection, flow, ..
+                } => {
                     // In-process connections always forward output; a pause left
                     // by the previous desktop does not carry over (#4416).
                     flow.resume();
+                    // An auto-login that already gave up is told to every desktop
+                    // that attaches, as a session daemon does (#8761, #9622).
+                    crate::session::auto_login_relay::replay(
+                        connection.as_ref(),
+                        session_id,
+                        &self.notification_tx,
+                    );
                     info.attached = true;
                     return Ok(());
                 }
@@ -3036,10 +3100,14 @@ async fn close_backend(backend: &mut SessionBackend) {
         SessionBackend::InProcess {
             connection,
             output_task,
+            auto_login_task,
             ..
         } => {
             disconnect_in_process(connection).await;
-            if let Some(task) = output_task.take() {
+            for task in [output_task.take(), auto_login_task.take()]
+                .into_iter()
+                .flatten()
+            {
                 task.abort();
             }
         }
@@ -3085,10 +3153,14 @@ async fn shutdown_backend(backend: &mut SessionBackend) {
         SessionBackend::InProcess {
             connection,
             output_task,
+            auto_login_task,
             ..
         } => {
             disconnect_in_process(connection).await;
-            if let Some(task) = output_task.take() {
+            for task in [output_task.take(), auto_login_task.take()]
+                .into_iter()
+                .flatten()
+            {
                 task.abort();
             }
         }
@@ -3109,8 +3181,16 @@ async fn shutdown_backend(backend: &mut SessionBackend) {
 /// Operations still queued for the turn find the session gone and fail as not
 /// found, so nothing reaches the backend after the close.
 async fn close_in_process_removed(session_id: &str, mut info: SessionInfo) {
-    if let SessionBackend::InProcess { output_task, .. } = &mut info.backend {
-        if let Some(task) = output_task.take() {
+    if let SessionBackend::InProcess {
+        output_task,
+        auto_login_task,
+        ..
+    } = &mut info.backend
+    {
+        for task in [output_task.take(), auto_login_task.take()]
+            .into_iter()
+            .flatten()
+        {
             task.abort();
         }
     }
@@ -3443,6 +3523,13 @@ impl SessionManagerApi for SessionManager {
         session_id: &str,
     ) -> Result<Arc<dyn SerialLine>, SessionProcessError> {
         SessionManager::session_serial_line(self, session_id).await
+    }
+
+    async fn session_telnet_break(
+        &self,
+        session_id: &str,
+    ) -> Result<Result<(), SessionError>, SessionProcessError> {
+        SessionManager::session_telnet_break(self, session_id).await
     }
 
     async fn session_file_browser(
@@ -6443,6 +6530,9 @@ mod tests {
 
     /// Desktop output flow control for in-process sessions (#4416).
     mod output_flow_tests;
+
+    /// A rejected auto-login of an in-process session reaches the desktop (#9622).
+    mod auto_login_tests;
 
     /// One-time sweep of pre-existing orphan session files (#2807).
     #[cfg(unix)]

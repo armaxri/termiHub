@@ -294,7 +294,7 @@ describe("OpenConnectionsModal — service rows as in Services (#6775)", () => {
       ],
     });
     await renderModal();
-    const badge = document.querySelector(".oc-row__badge--connected");
+    const badge = document.querySelector('.oc-row__state[data-state="connected"]');
     expect(badge?.textContent).toBe("Connected");
   });
 

@@ -23,7 +23,7 @@ import { clock } from "@/utils/clock";
 import { useTransferHosts } from "./useTransferHosts";
 import { retryableFailedRows, transferListRows } from "./transferRowOrder";
 import { TransferRows } from "./TransferRows";
-import { cancelPendingTransfers } from "./cancelPendingTransfers";
+import { TransferBulkControls } from "./TransferBulkControls";
 import { useDiscardPartialConfirm } from "./useDiscardPartialConfirm";
 import { focusTransferIndicatorWhenShown } from "./TransferQueueIndicator";
 
@@ -147,9 +147,6 @@ export function TransferQueue() {
     if (hadFocus) focusTransferIndicatorWhenShown();
   }, [setMinimized]);
 
-  // The same rows Open connections' Cancel all stops (#9406).
-  const handleCancelAll = () => cancelPendingTransfers(entries);
-
   // Retry every failed row a retry may fix in one click (#8312, #8393); a
   // partial failure is one toast, like Cancel all. A row that says Retry won't
   // help is left alone, and cancelled rows were stopped on purpose: both keep
@@ -178,7 +175,6 @@ export function TransferQueue() {
   const retryableCount = retryableFailedRows(entries).length;
   const skippedCount = failedCount - retryableCount;
   const hasFinished = entries.some((e) => isTerminalTransferState(e.state));
-  const hasPending = entries.some((e) => !isTerminalTransferState(e.state));
 
   return (
     // A named region landmark (#6596): screen-reader landmark navigation and the
@@ -278,17 +274,13 @@ export function TransferQueue() {
         >
           Clear finished
         </Button>
-        {hasPending && (
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<MEANING_ICONS.stop size={ICON_SIZE.sm} />}
-            data-testid="transfer-cancel-all"
-            onClick={handleCancelAll}
-          >
-            Cancel all
-          </Button>
-        )}
+        {/* The running queue's bulk controls, set apart from Clear finished
+            (#9599); Open connections renders the same ones (#9651). */}
+        <TransferBulkControls
+          entries={entries}
+          testIdBase="transfer"
+          data-testid="transfer-queue-bulk"
+        />
       </div>
       {dialog}
     </section>

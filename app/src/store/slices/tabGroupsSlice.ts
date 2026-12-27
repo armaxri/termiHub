@@ -5,7 +5,7 @@ import type { AppState } from "../appStore";
 import { beginRestoreGuard, collectRestoreCohort } from "../restoreHelpers";
 import {
   bestEffortOwnership,
-  buildTransferAwareHandoff,
+  buildTabHandoffRecord,
   noteHandoffTabId,
   resolveHandoffTransferView,
   UNPAIRED_TRANSFER_VIEW_TITLE,
@@ -605,14 +605,9 @@ export const createTabGroupsSlice: StateCreator<AppState, [], [], TabGroupsSlice
       const tab = sourceLeaf?.tabs.find((t) => t.id === tabId);
       if (!tab) return;
 
-      // Release this tab's transfer session ids from the source window's
-      // transient `transfers` map so its rows follow ownership (#1951). The
-      // Transfer Queue itself is region-authoritative and shared (#2229), so it
-      // needs no carrying — the destination already sees the same rows.
-      const { record, transferSessionIds } = buildTransferAwareHandoff(
-        tab,
-        get().tabTerminalOptions[tab.id]
-      );
+      // Transfer rows are region-authoritative and shared (#2229), so they
+      // need no carrying — the destination already sees the same rows.
+      const record = buildTabHandoffRecord(tab, get().tabTerminalOptions[tab.id]);
       const sessionId = tab.sessionId;
 
       // A run in the tab stops, saying the tab moved, before this window loses
@@ -653,9 +648,9 @@ export const createTabGroupsSlice: StateCreator<AppState, [], [], TabGroupsSlice
       }
 
       // The tab leaves this window's tree through the departure every window
-      // move shares (#8685): shared-region release, on-connect records, the
-      // tree and the transient transfer rows.
-      windowMoves.departTabs([{ tabId, transferSessionIds }]);
+      // move shares (#8685): shared-region release, on-connect records and the
+      // tree.
+      windowMoves.departTabs([{ tabId }]);
       await finishTabMove(get, target);
     },
 
@@ -749,17 +744,10 @@ export const createTabGroupsSlice: StateCreator<AppState, [], [], TabGroupsSlice
         // in the shown group's first panel.
         const placement = placeHandoffTab(state, h, newTab, targetLeaf.id);
 
-        // Un-release the moved tab's session so this window resumes folding its
-        // live `transfer-progress` events into the transient `transfers` map
-        // (#1951 / #1964). The Transfer Queue itself is region-authoritative and
-        // shared (#2229), so nothing is seeded into a per-window queue on hydrate.
-        const releasedTransferSessions = h.sessionId
-          ? state.releasedTransferSessions.filter((id) => id !== h.sessionId)
-          : state.releasedTransferSessions;
-
+        // Transfer rows are region-authoritative and shared (#2229), so nothing
+        // is seeded into a per-window transfer state on hydrate.
         return {
           ...placement.layout,
-          releasedTransferSessions,
           // Track the hydrated tab's content in the by-id map (part of #2283).
           tabContent: setTabContentEntry(state.tabContent, placement.tab),
           // The moved tab keeps its terminal options (#7132).

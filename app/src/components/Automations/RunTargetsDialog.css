@@ -21,12 +21,9 @@
   font-size: var(--font-size-sm);
 }
 
-.run-targets__warning {
-  margin: 0 0 var(--spacing-sm);
-  padding: var(--spacing-sm);
-  border: 1px solid var(--border-warning);
-  border-radius: var(--radius-md);
-  background: var(--bg-warning);
+/* Stacks the shared ui/Callout (#9675) above the confirm list. */
+.run-targets__callout {
+  margin-bottom: var(--spacing-sm);
 }
 
 .run-targets__confirm-list {

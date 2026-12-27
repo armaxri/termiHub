@@ -163,91 +163,6 @@
   gap: var(--spacing-xs);
 }
 
-/* Docker container picker: the runtime's containers listed below the
-   name/ID input, running first; stopped ones are dimmed. */
-.settings-form__container-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  max-height: 180px;
-  overflow-y: auto;
-  border: 1px solid var(--border-primary);
-  border-radius: var(--radius-sm);
-}
-
-.settings-form__container-option {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--spacing-xxs);
-  width: 100%;
-  padding: var(--spacing-xs) var(--spacing-sm);
-  background: none;
-  border: none;
-  color: var(--text-primary);
-  text-align: left;
-  cursor: pointer;
-}
-
-.settings-form__container-option:hover {
-  /* #5249: secondary text here sits on --bg-hover / --bg-active. */
-  --text-secondary: var(--text-secondary-on-selection);
-  background: var(--bg-hover);
-}
-
-.settings-form__container-option:focus-visible {
-  outline: 1px solid var(--focus-border);
-  outline-offset: -1px;
-}
-
-.settings-form__container-option--selected {
-  background: var(--bg-secondary);
-  box-shadow: inset 2px 0 0 var(--accent-color);
-}
-
-.settings-form__container-option--stopped {
-  color: var(--text-secondary);
-}
-
-.settings-form__container-name {
-  font-size: var(--font-size-sm);
-  font-family: var(--font-mono);
-}
-
-.settings-form__container-meta {
-  /* A stopped container's "Stopped" chip leads its meta line (#8757). */
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-xs);
-  font-size: var(--font-size-xs);
-  color: var(--text-secondary);
-}
-
-/* Compose awareness (#3425): containers grouped under their Compose project,
-   with the service name shown next to the container name. */
-.settings-form__container-group-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.settings-form__container-group-label {
-  position: sticky;
-  top: 0;
-  padding: var(--spacing-xxs) var(--spacing-sm);
-  background: var(--bg-secondary);
-  color: var(--text-secondary);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-semibold);
-}
-
-.settings-form__container-service {
-  margin-left: var(--spacing-xs);
-  font-family: var(--font-family);
-  font-size: var(--font-size-xs);
-  color: var(--text-secondary);
-}
-
 .settings-form__file-row input {
   flex: 1;
   min-width: 0;
@@ -464,20 +379,7 @@
   gap: var(--spacing-xxs);
 }
 
-.settings-panel__file-item {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-sm);
-  padding: var(--spacing-xs-sm) var(--spacing-sm);
-  border-radius: var(--radius-md);
-  background-color: var(--bg-tertiary);
-  transition: background-color var(--transition-fast);
-}
-
-.settings-panel__file-item:hover {
-  background-color: var(--bg-hover);
-}
-
+/* Each entry is a ListRow (ui/row.css, #9677): its padding, ground and hover. */
 .settings-panel__file-path {
   flex: 1;
   min-width: 0;

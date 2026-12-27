@@ -427,6 +427,11 @@ pub struct DockerConfig {
     pub image: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shell: Option<String>,
+    /// User the shell runs as: a name or UID, optionally `:group` / `:GID`
+    /// (`docker exec --user`, #9507). Also the user of a container created in
+    /// [`ContainerMode::New`]. `None`: the image's default user.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user: Option<String>,
     #[serde(default = "default_cols")]
     pub cols: u16,
     #[serde(default = "default_rows")]
@@ -452,6 +457,7 @@ impl Default for DockerConfig {
             compose_service: None,
             image: String::new(),
             shell: None,
+            user: None,
             cols: default_cols(),
             rows: default_rows(),
             env_vars: Vec::new(),
@@ -812,6 +818,10 @@ impl Default for SshConfig {
 pub struct WslConfig {
     /// WSL distribution name (e.g., `"Ubuntu"`, `"Debian"`).
     pub distribution: String,
+    /// User the shell runs as (`wsl -u`, #9507). `None`: the distribution's
+    /// default user.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user: Option<String>,
     /// Directory to start the shell in (within the WSL filesystem).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub starting_directory: Option<String>,
@@ -833,6 +843,7 @@ impl Default for WslConfig {
     fn default() -> Self {
         Self {
             distribution: String::new(),
+            user: None,
             starting_directory: None,
             initial_command: None,
             cols: default_cols(),
@@ -1968,6 +1979,7 @@ mod tests {
             compose_service: None,
             image: "ubuntu:22.04".into(),
             shell: Some("/bin/bash".into()),
+            user: Some("1000:1000".into()),
             cols: 80,
             rows: 24,
             env_vars: vec![EnvVar {
@@ -1988,6 +2000,7 @@ mod tests {
         assert_eq!(back.runtime, ContainerRuntime::Podman);
         assert_eq!(back.image, "ubuntu:22.04");
         assert_eq!(back.shell.as_deref(), Some("/bin/bash"));
+        assert_eq!(back.user.as_deref(), Some("1000:1000"));
         assert_eq!(back.env_vars.len(), 1);
         assert_eq!(back.volumes.len(), 1);
         assert!(!back.remove_on_exit);
@@ -1998,6 +2011,7 @@ mod tests {
     fn wsl_config_roundtrip() {
         let cfg = WslConfig {
             distribution: "Ubuntu".into(),
+            user: Some("root".into()),
             starting_directory: Some("/home/user".into()),
             initial_command: Some("ls".into()),
             cols: 100,
@@ -2007,6 +2021,7 @@ mod tests {
         let json = serde_json::to_string(&cfg).unwrap();
         let back: WslConfig = serde_json::from_str(&json).unwrap();
         assert_eq!(back.distribution, "Ubuntu");
+        assert_eq!(back.user.as_deref(), Some("root"));
         assert_eq!(back.starting_directory.as_deref(), Some("/home/user"));
         assert_eq!(back.initial_command.as_deref(), Some("ls"));
         assert_eq!(back.cols, 100);

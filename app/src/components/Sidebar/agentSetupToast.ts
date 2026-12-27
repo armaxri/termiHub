@@ -72,8 +72,9 @@ export function stepBackgroundSetupToast(agentId: string, heading: string): bool
  * every outcome (`isSetupOutcome`) resolves it, so none leaves it spinning
  * (#8520). A failure with a known `failureKind` is said in the dialog's plain words,
  * with the raw `message` behind Details (#7881). A failure whose setup tab
- * or row already says so on screen only takes the loading toast down: the
- * strip is where the user looks, and a toast would say it twice (#9169).
+ * or row already says so on screen takes the loading toast down and is
+ * only recorded in Recent notifications: the strip is where the user looks,
+ * and a toast would say it twice (#9169, #9498).
  */
 export function settleBackgroundSetupToast(
   agentId: string,
@@ -94,11 +95,12 @@ export function settleBackgroundSetupToast(
       return true;
     case "error":
     case "failed":
-      if (outcomeSurfaceShowing("setup", agentId)) {
-        toast.dismiss(id);
-        return true;
-      }
-      toast.failure({ ...setupFailureToast(agentName, failureKind, message), id });
+      // Its strip shows it: no toast, but Recent notifications keeps it (#9498).
+      toast.failure({
+        ...setupFailureToast(agentName, failureKind, message),
+        id,
+        quiet: outcomeSurfaceShowing("setup", agentId),
+      });
       return true;
     case "cancelled":
       // An outcome title (docs/copy-style.md): the setup stopped, it did not fail.

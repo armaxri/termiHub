@@ -1,11 +1,10 @@
 import { useState, useCallback } from "react";
 import { open } from "@/services/nativeDialog";
-import { CheckCircle2, HardDrive, Info } from "lucide-react";
-import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
+import { HardDrive } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { listConfigFiles, exportConfigToPortable, importConfigFromPortable } from "@/services/api";
 import type { ConfigFileStatus } from "@/types/connection";
-import { Button, Checkbox } from "@/components/ui";
+import { Button, Callout, Checkbox } from "@/components/ui";
 import { errorMessage } from "@/utils/errorMessage";
 import "./PortableModeSettings.css";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
@@ -224,38 +223,28 @@ export function PortableModeSettings() {
       <DataLocationRow />
 
       {isPortableMode && (
-        <div className="portable-mode__info-box">
-          <Info size={ICON_SIZE.sm} />
-          <span>
-            termiHub detected a <code>portable.marker</code> file or <code>data/</code> directory
-            next to the executable and is storing all data in the data/ directory alongside the app.
-          </span>
-        </div>
+        <Callout tone="info" className="portable-mode__callout">
+          termiHub detected a <code>portable.marker</code> file or <code>data/</code> directory next
+          to the executable and is storing all data in the data/ directory alongside the app.
+        </Callout>
       )}
 
       {!isPortableMode && (
-        <div className="portable-mode__info-box">
-          <Info size={ICON_SIZE.sm} />
-          <span>
-            termiHub is running in installed mode. To enable portable mode, place a{" "}
-            <code>portable.marker</code> file or <code>data/</code> directory next to the executable
-            and restart.
-          </span>
-        </div>
+        <Callout tone="info" className="portable-mode__callout">
+          termiHub is running in installed mode. To enable portable mode, place a{" "}
+          <code>portable.marker</code> file or <code>data/</code> directory next to the executable
+          and restart.
+        </Callout>
       )}
 
       {migrationResult && (
-        <div
-          className={`portable-mode__result ${migrationResult.success ? "portable-mode__result--success" : "portable-mode__result--error"}`}
+        <Callout
+          tone={migrationResult.success ? "success" : "danger"}
+          className="portable-mode__callout"
           data-testid="migration-result"
         >
-          {migrationResult.success ? (
-            <CheckCircle2 size={ICON_SIZE.sm} />
-          ) : (
-            <MEANING_ICONS.failure size={ICON_SIZE.sm} className={MEANING_TONE_CLASS.failure} />
-          )}
           {migrationResult.message}
-        </div>
+        </Callout>
       )}
 
       <div

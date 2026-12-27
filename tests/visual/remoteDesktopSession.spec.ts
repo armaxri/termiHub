@@ -77,6 +77,10 @@ const STATES = {
   "clipboard-files": "The remote copied files and an image: can I bring them to this computer?",
   reconnecting: "The connection dropped and termiHub retries: how far is it, can I stop it?",
   "session-ended": "The session dropped and no retry runs: what happened, what now?",
+  "session-ended-auto-reconnect-off":
+    "The session dropped and Auto-reconnect is off: do I see why it did not retry, and where to turn it on?",
+  "session-ended-gave-up":
+    "termiHub retried until it gave up: do I see that it tried, and can I still reconnect?",
   "session-ended-by-server": "The remote signed me out: is it clear the server ended it?",
   "session-ended-window": "The session ended: does the status bar stop claiming a live resolution?",
   "background-reconnecting":
@@ -729,6 +733,45 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(hero).toHaveClass(/\blucide-unplug\b/);
         await expect(mark).toHaveClass(/\blucide-unplug\b/);
         await shoot(page, "session-ended-by-user");
+      });
+
+      test("Session ended says why no retry runs (#9544)", async ({ page }) => {
+        // Auto-reconnect off on a saved connection: the terminal strip's note
+        // and its link to the switch, under the cause line.
+        await openDesktop(
+          page,
+          theme,
+          scenario({}, DESKTOP),
+          "rdp",
+          { autoReconnect: false },
+          { connectionId: "conn-desk" }
+        );
+        await live(page);
+        await restPointer(page);
+        await state(page, { state: "disconnected" });
+        await expect(page.locator(id("remote-desktop-ended-cause"))).toHaveText(
+          `The connection to ${HOST} was lost.`
+        );
+        await expect(page.locator(id("remote-desktop-auto-reconnect-off"))).toHaveText(
+          "Auto-reconnect is off for this connection. Turn on auto-reconnect…"
+        );
+        await expect(page.locator(id("remote-desktop-turn-on-auto-reconnect"))).toBeVisible();
+        await expect(page.locator(id("remote-desktop-reconnect"))).toBeFocused();
+        await shoot(page, "session-ended-auto-reconnect-off");
+
+        // A spent budget says how often termiHub tried; the last error waits
+        // behind Details.
+        await state(page, {
+          state: "disconnected",
+          reconnect_attempt: 10,
+          message: `Reconnect failed after 10 attempts: RDP TCP connect to ${HOST}:3389 failed: Connection refused (os error 61)`,
+        });
+        await expect(page.locator(id("remote-desktop-reconnect-gave-up"))).toHaveText(
+          "termiHub tried 10 times and stopped."
+        );
+        await expect(page.locator(id("remote-desktop-auto-reconnect-off"))).toHaveCount(0);
+        await expect(page.locator(id("terminal-connection-error-details"))).toBeVisible();
+        await shoot(page, "session-ended-gave-up");
       });
 
       test("the status bar and a background tab follow the session's state (#7112)", async ({

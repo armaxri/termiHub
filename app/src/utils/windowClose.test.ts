@@ -13,7 +13,8 @@ import {
 import type { TerminalTab } from "@/types/terminal";
 import type { WindowCloseSessionRow } from "@/types/window";
 import type { CommandActivity } from "@/services/commandMarks";
-import type { TabSessionLiveness } from "@/utils/tabLiveSession";
+import { tabSessionLiveness, type TabSessionLiveness } from "@/utils/tabLiveSession";
+import { connecting } from "@/test/sessionLifecycleRegionTestHarness";
 
 /** Build a minimal terminal tab for classification tests. */
 function tab(overrides: Partial<TerminalTab>): TerminalTab {
@@ -150,15 +151,52 @@ describe("classifyWindowCloseSessions — the one close rule (#8643)", () => {
     expect(rows).toMatchObject([{ tabId: "dialing", sessionId: null, starting: true }]);
   });
 
-  it("a connect that is not starting here ends nothing", () => {
+  it("a connect with no session that is not starting here ends nothing", () => {
     const rows = classifyWindowCloseSessions(
-      [tab({ id: "dialing", sessionId: "s-old" })],
+      [tab({ id: "dialing", sessionId: null })],
       new Set(),
       running,
       livenessOf
     );
     expect(rows).toEqual([]);
   });
+
+  // #9636: `create_connection` returned, the tab left `startingConnects` and
+  // holds its `sessionId`, but the `session.connected` fold has not reached the
+  // projected view, which still reads `connecting`. A quit then ends the session.
+  // The rows come from the shared close rule (#9640), as the store passes it.
+  it.each(["local", "ssh", "remote-session"])(
+    "lists a %s session whose projected lifecycle still reads connecting (#9636)",
+    (connectionType) => {
+      const shared = (t: TerminalTab) =>
+        tabSessionLiveness(t, {
+          terminalExitedTabs: {},
+          terminalSpawnErrors: {},
+          sessions: { dialing: connecting() },
+          startingConnects: {},
+        });
+      const rows = classifyWindowCloseSessions(
+        [tab({ id: "dialing", sessionId: "s-new", title: "box", connectionType })],
+        new Set(),
+        running,
+        shared
+      );
+      expect(rows).toEqual([
+        {
+          tabId: "dialing",
+          sessionId: "s-new",
+          title: "box",
+          connectionType,
+          contentType: "terminal",
+          outcome: "terminate",
+          activity: { state: "unknown" },
+        },
+      ]);
+      expect(windowCloseWouldLoseData(rows)).toBe(true);
+      // Its activity is not known yet, so "only when a program runs" still asks.
+      expect(windowCloseEndsOnlyIdleSessions(rows)).toBe(false);
+    }
+  );
 
   it("still detaches a background session", () => {
     const rows = classifyWindowCloseSessions(

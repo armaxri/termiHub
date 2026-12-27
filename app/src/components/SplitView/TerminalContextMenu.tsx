@@ -43,6 +43,8 @@ import {
 } from "@/components/Terminal/terminalTabMenuItems";
 import { useTerminalRightClickRouting } from "./terminalRightClick";
 import { SerialLineMenuItems } from "@/components/Terminal/SerialLineMenuItems";
+import { TelnetMenuItems } from "@/components/Terminal/TelnetMenuItems";
+import { isTelnetTerminalTab, useBreakAgents } from "@/services/sendBreak";
 import type { TerminalTab } from "@/types/terminal";
 import { TerminalTabMenuSection } from "./TerminalTabMenuSection";
 
@@ -172,7 +174,8 @@ export interface TerminalContextMenuProps {
  * (Open link / Copy link address when the right-click lands on a link, #8494,
  * or Open file / Reveal in file browser / Copy path on a file path, #8834,
  * #8872;
- * Copy selection / Paste / Select all / Find…; the serial line items; Split
+ * Copy selection / Paste / Select all / Find…; the serial line items, or a
+ * telnet tab's Send break (#9546); Split
  * right / Split down; then the tab's own item list, the one its tab menu shows,
  * #7928), or Quick Copy/Paste when that is the configured behaviour. Each row
  * with a keyboard action shows its current accelerator, so the menu teaches
@@ -203,8 +206,10 @@ export function TerminalContextMenu({
     selectAllInTerminal,
     isMouseReportingActive,
   } = useTerminalRegistry();
-  const setTerminalSearchVisible = useAppStore((s) => s.setTerminalSearchVisible);
+  const openTerminalSearch = useAppStore((s) => s.openTerminalSearch);
   const setActivePanel = useAppStore((s) => s.setActivePanel);
+  // An agent-hosted telnet tab has Send break while its agent can send it (#9568).
+  const breakAgents = useBreakAgents();
   // Find… opens the search bar, which focuses its own field; the menu must not
   // pull focus back to the terminal as it closes.
   // The tab items' Rename opens the field once the menu has closed (#7929).
@@ -367,9 +372,10 @@ export function TerminalContextMenu({
             icon={<Search size={ICON_SIZE.sm} />}
             shortcut={getActionAccelerator("find-in-terminal")}
             onSelect={() => {
-              // The search bar pre-fills a single-line selection on open (#6527).
+              // The search bar pre-fills a single-line selection on open (#6527),
+              // and an already open bar takes focus again (#9457).
               keepFocusOnCloseRef.current = true;
-              setTerminalSearchVisible(tabId, true);
+              openTerminalSearch(tabId);
             }}
             data-testid="terminal-context-find"
           >
@@ -378,6 +384,12 @@ export function TerminalContextMenu({
           {serialSessionId && (
             <SerialLineMenuItems
               tab={{ id: tabId, sessionId: serialSessionId }}
+              testIdPrefix="terminal-context"
+            />
+          )}
+          {isTelnetTerminalTab(tab, breakAgents) && (
+            <TelnetMenuItems
+              tab={{ id: tabId, sessionId: tab.sessionId }}
               testIdPrefix="terminal-context"
             />
           )}

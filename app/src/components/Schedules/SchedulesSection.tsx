@@ -23,6 +23,8 @@ import { SCHEDULE_REORDER_TYPE, ScheduleRow } from "./ScheduleRow";
 import { useListMoves } from "@/hooks/useListReorder";
 import { ReorderList } from "@/components/ui/ReorderList";
 import { ScheduleSwitchOn } from "./ScheduleSwitchOn";
+import { ScheduleRunNow } from "./ScheduleRunNow";
+import { stopScheduledRun } from "@/store/scheduledRunStops";
 import { concernText, lastRunAttention } from "./scheduleStatus";
 import { useScheduleLabels } from "./useScheduleLabels";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -84,8 +86,10 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
   const deleteSchedule = useAppStore((s) => s.deleteSchedule);
   const openScheduleEditor = useAppStore((s) => s.openScheduleEditor);
   const saveSchedule = useAppStore((s) => s.saveSchedule);
+  const duplicateSchedule = useAppStore((s) => s.duplicateSchedule);
   const labels = useScheduleLabels();
   const [confirming, setConfirming] = useState<ScheduleView | null>(null);
+  const [runningNow, setRunningNow] = useState<ScheduleView | null>(null);
   const [headerRef, headerWidth] = useElementWidth<HTMLElement>();
   const compactHeader =
     headerWidth !== null &&
@@ -146,6 +150,9 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
       onRename: (s) => renaming.start(s.id),
       onDelete: (s) => scheduleDelete.request({ id: s.id, name: s.name }),
       onMove: (s, delta) => moves.moveBy(s.id, delta),
+      // Space switches the row, its hover action (#9554); the first switch-on
+      // still asks for confirmation.
+      onRun: (s) => handleToggle(s, !s.enabled),
     }
   );
 
@@ -167,6 +174,15 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
       else void enable(s, enabled);
     },
     [enable]
+  );
+
+  const handleDuplicate = useCallback(
+    (s: ScheduleView) => {
+      duplicateSchedule(s.id).catch((err: unknown) =>
+        toast.failure({ title: `Couldn't duplicate “${s.name}”`, reason: err })
+      );
+    },
+    [duplicateSchedule]
   );
 
   const handlePause = useCallback(
@@ -398,6 +414,9 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
                   }
                   justSaved={justSaved?.id === s.id}
                   onToggle={(next) => handleToggle(s, next)}
+                  onRunNow={() => setRunningNow(s)}
+                  onStop={() => stopScheduledRun(s.id)}
+                  onDuplicate={() => handleDuplicate(s)}
                   onEdit={() => openScheduleEditor({ scheduleId: s.id })}
                   onShowHistory={() => showHistoryInSidebar(s.action.automationId)}
                   onDelete={() => scheduleDelete.request({ id: s.id, name: s.name })}
@@ -410,6 +429,7 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
         </div>
       )}
       <ScheduleSwitchOn schedule={confirming} onDone={() => setConfirming(null)} />
+      <ScheduleRunNow schedule={runningNow} onDone={() => setRunningNow(null)} />
       {scheduleDelete.dialog}
     </section>
   );

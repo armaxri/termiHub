@@ -1,4 +1,4 @@
-"""The Automations activity-bar badge in the real app (#9496, #9519).
+"""The Automations activity-bar badge in the real app (#9496, #9519, #9555).
 
 The badge has vitest coverage (``ActivityBar.automations.test.tsx``,
 ``automationsAttention.test.ts``) that sets the store by hand. This journey
@@ -9,8 +9,10 @@ makes the app produce what the badge counts:
    shown at once, so the run fails while another view shows. The badge on the
    Automations button reads 1, red (``data-tone=error``), and the button says
    "Automations, 1 run failed".
-2. **Seen.** The Automations History is opened, then the Connections view shown
-   again: the failure has been seen, the badge is gone.
+2. **Seen.** The Automations view is shown with its History left closed, then
+   the Connections view shown again: looking at the view saw the failure, so
+   the badge is gone (#9555), as the Services badge goes once seen. The closed
+   History still names the failed run on its own line: it keeps its own mark.
 3. **A blocked schedule.** A schedule is made and switched on for a second
    automation, then that automation is deleted from its row menu (the confirm,
    then the undo window). The schedule is on but blocked ("its automation was
@@ -43,6 +45,8 @@ pytestmark = pytest.mark.integration
 AUTOMATIONS_BUTTON = "activity-bar-automations"
 BADGE = "activity-bar-badge-automations"
 HISTORY_TOGGLE = "automation-history-toggle"
+#: The closed History's own line: how the newest run went, and new failures.
+HISTORY_LAST = "automation-history-last"
 EDITOR = "schedule-editor-dialog"
 CONFIRM_ENABLE = "schedule-enable-confirm"
 CONFIRM_DELETE = "confirm-delete-dialog"
@@ -55,14 +59,14 @@ DELETE_BUDGET = 30.0
 
 
 class TestAutomationsBadge(ConnectionsUi, TabsUi, WorkflowUi, SidebarUi, SettingsUi, SystemTest):
-    """A failed run lights the badge red, the History clears it, a blocked schedule amber."""
+    """A failed run lights the badge red, a look at the view clears it, a blocked one amber."""
 
     def reset_before_rerun(self) -> None:
         # A failed attempt can leave a dialog open. A rerun's failure counts on
-        # top of an unseen earlier one, so mark everything seen: open the
-        # History, then leave the view.
+        # top of an unseen earlier one, so mark everything seen: show the
+        # Automations view, then leave it (#9555).
         self.dismiss_modals(EDITOR, CONFIRM_ENABLE, CONFIRM_DELETE, "automation-editor-dialog")
-        self.open_automation_history()
+        self.show_automations()
         self.switch_to_connections_sidebar()
 
     # ── reading the badge ────────────────────────────────────────────────────
@@ -84,6 +88,16 @@ class TestAutomationsBadge(ConnectionsUi, TabsUi, WorkflowUi, SidebarUi, Setting
     def _expect_no_badge(self, what: str) -> None:
         self.wait(lambda: self._badge() is None, what=what)
         assert self._button_name() == "Automations", self._button_name()
+
+    def _close_history(self) -> None:
+        """Close the Automations History when it is open: the badge must not need it."""
+        self.wait(lambda: self.driver.exists(HISTORY_TOGGLE), what="the History section header")
+        if self.driver.get_attribute(HISTORY_TOGGLE, "aria-expanded") == "true":
+            self.driver.click(HISTORY_TOGGLE)
+        self.wait(
+            lambda: self.driver.get_attribute(HISTORY_TOGGLE, "aria-expanded") == "false",
+            what="the History section closed",
+        )
 
     # ── state ────────────────────────────────────────────────────────────────
     def _runs_of(self, automation_id: str) -> list[dict[str, Any]]:
@@ -194,11 +208,16 @@ class TestAutomationsBadge(ConnectionsUi, TabsUi, WorkflowUi, SidebarUi, Setting
         assert self.driver.get_state("sidebarView") == "connections"
         self._expect_badge("1", "error", "Automations, 1 run failed", "a red badge of 1")
 
-        # 2. The History was open: the failure is seen, the badge goes.
-        self.open_automation_history()
+        # 2. The view was looked at, its History closed: the failure is seen,
+        # the badge goes (#9555). The closed History still names the run.
+        self.show_automations()
+        self._close_history()
         assert self._badge() is None, "the badge shows while the Automations view shows"
+        self.wait(
+            lambda: self.driver.exists(HISTORY_LAST), what="the closed History's last-run line"
+        )
         self.switch_to_connections_sidebar()
-        self._expect_no_badge("the badge to go once the History was open")
+        self._expect_no_badge("the badge to go once the view was looked at, History closed")
 
         # 3. A schedule that is on, whose automation is then deleted: blocked.
         assert not self.driver.get_state("schedulesPaused"), "scheduling is paused"

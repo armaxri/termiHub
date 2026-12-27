@@ -33,11 +33,12 @@ vi.mock("./transferFeedback", () => ({
 }));
 
 const ui = vi.hoisted(() => ({
-  toast: { failure: vi.fn(), loading: vi.fn(), dismiss: vi.fn() },
+  toast: { failure: vi.fn(), progress: vi.fn((spec: ToastProgress) => spec.id), dismiss: vi.fn() },
 }));
 vi.mock("@/components/ui", () => ui);
 vi.mock("@/utils/platform", () => ({ isWindows: () => false, isMac: () => false }));
 
+import type { ToastProgress } from "@/components/ui/Toast/toast";
 import {
   folderPasteBegin,
   folderPasteEnd,
@@ -798,7 +799,7 @@ describe("a folder paste past 100,000 entries (#7807)", () => {
 
     expect(vi.mocked(sessionMkdir).mock.calls.map((c) => c[1])).toEqual(["/dst/huge"]);
     expect(vi.mocked(sessionWriteFile)).toHaveBeenCalledTimes(120_000);
-    expect(ui.toast.loading).toHaveBeenCalled();
+    expect(ui.toast.progress).toHaveBeenCalled();
     expect(ui.toast.dismiss).toHaveBeenCalledTimes(1);
     expect(ui.toast.failure).not.toHaveBeenCalled();
   });

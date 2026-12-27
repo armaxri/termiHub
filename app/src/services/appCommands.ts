@@ -27,6 +27,7 @@ import {
   ScrollText,
 } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { GENERIC_UNAVAILABLE } from "@/components/CommandPalette/paletteEntry";
 import { openUpdatesPage } from "@/components/UpdateNotification/openUpdatesPage";
 import { FIRST_STEP_ACTIONS } from "@/utils/firstStepActions";
 import { IMPORT_FROM_TOOL_ANCHOR } from "@/components/Settings/settingsAnchors";
@@ -47,7 +48,11 @@ import { currentPluginUpdateCount } from "@/plugins/usePluginUpdateCount";
 import { NETWORK_TOOL_ICON } from "@/components/NetworkTools/networkToolIcon";
 import { NETWORK_TOOL_QUICK_ACTIONS } from "@/utils/networkToolActions";
 import { openTransferViewForActiveTab, showTransfers } from "@/utils/connectionFileActions";
-import { LEAVE_WORKSPACE_ALIASES, workspaceCommands } from "@/services/workspaceCommands";
+import {
+  LEAVE_WORKSPACE_ALIASES,
+  LEAVE_WORKSPACE_UNAVAILABLE,
+  workspaceCommands,
+} from "@/services/workspaceCommands";
 
 /** A palette command that ships without a key; its binding is in `APP_COMMAND_BINDINGS`. */
 export interface AppCommand {
@@ -283,4 +288,21 @@ export function buildAppCommands(): AppCommand[] {
       run: openNotificationHistory,
     },
   ];
+}
+
+/** Why "Show <view>" is not offered: a setting turned the view off. */
+const VIEW_TURNED_OFF = "This view is turned off in Settings";
+
+/**
+ * Why the palette does not offer the app command `id` now (#9653), or `null`
+ * while it does. The one availability check of an app command: the palette
+ * lists it only while this is `null`, and a key bound to it says this reason
+ * instead of doing nothing.
+ */
+export function appCommandUnavailableReason(id: string): string | null {
+  if (buildAppCommands().some((command) => command.id === id)) return null;
+  if (id === "leave-workspace") return LEAVE_WORKSPACE_UNAVAILABLE;
+  if (id === "review-plugin-updates") return "No plugin updates waiting";
+  if (id.startsWith("show-view-")) return VIEW_TURNED_OFF;
+  return GENERIC_UNAVAILABLE;
 }

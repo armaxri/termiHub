@@ -173,7 +173,7 @@ describe("OpenConnectionsModal — HTTP monitors section", () => {
 
     await renderModal();
 
-    const badges = monitorRows().map((r) => r.querySelector(".oc-row__badge")?.textContent);
+    const badges = monitorRows().map((r) => r.querySelector(".oc-row__state")?.textContent);
     expect(badges).toContain("Up");
     expect(badges).toContain("Down");
   });

@@ -178,6 +178,13 @@ pub struct AgentCapabilities {
     #[serde(default)]
     #[cfg_attr(test, ts(as = "Option<bool>", optional))]
     pub host_addresses: bool,
+    /// Whether the agent sends a telnet break (`IAC BRK`) on an agent-hosted
+    /// telnet session (`connection.telnetBreak`, protocol 0.67.0, #9568), so
+    /// its tab offers Send break. `false` for older agents, whose telnet tabs
+    /// show no Send break.
+    #[serde(default)]
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
+    pub telnet_break: bool,
     /// Agent binary version string, e.g. "1.4.2".
     #[serde(default)]
     #[cfg_attr(test, ts(as = "Option<String>", optional))]

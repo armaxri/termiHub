@@ -20,6 +20,7 @@ from termihub_harness.ui.base import HarnessMixin
 from termihub_harness.ui.connections import ConnectionsUi
 from termihub_harness.ui.settings import SettingsUi
 from termihub_harness.ui.tabs import TabsUi
+from termihub_harness.ui.windows import WindowsUi
 
 
 class StubDriver:
@@ -695,3 +696,59 @@ def test_set_agent_path_waits_for_the_agent_to_be_saved(tmp_path):
     harness = FakeAgentHarness(tmp_path, lambda: [])
     with pytest.raises(AssertionError, match="to be saved"):
         harness.set_agent_path("a1", "C:/x/termihub-agent.exe")
+
+
+class SubmenuDriver:
+    """Driver stub for the move-to-window submenus (#9627).
+
+    Clicking the gear opens its menu; clicking the "Move all tabs to window"
+    trigger opens the submenu, except that the first open is closed again at
+    once, as a terminal that finished mounting in a fresh window took the focus.
+    """
+
+    TRIGGER = "settings-menu-move-all-tabs"
+
+    def __init__(self, *, closes_first_open: bool):
+        self._present = {"activity-bar-settings"}
+        self._closes_first_open = closes_first_open
+        self.clicks: list[str] = []
+
+    def exists(self, test_id: str) -> bool:
+        return test_id in self._present
+
+    def click(self, test_id: str) -> None:
+        self.clicks.append(test_id)
+        if test_id == "activity-bar-settings":
+            self._present.add(self.TRIGGER)
+        elif test_id == self.TRIGGER:
+            if self._closes_first_open:
+                self._closes_first_open = False
+                return
+            self._present |= {f"{self.TRIGGER}-submenu", f"{self.TRIGGER}-main"}
+        elif test_id == f"{self.TRIGGER}-main":
+            self._present = {"activity-bar-settings"}
+
+
+class FakeWindows(WindowsUi):
+    """``WindowsUi`` with an eager, app-free ``wait`` (same pattern as FakeHarness)."""
+
+    _MAX_POLLS = 50
+
+    def __init__(self, driver):
+        self.driver = driver
+
+    def wait(self, predicate, *, timeout=0, interval=0, what=""):
+        for _ in range(self._MAX_POLLS):
+            result = predicate()
+            if result:
+                return result
+        raise AssertionError(f"timed out waiting for {what}")
+
+
+@pytest.mark.parametrize("closes_first_open", [False, True])
+def test_move_all_tabs_via_gear_reopens_a_submenu_that_closed(closes_first_open):
+    driver = SubmenuDriver(closes_first_open=closes_first_open)
+    FakeWindows(driver).move_all_tabs_via_gear(driver, "main")
+    trigger_clicks = driver.clicks.count(SubmenuDriver.TRIGGER)
+    assert trigger_clicks == (2 if closes_first_open else 1)
+    assert driver.clicks[-1] == f"{SubmenuDriver.TRIGGER}-main"
